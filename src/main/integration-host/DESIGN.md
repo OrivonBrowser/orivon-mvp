@@ -185,3 +185,14 @@ main world, where the page's functions run and where the code they throw is read
 declaration provides with the functions of the groups a page answers (`hostProvides`), and `provide` refuses `invalid` for any
 other code or function and a group the browser answers itself, before it records anything. A page may leave whole groups to the
 next provider (`channel-groups.ts`); one that gives part of a group is refused for that code whole, and the Health view says which function is missing: [DESIGN.md](DESIGN.md).
+
+**Background hosts start after the standards are installed.** A host's channel is made when the pool forks it, by an observer the
+standards register, so `launch()` is called from `src/main/index.ts` once `installStandards` has run, not from the subsystem's
+`afterReady`. It starts the hosts one after the other and never rejects: a host that does not start is logged and shown as needing setup
+when the cap refused it.
+
+**A component's background run is supervised in its document and counted here.** The launch argument carries `background`, true only
+when `installedHostSpec` found the Background execution switch on, so a page cannot ask for the second instance. The document starts
+it and starts it again on its own wait (`src/integrations/background-run.ts`); it tells the channel each time the run ends, and
+`createLifetimeManager` records that as the host having stopped, so a run that ends over and over makes the integration failing and
+puts its host to sleep, which ends the run for good until a call is let through.

@@ -101,6 +101,7 @@ checks, keeps and announces every change. The model, the changes and the record'
 | `third-party-tunnel-subsystem.ts` | the registry's side of the third-party tunnel: which installed tunnel integrations are on, handed to the routes, and that `network.route.kind` is `integration` only while its tunnel is on; a private window sees only the copies allowed there, and one held to Nym none |
 | `turns.ts`, `integration-install.ts` | one queue for the installs and removals of a profile, in which a piece of work that waits for the person gives its turn up and takes a new one (`Turn.outside`), and what the rest of the browser is given: `install`, `remove` and the entry points (`installFrom`, `addOne`) |
 | `page-install.ts`, `page-stage.ts`, `early-pin.ts` | what a page's install adds to an install: the sheet's ask and the answer it keeps from a held version, the hash and the address held before anything of the profile is read, and the pin a page node's tests need before the person is asked |
+| `replaced-version.ts`, `kept-keys.ts`, `take-back.ts` | what a version that takes the place of another's takes over (name, rows' places, providers, the addresses its connected sites hold); which integrations keep keys in their own storage; the undoing of an install cut short |
 | `package-plan.ts` | the package a site makes of its integrations in a plan: the name it takes, and the version of another origin it replaces |
 | `catalogue-feed-url.ts` | the address a feed at `ipfs://<cid>` is fetched at, since a request from the main process reaches no `ipfs:` handler |
 | `catalogue-feeds.ts` | `createCatalogueFeeds`: the feed files of the catalogue rows, fetched by content identifier ahead of any need, kept as `integrations/feeds/<cid>.json`, and handed to the matcher; a file no row names any more is deleted |
@@ -211,10 +212,6 @@ copier (`../launch/private-integrations.ts`) names each such group in a `handBac
 there, as in a normal window; nor does a named group whose built-ins are all off. A group whose active built-in is kept out of
 private windows by its own switch is handed back the same way, with no entry in the list, because the session holds that row.
 A copy without the list hands nothing back for an installed row.
-
-**The namespaces before Electron is ready.** `readInstalledNamespacesBeforeReady` reads `installed.json` synchronously, by the
-same checks as the service, and answers the keys of the name-resolution rows in any state, off and stopped ones included, that pass `routableResolverRow`. It does not check them
-against the namespace grammar or the reserved list: a caller that composes them into a command-line switch has to.
 
 **A built-in is registered by the browser at each start, and its choices are the person's.** `describeBuiltins` lists
 every row from `BUILTIN_SOURCES` and `seedBuiltIns` adds the ones that are not there, so a row keeps the order, state

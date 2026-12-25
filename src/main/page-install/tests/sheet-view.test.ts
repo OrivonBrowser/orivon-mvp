@@ -144,7 +144,7 @@ describe('a long text', () => {
 })
 
 describe('the sheet of an update', () => {
-  const update = { from: '0.9.0', newItems: new Set<number>(), newRows: new Set<number>(), kept: new Map(), losesKeys: [] as string[], dropped: [] as string[] }
+  const update = { from: '0.9.0', newItems: new Set<number>(), newRows: new Set<number>(), kept: new Map(), losesKeys: [] as string[], dropped: [] as string[], replacesCode: [] as string[] }
 
   it('takes two presses and says what is lost when the version held keeps keys of its own', async () => {
     const { ask } = await capturedAsk()

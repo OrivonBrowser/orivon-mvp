@@ -72,6 +72,7 @@ const names = (list: readonly string[]): string => list.map((name) => drawnLine(
 /** An update is another origin to the browser: what the version held stored goes with it, and the sheet says so, the keys of an Account first. */
 function lossLines (update: NonNullable<PageSheetAsk['update']>): string[] {
   return [
+    ...update.replacesCode.map((words) => `${words}.`),
     ...(update.losesKeys.length === 0 ? [] : [`Updating deletes the recovery phrases of ${names(update.losesKeys)}. Back them up first, or the keys and what they hold are lost.`]),
     ...(update.dropped.length === 0 ? [] : [`Not in this version, so removed: ${names(update.dropped)}.`]),
     'What the version you have has stored is deleted.'

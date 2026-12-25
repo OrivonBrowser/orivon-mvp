@@ -176,17 +176,17 @@ function hostStopper (deps: ApplyDeps, origin: string, items: readonly UpdateIte
 }
 
 /** The addresses the connected sites have under each Crypto of `items` that answers its coin, asked of the copy in place while it still runs; the refusal when one cannot be compared now. */
-async function addressesBefore (deps: ApplyDeps, items: readonly UpdateItem[]): Promise<{ readonly held: NonNullable<CheckDeps['heldAddresses']> } | { readonly refusal: RunRefusal }> {
-  const held = new Map<string, (code: string) => HeldAddresses['addresses']>()
+export async function addressesBefore (deps: Pick<ApplyDeps, 'addressesHeld' | 'integrations'>, items: ReadonlyArray<Pick<UpdateItem, 'next' | 'principal'>>): Promise<{ readonly held: NonNullable<CheckDeps['heldAddresses']> } | { readonly refusal: RunRefusal }> {
+  const held = new Map<string, (code: string) => HeldAddresses['addresses']>(), found = new Map<string, Map<string, HeldAddresses['addresses']>>()
   if (deps.addressesHeld === undefined) return { held }
   for (const { next, principal } of items) {
     if (next?.declaration.type !== 'crypto') continue
-    const byCode = new Map<string, HeldAddresses['addresses']>()
+    const byCode = found.get(next.id) ?? found.set(next.id, new Map<string, HeldAddresses['addresses']>()).get(next.id) as Map<string, HeldAddresses['addresses']>
     for (const row of deps.integrations.entries()) {
       if (row.principal !== principal || row.type !== 'crypto' || row.state !== 'on') continue
       const { addresses, unchecked } = await deps.addressesHeld(row)
       if (unchecked?.[0] !== undefined) return { refusal: addressUnchecked(next.declaration.name, unchecked[0]) }
-      byCode.set(row.key, addresses)
+      byCode.set(row.key, [...byCode.get(row.key) ?? [], ...addresses])
     }
     held.set(next.id, (code) => byCode.get(code) ?? [])
   }

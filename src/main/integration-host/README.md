@@ -179,11 +179,6 @@ channel and the hosted provider report a reply that is not the standard's shape,
 record for an integration, so the card, the Health view and the router never disagree. A miss counts only when the call had at least a
 second, and also when the provider's own timer ended the call at the deadline before the router's did.
 
-**Background hosts start after the standards are installed.** A host's channel is made when the pool forks it, by an observer the
-standards register, so `launch()` is called from `src/main/index.ts` once `installStandards` has run, not from the subsystem's
-`afterReady`. It starts the hosts one after the other and never rejects: a host that does not start is logged and shown as needing setup
-when the cap refused it.
-
 **An integration that is off has its host put to sleep, not ended, and the doors refuse it meanwhile.** Ending a host clears the
 session, which removing an integration means; switching one off, or Orivon's list turning it off, keeps what the host stored, so
 `createOffSwitch` uses the pool's `sleepAtOnce` (`sleep`, unqueued). The idle state is not a crash and every start resolves the
@@ -192,12 +187,6 @@ spec again, null for a row that is off. The exit takes a moment, so the doors re
 rows are gone, host gone or not; its grants stay in the ledger and serve it again when the row
 is on. A host put to sleep for being off is started again, when it has Background execution, by `launch()` as the rows turn on; any
 other starts with its next call.
-
-**A component's background run is supervised in its document and counted here.** The launch argument carries `background`, true only
-when `installedHostSpec` found the Background execution switch on, so a page cannot ask for the second instance. The document starts
-it and starts it again on its own wait (`src/integrations/background-run.ts`); it tells the channel each time the run ends, and
-`createLifetimeManager` records that as the host having stopped, so a run that ends over and over makes the integration failing and
-puts its host to sleep, which ends the run for good until a call is let through.
 
 **A component's host serves the bytes it checked, not the bundle.** The loader's handler hashes the pinned tree when it is built and
 does not hash again per request, which is right for a page and leaves a window for a component: its glue is code the browser runs
