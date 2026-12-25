@@ -36,8 +36,11 @@ bound to nothing until the app closes it.
 Windows and macOS let a bind of one address sit beside a server on every interface and take its
 connections there, so a chosen network address is first tried on every interface for a moment. A
 bind for this computer only is not: the trial would be reachable from the network, which the app was
-not allowed. On Windows a site can therefore take `127.0.0.2` on a port another program serves on
-every interface, for clients that dial that address. Accepted: few do.
+not allowed. A TCP listener for this computer only connects to the port on each loopback address
+instead, and takes a port that answers as held. On Windows a site can still take `127.0.0.2`, or a
+UDP port on `127.0.0.1`, that another program serves on every interface, for clients that dial
+there. Accepted for `127.0.0.2`: few do. The UDP case is provisional: a connection cannot ask about
+a UDP port, and a way to bind it exclusively would settle it.
 
 A site that may connect can hold a port by leaving from it, and another site's `listen` on that very
 port is then refused, as it is for a port any program holds. A listener that lets Orivon choose gets

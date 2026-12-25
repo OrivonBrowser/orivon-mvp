@@ -13,6 +13,7 @@ import type { CloseReason } from '../handles/handle-contracts.js'
 import type { Dial, DialedSocket, Listen } from '../broker-contracts.js'
 import type { PortRange } from '../policy/bind.js'
 import { bindFamilies, withoutZone } from './family-bind.js'
+import { loopbackAnswers } from './loopback-answers.js'
 import type { OwnsIpv4 } from './family-bind.js'
 import { createAcceptQueue, LISTEN_ACCEPT_QUEUE_LIMIT } from './accept-queue.js'
 import type { Resolver } from '../policy/connect.js'
@@ -307,6 +308,7 @@ export async function bindTcpServer (
     address: chosen,
     // Elsewhere the runtime listens with an address reuse that lets 127.0.0.1 be taken beside 0.0.0.0.
     anyKeepsLoopback: process.platform === 'linux',
+    answers: loopbackAnswers,
     open: async (at, port) => {
       const server = createServer(serverOptions)
       await listenOne(server, port, at)
