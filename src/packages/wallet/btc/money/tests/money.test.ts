@@ -118,6 +118,10 @@ describe('the payment that is built', () => {
     expect(await money(world())['place']!('BTC_0_1', '{}', FROM)).toBeNull()
   })
 
+  it('says the Account gave no key, and asks no more, when it is called again with one still missing', async () => {
+    for (const given of [[], PAIR.slice(0, 1)]) expect(await build(world(), transfer(), [], given)).toMatchObject({ ok: false, words: 'the Account gave no key for this address' })
+  })
+
   it('asks for the keys of the paying address and its change address first', async () => {
     expect(await build(world(), transfer(), [], null)).toEqual({ ok: true, kind: 'keys', keys: PAIR.map(({ scheme, path }) => ({ scheme, path })) })
   })
