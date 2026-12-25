@@ -92,17 +92,7 @@ opens) lets one window through; a second needs a new input. Input a script synth
 reaches the browser process, so it counts for nothing. A shell page and an
 extension are outside the rule, and an app unless its site is set to Block. A tab still at a blank or `blob:` address (a popup its opener's script drives) is judged by the site that opened it, in the pop-up blocker, the automatic-download asker and the per-site sound mute alike (`effective-page.ts`); one whose opener cannot be read gets the kind's default, and an automatic download from such a page is refused unasked unless its site allowed it, since there is no page to ask about.
 
-**JavaScript is switched off with a response header, not a view setting.** `webPreferences.javascript` is fixed when a
-view is created and a tab outlives its site, so `install-content-settings.ts` adds a second `Content-Security-Policy:
-script-src 'none'` header to the page's document and to every document in it, a frame's or an `<object>`'s (policies intersect, so it can only remove
-what a script may do, and the page's own policy is kept). It covers inline handlers and `javascript:` addresses; it
-applies to a response served from the HTTP cache too. A page a service worker answers from its own cache never passes
-the header, so a site's service workers are taken off when its JavaScript is blocked (every site's, when blocking
-becomes the default): its next page comes from the network. A page open from before the block can still register
-one, so a registration at a blocked site is taken off as it completes, and a session first seen later has the blocked
-sites' workers taken off then. Both spellings of a host name, with and without the trailing dot, are cleared.
-Images are cancelled at the request. Both settings are the top-level site's and take effect on the
-next load, in the default, tunnel and app sessions.
+**JavaScript is switched off with a response header, and images are cancelled at the request** ([`DESIGN.md`](DESIGN.md)).
 
 **A site's sound is composed with the tab's mute, never replaced by it.** `mutedFor` in `signals/audio.ts` is the tab's
 mute or the site's setting; the tab menu and the speaker badge change the first only. The tab's badge reports a

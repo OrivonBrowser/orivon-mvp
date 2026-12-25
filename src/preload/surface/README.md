@@ -118,20 +118,14 @@ Measured on Electron 44 at about 5 microseconds a call:
 `docs/planning/spike-results/extension-stack-probe.json`'s `mainWorld` entries. This is a
 filter, not a sandbox -- what it does not catch is stated in the security model.
 
-A route the filter does not close, page code evaluating a string an extension supplies: [`DESIGN.md`](DESIGN.md).
+A route the filter does not close, page code evaluating a string an extension supplies, and why each installer is strict in
+the page: [`DESIGN.md`](DESIGN.md).
 
 **The child host's `orivon` is unfiltered.** `../child-host.ts` calls `installOrivon` with
 `attributeCallers` false and a `target` of its own that never leaves the preload's isolated world:
 the host script is its only caller, its stack holds no page script's URL for the filter to find, and
 neither a page's nor an extension's script can reach an isolated-world object. The filter stays on
 for every `installOrivon` that runs in a main world, which is the default.
-
-**A function sent to the main world is strict there.** `executeInMainWorld` sends a function's text
-alone, and a sloppy function can be reached by code it calls (`.caller`, a stack's `CallSite`), which
-would hand page or extension code what the caller check wraps. So each installer says `'strict in the
-page'` first in its body, which `scripts/build/bundles/strict-in-page-plugin.ts` turns into a
-`'use strict'` the built text carries. A new installer says it too, and joins the list in
-`tests/main-world-socket.test.ts`.
 
 **`orivon.ts`'s `exposeFallback()` is fail-closed, not merely `net`-less.** It runs when
 `contextBridge.executeInMainWorld` is absent or throws -- `guarded`
