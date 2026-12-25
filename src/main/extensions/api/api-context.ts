@@ -8,6 +8,7 @@ import type { ShellServices } from '../../shell/shell-services.js'
 import type { ExtensionsApi } from '../extensions-subsystem.js'
 import type { ExtensionPrefsStore } from '../extension-prefs.js'
 import { hostAccessFor } from '../extension-host-access.js'
+import { committedPageUrl } from '../../sessions/top-frame-origin.js'
 import { registerEventPermission } from '../extension-event-filter.js'
 import type { ExtensionApiContext, ExtensionApiModule, ResolvedTab } from './api-types.js'
 
@@ -80,7 +81,7 @@ export function createApiContext (deps: ExtensionApiDeps, module: ExtensionApiMo
     },
     canSee: (extensionId, contents) => {
       const manifest = deps.session.extensions.getExtension(extensionId)?.manifest
-      return manifest != null && hostAccessFor(extensionId, manifest, contents.getURL(), contents.id)
+      return manifest != null && hostAccessFor(extensionId, manifest, committedPageUrl(contents), contents.id)
     }
   }
 }

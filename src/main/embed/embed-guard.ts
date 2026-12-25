@@ -69,7 +69,7 @@ export function hardenGuest (webPreferences: WebPreferences, params: Record<stri
   params.preload = settings.preloadPath
 }
 
-/** Request types that load a document: the only ones the grant judges. */
+/** Request types that load a document, the ones the grant judges. `object` is what an `<object>` or `<embed>` loads, which may be a page. */
 const DOCUMENT_TYPES: ReadonlySet<string> = new Set(['mainFrame', 'subFrame', 'object'])
 
 /** A local pattern reaches only a listener the embedding app itself holds; anything that cannot be answered refuses. */
@@ -108,7 +108,7 @@ async function answersPublicly (host: string, url: string, resolve: (host: strin
  * and port, which every request reaches only while the app holds the listener:
  * a page can be shown with no request of its own (a service worker's answer),
  * and whatever binds the port next would answer it as its own origin. A
- * document load, top frame or subframe, must pass the grant, and with no live
+ * document load (top frame, subframe, `<object>` or `<embed>`) must pass the grant, and with no live
  * grant nothing loads. `shown` holds the names a page was shown at under `"*"`:
  * every later request to one is held to a public address as its document was,
  * or an answer changed after the load would hand the page a private server as

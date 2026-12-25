@@ -9,7 +9,7 @@ const RULES: ElementRules = { baseAllowed: async (url) => url === 'https://grant
 
 function guestWith (rules: ElementRules = RULES): { loadURL: (url: string, options?: unknown) => Promise<void>, loaded: ReturnType<typeof vi.fn> } {
   const loaded = vi.fn(async (_url: string, _options?: unknown) => {})
-  const guest: ElementCalls = { loadURL: loaded as ElementCalls['loadURL'], paste: vi.fn(), pasteAndMatchStyle: vi.fn(), sendInputEvent: vi.fn() }
+  const guest: ElementCalls = { loadURL: loaded as ElementCalls['loadURL'], print: vi.fn(), paste: vi.fn(), pasteAndMatchStyle: vi.fn(), sendInputEvent: vi.fn() }
   restrictGuest(guest, rules)
   return { loadURL: (url, options) => guest.loadURL(url, options as never), loaded }
 }
@@ -66,13 +66,37 @@ describe('a shown page\'s loadURL', () => {
   })
 })
 
+// A silent print reaches the printer with nothing on screen, so the person is always asked.
+describe('a shown page\'s print', () => {
+  function printing (): { guest: ElementCalls, printed: ReturnType<typeof vi.fn> } {
+    const printed = vi.fn()
+    const guest: ElementCalls = { loadURL: async () => {}, print: printed, paste: vi.fn(), pasteAndMatchStyle: vi.fn(), sendInputEvent: vi.fn() }
+    restrictGuest(guest, RULES)
+    return { guest, printed }
+  }
+
+  it('asks the person even when the app asked for silence, keeping what else it asked', () => {
+    const { guest, printed } = printing()
+    guest.print({ silent: true, deviceName: 'Office', landscape: true })
+    expect(printed.mock.calls).toEqual([[{ silent: false, deviceName: 'Office', landscape: true }]])
+  })
+
+  it('prints with no options at all, and keeps a callback', () => {
+    const { guest, printed } = printing()
+    const done = vi.fn()
+    guest.print()
+    guest.print(undefined, done)
+    expect(printed.mock.calls).toEqual([[{ silent: false }], [{ silent: false }, done]])
+  })
+})
+
 // A paste reads this computer's clipboard into the shown page, where the app can read it, so it needs the person's own input.
 describe('a shown page\'s paste', () => {
   function pasting (may: boolean): { guest: ElementCalls, pasted: ReturnType<typeof vi.fn>, sent: ReturnType<typeof vi.fn>, asked: ReturnType<typeof vi.fn> } {
     const pasted = vi.fn()
     const sent = vi.fn()
     const asked = vi.fn(() => may)
-    const guest: ElementCalls = { loadURL: async () => {}, paste: pasted, pasteAndMatchStyle: pasted, sendInputEvent: sent as ElementCalls['sendInputEvent'] }
+    const guest: ElementCalls = { loadURL: async () => {}, print: vi.fn(), paste: pasted, pasteAndMatchStyle: pasted, sendInputEvent: sent as ElementCalls['sendInputEvent'] }
     restrictGuest(guest, { baseAllowed: async () => false, mayPaste: asked })
     return { guest, pasted, sent, asked }
   }

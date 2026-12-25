@@ -3,6 +3,7 @@
 // permission prompt at request time and the details page, so the three never
 // say different things about one permission. Pure: no electron, no I/O.
 
+import { parse } from 'tldts'
 import { splitAuthority } from './extension-host-patterns.js'
 
 /** One line per API permission Orivon serves that deserves a warning.
@@ -30,14 +31,24 @@ export const PERMISSION_WORDS: Readonly<Record<string, string>> = {
   privacy: 'Read your privacy settings'
 }
 
-/** Whether a pattern covers every site: `<all_urls>`, or any pattern whose
- * host is a bare wildcard, whatever its scheme and path. Chrome words the
+/** Whether `host` is a wildcard over a whole public suffix, such as every name under `com`: as many sites as anybody
+ * can register. A suffix a service hands out to its customers, and a name no registry holds, are not one. */
+function coversPublicSuffix (host: string): boolean {
+  if (!host.startsWith('*.')) return false
+  const suffix = host.slice(2)
+  const parsed = parse(suffix, { allowPrivateDomains: false })
+  return parsed.isIcann === true && parsed.publicSuffix === suffix
+}
+
+/** Whether a pattern covers every site: `<all_urls>`, or any pattern whose host is a bare wildcard or a wildcard over a
+ * public suffix, whatever its scheme and path. Chrome words the
  * https-only and the http-only spelling as all hosts too, so splitting the
  * access by scheme does not hide it from the install question. (A literal
  * wildcard host followed by a slash is not spelled out here: it would close
  * this comment early.) */
 export function isAllSitesPattern (pattern: string): boolean {
-  return pattern === '<all_urls>' || splitAuthority(friendlyHost(pattern)).host === '*'
+  const { host } = splitAuthority(friendlyHost(pattern))
+  return pattern === '<all_urls>' || host === '*' || coversPublicSuffix(host.toLowerCase())
 }
 
 /** A pattern's host portion for display: everything between "://" and the

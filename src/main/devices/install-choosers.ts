@@ -4,7 +4,8 @@
 // because it is published after the installers run.
 import { session as electronSession, webContents, type Session, type WebContents } from 'electron'
 import { askChooser } from '../auth/ask-chooser.js'
-import { originFromUrl } from '../../broker/policy/origin.js'
+import { originFromSenderFrame, originFromUrl } from '../../broker/policy/origin.js'
+import { committedPageOrigin } from '../sessions/top-frame-origin.js'
 import { HID_ANNOUNCE_CHANNEL } from '../channels.js'
 import { bindDevicePermissionHandler } from '../sessions/device-permission-handler.js'
 import { siteAsks } from '../sessions/site-asks.js'
@@ -40,7 +41,7 @@ export const installChoosers: ShellInstaller = {
           return undefined
         }
       },
-      isAlive: (tab, origin) => !tab.isDestroyed() && originFromUrl(tab.getURL()) === origin,
+      isAlive: (tab, origin) => committedPageOrigin(tab) === origin,
       question: async (tab, spec) => {
         // The question ends as a cancel when the page navigates or closes, which is no answer from the person.
         let ended = false
@@ -70,7 +71,7 @@ export const installChoosers: ShellInstaller = {
     // Before the per-site asker, which would otherwise refuse every app origin (shell-installers.ts keeps the order).
     siteAsks.add(createHidSiteAsker({
       isTab: (contents) => services.windows.findTab(contents) !== null,
-      urlOf: (tab) => tab.getURL(),
+      urlOf: (tab) => committedPageOrigin(tab) ?? '',
       mayUse: (origin) => gate.mayUse(origin)
     }))
 
@@ -82,7 +83,7 @@ export const installChoosers: ShellInstaller = {
         // A frame inside the page never gets a chooser: the page's own code is the only caller a device is for.
         if (frame === null || contents === undefined || contents.isDestroyed() || contents.mainFrame !== frame) return null
         const found = services.windows.findTab(contents)
-        const origin = originFromUrl(frame.url)
+        const origin = originFromSenderFrame(frame)
         if (found === null || origin === null) return null
         return { origin, ask: async (spec: Parameters<typeof askChooser>[2]) => await askChooser(found.window, found.tabId, spec) }
       }
