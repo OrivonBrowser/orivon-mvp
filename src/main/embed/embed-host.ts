@@ -270,7 +270,8 @@ export function installEmbedHost (broker: Broker, preloadPath = join(import.meta
     for (const [id, guest] of [...guests]) {
       if (owners.get(id) !== appOrigin || guest.isDestroyed()) continue
       try {
-        if (showsLocalPageOn(guest.mainFrame.framesInSubtree.map((frame) => frame.url), patterns, port)) guest.close()
+        // Each frame's origin too: a page that moved to about:blank keeps the origin of the page that sent it there.
+        if (showsLocalPageOn(guest.mainFrame.framesInSubtree.flatMap((frame) => [frame.url, frame.origin ?? '']), patterns, port)) guest.close()
       } catch {
         // A frame went away while it was read: it is on its way out anyway.
       }

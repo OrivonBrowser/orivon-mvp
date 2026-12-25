@@ -77,8 +77,8 @@ function fakeEmbedder (url: string): EventEmitter & { mainFrame: { url: string, 
 }
 
 /** `session` is the guest's OWN Session object, the way Electron hands back whatever `webPreferences.partition` the attach actually used -- did-attach-webview reads origin from it, never from the embedder. */
-function fakeGuest (id: number, session: FakeSession, frameUrls: readonly string[] = []): { id: number, session: FakeSession, isDestroyed: () => boolean, close: ReturnType<typeof vi.fn>, setWindowOpenHandler: ReturnType<typeof vi.fn>, once: ReturnType<typeof vi.fn>, on: ReturnType<typeof vi.fn>, mainFrame: { framesInSubtree: Array<{ url: string }> } } {
-  return { id, session, isDestroyed: () => false, close: vi.fn(), setWindowOpenHandler: vi.fn(), once: vi.fn(), on: vi.fn(), mainFrame: { framesInSubtree: frameUrls.map((url) => ({ url })) } }
+function fakeGuest (id: number, session: FakeSession, frameUrls: ReadonlyArray<string | { url: string, origin: string }> = []): { id: number, session: FakeSession, isDestroyed: () => boolean, close: ReturnType<typeof vi.fn>, setWindowOpenHandler: ReturnType<typeof vi.fn>, once: ReturnType<typeof vi.fn>, on: ReturnType<typeof vi.fn>, mainFrame: { framesInSubtree: Array<{ url: string, origin?: string }> } } {
+  return { id, session, isDestroyed: () => false, close: vi.fn(), setWindowOpenHandler: vi.fn(), once: vi.fn(), on: vi.fn(), mainFrame: { framesInSubtree: frameUrls.map((frame) => typeof frame === 'string' ? { url: frame } : frame) } }
 }
 
 function fakeBroker (
@@ -737,7 +737,7 @@ describe('installEmbedHost -- a shown local page does not outlive the app\'s lis
     sessionsByPartition.clear()
   })
 
-  function setup (): { closed: (origin: string, port: number) => void, attachGuest: (id: number, origin: string, frames: readonly string[]) => ReturnType<typeof fakeGuest> } {
+  function setup (): { closed: (origin: string, port: number) => void, attachGuest: (id: number, origin: string, frames: ReadonlyArray<string | { url: string, origin: string }>) => ReturnType<typeof fakeGuest> } {
     let closed: (origin: string, port: number) => void = () => {}
     const broker = fakeBroker(new Set([ORIGIN_A, ORIGIN_B]), vi.fn(() => ({ release: vi.fn() })), PATTERNS, () => true, (listener) => { closed = listener; return () => {} })
     installEmbedHost(broker, '/preload/embed.js')
@@ -772,6 +772,15 @@ describe('installEmbedHost -- a shown local page does not outlive the app\'s lis
     const guest = attachGuest(1, ORIGIN_A, ['https://example.com/', 'http://b.localhost:8123/frame'])
     closed(ORIGIN_A, 8123)
     expect(guest.close).toHaveBeenCalledTimes(1)
+  })
+
+  it('closes a guest whose page moved to an address of no site but still has the local page\'s origin', () => {
+    const { closed, attachGuest } = setup()
+    const blank = attachGuest(1, ORIGIN_A, [{ url: 'about:blank', origin: 'http://a.localhost:8123' }])
+    const opaque = attachGuest(2, ORIGIN_A, [{ url: 'about:blank', origin: 'null' }])
+    closed(ORIGIN_A, 8123)
+    expect(blank.close).toHaveBeenCalledTimes(1)
+    expect(opaque.close).not.toHaveBeenCalled()
   })
 
   it('leaves another app\'s guests alone, whatever they show', () => {

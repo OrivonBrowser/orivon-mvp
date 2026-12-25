@@ -174,8 +174,8 @@ export function committedDocumentAllowed (url: string, patterns: readonly Patter
 }
 
 /**
- * Whether any of `frameUrls` (a shown page's top frame and every frame inside
- * it) is a document under one of `patterns`' local patterns on `port`: a
+ * Whether any of `frameUrls` (the address and the origin of a shown page's top
+ * frame and of every frame inside it) is a document under one of `patterns`' local patterns on `port`: a
  * page whose server was the listener the app held there. An exact origin the
  * manifest names is not one, since the person granted it by address.
  */

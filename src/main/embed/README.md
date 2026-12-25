@@ -93,7 +93,7 @@ The answer is read on every document load, so an app that closes its listener st
 load at once. A page already showing would keep same-origin access to whatever binds the port
 next, so when the broker reports the app's last listener on a port closed
 (`broker.embed.onListenerClosed`), the host closes every guest of that app showing a local-pattern
-document on that port, in its top frame or any frame inside it (`showsLocalPageOn`), the way a
+document or origin on that port, in its top frame or any frame inside it (`showsLocalPageOn`), the way a
 revoked grant closes it. Every `.localhost` name is mapped to IPv4 loopback by the process-wide
 resolver rules (`../verifier/resolver-rules.ts`), the address the app's listener binds, so a server
 on `[::1]` cannot answer for it; no lookup happens, and nothing else on this computer can be
