@@ -340,3 +340,4 @@ or a popup of a page of a site that serves a scheme on the fly to the offer of t
 the served address beside the page and puts the new tab in the scope in the turn it was made in. `loadServedAddresses` in [`served-address.ts`](served-address.ts) asks it first (the
 fourth argument), and a popup asks it through the `openTab` wrapper of [`tab-view.ts`](tab-view.ts); both leave a link that no scope of the page's site serves to the ordinary path. The scope
 holds tabs by their page's number, and a tab that commits a page that is not of the scheme leaves it.
+A followed link opens under the rules of a window the page opens: the pop-up blocker, and, with no press of the person behind it, the share of open tabs of `popups.ts`.
