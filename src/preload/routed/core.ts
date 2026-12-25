@@ -213,8 +213,12 @@ export function installRoutedCore (
       if (socket === undefined) return undefined
       try {
         if (bodySource !== undefined && bodySource !== null && body === undefined) body = await extract(bodySource)
-        await send(socket, req, wire.requestHead(method, url, headers, body), body, url.host)
+        const requestHead = wire.requestHead(method, url, headers, body)
+        // A server may answer and close while the body is still being sent: its answer is read before the write's error counts.
+        let refused: { error: unknown } | undefined
+        await send(socket, req, requestHead, body, url.host).catch((error: unknown) => { refused = { error } })
         const head = await wire.readHead(async () => await read(socket, req, url.host), new Uint8Array(0))
+          .catch((error: unknown) => { throw refused === undefined ? error : refused.error })
         if (!REDIRECT_STATUSES.includes(head.status)) return respond(socket, req, head, method, url, hop > 0)
         if (req.redirect === 'error') throw wire.networkError(`${url.host} redirected, and the request said redirect: 'error'`)
         if (req.redirect === 'manual') { void socket.close(); return opaqueRedirect(url) }
