@@ -39,7 +39,7 @@ describe('windowOpenHandler and an address another program handles', () => {
     processWindowBudget.reset()
     const { host, openTab, openExternal } = hostWith()
     expect(windowOpenHandler(host, () => OPENER)(details(url, features)).action).toBe('deny')
-    expect(openExternal).toHaveBeenCalledWith(url)
+    expect(openExternal).toHaveBeenCalledWith(url, '')
     expect(openTab).not.toHaveBeenCalled()
   })
 

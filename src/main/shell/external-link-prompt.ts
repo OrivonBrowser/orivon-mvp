@@ -23,6 +23,13 @@ export function displayableUrl (url: string): string {
   return escaped.slice(0, MAX_DISPLAYED_URL - ELISION_MARKER.length) + ELISION_MARKER
 }
 
+/** Who the question says is asking: an embedded page is never passed off as the site in the address bar. */
+function asker (question: ExternalLinkQuestion): string {
+  const origin = formatOriginForDisplay(question.origin)
+  if (question.frame === 'embedded') return `An embedded page on ${origin}`
+  return question.frame === 'either' ? `${origin}, or a page embedded in it,` : origin
+}
+
 /** True only when the person chose Allow. Escape, a closed tab and a new page in the tab all cancel. */
 export async function confirmExternalLink (where: QuestionTarget, question: ExternalLinkQuestion): Promise<boolean> {
   const { response } = await askQuestion(where, {
@@ -34,7 +41,7 @@ export async function confirmExternalLink (where: QuestionTarget, question: Exte
     message: question.initiator === 'person' ? 'Open your mail program with this page\'s link?' : `Open ${question.scheme} link with your system's default app?`,
     detail: question.initiator === 'person'
       ? displayableUrl(question.url)
-      : `${formatOriginForDisplay(question.origin)} wants to open:\n${displayableUrl(question.url)}`
+      : `${asker(question)} wants to open:\n${displayableUrl(question.url)}`
   }, { endOnNavigation: true })
   return response === ALLOW
 }
@@ -60,7 +67,7 @@ export async function chooseLinkApp (where: QuestionTarget, question: ExternalLi
     guarded: [...offered.keys(), system],
     focus: 'dialog',
     message: `Open this ${question.scheme} link?`,
-    detail: `${formatOriginForDisplay(question.origin)} wants to open:\n${displayableUrl(question.url)}\n\n${named.join('\n')}\nYour system's app is asked about every time.`,
+    detail: `${asker(question)} wants to open:\n${displayableUrl(question.url)}\n\n${named.join('\n')}\nYour system's app is asked about every time.`,
     checkboxLabel: `Always use the app I pick for ${question.scheme} links`
   }, { endOnNavigation: true })
   if (response === system) return { kind: 'system' }

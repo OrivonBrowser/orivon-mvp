@@ -19,6 +19,8 @@ export interface ExternalLinkQuestion {
   readonly origin: string
   /** The person started it from the menu: the dialog then does not say a site wants anything. */
   readonly initiator?: 'person'
+  /** `embedded`: `origin` is a page embedded in the tab. `either`: the tab's page or one embedded in it, which cannot be told. */
+  readonly frame?: 'embedded' | 'either'
 }
 
 /**
@@ -149,7 +151,7 @@ export interface ExternalLinkDeps<W> {
 
 /** The `openExternal` request handler's decision: true launches the URL in the OS's app. A link the person sent to an app answers false: the OS is not asked, and the app's page gets it. */
 export function createExternalLinks<W> (deps: ExternalLinkDeps<W>) {
-  return async function request (tab: PromptingTab, details: { externalURL?: string | undefined, requestingUrl?: string | undefined }): Promise<boolean> {
+  return async function request (tab: PromptingTab, details: { externalURL?: string | undefined, requestingUrl?: string | undefined, frame?: ExternalLinkQuestion['frame'] }): Promise<boolean> {
     const url = details.externalURL
     if (url === undefined) return false
     const scheme = askableScheme(url)
@@ -170,7 +172,7 @@ export function createExternalLinks<W> (deps: ExternalLinkDeps<W>) {
     state.touched = false
     state.pressedAt = undefined
     try {
-      const question = { scheme, url, origin }
+      const question = { scheme, url, origin, ...(details.frame === undefined ? {} : { frame: details.frame }) }
       const routing = deps.routing?.()
       const apps = routing === undefined || url.length > MAX_ROUTED_URL_LENGTH ? [] : await routing.appsFor(scheme)
       if (routing === undefined || apps.length === 0) return await deps.confirm(window, question, tab)

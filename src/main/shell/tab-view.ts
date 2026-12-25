@@ -450,7 +450,7 @@ export function wireView (id: string, record: TabRecord): void {
     isApp: (url) => popupTargetIsApp(url, record.host.broker),
     gatewayTarget,
     popupBlocked: (details, from) => refuseHeldWindow(wc, details.url) || sitePopups.check(wc, from.url, details.url),
-    openExternal: (url) => { void askExternalLink(wc, url).then((allowed) => { if (allowed) return shell.openExternal(url) }).catch(() => {}) },
+    openExternal: (url, referrer) => { void askExternalLink(wc, url, referrer).then((allowed) => { if (allowed) return shell.openExternal(url) }).catch(() => {}) },
     leaveFor: (url, from) => leaveForOpen(record, from.url, url, from.partition),
     chooseLeave: async (leave) => await chooseLeave(wc, leave)
   }, () => {

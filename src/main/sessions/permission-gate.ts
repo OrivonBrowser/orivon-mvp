@@ -17,6 +17,7 @@ import { windowShowing } from '../shell/showing-window.js'
 import { EXCLUSIVE_ACCESS, isAllowed } from './allowed-permissions.js'
 import { handleDevicePermission } from './device-permission-handler.js'
 import { handleDisplayMedia } from './display-media-handler.js'
+import { originFromUrl } from '../../broker/policy/origin.js'
 import { createExternalLinks, type LinkRouting } from './external-links.js'
 import { askSite } from '../site-settings/ask-site.js'
 import { NotificationDecisions } from './notification-decisions.js'
@@ -44,8 +45,22 @@ export function configureLinkRouting (routing: LinkRouting<BaseWindow>): void {
 const externalLinks = createExternalLinks({ windowShowing, confirm: async (_window, question, tab) => await confirmExternalLink({ contents: tab }, question), routing: () => linkRouting })
 
 /** The question an `openExternal` request raises, asked for a link the page opens itself (a `window.open`), with the same rules as a clicked one: true only when the person said yes. */
-export async function askExternalLink (tab: WebContents, url: string): Promise<boolean> {
-  return await externalLinks(tab, { externalURL: url, requestingUrl: tab.getURL() })
+export async function askExternalLink (tab: WebContents, url: string, referrer = ''): Promise<boolean> {
+  return await externalLinks(tab, { externalURL: url, ...openRequester(tab, referrer) })
+}
+
+/** Who opened a window: the tab's page, unless it embeds pages of another origin, when only the referrer the engine sends says which of them. */
+function openRequester (tab: WebContents, referrer: string): { requestingUrl: string, frame?: 'embedded' | 'either' } {
+  const top = originFromUrl(tab.getURL())
+  let framed = false
+  try {
+    framed = top !== null && tab.mainFrame.framesInSubtree.some((frame) => frame.origin !== top)
+  } catch {
+    // A tab going away: its question ends with it.
+  }
+  const from = originFromUrl(referrer)
+  if (!framed || from === top) return { requestingUrl: tab.getURL() }
+  return from === null ? { requestingUrl: tab.getURL(), frame: 'either' } : { requestingUrl: from, frame: 'embedded' }
 }
 
 let notificationsBlocked: () => boolean = () => false

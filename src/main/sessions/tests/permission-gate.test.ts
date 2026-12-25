@@ -57,7 +57,7 @@ vi.mock('../../site-settings/ask-site.js', () => ({ askSite: shell.askSite }))
 vi.mock('../../shell/showing-window.js', () => ({ windowShowing: shell.windowShowing }))
 vi.mock('../../shell/exclusive-access-notice.js', () => ({ noteExclusiveAccess: shell.noteExclusiveAccess }))
 
-const { permissionGateSubsystem, setNotificationsBlockedCheck } = await import('../permission-gate.js')
+const { askExternalLink, permissionGateSubsystem, setNotificationsBlockedCheck } = await import('../permission-gate.js')
 const { ALLOWED_PERMISSIONS } = await import('../allowed-permissions.js')
 const { siteAsks } = await import('../site-asks.js')
 const { bindDisplayMediaHandler } = await import('../display-media-handler.js')
@@ -326,6 +326,21 @@ describe('permissionGateSubsystem', () => {
     expect(shell.confirmExternalLink).not.toHaveBeenCalled()
     shell.confirmExternalLink.mockReset()
     shell.confirmExternalLink.mockResolvedValue(false)
+  })
+
+  it('never names the site in the address bar for a window a page embedded in it opened', async () => {
+    const asked = async (frames: string[], referrer: string): Promise<object> => {
+      const tab = Object.assign(fakeTab('https://shop.example/'), { mainFrame: { framesInSubtree: frames.map((origin) => ({ origin })) } })
+      shell.confirmExternalLink.mockClear()
+      await askExternalLink(tab as never, 'mailto:a@example.com', referrer)
+      const [, question] = shell.confirmExternalLink.mock.calls[0] as unknown as [unknown, object]
+      return question
+    }
+    const own = { scheme: 'mailto', url: 'mailto:a@example.com', origin: 'https://shop.example' }
+    expect(await asked(['https://shop.example'], '')).toEqual(own)
+    expect(await asked(['https://shop.example', 'https://ads.example'], 'https://shop.example/')).toEqual(own)
+    expect(await asked(['https://shop.example', 'https://ads.example'], 'https://ads.example/')).toEqual({ ...own, origin: 'https://ads.example', frame: 'embedded' })
+    expect(await asked(['https://shop.example', 'https://ads.example'], '')).toEqual({ ...own, frame: 'either' })
   })
 
   // The check handler is synchronous and cannot ask, so it never allows.
