@@ -19,6 +19,8 @@ export interface LifecycleDeps {
   idle: () => void
   /** Whether any tab shows an origin the verifier serves. */
   tabShowsVerifiedOrigin: () => boolean
+  /** Whether something other than a request starting holds the host, such as one still being answered: while it does, the host does not sleep. */
+  held?: () => boolean
   /** The age of the newest checkpoint the light client could start from; undefined while the light client is off or no checkpoint can start it. */
   checkpointAgeSeconds: () => number | undefined
   /** Holds a start back this long (test builds only); zero otherwise. */
@@ -81,7 +83,7 @@ export class HostLifecycle {
   }
 
   private check (): void {
-    if (this.deps.tabShowsVerifiedOrigin()) {
+    if (this.deps.tabShowsVerifiedOrigin() || this.deps.held?.() === true) {
       this.lastUse = this.now()
       return
     }

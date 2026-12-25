@@ -50,6 +50,8 @@ import type { EthServers } from './eth-servers.js'
 import { answerAddressLookup } from './address-lookup.js'
 import { ccipDirectFor, proxyAsksNow, signInThroughMain, tunnelFront, tunnelProfileFronts, unproxiedGatewaysFor } from './host-proxy.js'
 import { HostLifecycle } from './host-lifecycle.js'
+import { OpenRequests } from './open-requests.js'
+import { watchOpenRequests } from './open-requests-sessions.js'
 import { mountCeilingMs } from '../../protocols/verifier-host/pace.js'
 import { anyTabOnVerifiedOrigin } from './tab-on-verified-origin.js'
 import type { TabsOfWindow } from './tab-on-verified-origin.js'
@@ -89,6 +91,7 @@ const listeningGate = new ListeningGate(LISTEN_WAIT_MS)
 let startHost: () => void = () => {}
 /** Whether any open tab shows an origin the verifier serves; set once the shell's windows exist. */
 let tabsOnVerifiedOrigin: () => boolean = () => false
+const openRequests = new OpenRequests<Session>()
 const listeners = new Set<() => void>()
 /** Whether the person has the light client on. Set once the settings are read; until then it is on. */
 let enabledByPerson: () => boolean = () => true
@@ -379,7 +382,7 @@ export const verifierSubsystem: Subsystem = {
     BUILTIN_ADDRESSES.learnSchemes((name) => verifierStore().nameScheme(name))
     installCertificateCheck(session.defaultSession)
     // The shared session and each session of its own a website gets: any of them can load a `.eth` page.
-    forEachWebsiteSession((target, tunnel) => { installPartitionStamp(target, tunnel); installShellAnswerWatch(target); installWorkerScriptGuard(target); installFileFailureWatch(target); installListeningGate(target, () => { startHost() }, listeningGate, pageLoads); installSharedCookieGuard(target) })
+    forEachWebsiteSession((target, tunnel) => { installPartitionStamp(target, tunnel); installShellAnswerWatch(target); installWorkerScriptGuard(target); installFileFailureWatch(target); installListeningGate(target, () => { startHost() }, listeningGate, pageLoads); installSharedCookieGuard(target); watchOpenRequests(target, openRequests) })
     pageLoads.watch(app)
     const host = new HostSupervisor({
       fork: hostForker({ module: join(__dirname, 'verifier-host.js'), serviceName: 'Orivon verifier', prefix: '[verifier]', unlimited: process.env['ORIVON_VERIFIER_LOG'] === '1', signInThroughMain }),
@@ -472,6 +475,7 @@ export const verifierSubsystem: Subsystem = {
       start: () => { host.start() },
       idle: () => { host.idle() },
       tabShowsVerifiedOrigin: () => tabsOnVerifiedOrigin(),
+      held: () => openRequests.any(),
       checkpointAgeSeconds: () => renewal.usableAgeSeconds(),
       startDelayMs: verifierStartDelayMs,
       privateSession: ctx.privateSession
