@@ -20,8 +20,13 @@ const shown = (argument: string): string => OPTION.test(argument)
 
 /** One command line as a person can read it, on one line, and how much of a long one is left out. */
 function commandLine (file: string, args: readonly string[]): string {
-  const line = [...[file, ...args.map(shown)].join(' ')]
-  if (line.length <= MAX_COMMAND) return line.join('')
+  return clipped([file, ...args.map(shown)].join(' '))
+}
+
+/** `text` cut to `MAX_COMMAND` characters, saying how many are left out. */
+function clipped (text: string): string {
+  const line = [...text]
+  if (line.length <= MAX_COMMAND) return text
   const start = line.slice(0, MAX_COMMAND).join('').replace(TORN_SPELLING, '')
   return `${start}… (${String(line.length - [...start].length)} more characters)`
 }
@@ -35,10 +40,12 @@ export function nativeWords (programs: readonly NativeProgram[], platform: NodeJ
   const files = `${one ? 'a file' : 'files'} named ${listed(programs.map((program) => program.file))}`
   const whose = platform === 'win32' ? `, and on Windows does not check whose ${one ? 'it is' : 'they are'}` : ` that ${one ? 'belongs' : 'belong'} to you or to this computer's administrator`
   const commands = programs.flatMap((program) => Object.values(program.commands).map((args) => commandLine(program.file, args)))
+  // The folders the author names are searched first, so the person is told them.
+  const places = programs.flatMap((program) => program.places === undefined ? [] : [clipped(`Orivon looks for ${program.file} in ${listed(program.places.map(shown))} before the folders of your search path.`)])
   const lead = `The integration's author wrote the commands ${one ? 'it is' : 'they are'} started with${commands.length > MOST_COMMANDS ? `. The first ${String(MOST_COMMANDS)} of ${String(commands.length)}` : ''}:`
   return {
     words: `Run ${listed(programs.map((program) => program.title))}, ${one ? 'a program' : 'programs'} on this computer`,
-    detail: [`${one ? 'It runs' : 'They run'} as you, with everything you can open. Orivon starts only ${files}${whose}.`, lead, ...commands.slice(0, MOST_COMMANDS)].join('\n')
+    detail: [`${one ? 'It runs' : 'They run'} as you, with everything you can open. Orivon starts only ${files}${whose}.`, ...places, lead, ...commands.slice(0, MOST_COMMANDS)].join('\n')
   }
 }
 

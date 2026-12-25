@@ -39,6 +39,7 @@ const REFUSAL_WORDS: Readonly<Record<ProgramRefusalCode, string>> = {
   'not-runnable': 'the program on this computer cannot be started',
   'not-yours': 'the program, or a folder it is in, belongs to another user of this computer',
   'writable-by-others': 'the program can be changed by other users of this computer',
+  'web-folder': 'the program is in a folder that websites can put files into',
   'refused-here': 'something on this computer refuses this program'
 }
 

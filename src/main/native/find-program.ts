@@ -2,10 +2,10 @@
 // name), it must be the person's or root's with nobody else able to change it or the folders above it (where the system reports owners:
 // README.md says what Windows leaves unchecked). Each refusal is a fixed code; none names a path.
 import { accessSync, closeSync, constants, openSync, readSync, realpathSync, statSync } from 'node:fs'
-import { dirname, posix, win32 } from 'node:path'
+import { dirname, posix, sep, win32 } from 'node:path'
 import { HEADER_BYTES, NATIVE_FORMAT, formatOf } from './executable-format.js'
 
-export type ProgramRefusalCode = 'not-found' | 'not-native' | 'not-runnable' | 'not-yours' | 'writable-by-others' | 'refused-here'
+export type ProgramRefusalCode = 'not-found' | 'not-native' | 'not-runnable' | 'not-yours' | 'writable-by-others' | 'web-folder' | 'refused-here'
 
 export interface FoundProgram {
   /** The place it was found, the link and not the file it leads to: what is judged again at each start. */
@@ -24,6 +24,8 @@ export interface FinderDeps {
   readonly uid?: number
   /** The ids that stand for root; `[0]` when not given. A test seam: a test run in a user namespace sees root's files as owned by an id that namespace does not map. */
   readonly rootUids?: readonly number[]
+  /** The folders a website can put a file into (Orivon's own data, the downloads folder): nothing inside one is ever started. */
+  readonly webFolders?: readonly string[]
 }
 
 /** A folder as a declaration writes it: `~/` is the person's home folder. */
@@ -87,6 +89,16 @@ function headOf (path: string): Uint8Array | undefined {
   }
 }
 
+/** Whether `file`, a real path, is inside one of `folders`. macOS and Windows usually keep one file under either letter case. */
+function isInside (file: string, folders: readonly string[], platform: NodeJS.Platform): boolean {
+  const fold = platform === 'linux' ? (path: string): string => path : (path: string): string => path.toLowerCase()
+  return folders.some((folder) => {
+    let real = folder
+    try { real = realpathSync(folder) } catch { /* compared as written */ }
+    return fold(file).startsWith(fold(real.endsWith(sep) ? real : real + sep))
+  })
+}
+
 type Inspection = { readonly ok: true, readonly real: string } | { readonly ok: false, readonly code: ProgramRefusalCode }
 
 /**
@@ -94,7 +106,7 @@ type Inspection = { readonly ok: true, readonly real: string } | { readonly ok: 
  * may change, in folders that only they may change (`changeableByOthers`). Windows reports no owner and no access list to Node, so the file is
  * judged by its header there.
  */
-function inspect (path: string, platform: NodeJS.Platform, owners: readonly number[] | undefined): Inspection {
+function inspect (path: string, platform: NodeJS.Platform, owners: readonly number[] | undefined, webFolders: readonly string[]): Inspection {
   let real: string
   let file: FileFacts
   try {
@@ -105,6 +117,7 @@ function inspect (path: string, platform: NodeJS.Platform, owners: readonly numb
   } catch {
     return { ok: false, code: 'not-found' }
   }
+  if (isInside(real, webFolders, platform)) return { ok: false, code: 'web-folder' }
   const head = headOf(real)
   if (head === undefined) return { ok: false, code: 'not-runnable' }
   const format = formatOf(head)
@@ -123,7 +136,7 @@ function inspect (path: string, platform: NodeJS.Platform, owners: readonly numb
 }
 
 /** The order a refusal is reported in when no place passed: the furthest a place got. */
-const FURTHEST: readonly ProgramRefusalCode[] = ['not-yours', 'writable-by-others', 'not-runnable', 'not-native', 'not-found']
+const FURTHEST: readonly ProgramRefusalCode[] = ['web-folder', 'not-yours', 'writable-by-others', 'not-runnable', 'not-native', 'not-found']
 
 /** The first place whose program passes every check, or the refusal of the place that got furthest. Read from the disk at every call: nothing is kept. */
 export function findProgram (file: string, places: readonly string[], deps: FinderDeps): FindResult {
@@ -131,7 +144,7 @@ export function findProgram (file: string, places: readonly string[], deps: Find
   const owners = person === undefined ? undefined : [person, ...(deps.rootUids ?? [0])]
   let worst: ProgramRefusalCode = 'not-found'
   for (const link of placesOf(file, places, deps)) {
-    const checked = inspect(link, deps.platform, owners)
+    const checked = inspect(link, deps.platform, owners, deps.webFolders ?? [])
     if (checked.ok) return { ok: true, program: { link, real: checked.real } }
     if (FURTHEST.indexOf(checked.code) < FURTHEST.indexOf(worst)) worst = checked.code
   }

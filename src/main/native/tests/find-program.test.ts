@@ -76,6 +76,17 @@ describe.skipIf(process.platform === 'win32')('findProgram, on real files', () =
     expect(find({ path: `${join(dir, 'tools')}:relative` })).toMatchObject({ ok: true, program: { real } })
   })
 
+  it('refuses a program in a folder websites can put files into, and takes one beside it', () => {
+    const web = join(dir, 'web')
+    put(join(web, 'place', 'prog'))
+    const deps = { platform: 'linux' as const, env: { PATH: '' }, home: dir, rootUids: [0, statSync('/').uid], webFolders: [web] }
+    expect(findProgram('prog', [join(web, 'place')], deps)).toEqual({ ok: false, code: 'web-folder' })
+    const real = put(join(dir, 'webby', 'prog'))
+    expect(findProgram('prog', [join(web, 'place'), join(dir, 'webby')], deps)).toMatchObject({ ok: true, program: { real } })
+    symlinkSync(join(web, 'place', 'prog'), join(dir, 'webby', 'linked'))
+    expect(findProgram('linked', [join(dir, 'webby')], deps)).toEqual({ ok: false, code: 'web-folder' })
+  })
+
   it.skipIf(process.getuid?.() === 0)('refuses a program that belongs to another user', () => {
     put(join(dir, 'place', 'prog'))
     expect(find({ uid: (process.getuid?.() ?? 1) + 1 })).toEqual({ ok: false, code: 'not-yours' })

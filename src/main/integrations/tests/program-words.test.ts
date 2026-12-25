@@ -79,3 +79,10 @@ describe('what an update changes in a program', () => {
     expect(programChanges([before], [])).toEqual([])
   })
 })
+
+describe('the folders a declaration names', () => {
+  it('are told before the commands, and nothing is said when there are none', () => {
+    expect(linesOf(program({ run: [] }, { places: ['~/.local/bin', '/opt/tools'] }))[1]).toBe('Orivon looks for sh in "~/.local/bin" and "/opt/tools" before the folders of your search path.')
+    expect(linesOf(program({ run: [] })).join('\n')).not.toContain('Orivon looks for')
+  })
+})
