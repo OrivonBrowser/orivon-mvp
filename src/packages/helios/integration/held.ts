@@ -1,7 +1,7 @@
 // Whether the browser holds the person's choice of servers for a chain, as a private window held to a tunnel holds them: such a window asks Orivon's servers only, through the tunnel, because an
 // address with a key in it would tie the window's lookups to the person's account. The browser says so through the values its host is lent (`../../../main/integration-host/host-offer.ts`):
 // one text naming the chains it holds, answered at `OFFER_VALUES` to the hidden page's own fetch. A host that is lent none answers 404, which is a choice nobody holds. Anything the hidden page
-// cannot read is read as held, since a key is never sent to a server on a guess. The hidden page keeps what it learned in the storage it shares with the package's own page (`keepHeld`), which reaches
+// cannot read is read as held for that start, since a key is never sent to a server on a guess, and nothing kept changes on it. The hidden page keeps what it learned in the storage it shares with the package's own page (`keepHeld`), which reaches
 // nothing and reads it there (`readHeld`). Pure: the fetch and the storage are handed in.
 import { OFFER_VALUES } from '../../../integrations/host-offer-wire.js'
 import { ORIVON_SERVERS, SERVER_CHAINS, settingsKeyOf } from './servers.js'
@@ -22,37 +22,44 @@ export type ValuesFetch = (path: string) => Promise<Pick<Response, 'status' | 'j
 /** The text a host that holds the choices of `chains` is lent. */
 export const heldText = (chains: readonly ServerChain[]): string => chains.join(' ')
 
+/** The chains a lent text names; `undefined` for a text that is not made of chains. */
+function wordsOfText (text: unknown): ReadonlySet<ServerChain> | undefined {
+  if (typeof text !== 'string') return undefined
+  const words = text.split(' ').filter((word) => word !== '')
+  return words.every((word) => SERVER_CHAINS.includes(word as ServerChain)) ? new Set(words as ServerChain[]) : undefined
+}
+
 /** The chains a lent text holds; every chain for a text that is not made of chains. */
 export function chainsOfText (text: unknown): ReadonlySet<ServerChain> {
-  if (typeof text !== 'string') return new Set(SERVER_CHAINS)
-  const words = text.split(' ').filter((word) => word !== '')
-  return words.every((word) => SERVER_CHAINS.includes(word as ServerChain)) ? new Set(words as ServerChain[]) : new Set(SERVER_CHAINS)
+  return heldChains(wordsOfText(text))
 }
 
 /**
- * The chains whose choice is held now. A host that is lent no values answers 404 and holds none; a host that is lent them and says none are held holds none; a refusal, a failure, a body that is not
- * the values or a text that is not chains holds every chain. Never rejects.
+ * The chains the host says are held, or `undefined` when it cannot be read: a refusal, a failure, a body that is not the values or a text that is not chains. A host that is lent no values answers 404
+ * and holds none. Never rejects.
  */
-export async function heldChains (ask: ValuesFetch): Promise<ReadonlySet<ServerChain>> {
-  const all = new Set(SERVER_CHAINS)
+export async function heldAnswer (ask: ValuesFetch): Promise<ReadonlySet<ServerChain> | undefined> {
   try {
     const answer = await ask(OFFER_VALUES)
     if (answer.status === 404) return new Set()
-    if (answer.status !== 200) return all
+    if (answer.status !== 200) return undefined
     const { values } = (await answer.json() ?? {}) as { values?: unknown }
-    if (typeof values !== 'object' || values === null || Array.isArray(values)) return all
+    if (typeof values !== 'object' || values === null || Array.isArray(values)) return undefined
     const text = (values as Record<string, unknown>)[HELD_VALUE]
-    return text === undefined ? new Set() : chainsOfText(text)
+    return text === undefined ? new Set() : wordsOfText(text)
   } catch {
-    return all
+    return undefined
   }
 }
+
+/** The chains a client started now takes as held: the host's answer, else every chain. */
+export const heldChains = (answer: ReadonlySet<ServerChain> | undefined): ReadonlySet<ServerChain> => answer ?? new Set(SERVER_CHAINS)
 
 /** The choice a client of `chain` is started on: Orivon's where the browser holds it, whatever the storage holds, else the person's. */
 export const choiceUnder = (held: ReadonlySet<ServerChain>, chain: ServerChain, stored: ServerSettings): ServerSettings => held.has(chain) ? ORIVON_SERVERS : stored
 
 /**
- * Keeps in the storage the chains the browser holds, and takes away the choice kept for each of them: a held chain keeps nothing of the person's, whatever once wrote it. A storage that refuses is left as it
+ * Keeps in the storage the chains the browser said it holds (never a guess), and takes away the choice kept for each of them: a held chain keeps nothing of the person's, whatever once wrote it. A storage that refuses is left as it
  * is, since the client is started on Orivon's servers for a held chain in any case (`choiceUnder`).
  */
 export function keepHeld (storage: Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>, held: ReadonlySet<ServerChain>): void {

@@ -16,7 +16,7 @@ import type { NetworkServers } from './checkpoints.js'
 import { ETHEREUM_CODE, GNOSIS_CODE, HOODI_CODE, SEPOLIA_CODE } from './declaration.js'
 import { pageEthereumFactory } from './ethereum-build.js'
 import { pageGnosisFactory } from './gnosis-build.js'
-import { choiceUnder, heldChains, keepHeld } from './held.js'
+import { choiceUnder, heldAnswer, heldChains, keepHeld } from './held.js'
 import { GNOSIS_SETTINGS_KEY, SETTINGS_KEY, ServersWaiting, effectiveServers, readSettings } from './servers.js'
 import type { ServerChain } from './servers.js'
 import { createFactsReporter } from './facts-report.js'
@@ -54,9 +54,10 @@ const clientOf = createClientCondition((words) => {
 
 /** The chains the browser holds the choice of, asked of the host and kept for the package's page, which reaches nothing and reads it from the storage. */
 const holdNow = async (): Promise<ReadonlySet<ServerChain>> => {
-  const held = await heldChains(async (path) => await routed(path))
-  keepHeld(storage, held)
-  return held
+  const answer = await heldAnswer(async (path) => await routed(path))
+  // Only an answer that was read changes what is kept: a guess would delete the person's servers for good.
+  if (answer !== undefined) keepHeld(storage, answer)
+  return heldChains(answer)
 }
 void holdNow()
 
