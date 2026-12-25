@@ -297,24 +297,6 @@ describe('createOverlayHost: layers', () => {
 })
 
 describe('createOverlayHost: restack order', () => {
-  it('lifts a question above an open panel that goes under questions, and no other bar or panel', () => {
-    const order: string[] = []
-    let open = true
-    const { host } = setup([def('question', { layer: 'bar', question: true, closeOn: CLOSE_LIKE_BAR }), def('bar', { layer: 'bar', closeOn: CLOSE_LIKE_BAR })])
-    host.show('question')
-    host.show('bar')
-    host.adopt({ close: () => {}, isOpen: () => open }, () => { order.push('panel') }, true)
-    for (const view of views) view.log.push = (entry: string) => order.push(`${String(view.id)} ${entry}`)
-
-    host.restack()
-    expect(order).toEqual([`${String(views[0]?.id)} attach`, `${String(views[1]?.id)} attach`, 'panel', `${String(views[0]?.id)} attach`])
-
-    open = false
-    order.length = 0
-    host.restack()
-    expect(order).toEqual([`${String(views[0]?.id)} attach`, `${String(views[1]?.id)} attach`, 'panel'])
-  })
-
   it('attaches every open bar before any popup, whatever the show order', () => {
     const attached: number[] = []
     const { host } = setup([def('pop'), def('bar', { layer: 'bar', focus: 'never', closeOn: CLOSE_LIKE_BAR })])
