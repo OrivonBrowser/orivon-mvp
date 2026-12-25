@@ -4,7 +4,7 @@ import { h } from '../../../shared/dom.js'
 import { pathFor } from '../../router.js'
 import type { EntrySection, PageContext } from '../../types.js'
 import { command } from '../command.js'
-import { removeKey } from '../row.js'
+import { armedWords, confirmLabel, removeKey } from '../row.js'
 import { isArmed, press } from '../two-press.js'
 import { frame } from './frame.js'
 
@@ -49,12 +49,13 @@ export const actionsSection: EntrySection = {
       })
     if (back !== null) back.dataset['focus'] = `${entry.id}:use-built-in`
     const removeArmed = isArmed(removeKey({ id: entry.id }))
+    const keeps = rows.some((row) => row.keepsKeys === true) ? { name: entry.name, keepsKeys: true as const } : { name: entry.name }
     const remove = ctx.isPrivate
       ? null
       : h('button', {
         className: removeArmed ? 'btn danger small armed' : 'btn danger small',
         type: 'button',
-        textContent: removeArmed ? 'Press again to remove' : 'Remove',
+        textContent: removeArmed ? armedWords(keeps) : 'Remove',
         onclick: () => {
           press(removeKey({ id: entry.id }), () => {
             command(ctx, 'remove', { id: entry.id }, (reply) => {
@@ -63,7 +64,10 @@ export const actionsSection: EntrySection = {
           })
         }
       })
-    if (remove !== null) remove.dataset['focus'] = `${entry.id}:remove`
+    if (remove !== null) {
+      remove.dataset['focus'] = `${entry.id}:remove`
+      remove.setAttribute('aria-label', removeArmed ? confirmLabel(keeps) : `Remove ${entry.name}`)
+    }
     const clear = entry.canClearData === true && !ctx.isPrivate ? clearButton(ctx, entry.id, entry.name) : null
     if (back === null && remove === null && clear === null) return null
     const warning = remove === null || entry.removeWarning === undefined ? null : h('p', { className: 'entry-line entry-remove-warning', textContent: entry.removeWarning })

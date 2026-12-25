@@ -3,6 +3,7 @@
 // remove, show and report it. Main draws no card: the list is asked of `unpacked.list` and drawn from the last answer, and the folders are read again at every new look at the registry.
 import { h, replaceChildren } from '../../shared/dom.js'
 import type { PageContext, PageView, Snapshot } from '../types.js'
+import { REMOVE_KEYS_WORDS } from '../wallet-words.js'
 import { answerWords, canReport, detailOf, lastWords, readUnpackedList, titleOf } from '../unpacked-model.js'
 import type { UnpackedFolder, UnpackedList } from '../unpacked-model.js'
 import { ADD_FOLDER, COPIED, COPY_FAILED, EMPTY_AFTER, EMPTY_BEFORE, EMPTY_FILE, HOST_HINT, NOT_IN_THIS_BUILD, NOT_IN_THIS_WINDOW, RELOADING_WORDS, REMOVE_ARMED_WORDS, REMOVE_WORDS, REMOVING_WORDS, UNPACKED_BLURB, UNPACKED_LABEL, UNPACKED_TITLE, stateWords } from '../unpacked-words.js'
@@ -80,7 +81,8 @@ function button (folder: UnpackedFolder, name: string, className: string, label:
 function actions (folder: UnpackedFolder, ctx: PageContext): HTMLElement {
   const removeKey = `unpacked-remove:${folder.origin}`
   const armed = isArmed(removeKey)
-  const remove = button(folder, 'remove', armed ? 'btn danger small armed' : 'btn danger small', armed ? REMOVE_ARMED_WORDS : REMOVE_WORDS, () => { press(removeKey, () => { run(ctx, folder, 'unpacked.remove') }) }, REMOVING_WORDS)
+  const keeps = ctx.snapshot.rows.some((row) => row.keepsKeys === true && folder.declarations.some((each) => row.id === `${folder.origin}#${each.id}`))
+  const remove = button(folder, 'remove', armed ? 'btn danger small armed' : 'btn danger small', armed ? (keeps ? REMOVE_KEYS_WORDS : REMOVE_ARMED_WORDS) : REMOVE_WORDS, () => { press(removeKey, () => { run(ctx, folder, 'unpacked.remove') }) }, REMOVING_WORDS)
   return h('div', { className: 'card-actions' },
     button(folder, 'reload', 'btn small', 'Reload', () => { run(ctx, folder, 'unpacked.reload') }, RELOADING_WORDS),
     remove,

@@ -64,12 +64,17 @@ export function withVerified (list: PageList, isVerified: (id: string) => boolea
   }
 }
 
+/** Whether `entry` is an installed Account that holds keys in its own storage, which removing it clears. */
+export function keepsKeysHere (entry: Pick<IntegrationEntry, 'builtIn' | 'declaration'>): boolean {
+  return !entry.builtIn && entry.declaration?.type === 'account' && entry.declaration.descriptors.some((descriptor) => descriptor.key.held === 'here')
+}
+
 /**
  * `list` with `keepsKeys` on each row of an installed Account whose declaration has a descriptor that holds its keys `here`: the keys rest in the integration's own storage, which removal clears. Read from the
  * declaration the row holds, so it names no package and no id, and it holds for any Account of the type.
  */
 export function withKeptKeys (list: PageList, entries: ReadonlyArray<Pick<IntegrationEntry, 'id' | 'builtIn' | 'declaration'>>): PageList {
-  const keeping = new Set(entries.flatMap((entry) => !entry.builtIn && entry.declaration?.type === 'account' && entry.declaration.descriptors.some((descriptor) => descriptor.key.held === 'here') ? [entry.id] : []))
+  const keeping = new Set(entries.flatMap((entry) => keepsKeysHere(entry) ? [entry.id] : []))
   return keeping.size === 0 ? list : { ...list, rows: list.rows.map((row) => keeping.has(row.id) ? { ...row, keepsKeys: true as const } : row) }
 }
 /**
