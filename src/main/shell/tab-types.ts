@@ -211,7 +211,7 @@ export interface TabShell {
    * -- so a private window's new window is private too (window.ts makes
    * every window the same way, from the same `services`). Absent in tests.
    * `loadOptions` -- see popups.ts's `loadOptionsFor`'s own doc. `tunnelChoice` is the opening tab's, which the new window's tab keeps. */
-  openWindow?: (url: string, loadOptions?: LoadURLOptions, tunnelChoice?: TabTunnelChoice) => WebContents
+  openWindow?: (url: string, loadOptions?: LoadURLOptions, tunnelChoice?: TabTunnelChoice, held?: HeldRoute) => WebContents
   /** Makes Chromium's own popup webContents, already in `partition`, the only tab of a brand new window in this same
    * process: what `openWindow` is for an open that carries a guest to adopt (popups.ts's `windowOpenHandler`).
    * Absent in tests. */
@@ -290,7 +290,7 @@ export interface TabViewHost {
   /** `url` in a new window instead of this one -- a shift-click (popups.ts's `windowOpenHandler`).
    * `loadOptions` -- see popups.ts's `loadOptionsFor`'s own doc; `tunnelChoice` -- see `openTab`'s. Undefined when the shell has none
    * (tests): the caller opens an ordinary tab here instead. */
-  openWindow: (url: string, loadOptions?: LoadURLOptions, tunnelChoice?: TabTunnelChoice) => WebContents | undefined
+  openWindow: (url: string, loadOptions?: LoadURLOptions, tunnelChoice?: TabTunnelChoice, held?: HeldRoute) => WebContents | undefined
   /** Chromium's own webContents for a shift-click, made the only tab of a new window: `openWindow`'s counterpart for an
    * open that arrives with a guest. Undefined when the shell has none (tests): the caller adopts it as a tab here. */
   adoptWindow?: (view: WebContentsView, partition: string | undefined, tunnelChoice?: TabTunnelChoice, held?: HeldRoute) => void

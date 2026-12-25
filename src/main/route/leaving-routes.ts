@@ -56,6 +56,11 @@ export async function openTemporaryRoute (from: string): Promise<string> {
   return partition
 }
 
+/** The tunnel the routed origin `from` goes through, else the one everything with no choice of its own does. */
+export function tunnelOfOrigin (from: string): TunnelKind | undefined {
+  return source === undefined ? undefined : source.kindOf(from) ?? source.defaultKind()
+}
+
 /** Whether `session` is a temporary routed one. */
 export function isTemporaryRouteSession (session: object | undefined): boolean {
   return source?.temporary.owns(session) === true

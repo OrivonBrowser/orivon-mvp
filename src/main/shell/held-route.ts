@@ -2,8 +2,11 @@
 // session, or a website opened "through my tunnel" in a temporary one. The page and what it opens stay in that session,
 // so nothing of the visit leaves outside the tunnel unless the person says so. Pure over the tab's record.
 
+import { originFromUrl } from '../../broker/policy/origin.js'
+import { sanitizeDirectUrl } from '../browsing/omnibox.js'
 import { routedOriginOfPage, temporaryOpenerOf } from '../route/leaving-routes.js'
 import { isTemporaryRoutePartition } from '../route/temporary-routes.js'
+import { partitionForTab } from './tab-partition.js'
 import type { TabRecord } from './tab-types.js'
 
 /** The session a tab is held in, and the routed origin whose page it came from. */
@@ -31,4 +34,16 @@ export function routeForOpened (record: Held, url: string): HeldRoute | undefine
   if (partition === undefined) return undefined
   const origin = heldBy(record) ?? routedOriginOfPage(url, partition)
   return origin === undefined ? undefined : { origin, partition }
+}
+
+/**
+ * The session a tab the browser itself opens at `url` from the tab of `record` (a duplicate, a link of its menu) has to
+ * share with it, and the address as a tab loads it. Undefined when the tab is not held, or the address has a session of its own.
+ */
+export function keptRoute (record: Pick<TabRecord, 'partition' | 'heldRoute' | 'tunnelChoice'>, url: string): { readonly url: string, readonly route: HeldRoute } | undefined {
+  const { partition } = record
+  if (partition === undefined || !holdsRoute(record)) return undefined
+  const target = sanitizeDirectUrl(url)
+  if (target === null || originFromUrl(target) === null || partitionForTab(target, record.tunnelChoice) !== undefined) return undefined
+  return { url: target, route: { origin: heldBy(record) ?? '', partition } }
 }

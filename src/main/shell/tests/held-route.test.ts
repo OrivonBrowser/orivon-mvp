@@ -1,7 +1,8 @@
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { setLeavingRoutes } from '../../route/leaving-routes.js'
 import type { LeavingRoutes } from '../../route/leaving-routes.js'
 import { heldBy, holdsRoute, routeForOpened } from '../held-route.js'
+import { openFromActiveTab, openFromTab } from '../open-from-browser.js'
 import { partitionChangedByPage } from '../tab-partition.js'
 
 const SITE = 'https://routed.example'
@@ -38,5 +39,26 @@ describe('the session a tab is held in', () => {
 
   it('is kept when the held page goes on to another website, its opener cut or not', () => {
     expect(partitionChangedByPage('https://elsewhere.example/', PROFILE, undefined, true)).toBeUndefined()
+  })
+})
+
+describe('a tab the browser opens from a website open through an app\'s tunnel', () => {
+  const TEMPORARY = 'orivon-route-tab-1'
+  const source = { partition: TEMPORARY } as never
+  const tabs = () => ({ createTab: vi.fn(() => 'new'), openBlobTab: vi.fn(() => 'kept'), activeTunnelChoice: () => undefined, getState: () => ({ activeTabId: 't1' }) as never, record: () => source })
+
+  it('stays in that session: a duplicate or a link of its menu never leaves directly', () => {
+    const made = tabs()
+    expect(openFromTab(made, source, 'https://news.example/a')).toBe('kept')
+    expect(made.openBlobTab).toHaveBeenCalledWith('https://news.example/a', TEMPORARY, true, undefined, undefined, { origin: '', partition: TEMPORARY })
+    expect(openFromActiveTab(made, 'https://news.example/b')).toBe('kept')
+    expect(made.createTab).not.toHaveBeenCalled()
+  })
+
+  it('leaves the tab of any other page to be made as before', () => {
+    const made = tabs()
+    openFromTab(made, { partition: undefined, tunnelChoice: 'nym' } as never, 'https://news.example/a')
+    expect(made.createTab).toHaveBeenCalledWith('https://news.example/a', true, undefined, 'nym')
+    expect(made.openBlobTab).not.toHaveBeenCalled()
   })
 })

@@ -27,6 +27,7 @@ import { TabPanes } from './tab-panes.js'
 import { setTabTunnelChoice } from './tab-tunnel-choice.js'
 import type { TabTunnelChoice } from '../route/tab-tunnel.js'
 import type { HeldRoute } from './held-route.js'
+import { openFromTab } from './open-from-browser.js'
 import { deferUntilWebReady } from '../startup/web-ready.js'
 
 export type { TabState, TabsSnapshot, ShellState, Bounds } from './tab-types.js'
@@ -98,7 +99,7 @@ export class TabManager {
         if (this.atCapacity()) return
         // Before web pages may load `createTab` answers the tab in front, which would split a tab with itself: the split waits.
         if (deferUntilWebReady(() => { if (this.tabs.has(id)) this.viewHost.openInSplit(id, url) })) return
-        this.splits.split(id, this.createTab(url, true, undefined, this.tabs.get(id)?.tunnelChoice), 'right')
+        this.splits.split(id, openFromTab(this, this.tabs.get(id), url), 'right')
       },
       reload: (id) => { this.reload(id) },
       back: (id) => { this.back(id) },
@@ -125,7 +126,7 @@ export class TabManager {
         this.afterOpen?.(id, opener)
         return this.liveWebContents(id)
       },
-      openWindow: (url, loadOptions, choice) => shell?.openWindow?.(url, loadOptions, choice),
+      openWindow: (url, loadOptions, choice, held) => shell?.openWindow?.(url, loadOptions, choice, held),
       ...(shell?.adoptWindow === undefined ? {} : { adoptWindow: (view: WebContentsView, partition: string | undefined, choice?: TabTunnelChoice, held?: HeldRoute) => { shell.adoptWindow?.(view, partition, choice, held) } }),
       atCapacity: () => this.atCapacity(),
       htmlFullscreenChanged: (id, entered) => { shell?.htmlFullscreenChanged(id, entered) },
