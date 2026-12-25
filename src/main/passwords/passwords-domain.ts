@@ -58,8 +58,8 @@ const validId = (value: unknown): value is string => typeof value === 'string' &
 export function passwordsDomain (host: PasswordsHost): InternalDomain {
   const { vault } = host
   const ready = async (): Promise<void> => { await vault.ready?.() }
-  /** The last password made for the page, so it can be copied without the page ever sending one back. */
-  let generated: string | undefined
+  /** The last password made for each page, so it can be copied without the page ever sending one back. */
+  const generated = new WeakMap<InternalCaller['contents'], string>()
 
   async function importFile (caller: InternalCaller): Promise<TransferOutcome> {
     if (vault.state() !== 'ready') return { kind: 'failed', reason: 'unavailable' }
@@ -107,12 +107,15 @@ export function passwordsDomain (host: PasswordsHost): InternalDomain {
           if (!isStorableOrigin(request.origin)) return undefined
           vault.never.remove(request.origin)
           return { ok: true }
-        case 'generate':
-          generated = generatePassword(GENERATED_LENGTH)
-          return { password: generated }
-        case 'copyGenerated':
-          if (generated === undefined) return { ok: false }
-          return { ok: await host.clipboard.copy(generated) }
+        case 'generate': {
+          const password = generatePassword(GENERATED_LENGTH)
+          generated.set(caller.contents, password)
+          return { password }
+        }
+        case 'copyGenerated': {
+          const password = generated.get(caller.contents)
+          return { ok: password !== undefined && await host.clipboard.copy(password) }
+        }
         case 'import':
           return await importFile(caller)
         case 'export':

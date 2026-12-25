@@ -121,6 +121,16 @@ describe('the Passwords domain', () => {
     expect(copied).toEqual([password])
   })
 
+  it('copies for each page the password made for that page', async () => {
+    const { host, copied } = await setup()
+    const domain = passwordsDomain(host)
+    const [first, second] = [{ page: 'settings', contents: {} }, { page: 'settings', contents: {} }] as unknown as InternalCaller[]
+    const one = await domain.handle({ type: 'generate' }, first as InternalCaller) as { password: string }
+    await domain.handle({ type: 'generate' }, second as InternalCaller)
+    await domain.handle({ type: 'copyGenerated' }, first as InternalCaller)
+    expect(copied).toEqual([one.password])
+  })
+
   describe('import', () => {
     it('adds, updates and counts what the file holds', async () => {
       const { vault, ask, picks, files } = await setup()
