@@ -29,7 +29,7 @@ type FakeSession = import('./embed-host.test-helpers.js').FakeSession
 /** A guest of `session`, made and attached as Electron does, with the `loadURL` its element calls. */
 function shownBy (session: FakeSession, appOrigin = ORIGIN_A): (url: string, options?: object) => Promise<void> {
   const guest = Object.assign(new EventEmitter(), {
-    ...fakeGuest(7, session), on: vi.fn(), once: vi.fn(), getType: () => 'webview', loadURL: vi.fn(async () => {}), paste: vi.fn(), pasteAndMatchStyle: vi.fn(), sendInputEvent: vi.fn()
+    ...fakeGuest(7, session), on: vi.fn(), once: vi.fn(), getType: () => 'webview', loadURL: vi.fn(async () => {}), print: vi.fn(), paste: vi.fn(), pasteAndMatchStyle: vi.fn(), sendInputEvent: vi.fn()
   })
   const embedder = fakeEmbedder(`${appOrigin}/tab`)
   fakeApp.emit('web-contents-created', {}, embedder)
