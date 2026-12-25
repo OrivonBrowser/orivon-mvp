@@ -28,7 +28,7 @@ export interface FormsDeps {
   readonly settings: { get: (key: 'passwords.offerToSave' | 'passwords.autofill') => boolean }
   /** This process is a private session: nothing is offered and nothing is kept. */
   readonly isPrivate: boolean
-  /** A registered app's tab runs its own sign-in; the watcher stays out of it. */
+  /** An app served in a partition of its own runs its own sign-in; the watcher stays out of it. */
   readonly isAppTab: (tabId: string) => boolean
   readonly now: () => number
   readonly schedule: (run: () => void, ms: number) => () => void
