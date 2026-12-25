@@ -234,7 +234,8 @@ export function installWalletCodes (ctx: SubsystemContext, deps: WalletCodesDeps
     connections: wallet.connections,
     callersOf: (code: string) => wallet.triage.state().choices.filter((choice) => choice.code === code).map((choice) => choice.principal),
     speller: (row: IntegrationEntry) => cryptos.clientCandidate(row),
-    accountOn: () => integrations.entries().some((entry) => entry.type === 'account' && entry.state === 'on')
+    accountOn: () => integrations.entries().some((entry) => entry.type === 'account' && entry.state === 'on'),
+    pinned: pinnedKeysOf({ service, triage: () => wallet.triage.state(), entries: () => integrations.entries(), pins: accountKeyPinsOf(ctx) })
   }
   seatCryptoReplace(createCryptoReplace({
     service: integrations,
@@ -242,7 +243,6 @@ export function installWalletCodes (ctx: SubsystemContext, deps: WalletCodesDeps
     changesAddressOf: addressChecker({ ...addresses, against: { activeRow: (code) => activeFor(cryptos.effective(integrations.entries()), 'crypto', code), speller: addresses.speller } }),
     addressesKept: addressKeeper({
       ...addresses,
-      pinned: pinnedKeysOf({ service, triage: () => wallet.triage.state(), entries: () => integrations.entries(), pins: accountKeyPinsOf(ctx) }),
       rowNow: (moved) => integrations.entries().find((entry) => entry.id === moved.id && entry.key === moved.key),
       onChange: service.onChange,
       tell: (row, site) => {

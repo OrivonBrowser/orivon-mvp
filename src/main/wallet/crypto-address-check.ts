@@ -4,6 +4,7 @@ import type { IntegrationEntry } from '../../integrations/registry-model.js'
 import type { Connections } from './connections.js'
 import type { CoreCrypto } from '../../wallet/crypto.js'
 import type { WalletService } from './wallet-service.js'
+import type { SiteAddressRefusal } from '../../wallet/triage.js'
 import type { AddressRequest } from '../../wallet/crypto.js'
 
 /** Most sites checked. A person with more connected is refused, as no site can go unchecked. */
@@ -25,7 +26,15 @@ export interface AgainstActive {
   readonly speller: (row: IntegrationEntry) => Speller | undefined
 }
 
-export interface AddressCheckDeps {
+/** What tells of a connected site whose Account gives no address now. */
+export interface UnreadSites {
+  /** Whether the person has an Account that is on. With one, a connected site that has no address now has one that cannot be read (the Account is locked); with none, there is none to keep. */
+  readonly accountOn?: () => boolean
+  /** The keys held for the places a site's address may be at, for a site whose Account gives no key now (`pinnedKeysOf`): undefined when they cannot be told, none for a site that was given no address. */
+  readonly pinned?: (principal: string, code: string) => Promise<readonly PlacedKey[] | undefined>
+}
+
+export interface AddressCheckDeps extends UnreadSites {
   readonly service: Pick<WalletService, 'siteAddress' | 'accountOf'>
   readonly connections: Pick<Connections, 'list'>
   /** The callers that hold an address choice for a code, besides those connected. */
@@ -62,27 +71,30 @@ export interface HeldAddresses {
   readonly unchecked?: readonly string[]
 }
 
-export interface ConnectedAddressDeps extends Pick<AddressCheckDeps, 'service' | 'connections' | 'callersOf'>, Pick<AgainstActive, 'speller'> {
-  /** Whether the person has an Account that is on. With one, a connected site that has no address now has one that cannot be read (the Account is locked); with none, there is none to keep. */
-  readonly accountOn?: () => boolean
-  /** The keys held for the places a site's address may be at, for a site whose Account gives no key now (`pinnedKeysOf`): undefined when they cannot be told, none for a site that was given no address. */
-  readonly pinned?: (principal: string, code: string) => Promise<readonly PlacedKey[] | undefined>
+export interface ConnectedAddressDeps extends Pick<AddressCheckDeps, 'service' | 'connections' | 'callersOf'>, Pick<AgainstActive, 'speller'>, UnreadSites {
 }
 
 export const requestOf = ({ path, format }: Pick<PlacedKey, 'path' | 'format'>): AddressRequest => ({ path, ...(format === undefined ? {} : { format }) })
 
-/** The addresses the Crypto of `row` spells now for the sites connected to its coin. A site none of whose keys can be told now is `unchecked`, and so is one the Crypto spells nothing for. */
-export function connectedAddresses (deps: ConnectedAddressDeps): (row: IntegrationEntry) => Promise<HeldAddresses> {
-  /** The key of the address `principal` has, as its Account gives it now, else those held for the places it may be at. */
-  async function keysOf (principal: string, code: string): Promise<readonly PlacedKey[] | undefined> {
+/** Why an Account that is on may give a site's address later and none now. */
+const UNREAD_NOW: ReadonlySet<SiteAddressRefusal> = new Set(['no-account', 'account-unavailable', 'no-list', 'list-unavailable'])
+
+/** The keys of the address `principal` has, as its Account gives it now, else those held for the places it may be at: none for a site that has no address, undefined when they cannot be told. */
+function keyReader (deps: Pick<ConnectedAddressDeps, 'service' | 'accountOn' | 'pinned'>): (principal: string, code: string) => Promise<readonly PlacedKey[] | undefined> {
+  return async (principal, code) => {
     const found = await deps.service.siteAddress(principal, code)
     if (found.ok) {
       const { address } = found
       const key = await deps.service.accountOf(address.accountEntryId)?.accountGetKey(address.accountId, { scheme: address.scheme, path: address.path })
       if (key?.ok === true) return [{ publicKey: key.publicKey, ...requestOf(address) }]
-    } else if (deps.accountOn?.() !== true || (found.reason !== 'no-account' && found.reason !== 'account-unavailable')) return []
+    } else if (deps.accountOn?.() !== true || !UNREAD_NOW.has(found.reason)) return []
     return await deps.pinned?.(principal, code)
   }
+}
+
+/** The addresses the Crypto of `row` spells now for the sites connected to its coin. A site none of whose keys can be told now is `unchecked`, and so is one the Crypto spells nothing for. */
+export function connectedAddresses (deps: ConnectedAddressDeps): (row: IntegrationEntry) => Promise<HeldAddresses> {
+  const keysOf = keyReader(deps)
 
   return async (row) => {
     const speller = deps.speller(row)
@@ -106,6 +118,7 @@ export function connectedAddresses (deps: ConnectedAddressDeps): (row: Integrati
 
 /** The site whose address `row`'s Crypto would spell differently or that could not be checked, or undefined when every connected site keeps its address. */
 export function addressChecker (deps: AddressCheckDeps): (row: IntegrationEntry) => Promise<AddressProblem | undefined> {
+  const keysOf = keyReader(deps)
   return async (row) => {
     const code = row.key
     const active = deps.against.activeRow(code)
@@ -115,16 +128,14 @@ export function addressChecker (deps: AddressCheckDeps): (row: IntegrationEntry)
     const callers = callersOf(deps, code)
     if (callers.length > MAX_SITES) return { site: `${callers.length} sites`, kind: 'unchecked' }
     for (const principal of callers) {
-      const found = await deps.service.siteAddress(principal, code)
-      if (!found.ok) continue
-      const { address } = found
-      const key = await deps.service.accountOf(address.accountEntryId)?.accountGetKey(address.accountId, { scheme: address.scheme, path: address.path })
-      if (key?.ok !== true) return { site: hostOf(principal), kind: 'unchecked' }
-      const request = { path: address.path, ...(address.format === undefined ? {} : { format: address.format }) }
-      const own = reference === undefined ? null : await reference.addressFromKey(key.publicKey, request)
-      // A Crypto in place that answers nothing leaves it unknown.
-      if (own === null) return { site: hostOf(principal), kind: 'unchecked' }
-      if (await candidate.addressFromKey(key.publicKey, request) !== own) return { site: hostOf(principal), kind: 'moved' }
+      const keys = await keysOf(principal, code)
+      if (keys === undefined) return { site: hostOf(principal), kind: 'unchecked' }
+      for (const key of keys) {
+        const own = reference === undefined ? null : await reference.addressFromKey(key.publicKey, requestOf(key))
+        // A Crypto in place that answers nothing leaves it unknown.
+        if (own === null) return { site: hostOf(principal), kind: 'unchecked' }
+        if (await candidate.addressFromKey(key.publicKey, requestOf(key)) !== own) return { site: hostOf(principal), kind: 'moved' }
+      }
     }
     return undefined
   }
