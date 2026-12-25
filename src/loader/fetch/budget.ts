@@ -190,7 +190,11 @@ export class ByteBudget {
  * the install-origin guard the same way (Rule 3).
  */
 export async function raceAbort<T> (promise: Promise<T>, signal: AbortSignal, makeError: () => Error): Promise<T> {
-  if (signal.aborted) throw makeError()
+  if (signal.aborted) {
+    // The promise is let go here, and it may reject (a read of a body the abort cut off does): an unhandled rejection ends the browser.
+    promise.catch(() => {})
+    throw makeError()
+  }
   return await new Promise<T>((resolve, reject) => {
     const onAbort = (): void => { reject(makeError()) }
     signal.addEventListener('abort', onAbort, { once: true })
