@@ -7,7 +7,7 @@ import { networkInterfaces } from 'node:os'
 import { chosenVerifierPorts, heldNodePorts } from '../verifier/loopback-port.js'
 import { reachesLocalNode } from './local-node-ports.js'
 import type { FrontPortTest } from './local-node-ports.js'
-import { interfaceAddresses, ownNodePlace, reachesOwnNode } from './own-node-place.js'
+import { interfaceAddresses, ownNodePlace, reachesOwnNode, spelledAddress } from './own-node-place.js'
 
 const NONE: ReadonlySet<number> = new Set()
 let integrationPorts: () => ReadonlySet<number> = () => NONE
@@ -73,10 +73,25 @@ export function spendReturnPass (request: ReturnRequest): boolean {
   return true
 }
 
-/** Whether a request to `url` is one a page may not make: it names a port Orivon holds on a name of this computer. A question that cannot be answered refuses. */
+/** Whether `url` names a port an integration listens on at an address of one of this computer's interfaces, where a listener open to the network answers too. */
+export function reachesListenerAddress (url: string): boolean {
+  const ports = integrationPorts()
+  if (ports.size === 0) return false
+  let parsed: URL
+  try {
+    parsed = new URL(url)
+  } catch {
+    return false
+  }
+  if (parsed.port === '' || !ports.has(Number(parsed.port))) return false
+  const host = spelledAddress(parsed.hostname)
+  return addressesHere()?.some((address) => spelledAddress(address) === host) === true
+}
+
+/** Whether a request to `url` is one a page may not make: it names a port Orivon holds on a name or an address of this computer. A question that cannot be answered refuses. */
 export function refusesOwnPort (url: string): boolean {
   try {
-    return reachesLocalNode(url, gatedPorts(), gatedFrontPort)
+    return reachesLocalNode(url, gatedPorts(), gatedFrontPort) || reachesListenerAddress(url)
   } catch {
     return true
   }
