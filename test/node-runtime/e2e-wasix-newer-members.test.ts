@@ -1,5 +1,5 @@
 // What a WebAssembly program asks of the network and of this computer through the members of window.orivon that carry it:
-// a multicast group, the port a connection leaves from, a reset, a server on one address, and as many programs at once as
+// a multicast group, the port a connection leaves from, a reset, a server on one address, and more programs at once than
 // a site gets without asking. The other side is this process, on the same computer.
 //
 //   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/node-runtime/e2e-wasix-newer-members.test.ts
@@ -24,7 +24,8 @@ const SHIM = '../../node_modules/orivon-shim/src/shim/wasix/'
 const PROGRAMS = fileURLToPath(new URL(`${SHIM}programs/`, import.meta.url))
 const GROUP = '239.7.7.9'
 const PORTS = '1024-65535'
-/** More than the 64 a site gets without asking. */
+const PROGRAMS_ASKED = 200
+/** More than the 64 a site gets without asking, and fewer than the 90 one tab holds. */
 const AT_ONCE = 70
 /** Said in the log where a case has no network card to run on, which no runner of CI lacks. */
 const NO_CARD = 'not run: this computer has no network card with an IPv4 address'
@@ -38,8 +39,8 @@ const NETWORK = [
 const net = { tcp: { connect: ['localhost:*'], listen: { local: [PORTS], network: [PORTS] } }, udp: { bind: { local: [PORTS], network: [PORTS] } } }
 const ASKS: Site = {
   origin: 'https://wasix-members-asks.orivon.test',
-  capabilities: { fs: { quotaBytes: 64 * 1_048_576 }, net: { ...net, udp: { ...net.udp, discovery: true } } },
-  grants: [...NETWORK, { capability: 'udp.discovery', patterns: [] }]
+  capabilities: { fs: { quotaBytes: 64 * 1_048_576 }, net: { ...net, udp: { ...net.udp, discovery: true } }, resources: { programs: PROGRAMS_ASKED } },
+  grants: [...NETWORK, { capability: 'udp.discovery', patterns: [] }, { capability: 'resources', patterns: [`programs:${PROGRAMS_ASKED}`] }]
 }
 const PLAIN: Site = { origin: 'https://wasix-members-plain.orivon.test', capabilities: { fs: { quotaBytes: 64 * 1_048_576 }, net }, grants: NETWORK }
 
@@ -164,6 +165,12 @@ describe('a WASIX program and the newer members of the browser', () => {
         expect(await ask(bound, port), bound).toBe(bound)
       }
     }, 90_000)
+
+    it('[app:wasix-programs-past-the-undeclared-limit] runs more programs at once than a site gets without asking, which it declared and was granted', async () => {
+      // An empty tab: a program that has ended may hold its memory for a while.
+      await open(ASKS)
+      expect(await dash(FORKS)).toBe(`running ${AT_ONCE}\n`)
+    }, 180_000)
 
     it('[app:wasix-two-thousand-files] writes, lists and removes two thousand files', async () => {
       await open(ASKS)
