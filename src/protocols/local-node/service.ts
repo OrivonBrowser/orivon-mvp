@@ -5,8 +5,8 @@
 
 import { rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import { InputStream, OutputStream } from '@orivon/shim/wasi-p2/io.js'
-import { componentImports } from '@orivon/shim/wasi-p2/imports.js'
+import { InputStream, OutputStream } from 'orivon-shim/wasi-p2/io.js'
+import { componentImports } from 'orivon-shim/wasi-p2/imports.js'
 import { GUEST_DATA_DIR } from './kind.js'
 import type { Fetcher, NodeKind, Readiness } from './kind.js'
 import { PinMismatch, loadComponent } from './component.js'

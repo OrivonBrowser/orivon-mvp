@@ -1,6 +1,6 @@
 # Bundling a Node dependency graph into a renderer
 
-The live alias map is generated from [`src/shim/module-map.ts`](https://github.com/OrivonBrowser/orivon-shim/blob/main/src/shim/module-map.ts) ([`src/shim/README.md`](https://github.com/OrivonBrowser/orivon-shim/blob/main/src/shim/README.md)) of the package `@orivon/shim`, and a port bundles with
+The live alias map is generated from [`src/shim/module-map.ts`](https://github.com/OrivonBrowser/orivon-shim/blob/main/src/shim/module-map.ts) ([`src/shim/README.md`](https://github.com/OrivonBrowser/orivon-shim/blob/main/src/shim/README.md)) of the package `orivon-shim`, and a port bundles with
 the package's [`src/shim/bundler/`](https://github.com/OrivonBrowser/orivon-shim/tree/main/src/shim/bundler/). The recipe below is what the week-0 spike measured, with the reason for each row, so a row is not
 removed without knowing what it stops. The table is the union of the Vite configs of the spike's gates 1a and 1b,
 and neither carries the whole list: gate 1b has the DHT, `crypto`, `stream`, `string_decoder` and `util` entries

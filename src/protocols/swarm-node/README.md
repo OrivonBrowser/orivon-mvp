@@ -36,7 +36,7 @@ for 250, it spends that thread on connections that peers reset, and a first visi
 small sites open a few seconds sooner and an 8.9 MB file takes more than twice as long, since a Bee peer serves a light
 node only a few chunks a second on credit. A first start finds its bootnodes over UDP DNS, which
 the WASI host serves on IPv4 only, so the node's resolver is refused its IPv6 servers at once
-([`src/shim/wasi-p2/README.md`](https://github.com/OrivonBrowser/orivon-shim/blob/main/src/shim/wasi-p2/README.md) of `@orivon/shim`) and its first peer arrives three to eight seconds
+([`src/shim/wasi-p2/README.md`](https://github.com/OrivonBrowser/orivon-shim/blob/main/src/shim/wasi-p2/README.md) of `orivon-shim`) and its first peer arrives three to eight seconds
 after the start.
 
 **Test seams.** `ORIVON_SWARM_NODE_LIVE=1` runs the real node

@@ -8,7 +8,7 @@
 import { existsSync } from 'node:fs'
 import { createServer } from 'node:http'
 import { createRequire } from 'node:module'
-import { orivonShimPlugin, shimTsconfigRaw } from '@orivon/shim'
+import { orivonShimPlugin, shimTsconfigRaw } from 'orivon-shim'
 import esbuild from 'esbuild'
 import type { Server } from 'node:http'
 import { readFile } from 'node:fs/promises'
@@ -24,7 +24,7 @@ import { assertNoElectronSurvivors } from '../support/launch-electron.mjs'
 import { waitFor } from '../support/smoke-helpers.mjs'
 import type { Manifest } from '../../src/contracts/index.js'
 
-const shimElectron = join(dirname(createRequire(import.meta.url).resolve('@orivon/shim/package.json')), 'src/shim-electron')
+const shimElectron = join(dirname(createRequire(import.meta.url).resolve('orivon-shim/package.json')), 'src/shim-electron')
 /** Whether the installed shim's windows have parents and children, and whether its `webContents` makes a PDF and a picture. */
 const windowsHaveParents = existsSync(join(shimElectron, 'base-window.ts'))
 const picturesThePage = existsSync(join(shimElectron, 'print-pdf.ts'))
@@ -61,13 +61,13 @@ async function builtApp (): Promise<Record<string, Uint8Array>> {
     appPath: APP_PATH,
     mainDirname: APP_PATH
   }
-  const boot = await readFile(inRepo('../../node_modules/@orivon/shim/dist/electron/boot.js'), 'utf8')
+  const boot = await readFile(inRepo('../../node_modules/orivon-shim/dist/electron/boot.js'), 'utf8')
   const page = (title: string): Uint8Array => text(`<!doctype html><html><head><script src="/boot.js"></script><title>${title}</title></head><body><h1>${title}</h1></body></html>`)
   return {
     '/index.html': page(TITLE),
     '/hidden.html': page('a hidden page'),
     '/boot.js': text(`${boot}\n__orivonElectronBoot(${JSON.stringify(config)})\n`),
-    '/runtime.js': await bundleForApp(inRepo('../../node_modules/@orivon/shim/src/shim/bundler/shared-runtime.ts')),
+    '/runtime.js': await bundleForApp(inRepo('../../node_modules/orivon-shim/src/shim/bundler/shared-runtime.ts')),
     '/main.js': (main.outputFiles[0] as { contents: Uint8Array }).contents
   }
 }

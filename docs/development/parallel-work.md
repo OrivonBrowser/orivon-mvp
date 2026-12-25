@@ -38,7 +38,7 @@ change belongs in their stream.
 | `contracts` | `src/contracts/` | n/a | **change-controlled**, see below |
 | `shared` | `src/shared/` | n/a | **change-controlled**, same rules as `contracts`. Empty by design; see its `README.md` |
 | `broker` | `src/broker/` and its seven directories (`policy/`, `grants/`, `handles/`, `capabilities/`, `transport/`, `adapters/`, `route/`), `src/preload/app.ts`, `src/preload/surface/orivon.ts`, `src/preload/ports/socket-bridge.ts`, `src/preload/ports/socket.ts`, `src/preload/surface/main-world-*.ts` | 2 | critical path |
-| `shim` | the `@orivon/shim` pin in `package.json`, the `renderer.resolve.alias` map in `electron.vite.config.ts`; the shim's source is its own repository, [`orivon-shim`](https://github.com/OrivonBrowser/orivon-shim) | 3 | |
+| `shim` | the `orivon-shim` pin in `package.json`, the `renderer.resolve.alias` map in `electron.vite.config.ts`; the shim's source is its own repository, [`orivon-shim`](https://github.com/OrivonBrowser/orivon-shim) | 3 | |
 | `loader` | `src/loader/` | 4 | **done** |
 | `ports` | nothing here: the ports and their harness live in `orivon-ports` (`ADR-0020`). A gap a port finds is fixed by the stream that owns the path | 5 | under way |
 | `ens-ipfs` | `src/protocols/` (the registry, `resolution/`, `ens/`, `ipfs/`, `verifier-host/`), `src/main/verifier/` | 6 | **done**, maintenance only |
@@ -257,7 +257,7 @@ class of conflict git cannot see, and CI is what catches it:
 With no dedicated code reviewer, **CI is the reviewer**, so a PR whose `check` or selected e2e shards are red does not
 merge, ever. The e2e shards are the specs the changed files can reach (`test/impact-map.json`; `node
 scripts/ci/select-e2e.mjs --base origin/main` prints them). A change at a boundary (broker, contracts, preload,
-loader, a new pin of `@orivon/shim`) takes the `ci:e2e-full` label, so the whole suite runs before it merges.
+loader, a new pin of `orivon-shim`) takes the `ci:e2e-full` label, so the whole suite runs before it merges.
 
 ---
 

@@ -81,7 +81,7 @@ on, what it must never import.
 A new component is labelled the same way, by whether it would outlive a change of the engine beneath
 it ([`CLAUDE.md`](CLAUDE.md) Rule 5): the label says where care is worth spending.
 
-The Node shim is the package [`@orivon/shim`](https://github.com/OrivonBrowser/orivon-shim), built
+The Node shim is the package [`orivon-shim`](https://github.com/OrivonBrowser/orivon-shim), built
 in its own repository, pinned to an exact version
 ([`ADR-0119`](docs/decisions/ADR-0119-the-node-shim-is-its-own-repository-under-mit-and-orivon-pins-a-version-of-it.md))
 and bundled into the page and the hidden child host; its tables of what works live there.

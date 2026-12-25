@@ -23,11 +23,11 @@ describe('a package carries no node_modules', () => {
   })
 
   it('installs the Node shim, and every package it stands on', () => {
-    expect(manifest.devDependencies?.['@orivon/shim'], 'the shim is a devDependency, which the build bundles').toBeDefined()
+    expect(manifest.devDependencies?.['orivon-shim'], 'the shim is a devDependency, which the build bundles').toBeDefined()
     const shim = JSON.parse(readFileSync(resolve(shimRoot, 'package.json'), 'utf8')) as Manifest
     const named = Object.keys(shim.dependencies ?? {})
     expect(named.length).toBeGreaterThan(0)
-    for (const name of named) expect(installedPackage(name, shimRoot), `${name}, a dependency of @orivon/shim`).toBeDefined()
+    for (const name of named) expect(installedPackage(name, shimRoot), `${name}, a dependency of orivon-shim`).toBeDefined()
   })
 
   it('holds, at the top of node_modules, each package the page build aliases a Node module to', () => {
