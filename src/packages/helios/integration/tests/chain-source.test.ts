@@ -70,6 +70,22 @@ describe('the source of one network in the page', () => {
     }
   })
 
+  it('keeps the client of a newer start when an older one that was given back fails late', async () => {
+    const { start, started } = standIn()
+    let refuse: ((error: Error) => void) | undefined
+    let asked = 0
+    const servers = async (): Promise<undefined> => { if (asked++ === 0) await new Promise((_resolve, reject) => { refuse = reject }); return undefined }
+    const source = createChainSource({ network: 'mainnet', fetch: never, store: storedCheckpoints(memory()), now: () => NOW, start, servers })
+    const first = source.provider.request({ method: 'eth_blockNumber' }).catch(() => 'failed')
+    await vi.advanceTimersByTimeAsync(0)
+    source.release()
+    await source.provider.request({ method: 'eth_blockNumber' })
+    refuse?.(new Error('the first start failed'))
+    expect(await first).toBe('failed')
+    await source.provider.request({ method: 'eth_chainId' })
+    expect(started).toHaveLength(1)
+  })
+
   it('gives the client a fetch that reaches its servers alone and follows no redirect of theirs', async () => {
     const { start, started } = standIn()
     const answered: string[] = []
