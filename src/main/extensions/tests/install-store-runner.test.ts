@@ -295,3 +295,25 @@ describe('installFromStoreCrx', () => {
 })
 
 
+
+describe('installFromStoreCrx and the version of a download', () => {
+  const { session } = fakeSession()
+  const versioned = (version: string, dev: KeyPair): StoreCrx => buildStoreCrx({ ...STORE_MANIFEST, version }, dev)
+
+  async function install (userDataPath: string, crx: StoreCrx, announcedVersion?: string): Promise<{ installed: boolean }> {
+    const ctx = { userDataPath, session, prompt: ALWAYS_ALLOW }
+    return await installFromStoreCrx(ctx, crx.bytes, crx.id, undefined, { publisherKeyHash: crx.publisherKeyHash, ...(announcedVersion === undefined ? {} : { announcedVersion }) })
+  }
+
+  it('takes a newer or the same version, refuses an older one, and one that is not the announced one', async () => {
+    await withTempDir(async (userDataPath) => {
+      const dev = makeRsaKeyPair()
+      expect((await install(userDataPath, versioned('2.0', dev))).installed).toBe(true)
+      expect((await install(userDataPath, versioned('1.9', dev))).installed).toBe(false)
+      expect((await install(userDataPath, versioned('2.0', dev))).installed).toBe(true)
+      expect((await install(userDataPath, versioned('2.1', dev), '2.2')).installed).toBe(false)
+      expect((await install(userDataPath, versioned('2.1', dev), '2.1')).installed).toBe(true)
+      expect(readRegistry(userDataPath).map((entry) => entry.version)).toEqual(['2.1'])
+    })
+  })
+})

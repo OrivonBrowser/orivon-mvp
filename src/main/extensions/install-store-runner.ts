@@ -13,6 +13,7 @@ import { patchStoreUpdater, readRegistry } from './registry-runner.js'
 import { readBaseManifestText } from './effective-manifest-runner.js'
 import { finishInstall, type InstallContext, type InstallOutcome } from './install-runner.js'
 import { downloadCrxBytes } from '../../../vendor/electron-chrome-web-store/src/browser/installer.js'
+import { compareVersions } from '../../../vendor/electron-chrome-web-store/src/browser/utils.js'
 import { refusePrivateInstall } from './install-private.js'
 import { storeCrxDownloadUrl, storeTestPublisherKeyHash } from './store-download-seam.js'
 
@@ -41,6 +42,8 @@ export interface InstallFromStoreOptions {
    * this call holds an update back for consent, so `updateFromStore` can
    * re-fetch the exact bytes without another Omaha check. */
   readonly downloadUrl?: string
+  /** The version the update check named for this download: the download must be it. */
+  readonly announcedVersion?: string
   /** Test-only seam, threaded straight to crx.ts's `verifyCrx3` -- see its
    * own doc. Falls back to store-download-seam.ts's env-driven override
    * (e2e builds only), then to crx.ts's real Chrome Web Store key hash. */
@@ -86,6 +89,17 @@ export async function installFromStoreCrx (
   }
   const rawManifest = peekManifest(crx.archive)
 
+  // A release signed by the same keys as the one installed may still be an older one.
+  const offered = readExtensionManifest(rawManifest)
+  const current = readBaseManifestText(join(ctx.userDataPath, 'extensions', expectedId))
+  const held = current === undefined ? undefined : readExtensionManifest(JSON.parse(current))
+  if (offered.ok && options.announcedVersion !== undefined && offered.facts.version !== options.announcedVersion) {
+    return { installed: false, reason: 'the download is not the version the update check named' }
+  }
+  if (offered.ok && held?.ok === true && compareVersions(offered.facts.version, held.facts.version) < 0) {
+    return { installed: false, reason: `the download is version ${offered.facts.version}, older than the installed ${held.facts.version}` }
+  }
+
   // No prompt here means the person approved a manifest elsewhere (the store page, or the
   // version already installed); without it, or with one that does not parse, refuse.
   if (options.skipPrompt === true && approvedManifest === undefined) {
@@ -93,7 +107,7 @@ export async function installFromStoreCrx (
   }
   if (approvedManifest !== undefined) {
     // What the person approved is the installed manifest, not the loaded copy their own choices (granted optional permissions, site access) changed.
-    const installed = readBaseManifestText(join(ctx.userDataPath, 'extensions', expectedId))
+    const installed = current
     const approved = readExtensionManifest(JSON.parse(installed ?? approvedManifest))
     const next = readExtensionManifest(rawManifest)
     if (!approved.ok || !next.ok) return { installed: false, reason: 'the approved or downloaded manifest could not be read' }
@@ -157,5 +171,5 @@ export async function updateFromStore (ctx: InstallContext, id: string): Promise
   const pending = entry?.updater.kind === 'store' ? entry.updater.pendingUpdate : undefined
   if (pending === undefined) return { installed: false, reason: 'no update is pending' }
   const { bytes } = await downloadCrxBytes(pending.url)
-  return await installFromStoreCrx(ctx, bytes, id)
+  return await installFromStoreCrx(ctx, bytes, id, undefined, { announcedVersion: pending.version })
 }

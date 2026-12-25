@@ -81,14 +81,15 @@ const verifyCrx: VerifyCrx = (crx, expectedId) => {
 export function buildWebStoreHost (ctx: InstallContext): WebStoreHost {
   return {
     crxUrl: storeCrxOverrideUrl,
-    installCrx: async (crx, expectedId, approvedManifest, downloadUrl) => {
+    installCrx: async (crx, expectedId, approvedManifest, downloadUrl, announcedVersion) => {
       const existing = readRegistry(ctx.userDataPath).find((entry) => entry.id === expectedId)
       if (existing !== undefined && existing.updater.kind !== 'store') {
         throw new Error(`${expectedId} is not managed by the Chrome Web Store; refusing to install over it`)
       }
       const outcome = await installFromStoreCrx(ctx, crx, expectedId, approvedManifest, {
         skipPrompt: true,
-        ...(downloadUrl === undefined ? {} : { downloadUrl })
+        ...(downloadUrl === undefined ? {} : { downloadUrl }),
+        ...(announcedVersion === undefined ? {} : { announcedVersion })
       })
       if (!outcome.installed) throw new Error(outcome.reason)
     },

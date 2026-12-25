@@ -62,6 +62,7 @@ type ExtensionUpdate = {
   name: string
   version: string
   url: string
+  sha256?: string
 }
 
 const SYSTEM_IDLE_DURATION = 1 * 60 * 60 * 1000 // 1 hour
@@ -194,16 +195,20 @@ async function fetchAvailableUpdates(extensions: Electron.Extension[]): Promise<
         const extension = extensionMap[extensionId]!
         const manifest = app.updatecheck.manifest!
         const pkg = manifest.packages.package[0]!
+        // Orivon patch 16: an update is downloaded over https only.
+        const url = app.updatecheck.urls!.url.find((entry) => entry.codebase.startsWith('https://'))?.codebase
         return {
           extension,
           id: extensionId,
           version: manifest.version,
           name: pkg.name,
-          url: app.updatecheck.urls!.url[0]!.codebase,
+          url: url ?? '',
+          ...(pkg.hash_sha256 ? { sha256: pkg.hash_sha256 } : {}),
         }
       })
       // Remove extensions without newer version
       .filter((update) => {
+        if (update.url === '') return false
         const extension = extensionMap[update.id]!
         return compareVersions(extension.version, update.version) < 0
       })
@@ -239,6 +244,7 @@ async function updateExtension(
       extensionId,
       host,
       JSON.stringify(oldExtension.manifest),
+      update,
     )
     return
   }
@@ -262,7 +268,7 @@ async function updateExtension(
   // Download update. downloadExtensionFromURL verifies the CRX before unpacking
   // it, so the old (still-loaded) version is left untouched on a failed verify.
   const extensionsPath = path.join(oldExtension.path, '..', '..')
-  const updatePath = await downloadExtensionFromURL(update.url, extensionsPath, verifyCrx, extensionId)
+  const updatePath = await downloadExtensionFromURL(update.url, extensionsPath, verifyCrx, extensionId, undefined, undefined, update)
   d('downloaded update %s@%s', extensionId, update.version)
 
   // Reload extension if already loaded

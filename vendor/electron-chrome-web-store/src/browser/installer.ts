@@ -1,6 +1,7 @@
 // Orivon patch: see types.ts's own doc on this reference (UPSTREAM.md patch 6).
 /// <reference types="chrome" />
 import * as fs from 'node:fs'
+import { createHash } from 'node:crypto'
 import * as os from 'node:os'
 import * as path from 'node:path'
 import { Readable } from 'node:stream'
@@ -162,8 +163,14 @@ export async function downloadExtensionFromURL(
   expectedExtensionId?: string,
   host?: WebStoreHost,
   approvedManifest?: string,
+  // Orivon patch 16: what the update check said the download is.
+  announced?: { version: string; sha256?: string },
 ): Promise<string> {
   const { bytes: crxBuffer, crx } = await downloadCrxBytes(url)
+
+  if (announced?.sha256 && createHash('sha256').update(crxBuffer).digest('hex') !== announced.sha256.toLowerCase()) {
+    throw new Error('CRX does not match the hash its update check announced')
+  }
 
   if (expectedExtensionId && expectedExtensionId !== crx.extensionId) {
     throw new Error(
@@ -183,7 +190,7 @@ export async function downloadExtensionFromURL(
   // this function normally returns is meaningless here; nothing that calls
   // it with a host reads the result.
   if (host) {
-    await host.installCrx(crxBuffer, crx.extensionId, approvedManifest, url)
+    await host.installCrx(crxBuffer, crx.extensionId, approvedManifest, url, announced?.version)
     return ''
   }
 

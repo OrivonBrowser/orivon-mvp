@@ -153,6 +153,10 @@
     not `data:`, or https on the store or Google's picture hosts, is refused, and the read follows no
     redirect. Reason: the page names the address and it is read before the person is asked.
 
+16. **An update is what was announced.** `src/browser/updater.ts`, `installer.ts` and `types.ts`: only an https
+    download address is taken, the bytes must have the announced `hash_sha256`, and `installCrx` is given the
+    announced version. Reason: an older release signed by the same keys passes every signature check.
+
 Nothing else changed; upstream code is not reformatted.
 
 ## Native-code check
