@@ -3,7 +3,8 @@
 // Pure: no `electron` import.
 
 const isWebAddress = (url: string): boolean => url.startsWith('http://') || url.startsWith('https://')
-const isBlank = (url: string): boolean => url === '' || url === 'about:blank'
+// A query or a fragment leaves a blank document blank, with its opener's origin.
+const isBlank = (url: string): boolean => url === '' || /^about:blank(?:[?#]|$)/.test(url)
 
 /** The web address inside a `blob:` address, or undefined when the document it made had an opaque origin. */
 function blobInner (url: string): string | undefined {
