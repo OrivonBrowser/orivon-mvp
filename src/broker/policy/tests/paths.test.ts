@@ -535,3 +535,10 @@ describe('fileNameOf -- the basename a FileHandle carries, never a folder', () =
     }
   })
 })
+
+describe('confinePath and names Windows would read as a stream', () => {
+  it('refuses a colon in a segment of a Windows root, and keeps it elsewhere', () => {
+    expect(confinePath('C:\\apps\\foo', 'note.txt:hidden', (path) => path).ok).toBe(false)
+    expect(confinePath('/apps/foo', 'note.txt:kept', (path) => path).ok).toBe(true)
+  })
+})

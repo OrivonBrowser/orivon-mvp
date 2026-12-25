@@ -18,13 +18,14 @@ export interface Listed {
   readonly root: string
   readonly path: string
   readonly realpath: (path: string) => string
+  readonly readLink?: ((path: string) => string | undefined) | undefined
 }
 
 const NEITHER = { isFile: false, isDirectory: false }
 
 /** The confined path `name` in `listed` is opened by, or `undefined` where a call naming it would be refused. */
 function linkTarget (listed: Listed, name: string): string | undefined {
-  const confined = confinePath(listed.root, posix.join(listed.path, name), listed.realpath)
+  const confined = confinePath(listed.root, posix.join(listed.path, name), listed.realpath, { readLink: listed.readLink })
   return confined.ok ? confined.resolved : undefined
 }
 
@@ -158,7 +159,7 @@ Pick<BrokerFsMethods, EntryCall> & { sync: Pick<BrokerFsSyncMethods, EntryCall> 
     const key = canonical(origin)
     const { root, resolved, grant } = confineForOrigin(key, path, READS_ROOT)
     return await runFsIo(key, grant, async () => await describeEntries(
-      await deps.fs.readdirKinds(resolved), { root, path, realpath: deps.fs.realpathSync }, async (target) => await deps.fs.stat(target)))
+      await deps.fs.readdirKinds(resolved), { root, path, realpath: deps.fs.realpathSync, readLink: deps.fs.readLink }, async (target) => await deps.fs.stat(target)))
   }
 
   /** An empty folder holds no bytes, so the quota does not move. */
@@ -198,7 +199,7 @@ Pick<BrokerFsMethods, EntryCall> & { sync: Pick<BrokerFsSyncMethods, EntryCall> 
     readdirKinds: (origin, path) => {
       const { root, resolved } = confineForOrigin(canonical(origin), path, READS_ROOT)
       const io = syncIo()
-      return describeEntries.sync(io.readdirKinds(resolved), { root, path, realpath: deps.fs.realpathSync }, (target) => io.stat(target))
+      return describeEntries.sync(io.readdirKinds(resolved), { root, path, realpath: deps.fs.realpathSync, readLink: deps.fs.readLink }, (target) => io.stat(target))
     },
     rmdir: (origin, path) => {
       const { resolved } = confineForOrigin(canonical(origin), path)

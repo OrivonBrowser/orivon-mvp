@@ -9,7 +9,7 @@
 // here instead.
 
 import {
-  chmodSync, closeSync, constants, existsSync, fchmodSync, fstatSync, openSync, lstatSync, mkdirSync, readdirSync, realpathSync, renameSync, rmdirSync, rmSync, statSync, utimesSync, writeFileSync
+  chmodSync, closeSync, constants, existsSync, fchmodSync, fstatSync, openSync, lstatSync, mkdirSync, readdirSync, readlinkSync, realpathSync, renameSync, rmdirSync, rmSync, statSync, utimesSync, writeFileSync
 } from 'node:fs'
 import type { Dirent } from 'node:fs'
 import {
@@ -37,6 +37,14 @@ import { readDescriptorLimit } from './descriptor-limit.js'
 
 function toRawEntry (entry: Dirent): RawDirEntry {
   return { name: entry.name, isFile: entry.isFile(), isDirectory: entry.isDirectory(), isLink: entry.isSymbolicLink() }
+}
+
+function readLink (path: string): string | undefined {
+  try {
+    return lstatSync(path).isSymbolicLink() ? readlinkSync(path) : undefined
+  } catch {
+    return undefined
+  }
 }
 
 /** `rmdir` of what is not a directory answers ENOENT on Windows and ENOTDIR elsewhere: this is the one answer for all. */
@@ -169,6 +177,7 @@ export function nodeFs (userDataPath: string): BrokerFs {
     },
     dataRoot: () => userDataPath,
     realpathSync,
+    readLink,
     watcher: createFolderWatcher(),
     // NEITHER readFile NOR writeFile CATCHES. capabilities/fs.ts's `mapIoError`
     // is the one place an errno becomes an OrivonError; a catch here that

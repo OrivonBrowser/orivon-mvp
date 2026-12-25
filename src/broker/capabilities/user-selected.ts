@@ -115,7 +115,7 @@ export function createUserSelectedCapability (
 
   /** `confineForOrigin`'s own root-parametrised twin -- same `confinePath` call, a picked folder in place of `deps.fs.rootFor(origin)`. */
   function confineToRoot (root: string, path: string, options?: { allowRoot?: boolean }): string {
-    const confined = confinePath(root, path, deps.fs.realpathSync, options)
+    const confined = confinePath(root, path, deps.fs.realpathSync, { ...options, readLink: deps.fs.readLink })
     if (!confined.ok) throw fail(CONFINEMENT_ERROR_CODE, 'the path is outside the picked folder')
     return confined.resolved
   }
@@ -155,7 +155,7 @@ export function createUserSelectedCapability (
       return await runDirIo<readonly DirectoryEntry[] | readonly string[]>(key, entry.id, async () => {
         const resolved = resolveOptional(path)
         if (opts?.kinds !== true) return await deps.fs.readdir(resolved)
-        return await describeEntries(await deps.fs.readdirKinds(resolved), { root, path: path ?? '.', realpath: deps.fs.realpathSync }, async (target) => await deps.fs.stat(target))
+        return await describeEntries(await deps.fs.readdirKinds(resolved), { root, path: path ?? '.', realpath: deps.fs.realpathSync, readLink: deps.fs.readLink }, async (target) => await deps.fs.stat(target))
       })
     }
 

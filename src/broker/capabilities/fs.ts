@@ -80,7 +80,7 @@ export function createFsCapability ({ deps, handleTable, ledger, canonical }: Fs
     const grant = ledger.currentGrant(key, 'fs')
     if (grant === undefined) throw fail('denied', 'fs is not granted to this origin')
     const root = deps.fs.rootFor(key)
-    const confined = confinePath(root, path, deps.fs.realpathSync, options)
+    const confined = confinePath(root, path, deps.fs.realpathSync, { ...options, readLink: deps.fs.readLink })
     if (!confined.ok) throw fail(CONFINEMENT_ERROR_CODE, "the path is outside this app's files directory")
     return { root, resolved: confined.resolved, grant }
   }
