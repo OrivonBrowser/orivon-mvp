@@ -116,10 +116,9 @@ counts every origin as routed, through the default tunnel (or through Nym when t
 switched off meanwhile, because which ones were routed is not known; the Settings card says so in one sentence. A
 switch that cannot be saved is refused and changes nothing, so a switch never shows on when it is not kept.
 
-**An app whose session could not be pointed at its front is stopped, not opened as a website.** The loader gives it a
-partition answered by a handler that refuses everything and says the tunnel could not start
-([`../../loader/electron/app-partitions.ts`](../../loader/electron/app-partitions.ts)'s `prepareAppSessionOrStop`), and
-the session is held on the rule that reaches nothing. Each later load of the app points it again.
+**An app whose session could not be pointed at its front is stopped, not opened as a website.** The loader's
+`prepareAppSessionOrStop` ([`app-partitions.ts`](../../loader/electron/app-partitions.ts)) gives it a partition that
+refuses everything, says the tunnel could not start, and tries again at each load; the session reaches nothing.
 
 **The lookups made about a routed app read its route again for every hop.** A tab icon followed through redirects asks
 for the route's session before each request, so a switch made during the chain applies to the next hop.
