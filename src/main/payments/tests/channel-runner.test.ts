@@ -51,6 +51,8 @@ describe('a leg of an installed facilitator carried by the runner', () => {
     expect(begun.ok).toBe(true)
     await runner.settled()
     if (begun.ok) expect(await begun.outcome).toBe('paid')
+    // The receipt names what paid the payee, never the person's own deposit.
+    if (begun.ok) expect(await begun.txid).toBe(PAYOUT)
     expect(r.eth.world.sent).toHaveLength(1)
     expect(runner.problems()).toEqual([])
     expect(stored(dir).payments).toEqual([])

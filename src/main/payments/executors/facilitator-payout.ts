@@ -101,7 +101,7 @@ export interface PayoutDeps {
 }
 
 export type Payout =
-  | { readonly outcome: 'paid', readonly amount: bigint, readonly ref?: string, readonly preimage?: string }
+  | { readonly outcome: 'paid', readonly amount: bigint, readonly ref?: string, readonly transaction?: string, readonly preimage?: string }
   | { readonly outcome: 'returned' }
   | { readonly outcome: 'waiting' | 'step' | 'failed', readonly words?: string }
 const WAITING: Payout = { outcome: 'waiting' }
@@ -141,7 +141,7 @@ async function tokenPayout (eth: EthPort, claims: Set<string>, state: LegState, 
   if (found === undefined || !await carriesDeposit(eth, chainId, named, senders ?? [], state.txid, signal)) return WAITING
   const ref = `${transaction}:${String(found.at)}`
   claims.add(ref)
-  return { outcome: 'paid', amount: found.amount, ref }
+  return { outcome: 'paid', amount: found.amount, ref, transaction }
 }
 
 /** What the facilitator's `sent` means for an Ether, Bitcoin or invoice payout. */
@@ -153,10 +153,10 @@ async function sentPayout (ports: PaymentPorts, state: LegState, said: StatusAns
   if (transaction === undefined || delivered === undefined || delivered < least) return WAITING
   if (kind === 'ether') {
     const named = await inBlock(ports.eth, state.chainId ?? 1, transaction, signal)
-    return named === undefined || named.blockNumber < ownBlock ? WAITING : { outcome: 'paid', amount: delivered }
+    return named === undefined || named.blockNumber < ownBlock ? WAITING : { outcome: 'paid', amount: delivered, transaction }
   }
   const confirmations = await ports.btc.confirmations(transaction, signal).catch((): null => null)
-  return confirmations === null || !settledAt(BITCOIN_CODE, confirmations) ? WAITING : { outcome: 'paid', amount: delivered }
+  return confirmations === null || !settledAt(BITCOIN_CODE, confirmations) ? WAITING : { outcome: 'paid', amount: delivered, transaction }
 }
 
 /** What is shown of the payout once the person's own transaction is in the block `ownBlock` (0 for a Bitcoin deposit, which is on another chain than a token or Ether payout). */
@@ -177,7 +177,7 @@ export async function payout (deps: PayoutDeps, claims: Set<string>, facilitator
 export function settled (state: LegState, paid: Payout): LegState {
   const { words: _words, ...rest } = state
   switch (paid.outcome) {
-    case 'paid': return { ...rest, phase: 'done', delivered: paid.amount.toString(), ...(paid.ref === undefined ? {} : { payout: paid.ref }), ...(paid.preimage === undefined ? {} : { preimage: paid.preimage }) }
+    case 'paid': return { ...rest, phase: 'done', delivered: paid.amount.toString(), ...(paid.ref === undefined ? {} : { payout: paid.ref }), ...(paid.transaction === undefined ? {} : { paidBy: paid.transaction }), ...(paid.preimage === undefined ? {} : { preimage: paid.preimage }) }
     case 'failed': return { ...failed(rest, 'the facilitator could not finish the payment'), ...(paid.words === undefined ? {} : { words: paid.words }) }
     case 'returned': return { ...undelivered(rest), phase: 'refunded' }
     case 'step': return { ...rest, phase: 'refund-pending', ...(paid.words === undefined ? {} : { words: paid.words }) }

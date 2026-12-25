@@ -51,7 +51,7 @@ describe('a payout the facilitator names for a leg', () => {
     const r = channelRig()
     const { executor, state } = await waiting(r)
     r.eth.world.receipts.set(PAYOUT, paying(PAYOUT, OUTPUT, 101, PAYEE, USDC, CONTRACT, state.txid))
-    expect(await executor.advance(state, r.signal)).toMatchObject({ phase: 'done', payout: `${PAYOUT}:0` })
+    expect(await executor.advance(state, r.signal)).toMatchObject({ phase: 'done', payout: `${PAYOUT}:0`, paidBy: PAYOUT })
 
     const again = channelRig()
     const second = await waiting(again)
