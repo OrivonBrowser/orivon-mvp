@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { FakeNode } from '../../../tests/fake-dom.js'
-import type { EntrySummary, IntegrationRow, PageContext, Snapshot } from '../types.js'
+import type { EntryDetail, IntegrationRow, PageContext, Snapshot } from '../types.js'
 import { healthView } from '../views/health.js'
 import { actionsSection } from '../views/sections/actions.js'
 import { removeCell } from '../views/row.js'
@@ -72,7 +72,7 @@ describe.each([['that keeps keys on this computer', true], ['of any other kind',
   const context = { ...CONTEXT, snapshot: { rows: [row], groups: [], gaps: [] } as unknown as Snapshot, isPrivate: false } as PageContext
 
   it('says so on the integration\'s own page', () => {
-    const entry = { id: row.id, name: row.name, removable: true } as unknown as EntrySummary
+    const entry = { id: row.id, name: row.name, removable: true } as unknown as EntryDetail
     const { armed } = armedButton(() => actionsSection.render([row], context, entry) as unknown as FakeNode)
     expect(armed.textContent).toBe(words)
     expect(armed.getAttribute('aria-label')).toBe(label)

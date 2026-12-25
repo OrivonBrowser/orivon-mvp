@@ -20,7 +20,7 @@ interface FakeView {
   readonly options: { noDialogs?: boolean }
   readonly heard: Map<string, (event: { returnValue?: unknown }) => void>
   readonly closed: () => boolean
-  readonly webContents: { isDestroyed: () => boolean, close: () => void, setWindowOpenHandler: () => void, on: () => void, loadURL: () => Promise<void> }
+  readonly webContents: { isDestroyed: () => boolean, close: () => void, setWindowOpenHandler: () => void, on: () => void, loadURL: () => Promise<void>, ipc: { on: (channel: string, listener: (event: { returnValue?: unknown }) => void) => void } }
   readonly setBounds: (box: Box) => void
   readonly getBounds: () => Box
   readonly getVisible: () => boolean
