@@ -19,6 +19,12 @@ request; when it gives a provider, the connection is `tls.connect` over the stre
 name, unresolved here, with the certificate checked against that name as on a direct dial. A provider that cannot
 connect fails the request, and nothing is dialled directly in its place.
 
+A request body is read first; then the grant is asked again and the route read, with nothing awaited before the dial.
+A request whose route changes under it ends, waiting or streaming, as a broker socket does
+([`ADR-0080`](../../../docs/decisions/ADR-0080-an-installed-app-can-send-everything-through-one-proxy.md)); a tunnelled one whose tunnel is switched off goes on. A port Orivon itself
+listens on on this computer is never reached (`ownPort`). A granted name that resolves elsewhere on this computer or
+the local network is, as security-model.md T12 records.
+
 Why a cross-origin request inside an app's own partition reaches this path at all (A143), and
 why plain `http:` stays denied (A163), is `../serve/serve.ts`'s `fetchThirdParty` doc.
 

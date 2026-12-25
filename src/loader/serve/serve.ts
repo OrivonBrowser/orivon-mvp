@@ -105,7 +105,7 @@ export type AuthoriseReach = (host: string, port: number) => Promise<ConnectSecu
  * implementation (`reach/reach.ts`'s `nodeReachDial`) is wired in by
  * electron/serve.ts.
  */
-export type ReachDial = (request: Request, host: string, port: number) => Promise<Response>
+export type ReachDial = (request: Request, host: string, port: number, stillAllowed?: () => Promise<void>) => Promise<Response>
 
 /**
  * Reports one request's pin-coverage outcome (pin-coverage.ts), called once
@@ -236,7 +236,9 @@ export async function fetchThirdParty (
 
   let response: Response
   try {
-    response = await reachDial(request, decision.host, port)
+    response = await reachDial(request, decision.host, port, async () => {
+      if (!(await authoriseReach(url.hostname, port)).allowed) throw new Error('this host is no longer granted to this app')
+    })
   } catch (error) {
     release()
     recordCoverage?.('denied')

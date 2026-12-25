@@ -280,6 +280,8 @@ export interface Broker {
     socketUsageSync(origin: string): SocketUsage
     /** Whether a system proxy applies to a direct dial of `host`:`port` by `origin`'s app (T20); false for a routed app, or a page whose `way` is routed. The loader dials with Node, which never sees the proxy, so it asks. Never throws. */
     reachBypassesProxy(origin: string, host: string, port: number, way?: CallWay): Promise<boolean>
+    /** `CreateBrokerOptions.ownLoopbackPort`, for the loader's reach path, which dials for itself. */
+    ownsLoopbackPort(port: number): boolean
     /** The TLS listeners `origin` holds now, for `orivon://report`: port, scope, certificate subject and expiry, handshakes failed and the last error code, never key material (security-model.md T11d). Allocates nothing and never throws. */
     tlsListenersSync(origin: string): readonly TlsListenerReport[]
   }
