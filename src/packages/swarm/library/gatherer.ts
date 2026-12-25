@@ -154,7 +154,8 @@ export interface SwarmRoot {
 export type SwarmSite = Omit<MountedSite, 'root'> & { readonly root: SwarmRoot, readonly feeds: readonly SwarmFeedStep[] }
 
 /** What `createSwarmGatherer` makes: a gatherer whose mounts are rooted at the reference they read and report the feeds they followed. */
-export type SwarmGatherer = Omit<DataGatherer, 'mount'> & { readonly mount: (...args: Parameters<DataGatherer['mount']>) => Promise<SwarmSite> }
+/** `floors` names the partition whose feed floors a mount with no partition follows by: it keeps no chunk and no update there. */
+export type SwarmGatherer = Omit<DataGatherer, 'mount'> & { readonly mount: (...args: [...Parameters<DataGatherer['mount']>, floors?: string]) => Promise<SwarmSite> }
 
 export function createSwarmGatherer (options: SwarmGathererOptions): SwarmGatherer {
   const limits: SwarmLimits = { ...DEFAULT_LIMITS, ...options.limits }
@@ -170,7 +171,7 @@ export function createSwarmGatherer (options: SwarmGathererOptions): SwarmGather
   return {
     id: 'swarm',
     supports: (records) => swarmRecord(records) !== undefined,
-    async mount (name, records, signal = new AbortController().signal, partition?: string, hints?: MountHints): Promise<SwarmSite> {
+    async mount (name, records, signal = new AbortController().signal, partition?: string, hints?: MountHints, floors?: string): Promise<SwarmSite> {
       const record = swarmRecord(records)
       if (record === undefined) throw new ResolutionError('unsupported', `no record of ${name} names Swarm content`)
       if (deps === undefined) throw Object.assign(new ResolutionError('unavailable', 'this build has no Swarm node to load from yet, so Swarm content cannot be opened'), { lasting: true })
@@ -235,7 +236,7 @@ export function createSwarmGatherer (options: SwarmGathererOptions): SwarmGather
         report?.(`Asking ${sourceNamed} for the newest update of a feed`)
         sayWaiting(node)
         await node.ready(signal, fromDisk)
-        const resolved = await resolveFeed(feed, deps, indexesOf(partition), signal, onRefusal)
+        const resolved = await resolveFeed(feed, deps, indexesOf(partition ?? floors), signal, onRefusal)
         if (keeping !== undefined && partition !== undefined) keeping.keep(feed, partition, resolved)
         return resolved
       }

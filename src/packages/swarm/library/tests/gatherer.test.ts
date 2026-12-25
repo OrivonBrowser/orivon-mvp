@@ -244,6 +244,16 @@ describe('the Swarm gatherer', () => {
       return { store, feedRoot, roots }
     }
 
+    it('follows a mount with no space by the floors of the space it names, and leaves the shared ones alone', async () => {
+      const { store, feedRoot } = await feedSite(2)
+      const spaces = new Map<string, ReturnType<typeof memoryFeeds>>()
+      const of = (space: string): ReturnType<typeof memoryFeeds> => spaces.get(space) ?? spaces.set(space, memoryFeeds()).get(space)!
+      const { gatherer, feeds } = harness(store, { feedIndexesFor: of })
+      await gatherer.mount('x', [recordFor(feedRoot)], undefined, undefined, undefined, 'space-1')
+      expect([...of('space-1').saved.values()]).toEqual([1n])
+      expect(feeds.saved.size).toBe(0)
+    })
+
     it('mounts what the newest update names, recording the signed hop and the floor', async () => {
       const { store, feedRoot, roots } = await feedSite(3)
       const { gatherer, feeds } = harness(store)
