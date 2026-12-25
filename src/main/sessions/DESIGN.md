@@ -29,8 +29,10 @@ up, and asking here would tell this computer's resolver.
 `local-node-port-gate.ts` cancels, in every session, a request from any page to a loopback port a local node holds
 (`local-node-ports.ts` is the pure decision), so no page can time a node that keeps what it fetched.
 
-`app-socket-gate.ts` cancels, on each session an app is served from, a WebSocket that a page of a served app's origin
+`app-socket-gate.ts` cancels, on each session an app is served from and each that websites run in, a WebSocket that a page of a served app's origin
 opens outside its own host and its `tcp.connect` grant, whether or not the page carries the served CSP: a document a
 service worker made carries none. The decision is
 [`../../broker/policy/app-socket.ts`](../../broker/policy/app-socket.ts), and it admits what `connect-src` admits.
-An extension's frame and a worker's request with no frame are left to their own policies.
+A dedicated worker's socket names its page's frame and is judged with it; an extension's frame is left to its own policy.
+Electron (44, measured) shows a session no WebSocket of a shared or service worker, so only the policy of the worker's
+script, or of the page that made a `blob:` one, bounds those.

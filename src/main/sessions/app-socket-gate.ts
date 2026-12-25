@@ -1,15 +1,17 @@
 // An installed app's WebSockets are held to its grant by the session as well as by its CSP, since a document of the
 // app's origin can exist with no CSP of ours (one its service worker made). Installed on each session an app is served
-// from, through the web-request owner. The decision is ../../broker/policy/app-socket.ts.
+// from and on each websites run in, where an app at a name the verifier serves runs, through the web-request owner. The decision is ../../broker/policy/app-socket.ts.
 //
-// Only a request a page of a served app's own origin makes is judged: a third party's document, an extension's, and a
-// worker's request with no frame are left to their own policies.
+// Only a request a page of a served app's own origin makes, or its dedicated worker, is judged: a third party's document
+// and an extension's are left to their own policies. Electron shows a session no WebSocket of a shared or service worker:
+// only the policy of the worker's script, or of the page that made it, bounds those (security-model.md, T22).
 
 import type { Session } from 'electron'
 import type { Broker } from '../../broker/broker-contracts.js'
 import { appSocketAllowed } from '../../broker/policy/app-socket.js'
 import { requestingDocumentOf } from '../../broker/policy/own-listener-media.js'
 import { forEachAppSession, isOriginServedFromCacheSync } from '../../loader/electron/serve.js'
+import { forEachWebsiteSession } from './website-sessions.js'
 import type { Subsystem } from '../registry.js'
 import { frameOf } from './own-listener-media-gate.js'
 import { webRequestOwnerFor } from './web-request-owner.js'
@@ -41,6 +43,7 @@ export const appSocketGateSubsystem: Subsystem = {
   // It is what holds a grant where a document has no policy.
   critical: true,
   afterReady: (ctx) => {
+    forEachWebsiteSession((target) => { installAppSocketGate(target, () => ctx.broker) })
     forEachAppSession((appSession) => { installAppSocketGate(appSession, () => ctx.broker) })
   }
 }

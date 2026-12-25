@@ -2,7 +2,7 @@
 
 import { describe, expect, it } from 'vitest'
 import { toDataUrl } from '../favicon-format.js'
-import { MAX_ICON_SIDE, MAX_SVG_USES } from '../icon-bounds.js'
+import { MAX_ICON_SIDE, MAX_SVG_REPEATS } from '../icon-bounds.js'
 
 const ascii = (text: string): number[] => [...Buffer.from(text, 'latin1')]
 const be32 = (n: number): number[] => [n >>> 24, (n >>> 16) & 255, (n >>> 8) & 255, n & 255]
@@ -42,18 +42,30 @@ describe('an SVG icon', () => {
   const image = (type: string, bytes: Uint8Array | number[]): string => `<image href="data:${type};base64,${Buffer.from(bytes).toString('base64')}"/>`
 
   it('is kept with gradients, a few uses and a picture inside it', () => {
-    const inner = `<linearGradient id="g"/>${'<path fill="url(#g)"/>'.repeat(200)}${uses(MAX_SVG_USES)}<user/>${image('image/png', png(512, 512))}`
+    const inner = `<linearGradient id="g"/>${'<path fill="url(#g)"/>'.repeat(200)}${uses(MAX_SVG_REPEATS)}<user/>${image('image/png', png(512, 512))}`
     expect(toDataUrl(svg(inner))).not.toBeNull()
     expect(toDataUrl(svg(image('image/svg+xml', svg(uses(2)))))).not.toBeNull()
   })
 
+  it('is kept with a few masks, a stylesheet that names one, and a picture whose base64 is broken into lines', () => {
+    expect(toDataUrl(svg(`<mask id="m"><use href="#a"/></mask>${'<path mask="url(#m)"/>'.repeat(20)}`))).not.toBeNull()
+    expect(toDataUrl(svg(`<style>.a{mask:url(#m)}</style><mask id="m"/>${'<path class="a"/>'.repeat(20)}`))).not.toBeNull()
+    expect(toDataUrl(svg(`<style>.a{fill:red}</style>${'<path class="a" id="mask"/>'.repeat(200)}`))).not.toBeNull()
+    const base64 = Buffer.from(png(512, 512)).toString('base64')
+    expect(toDataUrl(svg(`<image href="data:image/png;base64,${base64.slice(0, 20)}&#10;${base64.slice(20)}"/>`))).not.toBeNull()
+  })
+
   it.each([
-    ['more uses than the bound', uses(MAX_SVG_USES + 1)],
-    ['uses written with a prefix', '<s:use href="#a"/>'.repeat(MAX_SVG_USES + 1)],
+    ['more masks than the bound', '<path mask="url(#m)"/>'.repeat(MAX_SVG_REPEATS + 1)],
+    ['more masks in style attributes', '<path style="mask : url(#m)"/>'.repeat(MAX_SVG_REPEATS + 1)],
+    ['masks a stylesheet puts on every element', `<style><![CDATA[path{mask:url(#m)}]]></style>${'<path/>'.repeat(MAX_SVG_REPEATS + 1)}`],
+    ['a filter that draws an element again', '<filter><feImage href="#a"/></filter>'],
+    ['more uses than the bound', uses(MAX_SVG_REPEATS + 1)],
+    ['uses written with a prefix', '<s:use href="#a"/>'.repeat(MAX_SVG_REPEATS + 1)],
     ['a marker', '<marker id="m"/>'],
     ['a reference spelled in character references', '<image href="&#100;ata:x"/>'],
     ['a picture inside it that is too large', image('image/png', png(60_000, 60_000))],
-    ['an SVG inside it past the same bounds', image('image/svg+xml', svg(uses(MAX_SVG_USES + 1)))],
+    ['an SVG inside it past the same bounds', image('image/svg+xml', svg(uses(MAX_SVG_REPEATS + 1)))],
     ['an SVG inside an SVG inside it', image('image/svg+xml', svg(image('image/svg+xml', svg(''))))]
   ])('is refused with %s', (_name, inner) => {
     expect(toDataUrl(svg(inner))).toBeNull()

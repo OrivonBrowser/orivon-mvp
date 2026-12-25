@@ -209,6 +209,9 @@ function followLink (
  *   that is not there.
  * @param allowRoot The two reads of a directory, listing and `stat`, may name
  *   the root itself ('.'); every other call leaves this out and is refused.
+ * @param noStreams For a folder of the person's own: refuses a colon under a
+ *   Windows root, which opens a stream of a file that no listing shows. An
+ *   app's own files hold no stream but what the app put there.
  * @returns The absolute path to open, or a rejection reason for the log.
  *   Every rejection is reported to the app as CONFINEMENT_ERROR_CODE.
  */
@@ -216,7 +219,7 @@ export function confinePath (
   root: string,
   requested: string,
   realpath: (p: string) => string,
-  { allowRoot = false, readLink }: { readonly allowRoot?: boolean, readonly readLink?: ((p: string) => string | undefined) | undefined } = {}
+  { allowRoot = false, noStreams = false, readLink }: { readonly allowRoot?: boolean, readonly noStreams?: boolean, readonly readLink?: ((p: string) => string | undefined) | undefined } = {}
 ): ConfineResult {
   const flavour = flavourFor(root)
 
@@ -259,8 +262,7 @@ export function confinePath (
   // `relative` output is normalised and, having survived `escapes`, contains
   // no `..` and no `.` segments at all -- so these are literal names.
   const segments = rel.split(flavour.sep)
-  // A colon opens a stream of a file on Windows, one no listing shows.
-  if (segments.some((segment) => isReservedName(segment) || (flavour === win32 && segment.includes(':')))) return deny('reserved-name')
+  if (segments.some((segment) => isReservedName(segment) || (noStreams && flavour === win32 && segment.includes(':')))) return deny('reserved-name')
 
   // Canonicalise the root as well, not just the descendants. On macOS
   // /var is a symlink to /private/var, so a root under it realpaths to a
@@ -286,8 +288,17 @@ export function confinePath (
   // Going past missing components is required, not an optimisation: a torrent
   // writing `Show/Season 1/ep.mkv` has none of those directories yet. Stopping
   // at the first one keeps the work linear in an attacker's path.
+  //
+  // A path that exists whole is answered by one lookup, the common case.
   let canonical = canonicalRoot
-  for (let depth = 1; depth <= segments.length && rel !== ''; depth++) {
+  let whole = rel === ''
+  try {
+    if (!whole) canonical = realpath(resolved)
+    whole = true
+  } catch {
+    // Something on the way is missing: the walk finds what.
+  }
+  for (let depth = 1; depth <= segments.length && !whole; depth++) {
     const at = flavour.join(normRoot, ...segments.slice(0, depth))
     try {
       canonical = realpath(at)

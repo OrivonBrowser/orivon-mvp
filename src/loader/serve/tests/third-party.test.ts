@@ -148,13 +148,13 @@ describe('fetchThirdParty -- the headers of a redirect inside an app partition',
 describe('reloadAfterChain', () => {
   const navigation = (): Request => new Request(`${APP}/back`, { headers: { 'sec-fetch-mode': 'navigate' } })
 
-  it('loads the app\'s address again only when a navigation came through more than one redirect', () => {
+  it('loads the app\'s address again only when a navigation came through more than one redirect, from a page that may do nothing else', async () => {
     const redirects = createRedirectChains()
     expect(reloadAfterChain(navigation(), redirects)).toBeUndefined()
     redirects.record(`${APP}/back`, 1)
     expect(reloadAfterChain(navigation(), redirects)).toBeUndefined()
     redirects.record(`${APP}/back`, 2)
-    expect(reloadAfterChain(navigation(), redirects)?.status).toBe(200)
+    expect(await reloadAfterChain(navigation(), redirects)?.text()).toMatch(/^<!doctype html><meta http-equiv="content-security-policy" content="default-src 'none'; script-src 'unsafe-inline'"><script>/)
     expect(reloadAfterChain(navigation(), redirects)).toBeUndefined()
   })
 })
