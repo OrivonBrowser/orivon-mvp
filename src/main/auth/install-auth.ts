@@ -1,7 +1,7 @@
 // Wires the two questions a server can ask of a tab before it answers: a username and password (`login`, which a proxy
 // asks too, of Orivon's own requests as well as a tab's) and a client certificate (`select-client-certificate`). Each is
 // answered by a sheet over a tab; for a server or a certificate, anything that is not a tab keeps Electron's own answer, no.
-import type { BaseWindow } from 'electron'
+import type { BaseWindow, WebContents } from 'electron'
 import type { ShellInstaller } from '../shell/shell-installers.js'
 import { askChooser } from './ask-chooser.js'
 import { forgetCertErrors, watchCertErrors } from './cert-error-watch.js'
@@ -35,9 +35,16 @@ export const installAuth: ShellInstaller = {
     certificates.keepHosts(() => hostsOfTabs(services.windows.all()))
     const certErrors = { findTab, ask: requestSlot, claimed: (id: number, url: string, code: number) => upgradeTracker.claims(id, url, code) }
     const focusWatched = new WeakSet<BaseWindow>()
+    const endOnCommit = (contents: WebContents): void => {
+      contents.on('did-navigate', () => {
+        const found = findTab(contents)
+        if (found !== null) challenges.leave(found.window, found.tabId)
+      })
+    }
     services.tabLifecycle.subscribe({
       tabCreated: (contents, window) => {
         watchCertErrors(contents, certErrors)
+        endOnCommit(contents)
         if (window === undefined || focusWatched.has(window)) return
         focusWatched.add(window)
         window.on('focus', () => {
@@ -46,7 +53,7 @@ export const installAuth: ShellInstaller = {
         })
       },
       tabActivated: noteTabShown,
-      viewReplaced: (old, contents) => { forgetCertErrors(old); watchCertErrors(contents, certErrors) },
+      viewReplaced: (old, contents) => { forgetCertErrors(old); watchCertErrors(contents, certErrors); endOnCommit(contents) },
       tabClosing: ({ id, window }) => {
         const owner = services.windows.all().find((candidate) => candidate.window === window)
         if (owner !== undefined) challenges.dropTab(owner, id)

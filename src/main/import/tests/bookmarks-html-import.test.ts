@@ -34,6 +34,16 @@ describe('parseBookmarksHtml', () => {
     expect(other).toEqual([{ kind: 'folder', title: 'Recipes', children: [{ kind: 'url', title: 'R', url: 'https://r.test/' }] }])
   })
 
+  it('ends a title at a tag written with a space, as it opens an entry at one', () => {
+    const { other } = parseBookmarksHtml(`${HEAD}<DL><p>< a href="https://a.test/">One< a href="https://b.test/">Two</a></DL>`)
+    expect(other.map((node) => node.title)).toEqual(['One', 'Two'])
+  })
+
+  it('reads a long file of spaced, unclosed tags in time in step with its length', () => {
+    const { other } = parseBookmarksHtml(`${HEAD}<DL>${'< a href="https://a.test/">t\n'.repeat(100_000)}`)
+    expect(other).toHaveLength(20_000)
+  }, 10_000)
+
   it('reads Firefox\'s unfiled folder as Other bookmarks', () => {
     const { other } = parseBookmarksHtml(`${HEAD}<DL><p><DT><H3 UNFILED_BOOKMARKS_FOLDER="true">Other Bookmarks</H3><DL><p><DT><A HREF="https://u.test/">U</A></DL><p></DL>`)
     expect(other).toEqual([{ kind: 'url', title: 'U', url: 'https://u.test/' }])

@@ -19,16 +19,20 @@ export const clipTitle = (value: unknown): string => typeof value === 'string' ?
 /** Folders nested past this are not built: what is inside them goes into the deepest folder that is. */
 export const tooDeep = (depth: number): boolean => depth >= MAX_IMPORT_LEVELS
 
-/** The pages inside `root`, folders included or not, in reading order, without recursing: a hostile file may nest as deep as it likes. */
+/** The pages inside `root`, folders included or not, in reading order, without recursing: a hostile file may nest as deep as
+ * it likes, or put a folder inside itself, so a node is entered once. */
 export function leavesOf<T> (root: T, children: (node: T) => readonly T[] | undefined, isPage: (node: T) => boolean, leaf: (node: T) => BookmarkTreeInput, budget: NodeBudget): BookmarkTreeInput[] {
   const out: BookmarkTreeInput[] = []
   const stack: T[] = [root]
+  const entered = new Set<T>()
   while (stack.length > 0) {
     const node = stack.pop() as T
     if (isPage(node)) {
       if (budget.take()) out.push(leaf(node))
       continue
     }
+    if (entered.has(node)) continue
+    entered.add(node)
     const below = children(node) ?? []
     for (let index = below.length - 1; index >= 0; index -= 1) stack.push(below[index] as T)
   }

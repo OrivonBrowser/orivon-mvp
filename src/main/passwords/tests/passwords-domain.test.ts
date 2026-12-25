@@ -121,6 +121,16 @@ describe('the Passwords domain', () => {
     expect(copied).toEqual([password])
   })
 
+  it('copies for each page the password made for that page', async () => {
+    const { host, copied } = await setup()
+    const domain = passwordsDomain(host)
+    const [first, second] = [{ page: 'settings', contents: {} }, { page: 'settings', contents: {} }] as unknown as InternalCaller[]
+    const one = await domain.handle({ type: 'generate' }, first as InternalCaller) as { password: string }
+    await domain.handle({ type: 'generate' }, second as InternalCaller)
+    await domain.handle({ type: 'copyGenerated' }, first as InternalCaller)
+    expect(copied).toEqual([one.password])
+  })
+
   describe('import', () => {
     it('adds, updates and counts what the file holds', async () => {
       const { vault, ask, picks, files } = await setup()
@@ -178,6 +188,8 @@ describe('the Passwords domain', () => {
       await vault.save({ origin: SITE, username: 'ada', password: 'p' })
       const domain = passwordsDomain({ ...host, pickExport: async () => await Promise.resolve('/x.csv'), writeFile: async () => await Promise.resolve(false) })
       expect(await domain.handle({ type: 'export', confirm: true }, caller)).toEqual({ kind: 'failed', reason: 'not-written' })
+      const left = passwordsDomain({ ...host, pickExport: async () => await Promise.resolve('/x.csv'), writeFile: async () => await Promise.resolve('part-left' as const) })
+      expect(await left.handle({ type: 'export', confirm: true }, caller)).toEqual({ kind: 'failed', reason: 'part-written' })
     })
   })
 })

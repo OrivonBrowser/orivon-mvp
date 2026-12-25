@@ -135,20 +135,17 @@ function stripTags (html: string): string {
 
 const textOf = (html: string): string => clipTitle(decodeEntities(stripTags(html.slice(0, MAX_TITLE_SOURCE)).trim()))
 
-const NAMED_TAG = /<(\/?)([a-z][a-z0-9]*)(?=[\s>/])/gi
 /** Tags that start the next entry or end the list: a title is never read past one. */
 const ENTRY_TAGS: ReadonlySet<string> = new Set(['a', 'h3', 'dt', 'dl'])
 
 /** Where a title ends. `end` is the start of its own closing tag (`</a>` or `</h3>`), or -1 when the entry is never closed;
  * the title is the text up to `stop`, which is that tag or, for an entry left open, the start of whatever follows it, so
- * the next entry is never swallowed into this one. Inline markup inside a title is passed over. */
+ * the next entry is never swallowed into this one. Inline markup inside a title is passed over. Tags are read as the
+ * entries themselves are, so the search never runs past a tag that opens one. */
 function titleEnd (text: string, from: number, name: 'a' | 'h3'): { end: number, stop: number } {
-  NAMED_TAG.lastIndex = from
-  // The file itself is searched, never a lower-cased copy: some letters change length in lower case, and the offsets with them.
-  for (let found = NAMED_TAG.exec(text); found !== null; found = NAMED_TAG.exec(text)) {
-    const tag = (found[2] ?? '').toLowerCase()
-    if (found[1] === '/' ? tag === name : ENTRY_TAGS.has(tag)) return found[1] === '/' ? { end: found.index, stop: found.index } : { end: -1, stop: found.index }
-    if (found[1] === '/' && tag === 'dl') return { end: -1, stop: found.index }
+  for (let tag = nextTag(text, from); tag !== undefined; tag = nextTag(text, tag.after)) {
+    if (tag.closing && tag.name === name) return { end: tag.at, stop: tag.at }
+    if ((!tag.closing && ENTRY_TAGS.has(tag.name)) || (tag.closing && tag.name === 'dl')) return { end: -1, stop: tag.at }
   }
   return { end: -1, stop: text.length }
 }

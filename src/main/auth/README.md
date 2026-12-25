@@ -53,7 +53,8 @@ site's sign-in keeps its own address in the bar; the sheet names the server eith
 main by comparing its host and port with the tab's page, and a saved password is never offered to it. After a
 cancel, the same server and realm is answered with a cancel for the rest of that page load, and a page load gets
 three sheets at most, so a page cannot keep the person answering. A page load is the tab's main-frame navigation
-count (`tab-load.ts`), so a reload asks again.
+count (`tab-load.ts`), so a reload asks again. When the tab commits another page, every server's question still
+waiting for it is withdrawn, so no sheet is drawn over a page that did not ask; a proxy's stays.
 
 **A saved password never reaches the page.** The sheet is told the username of a saved login; when the person
 submits that username with the password box empty, main reads the password from the vault. "Remember this password"

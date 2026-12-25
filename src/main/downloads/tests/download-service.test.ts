@@ -336,6 +336,18 @@ describe('retry', () => {
     expect(deps.fetchAgain).toHaveBeenLastCalledWith('https://a.example/f.bin', routed)
   })
 
+  it('keeps a download that names no page in the session it arrived in', () => {
+    const routed = { downloadURL: () => {} }
+    const { service, deps, event } = harness()
+    const first = item('f.bin')
+    service.track(first.asItem(), undefined, event, routed)
+    first.finish('cancelled')
+    const entry = service.list()[0]
+    expect(entry?.ownSession).toBe(true)
+    expect(service.retry(entry?.id ?? '')).toBe(true)
+    expect(deps.fetchAgain).toHaveBeenLastCalledWith('https://a.example/f.bin', routed)
+  })
+
   it('refuses a retry when the session that started the download cannot be found, and does not fall back to the default one', () => {
     const own = { ...entryOf('gone'), state: 'interrupted' as const, ownSession: true as const }
     const { service, deps } = harness([own])
