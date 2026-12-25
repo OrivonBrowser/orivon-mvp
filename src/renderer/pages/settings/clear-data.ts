@@ -30,6 +30,7 @@ const FAILED_WORDS: Readonly<Record<string, string>> = {
   nameSchemes: 'which network each .eth or .og name was found on',
   zoomLevels: 'saved zoom levels',
   siteSettings: 'site settings',
+  declinedApps: 'the sites whose first question you closed',
   appData: 'app data'
 }
 

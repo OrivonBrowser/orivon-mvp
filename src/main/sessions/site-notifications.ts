@@ -50,6 +50,9 @@ export function createSiteNotifications<W, T extends PromptingTab = PromptingTab
 
       if (deps.blockedByDefault?.() === true) return false
 
+      // The question names the address the tab shows, so it is asked only while that is the page asking.
+      if (originFromUrl(tab.getURL()) !== origin) return false
+
       const state = tabPromptState(tab)
       if (state.prompting || state.notificationsDismissed) return false
       const window = deps.windowShowing(tab)

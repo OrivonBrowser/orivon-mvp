@@ -58,10 +58,11 @@ export function requestIsThirdParty (details: RequestDetailsLike): boolean {
   return isThirdParty({ resourceType: details.resourceType, url: details.url, topUrl: topUrlOf(details) })
 }
 
-/** Request ids seen as third-party, so the response side strips the same requests even when its frame is gone. Oldest forgotten first. */
+/** Request ids whose last hop was seen as third-party, so the response side strips the same requests even when its frame is gone. Oldest forgotten first. */
 export interface ThirdPartyMemory {
   note: (id: number) => void
   has: (id: number) => boolean
+  forget: (id: number) => void
   readonly size: () => number
 }
 
@@ -79,6 +80,7 @@ export function createThirdPartyMemory (limit: number = THIRD_PARTY_MEMORY_LIMIT
       }
     },
     has: (id) => ids.has(id),
+    forget: (id) => { ids.delete(id) },
     size: () => ids.size
   }
 }

@@ -148,7 +148,7 @@ describe('the sites domain: apps whose first visit was refused', () => {
       isApp: () => false,
       declared: () => false
     })
-    const domain = sitesDomain(controller, { isPrivate, declinedApps: { list: () => [...held].sort(), remove: (origin) => held.delete(origin) } })
+    const domain = sitesDomain(controller, { isPrivate, declinedApps: { list: () => [...held].sort(), remove: (origin) => held.delete(origin), clear: () => { held.clear(); return true } } })
     return { ask: (command) => domain.handle(command, caller), held }
   }
 
@@ -176,8 +176,13 @@ describe('the sites domain: apps whose first visit was refused', () => {
     expect((ask({ type: 'list' }) as { declinedApps: string[] }).declinedApps).toEqual([])
     expect(ask({ type: 'askAgain', origin: 'https://a.ipfs.orivon' })).toEqual({ ok: false })
   })
-})
 
+  it('forgets all of them with Reset all', () => {
+    const { ask } = withDeclined(['https://a.ipfs.orivon'])
+    expect(ask({ type: 'resetAll' })).toEqual({ ok: true })
+    expect((ask({ type: 'list' }) as { declinedApps: string[] }).declinedApps).toEqual([])
+  })
+})
 
 describe('forgetting every site\'s answers', () => {
   const APP = 'https://app.example'

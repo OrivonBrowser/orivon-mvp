@@ -138,7 +138,7 @@ export interface PopupHost {
   /** True when the pop-up blocker refuses this open (site-settings/popup-blocker.ts). Absent in a test with no blocker: nothing is refused. */
   popupBlocked?: (details: HandlerDetails, opener: PopupOpener) => boolean
   /** Asks the person whether `url`, an address another program on the computer handles, may be handed to it: what a click on a link to it does. Absent in a test with no gate: such an open does nothing. */
-  openExternal?: (url: string) => void
+  openExternal?: (url: string, referrer: string) => void
   /** What opening `url` from a routed app's page asks the person, or undefined when nothing: the page is not a routed app's, or the address stays inside its sessions (route/leave-decision.ts). Absent in a test with no routes. */
   leaveFor?: (url: string, from: PopupOpener) => Leave | undefined
   /** Asks that question for the opener's tab and makes ready what the answer needs. Absent: such an open is cancelled. */
@@ -288,7 +288,7 @@ export function windowOpenHandler (
     if (host.popupBlocked?.(details, from) === true) return { action: 'deny' }
     // A mailto: or magnet: address has no page to load: a tab would stay blank and nothing would ask the person, as a click on a link to it does.
     if (askableScheme(details.url) !== null) {
-      host.openExternal?.(details.url)
+      host.openExternal?.(details.url, details.referrer?.url ?? '')
       return { action: 'deny' }
     }
     // Every browser opens a middle click or a plain ctrl+click behind the current tab.

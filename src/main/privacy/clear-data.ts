@@ -37,6 +37,8 @@ export interface ClearDeps {
   readonly zoom: Pick<ZoomStore, 'clear'>
   /** The answers given per site: what a site may use, and what it may show. */
   readonly siteSettings: { readonly resetAll: () => void }
+  /** The sites whose first-visit question was closed, a record of sites visited: forgotten with all history, and with site settings. */
+  readonly forgetDeclinedApps?: () => void
   /** The session ordinary websites run in. */
   readonly websites: Pick<Session, 'clearStorageData'> & StoredDataSession
   /** The sessions local files run in, the shared one and each recorded file's: their storage and cache go with every website's. */
@@ -146,6 +148,7 @@ export async function clearBrowsingData (request: ClearRequest, deps: ClearDeps)
   }
   if (request.zoomLevels) await attempt('zoomLevels', () => { deps.zoom.clear() })
   if (request.siteSettings) await attempt('siteSettings', () => { deps.siteSettings.resetAll() })
+  else if (request.history === 'all') await attempt('declinedApps', () => { deps.forgetDeclinedApps?.() })
   if (request.appData) {
     await attempt('appData', async () => {
       await deps.forgetAppAnswers?.()

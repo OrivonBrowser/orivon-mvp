@@ -131,7 +131,7 @@ function build (part: SitesPart): HTMLElement {
     }
     showAll.hidden = hidden === 0
     showAll.textContent = `Show all ${String(matching)}`
-    resetAll.hidden = part.sites.length === 0
+    resetAll.hidden = part.sites.length === 0 && part.declinedApps.length === 0
     resetAll.className = part.armedResetAll ? 'btn danger armed' : 'btn danger'
     resetAll.textContent = part.armedResetAll ? 'Click again to reset' : 'Reset all site settings'
     declinedHead.hidden = declinedNote.hidden = declined.hidden = part.declinedApps.length === 0

@@ -275,6 +275,8 @@ it('upgrades a named http address, offers the way through when that fails, and n
     // Continue opens the http page, and the host is not asked about again.
     await visit(chrome, `http://up.test/third`)
     warning = await sheet()
+    // Main ignores Continue until the sheet has been still for a moment.
+    await warning.waitForTimeout(800)
     await warning.click('.https-continue').catch((error: unknown) => { if (!/Target page, context or browser has been closed/.test(String(error))) throw error })
     expect(await waitFor(() => hasSeen(plainSeen, '/third'))).toBe(true)
     expect(seenWith(plainSeen, '/third')?.headers['host']).toBe('up.test')
@@ -293,13 +295,12 @@ it('upgrades a named http address, offers the way through when that fails, and n
   }
 }, TEST_TIMEOUT_MS)
 
-it('leaves a named host with an explicit port alone, since port 443 is usually another service', async () => {
+it('upgrades a named host with an explicit port on that port, and asks before loading it in plain text', async () => {
   const { app, chrome } = await launched({ 'privacy.httpsOnly': true })
   try {
     await visit(chrome, `http://down.test:8080/kept`)
-    expect(await waitFor(() => hasSeen(plainSeen, '/kept'))).toBe(true)
-    expect((await waitForTab(chrome, { title: 'plain /kept' })).ok).toBe(true)
-    expect(await popoverShown(app, 'overlay=https-warning')).toBe(false)
+    expect(await waitFor(async () => await popoverShown(app, 'overlay=https-warning'), 20_000)).toBe(true)
+    expect(hasSeen(plainSeen, '/kept')).toBe(false)
   } finally {
     await closeElectron(app)
   }

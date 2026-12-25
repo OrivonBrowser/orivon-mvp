@@ -17,6 +17,8 @@ import { windowShowing } from '../shell/showing-window.js'
 import { EXCLUSIVE_ACCESS, isAllowed } from './allowed-permissions.js'
 import { handleDevicePermission } from './device-permission-handler.js'
 import { handleDisplayMedia } from './display-media-handler.js'
+import { originFromUrl } from '../../broker/policy/origin.js'
+import { tabPromptState } from './tab-prompts.js'
 import { createExternalLinks, type LinkRouting } from './external-links.js'
 import { askSite } from '../site-settings/ask-site.js'
 import { NotificationDecisions } from './notification-decisions.js'
@@ -44,8 +46,22 @@ export function configureLinkRouting (routing: LinkRouting<BaseWindow>): void {
 const externalLinks = createExternalLinks({ windowShowing, confirm: async (_window, question, tab) => await confirmExternalLink({ contents: tab }, question), routing: () => linkRouting })
 
 /** The question an `openExternal` request raises, asked for a link the page opens itself (a `window.open`), with the same rules as a clicked one: true only when the person said yes. */
-export async function askExternalLink (tab: WebContents, url: string): Promise<boolean> {
-  return await externalLinks(tab, { externalURL: url, requestingUrl: tab.getURL() })
+export async function askExternalLink (tab: WebContents, url: string, referrer = ''): Promise<boolean> {
+  return await externalLinks(tab, { externalURL: url, ...openRequester(tab, referrer) })
+}
+
+/** Who opened a window: the tab's page, unless it embeds pages of another origin, when only the referrer the engine sends says which of them. */
+function openRequester (tab: WebContents, referrer: string): { requestingUrl: string, frame?: 'embedded' | 'either' } {
+  const top = originFromUrl(tab.getURL())
+  let framed = false
+  try {
+    framed = top !== null && tab.mainFrame.framesInSubtree.some((frame) => frame.origin !== top)
+  } catch {
+    // A tab going away: its question ends with it.
+  }
+  const from = originFromUrl(referrer)
+  if (!framed || from === top) return { requestingUrl: tab.getURL() }
+  return from === null ? { requestingUrl: tab.getURL(), frame: 'either' } : { requestingUrl: from, frame: 'embedded' }
 }
 
 let notificationsBlocked: () => boolean = () => false
@@ -109,7 +125,8 @@ function denyByDefault (target: Session): void {
     // A page an app shows in a <webview> reaches another program only if the
     // app decides to, through its own grants (ADR-0047): never through a prompt here.
     if (permission === 'openExternal') return contents.getType() === 'webview' ? callback(false) : answerWhenAsked(externalLinks(contents, details), callback)
-    if (permission === 'notifications') return answerWhenAsked(siteNotifications.request(contents, details), callback)
+    // A shown page never borrows the answer the person gave a site in a tab.
+    if (permission === 'notifications') return contents.getType() === 'webview' ? callback(false) : answerWhenAsked(siteNotifications.request(contents, details), callback)
     if (permission === 'media') return callback(allowTabCaptureMediaRequest(contents, details))
     const allowed = isAllowed(permission, details)
     if (allowed) noteForNotice(contents, permission)
@@ -120,7 +137,7 @@ function denyByDefault (target: Session): void {
   target.setPermissionCheckHandler((contents, permission, requestingOrigin, details) => {
     const sited = siteAsks.check(contents, permission, requestingOrigin, details)
     if (sited !== undefined) return sited
-    if (permission === 'notifications') return siteNotifications.check(requestingOrigin, details.embeddingOrigin)
+    if (permission === 'notifications') return contents?.getType() !== 'webview' && siteNotifications.check(requestingOrigin, details.embeddingOrigin)
     // The extension-media asker, consulted above, answers for an extension's own page, and with true only for a
     // device the person stored as allowed. Every other 'media' check is always false, never a shape check --
     // allowTabCaptureMediaRequest's own doc says why: this handler fires
@@ -155,6 +172,8 @@ export const permissionGateSubsystem: Subsystem = {
   critical: true,
   beforeReady: () => {
     app.on('session-created', denyByDefault)
+    // Watched from the start: a page's first press is before its first question, and a link's answer depends on it.
+    app.on('web-contents-created', (_event, contents) => { tabPromptState(contents) })
   },
   // Belt-and-suspenders for a timing question this fix cannot fully close
   // from JS: Electron's own docs do not state exactly when the default

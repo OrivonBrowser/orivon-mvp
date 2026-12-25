@@ -120,6 +120,8 @@ export interface InternalPagesStarted {
 export function startInternalPages (services: ShellServices, ctx: SubsystemContext): InternalPagesStarted {
   const permissions = createPermissionsController(ctx)
   const siteSettings = siteSettingsControllerFor(services, ctx)
+  // Read when asked, not now: the record is installed by the install subsystem.
+  const declinedAppRows = { list: () => declinedApps()?.list() ?? [], remove: (origin: string) => declinedApps()?.remove(origin) === true, clear: () => declinedApps()?.clear() ?? true }
   // An app's devices are listed on its Apps card, a website's under Sites; the origin decides which (ADR-0068).
   // An app not opened this session is still an app: its record on disk says so.
   const deviceRows = createDeviceRows(services.hidDevices, (origin) =>
@@ -210,7 +212,8 @@ export function startInternalPages (services: ShellServices, ctx: SubsystemConte
     privacy: afterStartTail(privacyDomain(services.history, services.zoomStore, {
       history: services.history,
       zoom: services.zoomStore,
-      siteSettings: { resetAll: () => { resetAllSiteSettings(siteSettings, deviceRows) } },
+      siteSettings: { resetAll: () => { resetAllSiteSettings(siteSettings, deviceRows, declinedAppRows) } },
+      forgetDeclinedApps: () => { if (!declinedAppRows.clear()) throw new Error('the closed first-visit questions could not be forgotten') },
       websites: session.defaultSession,
       localFiles: () => allLocalPartitions().map((partition) => session.fromPartition(partition)),
       // A website with a tunnel setting keeps its storage in a profile, which the shared session's clearing never reaches; a profile session nothing has made is not created to be cleared.
@@ -242,7 +245,7 @@ export function startInternalPages (services: ShellServices, ctx: SubsystemConte
       forgetCrashPages: (since) => { diagnostics()?.forgetPages(since) },
       now: Date.now
     }, secureDnsAnswering)),
-    sites: afterStartTail(sitesDomain(siteSettings, { isPrivate: services.isPrivate, devices: deviceRows, declinedApps: { list: () => declinedApps()?.list() ?? [], remove: (origin) => declinedApps()?.remove(origin) === true } })),
+    sites: afterStartTail(sitesDomain(siteSettings, { isPrivate: services.isPrivate, devices: deviceRows, declinedApps: declinedAppRows })),
     siteData: siteDataDomain(() => session.defaultSession),
     localFileData: localFilesDomain({
       list: () => localFileApps()?.list() ?? [],

@@ -19,13 +19,15 @@ export interface ExternalLinkQuestion {
   readonly origin: string
   /** The person started it from the menu: the dialog then does not say a site wants anything. */
   readonly initiator?: 'person'
+  /** `embedded`: `origin` is a page embedded in the tab. `either`: the tab's page or one embedded in it, which cannot be told. */
+  readonly frame?: 'embedded' | 'either'
 }
 
 /**
  * Schemes never handed to the OS, whatever the person would answer. The
  * browser's own schemes, the ones that reach local files or run script, and
  * Chrome's list of OS handlers that must never be launched from a page,
- * plus `ms-msdt` and `search-ms`, the Windows handlers that turned one click
+ * plus `ms-msdt`, `search-ms` and `search` (its other name), the Windows handlers that turned one click
  * into code execution. Most cannot reach `openExternal` at all; this does
  * not rely on that.
  */
@@ -34,7 +36,7 @@ const NEVER_EXTERNAL: ReadonlySet<string> = new Set([
   'devtools', 'file', 'filesystem', 'http', 'https', 'javascript', 'view-source', 'ws', 'wss',
   'afp', 'disk', 'disks', 'hcp', 'ie.http', 'livescript', 'mhtml', 'mk', 'ms-help', 'msdaipp',
   'res', 'shell', 'vbscript', 'vnd.ms.radio',
-  'ms-msdt', 'search-ms'
+  'ms-msdt', 'search', 'search-ms'
 ])
 
 /** Every scheme this browser might ever serve itself starts with this. */
@@ -108,6 +110,9 @@ export function askableScheme (url: string): string | null {
 /** The longest link handed to an app: far past any real magnet or payment link, short enough that a page cannot queue megabytes in an app's inbox. */
 export const MAX_ROUTED_URL_LENGTH = 4096
 
+/** How long a click or key press speaks for the link that follows it, as a browser's user activation does. */
+export const PRESS_FRESH_MS = 5_000
+
 /** An app that declares a scheme and holds a grant, as the question names it. */
 export interface AppLinkOption {
   readonly origin: string
@@ -146,7 +151,7 @@ export interface ExternalLinkDeps<W> {
 
 /** The `openExternal` request handler's decision: true launches the URL in the OS's app. A link the person sent to an app answers false: the OS is not asked, and the app's page gets it. */
 export function createExternalLinks<W> (deps: ExternalLinkDeps<W>) {
-  return async function request (tab: PromptingTab, details: { externalURL?: string | undefined, requestingUrl?: string | undefined }): Promise<boolean> {
+  return async function request (tab: PromptingTab, details: { externalURL?: string | undefined, requestingUrl?: string | undefined, frame?: ExternalLinkQuestion['frame'] }): Promise<boolean> {
     const url = details.externalURL
     if (url === undefined) return false
     const scheme = askableScheme(url)
@@ -161,14 +166,17 @@ export function createExternalLinks<W> (deps: ExternalLinkDeps<W>) {
     const window = deps.windowShowing(tab)
     if (window === undefined) return false
 
+    // Read before anything waits: only a press just made in the tab sends a link to a remembered app unasked.
+    const pressed = state.pressedAt !== undefined && Date.now() - state.pressedAt < PRESS_FRESH_MS
     state.prompting = true
     state.touched = false
+    state.pressedAt = undefined
     try {
-      const question = { scheme, url, origin }
+      const question = { scheme, url, origin, ...(details.frame === undefined ? {} : { frame: details.frame }) }
       const routing = deps.routing?.()
       const apps = routing === undefined || url.length > MAX_ROUTED_URL_LENGTH ? [] : await routing.appsFor(scheme)
       if (routing === undefined || apps.length === 0) return await deps.confirm(window, question, tab)
-      const chosen = routing.defaultAmong(scheme, apps)
+      const chosen = pressed ? routing.defaultAmong(scheme, apps) : undefined
       const answer: LinkAnswer = chosen === undefined ? await routing.choose(window, question, apps, tab) : { kind: 'app', origin: chosen, remember: false }
       if (answer.kind === 'system') return true
       if (answer.kind === 'app') {
