@@ -38,6 +38,8 @@ describe('forgetServingFor', () => {
     expect(partitions).toEqual([partitionFor('https://kept.example')])
     const answer = await session.handlers.get('https')!(new Request('https://kept.example/app.js'))
     expect(answer.status).toBe(404)
+    expect(answer.headers.get('content-security-policy')).toBe("default-src 'none'; frame-ancestors 'none'; sandbox")
+    expect(answer.headers.get('x-content-type-options')).toBe('nosniff')
     expect(await answer.text()).not.toContain('the app')
   })
 
