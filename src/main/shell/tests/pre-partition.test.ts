@@ -21,11 +21,14 @@ const formNotSent = vi.fn()
 const runsAsWebsite = vi.fn((_origin: string) => true)
 vi.mock('../app-session.js', () => ({ runsAsWebsite }))
 
+const loadForPage = vi.fn()
+vi.mock('../page-started-load.js', () => ({ loadForPage }))
+
 const { repartitionBeforeCommit, repartitionOnFileBlock } = await import('../pre-partition.js')
 const { setSiteRoutes } = await import('../../route/site-routes.js')
 
 function rig (record: Record<string, unknown> = {}) {
-  const wc = Object.assign(new EventEmitter(), { isDestroyed: () => false }) as unknown as WebContents & EventEmitter
+  const wc = Object.assign(new EventEmitter(), { isDestroyed: () => false, getURL: () => 'https://page.example/' }) as unknown as WebContents & EventEmitter
   const view = {}
   const tab = { view, partition: undefined, isDashboardTab: false, internalPage: null, host: { broker: undefined }, ...record }
   let on = true
@@ -48,6 +51,18 @@ describe('repartitionBeforeCommit', () => {
     expect(event.preventDefault).toHaveBeenCalled()
     await new Promise((resolve) => setImmediate(resolve))
     expect(repartitionView).toHaveBeenCalledWith('tab-1', expect.anything(), 'https://app.eth/', 'persist:app-1', false, undefined)
+  })
+
+  it('marks the view it loads in as loading for the page that navigated, through a redirect too', async () => {
+    partitionChanged.mockReturnValue(undefined)
+    const r = rig()
+    r.fire('will-navigate', { url: 'https://hop.example/', initiator: { url: 'https://a.eth/page', parent: null } })
+    partitionChanged.mockReturnValue({ to: 'persist:app-1' })
+    repartitionView.mockImplementationOnce(() => { r.tab.view = { webContents: 'next' } })
+    loadForPage.mockReset()
+    r.fire('will-redirect')
+    await new Promise((resolve) => setImmediate(resolve))
+    expect(loadForPage).toHaveBeenCalledWith('next', 'https://a.eth/page', 'https://app.eth/')
   })
 
   describe('the referrer of the navigation it stops', () => {

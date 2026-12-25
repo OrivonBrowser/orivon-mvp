@@ -379,14 +379,14 @@ describe('askQuestion', () => {
 
   it('falls back to the native box only when no shell window exists', async () => {
     const native = vi.fn(async (): Promise<QuestionResult> => ({ response: 0, checkboxChecked: true }))
-    const ask = createAskQuestion({ windows: { findTab: () => null, focused: () => undefined }, kiosk: false, native })
+    const ask = createAskQuestion({ windows: { findTab: () => null, focused: () => undefined, liveTabsOn: () => [] }, kiosk: false, native })
     expect(await ask({}, NOTICE)).toEqual({ response: 0, checkboxChecked: true })
     expect(native).toHaveBeenCalledTimes(1)
   })
 
   it('never answers a page dialog natively: with no window to draw in it is a cancel, whatever each kind cancels with', async () => {
     const native = vi.fn(async (): Promise<QuestionResult> => ({ response: 0, checkboxChecked: true }))
-    const ask = createAskQuestion({ windows: { findTab: () => null, focused: () => undefined }, kiosk: false, native })
+    const ask = createAskQuestion({ windows: { findTab: () => null, focused: () => undefined, liveTabsOn: () => [] }, kiosk: false, native })
     for (const kind of ['page-alert', 'page-confirm', 'page-prompt'] as const) {
       const spec = { kind, message: 'Hello', origin: 'https://a.example', buttons: ['OK', 'Cancel'], cancelId: 1 }
       expect(await ask({}, spec)).toEqual({ response: 1, checkboxChecked: false })
