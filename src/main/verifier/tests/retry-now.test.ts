@@ -20,6 +20,7 @@ vi.mock('../../auth/person-opened.js', () => ({ openedByPerson: () => state.byPe
 
 const { pageAsked, retryWhenPossible } = await import('../retry-now.js')
 const { waitingPages } = await import('../waiting-pages.js')
+const { announceNodeUp } = await import('../node-signals.js')
 const { proxySignInsGiven } = await import('../../integration-host/pages-asked.js')
 const { noteSystemPass } = await import('../../route/system-ways.js')
 
@@ -48,6 +49,15 @@ describe('trying again at once', () => {
     set()
     state.given[0]?.()
     expect(set()).toEqual({ host: [], told: 1, reload: 1 })
+  })
+
+  it('happens when a node that was starting is up: the tab left at a failure since loads again, and nothing is said of a proxy', () => {
+    const since = Date.now()
+    pageAsked(7)
+    waitingPages.committed(tab as never, 'https://site.eth/', 502)
+    set()
+    announceNodeUp(since)
+    expect(set()).toEqual({ host: [], told: 0, reload: 1 })
   })
 
   it('happens as a page loads only when a proxy went unanswered, and says whether the person opened it', () => {

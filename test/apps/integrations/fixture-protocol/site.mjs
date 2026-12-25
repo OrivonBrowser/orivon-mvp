@@ -40,6 +40,25 @@ export const FIXTURE_ENDPOINT_ROW = {
 }
 
 /**
+ * The protocol as a second integration of a packet that has an entry page of its own (`nodePortSiteFiles`'s `companion`), so the two are of one origin: its files under names no other page of the packet uses, and
+ * its declaration. The options are those of `fixtureProtocolSiteFiles`.
+ * @param {Parameters<typeof fixtureProtocolSiteFiles>[0]} options
+ * @returns {{ files: Record<string, string>, integration: object }}
+ */
+export function fixtureProtocolBeside (options) {
+  const { '.well-known/orivon.json': manifest, 'index.html': page, 'links.html': _links, ...scripts } = fixtureProtocolSiteFiles(options)
+  const [integration] = JSON.parse(manifest).integrations
+  const named = Object.keys(scripts).map((path) => [path, `protocol-${path}`])
+  return {
+    files: {
+      'protocol.html': named.reduce((text, [path, beside]) => text.replace(`"/${path}"`, `"/${beside}"`), page),
+      ...Object.fromEntries(named.map(([path, beside]) => [beside, scripts[path]]))
+    },
+    integration: { ...integration, entry: 'protocol.html' }
+  }
+}
+
+/**
  * @param {{ version?: string, appId?: string, protocolId?: string, protocolName?: string, scheme?: string, schemes?: string[], lax?: boolean, reserved?: boolean, onTheFly?: boolean, slowMs?: number, capabilities?: Record<string, unknown>, loadRows?: Array<Record<string, string>>, rowIdentity?: string, identity?: string, readsEndpoints?: string[], endpointProbe?: { otherOrigin: string }, pointer?: { source: string }, table?: Record<string, Record<string, { status: number, type: string, body: string }>> }} [options] `capabilities`: the `capabilities` the protocol declares, as a site's manifest does (absent: it declares none, and holds no network); `loadRows`: the rows the protocol declares under "Load sites from" (absent: none); `identity`: the record type the protocol declares its addresses name (`ProtocolIntegration.identity`), so it shares an identity with the integration that serves that record type; `rowIdentity`: the record type whose identity the page reports for an address (`ethfs:<40 hexadecimal digits>`), left out to report `<scheme>:<name>`; `table`: the pages served, replacing the one in the bundle; `readsEndpoints`: the record types whose servers other integrations bring that the protocol reads (needs a row of each); `endpointProbe`: the page reads the server of such a row at a mount, and one address of `otherOrigin`, and shows what each read came to; `pointer`: a name the table does not hold points at content that can move, read from `source` (`pointer-source.mjs`, whose address the protocol's `capabilities` must also name) and kept for each space; `slowMs`: how long the name `slow` takes to mount
  * @returns {Record<string, string>} path (no leading slash) -> content
  */

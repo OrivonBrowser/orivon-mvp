@@ -11,6 +11,7 @@ import type { Manifest } from '../../src/contracts/index.js'
 import type { DevGrantRequest } from '../../src/main/dev/dev-grant.js'
 import { originOf } from '../../src/main/integrations/install-entry-points.js'
 import { asPage } from '../support/e2e-helpers.js'
+import { mainOutput } from '../support/launch-electron.mjs'
 import { devGrant } from '../support/web3sites-kept-support.js'
 import { FIXTURE_NODE_PORT, PORT_NODE_CODE, PORT_NODE_DECLARATION, nodePortSiteFiles } from '../apps/integrations/node-pages/node-port-site.mjs'
 import { seam } from './channel-support.js'
@@ -37,8 +38,8 @@ export async function freeLoopbackPort (): Promise<number> {
 export interface FixtureNodeOptions {
   /** The loopback port of a server that is already listening: the page relays every connection it accepts there, and its declaration lists that one port in `tcp.connect`. */
   readonly standIn?: number
-  /** False: the page declares `port` and never takes it, so nothing listens there and the node is starting. */
-  readonly hold?: boolean
+  /** False: the page declares `port` and never takes it, so nothing listens there and the node is starting. `'when-told'`: it takes the port once `takeFixturePort` tells it to, as a node that is slow to start does. */
+  readonly hold?: boolean | 'when-told'
   /** True: the declaration also lists `*:*` in `tcp.connect` and says `askConnect`, so the page dials any public server and is asked at its dial about one address on this computer or a home network. */
   readonly askConnect?: boolean
   /** A second integration the packet offers beside the node (its files, and its declaration), so the two are of one origin as a package's node and reader are. Absent: the node alone. */
@@ -139,6 +140,21 @@ export async function probeFixtureGrants (app: ElectronApplication, port: number
   const listed: Attempt = held.ok && held.localPort !== port ? { ok: false, code: `held ${String(held.localPort)}, not ${String(port)}` } : { ok: held.ok, ...(held.code === undefined ? {} : { code: held.code }) }
   const unlisted = await seam<Attempt>(app, 'call', FIXTURE_NODE, 'probeBind', { kind: 'listen', port: port + 1, scope: 'local' })
   return { started: started.ok, listed, unlisted }
+}
+
+/** Tells the page of a node listed with `hold: 'when-told'` to take its port, and answers whether it holds it. */
+export async function takeFixturePort (app: ElectronApplication): Promise<Attempt> {
+  return await seam<Attempt>(app, 'call', FIXTURE_NODE, 'takePort')
+}
+
+/** Whether a connection of the package's other integration to `port` is held for the fixture node, which has not taken it: the browser's log says so once for each start of the node. `from`: where in the log to read from. */
+export const connectionWaits = (app: ElectronApplication, port: number, from: number): boolean => mainOutput(app).slice(from).includes(`a connection waits for ${FIXTURE_NODE}, which is starting, to take port ${String(port)}`)
+
+/** Starts the host of the fixture node anew, so the time the browser gives a node to take its port counts from now, and its page waits to be told again. */
+export async function restartFixtureNode (app: ElectronApplication): Promise<void> {
+  await seam(app, 'sleep', FIXTURE_NODE)
+  const started = await seam<{ ok: boolean, reason?: string }>(app, 'start', FIXTURE_NODE)
+  if (!started.ok) throw new Error(`the fixture node's host did not start again: ${JSON.stringify(started)}`)
 }
 
 /** The id of the fixture node's row in Integrations, and the key it is listed under: what a spec switches it off and on by. */

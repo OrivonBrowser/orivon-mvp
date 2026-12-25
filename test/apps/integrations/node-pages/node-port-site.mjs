@@ -25,8 +25,8 @@ export const PORT_NODE_DECLARATION = 'node'
 
 /**
  * @param {number} [port] the loopback port the declaration lists in `tcp.listen.local`, which the page listens on
- * @param {{ standIn?: number, hold?: boolean, askConnect?: boolean, companion?: { files: Record<string, string>, integration: object }, node?: { code: string, script: string, name?: string } }} [options] `standIn`: the loopback port of the server each accepted connection is
- *   relayed to, which the declaration lists in `tcp.connect`; `hold: false`: the page declares the port and never takes it, so no listener answers there and the node stays starting; `askConnect`: the declaration lists `*:*` in `tcp.connect`
+ * @param {{ standIn?: number, hold?: boolean | 'when-told', askConnect?: boolean, companion?: { files: Record<string, string>, integration: object }, node?: { code: string, script: string, name?: string } }} [options] `standIn`: the loopback port of the server each accepted connection is
+ *   relayed to, which the declaration lists in `tcp.connect`; `hold: false`: the page declares the port and never takes it, so no listener answers there and the node stays starting, and `hold: 'when-told'`: it takes the port once a spec calls the page's `takePort`; `askConnect`: the declaration lists `*:*` in `tcp.connect`
  *   (which covers no loopback or private address) and says `askConnect`, so the page may dial any public server and is asked at its dial about one address on this computer or a home network, as a node the person points at a server of their own is;
  *   `companion`: the files (path without a leading slash ->
  *   content) and the declaration of an integration the packet offers beside the node, so it is of the node's origin and the two share the port the node holds; `node`: the code the node declares, the script the page provides it with, and its name

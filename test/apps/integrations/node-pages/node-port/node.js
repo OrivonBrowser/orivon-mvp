@@ -1,6 +1,7 @@
 // A page-hosted network node as far as its port goes: the page takes the loopback port its declaration lists through `orivonIntegration.net.listen`, as a node page does, and relays each
 // connection it accepts to the stand-in server a spec runs (`NODE_CONFIG.standIn`, a port the declaration lists a `tcp.connect` pattern for; with none, a connection is closed). The browser
-// calls the node ready only while this page holds the port. `NODE_CONFIG.hold` false declares the port and never takes it. What the page provides is `provides.js`, loaded before this file: a node that
+// calls the node ready only while this page holds the port. `NODE_CONFIG.hold` false declares the port and never takes it, and `'when-told'` takes it once a spec calls `takePort`, as a node
+// that is slow to start does. What the page provides is `provides.js`, loaded before this file: a node that
 // holds nothing, which is what the install's tests of its code ask of it.
 ;(() => {
   const net = window.orivonIntegration.net
@@ -30,8 +31,12 @@
     }
   }
 
+  let tell
+  const told = hold === 'when-told' ? new Promise((resolve) => { tell = resolve }) : undefined
+
   const held = (async () => {
     if (!hold) return { ok: false, code: 'not-held' }
+    await told
     try {
       const server = await net.listen({ port, scope: 'local' })
       void accept(server).catch(() => {})
@@ -43,4 +48,10 @@
 
   /** Whether the page holds the port its declaration lists, and which port it holds: what a spec reads in place of asking for a listener on a port the page already has. */
   window.probeHeld = async () => await held
+
+  /** Takes the port now, for a page that was told to wait; answers as `probeHeld` does. */
+  window.takePort = async () => {
+    tell?.()
+    return await held
+  }
 })()

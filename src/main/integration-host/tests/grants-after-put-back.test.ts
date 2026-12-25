@@ -37,7 +37,7 @@ describe('the grants of an Account, when the installed integrations are put back
     await createIntegrationHostSubsystem().afterReady?.(ctx)
     publishBroker(ctx, {
       onGrantsChanged: (listener: (origin: string, scope?: 'code') => void) => { ledger.push(listener); return () => {} },
-      app: { grantedPatternsSync: (_who: string, kind: string) => held && kind === 'devices.hid' ? ['vendor=2c97'] : undefined, isRegisteredSync: () => held },
+      app: { grantedPatternsSync: (_who: string, kind: string) => held && kind === 'devices.hid' ? ['vendor=2c97'] : undefined, isRegisteredSync: () => held, onListenersChanged: () => () => {} },
       revokeIntegrations: async () => {}
     } as never)
     let finish: () => void = () => {}

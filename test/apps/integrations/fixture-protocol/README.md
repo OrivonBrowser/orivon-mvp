@@ -7,7 +7,7 @@ one with an underscore and spells `hi` as `hello`; `mount` knows the names of th
 the table gives it. The address `fixproto://hello/` reads one page, and `hello` also holds a 301, a 302 to an address of the scheme, a 404 and a 500
 with bodies, a 204, a page that sets every header a provider must not be able to set, a page whose own policy narrows the core's, a body made of
 what the query says, a sized 3 MiB body and one of 1.5 MiB that does not say its size; `liar` answers what no provider may. It refuses what the standard's tests ask of a provider: a scheme it does not serve and a mount id it never minted. `config.js` names the
-scheme served; `site.mjs` writes it with the manifest.
+scheme served; `site.mjs` writes it with the manifest. `fixtureProtocolBeside` gives the same page and declaration as a second integration of another fixture's packet.
 
 The options of `fixtureProtocolSiteFiles` name the app, the protocol and its scheme, so a second site can offer `fixproto` too; `lax` makes the page
 answer a mount for any scheme, as a provider that failed a test would; `reserved` adds a second declaration for the scheme `https`, which no

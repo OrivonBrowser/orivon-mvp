@@ -1,5 +1,5 @@
-// Whether a local node is still starting, which a loading screen says of an address it serves. No imports, so either
-// side may take it.
+// Whether a local node is still starting, which a loading screen says of an address it serves, and that a node a
+// connection was refused for want of is up, on which a page that failed meanwhile loads again. No imports, so either side may take it.
 
 type Listener = () => void
 
@@ -26,4 +26,17 @@ export function startingNetworkOf (scheme: string): string | undefined {
 export function onNodeStartingChange (listener: Listener): () => void {
   listeners.add(listener)
   return () => { listeners.delete(listener) }
+}
+
+const upListeners = new Set<(since: number) => void>()
+
+/** A node listens now for want of which a connection was refused, the first at `since`. */
+export function announceNodeUp (since: number): void {
+  for (const listener of [...upListeners]) listener(since)
+}
+
+/** Returns the function that stops listening. */
+export function onNodeUp (listener: (since: number) => void): () => void {
+  upListeners.add(listener)
+  return () => { upListeners.delete(listener) }
 }

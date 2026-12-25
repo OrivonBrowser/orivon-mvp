@@ -44,12 +44,13 @@ const readerDeclaration = (port: number) => ({ ...IPFS_DECLARATION, capabilities
 
 /**
  * The listing a launch is given: a node whose page holds `port` and relays each connection to the server at `standIn`, answering the IPFS code, with the build's IPFS reader (its page, its script and its
- * declaration, which reaches the node's port) in the same packet, and no other packet or site.
+ * declaration, which reaches the node's port) in the same packet, and no other packet or site. `hold: 'when-told'`: the node's page takes the port once `takeFixturePort` tells it to.
  */
-export async function listIpfsNodeAndReader (port: number, standIn: number): Promise<Listing> {
+export async function listIpfsNodeAndReader (port: number, standIn: number, hold: true | 'when-told' = true): Promise<Listing> {
   const files = await (readerFilesOfBuild ??= builtReaderFiles())
   return await listFixtureNode(port, {
     standIn,
+    hold,
     node: { code: 'IPFS_0_1', script: IPFS_HOLDS_NOTHING, name: 'IPFS node fixture' },
     companion: { files, integration: readerDeclaration(port) }
   })

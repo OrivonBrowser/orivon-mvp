@@ -70,6 +70,9 @@ import { onSystemProxyMoved, systemProxyKnown } from '../route/system-ways.js'
 import { createAnswerRefusalLine } from './answer-refusal-line.js'
 import { createLoopbackRule, createRouteInstances, hostNetOptions } from './route-instances.js'
 import { routeNet } from './route-net.js'
+import { createNodeStarts, dialNodesThatStart, nodeStageOf } from './node-starts.js'
+import type { NodeStarts } from './node-starts.js'
+import { announceNodeUp } from '../verifier/node-signals.js'
 import type { RouteInstances, RouteLabel } from './route-instances.js'
 import type { TunnelKind } from '../route/route-state.js'
 import type { IntegrationHost } from './integration-host.js'
@@ -123,12 +126,14 @@ export function createIntegrationHostSubsystem (): Subsystem {
       const loopback = createLoopbackRule(nodesMayServeTunnelSites)
       /**
        * The sockets of a host on `route` (the declaration's own host when none): the broker's own, read when asked, with the route the host runs on and the loopback
-       * rule; a listener or a datagram socket the host opens holds its local port for its route until it closes.
+       * rule; a listener or a datagram socket the host opens holds its local port for its route until it closes. A dial to a node of its package that is starting waits for it.
        */
       const viaTunnel = tunnelRoutes(routes)
-      const netOf = (route: TunnelKind | undefined, answerRefused?: (reason: ConnectDenialReason) => void): HostNetDeps['net'] => {
+      let starts: NodeStarts | undefined
+      const netOf = (principal: Principal, route: TunnelKind | undefined, answerRefused?: (reason: ConnectDenialReason) => void): HostNetDeps['net'] => {
         const label: RouteLabel = route ?? 'own'
-        return routeNet(() => liveBroker().netOn(hostNetOptions(route, viaTunnel, loopback, answerRefused)), label, loopback)
+        const net = routeNet(() => liveBroker().netOn(hostNetOptions(route, viaTunnel, loopback, answerRefused)), label, loopback)
+        return dialNodesThatStart(net, principal, loopback.gateFor(label), async (...dialled) => await starts?.up(...dialled) ?? false)
       }
       const limiter = createControlLimiter(() => Date.now())
       const workerHosts = electronSharedHosts(routes.controller, (origin, bundleHash) => ctx.integrationInstall?.carriedPacket?.(origin, bundleHash) === true)
@@ -215,7 +220,7 @@ export function createIntegrationHostSubsystem (): Subsystem {
                   if (spec.component !== undefined) {
                     answerEgressAsks({ ipc: contents.ipc, mainFrame: () => (contents.isDestroyed() ? null : contents.mainFrame) }, async () => await holdsNetKind(async () => await liveBroker().app.grants(spec.principal)))
                   }
-                  const hostNet = createHostNet({ principal: spec.principal, mainFrame: () => (contents.isDestroyed() ? null : contents.mainFrame), net: netForHost(spec.kind, netOf(spec.route, createAnswerRefusalLine(warn))), router: routerForHost(spec.kind, () => routers.track(createRouterOfHost({ principal: spec.principal, broker: liveBroker, runs: () => hostMayOpen(spec, integrations.entries(), agentsOn()), ...(spec.route === undefined ? {} : { route: spec.route }), tunnel: spec.tunnel, proxy: { applies: systemProxyMayApply, onMoved: onSystemProxyMoved, startAgain: () => { startAgain(spec.principal) } }, log: warn }))), runs: () => hostMayOpen(spec, integrations.entries(), agentsOn()), createPortPair: realPortPair, limiter, log: warn, ...(spec.tunnel ? { refused: (host: string) => { tunnelConditions.egressRefused(spec.principal, host) } } : {}), ...(spec.kind === 'install-check' ? {} : { askConnect: askConnect.forHost(spec.principal) }) })
+                  const hostNet = createHostNet({ principal: spec.principal, mainFrame: () => (contents.isDestroyed() ? null : contents.mainFrame), net: netForHost(spec.kind, netOf(spec.principal, spec.route, createAnswerRefusalLine(warn))), router: routerForHost(spec.kind, () => routers.track(createRouterOfHost({ principal: spec.principal, broker: liveBroker, runs: () => hostMayOpen(spec, integrations.entries(), agentsOn()), ...(spec.route === undefined ? {} : { route: spec.route }), tunnel: spec.tunnel, proxy: { applies: systemProxyMayApply, onMoved: onSystemProxyMoved, startAgain: () => { startAgain(spec.principal) } }, log: warn }))), runs: () => hostMayOpen(spec, integrations.entries(), agentsOn()), createPortPair: realPortPair, limiter, log: warn, ...(spec.tunnel ? { refused: (host: string) => { tunnelConditions.egressRefused(spec.principal, host) } } : {}), ...(spec.kind === 'install-check' ? {} : { askConnect: askConnect.forHost(spec.principal) }) })
                   contents.ipc.handle(INTEGRATION_HOST_NET_CHANNEL, async (event, envelope) => await hostNet.handle(event, envelope))
                   contents.once('destroyed', () => { hostNet.close().catch(() => undefined) })
                 }
@@ -309,6 +314,16 @@ export function createIntegrationHostSubsystem (): Subsystem {
       })
       lifetime = manager
       const kept = manager
+      const nodes = createNodeStarts({
+        entries: () => integrations.entries(),
+        stageOf: (principal) => nodeStageOf({ runs: runsNow(principal), condition: kept.conditionOf(principal), state: kept.stateOf(principal), background: () => specOf(principal)?.background === true }),
+        listens: (principal, port) => ctx.broker?.app.listenPortsSync(principal).has(port) === true,
+        onUp: announceNodeUp,
+        log: warn
+      })
+      starts = nodes
+      kept.onChange(nodes.settle)
+      integrations.onChange(nodes.settle)
       // What each integration says of itself in a bug report, read when a report is made, under the name the person knows it by.
       setIntegrationReportsReader(() => kept.statements().map(({ principal, ...statement }) => ({ ...statement, name: integrations.entries().find((entry) => entry.principal === principal)?.name ?? 'An integration' })))
       // A host that answers a call it was handed for a tunnel goes on with the route its next connection reads: when that route moves the host leaves, and one that runs in the background starts again on the new one.
@@ -443,6 +458,8 @@ export function createIntegrationHostSubsystem (): Subsystem {
           ctx.integrationInstall?.putBack?.then(settleGrants).catch((error: unknown) => { warn(`[integration-host] reading the grants once the installed integrations were put back failed: ${String(error)}`) })
           settleGrants()
           settleBackground()
+          ctx.broker?.app.onListenersChanged(nodes.settle)
+          nodes.settle()
           await kept.launch()
         },
         functionsFrom: (read) => { functionsOf = read },
