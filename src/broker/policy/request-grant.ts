@@ -10,6 +10,7 @@
 import { widensAuthority } from './update.js'
 import { patternSetFromCapabilities } from './manifest-patterns.js'
 import { parseResourcePattern, RESOURCE_MEMBERS } from './resource-pattern.js'
+import { MAX_PATTERNS } from './connect-preflight.js'
 import { isDeclarableConnectPattern, type ConnectPatternKind } from './connect-patterns.js'
 import type { CapabilityKind, Manifest, Pattern } from '../../contracts/index.js'
 
@@ -75,7 +76,8 @@ export const grantCovers = covers
 
 /**
  * What an origin holds after a yes to `wanted`: what it held that the manifest still covers, and `wanted`. A grant of
- * a kind replaces the one before it, so leaving the held patterns out would take them away.
+ * a kind replaces the one before it, so leaving the held patterns out would take them away. The oldest held ones go
+ * when the list would pass MAX_PATTERNS: a grant longer than that reaches nothing at all.
  */
 export function mergedGrantPatterns (
   manifest: Manifest,
@@ -84,7 +86,11 @@ export function mergedGrantPatterns (
   wanted: readonly Pattern[]
 ): readonly Pattern[] {
   const kept = held.filter((pattern) => decideGrantRequest(manifest, capability, [pattern]).allowed)
-  if (capability !== 'resources') return [...new Set([...kept, ...wanted])]
+  if (capability !== 'resources') {
+    const asked = new Set(wanted)
+    const before = kept.filter((pattern) => !asked.has(pattern))
+    return [...before.slice(Math.max(0, before.length + asked.size - MAX_PATTERNS)), ...asked]
+  }
   const byMember = new Map([...kept, ...wanted].map((pattern) => [parseResourcePattern(pattern)?.member, pattern]))
   return RESOURCE_MEMBERS.flatMap((member) => byMember.get(member) ?? [])
 }
