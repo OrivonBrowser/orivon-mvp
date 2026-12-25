@@ -1,6 +1,7 @@
 import { EventEmitter } from 'node:events'
 import { describe, expect, it, vi } from 'vitest'
 import type { Broker } from '../../broker-contracts.js'
+import type { FailableFileHandle } from '../../handles/handle-contracts.js'
 import { dispatchFs } from '../dispatch/fs.js'
 import { createPortRegistry } from '../relay/port-registry.js'
 import { createPickerPresses, PICK_PRESS_MS, type PressedPage } from '../picker-press.js'
@@ -47,7 +48,7 @@ describe('the press a file picker needs', () => {
 describe('fs.userSelected without a press', () => {
   it('is refused before the broker is asked', async () => {
     const userSelected = vi.fn()
-    const transport = { registry: createPortRegistry<never>(), spendPress: () => false }
+    const transport = { registry: createPortRegistry<FailableFileHandle>(), spendPress: () => false }
     await expect(dispatchFs({ fs: { userSelected } } as unknown as Broker, 'https://a.example', 'fs.userSelected', {}, transport))
       .rejects.toMatchObject({ code: 'denied' })
     expect(userSelected).not.toHaveBeenCalled()
