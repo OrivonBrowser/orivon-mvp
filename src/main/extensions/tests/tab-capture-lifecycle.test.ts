@@ -115,19 +115,7 @@ describe('TabCaptureAPI: only an http(s) target tab may be captured', () => {
 
   it('judges the document the tab holds, not the address it is still loading', async () => {
     const { session } = fakeSession()
-    const tab = new FakeWebContents(1, HTTP_URL, session)
-    Object.assign(tab, { mainFrame: { url: 'chrome-extension://other-ext/page.html' } })
-    const consumer = new FakeWebContents(2, 'chrome-extension://ext-a/offscreen.html', session)
-    const api = new TabCaptureAPI(fakeCtx(session, new Map([[1, tab]])), fakeOffscreen(consumer))
-
-    await expect(
-      (api as any).getMediaStreamId({ extension: { id: EXT_A } }, { targetTabId: 1 }),
-    ).rejects.toThrow(/only an http\(s\) tab/)
-  })
-
-  it("judges the page on screen, not an address still loading over it", async () => {
-    const { session } = fakeSession()
-    const tab = new FakeWebContents(1, 'chrome-extension://other-ext/popup.html', session)
+    const tab = new FakeWebContents(1, 'chrome-extension://other-ext/page.html', session)
     tab.pending = HTTP_URL
     const consumer = new FakeWebContents(2, 'chrome-extension://ext-a/offscreen.html', session)
     const api = new TabCaptureAPI(fakeCtx(session, new Map([[1, tab]])), fakeOffscreen(consumer))

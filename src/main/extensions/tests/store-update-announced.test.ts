@@ -15,7 +15,7 @@ async function download (sha256?: string): Promise<unknown[]> {
   const installCrx = vi.fn(async () => {})
   const { generateId } = await import('../../../../vendor/electron-chrome-web-store/src/browser/id.js')
   const id = generateId(BYTES.subarray(16, 17).toString('base64'))
-  await downloadExtensionFromURL('https://store.example/x.crx', '', () => {}, id, { installCrx, uninstall: async () => {} }, undefined, { version: '2.0', ...(sha256 === undefined ? {} : { sha256 }) })
+  await downloadExtensionFromURL('https://store.example/x.crx', '', () => {}, id, { installCrx, uninstall: async () => true }, undefined, { version: '2.0', ...(sha256 === undefined ? {} : { sha256 }) })
   return installCrx.mock.calls[0] as unknown[]
 }
 
