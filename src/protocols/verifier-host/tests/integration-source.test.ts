@@ -587,3 +587,40 @@ describe('the rows of the sources that run as pages', () => {
     expect(site.gatherer).toBe(ROW)
   })
 })
+
+describe('a mount the browser no longer holds', () => {
+  /** A source whose mount ids are numbered, and whose reads of any id before `live` are refused as main refuses one it forgot. */
+  const forgetting = (live: { from: number }, identities: (made: number) => string = () => `arw:${ARW}`): Parameters<typeof holding>[1] => {
+    let made = 0
+    return (ask) => {
+      const { call } = ask
+      if (call.fn === 'mount') { made++; return { mountId: `m${String(made)}`, identity: identities(made), pointers: [], ddoc: { status: 'met', refusals: [] } } }
+      if (call.fn === 'read' && Number(call.mountId.slice(1)) < live.from) return new GatherCallFailed('denied', 'no such mount')
+      return undefined
+    }
+  }
+  const files = { '/index.html': TEXT.encode('<h1>hi</h1>') }
+
+  it('is made again once, and the read is asked again under the new one', async () => {
+    const live = { from: 1 }
+    const { site, test } = await mounted({ files }, forgetting(live))
+    live.from = 2
+    expect(TEXT.encode('<h1>hi</h1>')).toEqual(new Uint8Array(await bytesOf(await site.open('/'))))
+    expect(test.calls.filter(({ ask }) => ask.call.fn === 'mount')).toHaveLength(2)
+  })
+
+  it('is not read from when the source now answers for other content', async () => {
+    const live = { from: 1 }
+    const { site } = await mounted({ files }, forgetting(live, (made) => `arw:${(made === 1 ? 'a' : 'b').repeat(43)}`))
+    live.from = 2
+    expect(await failure(site.open('/'))).toMatchObject({ failure: 'unavailable' })
+  })
+
+  it('is made again no more than once for a read that stays refused', async () => {
+    const live = { from: 1 }
+    const { site, test } = await mounted({ files }, forgetting(live))
+    live.from = 100
+    expect(await failure(site.open('/'))).toMatchObject({ failure: 'unavailable' })
+    expect(test.calls.filter(({ ask }) => ask.call.fn === 'mount')).toHaveLength(2)
+  })
+})

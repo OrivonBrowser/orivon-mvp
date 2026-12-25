@@ -205,6 +205,18 @@ describe('answering the verifier host about a source that runs as a page', () =>
     })
   })
 
+  describe('a space the browser retired', () => {
+    it('ends the mounts made in it, and no other', async () => {
+      let next = 0
+      const { answerer } = harness((seen) => seen.fn === 'mount' ? { mountId: `m${String(next++)}` } : { found: true })
+      await answerer.answer(mount(), 1)
+      await answerer.answer({ ...mount({ id: 3, partition: 'space-b' }), call: { fn: 'mount', recordType: 'arw', value: 'A'.repeat(43), partition: 'space-b' } }, 1)
+      answerer.retired(['space-a'])
+      expect(await answerer.answer(read({}, 'm0'), 1)).toEqual({ ok: false, code: 'denied' })
+      expect(await answerer.answer(read({ partition: 'space-b' }, 'm1'), 1)).toMatchObject({ ok: true })
+    })
+  })
+
   describe('a failure', () => {
     it.each(['unavailable', 'timeout', 'denied', 'limit', 'invalid', 'closed'])('of the standards that says %s reaches the host as it is', async (code) => {
       const { answerer } = harness(() => failure(code))

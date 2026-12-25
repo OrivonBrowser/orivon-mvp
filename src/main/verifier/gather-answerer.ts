@@ -48,12 +48,16 @@ export interface GatherAnswerer {
   answer: (message: Message, generation: number, line?: (message: CallProgressMessage) => void) => Promise<GatherAnswer>
   /** The host no longer waits for the call `id`; `overdue` when it gave up on a source that stayed silent. */
   cancel: (id: number, overdue?: true) => void
+  /** The browser retired these spaces (a Delete of their site, a Clear): a mount made in one is held no longer, so a read of it is `denied` and the verifier host mounts again. */
+  retired: (spaces: readonly string[]) => void
   /** The host is gone: its calls are stopped and its mounts forgotten. */
   forget: () => void
 }
 
 interface Bound {
   readonly generation: number
+  /** The space the source was handed for the mount, which the browser retires as a whole. */
+  readonly space: string
   readonly partition: string
   /** The route the mount was stamped for: a read of it is answered on that route alone. */
   readonly route: FetchRoute
@@ -98,12 +102,15 @@ export function createGatherAnswerer ({ call, sourceOf, spaceOf, keyOf, inFlight
       const { call: asked } = message
       let args: readonly unknown[]
       let hostAsked: InternalCallOptions['hostAsked']
+      /** The space a mount is made in. */
+      let mountedIn = message.partition
       if (asked.fn === 'mount') {
         if (asked.recordType !== source.record || asked.partition !== message.partition) return { ok: false, code: 'denied' }
         // A page's space is the browser's stamp of its origin, with the generation a Delete raised; the host's key is only how this mount is held to the space it was made in.
         const stamp = checkMount({ ...(message.origin === undefined ? {} : { origin: message.origin }), ...(message.route === undefined ? {} : { route: message.route }), partition: message.partition, unspaced: message.unspaced === true })
         if (!stamp.ok) return { ok: false, code: stamp.code }
         const { space, site } = stamp
+        mountedIn = space
         if (stamp.keeps) hostAsked = handRecorder(handed, source.provider, space, site)
         args = [asked.recordType, asked.value, space]
       } else {
@@ -126,7 +133,7 @@ export function createGatherAnswerer ({ call, sourceOf, spaceOf, keyOf, inFlight
         if (asked.fn === 'mount') {
           const mountId = typeof value === 'object' && value !== null ? (value as { mountId?: unknown }).mountId : undefined
           if (typeof mountId !== 'string') return { ok: false, code: 'invalid' }
-          bind(source.provider, keyFor(message.route, mountId), { generation, partition: message.partition, route: message.route ?? 'direct' })
+          bind(source.provider, keyFor(message.route, mountId), { generation, space: mountedIn, partition: message.partition, route: message.route ?? 'direct' })
         }
         return { ok: true, value }
       } catch (error) {
@@ -137,6 +144,10 @@ export function createGatherAnswerer ({ call, sourceOf, spaceOf, keyOf, inFlight
     },
     cancel (id, overdue) {
       open.get(id)?.abort(overdue === true ? OVERDUE : undefined)
+    },
+    retired (spaces) {
+      const gone = new Set(spaces)
+      for (const table of bound.values()) for (const [id, held] of table) if (gone.has(held.space)) table.delete(id)
     },
     forget () {
       for (const controller of open.values()) controller.abort()

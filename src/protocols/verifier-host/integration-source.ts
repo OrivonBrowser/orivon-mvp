@@ -129,6 +129,11 @@ function chunkOf (value: unknown, asked: { readonly offset: number, readonly len
   return { found: true, servedPath, size, contentType, bytes }
 }
 
+/** A read main refused: it holds the mount no longer (the browser retired its space), or the source is off. `refusal` is what the load is told when a new mount does not answer the read either. */
+class MountEnded extends Error {
+  constructor (readonly refusal: ResolutionError) { super(refusal.message) }
+}
+
 const hasExtension = (path: string): boolean => (path.split('/').pop() ?? '').includes('.')
 
 /** At most `max` jobs run at once; the rest wait their turn, and one that stops waiting leaves the line. */
@@ -204,7 +209,7 @@ export function createIntegrationSource (options: IntegrationSourceOptions): Dat
           const failed = unavailable(`${source.name}: ${error.code === 'timeout' ? 'did not answer in time' : `could not answer (${error.code})`}`)
           // A mount that is refused is a source switched off or gone: no reload of the page would be answered differently.
           if (error.code === 'denied' && call.fn === 'mount') failed.lasting = true
-          throw failed
+          throw error.code === 'denied' && call.fn === 'read' ? new MountEnded(failed) : failed
         }
         throw error
       }
@@ -227,8 +232,9 @@ export function createIntegrationSource (options: IntegrationSourceOptions): Dat
 
       // A mount somebody waits on may go on while the source says what it is doing (`moving-call.ts`): a call is then given the longest one takes, and silence still ends it at `mountMs`.
       const moves = currentMount() !== undefined && hints?.report !== undefined
+      const mount = async (signal: AbortSignal | undefined, lines?: StepReport, longestMs?: number): Promise<unknown> => await ask({ fn: 'mount', recordType: source.record, value, partition: key }, party, key, mountMs, signal, lines, pageOriginOf(partition), partition === undefined, longestMs)
       const mounted = mountedOf(await askedWhileArriving({
-        call: async (lines) => await ask({ fn: 'mount', recordType: source.record, value, partition: key }, party, key, mountMs, mountSignal, lines, pageOriginOf(partition), partition === undefined, moves ? MAX_GATHER_MS : undefined),
+        call: async (lines) => await mount(mountSignal, lines, moves ? MAX_GATHER_MS : undefined),
         callMs: moves ? MAX_GATHER_MS : mountMs,
         signal: mountSignal,
         report: hints?.report
@@ -239,10 +245,22 @@ export function createIntegrationSource (options: IntegrationSourceOptions): Dat
       /** What the source says of its checks, lowered only: the host's own checks are the floor it never raises. */
       let account = mounted.account
       let reporting: Promise<void> | undefined
+      // The id the calls name: a new one when the mount is made again, which holds only while the source says the same content of it.
+      let held = mounted.mountId
+      let remaking: Promise<void> | undefined
+      const remake = async (gone: string, signal: AbortSignal | undefined): Promise<void> => {
+        if (held !== gone) return
+        remaking ??= (async () => {
+          const again = mountedOf(await mount(signal))
+          if (again.identity !== mounted.identity) throw unavailable(`${source.name} reads other content than it did`)
+          held = again.mountId
+        })().finally(() => { remaking = undefined })
+        await remaking
+      }
       const refresh = (): void => {
         reporting ??= (async () => {
           try {
-            account = accountOf(await ask({ fn: 'report', mountId: mounted.mountId }, party, key, REPORT_DEADLINE_MS, undefined))
+            account = accountOf(await ask({ fn: 'report', mountId: held }, party, key, REPORT_DEADLINE_MS, undefined))
           } catch {
             // A source that cannot be asked has said nothing new.
           } finally {
@@ -263,9 +281,16 @@ export function createIntegrationSource (options: IntegrationSourceOptions): Dat
 
       const read = async (path: string, offset: number, length: number, signal: AbortSignal | undefined, report?: StepReport): Promise<Chunk> => {
         const id = `${path}\n${String(offset)}\n${String(length)}`
-        const held = kept.get(id)
-        if (held !== undefined) return held
-        const chunk = chunkOf(await ask({ fn: 'read', mountId: mounted.mountId, path, offset, length }, party, key, callDeadlineMs(pace, READ_DEADLINE_MS), signal, report), { offset, length })
+        const before = kept.get(id)
+        if (before !== undefined) return before
+        const asked = async (): Promise<unknown> => await ask({ fn: 'read', mountId: held, path, offset, length }, party, key, callDeadlineMs(pace, READ_DEADLINE_MS), signal, report)
+        const used = held
+        const answer = await asked().catch(async (error: unknown) => {
+          if (!(error instanceof MountEnded)) throw error
+          await remake(used, signal).catch(() => { signal?.throwIfAborted(); throw error.refusal })
+          return await asked().catch((again: unknown) => { throw again instanceof MountEnded ? again.refusal : again })
+        })
+        const chunk = chunkOf(answer, { offset, length })
         if (chunk.found) remember(id, chunk)
         return chunk
       }
