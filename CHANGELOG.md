@@ -26,6 +26,8 @@ public surface of `src/contracts/` (named `contracts/<file>`).
 - **`orivon-shim`** 0.11.0, `workerRuntime: 'file'`: a new plugin option writes the runtime a child starts from as `orivon-shim-worker.js` and `orivon-shim-worker-wasix.js` beside the bundle, which takes the forking program to 3.1 MB. An app that uses it serves both files and lists them in its manifest's `assets`. Recheck: none unless a port turns it on.
 - **`orivon-shim`** 0.11.0, programs: a WASI 0.2 program that binds a port and then connects dials from that port, and a tab runs 100 Linux programs at once where it ran 75 to 80, which still holds after programs end. Apps change nothing. Recheck: ports that start programs.
 - **`node-worker-runtime-as-a-file`**, **`node-worker-runtime-file-missing-is-named`**, **`node-thread-waits-for-a-thread-it-just-made`**, **`node-wasi-connects-from-its-bound-port`**: new. Apps change nothing. Recheck: none.
+- **`site-program-runs`**, **`site-program-changed`**, **`site-program-needs-isolation`**, **`site-program-writes-past-2-mb`**, `orivon-shim` 0.12.0: new. `child_process.spawn` with `inPage: { sha256, files }` runs a WebAssembly (WASIX) program the site serves in its page, under the site's own permissions. A site built with that shim runs in Orivon 0.1.2 too. Recheck: none.
+- **`node-page-atomics-wait-thread-writes-past-2-mb`**, `orivon-shim` 0.12.0: new. A thread of a page that waits with `Atomics.wait` writes one open file past 2 MiB, where it failed with `ERR_ORIVON_FS_SYNC_UNSUPPORTED`. Recheck: a port whose threads write large files.
 
 ### Fixed
 
