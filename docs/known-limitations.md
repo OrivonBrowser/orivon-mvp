@@ -33,7 +33,9 @@ boundary of Orivon today, written down so you meet it here rather than in use. N
   and is refused behind the bridge. Windows has "Automatically detect settings" ticked in a new installation, and the names open there while
   detection finds no script: Orivon asks Chromium which proxy it would use for two ordinary addresses, and detection counts as finding
   none while both answers are DIRECT, taken after the settings were last read and no more than ten seconds ago. Another answer means
-  detection found a script, and the bridge carries the sessions; a missing or late one is waited for. Windows' registry tools blocked by policy are read through PowerShell instead. What that leaves open: a hostile network
+  detection found a script, and the bridge carries the sessions; a missing or late one is waited for. A script that sends only some
+  sites to a proxy answers DIRECT for those two, so Orivon also searches for the script itself and copies what it finds: where its search
+  cannot find a script your computer does find, the sites that script would proxy are reached directly. Windows' registry tools blocked by policy are read through PowerShell instead. What that leaves open: a hostile network
   that serves a detection script answering DIRECT for every address is never noticed, and the script sees the names; each session runs
   its own detection, so between two samples a session may already have found a script the probe has not seen. A name asked for over plain `http:` is refused whatever the proxy is,
   except the developer names of a run that serves them. The settings are read every thirty seconds, and at once when Chromium's

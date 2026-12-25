@@ -121,7 +121,8 @@ export function createProxyMirror (deps: ProxyMirrorDeps): ProxyMirror {
     switch (settings.kind) {
       // GNOME with no manual host and KDE with no proxy give Chromium nothing, and it reads the environment: a proxy named there is the computer's, and only the system's own config follows it.
       case 'none': return (deps.source === 'gnome' || deps.source === 'kde') && environmentSetsProxy(deps.environment ?? {}) ? undefined : DIRECT_BASE
-      case 'detect': return probe.now() === 'direct' ? DIRECT_BASE : discovery.base()
+      // A script that proxies only some hosts answers ordinary addresses DIRECT too: DIRECT stands for no script only once a search has found none.
+      case 'detect': return discovery.base() ?? (probe.now() === 'direct' ? DIRECT_BASE : undefined)
       case 'manual': return { kind: 'manual', proxyRules: settings.proxyRules, exceptions: settings.exceptions }
       case 'script': {
         const text = script.text(settings.url)
@@ -311,7 +312,7 @@ export function createProxyMirror (deps: ProxyMirrorDeps): ProxyMirror {
     }
     if (await discovery.follow(settings.kind, probe.now(), answers !== lastAnswers || status.reason === 'disagrees', deps.routing?.())) script.bump()
     const routing = routingKey()
-    // A search for a script composes only while Chromium's answers say it finds none, so that answer is an input too.
+    // With no script found, detection composes only while Chromium's answers say there is none, so that answer is an input too.
     const inputs = JSON.stringify([settings, script.version(), routing, settings.kind === 'detect' ? probe.now() : '', blocks.lapsed()])
     const found = JSON.stringify([settings, script.version()])
     const turned = ordinary.moved(answers) && found === revised && (settings.kind === 'none' || settings.kind === 'detect')
