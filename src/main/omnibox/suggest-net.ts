@@ -3,6 +3,7 @@
 import { net } from 'electron'
 import type { FetchImpl } from './suggest-fetch.js'
 import { hasSiteTunnel, ownFetch, ownFetchForTab } from '../route/own-requests.js'
+import type { OwnFetch } from '../route/own-requests.js'
 import { tunnelOfChoice } from '../route/tab-tunnel.js'
 import type { TabTunnelChoice } from '../route/tab-tunnel.js'
 
@@ -12,7 +13,7 @@ import type { TabTunnelChoice } from '../route/tab-tunnel.js'
  * tunnel choice they are asked through that tunnel's profile session, or not at all: what is typed there never leaves directly.
  */
 export function suggestFetchFor (choice: TabTunnelChoice | undefined, searched?: string): FetchImpl {
-  const sent: FetchImpl = async (url, init) => await net.fetch(url, init)
+  const sent: OwnFetch = async (url, init) => await net.fetch(url, init)
   const kind = tunnelOfChoice(choice)
   if (kind !== undefined) return ownFetchForTab(sent, kind)
   return async (url, init) => {
