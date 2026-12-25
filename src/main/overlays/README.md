@@ -86,11 +86,6 @@ control again and runs its `moved` hook. Asks shown through `tab-slots.ts` are p
 the chrome reports that the address pill moved (`slotAnchorsMoved`), so a prompt under the pill stays
 under it through a resize.
 
-**An answer waits for the person to have seen what it answers.** A card with an Allow, a Share or a password ignores a
-press for a moment after it is drawn, counted in main. A press inside the wait starts it over, and so does anything that
-may leave the pointer over the card without the person having aimed there: a resize, or the window coming back in front
-(`uncovered()`, told to each open overlay as `moved`).
-
 **A warm view is hidden in place, never removed from its window.** A `WebContentsView` taken out of the window with
 `removeChildView` and added back stays hidden on Electron 44 (X11 and Wayland alike): `document.visibilityState`
 reads `hidden` with the view attached, focused and sized, `requestAnimationFrame` never fires, and the card is
