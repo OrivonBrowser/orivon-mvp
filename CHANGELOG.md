@@ -22,6 +22,10 @@ public surface of `src/contracts/` (named `contracts/<file>`).
 - **`orivon-shim`** 0.10.0: the Node shim's package on npm is named `orivon-shim`; `@orivon/shim` ends at 0.9.0. An app that bundles it installs `orivon-shim` and writes that name in its imports and its build. Recheck: every port that bundles the shim.
 - **`orivon-shim`** 0.10.0, programs: a program written for Linux and compiled to WebAssembly (WASIX) gets processes and signals, Linux's files, sockets and terminals, and what programs share. A build of a site that uses `child_process` writes `orivon-programs/` beside its output, and the site serves it. Recheck: ports that start programs.
 - **`node-net-local-socket-server-on-page`**: reworded, for the package's new name only. Apps change nothing. Recheck: none.
+- **`orivon-shim`** 0.11.0, sizes: a program that imports the shim bundles much smaller. Minified, a program that forks goes from 17.2 MB to 11.4 MB, and a page that imports only `path` from 167 kB to 45, `timers` from 131 to 10, `util` from 258 to 137. Apps change nothing but the version. Recheck: none.
+- **`orivon-shim`** 0.11.0, `workerRuntime: 'file'`: a new plugin option writes the runtime a child starts from as `orivon-shim-worker.js` and `orivon-shim-worker-wasix.js` beside the bundle, which takes the forking program to 3.1 MB. An app that uses it serves both files and lists them in its manifest's `assets`. Recheck: none unless a port turns it on.
+- **`orivon-shim`** 0.11.0, programs: a WASI 0.2 program that binds a port and then connects dials from that port, and a tab runs about 90 Linux programs at once where it ran 75 to 80, which still holds after programs end. Apps change nothing. Recheck: ports that start programs.
+- **`node-worker-runtime-as-a-file`**, **`node-worker-runtime-file-missing-is-named`**, **`node-thread-waits-for-a-thread-it-just-made`**, **`node-wasi-connects-from-its-bound-port`**: new. Apps change nothing. Recheck: none.
 
 ### Fixed
 
