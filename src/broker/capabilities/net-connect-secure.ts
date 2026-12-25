@@ -51,6 +51,9 @@ export interface ConnectSecureOptions {
  * certificate answer for some other name. Each of those is honoured, but the
  * name match alone no longer says where the socket goes, so the caller adds
  * `checkConnect`'s resolve-once address check (security-model.md T12).
+ *
+ * A `pfx` is judged apart (`heldToRuntimeRoots`): it may carry a root too, or
+ * only the app's own certificate, and which cannot be read from here.
  */
 export function bindsGrantedName (host: string, options: SecureDialOptions): boolean {
   if (options.rejectUnauthorized === false || options.ca !== undefined) return false
@@ -82,6 +85,18 @@ export function createConnectSecure ({ deps, handleTable, ledger, canonical, soc
     const addresses = await deps.resolve(host)
     if (addresses.length === 0) throw fail('unreachable', `could not resolve ${host}`)
     return { host, port, addresses }
+  }
+
+  /**
+   * `target` for a call with a `pfx`, whose certificates the runtime adds to what it trusts: an address that passes the
+   * check is dialled as with the app's own `ca`; otherwise the name binds it only under the runtime's own roots.
+   */
+  async function heldToRuntimeRoots (checked: () => Promise<SecureDialTarget>, unchecked: () => Promise<SecureDialTarget>): Promise<SecureDialTarget> {
+    try {
+      return await checked()
+    } catch {
+      return { ...await unchecked(), runtimeRootsOnly: true }
+    }
   }
 
   return async function connectSecure (origin, opts, way) {
@@ -116,12 +131,17 @@ export function createConnectSecure ({ deps, handleTable, ledger, canonical, soc
           // still gets the address check, which needs no resolver for one; a
           // name that is not bound is the proxy's to resolve (policy/
           // connect-routed.ts).
-          if (!bound && isLiteral(host)) await addressCheckedTarget(current.patterns, host, port)
+          let target: SecureDialTarget = { host, port }
+          if (isLiteral(host)) {
+            const checked = async (): Promise<SecureDialTarget> => { await addressCheckedTarget(current.patterns, host, port); return { host, port } }
+            if (!bound) await checked()
+            else if (options.pfx !== undefined) target = await heldToRuntimeRoots(checked, async () => ({ host, port }))
+          }
           if (localPort !== undefined) throw fail('denied', 'a connection through a proxy or tunnel has no port of the app\'s choosing')
           if (signal.aborted) throw fail('revoked', 'the grant authorising this connection was withdrawn')
           assertSameWay(stillRouted)
           assertSocketRoom(handleTable, key, socketAllowance(key))
-          dialed = await dialSecureThroughRoute(route, { host, port }, options, signal)
+          dialed = await dialSecureThroughRoute(route, target, options, signal)
         } else {
           // Before ANY resolution or handshake attempt: both targets below
           // resolve `host` through `deps.resolve`, a lookup no configured
@@ -134,7 +154,9 @@ export function createConnectSecure ({ deps, handleTable, ledger, canonical, soc
           }
           // Before the name is looked up here, and again before the dial, as `connect` does.
           assertSameWay(stillRouted)
-          const target = bound && route === undefined ? await nameBoundTarget(host, port) : await addressCheckedTarget(current.patterns, host, port, route === undefined ? deps.resolve : NO_RESOLVER)
+          const checked = async (): Promise<SecureDialTarget> => await addressCheckedTarget(current.patterns, host, port, route === undefined ? deps.resolve : NO_RESOLVER)
+          const named = async (): Promise<SecureDialTarget> => await nameBoundTarget(host, port)
+          const target = !bound || route !== undefined ? await checked() : options.pfx === undefined ? await named() : await heldToRuntimeRoots(checked, named)
           // Without this, a grant revoked between the policy check and the
           // handshake completing would still let `deps.dialSecure` run to
           // completion for a capability the app no longer holds.

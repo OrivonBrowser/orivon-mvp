@@ -13,7 +13,8 @@ decline-tracking surface (A145) `createBroker` returns directly, split out here 
 "no state of its own, only `GrantLedger` and `canonical` taken as constructed dependencies" shape
 as `id.ts`.
 
-`folder-watch.ts` is what `DirectoryHandle.watch` holds between two readings, its limits and its end; `user-selected.ts` confines the folder and ties each watch to the folder's handle.
+`folder-gate.ts` keeps a picked folder's renames apart from its other calls, and `quota-bytes.ts` counts
+what a path holds. `folder-watch.ts` is what `DirectoryHandle.watch` holds between two readings, its limits and its end; `user-selected.ts` confines the folder and ties each watch to the folder's handle.
 
 **Breaking an app.** What a working app relies on is a row of
 [`test/app-behaviours/catalogue.md`](../../../test/app-behaviours/catalogue.md), proven by an end-to-end spec, so a
@@ -47,7 +48,11 @@ The grant is matched against the name the app asked for, because default certifi
 verification binds that name to whoever answers. `rejectUnauthorized: false`, the app's own `ca`
 and a `servername` other than the host each remove that binding: each is honoured, and adds
 `checkConnect`'s resolve-once address check, dialling only the checked literal with SNI and
-verification still on the name. An option therefore only narrows what a grant reaches. The
+verification still on the name. An option therefore only narrows what a grant reaches.
+
+A `pfx` bundle may carry certificates besides the app's own, and the runtime trusts them. A call
+with one is dialled like any other where the address passes the check; where it does not, the
+server's chain must end in one of the runtime's own roots (`../adapters/tls-anchor.ts`). The
 threat and the cost (a self-signed LAN node needs a grant naming its address): T12 in
 [`security-model.md`](../../../docs/architecture/security-model.md) and
 [`A248`](../../../docs/open-questions.md).
@@ -105,15 +110,16 @@ against: `../adapters/node-fs-adapter.ts`.
 written: a database that rewrites its file on each load (nedb, as FreeTube uses it) would
 exhaust any count of writes within a session. The first call that can change usage in a session adds `BrokerFs.diskUsage(root)` to
 the count (`ensureMeasured`), so nothing is persisted and nothing drifts across a restart.
-`writeFile` charges only growth; `rm` and `rename` give bytes back.
+`writeFile`, a handle's `write` and `writable()` charge only growth (a handle opened to append
+grows by every byte); `rm`, `rename`, `truncate` and a truncating `open` give bytes back.
 
-- **Over-counts, towards `'limit'`, never past it.** Handle writes (`write`, `writable()`)
-  charge every byte, so a rewrite in place is charged again; concurrent `writeFile`s to one
-  path each charge their own growth.
+- **Over-counts, towards `'limit'`, never past it.** Concurrent writes to one path each charge
+  their own growth.
 - **Under-counts, bounded.** A removed or replaced file still open through a handle keeps its
   bytes on disk after they are given back, bounded by the files the origin may hold open and ending
   when the handles close.
-- Files picked with `fs.userSelected` charge the same count but are outside the measurement.
+- Files picked with `fs.userSelected` charge the same count but are outside the measurement, so
+  what is given back for them never exceeds what was charged for them (`quota-bytes.ts`).
 
 ### `web.ts`: why a timed-out `evaluate` makes `closed` reject
 

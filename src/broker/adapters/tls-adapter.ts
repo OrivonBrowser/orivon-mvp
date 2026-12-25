@@ -12,7 +12,7 @@
 // verification, which is the whole security property ADR-0017 rests on.
 
 import { checkServerIdentity, connect as tlsConnect, createSecureContext } from 'node:tls'
-import type { ConnectionOptions, PeerCertificate as NodePeerCertificate, SecureContext, SecureContextOptions, TLSSocket } from 'node:tls'
+import type { ConnectionOptions, DetailedPeerCertificate, PeerCertificate as NodePeerCertificate, SecureContext, SecureContextOptions, TLSSocket } from 'node:tls'
 import { isIP } from 'node:net'
 import type { Socket } from 'node:net'
 import type { SecureHandshake } from '../../contracts/index.js'
@@ -22,6 +22,7 @@ import { raceAddresses } from './staggered-dial.js'
 import { needsKeyDerivation, probeCredentials } from './credential-probe.js'
 import { errnoOf, fail } from '../errors.js'
 import { toPeerCertificate } from './tls-peer-certificate.js'
+import { chainsToRoot, runtimeRoots } from './tls-anchor.js'
 import { socketReadable, socketWritable } from './socket-streams.js'
 
 /**
@@ -44,6 +45,8 @@ export interface DialTlsOptions {
   // mutable array, not a readonly one) -- widening it here would only make
   // TypeScript reject the object literal handed to `tls.connect` below.
   readonly ca?: string | Buffer | Array<string | Buffer>
+  /** What `target.runtimeRootsOnly` measures a chain against, in place of the runtime's own. */
+  readonly roots?: readonly string[]
   /** The deadline for opening a bundle or an encrypted key on the worker (./credential-probe.ts). */
   readonly credentialMs?: number
 }
@@ -79,7 +82,12 @@ export function connectOptionsFor (address: string, target: SecureDialTarget, op
     ...(context === undefined ? credentialOptionsOf(options, base) : { secureContext: context }),
     ...(options.alpnProtocols === undefined ? {} : { ALPNProtocols: [...options.alpnProtocols] }),
     rejectUnauthorized: options.rejectUnauthorized !== false,
-    checkServerIdentity: (_hostname: string, cert: NodePeerCertificate) => checkServerIdentity(identity, cert)
+    checkServerIdentity: (_hostname: string, cert: NodePeerCertificate) => {
+      const mismatch = checkServerIdentity(identity, cert)
+      if (mismatch !== undefined || target.runtimeRootsOnly !== true) return mismatch
+      // The runtime hands this the whole chain, typed as the leaf alone.
+      return chainsToRoot(cert as DetailedPeerCertificate, base.roots ?? runtimeRoots()) ? undefined : fail('denied', 'the secure connection was not authorised')
+    }
   }
 }
 

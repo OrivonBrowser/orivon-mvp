@@ -12,7 +12,7 @@ import { fail } from '../errors.js'
 import { mapIoError } from '../io-errors.js'
 import type { HandleTable } from '../handles/handles.js'
 import type { FailableFileHandle, HandleEntry } from '../handles/handle-contracts.js'
-import type { GrantLedger } from '../grants/grant-ledger.js'
+import type { FsQuota } from './quota-bytes.js'
 import type { OpenedFile } from '../fs-contracts.js'
 
 /**
@@ -30,9 +30,12 @@ export const VALID_OPEN_FLAGS: ReadonlySet<string> = new Set([
   'r', 'r+', 'rs', 'rs+', 'w', 'wx', 'w+', 'wx+', 'a', 'ax', 'a+', 'ax+'
 ])
 
+/** The flags that empty a file which is already there; `wx` and `wx+` only ever make a new one. */
+export const TRUNCATING_FLAGS: ReadonlySet<string> = new Set(['w', 'w+'])
+
 export interface FileHandleWrapperOptions {
   readonly handleTable: HandleTable
-  readonly ledger: GrantLedger
+  readonly ledger: FsQuota
 }
 
 export interface FileHandleWrapper {
@@ -65,20 +68,32 @@ export function createFileHandleWrapper ({ handleTable, ledger }: FileHandleWrap
    * counter per origin, shared with positional `write()` below and with
    * `fs.open`'s own writable() -- neither path can be used to exceed what
    * the other already enforces.
+   *
+   * Charged like `write`: only what takes the file past its end. `covered` is the
+   * furthest byte already charged, which a chunk still on its way is not yet in
+   * the size of.
    */
-  function quotaCheckedWritable (key: string, real: WritableStream<Uint8Array>): WritableStream<Uint8Array> {
-    const writer = real.getWriter()
+  function quotaCheckedWritable (key: string, fields: Omit<OpenedFile, 'destroy'>, opts: { start?: number } | undefined): WritableStream<Uint8Array> {
+    const writer = fields.writable(opts).getWriter()
+    let position = opts?.start ?? 0
+    let covered = 0
     return new WritableStream<Uint8Array>({
       async write (chunk) {
-        if (!ledger.reserveFsBytes(key, chunk.byteLength)) {
+        const end = position + chunk.byteLength
+        const growth = fields.appends === true
+          ? chunk.byteLength
+          : Math.max(0, end - Math.max(covered, (await fields.stat()).size))
+        if (growth > 0 && !ledger.reserveFsBytes(key, growth)) {
           throw fail('limit', "this write would exceed the app's declared storage quota")
         }
         try {
           await writer.write(chunk)
         } catch (error) {
-          ledger.releaseFsBytes(key, chunk.byteLength)
+          if (growth > 0) ledger.releaseFsBytes(key, growth)
           throw error
         }
+        position = end
+        covered = Math.max(covered, end)
       },
       async close () { await writer.close() },
       async abort (reason) { await writer.abort(reason) }
@@ -181,7 +196,7 @@ export function createFileHandleWrapper ({ handleTable, ledger }: FileHandleWrap
         }
       },
       readable: (opts) => fields.readable(opts),
-      writable: (opts) => quotaCheckedWritable(key, fields.writable(opts)),
+      writable: (opts) => quotaCheckedWritable(key, fields, opts),
       stat: async () => await runFileIo(key, entry.id, async () => await fields.stat()),
       /**
        * Node's `truncate` EXTENDS a file with null bytes when `length`

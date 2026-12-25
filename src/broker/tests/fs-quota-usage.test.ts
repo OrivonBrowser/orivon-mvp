@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { rejection } from '../handles/tests/handles.test-helpers.js'
-import { APP, baseDeps, manifestWith, stubFs } from './index.test-helpers.js'
+import { APP, baseDeps, manifestWith, memoryLedgerStorage, stubFs } from './index.test-helpers.js'
 import { createBroker } from '../index.js'
 import type { Broker } from '../broker-contracts.js'
 
@@ -83,5 +83,17 @@ describe('fs.quotaBytes counts disk usage', () => {
 
     expect((await rejection(broker.fs.writeFile(APP, 'new.db', bytes(20)))).code).toBe('limit')
     await expect(broker.fs.writeFile(APP, 'new.db', bytes(10))).resolves.toBeUndefined()
+  })
+})
+
+describe('a restored app, not registered again yet', () => {
+  it('is held to the quota its pinned manifest declares', async () => {
+    const storage = memoryLedgerStorage()
+    storage.writeGrants(APP, { fs: { patterns: [], grantedAt: 1 } })
+    const broker = createBroker(baseDeps({ fs: stubFs({}), ledgerStorage: storage }))
+    await broker.app.hydrateFromPinnedManifest(APP, manifestWith({ fs: { quotaBytes: 100 } }))
+
+    expect((await rejection(broker.fs.writeFile(APP, 'big', bytes(1000)))).code).toBe('limit')
+    await broker.fs.writeFile(APP, 'small', bytes(100))
   })
 })

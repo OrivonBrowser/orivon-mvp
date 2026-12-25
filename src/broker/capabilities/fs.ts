@@ -23,8 +23,9 @@
 import { fail, isOrivonErrorLike } from '../errors.js'
 import { mapIoError } from '../io-errors.js'
 import { CONFINEMENT_ERROR_CODE, confinePath, fileNameOf } from '../policy/paths.js'
-import { createFileHandleWrapper, VALID_OPEN_FLAGS } from './fs-handle-wrapper.js'
+import { createFileHandleWrapper, TRUNCATING_FLAGS, VALID_OPEN_FLAGS } from './fs-handle-wrapper.js'
 import { createFsEntries, READS_ROOT } from './fs-entries.js'
+import { bytesAt, fileSize } from './quota-bytes.js'
 import type { ConfinedForOrigin } from './fs-entries.js'
 import type { HandleTable } from '../handles/handles.js'
 import type { FailableFileHandle, OperationScope } from '../handles/handle-contracts.js'
@@ -79,7 +80,7 @@ export function createFsCapability ({ deps, handleTable, ledger, canonical }: Fs
     const grant = ledger.currentGrant(key, 'fs')
     if (grant === undefined) throw fail('denied', 'fs is not granted to this origin')
     const root = deps.fs.rootFor(key)
-    const confined = confinePath(root, path, deps.fs.realpathSync, options)
+    const confined = confinePath(root, path, deps.fs.realpathSync, { ...options, readLink: deps.fs.readLink })
     if (!confined.ok) throw fail(CONFINEMENT_ERROR_CODE, "the path is outside this app's files directory")
     return { root, resolved: confined.resolved, grant }
   }
@@ -145,26 +146,6 @@ export function createFsCapability ({ deps, handleTable, ledger, canonical }: Fs
       measured.set(key, pending)
     }
     await pending
-  }
-
-  /** What a regular file at `path` holds now; 0 for nothing there, or anything that is not a file. */
-  async function fileSize (path: string): Promise<number> {
-    try {
-      const info = await deps.fs.stat(path)
-      return info.isFile ? info.size : 0
-    } catch {
-      return 0
-    }
-  }
-
-  /** What removing `path` frees: every file under it when the adapter can measure a tree, else just the file itself. */
-  async function bytesAt (path: string): Promise<number> {
-    if (deps.fs.diskUsage === undefined) return await fileSize(path)
-    try {
-      return await deps.fs.diskUsage(path)
-    } catch {
-      return 0
-    }
   }
 
   /**
@@ -314,7 +295,7 @@ export function createFsCapability ({ deps, handleTable, ledger, canonical }: Fs
     const { resolved, grant } = confineForOrigin(key, path)
     await runFsIo(key, grant, async () => {
       await ensureMeasured(key)
-      const growth = data.length - await fileSize(resolved)
+      const growth = data.length - await fileSize(deps.fs, resolved)
       if (growth > 0 && !ledger.reserveFsBytes(key, growth)) {
         throw fail('limit', "this write would exceed the app's declared storage quota")
       }
@@ -361,7 +342,7 @@ export function createFsCapability ({ deps, handleTable, ledger, canonical }: Fs
     const { resolved, grant } = confineForOrigin(key, path)
     await runFsIo(key, grant, async () => {
       await ensureMeasured(key)
-      const freed = await bytesAt(resolved)
+      const freed = await bytesAt(deps.fs, resolved)
       await deps.fs.rm(resolved, opts)
       ledger.releaseFsBytes(key, freed)
     })
@@ -387,7 +368,7 @@ export function createFsCapability ({ deps, handleTable, ledger, canonical }: Fs
       await ensureMeasured(key)
       // A file the rename replaces is gone, so its bytes come back: the
       // write-a-temp-file-then-rename-it save pattern stays at one copy.
-      const replaced = source.resolved === destination.resolved ? 0 : await fileSize(destination.resolved)
+      const replaced = source.resolved === destination.resolved ? 0 : await fileSize(deps.fs, destination.resolved)
       await deps.fs.rename(source.resolved, destination.resolved)
       ledger.releaseFsBytes(key, replaced)
     })
@@ -421,6 +402,7 @@ export function createFsCapability ({ deps, handleTable, ledger, canonical }: Fs
 
     return await handleTable.run(key, { on: 'grant', grantId: grant.id }, async (signal) => {
       await ensureMeasured(key) // before this handle's writes can charge anything
+      const emptied = TRUNCATING_FLAGS.has(flags) ? await fileSize(deps.fs, resolved) : 0
       if (signal.aborted) throw fail('revoked', 'the grant authorising this fs operation was withdrawn')
       let opened: OpenedFile
       try {
@@ -428,6 +410,7 @@ export function createFsCapability ({ deps, handleTable, ledger, canonical }: Fs
       } catch (error) {
         throw mapIoError(error, 'fs')
       }
+      ledger.releaseFsBytes(key, emptied)
       if (signal.aborted) {
         await opened.destroy('revoked')
         throw fail('revoked', 'the grant authorising this fs operation was withdrawn')

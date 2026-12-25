@@ -82,6 +82,8 @@ export interface BrokerFs {
   rootFor(origin: string): string
   /** `confinePath`'s `realpath` parameter (policy/paths.ts). Synchronous, matching node:fs's `realpathSync`. */
   realpathSync(path: string): string
+  /** What a symbolic link at `path` says, `undefined` for anything else. `confinePath`'s own, too. */
+  readLink?(path: string): string | undefined
   /** Absent: `DirectoryHandle.watch` is refused. */
   readonly watcher?: FolderWatcher
   readFile(path: string): Promise<Uint8Array>

@@ -139,6 +139,50 @@ function deny (reason: ConfineDenialReason): ConfineResult {
   return { ok: false, reason }
 }
 
+/** As many links as a system follows in one path before it gives up. */
+const MAX_LINKS = 40
+
+/**
+ * Where a write through a link whose target does not resolve would land: the deepest existing folder on the way, with
+ * every link followed as the system follows it (a `..` after a link means the parent of where the link leads).
+ * `null` for what cannot be told: a loop, or a `..` past what exists.
+ */
+function followLink (
+  flavour: PlatformPath,
+  from: string,
+  target: string,
+  realpath: (p: string) => string,
+  readLink: (p: string) => string | undefined
+): string | null {
+  const separators = flavour.sep === '/' ? '/' : /[\\/]/
+  let current = from
+  const queue: string[] = []
+  const enter = (link: string): void => {
+    const root = flavour.isAbsolute(link) ? flavour.parse(link).root : ''
+    if (root !== '') current = root
+    queue.unshift(...link.slice(root.length).split(separators))
+  }
+  enter(target)
+  for (let followed = 0; queue.length > 0;) {
+    const segment = queue.shift() as string
+    if (segment === '' || segment === '.') continue
+    if (segment === '..') { current = flavour.dirname(current); continue }
+    const next = flavour.join(current, segment)
+    const link = readLink(next)
+    if (link !== undefined) {
+      if (++followed > MAX_LINKS) return null
+      enter(link)
+      continue
+    }
+    try {
+      current = realpath(next)
+    } catch {
+      return queue.includes('..') ? null : current
+    }
+  }
+  return current
+}
+
 /**
  * Resolve `requested` against `root` and confirm the result cannot leave it.
  *
@@ -160,6 +204,9 @@ function deny (reason: ConfineDenialReason): ConfineResult {
  *   throw for a path that does not exist yet; that is expected and handled
  *   (a file being created, or a directory tree not yet made). In the broker
  *   this is `fs.realpathSync`.
+ * @param readLink What a symbolic link at a path says, `undefined` for
+ *   anything else. Without it a link whose target is missing reads as a name
+ *   that is not there.
  * @param allowRoot The two reads of a directory, listing and `stat`, may name
  *   the root itself ('.'); every other call leaves this out and is refused.
  * @returns The absolute path to open, or a rejection reason for the log.
@@ -169,7 +216,7 @@ export function confinePath (
   root: string,
   requested: string,
   realpath: (p: string) => string,
-  { allowRoot = false }: { readonly allowRoot?: boolean } = {}
+  { allowRoot = false, readLink }: { readonly allowRoot?: boolean, readonly readLink?: ((p: string) => string | undefined) | undefined } = {}
 ): ConfineResult {
   const flavour = flavourFor(root)
 
@@ -212,7 +259,8 @@ export function confinePath (
   // `relative` output is normalised and, having survived `escapes`, contains
   // no `..` and no `.` segments at all -- so these are literal names.
   const segments = rel.split(flavour.sep)
-  if (segments.some(isReservedName)) return deny('reserved-name')
+  // A colon opens a stream of a file on Windows, one no listing shows.
+  if (segments.some((segment) => isReservedName(segment) || (flavour === win32 && segment.includes(':')))) return deny('reserved-name')
 
   // Canonicalise the root as well, not just the descendants. On macOS
   // /var is a symlink to /private/var, so a root under it realpaths to a
@@ -227,27 +275,30 @@ export function confinePath (
   }
   if (!flavour.isAbsolute(canonicalRoot)) return deny('root-unresolvable')
 
-  // Check 2. Walk down-to-up for the deepest ancestor that exists.
+  // Check 2. Walk down from the root to the deepest ancestor that exists.
   //
-  // The full path is tried FIRST, which is strictly stronger than starting at
-  // the parent: when the leaf already exists and is itself a symlink, this is
-  // what catches it. When it does not exist, there is nothing at the leaf to
-  // follow yet -- see confinePath's own comment for the TOCTOU window that
-  // remains after this check.
+  // The leaf itself is tried when everything above it exists, which catches a
+  // leaf that is already a link. A component that does not resolve is either
+  // not there, and nothing below it is either, or it is a link whose target is
+  // missing: a write would follow it and create the target, so that place is
+  // judged instead.
   //
-  // Walking up is required, not an optimisation: a torrent writing
-  // `Show/Season 1/ep.mkv` has none of those directories yet, and a check
-  // that gave up at the first missing component would reject a torrent
-  // client's own happy path. Indexing rather than repeated dirname() bounds
-  // the loop at the segment count, so no attacker-supplied string can make
-  // it spin.
+  // Going past missing components is required, not an optimisation: a torrent
+  // writing `Show/Season 1/ep.mkv` has none of those directories yet. Stopping
+  // at the first one keeps the work linear in an attacker's path.
   let canonical = canonicalRoot
-  for (let depth = segments.length; depth >= 1; depth--) {
+  for (let depth = 1; depth <= segments.length && rel !== ''; depth++) {
+    const at = flavour.join(normRoot, ...segments.slice(0, depth))
     try {
-      canonical = realpath(flavour.join(normRoot, ...segments.slice(0, depth)))
-      break
+      canonical = realpath(at)
     } catch {
-      // Does not exist yet. Try its parent.
+      const link = readLink?.(at)
+      if (link !== undefined) {
+        const landing = followLink(flavour, canonical, link, realpath, readLink as (p: string) => string | undefined)
+        if (landing === null) return deny('unresolvable')
+        canonical = landing
+      }
+      break
     }
   }
 

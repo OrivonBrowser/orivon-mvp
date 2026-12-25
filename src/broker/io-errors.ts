@@ -48,7 +48,8 @@ const ERRNO_TO_CODE: Readonly<Record<string, OrivonErrorCode>> = {
   ENOSPC: 'limit',
   EDQUOT: 'limit',
   EACCES: 'denied',
-  EPERM: 'denied'
+  EPERM: 'denied',
+  EROFS: 'denied'
 }
 
 /**

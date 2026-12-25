@@ -52,6 +52,11 @@ Grants read back from disk are untrusted. `hydrateGrants` keeps only the entries
 when the grant was made, and mints a fresh `GrantId` (`PersistedGrant` has no id). Hydration is
 never a second place authority can be minted.
 
+The first registration of a session also rewrites the file without what the manifest (and, before
+it, a pinned one) no longer covers (`dropUnfitting`), so disk and ledger agree: an entry left
+there would come back with no question under a later manifest that asks for it again. The pinned
+pass alone writes nothing.
+
 - **Grants hydrate at `registerApp`**, not when a record is first touched as the version floor
   and the declined set do, because re-validating needs a manifest. `grantsHydrated` makes it
   happen once per origin per session, so a later `registerApp` cannot undo an in-session revoke.

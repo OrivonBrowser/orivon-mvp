@@ -73,7 +73,7 @@ and read when the packet leaves, after Node's address lookup and any queue.
 decided above it.
 
 **Clean closes.** `destroySocket`'s drain deadline and the reason a file's `destroy` has none:
-`CLOSE_DRAIN_TIMEOUT_MS`'s doc in `node-adapters.ts`, and `node-fs-adapter.ts`'s `openFile` doc.
+`CLOSE_DRAIN_TIMEOUT_MS`'s doc in `node-adapters.ts`, and `open-file.ts`'s `openFile` doc.
 
 **TCP and TLS sockets are wrapped in WHATWG streams by hand (`socket-streams.ts`), not by
 `node:stream`'s `Duplex.toWeb`.** That adapter's own `finished()`-driven bookkeeping has a
