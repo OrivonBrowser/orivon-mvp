@@ -3,8 +3,8 @@
 Why `integration/` does what it does. What is there is in [`README.md`](README.md) and [`integration/README.md`](integration/README.md); what the browser does for every leg is in [`../../main/payments/README.md`](../../main/payments/README.md).
 
 **A deposit goes to a vault two independent operators name.** The vault address is the one thing a dishonest server could use to redirect funds, so the inbound addresses are asked of every operator, and a chain has a vault only when every operator that
-answered names the same address and, on Ethereum, the same router, and at least two did. A chain they differ on, or one an operator does not list, has none. A quote and a deposit's status come from the first operator that answers, because both are
-checked elsewhere (against the vault, and against the destination chain). The fee rate of a Bitcoin deposit is the lower of the operators' figures, so one operator can only lower the floor, never raise what is paid. A disagreement is logged with what
+answered names the same address and, on Ethereum, the same router, and at least two did. A chain they differ on, or one an operator does not list, has none. A quote that names no destination sets what the person deposits, which nothing else checks, so every operator is asked, prices more than 3% apart end it and the one that pays out most is taken. A quote that names a destination and a deposit's status come from the first operator that answers, because both are
+checked elsewhere (against the vault, and against the destination chain). The vaults are asked of the first node in the person's order alone. The fee rate of a Bitcoin deposit is the lower of the operators' figures, so one operator can only lower the floor, never raise what is paid. A disagreement is logged with what
 each operator said.
 
 **The vaults and the price are read again at `prepare`.** Vaults are retired, so none is kept from the quote. `prepare` asks the final quote with the destination alone (a refund address would bend the node's memo), writes the memo itself and compares
