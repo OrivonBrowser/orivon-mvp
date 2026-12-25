@@ -27,6 +27,8 @@ const SPECIAL_NAME = 'A name in a path may not end with a dot or a space, or be 
 const HIDDEN_OR_CONTROL = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u
 const DRIVE = /^[A-Za-z]:/
 const BAD_CHARACTER = /[<>:"|?*]/
+/** The short name Windows gives a file or folder beside its long one (`GIT~1` is `.git`): at most 8 characters that end in `~` and digits, then an extension of at most 3. */
+const SHORT_NAME = /^(?=[^.]{1,8}(?:\.|$))[^.]*~[0-9]+(?:\.[^.]{0,3})?$/
 const DEVICE_NAME = /^(con|prn|aux|nul|conin\$|conout\$|clock\$|com[0-9¹²³]|lpt[0-9¹²³])$/i
 
 /** Whether Windows keeps `name` as a device: the part before the first dot decides, in any letter case. */
@@ -51,6 +53,7 @@ export function checkPath (input: string): PathCheck {
     if (segment.length > MAX_SEGMENT_CHARS) return refusePath(`A name in a path may have at most ${String(MAX_SEGMENT_CHARS)} characters.`)
     if (BAD_CHARACTER.test(segment)) return refusePath('A name in a path may not hold < > : " | ? *.')
     if (segment.endsWith('.') || segment.endsWith(' ') || isDeviceName(segment)) return refusePath(SPECIAL_NAME)
+    if (SHORT_NAME.test(segment)) return refusePath('A name in a path may not look like the short name Windows gives another file, such as GIT~1.')
   }
   return { ok: true, path }
 }

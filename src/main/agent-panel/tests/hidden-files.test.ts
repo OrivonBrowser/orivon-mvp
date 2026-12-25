@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { exportFiles } from '../folder-export-channel.js'
 import type { FolderExportDeps } from '../folder-export-channel.js'
-import { hiddenFiles } from '../folder-rules.js'
+import { checkPath, hiddenFiles } from '../folder-rules.js'
 import { CANCEL, hiddenQuestionSpec, SAVE_THEM } from '../hidden-question.js'
 
 const files = (...paths: string[]) => paths.map((path) => ({ path, text: 'x' }))
@@ -56,5 +56,15 @@ describe('the files with a hidden name in a save', () => {
     expect(spec.buttons[CANCEL]).toBe('Cancel')
     expect(spec.cancelId).toBe(CANCEL)
     expect(spec.guarded).toEqual([SAVE_THEM])
+  })
+})
+
+describe('a name Windows would read as another file', () => {
+  it('is refused, since it may stand for a hidden one that the question would not list', () => {
+    for (const path of ['GIT~1/hooks/pre-commit', 'vscode~1/tasks.json', 'a/ENV~1', 'GI1A2B~1', 'PROGRA~1.TXT']) expect(checkPath(path).ok, path).toBe(false)
+  })
+
+  it('leaves ordinary names with a tilde alone', () => {
+    for (const path of ['notes~.txt', 'a~b.txt', 'screenshot~1.png', 'draft~1.markdown', '~cache/x', 'v1.2~rc/x.txt']) expect(checkPath(path).ok, path).toBe(true)
   })
 })
