@@ -18,10 +18,10 @@ const ORIGIN = 'https://torrent.example'
 describe('describePickerDialog -- the folder shape (d-0032, owner-approved verbatim)', () => {
   it('names the app AND the origin in the title, and carries the full message including the load-bearing phrase', () => {
     const result = describePickerDialog({ directory: true, multiple: false, appName: 'Torrent App', origin: ORIGIN })
-    expect(result.title).toBe(`Choose a folder for "Torrent App" (${ORIGIN}) -- it can read, change and delete everything in this folder, including files you add to it later`)
+    expect(result.title).toBe(`Choose a folder for ${ORIGIN} ("Torrent App") -- it can read, change and delete everything in this folder, including files you add to it later`)
     expect(result.buttonLabel).toBe('Allow access to this folder')
     expect(result.message).toBe(
-      `This app will be able to read, change and delete everything in this folder, including files you add to it later. Requested by "Torrent App" (${ORIGIN}).`
+      `This app will be able to read, change and delete everything in this folder, including files you add to it later. Requested by ${ORIGIN} ("Torrent App").`
     )
   })
 
@@ -44,21 +44,41 @@ describe('describePickerDialog -- the folder shape (d-0032, owner-approved verba
 describe('describePickerDialog -- the file shapes (derived from d-0032\'s voice, not separately owner-reviewed)', () => {
   it('a single file: names what a FileHandle actually permits, no delete claim, the app AND the origin', () => {
     const result = describePickerDialog({ directory: false, multiple: false, appName: 'Torrent App', origin: ORIGIN })
-    expect(result.title).toBe(`Choose a file for "Torrent App" (${ORIGIN}) -- it can read and change this file, including emptying it`)
+    expect(result.title).toBe(`Choose a file for ${ORIGIN} ("Torrent App") -- it can read and change this file, including emptying it`)
     expect(result.buttonLabel).toBe('Allow access to this file')
-    expect(result.message).toBe(`This app will be able to read and change this file, including emptying it. Requested by "Torrent App" (${ORIGIN}).`)
+    expect(result.message).toBe(`This app will be able to read and change this file, including emptying it. Requested by ${ORIGIN} ("Torrent App").`)
   })
 
   it('multiple files: same voice, plural', () => {
     const result = describePickerDialog({ directory: false, multiple: true, appName: 'Torrent App', origin: ORIGIN })
-    expect(result.title).toBe(`Choose files for "Torrent App" (${ORIGIN}) -- it can read and change these files, including emptying them`)
+    expect(result.title).toBe(`Choose files for ${ORIGIN} ("Torrent App") -- it can read and change these files, including emptying them`)
     expect(result.buttonLabel).toBe('Allow access to these files')
-    expect(result.message).toBe(`This app will be able to read and change these files, including emptying them. Requested by "Torrent App" (${ORIGIN}).`)
+    expect(result.message).toBe(`This app will be able to read and change these files, including emptying them. Requested by ${ORIGIN} ("Torrent App").`)
   })
 
   it('a nameless origin still gets a complete dialog, naming the origin in place of a quoted app name', () => {
     const result = describePickerDialog({ directory: false, multiple: false, appName: undefined, origin: ORIGIN })
     expect(result.title).toBe(`Choose a file for ${ORIGIN} -- it can read and change this file, including emptying it`)
     expect(result.buttonLabel).toBe('Allow access to this file')
+  })
+})
+
+describe('describePickerDialog -- the app\'s own name', () => {
+  const titleFor = (appName: string): string => describePickerDialog({ directory: true, multiple: false, appName, origin: ORIGIN }).title
+
+  it('comes after the origin', () => {
+    expect(titleFor('Torrent App').startsWith(`Choose a folder for ${ORIGIN} ("Torrent App") --`)).toBe(true)
+  })
+
+  it('carries no quote or bracket of its own', () => {
+    expect(titleFor('My "Files" (beta) [2]')).toContain(`${ORIGIN} ("My Files beta 2")`)
+  })
+
+  it('is cut short', () => {
+    expect(titleFor('a'.repeat(200))).toContain(`${ORIGIN} ("${'a'.repeat(40)}...") --`)
+  })
+
+  it('is left out when nothing of it remains', () => {
+    expect(titleFor('()')).toContain(`Choose a folder for ${ORIGIN} --`)
   })
 })

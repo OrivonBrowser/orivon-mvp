@@ -8,6 +8,7 @@
 // `./ipc.ts` (code-guidelines.md Rule 2) once wiring this pushed that file
 // past its line budget.
 
+import { describeRequester } from './picker-dialog.js'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { App } from 'electron'
@@ -68,7 +69,7 @@ export interface Notice { readonly title: string, readonly message: string }
  * names the reason.
  */
 export function notifyPickRefused (info: { readonly origin: string, readonly appName: string | undefined, readonly reason: string }, show: ((notice: Notice) => void) | undefined): void {
-  const requester = info.appName === undefined ? info.origin : `"${info.appName}" (${info.origin})`
+  const requester = describeRequester(info.appName, info.origin)
   const notice = {
     title: 'Folder or file not allowed',
     message: `${requester} asked to use a folder or file Orivon will not hand over: ${info.reason}.`
