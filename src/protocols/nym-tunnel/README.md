@@ -47,15 +47,14 @@ ephemeral port cannot take the association by sending first. The association end
 
 **A client that has not signed in is held small.** Such connections have a place of their own (32; past it the oldest of them makes room), apart from the 512 of
 clients that have signed in and asked for something, and what one sends is read a few kilobytes at a time: the rest waits in the
-kernel, not in this process. A client that closes before it asks for anything gives its place back at once. One that says it will send nothing
-more before it has been answered has left: its connection is closed and the tunnel given back, and a stream that opens late is closed.
+kernel, not in this process. A client that ends before it is answered is closed at once, gives back its place and tunnel.
 
 **A stream that never opens is refused after 45 seconds.** The module has a 30-second limit of its own for a TCP connect;
 a connect measured once did not return within 90 seconds, so the server does not rely on it. A stream that opens after
 the refusal is closed.
 
 **A client's end is not passed on at once.** The module cannot half-close: closing the write side of a Nym stream ends its
-reading too (measured against a plain HTTP server: the request was sent, the stream closed, and nothing came back). So the
+reading too (measured: the request was sent, the stream closed, and nothing came back). So the
 server accepts half-open connections (`allowHalfOpen`) and, when a client has sent all it will send, keeps reading the
 answer; the stream is closed once the far end ends, or after ten quiet seconds. A client that closed for good and one
 waiting for its answer look the same, which is why a connection is released ten seconds after its client went.

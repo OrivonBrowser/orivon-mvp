@@ -37,7 +37,7 @@ execution RPCs tried in turn, or one RPC's short proof window fails the name.
 
 **One failed head refresh leaves the client `synced`; a second in a row, or a proven head over two
 minutes old, does not** (ADR-0030's 2026-09-26 amendment). A checkpoint read never changes sync
-state. A synced client whose head reads have failed for 5 minutes, at least 6 in a row, is destroyed and another is started, from the newest checkpoint it proved: one too far behind, as after days asleep, never catches up by itself. One whose checkpoint is past the 14 days a start accepts is kept, and a restart of Orivon fetches a fresh one.
+state. Stuck, it is replaced.
 
 **A client of each tunnel proves the names of the websites in its profile, in the same process as the shared client.** Helios reaches the network only through the process's global `fetch`, and a request names no website, so one client cannot take a route per call. `light-client.ts` replaces `globalThis.fetch` once with a dispatcher that holds a lane per client: every client is told `https://<route>-execution.orivon.invalid` and `https://<route>-consensus.orivon.invalid` for its two servers (`direct` for the shared client, `nym` or `socks5` for a tunnel's), so Helios never holds a real address and none of its errors can quote one. The dispatcher maps a request back to the real server and sends it on that client's own allowlisted fetch (the routed fetch of that tunnel), and refuses any other address. A tunnel's client starts at the first `.eth` name of a website in that tunnel's profile, reports no status to the shell, and its sync runs wholly through the tunnel, which is slow to open the first time: that name can answer "still syncing; reload in a moment" once.
 
