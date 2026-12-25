@@ -8,7 +8,7 @@ import { createKeepAlive, keepingAlive } from '../../../standards/llm/keep-alive
 import type { KeepAlive, KeepOptions } from '../../../standards/llm/keep-alive.js'
 import type { ModelFinal, ModelItem, StopReason } from '../../../standards/llm/model-types.js'
 import { utf8 } from '../../../standards/llm/bytes.js'
-import { apiRetry, assistantMessage, claudeFailureKind, cliResult, finalUsage, progressWithoutItem, startedMessage, startupProblem, streamedBlock, streamedBytes, streamedText } from './cli-events.js'
+import { apiRetry, assistantMessage, claudeFailureKind, cliResult, finalUsage, progressWithoutItem, startedMessage, startupProblem, streamedBlock, streamedBytes, streamedText, withheldTokens } from './cli-events.js'
 import type { RetryError } from './cli-events.js'
 import type { ClaudeSession } from './session.js'
 import { MAX_CALL_ARGUMENTS, MAX_ID, MAX_ITEM_TEXT, START_TIMEOUT_MS, TOOL_BATCH_MS } from './limits.js'
@@ -43,7 +43,7 @@ export type SegmentFinal = ModelFinal & { readonly cut?: true }
  * The items of the next answer of `session`, then its end. `signal` ends the read (a cancelled call); the caller then ends the session, since a
  * program cut off in the middle of an answer cannot be resumed. The program takes no cap on its output, so once the answer reaches `outputCap` tokens
  * the read ends it with the stop `length` and `cut`, and the caller ends the session. What a message has written is known at its end; until then the cut
- * is decided by the bytes streamed (`STREAM_BYTES_PER_TOKEN` to a token), while the usage reported, of a cut answer and of one that stops for a tool call
+ * is decided by the bytes streamed (`STREAM_BYTES_PER_TOKEN` to a token) and the tokens of thinking the program says it did with no words, while the usage reported, of a cut answer and of one that stops for a tool call
  * before its message ends, counts those bytes one for one, an upper bound on the tokens (`message-tally.ts`). The usage items sent for the quiet count what is
  * sure instead (`MessageTally.known`), so none is above the count the answer ends with.
  */
@@ -124,6 +124,11 @@ async function * readItems (session: SegmentSession, signal: AbortSignal, output
           thinking.delete(block.index)
           if (withheld) yield { type: 'reasoning', text: '' }
         }
+      }
+      const thought = withheldTokens(event)
+      if (thought > 0) {
+        tally.think(message, thought)
+        if (tally.estimate() >= outputCap) return yield * cutAnswer()
       }
       if (progressWithoutItem(event)) {
         const kept = alive.due(tally.known())

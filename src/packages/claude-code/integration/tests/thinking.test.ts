@@ -140,3 +140,26 @@ describe('what the item with no text costs an answer', () => {
     expect(withIt.items.filter((item) => item.type !== 'reasoning')).toEqual(without.items)
   })
 })
+
+describe('the estimate of thinking the program does not print', () => {
+  const hidden = (count: number): SessionEvent[] => [
+    opens(0, { type: 'thinking', thinking: '', signature: '' }),
+    ...Array.from({ length: count }, () => piece(0, { type: 'thinking_delta', thinking: '', estimated_tokens: 100 }))
+  ]
+
+  it('cuts an answer at the output cap, and is counted in what the cut answer used', async () => {
+    const { final } = await answer([init, start('m1'), ...hidden(6)], 500)
+    expect(final).toMatchObject({ stopReason: 'length', cut: true, usage: { outputTokens: 500 } })
+  })
+
+  it('is in the count of a cancelled answer', async () => {
+    let clock = 0
+    const stop = new AbortController()
+    const reading = readSegment(sessionOf([init, start('m1'), ...hidden(3)]), stop.signal, 8192, { now: () => (clock += 10_000) })
+    for (let quiet = 0; quiet < 3; quiet += 1) expect((await reading.next()).done).not.toBe(true)
+    stop.abort()
+    let last = await reading.next()
+    while (last.done !== true) last = await reading.next()
+    expect(last.value).toMatchObject({ stopReason: 'cancelled', usage: { outputTokens: 300 } })
+  })
+})
