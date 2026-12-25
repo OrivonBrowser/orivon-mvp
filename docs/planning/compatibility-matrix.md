@@ -623,6 +623,7 @@ scripts (isolated and MAIN world, MV2 and MV3), run with the Chromium sandbox on
 | An extension's own errors/crash log page | ❌ | No error log; the extensions page has no errors view |
 | Load warning for a permission this build actually provides (`bookmarks`, `contextMenus`, `cookies`, `history`, `notifications`, `search`, `topSites`, `webNavigation`, others in 7c) | ✅ | Loads without the "Permission '\<name\>' is unknown" line; a permission this build does not provide still logs it (`extension-known-permissions.ts`) |
 | Install prompt: what an extension may later ask for | ✅ | Lists up to six optional permissions and sites under "It may later ask for" (`src/broker/policy/extension-manifest.ts`) |
+| `chrome.windows.create({ incognito: true })` | ⚠️ | Opens a private window at the web addresses asked and answers no window, as Chrome does for an extension not allowed there; an extension page is refused, and nothing opens in an ordinary window |
 | Install in a private window | ❌ | Every install route refuses there (`install-private.ts`); only the extensions allowed in private windows run, as copies |
 
 ### Table 7b: Manifest keys

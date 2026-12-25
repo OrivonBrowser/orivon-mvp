@@ -221,6 +221,20 @@ describe('buildHostImpl: windows an extension opens and changes', () => {
     expect(openTrusted).toHaveBeenLastCalledWith(`chrome-extension://${ID}/welcome.html`)
   })
 
+  it('opens a private window for incognito: true, and never an ordinary one in its place', async () => {
+    const openPrivate = vi.fn(() => true)
+    const bridge = { services: { isPrivate: false, profiles: { openPrivate }, windows: { all: () => [], focused: () => undefined } } } as unknown as ShellBridge
+    const host = buildHostImpl(() => bridge)
+    const made = vi.mocked(createShellWindow).mock.calls.length
+
+    await expect(host.createWindow?.({ url: 'https://example.com/', incognito: true } as never)).resolves.toBeUndefined()
+    expect(openPrivate).toHaveBeenLastCalledWith(['https://example.com/'])
+    await expect(host.createWindow?.({ url: `chrome-extension://${ID}/page.html`, incognito: true } as never)).rejects.toThrow(/web addresses/)
+    openPrivate.mockReturnValueOnce(false)
+    await expect(host.createWindow?.({ incognito: true } as never)).rejects.toThrow(/private window/)
+    expect(vi.mocked(createShellWindow).mock.calls.length).toBe(made)
+  })
+
   it('opens behind the others for focused: false, and in front otherwise', async () => {
     expect((await create({ focused: false })).options.inactive).toBe(true)
     expect((await create({})).options.inactive).toBeUndefined()

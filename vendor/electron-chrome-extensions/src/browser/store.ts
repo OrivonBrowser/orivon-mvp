@@ -82,7 +82,8 @@ export class ExtensionStore extends EventEmitter {
 
     const win = await this.impl.createWindow(details)
 
-    this.addWindow(win)
+    // Orivon patch (UPSTREAM.md patch 78).
+    if (win) this.addWindow(win)
 
     return win
   }

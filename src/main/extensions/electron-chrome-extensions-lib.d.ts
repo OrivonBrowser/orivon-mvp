@@ -14,6 +14,7 @@ declare module 'orivon:crx-extensions' {
       url?: string | string[]
       type?: string
       focused?: boolean
+      incognito?: boolean
       left?: number
       top?: number
       width?: number
@@ -37,7 +38,7 @@ declare module 'orivon:crx-extensions' {
       selectTab?(tab: Electron.WebContents, window: Electron.BaseWindow): void
       removeTab?(tab: Electron.WebContents, window: Electron.BaseWindow): void
       assignTabDetails?(details: TabDetails, tab: Electron.WebContents): void
-      createWindow?(details: CreateWindowDetails): Promise<Electron.BaseWindow>
+      createWindow?(details: CreateWindowDetails): Promise<Electron.BaseWindow | undefined>
       removeWindow?(window: Electron.BaseWindow): void
       windowType?(window: Electron.BaseWindow): 'normal' | 'popup'
       updateWindow?(window: Electron.BaseWindow, props: UpdateWindowDetails): void

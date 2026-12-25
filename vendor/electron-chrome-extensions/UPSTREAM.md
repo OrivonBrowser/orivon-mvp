@@ -953,6 +953,10 @@ and `api/common.ts`/`impl.ts` sit on the same import path and needed no patch of
     `getContexts` does too. Reason: a window the display server took away is destroyed with no `close`, stays in
     `tabToWindow`, and every read of it (its `id` included) throws "Object has been destroyed"; the next tab to
     end then threw from `onActivated` out of the embedder's tab activation.
+78. **`chrome.windows.create` may answer no window.** `src/browser/impl.ts`: `createWindow` may resolve
+    undefined. `src/browser/store.ts` and `src/browser/api/windows.ts`: no window is then recorded and the call
+    answers null. Reason: the embedder opens `incognito: true` as a private window that the extension, like one
+    Chrome has not allowed in private windows, is not told about.
 
 Nothing else changed; upstream code is not reformatted.
 
