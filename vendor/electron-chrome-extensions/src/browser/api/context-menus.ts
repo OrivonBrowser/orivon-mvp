@@ -86,9 +86,12 @@ export class ContextMenusAPI {
 
   constructor(private ctx: ExtensionContext) {
     const handle = this.ctx.router.apiHandler()
-    handle('contextMenus.create', this.create)
-    handle('contextMenus.remove', this.remove)
-    handle('contextMenus.removeAll', this.removeAll)
+    // Orivon patch (UPSTREAM.md patch 93): the permission Chrome asks for. With no entry made there is no
+    // click to hear of, so onClicked needs no gate of its own.
+    const needs = { permission: 'contextMenus' as const }
+    handle('contextMenus.create', this.create, needs)
+    handle('contextMenus.remove', this.remove, needs)
+    handle('contextMenus.removeAll', this.removeAll, needs)
 
     const sessionExtensions = ctx.session.extensions || ctx.session
     sessionExtensions.on('extension-unloaded', (event, extension) => {

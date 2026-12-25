@@ -1007,6 +1007,8 @@ and `api/common.ts`/`impl.ts` sit on the same import path and needed no patch of
     `browserAction.onClicked` and `contextMenus.onClicked`: `filterTabDetails`, and with `activeTab` the address,
     title and icon of the web page too. Reason: both sent the cached details whole, whatever the extension had
     been granted.
+93. **`chrome.contextMenus` needs its permission.** `src/browser/api/context-menus.ts`: `create`, `remove` and
+    `removeAll` are registered with `permission: 'contextMenus'`, as Chrome requires.
 
 Nothing else changed; upstream code is not reformatted.
 
