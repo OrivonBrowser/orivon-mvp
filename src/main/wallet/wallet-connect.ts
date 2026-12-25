@@ -157,7 +157,13 @@ export function createWalletConnect (deps: WalletConnectDeps): WalletConnect {
         : undefined
       return {
         silent,
-        lines: accounts === undefined ? [...views.map((view) => lineOf(view, views.length === 1)), ...views.flatMap((view) => (deps.also?.lines(principal, view.code) ?? []).map((line) => `${providerNameShown(line.by, [])} adds ${line.label}: ${shortAddress(line.address)}`))] : [],
+        // The account rows stand in for the address lines. An address a door adds is the one of whichever account is picked, so it is named without one.
+        lines: [
+          ...(accounts === undefined ? views.map((view) => lineOf(view, views.length === 1)) : []),
+          ...views.flatMap((view) => (deps.also?.lines(principal, view.code) ?? []).map((line) => accounts === undefined
+            ? `${providerNameShown(line.by, [])} adds ${line.label}: ${shortAddress(line.address)}`
+            : `${providerNameShown(line.by, [])} also gives the ${line.label} of the account picked`))
+        ],
         separateLabel: SEPARATE_LABEL,
         ...(lists === undefined ? {} : { lists }),
         ...(accounts === undefined ? {} : { accounts }),

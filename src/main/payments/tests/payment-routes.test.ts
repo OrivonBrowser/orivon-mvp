@@ -48,7 +48,7 @@ describe('the words of a row', () => {
 
   it('shows a route as where it starts, each step that changes what is held, and the shortened address it ends at', () => {
     const view = routeView(route([leg()]), { broken: [], waived: [] }, 0, 'r1', { address: '0x2222222222222222222222222222222222222222' }, NO_RULES, words())
-    expect(view).toMatchObject({ id: 'r1', number: 1, account: 'Main account', path: 'ETH (Ethereum) -> USDC (Uniswap)', to: '0x2222..2222', toFull: '0x2222222222222222222222222222222222222222', score: 'L4', fee: 'fee 0.04 USD', time: 'about 1 min', broken: undefined })
+    expect(view).toMatchObject({ id: 'r1', number: 1, account: 'Main account', path: '0.001 ETH (Ethereum) -> USDC (Uniswap)', to: '0x2222..2222', toFull: '0x2222222222222222222222222222222222222222', score: 'L4', fee: 'fee 0.04 USD', time: 'about 1 min', broken: undefined })
     expect(view.legs).toHaveLength(1)
   })
 
@@ -61,7 +61,7 @@ describe('the words of a row', () => {
     const swap = leg()
     const transfer = leg({ from: USDC, mechanism: 'transfer', facilitator: 'dex-b', fee: { asset: ETH, amount: 21_000_000_000_000n } })
     const view = routeView(route([swap, transfer]), { broken: [], waived: [] }, 0, 'r1', { address: '0x2222222222222222222222222222222222222222' }, NO_RULES, words({ rule: { unit: { symbol: 'USD', decimals: 2 }, priceFee: () => undefined } }))
-    expect(view.path).toBe('ETH (Ethereum) -> USDC (Uniswap)')
+    expect(view.path).toBe('0.001 ETH (Ethereum) -> USDC (Uniswap)')
     expect(view.fee).toBe('fee 0.000421 ETH')
   })
 
@@ -74,7 +74,7 @@ describe('the words of a row', () => {
 
   it('describes a step: who holds the funds, who can stop it, and what the provider says apart', () => {
     const view = legView(leg({ custody: 'custodial', inputs: { custody: 'custodial', timelockBlocks: 24, whoCanStop: ['provider', 'network'] } }), words())
-    expect(view).toMatchObject({ what: 'swap via Uniswap', score: 'L4', custody: 'The provider holds your funds while it runs', lock: 'Time lock: 24 blocks', stoppers: 'Can be stopped by the provider, the network', providerSays: 'the provider returns your funds' })
+    expect(view).toMatchObject({ amounts: '0.001 ETH (Ethereum) in, 25 USDC (Ethereum) out', what: 'swap via Uniswap', score: 'L4', custody: 'The provider holds your funds while it runs', lock: 'Time lock: 24 blocks', stoppers: 'Can be stopped by the provider, the network', providerSays: 'the provider returns your funds' })
     expect(view.ifItStops).toContain('24 blocks')
     expect(legView(leg({ ifItFails: '' }), words()).providerSays).toBeUndefined()
   })

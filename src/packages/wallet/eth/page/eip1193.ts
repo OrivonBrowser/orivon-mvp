@@ -29,6 +29,8 @@ export const requestLimit = (): ProviderRpcError => new ProviderRpcError(-32005,
 
 // The errors EIP-5792 adds for a batch of calls. Their words never carry what the page wrote.
 export const unsupportedCapability = (): ProviderRpcError => new ProviderRpcError(5700, 'The request needs a capability this browser does not have.')
+/** A batch the browser could not build: most often a later call that fails until the earlier ones have run. A code of EIP-5792, so that a library can send the calls one at a time. */
+export const batchNotPrepared = (): ProviderRpcError => new ProviderRpcError(5700, 'The browser could not prepare these calls together: one may only work after the calls before it have run. Send them one at a time.')
 export const unsupportedChainId = (): ProviderRpcError => new ProviderRpcError(5710, 'The request is for a chain other than the one this browser is on.')
 export const duplicateCallsId = (): ProviderRpcError => new ProviderRpcError(5720, 'A batch with this id was already sent.')
 export const unknownCallsId = (): ProviderRpcError => new ProviderRpcError(5730, 'This batch id is not known.')

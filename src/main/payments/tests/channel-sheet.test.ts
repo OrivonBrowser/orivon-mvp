@@ -129,7 +129,7 @@ describe('a sheet that is no longer the payment', () => {
     await made.until(() => made.opens.length > 0)
     await press(made)
     expect(made.begun).toHaveLength(0)
-    expect(made.bodyOf().notice).toBe(AMOUNTS_CHANGED_WORDS)
+    expect(made.bodyOf().notice).toMatch(/ It now takes 0\.00101 BTC \(Bitcoin\), not 0\.001 BTC \(Bitcoin\)\.$/)
     expect(made.bodyOf().routes.map((row) => row.fee)).toEqual(['fee 0.00004512 BTC'])
     await press(made)
     await result

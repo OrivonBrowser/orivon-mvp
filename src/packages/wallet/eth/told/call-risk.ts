@@ -17,6 +17,8 @@ export type CallReading =
     readonly grantsPower: boolean
     /** An entry that explains it holds a key the reader does not know, which could be a flag added later. */
     readonly unknownKey: boolean
+    /** The sheet leaves part of the arguments, or a call the call makes, out. */
+    readonly hidden: boolean
   }
   /** No provider lists the function. */
   | { readonly kind: 'none' }
@@ -36,7 +38,9 @@ export interface CallRiskFacts {
 
 /** The row of the rule that set a label, in fixed words: the main log carries it, so a report says why a sheet read as it did. */
 export type CallRiskRow =
-  | 'agreed' | 'flag' | 'level-2' | 'unknown-key'
+  | 'agreed' | 'flag' | 'level-2' | 'unknown-key' | 'not-shown'
+  /** A call the call makes is one Orivon reads itself. */
+  | 'own-call'
   | 'no-provider' | 'pending' | 'unreachable' | 'not-judged' | 'some-silent' | 'disagree' | 'no-fit' | 'nobody-explains' | 'level-low'
   /** The request keeps the risk Orivon's own reading set, which no provider lowers. */
   | 'floor'
@@ -56,7 +60,8 @@ const high = (row: CallRiskRow): CallRisk => ({ risk: 'high', row })
  * The risk label of a call, given the risk Orivon's own reading of the request set (`base`). Only a High call is a call a provider's
  * words can lower: any other risk is Orivon's own and stays. A High call becomes Low when every provider the person uses answered,
  * judged the contract and explains the function with one signature, the data decoded, nothing is flagged, the lowest level is 3 or
- * more and no entry holds an unknown key; Medium when all that holds but a flag is set, the level is 2 or a key is unknown; High in
+ * more and no entry holds an unknown key; Medium when all that holds but a flag is set, the level is 2 or a key is unknown, and the
+ * sheet shows every argument and every call made; High in
  * every other case. The rows are tried in the order they are written.
  */
 export function riskOfCall (base: ScreeningRisk, facts: CallRiskFacts): CallRisk {
@@ -71,6 +76,7 @@ export function riskOfCall (base: ScreeningRisk, facts: CallRiskFacts): CallRisk
   if (reading.kind === 'no-fit') return high('no-fit')
   if (reading.explainers < providers.length) return high('some-silent')
   if (level === null || level < LOWEST_LEVEL_FOR_MEDIUM) return high('level-low')
+  if (reading.hidden) return high('not-shown')
   if (facts.sendsCoin || reading.movesValue || reading.grantsPower) return { risk: 'medium', row: 'flag' }
   if (level < LOWEST_LEVEL_FOR_LOW) return { risk: 'medium', row: 'level-2' }
   if (reading.unknownKey) return { risk: 'medium', row: 'unknown-key' }

@@ -28,6 +28,8 @@ export interface PaymentLegView {
   /** What happens if it stops, from what the shell knows of the step. */
   readonly ifItStops: string
   readonly providerSays: string | undefined
+  /** What the step takes in and gives out, each in its own coin. */
+  readonly amounts?: string
 }
 
 export interface PaymentRouteView {

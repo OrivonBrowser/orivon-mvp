@@ -9,7 +9,7 @@ import { PageFailure, isStepFailed, runPage } from '../../integration/page-steps
 import type { Ending, PageError, PageRequest, PageStart, PageStep, Row, Steps } from '../../integration/page-steps.js'
 import { createChain } from './chain.js'
 import {
-  MAINNET, ProviderRpcError, asksChain, chainIdHex, duplicateCallsId, errorOfOrivon, hexOfBytes, internalError, invalidParams, isAddress, permissionsOf, planRequest, sameAccounts, sameAddress, transactionRejected, unauthorized, unknownCallsId, unsupportedMethod, userRejected
+  MAINNET, ProviderRpcError, asksChain, batchNotPrepared, chainIdHex, duplicateCallsId, errorOfOrivon, hexOfBytes, internalError, invalidParams, isAddress, permissionsOf, planRequest, sameAccounts, sameAddress, transactionRejected, unauthorized, unknownCallsId, unsupportedMethod, userRejected
 } from './eip1193.js'
 import type { EthereumPlan } from './eip1193.js'
 import { readResult } from './eip1193-reads.js'
@@ -207,7 +207,10 @@ export function createEthPage (deps: EthPageDeps = {}): (context: IntegrationCal
       await addressFor(steps, plan.from)
       if (plan.id !== undefined && steps.holds(ACCOUNTS, 'series') && await inUse(steps, origin, plan.id)) throw duplicateCallsId()
       await needs(steps, SERIES)
-      const started = await steps.call(ACCOUNTS, 'sendSeries', [plan.series])
+      const started = await steps.call(ACCOUNTS, 'sendSeries', [plan.series]).catch((error: unknown) => {
+        // The shape, chain and address of the request are checked above, so what is left is a batch that cannot be built.
+        throw isStepFailed(error) && error.code === 'invalid' ? batchNotPrepared() : error
+      })
       const series = typeof started === 'object' && started !== null ? (started as { id?: unknown }).id : undefined
       if (typeof series !== 'string') throw internalError()
       if (plan.id === undefined) return { id: callsIdOf(series) }

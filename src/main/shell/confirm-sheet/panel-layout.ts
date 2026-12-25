@@ -250,6 +250,8 @@ function paramRows (params: ConfirmExplained['params']): number {
       used = 0
     }
     used += (used > 0 ? PARAM_GAP_PX : 0) + width
+    // A value wider than the block, a whole hash under a long name, breaks onto lines of its own.
+    rows += Math.ceil(width / EXPLAIN_ROOM_PX) - 1
   }
   return rows
 }

@@ -122,6 +122,19 @@ describe('prepare', () => {
     expect(read.ok || (read as { reason: string }).reason).toBeDefined()
   })
 
+  it('pays out to a mainnet address that starts with 1 or 3, and to none of another network', async () => {
+    for (const destination of ['1BvBMSEYstWetqTFn5Au4m4GFg7xJaNVN2', '3J98t1WpEZ73CNmQviecrnyiWrnqRhWNLy']) {
+      const r = swapRig()
+      const leg = await quoted(r, ETH, BTC, 50_000n)
+      const answer = await prepare(r, leg, destination)
+      const written = readRouterDeposit(Uint8Array.from(Buffer.from(answer.steps[0].request.data.slice(2), 'hex')))
+      expect(written?.memo).toBe(`=:BTC.BTC:${destination}:${String(leg.output)}`)
+    }
+    const r = swapRig()
+    const leg = await quoted(r, ETH, BTC, 50_000n)
+    expect(await r.call('check', leg, 'mipcBbFg9gMiCh81Kj8tqqdgoZub1ZJRfn')).toEqual({ refused: 'not a Bitcoin address of this network' })
+  })
+
   it('sends the Ether as the value of an Ether deposit, with nothing but the deposit and the wait', async () => {
     const r = swapRig()
     const leg = await quoted(r, ETH, BTC, 50_000n)

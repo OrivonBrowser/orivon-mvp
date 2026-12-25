@@ -906,11 +906,15 @@ or "Operation not rated", the Web3 Score of the contract the operation calls.
   too. Everything a provider supplied sits in one framed block headed "<provider> explains": the function with the provider's parameter
   names, the sentence with each `{name}` replaced by the value Orivon decoded, and the tags "Moves value" and "Grants power" when any
   provider that explains the function sets the flag. The values are Orivon's decoding of the data, never the provider's, in the face the
-  request's own rows use: an address short, with "(you)" when it is the account that signs; a number in decimal; a `string` as site
-  text (hidden characters spelled out), clipped at 40 characters; `bytesN` short; `bytes` as "N bytes", except one `show` marks `dns-name`,
-  which is the name as site text clipped at 60 characters from the front, so its last labels stay; an array as "N items". The block
+  request's own rows use: an address short in the sentence and whole beside its parameter, with "(you)" when it is the account that signs; a number in decimal; a `string` as site
+  text (hidden characters spelled out), clipped at 40 characters; `bytesN` short in the sentence and whole beside its parameter; `bytes` of
+  at most 32 whole beside its parameter and otherwise "N bytes", except one `show` marks `dns-name`, which is the name as site text clipped
+  at 60 characters from the front, so its last labels stay; a list or tuple of at most 12 plain values as one parameter for each, and any
+  other as "N items" or "N fields". The block
   lists at most 12 parameters and counts the rest. For a function that holds `calls` the block adds, under the sentence, one sentence for each
-  call it makes, three at most and then "and <n> more", with the values drawn the same way. The `note` shows under Details as "What <provider> says". In a window with too
+  call it makes, three at most and then "and <n> more", with the values drawn whole, since the sentence is all that is drawn of such a call.
+  A call it makes that is one of the functions Orivon reads or keeps for itself (a token approval, a transfer of ownership) is never
+  put in a provider's words: the sheet says it in Orivon's own, as a caution, and the risk is High, or Severe where Orivon's reading says so. The `note` shows under Details as "What <provider> says". In a window with too
   little room (`TIGHT_ROOM_PX`) the block keeps the sentence and the parameters move into the box "From the request".
 - **The spender of an approval.** An approval whose spender a provider judged says so in its Spender row, "<address>, <name> per
   <provider>", where the name is the `name` of that provider's evaluation, read from the answer the operation score already fetched: no
@@ -918,14 +922,16 @@ or "Operation not rated", the Web3 Score of the contract the operation calls.
 - **What a report says.** Each confirmation of a contract call leaves one line in the main log, which a report carries: which provider
   explained, and for a function that holds `calls` how many calls it makes ("3 items"), or why none did (none, disagree, no fit with the
   reason: the data, a name, or a call that is short, unexplained or makes calls itself), and which row of the risk rule below set the label (`agreed`, `flag`, `level-2`,
-  `unknown-key`, or for High `no-provider`, `pending`, `unreachable`, `not-judged`, `some-silent`, `disagree`, `no-fit`,
+  `unknown-key`, or for High `own-call`, `not-shown`, `no-provider`, `pending`, `unreachable`, `not-judged`, `some-silent`, `disagree`, `no-fit`,
   `nobody-explains`, `level-low`), in fixed words with no address, selector or value.
 - **The risk label of an explained contract call** is Orivon's, derived from facts by one rule, and the provider's level shows
   beside it. The providers agree when every one the person uses (all that are on; with `web3.scoreMix` off the first alone) answered
   within the wait, judged the contract and explains the selector with the same signature, and the data decoded. A provider that judged
   the contract but lists no entry for the selector does not agree. **Low** when they agree, no provider flags the call (`movesValue` or
   `grantsPower`) and the transaction sends no coin (a transaction that sends coin counts as `movesValue`), the shown level is 3 or more,
-  and no function entry holds a key the reader does not know. For a function that holds `calls` the same holds of every call it makes:
+  and no function entry holds a key the reader does not know. It is never lowered when the sheet leaves part of the request out: an argument
+  drawn as a count or clipped, a parameter past the twelfth, a call past the third, or an argument of a call it makes that the call's
+  sentence does not name. For a function that holds `calls` the same holds of every call it makes:
   each is explained by the providers the person uses (the number that explain the call is the least of them), the flags are those of the
   outer function and of every call together, and a key the reader does not know in any of them counts. **Medium** when they agree but a
   flag is set, the level is 2, or a key is unknown. **High** in every other case: a provider pending, unreachable or without a score for the contract, a disagreement, data

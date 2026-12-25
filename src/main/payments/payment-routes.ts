@@ -130,6 +130,12 @@ function feeWords (route: Route, words: RouteWords): string {
   return parts.length === 0 || parts.includes(undefined) ? 'fee not priced' : `fee ${parts.join(' + ')}`
 }
 
+/** What a leg takes or delivers, in its own coin with its network; only the coin when its decimals are not known. */
+export function coinWords (units: bigint, asset: AssetRef, words: Pick<RouteWords, 'decimalsOf'>): string {
+  const decimals = words.decimalsOf(asset)
+  return decimals === undefined ? assetWords(asset) : `${formatUnits(units, decimals)} ${assetWords(asset)}`
+}
+
 export function timeWords (seconds: number): string {
   if (!Number.isFinite(seconds) || seconds < 0) return 'time unknown'
   if (seconds < 45) return 'under 1 min'
@@ -205,7 +211,8 @@ export function legView (leg: Leg, words: RouteWords): PaymentLegView {
     lock: blocks !== null && blocks > 0 ? `Time lock: ${String(blocks)} blocks` : undefined,
     stoppers: stopperWords(leg),
     ifItStops: ifItStops(leg),
-    providerSays: leg.ifItFails === '' ? undefined : leg.ifItFails
+    providerSays: leg.ifItFails === '' ? undefined : leg.ifItFails,
+    amounts: `${coinWords(leg.input, leg.from, words)} in, ${coinWords(leg.output, leg.to, words)} out`
   }
 }
 
@@ -222,7 +229,8 @@ export function routeView (route: Route, verdict: RuleVerdict, at: number, sheet
     id: sheetId,
     number: at + 1,
     account: words.account(first.from.code),
-    path: [assetWords(first.from), ...steps].join(' -> '),
+    // What leaves the wallet is the figure the person agrees to, whatever the facilitator says of its fee.
+    path: [coinWords(first.input, first.from, words), ...steps].join(' -> '),
     to: shortAddress(destination.address),
     toFull: destination.address,
     score: scoreWords(route.score),

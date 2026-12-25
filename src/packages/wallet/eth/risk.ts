@@ -7,6 +7,7 @@ import { knownToken, PERMIT2 } from '../../coin-lib/eth/eth-known.js'
 import { parseSignIn, signInHeader, signInUriIsOnDomain } from '../../coin-lib/eth/eth-siwe.js'
 import type { SignIn } from '../../coin-lib/eth/eth-siwe.js'
 import { ethBody, isEthPayloadType } from '../../coin-lib/sign-payloads/eth.js'
+import { parseUnsignedTransaction } from '../../coin-lib/sign-payloads/eth-transaction.js'
 
 export type Risk = 'low' | 'medium' | 'high' | 'severe'
 
@@ -135,7 +136,9 @@ export function screenEth (payloadType: string, payload: Uint8Array, origin: str
     const header = textOf(body, signInHeader)
     return { risk: 'high', warnings: header === null || !signInIsForOrigin(header, origin) ? [DIFFERENT_SITE] : [], ...named }
   }
-  return { risk: reading.longText === true ? 'high' : KIND_RISK[reading.kind], warnings: [], ...named }
+  // A transaction that sends coin is never rated below the plain transfer of it, whatever else it calls; a long text is rated High.
+  const sendsCoin = payloadType === 'eth-transaction' && (parseUnsignedTransaction(body)?.value ?? 0n) > 0n
+  return { risk: worstRisk([reading.longText === true ? 'high' : KIND_RISK[reading.kind], sendsCoin ? 'high' : 'low']), warnings: [], ...named }
 }
 
 const idOf = (subject: ChainAddress): string => `caip10:eip155:${String(subject.chainId)}:${subject.address.toLowerCase()}`

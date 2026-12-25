@@ -30,7 +30,7 @@ import { specOf } from './ask-payment-spec.js'
 import { ownSendServices } from './own-send-sheet.js'
 import { planRoutes, rankPlanned, sameSheet } from './payment-plan.js'
 import type { PlanServices } from './payment-plan.js'
-import { feeShortWords, payingAddressWords, priceWords, routeView, ruleLine, stepWords, UNPRICED_LOG, unpricedWords, waivedWords } from './payment-routes.js'
+import { coinWords, feeShortWords, payingAddressWords, priceWords, routeView, ruleLine, stepWords, UNPRICED_LOG, unpricedWords, waivedWords } from './payment-routes.js'
 import { laterFeeRise } from './fee-recheck.js'
 import { isAddressWait } from './payments-view.js'
 import type { RouteWords } from './payment-routes.js'
@@ -173,13 +173,15 @@ function selectRow (session: Session, prefer: string | undefined): void {
 }
 
 /** One show of the sheet: the frame it is drawn from and the answers its page may give. */
+const decimalsIn = (services: PlanServices): RouteWords['decimalsOf'] => (asset) => services.supportedAssets().find((supported) => sameAsset(supported.asset, asset))?.decimals
+
 function createControl (deps: AskPaymentDeps, services: PlanServices, input: PaymentSheetInput, session: Session, ids: ReturnType<typeof createIds>, account: (code: string) => string | undefined, bitcoinFrom: string | undefined): PaymentControl {
   const { origin, offer, ask } = input
   const log = deps.log ?? warn
   const source = services.rules()
   const words = (): RouteWords => ({
     facilitatorName: deps.facilitatorName,
-    decimalsOf: (asset) => services.supportedAssets().find((supported) => sameAsset(supported.asset, asset))?.decimals,
+    decimalsOf: decimalsIn(services),
     rule: source.ruleContext(ask.unit),
     account
   })
@@ -366,7 +368,10 @@ export function createPaymentSheet (deps: AskPaymentDeps): PaymentSheet {
       session.routes = session.routes.map((candidate) => candidate.id === route.id ? { ...candidate, legs: [changed, ...candidate.legs.slice(1)] } : candidate)
       session.ranked = rankedRows(services, input, session)
       selectRow(session, route.id)
-      return { kind: 'reshow', notice: AMOUNTS_CHANGED_WORDS }
+      // Only what leaves the wallet is said again in figures: the row shows the new one, and the person is owed the old one beside it.
+      const taken = (units: bigint): string => coinWords(units, first.from, { decimalsOf: decimalsIn(services) })
+      const took = changed.input === first.input ? '' : ` It now takes ${taken(changed.input)}, not ${taken(first.input)}.`
+      return { kind: 'reshow', notice: `${AMOUNTS_CHANGED_WORDS}${took}` }
     }
     if (signal.aborted || !deps.shell.stillOn(input.tab, origin)) return { kind: 'closed' }
     const runner = deps.runner()

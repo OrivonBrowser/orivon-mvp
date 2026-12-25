@@ -177,6 +177,8 @@ describe('attaching a proof', () => {
     const tx = readPsbt(built.bytes) as NonNullable<ReturnType<typeof readPsbt>>
     expect(attachProof(tx, 0, segwit)).toBe(true)
     expect(viewInput(tx, 0)).toMatchObject({ proof: 'previous-transaction', amount: 100_000n })
+    // The witnesses prove nothing the id does not, and would only make the request larger.
+    expect(RawTx.encode(tx.getInput(0).nonWitnessUtxo as Parameters<typeof RawTx.encode>[0])).toEqual(plain.raw)
   })
 
   it('counts a taproot amount as unproven beside a segwit v0 input, and as proven beside taproot inputs only', () => {

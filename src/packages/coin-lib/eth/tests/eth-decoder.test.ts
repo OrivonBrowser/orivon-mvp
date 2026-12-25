@@ -260,6 +260,7 @@ describe('the facts of a transaction', () => {
 
   it('adds the coin a call also sends', () => {
     expect(line(transaction({ to: USDC, value: 10n ** 16n, data: `0x095ea7b3${addressWord(SPENDER)}${word(5n)}` }))).toContain('Also sends: 0.01 ETH')
+    expect(line(transaction({ to: USDC, value: 10n ** 16n, data: `0x095ea7b3${addressWord(SPENDER)}${word(0n)}` }))).toMatch(/^[^|]*, and send 0\.01 ETH \| Warning: It also sends 0\.01 ETH from your account \|/)
   })
 })
 
