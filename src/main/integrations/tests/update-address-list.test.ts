@@ -32,7 +32,7 @@ async function updating (path: string) {
   made.asked.length = 0
   described = path
   made.serve({ version: '2.0.0', integrations: [list], files: files('two') })
-  return { made, up, pin, first }
+  return { made, up, pin, first, describes: (next: string): void => { described = next } }
 }
 
 describe('an update of an Address list', () => {
@@ -50,6 +50,17 @@ describe('an update of an Address list', () => {
     expect(await up.updates.check(ORIGIN)).toEqual({ outcome: 'kept' })
     expect(made.asked).toHaveLength(1)
     expect(JSON.stringify(made.asked)).toContain('other addresses for ETH_0_1')
+    expect(pin()).toBe(first)
+  })
+
+  it('still moves later files that describe the first path after a Keep', async () => {
+    const { made, up, pin, first, describes } = await updating(SECOND)
+    made.script.press = KEEP
+    expect(await up.updates.check(ORIGIN)).toEqual({ outcome: 'kept' })
+    describes(FIRST)
+    made.serve({ version: '3.0.0', integrations: [list], files: files('three') })
+    expect(await up.updates.check(ORIGIN)).toMatchObject({ outcome: 'updated' })
+    expect(made.asked).toHaveLength(1)
     expect(pin()).toBe(first)
   })
 

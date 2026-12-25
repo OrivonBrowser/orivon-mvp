@@ -218,7 +218,7 @@ export function createIntegrationUpdates (deps: IntegrationUpdatesDeps, turns: T
     const content = describeUpdate({ origin: update.origin, score: update.offered.score, items, asks: update.asks, ...(deps.source === undefined ? {} : { source: deps.source }) })
     const result = await deps.ask(caller, content.question, signal)
     if (keptOld(result)) {
-      if ((update.asks || update.changes) && remember) deps.kept.keep(update.origin, update.offeredKey)
+      if ((update.asks || update.changes) && remember) deps.kept.keep(update.origin, update.keptAs ?? update.offeredKey)
       return { outcome: 'kept' }
     }
     const answer = readUpdateAnswer(content, result)
@@ -288,7 +288,7 @@ export function createIntegrationUpdates (deps: IntegrationUpdatesDeps, turns: T
         noteRefusedAdds(update.refusals.map((refusal) => refusal.code))
         return { outcome: 'refused', words: update.refusals.map((refusal) => refusal.words) }
       }
-      if (deps.kept.has(origin, update.offeredKey)) return { outcome: 'kept' }
+      if (deps.kept.has(origin, update.offeredKey) || (version !== undefined && deps.kept.has(origin, version))) return { outcome: 'kept' }
       if (nameUnproven(update, publisherOf)) {
         say(`[integrations] ${origin} offers a version that is not offered to the person: ${NOT_PROVEN}`)
         return { outcome: 'refused', words: [NOT_PROVEN] }
@@ -301,7 +301,7 @@ export function createIntegrationUpdates (deps: IntegrationUpdatesDeps, turns: T
         const quiet = await moveQuietly(update, version, caller, signal)
         moved = addressesMovedBy(quiet)
         if (moved === undefined) return quiet
-        update = sayingListsMove(update, moved)
+        update = { ...sayingListsMove(update, moved), keptAs: version }
       }
       const shown = update
       const asked = await ask(update, callerOf(origin, caller), signal)

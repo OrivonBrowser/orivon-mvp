@@ -73,6 +73,8 @@ export interface UpdatePlan {
   readonly standards?: StandardsRead
   /** Set once the person was told, or pressed for the move: an Address list may then give the connected sites other addresses. */
   readonly listsAccepted?: boolean
+  /** What a Keep is remembered as, when `offeredKey` does not tell the files offered apart from later ones under the same declarations. */
+  readonly keptAs?: string
   /** Every integration of the site that is installed. */
   readonly items: readonly UpdateItem[]
   /** The offered files, read only when an integration that holds keys runs from files; undefined otherwise. */
