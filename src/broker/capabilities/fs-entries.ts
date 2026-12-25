@@ -110,6 +110,31 @@ export function pickedFile (opened: OpenedFile): OpenedFile {
   return { ...opened, stat: async () => withoutMode(await opened.stat()) }
 }
 
+/** What a system answers when a file cannot be opened for writing and may still be read. */
+const NO_WRITE: ReadonlySet<string> = new Set(['EACCES', 'EPERM', 'EROFS'])
+
+function refuseWrite (): never {
+  throw fail('denied', 'the picked file cannot be written')
+}
+
+/**
+ * A picked file, open for reading and writing, or for reading alone where the person can only read it: every write on
+ * it is then 'denied'.
+ */
+export async function openPickedFile (open: (path: string, flags: string) => Promise<OpenedFile>, path: string): Promise<OpenedFile> {
+  try {
+    return pickedFile(await open(path, 'r+'))
+  } catch (error) {
+    if (!NO_WRITE.has(errnoOf(error) ?? '')) throw error
+  }
+  return pickedFile({
+    ...await open(path, 'r'),
+    write: async () => refuseWrite(),
+    truncate: async () => refuseWrite(),
+    writable: () => new WritableStream<Uint8Array>({ write: () => refuseWrite() })
+  })
+}
+
 /** `readdir` and `stat` alone may name the app's files folder itself. */
 export const READS_ROOT = { allowRoot: true }
 

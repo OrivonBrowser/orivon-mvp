@@ -26,7 +26,7 @@ import type { PickerGuardRoots } from '../policy/picker-blocklist.js'
 import { createFileHandleWrapper, TRUNCATING_FLAGS, VALID_OPEN_FLAGS } from './fs-handle-wrapper.js'
 import { createFolderWatches } from './folder-watch.js'
 import type { BrokerFolderWatch } from './folder-watch.js'
-import { describeEntries, pickedFile, rmdirFailure, withoutMode } from './fs-entries.js'
+import { describeEntries, openPickedFile, pickedFile, rmdirFailure, withoutMode } from './fs-entries.js'
 import { bytesAt, fileSize, pickedQuota } from './quota-bytes.js'
 import type { HandleTable } from '../handles/handles.js'
 import type { Authorisation, CloseReason, FailableDirectoryHandle, FailableFileHandle, HandleEntry } from '../handles/handle-contracts.js'
@@ -325,34 +325,24 @@ export function createUserSelectedCapability (
       }
     }
 
-    const handles: FailableFileHandle[] = []
+    // Every file opens before any pick is recorded: all or nothing, so a selection that fails leaves no entry behind.
+    const files: Array<{ readonly realPath: string, readonly name: string, readonly opened: OpenedFile }> = []
     try {
       for (const [index, realPath] of realPaths.entries()) {
-        const pick = pickedPaths.record(key, 'file', realPath, deps.now(), appName)
-        notifyGrantsChanged(key)
-        let opened: OpenedFile
-        try {
-          // 'r+': the app may read and write a file it explicitly picked --
-          // `showOpenDialog` only ever names an EXISTING file (a save
-          // dialog is a different, unbuilt method -- see this lane's log),
-          // so the file is always there to open read-write.
-          opened = pickedFile(await deps.fs.open(realPath, 'r+'))
-        } catch (error) {
-          throw mapIoError(error, 'fs')
-        }
-        const { destroy, ...fields } = opened
-        const entry = handleTable.acquire({ origin: key, kind: 'file', authorisedBy: { by: 'userSelected', pickId: pick.id }, destroy })
-        handles.push(toFailableFileHandle(key, entry, fields, fileNameOf(result.paths[index] ?? realPath)))
+        files.push({ realPath, name: fileNameOf(result.paths[index] ?? realPath), opened: await openPickedFile(deps.fs.open, realPath) })
       }
     } catch (error) {
-      // One failed pick tears down whatever this call already opened,
-      // rather than handing back a partial array with no way for the app
-      // to know which entries are missing -- the same all-or-nothing
-      // acquisition discipline `open`'s own signal-checked cleanup follows.
-      for (const handle of handles) await handle.close()
-      throw error
+      for (const { opened } of files) await opened.destroy('aborted')
+      throw mapIoError(error, 'fs')
     }
-    return handles
+
+    return files.map(({ realPath, name, opened }) => {
+      const pick = pickedPaths.record(key, 'file', realPath, deps.now(), appName)
+      notifyGrantsChanged(key)
+      const { destroy, ...fields } = opened
+      const entry = handleTable.acquire({ origin: key, kind: 'file', authorisedBy: { by: 'userSelected', pickId: pick.id }, destroy })
+      return toFailableFileHandle(key, entry, fields, name)
+    })
   }
 
   // Overloaded the same way BrokerFsMethods/capability-api.ts declare it
