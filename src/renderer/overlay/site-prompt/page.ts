@@ -19,7 +19,8 @@ function iconOf (kind: string): SVGSVGElement | null {
 
 export const sitePromptPage: OverlayPage = {
   mount (content, overlay: Overlay) {
-    const root = h('div', { className: 'site-prompt', tabIndex: -1 })
+    // Arming from the start: until main has sent what to draw there is nothing to answer, and the panel must not look as if there were.
+    const root = h('div', { className: 'site-prompt arming', tabIndex: -1 })
     root.setAttribute('role', 'dialog')
     content.append(root)
     let reviewing = false

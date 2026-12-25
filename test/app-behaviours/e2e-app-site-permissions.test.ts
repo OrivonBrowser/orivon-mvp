@@ -65,11 +65,9 @@ it('[app:installed-app-without-grants-is-asked-as-a-website] an installed app th
   await view.click('#geo')
   expect(await waitFor(async () => await promptShown())).toBe(true)
   const prompt = promptPage() as Page
-  // The overlay is shown before its page has drawn the question (the page loads cold), so wait for the buttons before reading its words.
-  await prompt.waitForSelector('.site-prompt .btn-row')
+  await prompt.waitForSelector('.site-prompt:not(.arming)')
   expect(await prompt.locator('.origin').allTextContents()).toEqual([BARE])
   expect(await prompt.locator('.sp-text').allTextContents()).toEqual(['wants to know your location'])
-  await prompt.waitForSelector('.site-prompt:not(.arming)')
   await prompt.click('.btn-row .btn:text-is("Block")')
   expect(await result(view)).toBe('code1')
 
