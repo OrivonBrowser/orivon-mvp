@@ -9,7 +9,7 @@ import { MAX_PROOF_READS } from '../../coin-lib/btc/btc-build.js'
 import { BTC_CODE, BTC_REQUIRES, btcAddressFromKey, contextFor, networkOfSource, schemeFor } from '../../coin-lib/btc/btc-code.js'
 import { messagePayload, readMessagePayload } from '../../coin-lib/btc/message-frame.js'
 import { checkPsbtAnswer } from '../../coin-lib/btc/psbt-answer.js'
-import { attachProof, MAX_PSBT_BYTES, readPsbt, viewInputsForFee } from '../../coin-lib/btc/psbt-inspect.js'
+import { attachProof, isMessageProof, MAX_PSBT_BYTES, readPsbt, viewInputsForFee } from '../../coin-lib/btc/psbt-inspect.js'
 import type { BtcNetwork } from '../../coin-lib/btc/btc-address.js'
 import type { AnsweredKey } from '../../../wallet/crypto.js'
 import { ownedScripts } from './own.js'
@@ -73,6 +73,7 @@ export function createBtcCrypto (deps: BtcCryptoDeps): CoreCrypto {
     const tx = readPsbt(psbt)
     if (tx === null) return refuse('bad-arguments')
     await fillProofs(tx)
+    if (isMessageProof(tx)) return refuse('unsupported-operation')
     const payload = tx.toPSBT(0)
     return { ok: true, request: { scheme: schemeFor(from), path: from.path, payloadType: BTC_PSBT, payload, context: contextFor(network) }, carry: { psbt: payload } }
   }

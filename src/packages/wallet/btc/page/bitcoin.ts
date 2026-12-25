@@ -51,7 +51,8 @@ const REFUSED: Readonly<Record<ScreenRefusal, () => SatsRpcError>> = {
   unsupported: () => notSupported('Only inputs of the payment address can be signed here.'),
   'nothing-to-sign': () => invalidParams('No input of the PSBT pays to an address this site was given.'),
   unsendable: () => invalidParams('To send it, every input this wallet does not sign must be finished already.'),
-  sighash: () => notSupported(HASH_TYPE_REFUSAL_WORDS)
+  sighash: () => notSupported(HASH_TYPE_REFUSAL_WORDS),
+  'message-proof': () => notSupported('This PSBT is a signed message, not a payment. Use signMessage.')
 }
 
 /** One key the browser answered for a role, spelled as the address it pays to. */

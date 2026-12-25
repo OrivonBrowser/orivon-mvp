@@ -6,7 +6,7 @@
 import { hex } from '@scure/base'
 import type { Transaction } from '@scure/btc-signer'
 import { scriptKind, xOnlyOf } from './btc-address.js'
-import { pathSegments, readPsbt, signsHashType, viewInputs } from './psbt-inspect.js'
+import { isMessageProof, pathSegments, readPsbt, signsHashType, viewInputs } from './psbt-inspect.js'
 
 /** An address the origin was given, with where the wallet's key for it is. */
 export interface GivenScript {
@@ -25,9 +25,9 @@ export interface GivenScript {
  * one the signer signs for now. `nothing-to-sign`: no input pays to an address the origin was given. `unsendable`: to send it, an
  * input the wallet does not sign would have to be finished already. `sighash`: an input to sign names a hash type the wallet signs
  * none of (SegWit is signed with ALL, a Taproot key-path input with DEFAULT or ALL), so every signature it could give would be refused;
- * the hash type of an input the page did not ask the wallet to sign is the page's own.
+ * the hash type of an input the page did not ask the wallet to sign is the page's own. `message-proof`: the shape of a signed message, not a payment.
  */
-export type ScreenRefusal = 'unreadable' | 'unchecked' | 'not-given' | 'unsupported' | 'nothing-to-sign' | 'unsendable' | 'sighash'
+export type ScreenRefusal = 'unreadable' | 'unchecked' | 'not-given' | 'unsupported' | 'nothing-to-sign' | 'unsendable' | 'sighash' | 'message-proof'
 
 export type Screened =
   | { readonly ok: true, readonly psbt: Uint8Array, readonly inputs: readonly number[], readonly restore: (signed: Uint8Array) => Uint8Array }
@@ -88,6 +88,7 @@ const finished = (tx: Transaction, index: number): boolean => {
 export function screenPsbt (psbt: Uint8Array, signInputs: ReadonlyMap<string, readonly number[]> | undefined, given: readonly GivenScript[], broadcast: boolean): Screened {
   const tx = readPsbt(psbt)
   if (tx === null) return refuse('unreadable')
+  if (isMessageProof(tx)) return refuse('message-proof')
   const found = targetsOf(tx, signInputs, given)
   if (typeof found === 'string') return refuse(found)
   const { inputs } = found

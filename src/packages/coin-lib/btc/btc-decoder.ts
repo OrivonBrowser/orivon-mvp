@@ -6,7 +6,7 @@ import { clipDrawn, spellQuoted } from '../../../standards/decoders/hidden-chara
 import { encodeAddress, scriptKind, decodeAddress, type BtcNetwork } from './btc-address.js'
 import { readMessagePayload } from './message-frame.js'
 import { BTC_PSBT, BTC_SWAP_REFUND } from './payload-types.js'
-import { estimateVSize, readPsbt, signalsReplacement, viewInputsForFee, viewOutputs, type OutputView } from './psbt-inspect.js'
+import { estimateVSize, isMessageProof, readPsbt, signalsReplacement, viewInputsForFee, viewOutputs, type OutputView } from './psbt-inspect.js'
 
 export type BtcRisk = 'low' | 'medium' | 'high' | 'severe'
 
@@ -224,14 +224,14 @@ function messageFacts (payload: Uint8Array): string | null {
 /** The decoder behind the code's `decoder` field: facts for a PSBT or a BIP-322 request, or null when it is neither. */
 export function decodeBtc (payload: Uint8Array): string | null {
   const tx = readPsbt(payload)
-  if (tx !== null) return factsOf(analyse(tx, installed))
+  if (tx !== null) return isMessageProof(tx) ? null : factsOf(analyse(tx, installed))
   return messageFacts(payload)
 }
 
 /** How risky the payload is on what the decoder reads from it, with the wallet's own context; `severe` for anything it cannot make sense of. */
 export function btcPayloadRiskWith (payload: Uint8Array, context: BtcDecoderContext): BtcRisk {
   const tx = readPsbt(payload)
-  if (tx !== null) return analyse(tx, context).risk
+  if (tx !== null) return isMessageProof(tx) ? 'severe' : analyse(tx, context).risk
   return readBtcMessage(payload)?.risk ?? 'severe'
 }
 
@@ -252,6 +252,7 @@ export function btcPayloadRisk (payload: Uint8Array): BtcRisk {
 export function createBtcDecoder (context: BtcDecoderContext): (payload: Uint8Array) => string | null {
   return (payload) => {
     const tx = readPsbt(payload)
-    return tx !== null ? factsOf(analyse(tx, context)) : messageFacts(payload)
+    if (tx === null) return messageFacts(payload)
+    return isMessageProof(tx) ? null : factsOf(analyse(tx, context))
   }
 }

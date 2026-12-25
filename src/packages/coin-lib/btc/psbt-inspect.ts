@@ -137,6 +137,17 @@ export function viewOutputs (tx: Transaction): OutputView[] {
   })
 }
 
+/**
+ * Whether the transaction has the shape a BIP-322 message signature is made over: an input worth nothing and one bare OP_RETURN
+ * output worth nothing. A signature of it proves a message under this key, which the sheet of a payment never shows, so the
+ * wallet refuses it as a transaction; a message is signed with `signMessage`.
+ */
+export function isMessageProof (tx: Transaction): boolean {
+  const output = tx.outputsLength === 1 ? tx.getOutput(0) : undefined
+  if (output?.amount !== 0n || output.script?.length !== 1 || output.script[0] !== 0x6a) return false
+  return viewInputs(tx).some((view) => view.amount === 0n)
+}
+
 export function signalsReplacement (views: readonly InputView[]): boolean {
   return views.some((view) => view.sequence < RBF_SEQUENCE_CEILING)
 }
