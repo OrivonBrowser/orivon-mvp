@@ -7,6 +7,10 @@ import type { EthNetCall } from '../../../coin-lib/eth/eth-code.js'
 import { addressOfKey } from '../../../coin-lib/eth/tests/vector-rows.js'
 import { createEthCrypto } from '../crypto.js'
 import { ethFacts } from '../facts.js'
+import { createEthDecoder } from '../../../coin-lib/eth/eth-decoder.js'
+import { PINNED_TOKENS } from '../../../coin-lib/eth/tokens.js'
+import { encodeExecute, exactOutputPath, inputs, ROUTER_COMMAND } from '../../../coin-lib/eth/uniswap-calls.js'
+import { MSG_SENDER, uniswapDeployment } from '../../../coin-lib/eth/uniswap-contracts.js'
 
 const FROM: SigningSource = { accountId: 'a', path: 'm/44\'/60\'/0\'/0/0', scheme: ETH_SCHEME, address: addressOfKey(conformanceKey()) }
 const TOKEN = '0x2222222222222222222222222222222222222222'
@@ -47,5 +51,27 @@ describe('the facts the Ethereum Crypto says of a request', () => {
     const long = facts?.rows.find((row) => row.label === 'Warning')
     expect(long?.value.length).toBeGreaterThan(64)
     expect(facts?.chips).toEqual([{ kind: 'caution', text: `${long?.value.slice(0, 61) ?? ''}...` }])
+  })
+})
+
+describe('a headline longer than the standard carries', () => {
+  const router = uniswapDeployment(1n)?.router ?? ''
+  const token = (symbol: string): string => PINNED_TOKENS.find((entry) => entry.chainId === 1 && entry.symbol === symbol)?.contract ?? ''
+  const swap = (out: string): Uint8Array => inputs.swapExactOut(MSG_SENDER, 1_000_000_000n, 2_000_000_000_000_000_000n, exactOutputPath([token('WETH'), token(out)], [500]), true)
+
+  it('is kept whole in a row, so no step of it is lost', async () => {
+    let checked = 0
+    for (let count = 2; count <= 8; count += 1) {
+      const steps = Array.from({ length: count }, (_, at) => swap(at % 2 === 0 ? 'USDC' : 'DAI'))
+      const data = encodeExecute(steps.map(() => ROUTER_COMMAND.V3_SWAP_EXACT_OUT), steps, 2_000_000_000n)
+      const payload = await payloadOf(operation('signTransaction', { chainId: 1, nonce: 0, gas: 500000, maxFeePerGas: '0x1', maxPriorityFeePerGas: '0x0', to: router, value: '0x0', data }))
+      const whole = (createEthDecoder({})(payload) ?? '').split(' | ')[0] ?? ''
+      if (whole.length <= 160) continue
+      checked += 1
+      const facts = ethFacts(payload)
+      expect(facts?.headline.length).toBeLessThanOrEqual(160)
+      expect(facts?.rows.find((row) => row.label === 'In full')?.value).toBe(whole)
+    }
+    expect(checked).toBeGreaterThan(0)
   })
 })

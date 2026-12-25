@@ -36,6 +36,8 @@ export function ethFacts (payload: Uint8Array): CryptoFacts | null {
     const at = part.indexOf(': ')
     rows.push(at > 0 ? { label: cut(part.slice(0, at), MAX_LABEL), value: cut(part.slice(at + 2), MAX_VALUE) } : { label: 'Detail', value: cut(part, MAX_VALUE) })
   }
+  // What the title cannot hold is said in full above the rows: a router's steps are written nowhere else.
+  if (first.length > MAX_HEADLINE) rows.unshift({ label: 'In full', value: cut(first, MAX_VALUE) })
   return { headline: cut(first, MAX_HEADLINE), rows: rows.slice(0, MAX_ROWS), chips }
 }
 
