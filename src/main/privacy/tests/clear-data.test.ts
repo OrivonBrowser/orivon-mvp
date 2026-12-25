@@ -238,6 +238,22 @@ describe('clearing browsing data', () => {
       expect(forgetSiteRecords).toHaveBeenCalledWith(new Set([KEPT]))
     })
 
+    it('clears the sessions of shown pages: every one with app data, an allowed website\'s with site data', async () => {
+      const { deps } = setup()
+      const shown = { clearData: vi.fn(async () => {}), clearStorageData: vi.fn(async () => {}) }
+      const shownSessions = vi.fn(() => [shown])
+      const withShown = { ...deps, shownSessions, appOrigins: () => [KEPT] }
+      await clearBrowsingData({ ...NOTHING, siteData: true }, withShown)
+      expect(shownSessions).toHaveBeenLastCalledWith([KEPT])
+      expect((shown.clearData.mock.calls as unknown[][])[0]?.[0]).toEqual({ dataTypes: expect.arrayContaining(['cookies', 'localStorage']) })
+      await clearBrowsingData({ ...NOTHING, appData: true }, withShown)
+      expect(shownSessions).toHaveBeenLastCalledWith()
+      expect(shown.clearData).toHaveBeenLastCalledWith()
+      shown.clearData.mockClear()
+      await clearBrowsingData({ ...NOTHING, history: 'all' }, withShown)
+      expect(shown.clearData).not.toHaveBeenCalled()
+    })
+
     it('asks for no exclusion while no app runs there', async () => {
       const { deps, websites } = setup()
       await clearBrowsingData({ ...NOTHING, siteData: true }, { ...deps, appOrigins: () => [] })

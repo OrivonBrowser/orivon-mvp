@@ -45,6 +45,8 @@ export interface ClearDeps {
   readonly siteSessions?: () => ReadonlyArray<Pick<Session, 'clearStorageData'> & StoredDataSession>
   /** Forgets which websites had storage in a profile session, keeping the ones `spared` names. */
   readonly forgetSiteRecords?: (spared: ReadonlySet<string>) => void
+  /** The sessions of the pages apps show inside themselves that exist, of the named apps only when given. A shown site stays signed in there. */
+  readonly shownSessions?: (appOrigins?: readonly string[]) => ReadonlyArray<Pick<Session, 'clearData' | 'clearStorageData'>>
   /** The session of each app that holds permissions. */
   readonly appSessions: () => Promise<ReadonlyArray<Pick<Session, 'clearData'>>>
   /** The origins of the allowed apps that run where websites run: their storage sits in the websites' sessions, and is the app's data, never the websites'. */
@@ -114,13 +116,18 @@ export async function clearBrowsingData (request: ClearRequest, deps: ClearDeps)
         // A profile with no record is not opened to be cleared again, so what it cached of the sites forgotten below goes now.
         await other.clearData({ dataTypes: ['cache'] })
       }
+      // What an allowed website shows inside itself is signed in on its own session.
+      for (const shown of apps.length === 0 ? [] : deps.shownSessions?.(apps) ?? []) {
+        await shown.clearData({ dataTypes: [...SITE_DATA] })
+        await shown.clearStorageData({ storages: ['cachestorage'] })
+      }
       deps.forgetSiteRecords?.(new Set(apps))
     })
   }
   if (request.cache) {
     await attempt('cache', async () => {
       await deps.websites.clearData({ dataTypes: ['cache'] })
-      for (const other of [...(deps.localFiles?.() ?? []), ...(deps.siteSessions?.() ?? [])]) await other.clearData({ dataTypes: ['cache'] })
+      for (const other of [...(deps.localFiles?.() ?? []), ...(deps.siteSessions?.() ?? []), ...(deps.shownSessions?.() ?? [])]) await other.clearData({ dataTypes: ['cache'] })
     })
   }
   if (request.cache || request.history === 'all') await attempt('nameSchemes', async () => { await deps.forgetNameSchemes() })
@@ -134,6 +141,11 @@ export async function clearBrowsingData (request: ClearRequest, deps: ClearDeps)
     await attempt('appData', async () => {
       await deps.forgetAppAnswers?.()
       for (const session of await deps.appSessions()) await session.clearData()
+      // Every shown page's session, also of an app whose grant is gone.
+      for (const shown of deps.shownSessions?.() ?? []) {
+        await shown.clearData()
+        await shown.clearStorageData({ storages: ['cachestorage'] })
+      }
       // An app that runs where websites run left its data in their sessions, under its origin: the shared one and each profile's.
       const apps = [...(deps.appOrigins?.() ?? [])]
       if (apps.length === 0) return
