@@ -422,7 +422,11 @@ export class TabsAPI {
       const { navigateTab } = this.ctx.store.impl
       try {
         if (typeof navigateTab === 'function') await navigateTab(tab, url)
-        else await tab.loadURL(url)
+        else {
+          tab.loadURL(url).catch((error: unknown) => {
+            console.error('[extensions] tabs.update could not load the page:', (error as { code?: string }).code)
+          })
+        }
       } catch (error) {
         // Orivon patch: Chrome answers tabs.update whatever becomes of the load, and Electron's error text quotes the
         // address that failed or took its place, which this caller may have no right to see.

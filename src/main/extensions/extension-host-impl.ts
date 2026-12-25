@@ -234,7 +234,8 @@ export function buildHostImpl (getBridge: () => ShellBridge | undefined, callerO
     // An extension loaded early in the start must not send a tab to a page before every enabled extension is loaded.
     await webContentReady()
     markExtensionOpened(wc, target)
-    await wc.loadURL(target)
+    // Answered once the navigation is under way, as Chrome does: a load may take long, or fail. The code alone is logged, the message quotes the address.
+    wc.loadURL(target).catch((error: unknown) => { console.error('[extensions] tabs.update could not load the page:', (error as { code?: string }).code) })
   }
   }
 }

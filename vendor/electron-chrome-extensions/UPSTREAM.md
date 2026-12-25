@@ -991,7 +991,8 @@ and `api/common.ts`/`impl.ts` sit on the same import path and needed no patch of
     `did-navigate` updates the details. Reason: `getURL()` reads a navigation in flight while the title, the icon and
     the document a sheet goes into are still the page before.
 88. **`tabs.update` answers whatever becomes of the load.** `src/browser/api/tabs.ts`: a load that fails is logged
-    and the tab's details are returned, as Chrome does. Reason: Electron's error text quotes the address that failed
+    and the tab's details are returned, as Chrome does. The load is started and not waited for, so `active` and
+    `muted` apply at once. Reason: Electron's error text quotes the address that failed
     or that took its place, and `tabs.update` needs no permission.
 89. **A listener message whose names are not strings is dropped.** `src/browser/router.ts`: `onAddListener` and
     `onRemoveListener` return before anything reads `extensionId` or `eventName` unless both are strings. Reason:
