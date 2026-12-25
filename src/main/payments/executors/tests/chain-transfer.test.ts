@@ -94,6 +94,19 @@ describe('a leg with a place in line', () => {
     expect(await advanceTransfer(w.deps, state, signal)).toMatchObject({ phase: 'failed', failure: 'the network dropped the payment' })
   })
 
+  it('that a node showed is given a grace from then before a refusal and silence end it, however long ago it was sent', async () => {
+    const w = world()
+    let state = await advanceTransfer(w.deps, PLACED, signal)
+    Object.assign(w.says, { seen: { state: 'known', proven: true } })
+    w.clock.now += 3 * LATER
+    state = await advanceTransfer(w.deps, state, signal)
+    Object.assign(w.says, { sent: 'refused', seen: replaced })
+    w.clock.now += 1_000
+    expect((await advanceTransfer(w.deps, state, signal)).phase).not.toBe('failed')
+    w.clock.now += LATER
+    expect((await advanceTransfer(w.deps, state, signal)).phase).toBe('failed')
+  })
+
   it('is judged by a block only when the answer was proved, or for a test network that is on', async () => {
     for (const state of ['mined', 'failed'] as const) {
       const w = world({ seen: { state, proven: false } })

@@ -150,8 +150,8 @@ export async function advanceTransfer (deps: TransferDeps, state: LegState, sign
     const again = await deps.port.send(current, signal)
     return again === 'sent' || again === 'unknown' ? stampSend(deps.graces, current) : current
   }
-  // One that may not be sent again is given the grace from the last time a node showed it too: no send of it will follow a node that did not list it for a moment.
-  if (isShown(seen) && options.send === false && hasPlace(current)) deps.graces.sends.set(current.txid, deps.graces.monotonic())
+  // The grace counts from the last time a node showed the transaction too: one that a block has just taken is refused like one another took the place of, before its receipt is served.
+  if (isShown(seen) && hasPlace(current)) deps.graces.sends.set(current.txid, deps.graces.monotonic())
   if (isShown(seen)) return shown(deps, options.send === false && hasPlace(current) && current.phase === 'signed' ? { ...current, phase: 'broadcast' } : current, seen)
   if (options.send === false && current.phase === 'signed' && !sendRecorded(current, deps.graces) && !sentLately(current, deps.graces)) {
     return hasPlace(current) ? dropped(deps.places, current, DEPOSIT_LATE_FAILURE) : failed(current, DEPOSIT_LATE_FAILURE)
