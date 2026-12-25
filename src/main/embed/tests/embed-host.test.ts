@@ -58,10 +58,18 @@ const { embedPartitionFor } = await import('../embed-guard.js')
 const { NOTICES_PER_SECOND } = await import('../embed-events.js')
 
 /** An embedder WebContents: a real EventEmitter (embed-host.ts attaches `will-attach-webview`/`did-attach-webview` to it) with a mutable top-frame URL and a frame that records what is sent to it. */
-function fakeEmbedder (url: string): EventEmitter & { mainFrame: { url: string, send: ReturnType<typeof vi.fn> }, destroyed: boolean } {
+function fakeEmbedder (url: string): EventEmitter & { mainFrame: { url: string, origin: string, send: ReturnType<typeof vi.fn> }, destroyed: boolean } {
+  let opaque: string | undefined
+  const mainFrame = {
+    url,
+    // As Chromium answers for an ordinary document; a test sets 'null' for a sandboxed one.
+    get origin (): string { return opaque ?? new URL(mainFrame.url).origin },
+    set origin (value: string) { opaque = value },
+    send: vi.fn()
+  }
   const embedder = Object.assign(new EventEmitter(), {
     destroyed: false,
-    mainFrame: { url, send: vi.fn() },
+    mainFrame,
     getType: () => 'window',
     isDestroyed: () => embedder.destroyed
   })
@@ -129,6 +137,17 @@ describe('installEmbedHost -- a guest is paired with the app origin its OWN sess
     expect(attach).toHaveBeenCalledTimes(1)
     expect(attach.mock.calls[0]?.[0]).toBe(ORIGIN_A)
     expect(host.ownerOf(42)).toBe(ORIGIN_A)
+  })
+
+  it('shows nothing in a document at the app\'s address that has no origin of its own', () => {
+    installEmbedHost(fakeBroker(new Set([ORIGIN_A]), vi.fn()), '/preload/embed.js')
+    const embedder = fakeEmbedder(`${ORIGIN_A}/upload`)
+    embedder.mainFrame.origin = 'null'
+    fakeApp.emit('web-contents-created', {}, embedder)
+    const preventDefault = vi.fn()
+    embedder.emit('will-attach-webview', { preventDefault }, {}, {})
+    expect(preventDefault).toHaveBeenCalled()
+    expect(sessionsByPartition.size).toBe(0)
   })
 
   it('shows nothing in a page whose way cannot be told', () => {

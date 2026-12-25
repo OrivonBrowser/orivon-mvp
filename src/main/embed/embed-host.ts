@@ -13,7 +13,7 @@ import { app, session as electronSession } from 'electron'
 import type { Session, WebContents, WebFrameMain } from 'electron'
 import { join } from 'node:path'
 import type { Broker } from '../../broker/broker-contracts.js'
-import { originFromUrl } from '../../broker/policy/origin.js'
+import { originFromSenderFrame } from '../../broker/policy/origin.js'
 import { BUILTIN_ADDRESSES } from '../../protocols/builtin.js'
 import type { PageWay, TunnelKind } from '../route/route-state.js'
 import { requestPartition, withPartition, withRoute } from '../verifier/partition.js'
@@ -40,9 +40,12 @@ export interface EmbedHost {
   ownerOf(webContentsId: number): string | undefined
 }
 
-/** The app origin of the tab a `<webview>` is attaching inside, from the tab's own top frame, never from anything the page sent. */
+/**
+ * The app origin of the tab a `<webview>` is attaching inside, from the tab's own top frame, never from anything the page sent.
+ * As for a broker call: a document whose origin is not the one its address names (a sandboxed upload) is no app.
+ */
 function embedderOrigin (embedder: WebContents): string | null {
-  return originFromUrl(embedder.mainFrame.url)
+  return originFromSenderFrame(embedder.mainFrame)
 }
 
 /** How the pages an app or website shows leave the network. */
