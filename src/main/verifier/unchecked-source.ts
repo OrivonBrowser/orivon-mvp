@@ -224,6 +224,8 @@ export function createUncheckedSource<Tab extends Reloadable> (deps: UncheckedSo
     }
     console.log(`[verifier] ${origin} holds permissions given while its files were checked, so ${words.node === undefined ? `its ${notice.row} source` : `what ${words.node} said`} is held back until the person answers`)
     const facts: UncheckedSourceFacts = { origin, name: new URL(origin).host, server: notice.server ?? 'its server', scheme: transport === 'http' ? 'http' : 'https', ...(words.node !== undefined && { node: words.node }), ...(words.resolver === true && { resolver: true as const }), ...(words.carried === true && { carried: true as const }), grants, ...(others.length === 0 ? {} : { others: others.map(({ row }) => row) }) }
+    // Read before the question: what the person confirms is for the integration that serves the page they are asked about.
+    const serving = servingIntegrationOf(origin)?.row
     const answer = await askAboutUncheckedSource(deps.callerFor(tab), facts, signal)
     if (!answer.load) {
       declined.add(origin)
@@ -237,7 +239,7 @@ export function createUncheckedSource<Tab extends Reloadable> (deps: UncheckedSo
       const dropped = others.find(({ row }) => row.key === key)
       if (dropped !== undefined) await dropped.kind.revoke(origin, key)
     }
-    choices.confirmGrants(origin, answer.kept, transport)
+    choices.confirmGrants(origin, answer.kept, transport, serving)
     await refresh(origin)
     reload(origin)
   }
