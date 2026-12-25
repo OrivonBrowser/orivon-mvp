@@ -148,6 +148,10 @@ describe('isPdf', () => {
     expect(isPdf({ 'content-type': ['application/pdf', 'application/pdf'] })).toBe(true)
     expect(isPdf({ 'content-type': ['application/pdf; name="a, b.pdf"'] })).toBe(true)
     expect(isPdf({ 'content-type': ['application/pdfx'] })).toBe(false)
+    // The browser ends a type at a space or a comment, and takes what stands before it.
+    expect(isPdf({ 'content-type': ['application/pdf, text/html x'] })).toBe(false)
+    expect(isPdf({ 'content-type': ['application/pdf, text/html (a page)'] })).toBe(false)
+    expect(isPdf({ 'content-type': ['application/pdf (a file)'] })).toBe(true)
     expect(isPdf({ 'content-type': ['application/pdf', ''] })).toBe(true)
   })
 })
