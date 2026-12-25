@@ -227,10 +227,10 @@ export async function openSession (deps: SessionDeps, crypto: Pick<CoreCrypto, '
   }
 }
 
-/** Whether the Account still holds the same key at the path the person confirmed: `needs-setup` when it answers that it cannot be trusted with a key now. */
-export async function heldKeyState (session: Pick<Session, 'address' | 'account' | 'publicKey' | 'scope'>): Promise<'same' | 'changed' | 'needs-setup'> {
+/** Whether the Account still holds the same key at the path the person confirmed: `needs-setup` when it answers that it cannot be trusted with a key now, `unread` when it gives none (locked, gone, silent). */
+export async function heldKeyState (session: Pick<Session, 'address' | 'account' | 'publicKey' | 'scope'>): Promise<'same' | 'changed' | 'needs-setup' | 'unread'> {
   const { address } = session
   const key = await session.account.accountGetKey(address.accountId, { scheme: address.scheme, path: address.path }, session.scope).catch(() => null)
-  if (key !== null && !key.ok && key.reason === 'needs-setup') return 'needs-setup'
-  return key !== null && key.ok && key.publicKey.length === session.publicKey.length && key.publicKey.every((byte, at) => byte === session.publicKey[at]) ? 'same' : 'changed'
+  if (key === null || !key.ok) return key?.reason === 'needs-setup' ? 'needs-setup' : 'unread'
+  return key.publicKey.length === session.publicKey.length && key.publicKey.every((byte, at) => byte === session.publicKey[at]) ? 'same' : 'changed'
 }
