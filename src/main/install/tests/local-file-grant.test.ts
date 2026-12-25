@@ -46,7 +46,8 @@ function rig (over: { recorded?: boolean, answer?: boolean, held?: Array<{ capab
     app: {
       isRegisteredSync: () => over.registered === true || registered !== undefined,
       manifest: async () => { if (registered === undefined) throw new Error('not registered'); return registered },
-      grants: async () => grants,
+      // As the broker: saved grants are read back when the origin is first registered in a run.
+      grants: async () => over.registered === true || registered !== undefined ? grants : [],
       persistedAppsSync: () => over.persisted === undefined ? [] : [{ origin: key, appName: 'Notes', grants: over.persisted, pickedPaths: {} }]
     }
   } as unknown as Broker

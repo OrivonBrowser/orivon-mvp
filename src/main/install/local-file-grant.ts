@@ -104,12 +104,13 @@ export async function grantLocalFile (deps: LocalFileGrantDeps, key: string, hin
   const release = caller?.hold?.()
   try {
     const previous = alreadyRegistered ? await broker.app.manifest(key).then((registered) => registered.capabilities, () => manifest.capabilities) : manifest.capabilities
-    const held = await broker.app.grants(key)
-    const heldKinds = held.map((grant) => grant.capability)
     // A limit no grant shows stays as this run last had it until the person has said yes to more. Across a restart
     // there is nothing to compare with.
-    const raised = raisedLimits(previous, manifest, heldKinds)
+    const raised = alreadyRegistered ? raisedLimits(previous, manifest, (await broker.app.grants(key)).map((grant) => grant.capability)) : []
     await broker.registerApp(key, keepingLimits(manifest, previous, raised))
+    // Read after registering, which is what brings back the grants saved for this file.
+    const held = await broker.app.grants(key)
+    const heldKinds = held.map((grant) => grant.capability)
     const declared = patternSetFromCapabilities(manifest.capabilities)
     const capabilities = Object.keys(declared) as CapabilityKind[]
     const granted = patternSetFromGrants(held)
