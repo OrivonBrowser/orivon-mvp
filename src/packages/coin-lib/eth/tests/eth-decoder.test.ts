@@ -8,6 +8,7 @@ import { ethPayload } from '../../sign-payloads/eth.js'
 import { decodeEth, readEthPayload } from '../eth-decoder.js'
 import { factsLine, MAX_FACTS_LINE, MAX_SIGN_IN_LINE } from '../eth-facts.js'
 import { PERMIT2 } from '../eth-known.js'
+import { screenEth } from '../../../wallet/eth/risk.js'
 import { vectors } from './vector-rows.js'
 
 /** The reader under the bounds the browser holds a decoder's line to. */
@@ -340,6 +341,22 @@ describe('the facts of a sign-in message', () => {
   it('warns when the message also gives permissions to act', () => {
     const recap = [...SIGN_IN, 'Resources:', '- urn:recap:eyJhdHQiOnt9fQ']
     expect(line(message(recap.join('\n')))).toContain('permissions to act for you')
+  })
+
+  it('reads every time and nonce the standard allows as a sign-in', () => {
+    for (const changed of [SIGN_IN.join('\n').replace('00:00:00.000Z', '00:00:00.000000000Z'), SIGN_IN.join('\n').replace('Nonce: 32891756', `Nonce: ${'a1'.repeat(64)}`)]) {
+      expect(readEthPayload(message(changed))?.kind, changed).toBe('sign-in')
+    }
+  })
+
+  it('still says which site a message that opens as a sign-in names when the rest departs from the grammar', () => {
+    const changed = `${SIGN_IN.join('\n')}\nExtra: line`
+    const reading = readEthPayload(message(changed))
+    expect(reading).toMatchObject({ kind: 'message', signInDomain: 'app.example' })
+    expect(reading?.warnings).toContain('It is written as a sign-in but does not follow its format')
+    expect(screenEth('eth-personal-message', message(changed), 'https://app.example')).toMatchObject({ risk: 'high', warnings: [] })
+    expect(screenEth('eth-personal-message', message(changed), 'https://other.example')).toMatchObject({ risk: 'high', warnings: ['It is written for a different site than the one asking'] })
+    expect(screenEth('eth-personal-message', message(SIGN_IN.join('\r\n')), 'https://other.example')?.warnings).toHaveLength(1)
   })
 
   it('reads a message that departs from the grammar as an ordinary message', () => {

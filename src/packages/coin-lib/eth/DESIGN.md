@@ -63,6 +63,8 @@ cut to a length, so none can fake a row, a warning or the browser's own line, or
 draws a run of it as one space. The registry refuses a line over 500 characters or with such a character, and the decoder keeps
 to both, except for a sign-in and a long message.
 
+**A message that opens as a sign-in is treated as one even when it is not.** A site's verifier reads more forms than `parseSignIn` accepts, so a first line of the form `<domain> wants you to sign in with your Ethereum account:` makes the message show the domain, say that it does not follow the format, be rated High and be compared with the asking site. The parser takes any fraction of a second and any nonce of eight characters or more.
+
 **A sign-in shows every part of what it signs, whole.** `eth-siwe.ts` writes a row for the site, the account, the network, the URI the
 signature is for, the expiry, the time it becomes valid, the request id, the statement and each resource (one to a row, numbered when there are several), and the
 sheet draws them in the request's own box, where a long statement wraps and the rows scroll under the headline and the pill. Every part

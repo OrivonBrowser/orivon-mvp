@@ -17,11 +17,13 @@ export interface SignIn {
   readonly resources: readonly string[]
 }
 
+/** A first line a site's verifier could take for a sign-in's, however the rest of the message reads. */
+const LOOSE_HEADER = /^\s*(?:([A-Za-z][A-Za-z0-9+.-]*):\/\/)?(\S+)\s+wants you to sign in with your Ethereum account:/i
 const HEADER = /^(?:([A-Za-z][A-Za-z0-9+.-]*):\/\/)?([^\s/?#]+) wants you to sign in with your Ethereum account:$/
 const ADDRESS = /^0x[0-9a-fA-F]{40}$/
 const CHAIN_ID = /^[1-9][0-9]{0,19}$/
-const NONCE = /^[A-Za-z0-9]{8,64}$/
-const TIME = /^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9:.]{5,16}(?:Z|[+-][0-9]{2}:[0-9]{2})$/
+const NONCE = /^[A-Za-z0-9]{8,}$/
+const TIME = /^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9:.]{5,}(?:Z|[+-][0-9]{2}:[0-9]{2})$/i
 export const MAX_RESOURCES = 64
 
 /** The most of each part of a sign-in the sheet draws, each `MAX_DRAWN`: past it a part is cut with the cut shown and the request is rated at the top. */
@@ -35,6 +37,12 @@ const WARN_PERMISSIONS = 'It also gives the site permissions to act for you'
 const WARN_LONG_STATEMENT = (drawn: number): string => `The statement is ${drawn.toString()} characters: read it to the end`
 const NOT_A_URL = /[\s\p{Cc}\\]/u
 const HAS_AUTHORITY = /^[A-Za-z][A-Za-z0-9+.-]*:\/\//
+
+/** The site a first line in the form of a sign-in's names, or null when the message does not open that way. */
+export function signInHeader (text: string): { readonly scheme: string | null, readonly domain: string } | null {
+  const header = LOOSE_HEADER.exec(text)
+  return header === null ? null : { scheme: header[1] ?? null, domain: header[2] as string }
+}
 
 /** The sign-in `text` holds, or null when it is not exactly one. */
 export function parseSignIn (text: string): SignIn | null {

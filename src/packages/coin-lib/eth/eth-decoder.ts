@@ -12,10 +12,10 @@ import { NAME_CALL_CODE_CHANGED, nameCallCodeChanged, readNameCall } from './dec
 import type { NameCallContext } from './decoders/name-calls.js'
 import { readThorchainRouterCall } from './decoders/thorchain-router.js'
 import { readUniversalRouterCall } from './decoders/universal-router.js'
-import { clip, drawnLength, factsLine, LONG_TEXT, MAX_DRAWN, MAX_SIGN_IN_LINE, shortAddress } from './eth-facts.js'
+import { clip, drawnLength, quoted, factsLine, LONG_TEXT, MAX_DRAWN, MAX_SIGN_IN_LINE, shortAddress } from './eth-facts.js'
 import type { EthReading, FactRow } from './eth-facts.js'
 import { chainName, nativeAmount, nativeFee } from './eth-known.js'
-import { parseSignIn, signInReading, WARN_TOO_LONG } from './eth-siwe.js'
+import { parseSignIn, signInHeader, signInReading, WARN_TOO_LONG } from './eth-siwe.js'
 import { typedDataReading } from './eth-typed-facts.js'
 
 /** What only the wallet knows about the request in hand. Each part is used only when the payload proves it fits. */
@@ -24,6 +24,9 @@ export interface EthDecoderContext {
 }
 
 const MAX_BYTES_SHOWN = 32
+const WARN_MALFORMED_SIGN_IN = 'It is written as a sign-in but does not follow its format'
+/** A domain name is at most 253 characters. */
+const MAX_DOMAIN_SHOWN = 260
 /** A network fee at or above this many wei (0.1 of the coin) is called out. */
 const HIGH_FEE = 10n ** 17n
 const UNREADABLE_CONTROL = /[\p{Cc}]/u
@@ -102,7 +105,10 @@ function messageReading (message: Uint8Array): EthReading | null {
   if (text !== null && !UNREADABLE_CONTROL.test(text.replaceAll('\n', '').replaceAll('\r', '').replaceAll('\t', ''))) {
     const signIn = parseSignIn(text)
     if (signIn !== null) return signInReading(signIn)
-    return textReading(text, message.length)
+    const reading = textReading(text, message.length)
+    const header = signInHeader(text)
+    // A verifier may accept what this reader does not, so the site it names is still said and compared.
+    return header === null ? reading : { ...reading, signInDomain: header.domain, warnings: [WARN_MALFORMED_SIGN_IN, ...reading.warnings], rows: [{ label: 'Site', value: quoted(header.domain, MAX_DOMAIN_SHOWN) }, ...reading.rows] }
   }
   const shown = Array.from(message.subarray(0, MAX_BYTES_SHOWN), (byte) => byte.toString(16).padStart(2, '0')).join('')
   return {
