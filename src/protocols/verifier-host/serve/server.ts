@@ -365,7 +365,11 @@ async function handle (reloads: ReloadSchedule, registry: ProtocolRegistry, site
     // A row a protocol brought reads a name's page through its integration: that integration names the tag, so its answer's policy is not widened by a 304, and it must still be one this table holds.
     if (via !== undefined && !registry.readers.has(via.id)) throw new ResolutionError('unavailable', `${host} is now read through another integration: reload the page`)
     const servedBy = via?.id ?? claim?.by.row
-    const etag = root === undefined ? undefined : entityTagOf(root, servedBy, site)
+    // A name's page whose bytes rest on an installed source's word names that source too: what another one serves is never answered 304 from a copy of this one.
+    const served = site.servedFrom
+    const onItsWord = servedBy === undefined && served !== undefined && (served.checkedBy !== undefined || served.checks === 'unchecked')
+    const installed = onItsWord && Object.hasOwn(registry.installedRows(), served.source) ? served.source : undefined
+    const etag = root === undefined ? undefined : entityTagOf(installed === undefined ? root : `${installed}/${root}`, servedBy, site)
     if (typeof expected === 'string' && expected !== root) {
       res.writeHead(409, { 'content-type': 'text/plain', 'cache-control': 'no-store' }).end(root === undefined ? `${host} now loads from a source that names no content root, not ${expected}` : `${host} now points to ${root}, not ${expected}`)
       return
