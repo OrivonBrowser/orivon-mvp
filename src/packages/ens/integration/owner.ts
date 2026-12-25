@@ -89,19 +89,29 @@ export interface V2Owner { readonly owner: string, readonly entry: string }
 /**
  * What the ENSv2 registries say of the name, walked from the root as the Universal Resolver walks them: `present`, whether the root names
  * a registry for `eth`; `found`, the token owner of the deepest entry on the way; `viaV1`, whether the deepest resolver set on the way is
- * the ENSv1 mirror, which hands the name (and what is below it) to ENSv1's registry. `viaV1` costs a read of the resolvers and is left false unless `withResolver`.
+ * the ENSv1 mirror, which hands the name (and what is below it) to ENSv1's registry, and no entry from there down has an owner in ENSv2: one that
+ * has may set the mirror and take it back, so ENSv1's word for the name is not its owner's. `viaV1` costs a read of the resolvers and is left false unless `withResolver`.
  */
 async function walkV2 (client: Client, name: string, withResolver: boolean): Promise<{ readonly present: boolean, readonly found: V2Owner | undefined, readonly viaV1: boolean }> {
   const labels = name.split('.').reverse()
   let registry: Address = ENSV2_ROOT_REGISTRY
   let found: V2Owner | undefined
   let resolver: string | undefined
+  /** Whether the entry that set `resolver`, or one below it, has an owner. */
+  let owned = false
   let present = false
   for (const [depth, label] of labels.entries()) {
-    if (withResolver) resolver = (await readRegistry(client, registry, 'getResolver', label)) ?? resolver
+    const set = withResolver ? await readRegistry(client, registry, 'getResolver', label) : undefined
+    if (set !== undefined) {
+      resolver = set
+      owned = false
+    }
     if (depth > 0) {
       const owner = await readRegistry(client, registry, 'findOwner', label)
-      if (owner !== undefined) found = { owner, entry: labels.slice(0, depth + 1).reverse().join('.') }
+      if (owner !== undefined) {
+        found = { owner, entry: labels.slice(0, depth + 1).reverse().join('.') }
+        owned = true
+      }
     }
     if (depth === labels.length - 1) break
     const below = await readRegistry(client, registry, 'getSubregistry', label)
@@ -109,7 +119,7 @@ async function walkV2 (client: Client, name: string, withResolver: boolean): Pro
     if (below === undefined) break
     registry = below as Address
   }
-  return { present, found, viaV1: present && resolver === ENSV1_RESOLVER }
+  return { present, found, viaV1: present && resolver === ENSV1_RESOLVER && !owned }
 }
 
 /**

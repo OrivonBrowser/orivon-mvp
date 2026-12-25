@@ -243,6 +243,12 @@ describe('when ENSv2 governs a name and when ENSv1 does', () => {
     expect(await readNameOwner('orivonstack.eth', () => [entry(provider)])).toMatchObject({ owner: ORIVONSTACK_OWNER, registry: 'v2' })
   })
 
+  it('answers the ENSv2 owner of a name whose resolver is ENS\'s mirror, never the one an old ENSv1 entry still names', async () => {
+    const own = mainnetRegistries({ [ETH_REGISTRY]: { owners: { moved: BOB }, resolvers: { moved: MIRROR } } })
+    expect(await readNameOwner('moved.eth', () => [entry(ownerNode({ v1: { 'moved.eth': ALICE }, registries: own }))])).toMatchObject({ owner: BOB, registry: 'v2', entry: 'moved.eth' })
+    expect(await readNameOwner('app.moved.eth', () => [entry(ownerNode({ v1: { 'app.moved.eth': ALICE }, registries: own }))])).toMatchObject({ owner: BOB, registry: 'v2', entry: 'moved.eth' })
+  })
+
   it('treats a name whose ENSv2 entry has expired as nobody\'s, whoever held it and whatever ENSv1 still says', async () => {
     const lapsed = mainnetRegistries({ [ETH_REGISTRY]: { expired: { old: ALICE }, owners: { old: ALICE }, subregistries: { old: ORIVONSTACK_REGISTRY }, resolvers: { old: ORIVONSTACK_RESOLVER } } })
     const node = ownerNode({ v1: { 'old.eth': BOB }, registries: lapsed })
