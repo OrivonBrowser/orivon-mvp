@@ -66,6 +66,16 @@ export const LIMITS = {
    */
   watchedFolders: 4096,
   /**
+   * The most bytes one `FileHandle.read` answers with: the browser's own process holds them all at once. A longer
+   * `length` is answered short, so read again from where it ended.
+   */
+  fileReadBytes: 64 * 1024 * 1024,
+  /**
+   * The largest file `readFile` takes whole, for the same reason; a larger one rejects 'limit' and is read in pieces
+   * through a `FileHandle` or its stream.
+   */
+  wholeFileReadBytes: 512 * 1024 * 1024,
+  /**
    * At most this many of one origin's operations run at once. Past it an
    * operation waits for a slot in a per-origin FIFO bounded in length
    * (another `inFlightOperations`) and in time (10 s), then rejects 'limit'.
