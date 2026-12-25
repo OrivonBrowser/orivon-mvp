@@ -106,6 +106,7 @@ interface AgentSettings {
   readonly front: RoutedFetchOptions['front']
   readonly maxSockets: number
   readonly connectTimeoutMs: number
+  readonly idleTimeoutMs: number
   readonly ca: string | Buffer | undefined
 }
 
@@ -118,9 +119,11 @@ function agentFor (secure: boolean, options: AgentSettings): HttpAgent {
     if (front === undefined) { done(new TunnelUnavailable('there is no tunnel to send this through'), undefined as unknown as Duplex); return undefined }
     connectThroughFront(front, host, port, options.connectTimeoutMs).then(
       (carrier) => {
+        // Node's agent sets no timer on a socket made here when the request asks for the agent's own, so the stream is given it.
         // The stream arrives paused: a TLS layer takes it over, and a plain request reads it from here on.
-        if (!secure) { carrier.resume(); done(null, carrier); return }
+        if (!secure) { carrier.setTimeout(options.idleTimeoutMs); carrier.resume(); done(null, carrier); return }
         const tls = tlsConnect({ socket: carrier, host, ...(isIP(host) === 0 ? { servername: host } : {}), ca: options.ca })
+        tls.setTimeout(options.idleTimeoutMs)
         done(null, tls)
       },
       (error: unknown) => { done(error instanceof Error ? error : new Error(String(error)), undefined as unknown as Duplex) }
@@ -128,7 +131,7 @@ function agentFor (secure: boolean, options: AgentSettings): HttpAgent {
     return undefined
   }
   // A pooled stream is a stream through the tunnel: bounded in total, and one idle for the request timeout is closed.
-  const settings = { keepAlive: true, maxSockets: options.maxSockets, maxTotalSockets: TOTAL_SOCKETS, timeout: DEFAULT_IDLE_TIMEOUT_MS }
+  const settings = { keepAlive: true, maxSockets: options.maxSockets, maxTotalSockets: TOTAL_SOCKETS, timeout: options.idleTimeoutMs }
   if (secure) {
     class FrontHttpsAgent extends HttpsAgent {
       override createConnection (args: ClientRequestArgs, callback?: (error: Error | null, stream: Duplex) => void): Duplex | null | undefined { return dial(args, callback) }
@@ -156,7 +159,7 @@ function bodyOf (body: BodyInit | null | undefined): string | Uint8Array | undef
  */
 export function createRoutedFetch (options: RoutedFetchOptions): WebFetch {
   const idleTimeoutMs = options.idleTimeoutMs ?? DEFAULT_IDLE_TIMEOUT_MS
-  const settings = { front: options.front, maxSockets: options.maxSockets ?? DEFAULT_MAX_SOCKETS, connectTimeoutMs: options.connectTimeoutMs ?? DEFAULT_CONNECT_TIMEOUT_MS, ca: options.ca }
+  const settings = { front: options.front, maxSockets: options.maxSockets ?? DEFAULT_MAX_SOCKETS, connectTimeoutMs: options.connectTimeoutMs ?? DEFAULT_CONNECT_TIMEOUT_MS, idleTimeoutMs, ca: options.ca }
   const secureAgent = agentFor(true, settings)
   const plainAgent = options.allowHttp === true ? agentFor(false, settings) : undefined
   return async (url, init) => {
