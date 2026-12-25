@@ -87,6 +87,8 @@ const ELSEWHERE: readonly PinnedContract[] = [
   { address: '0x2553c09be6447beffdb86fa622ad41fb8f77a91e', what: "ENS's root registry of ENSv2" },
   { address: '0xda021a2c1c2f99574d861ef8c6fa745851beb7f6', what: "ENS's graveyard of ENSv1 names" },
   { address: '0xeeeeeeee14d718c2b47d9923deab1335e144eeee', what: "ENS's Universal Resolver" },
+  { address: '0x394d8eb4a4fdf599384deab25f31d111d755c398', what: "ENS's ENSV1Resolver" },
+  { address: '0x57f1887a8bf19b14fc0df6fd9b2acc9af147ea85', what: "ENS's .eth registrar of ENSv1" },
   { address: '0x5564886ca2c518d1964e5fcea4f423b41db9f561', what: "Linagee's .og registry" },
   { address: '0x2cc8342d7c8bff5a213eb2cde39de9a59b3461a7', what: "Linagee's .og wrapper" },
   { address: '0x6023e55814dc00f094386d4eb7e17ce49ab1a190', what: "Linagee's .og records proxy" },
