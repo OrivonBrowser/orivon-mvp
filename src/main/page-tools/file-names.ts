@@ -1,6 +1,7 @@
 // File names for what the page tools write. Pure: a title comes from a page, so nothing in it may
 // reach a path as a separator, a control character or a name the platform reserves.
-import { safeFileName as writableName } from '../downloads/download-model.js'
+import { dirname } from 'node:path'
+import { safeFileName as writableName, uniquePath } from '../downloads/download-model.js'
 
 const MAX_STEM = 120
 /** Characters no common file system accepts in a name, plus every control character. */
@@ -73,4 +74,13 @@ export function downloadName (url: string): string {
 export function withExtension (path: string, ext: string): string {
   const name = baseName(path)
   return name.includes('.') && !name.endsWith('.') ? path : `${path.replace(/\.+$/, '')}.${ext}`
+}
+
+/**
+ * Where to write for the name `chosen` in a save dialog. The dialog asked about replacing that name only, so when
+ * adding `ext` lands on a file that is already there, the file is written beside it, numbered.
+ */
+export function pathToWrite (chosen: string, ext: string, taken: (path: string) => boolean): string {
+  const path = withExtension(chosen, ext)
+  return path !== chosen && taken(path) ? uniquePath(dirname(path), baseName(path), taken) : path
 }

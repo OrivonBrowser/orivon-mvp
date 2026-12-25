@@ -35,6 +35,26 @@ describe('savePdf', () => {
     expect([...deps.files.keys()]).toEqual(['/out/report.pdf'])
   })
 
+  it('keeps a file already there when adding .pdf lands on its name, and writes beside it', async () => {
+    const { window } = fakeWindow()
+    const deps = fakeDeps('/out/report')
+    deps.files.set('/out/report.pdf', new Uint8Array([1]))
+    const { wc, title } = page()
+    await savePdf(window, { wc, title }, deps)
+    expect(deps.files.get('/out/report.pdf')).toEqual(new Uint8Array([1]))
+    expect(deps.files.get('/out/report (1).pdf')).toEqual(pdf)
+  })
+
+  it('writes over a file the dialog itself asked about', async () => {
+    const { window } = fakeWindow()
+    const deps = fakeDeps('/out/report.pdf')
+    deps.files.set('/out/report.pdf', new Uint8Array([1]))
+    const { wc, title } = page()
+    await savePdf(window, { wc, title }, deps)
+    expect([...deps.files.keys()]).toEqual(['/out/report.pdf'])
+    expect(deps.files.get('/out/report.pdf')).toEqual(pdf)
+  })
+
   it('says the PDF failed when the tab closed while the dialog was open', async () => {
     const { window, toasts } = fakeWindow()
     const deps = fakeDeps('/out/report.pdf')

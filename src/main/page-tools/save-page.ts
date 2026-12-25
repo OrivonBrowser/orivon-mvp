@@ -6,7 +6,7 @@ import { uniquePath } from '../downloads/download-model.js'
 import { join } from 'node:path'
 import type { ShellWindow } from '../shell/window-registry.js'
 import type { PageToolDeps } from './deps.js'
-import { baseName, downloadName, formatFor, isSavableDocument, safeFileName, withExtension } from './file-names.js'
+import { baseName, downloadName, formatFor, isSavableDocument, pathToWrite, safeFileName } from './file-names.js'
 import type { SaveFormat } from './file-names.js'
 import { showToast } from './toast.js'
 import { TimedOut, withTimeout } from './with-timeout.js'
@@ -110,7 +110,7 @@ export async function savePage (window: ShellWindow, page: { wc: SaveContents, t
     ? { title: 'Save page as', defaultPath: start(safeFileName(page.title, 'html')), filters: FILTERS }
     : { title: 'Save as', defaultPath: start(downloadName(url)) })
   if (chosen === undefined) return
-  const path = document ? withExtension(chosen, 'html') : chosen
+  const path = document ? pathToWrite(chosen, 'html', deps.exists) : chosen
   try {
     let saved = true
     if (document) await withTimeout(wc.savePage(path, formatFor(path)), SAVE_MS, 'the page')
