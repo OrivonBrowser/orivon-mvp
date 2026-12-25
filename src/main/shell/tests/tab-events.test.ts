@@ -328,21 +328,23 @@ describe('wireView -- window.open', () => {
     expect(host.adoptPopup).not.toHaveBeenCalled()
   })
 
-  it('opens noopener as today\'s disconnected tab', () => {
+  it('adopts a noopener open in the opener\'s session, and opens one that crosses sessions as a tab', () => {
     const wc = fakeContents()
     const host = fakeHost()
     wireView('tab-1', record(wc, undefined, host))
+    expect(openHandler(wc)({ url: 'https://other.example/', features: 'noopener' }).action).toBe('allow')
+    expect(host.openTab).not.toHaveBeenCalled()
 
-    const response = openHandler(wc)({ url: 'https://other.example/', features: 'noopener' })
-
-    expect(response.action).toBe('deny')
+    const away = fakeContents()
+    wireView('tab-2', record(away, 'persist:elsewhere', host))
+    expect(openHandler(away)({ url: 'https://other.example/', features: 'noopener' }).action).toBe('deny')
     expect(host.openTab).toHaveBeenCalledWith('https://other.example/', true, undefined, undefined)
   })
 
   it('hands the tab\'s tunnel choice to the tab a page opens, so its first request is made through it', () => {
     const wc = fakeContents()
     const host = fakeHost()
-    wireView('tab-1', { ...record(wc, undefined, host), tunnelChoice: 'socks5' })
+    wireView('tab-1', { ...record(wc, 'persist:elsewhere', host), tunnelChoice: 'socks5' })
 
     openHandler(wc)({ url: 'https://other.example/', features: 'noopener' })
 
@@ -379,7 +381,7 @@ describe('wireView -- window.open', () => {
     const wc = fakeContents()
     const openWindow = vi.fn()
     const host = fakeHost({ openWindow })
-    wireView('tab-1', record(wc, undefined, host))
+    wireView('tab-1', record(wc, 'persist:elsewhere', host))
 
     const response = openHandler(wc)({ url: 'https://other.example/', features: 'noopener', disposition: 'foreground-tab' })
 
@@ -652,11 +654,11 @@ describe('wireView -- context menu', () => {
 // A tab that moves to another window keeps the handlers wireView put on its
 // views, so each one must ask the record for its host when the event arrives.
 describe('wireView -- a tab that changes host', () => {
-  function movedTab (): { wc: FakeContents, before: Host & Record<string, unknown>, after: Host & Record<string, unknown> } {
+  function movedTab (partition?: string): { wc: FakeContents, before: Host & Record<string, unknown>, after: Host & Record<string, unknown> } {
     const wc = fakeContents()
     const before = fakeHost()
     const after = fakeHost()
-    const r = record(wc, undefined, before)
+    const r = record(wc, partition, before)
     wireView('tab-1', r)
     r.host = after
     return { wc, before, after }
@@ -685,7 +687,7 @@ describe('wireView -- a tab that changes host', () => {
   })
 
   it('opens a page\'s popups in the new host, and honours its ceiling', () => {
-    const { wc, before, after } = movedTab()
+    const { wc, before, after } = movedTab('persist:elsewhere')
 
     openHandler(wc)({ url: 'https://other.example/', features: 'noopener' })
 

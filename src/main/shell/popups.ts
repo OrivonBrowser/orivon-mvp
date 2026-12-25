@@ -61,7 +61,10 @@ export function routePopup (
   // a fresh tab in any session would load nothing.
   if (details.url.startsWith('blob:')) return blobMintedByOpener(details.url, opener) ? 'adopt' : 'new-tab'
   // Chromium cannot load a protocol's address itself; only a new tab turns it into the URL serving it.
-  if (seversOpener(details.features) || BUILTIN_ADDRESSES.servedUrl(details.url) !== undefined) return 'new-tab'
+  if (BUILTIN_ADDRESSES.servedUrl(details.url) !== undefined) return 'new-tab'
+  // Chromium has cut the opener link itself, so in the opener's own session it keeps the load too, which the
+  // address then receives as the page's own (cookies, Fetch Metadata) and not as one the person typed.
+  if (seversOpener(details.features)) return targetPartition === opener.partition ? 'adopt' : 'new-tab'
   // A granted or cache-served origin popped open from a DIFFERENT origin
   // keeps no opener link, whatever session the two happen to share --
   // a grant alone puts no app in its own partition (ADR-0044), so
@@ -155,11 +158,13 @@ function loadOptionsFor (details: HandlerDetails): LoadURLOptions | undefined {
   if (postBody === undefined && (referrer?.url ?? '') === '') return undefined
   const options: LoadURLOptions = {}
   if (referrer?.url !== undefined && referrer.url !== '') options.httpReferrer = referrer
-  if (postBody !== undefined) {
+  // A body naming a file is never sent by the browser: this process would read the file, and the names come from the page's
+  // process. Chromium checks them on a load of its own, which is what an adopted popup makes.
+  if (postBody !== undefined && postBody.data.every((entry) => entry.type === 'rawData')) {
     options.postData = postBody.data
     options.extraHeaders = `content-type: ${postBody.contentType}${postBody.boundary !== undefined ? `; boundary=${postBody.boundary}` : ''}\n`
   }
-  return options
+  return Object.keys(options).length === 0 ? undefined : options
 }
 
 /** A `file:` target of any shape: even one `localFileKey` refuses is denied here, never handed to a tab. */
@@ -218,7 +223,7 @@ function newWindowLimiter (): Budget {
 
 /** A popup that asked for a window of its own is adopted into the opener's session, which for a routed app is routed: it is not the open web the question is about. A featureless open (a shift-click) is no popup: it loads in the session its address would get on its own. */
 function staysInOpenerSession (details: HandlerDetails, from: PopupOpener, host: PopupHost): boolean {
-  return hasWindowFeatures(details) && host.gatewayTarget?.(details.url) === undefined && routePopup(details, from, host.partitionFor(details.url), host.isApp) === 'adopt'
+  return hasWindowFeatures(details) && !seversOpener(details.features) && host.gatewayTarget?.(details.url) === undefined && routePopup(details, from, host.partitionFor(details.url), host.isApp) === 'adopt'
 }
 
 /** An ordinary website opened from a page that is itself in a temporary routed session loads in that session, never in the shared one. */
@@ -343,7 +348,7 @@ export function windowOpenHandler (
         const view = new WebContentsView({ webContents: guest, ...webPreferences })
         // A link opened into a window (a shift-click) carries no window features, as a page's own popup does:
         // it gets a window of its own, within the same bounds as one opened without a guest.
-        if (details.disposition === 'new-window' && !hasWindowFeatures(details) && host.adoptWindow !== undefined && processWindowBudget.allow() && limiter.allow()) {
+        if (details.disposition === 'new-window' && (!hasWindowFeatures(details) || seversOpener(details.features)) && host.adoptWindow !== undefined && processWindowBudget.allow() && limiter.allow()) {
           host.adoptWindow(view, from.partition, details.url)
         } else {
           host.adoptPopup(view, from.partition, details.url, active)

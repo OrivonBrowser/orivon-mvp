@@ -43,12 +43,11 @@ describe('windowOpenHandler and an address another program handles', () => {
     expect(openTab).not.toHaveBeenCalled()
   })
 
-  it('opens a web address as a tab and asks nothing', () => {
+  it('opens a web address and asks nothing', () => {
     processWindowBudget.reset()
-    const { host, openTab, openExternal } = hostWith()
-    windowOpenHandler(host, () => OPENER)(details('https://example.com/', 'noopener,noreferrer'))
+    const { host, openExternal } = hostWith()
+    expect(windowOpenHandler(host, () => OPENER)(details('https://example.com/', 'noopener,noreferrer')).action).toBe('allow')
     expect(openExternal).not.toHaveBeenCalled()
-    expect(openTab).toHaveBeenCalledOnce()
   })
 
   it('still refuses without opening a tab when no gate is wired', () => {

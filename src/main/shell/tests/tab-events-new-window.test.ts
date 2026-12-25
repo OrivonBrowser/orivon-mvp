@@ -280,14 +280,14 @@ describe('wireView -- a shift-click opens a window', () => {
   })
 
   it('sends a shift-click that routePopup would otherwise send straight to a tab, to a new window instead', () => {
-    // routePopup returns 'new-tab' here (noopener) before disposition is ever weighed, but a
+    // routePopup returns 'new-tab' here (noopener, across sessions) before disposition is ever weighed, but a
     // shift-click still reaches here with the same 'new-window' disposition it gets everywhere
     // else -- it deserves a window, not a tab, same as any other shift-click.
     const wc = fakeContents()
     const openedWindow = fakeContents('https://other.example/')
     const openWindow = vi.fn((): never => openedWindow as never)
     const host = fakeHost({ openWindow })
-    wireView('tab-1', record(wc, undefined, host))
+    wireView('tab-1', record(wc, 'persist:elsewhere', host))
 
     const response = openHandler(wc)({ url: 'https://other.example/', features: 'noopener', disposition: 'new-window' })
 
