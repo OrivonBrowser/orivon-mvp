@@ -27,6 +27,7 @@ import { createFileHandleWrapper, TRUNCATING_FLAGS, VALID_OPEN_FLAGS } from './f
 import { createFolderWatches } from './folder-watch.js'
 import type { BrokerFolderWatch } from './folder-watch.js'
 import { describeEntries, openPickedFile, pickedFile, rmdirFailure, withoutMode } from './fs-entries.js'
+import { createFolderGate } from './folder-gate.js'
 import { bytesAt, fileSize, pickedQuota } from './quota-bytes.js'
 import type { HandleTable } from '../handles/handles.js'
 import type { Authorisation, CloseReason, FailableDirectoryHandle, FailableFileHandle, HandleEntry } from '../handles/handle-contracts.js'
@@ -112,47 +113,71 @@ export function createUserSelectedCapability (
   // has no entry here at all.
   const pending = new Set<string>()
   const watches = createFolderWatches(deps.fs.watcher, deps.now)
+  // One gate for every origin's picks: two of them may be the same folder, or one inside the other.
+  const gate = createFolderGate()
+
+  /**
+   * The picked folder is the one at the path picked. A link put there since, at it or above it, would become the
+   * root everything is confined to, so a root that now resolves elsewhere is refused. One that is gone is left for
+   * the call itself to report.
+   */
+  function heldRoot (root: string): string {
+    let now: string | undefined
+    try {
+      now = deps.fs.realpathSync(root)
+    } catch {
+      // A link that leads nowhere says so here; anything else is gone.
+      now = deps.fs.readLink?.(root)
+    }
+    if (now !== undefined && now !== root) throw fail(CONFINEMENT_ERROR_CODE, 'the picked folder is no longer where it was picked')
+    return root
+  }
 
   /** `confineForOrigin`'s own root-parametrised twin -- same `confinePath` call, a picked folder in place of `deps.fs.rootFor(origin)`. */
   function confineToRoot (root: string, path: string, options?: { allowRoot?: boolean }): string {
+    heldRoot(root)
     const confined = confinePath(root, path, deps.fs.realpathSync, { ...options, readLink: deps.fs.readLink })
     if (!confined.ok) throw fail(CONFINEMENT_ERROR_CODE, 'the path is outside the picked folder')
     return confined.resolved
   }
 
-  /** Every operation against a picked handle re-checks ownership via `{on:'handle'}` (T11c) -- `fs-handle-wrapper.ts`'s `runFileIo`, applied here for DirectoryHandle's own RPC-shaped methods rather than a positional file. */
-  async function runDirIo<T> (key: string, handleId: string, io: () => Promise<T>): Promise<T> {
+  /**
+   * Every operation against a picked handle re-checks ownership via `{on:'handle'}` (T11c) -- `fs-handle-wrapper.ts`'s
+   * `runFileIo`, applied here for DirectoryHandle's own RPC-shaped methods rather than a positional file. `io` checks
+   * its path and acts on it inside the folder gate, so that no rename comes between the two; `renames` for one that
+   * does rename.
+   */
+  async function runDirIo<T> (key: string, handleId: string, root: string, io: () => Promise<T>, renames = false): Promise<T> {
     return await handleTable.run(key, { on: 'handle', handleId }, async (signal) => {
-      if (signal.aborted) throw fail('revoked', 'the pick authorising this operation was revoked')
+      const withdrawn = (): void => { if (signal.aborted) throw fail('revoked', 'the pick authorising this operation was revoked') }
       let result: T
       try {
-        result = await io()
+        result = await gate(root, renames, async () => {
+          withdrawn()
+          return await io()
+        })
       } catch (error) {
         throw mapIoError(error, 'fs')
       }
-      if (signal.aborted) throw fail('revoked', 'the pick authorising this operation was revoked')
+      withdrawn()
       return result
     })
   }
 
   /**
-   * `root` is ALREADY the realpath'd, canonical form of the picked folder
-   * (computed once, at acquisition, the same "confine once at open time is
-   * sufficient" reasoning `capabilities/fs.ts`'s own `open` doc gives for a
-   * file descriptor -- here the resource is a directory root rather than an
-   * fd, but the argument is the same: nothing below re-resolves the root
-   * itself, only paths relative to it).
+   * `root` is ALREADY the realpath'd, canonical form of the picked folder,
+   * computed once, at acquisition; every call holds it to that (`heldRoot`).
    */
   function toFailableDirectoryHandle (key: string, entry: HandleEntry, root: string, watching: Set<BrokerFolderWatch>): FailableDirectoryHandle {
     /** `readdir`/`stat` alone may omit `path`, or give '.', to mean the root itself -- `handles.ts`'s own doc on `DirectoryHandle`. */
     function resolveOptional (path: string | undefined): string {
-      return path === undefined ? root : confineToRoot(root, path, { allowRoot: true })
+      return path === undefined ? heldRoot(root) : confineToRoot(root, path, { allowRoot: true })
     }
 
     async function readdir (path: string | undefined, opts: { kinds: true }): Promise<readonly DirectoryEntry[]>
     async function readdir (path?: string): Promise<readonly string[]>
     async function readdir (path?: string, opts?: { kinds: true }): Promise<readonly DirectoryEntry[] | readonly string[]> {
-      return await runDirIo<readonly DirectoryEntry[] | readonly string[]>(key, entry.id, async () => {
+      return await runDirIo<readonly DirectoryEntry[] | readonly string[]>(key, entry.id, root, async () => {
         const resolved = resolveOptional(path)
         if (opts?.kinds !== true) return await deps.fs.readdir(resolved)
         return await describeEntries(await deps.fs.readdirKinds(resolved), { root, path: path ?? '.', realpath: deps.fs.realpathSync, readLink: deps.fs.readLink }, async (target) => await deps.fs.stat(target))
@@ -167,10 +192,9 @@ export function createUserSelectedCapability (
       onUnlink: (listener) => { handleTable.onUnlink(key, entry.id, listener) },
       readdir,
       watch: async (opts) => {
-        const folder = opts?.path === undefined ? root : confineToRoot(root, opts.path, { allowRoot: true })
         return await handleTable.run(key, { on: 'handle', handleId: entry.id }, async (signal) => {
           if (signal.aborted) throw fail('revoked', 'the pick authorising this operation was revoked')
-          const watch = await watches.open(key, folder, opts?.recursive === true)
+          const watch = await gate(root, false, async () => await watches.open(key, resolveOptional(opts?.path), opts?.recursive === true))
           // The folder's handle may have gone while the folders below were being read.
           if (signal.aborted) {
             watch.close()
@@ -181,7 +205,7 @@ export function createUserSelectedCapability (
           return watch
         })
       },
-      rmdir: async (path) => await runDirIo(key, entry.id, async () => {
+      rmdir: async (path) => await runDirIo(key, entry.id, root, async () => {
         const resolved = confineToRoot(root, path)
         try {
           await deps.fs.rmdir(resolved)
@@ -189,9 +213,9 @@ export function createUserSelectedCapability (
           throw rmdirFailure(error)
         }
       }),
-      stat: async (path) => await runDirIo(key, entry.id, async () => withoutMode(await deps.fs.stat(resolveOptional(path)))),
-      mkdir: async (path, opts) => await runDirIo(key, entry.id, async () => { await deps.fs.mkdir(confineToRoot(root, path), opts) }),
-      rm: async (path, opts) => await runDirIo(key, entry.id, async () => {
+      stat: async (path) => await runDirIo(key, entry.id, root, async () => withoutMode(await deps.fs.stat(resolveOptional(path)))),
+      mkdir: async (path, opts) => await runDirIo(key, entry.id, root, async () => { await deps.fs.mkdir(confineToRoot(root, path), opts) }),
+      rm: async (path, opts) => await runDirIo(key, entry.id, root, async () => {
         const resolved = confineToRoot(root, path)
         const freed = await bytesAt(deps.fs, resolved)
         await deps.fs.rm(resolved, opts)
@@ -201,16 +225,16 @@ export function createUserSelectedCapability (
       // doc explains why a check on `from` alone would turn this into an
       // arbitrary-write primitive; the same argument applies to a picked
       // root exactly as it does to the app's own files directory.
-      rename: async (from, to) => await runDirIo(key, entry.id, async () => {
+      rename: async (from, to) => await runDirIo(key, entry.id, root, async () => {
         const source = confineToRoot(root, from)
         const destination = confineToRoot(root, to)
         const replaced = source === destination ? 0 : await fileSize(deps.fs, destination)
         await deps.fs.rename(source, destination)
         quota.releaseFsBytes(key, replaced)
-      }),
-      readFile: async (path) => await runDirIo(key, entry.id, async () => await deps.fs.readFile(confineToRoot(root, path))),
+      }, true),
+      readFile: async (path) => await runDirIo(key, entry.id, root, async () => await deps.fs.readFile(confineToRoot(root, path))),
       // Charges growth alone, as `orivon.fs.writeFile` does.
-      writeFile: async (path, data) => await runDirIo(key, entry.id, async () => {
+      writeFile: async (path, data) => await runDirIo(key, entry.id, root, async () => {
         const resolved = confineToRoot(root, path)
         const growth = data.length - await fileSize(deps.fs, resolved)
         if (growth > 0 && !quota.reserveFsBytes(key, growth)) {
@@ -226,16 +250,17 @@ export function createUserSelectedCapability (
       }),
       open: async (path, flags) => {
         if (!VALID_OPEN_FLAGS.has(flags)) throw fail('invalid', `unrecognised fs.open flags: ${flags}`)
-        const resolved = confineToRoot(root, path)
         return await handleTable.run(key, { on: 'handle', handleId: entry.id }, async (signal) => {
           if (signal.aborted) throw fail('revoked', 'the pick authorising this operation was revoked')
-          const emptied = TRUNCATING_FLAGS.has(flags) ? await fileSize(deps.fs, resolved) : 0
-          let opened: OpenedFile
-          try {
-            opened = pickedFile(await deps.fs.open(resolved, flags))
-          } catch (error) {
-            throw mapIoError(error, 'fs')
-          }
+          const { resolved, opened, emptied } = await gate(root, false, async () => {
+            const resolved = confineToRoot(root, path)
+            const emptied = TRUNCATING_FLAGS.has(flags) ? await fileSize(deps.fs, resolved) : 0
+            try {
+              return { resolved, opened: pickedFile(await deps.fs.open(resolved, flags)), emptied }
+            } catch (error) {
+              throw mapIoError(error, 'fs')
+            }
+          })
           quota.releaseFsBytes(key, emptied)
           if (signal.aborted) {
             await opened.destroy('revoked')
