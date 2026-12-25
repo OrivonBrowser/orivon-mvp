@@ -1008,6 +1008,8 @@ and `api/common.ts`/`impl.ts` sit on the same import path and needed no patch of
 92. **A tab's action values end with its document.** `src/browser/api/browser-action.ts`: when a tab commits a
     new document (not a same-document change), the title, icon, popup, colour and badge an extension set for that
     tab are dropped, as Chrome drops them. A badge the host itself set (`setBadgeText` from main) stays.
+93. **An ended tab capture takes its timer with it.** `src/browser/api/tab-capture.ts`: the ten-second release of
+    an unused stream id is cancelled when that capture ends. Reason: it ended a newer capture of the same tab.
 
 Nothing else changed; upstream code is not reformatted.
 
