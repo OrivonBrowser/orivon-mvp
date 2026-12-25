@@ -12,6 +12,7 @@ import { createConnections } from '../connections.js'
 import { createIntegrationAccount } from '../integration-account.js'
 import { ACCOUNT_DESCRIPTORS } from '../../../packages/wallet/integration/declaration.js'
 import { applyChoices } from '../site-choice.js'
+import { createDoorAlso } from '../page-door-also.js'
 import { createWalletConnect } from '../wallet-connect.js'
 import { createWalletEvents } from '../wallet-events.js'
 import { createWalletService } from '../wallet-service.js'
@@ -66,6 +67,16 @@ describe('the question when more than one Account could answer', () => {
     expect(new Set(offer?.accounts?.offers.map((choice) => choice.address)).size).toBe(2)
     expect(offer?.lines).toEqual([])
     expect(offer?.lists).toBeUndefined()
+  })
+
+  it('still names an address a door adds, as that of the account picked', async () => {
+    const { deps, connections } = await twoAccounts()
+    const also = createDoorAlso()
+    const connect = createWalletConnect({ ...deps, connections, also })
+    also.note(SITE, 'ETH_0_1', 'Ethereum', [{ label: 'Ordinals address', address: 'bc1pexampleordinalsaddress' }])
+    const offer = await connect.offer(SITE, 'shop.example', ROWS, ASKED)
+    expect(offer?.accounts).toBeDefined()
+    expect(offer?.lines).toEqual([expect.stringMatching(/^Ethereum.* also gives the Ordinals address of the account picked$/)])
   })
 
   it('names each account by a word of its own that is the same in every offer, and never by the Account\'s own id', async () => {
