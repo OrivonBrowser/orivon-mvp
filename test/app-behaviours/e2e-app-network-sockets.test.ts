@@ -79,6 +79,7 @@ interface Entry {
   readonly bindForBurst: number
   readonly burstReceived: UdpBurst
   readonly listenAnywhere: TcpListen
+  readonly bindFixed: string
   readonly close: undefined
 }
 
@@ -89,6 +90,18 @@ async function call<K extends keyof Entry> (view: Page, name: K, ...args: readon
     return await (entry[method] as (...a: unknown[]) => Promise<unknown>)(...values)
   }, { method: name, values: [...args] }) as Entry[K]
 }
+
+it('[app:sockets-are-given-back-on-reload] a port an app bound is free again for the page that reloads it', async () => {
+  const view = await openApp('udp-reload',
+    { net: { udp: { bind: { local: [BIND_RANGE] } } } },
+    [{ capability: 'udp.bind.local', patterns: [BIND_RANGE] }])
+  expect(await call(view, 'bindFixed', BIND_HIGH - 1)).toBe('bound')
+  await view.reload()
+  await waitForPageGlobal(view, 'networkSocketsE2e')
+  let answer = ''
+  await waitFor(async () => (answer = await call(view, 'bindFixed', BIND_HIGH - 1)) === 'bound')
+  expect(answer).toBe('bound')
+}, QA_TEST_TIMEOUT_MS)
 
 it('[app:udp-bind-picks-granted-port] [app:udp-send-reaches-granted-peer] a dgram socket bound with no address and port 0 under a network grant gets a port in the granted range on every interface, sends to the peer the grant names and reads the reply on the same socket', async () => {
   const echo = await startEcho()
