@@ -7,7 +7,7 @@ Settings page may ask: how much is kept, and to clear. `local-files-domain.ts` i
 default session's one web-request owner. `net-handlers.ts` holds the three handlers (the `DNT` header,
 third-party cookie stripping, the HTTPS upgrade); Global Privacy Control is not one of them, `gpc-switch.ts` decides it
 for the whole process at start, and `dns-prefetch-switch.ts` turns DNS prefetching off for it, so a page's hint resolves no name on this computer; `privacy-headers.ts`, `cookie-policy.ts` and
-`https-only.ts` are their pure decisions, `site-of.ts` the rule they share for which site an address belongs to (its registrable domain; an address Orivon serves content at is its whole host). A failed upgrade
+`https-only.ts` are their pure decisions, `site-of.ts` the registrable-domain rule they share. A failed upgrade
 is followed by `https-fallback.ts` (the per-tab record), `https-fallback-runner.ts` (the tab's events) and
 `https-state.ts` (this run's exemptions), and ends in the sheet `https-warning-overlay.ts`
 ([`../../renderer/overlay/https-warning/`](../../renderer/overlay/https-warning/)). `secure-dns.ts` maps the
@@ -17,8 +17,7 @@ from the cookie choice. `resolver-hold.ts` is the hold the name relay puts on Ch
 Showing what sites keep: `cookie-list.ts` is the pure side (which cookies belong to a site, a cookie's view without
 its value, the key a page names it by), `cookie-runner.ts` reads and removes them through a session's cookie jar,
 `site-data-inventory.ts` finds which sites keep data in a session, and `site-data-domain.ts` is what the Settings
-page may ask about it. `origin-data.ts` deletes what one origin stored (the site popover, Tunnels' removal, and clearing around allowed apps):
-Electron's `clearData` filters cookies by registrable domain, so cookies go by exact host. The site-info popover uses the first two via
+page may ask about it. The site-info popover uses the first two via
 [`site-info-ipc.ts`](../permissions/site-info-ipc.ts).
 
 **What it depends on.** `electron` (types: the sessions cleared; the installer and the runner use it directly);

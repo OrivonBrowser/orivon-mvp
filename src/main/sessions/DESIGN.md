@@ -15,3 +15,11 @@ page's own world holds the first half of the rule (`../../preload/notification-f
 notification it constructed, within a second) and `notification-focus.ts` here the rest: a tab's top page, on a site the
 person lets notify, once a second. A compromised renderer could ask without a click; it gets its own tab shown, on a
 site already allowed to interrupt. A service worker's notification is not covered: Electron shows none.
+
+**A tab capture is granted only while the captured tab shows a web page.** The request handler is given the captured
+tab, never the requester, and a `desktop` request has the same shape, so a tab moved to the extension's own page would
+pass every other test. `tab-capture-media.ts` reads the committed main frame, and a redeemed grant answers no other.
+
+**The local node gate judges a name by what it resolves to.** A request to a held port on a name is cancelled when an
+answer is this computer. It is asked only where `resolveProxy` answers `DIRECT`: behind a proxy the proxy looks the name
+up, and asking here would tell this computer's resolver.
