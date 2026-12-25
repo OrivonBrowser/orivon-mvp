@@ -4,13 +4,19 @@
 import type { WebContents } from 'electron'
 import { extensionIdFromChromeExtensionOrigin, isTabCaptureMediaRequestAllowed, markTabCaptureGrantConsumed } from './tab-capture-grants.js'
 
+function isHttpOrHttpsUrl (url: string): boolean {
+  return url.startsWith('http://') || url.startsWith('https://')
+}
+
 /**
  * `media` stays denied by default; this is the one carve-out, for the `getUserMedia` call
  * `chrome.tabCapture` itself makes. The request handler's `contents` is the CAPTURED tab, never
  * the requester, and only `details.securityOrigin` names the extension, so the grant must name
  * exactly that tab, `mediaTypes` must be empty and the request must be from the main frame.
- * Allowing the request, never the check, is what marks the grant consumed. See README.md's Design
- * notes for why each of the three conditions is there and why the check handler never allows `media`.
+ * The captured tab must also show a web page: only those may be captured, and a tab that has moved to the
+ * extension's own page is the requester, whose desktop request looks the same as a tab capture. Allowing
+ * the request, never the check, is what marks the grant consumed, and a consumed grant answers no other. See
+ * README.md's Design notes for why each condition is there and why the check handler never allows `media`.
  */
 export function allowTabCaptureMediaRequest (contents: WebContents, details: object | undefined): boolean {
   const origin = details !== undefined && 'securityOrigin' in details && typeof details.securityOrigin === 'string'
@@ -27,7 +33,8 @@ export function allowTabCaptureMediaRequest (contents: WebContents, details: obj
   const isMainFrame = details !== undefined && 'isMainFrame' in details && details.isMainFrame === true
   const now = Date.now()
   const allowed = isTabCaptureMediaRequestAllowed(origin, contents.id, mediaTypes, isMainFrame, now)
-  if (!allowed) return false
+  // The committed frame, not getURL(): that one can already name a page still loading.
+  if (!allowed || !isHttpOrHttpsUrl(contents.mainFrame.url)) return false
   const extensionId = extensionIdFromChromeExtensionOrigin(origin)
   if (extensionId !== undefined) markTabCaptureGrantConsumed(extensionId, contents.id, now)
   return true

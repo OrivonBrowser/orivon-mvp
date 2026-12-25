@@ -28,3 +28,8 @@ read by its loop, so this covers a held-up loop and not a main thread that stays
 `secure` mode back within seconds.
 
 **`orivon.net.resolve` asks by the same choice.** `dns-ask.ts` wires it and `dns-doh.ts` holds its two Electron-free decisions: which provider the setting names, and the DNS-over-HTTPS POST. A question through an app's route takes the setting's provider even while this computer is on the fallback, since the fallback is about this computer's network.
+
+**Which cookies and records a clear takes.** Electron's `clearData` filters cookies by registrable domain, for `origins`
+and `excludeOrigins` alike, so `origin-data.ts` removes cookies by exact host: one site's Delete spares its siblings,
+and clearing around allowed apps spares only their own hosts'. For the same reason an address Orivon serves content at
+(`<content>.ipfs.orivon`) is a site of its own in `site-of.ts`: `ipfs.orivon` is shared by every IPFS site.

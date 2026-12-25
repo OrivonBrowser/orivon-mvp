@@ -6,6 +6,7 @@ import type { InternalDomain } from '../pages/internal-ipc.js'
 import { cookiesOfDomain, cookieHost, cookieKey, viewsOf } from './cookie-list.js'
 import type { CookieView } from './cookie-list.js'
 import { allCookies, removeCookies } from './cookie-runner.js'
+import { DATA_WITHOUT_COOKIES } from './origin-data.js'
 import { inventory, originsToClear } from './site-data-inventory.js'
 import type { SiteSummary } from './site-data-inventory.js'
 
@@ -62,7 +63,8 @@ export function siteDataDomain (session: () => SiteDataSession, budgetMs = 2000)
           const now = (await inventory(await allCookies(current.cookies), current.storagePath, budgetMs)).find((site) => site.domain === known.domain) ?? known
           let failed = 0
           try {
-            await current.clearData({ origins: originsToClear(now) })
+            // Never cookies here: `clearData` takes a whole registrable domain's, and those listed for this site are removed below by name.
+            await current.clearData({ origins: originsToClear(now), dataTypes: [...DATA_WITHOUT_COOKIES] })
           } catch (error) {
             console.error('[site-data] clearing a site failed', error)
             failed += 1

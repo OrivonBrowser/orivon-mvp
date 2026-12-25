@@ -9,6 +9,7 @@
 import type { Session } from 'electron'
 import type { HistoryService } from '../history/history-service.js'
 import type { ZoomStore } from '../zoom/zoom-store.js'
+import { DATA_WITHOUT_COOKIES, hostsOf, removeCookiesWhere, type StoredDataSession } from './origin-data.js'
 
 export const HISTORY_RANGES = ['none', 'hour', 'day', 'week', 'all'] as const
 export type HistoryRange = (typeof HISTORY_RANGES)[number]
@@ -37,11 +38,15 @@ export interface ClearDeps {
   /** The answers given per site: what a site may use, and what it may show. */
   readonly siteSettings: { readonly resetAll: () => void }
   /** The session ordinary websites run in. */
-  readonly websites: Pick<Session, 'clearData' | 'clearStorageData'>
+  readonly websites: Pick<Session, 'clearStorageData'> & StoredDataSession
   /** The sessions local files run in, the shared one and each recorded file's: their storage and cache go with every website's. */
   readonly localFiles?: () => ReadonlyArray<Pick<Session, 'clearData' | 'clearStorageData'>>
   /** The session of its own each website with a tunnel setting has had: its storage and cache go with every website's. */
-  readonly siteSessions?: () => ReadonlyArray<Pick<Session, 'clearData' | 'clearStorageData'>>
+  readonly siteSessions?: () => ReadonlyArray<Pick<Session, 'clearStorageData'> & StoredDataSession>
+  /** Forgets which websites had storage in a profile session, keeping the ones `spared` names. */
+  readonly forgetSiteRecords?: (spared: ReadonlySet<string>) => void
+  /** The sessions of the pages apps show inside themselves that exist, of the named apps only when given. A shown site stays signed in there. */
+  readonly shownSessions?: (appOrigins?: readonly string[]) => ReadonlyArray<Pick<Session, 'clearData' | 'clearStorageData'>>
   /** The session of each app that holds permissions. */
   readonly appSessions: () => Promise<ReadonlyArray<Pick<Session, 'clearData'>>>
   /** The origins of the allowed apps that run where websites run: their storage sits in the websites' sessions, and is the app's data, never the websites'. */
@@ -91,7 +96,13 @@ export async function clearBrowsingData (request: ClearRequest, deps: ClearDeps)
       // An allowed app's own origin is spared: that is App data's to clear. The Cache API cannot be told by origin, so it goes for the whole session.
       const apps = [...(deps.appOrigins?.() ?? [])]
       const spared = apps.length === 0 ? {} : { excludeOrigins: apps }
+      // `excludeOrigins` spares a whole registrable domain's cookies, so those of every host but an app's own go by name.
+      const kept = hostsOf(apps)
+      const sweep = async (where: StoredDataSession): Promise<void> => {
+        if (apps.length > 0) await removeCookiesWhere(where.cookies, (host) => !kept.has(host))
+      }
       await deps.websites.clearData({ dataTypes: [...SITE_DATA], ...spared })
+      await sweep(deps.websites)
       // What a site keeps through the Cache API: `clearData` files it under the HTTP cache, which is a choice of its own.
       await deps.websites.clearStorageData({ storages: ['cachestorage'] })
       for (const other of deps.localFiles?.() ?? []) {
@@ -100,14 +111,23 @@ export async function clearBrowsingData (request: ClearRequest, deps: ClearDeps)
       }
       for (const other of deps.siteSessions?.() ?? []) {
         await other.clearData({ dataTypes: [...SITE_DATA], ...spared })
+        await sweep(other)
         await other.clearStorageData({ storages: ['cachestorage'] })
+        // A profile with no record is not opened to be cleared again, so what it cached of the sites forgotten below goes now.
+        await other.clearData({ dataTypes: ['cache'] })
       }
+      // What an allowed website shows inside itself is signed in on its own session.
+      for (const shown of apps.length === 0 ? [] : deps.shownSessions?.(apps) ?? []) {
+        await shown.clearData({ dataTypes: [...SITE_DATA] })
+        await shown.clearStorageData({ storages: ['cachestorage'] })
+      }
+      deps.forgetSiteRecords?.(new Set(apps))
     })
   }
   if (request.cache) {
     await attempt('cache', async () => {
       await deps.websites.clearData({ dataTypes: ['cache'] })
-      for (const other of [...(deps.localFiles?.() ?? []), ...(deps.siteSessions?.() ?? [])]) await other.clearData({ dataTypes: ['cache'] })
+      for (const other of [...(deps.localFiles?.() ?? []), ...(deps.siteSessions?.() ?? []), ...(deps.shownSessions?.() ?? [])]) await other.clearData({ dataTypes: ['cache'] })
     })
   }
   if (request.cache || request.history === 'all') await attempt('nameSchemes', async () => { await deps.forgetNameSchemes() })
@@ -121,11 +141,18 @@ export async function clearBrowsingData (request: ClearRequest, deps: ClearDeps)
     await attempt('appData', async () => {
       await deps.forgetAppAnswers?.()
       for (const session of await deps.appSessions()) await session.clearData()
+      // Every shown page's session, also of an app whose grant is gone.
+      for (const shown of deps.shownSessions?.() ?? []) {
+        await shown.clearData()
+        await shown.clearStorageData({ storages: ['cachestorage'] })
+      }
       // An app that runs where websites run left its data in their sessions, under its origin: the shared one and each profile's.
       const apps = [...(deps.appOrigins?.() ?? [])]
       if (apps.length === 0) return
       for (const where of [deps.websites, ...(deps.siteSessions?.() ?? [])]) {
-        await where.clearData({ origins: apps })
+        await where.clearData({ origins: apps, dataTypes: [...DATA_WITHOUT_COOKIES] })
+        const hosts = hostsOf(apps)
+        await removeCookiesWhere(where.cookies, (host) => hosts.has(host))
         for (const origin of apps) await where.clearStorageData({ origin, storages: ['cachestorage'] })
       }
     })

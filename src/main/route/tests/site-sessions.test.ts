@@ -17,7 +17,8 @@ function setup (prepare: () => Promise<void> = async () => {}, wake: (session: S
       one = {
         setProxy: async () => {},
         closeAllConnections: async () => {},
-        clearData: async (options) => { log.push(`clear ${partition} ${options.origins.join(',')}`) }
+        clearData: async (options?: { origins?: string[] }) => { log.push(`clear ${partition} ${(options?.origins ?? []).join(',')}`) },
+        cookies: { get: async () => [], remove: async () => {}, set: async () => {}, flushStore: async () => {} }
       }
       sessions.set(partition, one)
     }

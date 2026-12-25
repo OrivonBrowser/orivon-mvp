@@ -9,7 +9,7 @@ function setup (): { deps: Parameters<typeof clearBrowsingData>[1], history: Rec
   const history = { clear: vi.fn(), removeRange: vi.fn() }
   const zoom = { clear: vi.fn() }
   const siteSettings = { resetAll: vi.fn() }
-  const websites = { clearData: vi.fn(async () => {}), clearStorageData: vi.fn(async () => {}) }
+  const websites = { clearData: vi.fn(async () => {}), clearStorageData: vi.fn(async () => {}), cookies: { get: async () => [], remove: async () => {}, set: async () => {}, flushStore: async () => {} } }
   const app = { clearData: vi.fn(async () => {}) }
   const forgetNameSchemes = vi.fn(async () => {})
   return { deps: { history, zoom, siteSettings, websites, appSessions: async () => [app, app], forgetNameSchemes, now: () => NOW } as never, history, zoom, siteSettings, websites, app, forgetNameSchemes }
@@ -144,8 +144,8 @@ describe('clearing browsing data', () => {
 
   it('clears every local-files session with site data and with the cache, and not otherwise', async () => {
     const { deps } = setup()
-    const shared = { clearData: vi.fn(async () => {}), clearStorageData: vi.fn(async () => {}) }
-    const own = { clearData: vi.fn(async () => {}), clearStorageData: vi.fn(async () => {}) }
+    const shared = { clearData: vi.fn(async () => {}), clearStorageData: vi.fn(async () => {}), cookies: { get: async () => [], remove: async () => {}, set: async () => {}, flushStore: async () => {} } }
+    const own = { clearData: vi.fn(async () => {}), clearStorageData: vi.fn(async () => {}), cookies: { get: async () => [], remove: async () => {}, set: async () => {}, flushStore: async () => {} } }
     const withLocal = { ...deps, localFiles: () => [shared, own] }
 
     await clearBrowsingData({ ...NOTHING, history: 'all', zoomLevels: true }, withLocal)
@@ -163,7 +163,7 @@ describe('clearing browsing data', () => {
 
   it('clears the session of its own each tunnelled website keeps, with the other website data and the cache, and not for history alone', async () => {
     const { deps } = setup()
-    const site = { clearData: vi.fn(async () => {}), clearStorageData: vi.fn(async () => {}) }
+    const site = { clearData: vi.fn(async () => {}), clearStorageData: vi.fn(async () => {}), cookies: { get: async () => [], remove: async () => {}, set: async () => {}, flushStore: async () => {} } }
     const withSites = { ...deps, siteSessions: () => [site] }
 
     await clearBrowsingData({ ...NOTHING, history: 'all' }, withSites)
@@ -199,12 +199,59 @@ describe('clearing browsing data', () => {
 
     it('keeps its data when cookies and site data are cleared, in the shared session and in a profile\'s, and clears the other websites\'', async () => {
       const { deps, websites } = setup()
-      const profile = { clearData: vi.fn(async () => {}), clearStorageData: vi.fn(async () => {}) }
+      const profile = { clearData: vi.fn(async () => {}), clearStorageData: vi.fn(async () => {}), cookies: { get: async () => [], remove: async () => {}, set: async () => {}, flushStore: async () => {} } }
       const withApps = { ...deps, appOrigins: () => [KEPT, OTHER], siteSessions: () => [profile] }
       await clearBrowsingData({ ...NOTHING, siteData: true }, withApps)
       for (const where of [websites, profile]) {
         expect((where.clearData.mock.calls as unknown[][])[0]?.[0]).toEqual({ dataTypes: expect.arrayContaining(['cookies', 'localStorage', 'indexedDB']), excludeOrigins: [KEPT, OTHER] })
       }
+    })
+
+    it('spares only the app hosts\' own cookies: a sibling\'s goes with site data and stays with app data', async () => {
+      const { deps } = setup()
+      let stored = ['kept.eth', 'sub.kept.eth', 'unrelated.example']
+      const cookies = {
+        get: async (filter: { url?: string }) => stored.filter((domain) => filter.url === undefined || new URL(filter.url).hostname === domain).map((domain) => ({ name: 'a', domain })),
+        remove: async (url: string) => { stored = stored.filter((domain) => domain !== new URL(url).hostname) },
+        set: async () => {},
+        flushStore: async () => {}
+      }
+      const where = { clearData: vi.fn(async () => {}), clearStorageData: vi.fn(async () => {}), cookies }
+      const withApps = { ...deps, websites: where as never, appOrigins: () => [KEPT] }
+      await clearBrowsingData({ ...NOTHING, siteData: true }, withApps)
+      expect(stored).toEqual(['kept.eth'])
+      stored = ['kept.eth', 'sub.kept.eth']
+      await clearBrowsingData({ ...NOTHING, appData: true }, withApps)
+      expect(stored).toEqual(['sub.kept.eth'])
+    })
+
+    it('forgets which sites had storage in a profile only once the profiles were cleared, sparing the apps', async () => {
+      const { deps, websites } = setup()
+      const forgetSiteRecords = vi.fn()
+      const withRecords = { ...deps, forgetSiteRecords, appOrigins: () => [KEPT] }
+      await clearBrowsingData({ ...NOTHING, cache: true, history: 'all', appData: true }, withRecords)
+      expect(forgetSiteRecords).not.toHaveBeenCalled()
+      websites.clearData.mockRejectedValueOnce(new Error('busy'))
+      await clearBrowsingData({ ...NOTHING, siteData: true }, withRecords)
+      expect(forgetSiteRecords).not.toHaveBeenCalled()
+      await clearBrowsingData({ ...NOTHING, siteData: true }, withRecords)
+      expect(forgetSiteRecords).toHaveBeenCalledWith(new Set([KEPT]))
+    })
+
+    it('clears the sessions of shown pages: every one with app data, an allowed website\'s with site data', async () => {
+      const { deps } = setup()
+      const shown = { clearData: vi.fn(async () => {}), clearStorageData: vi.fn(async () => {}) }
+      const shownSessions = vi.fn(() => [shown])
+      const withShown = { ...deps, shownSessions, appOrigins: () => [KEPT] }
+      await clearBrowsingData({ ...NOTHING, siteData: true }, withShown)
+      expect(shownSessions).toHaveBeenLastCalledWith([KEPT])
+      expect((shown.clearData.mock.calls as unknown[][])[0]?.[0]).toEqual({ dataTypes: expect.arrayContaining(['cookies', 'localStorage']) })
+      await clearBrowsingData({ ...NOTHING, appData: true }, withShown)
+      expect(shownSessions).toHaveBeenLastCalledWith()
+      expect(shown.clearData).toHaveBeenLastCalledWith()
+      shown.clearData.mockClear()
+      await clearBrowsingData({ ...NOTHING, history: 'all' }, withShown)
+      expect(shown.clearData).not.toHaveBeenCalled()
     })
 
     it('asks for no exclusion while no app runs there', async () => {
@@ -215,19 +262,19 @@ describe('clearing browsing data', () => {
 
     it('does not clear the cache of local files with an exclusion, which no app runs in', async () => {
       const { deps } = setup()
-      const local = { clearData: vi.fn(async () => {}), clearStorageData: vi.fn(async () => {}) }
+      const local = { clearData: vi.fn(async () => {}), clearStorageData: vi.fn(async () => {}), cookies: { get: async () => [], remove: async () => {}, set: async () => {}, flushStore: async () => {} } }
       await clearBrowsingData({ ...NOTHING, siteData: true }, { ...deps, appOrigins: () => [KEPT], localFiles: () => [local] })
       expect((local.clearData.mock.calls as unknown[][])[0]?.[0]).not.toHaveProperty('excludeOrigins')
     })
 
     it('has its data cleared by App data, in the shared session and in a profile\'s, and by nothing else', async () => {
       const { deps, websites, app } = setup()
-      const profile = { clearData: vi.fn(async () => {}), clearStorageData: vi.fn(async () => {}) }
+      const profile = { clearData: vi.fn(async () => {}), clearStorageData: vi.fn(async () => {}), cookies: { get: async () => [], remove: async () => {}, set: async () => {}, flushStore: async () => {} } }
       const withApps = { ...deps, appOrigins: () => [KEPT, OTHER], siteSessions: () => [profile] }
       await clearBrowsingData({ ...NOTHING, appData: true }, withApps)
       expect(app.clearData).toHaveBeenCalledTimes(2)
       for (const where of [websites, profile]) {
-        expect(where.clearData).toHaveBeenCalledWith({ origins: [KEPT, OTHER] })
+        expect(where.clearData).toHaveBeenCalledWith({ origins: [KEPT, OTHER], dataTypes: expect.not.arrayContaining(['cookies']) })
         expect(where.clearStorageData.mock.calls).toEqual([[{ origin: KEPT, storages: ['cachestorage'] }], [{ origin: OTHER, storages: ['cachestorage'] }]])
       }
       await clearBrowsingData({ ...NOTHING, history: 'all', cache: true, zoomLevels: true }, withApps)

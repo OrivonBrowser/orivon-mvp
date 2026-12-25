@@ -7,6 +7,8 @@ import {
   mintTabCaptureGrant,
   wasTabCaptureGrantConsumed
 } from '../tab-capture-grants.js'
+import { allowTabCaptureMediaRequest } from '../tab-capture-media.js'
+import type { WebContents } from 'electron'
 
 // The ledger is a real module-level singleton (matches its production
 // shape), so every test mints its OWN extension id -- sharing one across
@@ -205,5 +207,29 @@ describe('markTabCaptureGrantConsumed / wasTabCaptureGrantConsumed -- keyed by (
     expect(wasTabCaptureGrantConsumed(id, 1)).toBe(true)
     mintTabCaptureGrant(id, 1, 14_500)
     expect(wasTabCaptureGrantConsumed(id, 1)).toBe(false)
+  })
+})
+
+describe('allowTabCaptureMediaRequest -- the page the captured tab shows, and one use', () => {
+  const request = (id: string): object => ({ securityOrigin: `chrome-extension://${id}/`, mediaTypes: [], isMainFrame: true })
+  const tab = (url: string): WebContents => ({ id: 1, mainFrame: { url } }) as unknown as WebContents
+
+  it('allows the capture of a tab showing a web page', () => {
+    const id = freshExtensionId()
+    mintTabCaptureGrant(id, 1, Date.now())
+    expect(allowTabCaptureMediaRequest(tab('https://example.com/'), request(id))).toBe(true)
+  })
+
+  it.each(['chrome-extension://abc/page.html', 'file:///tmp/a.html', 'about:blank', ''])('refuses when the tab shows %j, which may never be captured', (url) => {
+    const id = freshExtensionId()
+    mintTabCaptureGrant(id, 1, Date.now())
+    expect(allowTabCaptureMediaRequest(tab(url), request(id))).toBe(false)
+  })
+
+  it('answers one request per grant', () => {
+    const id = freshExtensionId()
+    mintTabCaptureGrant(id, 1, Date.now())
+    expect(allowTabCaptureMediaRequest(tab('http://example.com/'), request(id))).toBe(true)
+    expect(allowTabCaptureMediaRequest(tab('http://example.com/'), request(id))).toBe(false)
   })
 })

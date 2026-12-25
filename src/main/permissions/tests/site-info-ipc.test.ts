@@ -549,14 +549,16 @@ describe('registerSiteInfoIpc -- sitePermissions / setSitePermission', () => {
 })
 
 describe('registerSiteInfoIpc -- clearBrowserData', () => {
-  it('clears the active tab\'s own session, scoped to the fixed origin', async () => {
+  const jar = { get: async () => [], remove: async () => {}, set: async () => {}, flushStore: async () => {} }
+
+  it('clears the active tab\'s own session, scoped to the fixed origin, leaving cookies to be removed by host', async () => {
     const clearData = vi.fn(async () => {})
-    const fakeTab = { session: { clearData } } as unknown as import('electron').WebContents
+    const fakeTab = { session: { clearData, cookies: jar } } as unknown as import('electron').WebContents
     register(fakeController(), { activeWebContents: () => fakeTab })
 
     await dispatch({ type: 'clearBrowserData' })
 
-    expect(clearData).toHaveBeenCalledWith({ origins: [ORIGIN] })
+    expect(clearData).toHaveBeenCalledWith({ origins: [ORIGIN], dataTypes: expect.not.arrayContaining(['cookies']) })
   })
 
   it('with no active tab, does nothing rather than throwing', async () => {
@@ -566,7 +568,7 @@ describe('registerSiteInfoIpc -- clearBrowserData', () => {
 
   it('a clearData failure is swallowed, not thrown back at the popup', async () => {
     const clearData = vi.fn(async () => { throw new Error('boom') })
-    const fakeTab = { session: { clearData } } as unknown as import('electron').WebContents
+    const fakeTab = { session: { clearData, cookies: jar } } as unknown as import('electron').WebContents
     const logged = vi.spyOn(console, 'error').mockImplementation(() => {})
     register(fakeController(), { activeWebContents: () => fakeTab })
 

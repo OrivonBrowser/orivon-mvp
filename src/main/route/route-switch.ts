@@ -53,6 +53,11 @@ export interface RouteSwitch {
   rows: () => TunnelRow[]
   /** Clears what a website stored in the profiles, keeping its setting. False for an origin that is not a website with storage there. */
   removeSiteStorage: (origin: string) => Promise<boolean>
+  /**
+   * Forgets which websites had storage in a profile, once every profile session was cleared: the list names sites visited.
+   * A record stays for an origin `kept` names (its storage was spared, or a tab still shows it) and where the website's own setting places it.
+   */
+  forgetClearedStorage: (kept: (origin: string) => boolean) => void
 }
 
 export function createRouteSwitch (routes: Pick<RouteService, 'targetOf' | 'defaultKind' | 'store' | 'controller' | 'hub'>, world: RouteSwitchWorld): RouteSwitch {
@@ -134,6 +139,13 @@ export function createRouteSwitch (routes: Pick<RouteService, 'targetOf' | 'defa
         if (profileOf(store.stateOf(origin)) !== profile) store.dropApart(origin, profile)
       }
       return true
+    },
+    forgetClearedStorage: (kept) => {
+      for (const profile of PROFILES) {
+        for (const origin of store.apart(profile)) {
+          if (!kept(origin) && profileOf(store.stateOf(origin)) !== profile) store.dropApart(origin, profile)
+        }
+      }
     }
   }
 }

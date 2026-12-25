@@ -138,3 +138,5 @@ without asking the person: a shown page reaches another program only through its
 **Chromium bounds an address before the shell sees it.** A `window.open` past 2 MiB reaches the
 shell as `about:blank#blocked`, so `LIMITS.embedEventUrlBytes` (the same size) is a bound the
 shell keeps whatever Chromium does, and an address reaches the app whole up to it.
+
+`embed-partitions.ts` lists the shown-page sessions that exist on disk, which is how "Clear browsing data" reaches them: all of them with app data, an allowed website's with cookies and site data, and each one's cache with the cache.

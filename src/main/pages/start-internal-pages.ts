@@ -1,7 +1,9 @@
 // Brings the shell's own pages to life once the shared services exist: the
 // channel they speak on, and the changes they hear about while open.
-import { app, session } from 'electron'
+import { app, session, webContents } from 'electron'
+import { originFromUrl } from '../../broker/policy/origin.js'
 import { copyAddressesLogged, copyAddressLogged } from '../os/address-clipboard-runner.js'
+import { shownPagePartitions } from '../embed/embed-partitions.js'
 import { allLocalPartitions } from '../local-files/partition.js'
 import { devModeEnabled } from '../dev/dev-mode.js'
 import type { ShellServices } from '../shell/shell-services.js'
@@ -210,6 +212,12 @@ export function startInternalPages (services: ShellServices, ctx: SubsystemConte
       localFiles: () => allLocalPartitions().map((partition) => session.fromPartition(partition)),
       // A website with a tunnel setting keeps its storage in a profile, which the shared session's clearing never reaches; a profile session nothing has made is not created to be cleared.
       siteSessions: () => profilePartitionsToClear((profile) => routes.store.apart(profile).length > 0, madeSiteSessions()).map((partition) => session.fromPartition(partition)),
+      shownSessions: (appOrigins) => shownPagePartitions(app.getPath('userData'), appOrigins).map((partition) => session.fromPartition(partition)),
+      // A tab still showing a site can write storage again, so its record stays.
+      forgetSiteRecords: (spared) => {
+        const shown = new Set(webContents.getAllWebContents().map((contents) => originFromUrl(contents.getURL())))
+        routeSwitch.forgetClearedStorage((origin) => spared.has(origin) || shown.has(origin))
+      },
       // The allowed apps that run where websites run: their data is in the sessions above, under their origin, apart from the websites'.
       appOrigins: relayableOrigins,
       forgetAppAnswers: async () => {

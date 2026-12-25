@@ -23,6 +23,7 @@ import { browserStorageEstimateFor, orivonStorageFor } from './site-data-runner.
 import { isLocalFileKey, originFromUrl } from '../../broker/policy/origin.js'
 import type { CookieView } from '../privacy/cookie-list.js'
 import { cookieViewsFor, removeSiteCookie, removeSiteCookies } from '../privacy/cookie-runner.js'
+import { clearOriginData } from '../privacy/origin-data.js'
 import type { BrowserStorageEstimate } from './site-data-runner.js'
 import type { SitePermissionsAccess, SitePermissionsView } from '../site-settings/site-permissions-view.js'
 
@@ -227,7 +228,7 @@ export function registerSiteInfoIpc (
         if (tab === undefined) return
         sitePermissions.forgetAppAnswers(origin)
         try {
-          await tab.session.clearData({ origins: [origin] })
+          await clearOriginData(tab.session, origin)
         } catch (error) {
           console.error('[site-info] clearData failed', origin, error)
         }
