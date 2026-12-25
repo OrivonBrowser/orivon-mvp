@@ -2,6 +2,7 @@
 // the run ended in an orderly quit, and the native dumps. Composed from the pure modules beside it and given its
 // environment (clock, randomness, folders) as arguments, so a start, a fatal error and an unclean exit are all
 // tested without Electron; diagnostics-runner.ts is what connects it to the process.
+import { cutFailedLoads } from './address-redact.js'
 import { errorFacts, idFromBytes, lastRunCrash, stamp, uncleanExitRecord } from './crash-records.js'
 import type { CrashKind, CrashRecord, RunMarker } from './crash-records.js'
 import { CrashStore, RunMarkerFile } from './crash-store.js'
@@ -62,9 +63,9 @@ export class DiagnosticsService {
     this.marker = new RunMarkerFile(env.dir)
   }
 
-  /** The line sink for the console wrapper. A key in an Ethereum server's address reaches neither the ring nor the file (secret-scrub.ts). */
+  /** The line sink for the console wrapper. A key in an Ethereum server's address reaches neither the ring nor the file (secret-scrub.ts), and nor does the whole address of a page that failed to load. */
   log (level: LogLevel, text: string): void {
-    this.logFile.append(this.ring.push(level, scrub(text), new Date(this.env.now())))
+    this.logFile.append(this.ring.push(level, cutFailedLoads(scrub(text), this.env.isPrivate), new Date(this.env.now())))
   }
 
   /** Whose log a report about `record` carries. Only the previous run's file is kept beside this run's, and it says which run it is. */

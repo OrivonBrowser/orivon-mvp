@@ -98,8 +98,9 @@ label of a domain name kept (`https://••••.org/••••`, `http://�
 its credentials, port, path, query and fragment are gone, since each can name the page or hold a token. What stays is what a developer reads a
 line for: the error name, the scheme (which network failed), whether the site was a name on the web, an `.eth` or `.onion` name, or no domain
 at all (a content identifier, an address), and a loopback address whole with its port (which local service failed). The names of Orivon's own pages (`orivon://settings`)
-stay. `report-payload.ts` applies it to the log's lines beside the home directory, so `logs/current.log` on this computer keeps the whole address,
-and one pass over a line already cut changes nothing. The page address the person ticks, the description they wrote and the crash's message and
+stay. `report-payload.ts` applies it to the log's lines beside the home directory, and one pass over a line already cut changes nothing.
+`logs/current.log` on this computer keeps the whole address, except of a page that failed to load: `DiagnosticsService.log` cuts that one to its
+site (and names none in a private session) before the ring and the file, in Electron's line, a rejected load's message and its `url`. The page address the person ticks, the description they wrote and the crash's message and
 stack are not cut: the first two are the person's own words, and a stack names Orivon's own files by address. A host name or a path that is not
 written as `scheme://` (a bare `vitalik.eth`, `/ipfs/<cid>/x`) is not found, and a private window's pages are cut the same way when the person
 ticks a log that starts unticked.
