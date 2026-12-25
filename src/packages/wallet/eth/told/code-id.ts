@@ -1,12 +1,13 @@
 // The `evmcode:` identifier of the contract a subject names, for the providers that file a per-person copy under its code. Only a proven answer names a copy: the node checks the code
-// and then the ERC-1967 implementation slot at the block the code was read at; an answer from any node that cannot prove reads as none.
+// and then the ERC-1967 implementation and beacon slots at the block the code was read at; an answer from any node that cannot prove reads as none. A beacon proxy's logic is another
+// contract's, which its code does not name, so it has no identifier.
 import { openChain } from './chain.js'
 import type { ChainCall, ProvenAnswer } from './chain.js'
 import { codeShapeHash } from './code-shape.js'
-import { ERC1967_IMPLEMENTATION_SLOT } from './code-walk.js'
+import { ERC1967_BEACON_SLOT, ERC1967_IMPLEMENTATION_SLOT } from './code-walk.js'
 import { contractOfSubject, evmcodeFor } from './evmcode.js'
 
-/** The whole read, code and slot, must end before a confirmation's wait does, so that a bucket can still be asked. */
+/** The whole read, code and slots, must end before a confirmation's wait does, so that a bucket can still be asked. */
 export const COPY_READ_MS = 1_200
 
 const WORD_BYTES = 32
@@ -34,8 +35,9 @@ export async function codeId (call: ChainCall, subject: unknown, deadlineMs: num
     if (!proven(code)) return null
     const shape = codeShapeHash(code.value)
     if (shape === undefined) return null
-    const slot = await reading.ask('getStorageAt', [contract.address, ERC1967_IMPLEMENTATION_SLOT, `0x${code.block.toString(16)}`])
-    if (!proven(slot) || slot.block !== code.block) return null
+    const at = `0x${code.block.toString(16)}`
+    const [slot, beacon] = await Promise.all([ERC1967_IMPLEMENTATION_SLOT, ERC1967_BEACON_SLOT].map(async (key) => await reading.ask('getStorageAt', [contract.address, key, at])))
+    if (!proven(slot) || slot.block !== code.block || !proven(beacon) || beacon.block !== code.block || beacon.value.some((byte) => byte !== 0)) return null
     return evmcodeFor(contract.chainId, shape, wordOf(slot.value)) ?? null
   } finally {
     reading.close()
