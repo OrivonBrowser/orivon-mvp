@@ -14,8 +14,8 @@ export interface RowTransportDeps {
   readonly resolveHost: (host: string) => Promise<readonly string[]>
   /** Dials an address the fence checked, with TLS verified against the real name: used only where `own` says no proxy applies. */
   readonly directFetch: DirectFetch
-  /** Whether no proxy applies to this computer's own requests, so the checked address may be dialled. A check that cannot answer says `false`. */
-  readonly noProxy: () => Promise<boolean>
+  /** Whether no proxy applies to this computer's own requests to `origin`, so the checked address may be dialled. A check that cannot answer says `false`. */
+  readonly noProxy: (origin: string) => Promise<boolean>
   /** Whether this computer's own requests leave through the whole-browser tunnel now, whose far end resolves names. */
   readonly ownTunnelled: () => boolean
 }
@@ -23,11 +23,11 @@ export interface RowTransportDeps {
 const NEVER_DIRECT: DirectFetch = async () => { throw new Error('a tunnel carries this request, so it is never dialled from this computer') }
 const NEVER_RESOLVED = async (): Promise<readonly string[]> => { throw new Error('a tunnel resolves this name at its far end, so it is never resolved on this computer') }
 
-/** The transport of the route `route` (a tunnel's kind, or none for this computer's own). */
-export function rowTransportOf (deps: RowTransportDeps): (route: TunnelRoute | undefined) => Promise<EndpointTransport> {
-  return async (route) => {
+/** The transport to the server at `origin` on the route `route` (a tunnel's kind, or none for this computer's own). */
+export function rowTransportOf (deps: RowTransportDeps): (route: TunnelRoute | undefined, origin: string) => Promise<EndpointTransport> {
+  return async (route, origin) => {
     if (route !== undefined) return { fetch: deps.fetchOn(route), directFetch: NEVER_DIRECT, resolveHost: NEVER_RESOLVED, direct: false, farEnd: true }
     const tunnelled = deps.ownTunnelled()
-    return { fetch: deps.fetchOn(undefined), directFetch: deps.directFetch, resolveHost: deps.resolveHost, direct: !tunnelled && await deps.noProxy(), farEnd: tunnelled }
+    return { fetch: deps.fetchOn(undefined), directFetch: deps.directFetch, resolveHost: deps.resolveHost, direct: !tunnelled && await deps.noProxy(origin), farEnd: tunnelled }
   }
 }
