@@ -219,6 +219,7 @@ export function installWalletCodes (ctx: SubsystemContext, deps: WalletCodesDeps
   seatWalletService(service)
   seatAccountDoor(createAccountSpecificSeat({
     grants: wallet.accountSpecific,
+    sitePins: (principal, entryId) => ({ get: (name) => wallet.siteKeys.get(principal, `${entryId}\n${name}`), put: (name, key) => wallet.siteKeys.put(principal, `${entryId}\n${name}`, key) }),
     running: (principal) => ctx.onTheFly?.runningOf(principal as never),
     service,
     flow,

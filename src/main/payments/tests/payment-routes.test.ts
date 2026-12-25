@@ -21,7 +21,7 @@ const words = (over: Partial<RouteWords> = {}): RouteWords => ({
   facilitatorName: names,
   decimalsOf: (asset) => asset.asset === 'ETH' ? 18 : asset.asset === 'USDC' ? 6 : undefined,
   rule: { unit: { symbol: 'USD', decimals: 2 }, priceFee: (fee) => fee.amount === 0n ? 0n : fee.amount / 10n ** 14n },
-  account: 'Main account',
+  account: () => 'Main account',
   ...over
 })
 
@@ -50,6 +50,11 @@ describe('the words of a row', () => {
     const view = routeView(route([leg()]), { broken: [], waived: [] }, 0, 'r1', { address: '0x2222222222222222222222222222222222222222' }, NO_RULES, words())
     expect(view).toMatchObject({ id: 'r1', number: 1, account: 'Main account', path: 'ETH (Ethereum) -> USDC (Uniswap)', to: '0x2222..2222', toFull: '0x2222222222222222222222222222222222222222', score: 'L4', fee: 'fee 0.04 USD', time: 'about 1 min', broken: undefined })
     expect(view.legs).toHaveLength(1)
+  })
+
+  it('names the Account that pays from the coin the route starts from', () => {
+    const view = routeView(route([leg({ from: { code: 'BTC_0_1', asset: 'BTC' }, mechanism: 'swap' })]), { broken: [], waived: [] }, 0, 'r1', { address: '0x22' }, NO_RULES, words({ account: (code) => code === 'BTC_0_1' ? 'Savings from vault.example' : 'Main account' }))
+    expect(view.account).toBe('Savings from vault.example')
   })
 
   it('drops a transfer in the same asset from the steps, and writes a fee the browser cannot price in the coin it is paid in', () => {

@@ -189,6 +189,8 @@ export interface LegState {
   readonly preimage?: string
   /** A payout a service named that ended the leg, as `<txid>:<position of its Transfer in the receipt>`: no other leg is ended by it. */
   readonly payout?: string
+  /** The transaction that paid the payee, when a service carried the payment and it is not `txid`: the one a site's receipt names. */
+  readonly paidBy?: string
 }
 
 export interface LegExecutor {

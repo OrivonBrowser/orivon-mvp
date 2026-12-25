@@ -141,7 +141,9 @@ export function createPaymentRunner (deps: RunnerDeps): PaymentRunner {
   }
 
   function settle (payment: StoredPayment): void {
-    finals.get(payment.id)?.(isPaid(payment) ? payment.legs[payment.legs.length - 1]?.held?.txid : undefined)
+    const last = payment.legs[payment.legs.length - 1]?.held
+    // A carried payment's own transaction is the person's deposit; the receipt names the one that paid the payee.
+    finals.get(payment.id)?.(isPaid(payment) ? last?.paidBy ?? last?.txid : undefined)
     finals.delete(payment.id)
     proofs.get(payment.id)?.(isPaid(payment) ? payment.legs[payment.legs.length - 1]?.held?.preimage : undefined)
     proofs.delete(payment.id)

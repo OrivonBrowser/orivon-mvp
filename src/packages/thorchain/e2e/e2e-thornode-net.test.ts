@@ -72,14 +72,15 @@ it('[app:thornode-net-0-1-answers-a-quote] the browser\'s own payments are answe
   const lapses = bare['expiresAt'] as number
   expect(lapses).toBeGreaterThan(Date.now() + (QUOTE_LIFETIME_SECONDS - 120) * 1000)
   expect(lapses).toBeLessThan(Date.now() + (QUOTE_LIFETIME_SECONDS + 120) * 1000)
-  expect(Object.fromEntries(queries()[0] ?? [])).toEqual({ from_asset: 'BTC.BTC', to_asset: 'ETH.ETH', amount: AMOUNT.toString() })
-  // The request left under the name the node was given, not a page's or a payee's.
-  expect(mock.requests[0]?.host).toBe(THORCHAIN_NAMES[0])
+  // A price is asked of both operators, and neither is told more.
+  expect(queries().map((query) => Object.fromEntries(query))).toEqual([0, 1].map(() => ({ from_asset: 'BTC.BTC', to_asset: 'ETH.ETH', amount: AMOUNT.toString() })))
+  // The requests left under the names the node was given, not a page's or a payee's.
+  expect(mock.requests.map((request) => request.host).sort()).toEqual([...THORCHAIN_NAMES].sort())
 
   // The same quote with a destination and a refund address is the one that carries the memo, and the only one that names them.
   const named = value(await ask('quote', { fromAsset: 'BTC.BTC', toAsset: 'ETH.ETH', amount: AMOUNT.toString(), destination: DESTINATION, refundAddress: REFUND, toleranceBps: 100 }))
   expect(named['memo']).toBe(`=:ETH.ETH:${DESTINATION}:${(out - fee).toString()}`)
-  expect(Object.fromEntries(queries()[1] ?? [])).toEqual({ from_asset: 'BTC.BTC', to_asset: 'ETH.ETH', amount: AMOUNT.toString(), destination: DESTINATION, refund_address: REFUND, tolerance_bps: '100' })
+  expect(Object.fromEntries(queries().find((query) => query.has('destination')) ?? [])).toEqual({ from_asset: 'BTC.BTC', to_asset: 'ETH.ETH', amount: AMOUNT.toString(), destination: DESTINATION, refund_address: REFUND, tolerance_bps: '100' })
   expect(queries().filter((query) => query.has('destination'))).toHaveLength(1)
 
   // An Ethereum deposit goes to the router.

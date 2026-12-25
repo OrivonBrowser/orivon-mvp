@@ -68,6 +68,7 @@ a field of the answer. The work is bounded before any call: a fixed number of qu
 **Rules are an allow list and a deny list, and the funds that leave pick them.** A route is judged by the rules of the payment type
 of its first leg's source, never of the accept, so a page cannot choose which rules apply by listing a different accept.
 A rule that cannot be evaluated breaks the route: evaluation fails closed. `ignoreOnce` is a parameter of one call and is never part of the stored rules.
+**A fee is priced from what a Crypto gave with an amount** (`fee-prices.ts`): Ether and Bitcoin in dollars, read with what the person holds and kept for an hour, and USDC as a dollar. A limit in dollars is turned into the unit the payment is priced in the same way; a coin or a unit with no price breaks the rule.
 
 **The ranking is a total order.** `not-rated` is a value of its own in the comparator, a NaN or a missing number is read as the
 worst value, and ties end on the route id, so the same routes in any input order rank the same.

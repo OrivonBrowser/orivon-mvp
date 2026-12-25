@@ -1,4 +1,4 @@
-import { chmodSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { chmodSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmdirSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
@@ -145,5 +145,27 @@ describe('a store that has no folder and a range of its own', () => {
     const starts = new Set(Array.from({ length: 20 }, () => privateSeparateStart()))
     expect(starts.size).toBeGreaterThan(15)
     for (const start of starts) expect(start >= min && start < max).toBe(true)
+  })
+})
+
+describe('a file of address groups that cannot be read', () => {
+  it('is never written over, and no address is given out until it reads again', () => {
+    const dir = folder()
+    const first = createTriageStore({ dir, ...quiet })
+    expect(first.edit((state) => ensureIndex(state, 'main', 'ETH_0_1')).ok).toBe(true)
+    const file = join(dir, TRIAGE_FILE)
+    const kept = readFileSync(file, 'utf8')
+    // A folder in the file's place reads as an error that is not "no such file", as a lock or a permission does.
+    renameSync(file, `${file}.held`)
+    mkdirSync(file)
+    const store = createTriageStore({ dir, ...quiet })
+    expect(store.blocked()).toBe(true)
+    expect(store.edit((state) => ensureIndex(state, 'main', 'BTC_0_1'))).toEqual({ ok: false, reason: 'unwritable' })
+    rmdirSync(file)
+    renameSync(`${file}.held`, file)
+    expect(readFileSync(file, 'utf8')).toBe(kept)
+    expect(store.edit((state) => ensureIndex(state, 'main', 'BTC_0_1')).ok).toBe(true)
+    expect(store.state().next).toEqual({ ETH_0_1: 1, BTC_0_1: 1 })
+    expect(store.blocked()).toBe(false)
   })
 })

@@ -19,7 +19,7 @@ import { agentsOn, setAgentsOn } from '../integrations/agent-switch.js'
 import { isTurnedOff } from '../integrations/turned-off.js'
 import { createIntegrationInstall } from '../integrations/integration-install.js'
 import { forgetPrincipalFiles } from '../integrations/principal-files.js'
-import { forgetWalletOf, walletOwing } from '../integrations/principal-wallet.js'
+import { accountServedOf, forgetWalletOf, walletOwing } from '../integrations/principal-wallet.js'
 import { createPackageNames } from '../integrations/package-names.js'
 import { failureDetail, noteProblem } from '../diagnostics/problem-hook.js'
 import { holdWebContent } from '../startup/web-ready.js'
@@ -183,6 +183,8 @@ export const integrationInstallSubsystem: Subsystem = {
       // With the grants, before the row is unlisted: what the wallet holds under the principal (its connections, and what it may use of an Account), and nothing of the site's or of another declaration's.
       // A wallet that is not running has the forget written down for its next start, so it never keeps an integration from being removed; a private window writes nothing down, and its removals are refused.
       forgetWallet: (principal: Principal, oweIfDown: boolean) => forgetWalletOf(principal, undefined, oweIfDown && !ctx.privateSession ? walletOwing(ctx.app.getPath('userData')) : undefined),
+      // Sites that used a removed Account lose their grant of the wallet code and their choice, so they can be connected again.
+      accountServed: async (entryId: string) => await accountServedOf(entryId, ctx.app.getPath('userData'), ctx.broker?.use),
       // Likewise after the row is unlisted: the folder `orivon.fs` confined the integration to, so a reinstall of the same declaration finds it empty. Its grants in the broker's ledger go before the row, with the code grants (`broker` above).
       forgetFiles: async (principal: Principal) => { await forgetPrincipalFiles(ctx.app.getPath('userData'), principal) },
       // Once the row is unlisted: the id its own calls were handed ends, and the pages that kept something under it are told to let go of it.

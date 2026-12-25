@@ -105,6 +105,7 @@ const STEP_WORDS: Readonly<Record<StepRefusal, string>> = {
   'approval-too-high': 'asked for an approval above what the leg takes in',
   'approval-spender': 'asked for an approval to a spender its quote did not name',
   'approval-spenders': 'asked for approvals of the token that goes in to more than one spender',
+  'approval-again': 'asked for a second approval of the token that goes in',
   'approval-until': 'asked for a Permit2 allowance that outlasts its quote',
   'permit2-alone': 'asked for an approval to Permit2 with no Permit2 approval after it',
   'bad-data': 'asked for a signature with calldata that is not well formed or is too long'

@@ -1,6 +1,7 @@
 // The rules the router keeps for a function whose call or answer the shape language cannot judge: a coin type refused before any provider is asked, one provider
 // that answers, an answer rewritten to its canonical text, and the namespace a keyed call routes by. One entry per `module.function`. Plain TypeScript; the router asks, nothing here asks a provider.
 import { domainToASCII } from 'node:url'
+import { PREINSTALLED_PACKETS } from '../../packages/preinstalled.js'
 import { isPayableCoinType, recipientText } from '../../standards/pay-accounts.js'
 import { withoutCcipRead } from '../integration-host/channel-ccip.js'
 import type { NameLookupEnding } from '../diagnostics/name-lookup-hook.js'
@@ -35,7 +36,10 @@ const RULES: ReadonlyMap<string, CallRules> = new Map([
   ['NAMES_0_1.resolve', { lookup: true }],
   ['NAMES_0_2.resolve', { lookup: true }],
   ['NAMES_PAY_0_1.payTo', { gate: payableCoin, alone: true, check: accountOfCoin, lookup: true }],
-  ['NAMES_OWNER_0_1.owner', { alone: true, lookup: true }]
+  ['NAMES_OWNER_0_1.owner', { alone: true, lookup: true }],
+  // A package names those of its functions whose answer says where money goes (`PacketListing.answeredAlone`): the first provider in the person's order answers or none does,
+  // so one further down is never believed because one above it was quiet.
+  ...PREINSTALLED_PACKETS.flatMap((packet) => packet.answeredAlone ?? []).map((key): [string, CallRules] => [key, { alone: true }])
 ])
 
 const rulesOf = (moduleCode: string, fn: string): CallRules | undefined => RULES.get(`${moduleCode}.${fn}`)

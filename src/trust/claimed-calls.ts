@@ -23,6 +23,18 @@ export const CLAIMED_SELECTORS: ReadonlySet<string> = new Set([
   '0x3593564c'
 ])
 
+/**
+ * The calls that hand out a right over a holding or move it (approvals, operators, transfers, permits, burns, redemptions), by selector:
+ * a facilitator's step may make none of them but the bounded approval of the token that goes in. The router and deposit calls that carry a
+ * payment are not among them.
+ */
+export const HOLDING_SELECTORS: ReadonlySet<string> = new Set([
+  '0x095ea7b3', '0x39509351', '0xa457c2d7', '0xd73dd623', '0xa22cb465', '0x558a7297', '0x426a8493', '0x959b8c3f',
+  '0xa9059cbb', '0x23b872dd', '0x42842e0e', '0xb88d4fde', '0xf242432a', '0x2eb2c2d6', '0x4000aea0', '0xd8fbe994', '0xcae9ca51', '0x9bd9bbc6', '0x62ad1b83',
+  '0xd505accf', '0x8fcbaf0c', '0x9fd5a6cf', '0x87517c45', '0x2b67b570', '0x30f28b7a', '0x36c78516', '0xcc53287f', '0xe3ee160e', '0xef55bec6',
+  '0x42966c68', '0x79cc6790', '0xb460af94', '0xba087652'
+])
+
 /** Lower case: the contracts no declaration may name, the token, router and registry contracts the browser itself relies on. */
 export const PINNED_CONTRACTS: ReadonlySet<string> = new Set([
   '0xa0b86991c6218b36c1d19d4a2e9eb0ce3606eb48', '0xdac17f958d2ee523a2206206994597c13d831ec7', '0x6b175474e89094c44da98b954eedeac495271d0f', '0xc02aaa39b223fe8d0a0e5c4f27ead9083c756cc2', '0x1c7d4b196cb0c7b01d743fbc6116a902379c7238', '0x66a9893cc07d91d95644aedd05d03f95e1dba8af',

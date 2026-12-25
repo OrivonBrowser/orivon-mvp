@@ -6,6 +6,7 @@ import type { SiteChoice, TriageEdit, TriageState } from '../../wallet/address-g
 import { compatibleAccounts } from '../../wallet/triage.js'
 import type { TriageSources } from '../../wallet/triage.js'
 import type { TriageStore } from './triage-store.js'
+import type { WalletService } from './wallet-service.js'
 
 /** An Account, named by its provider's registry id and its own id together. */
 export interface AccountRef {
@@ -53,6 +54,35 @@ export function sitesServedBy (sources: TriageSources, state: TriageState, accou
     for (const principal of holders(code)) if (!chosen.has(`${principal}\n${code}`)) served.set(`${principal}\n${code}`, { principal, code })
   }
   return [...served.values()]
+}
+
+export interface RemovalDeps extends ForgetServedDeps {
+  readonly triage: Pick<TriageStore, 'state' | 'edit'>
+  /** Absent when the wallet is not running: only the choices that name the Account are then found. */
+  readonly service?: Pick<WalletService, 'sources'>
+  readonly holders: (code: string) => readonly string[]
+}
+
+/**
+ * What removing the Account of registry row `entryId` ends. Read now, while the Account still lists its accounts; the answer ends it
+ * once the row is gone. The choices that name the row count whether or not the Account lists them; the sites that hold a code with no
+ * choice are found only while it does.
+ */
+export async function accountRemovalOf (deps: RemovalDeps, entryId: string): Promise<() => void> {
+  const served: Served[] = []
+  try {
+    const sources = await deps.service?.sources()
+    for (const offer of sources?.accounts ?? []) {
+      if (offer.entryId === entryId) served.push(...sitesServedBy(sources as TriageSources, deps.triage.state(), { entryId, accountId: offer.summary.id }, deps.holders))
+    }
+  } catch (error) {
+    (deps.log ?? console.warn)(`[wallet] the sites of a removed Account could not all be found: ${(error as Error).message}`)
+  }
+  return () => {
+    const named = deps.triage.state().choices.filter((choice) => choice.accountEntryId === entryId)
+    const all = [...new Map([...served, ...named].map(({ principal, code }) => [`${principal}\n${code}`, { principal, code }])).values()]
+    if (all.length > 0) forgetServed(deps, all)
+  }
 }
 
 export interface ForgetServedDeps {

@@ -174,6 +174,8 @@ export interface PacketListing {
    * the person adds it (`../integrations/build-answer.ts`). The mark is read from the compiled list alone, never from a packet's files.
    */
   readonly ownWallet?: true
+  /** Functions, as `CODE.function`, that the first provider of the code in the person's order answers alone: what it answers says where money goes (`../standards/call-rules.ts`). */
+  readonly answeredAlone?: readonly string[]
   /** Who publishes the site, as `publisher-reader.ts` reads it for `address`: the baseline each added integration records. */
   readonly publisher: Publisher
   /**

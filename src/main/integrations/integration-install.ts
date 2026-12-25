@@ -115,7 +115,7 @@ function withCarried (base: IntegrationUpdates, deps: InstallRunDeps, extras: Up
   }
 }
 
-export function createIntegrationInstall (deps: InstallRunDeps & Pick<RemoveDeps, 'endHost' | 'refuseStarts' | 'allowStarts' | 'forgetKept' | 'forgetWallet' | 'forgetFiles' | 'forgetOwed' | 'forgetIds' | 'tellEnded' | 'owed'> & Pick<InstallEntryDeps, 'widgets'> & { readonly updateExtras?: UpdateExtras, readonly turns?: Turns, readonly shipped?: () => Promise<ShippedLook>, readonly carriedPacket?: IntegrationInstall['carriedPacket'], /** How the page or tab an install is asked from leaves; undefined when it is no website's. Absent, none is told. */ readonly wayOf?: (caller: DialogCaller | undefined) => PageWay | undefined }): IntegrationInstall {
+export function createIntegrationInstall (deps: InstallRunDeps & Pick<RemoveDeps, 'endHost' | 'refuseStarts' | 'allowStarts' | 'forgetKept' | 'forgetWallet' | 'forgetFiles' | 'forgetOwed' | 'forgetIds' | 'tellEnded' | 'owed' | 'accountServed'> & Pick<InstallEntryDeps, 'widgets'> & { readonly updateExtras?: UpdateExtras, readonly turns?: Turns, readonly shipped?: () => Promise<ShippedLook>, readonly carriedPacket?: IntegrationInstall['carriedPacket'], /** How the page or tab an install is asked from leaves; undefined when it is no website's. Absent, none is told. */ readonly wayOf?: (caller: DialogCaller | undefined) => PageWay | undefined }): IntegrationInstall {
   const turns = deps.turns ?? createTurns()
   const extras = deps.updateExtras
   // A Delete tells the packages the principals of the whole site itself (`packagesTold`), so the removals it asks for tell nothing; a removal asked for without `known` and the removal of a replaced version tell the principal they end.

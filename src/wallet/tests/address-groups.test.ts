@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
-  MAIN_GROUP_ID, MAX_ADDRESSES, MAX_OWN_INDEXES, allocateGroup, choiceFor, counterOf, emptyTriageState, ensureIndex, forgetAccountChoices, forgetAllSites, forgetSite, groupOf, indexOf,
+  MAIN_GROUP_ID, MAX_ADDRESSES, MAX_OWN_INDEXES, allocateGroup, choiceFor, counterOf, emptyTriageState, ensureIndex, forgetAllSites, forgetSite, groupOf, indexOf,
   isValidLabel, ownIndexesOf, renameGroup, setSiteChoice, takeUnusedIndex
 } from '../address-groups.js'
 import type { TriageEdit, TriageState } from '../address-groups.js'
@@ -105,20 +105,17 @@ describe('group indexes are never reused', () => {
     expect(sharedIndexes(state)).toEqual([])
   })
 
-  it('never lowers a counter when every choice or an account\'s choices are forgotten', () => {
+  it('never lowers a counter when every choice is forgotten', () => {
     let state = group(group(emptyTriageState(), 'a'), 'b')
     state = ok(setSiteChoice(state, { principal: SITE, code: ETH, groupId: 'a', accountEntryId: 'builtin:mnemonic', accountId: 'main' }))
     const counters = state.next
-    expect(forgetAccountChoices(state, 'builtin:mnemonic', 'main').next).toEqual(counters)
-    expect(forgetAccountChoices(state, 'builtin:mnemonic', 'main').choices).toEqual([])
     expect(forgetAllSites(state).next).toEqual(counters)
     expect(forgetAllSites(state).groups).toEqual(state.groups)
   })
 
-  it('keeps forgetting scoped: another account\'s choices and other principals stay', () => {
+  it('keeps forgetting scoped: other principals stay', () => {
     let state = ok(setSiteChoice(emptyTriageState(), { principal: SITE, code: ETH, groupId: MAIN_GROUP_ID, accountEntryId: 'builtin:mnemonic', accountId: 'main' }))
     state = ok(setSiteChoice(state, { principal: 'https://b.example', code: ETH, groupId: MAIN_GROUP_ID, accountEntryId: 'https://l.example#ledger', accountId: 'main' }))
-    expect(forgetAccountChoices(state, 'builtin:mnemonic', 'main').choices.map((choice) => choice.principal)).toEqual(['https://b.example'])
     expect(forgetSite(state, 'https://b.example').choices.map((choice) => choice.principal)).toEqual([SITE])
   })
 

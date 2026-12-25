@@ -1,9 +1,11 @@
 import { encodeApprove, encodeDepositWithExpiry, encodeTransfer, encodePermit2 } from '../../../test/support/recorded-coin-bytes.js'
-import { bytesToHex } from '@noble/hashes/utils.js'
+import { keccak_256 } from '@noble/hashes/sha3.js'
+import { bytesToHex, hexToBytes } from '@noble/hashes/utils.js'
 import { describe, expect, it } from 'vitest'
 import { readDeposit, readSteps } from '../facilitator-steps.js'
 import type { DepositBounds, StepBounds } from '../facilitator-steps.js'
 import { PERMIT2 } from '../../trust/payment-pins.js'
+import { HOLDING_SELECTORS } from '../../trust/claimed-calls.js'
 
 const ROUTER = '0x1111111254EEB25477B68fb85Ed929f73A960582'
 const OTHER = '0x2222222222222222222222222222222222222222'
@@ -73,7 +75,7 @@ describe('the steps a facilitator may ask the Account to sign', () => {
 
     it('is the approval of the token that goes in, for at most the input, and the last request is any call on a named contract', () => {
       expect(reason([sign(USDC, 0n, encodeApprove(ROUTER, 100_000_000n)), sign(ROUTER, 0n, new Uint8Array([9]))], named)).toBe('ok')
-      expect(reason([sign(USDC, 0n, encodeApprove(ROUTER, 1n)), sign(USDC, 0n, encodeApprove(ROUTER, 5n)), sign(ROUTER, 0n, new Uint8Array([9]))], { ...named, signs: 3 })).toBe('ok')
+      expect(reason([sign(USDC, 0n, encodeApprove(ROUTER, 0n)), sign(USDC, 0n, encodeApprove(ROUTER, 5n)), sign(ROUTER, 0n, new Uint8Array([9]))], { ...named, signs: 3 })).toBe('ok')
       expect(reason([sign(ROUTER, 0n, new Uint8Array([9]))], { ...named, signs: 1 })).toBe('ok')
     })
 
@@ -100,9 +102,13 @@ describe('the steps a facilitator may ask the Account to sign', () => {
       expect(reason([sign(USDC, 0n, encodeApprove(OTHER, 100_000_000n)), sign(USDC, 0n, encodeApprove(ROUTER, 100_000_000n))], named)).toBe('approval-spenders')
     })
 
-    it('is accepted when an approval is reset to zero and set again, or made again last, for the same spender', () => {
+    it('is accepted when an approval is reset to zero and set for the same spender', () => {
       expect(reason([sign(USDC, 0n, encodeApprove(ROUTER, 0n)), sign(USDC, 0n, encodeApprove(ROUTER, 100_000_000n)), sign(ROUTER, 0n, new Uint8Array([9]))], { ...named, signs: 3 })).toBe('ok')
-      expect(reason([sign(USDC, 0n, encodeApprove(ROUTER, 100_000_000n)), sign(USDC, 0n, encodeApprove(ROUTER, 100_000_000n))], named)).toBe('ok')
+    })
+
+    it('is refused a second approval above zero for the same spender: what it drew could be drawn again', () => {
+      expect(reason([sign(USDC, 0n, encodeApprove(ROUTER, 100_000_000n)), sign(USDC, 0n, encodeApprove(ROUTER, 100_000_000n))], named)).toBe('approval-again')
+      expect(reason([sign(USDC, 0n, encodeApprove(ROUTER, 100_000_000n)), sign(USDC, 0n, encodeApprove(ROUTER, 1n)), sign(ROUTER, 0n, new Uint8Array([9]))], { ...named, signs: 3 })).toBe('approval-again')
     })
 
     it('is not held to this on a leg the coin goes in, where a request before the last moves no coin', () => {
@@ -236,5 +242,28 @@ describe('the deposit of a leg paid in Bitcoin', () => {
     expect(why([{ kind: 'wait' }, deposit()])).toBe('wait-position')
     expect(why([sign(ROUTER, 1n)])).toBe('not-deposit')
     expect(why([])).toBe('not-deposit')
+  })
+})
+
+describe('the calls that hand out or move a holding', () => {
+  const selector = (signature: string): string => `0x${bytesToHex(keccak_256(new TextEncoder().encode(signature)).subarray(0, 4))}`
+  const signatures = [
+    'approve(address,uint256)', 'increaseAllowance(address,uint256)', 'decreaseAllowance(address,uint256)', 'increaseApproval(address,uint256)', 'setApprovalForAll(address,bool)', 'setOperator(address,bool)', 'approve(address,uint256,uint256)', 'authorizeOperator(address)',
+    'transfer(address,uint256)', 'transferFrom(address,address,uint256)', 'safeTransferFrom(address,address,uint256)', 'safeTransferFrom(address,address,uint256,bytes)', 'safeTransferFrom(address,address,uint256,uint256,bytes)', 'safeBatchTransferFrom(address,address,uint256[],uint256[],bytes)',
+    'transferAndCall(address,uint256,bytes)', 'transferFromAndCall(address,address,uint256)', 'approveAndCall(address,uint256,bytes)', 'send(address,uint256,bytes)', 'operatorSend(address,address,uint256,bytes,bytes)',
+    'permit(address,address,uint256,uint256,uint8,bytes32,bytes32)', 'permit(address,address,uint256,uint256,bool,uint8,bytes32,bytes32)', 'permit(address,address,uint256,uint256,bytes)', 'approve(address,address,uint160,uint48)',
+    'permit(address,((address,uint160,uint48,uint48),address,uint256),bytes)', 'permitTransferFrom(((address,uint256),uint256,uint256),(address,uint256),address,bytes)', 'transferFrom(address,address,uint160,address)', 'lockdown((address,address)[])',
+    'transferWithAuthorization(address,address,uint256,uint256,uint256,bytes32,uint8,bytes32,bytes32)', 'receiveWithAuthorization(address,address,uint256,uint256,uint256,bytes32,uint8,bytes32,bytes32)',
+    'burn(uint256)', 'burnFrom(address,uint256)', 'withdraw(uint256,address,address)', 'redeem(uint256,address,address)'
+  ]
+
+  it('are each in the one list, and nothing else is', () => {
+    expect([...HOLDING_SELECTORS].sort()).toEqual(signatures.map(selector).sort())
+  })
+
+  it('are refused on any contract the quote named, on a leg the coin goes in', () => {
+    for (const listed of HOLDING_SELECTORS) {
+      expect(reason([sign(OTHER, 0n, hexToBytes(listed.slice(2))), sign(ROUTER, ONE_ETH)], { ...inEther, contracts: [ROUTER, OTHER], signs: 2 }), listed).toBe('token-call')
+    }
   })
 })

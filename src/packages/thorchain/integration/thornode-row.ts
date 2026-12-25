@@ -1,4 +1,4 @@
-// The functions of THORNODE_NET_0_1, over the operators the declaration names. A quote and a deposit's status come from the first operator that answers; the vaults are read from
+// The functions of THORNODE_NET_0_1, over the operators the declaration names. A price is asked of every operator, and a quote that names a destination and a deposit's status come from the first that answers; the vaults are read from
 // every operator and named only where all of them agree (`thornode-quorum.ts`, which is this page's to run: the check that keeps a deposit away from a vault one server made up).
 // A THORNode learns the pair and the amount of every quote it is asked, and the destination, the refund address, the memo and the deposit's id once the person has paid. The page asks
 // with its own `fetch`, which the browser holds to the servers of the declaration and sends out by the route of the page's origin, so nothing here chooses a route or checks whom a

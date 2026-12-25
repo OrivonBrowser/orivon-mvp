@@ -157,7 +157,8 @@ export function createIntegrationAccount (deps: IntegrationAccountDeps): Account
       return refused('failed')
     }
     const name = pinName(accountId, scheme, path)
-    const held = keys.get(name)
+    const site = scope?.sitePins
+    const held = keys.get(name) ?? site?.get(name)
     if (held !== undefined && !sameBytes(held, publicKey)) {
       keys.changed?.()
       deps.strike('answered another public key for a path it answered before')
@@ -165,7 +166,11 @@ export function createIntegrationAccount (deps: IntegrationAccountDeps): Account
     }
     // A key that cannot be held is not believed: the next answer could be another one and nothing would say so. An Account held back says so, where the
     // person reads it; any other reason (the limit, a file that would not be written) is a failure.
-    if (held === undefined && !keys.put(name, publicKey)) return refused(keys.heldBack?.() === undefined ? 'failed' : 'needs-setup')
+    if (held === undefined) {
+      // A key read for a site's own program counts against the site's share, not against what every other use of the Account needs.
+      const kept = site === undefined ? keys.put(name, publicKey) : keys.heldBack?.() === undefined && site.put(name, publicKey)
+      if (!kept) return refused(keys.heldBack?.() === undefined ? 'failed' : 'needs-setup')
+    }
     return { ok: true, publicKey: publicKey.slice() }
   }
 

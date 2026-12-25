@@ -99,7 +99,7 @@
     "src/main/payments/holdings.ts": 22,
     "src/main/payments/in-progress-model.ts": 4,
     "src/main/payments/install-pay.ts": 2,
-    "src/main/payments/install-payment-sheet.ts": 6,
+    "src/main/payments/install-payment-sheet.ts": 4,
     "src/main/payments/install-wallet-payments.ts": 1,
     "src/main/payments/leg-names.ts": 8,
     "src/main/payments/leg-scores.ts": 5,
