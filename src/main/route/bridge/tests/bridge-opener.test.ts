@@ -7,7 +7,7 @@ import { describe, expect, it } from 'vitest'
 import type { NamePath } from '../../../../protocols/name-router.js'
 import { FrontRefusal } from '../../front.js'
 import { FOUND_NAME_REFUSED } from '../../found-names.js'
-import type { ForwardJudge, FrontTarget } from '../../front.js'
+import type { FrontTarget } from '../../front.js'
 import { RelayRefusal } from '../../name-relay/relay-failures.js'
 import type { RefusalWord } from '../../name-relay/relay-failures.js'
 import { BRIDGE_PRIMING_HOST, BRIDGE_SIGN_IN, createBridgeOpener } from '../bridge-opener.js'
@@ -22,7 +22,7 @@ function targetOf (host: string, port = 443, url?: string): FrontTarget {
 
 const SOCKET = { carried: true } as unknown as Socket
 
-function rig (options: { ordinary?: (target: FrontTarget, forwarded: ForwardJudge) => Promise<Socket>, integration?: (target: FrontTarget) => Promise<Socket> } = {}) {
+function rig (options: { ordinary?: (target: FrontTarget, signIn: (connectionBased: boolean) => FrontRefusal) => Promise<Socket>, integration?: (target: FrontTarget) => Promise<Socket> } = {}) {
   const calls: Array<{ road: 'integration' | 'ordinary', host: string }> = []
   const signedIn: boolean[] = []
   const counted: string[] = []
@@ -117,16 +117,13 @@ describe('a proxy that asks for a sign-in', () => {
     expect([ordinary.signedIn, integration.signedIn, basic.signedIn]).toEqual([[true], [true], [false]])
   })
 
-  it('judges the status of a plain request to a proxy by the schemes in its challenge, and lets any other status through', async () => {
-    let judge: ForwardJudge | undefined
-    const { open, signedIn } = rig({ ordinary: async (_target, forwarded) => { judge = forwarded; return SOCKET } })
+  it('tells the mirror when the road says the proxy itself asks a plain request for a sign-in', async () => {
+    let asks: ((connectionBased: boolean) => FrontRefusal) | undefined
+    const { open, signedIn } = rig({ ordinary: async (_target, signIn) => { asks = signIn; return SOCKET } })
     await open(targetOf(ORDINARY_HOST))
-    expect(judge?.(407, ['NTLM'])).toBeInstanceOf(RelayRefusal)
-    expect(judge?.(407, ['Basic realm="corp"'])).toBeInstanceOf(RelayRefusal)
-    expect(judge?.(407, [])).toBeInstanceOf(RelayRefusal)
-    expect(judge?.(403, ['NTLM'])).toBeUndefined()
-    expect(judge?.(200, [])).toBeUndefined()
-    expect(signedIn).toEqual([true, false, false])
+    expect(asks?.(true)).toBeInstanceOf(RelayRefusal)
+    expect(asks?.(false)).toBeInstanceOf(RelayRefusal)
+    expect(signedIn).toEqual([true, false])
   })
 
   it('is told when the road of a name on the integration path meets it too', async () => {

@@ -59,8 +59,9 @@ end for as long as a restarted network service has not been given its settings.
 **A connection through the computer's proxy is made by name, and plain http is sent as Chromium sends it.** Chromium would hand the proxy the name, and the
 proxy resolves it, so the bridge does the same (`byName`): it looks nothing up for a host a proxy carries, and a name that only the proxy can find, such as a
 company's internal site, opens. An https request reaches an HTTP proxy as `CONNECT host:port`. A plain http request reaches it as `GET http://host/path`
-(`../front.ts`, `forwardedStream`), never as `CONNECT host:80`, which a proxy that filters, caches or logs plain http refuses; a 407 in answer to it is the
-same sign-in as one in answer to a `CONNECT`. A SOCKS proxy and a first `DIRECT` carry a plain request as they carry any other connection.
+(`../front.ts`, `forwardedStream`), never as `CONNECT host:80`, which a proxy that filters, caches or logs plain http refuses; a 407 in answer to it may be
+the site's own, passed on, so it is the sign-in only when the same proxy answers a `CONNECT` to the host with a 407 too, and is passed on to the page otherwise (without its
+challenge). A SOCKS proxy and a first `DIRECT` carry a plain request as they carry any other connection.
 Two more roads of Chromium's are taken on this road alone (`ordinaryRoads`; the name chain never takes them): a SOCKS4 proxy, which has no name to be given, is
 handed an address Chromium's resolver gave, as Chromium hands it (an address inside this computer, loopback or link-local, is refused, as no proxy is asked for one),
 and a `DIRECT` that ends the system's answer, after its proxies, is taken once none of them can be reached. A proxy that answered, with any status, ends the attempt; the fallback is for one that cannot be reached.

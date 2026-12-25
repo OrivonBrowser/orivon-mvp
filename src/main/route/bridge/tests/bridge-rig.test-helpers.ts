@@ -104,7 +104,7 @@ export interface PlainProxy {
 }
 
 /** An HTTP proxy that carries plain http as a stock one does: it answers a plain request with `status`, `body` and one `Proxy-Authenticate` header for each of `challenges`, and refuses a `CONNECT` to any port but 443. */
-export async function startPlainProxy (answer: { readonly status: number, readonly body: string, readonly challenges?: readonly string[] } = { status: 200, body: 'from the proxy' }): Promise<PlainProxy> {
+export async function startPlainProxy (answer: { readonly status: number, readonly body: string, readonly challenges?: readonly string[], readonly connectAsks?: boolean } = { status: 200, body: 'from the proxy' }): Promise<PlainProxy> {
   const requests: PlainProxy['requests'] = []
   const connects: string[] = []
   const server = createServer((request, response) => {
@@ -114,7 +114,10 @@ export async function startPlainProxy (answer: { readonly status: number, readon
   server.on('connect', (request, socket) => {
     socket.on('error', () => {})
     connects.push(request.url ?? '')
-    socket.end('HTTP/1.1 403 Forbidden\r\nContent-Length: 0\r\n\r\n')
+    // A proxy that asks for a sign-in asks it of a `CONNECT` too; `connectAsks: false` is a 407 that only the plain request met.
+    const asks = answer.status === 407 && answer.connectAsks !== false
+    const challenges = (answer.challenges ?? []).map((challenge) => `Proxy-Authenticate: ${challenge}\r\n`).join('')
+    socket.end(`HTTP/1.1 ${asks ? `407 Proxy Authentication Required\r\n${challenges}` : '403 Forbidden\r\n'}Content-Length: 0\r\n\r\n`)
   })
   return { port: await listening(server), requests, connects }
 }
