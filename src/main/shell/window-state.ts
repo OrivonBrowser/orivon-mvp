@@ -83,7 +83,8 @@ export function createWindowState (deps: WindowStateDeps): WindowState {
       if (bookmarks.fillMissingFavicon(tab.url, tab.favicon)) filled = true
       if (changed) {
         offeredIcons.set(tab.id, { url: tab.url, displayUrl: tab.displayUrl, favicon: tab.favicon })
-        rememberIcon(tab.displayUrl, tab.favicon)
+        // A pending address is not the page that sent the icon.
+        if (tab.addressPending !== true) rememberIcon(tab.displayUrl, tab.favicon)
       }
     }
     for (const id of offeredIcons.keys()) if (!open.has(id)) offeredIcons.delete(id)
