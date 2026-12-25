@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { CONSENT_LIFE_MS, GatewayConsent } from '../gateway-consent.js'
+import { CONSENT_LIFE_MS, GatewayConsent, consentKey } from '../gateway-consent.js'
 
 const SITE = 'https://a.eth'
 
@@ -42,5 +42,14 @@ describe('the gateway consent', () => {
     const earlier = new GatewayConsent()
     const later = new GatewayConsent()
     expect(later.grant(SITE, earlier.tokenFor(SITE))).toBe(false)
+  })
+})
+
+describe('what a yes is kept under', () => {
+  it('is the site on its own for a direct tab, and the route with the site for a tunnelled one', () => {
+    expect(consentKey(SITE, 'direct')).toBe(SITE)
+    expect(consentKey(SITE, 'nym')).not.toBe(SITE)
+    expect(consentKey(SITE, 'nym')).not.toBe(consentKey(SITE, 'socks5'))
+    expect(consentKey(undefined, 'nym')).toBeUndefined()
   })
 })

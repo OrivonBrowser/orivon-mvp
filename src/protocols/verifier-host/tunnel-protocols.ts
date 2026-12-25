@@ -86,7 +86,7 @@ function startNames (config: HostConfig, deps: HostDeps, fetch: HostDeps['fetch'
   return ethereumNames(config, deps, { provider, ccipRequest, servers, ready })
 }
 
-function startIpfs (config: HostConfig, deps: HostDeps, fetch: HostDeps['fetch'], stores: SharedStores, node: NodeLink | undefined, controls: HostControls, route: RoutePace, readsNodes: boolean): Protocol {
+function startIpfs (config: HostConfig, deps: HostDeps, fetch: HostDeps['fetch'], stores: SharedStores, node: NodeLink | undefined, controls: HostControls, route: RoutePace, readsNodes: boolean, tunnel: TunnelRoute): Protocol {
   const dohFetch = allowlisted(config.dnsOverHttps, fetch, 'DNS-over-HTTPS')
   const gatewayFetch = allowlisted([...config.gateways, ...config.ipnsNameServices], fetch, 'the IPFS gatherer')
   const common = { resolveTxt: dohTxtResolver(config.dnsOverHttps, dohFetch, route), ipnsSequences: stores.ipnsSequences, route, ipnsNow: correctedNow }
@@ -108,6 +108,7 @@ function startIpfs (config: HostConfig, deps: HostDeps, fetch: HostDeps['fetch']
     viaGateways,
     common,
     controls,
+    taken: tunnel,
     nodeRoute: nodeRouteOf(config, route),
     refusal: () => readsNodes ? undefined : IPFS_NOT_TUNNELLED
   })
@@ -136,5 +137,5 @@ export function startTunnelProtocols (config: HostConfig, deps: HostDeps, stores
   const ipfsNode = nodes.to(IPFS_NODE_IDENTITY, IPFS_NODE_WORDS)
   const swarmNode = nodes.to(SWARM_NODE_IDENTITY, SWARM_NODE_WORDS)
   const readsNodes = config.tunnelSitesReadNodes?.[tunnel] === true
-  return { protocols: [...(config.ethereumOutside === true ? names : startNames(config, deps, fetch, route, tunnel)), startIpfs(config, deps, fetch, stores, ipfsNode, controls, route, readsNodes), startSwarm(config, deps, swarmNode, stores, route, readsNodes, tunnel)], route }
+  return { protocols: [...(config.ethereumOutside === true ? names : startNames(config, deps, fetch, route, tunnel)), startIpfs(config, deps, fetch, stores, ipfsNode, controls, route, readsNodes, tunnel), startSwarm(config, deps, swarmNode, stores, route, readsNodes, tunnel)], route }
 }

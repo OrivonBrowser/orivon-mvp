@@ -4,12 +4,18 @@
 // Nothing is remembered: the next load of the site asks again, and an unused yes is gone after a minute. Memory only.
 
 import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto'
+import type { FetchRoute } from './protocol.js'
 
 /** Where the error page's button leads. A path under this prefix is never a site's own file. */
 export const CONSENT_PATH = '/.orivon/load-through-gateways'
 
 /** How long a yes waits for the load that follows the press: the redirect, the name's resolution and the node's own wait for peers fit within it. */
 export const CONSENT_LIFE_MS = 60_000
+
+/** What a yes is kept under: the site, and the route of the tab that gave it, so a yes given in a tunnel is never spent by a direct load, which would show a source the computer's own address. */
+export function consentKey (partition: string | undefined, route: FetchRoute): string | undefined {
+  return partition === undefined || route === 'direct' ? partition : `${route} ${partition}`
+}
 
 export class GatewayConsent {
   private readonly key = randomBytes(32)

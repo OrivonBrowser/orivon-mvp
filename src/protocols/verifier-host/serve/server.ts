@@ -21,7 +21,7 @@ import { namedPartition } from '../../../loader/fetch/own-site-request.js'
 import type { RunCertificate } from './certificate.js'
 import { ERROR_PAGE_CSP, reloadSeconds, renderCutShortPage, renderErrorPage, renderProxyAsksPage } from './error-pages.js'
 import type { GatewayOffer } from './error-pages.js'
-import { CONSENT_PATH, GatewayConsent } from '../gateway-consent.js'
+import { CONSENT_PATH, GatewayConsent, consentKey } from '../gateway-consent.js'
 import { answerConsent, gatewayOffer, isDocumentLoad } from './gateway-offer.js'
 import { BufferBudget, MAX_BUFFERED_BYTES } from './buffer-budget.js'
 import { checkLeaf, expectedLeafOf, sliceChunks } from './leaf-check.js'
@@ -358,7 +358,7 @@ async function handle (reloads: ReloadSchedule, registry: ProtocolRegistry, site
     return
   }
   if (url.pathname === CONSENT_PATH) {
-    answerConsent(consent, req.headers, url, partitionOf(req, host), res, `${ERROR_PAGE_CSP}; ${PUBLIC_ADDRESS_CSP}`)
+    answerConsent(consent, req.headers, url, consentKey(partitionOf(req, host), routeOf(req)), res, `${ERROR_PAGE_CSP}; ${PUBLIC_ADDRESS_CSP}`)
     return
   }
   const expectedLeaf = expectedLeafOf(req.headers)
@@ -453,7 +453,7 @@ async function handle (reloads: ReloadSchedule, registry: ProtocolRegistry, site
   } catch (error) {
     loaded(error, root !== undefined)
     if (res.headersSent) res.destroy()
-    else sendError(res, shown, error, root, gatewayOffer(consent, req.headers, url, partition, error, servedByNode, routeOf(req) !== 'direct'), isDocumentLoad(req) ? () => reloads.next(reloadKey) : undefined, routeOf(req) === 'direct' && routes.proxyAsks?.() === true, routeOf(req) === 'direct' && routes.cutShort?.() === true)
+    else sendError(res, shown, error, root, gatewayOffer(consent, req.headers, url, consentKey(partition, routeOf(req)), error, servedByNode, routeOf(req) !== 'direct'), isDocumentLoad(req) ? () => reloads.next(reloadKey) : undefined, routeOf(req) === 'direct' && routes.proxyAsks?.() === true, routeOf(req) === 'direct' && routes.cutShort?.() === true)
   }
 }
 
