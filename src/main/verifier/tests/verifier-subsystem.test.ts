@@ -34,7 +34,7 @@ vi.mock('electron', () => ({
     resolveProxy: async () => 'DIRECT',
     commandLine: { getSwitchValue: () => '', appendSwitch: vi.fn() }
   },
-  session: { defaultSession: { setCertificateVerifyProc: vi.fn() } },
+  session: { defaultSession: { setCertificateVerifyProc: vi.fn(), cookies: { on: vi.fn(), get: async () => [] } } },
   utilityProcess: { fork: () => { const host = new FakeProcess(); electron.forks.push(host); return host } }
 }))
 
@@ -515,9 +515,10 @@ describe('the verifier subsystem', () => {
   it('marks the requests of the tunnel profile\'s session as a tunnel-profile website\'s and strips the mark from every other session\'s', async () => {
     await launch()
     const { announceWebsiteSession } = await import('../../sessions/website-sessions.js')
-    announceWebsiteSession({} as never, 'nym')
-    announceWebsiteSession({} as never, undefined)
-    announceWebsiteSession({} as never, 'socks5')
+    const websiteSession = (): never => ({ cookies: { on: vi.fn(), get: async () => [] } }) as never
+    announceWebsiteSession(websiteSession(), 'nym')
+    announceWebsiteSession(websiteSession(), undefined)
+    announceWebsiteSession(websiteSession(), 'socks5')
     expect(registered.stamps).toHaveLength(4)
     const stamped = registered.stamps.map((stamp) => stamp({ url: 'https://a.eth/', resourceType: 'mainFrame', frame: undefined }, { requestHeaders: { 'X-Orivon-Route': 'nym', accept: '*/*' } }).requestHeaders)
     expect(stamped.map((headers) => headers['x-orivon-route'])).toEqual([undefined, 'nym', undefined, 'socks5'])

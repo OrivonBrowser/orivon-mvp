@@ -51,3 +51,11 @@ network coming back does: the checkpoint, the light client and the nodes at once
 that a proxy still asks, which its pages say in place of "syncing", with no reload of their own: each would fail as the last did, and
 the person's press on the button, a load of the page, is what allows the next question. A node is given an answer only for a proxy this
 process sent it through (`local-node-controller.ts`). Why: [`ADR-0128`](../../../docs/decisions/ADR-0128-a-proxy-that-asks-for-a-sign-in-is-answered-once-by-the-person-and-the-answer-goes-to-that-proxy-alone.md), security-model T95.
+
+## No content site is sent the cookies of another
+
+[`shared-cookies.ts`](shared-cookies.ts). Chromium reads `ipfs.orivon` as a site, so a cookie with `Domain=ipfs.orivon` would go with
+every `<name>.ipfs.orivon` request, and more than the server's header limit of them would refuse each request before it is read.
+Every website session, and every embed session, removes such a cookie as it is set (and those it already keeps), and the stamp
+takes the `Cookie` header off every request to the verifier, which reads none. A page's own cookies stay in the browser, where
+`document.cookie` reads them.

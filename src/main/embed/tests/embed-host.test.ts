@@ -18,6 +18,7 @@ fakeApp.setMaxListeners(0)
 interface FakeSession {
   on: ReturnType<typeof vi.fn>
   webRequest: { onBeforeRequest: ReturnType<typeof vi.fn>, onBeforeSendHeaders: ReturnType<typeof vi.fn> }
+  cookies: { on: ReturnType<typeof vi.fn>, get: () => Promise<never[]> }
   resolveHost: ReturnType<typeof vi.fn>
   resolveProxy: ReturnType<typeof vi.fn>
   setDevicePermissionHandler: ReturnType<typeof vi.fn>
@@ -32,7 +33,8 @@ function fakeSession (): FakeSession {
     webRequest: { onBeforeRequest: vi.fn(), onBeforeSendHeaders: vi.fn() },
     resolveHost: vi.fn(async () => ({ endpoints: [] })),
     resolveProxy: vi.fn(async () => 'DIRECT'),
-    setDevicePermissionHandler: vi.fn()
+    setDevicePermissionHandler: vi.fn(),
+    cookies: { on: vi.fn(), get: async () => [] }
   }
 }
 

@@ -63,6 +63,14 @@ describe('the HTTP cache a request of a served app is kept out of', () => {
   })
 })
 
+describe('the cookies of a request to the verifier', () => {
+  it('are never sent: a content site reads its own from the browser, and the verifier reads none', () => {
+    const request = send('https://abc.ipfs.orivon/app.js', 'https://abc.ipfs.orivon/', { Cookie: 'a=1', Accept: '*/*' })
+    expect(request['Cookie']).toBeUndefined()
+    expect(request['Accept']).toBe('*/*')
+  })
+})
+
 describe('which document the shell answered', () => {
   const contents = {}
   let requestId = 0
