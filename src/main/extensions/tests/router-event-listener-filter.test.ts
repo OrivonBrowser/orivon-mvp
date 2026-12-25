@@ -82,3 +82,22 @@ describe('router event-listener filter (UPSTREAM.md patch 15)', () => {
     expect(fullHost.send).toHaveBeenCalledWith('crx-tabs.onUpdated', 1, { url: 'https://a.example/', pinned: false })
   })
 })
+
+describe('router events and a listener whose page is gone', () => {
+  it('delivers to every other listener', () => {
+    setEventListenerFilter(undefined)
+    const router = new ExtensionRouter(fakeSession())
+    const [first, gone, last] = [fakeHost('a'), { ...fakeHost('b'), id: 2, isDestroyed: () => true }, { ...fakeHost('c'), id: 3 }]
+    router.addListener({ type: 'frame', host: first, extensionId: 'a' }, 'a', 'tabs.onRemoved')
+    router.addListener({ type: 'frame', host: gone, extensionId: 'b' }, 'b', 'tabs.onRemoved')
+    router.addListener({ type: 'frame', host: last, extensionId: 'c' }, 'c', 'tabs.onRemoved')
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+
+    router.broadcastEvent('tabs.onRemoved', 4)
+
+    expect(first.send).toHaveBeenCalledOnce()
+    expect(last.send).toHaveBeenCalledWith('crx-tabs.onRemoved', 4)
+    expect(gone.send).not.toHaveBeenCalled()
+    vi.restoreAllMocks()
+  })
+})
