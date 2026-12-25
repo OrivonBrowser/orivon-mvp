@@ -184,7 +184,9 @@ export const injectExtensionAPIs = (extras: ReadonlyArray<() => void> = []) => {
     // as Chrome matches it. A filter that is not understood throws, so a listener never runs for every address instead.
     function urlFilterMatcher(filters: any): (address: string) => boolean {
       const list = filters?.url
-      if (!Array.isArray(list) || list.length === 0) throw new TypeError("Event filters need a non-empty 'url' list")
+      // As in Chrome, filters that name no address are filters for every address.
+      if (list === undefined || (Array.isArray(list) && list.length === 0)) return () => true
+      if (!Array.isArray(list)) throw new TypeError('filters.url should be an array.')
       const dotted = (value: string) => (value.startsWith('.') ? value : `.${value}`)
       const query = (value: string) => (value === '' || value.startsWith('?') ? value : `?${value}`)
       const ports: Record<string, number> = { 'http:': 80, 'https:': 443, 'ws:': 80, 'wss:': 443, 'ftp:': 21 }
