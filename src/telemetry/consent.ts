@@ -19,6 +19,8 @@ export interface ConsentRecord {
   readonly source: ConsentSource
   /** Whether the person ever accepted: only then can anything have been sent under an install ID, and so be deleted. */
   readonly everAccepted: boolean
+  /** When "Delete my data" was last asked: every profile forgets what it counted before reading on. Absent until then. */
+  readonly erasedAtMs?: number
 }
 
 export const UNDECIDED: ConsentRecord = { state: 'undecided', atMs: 0, noticeVersion: 0, source: 'welcome', everAccepted: false }
@@ -42,7 +44,8 @@ export function parseConsentRecord (raw: string | undefined): ConsentRecord {
   if (typeof obj['noticeVersion'] !== 'number') return UNDECIDED
   const source: ConsentSource = obj['source'] === 'settings' ? 'settings' : 'welcome'
   const everAccepted = obj['state'] === 'accepted' || obj['everAccepted'] === true
-  return { state: obj['state'], atMs: obj['atMs'], noticeVersion: obj['noticeVersion'], source, everAccepted }
+  const erasedAtMs = typeof obj['erasedAtMs'] === 'number' && Number.isFinite(obj['erasedAtMs']) ? obj['erasedAtMs'] : undefined
+  return { state: obj['state'], atMs: obj['atMs'], noticeVersion: obj['noticeVersion'], source, everAccepted, ...(erasedAtMs === undefined ? {} : { erasedAtMs }) }
 }
 
 export function serializeConsentRecord (record: ConsentRecord): string {
@@ -56,7 +59,7 @@ export function effectiveConsent (record: ConsentRecord, noticeVersion: number =
 }
 
 export function recordChoice (state: 'accepted' | 'declined', atMs: number, source: ConsentSource, noticeVersion: number = NOTICE_VERSION, previous: ConsentRecord = UNDECIDED): ConsentRecord {
-  return { state, atMs, noticeVersion, source, everAccepted: state === 'accepted' || previous.everAccepted }
+  return { state, atMs, noticeVersion, source, everAccepted: state === 'accepted' || previous.everAccepted, ...(previous.erasedAtMs === undefined ? {} : { erasedAtMs: previous.erasedAtMs }) }
 }
 
 /** Whether any surface may put the question to the person now. */

@@ -26,6 +26,8 @@ export interface TelemetryDisk {
   readonly accounting: AccountingState
   readonly history: HistoryState
   readonly schedules: SchedulesDisk
+  /** The last "Delete my data" this profile has followed, as the shared consent record dates it. */
+  readonly erasedAtMs?: number
 }
 
 /** The layout of telemetry.json; a file without it predates consent and is not read for counting. */
@@ -106,7 +108,8 @@ export function parseTelemetryFile (raw: string, generateId: () => string): Tele
     stream,
     accounting: parseAccountingState(data['accounting']),
     history: parseHistoryState(data['history']),
-    schedules: { usage: parseKindSchedule(schedules['usage']), sites: parseKindSchedule(schedules['sites']) }
+    schedules: { usage: parseKindSchedule(schedules['usage']), sites: parseKindSchedule(schedules['sites']) },
+    ...(typeof data['erasedAtMs'] === 'number' ? { erasedAtMs: data['erasedAtMs'] } : {})
   }
 }
 
@@ -144,6 +147,7 @@ export class TelemetryStore {
   getAccountingState (): AccountingState { return this.disk.accounting }
   getHistoryState (): HistoryState { return this.disk.history }
   getSchedule (kind: PayloadKind): KindSchedule { return this.disk.schedules[kind] }
+  getErasedAtMs (): number { return this.disk.erasedAtMs ?? 0 }
 
   /** In-memory only. Call checkpoint() to persist. */
   setAccountingState (accounting: AccountingState): void {
@@ -161,8 +165,8 @@ export class TelemetryStore {
   }
 
   /** Forgets everything counted and sent, keeping the stream: what "Delete my data" does on this computer. */
-  async eraseMeasurements (): Promise<void> {
-    this.disk = { ...freshDisk(this.generateId), stream: this.disk.stream }
+  async eraseMeasurements (erasedAtMs: number = this.getErasedAtMs()): Promise<void> {
+    this.disk = { ...freshDisk(this.generateId), stream: this.disk.stream, ...(erasedAtMs > 0 ? { erasedAtMs } : {}) }
     await this.writeNow()
   }
 

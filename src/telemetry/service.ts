@@ -124,8 +124,20 @@ export class TelemetryService {
     this.dirty = true
   }
 
+  /** Forgets what this profile counted before a "Delete my data" asked in any profile of the computer. */
+  private async followErase (): Promise<void> {
+    const erasedAtMs = (await this.consentRecord()).erasedAtMs ?? 0
+    if (erasedAtMs <= this.deps.store.getErasedAtMs()) return
+    this.generation += 1
+    await this.deps.store.eraseMeasurements(erasedAtMs)
+    this.accounting = this.deps.store.getAccountingState()
+    this.cycle = this.cycleFromStore()
+    this.measuring = false
+  }
+
   /** Starts or stops counting to match the consent as it is now. */
   private async syncMeasuring (): Promise<boolean> {
+    await this.followErase()
     const live = (await this.consent()) === 'accepted'
     const now = this.deps.clock()
     if (live && !this.measuring) {
@@ -216,7 +228,9 @@ export class TelemetryService {
   }
 
   private async runSend (immediate: boolean): Promise<void> {
+    await this.followErase()
     const generation = this.generation
+    const erased = this.deps.store.getErasedAtMs()
     this.cycle = { ...this.cycle, accounting: this.accounting }
     const result = await runSendCycle(this.cycle, {
       consent: () => this.consent(),
@@ -232,7 +246,7 @@ export class TelemetryService {
     // A withdrawal or an erase happened while this ran: what it found out is stale, and writing it back would undo them.
     // What did go is still listed; an erase clears the list after this.
     if (generation !== this.generation) {
-      if (result.sent.length > 0) {
+      if (result.sent.length > 0 && erased === this.deps.store.getErasedAtMs()) {
         this.cycle = { ...this.cycle, history: result.state.history }
         this.deps.store.setHistoryState(result.state.history)
       }
@@ -271,9 +285,10 @@ export class TelemetryService {
     if (!(await this.consentRecord()).everAccepted) return 'nothing'
     await this.setOn(false, 'settings')
     const id = await this.installId()
-    await this.deps.store.eraseMeasurements()
-    this.accounting = this.deps.store.getAccountingState()
-    this.cycle = this.cycleFromStore()
+    const record = await this.consentRecord()
+    // Always later than the last one, so two erases are never taken for one.
+    await this.deps.system.writeConsent({ ...record, erasedAtMs: Math.max(this.deps.clock(), (record.erasedAtMs ?? 0) + 1) })
+    await this.followErase()
     const ok = await this.deps.sendErase(buildErasePayload(id))
     // Deleted: nothing is left under that ID, so there is nothing more to delete until the person accepts again.
     if (ok) await this.deps.system.writeConsent({ ...(await this.consentRecord()), everAccepted: false })
