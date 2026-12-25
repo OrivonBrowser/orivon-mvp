@@ -157,3 +157,10 @@ describe('merge, subtract and reconcile', () => {
     expect(reconcileGranted(next, { permissions: [], origins: ['https://a.example.com/*'] })).toEqual(NONE)
   })
 })
+
+describe('<all_urls> and the extension scheme', () => {
+  it('covers no extension\'s pages, and still covers websites', () => {
+    expect(patternCovers('<all_urls>', 'chrome-extension://*/*')).toBe(false)
+    expect(patternCovers('<all_urls>', 'https://a.example/*')).toBe(true)
+  })
+})

@@ -33,7 +33,7 @@ function parsePattern (pattern: string): ParsedPattern | undefined {
 const ALL_URLS_SCHEMES = new Set(['http', 'https', 'ftp'])
 
 /** The schemes an explicit pattern may name: Chrome's match-pattern grammar, and `chrome-extension` for an
- * extension's own pages. Any other, the shell's own `orivon-shell:` and `orivon:` among them, is never
+ * extension's own pages (whose it is, the host-access check decides). Any other, the shell's own `orivon-shell:` and `orivon:` among them, is never
  * covered, so a pattern an extension declares cannot reach a page of the shell's. (`file` is in the grammar and
  * is refused where host access is decided, never granted.) */
 const EXPLICIT_SCHEMES = new Set(['http', 'https', 'ws', 'wss', 'ftp', 'file', 'chrome-extension'])
