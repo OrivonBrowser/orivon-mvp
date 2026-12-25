@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { CRYPTO_REQUIRES } from '../builtins.js'
 import { createCryptoClient } from '../crypto-client.js'
 import type { About, CryptoClient } from '../crypto-client.js'
+import { keyUnder } from '../wallet-session.js'
 
 const OWN = 'm/84\'/0\'/0\'/0/3'
 const from = { accountId: 'one', path: OWN, scheme: 'secp256k1-ecdsa', address: 'an-address' }
@@ -31,10 +32,44 @@ describe('the key a request is signed at', () => {
     expect(await asking(path, about)).toMatchObject({ asked: { ok: taken }, struck: taken ? 0 : 1 })
   })
 
-  it('is refused, and the Crypto counted, for a request under another scheme than the key\'s', async () => {
-    const { client, struck } = answering({ ok: true, kind: 'sign', request: { scheme: 'secp256k1-schnorr', path: OWN, payloadType: 'btc-psbt', payload: Uint8Array.of(1) } })
-    expect(await client.prepare(operation, from, null, { origin: 'https://a.example' })).toMatchObject({ ok: false })
-    expect(struck).toHaveLength(1)
+  describe('under another scheme than the one the address was read with', () => {
+    const POINT = Uint8Array.of(2, ...new Uint8Array(32).fill(7))
+    const under = async (answer: Uint8Array | null | undefined, path = OWN, about: About = { origin: 'https://a.example' }) => {
+      const read: string[] = []
+      const { client, struck } = answering({ ok: true, kind: 'sign', request: { scheme: 'secp256k1-schnorr', path, payloadType: 'btc-psbt', payload: Uint8Array.of(1) } })
+      const session = { address: { path: OWN }, publicKey: POINT, readKey: async (scheme: string, at: string) => { read.push(`${scheme} ${at}`); return await Promise.resolve(answer ?? null) } }
+      const asked = await client.prepare(operation, from, null, about, answer === undefined ? undefined : keyUnder(session))
+      return { asked, struck: struck.length, read }
+    }
+
+    it.each<[string, Uint8Array]>([
+      ['the same bytes', POINT],
+      ['its 32 bytes without the parity', POINT.slice(1)]
+    ])('is taken when the Account gives the caller\'s own key there: %s', async (_name, key) => {
+      expect(await under(key)).toMatchObject({ asked: { ok: true, kind: 'sign' }, struck: 0, read: [`secp256k1-schnorr ${OWN}`] })
+    })
+
+    it.each<[string, Uint8Array | undefined]>([
+      ['another key at the same path', new Uint8Array(32).fill(8)],
+      ['the point of the other parity', Uint8Array.of(3, ...POINT.slice(1))],
+      ['a key that only starts as the caller\'s does', POINT.slice(1, 32)],
+      ['no bytes', new Uint8Array()],
+      ['nobody to ask', undefined]
+    ])('is refused, and the Crypto counted, for %s', async (_name, key) => {
+      expect(await under(key)).toMatchObject({ asked: { ok: false, reason: 'failed' }, struck: 1 })
+    })
+
+    it('is refused with the Crypto counted for nothing when the Account gives no key there: it is the Account that does not sign so', async () => {
+      expect(await under(null)).toMatchObject({ asked: { ok: false, reason: 'unavailable' }, struck: 0 })
+    })
+
+    it('is refused at any other path with the Account asked for nothing', async () => {
+      expect(await under(POINT, REFUND)).toMatchObject({ asked: { ok: false, reason: 'failed' }, struck: 1, read: [] })
+    })
+
+    it('is taken for the browser\'s own payment with the Account asked for nothing', async () => {
+      expect(await under(POINT, OWN, { internal: true })).toMatchObject({ asked: { ok: true }, struck: 0, read: [] })
+    })
   })
 })
 

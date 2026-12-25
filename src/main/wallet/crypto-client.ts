@@ -1,5 +1,5 @@
-// An installed Crypto as the one provider of the crypto codes asks it (`CRYPTO_RULES_0_2`): every answer is held to the standard's shape and to what core alone knows (the key and
-// scheme of the caller's address, the code's key lists and payload types) before anything is done with it. An answer that breaks a rule is counted against the Crypto and used for
+// An installed Crypto as the one provider of the crypto codes asks it (`CRYPTO_RULES_0_2`): every answer is held to the standard's shape and to what core alone knows (the key
+// of the caller's address, the code's key lists and payload types) before anything is done with it. An answer that breaks a rule is counted against the Crypto and used for
 // nothing; a call that cannot be answered is `unavailable`. Core reads no byte of the coin here and spells no address of its own.
 import { CIPHER_SCHEME, MAX_SIGN_PAYLOAD_BYTES } from '../../wallet/account.js'
 import type { CipherRequest, SignRequest } from '../../wallet/account.js'
@@ -14,6 +14,7 @@ import { MAX_STEP_CHECKS } from '../shell/confirm-sheet/series-body.js'
 import { isSubjectId } from '../../trust/operation-subject.js'
 import { factsOf, MAX_RULES_TEXT } from './integration-crypto.js'
 import type { CryptoCall } from './integration-crypto.js'
+import type { KeyUnder } from './wallet-session.js'
 
 export interface KeyAsk {
   readonly scheme: string
@@ -92,7 +93,8 @@ export interface CryptoClient {
   readonly by: { readonly id: string, readonly name: string }
   /** The Crypto's spelling of a key, asked once for each; null when it spells none. */
   readonly addressFromKey: (publicKey: Uint8Array, request: AddressRequest) => Promise<string | null>
-  readonly prepare: (operation: CryptoOperation, from: SigningSource & { readonly format?: string }, keys: readonly AnsweredKey[] | null, about: About) => Promise<Asked>
+  /** `under` tells whose key a request under another scheme than `from`'s is for; left out, no other scheme is taken. */
+  readonly prepare: (operation: CryptoOperation, from: SigningSource & { readonly format?: string }, keys: readonly AnsweredKey[] | null, about: About, under?: KeyUnder) => Promise<Asked>
   /** Null when the Crypto cannot read the request, or did not answer as the standard says. */
   readonly read: (request: SignRequest, keys: readonly AnsweredKey[], about: About, told: Told | null) => Promise<Reading | null>
   /** One chunk of several requests confirmed once: the reading of them all so far, with `soFar` to hand to the next chunk. `told` is what each request's own `read` was told, aligned with `requests`. Null as `read`. */
@@ -297,6 +299,14 @@ export function createCryptoClient (deps: CryptoClientDeps): CryptoClient {
   /** Whether a key at `path` is one the Crypto may name: the caller's own, or under a subtree of the code. */
   const listed = (path: string, own: string): boolean => path === own || keyListMatches(requires.keyList, path)
 
+  /** Whose key `request` is to be signed with. A page's is signed with the caller's own, under whatever scheme the Account gives that very key; any other is refused. */
+  async function keyFor (request: SignRequest, from: SigningSource, about: About, under: KeyUnder | undefined): ReturnType<KeyUnder> {
+    if (request.path === from.path && request.scheme === from.scheme) return 'own'
+    // The browser's own payments may name another of the code's keys, such as a refund's.
+    if (about.internal === true && keyListMatches(requires.keyList, request.path)) return 'own'
+    return request.path === from.path && under !== undefined ? await under(request.scheme) : 'other'
+  }
+
   function readingFrom (reply: Fields | undefined): Reading | null {
     if (reply === undefined || reply['ok'] !== true) return null
     const reading = readingOf(reply)
@@ -313,7 +323,7 @@ export function createCryptoClient (deps: CryptoClientDeps): CryptoClient {
     record: ['ok', 'kind', 'record']
   }
 
-  function askedOf (reply: Fields, from: SigningSource, about: About): Asked {
+  async function askedOf (reply: Fields, from: SigningSource, about: About, under: KeyUnder | undefined): Promise<Asked> {
     // A call asked before any address is read only finds out whether it needs one: an answer that does not fit is no answer, and the call is asked again with the address.
     const broke = (reason: string): ReturnType<typeof failed> => from.path === '' ? failed() : struck(reason)
     const kind: unknown = reply['kind'] ?? 'sign'
@@ -358,9 +368,12 @@ export function createCryptoClient (deps: CryptoClientDeps): CryptoClient {
         const keys = keyAsksOf(reply['keys'])
         const carry = reply['carry']
         if (request === undefined || keys === undefined || (carry !== undefined && !text(carry, MAX_RULES_TEXT))) return malformed()
-        // A page's request is signed with the caller's own key. The browser's own payments may name another of the code's, such as a refund's.
-        const own = request.path === from.path && request.scheme === from.scheme
-        if (!own && !(about.internal === true && keyListMatches(requires.keyList, request.path))) return broke('answered a request for a key other than the one it was sent')
+        const whose = await keyFor(request, from, about, under)
+        if (whose === 'none') {
+          console.warn(`[wallet] a call of ${code} asks for a signature under ${request.scheme}, which the Account does not give at the path of the address`)
+          return failed('unavailable')
+        }
+        if (whose === 'other') return broke('answered a request for a key other than the one it was sent')
         if (!keys.every((each) => listed(each.path, from.path))) return broke('asked for a key outside the key lists of the code')
         if (request.ownIndexes?.some((index) => about.own?.includes(index) !== true) === true) return broke('named an index the wallet did not take')
         return { ok: true, kind: 'sign', request, ...optional('carry', carry as string | undefined), ...words, keys }
@@ -393,7 +406,7 @@ export function createCryptoClient (deps: CryptoClientDeps): CryptoClient {
       return reply
     },
 
-    async prepare (operation, from, keys, about) {
+    async prepare (operation, from, keys, about, under) {
       // An operation whose bytes do not fit one text is handed over with the bytes beside it.
       const whole = operationText(operation)
       const split = whole === null ? encodePlainParts(wireOf(operation), MAX_RULES_TEXT, MAX_PARTS) : null
@@ -406,7 +419,7 @@ export function createCryptoClient (deps: CryptoClientDeps): CryptoClient {
         const reason = reply['reason']
         return { ok: false, reason: typeof reason === 'string' && REFUSALS.includes(reason) ? reason as CryptoRefusal : 'failed', ...optional('words', line(reply['words'], DEFAULT_WORDS)) }
       }
-      return askedOf(reply, from, about)
+      return await askedOf(reply, from, about, under)
     },
 
     async read (request, keys, about, told) {

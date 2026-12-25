@@ -1,23 +1,25 @@
-// A site's own Bare worker in a real tab: the page starts `bare/bare.wasm` through `bare-sidecar`, and the two talk.
-// The program is large and built elsewhere, so the spec runs only where ORIVON_BARE_WASM names it and
-// ORIVON_BARE_BUILD the checkout that built it (its bundler and add-on sources make the worker's bundle).
+// A site's own Bare worker in a real tab: the page starts `bare.wasm` through `bare-sidecar`, as the package
+// `orivon-bare-wasm` answers it, and the two talk. The program is large and built elsewhere, so the spec runs only where
+// ORIVON_BARE_WASM names it (`linked.json` and `packages/` beside it), ORIVON_BARE_PLUGIN a checkout of the package and
+// ORIVON_BARE_BUILD a checkout that built the program (its add-on sources make the worker's bundle).
 //
-//   ORIVON_BARE_BUILD=<build checkout> ORIVON_BARE_WASM=<build checkout>/dist/bare.wasm npx vitest run \
-//     --config test/vitest.e2e.config.ts test/app-behaviours/e2e-app-bare-worker.test.ts
+//   ORIVON_BARE_PLUGIN=<package checkout> ORIVON_BARE_BUILD=<build checkout> ORIVON_BARE_WASM=<dist>/bare.wasm \
+//     npx vitest run --config test/vitest.e2e.config.ts test/app-behaviours/e2e-app-bare-worker.test.ts
 import { fileURLToPath } from 'node:url'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import type { ConsoleMessage, ElectronApplication, Page } from 'playwright'
 import { assertNoElectronSurvivors, launchElectron } from '../support/launch-electron.mjs'
 import { HERMETIC_RESOLVER, waitFor } from '../support/smoke-helpers.mjs'
 import { closeElectronApp, navigateToFixture, waitForPageGlobal } from '../support/e2e-helpers.js'
-import { bundleForApp, serveApp, type ExtraGrant } from '../node-runtime/pinned-app.js'
+import { serveApp, type ExtraGrant } from '../node-runtime/pinned-app.js'
 import { siteFiles } from './bare-worker/site-files.js'
 import type { Manifest } from '../../src/contracts/index.js'
 
+const PLUGIN = process.env['ORIVON_BARE_PLUGIN']
 const BUILD = process.env['ORIVON_BARE_BUILD']
 const WASM = process.env['ORIVON_BARE_WASM']
-const HERE = BUILD !== undefined && WASM !== undefined
-if (!HERE) console.log('e2e-app-bare-worker: skipped, set ORIVON_BARE_BUILD and ORIVON_BARE_WASM')
+const HERE = PLUGIN !== undefined && BUILD !== undefined && WASM !== undefined
+if (!HERE) console.log('e2e-app-bare-worker: skipped, set ORIVON_BARE_PLUGIN, ORIVON_BARE_BUILD and ORIVON_BARE_WASM')
 
 const ORIGIN = 'https://bare-worker-e2e.orivon.test'
 const UNGRANTED = 'https://bare-worker-ungranted-e2e.orivon.test'
@@ -26,14 +28,14 @@ const PORTS = ['40011', '40012', '40013', '40014']
 const TITLE = 'bare worker fixture'
 const HTML = `<!doctype html><html><head><title>${TITLE}</title><script src="/app.js"></script></head><body><h1>${TITLE}</h1></body></html>`
 
-function manifestFor (id: string, isolated: boolean, udp: boolean): Manifest {
+function manifestFor (id: string, isolated: boolean, udp: boolean, assets: readonly string[]): Manifest {
   return {
     orivonApiVersion: 0,
     id: `app.orivon.bare-worker-${id}-e2e`,
     name: `bare worker ${id} e2e fixture`,
     version: '1.0.0',
     entry: 'index.html',
-    assets: ['app.js', 'bare/worker.json', 'bare/bare.wasm', 'bare/workers/main.js.bundle'],
+    assets: [...assets],
     ...(isolated ? { crossOriginIsolated: true as const } : {}),
     capabilities: {
       fs: { quotaBytes: 64 * 1024 * 1024 },
@@ -75,10 +77,10 @@ describe.skipIf(!HERE)('a site\'s own Bare worker in a tab', () => {
     expect(await waitFor(() => !app.windows().includes(page), 30_000)).toBe(true)
   }
 
-  async function open (origin: string, manifest: Manifest, grants: readonly ExtraGrant[]): Promise<Page> {
-    const served = await serveApp(app, origin, manifest, 'fs', {
+  async function open (origin: string, id: string, isolated: boolean, udp: boolean, grants: readonly ExtraGrant[]): Promise<Page> {
+    const assets = Object.keys(files).map((path) => path.slice(1))
+    const served = await serveApp(app, origin, manifestFor(id, isolated, udp, assets), 'fs', {
       '/index.html': new TextEncoder().encode(HTML),
-      '/app.js': await bundleForApp(fileURLToPath(new URL('./bare-worker-entry.ts', import.meta.url))),
       ...files
     }, [], grants)
     expect(served).toEqual({ granted: true, registered: true })
@@ -126,9 +128,13 @@ describe.skipIf(!HERE)('a site\'s own Bare worker in a tab', () => {
   }
 
   beforeAll(async () => {
-    files = siteFiles(BUILD as string, WASM as string, fileURLToPath(new URL('./bare-worker/worker.js', import.meta.url)))
+    files = await siteFiles(
+      { plugin: PLUGIN as string, build: BUILD as string, wasm: WASM as string },
+      fileURLToPath(new URL('./bare-worker/worker.js', import.meta.url)),
+      fileURLToPath(new URL('./bare-worker-entry.ts', import.meta.url))
+    )
     app = await launchElectron({ appPath: '.', args: [HERMETIC_RESOLVER] })
-    view = await open(ORIGIN, manifestFor('main', true, true), udpGrants)
+    view = await open(ORIGIN, 'main', true, true, udpGrants)
   }, 240_000)
 
   afterAll(async () => {
@@ -207,7 +213,7 @@ describe.skipIf(!HERE)('a site\'s own Bare worker in a tab', () => {
   // Without the grant a loopback bind stays private to the program that made it (the host's rule), so what a site may not
   // do is be reached, or reach another program: a bind on every interface is refused, and nothing crosses.
   it('refuses a port on the network with a plain error, and carries nothing between workers, for a site that holds no grant', async () => {
-    const page = await open(UNGRANTED, manifestFor('ungranted', true, false), [])
+    const page = await open(UNGRANTED, 'ungranted', true, false, [])
     const refused = await call<{ error?: string, code?: string }>(page, 'udxStart', 'server', 40013, 40012, 1, '0.0.0.0')
     console.log(`without the grant, a bind on every interface: ${JSON.stringify(refused)}`)
     expect(refused).toEqual({ code: 'EACCES', error: 'permission denied' })
@@ -223,7 +229,7 @@ describe.skipIf(!HERE)('a site\'s own Bare worker in a tab', () => {
   }, 180_000)
 
   it('says why it cannot start in a site that is not cross-origin isolated', async () => {
-    const page = await open(PLAIN, manifestFor('plain', false, false), [])
+    const page = await open(PLAIN, 'plain', false, false, [])
     expect(await call(page, 'isolated')).toBe(false)
     await expect(call(page, 'round')).rejects.toThrow(/cross-origin isolated/)
     view = await navigateToFixture(app, `${ORIGIN}/`, TITLE)

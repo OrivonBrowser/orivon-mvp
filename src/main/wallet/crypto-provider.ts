@@ -33,7 +33,7 @@ import { ownSendOf, refuseUnreadPayment, sendChecks } from './own-send-check.js'
 import { answered, confirmed, CUT_SHORT, frame } from './sign-flow.js'
 import { lineFrom, placingOf, takePlace, Unplaceable } from './places.js'
 import type { TakenPlace } from './places.js'
-import { mustBeWanted, openSession, partiesOfCall } from './wallet-session.js'
+import { keyUnder, mustBeWanted, openSession, partiesOfCall } from './wallet-session.js'
 import type { Session, SessionDeps } from './wallet-session.js'
 
 /** How many times `prepare` may be asked again for keys. */
@@ -158,7 +158,7 @@ async function prepare (call: Call, session: Session, operation: CryptoOperation
   const asks = new Map<string, KeyAsk>()
   let keys: AnsweredKey[] | null = null
   for (let round = 0; ; round += 1) {
-    const asked: Asked = await crypto.prepare(operation, from, keys, about)
+    const asked: Asked = await crypto.prepare(operation, from, keys, about, keyUnder(session))
     mustBeWanted(context)
     if (!asked.ok || asked.kind !== 'keys') return { asked, asks }
     for (const ask of asked.keys) asks.set(nameOf(ask), ask)

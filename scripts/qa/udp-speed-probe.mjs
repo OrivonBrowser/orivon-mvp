@@ -1,7 +1,7 @@
 /**
  * How fast datagrams go between a page and this computer, in a real tab. Linux only; needs the end-to-end build (`node scripts/build/build-e2e.mjs`).
  * Usage: node scripts/run/run-headless.mjs node scripts/qa/udp-speed-probe.mjs [--runs N] [--only <kind>,...] [--mb N] [--profile <folder>] [--out <file>]
- *          [--build <checkout that built bare.wasm> --program <name>=<bare.wasm>... --native <bare> --native-modules <folder with udx-native>]
+ *          [--plugin <checkout of orivon-bare-wasm> --build <checkout that built bare.wasm> --program <name>=<bare.wasm>... --native <bare> --native-modules <folder with udx-native>]
  *
  * The kinds: `send` (a page's datagrams of 1,200 bytes to a socket of this program), `hear` (this program's to the page, which says how many came: at most
  * WINDOW are on the way), `flood` (this program sends as fast as the system takes, whatever comes), and with `--program` one UDX stream between two Bare workers:
@@ -49,7 +49,7 @@ export function dropsByPort (table) {
 
 /** @param {string[]} argv */
 export function parseArgs (argv) {
-  const options = { runs: 5, mb: 100, only: /** @type {string[] | undefined} */ (undefined), profile: '', out: 'qa-artifacts/udp-speed.json', build: '', native: '', nativeModules: '', programs: /** @type {Record<string, string>} */ ({}) }
+  const options = { runs: 5, mb: 100, only: /** @type {string[] | undefined} */ (undefined), profile: '', out: 'qa-artifacts/udp-speed.json', plugin: '', build: '', native: '', nativeModules: '', programs: /** @type {Record<string, string>} */ ({}) }
   for (let i = 0; i < argv.length; i += 2) {
     const [name, value] = [argv[i], argv[i + 1]]
     if (value === undefined) throw new Error(`${String(name)} needs a value`)
@@ -58,6 +58,7 @@ export function parseArgs (argv) {
     else if (name === '--only') options.only = value.split(',')
     else if (name === '--profile') options.profile = value
     else if (name === '--out') options.out = value
+    else if (name === '--plugin') options.plugin = value
     else if (name === '--build') options.build = value
     else if (name === '--native') options.native = value
     else if (name === '--native-modules') options.nativeModules = value
@@ -104,7 +105,7 @@ async function main () {
   const { launchElectron, closeElectron } = await import('../../test/support/launch-electron.mjs')
   const { findChrome, HERMETIC_RESOLVER, waitFor } = await import('../../test/support/smoke-helpers.mjs')
   const { bundleForApp, navigateToFixture, serveApp, siteFiles, waitForPageGlobal } = await helpers()
-  const page = await bundleForApp(join(ROOT, 'scripts/qa/udp-speed/page.ts'))
+  const entry = join(ROOT, 'scripts/qa/udp-speed/page.ts')
   const names = Object.keys(options.programs)
   const wanted = (/** @type {string} */ kind) => options.only === undefined || options.only.includes(kind)
   /** @type {Array<{ kind: string, program: string }>} */
@@ -124,15 +125,17 @@ async function main () {
     const html = `<!doctype html><html><head><title>${TITLE}</title><script src="/app.js"></script></head><body><h1>${TITLE}</h1></body></html>`
     for (const name of names.length === 0 ? ['none'] : names) {
       const origin = `https://udp-speed-${name}.orivon.test`
-      const bare = options.programs[name] === undefined ? {} : siteFiles(options.build, options.programs[name], WORKER)
+      const wasm = options.programs[name]
+      const noWorker = { replace: { 'bare-sidecar': join(ROOT, 'scripts/qa/udp-speed/no-sidecar.js') } }
+      const site = wasm === undefined ? { '/app.js': await bundleForApp(entry, 'iife', noWorker) } : await siteFiles({ plugin: options.plugin, build: options.build, wasm }, WORKER, entry)
       const ports = PORTS.map(String)
       const sends = ports.map((port) => `127.0.0.1:${port}`)
       const manifest = {
         orivonApiVersion: 0, id: `app.orivon.udp-speed-${name}`, name: `udp speed ${name}`, version: '1.0.0', entry: 'index.html',
-        assets: ['app.js', ...Object.keys(bare).map((path) => path.slice(1))], crossOriginIsolated: true,
+        assets: Object.keys(site).map((path) => path.slice(1)), crossOriginIsolated: true,
         capabilities: { fs: { quotaBytes: 64 << 20 }, net: { udp: { bind: { local: ports }, send: sends } } }
       }
-      const served = await serveApp(app, origin, manifest, 'fs', { '/index.html': new TextEncoder().encode(html), '/app.js': page, ...bare }, [], [{ capability: 'udp.bind.local', patterns: ports }, { capability: 'udp.send', patterns: sends }])
+      const served = await serveApp(app, origin, manifest, 'fs', { '/index.html': new TextEncoder().encode(html), ...site }, [], [{ capability: 'udp.bind.local', patterns: ports }, { capability: 'udp.send', patterns: sends }])
       if (!served.granted || !served.registered) throw new Error(`the site was not served: ${JSON.stringify(served)}`)
       origins.set(name, origin)
     }

@@ -92,6 +92,26 @@ export function pinningKeys (read: ReadKey, seed?: { readonly scheme: string, re
   }
 }
 
+/** Whose key an Account gives under a scheme at the path of the caller's address: the address's own, another, or none. */
+export type KeyUnder = (scheme: string) => Promise<'own' | 'other' | 'none'>
+
+/** One key in either form an Account gives it in: the 33 bytes of a compressed point, or its 32 without the parity. */
+function isSameKey (a: Uint8Array, b: Uint8Array): boolean {
+  const [long, short] = a.length < b.length ? [b, a] : [a, b]
+  const parity = long.length === 33 && short.length === 32 ? 1 : 0
+  return long.length === short.length + parity && short.every((byte, at) => byte === long[at + parity])
+}
+
+/**
+ * Tells whether a request at the path of the caller's address is still for the caller's key when it names another scheme than the one the address was read with. An Account gives a
+ * key only under a scheme and path its descriptors serve, so a key of another kind at the same path is `other` and a scheme it does not sign with there is `none`.
+ */
+export const keyUnder = (session: Pick<Session, 'publicKey' | 'readKey'> & { readonly address: Pick<SiteAddress, 'path'> }): KeyUnder => async (scheme) => {
+  const key = await session.readKey(scheme, session.address.path)
+  if (key === null) return 'none'
+  return isSameKey(key, session.publicKey) ? 'own' : 'other'
+}
+
 export interface SessionDeps {
   readonly service: Pick<WalletService, 'siteAddress' | 'accountOf'>
   readonly partiesOf: (context: ProviderContext) => ServedParties | undefined

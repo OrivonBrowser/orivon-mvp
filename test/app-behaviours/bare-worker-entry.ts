@@ -1,5 +1,5 @@
 // The page of e2e-app-bare-worker.test.ts: it starts the site's own worker through `bare-sidecar`, as a Pear desktop app
-// does, and exposes each case as a function on `window.bareE2e`.
+// does (the build answers that name with `orivon-bare-wasm`'s), and exposes each case as a function on `window.bareE2e`.
 
 import Sidecar from 'bare-sidecar'
 import { Buffer } from 'buffer'
