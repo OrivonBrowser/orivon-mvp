@@ -29,5 +29,11 @@ export function generatePassword (length: number = PASSWORD_LENGTH, random: Rand
     chars[i] = chars[j] as string
     chars[j] = held
   }
+  // A password that begins with `-` is one the CSV export marks with a quote (./passwords-csv.ts), which other
+  // programs read as part of it: the hyphen changes places with the first character that is not one.
+  if (chars[0] === '-') {
+    const other = chars.findIndex((char) => char !== '-')
+    if (other > 0) [chars[0], chars[other]] = [chars[other] as string, '-']
+  }
   return chars.join('')
 }

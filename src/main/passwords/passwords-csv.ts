@@ -59,12 +59,12 @@ export function parseCsvRows (text: string): string[][] {
 }
 
 /** A spreadsheet reads a cell that starts with one of these as a formula. */
-const FORMULA_START = /^'?[=+\-@\t\r]/
+const FORMULA_START = /^'*[=+\-@\t\r]/
 
 /**
  * A page chooses the username it gets saved under, so an export opened in a spreadsheet must not run it: a cell that
  * would start a formula gets one leading quote, which the spreadsheet shows as text. A cell that already starts with
- * a quote before such a character gets one more, so reading the file back removes exactly what was added.
+ * quotes before such a character gets one more, so reading the file back removes exactly what was added.
  */
 export function escapeFormulaCell (cell: string): string {
   return FORMULA_START.test(cell) ? `'${cell}` : cell

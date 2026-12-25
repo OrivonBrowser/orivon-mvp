@@ -101,6 +101,11 @@ describe('printPasswordsCsv', () => {
     expect(parsePasswordsCsv(text)).toEqual({ ok: true, logins, skipped: 0 })
   })
 
+  it('gives back a cell that begins with several quotes before such a character as it was', () => {
+    const logins = [{ origin: 'https://a.example', username: "''-abc", password: "'''=x" }]
+    expect(parsePasswordsCsv(printPasswordsCsv(logins))).toEqual({ ok: true, logins, skipped: 0 })
+  })
+
   it('round-trips through the parser', () => {
     const logins = [
       { origin: 'https://shop.example', username: 'ada', password: 'p,w"\r\nx' },
