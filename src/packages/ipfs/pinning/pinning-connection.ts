@@ -110,30 +110,29 @@ export interface PinningConnection {
 export function createPinningConnection ({ secrets, store }: { readonly secrets: SecretsApi | undefined, readonly store: CipherStore }): PinningConnection {
   /** What this run holds: the record, once opened or put, and whether a keyring seals it. */
   let held: { readonly settings: PinningSettings, readonly sealed: boolean } | undefined
-  let opened = false
+  /** The first opening of the stored record, which every read and write waits for: one still being opened is no "none", and never replaces what was put meanwhile. */
+  let opening: Promise<void> | undefined
 
   const keeps = async (): Promise<boolean> => secrets !== undefined && await secrets.available().catch(() => false)
 
+  const load = async (): Promise<void> => {
+    const ciphertext = store.get()
+    if (ciphertext === null || secrets === undefined) return
+    const settings = parseRecord(new TextDecoder().decode(await secrets.decrypt(fromBase64(ciphertext))))
+    if (settings !== undefined) held = { settings, sealed: true }
+  }
+  // A ciphertext that cannot be opened (the person's seed changed) is no connection; it is tried again at the next read, and stays until a put or forget replaces it.
+  const open = async (): Promise<void> => { await (opening ??= load().catch(() => { opening = undefined })) }
+
   const get = async (): Promise<PinningSettings | undefined> => {
-    if (!opened) {
-      opened = true
-      const ciphertext = store.get()
-      if (ciphertext !== null && secrets !== undefined) {
-        try {
-          const settings = parseRecord(new TextDecoder().decode(await secrets.decrypt(fromBase64(ciphertext))))
-          if (settings !== undefined) held = { settings, sealed: true }
-        } catch {
-          // A ciphertext that cannot be opened (the person's seed changed) is no connection; it stays until the next put or forget replaces it.
-          opened = false
-        }
-      }
-    }
+    await open()
     return held?.settings
   }
 
   const put = async (settings: PinningSettings): Promise<boolean> => {
     const text = recordOf(settings)
     if (parseRecord(text) === undefined) return false
+    await open()
     if (secrets !== undefined && await keeps()) {
       try {
         store.set(toBase64(await secrets.encrypt(new TextEncoder().encode(text))))
@@ -145,7 +144,7 @@ export function createPinningConnection ({ secrets, store }: { readonly secrets:
       store.clear()
       held = { settings, sealed: false }
     }
-    opened = true
+    opening = Promise.resolve()
     return true
   }
 
@@ -157,9 +156,10 @@ export function createPinningConnection ({ secrets, store }: { readonly secrets:
       return settings !== undefined && await put(settings)
     },
     forget: async () => {
+      await open()
       store.clear()
       held = undefined
-      opened = true
+      opening = Promise.resolve()
     },
     view: async () => {
       const settings = await get()
