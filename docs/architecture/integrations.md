@@ -1105,7 +1105,8 @@ Orivon keeps a list of what it has turned off ([ADR-TBD](../decisions/ADR-TBD-th
 It is one file, `orivon-revocations/1`, of at most 4096 entries: a `hash` (a declaration's hash, or the hash of the module a
 standard points at), an `origin` (a site, and so all it offers) or a `code` (a standard code), each with a reason of at most
 100 characters. The build carries a list in `resources/integrations/revocations.json`, and a browser asks for a newer one at an
-Orivon `.eth` name about once a day, through the verifier and the route of Orivon's own requests. The list with the newer
+Orivon `.eth` name about once a day, through the verifier and the route of Orivon's own requests. The list carries no signature, so a
+fetched one is taken only while the verifier holds the name as proven; an unproven answer changes nothing and is asked again. The list with the newer
 `issued` date is the one in force, and a profile keeps the newest it fetched in `integrations/revocations.json`.
 
 What a list does, with no question to the person:
