@@ -352,6 +352,15 @@ describe('permissionGateSubsystem', () => {
     expect(checkHandler(fakeTab(`${REMEMBERED_SITE}/`), 'notifications', REMEMBERED_SITE, {})).toBe(true)
   })
 
+  it('watches every page\'s presses from the start, so the first one counts', async () => {
+    permissionGateSubsystem.beforeReady?.()
+    const tab = fakeTab()
+    fakeApp.emit('web-contents-created', {}, tab)
+    tab.touch('mouseDown')
+    const { tabPromptState } = await import('../tab-prompts.js')
+    expect(tabPromptState(tab).pressedAt).toEqual(expect.any(Number))
+  })
+
   // The check handler is synchronous and cannot ask, so it never allows.
   it('never allows an external link from the check handler', () => {
     expect(defaultSessionHandlers().checkFrom('openExternal', 'https://shop.example/')).toBe(false)

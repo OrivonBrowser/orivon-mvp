@@ -18,6 +18,7 @@ import { EXCLUSIVE_ACCESS, isAllowed } from './allowed-permissions.js'
 import { handleDevicePermission } from './device-permission-handler.js'
 import { handleDisplayMedia } from './display-media-handler.js'
 import { originFromUrl } from '../../broker/policy/origin.js'
+import { tabPromptState } from './tab-prompts.js'
 import { createExternalLinks, type LinkRouting } from './external-links.js'
 import { askSite } from '../site-settings/ask-site.js'
 import { NotificationDecisions } from './notification-decisions.js'
@@ -171,6 +172,8 @@ export const permissionGateSubsystem: Subsystem = {
   critical: true,
   beforeReady: () => {
     app.on('session-created', denyByDefault)
+    // Watched from the start: a page's first press is before its first question, and a link's answer depends on it.
+    app.on('web-contents-created', (_event, contents) => { tabPromptState(contents) })
   },
   // Belt-and-suspenders for a timing question this fix cannot fully close
   // from JS: Electron's own docs do not state exactly when the default
