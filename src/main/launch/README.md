@@ -12,7 +12,7 @@ right place and steps aside if that profile is already open; `profile-store.ts` 
 `shipped-code.ts` loads the compiled form of the bundle a package carries (ADR-0123), and where there is none
 `compile-cache.ts` turns on Node's compile cache, in a folder every profile shares (`docs/development/packaging.md` section Compiled code cache);
 `pid-liveness.ts` is the one check both it and `profile-store.ts` use to tell a marker's process from one
-the OS has since reused its pid for (after a reboot, told by the boot id on Linux, which setting the clock does not move);
+the OS has since reused its pid for;
 `private-picture.ts` gives a new private session the new tab's picture of the profile that opened it, copied asynchronously because it can be 20 MB;
 `public-seed.ts` is the one list of what a new profile or a private session is given from the default profile;
 `unpacked-app-image.ts` finds the `AppRun` an AppImage unpacked by the one-line installer keeps beside its executable (such a copy has no `APPIMAGE`, and a desktop entry that outlives a run must start it through that file, which decides at each start whether the sandbox can be used); `own-app-image.ts` drops a foreign AppImage's env; `peer-spawn.ts` starts another Orivon process; `relaunch.ts` is the one command line a restart starts with (the switches of this start, and the one site a caller wants back, by its origin alone, since a command line is readable by every user of the computer and a path can hold a token) and the program it starts, which inside an AppImage is the AppImage file, as for a peer, never the executable in the mount that ends with this process; `profiles-service.ts` is what the rest of the shell asks:
