@@ -184,8 +184,9 @@ export function createHostAsks (options: HostAsksOptions = {}): HostAsks {
       // A host makes its asks' ids from 1, so an answer that comes after the host was replaced would settle an ask of the next one: it is dropped, as every other answer here is.
       readerWord: (id, row) => {
         const asked = generation
-        answerReaderWord(readerWordNow, id, row).then((answer) => {
-          if (asked === generation) reply(answer)
+        // A name resolver's row arrives as the handle the host was told of it under; the providers rate it by its registry id, and the host is answered by the name it asked.
+        answerReaderWord(readerWordNow, id, nameResolvers.rowOf(row)?.row ?? row).then((answer) => {
+          if (asked === generation) reply({ ...answer, row })
         }).catch(() => { console.error('[verifier] a reader answer could not be sent to the host') })
       },
       // The addresses of a name as the name relay finds them. A host makes its asks' ids from 1, so an answer that comes after the host was replaced would settle an ask of the next one for another name: it is dropped.
