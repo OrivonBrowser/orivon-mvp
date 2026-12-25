@@ -14,7 +14,7 @@ vi.mock('../../shell/tab-view.js', () => ({
     made.push({ partition, url: options.target })
     let bounds = { x: 0, y: 0, width: 0, height: 0 }
     return {
-      webContents: { isDestroyed: () => false, close: () => {}, setWindowOpenHandler: () => {}, on: () => {}, loadURL: async () => {} },
+      webContents: { isDestroyed: () => false, close: () => {}, setWindowOpenHandler: () => {}, on: () => {}, loadURL: async () => {}, ipc: { on: () => {} } },
       setBounds: (box: typeof bounds) => { bounds = box },
       getBounds: () => bounds,
       getVisible: () => true

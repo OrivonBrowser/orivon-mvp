@@ -120,12 +120,14 @@ export function tabWebPreferences (preload: string, partition: string | undefine
  * appTabOrigins below for why watchAppTab needs it. A trailing options
  * object, not two more positional strings: both are optional and hard to
  * tell apart at a call site by position alone. */
-export function makeTabView (preload: string, partition: string | undefined, additionalArguments?: string[], opts: { backgroundColor?: string, target?: string } = {}): WebContentsView {
+export function makeTabView (preload: string, partition: string | undefined, additionalArguments?: string[], opts: { backgroundColor?: string, target?: string, noDialogs?: boolean } = {}): WebContentsView {
   // Only the shell's own pages carry a backing colour (above): a view without one is for the web, and the gate in
   // ../startup/web-ready.ts must have kept every path to it shut. This is the tripwire for a path it missed.
   if (opts.backgroundColor === undefined && !isWebContentReady()) console.error('[startup] web view made before web content may load')
   prepareTabPartition(partition, true)
-  const view = new WebContentsView({ webPreferences: tabWebPreferences(preload, partition, additionalArguments) })
+  // A view no one watches the dialogs of (a widget) raises none: Electron's own handling would draw a native box.
+  const preferences = tabWebPreferences(preload, partition, additionalArguments)
+  const view = new WebContentsView({ webPreferences: opts.noDialogs === true ? { ...preferences, disableDialogs: true } : preferences })
   if (opts.backgroundColor !== undefined) {
     view.setBackgroundColor(opts.backgroundColor)
     recordViewBackground(view.webContents.id, opts.backgroundColor)
