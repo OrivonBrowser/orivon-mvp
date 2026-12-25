@@ -17,7 +17,7 @@ import { pageMenuItems } from './page-menu-items.js'
 import { forgetNavigation, leaveAllowed } from './leave-page-prompt.js'
 import { watchPageDialogs } from './page-dialogs.js'
 import { watchTouch } from './closing/page-unload.js'
-import { windowOpenHandler } from './popups.js'
+import { reportingOpens, windowOpenHandler } from './popups.js'
 import { appWindowFor } from './page-window/for-tab.js'
 import { watchFileNavigation } from './local-file-navigation.js'
 import { repartitionBeforeCommit, repartitionOnFileBlock } from './pre-partition.js'
@@ -426,7 +426,7 @@ export function wireView (id: string, record: TabRecord): void {
   // (./popups.ts); a shift-click opens a new window instead, but with a
   // fresh tab in it, partitioned exactly as an ordinary tab there would be
   // -- never the opener's own session.
-  wc.setWindowOpenHandler(windowOpenHandler({
+  wc.setWindowOpenHandler(windowOpenHandler(reportingOpens({
     atCapacity: () => record.host.atCapacity(),
     openTab: (url, active, loadOptions) => record.host.openTab(url, active, loadOptions, record.tunnelChoice),
     adoptPopup: (view, partition, url, active) => {
@@ -453,7 +453,7 @@ export function wireView (id: string, record: TabRecord): void {
     openExternal: (url) => { void askExternalLink(wc, url).then((allowed) => { if (allowed) return shell.openExternal(url) }).catch(() => {}) },
     leaveFor: (url, from) => leaveForOpen(record, from.url, url, from.partition),
     chooseLeave: async (leave) => await chooseLeave(wc, leave)
-  }, () => {
+  }, (target, url) => { record.host.tabLifecycle?.pageOpened(wc, target, url) }), () => {
     const url = wc.getURL()
     const route = routeForOpened(record, url)
     return { url, partition: record.partition, websitePageOfApp: isWebsitePageOfApp(url, appTabViews.has(record.view)), ...(route === undefined ? {} : { route }) }

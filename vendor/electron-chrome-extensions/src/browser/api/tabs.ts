@@ -76,7 +76,7 @@ export function filterTabDetails(
  * menu entry), as it may see it: `filterTabDetails`, and with `activeTab` also the address, title and icon
  * of the web page the tab holds. An address still loading is another document, so it is not given. */
 export function tabAsInvoked(
-  extension: Electron.Extension | undefined,
+  extension: Electron.Extension | null | undefined,
   details: Partial<chrome.tabs.Tab>,
 ): Partial<chrome.tabs.Tab> | undefined {
   const manifest = (extension?.manifest ?? {}) as chrome.runtime.Manifest

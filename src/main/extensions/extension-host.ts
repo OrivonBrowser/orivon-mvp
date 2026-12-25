@@ -369,6 +369,7 @@ export function attachExtensionShell (ctx: SubsystemContext, services: ShellServ
   }
 
   services.tabLifecycle.subscribe({
+    pageOpened: (source, target, url) => { hostForSession(source.session)?.navigationTargetCreated(source, target, url) },
     tabClosing: (info) => {
       const wc = info.record.view.webContents
       if (info.reason === 'moved' && trackedTabs.has(wc)) movingTabs.add(wc)

@@ -1015,6 +1015,10 @@ and `api/common.ts`/`impl.ts` sit on the same import path and needed no patch of
 95. **A closed page does not stop an event.** `src/browser/router.ts`: `sendEvent` passes over a destroyed
     host instead of returning. Reason: a tab's `destroyed` handler sends `tabs.onRemoved` while the page that
     closed is still listed, so every listener after it heard nothing.
+96. **`chrome.webNavigation` reports what happened.** `src/browser/api/web-navigation.ts`: `onCompleted` carries the
+    loaded frame's own address and is sent once, from `did-frame-finish-load`; `onCreatedNavigationTarget` is sent
+    for a tab a page opened (`navigationTargetCreated` in `src/browser/index.ts`, called by the host), not for the
+    first link a tab follows; `onErrorOccurred` is sent for a failed navigation.
 
 Nothing else changed; upstream code is not reformatted.
 
