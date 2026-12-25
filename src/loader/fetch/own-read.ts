@@ -21,3 +21,26 @@ export function ownReadToken (): string {
 export function asOwnRead (url: string, headers: Readonly<Record<string, string>> = {}): Record<string, string> {
   return servedByVerifier(url) ? { ...headers, [OWN_READ_HEADER]: TOKEN } : { ...headers }
 }
+
+const REDIRECT_STATUSES: ReadonlySet<number> = new Set([301, 302, 303, 307, 308])
+/** Chromium's own bound on one request's redirects. */
+const MAX_HOPS = 20
+
+/**
+ * A GET that follows its redirects the way the address calls for. The network stack keeps a request's headers across a
+ * redirect to any host, so a read that starts at a host the verifier serves, and therefore carries the mark, is followed
+ * here: `send` is asked again for each hop, with that hop's own address. Any other read is left to the stack.
+ */
+export async function getByHop (url: string, send: (target: string, redirect: 'follow' | 'manual') => Promise<Response>): Promise<Response> {
+  if (!servedByVerifier(url)) return await send(url, 'follow')
+  let target = url
+  for (let hop = 0; hop <= MAX_HOPS; hop++) {
+    const response = await send(target, 'manual')
+    const location = REDIRECT_STATUSES.has(response.status) ? response.headers.get('location') : null
+    if (location === null) return response
+    const next = new URL(location, target)
+    if (next.protocol !== 'https:' && next.protocol !== 'http:') throw new TypeError('redirected to an address that is not a web one')
+    target = next.href
+  }
+  throw new TypeError('too many redirects')
+}

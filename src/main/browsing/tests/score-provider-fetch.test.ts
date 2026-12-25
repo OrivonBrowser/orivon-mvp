@@ -12,6 +12,7 @@ afterEach(() => { forgetSystemSettings() })
 vi.mock('electron', () => ({ net: { fetch: vi.fn(), request: vi.fn() }, session: { defaultSession: { resolveProxy: vi.fn() } } }))
 
 const { net, session } = await import('electron')
+const { OWN_READ_HEADER } = await import('../../../loader/fetch/content-root.js')
 const { netFetchJson } = await import('../score-provider-client.js')
 const { setLookupSessionSource, setDirectLookupSource } = await import('../../route/lookup-session.js')
 const { setOwnRequests } = await import('../../route/own-requests.js')
@@ -23,6 +24,7 @@ function respondWith (statusCode: number, body: string): void {
   vi.mocked(net.request).mockImplementationOnce((() => {
     const request = new EventEmitter() as EventEmitter & { end: () => void, abort: () => void }
     request.abort = () => {}
+    Object.assign(request, { setHeader: () => {} })
     request.end = () => {
       queueMicrotask(() => {
         const answer = Readable.from([Buffer.from(body)]) as Readable & { statusCode: number, headers: Record<string, string> }
@@ -120,8 +122,59 @@ describe('netFetchJson, for a provider the verifier serves', () => {
 
   it('is asked when the session sends the name to the verifier', async () => {
     resolveProxy.mockResolvedValue('DIRECT')
-    vi.mocked(net.fetch).mockResolvedValueOnce(new Response('{"a":1}', { status: 200 }))
+    respondWith(200, '{"a":1}')
 
     expect(await netFetchJson('https://scores-direct.eth/provider.json')).toEqual({ kind: 'ok', body: { a: 1 } })
+  })
+})
+
+describe('netFetchJson, when a provider the verifier serves answers with a redirect', () => {
+  const asked: Array<{ url: string, redirect: string, headers: string[] }> = []
+
+  /** Each request answers in turn: a string is a redirect to it, `null` is the JSON file. */
+  function answers (...hops: Array<string | null>): void {
+    asked.length = 0
+    vi.mocked(net.request).mockImplementation(((options: { url: string, redirect: string }) => {
+      const hop = hops[asked.length]
+      const sent = { url: options.url, redirect: options.redirect, headers: [] as string[] }
+      asked.push(sent)
+      const request = new EventEmitter() as EventEmitter & { end: () => void, abort: () => void, setHeader: (name: string) => void }
+      request.abort = () => {}
+      request.setHeader = (name) => { sent.headers.push(name.toLowerCase()) }
+      request.end = () => {
+        queueMicrotask(() => {
+          if (typeof hop === 'string') { request.emit('redirect', 302, 'GET', hop, {}); return }
+          const answer = Readable.from([Buffer.from('{"a":1}')]) as Readable & { statusCode: number, headers: Record<string, string> }
+          answer.statusCode = 200
+          answer.headers = {}
+          request.emit('response', answer)
+        })
+      }
+      return request
+    }) as never)
+  }
+
+  const marked = (): boolean[] => asked.map((request) => request.headers.includes(OWN_READ_HEADER))
+
+  beforeEach(() => { vi.mocked(session.defaultSession.resolveProxy).mockResolvedValue('DIRECT') })
+
+  for (const [way, origin] of [['the ordinary way', undefined], ["an app's route", APP]] as const) {
+    it(`follows it by ${way}, marking only the requests that go to the verifier`, async () => {
+      answers('https://scores-hop.eth/b.json', 'https://web.example/c.json', null)
+
+      expect(await netFetchJson('https://scores-hop.eth/a.json', origin)).toEqual({ kind: 'ok', body: { a: 1 } })
+
+      expect(asked.map((request) => request.url)).toEqual(['https://scores-hop.eth/a.json', 'https://scores-hop.eth/b.json', 'https://web.example/c.json'])
+      expect(asked.every((request) => request.redirect === 'manual')).toBe(true)
+      expect(marked()).toEqual([true, true, false])
+    })
+  }
+
+  it('gives up on a loop of redirects', async () => {
+    answers(...new Array<string>(40).fill('https://scores-loop.eth/a.json'))
+
+    expect(await netFetchJson('https://scores-loop.eth/a.json')).toMatchObject({ kind: 'failed' })
+
+    expect(asked.length).toBeLessThanOrEqual(21)
   })
 })

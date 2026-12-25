@@ -77,7 +77,8 @@ export function looksLikeSvg (text: string): boolean {
       continue
     }
     if (trimmed.startsWith('<!--')) {
-      const end = trimmed.indexOf('-->')
+      // From past the opening `<!--`, whose own dashes end no comment.
+      const end = trimmed.indexOf('-->', 4)
       if (end === -1) return false
       rest = trimmed.slice(end + 3)
       continue

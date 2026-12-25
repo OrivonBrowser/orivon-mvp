@@ -62,7 +62,8 @@ jobs:
           git push --force origin "HEAD:refs/heads/$BRANCH"
           cp "$CHECKPOINT" "$RUNNER_TEMP/checkpoint.json"
 
-          number=$(gh pr list --head "$BRANCH" --base main --state open --json number --jq '.[0].number // empty')
+          # --head matches a branch name in any fork too: only this repository's own pull request is this job's.
+          number=$(gh pr list --head "$BRANCH" --base main --state open --json number,isCrossRepository --jq '[.[] | select(.isCrossRepository | not)][0].number // empty')
           if [ -z "$number" ]; then
             cat > "$RUNNER_TEMP/body.md" <<'BODY'
           ## What changes for the user
@@ -90,7 +91,7 @@ jobs:
           else
             echo "Pull request #$number already carries this branch; the push updated it."
           fi
-          echo "number=$(gh pr list --head "$BRANCH" --base main --state open --json number --jq '.[0].number // empty')" >> "$GITHUB_OUTPUT"
+          echo "number=$(gh pr list --head "$BRANCH" --base main --state open --json number,isCrossRepository --jq '[.[] | select(.isCrossRepository | not)][0].number // empty')" >> "$GITHUB_OUTPUT"
 
       # main takes only an up-to-date branch whose `check` passed, and the e2e shards CI selected are kept green by
       # whoever merges (testing.md), so both have to pass. When main moved past the branch meanwhile, the branch is

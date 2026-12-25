@@ -20,7 +20,7 @@ describe('showApp', () => {
     const other = shellWindow()
     const tab = {}
     const windows: AppWindows = { liveTabsOn: () => [tab], findTab: (contents) => contents === (tab as never) ? { window: holder.entry, tabId: 't1' } : null, focused: () => other.entry }
-    showApp(windows, APP, {})
+    expect(showApp(windows, APP, {})).toEqual({ page: tab, opened: false })
     expect(holder.activateTab).toHaveBeenCalledWith('t1')
     expect(holder.window['restore']).toHaveBeenCalled()
     expect(holder.window['focus']).toHaveBeenCalled()
@@ -33,7 +33,10 @@ describe('showApp', () => {
     const other = shellWindow()
     const from = {}
     const windows: AppWindows = { liveTabsOn: () => [], findTab: (contents) => contents === (from as never) ? { window: origin.entry, tabId: 't9' } : null, focused: () => other.entry }
-    showApp(windows, APP, from)
+    const opened = {}
+    origin.createTab.mockReturnValue('new')
+    Object.assign(origin.entry.tabs, { record: (id: string) => id === 'new' ? { view: { webContents: opened } } : undefined })
+    expect(showApp(windows, APP, from)).toEqual({ page: opened, opened: true })
     expect(origin.createTab).toHaveBeenCalledWith(`${APP}/`, true, undefined, undefined)
     expect(origin.window['focus']).toHaveBeenCalled()
     expect(other.createTab).not.toHaveBeenCalled()

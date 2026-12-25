@@ -132,7 +132,8 @@ function masked (text: string): number {
 }
 
 /**
- * True for an SVG with few enough `<use>` elements and masks, no `<marker>` (drawn at every point of a path, and markers in
+ * True for an SVG that declares no entity (entities that expand one another grow without bound while being parsed, and a
+ * real icon declares none), with few enough `<use>` elements and masks, no `<marker>` (drawn at every point of a path, and markers in
  * markers multiply) or `<feImage>` (draws another element again), no reference or style written so that it cannot be read
  * here (a stylesheet as an address among them), and no picture inside it that is past these bounds itself. `nested` is an SVG inside an SVG, which may hold no
  * third one.
@@ -140,6 +141,7 @@ function masked (text: string): number {
 function svgIsBounded (written: string, decode: (url: string) => Uint8Array | null, typeOf: (bytes: Uint8Array) => SniffedImageType | null, nested: boolean): boolean {
   // Drawing programs break a picture's base64 into lines this way; an address drops them.
   const text = written.replace(/&#(?:0*(?:9|10|13)|x0*(?:9|a|d));/gi, '')
+  if (/<!entity/i.test(text)) return false
   if ((text.match(/<(?:[^\s<>/:]+:)?use[\s/>]/g)?.length ?? 0) + masked(text) > MAX_SVG_REPEATS) return false
   if (/<(?:[^\s<>/:]+:)?(?:marker|feImage)[\s/>]|data:text\/css/i.test(text) || /(?:href|style)\s*=\s*(?:"[^"]*&#|'[^']*&#)/.test(text)) return false
   for (const url of text.match(/data:image\/[^"'()<>]*/gi) ?? []) {

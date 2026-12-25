@@ -5,7 +5,7 @@
 import { askableScheme, isHandableScheme, MAX_ROUTED_URL_LENGTH, type AppLinkOption, type LinkAnswer, type LinkRouting } from '../sessions/external-links.js'
 import { tabPromptState, type PromptingTab, type TabPromptState } from '../sessions/tab-prompts.js'
 import type { AppDirectory } from './app-directory.js'
-import type { OpenUrlQueue } from './open-url-queue.js'
+import type { Meant, OpenUrlQueue } from './open-url-queue.js'
 import type { SchemeChoices } from './scheme-choices.js'
 
 /** How long one wait for the next link lasts before the page asks again: under the preload's call budget, so the answer is always ours. */
@@ -19,8 +19,10 @@ export interface SchemeRoutingDeps<W> {
   readonly chooseApp: (window: W, question: Parameters<LinkRouting<W>['choose']>[1], apps: readonly AppLinkOption[], tab: PromptingTab) => Promise<LinkAnswer>
   /** Draws "make this app your default". True only when the person agreed. */
   readonly confirmDefault: (tab: PromptingTab, question: { scheme: string, origin: string, replaces?: string | undefined }) => Promise<boolean>
-  /** Shows the app's tab in front, opening one when it has none. */
-  readonly showApp: (origin: string, from: PromptingTab | undefined) => void
+  /** Shows the app's tab in front, opening one when it has none, and says which page that is. */
+  readonly showApp: (origin: string, from: PromptingTab | undefined) => Meant | undefined
+  /** Spends the browser's own record of a click or key press in `tab`; false when there is none to spend. */
+  readonly takeActivation: (tab: PromptingTab) => boolean
 }
 
 /** The tab that sent a control call, as far as the wait for a link reads it. */
@@ -54,8 +56,8 @@ export function createSchemeRouting<W> (deps: SchemeRoutingDeps<W>): { routing: 
       // Checked again here, at the moment of delivery: the answer was read before the person decided.
       void apps.appAt(origin, scheme).then((app) => {
         if (app === undefined) return
-        queue.push(origin, url)
-        deps.showApp(origin, from)
+        // The tab is chosen first, so that the page in front is the one that gets the link.
+        queue.push(origin, url, deps.showApp(origin, from))
       }).catch(() => {})
     }
   }
@@ -71,7 +73,7 @@ export function createSchemeRouting<W> (deps: SchemeRoutingDeps<W>): { routing: 
       page?.on?.('did-start-navigation', leaves)
       page?.once?.('destroyed', leave)
       try {
-        return await queue.next(origin, OPEN_URL_POLL_MS, gone.signal)
+        return await queue.next(origin, OPEN_URL_POLL_MS, gone.signal, page)
       } finally {
         abandoned.removeEventListener('abort', leave)
         page?.removeListener?.('did-start-navigation', leaves)
@@ -87,7 +89,8 @@ export function createSchemeRouting<W> (deps: SchemeRoutingDeps<W>): { routing: 
       const tab = caller.contents?.() as (PromptingTab & { isDestroyed?: () => boolean }) | undefined
       if (tab === undefined || tab.isDestroyed?.() === true) return false
       const state: TabPromptState = tabPromptState(tab)
-      if (state.prompting) return false
+      // The preload's own check of a gesture does not bind a page's process, so the question needs one the browser saw.
+      if (state.prompting || !deps.takeActivation(tab)) return false
       state.prompting = true
       try {
         const agreed = await deps.confirmDefault(tab, { scheme, origin, replaces: current })

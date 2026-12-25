@@ -75,10 +75,11 @@ function build (apps: FakeApp[]) {
   const choices = new SchemeChoices(null)
   const queue = new OpenUrlQueue()
   const confirmDefault = vi.fn(async (_tab: unknown, _question: { scheme: string, origin: string, replaces?: string | undefined }) => true)
-  const showApp = vi.fn()
+  const showApp = vi.fn(() => undefined)
+  const takeActivation = vi.fn((_tab: unknown) => true)
   const chooseApp = vi.fn(async () => ({ kind: 'cancel' as const }))
-  const { routing, host } = createSchemeRouting({ apps: createAppDirectory(() => broker(apps)), choices, queue, chooseApp, confirmDefault, showApp })
-  return { routing, host, choices, queue, confirmDefault, showApp, chooseApp }
+  const { routing, host } = createSchemeRouting({ apps: createAppDirectory(() => broker(apps)), choices, queue, chooseApp, confirmDefault, showApp, takeActivation })
+  return { routing, host, choices, queue, confirmDefault, showApp, chooseApp, takeActivation }
 }
 
 const settle = async (): Promise<void> => { await new Promise((resolve) => setTimeout(resolve, 0)) }
@@ -130,6 +131,15 @@ describe('host.requestHandler', () => {
     expect(confirmDefault).toHaveBeenCalledWith(tab, { scheme: 'magnet', origin: TORRENT, replaces: undefined })
     expect(choices.get('magnet')).toBe(TORRENT)
     expect(tabPromptState(tab).prompting).toBe(false)
+  })
+
+  it('asks only after a click or key press the browser itself saw in that tab', async () => {
+    const { host, confirmDefault, takeActivation } = setup()
+    const tab = fakeTab()
+    takeActivation.mockReturnValue(false)
+    expect(await host.requestHandler(TORRENT, 'magnet', { contents: () => tab })).toBe(false)
+    expect(confirmDefault).not.toHaveBeenCalled()
+    expect(takeActivation).toHaveBeenCalledWith(tab)
   })
 
   it('names the app it would replace', async () => {

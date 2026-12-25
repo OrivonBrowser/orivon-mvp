@@ -5,14 +5,15 @@
 
 import type { Net, Session } from 'electron'
 import { createRequestFetch } from '../../loader/electron/request-fetch.js'
-import { asOwnRead } from '../../loader/fetch/own-read.js'
+import { asOwnRead, getByHop } from '../../loader/fetch/own-read.js'
 import { answerRouteChallenge } from './lookup-session.js'
 
 /**
  * Rejects with the signal's reason when it fires, and with the request's error when it fails. A read of a host the verifier
  * serves carries the mark of the shell's own reads, as every other read the main process makes of such a host does: it must
- * not be handed to the handler of an app served at that name.
+ * not be handed to the handler of an app served at that name. Each redirect of such a read decides the mark anew.
  */
 export async function fetchThroughRoute (net: Pick<Net, 'request'>, session: Session, url: string, signal: AbortSignal): Promise<Response> {
-  return await createRequestFetch({ net, session, answer: answerRouteChallenge })(url, { signal, headers: asOwnRead(url) })
+  const fetch = createRequestFetch({ net, session, answer: answerRouteChallenge })
+  return await getByHop(url, async (target, redirect) => await fetch(target, { signal, redirect, headers: asOwnRead(target) }))
 }

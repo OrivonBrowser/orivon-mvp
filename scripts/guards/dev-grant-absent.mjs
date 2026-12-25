@@ -28,7 +28,8 @@ import { isInvokedDirectly, relativeToRoot } from '../lib/cli.mjs'
  * against a single hook and silently stopped covering the whole flag the
  * moment a second one was added behind it. **Add the global's name here in
  * the same change that adds the global**, or the build proves nothing about
- * it. The flag they share is what makes one list correct -- anything gated
+ * it; its test reads `src/` and fails on an `ORIVON_TEST_*` or `__orivonDev*`
+ * name that is missing. The flag they share is what makes one list correct -- anything gated
  * on a different flag needs its own reasoning, not an extra entry here.
  */
 export const DEV_MARKERS = [
@@ -43,7 +44,12 @@ export const DEV_MARKERS = [
   'ORIVON_TEST_NYM_MODULE', 'ORIVON_TEST_RELEASE_NOTES', 'ORIVON_TEST_UPDATE_RELEASE', '__orivonDevUpdateCheckNow', '__orivonDevTabTunnel',
   '__orivonDevNetworkService', 'ORIVON_TEST_NETWORK_SERVICE_REAPPLY_DELAY_MS', 'ORIVON_TEST_NETWORK_SERVICE_HOLD_BOUND_MS',
   'ORIVON_TEST_NAME_RELAY_DOH_URL', '__orivonDevStartup', 'ORIVON_TEST_WEB_READY_DELAY_MS', 'ORIVON_TEST_NO_PAINT_HOLD',
-  '__orivonDevWindowSystemEnd', 'ORIVON_TEST_CLOCK_OFFSET_MS'
+  '__orivonDevWindowSystemEnd', 'ORIVON_TEST_CLOCK_OFFSET_MS',
+  'ORIVON_TEST_BACKGROUND_PIN_DELAY_MS', 'ORIVON_TEST_BEACON_APIS', 'ORIVON_TEST_CHECKPOINT_ROOT_APIS', 'ORIVON_TEST_DICTIONARY_URL',
+  'ORIVON_TEST_DNS_SERVERS', 'ORIVON_TEST_DOH', 'ORIVON_TEST_ETH_FIXTURES', 'ORIVON_TEST_ETH_FIXTURES_NEED_CHECKPOINT',
+  'ORIVON_TEST_ETH_NOT_SYNCED_MS', 'ORIVON_TEST_ETH_RPCS', 'ORIVON_TEST_IPFS_GATEWAYS', 'ORIVON_TEST_IPFS_NODE',
+  'ORIVON_TEST_IPFS_NODE_RETRY_WAIT_MS', 'ORIVON_TEST_LIGHT_BEACONS', 'ORIVON_TEST_SCORE_ANSWER_KEPT_MS', 'ORIVON_TEST_SHIPPED_CHECKPOINT_AGE_DAYS',
+  'ORIVON_TEST_STORE_BASE_URL', 'ORIVON_TEST_STORE_PUBLISHER_KEY_HASH', 'ORIVON_TEST_SWARM_ENDPOINTS', 'ORIVON_TEST_UPDATE_WATCH_MS'
 ]
 
 /** Retained as the single-marker name earlier callers import. */

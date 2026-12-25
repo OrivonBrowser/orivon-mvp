@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest'
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { DEFAULT_BEACON_APIS, DEFAULT_CONSENSUS_RPC, DEFAULT_ROOT_APIS, NotFoundAnswer as ScriptNotFound, agreedCheckpoint } from '../refresh-eth-checkpoint.mjs'
 import { NotFoundAnswer, fetchAgreedCheckpoint } from '../../../src/main/verifier/checkpoint-fetch.js'
 import { DEFAULT_ENDPOINTS } from '../../../src/main/verifier/endpoints.js'
@@ -169,5 +171,14 @@ describe('the release script and the browser', () => {
     expect((await agreedCheckpoint(forScript(get), [A, B], A, [C])).agreedBy).toEqual([A, B, C])
     const lying = async (url: string): Promise<unknown> => url.startsWith(C) ? { data: { root: OTHER.slice(2) } } : await get(url)
     await expect(agreedCheckpoint(forScript(lying), [A, B], A, [C])).rejects.toThrow(/disagree on the block/)
+  })
+})
+
+describe('refresh-eth-checkpoint.yml', () => {
+  it('takes only a pull request from this repository as its own, never one of a fork with the same branch name', () => {
+    const lookups = readFileSync(join(process.cwd(), '.github', 'workflows', 'refresh-eth-checkpoint.yml'), 'utf8')
+      .split('\n').filter((line) => line.includes('gh pr list'))
+    expect(lookups.length).toBeGreaterThan(0)
+    for (const line of lookups) expect(line).toMatch(/--json [^ ]*isCrossRepository.*select\(\.isCrossRepository \| not\)/)
   })
 })
