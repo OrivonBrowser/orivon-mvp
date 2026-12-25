@@ -43,6 +43,7 @@ function setup (over: Partial<PermissionsApiDeps> = {}, manifest: Record<string,
     ask,
     identity: async () => ({ name: 'Tidy Tabs', icon: undefined }),
     nag: createNagLimit(),
+    takeGesture: () => true,
     ...over
   })
   const event = (type: 'frame' | 'service-worker' = 'frame'): ApiEvent => ({ type, sender: undefined, extension: { id: ID, manifest } })
@@ -78,6 +79,12 @@ describe('parseRequest', () => {
 })
 
 describe('permissions.request', () => {
+  it('raises no sheet on the page\'s own word that the person acted, when the browser saw no input', async () => {
+    const { call, ask } = setup({ takeGesture: () => false })
+    await expect(call('permissions.request', { permissions: ['history'] }, true)).rejects.toThrow(GESTURE_ERROR)
+    expect(ask).not.toHaveBeenCalled()
+  })
+
   it('resolves true without asking when everything is held', async () => {
     const { call, ask } = setup()
     expect(await call('permissions.request', { permissions: ['storage'], origins: ['https://required.example/*'] }, false)).toBe(true)
@@ -186,7 +193,7 @@ describe('permissions.request', () => {
       extensions: () => undefined,
       session: { extensions: { getExtension: () => null } }
     } as unknown as ExtensionApiContext, {
-      target: () => ({ window: {} as never, tabId: 't' }), ask: async () => true, identity: async () => ({ name: 'x', icon: undefined }), nag: createNagLimit()
+      target: () => ({ window: {} as never, tabId: 't' }), ask: async () => true, identity: async () => ({ name: 'x', icon: undefined }), nag: createNagLimit(), takeGesture: () => true
     })
     const event: ApiEvent = { type: 'frame', sender: undefined, extension: { id: ID, manifest: MANIFEST } }
     expect(await (handlers.get('permissions.request') as Handler)(event, { permissions: ['history'] }, true)).toBe(false)
