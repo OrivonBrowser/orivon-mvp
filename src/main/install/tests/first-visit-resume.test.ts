@@ -115,6 +115,30 @@ describe('an app that was allowed and is not yet pinned', () => {
       })
     }
 
+    it('withdraws the question and grants nothing when the app is stopped while it is open', async () => {
+      const h = moving(nextRead(WIDER))
+      let answer = (_value: boolean): void => {}
+      h.answerWidening.current = async () => await new Promise<boolean>((resolve) => { answer = resolve })
+      let withdrawn: AbortSignal | undefined
+      const deps = { ...depsOf(h), backgroundDelayMs: LATE, askerFor: () => present }
+      h.capabilityPrompt.mockImplementationOnce(async (_origin, _manifest, _patterns, caller) => {
+        withdrawn = caller?.signal
+        return await new Promise<boolean>((resolve) => { answer = resolve })
+      })
+      const result = await runFirstVisit(deps, h.origin, h.url, present, h.host)
+      const next = await asNext(h)
+      const adopting = h.hooks()?.adopt?.(next as NonNullable<typeof next>)
+      await vi.waitFor(() => { expect(h.capabilityPrompt).toHaveBeenCalledTimes(1) })
+      h.badData()?.({ differing: ['/app.js'] })
+      expect(withdrawn?.aborted).toBe(true)
+      answer(true)
+      await expect(adopting).rejects.toThrow()
+      await settled(result)
+      expect(await grantsOf(h)).toEqual([])
+      expect(h.broker.app.isRegisteredSync(h.origin)).toBe(false)
+      expect(h.state.pending).toBe(false)
+    })
+
     it('grants what the person accepted of a widened version, and asks nothing for a version that widens nothing', async () => {
       const wider = moving(nextRead(WIDER))
       const result = await run(wider, present, undefined, LATE)
