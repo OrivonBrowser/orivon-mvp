@@ -73,7 +73,8 @@ export interface NameResolvers {
   readonly firstFor: (name: string) => { readonly provider: string | undefined, readonly uses: readonly string[], readonly every?: true } | undefined
 }
 
-const handleOf = (id: string, namespace: string): string => `r${createHash('sha256').update(`${id}\n${namespace}`).digest('hex').slice(0, 12)}`
+// 124 bits of the digest (all `NAME_HANDLE_PATTERN` has room for): the handle alone credits and rates an answer, and the id it is made of is the publisher's to choose.
+const handleOf = (id: string, namespace: string): string => `r${createHash('sha256').update(`${id}\n${namespace}`).digest('hex').slice(0, 31)}`
 
 export function createNameResolvers (deps: NameResolversDeps): NameResolvers {
   const log = deps.log ?? ((message) => { console.warn(message) })
