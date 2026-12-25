@@ -400,6 +400,7 @@ export const routeSubsystem: Subsystem = {
       controller: routes.controller,
       targetOf: routes.targetOf,
       providerFor: routes.providerFor,
+      onProxyMoved: routes.onProxyMoved,
       sessionFor: (partition) => session.fromPartition(partition),
       announce: (target, tunnel) => { announceWebsiteSession(target as unknown as Session, tunnel) },
       liveContentsIn: (inside) => webContents.getAllWebContents().filter((contents) => !contents.isDestroyed() && contents.session === inside).length,

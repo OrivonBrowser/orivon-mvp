@@ -45,6 +45,8 @@ export interface RouteService {
   nodeEndpoint: (key: string) => Promise<RouteEndpoint>
   /** Called when an address `nodeEndpoint` handed out stops being the tunnel's. Returns the unsubscribe. */
   onNodeRouteMoved: (listener: () => void) => () => void
+  /** Hears that the address of the person's proxy changed or went. */
+  onProxyMoved: (listener: () => void) => void
   /** The Nym tunnel: asked for by every route that leaves through it. */
   readonly nym: NymSubsystem
   /** An app was taken away: its route is cleared, and its front and sessions are let go. A route that cannot be cleared stays. */
@@ -110,6 +112,7 @@ export function createRouteService (options: RouteServiceOptions): RouteService 
     listener()
   })
   const defaultKind = (): TunnelKind => kind
+  const proxyMoved = new Set<() => void>()
   const hub = createRouteHub({ store: options.store, targetOf, defaultKind, providerFor, everywhere, ...(options.isolationSecret === undefined ? {} : { isolationSecret: options.isolationSecret }), ...(options.electron.isApp === undefined ? {} : { isApp: options.electron.isApp }), ...(options.installed === undefined ? {} : { installed: options.installed }) })
   const controller = createRouteController({ ...options.electron, hub })
   const routeSwitch = createRouteSwitch({ targetOf, defaultKind, store: options.store, controller, hub }, options.switchWorld ?? { isPinned: () => false, isPersistable: () => false })
@@ -125,6 +128,7 @@ export function createRouteService (options: RouteServiceOptions): RouteService 
     providerFor,
     nodeEndpoint,
     onNodeRouteMoved,
+    onProxyMoved: (listener) => { proxyMoved.add(listener) },
     nym: options.nym,
     forget: (origin) => {
       try {
@@ -147,7 +151,10 @@ export function createRouteService (options: RouteServiceOptions): RouteService 
         kind = chosen
         if (chosen !== previous) hub.defaultKindChanged(previous)
         // Only what goes through the proxy hears of its address; an address typed while Nym is the only choice in use changes no route.
-        if (addressMoved) hub.addressChanged()
+        if (addressMoved) {
+          hub.addressChanged()
+          for (const listener of [...proxyMoved]) listener()
+        }
       }
       const readEverywhere = (): void => {
         const next = settings.get(EVERYWHERE_KEY)

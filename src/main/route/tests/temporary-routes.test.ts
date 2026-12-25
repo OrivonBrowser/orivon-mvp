@@ -6,7 +6,7 @@ import type { TemporaryRoutes, TemporaryRoutesDeps, TemporarySession } from '../
 const made: TemporaryRoutes[] = []
 afterEach(async () => { for (const routes of made.splice(0)) await routes.dispose() })
 
-function setup (options: { unusedMs?: number, prepare?: () => Promise<void>, announce?: (session: object) => void } = {}) {
+function setup (options: { unusedMs?: number, prepare?: () => Promise<void>, announce?: (session: object) => void, onProxyMoved?: (listener: () => void) => void } = {}) {
   const sessions = new Map<string, TemporarySession & { cleared: string[] }>()
   const live = new Map<object, number>()
   let gone: ((session: object) => void) | undefined
@@ -38,6 +38,7 @@ function setup (options: { unusedMs?: number, prepare?: () => Promise<void>, ann
     announce: (session, tunnel) => { options.announce?.(session); announced.push(session); announcedWith.push(tunnel) },
     liveContentsIn: (session) => live.get(session) ?? 0,
     onContentsGone: (listener) => { gone = listener },
+    ...(options.onProxyMoved === undefined ? {} : { onProxyMoved: options.onProxyMoved }),
     ...(options.unusedMs === undefined ? {} : { unusedMs: options.unusedMs })
   }
   const routes = createTemporaryRoutes(deps)
@@ -83,6 +84,19 @@ describe('a temporary routed session', () => {
     expect(session.cleared.sort()).toEqual(['cache', 'connections', 'storage'])
     expect(released).toEqual([session])
     expect(routes.owns(session)).toBe(false)
+  })
+
+  it('drops what is open through the proxy when its address changes or goes, and leaves a Nym one alone', async () => {
+    let moved: (() => void) | undefined
+    const { routes, sessions, live } = setup({ onProxyMoved: (listener) => { moved = listener } })
+    const through = sessions.get(await routes.open('socks5')) as TemporarySession & { cleared: string[] }
+    const nym = sessions.get(await routes.open('nym')) as TemporarySession & { cleared: string[] }
+    live.set(through, 1)
+    live.set(nym, 1)
+    moved?.()
+    await vi.waitFor(() => { expect(through.cleared).toEqual(['connections']) })
+    expect(nym.cleared).toEqual([])
+    expect(routes.count()).toBe(2)
   })
 
   it('is released when no tab ever opens in it', async () => {

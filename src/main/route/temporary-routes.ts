@@ -60,6 +60,8 @@ export interface TemporaryRoutesDeps {
   readonly liveContentsIn: (session: TemporarySession) => number
   /** Called when a web contents that ran in `session` is gone. */
   readonly onContentsGone: (listener: (session: object) => void) => void
+  /** Called when the address of the person's proxy changes or goes: what is open through it is dropped, as every other routed page's is. */
+  readonly onProxyMoved?: (listener: () => void) => void
   /** A session that nothing opens in is released after this long. */
   readonly unusedMs?: number
 }
@@ -78,7 +80,7 @@ export interface TemporaryRoutes {
 
 const UNUSED_MS = 30_000
 
-interface Held { readonly session: TemporarySession, readonly front: RouteFront }
+interface Held { readonly session: TemporarySession, readonly front: RouteFront, readonly kind: TunnelKind }
 
 export function createTemporaryRoutes (deps: TemporaryRoutesDeps): TemporaryRoutes {
   const credentials = isolationCredentials(undefined, deps.isolationSecret)
@@ -107,6 +109,14 @@ export function createTemporaryRoutes (deps: TemporaryRoutesDeps): TemporaryRout
     if (entry !== undefined && deps.liveContentsIn(entry.session) === 0) void release(partition).catch((error: unknown) => { console.error('[route] releasing a temporary session failed:', error) })
   })
 
+  deps.onProxyMoved?.(() => {
+    for (const entry of held.values()) {
+      if (entry.kind !== 'socks5') continue
+      entry.front.closeTunnels()
+      entry.session.closeAllConnections().catch((error: unknown) => { console.error('[route] closing the connections of a temporary session failed:', error) })
+    }
+  })
+
   return {
     open: async (kind) => {
       const partition = `${PREFIX}${randomBytes(9).toString('hex')}`
@@ -117,7 +127,7 @@ export function createTemporaryRoutes (deps: TemporaryRoutesDeps): TemporaryRout
       })
       const session = deps.sessionFor(partition)
       const front = await startRouteFront({ provider: () => routeFor(key)?.provider })
-      held.set(partition, { session, front })
+      held.set(partition, { session, front, kind })
       bySession.set(session, partition)
       try {
         // Before the session is pointed at its front: a request made in it never runs without the website controls.
