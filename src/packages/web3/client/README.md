@@ -58,6 +58,11 @@ is read, so a type such as `string[65536][65536]` allocates nothing.
 parses as `bytes` is read as one, any other is the page as it came, and an empty one is still a `bad-answer`. Auto mode is the strict read
 ERC-4804 defines, and keeps refusing what is not ABI `bytes`.
 
+**A link cannot make a method's answer a page of the site.** In auto mode every public view method is an address, and its arguments and media type come from the link, so the
+body may be anyone's words. An answer of a type that could run them (markup, or any type not known to run nothing) carries `content-security-policy: sandbox` without
+`allow-same-origin`: it shows and runs with an opaque origin, which holds none of the site's storage and which the browser allows no capability. The root (`/`) is the
+contract's own page and is served as it is.
+
 **A body in chunks has no size.** The first answer's status and headers are the page's; later chunks add bytes and their own
 next address, nothing else. A body is only measured by walking it, so `read` answers `size: null` for one and `end` says when the
 last chunk is reached. `ChunkedBody` remembers where each chunk starts, walks only as far as a slice needs, serialises slices,
