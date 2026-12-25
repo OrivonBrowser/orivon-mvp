@@ -171,10 +171,13 @@ describe('the facts of a transaction', () => {
     expect(line(call(USDC, '39509351', addressWord(SPENDER), word(UINT256_MAX)))).toContain('with no limit')
   })
 
-  it('does not call an amount under 2^128 unlimited', () => {
-    const facts = line(call(USDC, '095ea7b3', addressWord(SPENDER), word((1n << 128n) - 1n)))
-    expect(facts).not.toContain('no limit')
-    expect(readEthPayload(call(USDC, '095ea7b3', addressWord(SPENDER), word((1n << 128n) - 1n)))).not.toHaveProperty('unlimited')
+  it('calls an amount no supply reaches unlimited, and one a supply can reach limited', () => {
+    const trillionUsdc = 10n ** 18n
+    for (const amount of [trillionUsdc, (1n << 128n) - 1n]) expect(line(call(USDC, '095ea7b3', addressWord(SPENDER), word(amount)))).toContain('with no limit')
+    expect(line(call(USDC, '095ea7b3', addressWord(SPENDER), word(trillionUsdc - 1n)))).not.toContain('no limit')
+    const unknown = '0x3333333333333333333333333333333333333333'
+    expect(line(call(unknown, '095ea7b3', addressWord(SPENDER), word((1n << 96n) - 1n)))).toContain('with no limit')
+    expect(line(call(unknown, '095ea7b3', addressWord(SPENDER), word((1n << 96n) - 2n)))).not.toContain('no limit')
   })
 
   it('reads increaseAllowance by zero as an unknown call, and any other amount as an addition', () => {
@@ -545,5 +548,25 @@ describe('a line with more rows than it holds', () => {
 describe('a byte-order mark at the start of a message', () => {
   it('is part of what is signed, so the sheet spells it out', () => {
     expect(line(message(new Uint8Array([0xef, 0xbb, 0xbf, ...text('hello')])))).toContain('\\u{feff}hello')
+  })
+})
+
+describe('how long a Permit2 approval call lasts', () => {
+  const approve = (expiration: bigint): Uint8Array => call(PERMIT2, '87517c45', addressWord(USDC), addressWord(SPENDER), word(5n), word(expiration))
+
+  it('is this block only for an expiry of zero, not a date long past', () => {
+    expect(line(approve(0n))).toContain('Allowed until: this block only')
+  })
+
+  it('is warned about when it has no end date', () => {
+    expect(line(approve((1n << 48n) - 1n))).toContain('Warning: 0x1111...1111 keeps this allowance with no end date')
+  })
+})
+
+describe('a list or a struct of typed data that holds nothing', () => {
+  const order = { types: { EIP712Domain: [], Order: [{ name: 'offer', type: 'uint256[]' }, { name: 'consideration', type: 'uint256[]' }, { name: 'extra', type: 'Extra' }], Extra: [] }, primaryType: 'Order', domain: {}, message: { offer: [1], consideration: [], extra: {} } }
+
+  it('has a row that says so', () => {
+    expect(readEthPayload(typed(order))?.rows).toEqual(expect.arrayContaining([{ label: 'Order.consideration', value: 'empty list' }, { label: 'Order.extra', value: 'empty' }]))
   })
 })

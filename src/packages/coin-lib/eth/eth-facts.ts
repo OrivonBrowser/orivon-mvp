@@ -120,9 +120,16 @@ export function shortAddress (address: string): string {
   return `${address.slice(0, 6)}...${address.slice(-4)}`
 }
 
+/** The last second a date can be written for. */
+export const LAST_DATE = 8_640_000_000_000n
+
+/** How long a Permit2 allowance lasts: an expiry of 0 is the block the request is mined in. */
+export const allowedUntil = (expiration: bigint): string => expiration === 0n ? 'this block only' : expiration > LAST_DATE ? 'no end date' : utcTime(expiration)
+export const noEndDate = (spender: string): string => `${shortAddress(spender)} keeps this allowance with no end date`
+
 /** A time in seconds since 1970 as UTC text, or the number itself when it is out of range. */
 export function utcTime (seconds: bigint): string {
-  if (seconds > 8_640_000_000_000n) return seconds.toString()
+  if (seconds > LAST_DATE) return seconds.toString()
   return `${new Date(Number(seconds) * 1000).toISOString().slice(0, 16).replace('T', ' ')} UTC`
 }
 
