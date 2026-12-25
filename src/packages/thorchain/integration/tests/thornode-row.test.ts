@@ -110,10 +110,13 @@ describe('THORNODE_NET_0_1 over THORNode', () => {
     const { call, requests } = rig(ok)
     await call('quote', { fromAsset: 'BTC.BTC', toAsset: 'ETH.ETH', amount: '100000' })
     await call('quote', { fromAsset: 'BTC.BTC', toAsset: 'ETH.ETH', amount: '100000', destination: DESTINATION, refundAddress: VAULT_ADDRESS })
-    const [bare, named] = requests.map((url) => new URL(url).searchParams)
+    // The price is asked of both operators, the named quote of the first alone.
+    expect(requests).toHaveLength(3)
+    const [bare, , named] = requests.map((url) => new URL(url).searchParams)
     expect([...bare?.keys() ?? []].sort()).toEqual(['amount', 'from_asset', 'to_asset'])
     expect([...named?.keys() ?? []].sort()).toEqual(['amount', 'destination', 'from_asset', 'refund_address', 'to_asset'])
-    expect(requests.every((url) => url.startsWith(`${ENDPOINT}/thorchain/quote/swap?`))).toBe(true)
+    expect(requests.every((url) => url.includes('/thorchain/quote/swap?'))).toBe(true)
+    expect(requests[2]?.startsWith(ENDPOINT)).toBe(true)
   })
 
   it('refuses what is not a well formed request as a refusal before it asks, and says why in no words of the node', async () => {
@@ -209,9 +212,9 @@ describe('the vaults of the THORChain node, over two operators', () => {
     expect(logged.join('\n')).toContain('Second')
   })
 
-  it('asks a quote and a status of the first operator alone', async () => {
+  it('asks a quote that names a destination, and a status, of the first operator alone', async () => {
     const { call, requests } = rig(ok)
-    await call('quote', { fromAsset: 'BTC.BTC', toAsset: 'ETH.ETH', amount: '100000' })
+    await call('quote', { fromAsset: 'BTC.BTC', toAsset: 'ETH.ETH', amount: '100000', destination: DESTINATION })
     await call('depositStatus', HASH)
     expect(requests.every((url) => url.startsWith(ENDPOINT))).toBe(true)
   })
