@@ -40,5 +40,6 @@ export function reloadAfterChain (request: Request, redirects: RedirectChains | 
   if (depth === 0) return undefined
   redirects?.forget(request.url)
   if (depth < 2 || request.method !== 'GET' || !isNavigationRequest(request)) return undefined
-  return new Response('<!doctype html><script>location.reload()</script>', { status: 200, headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' } })
+  // Its own headers are lost like any others here, so its policy is in the page.
+  return new Response('<!doctype html><meta http-equiv="content-security-policy" content="default-src \'none\'; script-src \'unsafe-inline\'"><script>location.reload()</script>', { status: 200, headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' } })
 }
