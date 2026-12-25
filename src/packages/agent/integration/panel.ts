@@ -19,6 +19,9 @@ interface FolderBridge {
 
 const channel = new BroadcastChannel(CHANNEL)
 let state: PanelState = INITIAL
+/** Every window's panel hears the channel: what this one asks for carries its name, so only its answers move it. */
+const PANEL = crypto.randomUUID()
+let greeted = false
 
 const byId = <T extends HTMLElement>(id: string): T => {
   const found = document.getElementById(id)
@@ -151,7 +154,7 @@ function drawList (): void {
     when.className = 'when'
     when.textContent = `${new Date(each.updatedAt).toLocaleString()} - ${String(each.messages)} messages`
     open.append(title, when)
-    open.addEventListener('click', () => { tell({ type: 'open', id: each.id }) })
+    open.addEventListener('click', () => { tell({ type: 'open', id: each.id, panel: PANEL }) })
     const remove = document.createElement('button')
     remove.type = 'button'
     remove.textContent = 'Delete'
@@ -288,7 +291,7 @@ function submit (): void {
     return
   }
   dispatch({ kind: 'sent' })
-  tell({ type: 'send', id: state.current?.id ?? null, text })
+  tell({ type: 'send', id: state.current?.id ?? null, text, panel: PANEL })
 }
 
 /** Hands the files the hidden page sent to the browser's folder picker. The press that asked for them is still fresh: the browser checks that. */
@@ -309,8 +312,13 @@ channel.onmessage = (event: MessageEvent<unknown>) => {
   const message = parseHostMessage(event.data)
   if (message === null) return
   const asked = state.exporting
-  dispatch({ kind: 'host', message })
+  dispatch({ kind: 'host', message, mine: message.type === 'conversation' && message.for === PANEL })
   if (message.type === 'up') tell({ type: 'hello' })
+  // A panel opened while a task runs shows that task, with its Stop and Pause.
+  if (message.type === 'ready' && !greeted) {
+    greeted = true
+    if (message.busy !== null && state.current === null) tell({ type: 'open', id: message.busy, panel: PANEL })
+  }
   if (message.type === 'export-files' && asked) void saveFolder(message.files)
 }
 byId('form').addEventListener('submit', (event) => { event.preventDefault(); submit() })

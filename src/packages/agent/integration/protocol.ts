@@ -14,8 +14,9 @@ export type FailureCode = 'no-model' | 'busy' | 'full' | 'too-long' | 'provider'
 
 export type PanelMessage =
   | { readonly type: 'hello' }
-  | { readonly type: 'open', readonly id: string }
-  | { readonly type: 'send', readonly id: string | null, readonly text: string }
+  /** `panel` names the panel that asks, so only that one turns to the conversation it is answered with. */
+  | { readonly type: 'open', readonly id: string, readonly panel?: string }
+  | { readonly type: 'send', readonly id: string | null, readonly text: string, readonly panel?: string }
   | { readonly type: 'stop' }
   /** The step under way finishes and no next one starts. */
   | { readonly type: 'pause' }
@@ -42,7 +43,8 @@ export type HostMessage =
   | { readonly type: 'up' }
   | { readonly type: 'ready', readonly busy: string | null }
   | { readonly type: 'list', readonly conversations: readonly ConversationSummary[], readonly usage: Usage }
-  | { readonly type: 'conversation', readonly conversation: StoredConversation, readonly streaming: string }
+  /** `for` names the panel whose `open` or `send` this answers; a change to a conversation carries none. */
+  | { readonly type: 'conversation', readonly conversation: StoredConversation, readonly streaming: string, readonly for?: string }
   | { readonly type: 'delta', readonly id: string, readonly text: string }
   | { readonly type: 'done', readonly id: string, readonly stopReason: string }
   | { readonly type: 'failed', readonly id: string | null, readonly code: FailureCode, readonly message: string }
@@ -58,6 +60,8 @@ const MAX_ID_CHARS = 128
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null
 const isId = (value: unknown): value is string => typeof value === 'string' && value.length > 0 && value.length <= MAX_ID_CHARS
 
+const asker = (value: unknown): { readonly panel?: string } => isId(value) ? { panel: value } : {}
+
 /** What the panel asked, or null for anything else: the host answers nothing it cannot read. */
 export function parsePanelMessage (data: unknown): PanelMessage | null {
   if (!isRecord(data)) return null
@@ -67,7 +71,7 @@ export function parsePanelMessage (data: unknown): PanelMessage | null {
     case 'pause': return { type: 'pause' }
     case 'resume': return { type: 'resume' }
     case 'steer': return typeof data.text === 'string' && data.text.trim() !== '' && data.text.length <= MAX_MESSAGE_CHARS ? { type: 'steer', text: data.text } : null
-    case 'open': return isId(data.id) ? { type: 'open', id: data.id } : null
+    case 'open': return isId(data.id) ? { type: 'open', id: data.id, ...asker(data.panel) } : null
     case 'remove': return isId(data.id) ? { type: 'remove', id: data.id } : null
     case 'workspace': return { type: 'workspace' }
     case 'export': return { type: 'export' }
@@ -79,7 +83,7 @@ export function parsePanelMessage (data: unknown): PanelMessage | null {
     case 'send':
       if (typeof data.text !== 'string' || data.text.trim() === '' || data.text.length > MAX_MESSAGE_CHARS) return null
       if (data.id !== null && !isId(data.id)) return null
-      return { type: 'send', id: data.id, text: data.text }
+      return { type: 'send', id: data.id, text: data.text, ...asker(data.panel) }
     default: return null
   }
 }
@@ -150,7 +154,7 @@ export function parseHostMessage (data: unknown): HostMessage | null {
       return { type: 'list', conversations: data.conversations, usage: { conversations: usage.conversations, bytes: usage.bytes, tasks } }
     }
     case 'conversation':
-      return isConversation(data.conversation) ? { type: 'conversation', conversation: data.conversation, streaming: typeof data.streaming === 'string' ? data.streaming : '' } : null
+      return isConversation(data.conversation) ? { type: 'conversation', conversation: data.conversation, streaming: typeof data.streaming === 'string' ? data.streaming : '', ...(isId(data.for) ? { for: data.for } : {}) } : null
     case 'delta': return typeof data.id === 'string' && typeof data.text === 'string' ? { type: 'delta', id: data.id, text: data.text } : null
     case 'done': return typeof data.id === 'string' && typeof data.stopReason === 'string' ? { type: 'done', id: data.id, stopReason: data.stopReason } : null
     case 'failed':
