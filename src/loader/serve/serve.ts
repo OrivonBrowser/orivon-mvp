@@ -43,6 +43,7 @@ import { createRedirectChains, MAX_REACH_REDIRECTS, redirectTarget } from '../re
 import type { RedirectChains } from '../reach/redirects.js'
 import { pinHoldsItsBundleHash, readManifestAgainstPin, verifyPinnedTree } from './verify.js'
 import { isNavigationRequest, resolveRequestPath } from './path.js'
+import { refusal } from './refusal.js'
 import type { LoaderStorage } from '../cache/storage.js'
 
 export type AppRequestHandler = (request: Request) => Promise<Response>
@@ -118,10 +119,6 @@ export type { ResolvedRequest } from './path.js'
 
 const SYSTEM_PROXY_REFUSAL = 'a system proxy is configured; this app is not routed, so Orivon will not reach the host around it'
 
-function denyResponse (reason: string): Response {
-  return new Response(`Orivon: ${reason}`, { status: 404, headers: { 'content-type': 'text/plain; charset=utf-8' } })
-}
-
 /** `response`'s own `content-length`, when the peer sent one and it parses as a real size -- `undefined` otherwise (a chunked or compressed response carries none), never a guessed value. */
 function contentLengthOf (response: Response): number | undefined {
   const header = response.headers.get('content-length')
@@ -161,7 +158,7 @@ export interface ReachOptions {
  * ANY OTHER FAILURE -- no live grant for this host, no `reachDial`/
  * `authoriseReach` wired in at all (dev-serve.ts's own no-broker case), or
  * `reachDial` itself throwing (a real connection failure) -- answers the same
- * `denyResponse` shape as every other refusal in this file. Nothing here
+ * `refusal` shape as every other refusal in this file. Nothing here
  * distinguishes "not granted" from "granted but unreachable" to the page.
  *
  * What a granted request gets, in order (README.md's Design notes, "The
@@ -183,13 +180,13 @@ export async function fetchThirdParty (
 ): Promise<Response> {
   if (authoriseReach === undefined || reachDial === undefined) {
     recordCoverage?.('denied')
-    return denyResponse('cross-origin request inside this app\'s own partition is not served')
+    return refusal('cross-origin request inside this app\'s own partition is not served')
   }
 
   const url = new URL(request.url)
   if (url.protocol !== 'https:') {
     recordCoverage?.('denied')
-    return denyResponse('only a granted https host may be reached from inside this app\'s own partition')
+    return refusal('only a granted https host may be reached from inside this app\'s own partition')
   }
   const port = url.port === '' ? 443 : Number(url.port)
   const { appOrigin, redirects } = options
@@ -206,7 +203,7 @@ export async function fetchThirdParty (
   const decision = await authoriseReach(url.hostname, port)
   if (!decision.allowed) {
     recordCoverage?.('denied')
-    return denyResponse(decision.reason === 'system-proxy' ? SYSTEM_PROXY_REFUSAL : 'this host is not granted to this app')
+    return refusal(decision.reason === 'system-proxy' ? SYSTEM_PROXY_REFUSAL : 'this host is not granted to this app')
   }
   if (appOrigin !== undefined && isCorsPreflight(request)) return preflightResponse(request, appOrigin)
 
@@ -215,7 +212,7 @@ export async function fetchThirdParty (
   const reserved = reserveReachSlot?.(request.signal) ?? true
   if (!(await reserved)) {
     recordCoverage?.('denied')
-    return denyResponse('no concurrent-connection slot came free for this app in time')
+    return refusal('no concurrent-connection slot came free for this app in time')
   }
   let released = false
   const release = (): void => {
@@ -229,7 +226,7 @@ export async function fetchThirdParty (
     if (!again.allowed) {
       release()
       recordCoverage?.('denied')
-      return denyResponse(again.reason === 'system-proxy' ? SYSTEM_PROXY_REFUSAL : 'this host is not granted to this app')
+      return refusal(again.reason === 'system-proxy' ? SYSTEM_PROXY_REFUSAL : 'this host is not granted to this app')
     }
   }
 
@@ -239,7 +236,7 @@ export async function fetchThirdParty (
   } catch (error) {
     release()
     recordCoverage?.('denied')
-    return denyResponse(`reaching the granted host failed: ${error instanceof Error ? error.message : String(error)}`)
+    return refusal(`reaching the granted host failed: ${error instanceof Error ? error.message : String(error)}`)
   }
 
   const target = redirectTarget(response, request.url)
@@ -359,7 +356,7 @@ export async function createAppRequestHandler (
 ): Promise<AppRequestHandler> {
   const resolved = preResolved ?? await resolveVerifiedBundle(storage, origin)
   if (!resolved.ok) {
-    return async () => denyResponse(resolved.reason)
+    return async () => refusal(resolved.reason)
   }
   const { pin, manifest } = resolved
   let treeVerified = beforeFirstAnswer === undefined
@@ -372,7 +369,7 @@ export async function createAppRequestHandler (
     // Before anything else, a request for a third party included: this origin is registered, so a request it is not answered
     // would go on to whatever the network serves, and the pinned files are not yet known to be the ones that were pinned.
     if (!treeVerified) {
-      if (beforeFirstAnswer === undefined || !await beforeFirstAnswer()) return denyResponse(FAILED_VERIFICATION)
+      if (beforeFirstAnswer === undefined || !await beforeFirstAnswer()) return refusal(FAILED_VERIFICATION)
       treeVerified = true
     }
 
@@ -393,7 +390,7 @@ export async function createAppRequestHandler (
     const resolved = resolveRequestPath(entryPath, pin, request.url, isNavigationRequest(request), retainedAssets)
     if (!resolved.ok) {
       recordCoverage?.('denied')
-      return denyResponse(resolved.reason)
+      return refusal(resolved.reason)
     }
 
     const connectPatterns = grantedConnectPatterns === undefined ? [] : await grantedConnectPatterns()
@@ -404,7 +401,7 @@ export async function createAppRequestHandler (
     const servable = await openServable(storage, origin, resolved.canonicalPath, resolved.retainedLeaf, retainedVerdicts)
     if (!servable.ok) {
       recordCoverage?.('denied')
-      return denyResponse(servable.reason)
+      return refusal(servable.reason)
     }
 
     const response = buildResponse(servable.file, request, connectPatterns, securePatterns, manifest.crossOriginIsolated === true, mediaSources)

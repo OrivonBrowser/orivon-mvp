@@ -27,6 +27,7 @@ import { contentTypeFor } from './content-type.js'
 import { ByteReserve } from './byte-reserve.js'
 import { isNavigationRequest, resolveRequestPath } from './path.js'
 import { parseRange } from './range.js'
+import { refusal } from './refusal.js'
 import { fetchThirdParty } from './serve.js'
 import type { AppRequestHandler, AuthoriseReach, GrantedConnectPatterns, GrantedMediaSources, GrantedSecurePatterns, ReachDial, ReachOptions, RecordPinCoverage } from './serve.js'
 
@@ -92,10 +93,6 @@ export type LiveBundle = Pick<LiveServeDeps, 'origin' | 'manifest' | 'declaratio
 
 /** What a caller says it wants to hear of an app served live. */
 export type LiveHooks = Pick<LiveServeDeps, 'onBadData' | 'fresh' | 'adopt' | 'onServed'>
-
-function denyResponse (reason: string, status = 404): Response {
-  return new Response(`Orivon: ${reason}`, { status, headers: { 'content-type': 'text/plain; charset=utf-8' } })
-}
 
 /** What a version is served by: where its entry is, and the files its manifest lists with the leaves its tree gives them. */
 function derive (origin: string, version: LiveVersion): { readonly entryPath: string | null, readonly leaves: ReadonlyMap<string, string>, readonly files: { readonly assets: ReadonlyArray<{ readonly path: string, readonly leaf: string }> } } {
@@ -188,10 +185,10 @@ export function createLiveRequestHandler (deps: LiveServeDeps): AppRequestHandle
     return Response.error()
   }
 
-  const refused = (path: string, upstream: UpstreamResponse): Response => {
+  const hostRefused = (path: string, upstream: UpstreamResponse): Response => {
     void upstream.body?.cancel().catch(() => {})
     deps.recordCoverage?.('denied')
-    return denyResponse(`${path} was not served (${String(upstream.status)})`, upstream.status)
+    return refusal(`${path} was not served (${String(upstream.status)})`, upstream.status)
   }
 
   /** The bytes of a file answered, as the range asked for. */
@@ -228,7 +225,7 @@ export function createLiveRequestHandler (deps: LiveServeDeps): AppRequestHandle
       return failedLoad()
     }
     if (upstream.status >= 500) { void upstream.body?.cancel().catch(() => {}); return failedLoad() }
-    if (upstream.status !== 200) return refused(path, upstream)
+    if (upstream.status !== 200) return hostRefused(path, upstream)
     const declared = Number(upstream.headers?.get('content-length') ?? Number.NaN)
     if (Number.isFinite(declared) && declared > MAX_ASSET_BYTES) { void upstream.body?.cancel().catch(() => {}); return block({ differing: [path] }) }
     const reader = held.enter()
@@ -295,7 +292,7 @@ export function createLiveRequestHandler (deps: LiveServeDeps): AppRequestHandle
     }
     // A host that is unwell, or a gateway that lied with no honest one to say so, is a failed load of this file.
     if (upstream.status >= 500) { void upstream.body?.cancel().catch(() => {}); return failedLoad() }
-    if (upstream.status !== 200 && upstream.status !== 206) return refused(path, upstream)
+    if (upstream.status !== 200 && upstream.status !== 206) return hostRefused(path, upstream)
     const out = await answerHeaders(path, started.manifest)
     for (const name of ['content-length', 'content-range']) {
       const value = upstream.headers?.get(name) ?? null
@@ -312,7 +309,7 @@ export function createLiveRequestHandler (deps: LiveServeDeps): AppRequestHandle
     const resolved = resolveRequestPath(entryPath, files, request.url, isNavigationRequest(request))
     if (!resolved.ok) {
       deps.recordCoverage?.('denied')
-      return denyResponse(resolved.reason)
+      return refusal(resolved.reason)
     }
     // The entry's own headers on the redirect: Electron shows the page the redirect's headers with the entry's body.
     if ('redirectTo' in resolved) return new Response(null, { status: 302, headers: { ...await answerHeaders(resolved.redirectTo, version.manifest), location: resolved.redirectTo } })
@@ -328,7 +325,7 @@ export function createLiveRequestHandler (deps: LiveServeDeps): AppRequestHandle
         : await checkedHere(deps.fetchNetwork, request, path, expected)
     }
     const { fetchVerified, pageReads } = deps
-    if (fetchVerified === undefined) return denyResponse('this app has nowhere to be served from')
+    if (fetchVerified === undefined) return refusal('this app has nowhere to be served from')
     const asked: FetchUpstream = pageReads === undefined ? fetchVerified : async (url, init) => await pageReads.during(async () => await fetchVerified(url, init))
     const headers: Record<string, string> = {}
     if (started.content !== undefined) headers[CONTENT_ROOT_HEADER] = started.content
@@ -340,7 +337,7 @@ export function createLiveRequestHandler (deps: LiveServeDeps): AppRequestHandle
     if (originFromUrl(request.url) !== origin) {
       return await fetchThirdParty(request, deps.authoriseReach, deps.reachDial, deps.recordCoverage, deps.reserveReachSlot, deps.releaseReachSlot, reachOptions)
     }
-    if (ended) return denyResponse('this app was stopped')
+    if (ended) return refusal('this app was stopped')
     return await serve(request, false)
   }
 }

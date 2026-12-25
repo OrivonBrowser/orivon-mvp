@@ -60,6 +60,10 @@ record is cleared and a mark is left beside its pin (`LoaderStorage.writeFullChe
 full before it registers it, as an install does; if it still fails it is not served, so its next visit loads it as a website and
 reinstalls it, and a passing verification or a reinstall clears the mark. Provisional.
 
+**What an app's handler answers on its own** ([`refusal.ts`](refusal.ts)): a refusal, a stopped app and
+a file the host would not give all carry `default-src 'none'; sandbox` and `nosniff`, since a document at
+the app's origin with no policy of its own would be bound by none of the grants.
+
 **What the served bundle's CSP admits, and why** ([`csp.ts`](csp.ts)). Set on every served
 response (`onHeadersReceived` never fires for one, A110) and rebuilt from the live grants per
 request. `csp.ts` gives the reasons for `script-src`'s eval sources and for the `data:`/`blob:`

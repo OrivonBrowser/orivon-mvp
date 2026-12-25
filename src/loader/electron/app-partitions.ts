@@ -6,6 +6,7 @@ import type { Session } from 'electron'
 import { partitionFor } from '../../broker/grants/origin-hash.js'
 import type { AppRequestHandler } from '../serve/serve.js'
 import { answeringCarryPage } from './carry-page.js'
+import { refusal, refusalHeaders } from '../serve/refusal.js'
 
 /**
  * Registers `handler` as `origin`'s own scheme's handler on `appSession`.
@@ -53,7 +54,7 @@ export function retireAppOrigin (appSession: Session, origin: string): void {
   for (const listener of [...retireListeners]) listener(origin)
   const scheme = new URL(origin).protocol.replace(':', '')
   if (appSession.protocol.isProtocolHandled(scheme)) appSession.protocol.unhandle(scheme)
-  appSession.protocol.handle(scheme, async () => new Response('Orivon: this app was stopped', { status: 404, headers: { 'content-type': 'text/plain; charset=utf-8' } }))
+  appSession.protocol.handle(scheme, async () => refusal('this app was stopped'))
   servedPartitions.delete(partitionFor(origin))
   pinnedPartitions.delete(partitionFor(origin))
   const key = originKey(origin)
@@ -175,10 +176,13 @@ export async function prepareAppSessionOrStop (appSession: Session, origin: stri
   } catch (error) {
     console.error('[loader] an app\'s session could not be prepared; the app is stopped, not opened as a website:', origin, error)
     const page = stoppedPage(error instanceof AppNotReady ? error : UNKNOWN_NOT_READY)
-    registerAppOrigin(appSession, origin, async () => new Response(page, { status: 503, headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' } }), from)
+    registerAppOrigin(appSession, origin, async () => new Response(page, { status: 503, headers: { ...refusalHeaders('text/html; charset=utf-8', STOPPED_PAGE_CSP), 'cache-control': 'no-store' } }), from)
     throw error
   }
 }
+
+/** The stopped page is styled and nothing else. */
+const STOPPED_PAGE_CSP = "default-src 'none'; style-src 'unsafe-inline'; sandbox"
 
 /** The page a stopped app answers every request with. The reason and advice are Orivon's own sentences, never a page's text. */
 function stoppedPage (why: AppNotReady): string {
