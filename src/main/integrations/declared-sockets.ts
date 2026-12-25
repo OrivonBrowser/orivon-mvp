@@ -74,3 +74,10 @@ export function netWord (integrations: Pick<IntegrationsService, 'entries'>, pri
 export function hostHasNet (integrations: Pick<IntegrationsService, 'entries'>, principal: Principal): boolean {
   return netWord(integrations, principal) === 'net'
 }
+
+/** What the declaration of `principal` says of its sockets, whatever state its rows are in; undefined when it has no row. Switching a row off changes nothing here. */
+export function declaredNet (integrations: Pick<IntegrationsService, 'entries'>, principal: Principal): boolean | undefined {
+  const own = integrations.entries().filter((entry) => entry.principal === principal)
+  const row = own.find((entry) => entry.state !== 'off') ?? own[0]
+  return row === undefined ? undefined : row.declaration !== undefined && declaresSocketKind(row.declaration)
+}

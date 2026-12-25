@@ -54,6 +54,8 @@ export interface LaunchOptions {
   readonly nodeBackground: boolean
   /** The seal probe's site is installed too: it always runs in the background. */
   readonly probe?: boolean
+  /** The probe's tunnel declares a connect of its own, so its host is started with `net`. */
+  readonly probeNet?: boolean
   /** A second site offering the same node is installed, and both are placed before the browser's own, the first one first. */
   readonly secondNode?: boolean
   /** Added to the launch's environment (the idle time of an on-demand host, for one). */
@@ -78,7 +80,7 @@ export async function launchSites (options: LaunchOptions): Promise<LifetimeRun>
   const probe = options.probe === true
   const sites: Record<string, Record<string, string>> = { node: await withDeclaredTree(nodeSiteFiles(options.nodeBackground)) }
   const second = options.secondNode === true
-  if (probe) sites['probe'] = await withDeclaredTree(sealProbeSiteFiles())
+  if (probe) sites['probe'] = await withDeclaredTree(sealProbeSiteFiles(options.probeNet === true ? { capabilities: { net: { tcp: { connect: ['a.example:443'] } } } } : {}))
   if (second) sites['second'] = await withDeclaredTree(nodeSiteFiles(false, '1.0.1', 'second.node.example'))
   const rig = await startRig(sites, {})
   const nodeOrigin = `https://${rig.gateway.roots['node']!}.ipfs.orivon`
