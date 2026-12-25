@@ -11,7 +11,7 @@ import { CHAIN_PARAMS } from '../chain-params.js'
 import type { WebFetch } from '../../../../protocols/verifier-host/egress.js'
 import { CLIENT_FACTORIES } from './client-factories.js'
 import type { ClientFactory, Helios } from './client-factories.js'
-import { clockJump, heliosClockLead, installHeliosClock, measureClockLead, setHeliosClockLead } from './clock.js'
+import { heliosClockLead, installHeliosClock, measureClockLead, setHeliosClockLead, watchClockJumps } from './clock.js'
 import type { ClockLead } from './clock.js'
 import { dispatcher } from './lane-dispatcher.js'
 import type { Lane } from './lane-dispatcher.js'
@@ -138,6 +138,8 @@ export function startHeliosLightClient (config: LightClientConfig, plainFetch: W
   const noteBeacon = (server: string, problem: string | undefined): void => {
     noteServer('consensus', beacons.indexOf(server) + 1, outcomeOf(problem === OLD_FINALITY ? undefined : problem))
   }
+  /** This client's own watch: each one running must hear that the clock was set. */
+  const clockJump = watchClockJumps()
   /** Whether the servers have said what the time is, so the age of a fallback's block is not judged by this computer's clock alone. */
   let timeKnown = false
   const clock = clockPart(network, beacons.length > 1, { known: () => timeKnown, learn: async () => await measureLead([...beacons.slice(1), ...config.executionRpcs]) !== undefined })
