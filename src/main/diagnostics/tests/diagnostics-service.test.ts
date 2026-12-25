@@ -349,3 +349,40 @@ describe('the page address a crash record keeps', () => {
     expect(new DiagnosticsService(env()).crash(recent.id)?.page).toBeUndefined()
   })
 })
+
+describe('the address of a page that failed to load', () => {
+  const written = (service: DiagnosticsService): string => {
+    service.flush()
+    return readFileSync(join(root, 'diagnostics', 'logs', 'current.log'), 'utf8')
+  }
+  const failure = [
+    'electron: Failed to load URL: https://site.example:8443/search?q=words#part with error: ERR_NAME_NOT_RESOLVED',
+    '[shell] navigate from browser failed: Error: ERR_ABORTED (-3) loading \'ipfs://bafyexample/private/notes.html\' {',
+    "  url: 'https://site.example:8443/search?q=words'",
+    '}'
+  ].join('\n')
+
+  it('is written as its site only, in the file and in the ring', () => {
+    const service = new DiagnosticsService(env())
+    service.log('error', failure)
+    for (const text of [written(service), service.logLines().join('\n')]) {
+      expect(text).toContain('Failed to load URL: https://site.example:8443 with error: ERR_NAME_NOT_RESOLVED')
+      expect(text).toContain("loading 'ipfs://bafyexample'")
+      expect(text).toContain("url: 'https://site.example:8443'")
+      expect(text).not.toMatch(/words|notes|private\//)
+    }
+  })
+
+  it('is named by no site in a private session', () => {
+    const service = new DiagnosticsService(env({ isPrivate: true }))
+    service.log('error', failure)
+    expect(written(service)).toContain('Failed to load URL: (private window) with error: ERR_NAME_NOT_RESOLVED')
+    expect(written(service)).not.toMatch(/site\.example|bafyexample/)
+  })
+
+  it('leaves the addresses of other lines whole', () => {
+    const service = new DiagnosticsService(env())
+    service.log('warn', '[verifier] https://gateway.example/ipfs/bafy answered 502')
+    expect(written(service)).toContain('https://gateway.example/ipfs/bafy answered 502')
+  })
+})

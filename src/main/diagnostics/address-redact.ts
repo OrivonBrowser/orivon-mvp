@@ -1,5 +1,5 @@
 // What a report's log says of an address: the scheme and the kind of site, never the site's name, its path, query or fragment,
-// which name the page a person was on and can hold a token. Pure.
+// which name the page a person was on and can hold a token; and what the log itself says of a page that failed to load. Pure.
 import { INTERNAL_SCHEME } from '../pages/internal-pages.js'
 import { SHELL_SCHEME } from '../shell/shell-session.js'
 import { MASK } from '../../protocols/verifier-host/light-client/endpoint-mask.js'
@@ -75,4 +75,22 @@ export function redactAddresses (text: string): string {
     const site = shownSite(scheme, end === -1 ? address : address.slice(0, end))
     return `${scheme}://${site}${rest === '' || rest === '/' ? rest : `/${MASK}`}${tail}`
   })
+}
+
+/** Where a load's failure names its address: Electron's own line, a rejected load's message, and that error object's `url`. */
+const FAILED_LOAD = /(Failed to load URL: |loading '|\burl: ')([A-Za-z][A-Za-z0-9+.-]{0,31}:\/\/[^\s']+)/g
+
+/** `scheme://host[:port]` of an address: never a path, query, fragment or user name. */
+function siteOnly (address: string): string {
+  try {
+    const { protocol, host } = new URL(address)
+    return `${protocol}//${host}`
+  } catch {
+    return '(unreadable address)'
+  }
+}
+
+/** `text` with the address of a page that failed to load cut to its site, or to nothing in a private session: the log stays on this computer for two runs. */
+export function cutFailedLoads (text: string, isPrivate: boolean): string {
+  return text.replace(FAILED_LOAD, (_whole: string, lead: string, address: string) => `${lead}${isPrivate ? '(private window)' : siteOnly(address)}`)
 }
