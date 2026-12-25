@@ -960,6 +960,9 @@ and `api/common.ts`/`impl.ts` sit on the same import path and needed no patch of
     `api/tabs.ts`; `matchesPattern` asks it first and keeps the glob for a text that is not a match pattern, and for
     tab titles. Reason: a glob over the whole address misses the bare domain of `*.example.com` and a site on a
     port, and matches a domain written in another site's query.
+80. **A notification's icon.** `src/browser/api/notifications.ts`: `iconUrl` may be the extension's own
+    `chrome-extension:` address, as `runtime.getURL` gives it; another extension's is refused; an `http(s)` or
+    `blob:` address is not fetched and the notification is shown without an icon.
 
 Nothing else changed; upstream code is not reformatted.
 
