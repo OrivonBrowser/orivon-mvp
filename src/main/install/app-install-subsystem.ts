@@ -159,8 +159,11 @@ export const appInstallSubsystem: Subsystem = {
     // An installed app whose name moved is offered, never installed unasked (ADR-0056).
     const updates = createAppUpdates({
       outcome: outcomeDeps,
-      // An update is verified by the provider first in the person's order alone: a later provider's word does not stand for it.
-      verdictFor: async (id, origin) => (await ctx.scoreVerdictFor?.(id, undefined, origin))?.first ?? { status: 'off' },
+      // An update is verified by the provider first in the person's order alone: a later provider's word does not stand for it. Any provider's warning counts against it.
+      verdictFor: async (id, origin) => {
+        const mixed = await ctx.scoreVerdictFor?.(id, undefined, origin)
+        return mixed === undefined ? { status: 'off' } : { ...mixed.first, warnings: mixed.mix.warnings }
+      },
       prompts: createUpdatePrompts(),
       coverTabs: createUpdateCover({ tabsOn: (origin) => ctx.openTabs?.on(origin) ?? [], screensFor: (contents, address) => tabSetupNow()?.(contents, address) }),
       persistQuiet: !ctx.privateSession,

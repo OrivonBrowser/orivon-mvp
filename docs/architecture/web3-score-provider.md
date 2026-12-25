@@ -732,7 +732,8 @@ What follows bounds this build of Orivon, not the standard.
 - **An update at a name is verified by an evaluation.** For an installed app whose name moved, the
   provider is asked for the new CID without waiting: an evaluation at any level, no lower than the
   pinned CID's, with a newer version, the name bound (listed by the evaluation, or the manifest's
-  `domain` when the evaluation lists no names) and the pointers verified, turns the notice
+  `domain` when the evaluation lists no names), the pointers verified and no warning from any
+  provider, turns the notice
   into the question "switch to the new version?". No evaluation, no provider or an unreachable one
   leaves the notice and the key icon's Trust & Force update (`ADR-0056`).
 - **Softens a high-risk colour, never what a site may do.** When the judged Level 4 the shield shows is the first

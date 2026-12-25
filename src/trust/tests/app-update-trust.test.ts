@@ -20,6 +20,16 @@ function holding (overrides: Partial<UpdateTrustFacts> = {}): UpdateTrustFacts {
 }
 
 describe('updateTrust', () => {
+  const malware = { by: 'Other', kind: 'malware' } as never
+
+  it('is not verified when any provider warns about the offered content, whatever level it has', () => {
+    expect(updateTrust(holding({ verdict: judged(4), warnings: [malware] }))).toEqual({ verified: false, reasons: ['warned'] })
+  })
+
+  it('words a warning as the provider\'s', () => {
+    expect(reasonText('warned', { newDomain: undefined, shownName: 'app.eth', warnings: [malware] })).toBe('Warning from Other: malware')
+  })
+
   it('is verified only when all five conditions hold, and carries the judged level', () => {
     expect(updateTrust(holding())).toEqual({ verified: true, level: 3 })
   })
