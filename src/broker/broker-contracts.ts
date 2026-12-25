@@ -186,9 +186,8 @@ export interface CreateBrokerOptions extends RouteBrokerOptions {
   /**
    * Where `GrantLedger`'s version floor survives a restart (A57,
    * `docs/open-questions.md`). Optional so every existing caller of this
-   * function -- every test in this codebase constructs `createBroker`
-   * with no persistence in mind -- keeps working unchanged: omitting it is
-   * exactly today's in-memory-only behaviour, not a degraded mode.
+   * function keeps working unchanged: omitting it is the in-memory-only
+   * behaviour, not a degraded mode.
    */
   readonly ledgerStorage?: LedgerStorage
   readonly webContextHost?: WebContextHost
@@ -280,6 +279,7 @@ export interface Broker {
     socketUsageSync(origin: string): SocketUsage
     /** Whether a system proxy applies to a direct dial of `host`:`port` by `origin`'s app (T20); false for a routed app, or a page whose `way` is routed. The loader dials with Node, which never sees the proxy, so it asks. Never throws. */
     reachBypassesProxy(origin: string, host: string, port: number, way?: CallWay): Promise<boolean>
+    ownsLoopbackPort(port: number): boolean // `ownLoopbackPort`, for the loader's reach, which dials for itself
     /** The TLS listeners `origin` holds now, for `orivon://report`: port, scope, certificate subject and expiry, handshakes failed and the last error code, never key material (security-model.md T11d). Allocates nothing and never throws. */
     tlsListenersSync(origin: string): readonly TlsListenerReport[]
   }

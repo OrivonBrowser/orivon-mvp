@@ -1,6 +1,7 @@
 # `src/loader/manifest/`: parsing and validating the manifest
 
 **What lives here.** `manifest.ts` (parses and validates `/.well-known/orivon.json`) and
+`declared-path.ts` (the check of one `entry` or `assets` path),
 `capabilities.ts` (validates the `capabilities` sub-tree), `domain.ts` (the `domain` host grammar, and `otherDomains`, a list of hosts held to it), `support.ts` (`support.issues`, one https URL),
 `web.ts` (`capabilities.web`), `embed.ts` (its `embed`) and `media.ts` (`capabilities.media`), split out of it (as `resources.ts`, `capabilities.resources`, is) under
 Rule 2. `capabilities.clipboard` is still refused: it has no app door.

@@ -47,7 +47,8 @@ describe('nodeReachDial over a route', () => {
 
   it('opens the connection through the route with the name as the app wrote it, and verifies the certificate against that name', async () => {
     const asked: string[] = []
-    const dial = nodeReachDial({ ca, routeProvider: () => routeToServer(asked) })
+    const route = routeToServer(asked)
+    const dial = nodeReachDial({ ca, routeProvider: () => route })
     // Nothing listens on port 9 here: a direct dial could not have answered.
     const request = new Request('https://localhost:9/x')
 
@@ -60,7 +61,8 @@ describe('nodeReachDial over a route', () => {
 
   it('still refuses a certificate that does not name the host', async () => {
     const asked: string[] = []
-    const dial = nodeReachDial({ ca, routeProvider: () => routeToServer(asked) })
+    const route = routeToServer(asked)
+    const dial = nodeReachDial({ ca, routeProvider: () => route })
 
     await expect(dial(new Request('https://wrong-name.test/x'), 'wrong-name.test', 443)).rejects.toThrow()
     expect(asked).toEqual(['wrong-name.test:443'])

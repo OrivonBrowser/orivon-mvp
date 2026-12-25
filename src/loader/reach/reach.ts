@@ -14,11 +14,16 @@
 import { request as httpsRequest } from 'node:https'
 import type { ClientRequestArgs, IncomingMessage } from 'node:http'
 import { isIP } from 'node:net'
+import type { LookupFunction } from 'node:net'
+import { lookup as systemLookup } from 'node:dns'
 import { Readable } from 'node:stream'
 import { connect as tlsConnect } from 'node:tls'
 import type { ConnectionOptions } from 'node:tls'
 import type { RouteProvider } from '../../broker/route/provider.js'
 import type { ReachDial } from '../serve/serve.js'
+import { reachesOwnLoopbackPort } from '../../broker/policy/own-loopback.js'
+import { raceAbort } from '../fetch/budget.js'
+import { REACH_REVOCATION_POLL_MS } from './guard.js'
 import { systemRoots } from '../../protocols/system-roots.js'
 
 /**
@@ -37,6 +42,10 @@ export interface ReachDialOptions {
    * request is carried by the route, with the name unresolved here, and fails when the route cannot carry it.
    */
   readonly routeProvider?: () => RouteProvider | undefined
+  /** Whether Orivon itself listens on a loopback port (the verifier, a local node, a route front): no reach lands there. */
+  readonly ownPort?: ((port: number) => boolean) | undefined
+  /** Testing only: how a name is resolved for a direct dial to such a port. */
+  readonly lookup?: LookupFunction
 }
 
 /**
@@ -125,13 +134,15 @@ function forwardedResponseHeaders (res: IncomingMessage): Headers {
  * IS buffered, into one `Buffer`, to hand to `httpsRequest` as `content-
  * length`-framed content rather than a second stream.
  */
-async function readCappedBody (request: Request): Promise<Buffer | null> {
+async function readCappedBody (request: Request, idleMs: number): Promise<Buffer | null> {
   if (request.body === null) return null
   const reader = request.body.getReader()
   const chunks: Uint8Array[] = []
   let total = 0
   while (true) {
-    const { done, value } = await reader.read()
+    const stalled = AbortSignal.any([request.signal, AbortSignal.timeout(idleMs)])
+    const { done, value } = await raceAbort(reader.read(), stalled, () => new TypeError('orivon: the request body stopped coming'))
+      .catch(async (error: unknown) => { reader.cancel().catch(() => {}); throw error })
     if (done) break
     total += value.length
     if (total > REACH_MAX_REQUEST_BODY_BYTES) {
@@ -141,6 +152,21 @@ async function readCappedBody (request: Request): Promise<Buffer | null> {
     chunks.push(value)
   }
   return Buffer.concat(chunks)
+}
+
+const OWN_PORT_REFUSAL = 'orivon: this port on this computer is Orivon\'s own'
+
+/** `lookup`, refusing a name that resolves to this computer: asked only for a port Orivon holds. The checked answers are the ones dialled. */
+function offThisComputer (lookup: LookupFunction, port: number): LookupFunction {
+  return (hostname, options, callback) => {
+    lookup(hostname, { ...options, all: true }, (error, found) => {
+      const addresses = Array.isArray(found) ? found : []
+      const refused = error ?? (addresses.length === 0 || reachesOwnLoopbackPort(addresses.map((one) => one.address), port, () => true) ? new Error(OWN_PORT_REFUSAL) : null)
+      if (refused !== null) callback(refused, [])
+      else if (options.all === true) callback(null, addresses)
+      else callback(null, addresses[0]?.address ?? '', addresses[0]?.family)
+    })
+  }
 }
 
 type Trust = Pick<ConnectionOptions, 'ca' | 'secureContext'>
@@ -179,14 +205,19 @@ function routedConnection (provider: RouteProvider, host: string, port: number, 
  */
 export function nodeReachDial (options: ReachDialOptions = {}): ReachDial {
   const idleTimeoutMs = options.idleTimeoutMs ?? REACH_IDLE_TIMEOUT_MS
-  return async (request, host, port) => {
+  return async (request, host, port, stillAllowed) => {
     const url = new URL(request.url)
-    const body = await readCappedBody(request)
+    const body = await readCappedBody(request, idleTimeoutMs)
     const bodyLength = body?.length ?? 0
 
     // What a page's own fetch trusts: the browser's roots are the system's too, Node's are not.
     const context = options.ca === undefined ? await systemRoots.context() : undefined
     const trust: Trust = options.ca !== undefined ? { ca: options.ca } : context === undefined ? {} : { secureContext: context }
+    // The body took as long as the app liked: what the request was judged on is asked again, then the route is read
+    // and dialled with nothing awaited between.
+    await stillAllowed?.()
+    const ownPort = options.ownPort?.(port) === true
+    if (ownPort && reachesOwnLoopbackPort([host], port, () => true)) throw new Error(OWN_PORT_REFUSAL)
     const provider = options.routeProvider?.()
     const abandoned = new AbortController()
     const res = await new Promise<IncomingMessage>((resolve, reject) => {
@@ -198,12 +229,29 @@ export function nodeReachDial (options: ReachDialOptions = {}): ReachDial {
         path: `${url.pathname}${url.search}`,
         headers: forwardedRequestHeaders(request, bodyLength),
         ...trust,
+        // No pooled connection to such a port: every one is resolved and checked.
+        ...(ownPort ? { agent: false as const, lookup: offThisComputer(options.lookup ?? systemLookup, port) } : {}),
+        signal: request.signal,
         // Node's socket timeout: it fires after this long with no socket
         // activity, before and after the response headers alike.
         timeout: idleTimeoutMs
       }, resolve)
-      req.once('error', reject)
-      req.once('close', () => { abandoned.abort() })
+      req.on('error', reject)
+      // Nothing opened before a switch of route stays on the old one (ADR-0080): the request, and the answer still
+      // coming, end. A tunnelled one whose tunnel is switched off goes on, as a broker socket does.
+      const leaveIfMoved = (): void => {
+        const now = options.routeProvider?.()
+        if (now !== undefined && now !== provider) req.destroy(new Error('orivon: the way this app reaches the network changed'))
+      }
+      const watch = setInterval(leaveIfMoved, REACH_REVOCATION_POLL_MS)
+      watch.unref()
+      req.once('socket', (socket) => { socket.prependOnceListener('secureConnect', leaveIfMoved) })
+      req.once('close', () => {
+        clearInterval(watch)
+        abandoned.abort()
+        // A protocol switch ends the request with neither an answer nor an error; after either, this changes nothing.
+        reject(new Error(`reach to ${host}:${String(port)} was closed without an answer`))
+      })
       req.once('timeout', () => {
         req.destroy(new Error(`reach to ${host}:${String(port)} carried no bytes for ${String(idleTimeoutMs)}ms`))
       })
@@ -218,12 +266,23 @@ export function nodeReachDial (options: ReachDialOptions = {}): ReachDial {
     // tiny copy here is the honest cost, not a missed extraction).
     const status = res.statusCode ?? 502
     const nullBody = request.method === 'HEAD' || status === 101 || status === 103 || status === 204 || status === 205 || status === 304
-    const responseBody = nullBody ? null : Readable.toWeb(res) as ReadableStream<Uint8Array>
-
-    return new Response(responseBody, {
-      status,
-      statusText: res.statusMessage ?? '',
-      headers: forwardedResponseHeaders(res)
-    })
+    try {
+      const response = new Response(nullBody ? null : Readable.toWeb(res) as ReadableStream<Uint8Array>, {
+        status,
+        statusText: res.statusMessage ?? '',
+        headers: forwardedResponseHeaders(res)
+      })
+      // Node frees a connection only once its answer is read to the end. Where the parser knows there is no body,
+      // draining ends it and the connection is kept; any other body nobody takes is cut off with its connection.
+      if (nullBody) {
+        if (request.method === 'HEAD' || status === 204 || status === 304) res.resume()
+        else res.destroy()
+      }
+      return response
+    } catch (error) {
+      // A status or status text no `Response` can carry.
+      res.destroy()
+      throw error
+    }
   }
 }

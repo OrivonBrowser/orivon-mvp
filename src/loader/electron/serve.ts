@@ -260,7 +260,7 @@ function authoriseReachFor (broker: Broker, origin: string, way?: CallWay): Auth
  */
 export function reachOnlyHandlerFor (broker: Broker, opener: string, way?: CallWay): (request: Request) => Promise<Response> {
   const authoriseReach = authoriseReachFor(broker, opener, way)
-  const reachDial = nodeReachDial({ routeProvider: reachRouteOf(opener, way) })
+  const reachDial = nodeReachDial({ routeProvider: reachRouteOf(opener, way), ownPort: broker.app.ownsLoopbackPort })
   const { reserve, release } = reachSlotsFor(broker, opener)
   const options = { redirects: createRedirectChains() }
   return async (request: Request): Promise<Response> =>
@@ -283,7 +283,7 @@ export async function serveLiveFor (bundle: LiveBundle, broker?: Broker): Promis
     grantedSecurePatterns: broker === undefined ? undefined : async () => await secureHeaderPatternsFor(broker, origin),
     grantedMediaSources: broker === undefined ? undefined : async () => await liveMediaSources(broker, origin),
     authoriseReach: broker === undefined ? undefined : authoriseReachFor(broker, origin),
-    reachDial: nodeReachDial({ routeProvider: reachRouteOf(origin) }),
+    reachDial: nodeReachDial({ routeProvider: reachRouteOf(origin), ownPort: broker?.app.ownsLoopbackPort }),
     reserveReachSlot: reachSlots?.reserve,
     releaseReachSlot: reachSlots?.release
   })
@@ -378,7 +378,7 @@ async function serveResolved (storage: LoaderStorage, origin: string, resolved: 
     broker === undefined ? undefined : async () => await grantedConnectPatternsFor(broker, origin),
     broker === undefined ? undefined : async () => await secureHeaderPatternsFor(broker, origin),
     broker === undefined ? undefined : authoriseReachFor(broker, origin),
-    nodeReachDial({ routeProvider: reachRouteOf(origin) }),
+    nodeReachDial({ routeProvider: reachRouteOf(origin), ownPort: broker?.app.ownsLoopbackPort }),
     tracker.record,
     reachSlots?.reserve,
     reachSlots?.release,
