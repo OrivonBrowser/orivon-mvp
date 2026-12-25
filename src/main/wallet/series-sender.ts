@@ -344,7 +344,9 @@ export function createSeriesRun<S extends SendStep> (ports: SeriesSenderPorts, o
           return { kind: 'failed', at, why }
         }
         record(step, receipt)
-        if (receipt.status === 1 || (receipt.status === 0 && hooks?.afterReceipt !== undefined && await hooks.afterReceipt(at, receipt, signal))) {
+        const accept = receipt.status === 0 ? hooks?.afterReceipt : undefined
+        // A check that cannot be read for its window accepts nothing: the step ends as the receipt shows it, and holds the account no longer.
+        if (receipt.status === 1 || (accept !== undefined && await readUntil(ports, signal, ports.now() + CHECK_READ_MS, pollMs, async () => await accept(at, receipt, signal)) === true)) {
           step.state = 'mined'
           continue
         }
