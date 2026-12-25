@@ -111,17 +111,18 @@ export function createStandardRegistry (modules: readonly StandardModule[] = [])
   function resolve (code: string): { module: StandardModule, groups: readonly string[] } | null {
     const requested = parseStandardCode(code)
     if (requested === null) return null
+    // The nearest MINOR that serves the code, so a newer definition added beside it never changes what a held grant means.
     let best: StandardModule | null = null
-    let bestMinor = -1
+    let bestMinor = Number.POSITIVE_INFINITY
     for (const module of installed.values()) {
       if (!satisfiesCode(module.code, code)) continue
-      const minor = parseStandardCode(module.code)?.minor ?? -1
-      if (minor > bestMinor) { best = module; bestMinor = minor }
+      if (requested.profile !== undefined && module.profiles?.[requested.profile] === undefined) continue
+      const minor = parseStandardCode(module.code)?.minor ?? 0
+      if (minor < bestMinor) { best = module; bestMinor = minor }
     }
     if (best === null) return null
     if (requested.profile === undefined) return { module: best, groups: Object.keys(best.groups) }
-    const profile = best.profiles?.[requested.profile]
-    return profile === undefined ? null : { module: best, groups: profile }
+    return { module: best, groups: best.profiles?.[requested.profile] ?? [] }
   }
 
   function functionIn (code: string, name: string): { module: StandardModule, fn: FunctionSpec } | null {

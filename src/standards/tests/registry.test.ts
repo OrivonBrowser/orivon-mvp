@@ -31,8 +31,10 @@ describe('lookup', () => {
     expect(registry.groupsFor('BTC_NET_0_1_MEMPOOL')).toEqual([])
   })
 
-  it('prefers the highest MINOR above MAJOR 0', () => {
-    const higher = createStandardRegistry([versioned('FEED_1_1'), versioned('FEED_1_3')])
+  it('answers a code with the nearest MINOR that serves it, so a newer one changes nothing below it', () => {
+    const higher = createStandardRegistry([versioned('FEED_1_3'), versioned('FEED_1_1')])
+    expect(higher.lookup('FEED_1_1')?.code).toBe('FEED_1_1')
+    expect(higher.lookup('FEED_1_0')?.code).toBe('FEED_1_1')
     expect(higher.lookup('FEED_1_2')?.code).toBe('FEED_1_3')
     expect(higher.lookup('FEED_1_4')).toBeNull()
   })
