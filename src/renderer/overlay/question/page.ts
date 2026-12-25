@@ -19,7 +19,8 @@ const HINT = 'Move the pointer off the button and back onto it (or Tab away and 
 
 export const questionPage: OverlayPage = {
   mount (content, overlay: Overlay) {
-    const root = h('div', { className: 'q', tabIndex: -1 })
+    // Arming from the start: until main has sent the question there is nothing to answer, and the panel must not look as if there were.
+    const root = h('div', { className: 'q arming', tabIndex: -1 })
     root.setAttribute('role', 'alertdialog')
     content.append(root)
     let armTimer: ReturnType<typeof setTimeout> | undefined
@@ -39,7 +40,7 @@ export const questionPage: OverlayPage = {
     /** Main starts its clock when it takes this report, so the page's own look-ready timer starts from the reply, never before it. Every question reports, guarded or not: it is how main knows the question is on screen. */
     function reportDrawn (id: string): void {
       clearTimeout(armTimer)
-      if (guardMs > 0) root.classList.add('arming')
+      root.classList.toggle('arming', guardMs > 0)
       const mine = ++drawing
       void overlay.request({ type: 'drawn', id }).then(() => { if (mine === drawing) arm() }, () => { if (mine === drawing) arm() })
     }
