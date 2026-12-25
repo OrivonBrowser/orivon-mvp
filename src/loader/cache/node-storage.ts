@@ -379,6 +379,7 @@ export function nodeLoaderStorage (userDataPath: string): LoaderStorage {
       await rm(join(appDirectory, 'staging'), { recursive: true, force: true })
     },
     openStaged: async (origin) => await openStagedWriter(userDataPath, origin),
+    discardStaged: async (origin, id) => { await rm(stagedPath(userDataPath, origin, id), { force: true }) },
     readStaged: async (origin, id) => {
       try {
         return await fileStream(stagedPath(userDataPath, origin, id))

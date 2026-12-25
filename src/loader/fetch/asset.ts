@@ -9,7 +9,7 @@ import { fetchWithBudget, rejected } from './budget.js'
 import type { ByteBudget, Fetch, FetchBundleRejected } from './budget.js'
 import { retryTransient } from './retry.js'
 import { leafOf } from '../leaf-hash.js'
-import type { LoaderStorage } from '../cache/storage.js'
+import type { LoaderStorage, StagingWriter } from '../cache/storage.js'
 
 /** Assets fetched at once, sharing one byte budget and one deadline. AI-recommended: a browser's own per-host connection limit is six. */
 export const FETCH_CONCURRENCY = 4
@@ -112,6 +112,17 @@ async function fetchAssetOnce (ctx: AssetFetchContext, assetPath: string): Promi
     console.error('[loader] could not open a staging file', ctx.canonicalOrigin, error)
     return rejected(`asset ${assetPath} could not be written to local storage`)
   }
+  const staged = await stageAsset(ctx, assetPath, assetUrl, canonicalPath, writer)
+  if ('ok' in staged) {
+    // Its bytes are back in the budget, so they may not stay on the disk.
+    await ctx.storage.discardStaged(ctx.canonicalOrigin, writer.id).catch((error: unknown) => {
+      console.error('[loader] could not remove an abandoned staged file', ctx.canonicalOrigin, error)
+    })
+  }
+  return staged
+}
+
+async function stageAsset (ctx: AssetFetchContext, assetPath: string, assetUrl: string, canonicalPath: string, writer: StagingWriter): Promise<StagedAsset | FetchBundleRejected> {
   const label = `asset ${assetPath}`
   let head: Uint8Array | undefined
   const fetched = await fetchWithBudget(ctx.fetchFn, assetUrl, ctx.pinnedAddresses, ctx.assetCap, ctx.budget, label, ctx.bundleSignal,
