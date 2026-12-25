@@ -162,7 +162,7 @@ describe('a file whose titles change length in lower case', () => {
     const { other } = parseBookmarksHtml(`<!DOCTYPE NETSCAPE-Bookmark-file-1>\n<DL><p>\n<DT><H3>${title}</H3>\n<DL><p>\n${rows}\n</DL><p>\n</DL><p>`)
     const [folder] = other
     expect(folder).toMatchObject({ kind: 'folder', title })
-    const children = folder?.kind === 'folder' ? folder.children : []
+    const children = folder?.kind === 'folder' ? folder.children ?? [] : []
     expect(children.map((child) => child.title)).toEqual(Array.from({ length: 300 }, () => title))
   })
 })
