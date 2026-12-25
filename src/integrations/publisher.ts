@@ -4,13 +4,13 @@
 
 /**
  * What stands for the publisher of a name. `owner`: the account that controls the name, as the namespace's first name resolver says it
- * (`NAMES_OWNER_0_1`), and, when the name's default record is an IPNS key, that key; both answers were proven. `dnslink`: the IPNS key
+ * (`NAMES_OWNER_0_1`), and, when the name's default record is an IPNS key, that key; both answers were proven. `above`: for a subname, the account that controls each name over it, from the second level down (null: none), since whoever holds a parent decides what a subname answers. `dnslink`: the IPNS key
  * the DNSLink of a DNS name names, as DNS says it; nobody proves a DNS answer, so it is a baseline to notice a change against and
  * no more. `fixed`: an address that is its own content, so nobody can publish under it later. `unobservable`: an https or http
  * address, or a DNS name whose DNSLink names no IPNS key, whose publisher this build cannot read, so nothing is compared.
  */
 export type Publisher =
-  | { readonly kind: 'owner', readonly owner: string, readonly key?: string }
+  | { readonly kind: 'owner', readonly owner: string, readonly key?: string, readonly above?: ReadonlyArray<string | null> }
   | { readonly kind: 'dnslink', readonly key: string }
   | { readonly kind: 'fixed' }
   | { readonly kind: 'unobservable' }
@@ -54,6 +54,9 @@ export function canonicalOwner (owner: string): string {
   return HEX_ACCOUNT.test(owner) ? owner.toLowerCase() : owner
 }
 
+/** The most names over a subname whose owners are recorded, from the second level down: each is one read. */
+export const MAX_ABOVE = 4
+
 /** An owner a sheet can show as written: none holds a control, format or unassigned character (a direction mark would reorder what the person reads). */
 const SHOWABLE = /^\P{C}+$/u
 
@@ -67,8 +70,9 @@ export function isPublisher (value: unknown): value is Publisher {
   if (record['kind'] === 'fixed' || record['kind'] === 'unobservable') return keys.length === 1
   if (record['kind'] === 'dnslink') return keys.length === 2 && typeof record['key'] === 'string' && IPNS_KEY.test(record['key'])
   if (record['kind'] !== 'owner') return false
-  const { owner, key } = record
-  if (keys.some((name) => name !== 'kind' && name !== 'owner' && name !== 'key')) return false
+  const { owner, key, above } = record
+  if (keys.some((name) => name !== 'kind' && name !== 'owner' && name !== 'key' && name !== 'above')) return false
+  if (above !== undefined && !(Array.isArray(above) && above.length >= 1 && above.length <= MAX_ABOVE && above.every((each) => each === null || isOwner(each)))) return false
   return isOwner(owner) && (key === undefined || (typeof key === 'string' && IPNS_KEY.test(key)))
 }
 
@@ -79,6 +83,12 @@ export function publisherOf (value: unknown): Publisher | undefined {
 }
 
 const SAME_KEY = (baseline: Publisher, read: Publisher): boolean => baseline.kind === 'owner' && read.kind === 'owner' && baseline.key === read.key
+
+/** Whether the names over a subname are held as they were; a record made with none recorded has nothing to compare. */
+function sameAbove (baseline: Publisher, read: Publisher): boolean {
+  if (baseline.kind !== 'owner' || read.kind !== 'owner' || baseline.above === undefined) return true
+  return read.above !== undefined && read.above.length === baseline.above.length && baseline.above.every((owner, index) => owner === read.above?.[index])
+}
 
 /** The kind a publisher is compared by: `fixed` and `unobservable` name neither an account nor a key, so a read that moves between them hides no change of hands (the kind of one address follows what its scheme's claim says now). */
 const comparedKind = (publisher: Publisher): Publisher['kind'] => publisher.kind === 'fixed' ? 'unobservable' : publisher.kind
@@ -92,7 +102,7 @@ export function judgePublisher (baseline: Publisher | undefined, read: Publisher
   if (!read.ok) return 'unread'
   const now = read.publisher
   if (comparedKind(baseline) !== comparedKind(now)) return 'changed'
-  if (baseline.kind === 'owner' && now.kind === 'owner') return baseline.owner === now.owner && SAME_KEY(baseline, now) ? 'same' : 'changed'
+  if (baseline.kind === 'owner' && now.kind === 'owner') return baseline.owner === now.owner && SAME_KEY(baseline, now) && sameAbove(baseline, now) ? 'same' : 'changed'
   if (baseline.kind === 'dnslink' && now.kind === 'dnslink') return baseline.key === now.key ? 'same' : 'changed'
   return 'same'
 }
@@ -104,5 +114,6 @@ export function publisherWords (publisher: Publisher): string {
   if (publisher.kind === 'fixed') return 'an address that is its own content'
   if (publisher.kind === 'unobservable') return 'a site whose publisher this browser cannot read'
   if (publisher.kind === 'dnslink') return `the key ${shortOf(publisher.key)} that its DNS record names, which DNS does not prove`
-  return `the account ${shortOf(publisher.owner)}${publisher.key === undefined ? '' : ` with the key ${shortOf(publisher.key)}`}`
+  const above = publisher.above === undefined ? '' : `, the names above it held by ${publisher.above.map((owner) => owner === null ? 'nobody' : shortOf(owner)).join(' and ')}`
+  return `the account ${shortOf(publisher.owner)}${publisher.key === undefined ? '' : ` with the key ${shortOf(publisher.key)}`}${above}`
 }

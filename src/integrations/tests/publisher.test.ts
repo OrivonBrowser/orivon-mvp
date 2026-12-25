@@ -46,6 +46,28 @@ describe('comparing the publisher read now with the one recorded', () => {
   })
 })
 
+describe('comparing the owners of the names above a subname', () => {
+  const at = (above?: ReadonlyArray<string | null>) => ({ kind: 'owner' as const, owner: A, ...(above === undefined ? {} : { above }) })
+
+  it('is changed when a name above changes hands, whatever the subname answers', () => {
+    expect(judgePublisher(at([A]), proven(at([A])))).toBe('same')
+    expect(judgePublisher(at([A]), proven(at([B])))).toBe('changed')
+    expect(judgePublisher(at([A, B]), proven(at([A, null])))).toBe('changed')
+    expect(judgePublisher(at([A]), proven(at()))).toBe('changed')
+  })
+
+  it('has nothing to compare for a record made without them', () => {
+    expect(judgePublisher(at(), proven(at([B])))).toBe('same')
+  })
+
+  it('is a record the store takes back, and says which account holds the name above', () => {
+    expect(isPublisher(at([A, null]))).toBe(true)
+    expect(isPublisher({ kind: 'owner', owner: A, above: [] })).toBe(false)
+    expect(isPublisher({ kind: 'owner', owner: A, above: ['X'.repeat(MAX_OWNER + 1)] })).toBe(false)
+    expect(publisherWords(at([B]))).toContain('the names above it held by')
+  })
+})
+
 describe('comparing the key a DNSLink names', () => {
   const KEY = 'k51qzi5uqu5dipklqpo2uq7advlajxx5wxob0mwyqbxb5zu4htblc4bjipy834'
   const OTHER = 'k51qzi5uqu5dlvj2baxnqndepeb86cbk3ng7n3i46uzyxzyqj2xjonzllnv0v8'

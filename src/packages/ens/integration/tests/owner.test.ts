@@ -3,7 +3,7 @@ import { createPublicClient, custom, encodeErrorResult, parseAbi, toHex } from '
 import type { Address, PublicClient } from 'viem'
 import { namehash } from 'viem/ens'
 import { ResolutionError } from '../../../../protocols/resolution/records.js'
-import { ENS_REGISTRY, NAME_WRAPPER, ownerAt, readNameOwner } from '../owner.js'
+import { BASE_REGISTRAR, ENS_REGISTRY, NAME_WRAPPER, ownerAt, readNameOwner } from '../owner.js'
 import type { Eip1193Provider, EthNetEntry } from '../../../../protocols/resolution/eth-net-selection.js'
 import {
   ALICE, BOB, CAROL, ETH_REGISTRY, ETH_TLD_OWNER, GRAVEYARD, MIRROR, ORIVONSTACK_OWNER, ORIVONSTACK_REGISTRY, ORIVONSTACK_RESOLVER, PROVEN, ROOT_REGISTRY, ZERO, mainnetRegistries, ownerNode
@@ -22,7 +22,8 @@ describe('who controls a .eth name', () => {
     expect(provider.calls).toEqual([
       { to: ROOT_REGISTRY, fn: 'no code', about: '', block: at },
       { to: ROOT_REGISTRY, fn: 'no code', about: '', block: at },
-      { to: ENS_REGISTRY, fn: 'owner', about: namehash('bisq.eth'), block: at }
+      { to: ENS_REGISTRY, fn: 'owner', about: namehash('bisq.eth'), block: at },
+      { to: BASE_REGISTRAR, fn: 'no code', about: '', block: at }
     ])
   })
 
@@ -30,8 +31,22 @@ describe('who controls a .eth name', () => {
     const provider = ownerNode({ v1: { 'bisq.eth': NAME_WRAPPER }, wrapper: { 'bisq.eth': BOB } })
     const owner = await readNameOwner('bisq.eth', () => [entry(provider)])
     expect(owner).toMatchObject({ owner: BOB, wrapped: true, registry: 'v1' })
-    expect(provider.calls.map((call) => call.to)).toEqual([ROOT_REGISTRY, ROOT_REGISTRY, ENS_REGISTRY, NAME_WRAPPER])
+    expect(provider.calls.map((call) => call.to)).toEqual([ROOT_REGISTRY, ROOT_REGISTRY, ENS_REGISTRY, NAME_WRAPPER, BASE_REGISTRAR])
     expect(provider.calls.every((call) => call.block === at)).toBe(true)
+  })
+
+  it('is the holder of a .eth name\'s registrar token, who may take control back from the manager the registry names', async () => {
+    const split = ownerNode({ v1: { 'bisq.eth': ALICE }, registrar: { 'bisq.eth': BOB } })
+    expect(await readNameOwner('bisq.eth', () => [entry(split)])).toMatchObject({ owner: BOB, wrapped: false, registry: 'v1' })
+    // A wrapped name's token is held by the NameWrapper, which names the holder.
+    const wrapped = ownerNode({ v1: { 'bisq.eth': NAME_WRAPPER }, wrapper: { 'bisq.eth': CAROL }, registrar: { 'bisq.eth': NAME_WRAPPER } })
+    expect(await readNameOwner('bisq.eth', () => [entry(wrapped)])).toMatchObject({ owner: CAROL, wrapped: true })
+    // An expired name has no token holder, and keeps what the registry says.
+    const expired = ownerNode({ v1: { 'bisq.eth': ALICE }, registrar: {} })
+    expect(await readNameOwner('bisq.eth', () => [entry(expired)])).toMatchObject({ owner: ALICE })
+    // A subname has no registrar token.
+    const sub = ownerNode({ v1: { 'app.bisq.eth': ALICE }, registrar: { 'bisq.eth': BOB } })
+    expect(await readNameOwner('app.bisq.eth', () => [entry(sub)])).toMatchObject({ owner: ALICE })
   })
 
   it('is no answer for a name nobody owns, whether the registry or the wrapper says so', async () => {
@@ -110,8 +125,7 @@ describe('who controls a name on ENSv2', () => {
       { to: ETH_REGISTRY, fn: 'findOwner', about: 'orivonstack', block: at },
       { to: ETH_REGISTRY, fn: 'getSubregistry', about: 'orivonstack', block: at },
       { to: ORIVONSTACK_REGISTRY, fn: 'getResolver', about: 'app', block: at },
-      { to: ORIVONSTACK_REGISTRY, fn: 'findOwner', about: 'app', block: at },
-      { to: ORIVONSTACK_RESOLVER, fn: 'no code', about: '', block: at }
+      { to: ORIVONSTACK_REGISTRY, fn: 'findOwner', about: 'app', block: at }
     ])
   })
 
@@ -196,7 +210,6 @@ describe('when ENSv2 governs a name and when ENSv1 does', () => {
     const registries = reserved('bisq')
     const plain = ownerNode({ v1: { 'bisq.eth': ALICE }, registries })
     expect(await readNameOwner('bisq.eth', () => [entry(plain)])).toMatchObject({ owner: ALICE, wrapped: false, registry: 'v1', entry: 'bisq.eth' })
-    expect(plain.calls.map((call) => call.to)).toContain(MIRROR)
     const wrapped = ownerNode({ v1: { 'bisq.eth': NAME_WRAPPER }, wrapper: { 'bisq.eth': BOB }, registries })
     expect(await readNameOwner('bisq.eth', () => [entry(wrapped)])).toMatchObject({ owner: BOB, wrapped: true, registry: 'v1' })
     await expect(readNameOwner('bisq.eth', () => [entry(ownerNode({ v1: { 'bisq.eth': GRAVEYARD }, registries }))])).rejects.toMatchObject({ failure: 'not-found' })
@@ -223,6 +236,13 @@ describe('when ENSv2 governs a name and when ENSv1 does', () => {
     expect(await readNameOwner('orivonstack.eth', () => [entry(provider)])).toMatchObject({ owner: ORIVONSTACK_OWNER, registry: 'v2' })
   })
 
+  it('reads a contract that only says it is the mirror as ENSv2\'s own: ENS\'s mirror is known by its address', async () => {
+    const claimant = `0x${'ab'.repeat(20)}`
+    const registries = mainnetRegistries({ [ETH_REGISTRY]: { owners: { orivonstack: ORIVONSTACK_OWNER }, subregistries: { orivonstack: ORIVONSTACK_REGISTRY }, resolvers: { orivonstack: claimant } } })
+    const provider = ownerNode({ v1: { 'orivonstack.eth': CAROL }, registries, claimants: [claimant] })
+    expect(await readNameOwner('orivonstack.eth', () => [entry(provider)])).toMatchObject({ owner: ORIVONSTACK_OWNER, registry: 'v2' })
+  })
+
   it('treats a name whose ENSv2 entry has expired as nobody\'s, whoever held it and whatever ENSv1 still says', async () => {
     const lapsed = mainnetRegistries({ [ETH_REGISTRY]: { expired: { old: ALICE }, owners: { old: ALICE }, subregistries: { old: ORIVONSTACK_REGISTRY }, resolvers: { old: ORIVONSTACK_RESOLVER } } })
     const node = ownerNode({ v1: { 'old.eth': BOB }, registries: lapsed })
@@ -231,7 +251,7 @@ describe('when ENSv2 governs a name and when ENSv1 does', () => {
     const subname = mainnetRegistries({ [ORIVONSTACK_REGISTRY]: { expired: { x: BOB }, owners: { x: BOB } } })
     const parent = ownerNode({ registries: subname })
     expect(await readNameOwner('x.orivonstack.eth', () => [entry(parent)])).toMatchObject({ owner: ORIVONSTACK_OWNER, entry: 'orivonstack.eth' })
-    expect(node.calls.concat(parent.calls).every((call) => ['getResolver', 'findOwner', 'getSubregistry', 'REGISTRY_V1', 'no code', 'owner', 'ownerOf'].includes(call.fn))).toBe(true)
+    expect(node.calls.concat(parent.calls).every((call) => ['getResolver', 'findOwner', 'getSubregistry', 'no code', 'owner', 'ownerOf'].includes(call.fn))).toBe(true)
   })
 
   it('reads an ENSv1 name when no ENSv2 registry is there to be asked', async () => {

@@ -1,6 +1,7 @@
 // What the Swarm node asks of Gnosis Chain to pay for storage: the chain, the two contracts, the four calls and how their calldata reads, so the broadcast gate can name a call it refuses.
 // Each value is the node's own, from the fork's `crates/ant-chain` (lib.rs 86 and 89 for the contracts, tx.rs 34 for the chain id, tx.rs 293, 326,
 // 341 and 351 for the signatures the selectors are of, funding.rs 40 for the bucket depth). Pure: bytes and bigints in, plain values out.
+import { bytesToHex } from '@noble/hashes/utils.js'
 
 /** Gnosis Chain. The node signs every transaction for it (EIP-155). */
 export const GNOSIS_CHAIN_ID = 100n
@@ -26,11 +27,10 @@ export interface IncreaseDepth { readonly batchId: string, readonly depth: numbe
 
 const WORD = 32
 
-const hex = (bytes: Uint8Array): string => Buffer.from(bytes).toString('hex')
 
 /** The selector of `data` in hex, or undefined when it holds fewer than four bytes. */
 export function selectorOf (data: Uint8Array): string | undefined {
-  return data.length < 4 ? undefined : hex(data.subarray(0, 4))
+  return data.length < 4 ? undefined : bytesToHex(data.subarray(0, 4))
 }
 
 /** The `index`th argument word, when `data` is exactly the selector and `words` words: a call with trailing bytes is not read. */
@@ -41,11 +41,11 @@ function wordAt (data: Uint8Array, words: number, index: number): Uint8Array | u
 const zeros = (bytes: Uint8Array, count: number): boolean => bytes.subarray(0, count).every((byte) => byte === 0)
 
 function addressWord (word: Uint8Array | undefined): string | undefined {
-  return word !== undefined && zeros(word, 12) ? `0x${hex(word.subarray(12))}` : undefined
+  return word !== undefined && zeros(word, 12) ? `0x${bytesToHex(word.subarray(12))}` : undefined
 }
 
 function uint256Word (word: Uint8Array | undefined): bigint | undefined {
-  return word === undefined ? undefined : BigInt(`0x${hex(word)}`)
+  return word === undefined ? undefined : BigInt(`0x${bytesToHex(word)}`)
 }
 
 function smallWord (word: Uint8Array | undefined, max: number): number | undefined {
@@ -77,7 +77,7 @@ export function readTopUp (data: Uint8Array): TopUp | null {
   if (selectorOf(data) !== SELECTORS.topUp) return null
   const id = wordAt(data, 2, 0)
   const amountPerChunk = uint256Word(wordAt(data, 2, 1))
-  return id === undefined || amountPerChunk === undefined ? null : { batchId: hex(id), amountPerChunk }
+  return id === undefined || amountPerChunk === undefined ? null : { batchId: bytesToHex(id), amountPerChunk }
 }
 
 /** `increaseDepth(bytes32,uint8)`. */
@@ -85,5 +85,5 @@ export function readIncreaseDepth (data: Uint8Array): IncreaseDepth | null {
   if (selectorOf(data) !== SELECTORS.increaseDepth) return null
   const id = wordAt(data, 2, 0)
   const depth = smallWord(wordAt(data, 2, 1), 255)
-  return id === undefined || depth === undefined ? null : { batchId: hex(id), depth }
+  return id === undefined || depth === undefined ? null : { batchId: bytesToHex(id), depth }
 }

@@ -161,11 +161,25 @@ describe('read in auto mode', () => {
     const mount = await open(client, MAIN)
     const page = await client.read(mount, '/view/string!9352.svg', '', 0, 100)
     expect(text(page.bytes)).toBe('<svg 9352.svg')
-    expect(headerPairs(page.headers)).toEqual([['content-type', 'image/svg+xml']])
+    expect(headerPairs(page.headers)).toEqual([['content-type', 'image/svg+xml'], ['content-security-policy', expect.stringMatching(/^sandbox /) as string]])
     const root = await client.read(mount, '', '', 0, 100)
     expect(text(root.bytes)).toBe('<h1>root</h1>')
     expect(headerPairs(root.headers)).toEqual([['content-type', 'text/html']])
     expect(seen).toEqual(['view(string)', ''])
+  })
+
+  it('runs a method\'s answer that could run script with no origin of the site\'s, whether the address names its type or it is guessed', async () => {
+    const sandboxed = ['content-security-policy', expect.stringMatching(/^sandbox (?!.*allow-same-origin)/) as string]
+    const { client } = setup({ [MAIN]: autoContract({ post: { types: ['string'], answer: (body: unknown) => bytesAnswer(String(body) === 'markup' ? '<div>hi</div>' : 'plain words') } }) })
+    const mount = await open(client, MAIN)
+    const read = async (path: string, query = ''): Promise<string[][]> => headerPairs((await client.read(mount, path, query, 0, 100)).headers)
+    expect(await read('/post/string!markup')).toEqual([['content-type', 'text/html'], sandboxed])
+    expect(await read('/post/string!words', 'mime.content=text/html')).toEqual([['content-type', 'text/html'], sandboxed])
+    expect(await read('/post/string!words', 'mime.type=svg')).toEqual([['content-type', 'image/svg+xml'], sandboxed])
+    expect(await read('/post/string!words', 'mime.content=application/xhtml%2Bxml')).toEqual([['content-type', 'application/xhtml+xml'], sandboxed])
+    // What runs nothing keeps the site's origin.
+    expect(await read('/post/string!words')).toEqual([['content-type', 'text/plain']])
+    expect(await read('/post/string!words', 'mime.content=image/png')).toEqual([['content-type', 'image/png']])
   })
 
   it('shows the answer as JSON for returns', async () => {

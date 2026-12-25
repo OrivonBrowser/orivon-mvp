@@ -2,11 +2,11 @@
 // and ENS's mirror resolver. Every address and answer marked "read" below was read from mainnet; a contract the node holds nothing for
 // answers with no data, as an address with no code does, and a registry listed as `reverts` reverts every call.
 
-import { decodeFunctionData, encodeFunctionResult, parseAbi, toHex } from 'viem'
+import { decodeFunctionData, encodeFunctionResult, keccak256, parseAbi, stringToBytes, toHex } from 'viem'
 import type { Hex } from 'viem'
 import { namehash } from 'viem/ens'
 import type { Eip1193Provider } from '../../../../protocols/resolution/eth-net-selection.js'
-import { ENS_REGISTRY, NAME_WRAPPER } from '../owner.js'
+import { BASE_REGISTRAR, ENS_REGISTRY, NAME_WRAPPER } from '../owner.js'
 
 export const v1Abi = parseAbi(['function owner(bytes32 node) view returns (address)'])
 export const wrapperAbi = parseAbi(['function ownerOf(uint256 id) view returns (address)'])
@@ -53,6 +53,10 @@ export interface OwnerChain {
   readonly v1?: Readonly<Record<string, string>>
   /** What the NameWrapper holds as the owner of a wrapped name, by name. */
   readonly wrapper?: Readonly<Record<string, string>>
+  /** What the `.eth` registrar names as the holder of each name's token, by name; a name it holds none for reverts, as an expired or unregistered one does. */
+  readonly registrar?: Readonly<Record<string, string>>
+  /** Addresses that say they answer from ENSv1's registry and are not ENS's mirror. */
+  readonly claimants?: readonly string[]
   /** The ENSv2 registries by address, the root's included at `ROOT_REGISTRY`. */
   readonly registries?: Readonly<Record<string, Registry>>
 }
@@ -98,7 +102,14 @@ export function ownerNode (chain: OwnerChain): Eip1193Provider & { readonly call
         calls.push({ to, fn: 'ownerOf', about: toHex(args[0], { size: 32 }), block })
         return encodeFunctionResult({ abi: wrapperAbi, functionName: 'ownerOf', result: (wrapped.get(args[0]) ?? ZERO) as Hex })
       }
-      if (to === MIRROR) {
+      if (to === BASE_REGISTRAR && chain.registrar !== undefined) {
+        const { args } = decodeFunctionData({ abi: wrapperAbi, data: tx.data })
+        const holder = Object.entries(chain.registrar).find(([name]) => BigInt(keccak256(stringToBytes(name.replace(/\.eth$/, '')))) === args[0])?.[1]
+        calls.push({ to, fn: 'registrant', about: '', block })
+        if (holder === undefined) throw Object.assign(new Error('execution reverted'), { code: 3, data: '0x' })
+        return encodeFunctionResult({ abi: wrapperAbi, functionName: 'ownerOf', result: holder as Hex })
+      }
+      if (to === MIRROR || chain.claimants?.includes(to) === true) {
         decodeFunctionData({ abi: mirrorAbi, data: tx.data })
         calls.push({ to, fn: 'REGISTRY_V1', about: '', block })
         return encodeFunctionResult({ abi: mirrorAbi, functionName: 'REGISTRY_V1', result: ENS_REGISTRY })

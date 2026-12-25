@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import type { MappingState } from '../reach.js'
 import type { PortMapper } from '../../../../main/network/port-mapper.js'
 import { YES_GRACE_MS, createPublishPort } from '../publish-port.js'
@@ -71,6 +71,18 @@ function world (over: Partial<PublishPortDeps> = {}, withCheck = true): World {
 const PORT = 49_152 + 8000
 
 describe('the port a publishing node listens on', () => {
+  it('waits on the timers of a page, which are numbers with no unref', async () => {
+    const w = world()
+    const { setTimer: _own, clearTimer: _clear, ...deps } = w.deps
+    const timers = vi.spyOn(globalThis, 'setTimeout').mockImplementation((() => 7) as unknown as typeof setTimeout)
+    try {
+      await createPublishPort(deps).yes()
+    } finally {
+      timers.mockRestore()
+    }
+    expect(w.node.restarts).toBe(1)
+  })
+
   it('hands the node no port, and asks the router for none, before the person has said yes', () => {
     const w = world()
     const port = createPublishPort(w.deps)

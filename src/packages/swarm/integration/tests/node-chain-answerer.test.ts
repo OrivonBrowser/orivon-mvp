@@ -40,6 +40,17 @@ describe('answering a node\'s call for the chain', () => {
     expect(t.replies).toEqual([{ ok: true, value: '0x10' }])
   })
 
+  it('waits on the timers of a page, which are numbers with no unref', async () => {
+    const t = setup()
+    const timers = vi.spyOn(globalThis, 'setTimeout').mockImplementation((() => 7) as unknown as typeof setTimeout)
+    try {
+      t.answerer.answer({ id: 1, fn: 'blockNumber', args: [] }, t.reply)
+    } finally {
+      timers.mockRestore()
+    }
+    expect(t.asked).toHaveLength(1)
+  })
+
   it('counts a call main dropped for its size under its function, and as other when the function is not one it serves', () => {
     const t = setup()
     t.answerer.dropped('chainId')

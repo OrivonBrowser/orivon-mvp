@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { IDLE_MS, SHORT_IDLE_MS, dueToSleep, idleMsFor, lifetimeStep, wakesAtLaunch } from '../lifetime.js'
+import { SITE_TTL_MS, STALE_SERVE_MS } from '../../protocols/verifier-host/serve/site-limits.js'
 import type { LifetimeEvent, LifetimeState } from '../lifetime.js'
 
 const run = (start: LifetimeState, ...events: LifetimeEvent[]): LifetimeState => events.reduce(lifetimeStep, start)
@@ -84,6 +85,11 @@ describe('when a host sleeps', () => {
     expect(idleMsFor({ type: 'network-node', runner: './run.html' })).toBe(IDLE_MS)
     expect(idleMsFor({ type: 'account', panel: './panel.html' })).toBe(IDLE_MS)
     expect(idleMsFor({ type: 'ai-agent', panel: './panel.html' })).toBe(IDLE_MS)
+  })
+
+  it('keeps a host that serves addresses for longer than a mount of its is read', () => {
+    expect(idleMsFor({ type: 'protocol' })).toBeGreaterThan(SITE_TTL_MS + STALE_SERVE_MS)
+    expect(idleMsFor({ type: 'protocol', capabilities: { net: { https: { connect: ['node.example:443'] } } } })).toBeGreaterThan(SITE_TTL_MS + STALE_SERVE_MS)
   })
 
   it('never sleeps a host that runs in the background', () => {

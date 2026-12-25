@@ -2,7 +2,7 @@
 // where ENSv2 is absent or hands the name to ENSv1. Every call runs at the one block, through the same nodes and in the same order as the
 // name's records. README.md's Design notes say how each registry names the owner and what the ENSv2 rule for a name with no entry assumes.
 
-import { BaseError, ContractFunctionRevertedError, ContractFunctionZeroDataError, createPublicClient, custom, parseAbi } from 'viem'
+import { BaseError, ContractFunctionRevertedError, ContractFunctionZeroDataError, createPublicClient, custom, keccak256, parseAbi, stringToBytes } from 'viem'
 import type { Address, Hex, PublicClient } from 'viem'
 import { namehash } from 'viem/ens'
 import { mostSpecificFailure, ResolutionError } from '../../../protocols/resolution/records.js'
@@ -20,6 +20,10 @@ export const NAME_WRAPPER: Address = '0xd4416b13d2b3a9abae7acd5d6c2bbdbe25686401
 export const ENSV2_ROOT_REGISTRY: Address = '0x2553c09be6447beffdb86fa622ad41fb8f77a91e'
 /** ENS's Graveyard on mainnet: the owner ENSv1 keeps for a name, and for the subnames cleared below it, once the name has moved to ENSv2. */
 export const ENSV1_GRAVEYARD: Address = '0xda021a2c1c2f99574d861ef8c6fa745851beb7f6'
+/** ENS's `ENSV1Resolver` on mainnet, the one resolver that hands a name to ENSv1: any contract can claim to be it, so it is known by this address alone. */
+export const ENSV1_RESOLVER: Address = '0x394d8eb4a4fdf599384deab25f31d111d755c398'
+/** The `.eth` registrar of ENSv1, whose token holder controls a second-level name: the registry's owner is a manager the holder can replace. */
+export const BASE_REGISTRAR: Address = '0x57f1887a8bf19b14fc0df6fd9b2acc9af147ea85'
 
 const ZERO = '0x0000000000000000000000000000000000000000'
 
@@ -31,9 +35,6 @@ const registryV2Abi = parseAbi([
   'function getSubregistry(string label) view returns (address)',
   'function getResolver(string label) view returns (address)'
 ])
-/** What ENS's `ENSV1Resolver`, the resolver that answers a name from ENSv1's registry, tells of itself. */
-const mirrorAbi = parseAbi(['function REGISTRY_V1() view returns (address)'])
-
 /** The account that controls a name and which registry entry says so. `owner` is lower case. */
 export interface OwnerAt {
   readonly owner: string
@@ -83,16 +84,6 @@ async function readRegistry (client: Client, registry: Address, functionName: 'f
   }
 }
 
-/** Whether `resolver` answers from ENSv1's registry: ENS's own mirror resolver, which names that registry. Anything else (no code, a revert, another registry) is not. */
-async function isV1Mirror (client: Client, resolver: string): Promise<boolean> {
-  try {
-    return (await client.readContract({ address: resolver as Address, abi: mirrorAbi, functionName: 'REGISTRY_V1' })).toLowerCase() === ENS_REGISTRY
-  } catch (error) {
-    if (answeredNothing(error)) return false
-    throw error
-  }
-}
-
 export interface V2Owner { readonly owner: string, readonly entry: string }
 
 /**
@@ -118,7 +109,7 @@ async function walkV2 (client: Client, name: string, withResolver: boolean): Pro
     if (below === undefined) break
     registry = below as Address
   }
-  return { present, found, viaV1: present && resolver !== undefined && await isV1Mirror(client, resolver) }
+  return { present, found, viaV1: present && resolver === ENSV1_RESOLVER }
 }
 
 /**
@@ -146,12 +137,33 @@ export async function ownerAt (client: Client, name: string): Promise<OwnerAt | 
   return v2.found === undefined ? undefined : { owner: v2.found.owner, wrapped: false, registry: 'v2', entry: v2.found.entry }
 }
 
+/** The holder of the registrar token of a second-level `.eth` name; undefined for one that has none now (never registered, expired) or that is the NameWrapper's to say. */
+async function registrantOf (client: Client, name: string): Promise<string | undefined> {
+  const [label, tld, more] = name.split('.')
+  if (label === undefined || tld !== 'eth' || more !== undefined) return undefined
+  try {
+    const holder = (await client.readContract({ address: BASE_REGISTRAR, abi: wrapperAbi, functionName: 'ownerOf', args: [BigInt(keccak256(stringToBytes(label)))] })).toLowerCase()
+    return holder === ZERO || holder === NAME_WRAPPER || holder === ENSV1_GRAVEYARD ? undefined : holder
+  } catch (error) {
+    if (answeredNothing(error)) return undefined
+    throw error
+  }
+}
+
+/** The owner the standard answers: for a name ENSv1 governs, the holder of its registrar token over the manager the registry names, since the holder may take control back. */
+async function ownerOfName (client: Client, name: string): Promise<OwnerAt | undefined> {
+  const at = await ownerAt(client, name)
+  if (at === undefined || at.registry !== 'v1') return at
+  const holder = await registrantOf(client, name)
+  return holder === undefined ? at : { ...at, owner: holder, wrapped: false }
+}
+
 async function ownerVia (entry: EthNetEntry, name: string, signal: AbortSignal): Promise<NameOwner> {
   signal.throwIfAborted()
   const block = await provenBlock(entry.provider, { signal })
   // Ownership is read onchain only: an offchain lookup a contract of the walk asks for is not followed, so this walk fetches no gateway.
   const client = createPublicClient({ transport: custom(pinnedTo(entry.provider, block, signal), { retryCount: 0 }), ccipRead: false })
-  const at = await ownerAt(client, name)
+  const at = await ownerOfName(client, name)
   if (at === undefined) throw new ResolutionError('not-found', `${name} has no owner`)
   return { ...at, block: Number(block), answeredBy: answeredBy(entry) }
 }
