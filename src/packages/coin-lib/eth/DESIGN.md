@@ -46,6 +46,8 @@ is the same as none for the person, so a site cannot dodge the flag by asking fo
 `2^200` read as "no limit". A false positive errs toward the warning. Permit2's amounts are 160 bits and use the same threshold.
 A Permit2 allowance also has its own end date (`expiration`), shown apart from the date the signature stops being good.
 
+**The sheet is built from the reading, row by row.** `packages/wallet/eth/facts.ts` takes the headline, rows and cautions of the reading itself, never the one-line form, so no row is dropped to fit a length. A list a request can make long is shown whole up to a bound the sheet's 80 rows hold (30 tokens of a permit), and past it the sheet says how many are not shown and the request is rated Severe.
+
 **Unknown is said, not guessed.** A call is named only when its data is exactly the selector and one 32-byte word per
 argument of a function in the table, and an address word has no bits above 160. Any other data reads as "Contract call
 (unknown function 0x...)". A token the table does not know shows its amount in the smallest unit, with a warning. ERC-20 and

@@ -13,6 +13,8 @@ const MAX_ROWS = 6
 const MAX_VALUE_SHOWN = 48
 const MAX_DEPTH = 3
 const MAX_ITEMS_SHOWN = 3
+/** The most tokens of a permit that get rows of their own: two rows each, well inside the sheet's 80. Past it the sheet says how many are left and asks at the top. */
+const MAX_GRANTS_SHOWN = 30
 
 const isObject = (value: JsonValue | undefined): value is JsonObject => typeof value === 'object' && value !== null && !Array.isArray(value)
 
@@ -96,12 +98,15 @@ function permitReading (grants: readonly Grant[], spender: string, deadline: str
   const unlimited = grants.some((grant) => grant.amount >= grant.limit)
   const revoking = grants.every((grant) => grant.amount === 0n)
   const rows: FactRow[] = [...network.rows, { label: 'Spender', value: spender }]
-  for (const grant of grants.slice(0, MAX_ITEMS_SHOWN)) rows.push({ label: `Allows (${shortAddress(grant.token)})`, value: grant.amount >= grant.limit ? 'no limit' : amountOf(grant) })
-  for (const grant of grants.slice(0, MAX_ITEMS_SHOWN)) {
+  const shown = grants.slice(0, MAX_GRANTS_SHOWN)
+  for (const grant of shown) rows.push({ label: `Allows (${shortAddress(grant.token)})`, value: grant.amount >= grant.limit ? 'no limit' : amountOf(grant) })
+  for (const grant of shown) {
     if (grant.expiration !== undefined) rows.push({ label: grants.length > 1 ? `Allowed until (${shortAddress(grant.token)})` : 'Allowed until', value: allowedUntil(grant.expiration) })
   }
   rows.push({ label: 'Signature good until', value: deadline })
   const warnings = [...network.warnings]
+  const hidden = grants.length - shown.length
+  if (hidden > 0) warnings.push(`${hidden.toString()} more tokens are not shown`)
   if (grants.some((grant) => grant.amount > 0n && grant.expiration !== undefined && grant.expiration > LAST_DATE)) warnings.push(`${shortAddress(spender)} keeps this allowance with no end date`)
   if (viaPermit2 && network.contract !== PERMIT2) warnings.push(`It names ${network.contract ?? 'no contract'}, which is not the Permit2 contract`)
   const first = grants[0] as Grant
@@ -113,7 +118,7 @@ function permitReading (grants: readonly Grant[], spender: string, deadline: str
       ? `Stop ${shortAddress(spender)} from spending your ${what}`
       : `Let ${shortAddress(spender)} spend up to ${grants.length > 1 ? `${grants.length.toString()} kinds of token` : amountOf(first)}`
   return {
-    kind: revoking ? 'revoke' : 'permit', headline, rows, warnings, spender, ...(unlimited ? { unlimited: true as const } : {}),
+    kind: revoking ? 'revoke' : 'permit', headline, rows, warnings, spender, ...(unlimited ? { unlimited: true as const } : {}), ...(hidden > 0 ? { severe: true as const } : {}),
     ...(network.contract === null ? {} : { contract: network.contract }),
     ...(network.chainId === null || network.chainId > BigInt(Number.MAX_SAFE_INTEGER) ? {} : { chainId: Number(network.chainId) })
   }
