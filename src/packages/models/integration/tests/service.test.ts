@@ -186,6 +186,19 @@ describe('keeping the lists of models current', () => {
 })
 
 describe('the plan\'s sign-in', () => {
+  it('signs a connection in again when its stored record cannot be read, unless another connection holds that account', async () => {
+    const subjects = new Map<string, string>()
+    const r = rig({ plan: fakePlan({ subjectOf: async (id) => subjects.get(id) }) })
+    const dead = await r.plan()
+    await r.service.signIn(dead)
+    await vi.waitFor(() => { expect(r.service.signInState()).toEqual({ status: 'done' }) })
+
+    const other = await r.plan()
+    subjects.set(other, 'me')
+    await r.service.signIn(dead)
+    await vi.waitFor(() => { expect(r.service.signInState()).toMatchObject({ status: 'failed' }) })
+  })
+
   it('shows the address, then makes one connection, and refuses the same account twice', async () => {
     const r = rig({ plan: fakePlan() })
     await r.service.signIn(undefined)
