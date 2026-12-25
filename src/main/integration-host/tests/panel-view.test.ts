@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { BaseWindow, Session, WebContents } from 'electron'
 import { placedPanelOf } from '../hid-panel-route.js'
 import { isIntegrationHost } from '../host-view.js'
-import { createPanelView, restackPanelViews } from '../panel-view.js'
+import { closePanelsOf, createPanelView, restackPanelViews } from '../panel-view.js'
 import type { PanelClosedReason, PanelViewSpec } from '../panel-view.js'
 
 const URL_OF_RUNNER = 'https://node.example/runner/index.html'
@@ -51,6 +51,7 @@ vi.mock('electron', () => ({
     setVisible (visible: boolean): void { this.visible = visible }
   }
 }))
+vi.mock('../../sessions/integration-hid.js', () => ({ integrationSessionPrincipal: () => 'integration:held' }))
 vi.mock('../host-session.js', () => ({ assertHostConfined: async (...args: unknown[]) => { await electron.confined(...args) } }))
 vi.mock('../../shell/lock-navigation.js', () => ({ lockNavigation: (contents: FakeContents) => { contents.navigationLocked = true; electron.locked.push(contents) } }))
 vi.mock('../../shell/attach-view.js', () => ({
@@ -375,5 +376,16 @@ describe('the camera of a panel', () => {
     panel.close()
     expect(second.closed).toEqual(['closed'])
     error.mockRestore()
+  })
+})
+
+describe('the panels the browser takes back', () => {
+  it('end as gone and not as closed by their owner, so the owner hears of it', async () => {
+    const { spec, window, closed } = opened()
+    const panel = await createPanelView(spec)
+    closePanelsOf('integration:held')
+    expect(closed).toEqual(['gone'])
+    expect(panel.isOpen()).toBe(false)
+    expect(window.children).toEqual([])
   })
 })

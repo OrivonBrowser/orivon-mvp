@@ -16,7 +16,7 @@ import { servePanel } from './hid-panel-route.js'
 import { markIntegrationHost } from './host-view.js'
 import { loadWithin } from './load-within.js'
 
-/** Why a panel ended: `closed` is `close()`, `parent-gone` the window closing, `gone` the page's own renderer going away. */
+/** Why a panel ended: `closed` is its owner's `close()`, `parent-gone` the window closing, `gone` the page's renderer going away or the browser taking the panel back. */
 export type PanelClosedReason = 'closed' | 'parent-gone' | 'gone'
 
 export interface PanelViewSpec {
@@ -146,7 +146,7 @@ export async function createPanelView (spec: PanelViewSpec): Promise<PanelView> 
     isOpen: () => !ended
   }
 
-  const registered = { principal: integrationSessionPrincipal(session), close: () => { finish('closed') } }
+  const registered = { principal: integrationSessionPrincipal(session), close: () => { finish('gone') } }
   running.add(registered)
   /** The browser answered the panel's camera request. */
   const cameraOn = (): void => {
