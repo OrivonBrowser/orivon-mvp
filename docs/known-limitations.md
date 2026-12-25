@@ -153,6 +153,10 @@ servers for data. None of them is trusted to be right; each of them sees what it
 - **Two units of one model with no serial number are one device.** An approval names a device by
   vendor id, product id, serial number and name, so two identical keys that report no serial number
   share it: approving one approves the other.
+- **A website you hand a file to can write to it.** A file you open, drop or paste on a page can be
+  written back without a question, and a page that kept the handle can read and write it again on a
+  later visit. Chromium's check for this cannot ask you. Folders are refused
+  ([ADR-0024](decisions/ADR-0024-the-permission-gate-allows-one-chosen-file.md)).
 - **Native code runs only as WebAssembly.** A Node addon loads through its WebAssembly build and a
   spawned program is a WASI program from the app's own files. An app that needs a native binary
   or a program installed on your system is refused, by name.
