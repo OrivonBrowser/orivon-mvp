@@ -56,6 +56,7 @@ import { quitHeld } from './shell/closing/quit-gate.js'
 import { configureVerifier, ethServersChanged, ipfsSettingsChanged, lightClientSettingChanged, swarmSettingChanged, tunnelDefaultChanged, verifierEthContentCid } from './verifier/verifier-subsystem.js'
 import { effectiveEthServers, noteEthSecrets } from './verifier/eth-servers.js'
 import { releaseWhenAnotherWindow } from './session-restore/session-hook.js'
+import { startFailed } from './startup/start-failed.js'
 import { noteSecret } from './diagnostics/secret-scrub.js'
 import { createPageScoreLookup } from './browsing/page-score-lookup.js'
 import { installSchemeRouting } from './scheme-routing/install-scheme-routing.js'
@@ -423,5 +424,12 @@ export function boot (runtime: Runtime): void {
       // Hashes the files of each installed app, one after the other, so the first open of one rarely waits for it (loader/electron/deferred-verification.ts).
       { name: 'installed apps', run: verifyDeferredTrees }
     ])
-  }).catch((error: unknown) => { console.error('[main] starting up failed:', error) })
+  }).catch((error: unknown) => {
+    startFailed(error, {
+      hasWindow: () => BaseWindow.getAllWindows().length > 0,
+      record: (cause) => { recordFatal('a failed start', cause) },
+      showError: (title, message) => { dialog.showErrorBox(title, message) },
+      end: () => { app.exit(1) }
+    })
+  })
 }
