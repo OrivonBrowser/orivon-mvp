@@ -5,6 +5,7 @@
 // it is held, so nothing here re-checks what the validator guarantees.
 
 import { satisfiesCode, parseStandardCode } from '../broker/policy/standard-code.js'
+import { needsOwnQuestion } from './own-sheet.js'
 import { effectiveRisk, requiresCallConfirmation, type Section } from './floors.js'
 import type { FunctionSpec, GroupSpec, KeyKind, MeterSpec, StandardModule } from './module-format.js'
 import { checkArgs, checkResult, type ShapeCheck } from './call-shape.js'
@@ -52,6 +53,8 @@ export interface ConfirmedCall {
   readonly address: string | undefined
   /** How the function's result says a refusal, when it does: the words its `verdict` field takes, the fields it has and the words of its `reason`. Absent when the result has no `verdict` choice; a refusal is then an error. */
   readonly refusal?: RefusalForm
+  /** Set for a call the floors confirm and no mark does: asked each time, with no answer kept and none given by a mode. */
+  readonly floor?: true
 }
 
 /** What a function's result lets the browser say of a call it did not let through, so the caller reads a verdict and not an error. */
@@ -212,8 +215,11 @@ export function createStandardRegistry (modules: readonly StandardModule[] = [])
       if (found === null) return null
       const group = found.module.groups[found.fn.group] as GroupSpec
       const mark = group.confirmEachCall
-      if (mark === undefined || !mark.functions.includes(name)) return null
-      const index = mark.address === undefined ? -1 : found.fn.args.findIndex((arg) => arg.name === mark.address)
+      const marked = mark !== undefined && mark.functions.includes(name)
+      // The floor: what pays or reaches an Account is confirmed whatever the module says, on a sheet of the browser's or here.
+      const floor = !marked && requiresCallConfirmation(group.section, found.fn.effect) && needsOwnQuestion(found.module, found.fn.group)
+      if (!marked && !floor) return null
+      const index = mark?.address === undefined ? -1 : found.fn.args.findIndex((arg) => arg.name === mark.address)
       const given = index === -1 ? undefined : args[index]
       const address = typeof given === 'string' ? given : undefined
       return {
@@ -224,7 +230,8 @@ export function createStandardRegistry (modules: readonly StandardModule[] = [])
         learns: group.learns,
         privacy: group.privacy,
         risk: effectiveRisk(group.risk, group.section),
-        address,
+        address: floor ? undefined : address,
+        ...(floor ? { floor: true as const } : {}),
         ...refusalIn(found.fn.result)
       }
     },

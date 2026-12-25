@@ -47,7 +47,9 @@ function build (provider: CodeProvider, missed: string[] = []) {
     registry: createStandardRegistry([accountModule()]).asView(),
     providers: { providersFor: () => [provider], coreFor: () => [] },
     now: Date.now,
-    outcomes: () => outcomes
+    outcomes: () => outcomes,
+    // An Account's function is confirmed by the person before any provider is asked.
+    confirmEach: () => async () => 'go'
   })
 }
 

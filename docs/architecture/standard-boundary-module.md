@@ -194,7 +194,9 @@ The core enforces, whatever a module says:
 | `protocol` | 6 | no |
 
 The risk shown and asked at is the module's, raised to the floor of its section, never lowered. Any
-function with effect `account` is confirmed on every call, in any section.
+function with effect `account` is confirmed on every call, in any section. Where no sheet of the browser asks (a code neither the wallet nor the core answers),
+the router puts the question itself before any provider is asked: every time, with no answer kept and none given by an agent's mode. An AI agent's own call is already asked about by
+the agent's floor. `ETHFS_0_1` is signed through the wallet's plan, whose sheet is the confirmation.
 
 ## The kind of a node
 

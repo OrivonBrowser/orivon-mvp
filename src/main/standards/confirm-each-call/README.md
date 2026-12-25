@@ -1,6 +1,6 @@
 # `src/main/standards/confirm-each-call/`: the question a "confirm each call" group puts to the person
 
-**What lives here.** What becomes of a call of a function a standard's group marks `confirmEachCall` (`../../../standards/module-format.ts`,
+**What lives here.** What becomes of a call of a function a standard's group marks `confirmEachCall`, or a call the floors confirm that no sheet of the browser asks about (`../../../standards/registry.ts`, asked every time) (`../../../standards/module-format.ts`,
 [`docs/architecture/standard-boundary-module.md`](../../../../docs/architecture/standard-boundary-module.md) section Confirm each call), whoever the caller is but
 the browser's own code: a site's `orivon.use`, an integration's `use`, or an integration's call made inside a site's chain. The router does not send such a call to
 a provider at once: after the call has passed its shape, its grant and the check that some provider can answer it, the router hands it to the asker made here and
