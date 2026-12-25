@@ -1,7 +1,7 @@
 // A site that serves a WebAssembly program of its own runs it in its page with `child_process.spawn` and `inPage`. The
 // program here is a small stand-in the Node shim carries for its own tests (src/shim/wasix/tests/fixtures/held-program.c
 // of `orivon-shim`): a stream at descriptor 3, its standard files, a file it is given and its folder, so these rows prove
-// the browser's side without building a large program. e2e-app-bare-worker.test.ts runs a real one.
+// the browser's side without building a large program.
 import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
