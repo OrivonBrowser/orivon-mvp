@@ -29,6 +29,8 @@ export interface ChunkDeps {
   /** Where a content-addressed chunk is checked against its address. Unset, in the thread that asks. */
   readonly checker?: ChunkChecker
   readonly claim?: SlotClaim | undefined
+  /** The partition the read is for, whose share of an endpoint's slots its requests take. */
+  readonly partition?: string
 }
 
 /** What a kind of chunk is checked against: its size cap, and a check returning what the bytes mean, or undefined when they are not the chunk at `address`. */
@@ -52,7 +54,7 @@ async function attemptEndpoint<T> (endpoint: string, address: string, accept: Ac
   try {
     bytes = await askGateway(
       deps.pool, deps.fetch, endpoint,
-      { url: `${endpoint}/chunks/${address}`, accept: 'application/octet-stream', timeoutMs: deps.limits.chunkTimeoutMs, maxBytes: accept.maxBytes, claim: deps.claim },
+      { url: `${endpoint}/chunks/${address}`, accept: 'application/octet-stream', timeoutMs: deps.limits.chunkTimeoutMs, maxBytes: accept.maxBytes, claim: deps.claim, ...(deps.partition !== undefined && { partition: deps.partition }) },
       async (response, progress) => await readCapped(response, accept.maxBytes, progress),
       signal
     )
@@ -290,7 +292,7 @@ export class ChunkSource {
     const bulkRead = async (): Promise<void> => {
       await askGateway(
         this.deps.pool, this.deps.fetch, endpoint,
-        { url: `${endpoint}/bytes/${parent}`, accept: 'application/octet-stream', timeoutMs: this.deps.limits.chunkTimeoutMs, maxBytes: from + body.length, unnoted: true, claim },
+        { url: `${endpoint}/bytes/${parent}`, accept: 'application/octet-stream', timeoutMs: this.deps.limits.chunkTimeoutMs, maxBytes: from + body.length, unnoted: true, claim, ...(this.deps.partition !== undefined && { partition: this.deps.partition }) },
         async (response, progress) => {
           let skip = from
           stopped = 'the answer ended early'
