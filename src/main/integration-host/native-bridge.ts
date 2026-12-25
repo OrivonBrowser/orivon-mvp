@@ -66,9 +66,14 @@ export async function answerNative (door: NativeDoor, deps: Pick<NativeHostsDeps
   const payload = envelope.payload as { id?: unknown, line?: unknown } | null
   try {
     if (!UNMETERED.has(method) && !(await admitControlCall(deps.limiter, principal, method, payload))) throw fail('limit', 'this integration is calling too frequently; wait and retry')
-    const work = async (): Promise<unknown> => {
+    const work = async (abandoned: AbortSignal): Promise<unknown> => {
       switch (method) {
-        case 'native.connect': return await door.connect(envelope.payload)
+        case 'native.connect': {
+          const made = await door.connect(envelope.payload)
+          // Started after the caller was told it failed: nobody holds its id, so it ends here.
+          if (abandoned.aborted) await door.close(made.id)
+          return made
+        }
         case 'native.read': return await door.read(payload?.id)
         case 'native.wait': return await door.wait(payload?.id)
         case 'native.send': await door.send(payload?.id, payload?.line); return null
