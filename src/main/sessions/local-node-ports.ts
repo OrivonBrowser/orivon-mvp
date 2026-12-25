@@ -1,8 +1,8 @@
 // Whether a request's address is a port a local node holds, on any spelling of
 // the computer's own address a page can write. Pure: the Electron half is
-// local-node-port-gate.ts, which registers the check on every session. A DNS name an
-// attacker points at 127.0.0.1 is not decided here: a request's address is known only
-// after it connects, and docs/architecture/security-model.md T12 names that residual.
+// local-node-port-gate.ts, which registers the check on every session. A DNS name that
+// points here is judged by what it resolves to when the request is made; one that answers
+// differently when the connection is made is the residual security-model.md T12 names.
 
 import { canonicalAddress } from '../../broker/policy/address.js'
 
@@ -44,4 +44,22 @@ function namesThisComputer (hostname: string): boolean {
 export function reachesLocalNode (url: string, ports: ReadonlySet<number>): boolean {
   const parsed = toHeldPort(url, ports)
   return parsed !== undefined && namesThisComputer(parsed.hostname)
+}
+
+/**
+ * As `reachesLocalNode`, and also true for a name that resolves to this computer. `resolve` answers the addresses the
+ * request's session would dial, or undefined when something else looks the name up (a proxy). A name that cannot be
+ * looked up is refused: nothing says where it leads.
+ */
+export async function reachesLocalNodeByName (url: string, ports: ReadonlySet<number>, resolve: (host: string, url: string) => Promise<readonly string[] | undefined>): Promise<boolean> {
+  const parsed = toHeldPort(url, ports)
+  if (parsed === undefined) return false
+  if (namesThisComputer(parsed.hostname)) return true
+  if (canonicalAddress(parsed.hostname) !== null) return false
+  try {
+    const addresses = await resolve(parsed.hostname, url)
+    return addresses?.some(namesThisComputer) === true
+  } catch {
+    return true
+  }
 }

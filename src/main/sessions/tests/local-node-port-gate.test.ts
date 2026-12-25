@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { reachesLocalNode, requestsHeldPort } from '../local-node-ports.js'
+import { reachesLocalNode, reachesLocalNodeByName, requestsHeldPort } from '../local-node-ports.js'
 
 interface Registered {
   readonly filter: { urls: string[] }
@@ -147,5 +147,40 @@ describe('the local node port gate', () => {
     held.add(20_999)
     expect(matches('http://127.0.0.1:20999/')).toBe(true)
     expect(await run({ url: 'http://127.0.0.1:20999/' }, {})).toEqual({ cancel: true })
+  })
+})
+
+describe('a name that leads to this computer', () => {
+  const answers = (...addresses: string[]) => async () => addresses
+
+  it.each([['127.0.0.1'], ['0.0.0.0'], ['::1'], ['::ffff:127.0.0.1'], ['203.0.113.7', '127.0.0.1']])('is refused on a held port when it answers %s', async (...addresses) => {
+    expect(await reachesLocalNodeByName('http://node.example:20123/', PORTS, answers(...addresses))).toBe(true)
+  })
+
+  it('is let through when every answer is another machine\'s, and refused when the name cannot be looked up', async () => {
+    expect(await reachesLocalNodeByName('http://node.example:20123/', PORTS, answers('203.0.113.7', '2001:db8::1'))).toBe(false)
+    expect(await reachesLocalNodeByName('http://node.example:20123/', PORTS, async () => { throw new Error('no such name') })).toBe(true)
+  })
+
+  it('is left to the proxy that looks it up, and never looked up for another port or an address', async () => {
+    const resolve = vi.fn(async () => undefined)
+    expect(await reachesLocalNodeByName('http://node.example:20123/', PORTS, resolve)).toBe(false)
+    resolve.mockClear()
+    expect(await reachesLocalNodeByName('http://node.example:3000/', PORTS, resolve)).toBe(false)
+    expect(await reachesLocalNodeByName('http://203.0.113.7:20123/', PORTS, resolve)).toBe(false)
+    expect(await reachesLocalNodeByName('http://127.0.0.1:20123/', PORTS, resolve)).toBe(true)
+    expect(resolve).not.toHaveBeenCalled()
+  })
+
+  it('is judged by the gate with what the session itself resolves, and not looked up when a proxy would resolve it', async () => {
+    const { installLocalNodePortGate } = await import('../local-node-port-gate.js')
+    const session = (proxy: string) => ({ resolveProxy: async () => proxy, resolveHost: vi.fn(async () => ({ endpoints: [{ address: '127.0.0.1' }] })) })
+    const direct = session('DIRECT')
+    installLocalNodePortGate(direct as never, () => PORTS)
+    expect(await registered.runs.at(-1)!.run({ url: 'http://node.example:20123/' }, {})).toEqual({ cancel: true })
+    const proxied = session('SOCKS5 127.0.0.1:9050')
+    installLocalNodePortGate(proxied as never, () => PORTS)
+    expect(await registered.runs.at(-1)!.run({ url: 'http://node.example:20123/' }, {})).toEqual({})
+    expect(proxied.resolveHost).not.toHaveBeenCalled()
   })
 })
