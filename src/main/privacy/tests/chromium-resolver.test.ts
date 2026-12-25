@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { checkConnect } from '../../../broker/policy/connect.js'
+import { setNameOutcomeAsker } from '../../verifier/name-outcome-asker.js'
 import { NAME_ROUTER } from '../../../protocols/name-router.js'
 import { chromiumResolvers } from '../chromium-resolver.js'
 import type { ChromiumResolveHost } from '../chromium-resolver.js'
@@ -169,6 +170,34 @@ describe('chromiumResolvers: a name on the integration path', () => {
     expect(lines).toHaveLength(2)
     expect(lines.join(' ').toLowerCase()).not.toContain('shop')
     expect(await resolveHost('example.com')).toEqual(['93.184.216.34'])
+  })
+})
+
+describe('chromiumResolvers: an internet name a resolver above the engine answers', () => {
+  const everyName = (): void => { NAME_ROUTER.setGroups([{ key: '*', rows: [{ kind: 'integration', id: 'resolver', state: 'on' }] }]) }
+  afterEach(() => { NAME_ROUTER.setGroups([]); setNameOutcomeAsker(undefined) })
+
+  it('asks Chromium where the chain leaves the name to the engine', async () => {
+    everyName()
+    setNameOutcomeAsker(async () => ({ kind: 'engine' }))
+    const asked: string[] = []
+    const { resolveHost } = chromiumResolvers(async (host) => { asked.push(host); return { endpoints: [{ address: '93.184.216.34', family: 'ipv4' }] } })
+    expect(await resolveHost('api.example.com')).toEqual(['93.184.216.34'])
+    expect(asked).toEqual(['api.example.com'])
+  })
+
+  it('answers the addresses the chain gave, with their families, and asks Chromium nothing', async () => {
+    everyName()
+    setNameOutcomeAsker(async () => ({ kind: 'address', addresses: ['93.184.216.34', '2606:2800:220:1::1'] }))
+    const { resolveLookup } = chromiumResolvers(failing('net::ERR_NAME_NOT_RESOLVED'))
+    expect(await resolveLookup('api.example.com')).toEqual([{ address: '93.184.216.34', family: 'IPv4' }, { address: '2606:2800:220:1::1', family: 'IPv6' }])
+  })
+
+  it('is a name that does not resolve where the chain answers anything else', async () => {
+    everyName()
+    setNameOutcomeAsker(async () => ({ kind: 'content' }))
+    const { resolveHost } = chromiumResolvers(failing('unused'), { log: () => {} })
+    await expect(resolveHost('api.example.com')).rejects.toMatchObject({ code: 'unreachable', message: 'could not resolve api.example.com' })
   })
 })
 

@@ -200,7 +200,9 @@ servers for data. None of them is trusted to be right; each of them sees what it
   to the built-in engine when Orivon is on in the group. With Orivon off in that group the chain stops there, and so do the reads of the servers
   under it: `.eth` and IPFS names stop opening until Orivon is on again or a resolver answers them. The verifier never looks such a name up on
   this computer's resolver, and while no front is on its road (a start that names a proxy of its own, a setting Orivon could not copy
-  and could not bridge) it refuses such a server rather than ask the computer's setting.
+  and could not bridge) it refuses such a server rather than ask the computer's setting. The same resolver decides the names integrations and apps connect to: under a domain it was
+  placed above, a connection goes where the resolver says, or to the built-in engine's answer. An app you sent through a proxy or a tunnel cannot connect by such a name,
+  and behind a proxy an integration cannot connect to a name the resolver gave an address for.
 - **Servers you name are told the names, and the file keeps their keys.** With Your own servers
   chosen in Settings > Web3, only your servers are asked for what you fill in (a list or a
   beacon server you leave empty keeps Orivon's server for it), and when they fail `.eth` names

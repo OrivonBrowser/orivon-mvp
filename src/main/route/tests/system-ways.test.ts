@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { NAME_ROUTER } from '../../../protocols/name-router.js'
 import { routeDomains, routeNothing } from '../../../protocols/tests/name-router.test-helpers.js'
+import { setNameOutcomeAsker } from '../../verifier/name-outcome-asker.js'
 import type { MirrorStatus } from '../proxy-mirror/mirror-status.js'
 import { setMirrorStatusSource } from '../proxy-mirror/mirror-status.js'
 import type { MirrorPass } from '../proxy-mirror/proxy-mirror.js'
@@ -29,6 +30,36 @@ function system (answers: Readonly<Record<string, string>>, otherwise = 'DIRECT'
   const asked: string[] = []
   return { asked, ask: async (url) => { asked.push(url); return answers[url] ?? otherwise } }
 }
+
+describe('an internet name a resolver above the engine answers', () => {
+  const everyName = (): void => { NAME_ROUTER.setGroups([{ key: '*', rows: [{ kind: 'integration', id: 'resolver', state: 'on' }] }]) }
+  afterEach(() => { setNameOutcomeAsker(undefined) })
+
+  it('is put to the system where the chain leaves it to the engine', async () => {
+    everyName()
+    setNameOutcomeAsker(async () => ({ kind: 'engine' }))
+    const { ask, asked } = system({})
+    expect(await systemWayTo('api.example.com', 443, ask)).toEqual({ kind: 'direct' })
+    expect(asked).toEqual(['https://api.example.com/'])
+  })
+
+  it('goes direct to an address the chain gave only where the system sends that address direct, and the system never hears the name', async () => {
+    everyName()
+    setNameOutcomeAsker(async () => ({ kind: 'address', addresses: ['93.184.216.34'] }))
+    const direct = system({})
+    expect(await systemWayTo('api.example.com', 443, direct.ask)).toEqual({ kind: 'direct' })
+    expect(direct.asked).toEqual(['https://93.184.216.34/'])
+    expect(await systemWayTo('api.example.com', 443, system({}, 'PROXY proxy.test:3128').ask)).toEqual({ kind: 'refused' })
+  })
+
+  it('is refused where the chain answers anything else', async () => {
+    everyName()
+    setNameOutcomeAsker(async () => ({ kind: 'stop', reason: 'stopped' }))
+    const { ask, asked } = system({})
+    expect(await systemWayTo('api.example.com', 443, ask)).toEqual({ kind: 'refused' })
+    expect(asked).toEqual([])
+  })
+})
 
 describe('which way the system sends one connection', () => {
   it('is outside any proxy only when every address the connection may be for goes direct', async () => {

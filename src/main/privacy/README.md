@@ -26,7 +26,7 @@ page may ask about it. The site-info popover uses the first two via
 (this run's developer names); [`route/tunnel-domains-subsystem.ts`](../route/tunnel-domains-subsystem.ts) (`isFoundHost`: the upgrade skips such a name);
 [`../history/`](../history/) and [`../zoom/`](../zoom/) (what is forgotten through them);
 [`../../broker/grants/origin-hash.ts`](../../broker/grants/origin-hash.ts) (`local-files-domain.ts` names a file by its hash);
-[`../../broker/errors.ts`](../../broker/errors.ts) and the `Resolver` type of [`../../broker/policy/connect.ts`](../../broker/policy/connect.ts) (`chromium-resolver.ts`);
+[`../../broker/errors.ts`](../../broker/errors.ts) and the `Resolver` type of [`../../broker/policy/connect.ts`](../../broker/policy/connect.ts) (`chromium-resolver.ts`, which also asks [`../route/path-answer.ts`](../route/path-answer.ts) about an internet name a resolver above the engine answers);
 [`../pages/internal-ipc.ts`](../pages/internal-ipc.ts) (the shape of a page's domain).
 
 **What it must never import.** [`../shell/`](../shell/), except `install-privacy-net.ts`, which takes

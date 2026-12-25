@@ -23,7 +23,7 @@ import { FOUND_NAME_REFUSED, isFoundName } from '../../main/route/found-names.js
 import { ownRouteFor } from '../../main/route/own-requests.js'
 import { relayLookup } from '../../main/route/name-relay/pinned-endpoint.js'
 import { refuseIntegrationHost } from '../../protocols/integration-path-host.js'
-import { pathAnswer } from './path-answer.js'
+import { pathAnswer } from '../../main/route/path-answer.js'
 
 async function lookUpHere (host: string): Promise<string[]> {
   // A name under a found domain is looked up by its carrier alone: neither Chromium's resolver nor the relay's lookup is asked for it (through a tunnel the far end resolves it, and this is never called).

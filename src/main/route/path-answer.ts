@@ -1,9 +1,9 @@
-// What an internet name on the integration path (one a resolver the person put above the engine answers, such as `*` or `.com`) is for the browser's own reads:
-// the name chain says, as it says to a front, and the public-address checks judge what it gives. A name outside the internet's own is the verifier's and is not asked here.
+// What an internet name on the integration path (one a resolver the person put above the engine answers, such as `*` or `.com`) is for a connection Orivon dials itself (a read of
+// a site, an integration's or an app's socket): the name chain says, as it says to a front, and the address checks judge what it gives. A name outside the internet's own is the verifier's and is not asked here.
 
 import { ADDRESSES } from '../../protocols/address.js'
 import { INTEGRATION_HOST_NOT_LOOKED_UP, isIntegrationHost } from '../../protocols/integration-path-host.js'
-import { askNameOutcome } from '../../main/verifier/name-outcome-asker.js'
+import { askNameOutcome } from '../verifier/name-outcome-asker.js'
 
 /** How long the chain may take to answer for one name here: a read waits no longer than a connection's own wait for it. */
 export const PATH_ANSWER_WAIT_MS = 30_000

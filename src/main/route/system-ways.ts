@@ -1,6 +1,6 @@
 // Which way the system sends each connection of an integration, and whether it has a proxy at all. The answer for a connection
 // is Chromium's own, from the session that only follows the system, or the proxy the start names (`system-proxy.ts`), read as the
-// name relay reads it. A name on the integration path, a name under a domain found for a carrier, and any name before the router
+// name relay reads it. A name of the verifier's own, a name under a domain found for a carrier, and any name before the router
 // holds a table are refused before anything is asked: neither the proxy nor the system's script ever hears one. The mirror's
 // passes say when the system's proxy came, went or moved. Pure over the calls it is handed.
 
@@ -12,6 +12,7 @@ import { isFoundName } from './found-names.js'
 import { connectUrls } from './front.js'
 import { answerForConnection, onAnonymityPort } from './name-relay/proxy-answer.js'
 import { BASE_CANARIES } from './proxy-mirror/canaries.js'
+import { pathAnswer } from './path-answer.js'
 import { mirrorStatus } from './proxy-mirror/mirror-status.js'
 import type { MirrorStatus } from './proxy-mirror/mirror-status.js'
 import type { MirrorPass } from './proxy-mirror/proxy-mirror.js'
@@ -29,13 +30,30 @@ const REFUSED: SystemWay = { kind: 'refused' }
 
 type Ask = (url: string) => Promise<string>
 
-/** Whether `host` is a name that is never put to the system: Orivon answers it, a proxy or a tunnel was found to be the one that does, or nobody has said yet which names those are. */
-const isNeverPut = (host: string): boolean => isIP(host) === 0 && (!NAME_ROUTER.hasTable() || isIntegrationHost(host) || isFoundName(host))
+/** Whether `host` is a name that is never put to the system: a proxy or a tunnel was found to be the one that resolves it, or nobody has said yet which names are Orivon's. */
+const isNeverPut = (host: string): boolean => isIP(host) === 0 && (!NAME_ROUTER.hasTable() || isFoundName(host))
 
-/** The way the system sends a connection to `host` and `port`. Never rejects: whatever cannot be told is `refused`. */
+/**
+ * The way the system sends a connection to `host` and `port`. Never rejects: whatever cannot be told is `refused`. A name of the verifier's own is never put to the system. An
+ * internet name a resolver above the engine answers is put to it only where the name chain leaves it to the engine; where the chain gave addresses, the system is asked about
+ * one of those, and only a direct way serves, since a proxy would look the name up past the resolver.
+ */
 export async function systemWayTo (host: string, port: number, ask: Ask = systemProxyFor): Promise<SystemWay> {
   if (isIP(host) === 0 && !HOST.test(host)) return REFUSED
   if (isNeverPut(host)) return REFUSED
+  if (isIP(host) === 0 && isIntegrationHost(host)) {
+    let answered: readonly string[] | undefined
+    try {
+      answered = await pathAnswer(host)
+    } catch {
+      return REFUSED
+    }
+    if (answered !== undefined) {
+      const first = answered[0]
+      const way = first === undefined || isIP(first) === 0 ? REFUSED : await systemWayTo(first, port, ask)
+      return way.kind === 'direct' ? way : REFUSED
+    }
+  }
   const urls = connectUrls(host, port)
   if (urls === undefined) return REFUSED
   try {
