@@ -110,6 +110,12 @@ describe('a model server of the person\'s own that sends little', () => {
   const LOCAL = { id: 'model-0123456789ab', kind: 'openai-compatible', name: 'Local', baseUrl: 'http://127.0.0.1:1234/v1', models: [model('small')] } as const
   const ask = async (fetch: EngineCall['fetch']) => await read(engineNow().answer(call({ ...ASK, tools: [TOOL] }, { connection: LOCAL, fetch }, model('small'))))
 
+  it('has its answer counted when it sends no usage', async () => {
+    const answer = await ask(answering(chunk({ content: 'hello' }), chunk({}, 'stop')))
+    expect(answer.final?.usage.inputTokens).toBeGreaterThan(0)
+    expect(answer.final?.usage.outputTokens).toBe(5)
+  }, 60_000)
+
   it('has a tool call with no id carried to the caller with one', async () => {
     const answer = await ask(answering(chunk({ tool_calls: [{ index: 0, type: 'function', function: { name: 'get_time', arguments: '{}' } }] }), chunk({}, 'tool_calls')))
     expect(answer.error).toBeUndefined()
