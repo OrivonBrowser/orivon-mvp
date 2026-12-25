@@ -96,12 +96,11 @@ right (`accounts.google.com.attacker.example`), where a narrow dialog is least l
 - **Length never elides anything**, and an IP literal is returned unchanged: cutting it would
   name a different machine, not shorten a prefix. The scheme is never touched; a non-default
   port is reattached after the cut, so it cannot change which labels survive.
-- **A multi-label private hosting suffix keeps one more label (A161).** `s3.amazonaws.com` is
-  itself three labels, so a plain cut would drop the bucket name and show what reads as Amazon's
-  own domain. A host ending in a suffix on `RECOGNISED_PRIVATE_SUFFIXES` keeps that suffix plus
-  one label, so the tenant-controlled label survives. The list is evidenced cases only, matched
-  label for label; any other suffix gets the plain cut, and only a public suffix list would close
-  the general case.
+- **A hosting suffix keeps the tenant's label.** `s3.amazonaws.com` is itself three labels, so a
+  plain cut would drop the bucket name and show what reads as Amazon's own domain. The window
+  widens to the registrable name the public suffix list's private section gives (`tldts`), or to
+  one label past `RECOGNISED_PRIVATE_SUFFIXES` for suffixes that list does not carry. On
+  `amazonaws.com` and `windows.net`, where neither can tell, the whole host is shown.
 
 **[`grant-prompt-render.ts`](grant-prompt-render.ts): the claimed name is the first line of
 `detail` and the origin the last, in every dialog that shows one.** `manifest.name` is the one
