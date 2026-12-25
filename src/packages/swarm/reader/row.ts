@@ -211,7 +211,7 @@ async function answerRead (held: Mounted, where: string, query: string, from: nu
   if (known !== undefined && from >= known) return { status: 200, headers: [{ name: 'content-type', value: contentTypeFor(where) }], size: known, bytes: new Uint8Array(), end: true }
   try {
     const file = await held.site.open(where, { start: from, end: from + count - 1 }, signal, report, query)
-    return await answerOf(file, from, count, held.sizes, key)
+    return await answerOf(file, where, query, from, count, held.sizes, key)
   } catch (error) {
     if (error instanceof ResolutionError && error.failure === 'unverifiable') return lied(error)
     if (!(error instanceof ResolutionError) || error.failure !== 'not-found') throw error
@@ -236,8 +236,12 @@ export async function collect (body: AsyncIterable<Uint8Array>, limit: number): 
 }
 
 /** One read's answer from a gathered file: a slice of a sized file; any other status whole. */
-async function answerOf (file: GatheredFile, offset: number, count: number, sizes: Map<string, number>, key: string): Promise<object> {
+async function answerOf (file: GatheredFile, path: string, query: string, offset: number, count: number, sizes: Map<string, number>, key: string): Promise<object> {
   const status = file.status ?? 200
+  // A folder is read at its slash form, or the relative addresses of its index page resolve against the folder above. A page a rule of the site chose stays where it was asked.
+  if (status === 200 && file.rewritten !== true && file.servedPath.endsWith('/index.html') && !path.endsWith('/') && !path.endsWith('/index.html')) {
+    return { status: 301, headers: [{ name: 'location', value: `${path}/${query === '' ? '' : `?${query}`}` }], size: 0, bytes: new Uint8Array(), end: true }
+  }
   const type = file.headers?.['content-type'] ?? file.contentType ?? contentTypeFor(file.servedPath)
   const headers = [{ name: 'content-type', value: type }, ...Object.entries(file.headers ?? {}).filter(([name]) => name !== 'content-type').map(([name, value]) => ({ name, value }))]
   if (status !== 200) {

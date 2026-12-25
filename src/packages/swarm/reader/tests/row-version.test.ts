@@ -49,6 +49,15 @@ describe('the Swarm row naming the version of a mount', () => {
     expect(await row.mount(context(), 'bzz', referenceCid(root), SPACE)).toMatchObject({ identity: `cid:${referenceCid(root)}`, version: referenceCid(root) })
   })
 
+  it('redirects a folder that has an index page to its slash form, keeping the query, and serves a file and the slash form as they are', async () => {
+    const store = new Map<string, Uint8Array>()
+    const root = buildSite({ 'index.html': 'home', 'guide/index.html': '<h1>guide</h1>', 'guide/style.css': 'a{}' }, store)
+    const row = createSwarmRow({ fetch: fakeSwarm(store).fetch, feedIndexes: memoryFeedIndexes(), endpoint: A })
+    const mounted = await row.mount(context(), 'bzz', referenceCid(root), SPACE) as Mounted
+    expect(await row.read(context(), mounted.mountId, '/guide', 'x=1', 0, 1000)).toMatchObject({ status: 301, headers: [{ name: 'location', value: '/guide/?x=1' }] })
+    for (const path of ['/', '/guide/', '/guide/index.html', '/guide/style.css']) expect(await row.read(context(), mounted.mountId, path, '', 0, 1000)).toMatchObject({ status: 200 })
+  })
+
   it('says newer on the reads of a mount once a look found a newer update, keeps its own version, and answers the newer one at the next mount under the same identity', async () => {
     const { feedRoot, roots, publish, kept, row } = await feed()
     const cid = referenceCid(feedRoot)
