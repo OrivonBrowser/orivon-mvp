@@ -286,10 +286,6 @@ headers: [`sign-in-identity-headers.ts`](sign-in-identity-headers.ts) rewrites t
 `../../preload/sign-in-identity.ts` deletes `navigator.userAgentData` at document start. The
 preload runs in a tab's main frame only, so a sign-in page in another site's iframe keeps it.
 
-**[`page-started-load.ts`](page-started-load.ts): a navigation moved to another session stays the page's in its cookies.**
-The load from main has no initiator, so it would carry `SameSite=Strict` cookies for a page of another site. They are removed
-from that one request and its redirects, by a header handler that is there only while the load is.
-
 **[`navigation-referrer.ts`](navigation-referrer.ts): a navigation moved to another session keeps its referrer, never more than Chromium sends.**
 `pre-partition.ts` cancels a page's link, form or script navigation that would commit in the wrong session and loads the address
 again there, which would drop the referrer. The top frame's preload ([`../../preload/navigation-source.ts`](../../preload/navigation-source.ts))

@@ -97,6 +97,8 @@ vi.mock('electron', () => ({
 }))
 
 const { served } = vi.hoisted(() => ({ served: new Set<string>() }))
+// Its fake pages have no session to hold a header handler on.
+vi.mock('../page-started-load.js', () => ({ loadForPage: () => {} }))
 vi.mock('../../../loader/electron/serve.js', () => ({
   isOriginServedFromCacheSync: (origin: string) => served.has(origin)
 }))
