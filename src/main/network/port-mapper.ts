@@ -6,16 +6,17 @@
 //   - Only an address on the local network is a router: a gateway (and, for UPnP, the control URL its description names) elsewhere is never asked.
 //   - The router's own address must be public. One that is private, or the carrier-grade 100.64.0.0/10, would map a port to nobody.
 //   - The external port must be the one asked for, because the node announces the port it listens on and has no way to announce another.
-//   - The lease is one hour and the library renews it; the mapping is removed when the page lets go of the port and when Orivon quits (`../integration-host/host-routers.ts`).
+//   - The lease is one hour and is renewed (the library for UPnP, `./pmp-router.ts` for NAT-PMP); the mapping is removed when the page lets go of the port and when Orivon quits (`../integration-host/host-routers.ts`).
 //   - Nothing subscribes to events from the router.
 
-import { pmpNat, upnpNat } from '@achingbrain/nat-port-mapper'
+import { upnpNat } from '@achingbrain/nat-port-mapper'
 import type { Gateway } from '@achingbrain/nat-port-mapper'
 import type { RouterMapping } from '../../contracts/index.js'
 import { defaultGateway } from './default-gateway.js'
 import { addressBeside, isLanAddress, isPublicInternetAddress } from './lan.js'
+import { createPmpRouter } from './pmp-router.js'
 
-/** The lease asked of the router; the library asks again a minute before it ends. */
+/** The lease asked of the router, in milliseconds as the library counts it; it is asked again before it ends. */
 export const LEASE_MS = 3_600_000
 /** All the router is given to answer, and the share of it NAT-PMP, which cannot be told from silence, may take. */
 export const FIND_MS = 12_000
@@ -57,7 +58,7 @@ export interface PortMapper {
 /** The library's routers, as this asks for them. */
 async function * libraryRouters (signal: AbortSignal): AsyncGenerator<FoundRouter> {
   const address = await defaultGateway()
-  if (address !== undefined) yield { kind: 'pmp', gateway: pmpNat(address, { ttl: LEASE_MS, autoRefresh: true }) }
+  if (address !== undefined) yield { kind: 'pmp', gateway: createPmpRouter(address) }
   for await (const gateway of upnpNat({ ttl: LEASE_MS, autoRefresh: true }).findGateways({ signal })) yield { kind: 'upnp', gateway }
 }
 
