@@ -45,6 +45,7 @@ export function wrapInMainWorld (shareInOtherWorld: (options: ShareOptions, call
   const idOf = Object.getOwnPropertyDescriptor(trackProto, 'id')?.get
   const mediaProto = HTMLMediaElement.prototype as unknown as { captureStream?: (...args: unknown[]) => unknown }
   const nativeCaptureStream = mediaProto.captureStream
+  const addedTrackOf = typeof MediaStreamTrackEvent === 'function' ? Object.getOwnPropertyDescriptor(MediaStreamTrackEvent.prototype, 'track')?.get : undefined
   const weakGet = WeakMap.prototype.get
   const weakSet = WeakMap.prototype.set
   const NativeMediaStream = MediaStream
@@ -348,18 +349,23 @@ export function wrapInMainWorld (shareInOtherWorld: (options: ShareOptions, call
   // A video or audio element playing a share gives out new track objects over the same capture, at once or when its
   // source arrives, and each one keeps the capture alive by itself.
   if (typeof nativeCaptureStream !== 'function') return
+  const adoptTrack = (track: MediaStreamTrack): void => {
+    const share = call(weakGet, shares, [track]) === undefined ? shareOf(track) : undefined
+    if (share !== undefined) handOver(track, share)
+  }
   const adopt = (stream: unknown): void => {
     const tracks = tracksOf(stream)
-    for (let index = 0; index < tracks.length; index++) {
-      const track = tracks[index] as MediaStreamTrack
-      const share = call(weakGet, shares, [track]) === undefined ? shareOf(track) : undefined
-      if (share !== undefined) handOver(track, share)
-    }
+    for (let index = 0; index < tracks.length; index++) adoptTrack(tracks[index] as MediaStreamTrack)
   }
   mediaProto.captureStream = new Proxy(nativeCaptureStream, {
     apply (target, self: unknown, args: unknown[]): unknown {
       const stream = call(target, self, args)
-      call(nativeListen, stream as EventTarget, ['addtrack', () => { adopt(stream) }])
+      // Registered first and for the capture phase, so no listener of the page's runs before it; the event names a track
+      // the page has taken off the stream since.
+      call(nativeListen, stream as EventTarget, ['addtrack', (event: unknown) => {
+        if (typeof addedTrackOf === 'function') try { adoptTrack(call(addedTrackOf, event, []) as MediaStreamTrack) } catch { /* not the browser's own event */ }
+        adopt(stream)
+      }, true])
       adopt(stream)
       return stream
     }
