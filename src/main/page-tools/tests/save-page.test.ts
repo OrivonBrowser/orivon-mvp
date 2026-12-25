@@ -178,6 +178,20 @@ describe('savePage, a file the tab shows', () => {
     }
   })
 
+  it('leaves a download that no page started alone, and still takes its own', async () => {
+    const { window, toasts } = fakeWindow()
+    const wc = contents('application/pdf')
+    wc.downloadURL.mockImplementation((asked: string) => {
+      const item = Object.assign(new EventEmitter(), { setSavePath: vi.fn(), cancel: vi.fn(), getURLChain: () => [asked] })
+      wc.session.emit('will-download', {}, item, null)
+      expect(item.setSavePath).not.toHaveBeenCalled()
+      wc.session.emit('will-download', {}, item, { id: 4 })
+      queueMicrotask(() => { item.emit('done', {}, 'completed') })
+    })
+    await savePage(window, page(wc, 'https://a.example/doc.pdf'), fakeDeps('/out/doc.pdf'))
+    expect(toasts()).toEqual(['saved'])
+  })
+
   it('leaves another tab\'s download alone', async () => {
     const { window } = fakeWindow()
     vi.useFakeTimers()

@@ -20,7 +20,8 @@ interface DownloadItemLike {
   on: (event: 'updated', listener: () => void) => unknown
 }
 
-type WillDownload = (event: unknown, item: DownloadItemLike, source: { id: number }) => void
+/** `source` is `null` for a download no page started (Retry, `session.downloadURL`), whatever Electron's typings say. */
+type WillDownload = (event: unknown, item: DownloadItemLike, source: { id: number } | null | undefined) => void
 
 export interface SaveContents {
   readonly id: number
@@ -65,10 +66,10 @@ async function contentTypeOf (wc: SaveContents): Promise<string | undefined> {
 async function downloadTo (wc: SaveContents, url: string, path: string): Promise<boolean> {
   return await new Promise<boolean>((resolve) => {
     const startTimer = setTimeout(() => { wc.session.removeListener('will-download', onItem); resolve(false) }, DOWNLOAD_START_MS)
-    function onItem (_event: unknown, item: DownloadItemLike, source: { id: number }): void {
+    function onItem (_event: unknown, item: DownloadItemLike, source: { id: number } | null | undefined): void {
       // This tab's session sees every download the tab starts: only the one asked for here takes the chosen name,
       // or a page that starts its own download would decide what lands under it.
-      if (source.id !== wc.id || !item.getURLChain().includes(url)) return
+      if (source?.id !== wc.id || !item.getURLChain().includes(url)) return
       clearTimeout(startTimer)
       wc.session.removeListener('will-download', onItem)
       // Synchronously: a download given its path later never completes.
