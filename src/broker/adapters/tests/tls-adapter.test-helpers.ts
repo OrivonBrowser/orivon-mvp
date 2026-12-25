@@ -133,3 +133,14 @@ export function generateCostlyKeyFixture (iterations: number): CostlyKeyFixture 
     return { cert: read('cert.pem'), key: read('costly-key.pem'), passphrase }
   })
 }
+
+/** `client`'s bundle with `caCert` added to it, as a bundle carrying its chain would be. */
+export function pfxCarryingCa (client: ClientCertFixture, caCert: string): Uint8Array {
+  return inOpensslDir((run, _read, dir) => {
+    writeFileSync(join(dir, 'cert.pem'), client.cert)
+    writeFileSync(join(dir, 'key.pem'), client.key)
+    writeFileSync(join(dir, 'ca.pem'), caCert)
+    run(['pkcs12', '-export', '-in', 'cert.pem', '-inkey', 'key.pem', '-certfile', 'ca.pem', '-out', 'chain.p12', '-passout', `pass:${client.passphrase}`])
+    return new Uint8Array(readFileSync(join(dir, 'chain.p12')))
+  })
+}

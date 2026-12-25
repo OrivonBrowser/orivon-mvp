@@ -203,3 +203,24 @@ describe('a replacement grant re-checks a live unbound socket by the address it 
     expect(keptClosed).toBe(false)
   })
 })
+
+describe('a pfx bundle may carry a certificate the runtime will trust', () => {
+  const dialled = async (answers: readonly string[], patterns = ['api.example.com:443'], host = 'api.example.com'): Promise<SecureDialTarget | undefined> => {
+    const { broker, calls } = await grantedBroker(patterns, { resolve: resolvesTo(answers) })
+    await broker.net.connectSecure(APP, { host, port: 443, pfx: new Uint8Array([1]) })
+    return calls[0]?.target
+  }
+
+  it('dials a name whose answers pass the address check as any other', async () => {
+    expect(await dialled(['93.184.216.34'])).toEqual({ host: 'api.example.com', port: 443, addresses: ['93.184.216.34'] })
+  })
+
+  it('holds a private answer to the runtime\'s own roots', async () => {
+    expect(await dialled(['10.0.0.5'])).toEqual({ host: 'api.example.com', port: 443, addresses: ['10.0.0.5'], runtimeRootsOnly: true })
+  })
+
+  it('holds a private address literal to them too, unless the grant names it', async () => {
+    expect((await dialled([], ['*:443'], '93.184.216.34'))?.runtimeRootsOnly).toBeUndefined()
+    expect((await dialled([], ['10.0.0.5:443'], '10.0.0.5'))?.runtimeRootsOnly).toBeUndefined()
+  })
+})

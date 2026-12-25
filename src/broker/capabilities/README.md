@@ -47,7 +47,11 @@ The grant is matched against the name the app asked for, because default certifi
 verification binds that name to whoever answers. `rejectUnauthorized: false`, the app's own `ca`
 and a `servername` other than the host each remove that binding: each is honoured, and adds
 `checkConnect`'s resolve-once address check, dialling only the checked literal with SNI and
-verification still on the name. An option therefore only narrows what a grant reaches. The
+verification still on the name. An option therefore only narrows what a grant reaches.
+
+A `pfx` bundle may carry certificates besides the app's own, and the runtime trusts them. A call
+with one is dialled like any other where the address passes the check; where it does not, the
+server's chain must end in one of the runtime's own roots (`../adapters/tls-anchor.ts`). The
 threat and the cost (a self-signed LAN node needs a grant naming its address): T12 in
 [`security-model.md`](../../../docs/architecture/security-model.md) and
 [`A248`](../../../docs/open-questions.md).
