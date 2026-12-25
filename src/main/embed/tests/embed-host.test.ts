@@ -298,7 +298,7 @@ describe('configureEmbedSession -- onBeforeRequest resolves through the guest se
       const onBeforeRequest = session.webRequest.onBeforeRequest.mock.calls[0]?.[0] as
         (details: { url: string, resourceType: string }, callback: (r: { cancel: boolean }) => void) => void
       const callback = vi.fn()
-      onBeforeRequest({ url, resourceType }, callback)
+      onBeforeRequest({ url, resourceType: 'mainFrame' }, callback)
       await new Promise((resolve) => { setImmediate(resolve) })
       return callback
     }
@@ -348,7 +348,7 @@ describe('configureEmbedSession -- onBeforeRequest resolves through the guest se
       const onBeforeRequest = session.webRequest.onBeforeRequest.mock.calls[0]?.[0] as
         (details: { url: string, resourceType: string }, callback: (r: { cancel: boolean }) => void) => void
       const callback = vi.fn()
-      onBeforeRequest({ url, resourceType }, callback)
+      onBeforeRequest({ url, resourceType: 'mainFrame' }, callback)
       await new Promise((resolve) => { setImmediate(resolve) })
       return callback
     }
