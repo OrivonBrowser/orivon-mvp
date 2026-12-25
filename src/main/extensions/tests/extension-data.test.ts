@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -42,6 +42,48 @@ describe('what an uninstall empties', () => {
     expect(existsSync(join(root, 'Local Extension Settings', ID))).toBe(false)
     expect(existsSync(join(root, 'Sync Extension Settings', ID))).toBe(false)
     expect(existsSync(join(root, 'Local Extension Settings', 'b'.repeat(32))), 'another extension\'s settings stay').toBe(true)
+  })
+
+  it('empties a switched-off extension through a stand-in that holds none of its code', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'orivon-extension-data-'))
+    dirs.push(root)
+    const installed = join(root, 'installed')
+    mkdirSync(installed)
+    writeFileSync(join(installed, 'manifest.json'), JSON.stringify({ key: 'the-key', background: { service_worker: 'own.js' } }))
+    mkdirSync(join(root, 'Local Extension Settings', ID), { recursive: true })
+    let held = false
+    const manifests: unknown[] = []
+    const emptied: string[] = []
+    const off = {
+      extensions: {
+        getExtension: () => held ? { id: ID } : null,
+        loadExtension: async (dir: string) => { held = true; manifests.push(JSON.parse(readFileSync(join(dir, 'manifest.json'), 'utf8'))); return { id: ID } },
+        removeExtension: () => { held = false }
+      },
+      clearStorageData: async () => {},
+      getStoragePath: () => root
+    } as unknown as Session
+    const ctx = { session: off, clearExtensionStorage: async () => { emptied.push(held ? 'loaded' : 'not loaded') } } as unknown as InstallContext
+
+    await deleteExtensionData(ctx, ID, installed)
+
+    expect(manifests).toEqual([expect.objectContaining({ key: 'the-key', permissions: ['storage'] })])
+    expect(manifests[0]).not.toHaveProperty('background')
+    expect(emptied).toEqual(['loaded'])
+    expect(held).toBe(false)
+  })
+
+  it('removes the settings folders of a switched-off extension when no stand-in can be loaded', async () => {
+    const root = mkdtempSync(join(tmpdir(), 'orivon-extension-data-'))
+    dirs.push(root)
+    mkdirSync(join(root, 'Local Extension Settings', ID), { recursive: true })
+    const off = session('default', false, root)
+    const cleared = vi.fn(async () => {})
+
+    await deleteExtensionData({ session: off, clearExtensionStorage: cleared } as unknown as InstallContext, ID)
+
+    expect(cleared).not.toHaveBeenCalled()
+    expect(existsSync(join(root, 'Local Extension Settings', ID))).toBe(false)
   })
 
   it('refuses an id that is not an extension id, so no path is built from it', async () => {
