@@ -85,7 +85,7 @@ function declaredBy (userData: string): string[] {
   return declared.map((contract) => `${contract.address}: ${contract.functions.map((fn) => fn.signature).join(', ')}`)
 }
 
-it('[app:name-resolver-declared-contracts-update-reads-nothing-until-confirmed] a version that changes only the contracts moves nothing, one the person takes brings a changed contract that reads nothing until a provider lists it, and the old listing is no word for it', async () => {
+it('[app:name-resolver-declared-contracts-update-reads-nothing-until-confirmed] a version that changes only the contracts is asked about and moves nothing when kept, one the person takes brings a changed contract that reads nothing until a provider lists it, and the old listing is no word for it', async () => {
   await runPhase('name-contracts-update', async (check) => {
     const rpc = await startEthRpcFixture({ handle: declaredChain(deployed) })
     const tls = selfSigned(mkdtempSync(join(tmpdir(), 'orivon-name-contracts-update-')), ['127.0.0.1'])
@@ -134,10 +134,13 @@ it('[app:name-resolver-declared-contracts-update-reads-nothing-until-confirmed] 
       check(`it holds the claim function alone (${JSON.stringify(declaredBy(phased.userData))})`, JSON.stringify(declaredBy(phased.userData)) === JSON.stringify([`${REGISTRY}: claim(bytes32)`]))
       await leave(phased.app)
 
-      // Version 2 changes only the contracts: nothing is asked, nothing moves, and the sheet still reads by the declaration the person accepted.
+      // Version 2 changes only the contracts: the person is asked, keeps the old version, and the sheet still reads by the declaration they accepted.
       phased = await phase({ [SITE]: 'v2' }, phased.userData)
       await call(phased.app, 'update', ORIGIN)
-      check('the update is no move at all', await settled(phased.app, 'updated') === 'none' && await questionGone(phased.app))
+      const kept = await waitQuestion(phased.app, 120_000)
+      await kept.waitForSelector('.q:not(.arming)')
+      await answerQuestion(phased.app, 'Keep the old version')
+      check('keeping the old version moves nothing', await settled(phased.app, 'updated') === 'kept' && await questionGone(phased.app))
       check(`the profile holds the claim function alone still (${JSON.stringify(declaredBy(phased.userData))})`, JSON.stringify(declaredBy(phased.userData)) === JSON.stringify([`${REGISTRY}: claim(bytes32)`]))
       const accepted = await sheetOf(sheetRig(phased.app), 'accepted-claim', REGISTRY, claimData('alice'))
       check(`a call reads by it (${accepted.headline})`, accepted.headline === `Register alice${ENDING}` && rowOf(accepted, 'Described by') === `Fixture names, checked by ${PROVIDER}`)
