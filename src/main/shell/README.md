@@ -263,15 +263,6 @@ question to the person that a click on a link to it raises, and a tab at that ad
 
 **A popup to the opener's own origin keeps its opener only from an app's page.** `PopupOpener.appTab` is false when the opener's view was built without the app-tab flag, which is a website's page at an origin that became an app after the page loaded (a first visit's page still open in another tab after Allow). Such a page shares its origin with the popup, so it would script the popup and use its grants: `routePopup` opens the popup as a tab of its own, as it does for another origin.
 
-**`routePopup`'s `isApp` catches a gap `targetPartition === opener.partition` alone cannot see.**
-A held grant alone puts no origin in its own partition (`ADR-0044`), and an app that runs as a website has none, so a granted,
-network-served app, such an app and an ordinary site all commonly carry `partition: undefined` -- they
-would otherwise look identical to the partition comparison above, adopting a popup from any site
-straight into a granted app's own window with `window.opener` intact. `isApp` (`routePopup`'s own
-arg, `popupTargetIsApp` in `tab-view.ts`) checks the thing the partition check cannot: a held
-grant or cache-served status, regardless of what partition either side happens to be on. It only
-fires across a real origin change -- an app opening a popup to itself is unaffected.
-
 **The same `isApp` question is asked again on did-navigate, not only at `routePopup` time.**
 `routePopup` only ever sees the URL window.open() was given; a same-origin popup that later moves
 ITSELF (`w.location = ...`) into a different, granted or cache-served app never goes through

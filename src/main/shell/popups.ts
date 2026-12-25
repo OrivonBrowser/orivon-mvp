@@ -53,7 +53,7 @@ export function blobMintedByOpener (url: string, opener: PopupOpener): boolean {
 /** `targetPartition` is the session a tab opened at `details.url` would get
  * on its own. A popup Chromium creates always shares its opener's. `isApp`
  * answers whether `details.url`'s origin holds a grant or is cache-served
- * (ADR-0044/ADR-0045's own gap) -- README.md's Design notes. */
+ * (ADR-0044/ADR-0045's own gap) -- DESIGN.md. */
 export function routePopup (
   details: Pick<HandlerDetails, 'url' | 'features' | 'disposition'>,
   opener: PopupOpener,

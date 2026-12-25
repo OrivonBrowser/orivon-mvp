@@ -129,9 +129,6 @@ for the route's session before each request, so a switch made during the chain a
 confined; the child host awaits the same call before it loads its document. A web context keeps its discard-port proxy
 instead: it answers `https` itself, refuses `http` and blocks WebSocket, so nothing of its own reaches a proxy.
 
-**A routed app with no proxy is refused, not routed direct.** The hub gives it a route whose connect fails, and a front
-that answers `503`. Clearing the proxy therefore stops the app instead of exposing it.
-
 **Updates and name resolution are paused, not routed.** `Loader.load` answers `'up-to-date'` for an installed routed
 app, and the Web3 Score lookup for a routed caller skips the two reads that cannot go through a session (the
 verifier resolving a name, a gateway read of a manifest). Both are *provisional* until the verifier host takes a route

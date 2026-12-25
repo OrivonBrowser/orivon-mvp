@@ -18,3 +18,8 @@ The rule goes one way: a permission of Orivon's may leave a site more than a web
 - **JavaScript cannot be switched off for an app served from its pinned files**: the header that does it goes on
   responses from the network, and the loader answers those pages itself. Such an app has no JavaScript row, rather than
   one that does nothing. A block of images or sound does reach it.
+
+**The script and image handlers are on the owner only while a rule can block that kind.** `install-content-settings.ts`
+registers the response-header handler while the `sites.javascript` default is `block` or any site is stored as blocked
+for JavaScript (`SiteSettingsStore.hasBlock`), and the image handler likewise, and re-evaluates on every settings and
+site-settings change. With no such rule an image or document request makes no round trip through the main process for them.
