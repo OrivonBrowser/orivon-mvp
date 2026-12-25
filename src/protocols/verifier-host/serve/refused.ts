@@ -4,7 +4,7 @@
 
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import type { FetchRoute } from '../protocol.js'
-import type { LoadChoice } from './load-choice-of.js'
+import type { LoadChoice } from '../protocol.js'
 import type { ServedSites } from './sites.js'
 
 /** The answer to a request this server does not serve whatever the site holds; undefined for one it reads a file for. `url` is the path read from it. */
