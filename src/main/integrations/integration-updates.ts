@@ -321,7 +321,7 @@ export function createIntegrationUpdates (deps: IntegrationUpdatesDeps, turns: T
 
   /** Whether the files on offer are the ones pinned and every integration is as accepted, so there is nothing to move. The bundle is staged only to read the root the loader gives it (once for a content address), then thrown away. */
   async function look (update: UpdatePlan, signal: AbortSignal | undefined): Promise<Seen> {
-    if (update.changes) return { seen: 'declared' }
+    if (update.asks || update.changes) return { seen: 'declared' }
     const narrowed = update.items.some((item) => item.kind === 'moved')
     if (filesNeededBy(update.items).length === 0) return narrowed ? { seen: 'files', root: '' } : { seen: 'same' }
     const read = update.files === undefined ? await keyFiles.root(update.offered, signal) : { root: update.files.root }
