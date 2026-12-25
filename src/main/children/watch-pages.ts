@@ -45,6 +45,27 @@ function release (contents: WebContents, tracker: PageTracker): void {
   tracker.recordPageClosed(key)
 }
 
+/** Chromium's code for a load that was cancelled, which leaves the page before it in place. */
+const ERR_ABORTED = -3
+
+/**
+ * A load that failed before its page showed commits Chromium's error page, which Electron reports with no `did-navigate`:
+ * the document before it is gone all the same. A page that showed and then lost its connection also raises `did-fail-load`,
+ * with no `did-fail-provisional-load` before it, and stays counted.
+ */
+function watchFailedLoads (contents: WebContents, tracker: PageTracker): void {
+  let failedBeforeShowing: string | undefined
+  contents.on('did-fail-provisional-load', (_event, code, _description, url, isMainFrame) => {
+    if (isMainFrame) failedBeforeShowing = code === ERR_ABORTED ? undefined : url
+  })
+  contents.on('did-fail-load', (_event, _code, _description, url, isMainFrame) => {
+    if (!isMainFrame) return
+    const showedNothing = failedBeforeShowing === url
+    failedBeforeShowing = undefined
+    if (showedNothing && contents.getURL() === url) release(contents, tracker)
+  })
+}
+
 /** Wires every 'window' WebContents the process ever makes into `tracker`. */
 export function watchPages (app: Pick<App, 'on'>, tracker: PageTracker, wayOf: WayOf = () => 'own'): void {
   app.on('web-contents-created', (_event, contents) => {
@@ -57,5 +78,6 @@ export function watchPages (app: Pick<App, 'on'>, tracker: PageTracker, wayOf: W
     contents.on('did-navigate', (_navigateEvent, url) => { commit(contents, tracker, url, wayOf) })
     contents.on('destroyed', () => { release(contents, tracker) })
     contents.on('render-process-gone', () => { release(contents, tracker) })
+    watchFailedLoads(contents, tracker)
   })
 }
