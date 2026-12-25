@@ -216,7 +216,11 @@ describe('identityOfInstalled', () => {
     expect(idOf({ type: 'web3-score', bundleHash: undefined })).toBe(`integration:decl:${OTHER}`)
     expect(idOf({ type: 'catalogue', bundleHash: undefined })).toBe(`integration:decl:${OTHER}`)
     expect(idOf({ type: 'search', bundleHash: undefined })).toBe(`integration:decl:${OTHER}`)
-    expect(idOf({ type: 'link-scheme', bundleHash: undefined })).toBe(`integration:decl:${OTHER}`)
+  })
+
+  it('files no link scheme under its declaration alone, which does not name the site its links go to', () => {
+    expect(idOf({ type: 'link-scheme', bundleHash: undefined })).toBeUndefined()
+    expect(idOf({ type: 'link-scheme' })).toBe(`integration:${HEX}#quotes`)
   })
 
   it('files a codeless integration by its declaration even when its site\'s bundle was pinned', () => {
