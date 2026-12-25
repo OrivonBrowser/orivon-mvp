@@ -26,6 +26,14 @@ async function onDiskLeafIs (storage: LoaderStorage, origin: string, path: strin
   }
 }
 
+/**
+ * Is `tree` the bundle the pin already names, fetched again because its files on disk are marked as damaged? The person
+ * allowed exactly this, so there is nothing to ask and only files to rewrite.
+ */
+export async function repairsPinned (storage: LoaderStorage, origin: string, pin: PinRecord | null, tree: BundleTree): Promise<boolean> {
+  return pin?.bundleHash === tree.root && await storage.readFullCheckMark(origin)
+}
+
 /** Evidence, not identity: failing to store it is logged and never fails the install that carried it. */
 async function storeDdoc (storage: LoaderStorage, origin: string, declaration: DdocDeclaration | undefined): Promise<void> {
   try {

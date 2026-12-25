@@ -24,11 +24,7 @@ logic; see this file's Design notes below. `own-listener-media-gate.ts` is `ADR-
 it cancels a loopback image or media request from a page that holds a `tcp.listen` grant when the
 port is not one its own listeners hold, on the default session and on each session an app is served
 from, with the pure decision in [`../../broker/policy/own-listener-media.ts`](../../broker/policy/own-listener-media.ts).
-`app-socket-gate.ts` cancels, on each session an app is served from, a WebSocket that a page of the app's own
-origin opens outside its own host and its `tcp.connect` grant, whether or not the page carries the served CSP
-(the pure decision is [`../../broker/policy/app-socket.ts`](../../broker/policy/app-socket.ts)).
-`local-node-port-gate.ts` cancels, in every session, a request from any page to a loopback port a local node holds
-(`local-node-ports.ts` is the pure decision), so no page can time a node that keeps what it fetched.
+`local-node-port-gate.ts` and `app-socket-gate.ts` cancel requests no page may make (`DESIGN.md`).
 `network-service-restart.ts`, `network-service-recovery.ts`, `network-service-hold.ts` and `network-service-runner.ts` keep what Orivon set on Chromium's network service across its restart (the first Design note below): the hold on requests and its bound, the order of a recovery with the probe of each session that says its context is the new one, the one hold of the process, and the Electron wiring that listens for the process ending and sends each registered setting again (`reapplyAfterNetworkServiceRestart` for secure DNS and the verifier host, `reapplyToSessionsAfterNetworkServiceRestart` for the verifier's certificate check). `network-service-test-seam.ts` is what a test build exposes of all this.
 `app-files-by-url.ts` is `ADR-0070`'s Electron half: on the same sessions it redirects an app page's image or
 media request for `/orivon/app/<path>` to the `orivon-file:` scheme and answers that scheme with the app's own
@@ -53,7 +49,7 @@ a document is fixed for its life, so only the session can be wrong.
 question `external-link-prompt.ts`; `showing-window.ts`;
 `exclusive-access-notice.ts`; `lock-navigation.ts`; `tab-partition.ts`'s `partitionForTab`), [`../route/`](../route/)'s `tab-tunnel.ts` (`tabChoiceOfContents`, the tunnel choice of a tab, which the shell supplies), [`../local-files/`](../local-files/)'s `partition.ts`, the
 top-level `registry.ts`. Only `permission-gate.ts`, `web-context-host.ts`, `web-request-owner.ts`,
-`own-listener-media-gate.ts`, `app-socket-gate.ts`, `local-node-port-gate.ts`, `network-service-runner.ts`, `app-files-by-url.ts` and `session-attribution.ts` import `electron`: the decision files, `web-request-compose.ts`
+`own-listener-media-gate.ts`, `local-node-port-gate.ts`, `network-service-runner.ts`, `app-files-by-url.ts` and `session-attribution.ts` import `electron`: the decision files, `web-request-compose.ts`
 included, are unit-tested under plain vitest.
 
 **What it must never import.** Nothing security-relevant about an isolated context may live in
@@ -62,7 +58,7 @@ Electron-free by its own rule, which is why this directory exists. The partition
 construction and the network confinement have to live somewhere Electron-shaped, and this is it.
 
 **Durable or tied to Electron.** `permission-gate.ts`, `web-context-host.ts`,
-`web-request-owner.ts`, `own-listener-media-gate.ts`, `app-socket-gate.ts`, `app-files-by-url.ts` and `session-attribution.ts` are tied to Electron's `Session`; the decision
+`web-request-owner.ts`, `own-listener-media-gate.ts`, `app-files-by-url.ts` and `session-attribution.ts` are tied to Electron's `Session`; the decision
 files (`web-request-compose.ts` included), the notification store and `tab-capture-grants.ts` are
 plain Node and would survive an engine change. `network-service-runner.ts` is tied to Electron (`child-process-gone`, the sessions, the network service itself); the hold's state machine, the order of a recovery and the process's one hold (`network-service-restart.ts`, `network-service-recovery.ts`, `network-service-hold.ts`) are plain Node, durable as code though what they keep across is Chromium's network service; `network-service-test-seam.ts` is plain Node too and compiled out of an ordinary build.
 
