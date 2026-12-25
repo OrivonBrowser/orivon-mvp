@@ -41,4 +41,4 @@ and a hint-started visit also asks its page's main frame for its origin.
 
 **A bad app's tabs are named, not only found.** `block-tabs.ts` finds tabs by the address they show, and adds the tab the visit let in by reference
 (`TabScreens.tab()`): its first page may have failed to load, so it shows no address of the origin, and entering swapped its contents for ones in the
-session the app runs in. Each is stopped, emptied in place, covered with the sheet, and sent back or home when the person has read it.
+session the app runs in. The named tab is left alone once it shows another origin: the person has moved on in it. Each is stopped, emptied in place, covered with the sheet, and sent back or home when the person has read it.

@@ -73,8 +73,13 @@ export function createNodeSignIn (ask: AskSignIn, unanswered: (unsupported: bool
 
   function headerFor (own: Held, authority: string, fresh: boolean, settle?: () => void): Header | undefined {
     own.count += 1
-    const value = proxyAuthorization(own.challenge, own.given, authority, own.count)
-    if (value === undefined) settle?.()
+    let value: string | undefined
+    try {
+      value = proxyAuthorization(own.challenge, own.given, authority, own.count)
+    } finally {
+      // No header means nothing will ever tell this trial how it went.
+      if (value === undefined) settle?.()
+    }
     return value === undefined ? undefined : { value, revision: own.given.revision, what: own.what, fresh, settle }
   }
 

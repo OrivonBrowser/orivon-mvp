@@ -420,7 +420,7 @@ describe('formatOriginForDisplay -- A161: a multi-label PRIVATE hosting suffix n
 describe('describeGrantRequest -- the confusable is elided everywhere the origin appears (A115)', () => {
   it('renders title and detail with the SAME elided, safe string -- never the raw confusable', () => {
     const confusable = 'https://accounts.google.com.attacker.example'
-    const manifest = manifestWith({ fs: {} })
+    const manifest = manifestWith({ fs: { quotaBytes: 4096 } })
 
     const content = describeGrantRequest(confusable, manifest, 'fs', [])
 
@@ -436,7 +436,7 @@ describe('describeGrantRequest -- the confusable is elided everywhere the origin
   })
 
   it('still renders an ordinary short origin exactly as before (no regression for the common case)', () => {
-    const manifest = manifestWith({ fs: {} })
+    const manifest = manifestWith({ fs: { quotaBytes: 4096 } })
 
     const content = describeGrantRequest(ORIGIN, manifest, 'fs', [])
 
@@ -512,7 +512,7 @@ describe('describeInstallConsent', () => {
 
   it('elides a confusable origin the same way describeGrantRequest does (A115), never the raw string', () => {
     const confusable = 'https://accounts.google.com.attacker.example'
-    const manifest = manifestWith({ fs: {} })
+    const manifest = manifestWith({ fs: { quotaBytes: 4096 } })
 
     const content = describeInstallConsent(confusable, manifest, ['fs'])
 
@@ -691,7 +691,7 @@ describe('describeInstallConsent', () => {
 // not just the install prompt this lane's PR body leads with.
 describe('describeCapabilityPrompt -- shares describeInstallConsent\'s row rendering and address-last order', () => {
   it('renders the claim, then the row, then the address last', () => {
-    const manifest = manifestWith({ fs: {} })
+    const manifest = manifestWith({ fs: { quotaBytes: 4096 } })
 
     const content = describeCapabilityPrompt(ORIGIN, manifest, { fs: [] })
 
@@ -707,7 +707,7 @@ describe('describeCapabilityPrompt -- shares describeInstallConsent\'s row rende
 
 describe('describeReconsent -- the claim and notice come first, the address last', () => {
   it('renders exactly this order (owner decision 2026-09-14)', () => {
-    const manifest = manifestWith({ fs: {} })
+    const manifest = manifestWith({ fs: { quotaBytes: 4096 } })
 
     const content = describeReconsent(ORIGIN, manifest)
 
@@ -723,7 +723,7 @@ describe('describeReconsent -- the claim and notice come first, the address last
 
 describe('describeRollbackChoice -- the claim and both notices come first, the address last', () => {
   it('renders exactly this order (owner decision 2026-09-14)', () => {
-    const manifest = manifestWith({ fs: {} })
+    const manifest = manifestWith({ fs: { quotaBytes: 4096 } })
 
     const content = describeRollbackChoice(ORIGIN, manifest, '2.0.0')
 
@@ -761,7 +761,7 @@ describe('ADR-0037 -- Level 4 carries no warning, on every dialog level threads 
   })
 
   it('describeInstallConsent: strips every warned row\'s ⚠ and explanation, keeps a narrow row\'s wording exactly', () => {
-    const manifest = manifestWith({ net: { https: { connect: ['*:*'] } }, fs: {} })
+    const manifest = manifestWith({ net: { https: { connect: ['*:*'] } }, fs: { quotaBytes: 4096 } })
 
     const content = describeInstallConsent(ORIGIN, manifest, ['https.connect', 'fs'], [], 4)
 

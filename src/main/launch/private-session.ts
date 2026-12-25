@@ -16,7 +16,7 @@ import { NYM_HELD_SETTINGS, forceSettingsFile } from '../settings/settings-file.
 import { copyPublicSeed } from './public-seed.js'
 import { urlsFromArgv } from './launch-context.js'
 import type { PrivateTunnel } from './launch-context.js'
-import { bootTimeMs, isPidRecordAlive, processIsAlive } from './pid-liveness.js'
+import { isPidRecordAlive, machineBootId, pidRecordFor, pidRecordFrom, processIsAlive } from './pid-liveness.js'
 import type { PidRecord } from './pid-liveness.js'
 
 export const PRIVATE_PREFIX = 'orivon-private-'
@@ -57,10 +57,10 @@ export function createPrivateDir (from: string, home: string, tmp = tmpdir(), tu
 /** The session says it is running, and which process it is. The boot time
  * recorded beside the pid is what lets a later sweep tell this process from
  * one the OS has since reused the pid for (pid-liveness.ts). */
-export function markPrivate (dir: string, pid: number, now = Date.now(), uptimeSec = uptime()): void {
+export function markPrivate (dir: string, pid: number, now = Date.now(), uptimeSec = uptime(), bootId = machineBootId()): void {
   try {
     mkdirSync(dir, { recursive: true, mode: 0o700 })
-    writeFileSync(join(dir, MARKER), JSON.stringify({ pid, startedAt: now, bootTime: bootTimeMs(now, uptimeSec) }))
+    writeFileSync(join(dir, MARKER), JSON.stringify({ ...pidRecordFor(pid, now, uptimeSec, bootId), startedAt: now }))
   } catch {
     // The sweep then treats it as a directory whose process has not said, and waits out the grace.
   }
@@ -133,6 +133,8 @@ export interface SweepOptions {
   readonly now?: number
   /** The machine's uptime, for the boot-time check pid-liveness.ts does before trusting `isAlive`. */
   readonly uptimeSec?: number
+  /** This boot's id, for the same check: `undefined` where the system has none. */
+  readonly bootId?: string | undefined
   readonly isAlive?: (pid: number) => boolean
   /** The user id that must own a directory for it to be removed. Absent where there is none (Windows). */
   readonly uid?: number | undefined
@@ -145,6 +147,7 @@ export function sweepPrivateDirs (options: SweepOptions = {}): string[] {
   const now = options.now ?? Date.now()
   const uptimeSec = options.uptimeSec ?? uptime()
   const isAlive = options.isAlive ?? processIsAlive
+  const bootId = 'bootId' in options ? options.bootId : machineBootId()
   const uid = 'uid' in options ? options.uid : process.getuid?.()
   const removed: string[] = []
   let names: string[]
@@ -160,7 +163,7 @@ export function sweepPrivateDirs (options: SweepOptions = {}): string[] {
       const stat = lstatSync(dir)
       if (!stat.isDirectory() || (uid !== undefined && stat.uid !== uid)) continue
       const record = readMarker(dir)
-      if (record === null ? now - stat.mtimeMs < GRACE_MS : isPidRecordAlive(record, isAlive, now, uptimeSec)) continue
+      if (record === null ? now - stat.mtimeMs < GRACE_MS : isPidRecordAlive(record, isAlive, now, uptimeSec, bootId)) continue
       if (removePrivateDir(dir, tmp)) removed.push(name)
     } catch {
       // Gone already, or not ours to look at.
@@ -171,9 +174,7 @@ export function sweepPrivateDirs (options: SweepOptions = {}): string[] {
 
 function readMarker (dir: string): PidRecord | null {
   try {
-    const marker = JSON.parse(readFileSync(join(dir, MARKER), 'utf8')) as { pid?: unknown, bootTime?: unknown }
-    if (typeof marker.pid !== 'number') return null
-    return typeof marker.bootTime === 'number' ? { pid: marker.pid, bootTime: marker.bootTime } : { pid: marker.pid }
+    return pidRecordFrom(readFileSync(join(dir, MARKER), 'utf8'))
   } catch {
     return null
   }

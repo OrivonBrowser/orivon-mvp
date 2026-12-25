@@ -73,8 +73,8 @@ export function recordDeclinedConsent (storage: LedgerStorage | undefined, origi
  * method's own disk-then-memory contract requires a failed delete to leave
  * the in-memory record untouched, which this function's best-effort
  * swallow-and-log would break. `forgetOrigin` calls `storage.
- * deleteDeclinedCapabilities` directly instead, inside its own try block,
- * alongside the floor/rollback-ack/grants deletes.
+ * deleteDeclinedCapabilities` directly instead, alongside the
+ * floor/rollback-ack/grants deletes.
  */
 export function clearDeclinedConsent (storage: LedgerStorage | undefined, origin: string, record: DeclinedConsentRecord): void {
   record.declinedCapabilities = undefined

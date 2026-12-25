@@ -270,7 +270,7 @@ describe('GrantLedger -- forgetOrigin (A60 escape hatch)', () => {
     ledger.grant(APP, 'tcp.connect', ['93.184.216.34:443'], 0)
     ledger.reserveFsBytes(APP, 128)
 
-    ledger.forgetOrigin(APP)
+    expect(() => { ledger.forgetOrigin(APP) }).toThrow()
 
     expect(ledger.versionFloorFor(APP)).toBe('9.0.0')
     expect(ledger.manifestFor(APP)?.version).toBe('9.0.0')
@@ -278,11 +278,11 @@ describe('GrantLedger -- forgetOrigin (A60 escape hatch)', () => {
     expect(ledger.fsBytesUsed(APP)).toBe(128)
   })
 
-  it('does not throw when the on-disk delete fails -- it is best-effort cleanup, not a security-critical write', () => {
+  it('throws when the on-disk delete fails, so no caller reports a forget that did not happen', () => {
     const ledger = new GrantLedger(undeletableLedgerStorage())
     ledger.registerApp(APP, manifestWith('9.0.0'))
 
-    expect(() => { ledger.forgetOrigin(APP) }).not.toThrow()
+    expect(() => { ledger.forgetOrigin(APP) }).toThrow('EACCES')
   })
 })
 
@@ -492,7 +492,7 @@ describe('GrantLedger -- forgetOrigin also clears the rollback acknowledgement (
     ledger.registerApp(APP, manifestWith('9.0.0'))
     ledger.acknowledgeRollback(APP, '1.1.9')
 
-    ledger.forgetOrigin(APP)
+    expect(() => { ledger.forgetOrigin(APP) }).toThrow('EACCES')
 
     expect(ledger.versionFloorFor(APP)).toBe('9.0.0')
     expect(ledger.rollbackAcknowledgedVersionFor(APP)).toBe('1.1.9')
@@ -505,7 +505,7 @@ describe('GrantLedger -- forgetOrigin also clears the rollback acknowledgement (
     ledger.registerApp(APP, manifestWith('9.0.0'))
     ledger.acknowledgeRollback(APP, '1.1.9')
 
-    ledger.forgetOrigin(APP)
+    expect(() => { ledger.forgetOrigin(APP) }).toThrow('EACCES')
 
     expect(ledger.versionFloorFor(APP)).toBe('9.0.0')
     expect(ledger.rollbackAcknowledgedVersionFor(APP)).toBe('1.1.9')

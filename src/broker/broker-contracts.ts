@@ -382,7 +382,7 @@ export interface Broker {
   registerApp(origin: string, manifest: Manifest): Promise<void>
   /**
    * Takes an app away as if the broker had never been asked: every grant revoked (and its handles closed), the
-   * registration and the version floor deleted, in memory and on disk. Rejects, leaving the registration, when a grant could not be revoked.
+   * registration and the version floor deleted, in memory and on disk. Rejects, leaving the registration, when a grant could not be revoked or a stored record could not be deleted.
    */
   forgetOrigin(origin: string): Promise<void>
   /**

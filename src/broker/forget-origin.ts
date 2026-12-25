@@ -5,6 +5,7 @@
 import type { CapabilityKind, Grant } from '../contracts/index.js'
 import type { GrantLedger } from './grants/grant-ledger.js'
 import type { HandleTable } from './handles/handles.js'
+import { errnoOf, fail } from './errors.js'
 
 export interface ForgetOriginDeps {
   readonly canonical: (origin: string) => string
@@ -26,7 +27,12 @@ export function createForgetOrigin (deps: ForgetOriginDeps): (origin: string) =>
     for (const { capability } of await deps.grants(key)) await deps.revokePersisted(key, capability)
     for (const { id } of await deps.pickedPaths(key)) await deps.revokeUserSelectedPath(key, id)
     await deps.handleTable.dropOrigin(key)
-    deps.ledger.forgetOrigin(key)
+    try {
+      deps.ledger.forgetOrigin(key)
+    } catch (error) {
+      console.error('[broker] what is stored for an origin could not be deleted', error)
+      throw fail('internal', 'what is stored for this origin could not be deleted', undefined, errnoOf(error))
+    }
     deps.forgetUsage(key)
     deps.grantsChanged.emit(key)
   }

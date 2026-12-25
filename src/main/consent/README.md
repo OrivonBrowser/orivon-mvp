@@ -3,10 +3,10 @@
 **What lives here.** Every grant decision this browser makes, in three layers per feature:
 `install-consent.ts` (whose `requestInstallConsent` says what the question came to: granted, declined, not asked or left), `request-grant.ts` and `update-outcomes.ts` decide;
 `grant-prompt-render.ts` (with `grant-prompt-connect.ts`, `grant-prompt-origin.ts`,
-`install-consent-panel.ts`, `capability-row.ts` and `grant-prompt-extensions.ts`) turns a decision into words; the three
+`install-consent-panel.ts`, `capability-row.ts`, `grant-prompt-extensions.ts`, `grant-prompt-disk.ts`) turns a decision into words; the three
 `*-prompt.ts` files put those words to the person as a question in the panel of the tab that asked
-(`ask-caller.ts` is what they share). `grant-level.ts` is the one place a Level 4 site's summary loses its
-warning (`ADR-0037`). `local-file-consent.ts` is the question for a file on this computer: warning style, the file's path, what Orivon cannot
+(sharing `ask-caller.ts`). `grant-level.ts` alone takes a Level 4 site's
+warning off (`ADR-0037`). `local-file-consent.ts` is the question for a file on this computer: warning style, the file's path, what Orivon cannot
 check, the capability rows, and a button that needs a double press. `grant-changed-capabilities.ts` is the one place accepted capabilities
 become `broker.grant()` calls. `request-grant-subsystem.ts` wires `request-grant.ts` into the
 running app. `update-offer-prompts.ts` and `update-available-render.ts` are the update offer's

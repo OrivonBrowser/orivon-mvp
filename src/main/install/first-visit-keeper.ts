@@ -189,8 +189,11 @@ export function createKeeper (deps: FirstVisitDeps, origin: string, hintedUrl: s
   /** What the person is asked when a new version declares more: the question a pinned app's update asks, with its answer "keep the current version". */
   const askWidening = async (next: Held): Promise<boolean> => {
     if (deps.capabilityPrompt === undefined) return false
+    const asker = deps.askerFor?.(origin)
     try {
-      return await deps.capabilityPrompt(origin, next.read.manifest, patternSetFromCapabilities(next.read.manifest.capabilities), deps.askerFor?.(origin))
+      // A block withdraws the question, and an answer given after one, or from a tab that left, is not used.
+      const yes = await deps.capabilityPrompt(origin, next.read.manifest, patternSetFromCapabilities(next.read.manifest.capabilities), asker === undefined ? undefined : { ...asker, signal: stopped.signal })
+      return yes && !ended && !cancelled && (asker === undefined || asker.stillOn(origin))
     } catch (error) {
       console.error('[first-visit] the question about a new version threw; the current version is kept', origin, error)
       return false
@@ -212,16 +215,21 @@ export function createKeeper (deps: FirstVisitDeps, origin: string, hintedUrl: s
       settled = (async () => {
         const need = await needsQuestion(next)
         if (need === 'refuse' || (need === 'ask' && !await askWidening(next))) return false
-        current = next
-        console.log(`[orivon] ${origin} has a new version; it is followed`)
-        await deps.broker.registerApp(origin, next.read.manifest).catch((error: unknown) => { console.error('[first-visit] a new version could not be registered', origin, error) })
-        if (need === 'ask') {
-          // The whole declared set was shown and accepted, so an earlier no is stale (as for a pinned update).
-          await deps.broker.clearDeclinedConsent(origin)
-          await grantChangedCapabilities(deps.broker, origin, next.read.manifest, Object.keys(patternSetFromCapabilities(next.read.manifest.capabilities)) as readonly CapabilityKind[])
-        }
-        await deps.loader.rememberConsent(next.read, next.declaration).catch((error: unknown) => { console.error('[first-visit] the consent could not be kept for a new version', origin, error) })
-        return true
+        // As one step for a block: it waits for the end and takes away what was done, and nothing begins after it.
+        return await exclusive(async () => {
+          if (ended || cancelled) return false
+          current = next
+          console.log(`[orivon] ${origin} has a new version; it is followed`)
+          await deps.broker.registerApp(origin, next.read.manifest).catch((error: unknown) => { console.error('[first-visit] a new version could not be registered', origin, error) })
+          if (need === 'ask' && !ended) {
+            // The whole declared set was shown and accepted, so an earlier no is stale (as for a pinned update).
+            await deps.broker.clearDeclinedConsent(origin)
+            await grantChangedCapabilities(deps.broker, origin, next.read.manifest, Object.keys(patternSetFromCapabilities(next.read.manifest.capabilities)) as readonly CapabilityKind[])
+          }
+          if (ended) return false
+          await deps.loader.rememberConsent(next.read, next.declaration).catch((error: unknown) => { console.error('[first-visit] the consent could not be kept for a new version', origin, error) })
+          return true
+        })
       })()
       considering.set(key, settled)
     }

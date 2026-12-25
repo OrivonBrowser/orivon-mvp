@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { bootTimeMs, isPidRecordAlive } from '../pid-liveness.js'
+import { bootTimeMs, isPidRecordAlive, pidRecordFrom } from '../pid-liveness.js'
 
 describe('bootTimeMs', () => {
   it('is now minus uptime, rounded to the second', () => {
@@ -44,5 +44,27 @@ describe('isPidRecordAlive', () => {
   it('never says alive on a boot-time mismatch, whatever the probe would have said', () => {
     const reused = BOOT + 3600_000
     expect(isPidRecordAlive({ pid: 1, bootTime: reused }, alwaysGone, NOW, UPTIME)).toBe(false)
+  })
+
+  it('goes by the system\'s boot id where there is one, so setting the clock ends nothing', () => {
+    const set = NOW + 2 * 3600_000
+    expect(isPidRecordAlive({ pid: 1, bootTime: BOOT, bootId: 'a' }, alwaysAlive, set, UPTIME, 'a')).toBe(true)
+    expect(isPidRecordAlive({ pid: 1, bootTime: BOOT, bootId: 'a' }, alwaysGone, set, UPTIME, 'a')).toBe(false)
+    expect(isPidRecordAlive({ pid: 1, bootTime: BOOT, bootId: 'a' }, alwaysAlive, NOW, UPTIME, 'b')).toBe(false)
+  })
+
+  it('falls back to the boot time where either side has no boot id', () => {
+    const later = NOW + 2 * 3600_000
+    expect(isPidRecordAlive({ pid: 1, bootTime: BOOT }, alwaysAlive, later, UPTIME, 'a')).toBe(false)
+    expect(isPidRecordAlive({ pid: 1, bootTime: BOOT, bootId: 'a' }, alwaysAlive, later, UPTIME, undefined)).toBe(false)
+  })
+})
+
+describe('pidRecordFrom', () => {
+  it('reads what a marker holds, and nothing from one that names no process', () => {
+    expect(pidRecordFrom('{"pid":7,"bootTime":5,"bootId":"x","startedAt":1}')).toEqual({ pid: 7, bootTime: 5, bootId: 'x' })
+    expect(pidRecordFrom('{"pid":7}')).toEqual({ pid: 7 })
+    expect(pidRecordFrom('{"bootTime":5}')).toBeNull()
+    expect(pidRecordFrom('null')).toBeNull()
   })
 })
