@@ -83,6 +83,23 @@ describe('startHeliosLightClient -- one bad refresh does not fail every mount', 
     await expect(client.provider.request({ method: 'eth_chainId' })).resolves.toBeDefined()
   })
 
+  it('a client whose head reads have failed for minutes is replaced by a new one, which answers', async () => {
+    const stalled = fakeHelios()
+    const fresh = fakeHelios()
+    vi.mocked(createHeliosProvider).mockResolvedValueOnce(stalled as never).mockResolvedValue(fresh as never)
+    const client = startHeliosLightClient(CONFIG, (async () => new Response('{}')) as never, () => {})
+    await synced(client)
+
+    stalled.behavior.head = () => { throw new Error('too far behind') }
+    await vi.advanceTimersByTimeAsync(4 * 60_000)
+    expect(createHeliosProvider).toHaveBeenCalledTimes(1)
+    await vi.advanceTimersByTimeAsync(3 * 60_000)
+    await synced(client)
+
+    expect(createHeliosProvider).toHaveBeenCalledTimes(2)
+    expect(stalled.behavior.destroyed).toBe(true)
+  })
+
   // The documented second trigger (ADR-0030, this directory's README): two
   // failures in a row downgrade even well within the grace window, since
   // that reads as more than a single blip.

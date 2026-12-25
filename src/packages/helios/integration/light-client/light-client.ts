@@ -54,6 +54,10 @@ export const REFRESH_RETRY_MS = 5_000
  * the next refresh when the head this process already proved is still
  * fresh enough to keep answering with. */
 const HEAD_GRACE_MS = 2 * 60_000
+/** How long a synced client's head reads fail before it is replaced: one too far behind to catch up, as after days asleep, never recovers by itself. */
+const RESTART_AFTER_MS = 5 * 60_000
+/** And how many in a row, so the first reads after a computer wakes, before its network is back, replace nothing. */
+const RESTART_AFTER_FAILURES = 6
 
 function message (error: unknown): string {
   return error instanceof Error ? error.message : String(error)
@@ -173,6 +177,8 @@ export function startHeliosLightClient (config: LightClientConfig, plainFetch: W
    * block's own timestamp, which is chain time and does not move with a
    * skewed local clock the same way. */
   let lastHeadReadAt: number | undefined
+  /** The same moment on the monotonic clock, which a clock set by hand does not move. */
+  let headReadTick = 0
   /** Refresh failures since the last success. Reset on every success --
    * this is "since success", not "ever", so a client that has been failing
    * for a while and then recovers gets full tolerance again immediately. */
@@ -239,6 +245,7 @@ export function startHeliosLightClient (config: LightClientConfig, plainFetch: W
     const head = await client.request({ method: 'eth_getBlockByNumber', params: ['latest', false] }) as { number?: unknown, timestamp?: unknown } | null
     if (typeof head?.number !== 'string' || typeof head.timestamp !== 'string') throw new Error('the light client has no verified block')
     lastHeadReadAt = Date.now()
+    headReadTick = performance.now()
     consecutiveFailures = 0
     const at = Number(BigInt(head.timestamp)) * 1000
     const lead = heliosClockLead(network)
@@ -294,7 +301,8 @@ export function startHeliosLightClient (config: LightClientConfig, plainFetch: W
             if (heliosClockLead(network) !== 0 || outOfSync(error) !== undefined) recheckDue = true
             setState({ state: 'syncing', since: Date.now() })
           }
-          scheduleRefresh(client, REFRESH_RETRY_MS)
+          if (consecutiveFailures >= RESTART_AFTER_FAILURES && performance.now() - headReadTick > RESTART_AFTER_MS) replace(client)
+          else scheduleRefresh(client, REFRESH_RETRY_MS)
         }
       )
     }, delayMs)
@@ -353,6 +361,17 @@ export function startHeliosLightClient (config: LightClientConfig, plainFetch: W
       throw new Error(noOwnCheckpoint ? `the consensus server named for ${chain.name} could not give a recent checkpoint` : `no recent ${chain.name} checkpoint could be fetched`)
     }
     return config.checkpoint
+  }
+
+  /** Destroys a client that stopped following the chain and starts another, from a checkpoint chosen now. */
+  const replace = (client: Helios): void => {
+    if (stopped) return
+    console.error(`[verifier] the light client of ${chain.name} has not followed the chain for a while; it is started again`)
+    helios = undefined
+    consecutiveFailures = 0
+    pinned.forget()
+    void client.destroy().catch(() => {})
+    void run(0)
   }
 
   const run = async (attempt: number): Promise<void> => {
