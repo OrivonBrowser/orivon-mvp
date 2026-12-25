@@ -27,7 +27,7 @@ export interface ClearRequest {
 }
 
 /** The stores a clear goes through, each named so the page can say which one failed. */
-export type ClearStep = 'history' | 'siteData' | 'cache' | 'nameSchemes' | 'nodeData' | 'nameLookups' | 'icons' | 'earnedLevels' | 'tunnelSignIns' | 'zoomLevels' | 'siteSettings' | 'appData'
+export type ClearStep = 'history' | 'siteData' | 'cache' | 'nameSchemes' | 'nodeData' | 'nameLookups' | 'icons' | 'earnedLevels' | 'tunnelSignIns' | 'zoomLevels' | 'siteSettings' | 'appData' | 'crashPages' | 'declinedApps'
 
 export interface ClearResult {
   readonly ok: boolean

@@ -36,6 +36,7 @@ const FAILED_WORDS: Readonly<Record<ClearStep, string>> = {
   zoomLevels: 'saved zoom levels',
   siteSettings: 'site settings',
   declinedApps: 'the sites whose first question you closed',
+  crashPages: 'the page addresses in crash records',
   appData: 'app data'
 }
 
