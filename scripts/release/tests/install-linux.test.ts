@@ -581,6 +581,15 @@ describe.skipIf(!onUnix)('scripts/release/install-linux.sh', () => {
       expect(start('https://example.test/', '--new-window')).toBe('https://example.test/ --new-window')
     })
 
+    it('hands AppRun none of the variables of an AppImage it was started from, or AppRun would look for Orivon in that one', () => {
+      publish([withImage('v0.0.8')])
+      expect(run(['--no-launch']).status).toBe(0)
+      writeFileSync(join(app(), 'AppRun'), '#!/bin/sh\necho "${APPDIR-none} ${APPIMAGE-none} ${ARGV0-none} ${OWD-none} $@" > "$ORIVON_TEST_STARTED"\n')
+      const foreign = { APPDIR: '/tmp/.mount_other', APPIMAGE: '/opt/other.AppImage', ARGV0: 'other', OWD: '/tmp' }
+      expect(spawnSync(join(lib(), 'orivon'), ['--new-window'], { env: { ORIVON_TEST_STARTED: started, ...foreign } }).status).toBe(0)
+      expect(readFileSync(started, 'utf8').trim()).toBe('none none none none --new-window')
+    })
+
     it('finds the app through a link to it, as ~/.local/bin/orivon is', () => {
       const link = join(root, 'link-to-orivon')
       symlinkSync(join(lib(), 'orivon'), link)

@@ -133,6 +133,8 @@ if [ ! -x "$here/app/AppRun" ]; then
   echo "[orivon] $here/app/AppRun is missing: run the install command again to repair this install." >&2
   exit 1
 fi
+# A program that is an AppImage hands these to what it starts, and AppRun would then look for Orivon inside that one.
+unset APPDIR APPIMAGE ARGV0 OWD
 exec "$here/app/AppRun" "$@"
 LAUNCHER
   chmod 755 "$1"
