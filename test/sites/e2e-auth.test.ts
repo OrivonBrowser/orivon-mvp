@@ -133,6 +133,7 @@ it('asks for a server\'s password in a sheet: the asker, the warning, a wrong an
     await shoot(app, chrome, sheet, 'auth-filled')
     await sheet.click('button[aria-label="Hide password"]')
     expect(await sheet.locator('#auth-password').getAttribute('type')).toBe('password')
+    await sheet.waitForSelector('button[type=submit]:enabled')
     await safely(sheet.press('#auth-password', 'Enter'))
 
     // The server asks again: a new sheet with the error and the username kept.

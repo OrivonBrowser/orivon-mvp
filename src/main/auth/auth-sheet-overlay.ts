@@ -1,7 +1,9 @@
 // The sign-in sheet over a tab. The page is told what to draw and sends back one of two answers for the
 // challenge main named when it showed the sheet; credentials travel from here to Electron's callback and
-// nowhere else, and a saved password never reaches the page at all.
+// nowhere else, and a saved password never reaches the page at all. A server picks the moment it asks, so a
+// sign-in is taken only once the sheet has been drawn, and the keyboard quiet, for `AUTH_GUARD_MS`.
 import { originFromUrl } from '../../broker/policy/origin.js'
+import { createKeyQuiet } from '../overlays/key-quiet.js'
 import type { OverlayDef, OverlayHandler, OverlayWindow } from '../overlays/overlay-types.js'
 import { slotClosed } from '../overlays/tab-slots.js'
 import type { PasswordVault } from '../passwords/vault.js'
@@ -13,6 +15,8 @@ import type { AuthView } from './auth-text.js'
 /** The longest username or password the sheet takes. */
 export const MAX_FIELD = 1024
 const SHEET_WIDTH = 400
+/** How long after the page draws the sheet, and after the last key, a sign-in is taken: as long as the permission prompts wait. */
+export const AUTH_GUARD_MS = 500
 
 export interface AuthSheetDeps {
   readonly challenges: AuthChallenges
@@ -22,12 +26,13 @@ export interface AuthSheetDeps {
 
 type Submit = { type: 'submit', id: string, username: string, password: string, remember: boolean, useSaved: boolean }
 type Cancel = { type: 'cancel', id: string }
+type Drawn = { type: 'drawn', id: string }
 
-function asCommand (command: unknown): Submit | Cancel | undefined {
+function asCommand (command: unknown): Submit | Cancel | Drawn | undefined {
   if (typeof command !== 'object' || command === null) return undefined
   const { type, id, username, password, remember, useSaved, ...rest } = command as Record<string, unknown>
   if (Object.keys(rest).length > 0 || typeof id !== 'string') return undefined
-  if (type === 'cancel') return username === undefined && password === undefined && remember === undefined && useSaved === undefined ? { type, id } : undefined
+  if (type === 'cancel' || type === 'drawn') return username === undefined && password === undefined && remember === undefined && useSaved === undefined ? { type, id } : undefined
   if (type !== 'submit' || typeof username !== 'string' || typeof password !== 'string') return undefined
   if (username.length > MAX_FIELD || password.length > MAX_FIELD) return undefined
   if ((remember !== undefined && typeof remember !== 'boolean') || (useSaved !== undefined && typeof useSaved !== 'boolean')) return undefined
@@ -40,7 +45,7 @@ function asId (payload: unknown): string | undefined {
   return typeof id === 'string' ? id : undefined
 }
 
-export function authSheetOverlayFor (deps: AuthSheetDeps): OverlayDef {
+export function authSheetOverlayFor (deps: AuthSheetDeps, now: () => number = Date.now): OverlayDef {
   return {
     name: AUTH_SHEET_OVERLAY,
     placement: { kind: 'area', at: 'center', width: SHEET_WIDTH },
@@ -53,14 +58,23 @@ export function authSheetOverlayFor (deps: AuthSheetDeps): OverlayDef {
     closeOn: { blur: false, tabSwitch: true, navigation: true, layout: false },
     keep: 'fresh',
     height: { min: 200, max: 460 },
-    attach: createAuthSheet(deps)
+    attach: createAuthSheet(deps, now)
   }
 }
 
-function createAuthSheet (deps: AuthSheetDeps): (win: OverlayWindow) => OverlayHandler {
+function createAuthSheet (deps: AuthSheetDeps, now: () => number): (win: OverlayWindow) => OverlayHandler {
   return ({ window, services, close }) => {
     /** The challenge the sheet on screen is for. */
     let shownId: string | null = null
+    // Counted from the page drawing the sheet, never from the show: the page loads cold.
+    let drawnAt: number | null = null
+    // Latched once it first holds, so the person who goes on to type their sign-in is not made to wait again.
+    let ready = false
+    const keys = createKeyQuiet(now)
+    const isReady = (): boolean => {
+      ready ||= drawnAt !== null && now() - drawnAt >= AUTH_GUARD_MS && keys.quietFor() >= AUTH_GUARD_MS
+      return ready
+    }
 
     /** A challenge the sheet may act on: this window's, for the tab in front. */
     const current = (id: string): Challenge | undefined => {
@@ -86,7 +100,14 @@ function createAuthSheet (deps: AuthSheetDeps): (win: OverlayWindow) => OverlayH
     }
 
     return {
-      show: (payload): AuthView | undefined => {
+      key: (key) => {
+        isReady()
+        return keys.onKey(key)
+      },
+      show: (payload): (AuthView & { guardMs: number }) | undefined => {
+        drawnAt = null
+        ready = false
+        keys.reset()
         const id = asId(payload)
         const challenge = id === undefined ? undefined : current(id)
         if (id === undefined || challenge === undefined) { shownId = null; return undefined }
@@ -106,7 +127,8 @@ function createAuthSheet (deps: AuthSheetDeps): (win: OverlayWindow) => OverlayH
           retry: !challenge.first,
           username: challenge.username !== '' ? challenge.username : saved?.username ?? '',
           saved: saved?.username ?? null,
-          canRemember: canRemember(origin)
+          canRemember: canRemember(origin),
+          guardMs: AUTH_GUARD_MS
         }
       },
       request: async (command) => {
@@ -114,11 +136,16 @@ function createAuthSheet (deps: AuthSheetDeps): (win: OverlayWindow) => OverlayH
         if (asked === undefined || asked.id !== shownId) return undefined
         const challenge = current(asked.id)
         if (challenge === undefined) return undefined
+        if (asked.type === 'drawn') {
+          drawnAt ??= now()
+          return true
+        }
         if (asked.type === 'cancel') {
           deps.challenges.cancel(asked.id)
           close()
           return undefined
         }
+        if (!isReady()) return undefined
         const origin = originOfRequest(challenge)
         let password = asked.password
         if (asked.useSaved && password === '') {
@@ -137,6 +164,12 @@ function createAuthSheet (deps: AuthSheetDeps): (win: OverlayWindow) => OverlayH
       },
       // A proxy's question is not the page's: the page that waits for the answer loads again under it.
       staysOnNavigation: () => shownId !== null && deps.challenges.get(shownId)?.server.isProxy === true,
+      // The window moved or came back in front: a press may already be on its way, so the wait starts over.
+      moved: () => {
+        if (drawnAt === null) return
+        drawnAt = now()
+        ready = false
+      },
       closed: (reason) => {
         const id = shownId
         shownId = null
