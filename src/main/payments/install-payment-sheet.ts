@@ -3,7 +3,6 @@
 // when this runs, because the payments start after the shell does. Tied to Electron through what it is given.
 import type { WebContents } from 'electron'
 import { BITCOIN_CODE, ETHEREUM_CODE } from '../../payments/assets.js'
-import { compatibleAccounts } from '../../wallet/triage.js'
 import type { OperationScoreLookup } from '../browsing/operation-score.js'
 import type { SubsystemContext } from '../registry.js'
 import { holdTabForPayment, openConfirmation } from '../shell/confirm-sheet/ask-confirmation.js'
@@ -12,6 +11,7 @@ import type { ShellPlaces } from '../wallet/shell-places.js'
 import { walletReaders } from '../wallet/wallet-readers.js'
 import { createPaymentSheet } from './ask-payment.js'
 import { createLegScores } from './leg-scores.js'
+import { mainAccountName } from './holdings.js'
 import { currentPaymentRules, paymentsRunner, paymentsServices } from './payments-subsystem.js'
 import type { PaymentSheet } from './pay-sheet.js'
 
@@ -22,16 +22,10 @@ export interface PaymentSheetSources {
   readonly operationScore: OperationScoreLookup
 }
 
-/** The label of the Account the wallet pays from, as the person named it. */
-async function accountLabel (): Promise<string | undefined> {
+/** The Account that pays from `code`, the one a payment signs with, as the wallet's pages name it. */
+async function accountLabel (code: string): Promise<string | undefined> {
   const readers = walletReaders()
-  if (readers === undefined) return undefined
-  const sources = await readers.service.sources()
-  for (const code of [ETHEREUM_CODE, BITCOIN_CODE]) {
-    const offer = compatibleAccounts(sources, code)[0]?.offer
-    if (offer !== undefined) return offer.summary.label
-  }
-  return undefined
+  return readers === undefined ? undefined : await mainAccountName(readers.service, code)
 }
 
 export function createShellPaymentSheet (sources: PaymentSheetSources): PaymentSheet {

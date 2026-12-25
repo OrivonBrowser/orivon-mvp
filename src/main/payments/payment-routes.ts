@@ -15,7 +15,8 @@ export interface RouteWords {
   /** The decimals of an asset the planner knows, to write a fee in its own coin. */
   readonly decimalsOf: (asset: AssetRef) => number | undefined
   readonly rule: RuleContext
-  readonly account: string | undefined
+  /** The Account that pays from a coin's code, or undefined when none does. */
+  readonly account: (code: string) => string | undefined
 }
 
 const NETWORK_WORDS: Readonly<Record<string, string>> = { ETH_0_1: 'Ethereum', BTC_0_1: 'Bitcoin', LN_0_1: 'Lightning' }
@@ -220,7 +221,7 @@ export function routeView (route: Route, verdict: RuleVerdict, at: number, sheet
   return {
     id: sheetId,
     number: at + 1,
-    account: words.account,
+    account: words.account(first.from.code),
     path: [assetWords(first.from), ...steps].join(' -> '),
     to: shortAddress(destination.address),
     toFull: destination.address,

@@ -76,7 +76,8 @@ export interface AskPaymentDeps {
   readonly siteScore: (tab: unknown, origin: string) => Promise<{ readonly level: ScoreLevel | null, readonly provider?: string }>
   readonly facilitatorName: (facilitatorId: string) => string
   /** The Account that pays, named as the person sees it. */
-  readonly account: () => Promise<string | undefined>
+  /** The Account that pays from a route's first coin. */
+  readonly account: (code: string) => Promise<string | undefined>
   /** The earlier payments whose Bitcoin transaction the network has not shown, which the sheet names when one is to the same payee or for the same site, or is what the new payment is built on. */
   readonly pending: () => readonly PendingPayment[]
   readonly log?: ((message: string) => void) | undefined
@@ -172,7 +173,7 @@ function selectRow (session: Session, prefer: string | undefined): void {
 }
 
 /** One show of the sheet: the frame it is drawn from and the answers its page may give. */
-function createControl (deps: AskPaymentDeps, services: PlanServices, input: PaymentSheetInput, session: Session, ids: ReturnType<typeof createIds>, account: string | undefined, bitcoinFrom: string | undefined): PaymentControl {
+function createControl (deps: AskPaymentDeps, services: PlanServices, input: PaymentSheetInput, session: Session, ids: ReturnType<typeof createIds>, account: (code: string) => string | undefined, bitcoinFrom: string | undefined): PaymentControl {
   const { origin, offer, ask } = input
   const log = deps.log ?? warn
   const source = services.rules()
@@ -444,7 +445,11 @@ export function createPaymentSheet (deps: AskPaymentDeps): PaymentSheet {
         }
         selectRow(session, undefined)
         const ids = createIds()
-        const account = await deps.account().catch(() => undefined)
+        const names = new Map<string, string | undefined>()
+        for (const code of new Set(session.routes.map((route) => route.legs[0]?.from.code))) {
+          if (code !== undefined) names.set(code, await deps.account(code).catch(() => undefined))
+        }
+        const account = (code: string): string | undefined => names.get(code)
         const site = await deps.siteScore(input.tab, origin).catch(() => ({ level: null as ScoreLevel | null }))
         // Read for the one fact the sheet needs of it: whether a Bitcoin payment from this address is built on an earlier payment's coins.
         const bitcoinFrom = deps.pending().length === 0 ? undefined : await deps.ownAddress(BITCOIN_ASSET, { origin, sender: target.sender }, signal).catch(() => undefined)
