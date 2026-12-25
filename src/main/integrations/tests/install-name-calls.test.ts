@@ -137,15 +137,16 @@ describe('a new version of a name resolver that declares contracts', () => {
   const contractsOf = (made: Rig): readonly NameCallContract[] => (made.integrations.entries().find((entry) => entry.id === `${ORIGIN}#demo`)?.declaration as { readonly contracts?: readonly NameCallContract[] } | undefined)?.contracts ?? []
   const listing = (...entries: readonly NameCallContract[]): readonly MixProvider[] => [{ name: 'Fixture provider', first: true, says: { level: 3 }, nameCalls: entries.map(nameCallHashOf) }]
 
-  it('reads a change of only its contracts as a move that asks nothing and applies nothing, so the contracts the person accepted stay the ones a signing sheet reads', async () => {
+  it('asks about a change of only its contracts, and the ones the person accepted stay the ones a signing sheet reads until they say Update', async () => {
     const { made, up } = await installedThenServing(withPage(resolverOf([describing(held)])), [claimOnly])
     const read = await buildInstallPlan({ ...made.deps, skipRunnableGate: true }, { hintedUrl: ORIGIN })
     if (!read.ok) throw new Error('unreadable')
     const plan = planUpdate(made.deps, installedOf(made.integrations.entries(), ORIGIN), read.plan)
     expect(plan.items.map((item) => item.kind)).toEqual(['moved'])
     expect([plan.asks, plan.refusals]).toEqual([false, []])
-    expect(await up.updates.check(ORIGIN)).toEqual({ outcome: 'none' })
-    expect(made.asked).toEqual([])
+    made.script.press = 0
+    expect(await up.updates.check(ORIGIN)).toEqual({ outcome: 'kept' })
+    expect(made.asked).toHaveLength(1)
     expect(contractsOf(made)).toEqual([claimOnly])
   })
 

@@ -1,7 +1,7 @@
 // Asks, about once a day, for the newest revocation list, and hands a newer one to the registry. The list is one fixed file
 // for everyone, so the request names nothing of the person: it reveals no site and carries no identifier. It is read through the
 // function it is handed, which for the browser is the verifier (a `.eth` name proved, its content checked by its hash) and the
-// route Orivon's own requests take. A private window starts none.
+// route Orivon's own requests take. The list is not signed, so one is taken only while the name is proven. A private window starts none.
 import type { RevocationList } from '../../integrations/revocations.js'
 import { parseRevocations } from '../../integrations/revocations.js'
 import type { FetchedJson } from '../browsing/score-provider-client.js'
@@ -40,6 +40,8 @@ export interface RevocationFeedDeps {
   readonly address: string
   /** Reads an address as JSON: `netFetchJson`, which takes the route of Orivon's own requests. */
   readonly fetchJson: (url: string) => Promise<FetchedJson>
+  /** Whether where the name behind `url` points was proven, not only said by a node or a resolver: asked after the list is read. */
+  readonly proven: (url: string) => Promise<boolean>
   readonly integrations: Pick<IntegrationsService, 'revocations' | 'setRevocations'>
   /** Called with a list the registry took, after it turned the rows off. */
   readonly onTaken?: ((list: RevocationList) => void) | undefined
@@ -74,6 +76,11 @@ export function startRevocationFeed (deps: RevocationFeedDeps): RevocationFeed {
     if (answer.kind === 'missing') return 'missing'
     if (answer.kind === 'failed') {
       log(`[integrations] the revocation list could not be fetched: ${answer.reason}`)
+      return 'failed'
+    }
+    // A list nobody proved could switch off anything, or lift what is off. It does not count as an answer, so it is asked again.
+    if (!await deps.proven(deps.address)) {
+      log('[integrations] the revocation list fetched was left out: who publishes it could not be proven')
       return 'failed'
     }
     const parsed = parseRevocations(answer.body, now())

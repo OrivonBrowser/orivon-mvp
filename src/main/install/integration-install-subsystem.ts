@@ -74,6 +74,7 @@ import { verifierDnslinkValues } from '../verifier/verifier-subsystem.js'
 import { firstLookDelayMs, updateWatchMs } from '../verifier/test-seam.js'
 import { dialogCallerFor } from './dialog-caller.js'
 import { siteExtensionsOf } from './site-extensions.js'
+import { updateHostsOf } from './update-hosts.js'
 import { installIntegrationInstallTestHook } from './integration-install-test-hook.js'
 import { INTEGRATION_CHECK_MS, startUpdateWatch } from './update-watch.js'
 import { integrationWatchPaused } from './watch-paused.js'
@@ -203,7 +204,7 @@ export const integrationInstallSubsystem: Subsystem = {
     // Shared with the first-start pre-install, so it never overlaps an install or a removal.
     const turns = createTurns()
     const updateExtras: UpdateExtras = {
-      hosts: { sleep: async (principal) => { await ctx.integrationHost?.sleep(principal) }, end: async (principal) => { await ctx.integrationHost?.end(principal) } },
+      hosts: updateHostsOf(() => ctx.integrationHost),
       relaunch: async () => { await ctx.integrationHost?.launch() },
       addressesHeld: async (row) => await (seatedCryptoReplace()?.addressesHeld(row) ?? { addresses: [], unchecked: [EVERY_SITE] }),
       publisher,

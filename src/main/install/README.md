@@ -20,7 +20,7 @@ applies the offered root on Yes or a confirmed Trust & Force, and reloads every 
 
 `integration-install-subsystem.ts` builds the install of a site's integrations (`../integrations/`): the store of the bundles they run from, the decoder
 runner, the question and the broker's doors for an integration's principal. It publishes `ctx.integrationInstall` at once, puts back beside the first
-window what the installed integrations had (`put-back-installed.ts`, `putBack`), then adds the build's packages (`../preinstalled/`, `firstPass`). `site-extensions.ts` is the adapter that lets it install and update the extensions a site carries through the extensions subsystem (`../extensions/`), which owns their question and record. Its removal forgets the principal's grants, files folder (`forgetPrincipalFiles`) and node pins. `integration-install-test-hook.ts` is the end-to-end specs' entry.
+window what the installed integrations had (`put-back-installed.ts`, `putBack`), then adds the build's packages (`../preinstalled/`, `firstPass`). `site-extensions.ts` is the adapter that lets it install and update the extensions a site carries through the extensions subsystem (`../extensions/`), which asks and records them. `update-hosts.ts`: an update's stop. Its removal forgets grants, files folder (`forgetPrincipalFiles`) and node pins. `integration-install-test-hook.ts`: the specs' entry.
 
 **Tied to Electron.** `app-install-subsystem.ts`, `integration-install-subsystem.ts` and `manifest-hint.ts` import `electron`; the
 others -- `granted-origin-csp.ts` included -- must not. `update-cover.ts` imports it for types only.

@@ -23,6 +23,7 @@ interface Rig {
   readonly said: string[]
   readonly taken: RevocationList[]
   answer: FetchedJson | (() => Promise<FetchedJson>)
+  proven: boolean
   start: (schedule?: Partial<FeedSchedule>) => RevocationFeed
 }
 
@@ -38,6 +39,7 @@ function rig (bundled: RevocationList = { issued: Date.parse('2026-01-01T00:00:0
     said: [],
     taken: [],
     answer: ok(wire('2026-02-01T00:00:00Z')),
+    proven: true,
     start: (schedule = {}) => startRevocationFeed({
       userData,
       address: REVOCATION_ADDRESS,
@@ -45,6 +47,7 @@ function rig (bundled: RevocationList = { issued: Date.parse('2026-01-01T00:00:0
         made.asked.push(url)
         return typeof made.answer === 'function' ? await made.answer() : made.answer
       },
+      proven: async () => made.proven,
       integrations: service,
       onTaken: (list) => { made.taken.push(list) },
       now: () => NOW,
@@ -203,6 +206,24 @@ describe('what a check does with the answer', () => {
     expect(await feed.check()).toBe('taken')
     expect(r.said.some((message) => message.includes('not kept for the next start'))).toBe(true)
     expect(r.service.entries().find((entry) => entry.id === BAD_ID)?.state).toBe('off')
+    feed.stop()
+  })
+})
+
+describe('a list whose name was not proven', () => {
+  it('turns nothing off and is not kept or counted as an answer, and one proven later is taken', async () => {
+    const made = rig()
+    made.proven = false
+    const feed = made.start()
+    const before = made.service.revocations()
+
+    expect(await feed.check()).toBe('failed')
+    expect(made.service.revocations()).toBe(before)
+    expect(made.taken).toEqual([])
+    expect(readAnsweredAt(made.userData, () => {})).toBe(0)
+
+    made.proven = true
+    expect(await feed.check()).toBe('taken')
     feed.stop()
   })
 })

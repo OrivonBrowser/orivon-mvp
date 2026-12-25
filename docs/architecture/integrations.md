@@ -114,7 +114,7 @@ those skips the entry and is listed, as an unknown member of another type does. 
 browser carries, or a scheme an installed protocol integration claims. A declared keyword takes effect only while no other engine holds it: the person's own keywords are never replaced, and of
 two engines that declare one word the first in the person's order keeps it. The install question names the keyword. With no engine of the mode on, nothing is searched and the address bar says so.
 
-A `native` declaration holds 1 to 4 programs (`NativeProgram` in `manifest.ts`): `file` is a file name and never a path, each command is a whole command line, a fixed list of arguments that a connect names and cannot add to. The install question has one row, `Run <title>, a program on this computer`, at the top of the risk scale, saying that it runs as the person and that only a file of that name is started, one that belongs to the person or to the computer's administrator (Windows does not tell Orivon whose a file is, and the row says so there). Under it are the command lines, led as the author's words: each argument but a plain option is quoted, what could end the quotes or break the line is spelled, at most 8 lines of 400 characters are drawn, and what is left out is counted. A program's name is the grant's pattern, so an update that describes a program in any other way asks again, and says which part of it changed.
+A `native` declaration holds 1 to 4 programs (`NativeProgram` in `manifest.ts`): `file` is a file name and never a path, each command is a whole command line, a fixed list of arguments that a connect names and cannot add to. The install question has one row, `Run <title>, a program on this computer`, at the top of the risk scale, saying that it runs as the person and that only a file of that name is started, one that belongs to the person or to the computer's administrator (Windows does not tell Orivon whose a file is, and the row says so there). Under it come the folders the declaration has searched first and the environment variables it adds to the short list, each line bounded and what is left out counted. Then the command lines, led as the author's words: each argument but a plain option is quoted, what could end the quotes or break the line is spelled, at most 8 lines of 400 characters are drawn, and what is left out is counted. A program's name is the grant's pattern, so an update that describes a program in any other way asks again, and says which part of it changed.
 
 An `account` entry's `descriptors` say what its keys can do: `algorithm` (`mode`, `scheme`,
 `capabilities`), `key` (`keyList`, `held` as `here`, `device` or `elsewhere`, and `transport` when
@@ -316,7 +316,7 @@ The capability kinds a declaration lists are not in that record: the broker's gr
 over the patterns the declaration names, as it holds a site's under its origin. An update compares the new declaration's `capabilities`
 with the one the person accepted by the subset rule of an app update (security model T19): a kind it did not list, a pattern no accepted
 pattern covers, and a quota, socket count or list of curves that grew each ask again, one row for each kind, and nothing is granted before the
-answer. A narrower declaration applies without a question and bounds the kind to the new patterns; a kind the declaration drops is revoked;
+answer. A narrower declaration applies without a question and bounds the kind to the new patterns; a kind or a use the declaration drops is revoked. Another icon moves with it. A declaration that changes something else and asks for nothing more (a name, the entry file, a list of codes) is asked about, with what changed;
 a change of type forgets the old kinds and grants what the answer accepts. An update also asks when a name resolver newly
 answers a code (a list left out reads as `NAMES_0_1`), when a link scheme newly opens payments, and when a protocol or data gatherer gains
 say in how sites load: a row of the load order, a content identity, others' servers, or names that opened in the browser before. A contract a resolver newly reads calls to is listed in the question when the
@@ -1112,7 +1112,8 @@ It is one file, `orivon-revocations/1`, of at most 4096 entries: a `hash` (a dec
 standard points at), an `origin` (a site, and so all it offers, a widget included: it is turned off and is
 not added again) or a `code` (a standard code), each with a reason of at most
 100 characters. The build carries a list in `resources/integrations/revocations.json`, and a browser asks for a newer one at an
-Orivon `.eth` name about once a day, through the verifier and the route of Orivon's own requests. The list with the newer
+Orivon `.eth` name about once a day, through the verifier and the route of Orivon's own requests. The list carries no signature, so a
+fetched one is taken only while the verifier holds the name as proven; an unproven answer changes nothing and is asked again. The list with the newer
 `issued` date is the one in force, and a profile keeps the newest it fetched in `integrations/revocations.json`.
 
 What a list does, with no question to the person:

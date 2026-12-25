@@ -3,12 +3,19 @@
 // integrationsSubsystem and standardsSubsystem.
 import { netFetchJson } from '../browsing/score-provider-client.js'
 import type { Subsystem } from '../registry.js'
-import { startRevocationFeed } from './revocation-feed.js'
+import { REVOCATION_ADDRESS, startRevocationFeed } from './revocation-feed.js'
 import type { RevocationFeed } from './revocation-feed.js'
 import { revocationSource } from './revocation-test-seam.js'
 import { uninstallRevokedStandards } from './revoked-standards.js'
 
-export function createRevocationSubsystem (start: typeof startRevocationFeed = startRevocationFeed): Subsystem {
+/** Whether the verifier proved where the name at `url` points. The address a test build is told of is on this computer and has no name. */
+async function provenByVerifier (url: string): Promise<boolean> {
+  if (url !== REVOCATION_ADDRESS) return true
+  const { verifierContentAddress } = await import('../verifier/verifier-subsystem.js')
+  return (await verifierContentAddress(new URL(url).origin))?.pointersVerified === true
+}
+
+export function createRevocationSubsystem (start: typeof startRevocationFeed = startRevocationFeed, proven: (url: string) => Promise<boolean> = provenByVerifier): Subsystem {
   let feed: RevocationFeed | undefined
   return {
     name: 'revocations',
@@ -20,6 +27,7 @@ export function createRevocationSubsystem (start: typeof startRevocationFeed = s
         userData: ctx.app.getPath('userData'),
         ...source,
         fetchJson: async (url) => await netFetchJson(url),
+        proven,
         integrations,
         // The live registry answers a code at once, so a standard Orivon turned off stops being answerable now, not at the next start.
         onTaken: () => {

@@ -118,17 +118,33 @@ describe('a version that asks for nothing more, at the standing look', () => {
     expect(startNode).not.toHaveBeenCalled()
   })
 
-  it('leaves a declaration that changed to a reload, even over other files: the look moves nothing, and the reload moves both', async () => {
-    const { made, up, startNode, first } = await installed(resolver, 'resolver.html')
+  it('asks before moving a declaration that changed in more than it takes away: Keep moves nothing and is not asked again, Update moves it', async () => {
+    const { made, up, first } = await installed(resolver, 'resolver.html')
     made.serve({ version: '1.0.1', integrations: [{ ...resolver, name: 'Sol names, renamed' } as Integration], files: page('resolver.html', 'two') })
+    made.script.press = KEEP
 
-    expect(await up.updates.check(ORIGIN)).toEqual({ outcome: 'none' })
+    expect(await up.updates.check(ORIGIN)).toEqual({ outcome: 'kept' })
+    expect(await up.updates.check(ORIGIN)).toEqual({ outcome: 'kept' })
+    expect(made.asked).toHaveLength(1)
+    expect(JSON.stringify(made.asked)).toContain('Its name changes from Sol names to Sol names, renamed')
     expect(await made.bundles.pinnedHash(ORIGIN)).toBe(first)
-    expect(startNode).not.toHaveBeenCalled()
 
-    expect(await up.updates.reload(ORIGIN)).toMatchObject({ outcome: 'updated' })
-    expect(await made.bundles.pinnedHash(ORIGIN)).not.toBe(first)
+    up.updates.forgetAllKept()
+    made.script.press = 1
+    expect(await up.updates.check(ORIGIN)).toMatchObject({ outcome: 'updated' })
     expect(made.integrations.entries().find((entry) => entry.id === `${ORIGIN}#sol`)?.declaration).toMatchObject({ name: 'Sol names, renamed' })
+  })
+
+  it('moves a declaration that only takes a permission away, with no question', async () => {
+    const wide = { ...resolver, capabilities: { fs: { quotaBytes: 20 } } } as Integration
+    const { made, up, first } = await installed(wide, 'resolver.html')
+    made.serve({ version: '1.0.1', integrations: [resolver], files: page('resolver.html', 'two') })
+
+    expect(await up.updates.check(ORIGIN)).toMatchObject({ outcome: 'updated' })
+
+    expect(made.asked).toEqual([])
+    expect(await made.bundles.pinnedHash(ORIGIN)).not.toBe(first)
+    expect(made.integrations.grants.get(principalOf('sol'))?.version).toBe('1.0.1')
   })
 
   it('moves nothing in a private session, which keeps the copy it started with', async () => {
