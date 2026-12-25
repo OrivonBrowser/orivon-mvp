@@ -27,6 +27,7 @@ import { createListenerRegistry } from './listener-registry.js'
 import { createUdpBind } from './net-udp.js'
 import type { ListenerRegistry } from './listener-registry.js'
 import type { GrantsChangeListener } from '../grants/grant-events.js'
+import { nameNotFound, refusedForItsAddresses } from './name-not-found.js'
 import { assertSocketRoom } from './socket-room.js'
 import { isPublicUnicast } from '../policy/address.js'
 import { proxyProbeUrl } from '../policy/proxy-guard.js'
@@ -160,6 +161,7 @@ export function createNetCapability ({ deps, handleTable, ledger, canonical, lis
           // Before the name is looked up here, and again before the dial: this call may have waited behind others for seconds.
           assertSameWay(stillRouted)
           const decision = await checkConnect(current.patterns, opts.host, opts.port, route === undefined ? deps.resolve : NO_RESOLVER, undefined, near)
+          if (!decision.allowed && refusedForItsAddresses(opts.host, decision.reason)) throw nameNotFound(opts.host)
           if (!decision.allowed || reachesOwnLoopbackPort(decision.addresses, opts.port, deps.ownLoopbackPort)) throw fail('denied', 'the connection was not authorised')
           // Checked here too, not only after `dial` resolves below: without
           // this, a grant revoked while resolve was still pending would still
@@ -311,11 +313,9 @@ export function createNetCapability ({ deps, handleTable, ledger, canonical, lis
       // outside that bound, so the same rule decides both.
       const reachable = resolved.filter((entry) => isPublicUnicast(entry.address))
 
-      // 'unreachable', NOT 'denied', and not an empty array: an app must not be
-      // able to tell "this internal name exists" from "this name does not
-      // resolve", which a distinguishable answer here would leak one probe at a
-      // time. It is also the honest code -- nothing resolvable is reachable.
-      if (reachable.length === 0) throw fail('unreachable', 'the hostname resolved to no address this app can reach')
+      // Never 'denied' or an empty array: an internal name that exists is
+      // answered as one that does not (./name-not-found.ts).
+      if (reachable.length === 0) throw nameNotFound(authorisedHostname)
 
       return reachable
     })

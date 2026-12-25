@@ -19,6 +19,7 @@ import { bindGrantFor, familyArgument, requestedScope } from './net-bind-grant.j
 import { allowedAddress, requestedBind } from './chosen-endpoint.js'
 import { routeBoundUdp } from './net-udp-route.js'
 import type { NearAddress } from '../policy/local-addresses.js'
+import { NAME_NOT_FOUND, refusedForItsAddresses } from './name-not-found.js'
 import { createUdpDiscovery } from './net-udp-discovery.js'
 import type { SocketDiscovery } from './net-udp-discovery.js'
 import type { GrantsChangeListener } from '../grants/grant-events.js'
@@ -124,7 +125,11 @@ export function createUdpBind ({ deps, handleTable, ledger, canonical, socketAll
         ? { sent: false, code: mapped.code }
         : { sent: false, code: mapped.code, platformCode: mapped.platformCode }
     }
-    if (!decision.allowed) return { sent: false, code: 'denied' }
+    if (!decision.allowed) {
+      return refusedForItsAddresses(datagram.address, decision.reason)
+        ? { sent: false, code: 'unreachable', platformCode: NAME_NOT_FOUND }
+        : { sent: false, code: 'denied' }
+    }
 
     // The FIRST checked literal, not the address the app named. checkConnect
     // requires EVERY answer to pass, so any of them is safe to use, and
