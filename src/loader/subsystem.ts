@@ -25,7 +25,7 @@
 // would mean every app's connect-src silently narrows to 'self' only.
 
 import { electronFetch } from './electron/fetch.js'
-import { electronResolveHost } from './electron/resolve.js'
+import { electronResolveSite } from './electron/resolve.js'
 import { endLiveFor, registerServingFor, serveLiveFor } from './electron/serve.js'
 import { restorePinnedServing } from './electron/restore.js'
 import { maybeInstallDevServeHook } from './dev-serve.js'
@@ -64,7 +64,7 @@ export const loaderSubsystem: Subsystem = {
       // real node:net sockets; this loader dials nothing of the kind). See
       // electron/resolve.ts's own header for why these are two
       // implementations of two different things, not a Rule 3 violation.
-      resolve: electronResolveHost,
+      resolve: electronResolveSite,
       // ADR-0007's serve-from-cache half: whatever eventually calls
       // load() (a future consent-flow lane) gets serving registered for
       // that origin immediately, in this same run -- restorePinnedServing

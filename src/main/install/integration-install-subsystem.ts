@@ -69,7 +69,7 @@ import { createDecoderHost } from '../standards/decoder-host/decoder-host-launch
 import { createDecoderRunner } from '../standards/decoder-runner.js'
 import type { DecoderRunner } from '../standards/decoder-runner.js'
 import { electronFetch } from '../../loader/electron/fetch.js'
-import { electronResolveHost } from '../../loader/electron/resolve.js'
+import { electronResolveSite } from '../../loader/electron/resolve.js'
 import { verifierDnslinkValues } from '../verifier/verifier-subsystem.js'
 import { firstLookDelayMs, updateWatchMs } from '../verifier/test-seam.js'
 import { dialogCallerFor } from './dialog-caller.js'
@@ -111,7 +111,7 @@ export const integrationInstallSubsystem: Subsystem = {
     }
     // The lines that name a site or an integration go through the cut a private session writes its lines with: the principal is its kind and a hash, and an address is cut to its kind of site.
     const { warn: say, failed: sayFailed } = onTheFlySinks(ctx.privateSession)
-    const bundles = createIntegrationBundles({ userData: ctx.app.getPath('userData'), fetch: electronFetch, resolve: electronResolveHost, now: () => Date.now(), named: () => bundlesNamedBy(integrations.grants) })
+    const bundles = createIntegrationBundles({ userData: ctx.app.getPath('userData'), fetch: electronFetch, resolve: electronResolveSite, now: () => Date.now(), named: () => bundlesNamedBy(integrations.grants) })
     // The host that runs a decoder is forked on the first decode, so a start that adds no standard never forks it.
     let runner: DecoderRunner | undefined
     const decoders: Pick<DecoderRunner, 'checkVectors'> = {

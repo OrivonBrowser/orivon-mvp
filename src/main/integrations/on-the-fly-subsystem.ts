@@ -12,7 +12,7 @@ import type { Principal } from '../../broker/policy/principal.js'
 import { moduleCodeOf } from '../../broker/policy/standard-code.js'
 import { electronFetch } from '../../loader/electron/fetch.js'
 import { BoundedNotes, noteProblem } from '../diagnostics/problem-hook.js'
-import { electronResolveHost } from '../../loader/electron/resolve.js'
+import { electronResolveSite } from '../../loader/electron/resolve.js'
 import { hostCodesOf, providesOf } from '../../integrations/dependency-graph.js'
 import { pageTracker } from '../children/children-subsystem.js'
 import { walletServices } from '../wallet/wallet-subsystem.js'
@@ -60,7 +60,7 @@ export const onTheFlySubsystem: Subsystem = {
     await rm(root, { recursive: true, force: true })
     leave = async () => { await rm(root, { recursive: true, force: true }) }
     // No record names a bundle here, so a newer pin replaces the tree it finds.
-    const bundles = createIntegrationBundles({ userData, root, fetch: electronFetch, resolve: electronResolveHost, now: () => Date.now(), named: () => new Set(), log: warn })
+    const bundles = createIntegrationBundles({ userData, root, fetch: electronFetch, resolve: electronResolveSite, now: () => Date.now(), named: () => new Set(), log: warn })
     // Nothing is written to the profile from a private window: its choices end with it.
     // A forget owed while the file could not be read is made once it can, and the grants of the integrations it takes out go with it.
     const released = (origin: string, declarationIds: readonly string[]): void => {

@@ -7,7 +7,7 @@ import type { Fetch, FetchResponse } from '../fetch/bundle.js'
 import type { RequestHeaders } from '../fetch/budget.js'
 import { originFromUrl } from '../../broker/policy/origin.js'
 import { classifyAddress, isPublicUnicast } from '../../broker/policy/address.js'
-import { refuseIntegrationHost } from '../../protocols/integration-path-host.js'
+import { isInternetNameOnPath, pathAnswer } from './path-answer.js'
 import { answeredByVerifierNow } from '../fetch/verifier-origin.js'
 import { asOwnRead } from '../fetch/own-read.js'
 import { answerRouteChallenge } from '../../main/route/lookup-session.js'
@@ -65,19 +65,20 @@ export const electronFetch: Fetch = async (url, pinnedAddresses, signal, headers
   // would break real installs for no security gain -- the property that
   // matters is "still public", not "still this exact address".
   const hostname = new URL(url).hostname
-  if (answeredByVerifierNow(url)) return await netFetch(url, signal, headers)
+  // An internet name a resolver above the engine answers is read as any other site, and judged below, whatever the front has decided for it.
+  if (answeredByVerifierNow(url) && !isInternetNameOnPath(hostname)) return await netFetch(url, signal, headers)
   // Through the tunnel the far end resolves the name: a lookup here would show it to this computer's resolver, and its answer is not what gets dialled.
   if (ownRouteFor(new URL(url).origin) === 'tunnel' && classifyAddress(hostname) === 'unparseable') return await netFetch(url, signal, headers)
   if (classifyAddress(hostname) === 'unparseable') {
-    // A name on the integration path is dialled by a front, which judges its addresses: this computer's resolver is never asked for it.
-    refuseIntegrationHost(hostname)
+    // The chain says what an internet name on the integration path is; a name of the verifier's own is never looked up here.
+    const answered = await pathAnswer(hostname)
     // A name under a found domain is looked up by its carrier alone, never by Chromium's resolver here: the tunnel that carries it resolves it at the far end, which is the branch above.
-    if (isFoundName(hostname)) throw new Error(FOUND_NAME_REFUSED)
+    if (answered === undefined && isFoundName(hostname)) throw new Error(FOUND_NAME_REFUSED)
     // While the name relay runs it carries this request and looks the name up through the proxy: this computer's resolver is not asked, and the addresses judged are the ones the relay dials.
     const relay = relayLookup()
-    const addresses = relay === undefined
+    const addresses = answered ?? (relay === undefined
       ? (await net.resolveHost(hostname)).endpoints.map((endpoint) => endpoint.address)
-      : await relay(hostname, `${new URL(url).origin}/`)
+      : await relay(hostname, `${new URL(url).origin}/`))
     if (addresses.length === 0) {
       throw new Error(`install origin's host resolved to no addresses immediately before fetching: ${hostname}`)
     }
