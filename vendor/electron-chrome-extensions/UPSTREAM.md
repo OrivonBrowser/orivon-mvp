@@ -1001,6 +1001,9 @@ and `api/common.ts`/`impl.ts` sit on the same import path and needed no patch of
     `api/tabs.ts`: `tabs.create` with no `windowId` names the last focused window that is no popup, and none once
     that window is gone, so the host decides; `WINDOW_ID_CURRENT` is resolved to the caller's window. Reason: the
     last focused window can be an extension's small popup window or a closed one.
+91. **A doubled separator inside a path names the same sandbox page.** `src/browser/router.ts`:
+    `isSandboxPageUrl` reads every run of `/` and `\` as one, in the address and in the manifest entry. Reason:
+    the file served is the same one.
 
 Nothing else changed; upstream code is not reformatted.
 

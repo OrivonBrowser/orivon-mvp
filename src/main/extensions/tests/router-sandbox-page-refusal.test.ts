@@ -113,6 +113,13 @@ describe('isSandboxPageUrl', () => {
     expect(isSandboxPageUrl(['sandbox.html'], `chrome-extension://${EXT_ID}/\\/\\sandbox.html`)).toBe(true)
   })
 
+  it('reads a doubled separator inside the path as one, in the address and in the manifest entry', () => {
+    expect(isSandboxPageUrl(['sandbox/page.html'], `chrome-extension://${EXT_ID}/sandbox//page.html`)).toBe(true)
+    expect(isSandboxPageUrl(['sandbox//page.html'], `chrome-extension://${EXT_ID}/sandbox/page.html`)).toBe(true)
+    expect(isSandboxPageUrl(['sandbox/page.html'], `chrome-extension://${EXT_ID}/sandbox%2F%2Fpage.html`)).toBe(true)
+    expect(isSandboxPageUrl(['sandbox/page.html'], `chrome-extension://${EXT_ID}/sandboxpage.html`)).toBe(false)
+  })
+
   it('a manifest entry with its own extra leading slashes/backslashes still matches (symmetrical stripping)', () => {
     expect(isSandboxPageUrl(['//sandbox.html'], `chrome-extension://${EXT_ID}/sandbox.html`)).toBe(true)
   })
