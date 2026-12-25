@@ -104,6 +104,11 @@ registered answers later navigations with no request the session sees. So any re
 a socket included, is refused while the app holds no listener there, and a document that committed from a server or a
 worker and that the gate would not have let load closes its guest (`committedDocumentAllowed`).
 
+**A name shown under `"*"` stays held to a public address.** Once a page is shown at a name, every request the session
+makes to that name is looked up as its document was, so an answer changed after the load reaches no private server.
+Requests to other names are the page's own business. The window between a lookup and its connection is the one of the
+document load (A286).
+
 **The script's identity comes from the sender, never the request.** `EMBED_SCRIPT_CHANNEL` is
 synchronous so the script runs before the page's own code, and its reply is decided from
 `event.sender` alone: a webview guest the host adopted, whose app still holds the grant. A

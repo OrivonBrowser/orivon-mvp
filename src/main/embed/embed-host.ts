@@ -75,6 +75,18 @@ const NO_ROUTES: GuestRoutes = { isRouted: () => false, wayOf: () => 'own', join
  */
 const embedSessionOrigins = new WeakMap<Session, string>()
 
+/** The names each embed session has shown a page at under `"*"` (./embed-guard.ts). */
+const shownNames = new WeakMap<Session, Set<string>>()
+
+function shownNamesOf (embedSession: Session): Set<string> {
+  let names = shownNames.get(embedSession)
+  if (names === undefined) {
+    names = new Set()
+    shownNames.set(embedSession, names)
+  }
+  return names
+}
+
 /**
  * The resolver `guestRequestAllowed` asks, the whole point of A286's check:
  * what the document's host resolves to, judged before the load. Resolving
@@ -142,7 +154,8 @@ function configureEmbedSession (embedSession: Session, appOrigin: string, tunnel
       broker.embed.originsSync(appOrigin),
       resolve,
       (port) => broker.embed.holdsListenerSync(appOrigin, port),
-      isRouted()
+      isRouted(),
+      shownNamesOf(embedSession)
     ))
       // A callback Electron waits on is called exactly once: a rejection
       // refuses, the way every refusal here fails closed.
@@ -238,7 +251,7 @@ export function installEmbedHost (broker: Broker, preloadPath = join(import.meta
     guest.on('did-frame-navigate', (_navigation, url, httpResponseCode) => {
       if (httpResponseCode <= 0 || guest.isDestroyed()) return
       const held = (port: number): boolean => broker.embed.holdsListenerSync(appOrigin, port)
-      if (!committedDocumentAllowed(url, broker.embed.originsSync(appOrigin), held)) guest.close()
+      if (!committedDocumentAllowed(url, broker.embed.originsSync(appOrigin), held, shownNamesOf(guest.session))) guest.close()
     })
     guest.once('destroyed', () => {
       owners.delete(guest.id)

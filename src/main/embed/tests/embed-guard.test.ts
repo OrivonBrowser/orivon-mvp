@@ -312,3 +312,38 @@ describe('committedDocumentAllowed', () => {
     expect(committedDocumentAllowed('https://example.com/', undefined, held)).toBe(false)
   })
 })
+
+// A name can answer with another address after its page has loaded, and the page's own requests to it are same-origin.
+describe('guestRequestAllowed -- what a page shown under "*" asks its own name for', () => {
+  const wildcard = ['*']
+  const answering = (addresses: () => readonly string[]): ((host: string) => Promise<readonly string[]>) => async () => addresses()
+
+  it('holds every request to that name to a public address, a socket included', async () => {
+    let address = '93.184.216.34'
+    const shown = new Set<string>()
+    const ask = async (url: string, type: string): Promise<boolean> =>
+      await guestRequestAllowed(url, type, wildcard, answering(() => [address]), () => false, false, shown)
+
+    await expect(ask('https://page.example/', 'mainFrame')).resolves.toBe(true)
+    await expect(ask('https://page.example/api', 'xhr')).resolves.toBe(true)
+    address = '192.168.1.1'
+    await expect(ask('https://page.example/api', 'xhr')).resolves.toBe(false)
+    await expect(ask('wss://page.example/live', 'webSocket')).resolves.toBe(false)
+  })
+
+  it('judges no request to a name the page was not shown at, nor to one the manifest names exactly, nor for a routed app', async () => {
+    const shown = new Set<string>()
+    const private_ = answering(() => ['10.0.0.5'])
+    await expect(guestRequestAllowed('https://cdn.other.example/lib.js', 'script', wildcard, private_, () => false, false, shown)).resolves.toBe(true)
+    await expect(guestRequestAllowed('https://intranet.internal/', 'mainFrame', ['*', 'https://intranet.internal'], private_, () => false, false, shown)).resolves.toBe(true)
+    await expect(guestRequestAllowed('https://intranet.internal/api', 'xhr', ['*', 'https://intranet.internal'], private_, () => false, false, shown)).resolves.toBe(true)
+    await expect(guestRequestAllowed('https://routed.example/', 'mainFrame', wildcard, private_, () => false, true, shown)).resolves.toBe(true)
+    await expect(guestRequestAllowed('https://routed.example/api', 'xhr', wildcard, private_, () => false, true, shown)).resolves.toBe(true)
+  })
+
+  it('remembers the name of a page a service worker answered, from what committed', () => {
+    const shown = new Set<string>()
+    expect(committedDocumentAllowed('https://cached.example/', wildcard, () => false, shown)).toBe(true)
+    expect([...shown]).toEqual(['cached.example'])
+  })
+})

@@ -86,6 +86,21 @@ function asPageUrl (url: string): string {
   return url.startsWith('ws:') || url.startsWith('wss:') ? `http${url.slice(2)}` : url
 }
 
+/** The host of a `"*"`-admitted name, whose address is judged: not an address literal, which the pure gate already judged. */
+function namedByWildcard (admission: ReturnType<typeof embedAdmissionKind>): string | undefined {
+  return admission.kind === 'wildcard' && classifyAddress(admission.hostname) === 'unparseable' ? admission.hostname : undefined
+}
+
+/** Whether every address `host` answers with is public; a lookup that fails says no. */
+async function answersPublicly (host: string, url: string, resolve: (host: string, url: string) => Promise<readonly string[]>): Promise<boolean> {
+  try {
+    const addresses = await resolve(host, url)
+    return addresses.length > 0 && addresses.every(isPublicUnicast)
+  } catch {
+    return false
+  }
+}
+
 /**
  * Whether a request inside a shown page may proceed under `patterns`. A
  * subresource may: the grant names which sites the app shows, and what those
@@ -94,7 +109,10 @@ function asPageUrl (url: string): string {
  * a page can be shown with no request of its own (a service worker's answer),
  * and whatever binds the port next would answer it as its own origin. A
  * document load, top frame or subframe, must pass the grant, and with no live
- * grant nothing loads.
+ * grant nothing loads. `shown` holds the names a page was shown at under `"*"`:
+ * every later request to one is held to a public address as its document was,
+ * or an answer changed after the load would hand the page a private server as
+ * its own origin.
  *
  * No cancellable Electron webRequest event carries the address a document
  * load actually connects to, so a `"*"`-admitted NAME is checked first,
@@ -127,34 +145,31 @@ export async function guestRequestAllowed (
   patterns: readonly Pattern[] | undefined,
   resolve: (host: string, url: string) => Promise<readonly string[]>,
   listenerHeld: (port: number) => boolean = () => false,
-  routed = false
+  routed = false,
+  shown?: Set<string>
 ): Promise<boolean> {
   if (patterns === undefined) return false
   const admission = embedAdmissionKind(asPageUrl(url), patterns)
   if (admission.kind === 'local') return localListenerHeld(listenerHeld, admission.port)
-  if (!DOCUMENT_TYPES.has(resourceType)) return true
-  if (admission.kind === 'refused') return false
-  if (admission.kind === 'exact') return true
-  if (classifyAddress(admission.hostname) !== 'unparseable') return true
+  const name = namedByWildcard(admission)
   // A routed app's names are resolved by its proxy: looking one up here would be a lookup from this machine.
-  if (routed) return true
-  let addresses: readonly string[]
-  try {
-    addresses = await resolve(admission.hostname, url)
-  } catch {
-    return false
-  }
-  return addresses.length > 0 && addresses.every(isPublicUnicast)
+  if (!DOCUMENT_TYPES.has(resourceType)) return routed || name === undefined || shown?.has(name) !== true || await answersPublicly(name, url, resolve)
+  if (admission.kind === 'refused') return false
+  if (name === undefined) return true
+  shown?.add(name)
+  return routed || await answersPublicly(name, url, resolve)
 }
 
 /**
  * Whether a document a shown page's frame committed, from a server or a
  * service worker, is one the gate would have let load. No name is looked up.
  */
-export function committedDocumentAllowed (url: string, patterns: readonly Pattern[] | undefined, listenerHeld: (port: number) => boolean): boolean {
+export function committedDocumentAllowed (url: string, patterns: readonly Pattern[] | undefined, listenerHeld: (port: number) => boolean, shown?: Set<string>): boolean {
   if (patterns === undefined) return false
   const admission = embedAdmissionKind(url, patterns)
   if (admission.kind === 'local') return localListenerHeld(listenerHeld, admission.port)
+  const name = namedByWildcard(admission)
+  if (name !== undefined) shown?.add(name)
   return admission.kind !== 'refused'
 }
 
