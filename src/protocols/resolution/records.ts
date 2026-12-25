@@ -4,7 +4,7 @@
 
 import type { RecordPointer } from '../../standards/record-reading.js'
 import { RECORD_TYPES as RECORD_TYPE_DEFINITIONS } from '../../standards/record-types/index.js'
-import { lookalikeKey } from './lookalike.js'
+import { cutAtMarks, lookalikeKey } from './lookalike.js'
 import { MAX_STEP_BY } from './progress.js'
 
 /**
@@ -32,13 +32,17 @@ export const MAX_NODE_NAME = 64
 /**
  * The ways `name` reads as letters and digits alone: folded for compatibility (a full-width letter is the plain one), then read as Unicode's table of look-alikes
  * reads it, as typed and in lower case because the table is case-sensitive (a capital I reads as an l), then as plain ASCII that a font draws alike is read (`lookalike.ts`:
- * l, i and 1; 0 and o; rn and m; vv and w). Spacing, punctuation, accents and the letters of another script that draw the same make no second name; a name matches when
- * any of its readings does.
+ * l, i and 1; 0 and o; rn and m; vv and w). It is read a second time with its marks left out (a trade mark sign, a raised letter or digit), which folding would
+ * otherwise spell into the word beside them. Spacing, punctuation, accents and the letters of another script that draw the same make no second name; a name matches
+ * when any of its readings does.
  */
-const comparable = (name: string): string[] => {
-  const folded = name.normalize('NFKC')
+const comparable = (name: string): string[] => [name, cutAtMarks(name).replace(RAISED_DIGIT, '')].flatMap((source) => {
+  const folded = source.normalize('NFKC')
   return [folded, folded.toLowerCase()].map(lookalikeKey)
-}
+})
+
+/** A digit or fraction that is not a decimal digit, such as a superscript or a circled number. */
+const RAISED_DIGIT = /\p{No}/gu
 
 /** Every reading of each of `names`, for `readsAs` to compare a name's readings with. */
 const readingsOfAll = (names: Iterable<string>): ReadonlySet<string> => new Set([...names].flatMap(comparable))
