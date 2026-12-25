@@ -128,7 +128,8 @@ function tidy (text: string): string {
   return text
     .replace(/\r\n?/gu, '\n')
     .replace(/[\p{Cc}‪-‮⁦-⁩]/gu, (char) => char === '\n' || char === '\t' ? char : '')
-    .replace(/[ \t]+\n/gu, '\n')
+    // Matched from the start of a run of blanks only: tried at each blank of a run that no line feed ends, it takes the square of its length.
+    .replace(/(?<![ \t])[ \t]+\n/gu, '\n')
     .replace(/\n{3,}/gu, '\n\n')
     .trim()
     .replace(LONE_SURROGATE, '\ufffd')
