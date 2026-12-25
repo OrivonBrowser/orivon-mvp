@@ -11,13 +11,18 @@ import type { Server } from 'node:http'
 import { recoverMessageAddress } from 'viem'
 import type { ElectronApplication, Page } from 'playwright'
 import { afterAll, beforeAll, expect, it } from 'vitest'
-import { PHRASE, BIP84, buildPsbt, MASTER_FINGERPRINT, ownScript } from '../../coin-lib/btc/tests/psbt-fixtures.js'
+import { schnorr } from '@noble/curves/secp256k1'
 import { hex } from '@scure/base'
+import { SigHash, Transaction } from '@scure/btc-signer'
+import { verifySimple } from '../../coin-lib/btc/bip322.js'
+import { PHRASE, BIP84, BIP86, buildPsbt, MASTER_FINGERPRINT, ownAddress, ownScript } from '../../coin-lib/btc/tests/psbt-fixtures.js'
 import { confirmGone, pressConfirm, pressReject, readConfirm, waitConfirm } from '../../../../test/support/confirm-support.js'
 import { assertNoElectronSurvivors, closeElectron } from '../../../../test/support/launch-electron.mjs'
 import { answerQuestion, noNativeDialogs, stubNativeDialogs, waitQuestion } from '../../../../test/support/question-support.js'
 import { launchShell, QA_TEST_TIMEOUT_MS, visit } from '../../../../test/support/qa-helpers.js'
-import { waitFor } from '../../../../test/support/smoke-helpers.mjs'
+import { runCommand } from '../../../../test/support/auth-support.js'
+import { activeTabInfo, waitFor } from '../../../../test/support/smoke-helpers.mjs'
+import { siteCard } from '../../../../test/support/wallet-page-lists-support.js'
 import { startEthRpcFixture } from '../../../../test/support/eth-rpc-fixture.js'
 import type { RunningEthRpcFixture } from '../../../../test/support/eth-rpc-fixture.js'
 import { bucketOf, listen, operationBucketFile } from '../../../../test/web3/score-provider-support.js'
@@ -200,6 +205,50 @@ it('[app:btc-0-1-builds-and-signs-a-psbt] signs a payment whose input carries th
   expect(unproven.failures[0]).toMatch(/could not sign/)
   expect(unproven.run.steps).toEqual([{ ok: false, code: 'unavailable' }])
 }, QA_TEST_TIMEOUT_MS)
+
+const TAPROOT_ADDRESS = ownAddress(BIP86(0), 'p2tr')
+const TAPROOT_SCRIPT = ownScript(BIP86(0), 'p2tr')
+const taprootPayment = buildPsbt(
+  [{ script: TAPROOT_SCRIPT, amount: 100_000n, path: BIP86(0), kind: 'p2tr', fingerprint: MASTER_FINGERPRINT, proof: true }],
+  [{ script: OUTSIDE, amount: 90_000n }, { script: ownScript(BIP86(0, 1), 'p2tr'), amount: 9_000n }]
+).bytes
+
+/** Moves the site to the Taproot list as the person does it, on its card in the wallet page's Connections, and goes back to the site's tab. */
+async function moveToTaproot (where: Where): Promise<void> {
+  const back = (await activeTabInfo(chrome)).activeId
+  await chrome.evaluate(() => { (window as unknown as { orivonShell: { openInternal: (page: string, path?: string) => void } }).orivonShell.openInternal('wallet', '/connections') })
+  const shown = (): Page | undefined => app.windows().find((window) => window.url() === 'orivon://wallet/connections' && !window.isClosed())
+  expect(await waitFor(() => shown() !== undefined), 'the wallet page opened').toBe(true)
+  const card = siteCard(shown() as Page, where.origin)
+  await card.locator('select').selectOption({ label: 'Bitcoin Taproot (bc1p)' })
+  expect(await waitFor(async () => (await card.locator('.addr').textContent())?.startsWith('bc1p') === true), 'the site was moved to its Taproot address').toBe(true)
+  await runCommand(chrome, 'tab.close')
+  expect(await waitFor(async () => (await activeTabInfo(chrome)).activeId === back), 'the site is in front again').toBe(true)
+}
+
+it('[app:btc-0-1-signs-from-a-taproot-address] has a payment and a message signed for a site the person moved to a Taproot address, each by the key of that address', async () => {
+  const where = await site('btc-taproot', 'BTC_0_1', ['addresses', 'sign'])
+  await moveToTaproot(where)
+  const listed = await runCode(where.server, where.view, 'BTC_0_1', [{ fn: 'getAddresses' }], { groups: where.groups })
+  expect(listed.steps).toEqual([{ ok: true, value: [TAPROOT_ADDRESS] }])
+
+  const paid = await ask(where, 'BTC_0_1', [{ fn: 'signTransaction', args: [{ $hex: hex.encode(taprootPayment) }] }], ['confirm'])
+  expect(`${paid.sheets[0]?.headline ?? ''} ${paid.sheets[0]?.payloadRows.join(' ') ?? ''}`).toContain('0.00009 BTC comes back to you')
+  expect(paid.failures).toEqual([undefined])
+  const { txHex } = (paid.run.steps[0] as { value: { txHex: string } }).value
+  const [signature] = Transaction.fromRaw(hex.decode(txHex), { allowUnknownOutputs: true }).getInput(0).finalScriptWitness ?? []
+  // What the network checks: a BIP-340 signature of the whole payment by the key the output script names.
+  const digest = Transaction.fromPSBT(taprootPayment, { allowUnknownOutputs: true }).preimageWitnessV1(0, [TAPROOT_SCRIPT], SigHash.DEFAULT, [100_000n])
+  expect(schnorr.verify(signature as Uint8Array, digest, TAPROOT_SCRIPT.subarray(2))).toBe(true)
+
+  const words = 'Prove that you hold this address'
+  const proved = await ask(where, 'BTC_0_1', [{ fn: 'signMessage', args: [words] }], ['confirm'])
+  expect(proved.sheets[0]?.payloadRows.join(' ')).toContain(words)
+  const proof = (proved.run.steps[0] as { value: string }).value
+  const holds = (said: string): boolean => verifySimple(TAPROOT_ADDRESS, new TextEncoder().encode(said), proof)
+  expect([holds(words), holds(`${words}.`)]).toEqual([true, false])
+  expect(await noNativeDialogs(app)).toEqual([])
+}, QA_TEST_TIMEOUT_MS * 2)
 
 const event = (content: string) => ({ createdAt: 1_700_000_000, kind: 1, tags: [], content })
 

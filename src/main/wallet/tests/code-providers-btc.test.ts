@@ -1,5 +1,6 @@
+import { schnorr } from '@noble/curves/secp256k1'
 import { hex } from '@scure/base'
-import { SigHash } from '@scure/btc-signer'
+import { SigHash, Transaction } from '@scure/btc-signer'
 import { afterEach, describe, expect, it } from 'vitest'
 import { setProblemNoter } from '../../diagnostics/problem-hook.js'
 import { readPsbt } from '../../../packages/coin-lib/btc/psbt-inspect.js'
@@ -7,9 +8,10 @@ import { swapRefundPath } from '../../../packages/coin-lib/btc/btc-format.js'
 import { BIP84, BIP86, buildPsbt, funding, MASTER_FINGERPRINT, ownAddress, ownScript, publicKeyAt } from '../../../packages/coin-lib/btc/tests/psbt-fixtures.js'
 import { swapFixture } from '../../../packages/coin-lib/btc/tests/swap-fixtures.js'
 import { PAYMENTS_PRINCIPAL } from '../../../broker/policy/principal.js'
+import { verifySimple } from '../../../packages/coin-lib/btc/bip322.js'
 import { decodeAddress } from '../../../packages/coin-lib/btc/btc-address.js'
 import { readSignedBitcoinTransaction } from '../../../packages/coin-lib/btc/btc-signed.js'
-import { allocateGroup } from '../../../wallet/address-groups.js'
+import { allocateGroup, MAIN_GROUP_ID, setSiteChoice } from '../../../wallet/address-groups.js'
 import { paymentsFreshAddress } from '../fresh-address.js'
 import { BTC_ADDRESS_0, codeOf, INTEGRATION, OTHER_SITE, SITE, walletFixture } from './wallet-fixture.js'
 import type { WalletFixture } from './wallet-fixture.js'
@@ -155,6 +157,65 @@ describe('a Bitcoin payment', () => {
     expect(await codeOf(fixture.call('BTC_0_1', 'signMessage', ['prove it'], { tab }))).toBe('denied')
     expect(fixture.log.recent()).toHaveLength(1)
     expect(JSON.stringify(fixture.log.recent())).not.toContain('prove it')
+  })
+})
+
+describe('a site whose address is a Taproot one', () => {
+  const TAPROOT = ownAddress(BIP86(0), 'p2tr')
+  const script = ownScript(BIP86(0), 'p2tr')
+
+  async function onTaproot (replace?: Parameters<typeof walletFixture>[0]): Promise<{ fixture: WalletFixture, tab: ReturnType<WalletFixture['newTab']> }> {
+    const fixture = await walletFixture(replace)
+    fixture.auto.answer = 'confirm'
+    expect(fixture.triage.edit((state) => setSiteChoice(state, { principal: SITE, code: 'BTC_0_1', groupId: MAIN_GROUP_ID, listId: 'builtin:btc-bip86' }))).toMatchObject({ ok: true })
+    const tab = fixture.newTab(1)
+    expect(await fixture.call('BTC_0_1', 'getAddresses', [], { tab })).toEqual([TAPROOT])
+    return { fixture, tab }
+  }
+  const coin = { script, amount: 100_000n, path: BIP86(0), kind: 'p2tr' as const, fingerprint: MASTER_FINGERPRINT, proof: true }
+  const spending = (): Uint8Array => buildPsbt([coin], [{ script: outside, amount: 90_000n }, { script: ownScript(BIP86(0, 1), 'p2tr'), amount: 9_000n }]).bytes
+
+  it('has a payment signed by the key of that address, under the scheme the key signs with, and counts nothing against the Crypto', async () => {
+    const { fixture, tab } = await onTaproot()
+    const payment = spending()
+    const signed = await fixture.call('BTC_0_1', 'signTransaction', [payment], { tab }) as { psbt: Uint8Array, txHex: string }
+    const [witness] = Transaction.fromRaw(hex.decode(signed.txHex), { allowUnknownOutputs: true }).getInput(0).finalScriptWitness ?? []
+    const digest = (readPsbt(payment) as Transaction).preimageWitnessV1(0, [script], SigHash.DEFAULT, [100_000n])
+    expect(schnorr.verify(witness as Uint8Array, digest, script.subarray(2))).toBe(true)
+    expect(`${fixture.sheets[0]?.spec.facts.headline ?? ''} ${(fixture.sheets[0]?.spec.facts.rows ?? []).map((row) => row.value).join(' ')}`).toContain('0.00009 BTC comes back to you')
+    expect(fixture.log.recent()[0]).toMatchObject({ kind: 'sign', operation: 'btc-psbt', outcome: 'signed', path: BIP86(0), scheme: 'secp256k1-schnorr' })
+    expect(fixture.logs).toEqual([])
+  })
+
+  it('has a message signed that verifies for that address and no other message', async () => {
+    const { fixture, tab } = await onTaproot()
+    const signature = await fixture.call('BTC_0_1', 'signMessage', ['prove it'], { tab }) as string
+    const text = (words: string): Uint8Array => new TextEncoder().encode(words)
+    expect([verifySimple(TAPROOT, text('prove it'), signature), verifySimple(TAPROOT, text('prove it.'), signature)]).toEqual([true, false])
+    expect(fixture.log.recent()[0]).toMatchObject({ kind: 'sign', operation: 'btc-bip322', outcome: 'signed', path: BIP86(0), scheme: 'secp256k1-schnorr' })
+  })
+
+  it.each([
+    ['the receive key at another index', { scheme: 'secp256k1-schnorr', path: BIP86(1) }],
+    ['the change key of the same index', { scheme: 'secp256k1-schnorr', path: BIP86(0, 1) }],
+    ['the native segwit key of the same index', { scheme: 'secp256k1-ecdsa', path: BIP84(0) }]
+  ])('signs nothing, and draws no sheet, for a Crypto that asks for %s', async (_name, other) => {
+    const { fixture, tab } = await onTaproot({ replace: { prepare: async (args, own) => {
+      const reply = await own() as { ok: boolean, kind?: string, request?: object }
+      return reply.kind === 'sign' && (args[2] as { path: string }).path !== '' ? { ...reply, request: { ...reply.request, ...other } } : reply
+    } } })
+    expect(await codeOf(fixture.call('BTC_0_1', 'signTransaction', [spending()], { tab }))).toBe('unavailable')
+    expect(fixture.sheets).toEqual([])
+    expect(fixture.operate).not.toHaveBeenCalled()
+  })
+
+  it('signs nothing, and draws no sheet, when the Account holds a key of another kind at the path under the scheme the Crypto names', async () => {
+    const { fixture, tab } = await onTaproot()
+    const real = fixture.account.accountGetKey.bind(fixture.account)
+    fixture.account.accountGetKey = async (id, request, scope) => request.scheme === 'secp256k1-schnorr' ? { ok: true, publicKey: new Uint8Array(32).fill(9) } : await real(id, request, scope)
+    expect(await codeOf(fixture.call('BTC_0_1', 'signMessage', ['prove it'], { tab }))).toBe('unavailable')
+    expect(fixture.sheets).toEqual([])
+    expect(fixture.operate).not.toHaveBeenCalled()
   })
 })
 
