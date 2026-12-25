@@ -64,7 +64,8 @@ export function createChildHostRegistry (
 
   function watchForEmpty (origin: string, way: PageWay): void {
     const pages = pagesKey(origin, way)
-    if (watching.has(pages)) return
+    // With no page counted there is nothing to hear of yet: the key is not marked, so the next connect asks again.
+    if (watching.has(pages) || tracker.countAt(pages) === 0) return
     watching.add(pages)
     tracker.onceEmpty(pages, () => {
       watching.delete(pages)

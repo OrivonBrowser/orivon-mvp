@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Broker } from '../../../broker/broker-contracts.js'
 import type { ControlEvent } from '../../../broker/transport/relay/port-transport.js'
 import type { ChildHost, ChildHostPool } from '../child-host.js'
-import type { PageTracker } from '../page-tracker.js'
+import { createPageTracker, type PageTracker } from '../page-tracker.js'
 
 /** registry.ts's own `new MessageChannelMain()` -- a fake pair distinguishable by identity, so a
  * test can assert exactly which port went where. */
@@ -45,7 +45,7 @@ function fakePool (host: FakeHost): ChildHostPool & { getOrCreate: ReturnType<ty
 
 function fakeTracker (): PageTracker & { onceEmpty: ReturnType<typeof vi.fn> } {
   return {
-    countAt: () => 0,
+    countAt: () => 1,
     recordPageOpened: vi.fn(),
     recordPageClosed: vi.fn(),
     onceEmpty: vi.fn(() => () => {})
@@ -145,6 +145,19 @@ describe('createChildHostRegistry.connect', () => {
     ])
 
     expect(tracker.onceEmpty).toHaveBeenCalledOnce()
+  })
+
+  it('still watches a key whose pages were not counted yet at its first connect', async () => {
+    const pool = fakePool(host)
+    const tracker = createPageTracker()
+    const registry = createChildHostRegistry(() => fakeBroker(new Set([APP_ORIGIN])), pool, tracker)
+
+    await registry.connect(event(fakeFrame(APP_ORIGIN)))
+    tracker.recordPageOpened(APP_ORIGIN)
+    await registry.connect(event(fakeFrame(APP_ORIGIN)))
+    tracker.recordPageClosed(APP_ORIGIN)
+
+    expect(pool.close).toHaveBeenCalledWith(APP_ORIGIN, 'own')
   })
 
   it('closeAll closes every open host', async () => {
