@@ -26,7 +26,7 @@ import { firstBeaconReach } from './beacon-reach.js'
 import { serverReads } from './server-reads.js'
 import { outcomeOf, ServerTally } from './server-tally.js'
 import type { ServerOutcome, ServerRole } from './server-tally.js'
-import { BLOCK_ROOT_PATTERN } from '../protocol.js'
+import { BLOCK_ROOT_PATTERN, MAX_CHECKPOINT_AGE_SECONDS } from '../protocol.js'
 import type { FromHost, LightClientConfig, LightClientState, TunnelRoute } from '../protocol.js'
 import type { LightClient } from '../service.js'
 
@@ -51,6 +51,10 @@ export const REFRESH_RETRY_MS = 5_000
  * the next refresh when the head this process already proved is still
  * fresh enough to keep answering with. */
 const HEAD_GRACE_MS = 2 * 60_000
+/** How long a synced client's head reads fail before it is replaced: one too far behind to catch up, as after days asleep, never recovers by itself. */
+const RESTART_AFTER_MS = 5 * 60_000
+/** And how many in a row, so the first reads after a computer wakes, before its network is back, replace nothing. */
+const RESTART_AFTER_FAILURES = 6
 
 interface Helios {
   request: (args: { method: string, params?: unknown }) => Promise<unknown>
@@ -185,10 +189,16 @@ export function startHeliosLightClient (config: LightClientConfig, plainFetch: W
   let next: { readonly attempt: number, readonly timer: NodeJS.Timeout } | undefined
   let failedAt = 0
   let lastCheckpoint: string | undefined
+  /** The block time, in seconds, of `lastCheckpoint`. */
+  let lastCheckpointAt: number | undefined
+  /** What the next client starts from: the launch's, then the newest one a client proved before it was replaced. */
+  let from = { root: config.checkpoint, at: undefined as number | undefined }
   /** The local clock time of the last SUCCESSFUL head read -- not the
    * block's own timestamp, which is chain time and does not move with a
    * skewed local clock the same way. */
   let lastHeadReadAt: number | undefined
+  /** The same moment on the monotonic clock, which a clock set by hand does not move. */
+  let headReadTick = 0
   /** Refresh failures since the last success. Reset on every success --
    * this is "since success", not "ever", so a client that has been failing
    * for a while and then recovers gets full tolerance again immediately. */
@@ -249,6 +259,7 @@ export function startHeliosLightClient (config: LightClientConfig, plainFetch: W
     const head = await client.request({ method: 'eth_getBlockByNumber', params: ['latest', false] }) as { number?: unknown, timestamp?: unknown } | null
     if (typeof head?.number !== 'string' || typeof head.timestamp !== 'string') throw new Error('the light client has no verified block')
     lastHeadReadAt = Date.now()
+    headReadTick = performance.now()
     consecutiveFailures = 0
     const at = Number(BigInt(head.timestamp)) * 1000
     const lead = heliosClockLead()
@@ -268,6 +279,7 @@ export function startHeliosLightClient (config: LightClientConfig, plainFetch: W
     const timestamp = await finalizedTimestamp(client)
     if (typeof root === 'string' && timestamp !== undefined && root !== lastCheckpoint) {
       lastCheckpoint = root
+      lastCheckpointAt = timestamp
       report({ type: 'checkpoint', root: root.toLowerCase(), timestamp })
     }
   }
@@ -303,6 +315,7 @@ export function startHeliosLightClient (config: LightClientConfig, plainFetch: W
             if (heliosClockLead() !== 0 || outOfSync(error) !== undefined) recheckDue = true
             setState({ state: 'syncing', since: Date.now() })
           }
+          if (consecutiveFailures >= RESTART_AFTER_FAILURES && performance.now() - headReadTick > RESTART_AFTER_MS && replace(client)) return
           scheduleRefresh(client, REFRESH_RETRY_MS)
         }
       )
@@ -345,6 +358,19 @@ export function startHeliosLightClient (config: LightClientConfig, plainFetch: W
     if (recheckDue && performance.now() - lastMeasuredAt >= REFRESH_MS) await measureLead()
   }
 
+  /** Destroys a client that stopped following the chain and starts another. Not from a checkpoint past the age a start accepts: the client is then kept. */
+  const replace = (client: Helios): boolean => {
+    const next = lastCheckpoint === undefined ? from : { root: lastCheckpoint, at: lastCheckpointAt }
+    if (next.at !== undefined && Date.now() / 1000 - next.at > MAX_CHECKPOINT_AGE_SECONDS) return false
+    console.error('[verifier] the light client has not followed the chain for a while; it is started again')
+    from = next
+    helios = undefined
+    consecutiveFailures = 0
+    void client.destroy().catch(() => {})
+    void run(0)
+    return true
+  }
+
   const run = async (attempt: number): Promise<void> => {
     problems.clear()
     noMainnet = false
@@ -353,7 +379,7 @@ export function startHeliosLightClient (config: LightClientConfig, plainFetch: W
     try {
       await checkChain()
       const { createHeliosProvider } = await import('@a16z/helios')
-      const client = await createHeliosProvider({ executionRpc: names.execution, consensusRpc: names.consensus, checkpoint: config.checkpoint, network: 'mainnet', dbType: 'config' }, 'ethereum') as unknown as Helios
+      const client = await createHeliosProvider({ executionRpc: names.execution, consensusRpc: names.consensus, checkpoint: from.root, network: 'mainnet', dbType: 'config' }, 'ethereum') as unknown as Helios
       helios = client
       await withTimeout(client.waitSynced(), SYNC_TIMEOUT_MS, 'syncing')
       await refreshHead(client)

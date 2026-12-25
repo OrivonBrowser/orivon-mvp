@@ -88,6 +88,11 @@ export class Reader {
     this.wake?.()
   }
 
+  /** Whether the client has sent all it will send. */
+  get done (): boolean {
+    return this.ended
+  }
+
   async read (count: number): Promise<Buffer> {
     while (this.buffered.length < count) {
       if (this.ended) throw new Error('the client closed the connection')
@@ -202,7 +207,7 @@ async function openStream (lease: Lease, destination: Destination, ms: number): 
   }
 }
 
-async function connect (socket: Socket, request: Request, lease: Lease, limits: { connectTimeoutMs: number, halfCloseGraceMs: number }): Promise<void> {
+async function connect (socket: Socket, request: Request, lease: Lease, abandoned: () => void, limits: { connectTimeoutMs: number, halfCloseGraceMs: number }): Promise<void> {
   let stream: TcpStream
   const began = Date.now()
   try {
@@ -219,6 +224,8 @@ async function connect (socket: Socket, request: Request, lease: Lease, limits: 
     stream.close().catch(() => {})
     return
   }
+  // From here a client that has sent all it will send is still waiting for the answer.
+  socket.off('end', abandoned)
   socket.write(reply(REPLY_OK))
   const early = request.reader.release()
 
@@ -362,15 +369,19 @@ async function serve (socket: Socket, deps: SocksServerDeps, signedIn: () => boo
     return
   }
   if (!signedIn()) { socket.destroy(); return }
-  // What the client sends before the tunnel is up waits in the kernel, not in this process.
-  socket.pause()
-  if (request.command !== COMMAND_CONNECT && request.command !== COMMAND_ASSOCIATE) { socket.resume(); socket.end(reply(REPLY_COMMAND_NOT_SUPPORTED)); return }
+  if (request.command !== COMMAND_CONNECT && request.command !== COMMAND_ASSOCIATE) { socket.end(reply(REPLY_COMMAND_NOT_SUPPORTED)); return }
   // A relay that does not know which port is the client's would take the first datagram for it, from any program on this computer.
-  if (request.command === COMMAND_ASSOCIATE && request.destination.port === 0) { socket.resume(); socket.end(reply(REPLY_NOT_ALLOWED)); return }
+  if (request.command === COMMAND_ASSOCIATE && request.destination.port === 0) { socket.end(reply(REPLY_NOT_ALLOWED)); return }
 
-  let lease: Lease
+  // A client that leaves before it is answered wants nothing more. The server is half-open, so that is heard as `end`, which does
+  // not destroy the socket. It is read meanwhile, up to the reader's cap, so that the end is heard at all.
+  const abandoned = (): void => { socket.destroy() }
+  socket.once('end', abandoned)
+  if (reader.done) abandoned()
+
+  let acquired: Lease
   try {
-    lease = await deps.acquire(request.userName)
+    acquired = await deps.acquire(request.userName)
   } catch (error) {
     if (error instanceof AcquireError) deps.onRefused?.(request.userName, error)
     // A refusal is an answer; a tunnel that did not come up is a connection that dies, which the route reads as down.
@@ -378,8 +389,12 @@ async function serve (socket: Socket, deps: SocksServerDeps, signedIn: () => boo
     else socket.destroy()
     return
   }
+  let released = false
+  const lease: Lease = { ...acquired, release: () => { if (!released) { released = true; acquired.release() } } }
   if (socket.destroyed) { lease.release(); return }
-  if (request.command === COMMAND_CONNECT) await connect(socket, request, lease, { connectTimeoutMs: deps.connectTimeoutMs ?? CONNECT_TIMEOUT_MS, halfCloseGraceMs: deps.halfCloseGraceMs ?? HALF_CLOSE_GRACE_MS })
+  // The tunnel is given back when the client goes, not when an opening it no longer waits for ends.
+  socket.once('close', lease.release)
+  if (request.command === COMMAND_CONNECT) await connect(socket, request, lease, abandoned, { connectTimeoutMs: deps.connectTimeoutMs ?? CONNECT_TIMEOUT_MS, halfCloseGraceMs: deps.halfCloseGraceMs ?? HALF_CLOSE_GRACE_MS })
   else await associate(socket, lease, request.destination.port)
 }
 

@@ -12,6 +12,8 @@ import type { ServerCounts } from './light-client/server-tally.js'
 
 /** A beacon block root, as a checkpoint must be: Helios, handed anything else, silently uses one compiled into it, about a year old. */
 export const BLOCK_ROOT_PATTERN = /^0x[0-9a-f]{64}$/
+/** How old a checkpoint the light client starts from may be: Helios's own limit for mainnet, which its JavaScript build does not enforce. */
+export const MAX_CHECKPOINT_AGE_SECONDS = 14 * 24 * 60 * 60
 
 /** The tunnels a website can have: Nym, or the person's own SOCKS5 proxy. */
 export type TunnelRoute = 'nym' | 'socks5'
