@@ -124,7 +124,7 @@ same exception, reached only through the virtual specifiers above).
 | `extension-pending-navigation.ts` | Which pages have a main-frame navigation that has not yet committed or failed, for a popup opened over one |
 | `side-panel-options.ts`, `side-panel-gesture.ts`, `side-panel-api.ts`, `side-panel-driver.ts`, `side-panel-behavior-file.ts`, `side-panel-pages.ts`, `side-panel-navigation.ts` | `chrome.sidePanel`'s decisions: what each set, which panel a tab shows, the record of input that `open()` needs, the argument and tab rules of the API, what each window's panel does as tabs and options change, the saved toolbar behaviour, and which window a panel page belongs to |
 | `side-panel-runner.ts` | `chrome.sidePanel` in the real browser: the page of an extension's panel (a `WebContentsView` per window and extension), the session's load and unload, the shell's tabs, input on the extension's own pages, the toolbar click |
-| `extension-host.ts`, `extension-host-impl.ts`, `extension-popup-policy.ts`, `extension-popup-navigation.ts`, `extension-options-tab.ts`, `extension-event-filter.ts` | The library wiring: construction and tab lifecycle, the shell callbacks, the popup and background-page window policy, the options page's one tab, the per-listener event filter |
+| `extension-host.ts`, `extension-host-impl.ts`, `extension-popup-policy.ts`, `extension-options-tab.ts`, `extension-event-filter.ts` | The library wiring: construction and tab lifecycle, the shell callbacks, the popup and background-page window policy, the options page's one tab, the per-listener event filter |
 | `api/` | Main-side handlers for the namespaces Orivon adds to `chrome.*`, and the one permission check (`api/README.md`) |
 | `dnr/`, `dnr-api.ts`, `dnr-action-options.ts`, `dnr-match-log.ts`, `dnr-webrequest.ts`, `extensions-dnr.ts` | `declarativeNetRequest`, applied by Orivon ([`ADR-0051`](../../../docs/decisions/ADR-0051-orivon-applies-extensions-declarativenetrequest-rules-itself.md)): the Electron-free engine and its disk reads (`dnr/README.md`), the `chrome.declarativeNetRequest` handlers and badge counts, and the handlers registered on the session's one `webRequest` owner |
 | `web-request/`, `web-request-api.ts`, `web-request-dispatch.ts`, `*-hold*.ts` | `chrome.webRequest`, served by Orivon: the filter, visibility, details and merge rules (`web-request/README.md`), the listeners extensions register and the dispatch to their pages; the bundled blocker and a first page wait for each other |
@@ -363,9 +363,6 @@ app's own session stays open for the person but never joins the library's store,
 extension gets an error, not its id; `chrome.notifications` needs the `notifications`
 permission; a popup URL must be the extension's own page; and `window.open` from a popup or a
 background page goes through the same URL policy and `openTrusted` path as `chrome.tabs.create`.
-From such a page `window.open` reaches its own extension's pages and another's web-accessible ones,
-nothing of either when a website framed inside it asks (`extension-popup-navigation.ts`), and a popup
-or background page that navigates away from its extension has the address opened as a tab instead.
 **`chrome.offscreen` and `chrome.tabCapture` (UPSTREAM.md patches 32-33) follow the same
 hook shape, for the one thing neither Electron nor the vendored library had at all.**
 `chrome.offscreen.createDocument` hosts a never-shown, sandboxed `WebContentsView` per extension
