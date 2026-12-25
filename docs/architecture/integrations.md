@@ -598,7 +598,8 @@ content the node was pinned from, or 'Not rated'. The node's own claim about its
 
 The question has one row for each grant of the integration itself and each group of each code it uses. Each kind the
 declaration lists in `capabilities` is one more required row, in the words a site's prompt uses for the same kind and with the
-one risk table's risk for the patterns the declaration names; nothing else is said about it. A name resolver that lists
+one risk table's risk for the patterns the declaration names, and under it the sentence a site's row says, such as the home-network or
+`localhost` addresses a wildcard does not cover. A name resolver that lists
 `gateways` has one required row naming every host. A row the
 integration cannot work without has no switch and reads 'Required'; the others start on. A button that adds needs a
 second press while a High or Severe row is on. Only Add to browser adds anything.

@@ -21,9 +21,16 @@ describe('the rows the install question draws for the capabilities a declaration
     for (const kind of ['tcp.connect', 'secrets'] as const) {
       const offered = offerCapability(manifest, kind)
       expect(offered).toBeDefined()
-      expect(rowOf(declaration, kind)).toEqual({ id: capabilityGrantId(kind), risk: capabilityRisk(kind, offered?.patterns ?? []), words: offered?.message, optional: false, own: true, capability: kind })
+      expect(rowOf(declaration, kind)).toEqual({ id: capabilityGrantId(kind), risk: capabilityRisk(kind, offered?.patterns ?? []), words: offered?.message, optional: false, own: true, capability: kind, ...(offered?.explanation === undefined ? {} : { detail: offered.explanation.replace(/This Web3site/g, 'This integration') }) })
     }
     expect(grantsOf(declaration, standards).filter((grant) => grant.capability !== undefined)).toHaveLength(2)
+  })
+
+  it('names under a wildcard row the addresses it does not reach by itself', () => {
+    const declaration = search({ capabilities: { net: { tcp: { connect: ['*:443', '192.168.1.20:443', 'localhost:*'] } } } })
+    const detail = rowOf(declaration, 'tcp.connect')?.detail ?? ''
+    for (const named of ['192.168.1.20', 'localhost', 'limited to port 443']) expect(detail).toContain(named)
+    expect(detail).not.toContain('Web3site')
   })
 
   it('draws a row for no kind when the declaration lists none, and none for a library', () => {

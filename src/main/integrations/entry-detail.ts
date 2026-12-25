@@ -346,7 +346,8 @@ function heldKindRows (first: IntegrationEntry, facts: DetailFacts): DetailGrant
     const on = facts.heldKind?.(principal, kind) === true
     if (!on && !LISTED_WHEN_NOT_HELD.includes(kind)) return []
     const devices = kind === 'devices.hid' ? facts.approvedDevices?.(principal) ?? [] : []
-    const detail = kind === 'native.run' ? row.detail : devices.length === 0 ? undefined : `${devices.join(', ')} (approved)`
+    // A device's or the camera's row is read by its words and the approved devices; every other kind keeps the line the question drew.
+    const detail = devices.length > 0 ? `${devices.join(', ')} (approved)` : kind === 'devices.hid' || kind === 'media.camera' ? undefined : row.detail
     const allow = isAllowable(kind) && !on && facts.allowKind !== undefined && facts.revocationOf?.(first) === undefined
     return [{ id: row.id, words: row.words, ...(detail === undefined ? {} : { detail }), icon: kind, risk: row.risk, optional: false, on, ...(allow ? { allow: true as const } : {}) }]
   })

@@ -64,8 +64,8 @@ const ROW_VERSION = '0.0.0'
 
 /**
  * One required row for each kind the declaration lists in `capabilities`, in the words a site's prompt uses for the same kind (an Account's
- * USB devices and camera in the words of an Account, and the programs it runs by their titles and command lines, each with lines under them) and with the one risk table's risk for the patterns the declaration
- * names. A kind the declaration's own limits would not let be granted draws no row.
+ * USB devices and camera in the words of an Account, and the programs it runs by their titles and command lines, each with lines under them) with the site's sentence under it and the one risk table's risk
+ * for the patterns the declaration names. A kind the declaration's own limits would not let be granted draws no row.
  */
 export function capabilityRowsOf (declaration: Integration): readonly PlannedGrant[] {
   if (declaration.capabilities === undefined) return []
@@ -74,7 +74,9 @@ export function capabilityRowsOf (declaration: Integration): readonly PlannedGra
     const offer = offerCapability(manifest, kind)
     if (offer === undefined) return []
     const own = kind === 'native.run' ? nativeWords(declaration.capabilities?.native?.programs ?? []) : declaration.type === 'account' ? accountKindWords(kind, offer.patterns) : undefined
-    return [{ id: capabilityGrantId(kind), risk: capabilityRisk(kind, offer.patterns), words: own?.words ?? offer.message, optional: false, own: true, capability: kind, ...(own === undefined ? {} : { detail: own.detail }) }]
+    // The sentence under a site's row names what the headline leaves out, such as a home-network address beside every website.
+    const detail = own === undefined ? offer.explanation?.replace(/\b(This|this|The) Web3site\b/g, '$1 integration') : own.detail
+    return [{ id: capabilityGrantId(kind), risk: capabilityRisk(kind, offer.patterns), words: own?.words ?? offer.message, optional: false, own: true, capability: kind, ...(detail === undefined ? {} : { detail }) }]
   })
 }
 
