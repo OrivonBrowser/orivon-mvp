@@ -72,7 +72,7 @@ would any input from another process, reading anything malformed as a plain open
 line. A request that reaches a browser still starting waits until its first window is filled (its tabs open once web pages may load); a new window with no address then
 only brings that window forward, so one launch never shows two. The second exits with status 0. A first start of a profile with `--new-private-window` has nothing to hand
 over to: it releases the lock and runs as a private session, leaving the profile free for the next start. A
-private session that made its own directory has a small program of its own remove it once the process has ended (on
+private session has a small program of its own remove its directory once its process has ended (on
 Linux and macOS; Chromium writes as it quits, so a removal from inside would be undone), and the sweep at a later
 start removes what is left, which on Windows is everything. A private session started
 with `--orivon-private` has a directory of its own and takes no lock, so no second start reaches it.

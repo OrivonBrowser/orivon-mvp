@@ -6,7 +6,8 @@
 // and Windows will not delete a file that is open. The browser that opened the
 // session removes it when the process exits; a session that made its own directory
 // (no browser opened it) has `removeAfterExit` do it, and the next start of any
-// browser sweeps what a crash or Windows left.
+// browser sweeps what a crash or Windows left. A session another browser opened has the same cleaner beside its opener's
+// removal, since that browser may close first.
 import { spawn as nodeSpawn } from 'node:child_process'
 import { chmodSync, cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir, uptime } from 'node:os'
@@ -97,6 +98,14 @@ export function removeAfterExit (dir: string, pid: number, tmp = tmpdir(), platf
   } catch {
     return false
   }
+}
+
+/** The directory this process is to remove once it has ended: a private session's own, whoever made it, so that it goes
+ * when the browser that opened it has gone. None while a restart is about to start in it again (one handed this
+ * directory; a session that made its own restarts into a new one). */
+export function privateDirToRemove (runtime: { readonly isPrivate: boolean, readonly dir: string, readonly madeDir?: string }, restarting: boolean): string | undefined {
+  if (!runtime.isPrivate || (restarting && runtime.madeDir === undefined)) return undefined
+  return runtime.dir
 }
 
 export interface SweepOptions {

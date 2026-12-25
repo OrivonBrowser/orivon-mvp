@@ -31,7 +31,8 @@ session**, for its whole life.
   lives in memory only, so `orivon.secrets.available()` is false and `orivon.id` is a new identity every
   session; and it keeps no history, sends no usage statistics and shows no welcome screen. It ends with
   its last window on every platform.
-- **Its directory is deleted after the process has exited**, by the browser that opened it, and otherwise
+- **Its directory is deleted after the process has exited**, by the browser that opened it and by a small
+  program the session leaves behind (Linux and macOS), since that browser may close first; otherwise
   by the sweep every other browser runs shortly after it starts: directories owned by this user, not
   links, whose marker names a process that is gone, or with no marker and older than ten minutes.
   Deletion is never claimed to happen inside the dying process, because Chromium writes after quit and

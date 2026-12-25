@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { everywhereBeforeReady, readSettingBeforeReady, settingsFileProblem } from '../../settings/settings-file.js'
-import { GRACE_MS, createPrivateDir, isPrivateDirName, markPrivate, removeAfterExit, removePrivateDir, sweepPrivateDirs } from '../private-session.js'
+import { GRACE_MS, createPrivateDir, isPrivateDirName, markPrivate, removeAfterExit, removePrivateDir, privateDirToRemove, sweepPrivateDirs } from '../private-session.js'
 
 let root: string
 let tmp: string
@@ -242,5 +242,21 @@ describe('sweeping what a crash left', () => {
 
   it('does not throw when there is no temp directory', () => {
     expect(sweepPrivateDirs({ tmp: join(root, 'no-such-dir'), uid: undefined })).toEqual([])
+  })
+})
+
+describe('the directory a private process removes as it ends', () => {
+  const session = { isPrivate: true, dir: '/tmp/orivon-private-abcdef' }
+
+  it('is its own, whether it made it or another browser did', () => {
+    expect(privateDirToRemove(session, false)).toBe(session.dir)
+    expect(privateDirToRemove({ ...session, madeDir: session.dir }, false)).toBe(session.dir)
+  })
+
+  it('is none for a profile, and none while a restart is about to open it again', () => {
+    expect(privateDirToRemove({ isPrivate: false, dir: '/home/x' }, false)).toBeUndefined()
+    expect(privateDirToRemove(session, true)).toBeUndefined()
+    // A session that made its directory restarts into a new one.
+    expect(privateDirToRemove({ ...session, madeDir: session.dir }, true)).toBe(session.dir)
   })
 })
