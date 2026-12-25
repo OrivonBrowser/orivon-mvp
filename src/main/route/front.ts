@@ -65,6 +65,10 @@ export interface RouteFrontOptions {
   readonly secret?: string
 }
 
+/** A request's or an answer's headers, far past Node's 16 KB: a site with many cookies passes that, and Chromium allows more. */
+const MAX_MESSAGE_HEADERS = 256 * 1024
+/** The front's own server: the caller holds the secret and is on this machine, so a slow route's upload is not cut by a clock. Node ties the headers' clock to the request's, so it is named. */
+export const SERVER_LIMITS = { requestTimeout: 0, headersTimeout: 60_000, maxHeaderSize: MAX_MESSAGE_HEADERS }
 const USERNAME = 'orivon'
 /** The realm a front names in its challenge, which is Orivon's to answer and never the person's. */
 export const FRONT_REALM = 'orivon-route'
@@ -184,7 +188,7 @@ export async function startRouteFront (options: RouteFrontOptions): Promise<Rout
     }
   }
 
-  const server: Server = createServer((req, res) => {
+  const server: Server = createServer(SERVER_LIMITS, (req, res) => {
     forward(req, res).catch(() => { if (!res.headersSent) res.writeHead(502).end(); else res.destroy() })
   })
 
@@ -256,7 +260,7 @@ export async function startRouteFront (options: RouteFrontOptions): Promise<Rout
     headers.connection = 'close'
     // The address in the request line is the destination, whatever Host says.
     headers.host = target.authority
-    const upstream = httpRequest({ createConnection: () => carrier, host: target.host, port: target.port, method: req.method, path: target.path, headers })
+    const upstream = httpRequest({ createConnection: () => carrier, host: target.host, port: target.port, method: req.method, path: target.path, headers, maxHeaderSize: MAX_MESSAGE_HEADERS })
     upstream.on('response', (answer) => {
       const forwarded: string[] = []
       for (let index = 0; index + 1 < answer.rawHeaders.length; index += 2) {
@@ -277,8 +281,10 @@ export async function startRouteFront (options: RouteFrontOptions): Promise<Rout
       answer.on('aborted', () => { res.destroy() })
     })
     upstream.on('error', () => {
-      if (res.headersSent) res.destroy()
-      else res.writeHead(502, { Connection: 'close', 'Content-Length': 0 }).end()
+      if (res.headersSent) { res.destroy(); return }
+      // A front with `open` is not always a tunnel's, so it does not say a tunnel failed.
+      const page = options.open === undefined ? NOT_CARRIED_PAGE : refusalPage(NOT_REACHED)
+      res.writeHead(502, { Connection: 'close', 'Content-Type': 'text/html; charset=utf-8', 'Content-Length': Buffer.byteLength(page) }).end(page)
     })
     // A route hands its stream over paused (the provider's contract); the request reads it from here on.
     upstream.on('socket', (socket) => { socket.resume() })

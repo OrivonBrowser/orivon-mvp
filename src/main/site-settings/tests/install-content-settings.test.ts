@@ -17,10 +17,11 @@ beforeEach(() => {
     })
   }
 })
-const { clearStorageData, serviceWorkers } = vi.hoisted(() => ({ clearStorageData: vi.fn(async () => {}), serviceWorkers: { on: vi.fn() } }))
-vi.mock('electron', () => ({ session: { defaultSession: { name: 'default', clearStorageData, serviceWorkers } } }))
+const { clearData, clearStorageData, serviceWorkers } = vi.hoisted(() => ({ clearData: vi.fn(async () => {}), clearStorageData: vi.fn(async () => {}), serviceWorkers: { on: vi.fn() } }))
+vi.mock('electron', () => ({ session: { defaultSession: { name: 'default', clearData, clearStorageData, serviceWorkers } } }))
 vi.mock('../../sessions/web-request-owner.js', () => ({ webRequestOwnerFor: vi.fn(() => owner) }))
-vi.mock('../../../loader/electron/serve.js', () => ({ isOriginServedFromCacheSync: () => false, forEachAppSession: () => {} }))
+const appSessions = vi.hoisted(() => ({ list: [] as unknown[] }))
+vi.mock('../../../loader/electron/serve.js', () => ({ isOriginServedFromCacheSync: () => false, forEachAppSession: (install: (target: unknown) => void) => { for (const target of appSessions.list) install(target) } }))
 
 const { installContentSettings } = await import('../install-content-settings.js')
 const { webRequestOwnerFor } = await import('../../sessions/web-request-owner.js')
@@ -32,8 +33,7 @@ const { SCRIPT_BLOCK_POLICY } = await import('../content-rules.js')
 
 const SITE = 'https://shop.example'
 
-function rig (values: Record<string, string> = {}, windows: unknown[] = [], ctx: object = {}) {
-  const store = new SiteSettingsStore(null)
+function rig (values: Record<string, string> = {}, windows: unknown[] = [], ctx: object = {}, store = new SiteSettingsStore(null)) {
   const settingsListeners: Array<(change: { key: string }) => void> = []
   const onStart = vi.fn()
   const subscribe = vi.fn()
@@ -183,6 +183,27 @@ describe('the content-settings installer', () => {
       clearStorageData.mockClear()
       rig()
       expect(clearStorageData).not.toHaveBeenCalled()
+    })
+
+    it('takes off every worker but the allowed sites\' from a session first seen while blocking is the default', () => {
+      const clearData = vi.fn(async () => {})
+      const own = { clearData, clearStorageData: vi.fn(async () => {}), serviceWorkers: { on: vi.fn() } }
+      const store = new SiteSettingsStore(null)
+      store.set('https://allowed.example', 'javascript', 'allow')
+      appSessions.list = [own]
+      rig({ 'sites.javascript': 'block' }, [], {}, store)
+      appSessions.list = []
+      expect(clearData).toHaveBeenCalledWith({ dataTypes: ['serviceWorkers'], excludeOrigins: ['https://allowed.example', 'https://allowed.example.'] })
+      expect(own.clearStorageData).not.toHaveBeenCalled()
+    })
+
+    it('takes a newly blocked site\'s workers off an app\'s own session too', () => {
+      const own = { clearStorageData: vi.fn(async () => {}), serviceWorkers: { on: vi.fn() } }
+      appSessions.list = [own]
+      const { store } = rig()
+      appSessions.list = []
+      store.set(SITE, 'javascript', 'block')
+      expect(own.clearStorageData).toHaveBeenCalledWith({ origin: SITE, storages: ['serviceworkers'] })
     })
 
     it('takes off a worker a blocked site registers afterwards, and leaves every other site\'s', () => {

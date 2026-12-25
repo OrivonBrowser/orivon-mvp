@@ -376,6 +376,28 @@ describe('the lookup sessions', () => {
     expect(proxies.get('orivon-name-lookup-1')).toBe('http://proxy.test:1')
   })
 
+  it('never take a session from a lookup still running on it: a fifth entry waits for one to end', async () => {
+    const held: Array<() => void> = []
+    const behave: Behaviour = async (request) => {
+      await new Promise<void>((resolve) => held.push(resolve))
+      return new Response(answerFor(SITE, request.init.body as Uint8Array), { status: 200 })
+    }
+    const { lookup, sent, calls } = lookupWith(SITE, {}, { behave })
+    const entry = (port: number): ProxyEntry => ({ scheme: 'http', host: 'proxy.test', port })
+    const all = Promise.all([1, 2, 3, 4, 5].map(async (port) => await lookup('site.test', entry(port))))
+    await vi.waitFor(() => { expect(sent).toHaveLength(4) })
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    expect(sent).toHaveLength(4)
+    expect(calls.closed).toEqual([])
+    const answered = setInterval(() => { held.splice(0).forEach((release) => { release() }) }, 2)
+    try {
+      expect((await all).map((answer) => answer.addresses[0])).toEqual(Array(5).fill('192.0.2.1'))
+    } finally {
+      clearInterval(answered)
+    }
+    expect(new Set(sent.map((each) => each.rules)).size).toBe(5)
+  })
+
   it('send the first query alone, and the rest once it has ended', async () => {
     const releases: Array<() => void> = []
     const behave: Behaviour = async (sent) => {

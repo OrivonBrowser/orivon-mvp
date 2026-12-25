@@ -24,6 +24,12 @@ describe('parseOmniboxInput', () => {
     })
   })
 
+  it('a Web3 address with a space in its path or query is opened, never searched', () => {
+    expect(parseOmniboxInput('ipfs://QmYwAPJzv5CZsnA625s3Xf2nemtYgPpHdWEz79ojWnPbdG/My docs/a b.pdf?q=c d'))
+      .toEqual({ kind: 'url', url: 'https://ipfs.orivon/QmYwAPJzv5CZsnA625s3Xf2nemtYgPpHdWEz79ojWnPbdG/My%20docs/a%20b.pdf?q=c%20d' })
+    expect(parseOmniboxInput('ipfs://QmYwAPJzv5CZsnA625s3Xf2nemtYgPpHdWEz79ojWnPbdG is what').kind).toBe('search')
+  })
+
   it('a typed ipfs:// or ipns:// address loads from its scheme endpoint, whatever its case', () => {
     expect(parseOmniboxInput('  IPFS://bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi  ')).toEqual({ kind: 'url', url: 'https://ipfs.orivon/bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi/' })
     expect(parseOmniboxInput('ipns://k51qzi5uqu5dipklqpo2uq7advlajxx5wxob0mwyqbxb5zu4htblc4bjipy834/docs#top')).toEqual({ kind: 'url', url: 'https://ipns.orivon/k51qzi5uqu5dipklqpo2uq7advlajxx5wxob0mwyqbxb5zu4htblc4bjipy834/docs#top' })

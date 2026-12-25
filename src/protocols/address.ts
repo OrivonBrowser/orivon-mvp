@@ -24,7 +24,7 @@ export interface ServedName {
  */
 export const MAX_ADDRESS_NAME = 253
 const ADDRESS_NAME = new RegExp(`^[A-Za-z0-9._~-]{1,${String(MAX_ADDRESS_NAME)}}$`)
-const ADDRESS = /^([A-Za-z][A-Za-z0-9]*):\/\/([^/?#\s]+)([/?#]\S*)?$/
+const ADDRESS = /^([A-Za-z][A-Za-z0-9]*):\/\/([^/?#\s]+)([/?#].*)?$/
 
 /**
  * A name as one host label, the way IPFS subdomain gateways inline a DNSLink

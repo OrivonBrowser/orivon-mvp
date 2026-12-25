@@ -74,6 +74,18 @@ describe('the route service', () => {
     expect(heard).toHaveBeenCalledWith(APP, true, 'proxy')
   })
 
+  it('tells whoever holds connections through the proxy when its address changes or goes', () => {
+    const routes = service('127.0.0.1:9050')
+    const settings = settingsWith('127.0.0.1:9050')
+    let moves = 0
+    routes.onProxyMoved(() => { moves += 1 })
+    routes.followSettings(settings)
+    expect(moves).toBe(0)
+    settings.set('127.0.0.1:9150')
+    settings.set('')
+    expect(moves).toBe(2)
+  })
+
   it('starts from the saved browser-wide setting and follows its changes, telling the shared identity and each app that follows the default', () => {
     const store = new RouteStore(null)
     const routes = createRouteService({ store, savedProxy: '127.0.0.1:9050', savedKind: 'socks5', nym: FAKE_NYM, savedEverywhere: false, installed: () => [APP], electron: { broker: () => undefined, isApp: (origin) => origin === APP, sessionFor: () => ({ setProxy: async () => {}, closeAllConnections: async () => {} }), embedPartition: (origin) => `embed:${origin}`, allContents: () => [], onContentsCreated: () => {}, onLogin: () => {} } })

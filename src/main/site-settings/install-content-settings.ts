@@ -10,7 +10,7 @@ import { forEachAppSession } from '../../loader/electron/serve.js'
 import { isAppOrigin } from './app-origin.js'
 import { handlerWhileNeeded } from '../sessions/handler-while-needed.js'
 import { webRequestOwnerFor } from '../sessions/web-request-owner.js'
-import { forEachWebsiteSession, websiteSessions } from '../sessions/website-sessions.js'
+import { forEachWebsiteSession } from '../sessions/website-sessions.js'
 import type { ShellInstaller } from '../shell/shell-installers.js'
 import { applyMuted } from '../shell/signals/audio.js'
 import { askSite } from './ask-site.js'
@@ -69,15 +69,23 @@ export const installContentSettings: ShellInstaller = {
           .catch((error: unknown) => { console.error('[content-settings] a site\'s service workers could not be taken off:', error) })
       }
     }
-    /** What a session first seen now may still hold from before the block: the blocked sites' workers, or all of them while no site may run scripts. */
+    /** What a session first seen now may still hold from before the block: the blocked sites' workers, or, while blocking is the default, those of every site not allowed. */
     const dropStoredWorkers = (target: Session): void => {
       const answers = siteSettings.entries().filter((entry) => entry.kind === 'javascript')
-      if (settings.get('sites.javascript') === 'block' && answers.every((entry) => entry.value === 'block')) dropWorkersIn(target)
-      else for (const entry of answers) if (entry.value === 'block') dropWorkersIn(target, entry.origin)
+      if (settings.get('sites.javascript') !== 'block') {
+        for (const entry of answers) if (entry.value === 'block') dropWorkersIn(target, entry.origin)
+        return
+      }
+      const allowed = answers.filter((entry) => entry.value === 'allow').flatMap((entry) => workerOrigins(entry.origin))
+      if (allowed.length === 0) dropWorkersIn(target)
+      else {
+        void target.clearData({ dataTypes: ['serviceWorkers'], excludeOrigins: allowed })
+          .catch((error: unknown) => { console.error('[content-settings] a session\'s service workers could not be taken off:', error) })
+      }
     }
 
     // Every session a site's page runs in, an app served from its own included: a rule the person set for a site holds wherever it runs.
-    const covered = new WeakSet<Session>()
+    const covered = new Set<Session>()
     const cover = (target: Session): void => {
       if (covered.has(target)) return
       covered.add(target)
@@ -122,7 +130,7 @@ export const installContentSettings: ShellInstaller = {
     siteSettings.onChange(applySound)
     siteContentBlocks.bind((pageUrl) => rules.scriptsBlocked(pageUrl) || rules.imagesBlocked(pageUrl) || rules.soundBlocked(pageUrl))
     siteSettings.onChange(() => { siteContentBlocks.changed() })
-    const dropWorkers = (origin?: string): void => { for (const target of websiteSessions()) dropWorkersIn(target, origin) }
+    const dropWorkers = (origin?: string): void => { for (const target of covered) dropWorkersIn(target, origin) }
     siteSettings.onChange((origin) => { if (origin !== null && rules.scriptsBlocked(origin)) dropWorkers(origin) })
     settings.onChange(({ key }) => {
       if (key === 'sites.sound') applySound()
