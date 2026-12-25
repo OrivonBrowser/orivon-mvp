@@ -40,7 +40,7 @@ export interface OverlayHostDeps {
 
 export type OverlayHostHandle = OverlayHost & {
   /** Puts a legacy panel under the same close-all and relayout rules. `close` must be idempotent. `restack`, when given, lifts the panel's own view: the host calls it after the bars and before the popups, so a bar re-added on a state push never covers an open panel. */
-  adopt: (panel: { close: () => void, isOpen?: () => boolean }, restack?: () => void) => void
+  adopt: (panel: { close: () => void, isOpen?: () => boolean }, restack?: () => void, underQuestions?: boolean) => void
   /** Closes the popup overlays but not the adopted panels: for a panel that toggles itself after. */
   closeOverlays: () => void
   tabSwitched: () => void
@@ -97,7 +97,7 @@ export function createOverlayHost (deps: OverlayHostDeps): OverlayHostHandle {
       anchor: undefined, height: def.height?.initial ?? DEFAULT_HEIGHT.initial, returnTo: undefined, lastBlurCloseAt: 0, focusTaken: false, attachWhenReady: false, idleTimer: null
     })
   }
-  const adopted: Array<{ close: () => void, isOpen: () => boolean, restack?: (() => void) | undefined }> = []
+  const adopted: Array<{ close: () => void, isOpen: () => boolean, restack?: (() => void) | undefined, underQuestions: boolean }> = []
   /** Open slots, oldest first: the order they were shown in. */
   let openOrder: Slot[] = []
   let disposed = false
@@ -312,6 +312,8 @@ export function createOverlayHost (deps: OverlayHostDeps): OverlayHostHandle {
     for (const panel of adopted) {
       try { panel.restack?.() } catch (error) { console.error('[overlay] restacking an adopted panel failed', error) }
     }
+    // A panel that draws what is not Orivon's goes back under each question; the others stay where the person opened them.
+    if (adopted.some((panel) => panel.underQuestions && panel.isOpen())) for (const slot of joined('bar')) if (slot.def.question === true) slot.view?.attach(deps.contentView)
     for (const slot of joined('popup')) slot.view?.attach(deps.contentView)
   }
 
@@ -404,7 +406,7 @@ export function createOverlayHost (deps: OverlayHostDeps): OverlayHostHandle {
       armIdle(slot)
     },
     send,
-    adopt: (panel, restackPanel) => { adopted.push({ close: () => { panel.close() }, isOpen: () => panel.isOpen?.() === true, restack: restackPanel }) },
+    adopt: (panel, restackPanel, underQuestions = false) => { adopted.push({ close: () => { panel.close() }, isOpen: () => panel.isOpen?.() === true, restack: restackPanel, underQuestions }) },
     closeOverlays: () => { closeOverlayPopups(undefined, 'request') },
     tabSwitched: () => {
       for (const slot of openSlots()) if (slot.def.closeOn.tabSwitch) closeSlot(slot, 'tab-switch')

@@ -74,6 +74,7 @@ export const httpsWarningOverlay: OverlayDef = {
   surface: 'panel',
   focus: 'take',
   layer: 'bar',
+  question: true,
   // A sheet belongs to one tab, so only a tab switch hides it. A new page in the tab ends it, but the
   // host's navigation close also fires for the failed page's own address change, so the fallback ends it.
   closeOn: { blur: false, tabSwitch: true, navigation: false, layout: false },

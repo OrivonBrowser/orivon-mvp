@@ -11,6 +11,7 @@ export const caretConfirmOverlay: OverlayDef = {
   surface: 'panel',
   focus: 'take',
   layer: 'bar',
+  question: true,
   // Only leaving its tab dismisses it, for good (`closed` below): a page navigating or the window resizing leaves it be.
   closeOn: { blur: false, tabSwitch: true, navigation: false, layout: false },
   keep: 'fresh',

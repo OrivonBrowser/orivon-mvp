@@ -37,6 +37,8 @@ export interface OverlayDef {
   readonly focus: 'take' | 'never'
   /** A popup closes the other popups; bars coexist below them; a cover lies under every bar, adopted panel and popup, and is not a popup. */
   readonly layer: 'cover' | 'popup' | 'bar'
+  /** A question the person answers: an extension's popup never lies over it. */
+  readonly question?: boolean
   readonly closeOn: OverlayCloseOn
   /** What happens to the view when the overlay closes. `fresh` destroys it at once. `warm` keeps it for the next show and
    * destroys it once it has stayed closed for a minute (a view prewarmed and never shown goes the same way); a show or a

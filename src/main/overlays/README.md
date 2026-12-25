@@ -72,6 +72,9 @@ feature that must not open over one (the downloads peek) sees it.
 An extension's open popup is adopted too, with a `close` that does nothing: each state push lifts it above the
 bars, the side panel's guest and a new tab's view, and a tab the popup's own extension opens must not close it,
 so the library closes it itself (`../extensions/extension-popup-host.ts`).
+It is adopted as going under questions: every overlay that declares `question` is attached above it again,
+also when the popup opens while the question is up, so a popup never hides what a person is asked to answer.
+A new overlay that asks the person something declares `question: true`.
 
 **A toggle leaves an overlay whose handler holds.** `holdsOnToggle()` true (the site prompt while it
 asks a question) makes a toggle of that name do nothing: a button that shares the name (the
