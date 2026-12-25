@@ -957,6 +957,11 @@ and `api/common.ts`/`impl.ts` sit on the same import path and needed no patch of
     `value`, `domain` and `path` are refused unless they are strings, and `get`, `set` and `remove` hand the
     session the address they checked, written out by `new URL`. Reason: Electron reads a filter value that is not
     a plain string as absent, and a filter with no `url` covers every cookie of the session.
+79. **A page's listeners end with the document that added them.** `src/browser/router.ts`: a frame host's
+    listeners of an extension it no longer shows are removed on `did-navigate` and all of them on
+    `render-process-gone`, and `sendEvent` sends to a page only while its main frame holds a page of the listening
+    extension. Reason: a tab can go from one extension's page to another's, and what one extension may be told must
+    not reach the other.
 
 Nothing else changed; upstream code is not reformatted.
 

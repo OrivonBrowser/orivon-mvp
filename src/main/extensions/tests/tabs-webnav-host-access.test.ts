@@ -178,10 +178,10 @@ describe('tabs.onUpdated: per-listener field stripping (UPSTREAM.md router.ts pa
     /** Typed `any`, like `router-event-listener-filter.test.ts`'s own
      * `fakeHost`: the real `EventListener` shape wants a full
      * `Electron.WebContents`. */
-    function fakeHost (): any {
-      return { isDestroyed: () => false, send: vi.fn(), once: vi.fn() }
+    function fakeHost (extensionId: string): any {
+      return { isDestroyed: () => false, getURL: () => `chrome-extension://${extensionId}/page.html`, send: vi.fn(), once: vi.fn() }
     }
-    const hosts = { none: fakeHost(), full: fakeHost(), narrow: fakeHost() }
+    const hosts = { none: fakeHost('none'), full: fakeHost('full'), narrow: fakeHost('narrow') }
     router.addListener({ type: 'frame', host: hosts.none, extensionId: 'none' }, 'none', 'tabs.onUpdated')
     router.addListener({ type: 'frame', host: hosts.full, extensionId: 'full' }, 'full', 'tabs.onUpdated')
     router.addListener({ type: 'frame', host: hosts.narrow, extensionId: 'narrow' }, 'narrow', 'tabs.onUpdated')

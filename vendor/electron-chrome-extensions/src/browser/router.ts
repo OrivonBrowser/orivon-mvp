@@ -518,6 +518,11 @@ type EventListener = FrameEventListener | SWEventListener
 const getHostId = (host: FrameEventListener['host']) => host.id
 const getHostUrl = (host: FrameEventListener['host']) => host.getURL?.()
 
+// Orivon patch: a page's listeners are the document's that added them. An event goes to the page's main frame, so
+// what matters is what that frame shows now: the committed document, which `getURL()` can be ahead of.
+const showsExtension = (host: FrameEventListener['host'], extensionId: string) =>
+  (host.mainFrame?.url ?? getHostUrl(host))?.startsWith(`chrome-extension://${extensionId}/`) === true
+
 const eventListenerEquals = (a: EventListener) => (b: EventListener) => {
   if (a === b) return true
   if (a.extensionId !== b.extensionId) return false
@@ -613,11 +618,24 @@ export class ExtensionRouter {
     }
   }
 
+  private observedHosts = new WeakSet<FrameEventListener['host']>()
+
   private observeListenerHost(host: FrameEventListener['host']) {
+    if (this.observedHosts.has(host)) return
+    this.observedHosts.add(host)
     const hostId = getHostId(host)
     d(`observing listener [id:${hostId}, url:'${getHostUrl(host)}']`)
     host.once('destroyed', () => {
       d(`extension host destroyed [id:${hostId}]`)
+      this.filterListeners((listener) => listener.type !== 'frame' || listener.host !== host)
+    })
+    // Orivon patch: a tab can go from one extension's page to another's, so each listener is judged on its own.
+    host.on?.('did-navigate', (_event: unknown, url: string) => {
+      this.filterListeners(
+        (listener) => listener.type !== 'frame' || listener.host !== host || url.startsWith(`chrome-extension://${listener.extensionId}/`),
+      )
+    })
+    host.on?.('render-process-gone', () => {
       this.filterListeners((listener) => listener.type !== 'frame' || listener.host !== host)
     })
   }
@@ -822,6 +840,7 @@ export class ExtensionRouter {
           console.error(`Unable to send '${eventName}' to extension host for ${extensionId}`)
           return
         }
+        if (!showsExtension(listener.host, extensionId)) continue
         listener.host.send(ipcName, ...deliverArgs)
       }
 

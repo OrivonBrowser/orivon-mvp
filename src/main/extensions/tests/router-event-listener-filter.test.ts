@@ -32,15 +32,15 @@ function fakeSession (): Session {
 /** Typed `any`, like `router-listener-sender-id.test.ts`'s own `frameEvent`:
  * the real `EventListener` shape wants a full `Electron.WebContents`, and
  * this suite only ever calls `.send`/`.isDestroyed`/`.once` on the fake. */
-function fakeHost (): any {
-  return { id: 1, isDestroyed: () => false, send: vi.fn(), once: vi.fn() }
+function fakeHost (extensionId: string): any {
+  return { id: 1, isDestroyed: () => false, getURL: () => `chrome-extension://${extensionId}/page.html`, send: vi.fn(), once: vi.fn() }
 }
 
 describe('router event-listener filter (UPSTREAM.md patch 15)', () => {
   it('delivers an event unchanged to every listener when no filter is set', () => {
     const session = fakeSession()
     const router = new ExtensionRouter(session)
-    const host = fakeHost()
+    const host = fakeHost('ext-a')
     router.addListener({ type: 'frame', host, extensionId: 'ext-a' }, 'ext-a', 'cookies.onChanged')
 
     router.broadcastEvent('cookies.onChanged', { cookie: 'unfiltered' })
@@ -51,8 +51,8 @@ describe('router event-listener filter (UPSTREAM.md patch 15)', () => {
   it('skips a listener the filter refuses, while still delivering to one it allows', () => {
     const session = fakeSession()
     const router = new ExtensionRouter(session)
-    const allowedHost = fakeHost()
-    const refusedHost = fakeHost()
+    const allowedHost = fakeHost('allowed')
+    const refusedHost = fakeHost('refused')
     router.addListener({ type: 'frame', host: allowedHost, extensionId: 'allowed' }, 'allowed', 'tabs.onUpdated')
     router.addListener({ type: 'frame', host: refusedHost, extensionId: 'refused' }, 'refused', 'tabs.onUpdated')
 
@@ -68,8 +68,8 @@ describe('router event-listener filter (UPSTREAM.md patch 15)', () => {
   it('delivers whatever replacement args the filter returns, per listener', () => {
     const session = fakeSession()
     const router = new ExtensionRouter(session)
-    const strippedHost = fakeHost()
-    const fullHost = fakeHost()
+    const strippedHost = fakeHost('stripped')
+    const fullHost = fakeHost('full')
     router.addListener({ type: 'frame', host: strippedHost, extensionId: 'stripped' }, 'stripped', 'tabs.onUpdated')
     router.addListener({ type: 'frame', host: fullHost, extensionId: 'full' }, 'full', 'tabs.onUpdated')
 
