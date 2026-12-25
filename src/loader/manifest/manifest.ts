@@ -289,6 +289,13 @@ export function optionalStringArray (
  * to a literal `..` segment) and Windows-reserved names exactly as before --
  * verified against all three in this file's test suite, not assumed.
  */
+const ENDS_IN_EXTENSION = /\.(?=[A-Za-z0-9]*[A-Za-z])[A-Za-z0-9]{1,16}$/
+
+/** The collision key of the file a declared path names: a query or fragment names no other file. */
+function fileKey (path: string): string {
+  return collisionKey(path.replace(/[?#].*$/s, ''))
+}
+
 function validateRelativePath (field: string, path: string): void {
   if (path.startsWith('/')) {
     reject(`${field} must be a path relative to the app root, without a leading slash: ${describeValue(path)}`)
@@ -299,6 +306,12 @@ function validateRelativePath (field: string, path: string): void {
   const canonical = '/' + path.split('/').map(encodeEntrySegment).join('/')
   if (!isValidCanonicalPath(canonical)) {
     reject(`${field} is not a safe relative path: ${describeValue(path)}`)
+  }
+  // The URL parser cuts a name at `?` or `#` and drops tabs and line breaks. After a file name they are a query or
+  // fragment, which changes nothing about the file; anywhere else they are part of a name, which would be read as another.
+  const cut = path.search(/[?#]/)
+  if (/[\u0000-\u001f\u007f]/.test(path) || (cut !== -1 && !ENDS_IN_EXTENSION.test(path.slice(0, cut)))) {
+    reject(`${field} must not hold a control character, or "?" or "#" inside a file name (write "%3F" or "%23"): ${describeValue(path)}`)
   }
 }
 
@@ -354,10 +367,10 @@ const RESERVED_KEYS = new Set(RESERVED_PATHS.map((path) => collisionKey(path)))
  */
 function readAssets (value: Record<string, unknown>, entry: string): readonly string[] | undefined {
   const seen = new Map<string, number>()
-  const entryKey = collisionKey(entry)
+  const entryKey = fileKey(entry)
   return optionalStringArray(value, '', 'assets', MAX_ASSETS, (item, index) => {
     validateRelativePath(`assets[${index}]`, item)
-    const key = collisionKey(item)
+    const key = fileKey(item)
     if (RESERVED_KEYS.has(key)) reject(`assets[${index}] names a reserved path the loader fetches on its own, never as an asset: ${describeValue(item)}`)
     if (key === entryKey) reject(`assets[${index}] duplicates entry: ${describeValue(item)}`)
     const priorIndex = seen.get(key)
