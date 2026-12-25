@@ -81,6 +81,22 @@ describe('third-party cookie blocking', () => {
     expect(got.responseHeaders).toEqual({})
   })
 
+  it('keeps the cookie of a redirected request whose last hop is the page\'s own site', () => {
+    const { handlers } = rig(blocking)
+    handlers.beforeSendHeaders(send('https://bank.example/back', 'subFrame', 'https://shop.example/', 7), { requestHeaders: {} })
+    handlers.beforeSendHeaders(send('https://shop.example/done', 'subFrame', 'https://shop.example/', 7), { requestHeaders: {} })
+    const reply = { responseHeaders: { 'Set-Cookie': ['paid=1'] } }
+    expect(handlers.headersReceived(receive('https://shop.example/done', 'subFrame', 'https://shop.example/', 7), reply)).toBe(reply)
+  })
+
+  it('keeps what it saw when a later hop cannot be placed', () => {
+    const { handlers } = rig(blocking)
+    handlers.beforeSendHeaders(send('https://tracker.example/p', 'image', 'https://shop.example/', 8), { requestHeaders: {} })
+    handlers.beforeSendHeaders(send('https://tracker.example/q', 'image', undefined, 8), { requestHeaders: {} })
+    const got = handlers.headersReceived(receive('https://tracker.example/q', 'image', undefined, 8), { responseHeaders: { 'set-cookie': ['a=1'] } })
+    expect(got.responseHeaders).toEqual({})
+  })
+
   it('fails open for a request it cannot place', () => {
     const { handlers } = rig(blocking)
     const seed = { requestHeaders: { Cookie: 'a=1' } }
