@@ -11,6 +11,8 @@ import { chainName, knownToken, PERMIT2 } from './eth-known.js'
 
 const MAX_ROWS = 6
 const MAX_VALUE_SHOWN = 48
+/** A `bytesN` value is at most 32 bytes, 66 characters as written, and is drawn whole. */
+const MAX_FIXED_BYTES_SHOWN = 66
 const MAX_DEPTH = 3
 const MAX_ITEMS_SHOWN = 3
 /** The most tokens of a permit that get rows of their own: two rows each, well inside the sheet's 80. Past it the sheet says how many are left and asks at the top. */
@@ -36,22 +38,23 @@ function addressOf (value: JsonValue | undefined): string | null {
 }
 
 /** `value` as a row draws it: cut where it is long, and then saying how long it is. */
-function cutText (value: string, inQuotes: boolean): string {
-  const { text, cut } = clip(value, MAX_VALUE_SHOWN, inQuotes)
+function cutText (value: string, inQuotes: boolean, max: number): { text: string, cut: boolean } {
+  const { text, cut } = clip(value, max, inQuotes)
   const drawn = inQuotes ? `"${text}"` : text
-  return cut ? `${drawn} (${[...value].length.toString()} characters in all)` : drawn
+  return { text: cut ? `${drawn} (${[...value].length.toString()} characters in all)` : drawn, cut }
 }
 
-function atomText (type: string, value: JsonValue | undefined): string {
-  if (type === 'address') return addressOf(value) ?? 'invalid'
-  if (type === 'string') return typeof value === 'string' ? cutText(value, true) : 'invalid'
-  if (type === 'bool') return value === true ? 'yes' : 'no'
-  if (type.startsWith('bytes')) return typeof value === 'string' ? cutText(value, false) : 'invalid'
-  return integerValue(type, value)?.toString() ?? 'invalid'
+function atomText (type: string, value: JsonValue | undefined): { text: string, cut: boolean } {
+  const whole = (text: string): { text: string, cut: boolean } => ({ text, cut: false })
+  if (type === 'address') return whole(addressOf(value) ?? 'invalid')
+  if (type === 'string') return typeof value === 'string' ? cutText(value, true, MAX_VALUE_SHOWN) : whole('invalid')
+  if (type === 'bool') return whole(value === true ? 'yes' : 'no')
+  if (type.startsWith('bytes')) return typeof value === 'string' ? cutText(value, false, type === 'bytes' ? MAX_VALUE_SHOWN : MAX_FIXED_BYTES_SHOWN) : whole('invalid')
+  return whole(integerValue(type, value)?.toString() ?? 'invalid')
 }
 
-/** Rows read so far, and how many values the sheet had no room for. */
-interface Described { readonly rows: FactRow[], skipped: number }
+/** Rows read so far, how many values the sheet had no room for, and how many are drawn only in part. */
+interface Described { readonly rows: FactRow[], skipped: number, cut: number }
 
 function addRow (out: Described, row: FactRow): boolean {
   if (out.rows.length >= MAX_ROWS) { out.skipped += 1; return false }
@@ -76,7 +79,8 @@ function describe (data: TypedData, type: string, value: JsonValue | undefined, 
     for (const field of fieldsOf(data, type)) describe(data, field.type, value[field.name], `${path}.${field.name}`, depth + 1, out)
     return
   }
-  addRow(out, { label: path, value: atomText(type, value) })
+  const atom = atomText(type, value)
+  if (addRow(out, { label: path, value: atom.text }) && atom.cut) out.cut += 1
 }
 
 function domainRows (data: TypedData): { rows: FactRow[], chainId: bigint | null, contract: string | null, name: string | null, warnings: string[] } {
@@ -198,7 +202,7 @@ export function typedDataReading (data: TypedData): EthReading {
   const permit = readPermit(data, network)
   if (permit !== null) return permit
   const rows = [...network.rows]
-  const fields: Described = { rows: [], skipped: 0 }
+  const fields: Described = { rows: [], skipped: 0, cut: 0 }
   describe(data, data.primaryType, data.message, data.primaryType, 0, fields)
   rows.push(...fields.rows)
   const app = network.name === null ? 'an app with no name' : quoted(network.name, 40)
@@ -206,7 +210,8 @@ export function typedDataReading (data: TypedData): EthReading {
     kind: 'typed-data', headline: `Sign ${quoted(data.primaryType, 40)} for ${app}`, rows,
     warnings: [
       ...network.warnings, 'The browser cannot say what this does: read the fields shown before you sign',
-      ...fields.skipped > 0 ? [`${fields.skipped.toString()} signed fields are not shown here`] : []
+      ...fields.skipped > 0 ? [`${fields.skipped.toString()} signed fields are not shown here`] : [],
+      ...fields.cut > 0 ? [`Part of the signed text is not shown: ${fields.cut.toString()} values are cut short`] : []
     ],
     ...(network.contract === null ? {} : { contract: network.contract }),
     ...(network.chainId === null || network.chainId > BigInt(Number.MAX_SAFE_INTEGER) ? {} : { chainId: Number(network.chainId) })
