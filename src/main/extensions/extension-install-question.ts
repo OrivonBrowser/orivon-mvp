@@ -25,31 +25,33 @@ const USE_ICON = 'code-network'
 interface Laid {
   readonly choice: Omit<QuestionChoice, 'id'>
   readonly risk: number | undefined
-  /** How many rows this one stands for when it is an 'and N more' row; one otherwise. */
-  readonly hiddenCount?: number
+  /** What an 'and N more' row calls this one. */
+  readonly named: readonly string[]
 }
 
 function rowsOf (rows: ExtensionInstallRows): readonly Laid[] {
-  const host: Laid[] = rows.host === undefined || rows.reach === 'none' ? [] : [{ choice: { icon: HOST_ICON, message: rows.host, fixed: true }, risk: integrationGrantRisk('extension', rows.reach) }]
-  const permissions = rows.permissions.map((words): Laid => ({ choice: { icon: OTHER_ICON, message: words, fixed: true }, risk: undefined }))
-  const uses = rows.uses.map((use): Laid => {
+  const host: Laid[] = rows.host === undefined || rows.reach === 'none' ? [] : [{ choice: { icon: HOST_ICON, message: rows.host, fixed: true }, risk: integrationGrantRisk('extension', rows.reach), named: [rows.host] }]
+  const permissions = rows.permissions.map((words): Laid => ({ choice: { icon: OTHER_ICON, message: words, fixed: true }, risk: undefined, named: [words] }))
+  // The riskiest first, so a fold never leaves a graver standard unlisted than one it shows.
+  const uses = [...rows.uses].sort((a, b) => b.risk - a.risk).map((use): Laid => {
     const fits = use.code.length <= TAG_FITS
     const detail = fits ? use.detail : [use.code, use.detail].filter((line) => line !== '').join('\n')
     return {
       choice: { icon: USE_ICON, message: `Uses from your browser: ${use.words}`, ...(detail === '' ? {} : { detail }), ...(fits ? { tag: use.code } : {}), fixed: true },
-      risk: use.risk
+      risk: use.risk,
+      named: [`${use.code}: ${use.words}`]
     }
   })
   return [...host, ...permissions, ...collapsed(uses, MAX_LISTED_USES)]
 }
 
-/** At most `keep` rows: the rest become one row that says how many there are and carries the highest risk among them, so a hidden row can still make the agree button need two presses. */
+/** At most `keep` rows: the rest become one row that says how many there are, names each, and carries the highest risk among them, so a hidden row can still make the agree button need two presses. */
 function collapsed (rows: readonly Laid[], keep: number): readonly Laid[] {
   if (rows.length <= keep) return rows
   const hidden = rows.slice(keep - 1)
-  const count = hidden.reduce((total, row) => total + (row.hiddenCount ?? 1), 0)
+  const named = hidden.flatMap((row) => row.named)
   const risks = hidden.flatMap((row) => row.risk === undefined ? [] : [row.risk])
-  const more: Laid = { choice: { icon: hidden[0]?.choice.icon ?? OTHER_ICON, message: `and ${String(count)} more`, fixed: true }, risk: risks.length === 0 ? undefined : Math.max(...risks), hiddenCount: count }
+  const more: Laid = { choice: { icon: hidden[0]?.choice.icon ?? OTHER_ICON, message: `and ${String(named.length)} more`, detail: named.join('\n'), fixed: true }, risk: risks.length === 0 ? undefined : Math.max(...risks), named }
   return [...rows.slice(0, keep - 1), more]
 }
 
