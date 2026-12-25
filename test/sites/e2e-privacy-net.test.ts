@@ -295,13 +295,12 @@ it('upgrades a named http address, offers the way through when that fails, and n
   }
 }, TEST_TIMEOUT_MS)
 
-it('leaves a named host with an explicit port alone, since port 443 is usually another service', async () => {
+it('upgrades a named host with an explicit port on that port, and asks before loading it in plain text', async () => {
   const { app, chrome } = await launched({ 'privacy.httpsOnly': true })
   try {
     await visit(chrome, `http://down.test:8080/kept`)
-    expect(await waitFor(() => hasSeen(plainSeen, '/kept'))).toBe(true)
-    expect((await waitForTab(chrome, { title: 'plain /kept' })).ok).toBe(true)
-    expect(await popoverShown(app, 'overlay=https-warning')).toBe(false)
+    expect(await waitFor(async () => await popoverShown(app, 'overlay=https-warning'), 20_000)).toBe(true)
+    expect(hasSeen(plainSeen, '/kept')).toBe(false)
   } finally {
     await closeElectron(app)
   }
