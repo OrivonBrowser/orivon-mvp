@@ -3,7 +3,7 @@
 // active tab's origin when the command runs, and the password is read in main and sent to the page's box only
 // while the page is still at that origin (`fill-login.ts`). Two defs share one handler: the popup under the
 // password button, which takes the keyboard, and the one under a focused box, which never does.
-import { originFromUrl } from '../../broker/policy/origin.js'
+import { originFromSenderFrame } from '../../broker/policy/origin.js'
 import { CLOSE_LIKE_POPUP } from '../overlays/overlay-types.js'
 import type { OverlayDef, OverlayHandler, OverlayWindow } from '../overlays/overlay-types.js'
 import { fillGenerated, fillLogin } from './fill-login.js'
@@ -42,7 +42,7 @@ function chooserHandler (win: OverlayWindow, mode: ChooserView['mode']): Overlay
     if (contents === undefined) return 'the tab is gone'
     if (choice.kind === 'login') return await fillLogin(contents, services.passwords, choice.id) ? null : 'the page is not at the login\'s site any more, or the login has no password'
     if (generated === null) return 'the list holds no strong password'
-    const origin = originFromUrl(contents.mainFrame.url)
+    const origin = originFromSenderFrame(contents.mainFrame)
     if (origin === null) return 'the page is not at a web address'
     return fillGenerated(contents, origin, generated) ? null : 'the page moved before the strong password was sent'
   }

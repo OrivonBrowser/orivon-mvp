@@ -6,8 +6,8 @@ import { memoryVault } from '../vault.js'
 
 const ORIGIN = 'https://site.example'
 
-function page (url = `${ORIGIN}/login`, destroyed = false): { wc: WebContents, frame: { url: string } } {
-  const frame = { url }
+function page (url = `${ORIGIN}/login`, destroyed = false, origin = new URL(url).origin): { wc: WebContents, frame: { url: string, origin: string } } {
+  const frame = { url, origin }
   return { wc: { isDestroyed: () => destroyed, mainFrame: frame } as unknown as WebContents, frame }
 }
 
@@ -47,6 +47,19 @@ describe('fillLogin', () => {
     expect(send).not.toHaveBeenCalled()
   })
 
+  it('gives nothing to a document that has the site\'s address and is not of the site', async () => {
+    const vault = memoryVault()
+    const login = await vault.save({ origin: ORIGIN, username: 'ada', password: 'pw' })
+    const send = vi.fn(() => true)
+    expect(await fillLogin(page(undefined, false, 'null').wc, vault, login?.id ?? '', send)).toBe(false)
+    expect(send).not.toHaveBeenCalled()
+    const { wc, frame } = page(undefined, false, 'null')
+    const sent: unknown[] = []
+    ;(frame as { send?: (channel: string, command: unknown) => void }).send = (_channel, command) => { sent.push(command) }
+    expect(fillGenerated(wc, ORIGIN, 'Generated-Pw')).toBe(false)
+    expect(sent).toEqual([])
+  })
+
   it('refuses a login whose password is gone', async () => {
     const vault = memoryVault()
     const login = await vault.save({ origin: ORIGIN, username: 'ada', password: 'pw' })
@@ -63,7 +76,7 @@ describe('fillLogin', () => {
     const sent: unknown[] = []
     ;(frame as { send?: (channel: string, command: unknown) => void }).send = (_channel, command) => { sent.push(command) }
     const reveal = vault.reveal.bind(vault)
-    vault.reveal = async (id) => { const password = await reveal(id); frame.url = 'https://evil.example/'; return password }
+    vault.reveal = async (id) => { const password = await reveal(id); frame.url = 'https://evil.example/'; frame.origin = 'https://evil.example'; return password }
     expect(await fillLogin(wc, vault, login?.id ?? '')).toBe(false)
     expect(sent).toEqual([])
   })

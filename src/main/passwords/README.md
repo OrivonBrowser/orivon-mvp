@@ -64,7 +64,9 @@ is unencrypted afterwards.
 stays inert until main says the vault can keep logins and a setting is on. A fill starts only from a request of
 Orivon's own chooser, and `fillFrame` sends it only while the tab's top frame is still at the origin the login
 belongs to, so a page that navigates between the choice and the fill receives nothing. Only the top frame of a tab
-is watched: a frame has no watcher, and a message from one is ignored.
+is watched: a frame has no watcher, and a message from one is ignored. The site a page is
+comes from `originFromSenderFrame`, so a document served sandboxed, which keeps the site's address and is no part
+of it, gets no list, no fill and no offer to save.
 
 **A sign-in is offered once it worked.** The submit proves nothing, so the credential waits (in memory, at most five
 minutes) for the tab's next move: a navigation with an error status, a page that asks for a password again, or
