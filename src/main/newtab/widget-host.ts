@@ -9,6 +9,7 @@ import type { Broker } from '../../broker/broker-contracts.js'
 import type { ShellWindow, WindowRegistry } from '../shell/window-registry.js'
 import type { TabTunnelChoice } from '../route/tab-tunnel.js'
 import { attachShown } from '../shell/attach-view.js'
+import { releaseOriginDocument, trackDocumentOrigin } from '../shell/tab-origin-liveness.js'
 import { noteTabVisit } from '../shell/tab-tunnel-facts.js'
 import { appTabArgsFor, makeTabView, partitionForTab } from '../shell/tab-view.js'
 import type { AddedWidget } from './widget-entries.js'
@@ -202,8 +203,15 @@ export function createWidgetHost (deps: WidgetHostDeps): WidgetHost {
     refuseWidgetDialogs(view.webContents)
     noteTabVisit({ tunnelChoice: choice, partition }, url)
     keepOnPage(view.webContents, url)
+    countAsPage(view.webContents)
     void view.webContents.loadURL(url).catch((error: unknown) => { console.warn('[widgets] a widget did not load:', error) })
     return view
+  }
+
+  /** A widget is an open page of its site: the site's connections and files stay while one shows, and end with the last. */
+  function countAsPage (contents: WebContents): void {
+    contents.on('did-navigate', (_event, navigated: string) => { trackDocumentOrigin(contents, navigated, deps.broker(), false) })
+    contents.on('destroyed', () => { releaseOriginDocument(contents, deps.broker()) })
   }
 
   /** Makes the placement's page again under the choice its tab has now, which a tab that keeps its view (the new tab) does not do by itself. */

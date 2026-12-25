@@ -3,6 +3,9 @@
 // a loopback address in every end-to-end run, and a loopback address never goes through a tunnel.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { WebContents } from 'electron'
+import type { Broker } from '../../../broker/broker-contracts.js'
+import { releaseOriginDocument, trackDocumentOrigin } from '../../shell/tab-origin-liveness.js'
+import { widgetUrl } from '../widget-entries.js'
 import type { TabTunnelChoice } from '../../route/tab-tunnel.js'
 import { createWidgetHost } from '../widget-host.js'
 import type { WidgetHost } from '../widget-host.js'
@@ -20,7 +23,7 @@ interface FakeView {
   readonly options: { noDialogs?: boolean }
   readonly heard: Map<string, (event: { returnValue?: unknown }) => void>
   readonly closed: () => boolean
-  readonly webContents: { isDestroyed: () => boolean, close: () => void, setWindowOpenHandler: () => void, on: () => void, loadURL: () => Promise<void>, ipc: { on: (channel: string, listener: (event: { returnValue?: unknown }) => void) => void } }
+  readonly webContents: { isDestroyed: () => boolean, close: () => void, setWindowOpenHandler: () => void, on: (name: string, listener: (...args: unknown[]) => void) => void, loadURL: () => Promise<void>, ipc: { on: (channel: string, listener: (event: { returnValue?: unknown }) => void) => void } }
   readonly setBounds: (box: Box) => void
   readonly getBounds: () => Box
   readonly getVisible: () => boolean
@@ -41,6 +44,7 @@ vi.mock('../../shell/tab-view.js', () => ({
   makeTabView: (_preload: string, partition: string | undefined, _args: unknown, options: { target: string, noDialogs?: boolean }) => {
     const heard = new Map<string, (event: { returnValue?: unknown }) => void>()
     let closed = false
+    const listeners = new Map<string, (...args: unknown[]) => void>()
     let bounds: Box = { x: 0, y: 0, width: 0, height: 0 }
     const view: FakeView = {
       partition,
@@ -48,7 +52,7 @@ vi.mock('../../shell/tab-view.js', () => ({
       options,
       heard,
       closed: () => closed,
-      webContents: { isDestroyed: () => closed, close: () => { closed = true }, setWindowOpenHandler: () => {}, on: () => {}, loadURL: async () => {}, ipc: { on: (channel: string, listener: (event: { returnValue?: unknown }) => void) => { heard.set(channel, listener) } } },
+      webContents: { isDestroyed: () => closed, close: () => { closed = true; listeners.get('destroyed')?.() }, setWindowOpenHandler: () => {}, on: (name: string, listener: (...args: unknown[]) => void) => { if (name === 'did-navigate') listener({}, options.target); else listeners.set(name, listener) }, loadURL: async () => {}, ipc: { on: (channel: string, listener: (event: { returnValue?: unknown }) => void) => { heard.set(channel, listener) } } },
       setBounds: (box) => { bounds = box },
       getBounds: () => bounds,
       getVisible: () => true
@@ -68,6 +72,8 @@ const made = (): FakeView[] => seen.views as FakeView[]
 const AREA: Box = { x: 0, y: 76, width: 880, height: 474 }
 
 let host: WidgetHost
+const ended: string[] = []
+const broker = { dropOrigin: async (origin: string) => { ended.push(origin) }, endVisit: async () => {} } as unknown as Broker
 let owner: WebContents
 let choice: TabTunnelChoice | undefined
 let content: { children: unknown[] }
@@ -91,13 +97,29 @@ beforeEach(() => {
   owner = { isDestroyed: () => false, getURL: () => 'https://dash.example/', getZoomFactor: () => 1, on: () => {}, once: () => {}, off: () => {} } as unknown as WebContents
   host = createWidgetHost({
     windows: { findTab: () => ({ window: shell, tabId: 'tab-1' }) } as never,
-    broker: () => undefined,
+    broker: () => broker,
     widgets: () => [added(WEATHER), added(CLOCK)],
     onWidgetsChanged: () => () => {}
   })
 })
 
 afterEach(() => { host.dispose() })
+
+describe('a widget as a page of its site', () => {
+  const rect = { x: 10, y: 10, width: 200, height: 100 }
+  const origin = new URL(widgetUrl(added(CLOCK)) ?? '').origin
+
+  it('keeps the site\'s connections when the site\'s last tab closes, and they end with the widget', () => {
+    const inTab = {} as WebContents
+    trackDocumentOrigin(inTab, origin, broker)
+    host.place(owner, added(CLOCK), rect)
+    ended.length = 0
+    releaseOriginDocument(inTab, broker)
+    expect(ended).toEqual([])
+    host.end(owner)
+    expect(ended).toEqual([origin])
+  })
+})
 
 describe('the session a widget runs in', () => {
   it('is the session its site has in the tab that placed it, the tab\'s tunnel choice included', () => {
