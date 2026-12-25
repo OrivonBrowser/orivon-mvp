@@ -33,6 +33,7 @@ public surface of `src/contracts/` (named `contracts/<file>`).
 
 - **An app with network access, opened in a tab on a tunnel, no longer connects directly.** Everything it opens leaves through that tab's tunnel or not at all: connections, packets, name lookups, child processes and the pages it shows inside its own.
 - **What Orivon asks about a page leaves by that page's tunnel**: its score, its icon and the files of a first visit, also after the tab has gone elsewhere.
+- **Closing a site's first question while one of its files is still being saved no longer closes the whole browser.**
 
 ## [0.1.2] - 2026-12-24
 
