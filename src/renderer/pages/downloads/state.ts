@@ -71,12 +71,10 @@ export class DownloadsState {
     this.emit({ kind: 'entry', id: entry.id })
   }
 
-  async act (action: ActionId, id: string): Promise<void> {
-    await this.bridge.request('downloads', { type: action, id })
-  }
-
-  async open (id: string): Promise<void> {
-    await this.bridge.request('downloads', { type: 'open', id })
+  /** False when main says it could not be done. */
+  async act (action: ActionId | 'open', id: string): Promise<boolean> {
+    const reply = await this.bridge.request('downloads', { type: action, id }) as { readonly ok?: boolean } | undefined
+    return reply?.ok !== false
   }
 
   async clear (): Promise<void> {
