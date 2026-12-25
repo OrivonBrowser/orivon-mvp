@@ -136,6 +136,11 @@ as it starts, before anything is looked up: a name lookup, TCP and TLS, with no 
 sees the network sees that a node started and which services it is set to ask. Blocks fetched and cache rows are
 committed in batches, so a node that is killed loses at most the last 16 MiB or 5 seconds of them.
 
+**Many blocks of one peer.** A block is asked for over Bitswap on a stream of its own, on the one connection the node keeps to a peer, and any number of them are open side by side. The want
+leaves with the stream's first bytes, so a block costs a round trip and a site's blocks wait for the line and not for each other. The node asks the peers that served it lately while it looks
+the block up; when the lookup names nobody else the want that is out stays as it is, and when it names others they are asked once the first have sent nothing for 0.1 s, or after 2 s. A peer
+is given up for silence, not for being late with one block while it sends others, so a slow line carries each block once. It opens no second connection to a peer to win speed.
+
 **Name resolution.** Every name the node dials is the browser's to resolve, through the host's name lookup: that of a server its HTTP client asks (a lookup service,
 DNS-over-HTTPS, an HTTP provider) and those in peers' addresses (`/dns`, `/dns4`, `/dns6`). A direct node's names go to Chromium's resolver (`../../../main/privacy/chromium-resolver.ts`), where the Secure DNS setting decides whether that is DNS-over-HTTPS; a node on a route with no resolver of its own asks the DNS-over-HTTPS endpoints over it (`../../../main/route/node-dns.ts`), never this computer's. The host answers addresses alone, so the text records behind a `/dnsaddr` name
 are asked of `cloudflare-dns.com` over HTTPS by the node, as a DNSLink is. It opens no port 53 and needs no datagram, so a network that lets no foreign name server through keeps it reading:
