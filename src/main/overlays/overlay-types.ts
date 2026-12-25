@@ -91,6 +91,8 @@ export interface OverlayHost {
   /** Without a name, closes every popup. */
   close: (name?: string) => void
   isOpen: (name: string) => boolean
+  /** The page of an open overlay, to ask it about the keyboard or hand it over; undefined while closed or before it has a view. */
+  page: (name: string) => { isFocused: () => boolean, focus: () => void } | undefined
   /** Whether a popup is up: a popup-layer overlay, or a legacy panel the host adopted (the site-info and Available networks popups). */
   popupOpen: () => boolean
   /** The control an open overlay hangs from has moved (the address pill, after a resize): it is placed under it again. */

@@ -306,13 +306,9 @@ export class PanelHost implements SidePanelHost {
   /** On screen now: open, with room, and not hidden by a fullscreen page. The pane order skips a panel that is not. */
   onScreen (): boolean { return this.visible() }
 
-  /** The panel's own page, found among the window's views by its address. */
-  private ownPage (): WebContents | undefined {
-    for (const child of this.window.window.contentView.children) {
-      const contents = (child as Partial<WebContentsView>).webContents
-      if (contents !== undefined && !contents.isDestroyed() && contents.getURL().includes(`overlay=${SIDE_PANEL_OVERLAY}`)) return contents
-    }
-    return undefined
+  /** The panel's own page: the overlay's, asked of the overlay host, since a website's address can say anything. */
+  private ownPage (): { isFocused: () => boolean, focus: () => void } | undefined {
+    return this.window.overlays.page(SIDE_PANEL_OVERLAY)
   }
 
   /** Keyboard focus is inside the panel: its page, or the view standing in for a guest. */
