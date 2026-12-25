@@ -59,7 +59,7 @@ the page would be asked), which is what a wallet's webcam check goes by before i
 `manifest-stage-granted.ts`, `manifest-stage-site-access.ts`, `optional-permissions.ts`,
 `permission-nag-limit.ts`, `permission-prompt-overlay.ts`, `registry-runner.ts`, `registry.ts`, `request-frames.ts`,
 `shortcuts-page.ts`, `site-reach-runner.ts`, `site-reach.ts`, `store-download-seam.ts`,
-`store-runner.ts`, `store-test-hook.ts` and `unpack-runner.ts`), `node:crypto`, `node:fs`, `node:path`,
+`store-runner.ts`, `store-sessions.ts`, `store-test-hook.ts` and `unpack-runner.ts`), `node:crypto`, `node:fs`, `node:path`,
 `adm-zip`, `pbf`,
 [`../route/own-requests.ts`](../route/own-requests.ts)'s `ownFetch` (the store library's own requests),
 [`../route/site-partition.ts`](../route/site-partition.ts) (durable: which profile a session name stands for, and the names of the two profile sessions), [`../sessions/web-request-owner.ts`](../sessions/web-request-owner.ts)'s `webRequestOwnerFor`/
@@ -131,6 +131,7 @@ same exception, reached only through the virtual specifiers above).
 | `extensions-subsystem.ts` | Registers everything into the running app via `../registry.ts`, including the Chrome Web Store (`store-runner.ts`); also gives each profile session its library instance and the extensions it holds (`prepareProfileSession`, `wakeProfileSession`), and the request rules to a plain-http profile kept in memory |
 | `profile-extensions.ts`, `profile-demand.ts`, `profile-hosts.ts`, `profile-registry.ts` | The person's extensions in a persistent profile session (`../route/site-partition.ts`): one copy of each loaded in the session and kept in step with the default session's, on or off as a whole (`profile-extensions.ts`); whether a website is open in the session, which is what each profile's copies follow (`profile-demand.ts`, no `electron`); the library instance, rules and lifecycle each profile session gets (`profile-hosts.ts`); and the table the host reads to give a tab the instance of its own session (`profile-registry.ts`) |
 | `toolbar-partition.ts` | Points the toolbar's list in a window at the session of the tab in front |
+| `store-sessions.ts` | Fits every session but the default one with the store page's overrides as it is made, installs refused there |
 | `store-test-hook.ts` | Test builds only -- exposes the store methods on `globalThis` for `test/extensions/e2e-extensions-store.test.ts` |
 | `extensions-domain.ts` | The `orivon://extensions` page's `InternalDomain` -- validates every request, wires the pieces above to what the page asks |
 
@@ -225,7 +226,8 @@ renderer rebuild `chrome.*`; the preload defines `webstorePrivate` and `manageme
 refuse redefinition (UPSTREAM.md of `vendor/electron-chrome-web-store`, patch 8), because the native
 `webstorePrivate` crashes the main process when the page's status poll reaches it. `store-runner.ts`
 therefore starts in every runtime: a private one blocks every install by policy before any
-question or icon fetch, and runs no updater.
+question or icon fetch, and runs no updater. `store-sessions.ts` gives every other session (a tunnel's, a profile's, a single
+tab's) the same overrides as it is made, and its store page takes no install and says why.
 
 **A private window runs the extensions the person allowed there, as copies.** `privateWindows` in an extension's prefs is
 the switch on its details page (`details-private-windows.ts`). When a private session's folder is made,

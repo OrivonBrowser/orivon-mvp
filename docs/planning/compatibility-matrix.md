@@ -612,7 +612,7 @@ scripts (isolated and MAIN world, MV2 and MV3), run with the Chromium sandbox on
 | Install: unpacked folder | ✅ | `orivon://extensions` Developer mode (`install-runner.ts`) |
 | Install: `.zip` | ✅ | Symlink entries and path-traversal entries refused |
 | Install: `.crx` (CRX3) | ✅ | Needs the developer's own signature; Orivon's own verifier, not the library's |
-| Install and update from the Chrome Web Store | ✅ | The store's own "Add to Chrome" button, driven from the store page; developer signature and the store's publisher proof both checked before any bytes are kept (`ADR-0043`). The page keeps its own store API through every extension load beside it, and a private window's store page refuses installs |
+| Install and update from the Chrome Web Store | ✅ | The store's own "Add to Chrome" button, driven from the store page; developer signature and the store's publisher proof both checked before any bytes are kept (`ADR-0043`). The page keeps its own store API through every extension load beside it, and a private window's store page refuses installs, as does the store page of a tab with a tunnel or a session of its own, which says so |
 | A held-back update that would widen host access or add a warned permission | ✅ | Shown as pending, not installed silently (T19 subset rule) |
 | Stable id across updates | ✅ | Every loaded copy carries a `key` |
 | Enable / disable | ✅ | Registry entry toggle |

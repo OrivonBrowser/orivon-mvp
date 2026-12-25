@@ -86,6 +86,11 @@ interface ElectronChromeWebStoreOptions {
   autoUpdate?: boolean
 
   /**
+   * Orivon patch: when set, every install from this session's store page is answered with these words.
+   */
+  installRefusal?: string
+
+  /**
    * Minimum supported version of Chrome extensions.
    * Defaults to 3.
    */
@@ -150,6 +155,7 @@ export async function installChromeWebStore(opts: ElectronChromeWebStoreOptions)
     denylist: opts.denylist ? new Set(opts.denylist) : undefined,
     minimumManifestVersion,
     beforeInstall,
+    ...(opts.installRefusal === undefined ? {} : { installRefusal: opts.installRefusal }),
     verifyCrx: opts.verifyCrx,
     onUpdateCheck: opts.onUpdateCheck,
     host: opts.host,

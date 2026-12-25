@@ -7,6 +7,7 @@
 // calls `loadExtension` once the host below is installed (UPSTREAM.md
 // patch 4).
 import { net, webContents } from 'electron'
+import type { Session } from 'electron'
 import {
   installChromeWebStore, updateExtensions
 } from '../../../vendor/electron-chrome-web-store/src/browser/index.js'
@@ -117,6 +118,22 @@ export function recordUpdateCheck (userDataPath: string, result: UpdateCheckResu
     : result.to !== undefined ? `update to ${result.to} available` : 'up to date'
   patchStoreUpdater(userDataPath, result.extensionId, { lastCheckedAt: result.checkedAt, lastResult })
     .catch((error: unknown) => { console.error(`[extensions] could not note the update check of ${result.extensionId}:`, error) })
+}
+
+const ELSEWHERE_REASON = 'Orivon installs extensions only from an ordinary tab. This tab uses a tunnel or a session of its own: open the page without it to install.'
+
+/** The store page in a session other than the default one: its overrides and status answers, and no install. */
+export async function fitStoreSession (ctx: InstallContext, target: Session, preloadPath: string): Promise<void> {
+  await installChromeWebStore({
+    session: target,
+    loadExtensions: false,
+    autoUpdate: false,
+    installRefusal: ELSEWHERE_REASON,
+    preloadPath,
+    verifyCrx,
+    beforeInstall: async () => ({ action: 'deny' }),
+    host: { ...buildWebStoreHost(ctx), installCrx: async () => { throw new Error(ELSEWHERE_REASON) } }
+  })
 }
 
 /** `state.session` is the default session for both the store's own IPC and

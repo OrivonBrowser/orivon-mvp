@@ -65,4 +65,6 @@ export interface WebStoreState {
   verifyCrx: VerifyCrx
   onUpdateCheck: ((result: UpdateCheckResult) => void) | undefined
   host: WebStoreHost | undefined
+  /** Orivon patch: why this session takes no install; unset where it takes them. */
+  installRefusal?: string
 }

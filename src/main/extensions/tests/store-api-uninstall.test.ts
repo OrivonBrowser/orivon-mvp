@@ -57,3 +57,11 @@ describe('chrome.management.uninstall', () => {
     expect(send).not.toHaveBeenCalled()
   })
 })
+
+describe('chrome.webstorePrivate.beginInstall in a session that takes no install', () => {
+  it('answers with the reason before anything is asked or downloaded', async () => {
+    registerWebStoreApi({ session, installing: new Set(), minimumManifestVersion: 3, installRefusal: 'Open this page in an ordinary tab.' } as never)
+    const answer = await handlers.get('chromeWebstore.beginInstall')!(eventFrom({ isDestroyed: () => false, send: vi.fn() }), { id: 'abc', manifest: '{}' })
+    expect(answer).toEqual({ result: 'install_error', message: 'Open this page in an ordinary tab.' })
+  })
+})

@@ -110,6 +110,9 @@ async function beginInstall(
 ) {
   const extensionId = details.id
 
+  // Orivon patch: a session that takes no install says so here, before the icon is fetched or the person asked.
+  if (state.installRefusal !== undefined) return { result: Result.INSTALL_ERROR, message: state.installRefusal }
+
   try {
     if (state.installing.has(extensionId)) {
       return { result: Result.INSTALL_IN_PROGRESS }
