@@ -219,6 +219,14 @@ export function createIntegrationUpdates (deps: IntegrationUpdatesDeps, turns: T
     return update.offered.root?.pointersVerified === false && update.items.some((item) => deps.integrations.grants.get(item.principal)?.publisher?.kind === 'owner')
   }
 
+  /**
+   * Whether `update` brings files that a pointer nobody proved (a DNS answer, a reader's word) named, to an integration whose site is not its own content. A move nobody is
+   * asked about never takes them: `judgePublisher` cannot tell who answered.
+   */
+  function unprovenFiles (update: UpdatePlan): boolean {
+    return update.offered.root?.pointersVerified === false && update.items.some((item) => deps.integrations.grants.get(item.principal)?.publisher?.kind !== 'fixed')
+  }
+
   /** The press found the name unproven: nothing moves, and the person is told, as they are of any update that is refused. */
   async function notProven (origin: string, caller: DialogCaller | undefined, signal: AbortSignal | undefined): Promise<UpdateOutcome> {
     say(`[integrations] ${origin} was not updated: ${NOT_PROVEN}`)
@@ -305,6 +313,10 @@ export function createIntegrationUpdates (deps: IntegrationUpdatesDeps, turns: T
         say(`[integrations] ${origin} offers a version that is not offered to the person: ${NOT_PROVEN}`)
         return { outcome: 'refused', words: [NOT_PROVEN] }
       }
+      if (version !== undefined && unprovenFiles(update)) {
+        say(`[integrations] ${origin} has other files, which a pointer nobody proved names, so they wait for a version that asks`)
+        return { outcome: 'none' }
+      }
       if (version !== undefined) return await moveQuietly(update, version, caller, signal)
       const asked = await ask(update, callerOf(origin, caller), signal)
       if (asked.outcome !== 'update') return asked
@@ -342,7 +354,7 @@ export function createIntegrationUpdates (deps: IntegrationUpdatesDeps, turns: T
       if (looked === 'stopped') return { outcome: 'stopped' } as const
       const fresh = await plan(origin, origin, signal)
       if (looked === 'unproven' || fresh === undefined || !sameBasis(update, fresh)) return quiet ? { outcome: 'none' } as const : { outcome: 'refused', words: [CHANGED_WHILE_ASKED] } as const
-      if (quiet && nameUnproven(fresh)) {
+      if (quiet && unprovenFiles(fresh)) {
         say(`[integrations] ${origin} was not updated: ${NOT_PROVEN}`)
         return { outcome: 'refused', words: [NOT_PROVEN] } as const
       }

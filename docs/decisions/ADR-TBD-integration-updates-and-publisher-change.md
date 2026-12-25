@@ -101,6 +101,8 @@ running behind a router that skips it.
   names it; the hosts are stopped first, and every record of the site then switches in one write. A write the disk refuses, or a
   step that stops after the pin, puts the old tree back, so the records still name files that are held and the hosts start. The old
   tree takes disk room until the move completes or is undone.
+- **A name whose pointers cannot be proven is not moved unasked.** Files a pointer nobody proved names (a DNSLink, a reader's
+  word) are not moved by a look whatever the site's publisher reads as, unless the site is its own content.
 - **A name whose pointers cannot be proven is not updated.** A `.eth` name whose contenthash leads through a DNSLink, or whose
   node cannot prove its answers, never has every pointer verified, so its integrations are not moved by an update: the person
   removes them and adds them again, which asks the install's question.
