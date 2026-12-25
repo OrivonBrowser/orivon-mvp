@@ -129,9 +129,13 @@ export function createProvider (deps: ProviderDeps): IntegrationImplementation {
         if (connection.kind === PLAN_KIND) walk.missed(connection)
         continue
       }
+      // A model that cannot do what is asked is passed over like one that is not listed, so a connection below, or another provider, can answer.
+      // A plan among them still holds back a connection that bills, as one that could not answer.
+      if (engine.capabilityProblem(request, model) !== undefined) {
+        walk.missed(connection)
+        continue
+      }
       if (!walk.passes(connection)) continue
-      const unfit = engine.capabilityProblem(request, model)
-      if (unfit !== undefined) throw deps.errors.refusal(unfit)
       const answer = attempt(connection, model, request, context)
       let step: IteratorResult<EngineItem, EngineFinal>
       try {

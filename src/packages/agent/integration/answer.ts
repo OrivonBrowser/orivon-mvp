@@ -106,6 +106,19 @@ export async function hasNoModel (model: ModelHandle): Promise<boolean> {
   }
 }
 
+/** Whether every model the browser lists says it calls no tools, so no task could run: the agent works through its tools. A list that says nothing of it is not a no. */
+export async function hasNoToolModel (model: ModelHandle): Promise<boolean> {
+  if (typeof model.models !== 'function') return false
+  try {
+    const listed = await model.models()
+    return Array.isArray(listed) && listed.length > 0 && listed.every((entry: unknown) => typeof entry === 'object' && entry !== null && (entry as { tools?: unknown }).tools === false)
+  } catch {
+    return false
+  }
+}
+
+export const NO_TOOLS_WORDS = 'None of your connected AI models can call tools, which the agent needs for a task. Connect one that can, in the AI models package under Integrations on orivon://integrations.'
+
 export const NO_MODEL_WORDS = 'No AI model is connected. Connect one in the AI models package, under Integrations on orivon://integrations.'
 
 /**

@@ -3,7 +3,7 @@
 // outside the page is handed in, so the tests drive it with a store and a model of their own.
 import type { AgentTool } from '@earendil-works/pi-agent-core'
 import type { AgentMode } from '../../../contracts/index.js'
-import { NO_MODEL_WORDS, describeFailure, hasNoModel, instructionsFor, readsPictures } from './answer.js'
+import { NO_MODEL_WORDS, NO_TOOLS_WORDS, describeFailure, hasNoModel, hasNoToolModel, instructionsFor, readsPictures } from './answer.js'
 import type { ModelHandle } from './answer.js'
 import { MAX_CONVERSATIONS, MAX_OUTPUT_TOKENS, MAX_STORED_BYTES, hasRoom, makeRoom, titleOf, withTask } from './bounds.js'
 import type { StoredConversation, StoredTask } from './bounds.js'
@@ -144,6 +144,7 @@ export function createAgentHost (deps: HostDeps): AgentHost {
       const model = await deps.model().catch(() => null)
       if (model === null) { failed(conversation.id, 'no-model', describeFailure('denied')); return }
       if (await hasNoModel(model)) { failed(conversation.id, 'no-model', NO_MODEL_WORDS); return }
+      if (await hasNoToolModel(model)) { failed(conversation.id, 'no-model', NO_TOOLS_WORDS); return }
       await work(turn, conversation, model)
     } finally {
       running = undefined

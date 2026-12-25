@@ -73,6 +73,32 @@ describe('a call', () => {
     expect(r.engine.calls[1]).not.toHaveProperty('effort')
   })
 
+  it('passes over a connection whose model cannot do what is asked, and is unavailable when none can, never invalid', async () => {
+    const asking = { ...ASK, tools: [{ name: 't', description: 'd', parameters: '{}' }] }
+    const r = rig()
+    await r.add({ models: [model('small', { tools: false })] })
+    const second = await r.local()
+    await call(r, asking)
+    expect(ran(r)).toEqual([second])
+
+    const none = rig()
+    await none.add({ models: [model('small', { tools: false })] })
+    const failed = (await call(none, asking)).error
+    expect(failed).toBeDefined()
+    expect(failed?.code).toBeUndefined()
+    expect(ran(none)).toEqual([])
+  })
+
+  it('does not move from a plan whose model cannot do what is asked to a connection that bills, while paying is off', async () => {
+    const r = rig({ plan: fakePlan() })
+    r.store.setModels(await r.plan(), [model('small', { images: false })])
+    await r.add({ models: [model('small', { images: true })] })
+    r.store.setPaid(false)
+    const picture = { input: [{ role: 'user', parts: [{ type: 'image', mediaType: 'image/png', data: new Uint8Array(4) }] }] }
+    expect((await call(r, picture)).error?.code).toBe('limit')
+    expect(ran(r)).toEqual([])
+  })
+
   it('passes over a connection that does not list the model, and is unavailable when none does', async () => {
     const r = rig()
     await r.add({ models: [model('small')] })
@@ -100,11 +126,11 @@ describe('a call', () => {
     expect(ran(r)).toEqual([first])
   })
 
-  it('refuses a request that breaks the rules, or one the model cannot take, as invalid and asks nothing', async () => {
+  it('refuses a request that breaks the rules as invalid, has none for one no model can take, and asks nothing', async () => {
     const r = rig()
     await r.add()
     expect((await call(r, { input: [] })).error?.code).toBe('invalid')
-    expect((await call(r, { input: [{ role: 'user', parts: [{ type: 'image', mediaType: 'image/png', data: new Uint8Array([1]) }] }] })).error?.code).toBe('invalid')
+    expect((await call(r, { input: [{ role: 'user', parts: [{ type: 'image', mediaType: 'image/png', data: new Uint8Array([1]) }] }] })).error).toMatchObject({ message: 'no connection can answer' })
     expect(r.engine.calls).toEqual([])
   })
 
