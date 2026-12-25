@@ -275,6 +275,8 @@ it('upgrades a named http address, offers the way through when that fails, and n
     // Continue opens the http page, and the host is not asked about again.
     await visit(chrome, `http://up.test/third`)
     warning = await sheet()
+    // Main ignores Continue until the sheet has been still for a moment.
+    await warning.waitForTimeout(800)
     await warning.click('.https-continue').catch((error: unknown) => { if (!/Target page, context or browser has been closed/.test(String(error))) throw error })
     expect(await waitFor(() => hasSeen(plainSeen, '/third'))).toBe(true)
     expect(seenWith(plainSeen, '/third')?.headers['host']).toBe('up.test')
