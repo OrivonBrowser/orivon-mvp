@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
 import { nodeFs } from '../node-fs-adapter.js'
+import { LIMITS } from '../../../contracts/index.js'
 
 // `nodeFs(...).open` -- the real fd-backed half of orivon.fs.open
 // (capabilities/fs.ts's own createFsCapability parks it there; this is the
@@ -325,5 +326,34 @@ describe('nodeFs(...).open -- destroy() teardown is conditional on the close rea
     await opened.destroy('closed')
 
     await expect(opened.read({ position: 0, length: 1 })).rejects.toBeTruthy()
+  })
+})
+
+describe('how much one read holds in the browser process', () => {
+  // A sparse file: its size costs nothing, so an app can make it as large as it likes.
+  async function sparse (size: number): Promise<{ fs: ReturnType<typeof nodeFs>, path: string }> {
+    const fs = await tempRoot()
+    const path = join(fs.rootFor(APP), 'large.bin')
+    const opened = await fs.open(path, 'w')
+    await opened.truncate(size)
+    await opened.destroy('closed')
+    return { fs, path }
+  }
+
+  it('answers a longer length short, and goes on from there', async () => {
+    const { fs, path } = await sparse(LIMITS.fileReadBytes + 10)
+    const opened = await fs.open(path, 'r')
+
+    expect((await opened.read({ position: 0, length: Number.MAX_SAFE_INTEGER })).byteLength).toBe(LIMITS.fileReadBytes)
+    expect((await opened.read({ position: LIMITS.fileReadBytes, length: LIMITS.fileReadBytes })).byteLength).toBe(10)
+    await opened.destroy('closed')
+  })
+
+  it('refuses to take a file past the whole-file size, and takes a small one', async () => {
+    const { fs, path } = await sparse(LIMITS.wholeFileReadBytes + 1)
+    await expect(fs.readFile(path)).rejects.toMatchObject({ name: 'OrivonError', code: 'limit' })
+
+    await fs.writeFile(path, new Uint8Array([1, 2, 3]))
+    expect(await fs.readFile(path)).toEqual(new Uint8Array([1, 2, 3]))
   })
 })

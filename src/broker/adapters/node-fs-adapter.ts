@@ -33,6 +33,8 @@ import type { CloseReason } from '../handles/handle-contracts.js'
 import { createFolderWatcher } from './folder-watcher.js'
 import { appDataRoot, originHash } from '../grants/origin-hash.js'
 import { readDescriptorLimit } from './descriptor-limit.js'
+import { fail } from '../errors.js'
+import { LIMITS } from '../../contracts/index.js'
 
 /**
  * `OpenedFile` over a real `fs.promises.FileHandle`. `readable`/`writable`
@@ -75,7 +77,7 @@ function openFile (path: string, flags: string): Promise<OpenedFile> {
         // growing the file after this stat is a short read exactly as
         // permitted; one shrinking it is `handle.read`'s own EOF case.
         const { size } = await handle.stat()
-        const clamped = Math.max(0, Math.min(length, size - position))
+        const clamped = Math.max(0, Math.min(length, size - position, LIMITS.fileReadBytes))
         const buffer = Buffer.alloc(clamped)
         const { bytesRead } = await handle.read({ buffer, position, length: clamped })
         // Same copy discipline as readFile above -- see that method's own
@@ -342,6 +344,8 @@ export function nodeFs (userDataPath: string): BrokerFs {
     // this idea (code-guidelines.md Rule 3), and every method below follows
     // the same no-catch rule for the same reason.
     readFile: async (path) => {
+      // Asked before reading: an app sizes its own file as it likes, sparsely and at no cost.
+      if ((await fsStat(path)).size > LIMITS.wholeFileReadBytes) throw fail('limit', 'the file is too large to read whole; read it in pieces')
       const buffer = await fsReadFile(path)
       // A COPY, not a zero-copy view over `buffer.buffer`. A Node Buffer is
       // a Uint8Array, but it can be a window into Node's shared allocation
