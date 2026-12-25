@@ -38,7 +38,8 @@ export function toastOverlayFor (reveal: (path: string) => void): OverlayDef {
           revealPath = typeof payload['revealPath'] === 'string' ? payload['revealPath'] : undefined
           code = payload['code']
           const view = toastView(code, name, revealPath !== undefined)
-          lifetime = view.sticky ? undefined : view.action === undefined ? TOAST_MS : TOAST_ACTION_MS
+          // A lost form is said while the tab loads elsewhere, so it is read after the page changes, and as long as an offer.
+          lifetime = view.sticky ? undefined : view.action === undefined && code !== 'formNotSent' ? TOAST_MS : TOAST_ACTION_MS
           start()
           return view
         },
@@ -61,6 +62,7 @@ export function toastOverlayFor (reveal: (path: string) => void): OverlayDef {
           }
           return undefined
         },
+        staysOnNavigation: () => code === 'formNotSent',
         closed: () => { stop(); code = undefined; revealPath = undefined; lifetime = undefined }
       }
     }

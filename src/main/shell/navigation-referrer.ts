@@ -163,6 +163,11 @@ function sameOrigin (source: URL, target: string): boolean {
   }
 }
 
+/** Whether the page's note says the navigation `initiator` started to `target` posts a form. */
+export function carriesBody (initiator: string, target: string, report: NavigationReport | undefined): boolean {
+  return report !== undefined && report.post === true && report.href === initiator && sameAddress(report.destination, target)
+}
+
 /**
  * Whether the navigation `initiator` started to `target` is known to carry no body: the page's note is about this navigation
  * and says no form was submitted. A navigation the page did not report, or reported without saying, is not known to be one.

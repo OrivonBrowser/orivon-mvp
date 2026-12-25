@@ -3,7 +3,7 @@
 // that navigation in another session (./navigation-referrer.ts).
 import { ipcMain } from 'electron'
 import type { WebContents } from 'electron'
-import { carriesNoBody, parseReport, referrerFor } from './navigation-referrer.js'
+import { carriesBody, carriesNoBody, parseReport, referrerFor } from './navigation-referrer.js'
 import type { NavigationReferrer, NavigationReport } from './navigation-referrer.js'
 import { referrerPolicyHeaderOf } from './page-referrer-policy.js'
 import type { ShellInstaller } from './shell-installers.js'
@@ -53,6 +53,11 @@ export function referrerOfInitiator (wc: WebContents, initiatorUrl: string | und
   } catch {
     return undefined
   }
+}
+
+/** Whether the top frame (at `initiatorUrl`) said that its navigation to `target` submits a form's fields. */
+export function submitsForm (wc: WebContents, initiatorUrl: string | undefined, target: string): boolean {
+  return initiatorUrl !== undefined && carriesBody(initiatorUrl, target, notes.get(wc))
 }
 
 /**
