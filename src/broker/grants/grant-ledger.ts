@@ -10,7 +10,7 @@ import { acknowledgeRollback, hydrateFloor, hydrateRollbackAcknowledgedVersion, 
 import type { ParsedPattern } from '../policy/connect-patterns.js'
 import type { ParsedPatternsCache } from './parsed-patterns-cache.js'
 import { createParsedPatternsCache } from './parsed-patterns-cache.js'
-import { persistGrants, replaceHydratedGrants } from './grant-persistence.js'
+import { dropUnfitting, persistGrants, replaceHydratedGrants } from './grant-persistence.js'
 import type { SupersededGrant } from './grant-persistence.js'
 import { clearDeclinedConsent, hydrateDeclinedCapabilities, recordDeclinedConsent } from './declined-consent.js'
 import { chargeFsBytes, releaseFsBytes, reserveFsBytes, socketAllowance } from './resource-limits.js'
@@ -31,6 +31,8 @@ function newGrantId (): GrantId {
 
 interface OriginRecord {
   manifest: Manifest | undefined
+  /** The hash-pinned manifest a restored app was hydrated from, standing in for `manifest` until one is registered. */
+  pinnedManifest?: Manifest
   /**
    * At most one LIVE grant per capability kind. Granting again replaces it --
    * see `createBroker`'s `grant()` on why the replacement mints a fresh
@@ -97,7 +99,8 @@ interface OriginRecord {
  * manifest declares -- that is whoever ISSUES the grant's job (the
  * permission prompt, policy/update.ts's re-consent decision). The one
  * exception is a grant RESTORED from disk (A23): `registerApp` re-validates
- * those against the current manifest before they ever reach `grants`.
+ * those against the current manifest before they ever reach `grants`, and the
+ * first registration also takes what no longer fits off the disk.
  *
  * BROKER-INTERNAL, the same way OriginTable (../handles/handle-store.ts) is
  * private to HandleTable -- `canonical()` in index.ts normalises an origin
@@ -194,6 +197,7 @@ export class GrantLedger {
     const record = this.#record(origin)
     if (record.grantsHydrated) return []
     record.grantsHydrated = true
+    for (const registered of [record.pinnedManifest, manifest]) if (registered !== undefined) dropUnfitting(this.#storage, origin, registered, newGrantId)
     return this.#hydrateGrants(record, origin, manifest)
   }
 
@@ -215,6 +219,7 @@ export class GrantLedger {
    */
   hydrateFromPinnedManifest (origin: string, manifest: Manifest): readonly SupersededGrant[] {
     const record = this.#record(origin)
+    record.pinnedManifest = manifest
     if (record.grantsHydrated) return []
     return this.#hydrateGrants(record, origin, manifest)
   }
