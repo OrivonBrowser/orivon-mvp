@@ -15,8 +15,8 @@
  * - `namespace` is one of the resolver's own `namespaces`, never `*`.
  *
  * The browser refuses the install when a host is a public suffix, ICANN's or a private one, or is equal to, under or over a host another
- * installed name resolver declares or the browser lists itself. Declaring a gateway grants nothing: the install question lists it as
- * "Opens links to <host> as <namespace> names", and it is in force only while the resolver's row for the namespace is on and that grant is
+ * installed name resolver declares or the browser lists itself. Declaring a gateway grants nothing: the install question says, in a High
+ * row, that links to the host open as names and that what websites load from it is replaced, and it is in force only while the resolver's row for the namespace is on and that grant is
  * on. An update that names a host the person did not accept asks again.
  *
  * In force, a web address under `host` opens as the name it stands for, a tab's own address and what a page loads from it (a frame

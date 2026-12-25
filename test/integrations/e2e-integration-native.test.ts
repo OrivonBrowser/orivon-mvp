@@ -67,8 +67,9 @@ it('[app:integration-native-program] a node the person added runs its declared p
       const page = await waitQuestion(app, 90_000)
       await page.waitForSelector('.q:not(.arming)')
       const row = (await readChoiceDetails(page)).find((each) => each.message === 'Run Fixture shell, a program on this computer')
-      const [runs = '', lead, ...commands] = row?.lines ?? []
+      const [runs = '', looked = '', lead, ...commands] = row?.lines ?? []
       check(`the question names the program and the file, and claims to know whose it is only where that is checked (${runs})`, runs.includes(`Orivon starts only a file named ${PROGRAM_FILE}`) && runs.includes('belongs to you') === (process.platform !== 'win32'))
+      check(`and names the folder the program is looked for in first (${looked})`, looked.startsWith(`Orivon looks for ${PROGRAM_FILE} in "`) && looked.endsWith('before the folders of your search path.'))
       check(`and lists each command line as its author's (${JSON.stringify([lead, commands])})`, lead === 'The integration\'s author wrote the commands it is started with:' && commands.length === 4 && commands.every((line) => line.startsWith(`${PROGRAM_FILE} -e "`)) && commands[0] === `${PROGRAM_FILE} -e "process.stdin.pipe(process.stdout)"`)
       await answerQuestion(app, 'Add to browser')
       const added = await outcome(app, 1)

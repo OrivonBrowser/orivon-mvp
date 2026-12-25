@@ -24,7 +24,7 @@ function deps (over: Partial<NativeHostsDeps> = {}): NativeHostsDeps {
     limiter: undefined,
     privateSession: false,
     home: '/nonexistent',
-    workRoot: '/nonexistent',
+    webFolders: [], workRoot: '/nonexistent',
     log: () => {},
     ...over
   }

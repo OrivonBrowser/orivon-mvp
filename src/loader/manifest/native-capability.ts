@@ -15,7 +15,10 @@ const ENV_NAME = /^[A-Za-z_][A-Za-z0-9_]{0,63}$/
 const PLACE = /^(?:\/|~\/|[A-Za-z]:[\\/])/
 
 /** A folder, file or Windows registry key that is looked for: nothing relative, which would be read from wherever the browser runs. */
-const REFUSAL = /^(?:\/|~\/|[A-Za-z]:[\\/]|\\\\|(?:HKLM|HKCU|HKEY_LOCAL_MACHINE|HKEY_CURRENT_USER)\\)/i
+const REFUSAL = /^(?:\/|~\/|[A-Za-z]:[\\/]|(?:HKLM|HKCU|HKEY_LOCAL_MACHINE|HKEY_CURRENT_USER)\\)/i
+
+/** A network share or a device path, in either slash: reading one asks another computer, and tells it who is asking. */
+const SHARE = /^[\\/]{2}/
 
 const MAX_PROGRAMS = 4
 const MAX_COMMANDS = 8
@@ -58,13 +61,13 @@ function named<T> (raw: unknown, at: string, min: number, max: number, read: (va
 
 function readPlace (raw: unknown, at: string): string {
   const place = plain(raw, at, MAX_PATH_LENGTH)
-  if (!PLACE.test(place) || place.split(/[\\/]/).includes('..')) reject(`${at} must be a folder from the root of a disk or from "~/", with no "..", got ${describeValue(place)}`)
+  if (!PLACE.test(place) || SHARE.test(place) || place.split(/[\\/]/).includes('..')) reject(`${at} must be a folder from the root of a disk or from "~/", on this computer and with no "..", got ${describeValue(place)}`)
   return place
 }
 
 function readRefusal (raw: unknown, at: string): string {
   const path = plain(raw, at, MAX_PATH_LENGTH)
-  return REFUSAL.test(path) ? path : reject(`${at} must be an absolute path, one starting with "~/", or a Windows registry key, got ${describeValue(path)}`)
+  return REFUSAL.test(path) && !SHARE.test(path) ? path : reject(`${at} must be an absolute path, one starting with "~/", or a Windows registry key, got ${describeValue(path)}`)
 }
 
 function readCommand (raw: unknown, at: string): readonly string[] {

@@ -13,7 +13,7 @@ import { ORIGIN, grantFor, installed, profile } from '../../integrations/tests/s
 const userData = mkdtempSync(join(tmpdir(), 'orivon-grants-after-'))
 const closed = vi.hoisted(() => vi.fn())
 
-vi.mock('electron', () => ({ app: { getPath: () => userData }, MessageChannelMain: class {}, session: {}, webContents: {}, WebContentsView: class {}, dialog: {}, BaseWindow: class {}, BrowserWindow: class {}, ipcMain: {}, utilityProcess: {}, net: {}, protocol: {}, shell: {}, Menu: {}, screen: {}, nativeTheme: {}, nativeImage: {}, clipboard: {}, safeStorage: {}, powerMonitor: {}, systemPreferences: {} }))
+vi.mock('electron', () => ({ app: { getPath: () => userData, getName: () => 'orivon' }, MessageChannelMain: class {}, session: {}, webContents: {}, WebContentsView: class {}, dialog: {}, BaseWindow: class {}, BrowserWindow: class {}, ipcMain: {}, utilityProcess: {}, net: {}, protocol: {}, shell: {}, Menu: {}, screen: {}, nativeTheme: {}, nativeImage: {}, clipboard: {}, safeStorage: {}, powerMonitor: {}, systemPreferences: {} }))
 vi.mock('../panel-view.js', async (importOriginal) => ({ ...await importOriginal<typeof import('../panel-view.js')>(), closePanelsOf: closed }))
 
 const { createIntegrationHostSubsystem } = await import('../integration-host-subsystem.js')
@@ -31,7 +31,7 @@ describe('the grants of an Account, when the installed integrations are put back
     service.grants.put(grantFor(account, ORIGIN, { grants: [{ id: 'account', risk: 10, optional: false, on: true }] }))
     let held = false
     const ledger: Array<(origin: string, scope?: 'code') => void> = []
-    const ctx = createSubsystemContext({ getPath: () => userData } as unknown as App, false)
+    const ctx = createSubsystemContext({ getPath: () => userData, getName: () => 'orivon' } as unknown as App, false)
     publishIntegrations(ctx, service)
     publishRoutes(ctx, { hub: { onChange: () => () => {}, routeVia: () => undefined }, controller: {}, onHostsMoved: () => () => {} } as never)
     await createIntegrationHostSubsystem().afterReady?.(ctx)

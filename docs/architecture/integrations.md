@@ -598,7 +598,8 @@ content the node was pinned from, or 'Not rated'. The node's own claim about its
 
 The question has one row for each grant of the integration itself and each group of each code it uses. Each kind the
 declaration lists in `capabilities` is one more required row, in the words a site's prompt uses for the same kind and with the
-one risk table's risk for the patterns the declaration names; nothing else is said about it. A name resolver that lists
+one risk table's risk for the patterns the declaration names, and under it the sentence a site's row says, such as the home-network or
+`localhost` addresses a wildcard does not cover. A name resolver that lists
 `gateways` has one required row naming every host. A row the
 integration cannot work without has no switch and reads 'Required'; the others start on. A button that adds needs a
 second press while a High or Severe row is on. Only Add to browser adds anything.
@@ -897,7 +898,8 @@ confirmation and the sheet that read a declaration follow.
 `<labels><namespace>`. A host is lower-case ASCII of two labels or more, with no scheme, port or path, and each is listed once; the namespace
 is one of the resolver's own, never `*`. The browser refuses the install when a host is a public suffix, ICANN's or a private one, or is equal
 to, under or over a host another installed name resolver declares or the browser lists itself. A declaration grants nothing: the install
-question lists the gateways in one row ("Opens links to eth.limo and eth.link as .eth names", risk 6, *provisional*), and an update that names
+question lists the gateways in one row ("Opens links to eth.limo and eth.link as .eth names, and replaces what any website loads from there, scripts
+included, with those names' files", risk 7, *provisional*), and an update that names
 a host the person has not accepted asks again. A gateway is in force while the resolver's row for the namespace is on and not revoked and the
 person's record holds that row on (the rows the browser ships list theirs themselves and have no row to accept).
 In force, an address under the host opens as the name, a tab's own address and what a page loads from it, a frame excepted, whenever the

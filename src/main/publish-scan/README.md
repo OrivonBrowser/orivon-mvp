@@ -58,7 +58,7 @@ first 8 KiB is binary and given to no text rule. A `.map` file is a finding by i
 ## Bounds
 
 All in `limits.ts`: files visited, folders listed, folder depth, bytes read in all, the size of one read (what the verifier host returns
-for one file), time, and findings kept (the scan says how many it left out). A folder of more entries than one listing
+for one file), time, and findings kept (the scan says how many it left out; a warning makes room for a blocking finding, so what is left out can never turn a blocked result into a pass). A folder of more entries than one listing
 returns is cut and says so.
 
 ## It does not strip

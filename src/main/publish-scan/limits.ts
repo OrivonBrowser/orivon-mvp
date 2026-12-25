@@ -16,7 +16,7 @@ export const MAX_SCAN_MS = 120_000
 export const MAX_FILE_BYTES = MAX_CODE_READ_BYTES
 /** Files read at the same time. */
 export const FILE_READ_CONCURRENCY = 4
-/** Findings kept in one scan; past it the scan says how many it left out. */
+/** Findings kept in one scan; past it the scan says how many it left out, and a warning makes room for a finding that blocks. */
 export const MAX_FINDINGS = 200
 /** Other servers listed for one file. */
 export const MAX_ORIGINS_PER_FILE = 20
