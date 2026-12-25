@@ -207,6 +207,10 @@ export async function finishInstall (ctx: InstallContext, pending: PendingInstal
   const loadedNow = ctx.session.extensions.getExtension(id)
   const wasLoaded = loadedNow != null
   if (wasLoaded) ctx.session.extensions.removeExtension(id)
+  // A changed manifest `key` gives this slot a new id: the copy running under the old one is unloaded too.
+  const renamed = previousInSlot.filter((existing) => existing.id !== id)
+  const stopped = renamed.filter((existing) => ctx.session.extensions.getExtension(existing.id) != null)
+  for (const existing of stopped) ctx.session.extensions.removeExtension(existing.id)
 
   // A same-version reinstall (Developer mode's Reload with no version bump,
   // or a same-version store reinstall) targets its own previous folder:
@@ -239,6 +243,7 @@ export async function finishInstall (ctx: InstallContext, pending: PendingInstal
     if (pending.inPlace === undefined) restoreBaseManifest(slotDir, previousBase)
     if (droppedRulesetChoice !== null) writeEnabledRulesetOverride(slotDir, droppedRulesetChoice)
     if (asideDir === undefined) {
+      for (const existing of stopped) await ctx.session.extensions.loadExtension(existing.path, { allowFileAccess: false })
       // The folder of an extension that ships with Orivon is the application's, never this install's to remove.
       if (pending.inPlace === undefined) rmSync(targetDir, { recursive: true, force: true })
       const previous = previousInSlot[0]
@@ -249,6 +254,7 @@ export async function finishInstall (ctx: InstallContext, pending: PendingInstal
     }
     rmSync(targetDir, { recursive: true, force: true })
     renameSync(asideDir, targetDir)
+    for (const existing of stopped) await ctx.session.extensions.loadExtension(existing.path, { allowFileAccess: false })
     if (wasLoaded) await ctx.session.extensions.loadExtension(targetDir, { allowFileAccess: false })
   }
 
@@ -263,7 +269,7 @@ export async function finishInstall (ctx: InstallContext, pending: PendingInstal
   const now = Date.now()
   const replaced = previousInSlot.find((existing) => existing.id === id)
   // An update or reinstall keeps the person's choice: a disabled extension is written and registered, never loaded.
-  const enabled = replaced?.enabled ?? true
+  const enabled = (replaced ?? previousInSlot[0])?.enabled ?? true
   const entry: InstalledExtension = {
     id,
     name: facts.name,
@@ -352,6 +358,7 @@ export async function finishInstall (ctx: InstallContext, pending: PendingInstal
     if (previous.path !== entry.path && isProfileFolder(ctx.userDataPath, previous.path)) rmSync(previous.path, { recursive: true, force: true })
   }
   if (asideDir !== undefined) rmSync(asideDir, { recursive: true, force: true })
+  for (const existing of renamed) ctx.prefs?.forget(existing.id)
 
   return { installed: true, entry }
 }
