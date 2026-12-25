@@ -1,7 +1,7 @@
 // What `window.orivonIntegration` is made of, with no Electron in it: the isolated-world half of the host's channel (which document the
 // preload is declared to run in is `integration-host-launch.ts`). Everything the page can call is a closure over state that stays in the isolated
 // world (T17); nothing here keeps a reference the page could reach. The page-facing half is integration-host-world.ts.
-import { AGENT_MODES, AGENT_PLAN_LIMITS, USE_LIMITS } from '../contracts/index.js'
+import { USE_LIMITS } from '../contracts/index.js'
 import type { AgentMode, AgentPlanStep } from '../contracts/index.js'
 import type { OrivonErrorCode } from '../contracts/errors.js'
 import { MAX_CONDITION_ID_CHARS, conditionWordsOf } from '../integrations/condition-report.js'
@@ -11,6 +11,7 @@ import { PROGRESS_LINES_PER_SECOND } from '../integrations/progress-line.js'
 import { statementOf } from '../integrations/report-facts.js'
 import { MAX_STEP_DETAIL, fractionOf, lineOf } from '../protocols/resolution/progress.js'
 import { createForgetHearing } from './forget-hearing.js'
+import { isAgentMode, planOf } from './integration-host-agent.js'
 import { toOrivonError } from './orivon-error.js'
 import type { HostTunnel, HostTunnelBridge } from './integration-host-tunnel.js'
 import type { StreamSource } from './surface/main-world-code-stream.js'
@@ -46,6 +47,8 @@ export interface HostCodeSpec {
   readonly code: string
   readonly functions: readonly string[]
   readonly streams?: readonly string[]
+  /** The functions the browser ends by no time: the person, or the Account they asked, answers when they do. */
+  readonly noDeadline?: readonly string[]
 }
 
 /** The closures the main-world installer is handed. Every one throws or rejects with a plain object, which survives the bridge. */
@@ -117,7 +120,7 @@ interface Lines {
 interface Waiting {
   readonly resolve: (value: unknown) => void
   readonly reject: (error: unknown) => void
-  readonly timer: ReturnType<typeof setTimeout>
+  readonly timer: ReturnType<typeof setTimeout> | undefined
   /** The request asked for proof beside the answer, which then resolves to the value with what the browser said of it. */
   readonly proof?: true
 }
@@ -128,20 +131,6 @@ interface Waiting {
  * run in the main world through the dispatcher `provide` handed over, and the answer goes back as a reply. A request made before
  * the port arrives is held and sent when it does. A tunnel host is given `makeTunnel`, which is handed the runtime's way to post.
  */
-/** The steps of a plan as plain data: each a code, a function and a reason of text, copied so nothing the page holds travels. */
-function planOf (steps: unknown): Array<{ code: string, fn: string, why: string }> {
-  if (!Array.isArray(steps) || steps.length === 0 || steps.length > AGENT_PLAN_LIMITS.steps) throw refusal('invalid', `a plan has 1 to ${String(AGENT_PLAN_LIMITS.steps)} steps`)
-  return (steps as unknown[]).map((step) => {
-    const given = typeof step === 'object' && step !== null && !Array.isArray(step) ? step as Record<string, unknown> : undefined
-    const { code, fn, why } = given ?? {}
-    if (given === undefined || Object.keys(given).length !== 3 || typeof code !== 'string' || typeof fn !== 'string' || typeof why !== 'string') throw refusal('invalid', 'a step holds a code, a function and a reason, all text')
-    return { code, fn, why }
-  })
-}
-
-/** What the browser answered to a request for the agent's mode, when it is one of the four; anything else is no answer the page may be given. */
-const isAgentMode = (value: unknown): value is AgentMode => typeof value === 'string' && (AGENT_MODES as readonly string[]).includes(value)
-
 export function createHostRuntime (allowed: HostProvides = {}, makeTunnel?: (post: (message: FromIntegration) => void) => HostTunnel, agent = false): HostRuntime {
   const provided = new Map<string, Provided>()
   /** The largest number of calls a `provide` said the page answers at once. */
@@ -172,9 +161,13 @@ export function createHostRuntime (allowed: HostProvides = {}, makeTunnel?: (pos
 
   const tunnel = makeTunnel?.(post)
 
-  const request = async (build: (id: number) => FromIntegration, proof?: true): Promise<unknown> => await new Promise<unknown>((resolve, reject) => {
+  /** `<code> <function>` of every function a `use` answer named as having no deadline. */
+  const unbounded = new Set<string>()
+
+  /** With `timed` false nothing here ends the request: only the browser's answer does. */
+  const request = async (build: (id: number) => FromIntegration, proof?: true, timed = true): Promise<unknown> => await new Promise<unknown>((resolve, reject) => {
     const id = nextId++
-    const timer = setTimeout(() => {
+    const timer = !timed ? undefined : setTimeout(() => {
       waiting.delete(id)
       reject(refusal('timeout', 'the browser did not answer'))
     }, REQUEST_TIMEOUT_MS)
@@ -377,10 +370,14 @@ export function createHostRuntime (allowed: HostProvides = {}, makeTunnel?: (pos
       if (atOnce !== undefined) answersAtOnce = Math.max(answersAtOnce ?? 0, atOnce)
       post({ type: 'ready', provides: [...provided.keys()], ...(answersAtOnce === undefined ? {} : { atOnce: answersAtOnce }) })
     },
-    use: async (codes, groups) => await request((id) => groups === undefined ? { type: 'use', id, codes: [...codes] } : { type: 'use', id, codes: [...codes], groups: [...groups] }) as ReadonlyArray<HostCodeSpec | null>,
+    use: async (codes, groups) => {
+      const specs = await request((id) => groups === undefined ? { type: 'use', id, codes: [...codes] } : { type: 'use', id, codes: [...codes], groups: [...groups] }) as ReadonlyArray<HostCodeSpec | null>
+      for (const spec of Array.isArray(specs) ? specs : []) for (const fn of spec?.noDeadline ?? []) unbounded.add(`${spec!.code} ${fn}`)
+      return specs
+    },
     callCode: async (code, fn, args, serving, proof) => {
       if (proof !== undefined && !isProofAsk(proof)) throw refusal('invalid', 'proof is with or only')
-      return await request((id) => ({ type: 'call-code', id, code, fn, args: [...args], ...(serving === undefined ? {} : { serving }), ...(proof === undefined ? {} : { proof }) }), proof === undefined ? undefined : true)
+      return await request((id) => ({ type: 'call-code', id, code, fn, args: [...args], ...(serving === undefined ? {} : { serving }), ...(proof === undefined ? {} : { proof }) }), proof === undefined ? undefined : true, !unbounded.has(`${code} ${fn}`))
     },
     callStream: (code, fn, args, serving) => {
       const id = nextId++

@@ -67,7 +67,8 @@ when the person added it and nothing else: no principal, no declaration and no f
 when the tab that placed it has the same tunnel choice: a tab sent through Nym shows its widgets through Nym, and a widget is made
 again in the session of a choice the tab takes after it was placed. Every popup is refused, and a navigation of the main frame that
 leaves the widget's origin and path is cancelled. The view is not a tab, so no tab list, history or session restore sees it. A
-question its page asks has no tab to be drawn in, so it is refused (`widget-pages.ts`), never drawn over the tab in front.
+question its page asks has no tab to be drawn in, so it is refused (`widget-pages.ts`), never drawn over the tab in front: the view
+is made with `disableDialogs`, so `alert` and `confirm` return as dismissed with no box, `prompt` answers null and printing is refused.
 
 **A placement is bound to the tab that made the call.** The router hands only the browser's own providers the page behind a call,
 and `place`, `move` and `remove` refuse a call whose page has left the origin that holds the grant. The host ends a tab's placements

@@ -43,7 +43,7 @@ describe('the Account through the channel of a site\'s own integration', () => {
     const offered = rig({ account: door().door })
     offered.channel.receive({ type: 'use', id: 1, codes: [ACCOUNT_CODE] })
     await settle()
-    expect(answersOf(offered.sent)).toEqual([{ type: 'answer', id: 1, ok: true, value: [{ code: ACCOUNT_CODE, functions: ['accountGetKey', 'accountOperate'] }] }])
+    expect(answersOf(offered.sent)).toEqual([{ type: 'answer', id: 1, ok: true, value: [{ code: ACCOUNT_CODE, functions: ['accountGetKey', 'accountOperate'], noDeadline: ['accountGetKey', 'accountOperate'] }] }])
     const closed = rig({ account: door(undefined, null).door })
     closed.channel.receive({ type: 'use', id: 1, codes: [ACCOUNT_CODE] })
     await settle()
@@ -146,7 +146,7 @@ describe('the Account through that channel while the person has the Account\'s s
     off.delete(ACCOUNT_CODE)
     r.channel.receive({ type: 'use', id: 2, codes: [ACCOUNT_CODE] })
     await settle()
-    expect(answersOf(r.sent).at(-1)).toEqual({ type: 'answer', id: 2, ok: true, value: [{ code: ACCOUNT_CODE, functions: ['accountGetKey', 'accountOperate'] }] })
+    expect(answersOf(r.sent).at(-1)).toEqual({ type: 'answer', id: 2, ok: true, value: [{ code: ACCOUNT_CODE, functions: ['accountGetKey', 'accountOperate'], noDeadline: ['accountGetKey', 'accountOperate'] }] })
   })
 
   it('refuses a call of the Account to the host the door is offered to, as unavailable, without reaching the door, and serves again when the switch is on', async () => {

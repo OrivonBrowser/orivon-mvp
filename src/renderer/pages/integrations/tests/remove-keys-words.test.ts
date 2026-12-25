@@ -1,6 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { FakeNode } from '../../../tests/fake-dom.js'
-import type { IntegrationRow, PageContext } from '../types.js'
+import type { EntryDetail, IntegrationRow, PageContext, Snapshot } from '../types.js'
+import { healthView } from '../views/health.js'
+import { actionsSection } from '../views/sections/actions.js'
 import { removeCell } from '../views/row.js'
 import { disarm, onArmChange } from '../views/two-press.js'
 import { REMOVE_KEYS_WORDS } from '../wallet-words.js'
@@ -47,5 +49,42 @@ describe('what the second press of Remove says', () => {
     expect(rest.textContent).toBe('Remove')
     expect(armed.textContent).toBe('Press again to remove')
     expect(armed.getAttribute('aria-label')).toBe('Confirm removing Some Account')
+  })
+})
+
+/** The button of `root` that reads Remove, pressed once and drawn again by `draw`. */
+function armedButton (draw: () => FakeNode): { rest: FakeNode, armed: FakeNode } {
+  const find = (): FakeNode => {
+    const found = draw().querySelectorAll('.btn').find((node) => /Remove|Press again/.test(node.textContent))
+    if (found === undefined) throw new Error('no Remove button')
+    return found
+  }
+  const rest = find()
+  onArmChange(() => {})
+  ;(rest as unknown as { onclick: () => void }).onclick()
+  return { rest, armed: find() }
+}
+
+describe.each([['that keeps keys on this computer', true], ['of any other kind', false]] as const)('Remove for an integration %s, away from the list', (_name, keeps) => {
+  const row = rowOf({ type: 'account', builtIn: false, turnedOff: 'publisher-changed', health: { status: 'off' }, ...(keeps ? { keepsKeys: true } : {}) } as unknown as Partial<IntegrationRow>)
+  const words = keeps ? REMOVE_KEYS_WORDS : 'Press again to remove'
+  const label = keeps ? 'Confirm removing Some Account: its recovery phrases are deleted with it' : 'Confirm removing Some Account'
+  const context = { ...CONTEXT, snapshot: { rows: [row], groups: [], gaps: [] } as unknown as Snapshot, isPrivate: false } as PageContext
+
+  it('says so on the integration\'s own page', () => {
+    const entry = { id: row.id, name: row.name, removable: true } as unknown as EntryDetail
+    const { armed } = armedButton(() => actionsSection.render([row], context, entry) as unknown as FakeNode)
+    expect(armed.textContent).toBe(words)
+    expect(armed.getAttribute('aria-label')).toBe(label)
+  })
+
+  it('says so on its Health card', () => {
+    const { armed } = armedButton(() => {
+      const root = new FakeNode('div')
+      healthView.render(root as unknown as HTMLElement, { view: 'health' }, context)
+      return root
+    })
+    expect(armed.textContent).toBe(words)
+    expect(armed.getAttribute('aria-label')).toBe(label)
   })
 })

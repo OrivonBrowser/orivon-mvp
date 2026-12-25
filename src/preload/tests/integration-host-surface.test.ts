@@ -557,3 +557,36 @@ describe('a request the document makes', () => {
     await expect(asked).rejects.toMatchObject({ code: 'timeout' })
   })
 })
+
+describe('how long the document waits for the browser', () => {
+  const connected = (): { bridge: HostBridge, port: FakeEnd } => {
+    const runtime = createHostRuntime({ [CODE]: ['chainId'] })
+    const port = end()
+    runtime.accept(port)
+    return { bridge: runtime.bridge, port }
+  }
+
+  it('waits as long as it takes for a function the browser named as having no deadline', async () => {
+    const { bridge, port } = connected()
+    const used = bridge.use(['ETH_0_1'], undefined)
+    port.arrive({ type: 'answer', id: 1, ok: true, value: [{ code: 'ETH_0_1', functions: ['signTransaction', 'chainId'], noDeadline: ['signTransaction'] }] })
+    await used
+    let outcome: unknown
+    void bridge.callCode('ETH_0_1', 'signTransaction', [], undefined).then((value) => { outcome = value }, (error: unknown) => { outcome = error })
+    await vi.advanceTimersByTimeAsync(REQUEST_TIMEOUT_MS * 20)
+    expect(outcome).toBeUndefined()
+    port.arrive({ type: 'answer', id: 2, ok: true, value: 'signed' })
+    await flush()
+    expect(outcome).toBe('signed')
+  })
+
+  it('still ends a request the browser never answers for any other function', async () => {
+    const { bridge, port } = connected()
+    const used = bridge.use(['ETH_0_1'], undefined)
+    port.arrive({ type: 'answer', id: 1, ok: true, value: [{ code: 'ETH_0_1', functions: ['signTransaction', 'chainId'], noDeadline: ['signTransaction'] }] })
+    await used
+    const asked = bridge.callCode('ETH_0_1', 'chainId', [], undefined).catch((error: unknown) => error)
+    await vi.advanceTimersByTimeAsync(REQUEST_TIMEOUT_MS)
+    expect(await asked).toMatchObject({ code: 'timeout' })
+  })
+})

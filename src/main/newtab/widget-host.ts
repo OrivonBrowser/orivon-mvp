@@ -15,7 +15,7 @@ import type { AddedWidget } from './widget-entries.js'
 import { widgetUrl } from './widget-entries.js'
 import { PlacementBook, clampToArea, inWindow, meetsMinimum, samePage, showsEnough } from './widget-placement.js'
 import type { Placement, Rect, WidgetPlacer } from './widget-placement.js'
-import { markWidgetPage } from './widget-pages.js'
+import { markWidgetPage, refuseWidgetDialogs } from './widget-pages.js'
 import { isWebContentReady, webContentReady } from '../startup/web-ready.js'
 
 /** A page that moves, resizes or changes tab settles within this long; the check below catches what no event announced. */
@@ -197,8 +197,9 @@ export function createWidgetHost (deps: WidgetHostDeps): WidgetHost {
   /** The widget's page in the session its site has in a tab with `choice`: the tunnel the tab promises holds for the widget too. */
   function makeView (url: string, choice: TabTunnelChoice | undefined): WebContentsView {
     const partition = partitionForTab(url, choice)
-    const view = makeTabView(appPreload, partition, appTabArgsFor(url, deps.broker()), { target: url })
+    const view = makeTabView(appPreload, partition, appTabArgsFor(url, deps.broker()), { target: url, noDialogs: true })
     markWidgetPage(view.webContents)
+    refuseWidgetDialogs(view.webContents)
     noteTabVisit({ tunnelChoice: choice, partition }, url)
     keepOnPage(view.webContents, url)
     void view.webContents.loadURL(url).catch((error: unknown) => { console.warn('[widgets] a widget did not load:', error) })

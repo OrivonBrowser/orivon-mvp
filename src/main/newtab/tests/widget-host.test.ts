@@ -17,8 +17,10 @@ interface Box { x: number, y: number, width: number, height: number }
 interface FakeView {
   readonly partition: string | undefined
   readonly url: string
+  readonly options: { noDialogs?: boolean }
+  readonly heard: Map<string, (event: { returnValue?: unknown }) => void>
   readonly closed: () => boolean
-  readonly webContents: { isDestroyed: () => boolean, close: () => void, setWindowOpenHandler: () => void, on: () => void, loadURL: () => Promise<void> }
+  readonly webContents: { isDestroyed: () => boolean, close: () => void, setWindowOpenHandler: () => void, on: () => void, loadURL: () => Promise<void>, ipc: { on: (channel: string, listener: (event: { returnValue?: unknown }) => void) => void } }
   readonly setBounds: (box: Box) => void
   readonly getBounds: () => Box
   readonly getVisible: () => boolean
@@ -36,14 +38,17 @@ vi.mock('../../shell/tab-view.js', () => ({
     seen.partitionAsked.push({ url, choice })
     return choice === undefined ? undefined : `persist:${choice}`
   },
-  makeTabView: (_preload: string, partition: string | undefined, _args: unknown, options: { target: string }) => {
+  makeTabView: (_preload: string, partition: string | undefined, _args: unknown, options: { target: string, noDialogs?: boolean }) => {
+    const heard = new Map<string, (event: { returnValue?: unknown }) => void>()
     let closed = false
     let bounds: Box = { x: 0, y: 0, width: 0, height: 0 }
     const view: FakeView = {
       partition,
       url: options.target,
+      options,
+      heard,
       closed: () => closed,
-      webContents: { isDestroyed: () => closed, close: () => { closed = true }, setWindowOpenHandler: () => {}, on: () => {}, loadURL: async () => {} },
+      webContents: { isDestroyed: () => closed, close: () => { closed = true }, setWindowOpenHandler: () => {}, on: () => {}, loadURL: async () => {}, ipc: { on: (channel: string, listener: (event: { returnValue?: unknown }) => void) => { heard.set(channel, listener) } } },
       setBounds: (box) => { bounds = box },
       getBounds: () => bounds,
       getVisible: () => true
@@ -174,5 +179,24 @@ describe('a widget cut by the edge of its tab\'s area', () => {
     expect(inWindow()).toEqual([])
     host.move(owner, handle, { x: 800, y: 40, width: 300, height: 200 })
     expect(inWindow()).toHaveLength(1)
+  })
+})
+
+describe('a question a widget\'s page asks', () => {
+  const answer = (channel: string): unknown => {
+    const event: { returnValue?: unknown } = {}
+    made()[0]!.heard.get(channel)!(event)
+    return event.returnValue
+  }
+
+  it('raises no box of its own for alert and confirm', () => {
+    host.place(owner, added(CLOCK), { x: 10, y: 10, width: 200, height: 100 })
+    expect(made()[0]?.options.noDialogs).toBe(true)
+  })
+
+  it('answers prompt with nothing typed and refuses printing', () => {
+    host.place(owner, added(CLOCK), { x: 10, y: 10, width: 200, height: 100 })
+    expect(answer('orivon-page-dialog')).toBeNull()
+    expect(answer('orivon-page-print')).toBe(false)
   })
 })

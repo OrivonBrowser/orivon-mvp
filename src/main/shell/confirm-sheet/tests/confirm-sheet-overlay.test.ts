@@ -108,6 +108,14 @@ describe('Reject', () => {
     expect(closes).toHaveLength(1)
   })
 
+  it('tells the page its buttons are asleep again when a press inside the guard starts it over', () => {
+    const { handler, id, sent, answers } = setup()
+    handler.request({ type: 'drawn', id })
+    handler.request({ type: 'press', id, button: 'confirm' })
+    expect(sent).toContainEqual({ type: 'arm' })
+    expect(answers).toEqual([])
+  })
+
   it('ignores a press inside the guard', () => {
     const { handler, id, answers } = setup()
     handler.request({ type: 'drawn', id })

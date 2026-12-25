@@ -10,7 +10,7 @@ import type { HealthCard } from '../model.js'
 import { pathFor } from '../router.js'
 import type { BlockedFileInfo, KeptSite, PageContext, PageView, SetAsideInfo, Snapshot } from '../types.js'
 import { command } from './command.js'
-import { markCell, removeKey } from './row.js'
+import { markCell, removeKey, armedWords, confirmLabel } from './row.js'
 import { isArmed, press } from './two-press.js'
 
 const DOT_BY_STATUS = { working: 'ok', starting: 'idle', 'needs-setup': 'warn', 'needs-ok': 'warn', failing: 'danger', off: 'idle' } as const
@@ -62,8 +62,10 @@ function reportProblem (card: HealthCard, ctx: PageContext): HTMLElement {
 
 function remove (card: HealthCard, ctx: PageContext): HTMLElement {
   const armed = isArmed(removeKey(card.row))
-  return button(card, 'remove', armed ? 'btn danger small armed' : 'btn danger small', armed ? 'Press again to remove' : 'Remove',
+  const made = button(card, 'remove', armed ? 'btn danger small armed' : 'btn danger small', armed ? armedWords(card.row) : 'Remove',
     () => { press(removeKey(card.row), () => { command(ctx, 'remove', { id: card.row.id }) }) })
+  if (armed) made.setAttribute('aria-label', confirmLabel(card.row))
+  return made
 }
 
 function cardItem (card: HealthCard, ctx: PageContext): HTMLElement {

@@ -165,9 +165,9 @@ export function defaultButton (row: IntegrationRow, ctx: PageContext, place: str
 }
 
 /** What Remove says once armed: for an Account that keeps keys on this computer, that its recovery phrases go with it. */
-const armedWords = (row: Pick<IntegrationRow, 'keepsKeys'>): string => row.keepsKeys === true ? REMOVE_KEYS_WORDS : 'Press again to remove'
+export const armedWords = (row: Pick<IntegrationRow, 'keepsKeys'>): string => row.keepsKeys === true ? REMOVE_KEYS_WORDS : 'Press again to remove'
 
-const confirmLabel = (row: Pick<IntegrationRow, 'name' | 'keepsKeys'>): string => row.keepsKeys === true ? `Confirm removing ${row.name}: its recovery phrases are deleted with it` : `Confirm removing ${row.name}`
+export const confirmLabel = (row: Pick<IntegrationRow, 'name' | 'keepsKeys'>): string => row.keepsKeys === true ? `Confirm removing ${row.name}: its recovery phrases are deleted with it` : `Confirm removing ${row.name}`
 
 /** The way out of a row Orivon turned off, on the row itself: Remove, then the second press. */
 export function removeCell (row: IntegrationRow, ctx: PageContext, place: string): HTMLElement {

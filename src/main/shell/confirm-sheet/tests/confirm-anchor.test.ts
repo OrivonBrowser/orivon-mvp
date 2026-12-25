@@ -175,6 +175,14 @@ describe('the bound ask', () => {
     bindAskAnchored(undefined)
   })
 
+  it('passes the caller\'s options on to the bound ask', () => {
+    const passed: unknown[] = []
+    bindAskAnchored((_spec, _caller, options) => { passed.push(options); return { answer: Promise.resolve('confirm'), failed: async () => {}, finish: () => {} } })
+    askConfirmationAnchored(SPEC, { kind: 'internal' }, { cancellable: true })
+    expect(passed).toEqual([{ cancellable: true }])
+    bindAskAnchored(undefined)
+  })
+
   it('names the wallet\'s activity page as the anchor', () => {
     expect(ANCHOR_URL).toBe('orivon://wallet/activity')
   })

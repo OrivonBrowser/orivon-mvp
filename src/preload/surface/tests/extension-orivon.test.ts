@@ -1,6 +1,8 @@
 import { describe, expect, it, vi } from 'vitest'
 import { IDENTIFIER, RESERVED_NAMES } from '../../../standards/type-spec.js'
 import { installExtensionOrivon } from '../extension-orivon.js'
+import { installSurfaceCodeStream } from '../main-world-code-stream.js'
+import { installSurfaceErrors } from '../main-world-errors.js'
 import { installSurfaceUse } from '../main-world-use.js'
 import { LIMITS, fakeBridge, fakeSocketBridgeResult, installOrivon } from './main-world-socket.test-helpers.js'
 import vm from 'node:vm'
@@ -14,13 +16,16 @@ type UseFn = (codes: unknown, options?: unknown) => Promise<unknown>
 
 function install (
   useRequest: (codes: readonly string[], groups?: readonly string[]) => Promise<unknown> = async (codes) => codes.map(() => null),
-  useCall: (code: string, fn: string, args: readonly unknown[]) => Promise<unknown> = async () => undefined
-): { target: { orivon?: unknown }, use: UseFn, request: ReturnType<typeof vi.fn>, called: ReturnType<typeof vi.fn> } {
+  useCall: (code: string, fn: string, args: readonly unknown[]) => Promise<unknown> = async () => undefined,
+  useStream: () => unknown = () => ({ next: async () => ({ done: true, value: undefined }), cancel: () => {} })
+): { streamed: ReturnType<typeof vi.fn>, target: { orivon?: unknown }, use: UseFn, request: ReturnType<typeof vi.fn>, called: ReturnType<typeof vi.fn> } {
   const request = vi.fn(useRequest)
   const called = vi.fn(useCall)
   const target: { orivon?: unknown } = {}
-  installExtensionOrivon({ useRequest: request as never, useCall: called as never }, target)
-  return { target, use: (target.orivon as { use: UseFn }).use, request, called }
+  const streamed = vi.fn(useStream)
+  for (const before of [installSurfaceErrors, installSurfaceCodeStream]) before(LIMITS, target)
+  installExtensionOrivon({ useRequest: request as never, useCall: called as never, useStream: streamed as never }, target)
+  return { target, use: (target.orivon as { use: UseFn }).use, request, called, streamed }
 }
 
 describe('orivon on an extension page', () => {
@@ -61,6 +66,32 @@ describe('orivon on an extension page', () => {
     const refused = await ((await failing.use('ETH_NET_0_1_READONLY')) as Handle).balance().catch((error: unknown) => error)
     expect(refused).toBeInstanceOf(Error)
     expect(refused).toMatchObject({ name: 'OrivonError', code: 'denied' })
+  })
+
+  it('gives a function that streams as a stream, not as a call', async () => {
+    const steps = [{ done: false, value: 'a' }, { done: false, value: 'b' }, { done: true, value: 'all' }]
+    const { use, called, streamed } = install(async () => [{ code: 'LLM_0_1', functions: ['models', 'respond'], streams: ['respond'] }], async () => [], () => ({ next: async () => steps.shift(), cancel: () => {} }))
+    const handle = await use('LLM_0_1') as { respond: (ask: unknown) => AsyncIterable<unknown> & { result: Promise<unknown> } }
+
+    const stream = handle.respond('hi')
+    const got: unknown[] = []
+    for await (const piece of stream) got.push(piece)
+
+    expect(got).toEqual(['a', 'b'])
+    await expect(stream.result).resolves.toBe('all')
+    expect(streamed).toHaveBeenCalledWith('LLM_0_1', 'respond', ['hi'])
+    expect(called).not.toHaveBeenCalled()
+  })
+
+  it('fails a stream with a real OrivonError, and takes the builders it used off the page', async () => {
+    const { use, target } = install(async () => [{ code: 'LLM_0_1', functions: ['respond'], streams: ['respond'] }], async () => undefined, () => ({ next: async () => { throw Object.assign(new Error('gone'), { name: 'OrivonError', code: 'denied' }) }, cancel: () => {} }))
+    const handle = await use('LLM_0_1') as { respond: () => AsyncIterable<unknown> }
+
+    const failure = await (async () => { for await (const piece of handle.respond()) void piece })().catch((error: unknown) => error)
+
+    expect(failure).toBeInstanceOf(Error)
+    expect(failure).toMatchObject({ code: 'denied' })
+    expect(Object.getOwnPropertySymbols(target)).toEqual([])
   })
 
   it('drops every reserved or malformed function name the main process might hand it, and an entry that is not exactly what was asked', async () => {

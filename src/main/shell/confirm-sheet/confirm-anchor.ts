@@ -119,7 +119,7 @@ export async function openAnchorTab (window: ShellWindow): Promise<string | unde
 let bound: AskAnchored | undefined
 
 /** What the wallet calls. Until the shell binds the real one the answer is `cancelled`: nothing is asked and nothing signed. */
-export const askConfirmationAnchored: AskAnchored = (spec, caller) => bound === undefined ? refusedAnchored('cancelled') : bound(spec, caller)
+export const askConfirmationAnchored: AskAnchored = (spec, caller, options) => bound === undefined ? refusedAnchored('cancelled') : bound(spec, caller, options)
 
 export function bindAskAnchored (ask: AskAnchored | undefined): void {
   bound = ask
