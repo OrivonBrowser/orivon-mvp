@@ -21,11 +21,11 @@ pinned asset a path answers to (the root, a subdirectory entry, the history fall
 navigation) are documented on `../cache/storage.ts`'s `readAsset`, `serve.ts` and `path.ts`.
 
 **A served asset streams from disk; a request costs the bytes it sends.** [`asset.ts`](asset.ts)
-streams the requested range in 64 KiB chunks, opening the file only when first read, so neither
-a 64 MiB asset nor a Range request into one is held whole, and a HEAD holds no file open. One
-open handle serves the whole body, so a file replaced mid-response keeps serving the bytes it
-started with; a file whose identity changed after the headers were built, or that is cut short,
-fails the body rather than send bytes the headers do not describe.
+streams the requested range in 64 KiB chunks, so neither a 64 MiB asset nor a Range request into
+one is held whole. The file is opened for each chunk and closed again: a page decides how many
+responses it leaves unread, and none of them, a HEAD included, holds a descriptor of the browser.
+A file whose identity changed after the headers were built, or that is cut short, fails the body
+rather than send bytes the headers do not describe.
 
 **A file held whole waits in a line, and the oldest has one file of slack** ([`byte-reserve.ts`](byte-reserve.ts)). An app on an
 ordinary host has each file held whole until it is hashed, taken from a shared reserve as its bytes arrive. Files read together
@@ -35,8 +35,10 @@ next in line do the same. Room is not guaranteed, because a gathered file can si
 held. Every reader, oldest or not, is therefore refused once nothing has been taken or given in the reserve for the wait. Nothing
 else limits how long an ordinary host may stay silent, so a later reader with no timer would wait for ever behind a stalled one
 while the bytes it holds stay pinned. The verifier's budget differs here: every source under it has a read deadline, so only its
-oldest read can be refused. A reader leaves the line once its file is gathered, not when its response is sent, because the ceiling
-already bounds what a page that never reads can hold.
+oldest read can be refused. A reader leaves the line once its file is gathered, but the bytes its response carries stay counted
+until the body is read to its end or cancelled, so a page that leaves large responses unread is refused more rather than given
+more of this process's memory. Electron reads a body tens of MiB ahead of the page and cancels it when the page goes away, so a
+smaller file is given back at once.
 
 **An app's files are verified before its first answer of a run, and its manifest and pin at the start** ([`verify.ts`](verify.ts)).
 [`ADR-0007`](../../../docs/decisions/ADR-0007-cached-bundles-served-at-their-own-origin.md) requires the pinned tree to be

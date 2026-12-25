@@ -164,21 +164,44 @@ export class AppNotReady extends Error {
 const UNKNOWN_NOT_READY = new AppNotReady('the session it opens in could not be made ready')
 
 /**
- * `prepareAppSession`, and when it fails the app is still given its partition, answered by a handler that refuses
- * every request and says why, before the failure is passed on. Without that the origin has no partition of its own,
- * so a tab for it opens as an ordinary website on the shared session: for an app whose tunnel could not start,
- * that is a direct connection, and for an app whose website's workers could not be cleared, a worker the check never saw.
- * The page says what a preparer's `AppNotReady` says.
+ * `prepareAppSession` and then `serve`, which registers the app's handler. When preparing fails, the app is still given
+ * its partition, answered by a handler that refuses every request and says why, before the failure is passed on.
+ * Without that the origin has no partition of its own, so a tab for it opens as an ordinary website on the shared
+ * session: for an app whose tunnel could not start, that is a direct connection, and for an app whose website's workers
+ * could not be cleared, a worker the check never saw. Each later load prepares again, one attempt at a time, and is
+ * answered by the app once that works. The page says what a preparer's `AppNotReady` says.
  */
-export async function prepareAppSessionOrStop (appSession: Session, origin: string, from: 'pin' | 'verifier'): Promise<void> {
+export async function prepareAppSessionOrStop (appSession: Session, origin: string, from: 'pin' | 'verifier', serve: () => void): Promise<void> {
   try {
     await prepareAppSession(appSession, origin, from)
   } catch (error) {
     console.error('[loader] an app\'s session could not be prepared; the app is stopped, not opened as a website:', origin, error)
-    const page = stoppedPage(error instanceof AppNotReady ? error : UNKNOWN_NOT_READY)
-    registerAppOrigin(appSession, origin, async () => new Response(page, { status: 503, headers: { ...refusalHeaders('text/html; charset=utf-8', STOPPED_PAGE_CSP), 'cache-control': 'no-store' } }), from)
+    stopUntilPrepared(appSession, origin, from, serve, error)
     throw error
   }
+  serve()
+}
+
+function stopUntilPrepared (appSession: Session, origin: string, from: 'pin' | 'verifier', serve: () => void, failure: unknown): void {
+  const key = originKey(origin) ?? origin
+  let retrying: Promise<void> | undefined
+  const stopped: AppRequestHandler = async (request) => {
+    // Only while this stop still stands: a newer pin's handler, or a retirement, is never overwritten.
+    retrying ??= prepareAppSession(appSession, origin, from)
+      .then(() => { if (servingHandlers.get(key) === mine) serve() })
+      .catch((error: unknown) => {
+        failure = error
+        console.error('[loader] an app\'s session still could not be prepared:', origin, error)
+      })
+      .finally(() => { retrying = undefined })
+    await retrying
+    const now = servingHandlers.get(key)
+    if (now !== undefined && now !== mine) return await now(request)
+    const page = stoppedPage(failure instanceof AppNotReady ? failure : UNKNOWN_NOT_READY)
+    return new Response(page, { status: 503, headers: { ...refusalHeaders('text/html; charset=utf-8', STOPPED_PAGE_CSP), 'cache-control': 'no-store' } })
+  }
+  registerAppOrigin(appSession, origin, stopped, from)
+  const mine = servingHandlers.get(key)
 }
 
 /** The stopped page is styled and nothing else. */

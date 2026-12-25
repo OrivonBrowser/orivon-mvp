@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import type { PrintToPDFOptions } from 'electron'
 import type { ShellWindow } from '../shell/window-registry.js'
 import type { PageToolDeps } from './deps.js'
-import { baseName, safeFileName, withExtension } from './file-names.js'
+import { baseName, pathToWrite, safeFileName } from './file-names.js'
 import { showToast } from './toast.js'
 import { withTimeout } from './with-timeout.js'
 
@@ -25,7 +25,7 @@ export async function savePdf (window: ShellWindow, page: { wc: PdfContents, tit
     filters: [{ name: 'PDF document', extensions: ['pdf'] }]
   })
   if (chosen === undefined) return
-  const path = withExtension(chosen, 'pdf')
+  const path = pathToWrite(chosen, 'pdf', deps.exists)
   const partial = `${path}.part`
   try {
     // Inside the try: the tab may have closed while the dialog was open, and asking a destroyed page is not a crash to log and ignore.

@@ -27,6 +27,7 @@ import { parsePinRecord } from '../../broker/policy/pin.js'
 import type { PinRecord } from '../../broker/policy/pin.js'
 import { MANIFEST_PATH } from '../../broker/policy/canonical-path.js'
 import { originFromUrl } from '../../broker/policy/origin.js'
+import { mapTlsError } from '../../broker/io-errors.js'
 import { checkConnectSecure } from '../../broker/policy/connect-secure.js'
 import type { ConnectSecureDecision } from '../../broker/policy/connect-secure.js'
 import type { Manifest, Pattern } from '../../contracts/index.js'
@@ -242,7 +243,10 @@ export async function fetchThirdParty (
   } catch (error) {
     release()
     recordCoverage?.('denied')
-    return refusal(`reaching the granted host failed: ${error instanceof Error ? error.message : String(error)}`)
+    // Node's own text names resolved addresses, certificate names and the proxy, none of which the grant covers: it stays in the log.
+    console.warn(`[loader] ${appOrigin ?? 'an app'} could not reach ${url.host}:`, error)
+    const { message, platformCode } = mapTlsError(error)
+    return refusal(`reaching the granted host failed: ${message}${platformCode === undefined ? '' : ` (${platformCode})`}`)
   }
 
   const target = redirectTarget(response, request.url)

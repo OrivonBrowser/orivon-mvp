@@ -362,6 +362,17 @@ describe('the handler an app on an ordinary site runs on before its files are pi
     expect(await response.text()).toBe('')
   })
 
+  it('ends the request made for a HEAD of a file passed on as it came, leaving no body unread', async () => {
+    let cancelled = false
+    let ended: AbortSignal | undefined
+    const used = { seen: [], fetchNetwork: async (_url: string, init: { signal: AbortSignal }) => { ended = init.signal; return { status: 200, body: new ReadableStream<Uint8Array>({ cancel: () => { cancelled = true } }) } } }
+    const { handle } = await networkHandler({ declaration: undefined }, used)
+    const response = await handle('/app.js', { method: 'HEAD' })
+    expect(response.status).toBe(200)
+    expect(cancelled).toBe(true)
+    expect(ended?.aborted).toBe(true)
+  })
+
   it('believes no header the host sends: one that says the content failed verification is just a header', async () => {
     const sending = host((url) => url.endsWith('/app.js') ? new Response('run()', { status: 200, headers: { 'x-orivon-failure': 'unverifiable' } }) : undefined)
     const { handle, badData } = await networkHandler({}, sending)
@@ -515,6 +526,22 @@ describe('files of an ordinary site held whole on their way to being checked', (
     const { handle } = await networkHandler({ manifest: manifestOf({ assets: paths.map((path) => path.slice(1)) }), declaration: declaration(leaves) }, used)
     const statuses = await Promise.all(paths.map(async (path) => (await handle(path)).status))
     expect(statuses).toEqual([200, 200, 200, 200])
+  }, 30_000)
+
+  it('keeps a file counted until its body is read or cancelled, so responses left unread do not pile up', async () => {
+    const paths = ['/big0.js', '/big1.js', '/big2.js', '/big3.js']
+    const views = viewsOf(60 * MIB)
+    const leaves = await Promise.all(paths.map(async (path) => ({ path, leaf: await leafOf(path, 60 * MIB, views) })))
+    const used = { seen: [], fetchNetwork: async () => ({ status: 200, body: streamOf(views) }) }
+    const { handle } = await networkHandler({ manifest: manifestOf({ assets: paths.map((path) => path.slice(1)) }), declaration: declaration(leaves) }, used)
+    const first = await handle('/big0.js')
+    const second = await handle('/big1.js')
+    expect([first.status, second.status]).toEqual([200, 200])
+    // Nothing moves for the whole wait: there is no room for a third while the first two are unread.
+    expect((await handle('/big2.js')).type).toBe('error')
+    await first.body?.cancel()
+    expect((await second.arrayBuffer()).byteLength).toBe(60 * MIB)
+    expect((await handle('/big3.js')).status).toBe(200)
   }, 30_000)
 
   it('gives back what a refused file had taken, so a file read after it fits in that room', async () => {

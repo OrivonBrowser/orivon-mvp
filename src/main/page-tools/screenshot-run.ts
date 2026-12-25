@@ -2,7 +2,7 @@
 import { join } from 'node:path'
 import type { ShellWindow } from '../shell/window-registry.js'
 import type { PageToolDeps } from './deps.js'
-import { baseName, screenshotName, withExtension } from './file-names.js'
+import { baseName, screenshotName, pathToWrite } from './file-names.js'
 import { captureFullPage, captureVisible } from './screenshot.js'
 import type { CaptureContents } from './screenshot.js'
 import { showToast } from './toast.js'
@@ -47,7 +47,7 @@ export async function takeScreenshot (window: ShellWindow, wc: CaptureContents, 
     return
   }
   if (chosen === undefined) return
-  const path = withExtension(chosen, 'png')
+  const path = pathToWrite(chosen, 'png', deps.exists)
   try {
     await deps.writeFile(path, shot.png)
     if (shot.truncated) showToast(window, 'longPage')

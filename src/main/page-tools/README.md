@@ -47,12 +47,14 @@ frame of wait is the compositor's.
 
 **The save dialog never starts at a recorded local file.** `savePage` offers the default name through `uniquePath` with `reservedPath` (a local file the person let use Orivon permissions), so "Save" cannot overwrite one by accepting what is offered.
 
+**A name typed without an extension is given one after the dialog has closed**, so the dialog never asked about replacing what that name lands on: a file already there is kept, and the new one is numbered beside it (`pathToWrite`).
+
 **A file the tab shows is downloaded, not re-saved.** A page of another type (an image, a PDF, plain
 text) saved as HTML would be a wrapper around nothing, so `save-page.ts` downloads the address through
 the tab's session into the chosen path. It listens for that one download, recognised by the address
 it was asked for in the item's chain (a download the page starts itself is left alone), and sets its
 path synchronously, which a download needs: an item given a path later never completes. One that
-makes no progress for a minute is cancelled.
+makes no progress for a minute is cancelled, unless the person paused it.
 
 **What is read from a page is read in an isolated world.** The content type (Save Page As) and
 the selection (the find bar) come from `executeJavaScriptInIsolatedWorld`, where a page that
@@ -66,8 +68,9 @@ The address gate is the address bar's own (`sanitizeDirectUrl`), and the tab ope
 
 **Picture in picture asks every frame to put a video back first.** A video already out in an embedded
 frame must not be joined by a second one from the main frame, so the exit script runs across all
-frames before the enter script runs in any. Both run with a user gesture, and both are constant
-strings.
+frames before the enter script runs in any. A gesture counts for a whole frame, and most frames are
+embeds the person never touched, so a frame is first asked without one whether it has a video, and
+only that frame's enter script is run with it. All the scripts are constant strings.
 
 **The PDF viewer needs no setting.** A served PDF renders in an ordinary tab through Chromium's own
 viewer; nothing here enables it, and there is no switch that makes a PDF download instead.

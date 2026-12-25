@@ -225,6 +225,20 @@ describe('an app that was allowed and is not yet pinned', () => {
     await vi.waitFor(() => { expect(h.blocked).toHaveBeenCalled() })
   })
 
+  it('registers a resumed app whose session is not ready yet: its stopped page tries again at a later load', async () => {
+    const pending: PendingConsent = { read: readOf(VERIFIED) as PendingConsent['read'], declaration: undefined }
+    const h = harness({ pending: [pending], live: 'throws' })
+    await createFirstVisit({ deps: depsOf(h), untouched: () => false, servedFromCache: () => false }).resume()
+    expect(h.broker.app.isRegisteredSync(h.origin)).toBe(true)
+    expect(h.loader.endLive).not.toHaveBeenCalled()
+  })
+
+  it('takes away what a failed first visit left on the partition, so the site is an ordinary page', async () => {
+    const h = harness({ live: 'throws' })
+    expect((await run(h, present, undefined, LATE)).outcome).toBe('failed')
+    expect(h.loader.endLive).toHaveBeenCalledWith(h.origin)
+  })
+
   it('does not serve again an app that is already registered this run, or one that cannot be served', async () => {
     const pending: PendingConsent = { read: readOf(VERIFIED) as PendingConsent['read'], declaration: undefined }
     const registered = harness({ pending: [pending] })

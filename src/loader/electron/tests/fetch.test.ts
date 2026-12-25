@@ -95,6 +95,15 @@ describe('netFetch', () => {
     expect(await new Response(response.body).text()).toBe('<h1>hi</h1>')
   })
 
+  it('ends the request of a body that is cancelled, so it does not go on holding a connection', async () => {
+    const request = fakeRequest([], '<h1>hi</h1>')
+    requestMock.mockReturnValue(request as never)
+    const response = await netFetch('https://x.example/', new AbortController().signal)
+    expect(request.abort).not.toHaveBeenCalled()
+    await response.body?.cancel()
+    expect(request.abort).toHaveBeenCalled()
+  })
+
   it('refuses a cross-origin redirect: rejects, and aborts the request', async () => {
     const request = fakeRequest(['https://elsewhere.example/a.js'])
     requestMock.mockReturnValue(request as never)

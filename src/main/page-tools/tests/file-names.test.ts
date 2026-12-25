@@ -25,9 +25,21 @@ describe('safeFileName', () => {
   })
 
   it('cuts a long title to 120 characters without splitting a character', () => {
-    const name = safeFileName('x'.repeat(300), 'pdf')
-    expect(name).toBe(`${'x'.repeat(120)}.pdf`)
-    expect([...safeFileName('😀'.repeat(200), 'pdf')]).toHaveLength(124)
+    expect(safeFileName('x'.repeat(300), 'pdf')).toBe(`${'x'.repeat(120)}.pdf`)
+  })
+
+  it('cuts a title in a three or four byte script to what a file system takes, with room left beside it', () => {
+    for (const char of ['\u65e5', '\ud83d\ude00']) {
+      const name = safeFileName(char.repeat(130), 'pdf')
+      expect(Buffer.byteLength(name)).toBeLessThanOrEqual(200)
+      expect(Buffer.byteLength(name)).toBeGreaterThan(190)
+      expect(name.endsWith(`${char}.pdf`)).toBe(true)
+    }
+  })
+
+  it('takes out the characters that would make one extension read as another, in a title and in an address', () => {
+    expect(safeFileName('a\u202eb\u200bc', 'pdf')).toBe('a_b_c.pdf')
+    expect(downloadName('https://a.example/photo%E2%80%AEgnp.exe')).toBe('photo_gnp.exe')
   })
 })
 
