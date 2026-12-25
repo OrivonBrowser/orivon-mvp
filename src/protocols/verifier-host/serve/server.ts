@@ -43,6 +43,7 @@ import { expectedLeafOf, workerRefusal } from './leaf-check.js'
 import type { ServedSites } from './sites.js'
 import { loadChoiceOf, scopeOnly } from './load-choice-of.js'
 import { reheldOnWord } from './scheme-mount.js'
+import { mountedFirst, refusalOf } from './refused.js'
 import { ReloadSchedule } from './reload-schedule.js'
 import { failedLoadingContent, timedOutLoadingContent } from './sites.js'
 import type { ShellRelay } from './shell-relay.js'
@@ -246,18 +247,16 @@ async function handle (reloads: ReloadSchedule, registry: ProtocolRegistry, site
     else shell.relay(req, res, target, SERVED_CONTENT_CSP, () => registry.addresses.displayOrigin(`https://${host}`))
     return
   }
-  if (req.method !== 'GET' && req.method !== 'HEAD') {
-    res.writeHead(405, { allow: 'GET, HEAD', 'content-type': 'text/plain' }).end('only GET and HEAD')
-    return
-  }
-  // A protocol switch is never taken, so a page cannot open a socket to a name, and it is never carried on to a record's server, which the host asks with none of the page's headers.
-  if (req.headers.upgrade !== undefined) {
-    res.writeHead(400, { 'content-type': 'text/plain', connection: 'close' }).end('this server does not switch protocols')
-    return
-  }
   const url = pathOf(req.url, host)
-  if (url === undefined) {
-    res.writeHead(400, { 'content-type': 'text/plain' }).end('not a path this server serves')
+  // Read by every answer made for a page: whose space it is mounted in, and the choice of source that holds there only.
+  const partition = partitionOf(req, host)
+  // The choice made for this site holds in its own partition only: another site's page that embeds it would otherwise load it through a source the person never agreed to there, and learn from the result that they chose one. The scope of a tab is the exception: the shell stamps it on every request of that tab to a host of its scheme.
+  const choice = partition === `https://${host}` ? loadChoiceOf(req) : scopeOnly(loadChoiceOf(req))
+  const settled = async (): Promise<void> => { if (registry.addresses.servedName(host) !== undefined) await mountedFirst(sites, host, partition, route, choice, res) }
+  const refusal = refusalOf(req, url)
+  if (refusal !== undefined || url === undefined) {
+    await settled()
+    res.writeHead(refusal?.status ?? 400, refusal?.headers).end(refusal?.text)
     return
   }
   // A scheme no integration is on for has a page of its own. One that has a row is served through it: its endpoint is redirected once the row has spelled the name, and its hosts are mounted below as any host is.
@@ -277,7 +276,9 @@ async function handle (reloads: ReloadSchedule, registry: ProtocolRegistry, site
     return
   }
   if (url.pathname === CONSENT_PATH) {
-    answerConsent(consent, req.headers, url, partitionOf(req, host), res, `${ERROR_PAGE_CSP}; ${PUBLIC_ADDRESS_CSP}`)
+    // Only the person's own click can be a yes; anything else is refused.
+    if (req.headers['sec-fetch-mode'] !== 'navigate' || req.headers['sec-fetch-user'] !== '?1') await settled()
+    answerConsent(consent, req.headers, url, partition, res, `${ERROR_PAGE_CSP}; ${PUBLIC_ADDRESS_CSP}`)
     return
   }
   const expectedLeaf = expectedLeafOf(req.headers)
@@ -308,10 +309,7 @@ async function handle (reloads: ReloadSchedule, registry: ProtocolRegistry, site
   let protocolStatus: number | undefined
   /** The document is answered by a redirect to its folder's slash form: the request that follows it reads the file and ends the load. */
   let redirected = false
-  const partition = partitionOf(req, host)
   const unspaced = partition !== undefined && namedPartition(req.headers) === undefined && shell?.isOwnRead(req.headers) === true // a read the shell makes for itself, no page named: `Sites.get` mounts it in no space when there is none to join
-  // The choice made for this site holds in its own partition only: another site's page that embeds it would otherwise load it through a source the person never agreed to there, and learn from the result that they chose one. The scope of a tab is the exception: the shell stamps it on every request of that tab to a host of its scheme.
-  const choice = partition === `https://${host}` ? loadChoiceOf(req) : scopeOnly(loadChoiceOf(req))
   const reloadKey = `${partition ?? ''} ${host}${url.pathname}`
   try {
     if (isPageFile(req, host, partition)) counted = openFile(sites.documentLoad?.(host, partition, route), url.pathname)
