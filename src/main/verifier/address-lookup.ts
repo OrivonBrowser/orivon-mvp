@@ -8,12 +8,14 @@ import type { AddressAnswer } from '../../protocols/verifier-host/protocol.js'
 import type { RelayHostLookup } from '../route/name-relay/relay-lookup.js'
 
 /** The answer to `address-lookup` `id` for `host`. A CCIP-Read request is `https:` on port 443 only, so that is the URL the system is asked about. */
-export async function answerAddressLookup (lookup: RelayHostLookup | undefined, id: number, host: string): Promise<AddressAnswer> {
-  if (lookup === undefined) return { type: 'address-answer', id, kind: 'none' }
+export async function answerAddressLookup (lookup: RelayHostLookup | undefined, id: number, host: string, proxied?: (url: string) => Promise<boolean>): Promise<AddressAnswer> {
+  const url = `https://${host.includes(':') ? `[${host}]` : host}/`
+  const head = { type: 'address-answer' as const, id, ...(await proxied?.(url) === true && { proxied: true as const }) }
+  if (lookup === undefined) return { ...head, kind: 'none' }
   try {
-    const addresses = await lookup(host, `https://${host}/`)
-    return addresses.length === 0 || addresses.length > MAX_ANSWERED_ADDRESSES ? { type: 'address-answer', id, kind: 'refused' } : { type: 'address-answer', id, kind: 'addresses', addresses: [...addresses] }
+    const addresses = await lookup(host, url)
+    return addresses.length === 0 || addresses.length > MAX_ANSWERED_ADDRESSES ? { ...head, kind: 'refused' } : { ...head, kind: 'addresses', addresses: [...addresses] }
   } catch {
-    return { type: 'address-answer', id, kind: 'refused' }
+    return { ...head, kind: 'refused' }
   }
 }

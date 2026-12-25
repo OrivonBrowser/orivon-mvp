@@ -18,20 +18,28 @@ export async function unproxiedGatewaysFor (gateways: readonly string[], seamAct
 }
 
 /**
- * Whether the default session has no proxy in front of it at all, checked
- * against a generic https URL rather than a real gateway: a CCIP-Read
- * destination is a name's own resolver contract's choice, not known until
- * long after the host has already started, so nothing narrower exists to
- * check yet. Reuses `unproxiedGateways`'s own timeout and fail-closed
- * (proxied) direction -- a check that cannot answer must never make
- * `guardedCcipRequest` go around a proxy that is actually there. `false`
- * (treated as proxied) under the test seam, same reasoning as
- * `unproxiedGatewaysFor`.
+ * Whether the default session may dial a CCIP-Read gateway directly at all, asked of a generic https URL: the gateway is a
+ * name's own resolver contract's choice, not known when the host starts. Each host is asked about again before it is dialled
+ * (`proxyApplies`, through `address-lookup`). `false` (treated as proxied) when the check cannot answer, and under the test
+ * seam, as `unproxiedGatewaysFor`.
  */
 export async function ccipDirectFor (seamActive: boolean): Promise<boolean> {
   if (seamActive) return false
   const unproxied = await unproxiedGateways(['https://example.com/'], async (url) => await app.resolveProxy(url))
   return unproxied.length > 0
+}
+
+/** Whether a proxy applies to `url`; a check that does not answer counts as one. */
+export async function proxyApplies (url: string): Promise<boolean> {
+  return (await unproxiedGateways([url], async (asked) => await app.resolveProxy(asked))).length === 0
+}
+
+/** Whether a proxy applies to any of the light client's servers: a rule can answer for one and not for the address `ccipDirectFor` asks about. */
+export async function serversProxied (lightClient: HostConfig['lightClient']): Promise<boolean> {
+  if (lightClient === undefined) return false
+  const local = new Set(lightClient.localEndpoints ?? [])
+  const servers = [...lightClient.executionRpcs, ...(lightClient.logRpcs ?? []), lightClient.consensusRpc, ...(lightClient.consensusFallbackRpcs ?? [])].filter((server) => !local.has(server))
+  return (await Promise.all(servers.map(proxyApplies))).includes(true)
 }
 
 /**

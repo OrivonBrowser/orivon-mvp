@@ -48,7 +48,7 @@ import { EthServersSource } from './eth-servers-source.js'
 import { ipfsReadFromNode, nodeEndpointNames, swarmEndpoints } from './node-endpoints.js'
 import type { EthServers } from './eth-servers.js'
 import { answerAddressLookup } from './address-lookup.js'
-import { ccipDirectFor, proxyAsksNow, signInThroughMain, tunnelFront, tunnelProfileFronts, unproxiedGatewaysFor } from './host-proxy.js'
+import { ccipDirectFor, proxyApplies, proxyAsksNow, serversProxied, signInThroughMain, tunnelFront, tunnelProfileFronts, unproxiedGatewaysFor } from './host-proxy.js'
 import { HostLifecycle } from './host-lifecycle.js'
 import { OpenRequests } from './open-requests.js'
 import { watchOpenRequests } from './open-requests-sessions.js'
@@ -231,6 +231,7 @@ async function hostConfig (): Promise<HostConfig> {
     // Through the tunnel nothing is reached around it, whatever the proxy check answers.
     unproxiedGateways: front === undefined ? await unproxiedGatewaysFor(gateways, seam !== undefined) : [],
     ccipDirect: front === undefined && await ccipDirectFor(seam !== undefined),
+    ...(front === undefined && seam === undefined && await serversProxied(lightClient.lightClient) && { serversProxied: true as const }),
     ...(front === undefined ? {} : { front }),
     profileFronts: await tunnelProfileFronts(routesOf()),
     ipnsNameServices: seam === undefined ? DEFAULT_ENDPOINTS.ipnsNameServices : [],
@@ -460,7 +461,7 @@ export const verifierSubsystem: Subsystem = {
         },
         nodeTraffic: (name, active, bytes) => { ledger.record(name, active, bytes) },
         relay: (message) => { responder.receive(message) },
-        addressLookup: (id, name) => { void answerAddressLookup(relayLookup(), id, name).then((answer) => host.send(answer)).catch(() => { console.error('[verifier] an address answer could not be sent to the host') }) },
+        addressLookup: (id, name) => { void answerAddressLookup(relayLookup(), id, name, proxyApplies).then((answer) => host.send(answer)).catch(() => { console.error('[verifier] an address answer could not be sent to the host') }) },
         servesApplied: noteServesApplied,
         abandoned: () => { responder.abortAll() },
         nodeWanted: answerNodeAsks(() => host, NODES)

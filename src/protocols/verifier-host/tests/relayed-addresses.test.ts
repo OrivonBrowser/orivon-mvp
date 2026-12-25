@@ -130,3 +130,29 @@ describe('the check of a CCIP-Read gateway, over main\'s answers', () => {
     expect(fetched).toHaveLength(1)
   })
 })
+
+describe('whether a name may be dialled directly', () => {
+  const main = (proxied: boolean) => {
+    const asked: string[] = []
+    const relayed = createRelayedAddresses({ post: (message) => { if (message.type === 'address-lookup') { asked.push(message.host); queueMicrotask(() => { relayed.receive({ type: 'address-answer', id: message.id, kind: 'none', ...(proxied && { proxied: true as const }) }) }) } }, own: async () => ['93.184.216.34'] })
+    return { relayed, asked }
+  }
+
+  it('is what main said of that name, asked once when its addresses were', async () => {
+    const through = main(true)
+    await through.relayed.resolve('gateway.example')
+    expect(await through.relayed.directTo('gateway.example')).toBe(false)
+    expect(through.asked).toEqual(['gateway.example'])
+  })
+
+  it('is asked of main for a name whose addresses were not looked up', async () => {
+    const direct = main(false)
+    expect(await direct.relayed.directTo('93.184.216.34')).toBe(true)
+    expect(direct.asked).toEqual(['93.184.216.34'])
+  })
+
+  it('is no when main does not answer', async () => {
+    const silent = createRelayedAddresses({ post: () => {}, own: async () => [], timeoutMs: 5 })
+    expect(await silent.directTo('gateway.example')).toBe(false)
+  })
+})

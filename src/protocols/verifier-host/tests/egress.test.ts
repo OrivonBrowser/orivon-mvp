@@ -157,6 +157,20 @@ describe('guardedCcipRequest', () => {
   })
 })
 
+// A proxy rule can answer for one host and not another.
+describe('guardedCcipRequest, with a proxy for this host alone', () => {
+  it('fetches it over the ordinary path, and dials a host no proxy applies to', async () => {
+    const through = recording(() => json({ data: '0xfeed' }))
+    const directTo = async (host: string): Promise<boolean> => host !== 'gateway.example'
+    const behind: CcipDeps = { ...deps(NO_DIRECT_FETCH), fetch: through, directTo }
+    expect(await guardedCcipRequest({ data: DATA, sender: SENDER, urls: ['https://gateway.example/{data}'] }, behind)).toBe('0xfeed')
+    expect(through.calls).toHaveLength(1)
+    const dialled = recordingDirect(() => json({ data: '0xbeef' }))
+    const open: CcipDeps = { ...deps(dialled, { 'other.example': ['93.184.216.34'] }), directTo }
+    expect(await guardedCcipRequest({ data: DATA, sender: SENDER, urls: ['https://other.example/{data}'] }, open)).toBe('0xbeef')
+  })
+})
+
 // T20: a configured proxy must keep doing the resolving, never be gone
 // around for CCIP-Read alone -- `direct: false` is the snapshot main takes
 // when it found one in front of the default session.

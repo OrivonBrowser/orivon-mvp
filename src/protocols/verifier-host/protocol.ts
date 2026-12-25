@@ -92,10 +92,11 @@ export type RelayToHost =
 export interface AddressLookupAsk { readonly type: 'address-lookup', readonly id: number, readonly host: string }
 
 /** What main found for `address-lookup` `id`: the addresses, `none` while no relay runs (the host looks the name up as it always did), or `refused` when the relay could not (the host fails the check, and looks nothing up). */
-export type AddressAnswer =
-  | { readonly type: 'address-answer', readonly id: number, readonly kind: 'addresses', readonly addresses: readonly string[] }
-  | { readonly type: 'address-answer', readonly id: number, readonly kind: 'none' }
-  | { readonly type: 'address-answer', readonly id: number, readonly kind: 'refused' }
+export type AddressAnswer = { readonly type: 'address-answer', readonly id: number, /** A proxy applies to `https://host/`: it must not be dialled around. */ readonly proxied?: true } & (
+  | { readonly kind: 'addresses', readonly addresses: readonly string[] }
+  | { readonly kind: 'none' }
+  | { readonly kind: 'refused' }
+)
 
 /** The most addresses one answer may carry: a name with more is refused, never cut, since the check judges every one. */
 export const MAX_ANSWERED_ADDRESSES = 32
@@ -134,6 +135,8 @@ export interface HostConfig {
    * already checked directly; a configured proxy must keep doing the
    * resolving, never be silently gone around for one kind of request (T20). */
   readonly ccipDirect: boolean
+  /** A proxy applies to one of the light client's servers, though not to every address: none of them is dialled directly. */
+  readonly serversProxied?: true
   /**
    * Present while the whole browser is on the tunnel: the front the host's requests go through (main points the process's own
    * network context at it with `app.setProxy`), and the sign-in it expects. `net.fetch` in a utility process cannot answer the

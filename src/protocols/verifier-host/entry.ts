@@ -81,6 +81,7 @@ function main (): void {
         resolveHost,
         // The check of a CCIP-Read gateway judges a name by the name relay's lookup while the relay runs, main's to give.
         resolveForCheck: relayed.resolve,
+        directTo: relayed.directTo,
         post,
         startLightClient: startHeliosLightClient,
         oneConnection: createOutsideFetch(createDirectFetch({ keepAlive: false }), resolveHost),
