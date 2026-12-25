@@ -411,8 +411,14 @@ export class TabsAPI {
       // Orivon patch: routes through navigateTab (impl.ts) when the app
       // supplied one, instead of always loading the URL directly.
       const { navigateTab } = this.ctx.store.impl
-      if (typeof navigateTab === 'function') await navigateTab(tab, url)
-      else await tab.loadURL(url)
+      try {
+        if (typeof navigateTab === 'function') await navigateTab(tab, url)
+        else await tab.loadURL(url)
+      } catch (error) {
+        // Orivon patch: Chrome answers tabs.update whatever becomes of the load, and Electron's error text quotes the
+        // address that failed or took its place, which this caller may have no right to see.
+        console.error('[extensions] tabs.update could not load the page:', (error as { code?: string }).code)
+      }
     }
 
     if (typeof props.muted === 'boolean') tab.setAudioMuted(props.muted)

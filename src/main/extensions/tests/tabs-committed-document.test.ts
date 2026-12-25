@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 import type { Session } from 'electron'
 
 // While a tab loads another page it still holds the one before: what an extension is told, and what it may style,
-// is judged against the document that is there.
+// is judged against the document that is there, and a load that fails says nothing to the caller.
 vi.mock('electron', () => ({
   app: { on: vi.fn() },
   ipcMain: { handle: vi.fn(), on: vi.fn() }
@@ -103,5 +103,16 @@ describe('a tab on its way to another page', () => {
     const tab = loadingTab(MINE, MINE)
     await setup(tab)('tabs.insertCSS', 1, { code: 'body {}' })
     expect(tab.insertCSS).toHaveBeenCalledWith('body {}')
+  })
+})
+
+describe('tabs.update when the page does not load', () => {
+  it('answers the tab, and nothing of the failure', async () => {
+    const navigateTab = vi.fn(async () => { throw new Error(`ERR_CONNECTION_REFUSED (-102) loading '${THEIRS}?code=1'`) })
+    const call = setup(loadingTab(THEIRS, THEIRS), { navigateTab }, [], [])
+    const answer = await call('tabs.update', 1, { url: MINE })
+    expect(navigateTab).toHaveBeenCalled()
+    expect(JSON.stringify(answer)).not.toContain('theirs.example/inbox')
+    expect(answer.id).toBe(1)
   })
 })

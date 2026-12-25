@@ -967,6 +967,9 @@ and `api/common.ts`/`impl.ts` sit on the same import path and needed no patch of
     going with `url`; `insertCSS` needs host access to both; `tabs.query`'s `url` filter matches either; and
     `did-navigate` updates the details. Reason: `getURL()` reads a navigation in flight while the title, the icon and
     the document a sheet goes into are still the page before.
+81. **`tabs.update` answers whatever becomes of the load.** `src/browser/api/tabs.ts`: a load that fails is logged
+    and the tab's details are returned, as Chrome does. Reason: Electron's error text quotes the address that failed
+    or that took its place, and `tabs.update` needs no permission.
 
 Nothing else changed; upstream code is not reformatted.
 
