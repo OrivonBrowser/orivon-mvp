@@ -181,6 +181,34 @@ it('[app:forked-child-ends-with-last-page] a child outlives the page that starte
       )
     })
 
+    await runPhase('a host that goes away ends its children, and the same page starts new ones', async (check) => {
+      const view = findViewShowing(app, findChrome(app), `${ORIGIN}/second.html`)
+      check('the app\'s page is still there', view !== undefined)
+      if (view === undefined) return
+      type Fixture = { childHostE2e: { start: () => Promise<ChildHostE2eResults>, ended: () => string | null } }
+      const start = async (): Promise<ChildHostE2eResults> => await evaluateRetrying(view, async () => await (globalThis as unknown as Fixture).childHostE2e.start())
+
+      const first = await start()
+      check('the page forked a heartbeat', first.started === true, JSON.stringify(first))
+
+      const crashed = await app.evaluate(({ webContents }, host) => {
+        const found = webContents.getAllWebContents().find((contents) => contents.getURL() === host)
+        found?.forcefullyCrashRenderer()
+        return found !== undefined
+      }, `${ORIGIN}/.well-known/orivon/child-host`)
+      check('the app\'s child host was found and crashed', crashed)
+
+      let heard: string | null = null
+      await waitFor(async () => { heard = await evaluateRetrying(view, () => (globalThis as unknown as Fixture).childHostE2e.ended()); return heard !== null })
+      check('the page hears its child was killed', heard === 'exit null SIGKILL', String(heard))
+
+      const before = await heartbeatCount(view)
+      const again = await start()
+      check('the same page forks another child', again.started === true, JSON.stringify(again))
+      await waitFor(async () => (await heartbeatCount(view)) !== before)
+      check('and it runs', (await heartbeatCount(view)) !== before)
+    })
+
     await runPhase('a spawned program, routed through the host, outlives the tab that started it too', async (check) => {
       const served = await serveApp(app, SPAWN_ORIGIN, SPAWN_MANIFEST, 'tcp.listen.network', {
         '/index.html': new TextEncoder().encode(SPAWN_HTML),
