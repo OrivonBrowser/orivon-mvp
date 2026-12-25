@@ -422,9 +422,11 @@ async function answerOf (file: GatheredFile, path: string, query: string, offset
   if (file.location !== undefined) return { status, headers: [{ name: 'location', value: redirectTarget(file.location, query) }], size: 0, bytes: new Uint8Array(), end: true }
   const type = file.headers?.['content-type'] ?? file.contentType ?? (file.listing === true ? 'text/html; charset=utf-8' : contentTypeFor(file.servedPath))
   const headers = [{ name: 'content-type', value: type }, ...Object.entries(file.headers ?? {}).filter(([name]) => name !== 'content-type').map(([name, value]) => ({ name, value }))]
+  // A folder is read at its slash form, or the relative addresses of its index page resolve against the folder above. A page a rule of the site chose stays where it was asked.
+  const folder = file.listing === true ? file.servedPath.endsWith('/') : status === 200 && file.servedPath.endsWith('/index.html') && !path.endsWith('/index.html')
+  if (folder && file.rewritten !== true && !path.endsWith('/')) return { status: 301, headers: [{ name: 'location', value: `${path}/${query === '' ? '' : `?${query}`}` }], size: 0, bytes: new Uint8Array(), end: true, ...(file.listing === true && { listing: true }) }
   if (file.listing === true) {
-    // The form of a folder's address without its closing slash is only redirected; its listing carries no script and loads nothing.
-    if (file.rewritten !== true && file.servedPath.endsWith('/') && !path.endsWith('/')) return { status: 301, headers: [{ name: 'location', value: `${path}/${query === '' ? '' : `?${query}`}` }], size: 0, bytes: new Uint8Array(), end: true, listing: true }
+    // The listing carries no script and loads nothing.
     headers.push({ name: 'content-security-policy', value: "default-src 'none'" })
   }
   if (file.listing === true || status !== 200) {

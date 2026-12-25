@@ -137,6 +137,21 @@ describe('the IPFS row of PROTOCOL_0_1', () => {
     expect(text(listing.bytes)).toContain('a.txt')
   })
 
+  it('redirects a folder that has an index page to its slash form, keeping the query, and serves a file and the slash form as they are', async () => {
+    const site = await buildDag({ 'guide/index.html': '<h1>guide</h1>', 'guide/style.css': 'a{}' })
+    const { row } = rowOver(site.blocks)
+    const mounted = await row.mount(contextOf(AS_NODE), 'ipfs', site.root.toString(), '') as { mountId: string }
+    expect(await row.read(contextOf(), mounted.mountId, '/guide', 'x=1', 0, 1000)).toMatchObject({ status: 301, headers: [{ name: 'location', value: '/guide/?x=1' }] })
+    for (const path of ['/guide/', '/guide/index.html', '/guide/style.css']) expect(await row.read(contextOf(), mounted.mountId, path, '', 0, 1000)).toMatchObject({ status: 200 })
+  })
+
+  it('serves the page a rule of the site chose at the address that was asked', async () => {
+    const site = await buildDag({ _redirects: '/* /app/index.html 200\n', 'app/index.html': '<h1>app</h1>' })
+    const { row } = rowOver(site.blocks)
+    const mounted = await row.mount(contextOf(AS_NODE), 'ipfs', site.root.toString(), '') as { mountId: string }
+    expect(await row.read(contextOf(), mounted.mountId, '/deep/address', '', 0, 1000)).toMatchObject({ status: 200 })
+  })
+
   it('answers a missing path with a bare 404 and an unknown mount with a refusal, and forgets the oldest mount past its bound', async () => {
     const { row } = rowOver()
     const mounted = await row.mount(contextOf(AS_NODE), 'ipfs', CID, '') as { mountId: string }

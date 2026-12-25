@@ -13,6 +13,7 @@ import { Agent as HttpAgent, request as httpRequest } from 'node:http'
 import type { ClientRequest, IncomingMessage } from 'node:http'
 import type { LookupAddress } from 'node:dns'
 import { Readable } from 'node:stream'
+import type { SecureContext } from 'node:tls'
 import { canonicalAddress, classifyAddress } from '../../broker/policy/address.js'
 
 export type DirectFetch = (url: string, init: RequestInit | undefined, addresses: readonly string[]) => Promise<Response>
@@ -36,6 +37,8 @@ export interface DirectFetchOptions {
   /** Off by default: a gateway is always https. A record that names a plain-http web server (the `http` row of the load order)
    * opts in so its request is pinned to the address already checked, exactly as an https one is: `http:` on port 80 only. */
   readonly allowHttp?: boolean
+  /** For a process whose default trust is Node's list alone (main): what to verify a server against, asked at each request; undefined keeps the default. */
+  readonly secureContext?: () => Promise<SecureContext | undefined>
 }
 
 /** The pinned address answered with a valid certificate for the name, and
@@ -220,6 +223,7 @@ export function createDirectFetch (options: DirectFetchOptions = {}): DirectFetc
     const requestBody = method === 'POST' && typeof init?.body === 'string' ? init.body : undefined
     if (method === 'POST' && requestBody === undefined) throw new Error('direct fetch only sends a POST body given as a string')
 
+    const secureContext = secure && !fixture ? await options.secureContext?.() : undefined
     const requestOptions: RequestOptions = {
       method,
       hostname: parsed.hostname,
@@ -230,6 +234,7 @@ export function createDirectFetch (options: DirectFetchOptions = {}): DirectFetc
       lookup: pinnedLookup(parsed.hostname, addresses),
       agent: agentFor(agents, parsed.origin, maxSockets),
       ...(secure && { ca: options.fixture?.ca }),
+      ...(secureContext !== undefined && { secureContext }),
       signal: init?.signal ?? undefined,
       timeout: idleTimeoutMs
     }

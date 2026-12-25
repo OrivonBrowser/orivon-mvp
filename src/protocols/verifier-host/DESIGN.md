@@ -65,3 +65,5 @@ A new kind of such call goes through it.
 ## The host remembers what each name's last proof gave
 
 Main keeps it between runs and hands it to the host in its config; the host tells each change back (`name-proved`). What a remembered record may start and may never do is in [`serve/DESIGN.md`](serve/DESIGN.md).
+
+**A request the server refuses waits for the asking page's mount (`serve/refused.ts`).** The end of a walk is shared with the questions a front asks, which see a connection and no page, so that each connection to a name does not walk it again. A refusal sent at once would differ by the whole walk according to whether some page had opened the name, and a reuse held back by that long would make every later connection of the person's own pay it.

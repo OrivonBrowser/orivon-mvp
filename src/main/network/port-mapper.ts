@@ -15,6 +15,7 @@ import type { RouterMapping } from '../../contracts/index.js'
 import { defaultGateway } from './default-gateway.js'
 import { addressBeside, isLanAddress, isPublicInternetAddress } from './lan.js'
 import { createPmpRouter } from './pmp-router.js'
+import { searchGateways } from './router-search.js'
 
 /** The lease asked of the router, in milliseconds as the library counts it; it is asked again before it ends. */
 export const LEASE_MS = 3_600_000
@@ -59,7 +60,18 @@ export interface PortMapper {
 async function * libraryRouters (signal: AbortSignal): AsyncGenerator<FoundRouter> {
   const address = await defaultGateway()
   if (address !== undefined) yield { kind: 'pmp', gateway: createPmpRouter(address) }
-  for await (const gateway of upnpNat({ ttl: LEASE_MS, autoRefresh: true }).findGateways({ signal })) yield { kind: 'upnp', gateway }
+  const upnp = upnpNat({ ttl: LEASE_MS, autoRefresh: true })
+  for await (const location of searchGateways(signal)) {
+    // A description is read only from the local network, wherever a reply points.
+    if (!isLanAddress(location.hostname)) continue
+    let gateway: Gateway
+    try {
+      gateway = await upnp.getGateway(location, { signal })
+    } catch {
+      continue
+    }
+    yield { kind: 'upnp', gateway }
+  }
 }
 
 /**

@@ -1,6 +1,6 @@
 // The fakes the website workers subsystem's unit tests share: a page, and the record of what the mocked modules were asked.
 
-export interface FakePage { id: number, process: number, url: string, ownDocument: boolean, committedAt: number | undefined, session: unknown, destroyed: boolean, crashed: boolean, loading: boolean, ending: boolean, gone: boolean, isDestroyed: () => boolean, isCrashed: () => boolean, isLoading: () => boolean, getURL: () => string, forcefullyCrashRenderer: () => void, debugger?: { isAttached: () => boolean, attach: (version: string) => void, sendCommand: (method: string, params: object) => Promise<object>, detach: () => void }, close: () => void, on: (event: string, listener: () => void) => void, removeListener: (event: string, listener: () => void) => void, emit: (event: string) => void }
+export interface FakePage { id: number, process: number, url: string, ownDocument: boolean, committedAt: number | undefined, session: unknown, destroyed: boolean, crashed: boolean, loading: boolean, ending: boolean, gone: boolean, isDestroyed: () => boolean, isCrashed: () => boolean, isLoading: () => boolean, getURL: () => string, forcefullyCrashRenderer: () => void, debugger?: { isAttached: () => boolean, attach: (version: string) => void, sendCommand: (method: string, params: object) => Promise<object>, detach: () => void }, close: () => void, on: (event: string, listener: () => void) => void, removeListener: (event: string, listener: () => void) => void, emit: (event: string) => void, opener?: object, once: (event: string, listener: () => void) => void }
 
 export function newSeen () {
   return {
@@ -137,6 +137,10 @@ export function pageMaker (seen: Seen): (url: string, ownDocument?: boolean, com
       close: () => { seen.events.push(`close:${page.url}`); page.destroyed = true; page.emit('destroyed') },
       on: (event, listener) => { listeners.set(event, (listeners.get(event) ?? new Set()).add(listener)) },
       removeListener: (event, listener) => { listeners.get(event)?.delete(listener) },
+      once: (event, listener) => {
+        const only = (): void => { page.removeListener(event, only); listener() }
+        page.on(event, only)
+      },
       emit: (event) => { for (const listener of [...(listeners.get(event) ?? [])]) listener() }
     }
     return page

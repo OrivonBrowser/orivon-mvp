@@ -10,6 +10,7 @@ import type { WebFetch } from '../../protocols/gateways/allowlisted-fetch.js'
 import { readCapped } from '../../protocols/gateways/gateways.js'
 import { createNodeLookup } from './node-dns.js'
 import { routedFetch } from './node-route.js'
+import type { SystemRoots } from '../../protocols/system-roots.js'
 
 /** A proxy answers in a round trip or two, not in a tunnel's seconds. */
 const HANDSHAKE_MS = 10_000
@@ -38,10 +39,10 @@ export function questionOverHttps (endpoints: readonly string[], fetch: WebFetch
   }
 }
 
-/** `NamesOverHttps` at `endpoints`, made for each way out. `tls` adds trust for a test's certificate. */
-export function namesOverHttps (endpoints: readonly string[], tls?: ConnectionOptions): (provider: RouteProvider) => NamesOverHttps {
+/** `NamesOverHttps` at `endpoints`, made for each way out. `tls` and `roots` give a test its certificate's trust. */
+export function namesOverHttps (endpoints: readonly string[], tls?: ConnectionOptions, roots?: Pick<SystemRoots, 'context'>): (provider: RouteProvider) => NamesOverHttps {
   return (provider) => {
-    const fetch = routedFetch(async () => provider, tls, HANDSHAKE_MS)
+    const fetch = routedFetch(async () => provider, tls, HANDSHAKE_MS, roots)
     return { lookup: createNodeLookup({ endpoints, fetch, queryTimeoutMs: QUERY_TIMEOUT_MS }), ask: questionOverHttps(endpoints, fetch) }
   }
 }

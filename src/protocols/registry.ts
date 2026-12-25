@@ -470,6 +470,7 @@ export class ProtocolRegistry {
         const mounted = await unlessAborted(timed.run(async () => await gatherer.mount(name, [step.record, ...anchorsFor(step.row, records, gatherer)], timed.signal, partition, hints)), timed.timeout)
         const report = checkedReport(mounted, type, step.record)
         const checks = checksOf(mounted.root, type, report, Object.hasOwn(this.installed, step.row) && this.installed[step.row]?.checksIdentity === true)
+        if (Object.hasOwn(this.installed, step.row) && this.installed[step.row]?.checksIdentity !== true && (checks === 'unchecked' || checks === 'unprotected') && isHeldStep({ ...step, checked: false }, request.holdUnchecked)) throw heldAt(name, { ...step, checked: false }, this.installed, request.nameRow) // vouching for nothing, it is a source nothing can check, whatever its type promised
         if (request.checkedOnly === true && checks !== 'verified') throw new ResolutionError('unavailable', 'it vouched for no identity of the content it loaded, and a page is answered only with content that was checked')
         if (request.checkedOnly === true && readersWord(mounted.root, checks, step.row, this.installed) && !(await (request.readerCounts?.(step.row, signal) ?? false))) throw new ResolutionError('unavailable', 'the reader it was read through checked the content on its word alone, and the providers in use rate that word too low for a page to be told the content was checked')
         const reason = consented.has(step.row) ? mounted.servedFrom?.reason ?? yesReasonOf(step.row, this.installed) : mounted.servedFrom?.reason
@@ -479,6 +480,7 @@ export class ProtocolRegistry {
         const next = plan.steps.slice(index + 1).find((later) => later.kind === 'ask' && later.records.some((offered) => pointerKey(offered.pointer) === key))
         return { site: { ...mounted, servedFrom }, candidates: plan.candidates, ...(next !== undefined && { askAfter: next.row }) }
       } catch (error) {
+        if (error instanceof SourceHeld) { listed?.asking(heldWords(step)); throw error } // a hold is no failure of the source
         const thrown = attemptOf(step.row, error)
         const attempt: Attempt = timed.timeout.aborted && !signal.aborted && !thrown.sourceFault
           ? { provider: step.row, failure: 'unavailable', message: `did not answer within ${String(Math.round(timed.tookMs() / 100) / 10)} s`, sourceFault: false }

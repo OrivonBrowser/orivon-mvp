@@ -199,3 +199,17 @@ describe('cutting the text to what an answer carries', () => {
     expect(page.text.length).toBeLessThanOrEqual(MAX_PAGE_TEXT)
   })
 })
+
+describe('a page with a very long run of blanks', () => {
+  const blanks = ' \t'.repeat(500_000)
+
+  it.each([['plain', `a${blanks}b \n c`], ['html', `<html><body><pre>a${blanks.slice(0, 400_000)}b</pre></body></html>`]] as const)('%s is read in a moment', (kind, page) => {
+    const began = performance.now()
+    expect(pageText(page, kind, BASE).text.startsWith('a')).toBe(true)
+    expect(performance.now() - began).toBeLessThan(2000)
+  }, 60_000)
+
+  it('still loses the blanks that end a line', () => {
+    expect(pageText('a \t \nb', 'plain', BASE).text).toBe('a\nb')
+  })
+})

@@ -37,6 +37,8 @@ function post (message: FromHost): void {
 
 function main (): void {
   waitForSlowConnects()
+  // For the connections made with Node's own sockets; `net`'s already trust these.
+  void systemRoots.trust() // orivon:floating-ok -- the read catches its own failure and answers no roots
   // A rejection nothing observed would end this process, and every `.eth` page with it; each request's own handler catches what it expects.
   process.on('unhandledRejection', (reason) => { console.error('[verifier] unhandled rejection:', reason) })
   let host: Promise<RunningHost> | undefined

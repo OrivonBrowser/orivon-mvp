@@ -4,6 +4,7 @@ import { net } from 'electron'
 import { createControlLimiter } from '../../broker/transport/control-limiter.js'
 import type { Principal } from '../../broker/policy/principal.js'
 import { electronResolveHost } from '../../loader/electron/resolve.js'
+import { systemRoots } from '../../protocols/system-roots.js'
 import { createDirectFetch } from '../../protocols/verifier-host/direct-fetch.js'
 import type { IntegrationEntry } from '../../integrations/registry-model.js'
 import { integrationRuns } from '../integration-host/integration-off.js'
@@ -26,7 +27,8 @@ const PROXY_READ_MS = 30_000
 export function installRowEndpoints (entries: () => readonly IntegrationEntry[]): (call: RowCall) => (declared: NonNullable<ClaimedRow['endpoint']>) => CallRow['endpoint'] {
   // Not the host subsystem's limiter: that one meters every control call of an integration's host, which a reader of its rows must not be able to drain.
   const meter = createControlLimiter(() => Date.now())
-  const directFetch = createDirectFetch()
+  // Main's default trust is Node's list, and a program that inspects HTTPS answers with a certificate only the system knows.
+  const directFetch = createDirectFetch({ secureContext: systemRoots.context })
   // Whether a proxy applies is asked of the system, which costs a probe: it is read again after a while, not for every block a reader asks. A check that cannot answer says a proxy applies.
   let proxyRead: { readonly at: number, readonly noProxy: Promise<boolean> } | undefined
   const noProxy = async (): Promise<boolean> => {

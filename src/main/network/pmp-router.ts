@@ -5,6 +5,7 @@
 
 import { pmpNat } from '@achingbrain/nat-port-mapper'
 import type { Gateway, MapPortOptions, PortMapping } from '@achingbrain/nat-port-mapper'
+import { dropPmpGateway, guardPmpGateway } from './pmp-guard.js'
 
 /** The lease when the caller names none, in milliseconds. */
 const DEFAULT_LEASE_MS = 3_600_000
@@ -34,12 +35,16 @@ export function createPmpRouter (address: string): Gateway {
   /** One request on a client of its own. */
   async function once<T> (work: (client: Gateway) => Promise<T>): Promise<T> {
     const client = pmpNat(address, { autoRefresh: false })
-    // An error of the socket nobody listens for would end the process.
-    ;(client as unknown as { on: (event: 'error', listener: () => void) => void }).on('error', () => {})
+    if (!guardPmpGateway(client)) {
+      dropPmpGateway(client)
+      throw new Error('the NAT-PMP client is not the one this guards')
+    }
     try {
       return await work(client)
     } finally {
       await client.stop().catch(() => {})
+      // A `stop` that failed leaves the socket open.
+      dropPmpGateway(client)
     }
   }
 

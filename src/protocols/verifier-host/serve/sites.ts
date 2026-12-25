@@ -26,6 +26,7 @@ import type { Entry } from './site-entry.js'
 import { mountClaimed, schemeHostOf } from './scheme-mount.js'
 import { dnsRecordOf, valuesOfDnsName } from '../typed-address.js'
 import type { DnsRecordsOf, SchemeMounter, WordCounts } from './scheme-mount.js'
+import { asCounted } from '../../resolution/walk.js'
 import type { SiteLane } from './site-source.js'
 import { SITE_TTL_MS, STALE_SERVE_MS, FAILURE_TTL_MS, MOUNT_TIMEOUT_MS, MAX_SITES, MAX_CONCURRENT_MOUNTS, PAGE_MOUNT_ROOM } from './site-limits.js'
 
@@ -471,7 +472,7 @@ export class Sites {
       })
       stage = 'loading its content'
       watch.loadingContent()
-      const walked = await early.walk(resolved, progress, loading, async () => await this.registry.walk(resolved.name, resolved.records, {
+      const walked = await early.walk(resolved, progress, loading, async () => await this.registry.walk(resolved.name, await asCounted(resolved.records, resolved.row, choice.holdUnchecked, this.readerCounts, stopped), {
         order, signal: stopped, deadlineAt, time, progress, loading,
         ...(fixed !== undefined && { party: fixed.party, checkedOnly: true as const, ...(fixed.readerCounts !== undefined && { readerCounts: fixed.readerCounts }) }),
         ...(choice.from !== undefined && { prefer: choice.from }),

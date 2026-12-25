@@ -35,6 +35,8 @@ vi.mock('../../../loader/electron/app-partitions.js', () => ({
 vi.mock('../../shell/app-session.js', () => ({ couldRunAsWebsite: () => true, runsAsWebsite: () => true, hasOwnPartition: () => false }))
 vi.mock('../../app-setup/pages-of-origin.js', () => ({
   pagesOfOrigin: () => (seen.pages as FakePage[]).filter((page) => !page.destroyed),
+  blankPagesOf: () => [],
+  isPopup: (page: FakePage) => page.opener !== undefined,
   processOf: (page: FakePage) => page.process,
   pagesInProcesses: (processes: ReadonlySet<number>) => [...new Set([...(seen.pages as FakePage[]), ...seen.everyPage])].filter((page) => !page.destroyed && processes.has(page.process))
 }))
