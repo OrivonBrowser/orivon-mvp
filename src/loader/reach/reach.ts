@@ -203,7 +203,11 @@ export function nodeReachDial (options: ReachDialOptions = {}): ReachDial {
         timeout: idleTimeoutMs
       }, resolve)
       req.once('error', reject)
-      req.once('close', () => { abandoned.abort() })
+      req.once('close', () => {
+        abandoned.abort()
+        // A protocol switch ends the request with neither an answer nor an error; after either, this changes nothing.
+        reject(new Error(`reach to ${host}:${String(port)} was closed without an answer`))
+      })
       req.once('timeout', () => {
         req.destroy(new Error(`reach to ${host}:${String(port)} carried no bytes for ${String(idleTimeoutMs)}ms`))
       })
@@ -218,12 +222,23 @@ export function nodeReachDial (options: ReachDialOptions = {}): ReachDial {
     // tiny copy here is the honest cost, not a missed extraction).
     const status = res.statusCode ?? 502
     const nullBody = request.method === 'HEAD' || status === 101 || status === 103 || status === 204 || status === 205 || status === 304
-    const responseBody = nullBody ? null : Readable.toWeb(res) as ReadableStream<Uint8Array>
-
-    return new Response(responseBody, {
-      status,
-      statusText: res.statusMessage ?? '',
-      headers: forwardedResponseHeaders(res)
-    })
+    try {
+      const response = new Response(nullBody ? null : Readable.toWeb(res) as ReadableStream<Uint8Array>, {
+        status,
+        statusText: res.statusMessage ?? '',
+        headers: forwardedResponseHeaders(res)
+      })
+      // Node frees a connection only once its answer is read to the end. Where the parser knows there is no body,
+      // draining ends it and the connection is kept; any other body nobody takes is cut off with its connection.
+      if (nullBody) {
+        if (request.method === 'HEAD' || status === 204 || status === 304) res.resume()
+        else res.destroy()
+      }
+      return response
+    } catch (error) {
+      // A status or status text no `Response` can carry.
+      res.destroy()
+      throw error
+    }
   }
 }
