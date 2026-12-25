@@ -50,7 +50,6 @@ interface OriginRecord {
    * (../capabilities/fs.ts's `ensureMeasured`), so it never needs persisting.
    */
   fsBytesUsed: number
-  fsUnmeasured?: boolean
   /**
    * T19's version floor: the highest version ever installed. `registerApp`
    * is the only writer of a RAISED value; hydration (below) is the only
@@ -490,13 +489,8 @@ export class GrantLedger {
   }
 
   /** Adds bytes measured on disk, with no quota check -- see ./resource-limits.ts's `chargeFsBytes`. */
-  chargeFsBytes (origin: string, bytes: number): void {
+  chargeFsBytes (origin: string, bytes: number | undefined): void {
     chargeFsBytes(this.#record(origin), bytes)
-  }
-
-  /** The folder could not be measured: a declared quota refuses growth until a charge says it was. */
-  markFsUnmeasured (origin: string): void {
-    this.#record(origin).fsUnmeasured = true
   }
 
   /** Refunds a reservation `reserveFsBytes` made for a write that did not land -- see ./resource-limits.ts's own doc for the clamped-at-zero reasoning. */

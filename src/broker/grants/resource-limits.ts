@@ -70,10 +70,10 @@ export function reserveFsBytes (record: ResourceLimitsRecord, bytes: number): bo
   return true
 }
 
-/** Adds bytes already on disk -- measured, not requested -- so no quota check applies. */
-export function chargeFsBytes (record: ResourceLimitsRecord, bytes: number): void {
-  record.fsUnmeasured = false
-  record.fsBytesUsed += bytes
+/** Adds bytes already on disk -- measured, not requested -- so no quota check applies; `undefined` says the folder could not be measured. */
+export function chargeFsBytes (record: ResourceLimitsRecord, bytes: number | undefined): void {
+  record.fsUnmeasured = bytes === undefined
+  record.fsBytesUsed += bytes ?? 0
 }
 
 /**

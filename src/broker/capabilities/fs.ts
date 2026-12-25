@@ -145,7 +145,7 @@ export function createFsCapability ({ deps, handleTable, ledger, canonical }: Fs
         ledger.chargeFsBytes(key, usage)
       })().catch(() => {
         measured.delete(key)
-        if (!measuredDone.has(key)) ledger.markFsUnmeasured(key)
+        if (!measuredDone.has(key)) ledger.chargeFsBytes(key, undefined)
       })
       measured.set(key, pending)
     }
@@ -189,7 +189,7 @@ export function createFsCapability ({ deps, handleTable, ledger, canonical }: Fs
       usage = syncIo().diskUsage(deps.fs.rootFor(key), SYNC_WALK_ENTRY_LIMIT)
     } catch (error) {
       if (isOrivonErrorLike(error)) throw error
-      ledger.markFsUnmeasured(key)
+      ledger.chargeFsBytes(key, undefined)
       return
     }
     if (usage === null) {
