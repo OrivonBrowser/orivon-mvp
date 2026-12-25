@@ -21,6 +21,10 @@ it to the address's own root, stages the files and holds them to the hash first,
 after: a wrong hash reads the same on a bare profile and on one that holds the package. The root is the address's own content identifier because
 a manifest reached through a feed, a key or a name is only what that name points to now, and an update would follow it.
 
+**What the browser holds is never answered without the person seeing it.** The address and hash of a public package are anybody's to give, so a
+right hash is no sign the page may learn what is added. A refusal that depends on what is held (`saysWhatIsHeld`) puts a notice to the person,
+and the call ends only when it is closed, with `cancelled`, the answer a sheet turned away gives; it spends the press and counts against the site.
+
 **"Verified publisher" is judged against the page that asked, never the address of the files.** A content address has no host, so its reversed
 host is reserved and can never be a verified name. The only origin that can stand behind a package name here is the one that asked for it, and
 only when the name is its own reversed host or under it (`isVerifiedName`). A package from a content address that no host stands behind shows

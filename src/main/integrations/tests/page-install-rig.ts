@@ -5,7 +5,7 @@ import type { ContentAddress } from '../../../broker/policy/pin.js'
 import type { Integration } from '../../../contracts/index.js'
 import { keysOf } from '../../../integrations/registry-model.js'
 import { createInstallRunner } from '../install-runner.js'
-import type { InstallRunner } from '../install-runner.js'
+import type { InstallRunner, InstallRunResult } from '../install-runner.js'
 import type { PageInstall, PageSheetAsk } from '../page-install.js'
 import { ORIGIN, scoreDeclaration, searchDeclaration } from './install-rig.js'
 import type { Rig } from './install-rig.js'
@@ -53,6 +53,13 @@ export function heldVersion (made: Rig, declarations: readonly Integration[], as
     for (const key of keysOf(declaration)) expect(made.integrations.install(installedRow(declaration, key, OTHER)).ok).toBe(true)
   }
   expect(made.packageNames.keep({ origin: OTHER, name: PACKAGE, title: 'Holder', ...(askedBy === null ? {} : { askedBy, version: '1.0.0' }) }, () => true)).toBeDefined()
+}
+
+/** What a page's request ends with when what this browser holds stands in its way: a notice the person closed, and the answer a Cancel gives. */
+export function heldBack (made: Rig, result: InstallRunResult): readonly string[] {
+  expect(result).toMatchObject({ outcome: 'cancelled', declined: true })
+  expect(made.asked.filter((spec) => spec.kind === 'notice' && spec.title === 'Not added').length).toBeGreaterThan(0)
+  return result.outcome === 'cancelled' ? (result.refusals ?? []).map((refusal) => refusal.code) : []
 }
 
 /** The runner as the browser builds it: a replaced version is taken away when the person has said yes. */

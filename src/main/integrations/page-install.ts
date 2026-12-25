@@ -24,6 +24,13 @@ import { riskLevelOf } from '../consent/risk-scale.js'
 import type { RiskLevel } from '../consent/risk-scale.js'
 import { registryIdOf } from './cycle-check.js'
 
+/** The refusals that say what this browser holds. A page is not told one of them without the person seeing it, nor apart from a Cancel. */
+const SAYS_WHAT_IS_HELD: ReadonlySet<string> = new Set([
+  'already-added', 'declared-differently', 'page-version-lower', 'package-name-held', 'other-bundle', 'kept-bundle', 'unreadable-entry', 'entry-past-cap', 'too-many-rows'
+])
+
+export const saysWhatIsHeld = (refusals: readonly { readonly code: string }[]): boolean => refusals.some((refusal) => SAYS_WHAT_IS_HELD.has(refusal.code))
+
 /** What the sheet is told of the version a page's install replaces. */
 export interface PageUpdate {
   /** The version held, as its manifest said, when it said one. */

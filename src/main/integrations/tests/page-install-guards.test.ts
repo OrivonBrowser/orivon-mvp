@@ -9,7 +9,7 @@ import type { InstallRunResult } from '../install-runner.js'
 import { createTurns } from '../turns.js'
 import { ORIGIN, createRig, scoreDeclaration } from './install-rig.js'
 import type { Rig } from './install-rig.js'
-import { NO_HASH, OTHER, PAGE_CID, PAGE_CONTENT, STORE, askOf, heldVersion, pageOf, replacing, rootOf, site } from './page-install-rig.js'
+import { NO_HASH, OTHER, PAGE_CID, PAGE_CONTENT, STORE, askOf, heldBack, heldVersion, pageOf, replacing, rootOf, site } from './page-install-rig.js'
 
 const rigs: Rig[] = []
 const rig = (...args: Parameters<typeof createRig>): Rig => { const made = createRig(...args); rigs.push(made); return made }
@@ -49,7 +49,7 @@ describe('the files are held to the hash before anything of the profile is read'
   it('still refuses a held name for files that are the page\'s own, once the hash is right', async () => {
     const made = rig(site())
     heldVersion(made, [scoreDeclaration()], null)
-    expect(codes(await replacing(made).install({ ...request, page: pageOf(await rootOf(made)) }))).toEqual(['package-name-held'])
+    expect(heldBack(made, await replacing(made).install({ ...request, page: pageOf(await rootOf(made)) }))).toEqual(['package-name-held'])
   })
 })
 
@@ -85,7 +85,7 @@ describe('a package keeps the page that asked for it', () => {
     expect((await made.runner.install({ hintedUrl: ORIGIN, askedBy: other, page: pageOf(root, { askedBy: other }) })).outcome).toBe('installed')
     expect(made.packageNames.of(ORIGIN)).toMatchObject({ askedBy: STORE, version: '1.0.0' })
     const third = pageOf(root, { askedBy: other })
-    expect(codes(await replacing(made).install({ hintedUrl: ORIGIN, askedBy: other, page: third }))).toEqual(['already-added'])
+    expect(heldBack(made, await replacing(made).install({ hintedUrl: ORIGIN, askedBy: other, page: third }))).toEqual(['already-added'])
   })
 
   it('gives a page no claim on a package the person added themselves', async () => {
@@ -104,8 +104,8 @@ describe('a version never moves back', () => {
     made.serve({ version: '0.9.0' })
     const page = pageOf(await rootOf(made))
     const result = await replacing(made).install({ ...request, page })
-    expect(codes(result)).toEqual(['page-version-lower'])
-    expect(words(result).join()).toMatch(/0\.9\.0.*1\.0\.0/)
+    expect(heldBack(made, result)).toEqual(['page-version-lower'])
+    expect(made.asked.at(-1)).toMatchObject({ message: expect.stringMatching(/0\.9\.0.*1\.0\.0/) })
     expect(page.sheet).not.toHaveBeenCalled()
     expect(rowsOf(made, OTHER).length).toBe(1)
     expect(rowsOf(made, ORIGIN)).toEqual([])

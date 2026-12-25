@@ -27,7 +27,8 @@ bundle address (`ipfs://<cid>` or `bzz://<reference>` with no path), `sha256` is
 - **The same fetch and checks as "Add from a site...".** The manifest must have been read at the address's own content identifier, the
   files are staged, their root hash must equal `sha256` and the package must be `package`, else the call is `refused` and no sheet is shown;
   the address and the hash are checked before anything of what is installed is read, so a wrong hash is refused alike whether or not the
-  package is held. Every check of an install then runs, and the sheet is the question. The person answers outside the install's turn; the
+  package is held. With the right hash, what the browser holds (the package is added already, its name is another's, the version is older)
+  is said to the person in a notice, and the call answers `cancelled` when they close it, counted as a dismissal. Every check of an install then runs, and the sheet is the question. The person answers outside the install's turn; the
   plan is made again afterwards and an install whose sheet no longer says what it would do is `refused`.
 - **The package-name rules hold.** A name belongs to the first origin that added it, and `orivon.` names are the browser's. Because each
   version served from content is another origin, a page-started install records who asked and the version beside the name, and the page that

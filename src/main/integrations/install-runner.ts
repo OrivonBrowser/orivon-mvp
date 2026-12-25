@@ -36,7 +36,7 @@ import type { ApplyDeps } from './update-apply.js'
 import { takePlaces } from '../../integrations/registry-replace.js'
 import { checksBeside, heldVersion, keepPackage, newToThePerson } from './replaced-version.js'
 import type { HeldVersion } from './replaced-version.js'
-import { askPage, pagePackageRefusal, replaceHeld } from './page-install.js'
+import { askPage, pagePackageRefusal, replaceHeld, saysWhatIsHeld } from './page-install.js'
 import type { PageInstall, PageWait } from './page-install.js'
 import { fetchFiles } from './fetch-files.js'
 import { stageForPage } from './page-stage.js'
@@ -133,7 +133,8 @@ export type InstallRunResult =
   /** Every integration asked about is added, except an extension that was refused (the person is told so). `bundleHash` is set when the site's files were pinned for them. */
   | { readonly outcome: 'installed', readonly ids: readonly string[], readonly bundleHash: string | undefined }
   /** The person did not press 'Add to browser'. Nothing was written. */
-  | { readonly outcome: 'cancelled' }
+  /** `declined`: the browser put a question or a notice to the person, and it was closed with nothing added. `refusals`: what the notice said. */
+  | { readonly outcome: 'cancelled', readonly declined?: true, readonly refusals?: readonly (Refusal | RunRefusal)[] }
   /** Nothing was asked or written, for these reasons. */
   | { readonly outcome: 'refused', readonly refusals: readonly (Refusal | RunRefusal)[] }
 
@@ -494,7 +495,12 @@ export function createInstallRunner (deps: InstallRunDeps, turns: Turns = create
         return finished.result
       }
       if (finished.updated.length > 0) await offerReplace(deps.replaceOffer, request.caller, request.signal, finished.updated)
-      return finished.result
+      const { result } = finished
+      if (request.page === undefined || result.outcome !== 'refused' || !saysWhatIsHeld(result.refusals)) return result
+      // A page's call ends only once the person has closed this, as it does for a sheet: an answer with nothing shown would tell the page what is held.
+      const message = result.refusals.map((refusal) => refusal.words).join(' ')
+      await deps.ask(request.caller, { kind: 'notice', title: 'Not added', message, buttons: ['OK'], cancelId: 0 }, request.signal).catch(() => undefined)
+      return { outcome: 'cancelled', declined: true, refusals: result.refusals }
     }
   }
 }
