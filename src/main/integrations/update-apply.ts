@@ -34,7 +34,7 @@ import { withAskEachTime } from './link-scheme-rows.js'
 import { addressUnchecked, bundleUnavailable, fileMissing, filesChanged, inUpdate, keptOtherBundle, moduleInvalid } from './run-refusals.js'
 import type { RunRefusal } from './run-refusals.js'
 import { createUpdatePin } from './update-pin.js'
-import { droppedUses, recordAfter, retiredCode, revokeLeftOff } from './update-record.js'
+import { droppedUses, recordAfter, relisted, retiredCode, revokeLeftOff } from './update-record.js'
 import type { UpdatePin } from './update-pin.js'
 import { acceptedKinds, moveAtUpdate } from './principal-grants.js'
 import type { PrincipalBroker } from './principal-grants.js'
@@ -188,6 +188,8 @@ async function attempt (deps: ApplyDeps, update: UpdatePlan, answers: ReadonlyMa
   // A host that would not stop is what kept a page integration from being tested, whatever the refusal says.
   const running = hosts.failure()
   if ('refusal' in checked) return running === undefined ? { ok: false, refusal: inUpdate(checked.refusal) } : failed(running)
+  const moves = update.listsAccepted === true ? undefined : relisted((principal) => deps.integrations.grants.get(principal), items, checked.lists)
+  if (moves !== undefined) return { ok: false, refusal: moves }
   if (signal?.aborted === true) return failed('The update was withdrawn, so nothing was updated.')
   const stillRunning = await hosts.stop() ?? await hosts.stopForGood()
   if (stillRunning !== undefined) return failed(stillRunning)

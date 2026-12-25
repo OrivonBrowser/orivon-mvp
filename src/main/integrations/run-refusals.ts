@@ -28,6 +28,7 @@ export type RunRefusalCode =
   | 'account-transport'
   | 'not-a-model'
   | 'address-moved'
+  | 'list-moved'
   | 'address-unchecked'
   | 'node-unchecked'
   | 'node-not-started'
@@ -141,6 +142,9 @@ export const listNotDeclared = (name: string, code: string): RunRefusal =>
 
 export const addressMoved = (name: string, site: string): RunRefusal =>
   ({ code: 'address-moved', words: `${name} would change the address of ${site}, and of what is paid to it, so it stays as it is.` })
+
+export const listMoved = (name: string, codes: readonly string[]): RunRefusal =>
+  ({ code: 'list-moved', words: `${name} now describes other addresses for ${codes.join(', ')}, so the sites you connected would be given different ones.` })
 
 export const addressUnchecked = (name: string, site: string): RunRefusal =>
   ({ code: 'address-unchecked', words: `Orivon could not check that ${site} keeps its address under ${name}. Unlock your wallet and try again.` })

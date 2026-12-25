@@ -12,7 +12,9 @@ import type { ItemAnswer } from './install-prompt.js'
 import type { PlannedGrant } from './install-plan.js'
 import type { LeftOffUse } from './left-off-uses.js'
 import { keptInRecord } from './planned-grants.js'
-import type { UpdateItem } from './update-plan.js'
+import type { UpdateItem, UpdatePlan } from './update-plan.js'
+import { listMoved } from './run-refusals.js'
+import type { RunRefusal } from './run-refusals.js'
 
 function mergedGrants (held: readonly IntegrationGrantItem[], given: readonly IntegrationGrantItem[]): readonly IntegrationGrantItem[] {
   return [...held.filter((grant) => !given.some((answer) => answer.id === grant.id)), ...given]
@@ -74,4 +76,25 @@ export function retiredCode (item: UpdateItem): string | undefined {
   if (old.type !== 'standard' || item.next === undefined) return undefined
   const next = item.next.declaration
   return next.type === 'standard' && next.code === old.code ? undefined : old.code
+}
+
+/** The refusal when an Address list among `items` describes a coin otherwise than the record pinned: its connected sites would be given other addresses. */
+export function relisted (held: (principal: Principal) => IntegrationGrant | undefined, items: readonly UpdateItem[], lists: ReadonlyMap<string, Readonly<Record<string, string>>>): RunRefusal | undefined {
+  for (const { id, principal, next } of items) {
+    if (next?.declaration.type !== 'address-list') continue
+    const pins = held(principal)?.listPins ?? {}
+    const codes = Object.entries(lists.get(id) ?? {}).flatMap(([code, pin]) => Object.entries(pins).some(([was, old]) => was === code && old !== pin) ? [code] : [])
+    if (codes.length > 0) return listMoved(next.declaration.name, codes)
+  }
+  return undefined
+}
+
+/** The words of a move refused only because a list gives other addresses, which the person is then asked about; undefined for any other outcome. */
+export const addressesMovedBy = (outcome: { readonly outcome: string, readonly refusals?: readonly { readonly code: string, readonly words: string }[] }): string | undefined =>
+  outcome.refusals?.find((refusal) => refusal.code === 'list-moved')?.words
+
+/** `update` as the question that says `words` asks it: the line stands under the first Address list, and a yes lets the addresses change. */
+export function sayingListsMove (update: UpdatePlan, words: string): UpdatePlan {
+  const at = update.items.findIndex((item) => item.next?.declaration.type === 'address-list')
+  return { ...update, changes: true, listsAccepted: true, items: update.items.map((item, index) => index === at ? { ...item, facts: [...item.facts, words] } : item) }
 }

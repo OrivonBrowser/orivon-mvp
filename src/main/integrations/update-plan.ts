@@ -69,6 +69,8 @@ export interface UpdatePlan {
   readonly offered: InstallPlan
   /** The standards the offered uses were read against, when the version defines a code the browser does not hold yet; the browser's own otherwise. */
   readonly standards?: StandardsRead
+  /** Set once the person was told, or pressed for the move: an Address list may then give the connected sites other addresses. */
+  readonly listsAccepted?: boolean
   /** Every integration of the site that is installed. */
   readonly items: readonly UpdateItem[]
   /** The offered files, read only when an integration that holds keys runs from files; undefined otherwise. */

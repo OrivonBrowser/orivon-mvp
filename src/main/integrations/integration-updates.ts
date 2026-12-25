@@ -26,6 +26,7 @@ import { liveOriginsOf } from './package-names.js'
 import { hiddenIn } from './on-the-fly-sinks.js'
 import { offerReplace } from './replace-offer.js'
 import { offeredBesideStandards } from './uses-beside.js'
+import { addressesMovedBy, sayingListsMove } from './update-record.js'
 import { notSaved } from './run-refusals.js'
 import { noteRefusedAdds } from './unread-problems.js'
 import type { Turns } from './turns.js'
@@ -107,7 +108,7 @@ const BOUND_MS = 30_000
 const ROUNDS = 2
 
 /** The refusals that say nothing of the files: the site did not answer, or the write failed. The next look tries the same files again. */
-const TRANSIENT: ReadonlySet<string> = new Set(['bundle-unavailable', 'not-saved', 'files-changed'])
+const TRANSIENT: ReadonlySet<string> = new Set(['bundle-unavailable', 'not-saved', 'files-changed', 'list-moved'])
 
 /** Whether a baseline is of a kind a read that was not proven could have contradicted: an account that owns a name, or the key a DNS name names. */
 const comparable = (baseline: Publisher | undefined): boolean => baseline?.kind === 'owner' || baseline?.kind === 'dnslink'
@@ -237,8 +238,9 @@ export function createIntegrationUpdates (deps: IntegrationUpdatesDeps, turns: T
     }
     restoreNames?.()
     say(`[integrations] ${update.origin} was not updated: ${applied.refusal.words}`)
-    if (told !== 'quiet') await deps.ask(caller, notice('Not updated', applied.refusal.words), signal).catch(() => undefined)
-    return { outcome: 'refused', words: [applied.refusal.words], ...(told === 'asked' ? {} : { refusals: [applied.refusal] }) }
+    const unsaid = applied.refusal.code === 'list-moved'
+    if (told !== 'quiet' && !unsaid) await deps.ask(caller, notice('Not updated', applied.refusal.words), signal).catch(() => undefined)
+    return { outcome: 'refused', words: [applied.refusal.words], ...(told === 'asked' && !unsaid ? {} : { refusals: [applied.refusal] }) }
   }
 
   /** The move, then the question about each scheme a protocol now serves. Asked after the write: what the answer is never undoes it. */
@@ -262,10 +264,12 @@ export function createIntegrationUpdates (deps: IntegrationUpdatesDeps, turns: T
   }
 
   async function offer (origin: string, caller: DialogCaller | undefined, signal: AbortSignal | undefined): Promise<UpdateOutcome> {
+    let moved: string | undefined
     for (let round = 0; round < ROUNDS; round += 1) {
-      const update = await plan(origin, origin, signal)
+      let update = await plan(origin, origin, signal)
       // A site that cannot be read now says nothing about a hold a record keeps: the line stays until a plan that was made says otherwise.
       if (update === undefined) return { outcome: 'none' }
+      if (moved !== undefined) update = sayingListsMove(update, moved)
       // Declarations as accepted, or with permissions taken away, over other files are moved as a reload moves them, with no question. One that differs otherwise is asked about, and files that cannot be fetched now say nothing either way.
       const seen = update.asks ? undefined : await look(update, signal)
       if (seen?.seen === 'same' || seen?.seen === 'unread') {
@@ -288,7 +292,13 @@ export function createIntegrationUpdates (deps: IntegrationUpdatesDeps, turns: T
         say(`[integrations] ${origin} offers a version that is not offered to the person: ${NOT_PROVEN}`)
         return { outcome: 'refused', words: [NOT_PROVEN] }
       }
-      if (version !== undefined) return await moveQuietly(update, version, caller, signal)
+      if (version !== undefined && moved === undefined) {
+        const quiet = await moveQuietly(update, version, caller, signal)
+        moved = addressesMovedBy(quiet)
+        if (moved === undefined) return quiet
+        update = sayingListsMove(update, moved)
+      }
+      const shown = update
       const asked = await ask(update, callerOf(origin, caller), signal)
       if (asked.outcome !== 'update') return asked
       // The press moves what was asked about and nothing newer: a name that moved while the question was open is asked about again.
@@ -297,8 +307,10 @@ export function createIntegrationUpdates (deps: IntegrationUpdatesDeps, turns: T
         if (looked === 'stopped') return { outcome: 'stopped' } as const
         const fresh = await plan(origin, origin, signal)
         if (looked === 'unproven' || (fresh !== undefined && nameUnproven(fresh))) return await notProven(origin, callerOf(origin, caller), signal)
-        return fresh === undefined || !sameBasis(update, fresh) ? undefined : await moveTo(update, asked.answers, origin, callerOf(origin, caller), signal)
+        return fresh === undefined || !sameBasis(shown, fresh) ? undefined : await moveTo(shown, asked.answers, origin, callerOf(origin, caller), signal)
       })
+      // The checks found that a list gives other addresses, which the question did not say: it is asked again, saying so.
+      if (done !== undefined && moved === undefined && (moved = addressesMovedBy(done)) !== undefined) continue
       if (done !== undefined) return done.outcome === 'updated' ? await withReplaceOffer(update, done, callerOf(origin, caller), signal) : done
     }
     return { outcome: 'none' }
@@ -355,7 +367,8 @@ export function createIntegrationUpdates (deps: IntegrationUpdatesDeps, turns: T
     if (!planned.ok) return refused(planned.refusal)
     const made = await planWith(origin, held, planned.plan, signal)
     if ('refusal' in made) return refused(made.refusal)
-    const { plan: update } = made
+    // The person pressed for these files, so a list they changed may give other addresses.
+    const update: UpdatePlan = { ...made.plan, listsAccepted: true }
     if (update.refusals.length > 0) {
       say(`[integrations] ${origin} was not reloaded: ${update.refusals.map((refusal) => refusal.words).join(' ')}`)
       return { outcome: 'refused', words: update.refusals.map((refusal) => refusal.words), refusals: update.refusals }
