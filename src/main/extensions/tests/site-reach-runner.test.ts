@@ -40,6 +40,15 @@ describe('extensionNamesForOrigin', () => {
     expect(names).toEqual(['Covers'])
   })
 
+  it('gives each name as one line of bounded length, so it adds no line to a question', async () => {
+    const extDir = join(dir, 'broken-name')
+    await writeManifest(extDir, { manifest_version: 3, name: `Two\nlines\u2028here ${'x'.repeat(200)}`, version: '1.0.0', host_permissions: ['<all_urls>'] })
+    const list = { list: () => [entryAt(extDir, 'Broken')] }
+    const [name] = await extensionNamesForOrigin(list, 'https://a.example', NEVER_APART)
+    expect(name).toMatch(/^Two lines here x+\.\.\.$/)
+    expect(name?.length).toBeLessThan(70)
+  })
+
   it('leaves out a disabled extension entirely', async () => {
     const extDir = join(dir, 'disabled')
     await writeManifest(extDir, { manifest_version: 3, name: 'Disabled', version: '1.0.0', host_permissions: ['<all_urls>'] })
