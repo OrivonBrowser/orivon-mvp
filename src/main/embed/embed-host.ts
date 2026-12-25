@@ -17,7 +17,9 @@ import { originFromSenderFrame } from '../../broker/policy/origin.js'
 import { BUILTIN_ADDRESSES } from '../../protocols/builtin.js'
 import type { PageWay, TunnelKind } from '../route/route-state.js'
 import { requestPartition, withPartition, withRoute } from '../verifier/partition.js'
+import { addressesDialled, reachesLocalNodeByName } from '../sessions/local-node-ports.js'
 import { holdWhileNetworkServiceRestarts } from '../sessions/network-service-hold.js'
+import { heldNodePorts } from '../verifier/loopback-port.js'
 import { holdForVerifier } from '../verifier/verifier-access.js'
 import { installSharedCookieGuard, withoutCookieHeader } from '../verifier/shared-cookies.js'
 import { refuseWhenProxySees } from '../route/verifier-name-guard.js'
@@ -92,6 +94,9 @@ function shownNamesOf (embedSession: Session): Set<string> {
   return names
 }
 
+/** The embed sessions that leave through a tunnel's profile, where a name is the tunnel's to look up. */
+const tunnelled = new WeakSet<Session>()
+
 /**
  * The resolver `guestRequestAllowed` asks, the whole point of A286's check:
  * what the document's host resolves to, judged before the load. Resolving
@@ -113,6 +118,11 @@ function resolveViaSession (embedSession: Session): (host: string, url: string) 
     const resolved = await embedSession.resolveHost(host)
     return resolved.endpoints.map((endpoint) => endpoint.address)
   }
+}
+
+/** Whether what `embedSession` loads is resolved and carried by a tunnel. */
+function sessionRouted (embedSession: Session, appOrigin: string, routes: GuestRoutes): boolean {
+  return tunnelled.has(embedSession) || routes.isRouted(appOrigin)
 }
 
 /** Tells the app showing guest `guestId` of a window its page asked for or a download it started. */
@@ -139,7 +149,8 @@ function configureEmbedSession (embedSession: Session, appOrigin: string, tunnel
     joined = joined?.catch(async () => { await routes.join(tunnel, embedSession) })
     await joined
   }
-  const isRouted = (): boolean => tunnel !== undefined || routes.isRouted(appOrigin)
+  if (tunnel !== undefined) tunnelled.add(embedSession)
+  const isRouted = (): boolean => sessionRouted(embedSession, appOrigin, routes)
   embedSession.setDevicePermissionHandler(() => false)
   embedSession.on('will-download', (event, item, guest) => {
     // The item is gone from the next tick once cancelled: read it first.
@@ -166,6 +177,8 @@ function configureEmbedSession (embedSession: Session, appOrigin: string, tunnel
       // A callback Electron waits on is called exactly once: a rejection
       // refuses, the way every refusal here fails closed.
       .then((allowed) => !allowed, () => true)
+      // The gate that keeps pages off the ports Orivon's own nodes hold is a listener this session's own replaced, so it is asked here.
+      .then(async (cancel) => cancel || await reachesLocalNodeByName(details.url, heldNodePorts(), async (host, url) => await addressesDialled(embedSession, host, url)))
       // A session that follows the system's proxy would send a name the verifier serves to that proxy; a routed app's session is on a tunnel instead.
       .then(async (cancel) => cancel || (!isRouted() && await refuseWhenProxySees(embedSession, details.url).then(() => false, () => true)))
       .catch(() => true)
@@ -300,7 +313,7 @@ export function installEmbedHost (broker: Broker, preloadPath = join(import.meta
     const appOrigin = owners.get(guest.id)
     if (appOrigin === undefined) return false
     return await guestRequestAllowed(baseUrl, 'mainFrame', broker.embed.originsSync(appOrigin), resolveViaSession(guest.session),
-      (port) => broker.embed.holdsListenerSync(appOrigin, port), routes.isRouted(appOrigin))
+      (port) => broker.embed.holdsListenerSync(appOrigin, port), sessionRouted(guest.session, appOrigin, routes), shownNamesOf(guest.session))
   }
 
   app.on('web-contents-created', (_event, contents) => {

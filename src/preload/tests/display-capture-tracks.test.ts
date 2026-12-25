@@ -28,8 +28,13 @@ class FakeStreamType extends EventTarget {
   getVideoTracks (): FakeTrackType[] { return this.getTracks() }
   addTrack (track: FakeTrackType): void { this.tracks.push(track) }
   /** As the browser does when an element's source arrives: the track is added, then the event fires. */
-  arrive (track: FakeTrackType): void { this.addTrack(track); this.dispatchEvent(new Event('addtrack')) }
+  arrive (track: FakeTrackType): void { this.addTrack(track); this.dispatchEvent(new FakeTrackEvent('addtrack', track)) }
   clone (): FakeStreamType { return new FakeStreamType(this.tracks.map((track) => Object.create(Object.getPrototypeOf(track) as object) as FakeTrackType)) }
+}
+class FakeTrackEvent extends Event {
+  readonly #track: FakeTrackType
+  constructor (type: string, track: FakeTrackType) { super(type); this.#track = track }
+  get track (): FakeTrackType { return this.#track }
 }
 class FakeMedia {
   held: unknown
@@ -55,6 +60,7 @@ async function wrapped (native: () => Promise<unknown>, isolated: Share, keep: K
   vi.stubGlobal('MediaDevices', FakeDevices)
   vi.stubGlobal('MediaStreamTrack', FakeTrackType)
   vi.stubGlobal('MediaStream', FakeStreamType)
+  vi.stubGlobal('MediaStreamTrackEvent', FakeTrackEvent)
   vi.stubGlobal('Document', FakeDocument)
   vi.stubGlobal('HTMLMediaElement', FakeMedia)
   vi.stubGlobal('document', new FakeDocument())
@@ -121,6 +127,15 @@ describe('the tracks of a share the page ends up holding', () => {
     expect(keep.given.at(-1)).toEqual({ track: arriving, share: 's1' })
     const clone = globalThis.MediaStreamTrack.prototype.clone.call(shown(now) as never)
     expect(keep.given.at(-1)).toEqual({ track: clone, share: 's1' })
+  })
+
+  it('keeps a copy that has left the stream by the time the stream says it arrived', async () => {
+    const keep = keeper()
+    const [stream] = await sharing(keep, [new FakeTrackType()])
+    const later = FakeMedia.prototype.captureStream.call(new FakeMedia())
+    const arriving = Object.assign(new FakeTrackType(), { named: shown(stream!).id })
+    later.dispatchEvent(new FakeTrackEvent('addtrack', arriving))
+    expect(keep.given).toEqual([{ track: arriving, share: 's1' }])
   })
 
   it('files each track of a mixed stream\'s clone under the share it came from', async () => {

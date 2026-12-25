@@ -43,6 +43,12 @@ function answering (log: string[]): (request: IncomingMessage, response: ServerR
       response.end(file)
       return
     }
+    const target = path === '/moved' ? '/arrived' : path === '/away' ? `http://${OTHER}:${String(directly.port)}/` : undefined
+    if (target !== undefined) {
+      response.writeHead(302, { location: target, 'cache-control': 'no-store' })
+      response.end()
+      return
+    }
     response.writeHead(200, { 'content-type': 'text/html', 'cache-control': 'no-store', 'access-control-allow-origin': '*' })
     if (request.method === 'POST') { request.pipe(response); return }
     response.end(path === '/' ? '<!doctype html><title>children</title><body><script src="/app.js"></script></body>' : path)
@@ -74,7 +80,7 @@ afterAll(async () => {
   expect(await assertNoElectronSurvivors()).toEqual([])
 })
 
-const CHILD_ASKS = ['/child.js', '/from-the-child', 'third', 'socket']
+const CHILD_ASKS = ['/child.js', '/from-the-child', '/moved', '/arrived', '/away', 'third', 'socket']
 
 /** Starts a child in a tab of the website, and what each server was asked by it. */
 async function childOf (how: 'entry' | 'tab' | 'beside'): Promise<{ told: ChildTold, direct: string[], proxied: string[], peers: { direct: number, proxied: number } }> {
@@ -121,7 +127,7 @@ async function allThroughTheTunnel (how: 'entry' | 'tab' | 'beside'): Promise<vo
   expect(HERE, 'this computer has a LAN address for the test to reach').toBeDefined()
   const { told, direct, proxied, peers } = await childOf(how)
   expect({ direct, proxied, peers }, JSON.stringify(told)).toEqual({ direct: [], proxied: CHILD_ASKS, peers: { direct: 0, proxied: 1 } })
-  expect(told).toMatchObject({ fetch: 'sent by the child', third: 'third', ungranted: expect.stringMatching(/^(403|failed)/), socket: 'open' })
+  expect(told).toMatchObject({ fetch: 'sent by the child', third: 'third', ungranted: expect.stringMatching(/^(403|failed)/), moved: '/arrived', away: expect.stringMatching(/^(403|failed)/), socket: 'open' })
 }
 
 it('[app:tunnelled-website-children-leave-through-the-tunnel] the child process of a website with a tunnel of its own sends everything through that tunnel, and nothing directly', async () => {

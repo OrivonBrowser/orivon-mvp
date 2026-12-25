@@ -114,8 +114,8 @@ export function withScriptBlock (headers: Readonly<Record<string, string[]>>): R
 
 /** The values of a header as the browser splits them: at commas, but not inside quotes. */
 const HEADER_VALUE = /(?:"(?:\\.|[^"\\])*"?|[^,"])+/g
-/** A type the browser would take, without its parameters. */
-const MIME_TYPE = /^[^\s/;]+\/[^\s/;]+$/
+/** Where the browser ends a type: at a space, a parameter or a comment. */
+const TYPE_END = /[\s;(]/
 
 /**
  * A PDF is shown by the browser's own viewer, which a script block on the response would break. The browser takes the
@@ -125,7 +125,7 @@ export function isPdf (headers: Readonly<Record<string, string[]>>): boolean {
   const types = Object.keys(headers)
     .filter((key) => key.toLowerCase() === 'content-type')
     .flatMap((key) => (headers[key] ?? []).flatMap((value) => value.match(HEADER_VALUE) ?? []))
-    .map((value) => value.split(';', 1)[0]?.trim().toLowerCase() ?? '')
-    .filter((type) => type !== '*/*' && MIME_TYPE.test(type))
+    .map((value) => value.trim().split(TYPE_END, 1)[0]?.toLowerCase() ?? '')
+    .filter((type) => type !== '*/*' && type.includes('/'))
   return types.length > 0 && types.every((type) => type === 'application/pdf')
 }
