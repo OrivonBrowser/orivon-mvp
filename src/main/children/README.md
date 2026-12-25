@@ -7,7 +7,9 @@ it from every real `WebContents` the process makes (`did-navigate`, `destroyed`,
 `render-process-gone`). `child-host.ts`: one offscreen, never-attached `WebContentsView` per
 app origin (and, for a website, per way its pages leave, `../sessions/page-way.ts`), in an in-memory session that answers
 the host's own document with the app's live CSP and every other request with `child-requests.ts`:
-the session the page itself loads from, a tunnel's profile among them;
+the session the page itself loads from, a tunnel's profile among them, for the child's own origin, and the page's grant
+check, with no cookies, for any other (a child is not held to CORS; a redirect goes back to the child and is judged like any
+request);
 rebuilds it, rather than reusing it, once the origin's live grants have moved on from what it
 was built with, and clears the session's own storage once closed.
 `registry.ts`: the one entry point a tab's IPC request reaches -- derives the origin from

@@ -41,8 +41,7 @@ export const childrenSubsystem: Subsystem = {
           const partition = profilePartitionFor(tunnel, site)
           ensureSiteSession(partition, false)
           return session.fromPartition(partition)
-        },
-        isRouted: (site) => ctx.routes?.hub.isRouted(site) === true
+        }
       }),
       routeNow: (origin, way) => way !== 'own' ? way : ctx.routes === undefined || ctx.routes.hub.isApp(origin) ? 'the app\'s own' : ctx.routes.hub.kindOf(origin) ?? 'none'
     })
