@@ -116,7 +116,7 @@ export function renderClearData (state: SettingsState): HTMLElement {
   const siteData = option('Cookies and site data', 'Signs you out of websites and removes what they stored in this browser. What Web3sites kept offline keep has an option of its own. Always for all time.', selection.siteData, (checked) => { selection.siteData = checked })
   const cache = option('Cached files', cachedFilesHelp(domains), selection.cache, (checked) => { selection.cache = checked })
   const zoom = option('Saved zoom levels', null, selection.zoomLevels, (checked) => { selection.zoomLevels = checked })
-  const siteSettings = option('Site settings and permissions', 'Forgets what you allowed or blocked for each site.', selection.siteSettings, (checked) => { selection.siteSettings = checked })
+  const siteSettings = option('Site settings and permissions', 'Forgets what you allowed or blocked for each site, what sites may use from the browser, which sites are connected to your wallet or switched off from it, and the separate addresses they were given.', selection.siteSettings, (checked) => { selection.siteSettings = checked })
   const appData = option('Data of Web3sites kept offline', 'What Web3sites kept offline keep in the browser, such as a signed-in session or a local database. It cannot be undone. Files a Web3site saved in its own folder are not removed.', selection.appData, (checked) => { selection.appData = checked })
   appData.classList.add('danger-option')
   const result = h('p', { className: 'muted', role: 'status', textContent: clearWords(state.privacy.lastClear, domains) })
