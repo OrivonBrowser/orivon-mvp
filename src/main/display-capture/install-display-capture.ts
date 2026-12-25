@@ -3,7 +3,6 @@
 // page's lifecycle. The picker and the app media grants bind themselves in their own installers (./bindings.ts).
 import { ipcMain, desktopCapturer, webContents, type WebContents } from 'electron'
 import { randomUUID } from 'node:crypto'
-import { originFromUrl } from '../../broker/policy/origin.js'
 import { exposeDisplayChooserForTests } from '../dev/dev-display-chooser.js'
 import { markMediaInUse, clearMediaInUse } from '../memory-saver/media-in-use.js'
 import { bindDisplayMediaHandler } from '../sessions/display-media-handler.js'
@@ -22,18 +21,9 @@ import { createDisplayPolicy } from './display-policy.js'
 import { createDisplayTickets } from './display-tickets.js'
 import { endUnexpectedCapture } from './end-unexpected-capture.js'
 import { mainFrameKey } from './frame-key.js'
+import { committedPageOrigin } from '../sessions/top-frame-origin.js'
 import { createShareRegistry } from './share-registry.js'
 import type { DisplayChoice } from './types.js'
-
-/** The origin the tab's top frame committed, or null for a page that is not an http(s) site. */
-function committedOrigin (contents: WebContents): string | null {
-  if (contents.isDestroyed()) return null
-  try {
-    return originFromUrl(contents.mainFrame.url)
-  } catch {
-    return null
-  }
-}
 
 /** Calls `ended` once when the page in `contents` is replaced, its renderer is lost or the tab is destroyed. */
 function watchPage (contents: WebContents, ended: () => void): () => void {
@@ -96,7 +86,7 @@ export const installDisplayCapture: ShellInstaller = {
       shares,
       isTab,
       showing: (contents) => windowShowing(contents) !== undefined,
-      mainFrameOrigin: committedOrigin,
+      mainFrameOrigin: committedPageOrigin,
       frameKey: mainFrameKey,
       endUnexpectedCapture
     })
@@ -113,7 +103,7 @@ export const installDisplayCapture: ShellInstaller = {
     siteAsks.addFirst(createDisplayAsker({
       tickets,
       isTab,
-      mainFrameOrigin: committedOrigin,
+      mainFrameOrigin: committedPageOrigin,
       mayAsk: (_contents, origin) => policy.mayAsk(origin),
       endUnexpectedCapture
     }))

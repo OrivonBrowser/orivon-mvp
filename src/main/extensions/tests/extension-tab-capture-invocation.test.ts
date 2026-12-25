@@ -17,7 +17,10 @@ class FakeWebContents extends EventEmitter {
     if (this.destroyedFlag) throw new Error('Object has been destroyed')
   }
   get id (): number { this.assertLive(); return this._id }
-  getURL (): string { this.assertLive(); return this.url }
+  getURL (): string { this.assertLive(); return this.loading ?? this.url }
+  get mainFrame (): { url: string } { this.assertLive(); return { url: this.url } }
+  /** An address the tab is still loading: what `getURL()` reads until the document commits. */
+  loading: string | undefined
   setURL (url: string): void { this.url = url }
   isDestroyed (): boolean { return this.destroyedFlag }
   destroy (): void { this.destroyedFlag = true; this.emit('destroyed') }
@@ -54,5 +57,20 @@ describe('recordTabCaptureInvocation: closing the tab (probable crash)', () => {
     expect(() => { tab.destroy() }).not.toThrow()
     expect(hasRecentInvocation('ext-a', tabId)).toBe(false)
     expect(hasRecentInvocation('ext-b', tabId)).toBe(false)
+  })
+})
+
+describe('recordTabCaptureInvocation: a navigation still loading', () => {
+  it('measures the grant against the document the person clicked on', () => {
+    const tabId = freshTabId()
+    const tab = new FakeWebContents(tabId, 'https://clicked.example/')
+    tab.loading = 'https://next.example/'
+    recordTabCaptureInvocation('ext-a', tab as unknown as import('electron').WebContents)
+
+    tab.setURL('https://next.example/')
+    tab.loading = undefined
+    tab.emit('did-navigate')
+
+    expect(hasRecentInvocation('ext-a', tabId)).toBe(false)
   })
 })

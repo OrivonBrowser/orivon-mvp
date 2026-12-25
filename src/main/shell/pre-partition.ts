@@ -2,6 +2,7 @@
 import type { WebContents } from 'electron'
 import { BUILTIN_ADDRESSES } from '../../protocols/builtin.js'
 import { isNavigationHeld } from './navigation-hold.js'
+import { keepsOpenerSession, openerCutNeeded } from './popup-opener.js'
 import { appTabFlagGained, partitionAfterFileBlock, partitionChanged } from './tab-partition.js'
 import { repartitionView } from './tab-parking.js'
 import { sessionRoutesLike } from '../route/site-routes.js'
@@ -59,7 +60,9 @@ export function repartitionBeforeCommit (wc: WebContents, id: string, record: Ta
     if (swap === undefined && !flagOnly) return
     // Only the address is loaded again in the other session, never a form's fields: sending them in this one first would reach the site by the wrong route, and twice would submit twice.
     const staysHeld = swap !== undefined && swap.to === undefined && holdsRoute(record)
-    if (swap !== undefined && !staysHeld && !redirect && submitsForm(wc, initiatorUrl, event.url)) record.host.formNotSent?.()
+    // A popup that keeps its opener stays where it is (`did-navigate` moves nothing), so its form arrives and there is nothing to say.
+    const staysWithOpener = swap !== undefined && keepsOpenerSession(wc, swap, record.partition, url) && !openerCutNeeded(wc, url, record.host.broker)
+    if (swap !== undefined && !staysHeld && !staysWithOpener && !redirect && submitsForm(wc, initiatorUrl, event.url)) record.host.formNotSent?.()
     // A move to the shared session waits for `did-navigate` when the tab's session sends the address as the shared one would (a popup then keeps its opener); when it would send it differently, as a direct profile or an app set to off does for an address on the tunnel, the first request must not commit there, so the tab moves now and a popup's opener is cut.
     if (staysHeld || (swap !== undefined && swap.to === undefined && sessionRoutesLike(record.partition, url))) return
     const nextPartition = swap === undefined ? record.partition : swap.to

@@ -65,6 +65,16 @@ describe('the helpers describeHostAccess shares', () => {
     }
     expect(friendlyHost('https://a.example/x')).toBe('a.example')
   })
+
+  it('counts a wildcard over a public suffix as every site, and one over a registrable domain or a local name as that only', () => {
+    for (const pattern of ['*://*.com/*', 'https://*.co.uk/*', '*://*.org:443/*']) {
+      expect(isAllSitesPattern(pattern), pattern).toBe(true)
+      expect(hostWords(pattern), pattern).toBe('Read and change your data on every website')
+    }
+    for (const pattern of ['*://*.example.co.uk/*', 'https://*.github.io/*', 'http://*.localhost/*', 'http://*.local/*', 'https://com/*']) {
+      expect(isAllSitesPattern(pattern), pattern).toBe(false)
+    }
+  })
 })
 
 describe('describeExtensionInstall reads PERMISSION_WORDS', () => {

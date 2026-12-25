@@ -20,6 +20,9 @@ const openTemporaryRoute = vi.fn(async () => 'orivon-route-tab-1')
 const routeAppToo = vi.fn(async (_origin?: string) => true)
 vi.mock('../../route/leaving-routes.js', () => ({ temporaryOpenerOf: () => 'https://routed.example', routedOriginOfPage: () => undefined, isRoutedPage: (url: string) => isRoutedPage(url), leaveFor: (...args: unknown[]) => leaveFor(...args), openTemporaryRoute: () => openTemporaryRoute(), routeAppToo: (origin: string) => routeAppToo(origin) }))
 
+const submitsForm = vi.fn((..._args: unknown[]) => false)
+vi.mock('../initiator-referrer.js', async (importOriginal) => ({ ...await importOriginal<typeof import('../initiator-referrer.js')>(), submitsForm }))
+
 const { askBeforeLeavingRoute, chooseLeave, leaveForOpen } = await import('../leaving-route.js')
 
 const APP_URL = 'https://routed.example/app'
@@ -49,6 +52,15 @@ beforeEach(() => {
 })
 
 describe('askBeforeLeavingRoute', () => {
+  it.each([['proxy', 1], ['direct', 1], ['cancel', 0]] as const)('says that a posted form stayed behind once the answer is %s', async (answer, times) => {
+    const formNotSent = vi.fn()
+    submitsForm.mockReturnValueOnce(true)
+    askToLeaveRoute.mockResolvedValue(answer)
+    rig({ host: { services: undefined, formNotSent } }).fire('will-navigate', { initiator: { url: APP_URL, parent: null } })
+    await turn()
+    expect(formNotSent).toHaveBeenCalledTimes(times)
+  })
+
   it.each(['will-navigate', 'will-redirect'] as const)('stops a main-frame %s the decision asks about, and asks', async (name) => {
     askToLeaveRoute.mockResolvedValue('cancel')
     const { fire } = rig()
@@ -234,5 +246,11 @@ describe('leaveForOpen on a website opened through an app\'s tunnel', () => {
     const record = { partition: 'orivon-route-tab-1', host: { services: undefined } } as never
     leaveForOpen(record, 'https://news.example/', 'ipfs://some-name.eth/', 'orivon-route-tab-1')
     expect(leaveFor).toHaveBeenCalledWith('https://news.example/', 'https://some-name.eth/', 'orivon-route-tab-1', { origin: 'https://routed.example', stays: expect.any(Function) })
+  })
+
+  it('judges the first address of a popup held in the app\'s session as a held page\'s, not as the app\'s own', () => {
+    const held = { partition: 'persist:app-1', heldRoute: { origin: 'https://routed.example', partition: 'persist:app-1' }, host: { services: undefined } } as never
+    leaveForOpen(held, '', 'https://news.example/', 'persist:app-1')
+    expect(leaveFor).toHaveBeenCalledWith('', 'https://news.example/', undefined, { origin: 'https://routed.example', stays: expect.any(Function) })
   })
 })

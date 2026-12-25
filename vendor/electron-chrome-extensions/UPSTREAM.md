@@ -999,6 +999,8 @@ and `api/common.ts`/`impl.ts` sit on the same import path and needed no patch of
     `onRemoveListener` return before anything reads `extensionId` or `eventName` unless both are strings. Reason:
     both are plain `ipcMain.on` listeners, so a value that cannot be turned into a string threw out of one and ended
     the browser.
+90. **A capture is judged by the document the tab holds.** `src/browser/api/tab-capture.ts`: `getMediaStreamId`
+    and the re-check after a navigation read `mainFrame.url`, since `getURL()` can name a page still loading.
 
 Nothing else changed; upstream code is not reformatted.
 

@@ -18,4 +18,21 @@ describe('PageWindowTabs', () => {
     expect(tabs.createTab('https://a.example/')).toBe('tab-own')
     vi.restoreAllMocks()
   })
+  it('passes on the routed session a page is held in, for its own tab and for what goes elsewhere', () => {
+    const held = { origin: 'https://routed.example', partition: 'persist:app-1' }
+    const count = vi.spyOn(TabManager.prototype, 'tabCount', 'get').mockReturnValue(0)
+    const adopt = vi.spyOn(TabManager.prototype, 'adoptPopup').mockReturnValue(undefined)
+    const other = { adoptPopup: vi.fn(), openBlobTab: vi.fn(() => 'tab-other') }
+    const tabs = Object.create(PageWindowTabs.prototype) as PageWindowTabs
+    tabs.elsewhere = () => other as unknown as TabManager
+    const view = {} as never
+    tabs.adoptPopup(view, held.partition, true, undefined, held)
+    expect(adopt).toHaveBeenCalledWith(view, held.partition, true, undefined, held)
+    count.mockReturnValue(1)
+    tabs.adoptPopup(view, held.partition, true, undefined, held)
+    expect(other.adoptPopup).toHaveBeenCalledWith(view, held.partition, true, undefined, held)
+    tabs.openBlobTab('https://news.example/', held.partition, true, undefined, undefined, held)
+    expect(other.openBlobTab).toHaveBeenCalledWith('https://news.example/', held.partition, true, undefined, undefined, held)
+    vi.restoreAllMocks()
+  })
 })

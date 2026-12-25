@@ -3,6 +3,7 @@
 import type { LoadURLOptions, WebContents, WebContentsView } from 'electron'
 import type { InternalPageId } from '../../pages/internal-pages.js'
 import type { TabTunnelChoice } from '../../route/tab-tunnel.js'
+import type { HeldRoute } from '../held-route.js'
 import { TabManager } from '../tabs.js'
 
 export class PageWindowTabs extends TabManager {
@@ -18,9 +19,9 @@ export class PageWindowTabs extends TabManager {
     return other === undefined ? super.createTab(url, active, loadOptions, tunnelChoice) : other.createTab(url, active, loadOptions, tunnelChoice)
   }
 
-  override openBlobTab (url: string, partition: string | undefined, active = true, loadOptions?: LoadURLOptions, tunnelChoice?: TabTunnelChoice): string {
+  override openBlobTab (url: string, partition: string | undefined, active = true, loadOptions?: LoadURLOptions, tunnelChoice?: TabTunnelChoice, held?: HeldRoute): string {
     const other = this.other()
-    return other === undefined ? super.openBlobTab(url, partition, active, loadOptions, tunnelChoice) : other.openBlobTab(url, partition, active, loadOptions, tunnelChoice)
+    return other === undefined ? super.openBlobTab(url, partition, active, loadOptions, tunnelChoice, held) : other.openBlobTab(url, partition, active, loadOptions, tunnelChoice, held)
   }
 
   override openTrusted (target?: string, partition?: string, tunnelChoice?: TabTunnelChoice, active = true): [string, WebContents] | undefined {
@@ -44,10 +45,10 @@ export class PageWindowTabs extends TabManager {
     return other === undefined ? super.openLocalFileNow(url, active) : other.openLocalFileNow(url, active)
   }
 
-  override adoptPopup (view: WebContentsView, partition: string | undefined, active = true, tunnelChoice?: TabTunnelChoice): void {
+  override adoptPopup (view: WebContentsView, partition: string | undefined, active = true, tunnelChoice?: TabTunnelChoice, held?: HeldRoute): void {
     const other = this.other()
-    if (other === undefined) super.adoptPopup(view, partition, active, tunnelChoice)
-    else other.adoptPopup(view, partition, active, tunnelChoice)
+    if (other === undefined) super.adoptPopup(view, partition, active, tunnelChoice, held)
+    else other.adoptPopup(view, partition, active, tunnelChoice, held)
   }
 
   /** No tab is moved, dragged or reopened into a page window. */

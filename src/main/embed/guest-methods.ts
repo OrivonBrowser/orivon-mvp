@@ -3,11 +3,12 @@
 // the main process, so replacing it on the guest is the one place every call
 // passes through. Only types of `electron`: a guest is used structurally.
 
-import type { KeyboardInputEvent, LoadURLOptions, MouseInputEvent, MouseWheelInputEvent } from 'electron'
+import type { KeyboardInputEvent, LoadURLOptions, MouseInputEvent, MouseWheelInputEvent, WebContentsPrintOptions } from 'electron'
 
 /** A guest's methods that carry more than the app's own page may give. */
 export interface ElementCalls {
   loadURL: (url: string, options?: LoadURLOptions) => Promise<void>
+  print: (options?: WebContentsPrintOptions, callback?: (success: boolean, failureReason: string) => void) => void
   paste: () => void
   pasteAndMatchStyle: () => void
   sendInputEvent: (event: MouseInputEvent | MouseWheelInputEvent | KeyboardInputEvent) => Promise<void> | void
@@ -73,6 +74,9 @@ export function restrictGuest (guest: ElementCalls, rules: ElementRules): void {
     loaded.catch(() => {})
     return loaded
   }
+  // `silent` would send the page to a printer with nothing on screen. Electron refuses an `undefined` callback, so none is passed.
+  const print = guest.print.bind(guest)
+  guest.print = (options, ...callback) => { print({ ...options, silent: false }, ...callback) }
   // Electron runs these as browser commands, which no clipboard permission is asked about.
   for (const name of ['paste', 'pasteAndMatchStyle'] as const) {
     const paste = guest[name].bind(guest)

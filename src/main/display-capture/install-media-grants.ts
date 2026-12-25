@@ -3,7 +3,7 @@
 // and the run-time question are read from the context when they are used, because the broker and the request-grant
 // subsystem are published after the installers run.
 import type { WebContents } from 'electron'
-import { originFromUrl } from '../../broker/policy/origin.js'
+import { committedPageOrigin } from '../sessions/top-frame-origin.js'
 import type { DialogCaller } from '../consent/request-grant.js'
 import { bindAppMediaGrants } from './bindings.js'
 import type { AppMediaKind } from './types.js'
@@ -21,7 +21,7 @@ const DEFAULT_KEY = { 'media.camera': 'sites.camera', 'media.microphone': 'sites
 function callerFor (tab: WebContents, windowFor: ((sender: WebContents) => unknown) | undefined): DialogCaller {
   return {
     window: () => windowFor?.(tab),
-    stillOn: (origin) => !tab.isDestroyed() && originFromUrl(tab.getURL()) === origin,
+    stillOn: (origin) => committedPageOrigin(tab) === origin,
     id: tab,
     contents: () => tab
   }
@@ -42,7 +42,7 @@ export const installMediaGrants: ShellInstaller = {
     // declared kind must be decided by its grant before that one asks its own question.
     siteAsks.add(createAppMediaAsker({
       isTab: (contents) => services.windows.findTab(contents) !== null,
-      urlOf: (tab) => tab.getURL(),
+      urlOf: (tab) => committedPageOrigin(tab) ?? '',
       declares: (origin, kind) => declaresCapability(ctx, origin, kind),
       blocked: (origin, kind) => services.siteSettings.get(origin, SITE_KIND[kind]) === 'block' || services.settings.get(DEFAULT_KEY[kind]) === 'block',
       asWebsite: async (tab, details) => await (siteAsks.request(tab, 'media', details) ?? false),

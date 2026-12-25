@@ -5,13 +5,12 @@
 // is used, and none past MAX_CHECKPOINT_AGE: the light client itself only
 // warns about an old one.
 
-import { BLOCK_ROOT_PATTERN } from '../../protocols/verifier-host/protocol.js'
+import { BLOCK_ROOT_PATTERN, MAX_CHECKPOINT_AGE_SECONDS } from '../../protocols/verifier-host/protocol.js'
 
 export const MAINNET_GENESIS_SECONDS = 1_606_824_023
 export const SECONDS_PER_SLOT = 12
 
-/** Helios's own limit for mainnet, which its JavaScript build does not enforce. */
-export const MAX_CHECKPOINT_AGE_SECONDS = 14 * 24 * 60 * 60
+export { MAX_CHECKPOINT_AGE_SECONDS }
 
 /** A clock this far behind a checkpoint's own time is wrong, and so is any age computed from it. */
 export const FUTURE_TOLERANCE_SECONDS = 15 * 60

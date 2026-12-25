@@ -367,3 +367,29 @@ it('[app:routed-app-asks-before-opening-a-website] while a question from the app
   await answerQuestion(app, 'Cancel')
   expect(await waitFor(async () => await questionGone(app))).toBe(true)
 }, 3 * QA_TEST_TIMEOUT_MS)
+
+it('[app:routed-app-asks-before-opening-a-website] a window of its own that the app opens stays in the tunnel, and so does where its page goes next and what it opens', async () => {
+  appPage = await openApp()
+  const hits = decoyHits
+  const pageAt = (address: string): Page | undefined => app.windows().find((page) => page.url() === address && !page.isClosed())
+  const proxiedAt = async (address: string): Promise<Page> => {
+    expect(await waitFor(async () => await pageAt(address)?.title().catch(() => '') === 'proxied'), `${address} came through the tunnel`).toBe(true)
+    return pageAt(address) as Page
+  }
+  await appPage.evaluate((address) => { window.open(address, '_blank', 'width=420,height=300') }, siteUrl('/window'))
+  await answerQuestion(app, 'Open')
+  const own = await proxiedAt(siteUrl('/window'))
+
+  // The page lets go of the app and moves on by itself.
+  await own.evaluate((address) => { window.opener = null; location.href = address }, siteUrl('/next'))
+  const moved = await proxiedAt(siteUrl('/next'))
+  await delay(1000)
+  await moved.evaluate((address) => { (document.getElementById('popup') as HTMLButtonElement).onclick = () => { window.open(address, '_blank', 'noopener') } }, siteUrl('/after'))
+  await pressInPage(moved, '#popup')
+  const after = await proxiedAt(siteUrl('/after'))
+  await delay(1000)
+  expect(await questionGone(app), 'nothing left the tunnel, so nothing was asked').toBe(true)
+  expect(decoyHits, 'and nothing went direct').toBe(hits)
+  await after.evaluate(() => { window.close() })
+  await pageAt(siteUrl('/next'))?.evaluate(() => { window.close() })
+}, 3 * QA_TEST_TIMEOUT_MS)

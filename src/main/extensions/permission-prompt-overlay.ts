@@ -12,7 +12,7 @@ import type { PromptLine } from './optional-permissions.js'
 
 export const PERMISSION_OVERLAY = 'extension-permission'
 
-/** Allow ignores clicks for this long after the sheet appears and after the last key pressed in it, so a click or key meant for the page cannot land on it. */
+/** Allow ignores clicks for this long after the page draws the sheet, after the last key pressed in it and after a click that came too soon, so a click or key meant for the page cannot land on it. */
 export const ALLOW_GUARD_MS = 500
 
 const MAX_NAME_LENGTH = 75
@@ -82,15 +82,20 @@ function tokenOf (payload: unknown): number | undefined {
   return typeof token === 'number' ? token : undefined
 }
 
+function isDrawn (command: unknown): boolean {
+  return typeof command === 'object' && command !== null && Object.keys(command).length === 1 && (command as { drawn?: unknown }).drawn === true
+}
+
 function allowOf (command: unknown): boolean | undefined {
   if (typeof command !== 'object' || command === null) return undefined
   const { allow, ...rest } = command as Record<string, unknown>
   return typeof allow === 'boolean' && Object.keys(rest).length === 0 ? allow : undefined
 }
 
-export function createPermissionPrompt ({ window, close }: OverlayWindow, now: () => number = Date.now): OverlayHandler {
+export function createPermissionPrompt ({ window, close, send }: OverlayWindow, now: () => number = Date.now): OverlayHandler {
   let shownToken: number | null = null
-  let shownAt = 0
+  // Set when the page reports the sheet drawn: until then there is nothing on screen to answer.
+  let shownAt: number | null = null
   // Tab, Tab, Enter typed at a page that raises the sheet as the person types must not reach Allow: the keyboard has to be quiet for the guard's length too.
   const keys = createKeyQuiet(now)
   return {
@@ -100,22 +105,33 @@ export function createPermissionPrompt ({ window, close }: OverlayWindow, now: (
       const entry = token === undefined ? undefined : pending.get(token)
       if (token === undefined || entry === undefined) { shownToken = null; return undefined }
       shownToken = token
-      shownAt = now()
+      shownAt = null
       keys.reset()
       const { ask } = entry
       return { name: ask.name, id: ask.extensionId, icon: ask.icon, lines: ask.lines, wants: ask.wants, guardMs: ALLOW_GUARD_MS }
     },
     request: (command) => {
+      if (isDrawn(command)) { shownAt ??= now(); return undefined }
       const allow = allowOf(command)
       const entry = shownToken === null ? undefined : pending.get(shownToken)
       if (allow === undefined || entry === undefined) return undefined
-      if (allow && (now() - shownAt < ALLOW_GUARD_MS || keys.quietFor() < ALLOW_GUARD_MS)) return undefined
+      // A press inside the guard starts it over, so a run of clicks that began before the sheet never ends in Allow.
+      if (allow && (shownAt === null || now() - shownAt < ALLOW_GUARD_MS)) {
+        if (shownAt !== null) shownAt = now()
+        send({ type: 'arm' })
+        return undefined
+      }
+      if (allow && keys.quietFor() < ALLOW_GUARD_MS) return undefined
       entry.settle(allow ? 'allow' : 'block')
       close()
       return undefined
     },
     // The sheet moved, or its window came back, under the person's pointer: the guard starts over.
-    moved: () => { shownAt = now() },
+    moved: () => {
+      if (shownAt === null) return
+      shownAt = now()
+      send({ type: 'arm' })
+    },
     closed: (reason) => {
       shownToken = null
       slotClosed(window, PERMISSION_OVERLAY, reason)
