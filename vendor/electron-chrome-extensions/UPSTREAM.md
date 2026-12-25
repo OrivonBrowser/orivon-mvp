@@ -953,6 +953,9 @@ and `api/common.ts`/`impl.ts` sit on the same import path and needed no patch of
     `getContexts` does too. Reason: a window the display server took away is destroyed with no `close`, stays in
     `tabToWindow`, and every read of it (its `id` included) throws "Object has been destroyed"; the next tab to
     end then threw from `onActivated` out of the embedder's tab activation.
+78. **`chrome.action` takes what Chrome documents.** `src/browser/api/browser-action.ts`: a `tabId` that is not
+    an integer is refused by every getter and setter, and a title, badge text, popup or colour of another type is
+    refused. Reason: the tab is a key of the per-tab state, which holds it under a tab's number only.
 
 Nothing else changed; upstream code is not reformatted.
 

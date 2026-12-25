@@ -137,6 +137,22 @@ const getBrowserActionDefaults = (extension: Electron.Extension): ExtensionActio
   }
 }
 
+// Orivon patch (UPSTREAM.md patch 78): what a page passes is checked against what Chrome documents, so
+// per-tab state is kept under a tab's number only.
+function tabIdOf(details: { tabId?: unknown } | undefined): number | undefined {
+  const tabId = details?.tabId
+  if (tabId === undefined || tabId === null) return undefined
+  if (!Number.isInteger(tabId)) throw new TypeError('tabId must be an integer')
+  return tabId as number
+}
+
+const VALUE_TYPES: Partial<Record<ExtensionActionKey, (value: unknown) => boolean>> = {
+  color: (value) => typeof value === 'string' || (Array.isArray(value) && value.every((part) => typeof part === 'number')),
+  text: (value) => typeof value === 'string',
+  title: (value) => typeof value === 'string',
+  popup: (value) => typeof value === 'string',
+}
+
 interface ExtensionActionStore extends Partial<ExtensionAction> {
   tabs: { [key: string]: ExtensionAction }
 }
@@ -162,7 +178,7 @@ export class BrowserActionAPI {
     const getter =
       (propName: ExtensionActionKey) =>
       ({ extension }: ExtensionEvent, details: chrome.browserAction.TabDetails = {}) => {
-        const { tabId } = details
+        const tabId = tabIdOf(details)
         const action = this.getAction(extension.id)
 
         let result
@@ -185,12 +201,14 @@ export class BrowserActionAPI {
       details: any,
       propName: ExtensionActionKey,
     ) => {
-      const { tabId } = details
+      const tabId = tabIdOf(details)
       let value = details[propName]
 
       if (typeof value === 'undefined' || value === null) {
         const defaults = getBrowserActionDefaults(extension)
         value = defaults ? defaults[propName] : value
+      } else if (VALUE_TYPES[propName]?.(value) === false) {
+        throw new TypeError(`${propName} has a type chrome.action does not take`)
       }
 
       const valueObj = { [propName]: value }
