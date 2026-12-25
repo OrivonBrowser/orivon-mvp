@@ -17,7 +17,7 @@
 | `reader-store.ts` | The article each window's reader tab shows, in memory only |
 | `install-reader.ts` | Publishes reading-setting changes to open reader pages and drops an article when its tab closes |
 
-**What it depends on.** `electron`, [`../shell/`](../shell/) (tab types, signals, the installer type),
+**What it depends on.** `electron`, [`../shell/`](../shell/) (tab types, signals, the installer type, opening a link from the article's tab),
 [`../pages/`](../pages/) (the internal-page channel) and `@mozilla/readability`, whose two files are imported
 as text (`?raw`) and sent to a page, never bundled into one of Orivon's own pages.
 
