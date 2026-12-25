@@ -22,7 +22,7 @@ const operation = (name: string, ...args: unknown[]): string => encodePlain({ na
 const prepare = async (name: string, ...args: unknown[]): Promise<Record<string, unknown>> => await call('prepare', 'NOSTR_0_1', operation(name, ...args), FROM, null, ABOUT)
 const read = async (request: unknown): Promise<Record<string, unknown>> => await call('read', 'NOSTR_0_1', request, [], ABOUT, null)
 const finish = async (name: string, answer: Uint8Array): Promise<Record<string, unknown>> => await call('finish', 'NOSTR_0_1', operation(name, PEER, 'x'), null, answer, [])
-const event = (kind: number, tags: string[][] = []) => ({ createdAt: 1_700_000_000, kind, tags, content: 'hello' })
+const event = (kind: number, tags: string[][] = []) => ({ createdAt: Math.floor(Date.now() / 1000), kind, tags, content: 'hello' })
 const bytes = (text: string): Uint8Array => new TextEncoder().encode(text)
 const riskOf = async (kind: number, tags: string[][] = []): Promise<string> => {
   const { request } = await prepare('signEvent', event(kind, tags))

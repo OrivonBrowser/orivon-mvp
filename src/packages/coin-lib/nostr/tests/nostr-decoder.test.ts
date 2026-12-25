@@ -4,7 +4,7 @@ import { createBuiltinDecoders } from '../../../../main/standards/builtin-decode
 import { hasHidden } from '../../../../standards/decoders/hidden-characters.js'
 import { screenEvent } from '../kind-screening.js'
 import { encodeNostrEvent } from '../../sign-payloads/nostr.js'
-import { decodeNostr, nostrCipherFactsPayload, nostrTone, nostrTonePayload } from '../nostr-decoder.js'
+import { decodeNostr, nostrCipherFactsPayload, nostrLine, nostrReadingWarnings, nostrTone, nostrTonePayload, SHEET_TEXT_CHARS } from '../nostr-decoder.js'
 import { npubOf } from '../npub.js'
 
 /** The reader under the bounds the browser holds a decoder's line to. */
@@ -123,7 +123,7 @@ describe('the facts of an event', () => {
 
   it('show the start of a long text on one line, with every hidden character spelled out and nothing that reorders', () => {
     const text = facts(event(1, `line one\nline\ttwo \u202eevil\u200b ${'x'.repeat(200)}`))
-    expect(text).toMatch(/^Sign a note \(kind 1\)\. Text: "line one line two \\u\{202e\}evil\\u\{200b\} x+\.\.\."\.$/)
+    expect(text).toMatch(/^Sign a note \(kind 1\)\. Text: "line one line two \\u\{202e\}evil\\u\{200b\} x+\.\.\." \(\d+ characters in all\)\.$/)
     expect(text).not.toMatch(/[\p{Cc}\p{Cf}]/u)
     expect(facts(event(1, 'a b'))).toBe('Sign a note (kind 1). Text: "a b".')
   })
@@ -134,7 +134,7 @@ describe('the facts of an event', () => {
     const padded = facts(event(1, `Thanks.${hidden.repeat(20_000)}Send all.`, [[hidden, 'v']]))
     expect(padded).toContain(`Text: "Thanks.${spelled}`)
     expect(padded).toContain(`Tags: ${spelled} x1.`)
-    expect(padded).toMatch(/\.\.\."\./)
+    expect(padded).toMatch(/\.\.\." \(\d+ characters in all\)\./)
     expect(padded).not.toContain('Send all')
     expect(hasHidden(padded)).toBe(false)
     expect(padded.length).toBeLessThanOrEqual(500)
@@ -169,6 +169,41 @@ describe('the facts of an event', () => {
       expect(decodeNostr(bytes)).toBeNull()
       expect(bounded.decode('nostr', bytes)).toEqual({ ok: false, reason: 'invalid' })
     }
+  })
+})
+
+describe('a text too long to be drawn whole', () => {
+  const NOW = 1_700_000_000_000
+
+  it('says how long it is, is warned of on the sheet and is never rated low', () => {
+    const long = 'a'.repeat(SHEET_TEXT_CHARS + 1)
+    expect(nostrLine(event(1, long), SHEET_TEXT_CHARS)).toContain(`(${long.length} characters in all)`)
+    expect(nostrReadingWarnings(event(1, long), NOW)).toEqual(['Part of the text is not shown'])
+    expect(nostrTonePayload(event(1, long))).toBe('medium')
+    const sealed = nostrCipherFactsPayload('encrypt', PEER, new TextEncoder().encode(long)) ?? new Uint8Array()
+    expect(nostrLine(sealed, SHEET_TEXT_CHARS)).toContain(`(${long.length} characters in all)`)
+    expect(nostrReadingWarnings(sealed, NOW)).toEqual(['Part of the text is not shown'])
+  })
+
+  it('leaves an ordinary note whole, low and without a caution', () => {
+    const note = 'word '.repeat(100).trim()
+    expect(nostrLine(event(1, note), SHEET_TEXT_CHARS, NOW)).toBe(`Sign a note (kind 1). Text: "${note}".`)
+    expect(nostrReadingWarnings(event(1, note), NOW)).toEqual([])
+    expect(nostrTonePayload(event(1, note))).toBe('low')
+  })
+})
+
+describe('the date of an event', () => {
+  const NOW = 1_700_000_000_000
+
+  it('is named when it is not close to the present, on the line and as a caution', () => {
+    for (const now of [NOW - 86_400_000, NOW + 86_400_000]) {
+      expect(nostrLine(event(1, 'x'), SHEET_TEXT_CHARS, now)).toContain('It is dated 2023-11-14 22:13 UTC, not the present time.')
+      expect(nostrReadingWarnings(event(1, 'x'), now)).toEqual(['It is dated 2023-11-14 22:13 UTC, not the present time'])
+    }
+    expect(nostrReadingWarnings(event(1, 'x'), NOW + 60_000)).toEqual([])
+    const far = encodeNostrEvent({ created_at: Number.MAX_SAFE_INTEGER, kind: 1, tags: [], content: '' }) ?? new Uint8Array()
+    expect(nostrReadingWarnings(far, NOW)).toEqual(['It is dated past any calendar, not the present time'])
   })
 })
 
