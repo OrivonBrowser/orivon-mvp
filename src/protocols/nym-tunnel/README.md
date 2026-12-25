@@ -47,7 +47,8 @@ ephemeral port cannot take the association by sending first. The association end
 
 **A client that has not signed in is held small.** Such connections have a place of their own (32; past it the oldest of them makes room), apart from the 512 of
 clients that have signed in and asked for something, and what one sends is read a few kilobytes at a time: the rest waits in the
-kernel, not in this process. A client that closes before it asks for anything gives its place back at once.
+kernel, not in this process. A client that closes before it asks for anything gives its place back at once. One that says it will send nothing
+more before it has been answered has left: its connection is closed and the tunnel given back, and a stream that opens late is closed.
 
 **A stream that never opens is refused after 45 seconds.** The module has a 30-second limit of its own for a TCP connect;
 a connect measured once did not return within 90 seconds, so the server does not rely on it. A stream that opens after
