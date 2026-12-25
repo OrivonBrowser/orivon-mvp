@@ -32,7 +32,7 @@ const answer = (...values: string[]) => async (): Promise<string[][]> => values.
 describe('DNSLink over the namespaces the record types declare', () => {
   it('counts a value of a fixture namespace, by how its type reads a text record', async () => {
     const own = [`/fixcontent/${cidAt(1)}`, `/fixcontent/${cidAt(2)}/`, '/fixname/docs.example']
-    expect(await dnslinkValues('a.example', answer(...own, `/fixcontent/${cidAt(3)}/sub`, '/fixcontent/notacid', '/fixname/localhost', '/fixname/'), signal)).toEqual([...own].sort())
+    expect(await dnslinkValues('a.example', answer(...own, `/fixcontent/${cidAt(3)}/sub`, '/fixcontent/notacid', '/fixname/localhost', '/fixname/'), signal)).toEqual(own.map((value) => value.replace(/\/$/, '')).sort())
   })
 
   it('counts no value of a namespace no type declares, whatever it holds', async () => {

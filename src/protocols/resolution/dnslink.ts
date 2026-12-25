@@ -29,11 +29,15 @@ const textsOf = (records: readonly (readonly string[])[]): string[] => records.m
 const namesDnsNames = (type: string | undefined): boolean => type !== undefined && readsDnsNames(type)
 
 /**
- * Whether `value`, of the namespace of `type`, is one this build can follow. A type whose records name a DNS name reads its value as it reads
- * a text record of the form (one slash after it is not part of the name): content, a key or a DNS name, never a path inside any of them.
+ * The value this build follows for `value`, of the namespace of `type`, in the one spelling every reader gets; undefined when it cannot be followed. A type whose records name a DNS
+ * name reads its value as it reads a text record of the form, without the one slash a path may end in: content, a key or a DNS name, never a path inside any of them.
  * A namespace of any other type is checked by `dnslinkTypeOf` when its data marks it `checked`, and taken as written otherwise.
  */
-const followable = (type: string, value: string): boolean => !namesDnsNames(type) || readText(type, value.replace(/\/$/, '')) !== undefined
+function followed (type: string, value: string): string | undefined {
+  if (!namesDnsNames(type)) return value
+  const spelled = value.replace(/\/$/, '')
+  return readText(type, spelled) === undefined ? undefined : spelled
+}
 
 /**
  * Every DNSLink value of `domain`, trimmed, deduplicated and sorted: the one order every resolver of the same answer agrees on,
@@ -57,9 +61,10 @@ export async function dnslinkValues (domain: string, resolveTxt: ResolveTxt, sig
     .filter((value) => DNSLINK_VALUE_TEXT.test(value)))]
     .sort()
   const values: string[] = []
-  for (const value of sorted) {
-    const type = dnslinkTypeOf(value)
-    if (type === undefined || !followable(type, value)) continue
+  for (const raw of sorted) {
+    const type = dnslinkTypeOf(raw)
+    const value = type === undefined ? undefined : followed(type, raw)
+    if (value === undefined || values.includes(value)) continue
     values.push(value)
     if (values.length === MAX_DNSLINK_VALUES) break
   }
