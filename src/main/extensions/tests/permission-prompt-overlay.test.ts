@@ -12,11 +12,12 @@ interface Fake {
   handler: OverlayHandler
   views: Array<PermissionPromptView | undefined>
   closes: number
+  sent: unknown[]
 }
 
 /** A window whose overlay host shows through the real handler, as the host does. */
 function fakeWindow (): Fake {
-  const fake = { views: [] as Fake['views'], closes: 0 } as Fake
+  const fake = { views: [] as Fake['views'], closes: 0, sent: [] as unknown[] } as Fake
   let handler: OverlayHandler | undefined
   const window = {
     tabs: { getState: () => ({ activeTabId: 'a' }) },
@@ -25,7 +26,7 @@ function fakeWindow (): Fake {
       close: () => {}
     }
   } as unknown as ShellWindow
-  handler = createPermissionPrompt({ window, close: () => { fake.closes++; handler?.closed?.('request') }, send: () => {} } as never)
+  handler = createPermissionPrompt({ window, close: () => { fake.closes++; handler?.closed?.('request') }, send: (event: unknown) => { fake.sent.push(event) } } as never)
   fake.window = window
   fake.handler = handler
   return fake
@@ -62,6 +63,20 @@ describe('askPermission', () => {
     fake.handler.request({ allow: true })
     expect(await answer).toBe(true)
     expect(fake.closes).toBe(1)
+  })
+
+  it('starts the guard over when Allow is pressed before it has passed, and tells the page', async () => {
+    const fake = fakeWindow()
+    const answer = askPermission(fake.window, 'a', ask())
+    vi.advanceTimersByTime(ALLOW_GUARD_MS - 100)
+    fake.handler.request({ allow: true })
+    expect(fake.sent).toEqual([{ type: 'arm' }])
+    vi.advanceTimersByTime(ALLOW_GUARD_MS - 100)
+    fake.handler.request({ allow: true })
+    expect(fake.closes).toBe(0)
+    vi.advanceTimersByTime(ALLOW_GUARD_MS)
+    fake.handler.request({ allow: true })
+    expect(await answer).toBe(true)
   })
 
   it('ignores Allow until 500 ms after the last key, and never takes it from a held Enter', async () => {

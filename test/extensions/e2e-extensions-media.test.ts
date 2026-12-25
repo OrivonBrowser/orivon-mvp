@@ -108,7 +108,7 @@ async function queryState (page: Page, name: 'camera' | 'microphone' | 'geolocat
 }
 
 async function answerSheet (sheet: Page, button: 'Allow' | 'Block'): Promise<void> {
-  await sheet.waitForFunction(() => document.querySelector<HTMLButtonElement>('.btn.primary')?.disabled === false)
+  await sheet.waitForFunction(() => document.querySelector('.btn.primary:not([aria-disabled])') !== null)
   await sheet.click(`.btn-row .btn:text-is("${button}")`)
 }
 

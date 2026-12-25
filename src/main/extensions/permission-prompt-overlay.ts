@@ -12,7 +12,7 @@ import type { PromptLine } from './optional-permissions.js'
 
 export const PERMISSION_OVERLAY = 'extension-permission'
 
-/** Allow ignores clicks for this long after the sheet appears and after the last key pressed in it, so a click or key meant for the page cannot land on it. */
+/** Allow ignores clicks for this long after the sheet appears, after the last key pressed in it and after a click that came too soon, so a click or key meant for the page cannot land on it. */
 export const ALLOW_GUARD_MS = 500
 
 const MAX_NAME_LENGTH = 120
@@ -88,7 +88,7 @@ function allowOf (command: unknown): boolean | undefined {
   return typeof allow === 'boolean' && Object.keys(rest).length === 0 ? allow : undefined
 }
 
-export function createPermissionPrompt ({ window, close }: OverlayWindow, now: () => number = Date.now): OverlayHandler {
+export function createPermissionPrompt ({ window, close, send }: OverlayWindow, now: () => number = Date.now): OverlayHandler {
   let shownToken: number | null = null
   let shownAt = 0
   // Tab, Tab, Enter typed at a page that raises the sheet as the person types must not reach Allow: the keyboard has to be quiet for the guard's length too.
@@ -109,7 +109,13 @@ export function createPermissionPrompt ({ window, close }: OverlayWindow, now: (
       const allow = allowOf(command)
       const entry = shownToken === null ? undefined : pending.get(shownToken)
       if (allow === undefined || entry === undefined) return undefined
-      if (allow && (now() - shownAt < ALLOW_GUARD_MS || keys.quietFor() < ALLOW_GUARD_MS)) return undefined
+      // A press inside the guard starts it over, so a run of clicks that began before the sheet never ends in Allow.
+      if (allow && now() - shownAt < ALLOW_GUARD_MS) {
+        shownAt = now()
+        send({ type: 'arm' })
+        return undefined
+      }
+      if (allow && keys.quietFor() < ALLOW_GUARD_MS) return undefined
       entry.settle(allow ? 'allow' : 'block')
       close()
       return undefined

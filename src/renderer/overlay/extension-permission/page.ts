@@ -1,6 +1,6 @@
 // The sheet that asks whether an extension may hold more. Main sends the whole sheet on every show and enforces
-// the Allow guard itself; the page only names a button. Focus starts on Deny, and Allow looks disabled for the
-// guard's length so a key or click meant for the page has nowhere to land.
+// the Allow guard itself; the page only names a button. Focus starts on Deny. Allow looks disabled for the guard's
+// length but still reports a press, which main ignores and counts the guard from again.
 import type { PermissionPromptView } from '../../../main/extensions/permission-prompt-overlay.js'
 import { h } from '../../pages/shared/dom.js'
 import { letterTile } from '../../pages/shared/letter-tile.js'
@@ -25,12 +25,22 @@ export const extensionPermissionPage: OverlayPage = {
     const sheet = h('div', { className: 'sheet perm', role: 'alertdialog' })
     content.append(sheet)
     let guardTimer: ReturnType<typeof setTimeout> | undefined
+    let guarded: { button: HTMLButtonElement, ms: number } | undefined
     const answer = (allow: boolean): void => { void overlay.request({ allow }) }
+    const arm = (): void => {
+      if (guardTimer !== undefined) clearTimeout(guardTimer)
+      if (guarded === undefined || guarded.ms <= 0) return
+      const { button, ms } = guarded
+      button.setAttribute('aria-disabled', 'true')
+      guardTimer = setTimeout(() => { button.removeAttribute('aria-disabled') }, ms)
+    }
+    overlay.onEvent((event) => {
+      if (typeof event === 'object' && event !== null && (event as { type?: unknown }).type === 'arm') arm()
+    })
 
     return {
       shown (payload) {
         if (!isView(payload)) { overlay.close(); return }
-        if (guardTimer !== undefined) clearTimeout(guardTimer)
         const icon = payload.icon === undefined
           ? letterTile(payload.name, 'perm-icon')
           : h('img', { className: 'perm-icon', src: payload.icon, alt: '' })
@@ -38,7 +48,9 @@ export const extensionPermissionPage: OverlayPage = {
           ...payload.lines.map((line) => h('li', null, 'words' in line ? line.words : h('code', { textContent: line.name }))))
         const device = payload.wants !== undefined
         const deny = h('button', { type: 'button', className: 'btn', textContent: device ? 'Block' : 'Deny', onclick: () => { answer(false) } })
-        const allow = h('button', { type: 'button', className: 'btn primary', textContent: 'Allow', disabled: payload.guardMs > 0, onclick: () => { answer(true) } })
+        // The second click of a double-click is one gesture with the first, never a second press.
+        const allow = h('button', { type: 'button', className: 'btn primary', textContent: 'Allow', onclick: (event: MouseEvent) => { if (event.detail <= 1) answer(true) } })
+        guarded = { button: allow, ms: payload.guardMs }
         sheet.setAttribute('aria-labelledby', 'perm-title')
         sheet.setAttribute('aria-describedby', 'perm-lines')
         sheet.replaceChildren(
@@ -56,7 +68,7 @@ export const extensionPermissionPage: OverlayPage = {
               : [h('p', { textContent: 'It is asking to:' }), list, h('p', { className: 'perm-note', textContent: 'You can turn this off on the extension\'s details page.' })])),
           h('div', { className: 'btn-row' }, deny, allow))
         deny.focus()
-        if (payload.guardMs > 0) guardTimer = setTimeout(() => { allow.disabled = false }, payload.guardMs)
+        arm()
         requestAnimationFrame(() => { if (list.scrollHeight > list.clientHeight) list.tabIndex = 0 })
       }
     }

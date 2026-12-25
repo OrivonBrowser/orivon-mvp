@@ -36,7 +36,8 @@ export const screenSharePickerPage: OverlayPage = {
 
     const share = h('button', { type: 'button', className: 'btn primary', textContent: 'Share', disabled: true })
     const cancel = h('button', { type: 'button', className: 'btn', textContent: 'Cancel' })
-    share.addEventListener('click', doShare)
+    // The second click of a double-click is one gesture with the first, never a second press.
+    share.addEventListener('click', (event) => { if (event.detail <= 1) doShare() })
     cancel.addEventListener('click', () => { if (view !== null) void overlay.request({ type: 'cancel', id: view.id }) })
     const segmentsBar = h('div', { className: 'segmented picker-segments', role: 'tablist' })
     const panel = h('div', { className: 'picker-panel', role: 'tabpanel' })
@@ -50,7 +51,7 @@ export const screenSharePickerPage: OverlayPage = {
     })
 
     const arming = (on: boolean): void => { root.classList.toggle('arming', on) }
-    // Main refuses a share inside the guard, counting from the report that the picker is drawn; the page holds Share back as long, from main's reply.
+    // Main refuses a share inside the guard, counting from the report that the picker is drawn, and starts the guard over on a press that came too soon, so every press reaches it. The page only looks held back as long, from main's reply.
     function reportDrawn (id: string, guardMs: number): void {
       clearTimeout(armTimer)
       arming(true)
@@ -78,7 +79,7 @@ export const screenSharePickerPage: OverlayPage = {
 
     function doShare (): void {
       const card = selection[segment]
-      if (view === null || card === null || sharing || root.classList.contains('arming')) return
+      if (view === null || card === null || sharing) return
       const audio = segment === 'tab' ? view.audio.tab && tabAudio : segment === 'screen' ? view.audio.system && systemAudio : false
       sharing = true
       share.disabled = true
