@@ -64,6 +64,11 @@ describe('an Ethereum transaction', () => {
     expect((await eth(call(USDC, '095ea7b3', addressWord(SPENDER), word(0n)), 'eth-transaction')).risk).toBe('medium')
   })
 
+  it('rates a call that also sends coin no lower than the transfer of it', async () => {
+    const revoke = `0x095ea7b3${addressWord(SPENDER)}${word(0n)}` as const
+    expect((await eth(transaction({ to: USDC, data: revoke, value: 10n ** 18n }), 'eth-transaction')).risk).toBe('high')
+  })
+
   it('rates a transferFrom at a contract it does not know severe, since it may move an NFT, and one at a known token high', async () => {
     expect((await eth(call('0x4444444444444444444444444444444444444444', '23b872dd', addressWord(OWNER), addressWord(SPENDER), word(1234n)), 'eth-transaction')).risk).toBe('severe')
     expect((await eth(call(USDC, '23b872dd', addressWord(OWNER), addressWord(SPENDER), word(5n)), 'eth-transaction')).risk).toBe('high')
