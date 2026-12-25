@@ -119,7 +119,7 @@ switch that cannot be saved is refused and changes nothing, so a switch never sh
 **An app whose session could not be pointed at its front is stopped, not opened as a website.** The loader gives it a
 partition answered by a handler that refuses everything and says the tunnel could not start
 ([`../../loader/electron/app-partitions.ts`](../../loader/electron/app-partitions.ts)'s `prepareAppSessionOrStop`), and
-the session is held on the rule that reaches nothing.
+the session is held on the rule that reaches nothing. Each later load of the app points it again.
 
 **The lookups made about a routed app read its route again for every hop.** A tab icon followed through redirects asks
 for the route's session before each request, so a switch made during the chain applies to the next hop.

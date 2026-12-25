@@ -239,6 +239,8 @@ async function letInTab (deps: FirstVisitDeps, entry: Entry): Promise<FirstVisit
       served = await deps.loader.serveLive(read, entry.declaration, keeper.hooks)
     } catch (error) {
       console.error('[first-visit] the app could not be served before its pin', origin, error)
+      // What the failed step left on the partition is taken away, so the site really is an ordinary page.
+      await deps.loader.endLive(origin).catch(() => {})
     }
     if (!served) {
       host.plain()
@@ -298,9 +300,10 @@ async function resumeConsent (deps: FirstVisitDeps, consent: PendingConsent, set
     ...keeper.hooks,
     onServed: () => { void outsideOriginQueue(async () => await withOriginQueue(origin, async () => await keeper.start())).then((outcome) => { if (outcome !== 'unfinished') settling.delete(origin) }).catch((error: unknown) => { console.error('[install] outside origin queue failed:', error) }) }
   }
+  // A failure leaves the app stopped until a later load serves it, so it is registered all the same.
   const served = await deps.loader.serveLive(read, declaration, hooks).catch((error: unknown) => {
     console.error('[first-visit] a consented app could not be served again', origin, error)
-    return false
+    return true
   })
   if (!served) return
   keeper.markServed()

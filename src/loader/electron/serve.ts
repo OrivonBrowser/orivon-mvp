@@ -289,8 +289,7 @@ export async function serveLiveFor (bundle: LiveBundle, broker?: Broker): Promis
   })
   const { session } = await import('electron')
   const appSession = session.fromPartition(partitionFor(origin))
-  await prepareAppSessionOrStop(appSession, origin, 'verifier')
-  registerAppOrigin(appSession, origin, handler, 'verifier')
+  await prepareAppSessionOrStop(appSession, origin, 'verifier', () => { registerAppOrigin(appSession, origin, handler, 'verifier') })
 }
 
 /**
@@ -388,9 +387,10 @@ async function serveResolved (storage: LoaderStorage, origin: string, resolved: 
   )
   const { session } = await import('electron')
   const appSession = session.fromPartition(partitionFor(origin))
-  await prepareAppSessionOrStop(appSession, origin, 'pin')
-  registerAppOrigin(appSession, origin, handler)
-  if (pin !== null) rememberServed(origin, pin)
+  await prepareAppSessionOrStop(appSession, origin, 'pin', () => {
+    registerAppOrigin(appSession, origin, handler)
+    if (pin !== null) rememberServed(origin, pin)
+  })
 }
 
 /**
