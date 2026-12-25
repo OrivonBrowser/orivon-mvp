@@ -13,7 +13,7 @@ import type { SpaceHanded } from './hand-recorder.js'
 import { createMountCheck } from './mount-check.js'
 import type { MountCheckDeps } from './mount-check.js'
 
-/** The most mounts remembered at once: a source that mints more than this without the host ever reading them is not read from afterwards. */
+/** The most mounts of one source remembered at once: past it that source's mount read or minted least recently is forgotten, and no other source's. */
 export const MAX_BOUND_MOUNTS = 2048
 
 const FETCH_PARTY_PREFIX = 'fetch for '
@@ -67,19 +67,27 @@ const codeOf = (error: unknown): GatherFailure => {
 export function createGatherAnswerer ({ call, sourceOf, spaceOf, keyOf, inFlight, log, handed }: GatherAnswererDeps): GatherAnswerer {
   const checkMount = createMountCheck({ ...(spaceOf === undefined ? {} : { spaceOf }), ...(keyOf === undefined ? {} : { keyOf }), ...(inFlight === undefined ? {} : { inFlight }), ...(log === undefined ? {} : { log }) }, 'a source')
   const open = new Map<number, AbortController>()
-  const bound = new Map<string, Bound>()
+  /** The mounts of each provider, by id, the one read or minted least recently first. */
+  const bound = new Map<string, Map<string, Bound>>()
+
+  const tableOf = (provider: string): Map<string, Bound> => {
+    const table = bound.get(provider) ?? new Map<string, Bound>()
+    bound.set(provider, table)
+    return table
+  }
 
   /**
    * The newer mount of an id takes it over, so a read under the earlier space is `denied` and never reaches the newer one's files. A source's page starts again with an empty table after a sleep, and hands
    * out its ids again.
    */
-  const bind = (key: string, value: Bound): void => {
-    if (!bound.has(key) && bound.size >= MAX_BOUND_MOUNTS) bound.delete(bound.keys().next().value as string)
-    bound.set(key, value)
+  const bind = (provider: string, key: string, value: Bound): void => {
+    const table = tableOf(provider)
+    if (!table.delete(key) && table.size >= MAX_BOUND_MOUNTS) table.delete(table.keys().next().value as string)
+    table.set(key, value)
   }
 
   /** The page on each route is a page of its own, with ids of its own. */
-  const keyFor = (provider: string, route: FetchRoute | undefined, mountId: unknown): string => `${provider}\n${route ?? 'direct'}\n${String(mountId)}`
+  const keyFor = (route: FetchRoute | undefined, mountId: unknown): string => `${route ?? 'direct'}\n${String(mountId)}`
 
   return {
     async answer (message, generation, line) {
@@ -99,8 +107,10 @@ export function createGatherAnswerer ({ call, sourceOf, spaceOf, keyOf, inFlight
         if (stamp.keeps) hostAsked = handRecorder(handed, source.provider, space, site)
         args = [asked.recordType, asked.value, space]
       } else {
-        const held = bound.get(keyFor(source.provider, message.route, asked.mountId))
+        const key = keyFor(message.route, asked.mountId)
+        const held = bound.get(source.provider)?.get(key)
         if (held === undefined || held.generation !== generation || held.partition !== message.partition || held.route !== (message.route ?? 'direct')) return { ok: false, code: 'denied' }
+        bind(source.provider, key, held)
         args = asked.fn === 'read' ? [asked.mountId, asked.path, asked.offset, asked.length] : [asked.mountId]
       }
       const controller = new AbortController()
@@ -116,7 +126,7 @@ export function createGatherAnswerer ({ call, sourceOf, spaceOf, keyOf, inFlight
         if (asked.fn === 'mount') {
           const mountId = typeof value === 'object' && value !== null ? (value as { mountId?: unknown }).mountId : undefined
           if (typeof mountId !== 'string') return { ok: false, code: 'invalid' }
-          bind(keyFor(source.provider, message.route, mountId), { generation, partition: message.partition, route: message.route ?? 'direct' })
+          bind(source.provider, keyFor(message.route, mountId), { generation, partition: message.partition, route: message.route ?? 'direct' })
         }
         return { ok: true, value }
       } catch (error) {
