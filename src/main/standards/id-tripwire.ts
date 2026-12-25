@@ -18,7 +18,8 @@ export function holdsText (value: unknown, text: string): boolean {
     if (typeof each !== 'object' || each === null) return false
     if (seen.has(each)) return false
     seen.add(each)
-    if (ArrayBuffer.isView(each)) return decoder.decode(new Uint8Array(each.buffer, each.byteOffset, each.byteLength)).includes(text)
+    // A structured clone carries the whole buffer behind a view, so that is what is read, once however many views share it.
+    if (ArrayBuffer.isView(each)) return walk(each.buffer, depth)
     if (each instanceof ArrayBuffer) return decoder.decode(new Uint8Array(each)).includes(text)
     if (Array.isArray(each)) return each.some((item) => walk(item, depth + 1))
     if (each instanceof Map) return [...each].some(([name, item]) => walk(name, depth + 1) || walk(item, depth + 1))
