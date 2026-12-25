@@ -80,7 +80,7 @@ function authorityOf (origin: string | undefined): { readonly scheme: string, re
 /** What `read` makes of the text in `body`, or null when the bytes are not text or not one. */
 function textOf<T> (body: Uint8Array, read: (text: string) => T | null): T | null {
   try {
-    return read(new TextDecoder('utf-8', { fatal: true }).decode(body))
+    return read(new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(body))
   } catch {
     return null
   }

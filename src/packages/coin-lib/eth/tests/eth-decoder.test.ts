@@ -541,3 +541,9 @@ describe('a line with more rows than it holds', () => {
     expect(factsLine({ headline: 'Sign it', rows: rows.slice(0, 2), warnings: [] })).not.toContain('not shown')
   })
 })
+
+describe('a byte-order mark at the start of a message', () => {
+  it('is part of what is signed, so the sheet spells it out', () => {
+    expect(line(message(new Uint8Array([0xef, 0xbb, 0xbf, ...text('hello')])))).toContain('\\u{feff}hello')
+  })
+})
