@@ -51,10 +51,12 @@ async function load (): Promise<void> {
   render()
 }
 
-async function act (command: object): Promise<void> {
+/** True once main did what was asked. */
+async function act (command: object): Promise<boolean> {
   const outcome = await request(command) as Outcome | undefined
   problem.textContent = outcome?.ok === true ? '' : REASONS[(outcome as { reason?: string } | undefined)?.reason ?? 'failed'] ?? REASONS['failed'] ?? ''
   await load()
+  return outcome?.ok === true
 }
 
 /** `scope` keeps each row's swatches apart in their `data-focus` keys. */
@@ -110,7 +112,8 @@ function renderCreate (): void {
   const button = h('button', { className: 'btn primary', type: 'button', textContent: 'Create profile', disabled: reply.isPrivate })
   button.dataset['focus'] = 'create:button'
   button.addEventListener('click', () => {
-    void act({ type: 'create', name: name.value, color: newColor }).then(() => { newName = ''; renderCreate() })
+    // A refused name stays in the box, to be corrected.
+    void act({ type: 'create', name: name.value, color: newColor }).then((made) => { if (made) { newName = ''; renderCreate() } })
   })
   replaceChildren(create,
     h('h2', { textContent: 'New profile' }),
@@ -135,8 +138,6 @@ document.getElementById('app')?.append(
     list,
     create))
 
-// Coming back to the tab shows who is open now.
-document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') void load() })
 
 // A rename, a colour, a new or deleted profile -- made here, in Settings, in
 // another Profiles tab or in another profile's process. `load` redraws every
@@ -157,5 +158,12 @@ bridge.onEvent((topic) => {
   reloadUnlessBusy()
 })
 document.addEventListener('focusout', () => { setTimeout(reloadUnlessBusy) })
+
+// Coming back to the tab shows who is open now, once nothing is being typed or armed.
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState !== 'visible') return
+  reloadPending = true
+  reloadUnlessBusy()
+})
 
 void load()
