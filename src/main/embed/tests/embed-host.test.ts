@@ -298,7 +298,7 @@ describe('configureEmbedSession -- onBeforeRequest resolves through the guest se
       const onBeforeRequest = session.webRequest.onBeforeRequest.mock.calls[0]?.[0] as
         (details: { url: string, resourceType: string }, callback: (r: { cancel: boolean }) => void) => void
       const callback = vi.fn()
-      onBeforeRequest({ url, resourceType: 'mainFrame' }, callback)
+      onBeforeRequest({ url, resourceType }, callback)
       await new Promise((resolve) => { setImmediate(resolve) })
       return callback
     }
@@ -348,7 +348,7 @@ describe('configureEmbedSession -- onBeforeRequest resolves through the guest se
       const onBeforeRequest = session.webRequest.onBeforeRequest.mock.calls[0]?.[0] as
         (details: { url: string, resourceType: string }, callback: (r: { cancel: boolean }) => void) => void
       const callback = vi.fn()
-      onBeforeRequest({ url, resourceType: 'mainFrame' }, callback)
+      onBeforeRequest({ url, resourceType }, callback)
       await new Promise((resolve) => { setImmediate(resolve) })
       return callback
     }
@@ -462,10 +462,10 @@ describe('configureEmbedSession -- a local pattern asks whether the embedding ap
 
   type Listener = (details: { url: string, resourceType: string }, callback: (r: { cancel: boolean }) => void) => void
 
-  async function loadOutcome (session: FakeSession, url: string): Promise<{ cancel: boolean }> {
+  async function loadOutcome (session: FakeSession, url: string, resourceType = 'mainFrame'): Promise<{ cancel: boolean }> {
     const onBeforeRequest = session.webRequest.onBeforeRequest.mock.calls[0]?.[0] as Listener
     const callback = vi.fn()
-    onBeforeRequest({ url, resourceType: 'mainFrame' }, callback)
+    onBeforeRequest({ url, resourceType }, callback)
     await new Promise((resolve) => { setImmediate(resolve) })
     return callback.mock.calls[0]?.[0] as { cancel: boolean }
   }
@@ -482,8 +482,8 @@ describe('configureEmbedSession -- a local pattern asks whether the embedding ap
   it('cancels every request to a port one of Orivon\'s own nodes holds', async () => {
     nodes.ports.add(8124)
     const session = localSession(() => true)
-    for (const url of ['http://127.0.0.1:8124/x.png', 'http://a.localhost:8124/']) expect(await loadOutcome(session, url), url).toEqual({ cancel: true })
-    expect(await loadOutcome(session, 'http://a.localhost:8123/')).toEqual({ cancel: false })
+    for (const url of ['http://127.0.0.1:8124/x.png', 'http://localhost:8124/x.png']) expect(await loadOutcome(session, url, 'image'), url).toEqual({ cancel: true })
+    expect(await loadOutcome(session, 'http://127.0.0.1:8125/x.png', 'image')).toEqual({ cancel: false })
     nodes.ports.clear()
   })
 
