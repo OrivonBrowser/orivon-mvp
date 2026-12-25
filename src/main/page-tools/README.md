@@ -68,8 +68,9 @@ The address gate is the address bar's own (`sanitizeDirectUrl`), and the tab ope
 
 **Picture in picture asks every frame to put a video back first.** A video already out in an embedded
 frame must not be joined by a second one from the main frame, so the exit script runs across all
-frames before the enter script runs in any. Both run with a user gesture, and both are constant
-strings.
+frames before the enter script runs in any. A gesture counts for a whole frame, and most frames are
+embeds the person never touched, so a frame is first asked without one whether it has a video, and
+only that frame's enter script is run with it. All the scripts are constant strings.
 
 **The PDF viewer needs no setting.** A served PDF renders in an ordinary tab through Chromium's own
 viewer; nothing here enables it, and there is no switch that makes a PDF download instead.
