@@ -7,6 +7,7 @@ import { internalUrl, isInternalPageId, parseInternalUrl } from '../pages/intern
 import type { InternalPageId } from '../pages/internal-pages.js'
 import type { TabRecord } from '../shell/tab-types.js'
 import { isTabTunnelChoice } from '../route/tab-tunnel.js'
+import { isTemporaryRoutePartition } from '../route/temporary-routes.js'
 import type { TabTunnelChoice } from '../route/tab-tunnel.js'
 
 export const MAX_TITLE_LENGTH = 300
@@ -132,6 +133,11 @@ export function snapshotOf (record: TabRecord, wc: WebContents): TabSnapshot | n
     return sanitizeSnapshot({ url, title, pinned, tunnelChoice: record.tunnelChoice, ...boundHistory(entries.map((entry) => ({ url: entry.url, title: entry.title })), index) })
   }
   if (record.isDashboardTab || wc.isDestroyed()) return null
+  // A website open through an app's tunnel has no session to come back to, and any other would open it directly: the app page it left is what comes back.
+  if (isTemporaryRoutePartition(record.partition)) {
+    const left = record.outer?.back.at(-1)
+    return left === undefined ? null : sanitizeSnapshot({ url: left.url, title: left.title, pinned, tunnelChoice: record.tunnelChoice })
+  }
   const title = wc.getTitle()
   // A reader tab's article is held in memory with the tab: what comes back is the page it was read from.
   if (record.internalPage === 'reader') {

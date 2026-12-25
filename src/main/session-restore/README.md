@@ -2,7 +2,7 @@
 
 **What lives here.** The tabs and windows a person closed, kept so `Mod+Shift+T` can bring the last one back,
 and the record of the windows that are open now, kept in `<userData>/session.json` so a later start can
-continue from it. `tab-snapshot.ts` says what is written down about a tab, `closed-stack.ts` and
+continue from it. `tab-snapshot.ts` says what is written down about a tab (never a website open through an app's tunnel, which would come back outside it), `closed-stack.ts` and
 `closed-tabs.ts` are the stack and what fills it, `reopen.ts` brings an entry back and words the menu hint,
 `session-types.ts` and `session-store.ts` are the file and its one reader, `session-recorder.ts` and
 `session-hook.ts` write the open windows down, and `restore.ts` and `open-snapshot.ts` open saved windows
@@ -22,7 +22,7 @@ pages to be let in; `../startup/` imports nothing from here); [`../storage/`](..
 [`../window-state/placement.ts`](../window-state/placement.ts) (where a saved window may open on the displays there are now);
 [`../overlays/`](../overlays/) (the type of the restore bar); [`../diagnostics/`](../diagnostics/) (`crash-lookup.ts`);
 [`../tab-groups/`](../tab-groups/) and [`../memory-saver/`](../memory-saver/) (a saved window's groups and sleeping tabs);
-[`../pages/internal-pages.ts`](../pages/internal-pages.ts); [`../route/tab-tunnel.ts`](../route/tab-tunnel.ts)
+[`../pages/internal-pages.ts`](../pages/internal-pages.ts); [`../route/temporary-routes.ts`](../route/temporary-routes.ts) (`isTemporaryRoutePartition`); [`../route/tab-tunnel.ts`](../route/tab-tunnel.ts)
 (`isTabTunnelChoice`, the type of the choice a tab's snapshot carries); and
 [`../local-files/file-fuse.ts`](../local-files/file-fuse.ts) with
 [`../../broker/policy/origin.ts`](../../broker/policy/origin.ts) (`fuse-wait.ts`: a saved local file opens only once the
