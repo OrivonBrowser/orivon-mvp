@@ -135,14 +135,13 @@ describe('an option that unbinds the name sends the call through the resolve-onc
   it.each([
     ['a wildcard grant', ['*:443']],
     ['a grant naming the host itself', ['rebind.example:443']]
-  ])('denies a name that resolves to a private address under %s, and never dials', async (_label, patterns) => {
+  ])('refuses a name that resolves to a private address under %s as a missing name, and never dials', async (_label, patterns) => {
     for (const privateAnswer of ['127.0.0.1', '192.168.1.1', '169.254.169.254']) {
       const { broker, calls } = await grantedBroker(patterns, { resolve: resolvesTo(['93.184.216.34', privateAnswer]) })
 
       const error = await rejection(broker.net.connectSecure(APP, { host: 'rebind.example', port: 443, rejectUnauthorized: false }))
 
-      expect(error.code).toBe('denied')
-      expect(error.platformCode).toBeUndefined()
+      expect([error.code, error.platformCode]).toEqual(['unreachable', 'net::ERR_NAME_NOT_RESOLVED'])
       expect(calls).toHaveLength(0)
     }
   })

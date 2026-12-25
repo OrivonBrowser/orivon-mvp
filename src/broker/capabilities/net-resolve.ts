@@ -3,11 +3,11 @@
 // person has names asked (../dns/options.ts). Nothing is kept once a question is answered.
 
 import { randomInt } from 'node:crypto'
-import type { CapabilityKind, DnsRecord, ResolveOptions } from '../../contracts/index.js'
+import type { CapabilityKind, DnsRecord, Pattern, ResolveOptions } from '../../contracts/index.js'
 import { askServers, DnsTransportError } from '../adapters/dns-classic.js'
 import { postThroughRoute } from '../adapters/dns-https.js'
 import type { CreateBrokerOptions } from '../broker-contracts.js'
-import { buildQuery, DnsMessageError, parseAnswer } from '../dns/message.js'
+import { addressHints, buildQuery, DnsMessageError, parseAnswer, targetName } from '../dns/message.js'
 import type { AnswerRecord } from '../dns/message.js'
 import type { DnsResolveOptions } from '../dns/options.js'
 import { errnoOf, fail } from '../errors.js'
@@ -15,7 +15,7 @@ import type { GrantLedger } from '../grants/grant-ledger.js'
 import type { HandleTable } from '../handles/handles.js'
 import { isOrivonError } from '../io-errors.js'
 import { isPublicUnicast } from '../policy/address.js'
-import { checkQuestion, questionName, typeNumber } from '../policy/dns-question.js'
+import { checkQuestion, mayFollow, questionName, typeNumber } from '../policy/dns-question.js'
 import { proxyProbeUrl } from '../policy/proxy-guard.js'
 import { withDeadline } from '../route/deadline.js'
 import { assertSameWay, sameWay } from './net-reroute.js'
@@ -28,13 +28,45 @@ const TYPE_AAAA = 28
 
 const noAnswer = (platformCode: string): Error => fail('unreachable', 'the question got no answer', undefined, platformCode)
 
-/** `lookup`'s rule for the addresses in an answer: one an app could never connect to is not told to it. */
-function addressAllowed ({ type, data }: AnswerRecord): boolean {
-  if (type !== TYPE_A && type !== TYPE_AAAA) return true
-  if (data.length !== (type === TYPE_A ? 4 : 16)) throw noAnswer('EBADRESP')
-  if (type === TYPE_A) return isPublicUnicast(data.join('.'))
+const TYPE_CNAME = 5
+const TYPE_DNAME = 39
+const TYPE_SVCB = 64
+const TYPE_HTTPS = 65
+
+/** An address as its 4 or 16 bytes, judged as `lookup` judges one. */
+function publicBytes (data: Uint8Array): boolean {
+  if (data.length === 4) return isPublicUnicast(data.join('.'))
   const groups = Array.from({ length: 8 }, (_, i) => (((data[i * 2] ?? 0) << 8) | (data[i * 2 + 1] ?? 0)).toString(16))
   return isPublicUnicast(groups.join(':'))
+}
+
+/** `lookup`'s rule for the addresses in an answer: one an app could never connect to is not told to it, hints included. */
+function addressAllowed ({ type, data }: AnswerRecord): boolean {
+  if (type === TYPE_SVCB || type === TYPE_HTTPS) {
+    try {
+      return addressHints(data).every(publicBytes)
+    } catch {
+      return false
+    }
+  }
+  if (type !== TYPE_A && type !== TYPE_AAAA) return true
+  if (data.length !== (type === TYPE_A ? 4 : 16)) throw noAnswer('EBADRESP')
+  return publicBytes(data)
+}
+
+/** The records on the way from the name asked, or undefined where an alias leads to a name the app may not ask. */
+function followed (records: readonly AnswerRecord[], asked: string, allowed: (target: string) => boolean): readonly AnswerRecord[] | undefined {
+  const names = new Set([asked])
+  // A set visits what is added to it while it is read, in whatever order the aliases came.
+  for (const name of names) {
+    for (const record of records) {
+      if (record.type !== TYPE_CNAME || record.name !== name) continue
+      const target = targetName(record.data)
+      if (!names.has(target) && !allowed(target)) return undefined
+      names.add(target)
+    }
+  }
+  return records.filter((record) => names.has(record.name) || (record.type === TYPE_DNAME && [...names].some((name) => name.endsWith(`.${record.name}`))))
 }
 
 interface Pending { readonly answer: Promise<readonly DnsRecord[]>, readonly stop: AbortController, waiters: number }
@@ -114,7 +146,7 @@ export function createResolve ({ deps, handleTable, ledger, canonical, outbound 
     return where.kind === 'doh' ? await dns.post(where.url, query, signal) : await askServers(dns.systemServers(), query, signal)
   }
 
-  async function ask (dns: DnsResolveOptions, route: Route | undefined, stillRouted: () => boolean, name: string, type: number, signal: AbortSignal): Promise<readonly DnsRecord[]> {
+  async function ask (dns: DnsResolveOptions, route: Route | undefined, stillRouted: () => boolean, name: string, type: number, patterns: readonly Pattern[], signal: AbortSignal): Promise<readonly DnsRecord[]> {
     const question = { id: randomInt(0, 0x10000), name, type }
     let answer
     try {
@@ -128,9 +160,16 @@ export function createResolve ({ deps, handleTable, ledger, canonical, outbound 
     if (answer.rcode !== 0) throw noAnswer(RCODE_NAMES.get(answer.rcode) ?? 'EBADRESP')
     // A truncated answer that came this far was cut over TCP or HTTPS too: it is not the whole answer.
     if (answer.truncated) throw noAnswer('EBADRESP')
-    const kept = answer.records.filter(addressAllowed)
-    const removed = kept.length < answer.records.length
-    if (removed && !kept.some((record) => record.type === type)) throw fail('unreachable', 'the hostname resolved to no address this app can reach')
+    let onTheWay
+    try {
+      onTheWay = followed(answer.records, name, (target) => mayFollow(patterns, name, target, dns.servesName))
+    } catch {
+      throw noAnswer('EBADRESP')
+    }
+    if (onTheWay === undefined) throw noAnswer('ENOTFOUND')
+    const kept = onTheWay.filter(addressAllowed)
+    // Answered as a name that does not exist, so a name that only has addresses of this network is not told apart.
+    if (kept.length < onTheWay.length && !kept.some((record) => record.type === type)) throw noAnswer('ENOTFOUND')
     return kept
   }
 
@@ -142,12 +181,12 @@ export function createResolve ({ deps, handleTable, ledger, canonical, outbound 
     const dns = deps.dns
     const servesName = dns?.servesName ?? (() => false)
 
-    let held: { readonly grantId: string, readonly exists: boolean } | undefined
+    let held: { readonly grantId: string, readonly patterns: readonly Pattern[], readonly exists: boolean } | undefined
     for (const capability of outbound) {
       const grant = ledger.currentGrant(key, capability)
       if (grant === undefined) continue
       const decision = checkQuestion(grant.patterns, asked, type, servesName)
-      if (decision.allowed) { held = { grantId: grant.id, exists: decision.exists }; break }
+      if (decision.allowed) { held = { grantId: grant.id, patterns: grant.patterns, exists: decision.exists }; break }
     }
     if (held === undefined) throw fail('denied', 'the hostname was not authorised by any held network grant')
     if (!held.exists) throw fail('unreachable', 'the name does not exist', undefined, 'ENOTFOUND')
@@ -160,7 +199,7 @@ export function createResolve ({ deps, handleTable, ledger, canonical, outbound 
       if (signal.aborted) throw fail('revoked', 'the grant authorising this question was withdrawn')
       // Keyed by app and by way out, so no app's question, or route, answers another's.
       const sharedKey = `${key}\n${wayOf(route)}\n${asked}\n${String(type)}`
-      return await shared(sharedKey, signal, async (stop) => await ask(dns, route, stillRouted, asked, type, stop))
+      return await shared(sharedKey, signal, async (stop) => await ask(dns, route, stillRouted, asked, type, held.patterns, stop))
     }, opts.signal)
   }
 }

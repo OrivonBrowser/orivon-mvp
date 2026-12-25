@@ -72,6 +72,20 @@ function serviceHost (name: string): string {
 const holdsAny = (patterns: readonly Pattern[]): boolean =>
   patterns.some((pattern) => { const parsed = parsePattern(pattern); return parsed !== null && hostSpecKind(parsed.host) === 'any-public-unicast' })
 
+/**
+ * Whether an alias may lead the question for `asked` to `target`: a name never asked stays one, however it is reached,
+ * and a reverse name needs the same wildcard pattern. A reverse zone too small for a label is handed to a name under
+ * the asked one's own parent (RFC 2317), which stands for no whole address.
+ */
+export function mayFollow (patterns: readonly Pattern[], asked: string, target: string, servesName: (hostname: string) => boolean): boolean {
+  const address = reversedAddress(target)
+  if (address !== undefined) {
+    if (!holdsAny(patterns)) return false
+    if (address === null && reversedAddress(asked) !== undefined && target.endsWith(asked.slice(asked.indexOf('.')))) return true
+  }
+  return !keptLocal(target) && !servesName(target)
+}
+
 export type QuestionDecision =
   | { readonly allowed: false }
   /** `exists: false`: authorised, but the name is one that is never asked. */

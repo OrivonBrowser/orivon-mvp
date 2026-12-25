@@ -114,6 +114,10 @@ the count (`ensureMeasured`), so nothing is persisted and nothing drifts across 
 `writeFile`, a handle's `write` and `writable()` charge only growth (a handle opened to append
 grows by every byte); `rm`, `rename`, `truncate` and a truncating `open` give bytes back.
 
+A folder that cannot be measured (a path longer than the system takes) holds an unknown amount:
+under a declared quota nothing grows until a measurement succeeds, while reads, `rm` and `rename`,
+which can mend the tree, go on.
+
 - **Turns** (`fs-books.ts`). What reads a size and gives back a difference (`writeFile`, `rm`,
   `rename`, `truncate`, a truncating open) runs alone for its origin; a handle's writes, which charge
   before they add, run together. A blocking call cannot wait, so it gives nothing back while one that

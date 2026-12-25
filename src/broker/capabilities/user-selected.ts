@@ -36,7 +36,7 @@ import type { GrantLedger } from '../grants/grant-ledger.js'
 import type { PickedPathLedger } from '../grants/picked-path-ledger.js'
 import type { BrokerFsMethods, OpenedFile } from '../fs-contracts.js'
 import type { CreateBrokerOptions } from '../broker-contracts.js'
-import type { DirectoryEntry } from '../../contracts/index.js'
+import type { DirectoryEntry, Manifest } from '../../contracts/index.js'
 
 /**
  * Builds the one predicate both this capability and `PickedPathLedger`'s own
@@ -90,6 +90,8 @@ export interface UserSelectedCapabilityOptions {
   readonly ledger: GrantLedger
   /** ./fs-books.ts, the one ./fs.ts has. */
   readonly books: FsBooks
+  /** The registered manifest, or the one a restored app was hydrated with. */
+  readonly manifestFor: (origin: string) => Manifest | undefined
   readonly pickedPaths: PickedPathLedger
   readonly canonical: (origin: string) => string
   /** `createPickGuardCheck(deps)` -- `../index.ts`'s own instance, shared rather than rebuilt here. */
@@ -102,7 +104,7 @@ export interface UserSelectedCapabilityOptions {
 
 /** Builds the `userSelected` member of `Broker['fs']` -- see this file's header for why it is its own capability rather than a branch inside capabilities/fs.ts. */
 export function createUserSelectedCapability (
-  { deps, handleTable, ledger, books: { turns, openFiles }, pickedPaths, canonical, pickGuardCheck, notifyGrantsChanged }: UserSelectedCapabilityOptions
+  { deps, handleTable, ledger, manifestFor, books: { turns, openFiles }, pickedPaths, canonical, pickGuardCheck, notifyGrantsChanged }: UserSelectedCapabilityOptions
 ): Pick<BrokerFsMethods, 'userSelected'> {
   // A picked folder's bytes count against the SAME per-origin quota an app's own files directory does: writing
   // through a folder the person gave is not a way around a declared storage limit.
@@ -397,7 +399,7 @@ export function createUserSelectedCapability (
     if (pending.has(key)) throw fail('denied', 'a picker is already open for this origin')
     pending.add(key)
     try {
-      const appName = ledger.manifestFor(key)?.name
+      const appName = manifestFor(key)?.name
       if (opts?.directory === true) return await pickDirectory(key, appName)
       return await pickFiles(key, opts?.multiple === true, appName)
     } finally {

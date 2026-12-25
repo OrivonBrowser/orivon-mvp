@@ -17,6 +17,9 @@ const DOMAIN = 'records-fixture.net'
 const PATTERNS = [`${DOMAIN}:25`]
 const TEXT = 'v=spf1 -all'
 
+/** An HTTPS record with priority 1, the root as target and one `ipv4hint`. */
+const HINTED = (address: number[]): { type: number, data: number[] } => ({ type: 65, data: [...u16(1), 0, ...u16(4), ...u16(4), ...address] })
+
 let app: ElectronApplication
 let view: Page
 let server: AppServer
@@ -27,6 +30,8 @@ beforeAll(async () => {
     if (type === 15) return { records: [{ type: 15, data: [...u16(10), ...wire(`mx.${DOMAIN}`)] }] }
     if (type === 16) return { records: [{ type: 16, data: [TEXT.length, ...Buffer.from(TEXT)] }] }
     if (type === 33 && name === `_xmpp-server._tcp.${DOMAIN}`) return { records: [{ type: 33, data: [...u16(5), ...u16(0), ...u16(5269), ...wire(`xmpp.${DOMAIN}`)] }] }
+    if (type === 2) return { records: [{ type: 5, data: wire('nas.internal') }] }
+    if (type === 65) return { records: [HINTED([10, 0, 0, 5]), HINTED([93, 184, 216, 34])] }
     return { rcode: 3 }
   })
   const launched = await launchShell({ env: { ORIVON_TEST_DNS_SERVERS: dns.server } })
@@ -73,4 +78,9 @@ it('[app:dns-records-only-of-granted-names] a name the grant does not cover is r
   expect(await ask(`mail.${DOMAIN}`, 'MX')).toEqual({ code: 'denied', platformCode: null })
   expect(await ask(DOMAIN, 'MX', true)).toEqual({ code: 'closed', platformCode: null })
   expect(dns.asked.slice(before)).toEqual([])
+}, QA_TEST_TIMEOUT_MS)
+
+it('[app:dns-answer-held-to-the-question] an alias into a local name is answered as a missing name, and a private address hint is left out', async () => {
+  expect(await ask(DOMAIN, 'NS')).toEqual({ code: 'unreachable', platformCode: 'ENOTFOUND' })
+  expect(await ask(DOMAIN, 'HTTPS')).toEqual([{ name: DOMAIN, type: 65, ttl: 300, bytes: true, data: HINTED([93, 184, 216, 34]).data }])
 }, QA_TEST_TIMEOUT_MS)

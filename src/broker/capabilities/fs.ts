@@ -131,7 +131,8 @@ export function createFsCapability ({ deps, handleTable, ledger, books: { turns,
 
   // The quota counts what the origin's files occupy, measured once per
   // session before anything charges or frees bytes (README.md's Design
-  // notes). A failed measurement starts from zero and is retried next call.
+  // notes). A failed measurement is retried next call, and until one succeeds
+  // a declared quota allows no growth.
   const measured = new Map<string, Promise<void>>()
   // Origins whose usage is already in the ledger -- by the async measurement or the synchronous one below, whichever
   // came first, so the second never charges the same bytes again.
@@ -145,7 +146,10 @@ export function createFsCapability ({ deps, handleTable, ledger, books: { turns,
         if (measuredDone.has(key)) return
         measuredDone.add(key)
         ledger.chargeFsBytes(key, usage)
-      })().catch(() => { measured.delete(key) })
+      })().catch(() => {
+        measured.delete(key)
+        if (!measuredDone.has(key)) ledger.chargeFsBytes(key, undefined)
+      })
       measured.set(key, pending)
     }
     await pending
@@ -186,7 +190,7 @@ export function createFsCapability ({ deps, handleTable, ledger, books: { turns,
     return deps.fs.sync
   }
 
-  /** `ensureMeasured`, blocking: the first synchronous charge or refund walks the origin's files itself rather than skip the quota, within `SYNC_WALK_ENTRY_LIMIT`. A failed walk starts from zero and is retried next call. */
+  /** `ensureMeasured`, blocking: the first synchronous charge or refund walks the origin's files itself rather than skip the quota, within `SYNC_WALK_ENTRY_LIMIT`. A failed walk is retried next call, and refuses growth under a quota meanwhile. */
   function ensureMeasuredSync (key: string): void {
     if (measuredDone.has(key)) return
     let usage: number | null
@@ -194,6 +198,7 @@ export function createFsCapability ({ deps, handleTable, ledger, books: { turns,
       usage = syncIo().diskUsage(deps.fs.rootFor(key), SYNC_WALK_ENTRY_LIMIT)
     } catch (error) {
       if (isOrivonErrorLike(error)) throw error
+      ledger.chargeFsBytes(key, undefined)
       return
     }
     if (usage === null) {

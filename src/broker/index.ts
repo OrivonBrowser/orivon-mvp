@@ -133,7 +133,7 @@ export function createBroker (deps: CreateBrokerOptions): Broker {
   // structural (handles.ts's "FileHandle" exception), not cosmetic.
   const books = createFsBooks()
   const { forgetUsage, ...ownFs } = createFsCapability({ deps, handleTable, ledger, books, canonical })
-  const fs = { ...ownFs, ...createUserSelectedCapability({ deps, handleTable, ledger, books, pickedPaths, canonical, pickGuardCheck, notifyGrantsChanged: grantsChanged.emit }) }
+  const fs = { ...ownFs, ...createUserSelectedCapability({ deps, handleTable, manifestFor: registeredManifest, ledger, books, pickedPaths, canonical, pickGuardCheck, notifyGrantsChanged: grantsChanged.emit }) }
 
   async function manifest (origin: string): Promise<Manifest> {
     const found = registeredManifest(canonical(origin))

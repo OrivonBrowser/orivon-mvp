@@ -370,3 +370,15 @@ describe('the fs write quota applies to a picked path too', () => {
     expect(error.code).toBe('limit')
   })
 })
+
+describe('the picker of a restored app', () => {
+  it('says the app\'s name from the manifest it was restored with', async () => {
+    const asked: Array<string | undefined> = []
+    const broker = createBroker(baseDeps({ pickPath: async (opts) => { asked.push(opts.appName); return { canceled: true, paths: [] } } }))
+    await broker.app.hydrateFromPinnedManifest(APP, manifestWith({}))
+
+    await broker.fs.userSelected(APP)
+
+    expect(asked).toEqual(['Test app'])
+  })
+})

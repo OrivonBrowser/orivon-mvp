@@ -17,6 +17,7 @@ import { mapTlsError } from '../io-errors.js'
 import { assertSocketRoom } from './socket-room.js'
 import { dialFromPort, requestedLocalPort } from './chosen-endpoint.js'
 import { localAddressTold } from './net-local-addresses.js'
+import { nameNotFound, refusedForItsAddresses } from './name-not-found.js'
 import type { ListenerRegistry } from './listener-registry.js'
 import { checkConnect, connectStillAuthorised } from '../policy/connect.js'
 import type { Resolver } from '../policy/connect.js'
@@ -24,7 +25,7 @@ import { checkConnectSecure } from '../policy/connect-secure.js'
 import type { NearAddress } from '../policy/local-addresses.js'
 import { normalizeHost } from '../policy/canonical-host.js'
 import { proxyProbeUrl } from '../policy/proxy-guard.js'
-import { classifyAddress } from '../policy/address.js'
+import { classifyAddress, isPublicUnicast } from '../policy/address.js'
 import { reachesOwnLoopbackPort } from '../policy/own-loopback.js'
 import { NO_RESOLVER, isLoopbackTarget } from '../policy/connect-routed.js'
 import { dialSecureThroughRoute } from '../route/routed-secure.js'
@@ -74,6 +75,7 @@ export function createConnectSecure ({ deps, handleTable, ledger, canonical, soc
   /** Resolve once, require every answer to pass the same grant, dial only what was checked -- `connect`'s own T12 rule, on top of the name match. */
   async function addressCheckedTarget (patterns: readonly Pattern[], host: string, port: number, resolve: Resolver = deps.resolve): Promise<SecureDialTarget> {
     const decision = await checkConnect(patterns, host, port, resolve, undefined, near)
+    if (!decision.allowed && refusedForItsAddresses(host, decision.reason)) throw nameNotFound(host)
     if (!decision.allowed) throw fail('denied', 'the secure connection was not authorised')
     return { host, port, addresses: decision.addresses }
   }
@@ -161,13 +163,22 @@ export function createConnectSecure ({ deps, handleTable, ledger, canonical, soc
           const checked = async (): Promise<SecureDialTarget> => await addressCheckedTarget(current.patterns, host, port, route === undefined ? deps.resolve : NO_RESOLVER)
           const named = async (): Promise<SecureDialTarget> => await nameBoundTarget(host, port)
           const target = !bound || route !== undefined ? await checked() : options.pfx === undefined ? await named() : await heldToRuntimeRoots(checked, named)
+          // The name alone let this be dialled. Where it leads to this computer or its network, a failure is told
+          // as for a missing name: its reason would say which ports there are open, and what answers on them.
+          const inward = bound && route === undefined && !isLoopbackTarget(host) &&
+            (target.addresses ?? []).some((address) => !isPublicUnicast(address) || near(address))
           // Without this, a grant revoked between the policy check and the
           // handshake completing would still let `deps.dialSecure` run to
           // completion for a capability the app no longer holds.
           if (signal.aborted) throw fail('revoked', 'the grant authorising this connection was withdrawn')
           assertSameWay(stillRouted)
           assertSocketRoom(handleTable, key, socketAllowance(key))
-          dialed = await dialFromPort(tcpPorts, key, localPort, deps, async () => await deps.dialSecure(localPort === undefined ? target : { ...target, localPort }, options, signal))
+          try {
+            dialed = await dialFromPort(tcpPorts, key, localPort, deps, async () => await deps.dialSecure(localPort === undefined ? target : { ...target, localPort }, options, signal))
+          } catch (error) {
+            if (inward && mapTlsError(error).code === 'unreachable') throw nameNotFound(host)
+            throw error
+          }
         }
       } catch (error) {
         // mapTlsError, NOT mapIoError: a failed handshake or a certificate/

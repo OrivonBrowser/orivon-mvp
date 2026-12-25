@@ -485,7 +485,7 @@ export class GrantLedger {
   }
 
   /** Adds bytes measured on disk, with no quota check -- see ./resource-limits.ts's `chargeFsBytes`. */
-  chargeFsBytes (origin: string, bytes: number): void {
+  chargeFsBytes (origin: string, bytes: number | undefined): void {
     chargeFsBytes(this.#record(origin), bytes)
   }
 
