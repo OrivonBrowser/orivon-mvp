@@ -32,7 +32,7 @@ extension's real loaded manifest -- UPSTREAM.md patch 37's own doc; and `extensi
 serves a manifest `sandbox.pages` document Chrome's own CSP `sandbox` directive, so it actually
 gets an opaque origin rather than only withholding `chrome.*` (UPSTREAM.md patch 40); and `chrome.sidePanel`
 (`side-panel-options.ts`, `side-panel-gesture.ts`, `side-panel-api.ts`, `side-panel-driver.ts`,
-`side-panel-runner.ts`, `side-panel-pages.ts`, `side-panel-behavior-file.ts`, `side-panel-navigation.ts`): an extension's own page shown in a
+`side-panel-runner.ts`, `side-panel-pages.ts`, `side-panel-behavior-file.ts`): an extension's own page shown in a
 window's side panel (`../side-panel/`), opened by its toolbar button, its key or its `open()` call, the last after
 input on the extension's own surfaces or a click or key in a page it reaches (`side-panel-gesture.ts`); the windows an
 extension opens and moves (`extension-window-geometry.ts`: the `popup` type and where a window may sit, applied by
@@ -122,17 +122,15 @@ same exception, reached only through the virtual specifiers above).
 | `extension-popup-geometry.ts` | The decision for where a popup sits in its window -- no `electron`, unit-tested with no display |
 | `extension-popup-host.ts` | The real I/O for a popup: attaches its view above the window's other views, places it, gives the keyboard back; the panel the overlay host restacks |
 | `extension-pending-navigation.ts` | Which pages have a main-frame navigation that has not yet committed or failed, for a popup opened over one |
-| `side-panel-options.ts`, `side-panel-gesture.ts`, `side-panel-api.ts`, `side-panel-driver.ts`, `side-panel-behavior-file.ts`, `side-panel-pages.ts`, `side-panel-navigation.ts` | `chrome.sidePanel`'s decisions: what each extension set and which panel a tab shows, the short-lived record of the person's input that `open()` needs, the argument and tab rules of the API, what each window's panel does as tabs and options change, the saved toolbar behaviour, and which window a panel page belongs to (fakes for everything they reach) |
+| `side-panel-options.ts`, `side-panel-gesture.ts`, `side-panel-api.ts`, `side-panel-driver.ts`, `side-panel-behavior-file.ts`, `side-panel-pages.ts`, `side-panel-navigation.ts` | `chrome.sidePanel`'s decisions: what each set, which panel a tab shows, the record of input that `open()` needs, the argument and tab rules of the API, what each window's panel does as tabs and options change, the saved toolbar behaviour, and which window a panel page belongs to |
 | `side-panel-runner.ts` | `chrome.sidePanel` in the real browser: the page of an extension's panel (a `WebContentsView` per window and extension), the session's load and unload, the shell's tabs, input on the extension's own pages, the toolbar click |
 | `extension-host.ts`, `extension-host-impl.ts`, `extension-popup-policy.ts`, `extension-options-tab.ts`, `extension-event-filter.ts` | The library wiring: construction and tab lifecycle, the shell callbacks, the popup and background-page window policy, the options page's one tab, the per-listener event filter |
 | `api/` | Main-side handlers for the namespaces Orivon adds to `chrome.*`, and the one permission check (`api/README.md`) |
-| `dnr/`, `dnr-api.ts`, `dnr-action-options.ts`, `dnr-match-log.ts`, `dnr-webrequest.ts`, `extensions-dnr.ts` | `declarativeNetRequest`, applied by Orivon rather than Electron ([`ADR-0051`](../../../docs/decisions/ADR-0051-orivon-applies-extensions-declarativenetrequest-rules-itself.md)): the Electron-free engine and its disk reads (`dnr/README.md`), the `chrome.declarativeNetRequest` handlers and badge counts, and the handlers registered on the session's one `webRequest` owner |
+| `dnr/`, `dnr-api.ts`, `dnr-action-options.ts`, `dnr-match-log.ts`, `dnr-webrequest.ts`, `extensions-dnr.ts` | `declarativeNetRequest`, applied by Orivon ([`ADR-0051`](../../../docs/decisions/ADR-0051-orivon-applies-extensions-declarativenetrequest-rules-itself.md)): the Electron-free engine and its disk reads (`dnr/README.md`), the `chrome.declarativeNetRequest` handlers and badge counts, and the handlers registered on the session's one `webRequest` owner |
 | `web-request/`, `web-request-api.ts`, `web-request-dispatch.ts`, `*-hold*.ts` | `chrome.webRequest`, served by Orivon: the filter, visibility, details and merge rules (`web-request/README.md`), the listeners extensions register and the dispatch to their pages; the bundled blocker and a first page wait for each other |
 | `extensions-subsystem.ts` | Registers everything into the running app via `../registry.ts`, including the Chrome Web Store (`store-runner.ts`); also gives each profile session its library instance and the extensions it holds (`prepareProfileSession`, `wakeProfileSession`), and the request rules to a plain-http profile kept in memory |
-| `profile-extensions.ts`, `profile-demand.ts`, `profile-hosts.ts`, `profile-registry.ts` | The person's extensions in a persistent profile session (`../route/site-partition.ts`): one copy of each loaded in the session and kept in step with the default session's, on or off as a whole (`profile-extensions.ts`); whether a website is open in the session, which is what each profile's copies follow (`profile-demand.ts`, no `electron`); the library instance, rules and lifecycle each profile session gets (`profile-hosts.ts`); and the table the host reads to give a tab the instance of its own session (`profile-registry.ts`) |
+| `profile-extensions.ts`, `profile-demand.ts`, `profile-hosts.ts`, `profile-registry.ts` | The person's extensions in a persistent profile session (`../route/site-partition.ts`): one copy of each loaded in the session and kept in step with the default session's, on or off as a whole (`profile-extensions.ts`); whether a website is open in the session, which its copies follow (`profile-demand.ts`, no `electron`); the library instance, rules and lifecycle each profile session gets (`profile-hosts.ts`); and the host's table of them (`profile-registry.ts`) |
 | `toolbar-partition.ts` | Points the toolbar's list in a window at the session of the tab in front |
-| `url-pattern.ts` | Reads the address patterns of `chrome.tabs.query` and context menu items as match patterns |
-| `store-sessions.ts` | Fits every session but the default one with the store page's overrides as it is made, installs refused there |
 | `store-test-hook.ts` | Test builds only -- exposes the store methods on `globalThis` for `test/extensions/e2e-extensions-store.test.ts` |
 | `extensions-domain.ts` | The `orivon://extensions` page's `InternalDomain` -- validates every request, wires the pieces above to what the page asks |
 
@@ -227,8 +225,7 @@ renderer rebuild `chrome.*`; the preload defines `webstorePrivate` and `manageme
 refuse redefinition (UPSTREAM.md of `vendor/electron-chrome-web-store`, patch 8), because the native
 `webstorePrivate` crashes the main process when the page's status poll reaches it. `store-runner.ts`
 therefore starts in every runtime: a private one blocks every install by policy before any
-question or icon fetch, and runs no updater. `store-sessions.ts` gives every other session (a tunnel's, a profile's, a single
-tab's) the same overrides as it is made, and its store page takes no install and says why.
+question or icon fetch, and runs no updater. `store-sessions.ts` does the same elsewhere, with no install.
 
 **A private window runs the extensions the person allowed there, as copies.** `privateWindows` in an extension's prefs is
 the switch on its details page (`details-private-windows.ts`). When a private session's folder is made,
