@@ -11,7 +11,7 @@ A path a site does not have is answered by its `_redirects` file, read by [`redi
 **Not tied to Electron.** Durable. It runs over an injected `fetch` and an injected TXT resolver.
 
 **What it depends on.** [`../../../protocols/resolution/`](../../../protocols/resolution/) and [`../../../protocols/gateways/`](../../../protocols/gateways/); `multiformats`, `@ipld/dag-pb`,
-`ipfs-unixfs`, `ipfs-unixfs-exporter` (path resolution, HAMT directories included) and `ipns` (record parsing and signature checks): the primitives beneath Helia, which pulls in a
+`ipfs-unixfs`, `ipfs-unixfs-exporter` (what a node holds: a file's kind, a folder's entries; a path is walked by [`path-walk.ts`](path-walk.ts)), `@multiformats/murmur3` (the hash a sharded folder is indexed by) and `ipns` (record parsing and signature checks): the primitives beneath Helia, which pulls in a
 native module (Rule 8).
 
 **What it must never import.** `electron`, `src/main/`, `src/loader/`, `src/broker/`, another package, and any

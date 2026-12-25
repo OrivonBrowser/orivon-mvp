@@ -8,7 +8,9 @@ returns a block only after [`verify-block.ts`](verify-block.ts) has checked it.
 
 **The exporter's own file reader must not be used** ([`file-reader.ts`](file-reader.ts)). A block
 failing two or more levels down escapes it as an unhandled rejection, which would end the verifier
-host on one bad block from a hostile gateway. The exporter resolves paths only.
+host on one bad block from a hostile gateway. The exporter says what a node holds.
+
+**The exporter's own path walk is not used** ([`path-walk.ts`](path-walk.ts)). For a sharded folder it builds a hash table from the fan-out the shard states and the names it lists, and a publisher can choose both so that the table grows without end. The walk here follows the looked-up name's own hash, accepts a fan-out of 8 to 1024 and stops when the hash has no more bits.
 
 Why raw blocks and not CARs, and the limits' real-site figures:
 [`spike-results/ens-ipfs.md`](../../../../docs/planning/spike-results/ens-ipfs.md) section EI-1c.
