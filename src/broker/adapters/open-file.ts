@@ -4,14 +4,15 @@
 // a destroyed Node stream closes its descriptor even with `autoClose: false`, and the system hands a closed number
 // to the next file or socket anything in the process opens.
 
-import { createReadStream, createWriteStream, open as fsOpenCallback, read, write, writev } from 'node:fs'
+import { createReadStream, createWriteStream, fstatSync, open as fsOpenCallback, read, write, writev } from 'node:fs'
 import type { ReadStream, WriteStream } from 'node:fs'
-import { open as fsOpen } from 'node:fs/promises'
 import { Readable, Writable } from 'node:stream'
 import { LIMITS } from '../../contracts/index.js'
 import type { OpenedFile } from '../broker-contracts.js'
 import type { CloseReason } from '../handles/handle-contracts.js'
+import { fail } from '../errors.js'
 import { modeOf } from './file-mode.js'
+import { openRegular } from './open-regular.js'
 
 /** The file system a stream on a lent descriptor uses: the real one, with a `close` that leaves the number open. */
 const LENT = { open: fsOpenCallback, read, write, writev, close: (_fd: number, done: (error: NodeJS.ErrnoException | null) => void) => { done(null) } }
@@ -45,7 +46,7 @@ async function letGo (stream: ReadStream | WriteStream): Promise<void> {
  * notes for the full reasoning.
  */
 export function openFile (path: string, flags: string): Promise<OpenedFile> {
-  return fsOpen(path, flags).then((handle) => {
+  return openRegular(path, flags).then((handle) => {
     const fd = handle.fd
     // A handle opened to append names no position in any write, so the system puts each at the end, also with two
     // handles writing at once. Naming one is not enough: under O_APPEND macOS writes at the position, over what is
@@ -53,6 +54,9 @@ export function openFile (path: string, flags: string): Promise<OpenedFile> {
     const appends = flags.startsWith('a')
     const liveWriteStreams = new Set<WriteStream>()
     const liveReadStreams = new Set<ReadStream>()
+    // From here the descriptor's number may be another file's, so no stream is made on it again.
+    let closing = false
+    const closed = (): Error => fail('revoked', 'the file is closed')
 
     return {
       appends,
@@ -80,6 +84,7 @@ export function openFile (path: string, flags: string): Promise<OpenedFile> {
         return bytesWritten
       },
       readable: (opts) => {
+        if (closing) return new ReadableStream<Uint8Array>({ start (controller) { controller.error(closed()) } })
         const start = opts?.start ?? 0
         // contracts/handles.ts's own doc: "[start, end)" -- EXCLUSIVE of end.
         // Node's own `end` option on createReadStream is INCLUSIVE, so it is
@@ -100,6 +105,7 @@ export function openFile (path: string, flags: string): Promise<OpenedFile> {
         return Readable.toWeb(nodeStream) as ReadableStream<Uint8Array>
       },
       writable: (opts) => {
+        if (closing) return new WritableStream<Uint8Array>({ start (controller) { controller.error(closed()) } })
         const nodeStream = createWriteStream(path, { fd, start: appends ? undefined : opts?.start ?? 0, autoClose: false, fs: LENT })
         // REQUIRED, not decoration: `destroy()` below calls `stream.destroy()`
         // directly on the RAW stream for an abrupt reason, bypassing
@@ -153,9 +159,15 @@ export function openFile (path: string, flags: string): Promise<OpenedFile> {
         const s = await handle.stat()
         return { size: s.size, isFile: s.isFile(), isDirectory: s.isDirectory(), mtimeMs: s.mtimeMs, mode: modeOf(s) }
       },
+      unlinked: () => {
+        if (closing) return undefined
+        const s = fstatSync(fd, { bigint: true })
+        return s.nlink === 0n ? { id: `${String(s.dev)}:${String(s.ino)}`, size: Number(s.size) } : undefined
+      },
       truncate: async (length) => { await handle.truncate(length) },
       sync: async () => { await handle.sync() },
       destroy: async (reason: CloseReason) => {
+        closing = true
         const flush = reason === 'closed' || reason === 'sessionEnded'
         const writes = Array.from(liveWriteStreams)
         await Promise.all([

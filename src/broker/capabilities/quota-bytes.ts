@@ -16,6 +16,13 @@ export async function fileSize (fs: BrokerFs, path: string): Promise<number> {
   }
 }
 
+/** Whether two paths name one file: by the path, and by the file where the system reads two paths as one. */
+export function namesOneFile (fs: BrokerFs, a: string, b: string): boolean {
+  if (a === b) return true
+  const id = fs.fileId?.(a)
+  return id !== undefined && id === fs.fileId?.(b)
+}
+
 /** What removing `path` frees: every file under it when the adapter can measure a tree, else just the file itself. */
 export async function bytesAt (fs: BrokerFs, path: string): Promise<number> {
   if (fs.diskUsage === undefined) return await fileSize(fs, path)

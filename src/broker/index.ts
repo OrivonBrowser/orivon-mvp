@@ -45,6 +45,7 @@ import { createEmbedCapability } from './capabilities/embed.js'
 import { createSecretsCapability } from './capabilities/secrets.js'
 import { createTrustCapability } from './capabilities/trust.js'
 import { createFsCapability } from './capabilities/fs.js'
+import { createFsBooks } from './capabilities/fs-books.js'
 import { createPickGuardCheck, createUserSelectedCapability } from './capabilities/user-selected.js'
 import { createDeclinedConsentEntryPoints } from './capabilities/declined-consent.js'
 import { PickedPathLedger } from './grants/picked-path-ledger.js'
@@ -130,7 +131,9 @@ export function createBroker (deps: CreateBrokerOptions): Broker {
   // capabilities/fs.ts -- it is authorised by the picker choice, not by the
   // `fs` grant every other method here checks, and that difference is
   // structural (handles.ts's "FileHandle" exception), not cosmetic.
-  const fs = { ...createFsCapability({ deps, handleTable, ledger, canonical }), ...createUserSelectedCapability({ deps, handleTable, ledger, pickedPaths, canonical, pickGuardCheck, notifyGrantsChanged: grantsChanged.emit }) }
+  const books = createFsBooks()
+  const { forgetUsage, ...ownFs } = createFsCapability({ deps, handleTable, ledger, books, canonical })
+  const fs = { ...ownFs, ...createUserSelectedCapability({ deps, handleTable, ledger, books, pickedPaths, canonical, pickGuardCheck, notifyGrantsChanged: grantsChanged.emit }) }
 
   async function manifest (origin: string): Promise<Manifest> {
     const found = registeredManifest(canonical(origin))
@@ -466,7 +469,7 @@ export function createBroker (deps: CreateBrokerOptions): Broker {
     await handleTable.dropRerouted()
   }
 
-  const forgetOrigin = createForgetOrigin({ canonical, grants, revokePersisted, pickedPaths: pickedPathsFor, revokeUserSelectedPath, handleTable, ledger, grantsChanged })
+  const forgetOrigin = createForgetOrigin({ canonical, grants, revokePersisted, pickedPaths: pickedPathsFor, revokeUserSelectedPath, handleTable, ledger, forgetUsage, grantsChanged })
   return {
     app: { manifest, grants, isRegisteredSync, hasGrantsSync, heldSync, declaresSync, grantedPatternsSync, registeredOriginsSync, persistedAppsSync, hydrateFromPinnedManifest, pickedPaths: pickedPathsFor, socketAllowanceSync, socketUsageSync: (origin) => socketUsageOf(handleTable, origin, socketAllowanceSync(origin)), reachBypassesProxy: createReachProxyCheck(deps), tlsListenersSync: (origin) => listeners.secureOf(origin) },
     net,

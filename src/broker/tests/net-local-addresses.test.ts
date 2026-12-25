@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { createBroker } from '../index.js'
 import type { Broker, CreateBrokerOptions } from '../broker-contracts.js'
-import { APP, baseDeps, manifestWith } from './index.test-helpers.js'
+import { APP, baseDeps, manifestWith, okSocket } from './index.test-helpers.js'
 
 // Who may ask for this computer's addresses (`orivon.net.localAddresses`):
 // which addresses is ../policy/tests/local-addresses.test.ts's.
@@ -48,5 +48,22 @@ describe('net.localAddresses', () => {
     const broker = await holding([['udp.bind.network', ['8100']]])
     for (const grant of await broker.app.grants(APP)) await broker.revoke(APP, grant.id)
     await expect(broker.net.localAddresses(APP)).rejects.toMatchObject({ code: 'denied' })
+  })
+})
+
+describe('a connection\'s own local address', () => {
+  const dialed = async (kinds: ReadonlyArray<[Parameters<Broker['grant']>[1], string[]]>, localAddress: string): Promise<string> => {
+    const broker = await holding(kinds, { dial: async () => okSocket({ localAddress }) })
+    return (await broker.net.connect(APP, { host: '93.184.216.34', port: 443 })).localAddress
+  }
+
+  it('is this computer\'s network address only for a site that localAddresses would tell', async () => {
+    await expect(dialed([['tcp.connect', ['*:*']]], '192.168.1.20')).resolves.toBe('')
+    await expect(dialed([['tcp.connect', ['*:*']], ['tcp.listen.network', ['8000-8001']]], '192.168.1.20')).resolves.toBe('192.168.1.20')
+  })
+
+  it('is the loopback one for anybody', async () => {
+    await expect(dialed([['tcp.connect', ['*:*']]], '127.0.0.1')).resolves.toBe('127.0.0.1')
+    await expect(dialed([['tcp.connect', ['*:*']]], '::1')).resolves.toBe('::1')
   })
 })

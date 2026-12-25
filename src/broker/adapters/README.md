@@ -8,6 +8,8 @@ auditor asking what the program can reach starts here. `atomic-write.ts` is the 
 helper every store under `src/main/` and `src/broker/grants/` writes its small JSON files
 through: a sync `writeFileAtomic` and an async `writeFileAtomicAsync`, both temp-file-then-rename.
 
+`open-regular.ts` opens the path an app named without waiting on it, and refuses what is neither a file nor a folder.
+
 `folder-watcher.ts` is the system half of `DirectoryHandle.watch` ([`DESIGN.md`](DESIGN.md) section Watching a folder).
 
 `dns-classic.ts` puts one DNS question to the system's servers and `dns-https.ts` carries one over an app's route ([`../dns/`](../dns/) writes and reads the messages).
