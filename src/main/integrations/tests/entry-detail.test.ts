@@ -400,6 +400,8 @@ describe('its grants', () => {
     const health = detailOf(all, `${ORIGIN}#savings`, undefined, { keyChanged: (who) => { asked.push(who); return true } }).health
     expect(health).toMatchObject({ status: 'failing', reason: 'This Account answered a different key for an address it gave before; the new key was refused.' })
     expect(asked).toHaveLength(1)
+    expect(health).not.toHaveProperty('since')
+    expect(detailOf(all, `${ORIGIN}#savings`, undefined, { keyChanged: () => true, keyChangedSince: () => 5000 }).health).toMatchObject({ since: 5000 })
     expect(detailOf(all, `${ORIGIN}#savings`, undefined, { keyChanged: () => false }).health).toEqual({ status: 'working' })
     expect(detailOf(all, `${ORIGIN}#savings`, undefined).health).toEqual({ status: 'working' })
   })

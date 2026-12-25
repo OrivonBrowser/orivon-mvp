@@ -33,7 +33,7 @@ export const SITE_KEYS_FILE = 'site-keys.json'
 const MAX_NAME = 1200
 const KEY_HEX = /^(?:[0-9a-f]{64}|[0-9a-f]{66})$/
 const MAX_FILE_CHARS = 8 * 1024 * 1024
-const FILE_KEYS: ReadonlySet<string> = new Set(['version', 'pins', 'changed'])
+const FILE_KEYS: ReadonlySet<string> = new Set(['version', 'pins', 'changed', 'changedAt'])
 /** Why an Account is answered by no new key, in words a row of the Integrations page can show after "Needs setup:". */
 const UNREAD_WORDS = 'the keys saved for this Account are in a form this version of Orivon cannot read, so none is trusted; remove the Account and add it again'
 const LIMIT_WORDS = 'the list of Accounts that keys are saved for is full, so no key is trusted for this one; remove an Account you no longer use, and restart Orivon'
@@ -70,6 +70,8 @@ export interface AccountKeyPins {
   markChanged: (principal: string) => void
   /** Whether the Account has answered another key for a name already held. */
   changed: (principal: string) => boolean
+  /** When it first did, or undefined when the file does not say. */
+  changedSince: (principal: string) => number | undefined
   /** Forgets every principal not in `keep`: an Account that was removed starts with no key held if it is installed again. */
   keepOnly: (keep: ReadonlySet<string>) => void
   /** The person removed the Account: its keys, its flag and the entries of the file that name it and this build cannot read go, so that it starts with none if it is added again. */
@@ -122,6 +124,8 @@ interface Layout {
 interface Loaded {
   readonly held: Held
   readonly changed: Set<string>
+  /** When each flag was first set; a flag written without a time has none. */
+  readonly times: Map<string, number>
   readonly layout: Layout
   /** A file is there that this build cannot use, because it could not be read or is not one it reads: nothing is written over it and no Account is held to a key. */
   readonly blocked?: PinsBlock
@@ -166,7 +170,7 @@ function parse (text: string, maxChars: number): Loaded | undefined {
     return undefined
   }
   if (typeof value !== 'object' || value === null || (value as { version?: unknown }).version !== VERSION) return undefined
-  const { pins, changed: flagged } = value as { pins?: unknown, changed?: unknown }
+  const { pins, changed: flagged, changedAt } = value as { pins?: unknown, changed?: unknown, changedAt?: unknown }
   if (typeof pins !== 'object' || pins === null || Array.isArray(pins)) return undefined
   // One principal that is not as this version writes it is not read and no other is: the rest stay held, and it stays in the file.
   const pinned = scanKept(pinsShape, writtenMembers(text, 'pins') ?? [], unknownMembers(undefined, text, FILE_KEYS))
@@ -176,6 +180,7 @@ function parse (text: string, maxChars: number): Loaded | undefined {
   return {
     held: new Map(pinned.records.map((each) => [each.principal, each.names])),
     changed: new Set(flagged2.records),
+    times: new Map(isRecord(changedAt) ? Object.entries(changedAt).flatMap(([principal, at]): Array<[string, number]> => typeof at === 'number' && Number.isSafeInteger(at) && at > 0 ? [[principal, at]] : []) : []),
     layout: { pins: pinned.layout, changed: flagged2.layout }
   }
 }
@@ -191,12 +196,14 @@ function pinsOf (principal: string, names: unknown): Map<string, Uint8Array> | u
 }
 
 /** The text of the file for what is held, and the layout that text has: the entries this build cannot read stand where the file had them. */
-function serialize (held: Held, changed: ReadonlySet<string>, layout: Layout): { readonly text: string, readonly layout: Layout } {
+function serialize (held: Held, changed: ReadonlySet<string>, times: ReadonlyMap<string, number>, layout: Layout): { readonly text: string, readonly layout: Layout } {
   const pinned = composeKept(pinsShape, [...held].map(([principal, names]) => ({ principal, names })), layout.pins)
   const flags = composeKept(changedShape, [...changed], layout.changed)
   const top = layout.pins.top === '' ? '' : `,${layout.pins.top}`
+  const timed = [...times].filter(([principal]) => changed.has(principal))
+  const at = timed.length === 0 ? '' : `,"changedAt":${JSON.stringify(Object.fromEntries(timed))}`
   return {
-    text: `{"version":${String(VERSION)},"pins":{${pinned.parts.join(',')}},"changed":[${flags.parts.join(',')}]${top}}`,
+    text: `{"version":${String(VERSION)},"pins":{${pinned.parts.join(',')}},"changed":[${flags.parts.join(',')}]${at}${top}}`,
     layout: { pins: pinned.layout, changed: flags.layout }
   }
 }
@@ -211,7 +218,7 @@ export function createAccountKeyPins (options: AccountKeyPinsOptions = {}): Acco
   const asidePrefix = `${file}.unreadable-`
   const perPrincipal = options.maxPerPrincipal ?? MAX_PINS_PER_ACCOUNT
 
-  const empty = (blocked?: PinsBlock): Loaded => ({ held: new Map(), changed: new Set(), layout: { pins: NO_KEPT, changed: NO_KEPT }, ...(blocked === undefined ? {} : { blocked }) })
+  const empty = (blocked?: PinsBlock): Loaded => ({ held: new Map(), changed: new Set(), times: new Map(), layout: { pins: NO_KEPT, changed: NO_KEPT }, ...(blocked === undefined ? {} : { blocked }) })
 
   function load (from: string): Loaded {
     const path = join(from, file)
@@ -254,14 +261,14 @@ export function createAccountKeyPins (options: AccountKeyPinsOptions = {}): Acco
   }
 
   const loaded = dir === undefined ? empty() : load(dir)
-  let { held, changed, layout, blocked } = loaded
+  let { held, changed, times, layout, blocked } = loaded
 
   function save (): boolean {
     if (dir === undefined || !writable) return true
     if (blocked !== undefined) return false
     try {
       mkdirSync(dir, { recursive: true, mode: 0o700 })
-      const composed = serialize(held, changed, layout)
+      const composed = serialize(held, changed, times, layout)
       writeFileAtomic(join(dir, file), `${composed.text}\n`, 0o600)
       layout = composed.layout
       return true
@@ -306,6 +313,7 @@ export function createAccountKeyPins (options: AccountKeyPinsOptions = {}): Acco
     const next = aside.kind === 'moved' ? empty() : load(dir)
     held = next.held
     changed = next.changed
+    times = next.times
     layout = next.layout
     blocked = next.blocked
     told.clear()
@@ -342,7 +350,7 @@ export function createAccountKeyPins (options: AccountKeyPinsOptions = {}): Acco
       // What is written must load: a pin that would take the file past the size it is read up to is refused.
       const names = mine ?? new Map<string, Uint8Array>()
       names.set(name, key.slice())
-      if (dir !== undefined && writable && serialize(mine === undefined ? new Map([...held, [principal, names]]) : held, changed, layout).text.length + 1 > maxChars) {
+      if (dir !== undefined && writable && serialize(mine === undefined ? new Map([...held, [principal, names]]) : held, changed, times, layout).text.length + 1 > maxChars) {
         if (mine === undefined) return false
         names.delete(name)
         return false
@@ -356,9 +364,11 @@ export function createAccountKeyPins (options: AccountKeyPinsOptions = {}): Acco
     markChanged (principal) {
       if (changed.has(principal)) return
       changed.add(principal)
+      times.set(principal, now())
       save()
     },
     changed: (principal) => changed.has(principal),
+    changedSince: (principal) => times.get(principal),
     keepOnly (keep) {
       const gone = [...held.keys(), ...changed].filter((principal) => !keep.has(principal))
       // The entries of an Account that was removed go with it, whether or not they could be read; one that names no Account stays.
@@ -368,6 +378,7 @@ export function createAccountKeyPins (options: AccountKeyPinsOptions = {}): Acco
       for (const principal of [...gone, ...[...unread, ...unreadFlags].flatMap((each) => each.name === undefined ? [] : [each.name])]) {
         held.delete(principal)
         changed.delete(principal)
+        times.delete(principal)
         told.delete(principal)
       }
       layout = { pins: { ...layout.pins, kept: layout.pins.kept.filter((each) => !unread.includes(each)) }, changed: { ...layout.changed, kept: layout.changed.kept.filter((each) => !unreadFlags.includes(each)) } }
@@ -379,6 +390,7 @@ export function createAccountKeyPins (options: AccountKeyPinsOptions = {}): Acco
       if (!held.has(principal) && !changed.has(principal) && named.length === 0 && flagged.length === 0) return
       held.delete(principal)
       changed.delete(principal)
+      times.delete(principal)
       told.delete(principal)
       layout = { pins: { ...layout.pins, kept: layout.pins.kept.filter((each) => !named.includes(each)) }, changed: { ...layout.changed, kept: layout.changed.kept.filter((each) => !flagged.includes(each)) } }
       save()

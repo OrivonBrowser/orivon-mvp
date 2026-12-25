@@ -51,6 +51,7 @@ export function detailDeps (ctx: SubsystemContext): Pick<IntegrationsDomainDeps,
       brokerNow: () => ctx.broker,
       approvedDevices: (principal) => integrationHid()?.approvedNames(principal) ?? [],
       keyChanged: (principal) => accountKeyPinsOf(ctx).changed(principal),
+      keyChangedSince: (principal) => accountKeyPinsOf(ctx).changedSince(principal),
       updateHeldBack: (origin) => ctx.integrationInstall?.updates?.heldBack(origin),
       // Read at each ask, as the install is published once the pages start: a package the build carries records no test count.
       carried: (origin) => isListedOrigin(ctx.integrationInstall?.packageNames, origin),

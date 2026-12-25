@@ -86,6 +86,8 @@ export interface DetailFacts {
   readonly allowKind?: (principal: Principal, kind: CapabilityKind, patterns: readonly string[]) => Promise<void>
   /** Whether an installed Account answered another key for an address it gave before. */
   readonly keyChanged?: (principal: Principal) => boolean
+  /** When that first happened, when it is known. */
+  readonly keyChangedSince?: (principal: Principal) => number | undefined
   /** The metered groups an integration holds with today's use, and the change of a daily budget. Without it the page shows no limits. */
   readonly budgets?: BudgetSettings
   /** The groups of a code an installed integration uses as the install question would offer them, and the change of one. Without it the page lists none and changes none. */
@@ -388,7 +390,8 @@ function healthOf (rows: readonly IntegrationEntry[], facts: DetailFacts): Detai
   if (row === undefined) return { status: 'off' }
   const health = facts.healthOf(row)
   if (row.principal !== undefined && (health.status === 'working' || health.status === 'starting') && facts.keyChanged?.(row.principal) === true) {
-    return { status: 'failing', reason: KEY_CHANGED, since: Date.now() }
+    const since = facts.keyChangedSince?.(row.principal)
+    return { status: 'failing', reason: KEY_CHANGED, ...(since === undefined ? {} : { since }) }
   }
   return {
     status: health.status,
