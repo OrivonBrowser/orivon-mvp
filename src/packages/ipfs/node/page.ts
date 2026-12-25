@@ -26,6 +26,7 @@ import { siteLetGo, withdrawnUnder } from './let-go.js'
 import { MountGate, createReads } from './read.js'
 import { storedSequences } from '../integration/sequences.js'
 import { createRoutingChoice } from './routing-choice.js'
+import { createStartSettings } from './start-settings.js'
 import { createPageClock } from '../../../protocols/local-node/clock-lead.js'
 import { LOOKUP_OFF, LOOKUP_ON, LOOKUP_SERVICE_VALUE } from '../lookup-service-offer.js'
 import { SETTINGS_CHANNEL } from '../node-settings-channel.js'
@@ -115,7 +116,14 @@ function run (host: Host, net: NonNullable<Host['net']>): void {
   // A switch turned while it runs starts the component again.
   const settings = createNodeSettingsStore(window.localStorage)
   // A value the person changes is told to the browser's side at once, and the router's port follows the switch for announcing.
-  answerSettings(new BroadcastChannel(SETTINGS_CHANNEL), settings, () => { publishing.changed(); void reporter.tick(); void wakeIfHeld() })
+  const startSettings = createStartSettings(settings.view)
+  answerSettings(new BroadcastChannel(SETTINGS_CHANNEL), settings, () => {
+    publishing.changed()
+    startSettings.changed(async () => { await lifecycle.whileStopped(async () => {}) })
+    lifecycle.rearm()
+    void reporter.tick()
+    void wakeIfHeld()
+  })
   const routing = createRoutingChoice({
     ask: async () => ({ status: 200, json: async () => ({ values: { [LOOKUP_SERVICE_VALUE]: settings.view().lookupService ? LOOKUP_ON : LOOKUP_OFF } }) }),
     log: (line) => { console.log(line) }
@@ -135,7 +143,7 @@ function run (host: Host, net: NonNullable<Host['net']>): void {
     apiPort: NODE_API_PORT,
     idleMs: IDLE_MS,
     released: async () => { await fs.closeOpen() },
-    keepAwake: () => told.holds() || standIn,
+    keepAwake: () => (told.holds() && settings.view().keepAnnounced) || standIn,
     condition: (id, words) => { host.condition(id, words) },
     listening: () => {
       const line = table?.listening()
@@ -147,9 +155,10 @@ function run (host: Host, net: NonNullable<Host['net']>): void {
       const prepared = standIn ? undefined : component()
       // A refusal of it is said where the start awaits it.
       prepared?.catch(() => {})
+      const own = { ...options, ...startSettings.take() }
       const asked = await askStartQuestions({
-        base: options,
-        secret: async () => await startSecretOf(options, host.secrets, cipher),
+        base: own,
+        secret: async () => await startSecretOf(own, host.secrets, cipher),
         clock: clock.refresh,
         openChoice: openChoice.take,
         // The router is asked for the port before the options are read, and the node starts the way its answer asks (`publish-port.ts`).
