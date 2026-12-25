@@ -87,6 +87,17 @@ describe('the browser quitting', () => {
     expect(beforeQuit()).toBe(true)
   })
 
+  it('is not held again once let through, though the person pressed into a page meanwhile', () => {
+    const page = new FakePage('objects')
+    const { shell } = shellWindow(page)
+    const { beforeQuit } = gate([shell])
+    expect(beforeQuit()).toBe(false)
+    page.press()
+    expect(beforeQuit()).toBe(false)
+    expect(holdWindowClose({ preventDefault: () => {} }, shell)).toBe(false)
+    expect(answers).toHaveLength(0)
+  })
+
   it('is not held when no page has to be asked', () => {
     const { beforeQuit } = gate([shellWindow(new FakePage('objects')).shell])
     expect(beforeQuit()).toBe(false)
