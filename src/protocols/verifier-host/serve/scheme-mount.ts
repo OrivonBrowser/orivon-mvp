@@ -94,7 +94,7 @@ export function schemeRecord (site: MountedSite, at: SchemeHost, mountedAt: numb
     : walked?.checks === 'unchecked' && walked.keyedBy !== undefined
       ? { source: at.claim.by.row, ...(walked.record === undefined ? {} : { record: walked.record }), checks: 'unchecked', keyedBy: walked.keyedBy }
       : { source: at.claim.by.row, checks: 'unchecked' }
-  if (held !== undefined && !(servedFrom.checks === 'verified' && wordCounts)) throw servedFrom.checks === 'verified' && servedFrom.checkedBy !== undefined ? heldForWord(held, at, servedFrom.checkedBy.name) : held
+  if (held !== undefined && !(servedFrom.checks === 'verified' && wordCounts)) throw servedFrom.checks === 'verified' && servedFrom.checkedBy !== undefined ? heldForWord(held, `${at.scheme}://${at.name}`, servedFrom.checkedBy.name) : held
   return { site: { ...site, servedFrom }, resolver: at.claim.by.row, mountedAt, candidates: [], recordTypes: [], ...(progress !== NO_PROGRESS && { progress }) }
 }
 
@@ -126,22 +126,28 @@ export async function mountClaimed (schemes: SchemeMounter, at: SchemeHost, load
   return schemeRecord(mounted, at, load.now(), progress, held, await wordLiftsHold(held, mounted, load.counts, stopped))
 }
 
-/** The hold of a page a row checked whose word does not count: the same hold, naming the row that checked the page (`checkedBy`) and saying its rating is what keeps the hold up. */
-function heldForWord (held: SourceHeld, at: SchemeHost, checkedBy: string): SourceHeld {
-  return new SourceHeld(held.row, `${at.scheme}://${at.name} holds permissions it was given while its files were checked, and the check ${checkedBy} made of the page is rated too low to count, so the page is held back until the person answers`, held.server)
+/** The hold of a page a row checked whose word does not count: the same hold, naming the row that checked the page (`checkedBy`) and saying its rating is what keeps the hold up. `shown` is the page as the person knows it. */
+function heldForWord (held: SourceHeld, shown: string, checkedBy: string): SourceHeld {
+  return new SourceHeld(held.row, `${shown} holds permissions it was given while its files were checked, and the check ${checkedBy} made of the page is rated too low to count, so the page is held back until the person answers`, held.server)
 }
 
 /**
- * The hold a document of a claimed host is thrown again, once the row that checked its page no longer has a word that counts (`wordCounts` false, as main answered the server for this document): a mount that lifted the hold keeps its record
- * while it is fresh and while it is served as it is proved again, and nothing in it says how the reader is rated now. Only for the page of the scheme's own mount (`servedFrom.source` is the claim's row and the page was not read through a name's record), checked by a
- * row that is named on the answer, with a hold on (`holdUnchecked`); anything else is held, or not, where it was mounted.
+ * The hold a document is thrown again, once the row that checked its page no longer has a word that counts (`wordCounts` false, as main answered the server for this document): a mount keeps its record
+ * while it is fresh and while it is served as it is proved again, and nothing in it says how the reader is rated now. It holds a page a row checked and named (`checkedBy`), with a hold on (`holdUnchecked`):
+ * the page of a claimed scheme's own mount over https, as `schemeRecord` does, and a page the name's walk mounted (a name's page, or a typed DNS name's) over the transport of the row that served it.
  */
 export function reheldOnWord (addresses: Pick<ProtocolAddresses, 'integrationHost'>, host: string, site: MountedSite, holdUnchecked: readonly HeldTransport[] | undefined): SourceHeld | undefined {
-  const at = schemeHostOf(addresses, host)
   const served = site.servedFrom
-  if (at === undefined || served?.checks !== 'verified' || served.checkedBy === undefined || served.via !== undefined || served.source !== at.claim.by.row) return undefined
-  const held = schemeHold(at, holdUnchecked)
-  return held === undefined ? undefined : heldForWord(held, at, served.checkedBy.name)
+  if (served?.checks !== 'verified' || served.checkedBy === undefined) return undefined
+  const at = schemeHostOf(addresses, host)
+  if (at !== undefined && served.via === undefined) {
+    // A page of another row than the scheme's is refused by the server itself.
+    if (served.source !== at.claim.by.row) return undefined
+    const held = schemeHold(at, holdUnchecked)
+    return held === undefined ? undefined : heldForWord(held, `${at.scheme}://${at.name}`, served.checkedBy.name)
+  }
+  if (holdUnchecked?.includes(served.source === 'http' ? 'http' : 'https') !== true) return undefined
+  return heldForWord(new SourceHeld(served.source, ''), at === undefined ? host : `${at.scheme}://${at.name}`, served.checkedBy.name)
 }
 
 /** Whether `host` is the scheme's endpoint (`<scheme>.orivon`) or a name under one of `schemes`: what a change of those claims makes the host forget. */

@@ -87,6 +87,16 @@ describe('how the files of a tab\'s page were served, said on the answers the ve
     expect((await get('secure.eth', DOCUMENT)).headers[LOADED_UNDER_HEADER]).toBe('unchecked-https')
   })
 
+  it('holds a name\'s page its reader checked for a site that holds grants, once that reader\'s word does not count', async () => {
+    const hold = { ...DOCUMENT, 'x-orivon-hold-unchecked': 'https' }
+    expect((await get('reader.eth', hold)).status).toBe(200)
+    rated = () => false
+    expect((await get('reader.eth', hold)).status).toBe(503)
+    expect((await get('reader.eth', { ...DOCUMENT, 'x-orivon-hold-unchecked': 'node' })).status).toBe(200)
+    expect((await get('reader.eth', DOCUMENT)).status).toBe(200)
+    expect((await get('checked.eth', hold)).status).toBe(200)
+  })
+
   it('says it on the answer that tells the browser its copy is current, which is the page the tab then shows', async () => {
     const reply = await get('checked.eth', { ...DOCUMENT, 'if-none-match': `"${ROOT}"` })
     expect(reply.status).toBe(304)
