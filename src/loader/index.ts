@@ -312,6 +312,11 @@ async function decideAndRoute (
   // hash change would. `parsePinRecord` already treats `undefined` the same
   // as any other unparseable value (its own `typeof raw !== 'object'` guard).
   const existingPin = parsePinRecord(rawPin)
+  // The bundle the pin already names, fetched again because its files on disk are marked as damaged: the person
+  // allowed exactly this, so there is nothing to ask and only files to rewrite.
+  if (existingPin !== null && existingPin.bundleHash === tree.root && await options.storage.readFullCheckMark(canonicalOrigin)) {
+    return await installAndNotify(options, canonicalOrigin, manifest, tree, entries, declaration, content, existingPin)
+  }
   const pinnedHash = existingPin?.bundleHash ?? ''
 
   // The full declared set still names `requestedPatterns` below on a real

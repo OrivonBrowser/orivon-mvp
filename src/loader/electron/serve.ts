@@ -352,8 +352,12 @@ async function restoreServingFor (storage: LoaderStorage, origin: string, broker
 async function serveResolved (storage: LoaderStorage, origin: string, resolved: VerifiedBundleResult, broker: Broker | undefined, beforeFirstAnswer?: BeforeFirstAnswer): Promise<void> {
   const pinnedManifest = resolved.ok ? resolved.manifest : undefined
   // A damaged cache must not wait out the update-check interval, or answer a
-  // 304 for a manifest it no longer holds intact: the next visit checks in full.
-  if (pinnedManifest === undefined) await saveCheckRecord(storage, origin, undefined)
+  // 304 for a manifest it no longer holds intact: the next visit checks in full,
+  // and the mark has it fetch the bundle again even where the name has not moved.
+  if (pinnedManifest === undefined) {
+    await saveCheckRecord(storage, origin, undefined)
+    await storage.writeFullCheckMark(origin, true)
+  }
   if (pinnedManifest === undefined && !carriesLiveAuthority(origin, broker)) {
     // README.md, "When the cached bundle fails verification": serve nothing,
     // so the origin loads as an ordinary website and its hint reinstalls it.
