@@ -4,6 +4,7 @@ import { fetchThirdParty } from '../serve.js'
 import type { AuthoriseReach, ReachDial } from '../serve.js'
 import { createReachSlotPool } from '../../reach/slots.js'
 import { createRedirectChains, MAX_REACH_REDIRECTS } from '../../reach/redirects.js'
+import { reloadAfterChain } from '../reach-redirect.js'
 
 const APP = 'https://app.example'
 const allowAll: AuthoriseReach = async (host) => ({ allowed: true, host })
@@ -118,5 +119,42 @@ describe('fetchThirdParty -- the queued slot', () => {
     expect((await queued).status).toBe(404)
     expect(reachDial).toHaveBeenCalledTimes(1)
     expect(pool.reserve()).toBe(true)
+  })
+})
+
+describe('fetchThirdParty -- the headers of a redirect inside an app partition', () => {
+  const hostHeaders = { location: `${APP}/back?code=1`, 'content-security-policy': 'default-src *', 'x-content-type-options': 'x', refresh: '0', 'set-cookie': 'a=1' }
+  const redirected = async (headers: Record<string, string>, request = new Request('https://granted.example/start')): Promise<Response> => await fetchThirdParty(
+    request, allowAll, async () => new Response(null, { status: 302, headers }), undefined, undefined, undefined,
+    { appOrigin: APP, redirects: createRedirectChains(), ownRedirectHeaders: async () => ({ 'content-security-policy': "default-src 'self'" }) }
+  )
+
+  it('to the app\'s own origin carries the app\'s policy, and nothing of the host\'s that sets one', async () => {
+    const response = await redirected(hostHeaders)
+    expect(response.headers.get('content-security-policy')).toBe("default-src 'self'")
+    expect(response.headers.get('x-content-type-options')).toBeNull()
+    expect(response.headers.get('refresh')).toBeNull()
+    expect(response.headers.get('location')).toBe(`${APP}/back?code=1`)
+    expect(response.headers.get('set-cookie')).toBe('a=1')
+  })
+
+  it('to another host carries no policy of the host\'s, and keeps a file\'s type', async () => {
+    const response = await redirected({ location: 'https://cdn.example/x.js', 'content-security-policy': 'default-src *', 'content-type': 'text/javascript' })
+    expect(response.headers.get('content-security-policy')).toBeNull()
+    expect(response.headers.get('content-type')).toBe('text/javascript')
+  })
+})
+
+describe('reloadAfterChain', () => {
+  const navigation = (): Request => new Request(`${APP}/back`, { headers: { 'sec-fetch-mode': 'navigate' } })
+
+  it('loads the app\'s address again only when a navigation came through more than one redirect', () => {
+    const redirects = createRedirectChains()
+    expect(reloadAfterChain(navigation(), redirects)).toBeUndefined()
+    redirects.record(`${APP}/back`, 1)
+    expect(reloadAfterChain(navigation(), redirects)).toBeUndefined()
+    redirects.record(`${APP}/back`, 2)
+    expect(reloadAfterChain(navigation(), redirects)?.status).toBe(200)
+    expect(reloadAfterChain(navigation(), redirects)).toBeUndefined()
   })
 })

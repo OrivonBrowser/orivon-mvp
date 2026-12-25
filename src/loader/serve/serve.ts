@@ -33,7 +33,10 @@ import type { Manifest, Pattern } from '../../contracts/index.js'
 import { entryCanonicalPath } from '../fetch/bundle.js'
 import { parseManifest } from '../manifest/manifest.js'
 import type { PinCoverageOutcome } from './pin-coverage.js'
-import { buildResponse, openServable, redirectResponse } from './asset.js'
+import { buildResponse, openServable, policyHeaders, redirectResponse } from './asset.js'
+import { contentTypeFor } from './content-type.js'
+import { reachRedirectHeaders, reloadAfterChain } from './reach-redirect.js'
+import type { OwnRedirectHeaders } from './reach-redirect.js'
 import type { CspOptions } from './csp.js'
 import type { RetainedVerdicts } from './asset.js'
 import { isCorsPreflight, preflightResponse, withReachCors } from '../reach/cors.js'
@@ -131,6 +134,7 @@ function contentLengthOf (response: Response): number | undefined {
 export interface ReachOptions {
   readonly appOrigin?: string
   readonly redirects?: RedirectChains
+  readonly ownRedirectHeaders?: OwnRedirectHeaders
 }
 
 /**
@@ -247,7 +251,8 @@ export async function fetchThirdParty (
     release()
     redirects?.record(target, depth + 1)
     recordCoverage?.('third-party', 0)
-    return cors(new Response(null, { status: response.status, statusText: response.statusText, headers: response.headers }))
+    const headers = appOrigin === undefined ? response.headers : await reachRedirectHeaders(response, request, target, appOrigin, options.ownRedirectHeaders)
+    return cors(new Response(null, { status: response.status, statusText: response.statusText, headers }))
   }
   redirects?.forget(request.url)
   recordCoverage?.('third-party', contentLengthOf(response))
@@ -362,7 +367,13 @@ export async function createAppRequestHandler (
   let treeVerified = beforeFirstAnswer === undefined
 
   const entryPath = entryCanonicalPath(origin, manifest.entry)
-  const reachOptions: ReachOptions = { appOrigin: origin, redirects: createRedirectChains() }
+  const ownRedirectHeaders: OwnRedirectHeaders = async (target) => {
+    const [connect, secure, media] = await Promise.all([grantedConnectPatterns?.() ?? [], grantedSecurePatterns?.() ?? [], grantedMediaSources?.() ?? {}])
+    const to = resolveRequestPath(entryPath, pin, target, true, retainedAssets)
+    const path = !to.ok ? '' : 'redirectTo' in to ? to.redirectTo : to.canonicalPath
+    return { 'content-type': contentTypeFor(path), ...policyHeaders(connect, secure, manifest.crossOriginIsolated === true, media) }
+  }
+  const reachOptions: ReachOptions = { appOrigin: origin, redirects: createRedirectChains(), ownRedirectHeaders }
   const retainedVerdicts: RetainedVerdicts = new Map()
 
   return async (request: Request): Promise<Response> => {
@@ -387,6 +398,8 @@ export async function createAppRequestHandler (
       return await fetchThirdParty(request, authoriseReach, reachDial, recordCoverage, reserveReachSlot, releaseReachSlot, reachOptions)
     }
 
+    const again = reloadAfterChain(request, reachOptions.redirects)
+    if (again !== undefined) return again
     const resolved = resolveRequestPath(entryPath, pin, request.url, isNavigationRequest(request), retainedAssets)
     if (!resolved.ok) {
       recordCoverage?.('denied')

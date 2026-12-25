@@ -29,6 +29,7 @@ import { isNavigationRequest, resolveRequestPath } from './path.js'
 import { parseRange } from './range.js'
 import { refusal } from './refusal.js'
 import { fetchThirdParty } from './serve.js'
+import { reloadAfterChain } from './reach-redirect.js'
 import type { AppRequestHandler, AuthoriseReach, GrantedConnectPatterns, GrantedMediaSources, GrantedSecurePatterns, ReachDial, ReachOptions, RecordPinCoverage } from './serve.js'
 
 /** What the block needs to name: the files that differ, or why the content could not be verified at all. */
@@ -111,7 +112,15 @@ export function createLiveRequestHandler (deps: LiveServeDeps): AppRequestHandle
   const { origin } = deps
   let version: LiveVersion = { manifest: deps.manifest, declaration: deps.declaration, content: deps.content }
   let state = derive(origin, version)
-  const reachOptions: ReachOptions = { appOrigin: origin, redirects: createRedirectChains() }
+  const redirects = createRedirectChains()
+  const reachOptions: ReachOptions = {
+    appOrigin: origin,
+    redirects,
+    ownRedirectHeaders: async (target) => {
+      const to = resolveRequestPath(state.entryPath, state.files, target, true)
+      return await answerHeaders(!to.ok ? '' : 'redirectTo' in to ? to.redirectTo : to.canonicalPath, version.manifest)
+    }
+  }
   const held = new ByteReserve(HELD_BYTES, MAX_ASSET_BYTES)
   let ended = false
   let served = false
@@ -338,6 +347,6 @@ export function createLiveRequestHandler (deps: LiveServeDeps): AppRequestHandle
       return await fetchThirdParty(request, deps.authoriseReach, deps.reachDial, deps.recordCoverage, deps.reserveReachSlot, deps.releaseReachSlot, reachOptions)
     }
     if (ended) return refusal('this app was stopped')
-    return await serve(request, false)
+    return reloadAfterChain(request, redirects) ?? await serve(request, false)
   }
 }
