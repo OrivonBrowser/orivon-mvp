@@ -206,6 +206,17 @@ describe('a clear of cached data the node page hears', () => {
     expect(box.stored).toEqual([])
   })
 
+  it('drops the names sites read, and keeps the clear owed when their storage refuses', async () => {
+    const held = node({})
+    const { kept } = keptIn()
+    const { emptyStore } = store()
+    let cleared = 0
+    const clearWith = async (clear: () => void): Promise<boolean> => await createForget({ keeps: held.keeps, reader: held.reader, pending: storage(), kept, emptyStore, sequences: { clear } }).record([], true)
+    expect(await clearWith(() => { cleared++ })).toBe(true)
+    expect(cleared).toBe(1)
+    expect(await clearWith(() => { throw new Error('refused') })).toBe(false)
+  })
+
   it('does not need the node to answer: the store is emptied while the node is down, and nothing is left pending for it', async () => {
     const held = node({ [SPACE]: ['cid1'] })
     held.state.up = false
