@@ -983,7 +983,7 @@ result }` or `{ jsonrpc, id, error: { code, message } }` and never rejects.
 | Request | Answer |
 |---|---|
 | `getInfo` | The protocol version, `platform: 'web'`, the methods served; with no connection |
-| `getAddresses`, `getAccounts`, `wallet_connect` | The ordinary code question for `BTC_0_1` `addresses` and `BTC_NET_0_1_READONLY`, naming both addresses; the `payment` address (the site's index on the list it chose, native SegWit by default) and the `ordinals` address (the same index on the Taproot list beside it); a purpose for another chain is left out, and a request naming nothing else is -32602 |
+| `getAddresses`, `getAccounts`, `wallet_connect` | The ordinary code question for `BTC_0_1` `addresses` and `BTC_NET_0_1_READONLY`, naming both addresses; the `payment` address (the site's index on the list it chose, native SegWit by default) and the `ordinals` address (the same index on the Taproot list beside it; with a choice of account, the question names the latter as that of the account picked); a purpose for another chain is left out, and a request naming nothing else is -32602 |
 | `wallet_disconnect` | `null`; takes back every row the door asked for |
 | `getBalance` | The confirmed and unconfirmed sats of the payment address, read through the network reads the origin was given; -32002 with no connection |
 | `signMessage` | A BIP-322 signature with the payment address after the sign question and a confirmation on every call; -32002 for an address the origin was not given |
