@@ -32,6 +32,51 @@ describe('OpenUrlQueue', () => {
     expect(queue.pending(APP)).toBe(0)
   })
 
+  describe('a link meant for one page', () => {
+    const shown = {}
+    const other = {}
+
+    it('goes to that page although another has waited longer', async () => {
+      const queue = new OpenUrlQueue()
+      const first = queue.next(APP, 100, undefined, other)
+      const second = queue.next(APP, 100, undefined, shown)
+      queue.push(APP, 'magnet:one', { page: shown, opened: false })
+      expect(await second).toBe('magnet:one')
+      await vi.advanceTimersByTimeAsync(100)
+      expect(await first).toBeNull()
+    })
+
+    it('is held for a page between two waits, and for one just opened', async () => {
+      const queue = new OpenUrlQueue()
+      const earlier = queue.next(APP, 10, undefined, shown)
+      await vi.advanceTimersByTimeAsync(10)
+      await earlier
+      const waiting = queue.next(APP, 100, undefined, other)
+      queue.push(APP, 'magnet:back', { page: shown, opened: false })
+      const opened = {}
+      queue.push(APP, 'magnet:new', { page: opened, opened: true })
+      expect(await queue.next(APP, 10, undefined, shown)).toBe('magnet:back')
+      expect(await queue.next(APP, 10, undefined, opened)).toBe('magnet:new')
+      await vi.advanceTimersByTimeAsync(100)
+      expect(await waiting).toBeNull()
+    })
+
+    it('goes to a page that listens when the one shown never has, or has left the document that did', async () => {
+      const queue = new OpenUrlQueue()
+      const waiting = queue.next(APP, 100, undefined, other)
+      queue.push(APP, 'magnet:quiet', { page: shown, opened: false })
+      expect(await waiting).toBe('magnet:quiet')
+
+      const leaving = new AbortController()
+      const gone = queue.next(APP, 100, leaving.signal, shown)
+      leaving.abort()
+      await gone
+      const still = queue.next(APP, 100, undefined, other)
+      queue.push(APP, 'magnet:left', { page: shown, opened: false })
+      expect(await still).toBe('magnet:left')
+    })
+  })
+
   it('keeps one app\'s links from another app', async () => {
     const queue = new OpenUrlQueue()
     queue.push(APP, 'for-torrent')

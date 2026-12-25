@@ -4,6 +4,7 @@
 import type { ShellWindow } from '../shell/window-registry.js'
 import { holdsRoute, keptRoute } from '../shell/held-route.js'
 import { openFromTab } from '../shell/open-from-browser.js'
+import type { Meant } from './open-url-queue.js'
 import { partitionForTab } from '../shell/tab-partition.js'
 import type { TabRecord } from '../shell/tab-types.js'
 
@@ -21,18 +22,19 @@ function bringForward (entry: ShellWindow): void {
 }
 
 /** The first tab showing the app that may take a link from `source`: any of them for a tab with no tunnel, else one in the session its link would open in. */
-function showingTab (windows: AppWindows, origin: string, source: TabRecord | undefined): { window: ShellWindow, tabId: string } | null {
+function showingTab (windows: AppWindows, origin: string, source: TabRecord | undefined): { window: ShellWindow, tabId: string, page: object } | null {
   const url = `${origin}/`
   const routed = source !== undefined && (source.tunnelChoice !== undefined || holdsRoute(source))
   const wanted = routed ? keptRoute(source, url)?.route.partition ?? partitionForTab(url, source.tunnelChoice) : undefined
   for (const contents of windows.liveTabsOn(origin)) {
     const holder = windows.findTab(contents as never)
-    if (holder !== null && (!routed || holder.window.tabs.record(holder.tabId)?.partition === wanted)) return holder
+    if (holder !== null && (!routed || holder.window.tabs.record(holder.tabId)?.partition === wanted)) return { ...holder, page: contents }
   }
   return null
 }
 
-export function showApp (windows: AppWindows, origin: string, from: object | undefined): void {
+/** Answers the page it brought to the front, for the link to go to. */
+export function showApp (windows: AppWindows, origin: string, from: object | undefined): Meant | undefined {
   const asked = from === undefined ? null : windows.findTab(from as never)
   // The link was chosen by the page of `from`: it travels by that tab's tunnel.
   const source = asked?.window.tabs.record(asked.tabId)
@@ -40,10 +42,12 @@ export function showApp (windows: AppWindows, origin: string, from: object | und
   if (holder !== null) {
     holder.window.tabs.activateTab(holder.tabId)
     bringForward(holder.window)
-    return
+    return { page: holder.page, opened: false }
   }
   const target = asked?.window ?? windows.focused()
-  if (target === undefined) return
-  openFromTab(target.tabs, source, `${origin}/`)
+  if (target === undefined) return undefined
+  const id = openFromTab(target.tabs, source, `${origin}/`)
   bringForward(target)
+  const page = target.tabs.record(id)?.view?.webContents
+  return page === undefined ? undefined : { page, opened: true }
 }
