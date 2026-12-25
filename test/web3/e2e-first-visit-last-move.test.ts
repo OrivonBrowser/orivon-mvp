@@ -31,22 +31,30 @@ const files = (name: 'busy' | 'left'): Record<string, string> => ({
   '.well-known/orivon.json': JSON.stringify({ orivonApiVersion: 0, id: `first.visit.move.${name}`, name, version: '1.0.0', entry: 'index.html', assets: ['app.js'], capabilities: { fs: { quotaBytes: 1_048_576 } } })
 })
 
-/** Notes, in the main process, every address any page writes within its own document. */
+/** Notes, in the main process and in order, every address any page writes within its own document (`write`) and every document a tab commits (`commit`). */
 async function watchWrites (app: ElectronApplication): Promise<void> {
   await app.evaluate(({ app: electronApp, webContents }) => {
-    const written: string[] = []
-    ;(globalThis as { __written?: string[] }).__written = written
-    const wire = (contents: Electron.WebContents): void => { contents.on('did-navigate-in-page', (_event, url, isMainFrame) => { if (isMainFrame) written.push(url) }) }
+    const moves: Array<{ kind: 'write' | 'commit', url: string }> = []
+    ;(globalThis as { __moves?: typeof moves }).__moves = moves
+    const wire = (contents: Electron.WebContents): void => {
+      contents.on('did-navigate-in-page', (_event, url, isMainFrame) => { if (isMainFrame) moves.push({ kind: 'write', url }) })
+      contents.on('did-navigate', (_event, url) => { moves.push({ kind: 'commit', url }) })
+    }
     for (const contents of webContents.getAllWebContents()) wire(contents)
     electronApp.on('web-contents-created', (_event, contents) => { wire(contents) })
   })
 }
 
-/** The query of the last address written under `origin`, or undefined while none was. */
+/**
+ * The query of the last address the replaced page wrote under `origin` before the app's document committed, which is the origin's second: what it writes
+ * later, in a view that is off the screen, is not followed. Undefined while there is none.
+ */
 async function lastWritten (app: ElectronApplication, origin: string): Promise<string | undefined> {
-  const written = await app.evaluate(() => [...((globalThis as { __written?: string[] }).__written ?? [])])
-  const last = written.filter((url) => url.startsWith(`${origin}/`)).at(-1)
-  return last === undefined ? undefined : new URL(last).search
+  const moves = await app.evaluate(() => [...((globalThis as { __moves?: Array<{ kind: string, url: string }> }).__moves ?? [])])
+  const own = moves.filter((move) => move.url.startsWith(`${origin}/`))
+  const appAt = own.findIndex((move, at) => move.kind === 'commit' && own.slice(0, at).some((before) => before.kind === 'commit'))
+  const last = own.slice(0, appAt === -1 ? own.length : appAt).filter((move) => move.kind === 'write').at(-1)
+  return last === undefined ? undefined : new URL(last.url).search
 }
 
 /** What the app's page under `origin` started from; null while no app's page is there. */
