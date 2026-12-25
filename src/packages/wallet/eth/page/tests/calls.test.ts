@@ -159,9 +159,9 @@ describe('wallet_sendCalls', () => {
     expect(gone.calls.some((call) => call.fn === 'sendSeries')).toBe(false)
   })
 
-  it('answers what the series itself was refused with: 4001 for a Reject or a sheet that closed, -32602 for a series it cannot build, -32005 and 4900 as a send does', async () => {
+  it('answers what the series itself was refused with: 4001 for a Reject or a sheet that closed, 5700 for a series it cannot build, so that a library sends the calls one at a time, -32005 and 4900 as a send does', async () => {
     const { handle } = handlerOf()
-    for (const [code, expected] of [['denied', 4001], ['closed', 4001], ['invalid', -32602], ['limit', -32005], ['unavailable', 4900], ['timeout', -32603]] as const) {
+    for (const [code, expected] of [['denied', 4001], ['closed', 4001], ['invalid', 5700], ['limit', -32005], ['unavailable', 4900], ['timeout', -32603]] as const) {
       const world = worldOf({ held: [...CONNECTED, SERIES], call: (_code, fn) => { if (fn === 'getAddresses') return [MINE]; throw fail(code, 'x') } })
       expect(await handle(ORIGIN, batch(), world.tools), code).toEqual(refused(expected))
     }
