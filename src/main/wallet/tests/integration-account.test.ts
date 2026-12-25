@@ -498,3 +498,30 @@ describe('an installed Account, of which the wallet reads nothing of the coin', 
     expect(await provider.accountCipher?.('one', { ...cipherOf, peerPublicKey: new Uint8Array(66) })).toEqual({ ok: false, reason: 'failed' })
   })
 })
+
+describe('the keys read for a site\'s own program', () => {
+  const at = (n: number): string => `m/9'/0'/0'/0/${String(n)}`
+  const principal = `integration:${ORIGIN}#acct`
+
+  it('are held in the site\'s share, never in the Account\'s own table, and past the share a new one is refused', async () => {
+    const own = createAccountKeyPins({ log: () => {} })
+    const share = createAccountKeyPins({ log: () => {}, maxPerPrincipal: 2 })
+    const sitePins = { get: (name: string) => share.get(principal, name), put: (name: string, key: Uint8Array) => share.put(principal, name, key) }
+    const { provider } = setup({}, entry(), scopedPins(own, principal))
+    const read = async (n: number) => await provider.accountGetKey('one', { scheme: ECDSA, path: at(n) }, { sitePins })
+    expect((await read(0)).ok).toBe(true)
+    expect((await read(1)).ok).toBe(true)
+    expect((await read(2)).ok).toBe(false)
+    // A path the share holds is still answered, and the Account's own table has room for everyone else.
+    expect((await read(0)).ok).toBe(true)
+    expect(own.pinned()).toEqual([])
+    expect((await provider.accountGetKey('one', { scheme: ECDSA, path: at(2) })).ok).toBe(true)
+  })
+
+  it('are still held to a key the Account\'s own table holds', async () => {
+    const own = createAccountKeyPins({ log: () => {} })
+    await setup({}, entry(), scopedPins(own, principal)).provider.accountGetKey('one', { scheme: ECDSA, path: at(0) })
+    const later = setup({ key: OTHER }, entry(), scopedPins(own, principal))
+    expect(await later.provider.accountGetKey('one', { scheme: ECDSA, path: at(0) }, { sitePins: { get: () => undefined, put: () => true } })).toEqual({ ok: false, reason: 'failed' })
+  })
+})

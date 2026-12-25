@@ -10,7 +10,7 @@ import type { ConfirmFacts } from '../shell/confirm-sheet/confirm-spec.js'
 import type { ProviderContext, ServedParties } from '../standards/standard-router.js'
 import { finishingAsGiven } from './answer-finish.js'
 import { createAccountSpecificDoor } from './account-specific-door.js'
-import type { AccountCandidate, DoorSignJob, RunningOnTheFly } from './account-specific-door.js'
+import type { AccountCandidate, AccountSpecificDoorDeps, DoorSignJob, RunningOnTheFly } from './account-specific-door.js'
 import type { AccountSpecificGrants, GrantedUnder } from './account-specific-grant.js'
 import { placeOf } from './asking-place.js'
 import { confirmAndSignAsGiven } from './sign-flow.js'
@@ -48,6 +48,8 @@ export interface AccountSpecificWiringDeps {
   /** Asks again about a grant already held when the page of tab `tab` came over plain HTTP (`./held-account-specific.ts`); `callerOf` is read only when there is something to ask. */
   readonly confirmUse?: ((origin: string, principal: string, tab: number | undefined, callerOf: () => CodeGrantCaller, signal: AbortSignal) => Promise<boolean>) | undefined
   readonly strike: (principal: string, reason: string) => void
+  /** The share of keys a site's own program has (`account-specific-door.ts`). */
+  readonly sitePins?: AccountSpecificDoorDeps['sitePins']
 }
 
 const partiesOf = (serves: CallContext): ServedParties => ({
@@ -84,7 +86,8 @@ export function createAccountSpecificSeat (deps: AccountSpecificWiringDeps): Acc
     const { account, request, serves, signal } = job
     // The chain this signature is asked in is the call's own: a context the router did not hand out is refused, so every question put to an installed Account would fail.
     const context: ProviderContext = { ...serves, signal }
-    const { scope, stop } = scopeOf(context)
+    const { scope: served, stop } = scopeOf(context)
+    const scope = job.sitePins === undefined ? served : { ...served, sitePins: job.sitePins }
     const key = await account.provider.accountGetKey(account.accountId, { scheme: request.scheme, path: request.path }, scope)
     if (!key.ok) throw fail('unavailable', 'the account has no key at this path')
     const session: Session = {
@@ -120,6 +123,7 @@ export function createAccountSpecificSeat (deps: AccountSpecificWiringDeps): Acc
     notice: async (origin, serves, signal) => { await deps.notice({ origin, caller: callerFor(serves), signal }) },
     sign,
     loadedUnder: deps.loadedUnder,
+    ...(deps.sitePins === undefined ? {} : { sitePins: deps.sitePins }),
     confirmUse: confirmUse === undefined ? undefined : async (origin, principal, serves, signal) => await confirmUse(origin, principal, serves.sender, () => callerFor(serves), signal),
     strike: deps.strike
   })

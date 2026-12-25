@@ -41,6 +41,8 @@ Why the code here has its shape. Read it only when changing one of these decisio
 
 **A private window creates and changes nothing.** The wallet page and the popover say only that the wallet is not available there while the Account's row has Allow in private windows off, and the popover says the account works on sites there when it is on; every change and every view of the addresses is refused in a private runtime, decided from the process and not from anything a page said.
 
+**Keys read for a site's own program are held apart.** Through the Account (specific) door a key is held, under the site's principal, in a second file (`site-keys.json`) with a share of 512 a site, and past it the site is answered `limit`; it is still held to any key the Account's own table holds. So one site's program cannot use up the 4096 keys every other use of the Account needs. A site's share goes with its grant.
+
 **Removing an Account ends what it served, and keeps what was handed out.** The sites that chose the Account (or that no
 other Account answers the code before) lose their grant of the wallet code and their per-site choice, so a site never
 asks an Account that is gone. They are found before the Account's host stops, while it still lists its accounts, and ended

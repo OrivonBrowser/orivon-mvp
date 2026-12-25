@@ -27,6 +27,9 @@ const VERSION = 1
 /** The most keys held for one Account, and the most Accounts held for. */
 export const MAX_PINS_PER_ACCOUNT = 4096
 const MAX_ACCOUNTS = 256
+/** The keys held for one site's own program, and where: enough for a coin's addresses, far below what the Account has room for. */
+export const MAX_KEYS_PER_SITE = 512
+export const SITE_KEYS_FILE = 'site-keys.json'
 const MAX_NAME = 1200
 const KEY_HEX = /^(?:[0-9a-f]{64}|[0-9a-f]{66})$/
 const MAX_FILE_CHARS = 8 * 1024 * 1024
@@ -95,6 +98,9 @@ export interface PinsBlock {
 export interface AccountKeyPinsOptions {
   /** `<userData>/wallet`. Left out, nothing is read or written. */
   readonly dir?: string
+  /** The file's name in `dir`, and how many keys one principal may hold in it; the Accounts' own when left out. */
+  readonly file?: string
+  readonly maxPerPrincipal?: number
   /** False for a private session: the file is read, and what is learned stays in memory. */
   readonly writable?: boolean
   readonly now?: () => number
@@ -201,11 +207,14 @@ export function createAccountKeyPins (options: AccountKeyPinsOptions = {}): Acco
   const log = options.log ?? ((message: string) => { console.warn(message) })
   const now = options.now ?? Date.now
   const maxChars = options.maxFileChars ?? MAX_FILE_CHARS
+  const file = options.file ?? ACCOUNT_KEYS_FILE
+  const asidePrefix = `${file}.unreadable-`
+  const perPrincipal = options.maxPerPrincipal ?? MAX_PINS_PER_ACCOUNT
 
   const empty = (blocked?: PinsBlock): Loaded => ({ held: new Map(), changed: new Set(), layout: { pins: NO_KEPT, changed: NO_KEPT }, ...(blocked === undefined ? {} : { blocked }) })
 
   function load (from: string): Loaded {
-    const path = join(from, ACCOUNT_KEYS_FILE)
+    const path = join(from, file)
     let text: string
     try {
       text = readFileSync(path, 'utf8')
@@ -233,7 +242,7 @@ export function createAccountKeyPins (options: AccountKeyPinsOptions = {}): Acco
       return empty({ cause: 'form' })
     }
     try {
-      const copy = copyBeside(path, PINS_ASIDE_PREFIX, String(now()))
+      const copy = copyBeside(path, asidePrefix, String(now()))
       log(`[wallet] the file of keys held for installed Accounts is not one this version reads; it is left as it is, with a copy kept as ${copy}, and no Account is held to a key until it can be used`)
       options.noteProblem?.({ summary: BLOCKED_REPORT, code: 'account-keys-blocked', detail: 'the file is not one this version reads; a copy was kept' })
       return empty({ cause: 'form', copy })
@@ -253,7 +262,7 @@ export function createAccountKeyPins (options: AccountKeyPinsOptions = {}): Acco
     try {
       mkdirSync(dir, { recursive: true, mode: 0o700 })
       const composed = serialize(held, changed, layout)
-      writeFileAtomic(join(dir, ACCOUNT_KEYS_FILE), `${composed.text}\n`, 0o600)
+      writeFileAtomic(join(dir, file), `${composed.text}\n`, 0o600)
       layout = composed.layout
       return true
     } catch (error) {
@@ -287,8 +296,8 @@ export function createAccountKeyPins (options: AccountKeyPinsOptions = {}): Acco
 
   function startAgain (): StartAgainResult {
     if (dir === undefined || !writable || blocked?.cause !== 'form') return { ok: false, reason: 'not-blocked' }
-    const path = join(dir, ACCOUNT_KEYS_FILE)
-    const aside = setAside(path, dir, blocked.copy, PINS_ASIDE_PREFIX, () => reads(path), now())
+    const path = join(dir, file)
+    const aside = setAside(path, dir, blocked.copy, asidePrefix, () => reads(path), now())
     if (aside.kind === 'failed') {
       log(`[wallet] the file of keys held for installed Accounts could not be set aside: ${String(aside.error)}`)
       return { ok: false, reason: 'not-moved' }
@@ -315,7 +324,7 @@ export function createAccountKeyPins (options: AccountKeyPinsOptions = {}): Acco
     },
     sparedCount: () => spared,
     blocked: () => blocked,
-    asides: () => dir === undefined || !writable ? [] : copiesBeside(dir, PINS_ASIDE_PREFIX),
+    asides: () => dir === undefined || !writable ? [] : copiesBeside(dir, asidePrefix),
     startAgain,
     pinned: () => [...new Set([...held.keys(), ...changed, ...[...layout.pins.kept, ...layout.changed.kept].flatMap((each) => isIntegration(each.name) ? [each.name] : [])])],
     put (principal, name, key) {
@@ -329,7 +338,7 @@ export function createAccountKeyPins (options: AccountKeyPinsOptions = {}): Acco
       const mine = held.get(principal)
       const existing = mine?.get(name)
       if (existing !== undefined) return sameBytes(existing, key)
-      if ((mine?.size ?? 0) >= MAX_PINS_PER_ACCOUNT || (mine === undefined && held.size >= MAX_ACCOUNTS)) return false
+      if ((mine?.size ?? 0) >= perPrincipal || (mine === undefined && held.size >= MAX_ACCOUNTS)) return false
       // What is written must load: a pin that would take the file past the size it is read up to is refused.
       const names = mine ?? new Map<string, Uint8Array>()
       names.set(name, key.slice())
