@@ -5,7 +5,7 @@ import type { TLSSocket } from 'node:tls'
 import { gzipSync } from 'node:zlib'
 import { afterEach, describe, expect, it } from 'vitest'
 import { createRunCertificate } from '../serve/certificate.js'
-import { DirectAnswerRefused, createDirectFetch } from '../direct-fetch.js'
+import { DirectAnswerRefused, createDirectFetch, targetOf } from '../direct-fetch.js'
 
 // An EXACT SAN, not the real run certificate's own `*.eth` wildcard: Node's
 // default checkServerIdentity refuses that wildcard for any name at all
@@ -265,5 +265,20 @@ describe('createDirectFetch -- allowPost and allowRedirect, opted into for CCIP-
     const response = await redirecting(url.toString(), undefined, ['127.0.0.1'])
     expect(response.status).toBe(302)
     expect(response.headers.get('location')).toBe('/b')
+  })
+})
+
+describe('the name a connection is made to', () => {
+  it('is the address itself for an IPv6 or IPv4 literal, with no TLS server name, so the certificate is checked against the address', () => {
+    expect(targetOf('[2606:4700:4700::1111]')).toEqual({ hostname: '2606:4700:4700::1111' })
+    expect(targetOf('93.184.216.34')).toEqual({ hostname: '93.184.216.34' })
+  })
+
+  it('is the name, offered as the TLS server name, for a host that is a name', () => {
+    expect(targetOf(HOST)).toEqual({ hostname: HOST, servername: HOST })
+  })
+
+  it('refuses a literal the fence would not dial, whatever addresses were given', async () => {
+    await expect(createDirectFetch()('https://[::1]/', undefined, ['93.184.216.34'])).rejects.toThrow('refuses to dial')
   })
 })
