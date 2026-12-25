@@ -36,7 +36,7 @@ tab, so that a tracker's ID minted in a tunnel is not sent from normal browsing,
 (`navigation-hops.ts`: no initiating origin, no referrer, and not a hop after the first, which keeps the request's id): only then does a new site
 join before the page asks. It is recorded on disk, the default session's cookies of it are written into the profile, and the request goes on (8 seconds
 at most: a mirror that is slow or failing never keeps a page from loading). A site already being copied is waited for whatever started the load. A redirect
-hop and a navigation a page started add nothing, so a tracker a page bounces through is never in the scope. `committed` is asked from the tab's
+hop and a navigation a page started add nothing before they commit, so a tracker a page bounces through by an HTTP redirect is never in the scope. `committed` is asked from the tab's
 `did-navigate`: the site a navigation has landed on joins then, so a page-started navigation to a new site loads signed out once. A tab a page opens
 with no referrer at all looks like one the person opened; the site would join at its commit anyway. The scope is *provisional* (the ADR says what would
 settle it).
