@@ -35,7 +35,9 @@ const RULES: ReadonlyMap<string, CallRules> = new Map([
   ['NAMES_0_1.resolve', { lookup: true }],
   ['NAMES_0_2.resolve', { lookup: true }],
   ['NAMES_PAY_0_1.payTo', { gate: payableCoin, alone: true, check: accountOfCoin, lookup: true }],
-  ['NAMES_OWNER_0_1.owner', { alone: true, lookup: true }]
+  ['NAMES_OWNER_0_1.owner', { alone: true, lookup: true }],
+  // The vaults name where money is sent: the first node in the person's order answers or none does, so a node further down is never believed because one above it was quiet.
+  ['THORNODE_NET_0_1.inboundAddresses', { alone: true }]
 ])
 
 const rulesOf = (moduleCode: string, fn: string): CallRules | undefined => RULES.get(`${moduleCode}.${fn}`)

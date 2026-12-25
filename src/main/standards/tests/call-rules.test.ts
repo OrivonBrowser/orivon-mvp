@@ -10,6 +10,11 @@ describe('the functions answered by one provider alone', () => {
     expect(answersAlone('NAMES_OWNER_0_1', 'owner')).toBe(true)
   })
 
+  it('are where a swap\'s deposit is sent', () => {
+    expect(answersAlone('THORNODE_NET_0_1', 'inboundAddresses')).toBe(true)
+    expect(answersAlone('THORNODE_NET_0_1', 'quote')).toBe(false)
+  })
+
   it('are no other function, of these modules or any other', () => {
     expect(answersAlone('NAMES_0_1', 'resolve')).toBe(false)
     expect(answersAlone('NAMES_OWNER_0_1', 'resolve')).toBe(false)
