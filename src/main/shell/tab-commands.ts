@@ -2,7 +2,8 @@
 // the menu acts on the tab that was right-clicked, a command on the one in front.
 import { applyMuted } from './signals/audio.js'
 import { gatewayEntries } from '../eth-gateway/eth-gateway-rule.js'
-import { openFromTab } from './open-from-browser.js'
+import { localFileKey } from '../../broker/policy/origin.js'
+import { openFromTab, openNowFromBrowser } from './open-from-browser.js'
 import { carryHistory, restoreHistory } from './tab-history.js'
 import { setPinned } from './tab-pin.js'
 import type { TabMenuModel } from './tab-menu.js'
@@ -76,6 +77,15 @@ export function togglePin (tabs: TabManager, id: string): void {
   if (record !== undefined) setPinned(tabs, id, record.pinned !== true)
 }
 
+/** The tab's own address in a new tab. `createTab` answers a blank page for some of what a tab can show: those go the way that opens each. */
+function openCopy (tabs: TabManager, id: string, url: string): string | undefined {
+  if (localFileKey(url) !== null) return openNowFromBrowser(tabs, url)
+  const record = tabs.record(id)
+  if (url.startsWith('chrome-extension:')) return tabs.openTrusted(url, record?.partition, record?.tunnelChoice)?.[0]
+  if (url.startsWith('blob:')) return tabs.openBlobTab(url, record?.partition, true, undefined, record?.tunnelChoice)
+  return openFromTab(tabs, record, url)
+}
+
 /** A new tab, in front, right of the tab (and of the one it is joined to): an unpinned one, so beside a pinned
  * tab it opens where the pinned run ends. `url` absent opens the new-tab page. An address before web pages may load
  * opens when they may and answers undefined: `createTab` would answer the tab in front, which is not the new one. */
@@ -84,7 +94,8 @@ export function openBeside (tabs: TabManager, id: string, url?: string): string 
   if (url !== undefined && deferUntilWebReady(() => { openBeside(tabs, id, url) })) return undefined
   const at = endOf(tabs.getState(), id) + 1
   // An address opened beside (a copy of the tab) keeps the tab's tunnel choice and routed session; the new-tab page has neither.
-  const created = url === undefined ? tabs.createTab(url, true, undefined, undefined) : openFromTab(tabs, tabs.record(id), url)
+  const created = url === undefined ? tabs.createTab(url, true, undefined, undefined) : openCopy(tabs, id, url)
+  if (created === undefined) return undefined
   // Beside a tab of a group, it is in that group too.
   const fresh = tabs.record(created)
   if (fresh !== undefined && created !== id) fresh.groupId = tabs.record(id)?.groupId ?? null
