@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { defaultGateway, gatewayFromProcRoute, gatewayFromRouteGet, gatewayFromRoutePrint } from '../default-gateway.js'
+import { defaultGateway, gatewayFromProcRoute, gatewayFromRouteGet, gatewayFromRoutePrint, windowsRouteProgram } from '../default-gateway.js'
 import { addressBeside, isLanAddress, isPublicInternetAddress } from '../lan.js'
 
 const PROC = [
@@ -40,6 +40,11 @@ describe('the default gateway', () => {
   it('is read from Windows route output, the lowest metric first, and not from the on-link rows', () => {
     expect(gatewayFromRoutePrint(PRINT)).toBe('192.168.50.1')
     expect(gatewayFromRoutePrint('Network Destination\r\n 0.0.0.0 0.0.0.0 On-link 192.168.1.17 281')).toBeUndefined()
+  })
+
+  it('runs Windows\'s routing program by its full path, never by name alone', () => {
+    expect(windowsRouteProgram({ SystemRoot: 'D:\\Windows' })).toBe('D:\\Windows\\System32\\ROUTE.EXE')
+    expect(windowsRouteProgram({})).toBe('C:\\Windows\\System32\\ROUTE.EXE')
   })
 
   it('answers nothing for a system it does not know', async () => {
