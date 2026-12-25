@@ -18,7 +18,7 @@ export interface ChooserView { logins: ChooserRow[], generated: string | null, m
 
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null
 
-/** A click on the popup under a box this soon after it appeared is not a choice: a page can open it under the cursor. */
+/** A click or Enter on the popup under a box this soon after it is drawn is not a choice: a page can open it under the cursor or the typing hand. */
 export const EARLY_CLICK_MS = 500
 
 type Choice = { kind: 'login', id: string } | { kind: 'generate' }
@@ -30,7 +30,9 @@ function chooserHandler (win: OverlayWindow, mode: ChooserView['mode']): Overlay
   let generated: string | null = null
   let choices: Choice[] = []
   let selected = -1
-  let shownAt = 0
+  // Set when the page reports the list drawn: until then nothing is on screen to choose from.
+  let shownAt: number | null = null
+  const early = (): boolean => shownAt === null || Date.now() - shownAt < EARLY_CLICK_MS
   const activeTab = (): string | null => window.tabs.getState().activeTabId
 
   /** The one place a choice becomes a fill: null when it was sent, else why the page, the tab or the store no longer allows it. */
@@ -60,7 +62,7 @@ function chooserHandler (win: OverlayWindow, mode: ChooserView['mode']): Overlay
     return true
   }
 
-  const keys = (key: string): boolean => {
+  const keys = (key: string, repeat = false): boolean => {
     const step = suggestKey(choices.length, selected, key)
     if (step.action === 'pass') return false
     if (step.action === 'dismiss') {
@@ -73,6 +75,8 @@ function chooserHandler (win: OverlayWindow, mode: ChooserView['mode']): Overlay
       send({ type: 'select', index: selected })
       return true
     }
+    // A held Enter, or one already on its way as the list appeared, chooses nothing and never reaches the page's form.
+    if (repeat || early()) return true
     const choice = choices[selected]
     if (choice !== undefined) void pick(choice).catch((error: unknown) => { console.error('[passwords] picking a saved login failed:', error) })
     return true
@@ -88,16 +92,23 @@ function chooserHandler (win: OverlayWindow, mode: ChooserView['mode']): Overlay
       if (logins.length === 0 && generated === null) { close(); return undefined }
       tabId = id
       selected = -1
-      shownAt = Date.now()
+      shownAt = null
       choices = [...(generated === null ? [] : [{ kind: 'generate' } as const]), ...logins.map((login): Choice => ({ kind: 'login', id: login.id }))]
-      if (mode === 'field') forms.setKeys({ tabId: id, handle: keys })
       const view: ChooserView = { logins: logins.map(({ id: loginId, username }) => ({ id: loginId, username })), generated, mode }
       return view
     },
     request: async (command) => {
       if (!isRecord(command) || tabId === null) return undefined
-      if (mode === 'field' && Date.now() - shownAt < EARLY_CLICK_MS && (command['type'] === 'fill' || command['type'] === 'generate')) {
-        console.warn(`[passwords] a press on the sign-in list came ${String(Date.now() - shownAt)} ms after it appeared and was not taken for a choice`)
+      if (command['type'] === 'drawn') {
+        if (shownAt === null) {
+          shownAt = Date.now()
+          if (mode === 'field') forms.setKeys({ tabId, handle: keys })
+        }
+        return undefined
+      }
+      if (mode === 'field' && early() && (command['type'] === 'fill' || command['type'] === 'generate')) {
+        console.warn('[passwords] a press on the sign-in list came as it appeared and was not taken for a choice')
+        if (shownAt !== null) shownAt = Date.now()
         return { ok: false }
       }
       switch (command['type']) {
@@ -114,13 +125,15 @@ function chooserHandler (win: OverlayWindow, mode: ChooserView['mode']): Overlay
         case 'hover': {
           // Under a box, Enter is read here: the row the pointer highlighted is the one it fills.
           const index = command['index']
-          if (mode === 'field' && typeof index === 'number' && Number.isInteger(index) && index >= 0 && index < choices.length) selected = index
+          if (mode === 'field' && !early() && typeof index === 'number' && Number.isInteger(index) && index >= 0 && index < choices.length) selected = index
           return undefined
         }
         default:
           return undefined
       }
     },
+    // The list moved, or its window came back, under the person's pointer: the guard starts over.
+    moved: () => { if (shownAt !== null) shownAt = Date.now() },
     // A press on the chooser under a box gives it the keyboard for an instant; the host hands it straight back.
     focused: () => { if (mode === 'field') forms.chooserPressed() },
     closed: (reason) => {

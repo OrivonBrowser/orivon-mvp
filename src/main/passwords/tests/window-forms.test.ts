@@ -685,7 +685,7 @@ describe('the chooser under a focused box', () => {
     const handle = vi.fn(() => true)
     r.forms.setKeys({ tabId: 't1', handle })
     expect(r.forms.keyFor('t1', 'ArrowDown')).toBe(true)
-    expect(handle).toHaveBeenCalledWith('ArrowDown')
+    expect(handle).toHaveBeenCalledWith('ArrowDown', undefined)
     expect(r.forms.keyFor('t2', 'ArrowDown')).toBe(false)
     r.forms.setKeys(null)
     expect(r.forms.keyFor('t1', 'ArrowDown')).toBe(false)

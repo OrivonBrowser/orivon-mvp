@@ -40,7 +40,7 @@ function wireNavigations (services: ShellServices): void {
     contents.on('before-input-event', (event, input) => {
       if (input.type !== 'keyDown' || input.control || input.meta || input.alt || input.shift || !SUGGEST_KEYS.has(input.key)) return
       const tab = services.windows.findTab(contents)
-      if (tab !== null && formsFor(tab.window, services).keyFor(tab.tabId, input.key)) event.preventDefault()
+      if (tab !== null && formsFor(tab.window, services).keyFor(tab.tabId, input.key, input.isAutoRepeat)) event.preventDefault()
     })
   }
   services.tabLifecycle.subscribe({
