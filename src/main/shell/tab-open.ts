@@ -22,6 +22,8 @@ export interface TabOpenerHost {
   atCapacity: () => boolean
   activeId: () => string | null
   records: () => Iterable<readonly [string, TabRecord]>
+  /** Whether this is a kiosk's window, which shows its one page and none of the browser's own. */
+  kiosk?: () => boolean
   /** A tab opened on the start page, in front: where the keyboard goes is decided for it (./new-tab-focus.ts). Absent in tests. */
   freshTabInFront?: (id: string, contents: WebContents) => void
   /** Tells the person a local file was not opened because this copy of Orivon cannot open one safely. Absent in tests. */
@@ -113,6 +115,8 @@ export class TabOpener {
    * website's `window.open` reaches `createTab`, which refuses an `orivon:`
    * URL. Its view stays on its page (./pages/internal-tab.ts). */
   openInternal (page: InternalPageId, path = '/'): void {
+    // No card, sheet or link of a kiosk may leave its page for one that changes the person's browser.
+    if (this.host.kiosk?.() === true) return
     const url = internalUrl(page, path)
     for (const [id, record] of this.host.records()) {
       if (record.internalPage !== page) continue

@@ -135,21 +135,22 @@ function stripTags (html: string): string {
 
 const textOf = (html: string): string => clipTitle(decodeEntities(stripTags(html.slice(0, MAX_TITLE_SOURCE)).trim()))
 
-const NAMED_TAG = /<(\/?)([a-z][a-z0-9]*)(?=[\s>/])/g
+const NAMED_TAG = /<(\/?)([a-z][a-z0-9]*)(?=[\s>/])/gi
 /** Tags that start the next entry or end the list: a title is never read past one. */
 const ENTRY_TAGS: ReadonlySet<string> = new Set(['a', 'h3', 'dt', 'dl'])
 
 /** Where a title ends. `end` is the start of its own closing tag (`</a>` or `</h3>`), or -1 when the entry is never closed;
  * the title is the text up to `stop`, which is that tag or, for an entry left open, the start of whatever follows it, so
  * the next entry is never swallowed into this one. Inline markup inside a title is passed over. */
-function titleEnd (lower: string, from: number, name: 'a' | 'h3'): { end: number, stop: number } {
+function titleEnd (text: string, from: number, name: 'a' | 'h3'): { end: number, stop: number } {
   NAMED_TAG.lastIndex = from
-  for (let found = NAMED_TAG.exec(lower); found !== null; found = NAMED_TAG.exec(lower)) {
-    const tag = found[2] ?? ''
+  // The file itself is searched, never a lower-cased copy: some letters change length in lower case, and the offsets with them.
+  for (let found = NAMED_TAG.exec(text); found !== null; found = NAMED_TAG.exec(text)) {
+    const tag = (found[2] ?? '').toLowerCase()
     if (found[1] === '/' ? tag === name : ENTRY_TAGS.has(tag)) return found[1] === '/' ? { end: found.index, stop: found.index } : { end: -1, stop: found.index }
     if (found[1] === '/' && tag === 'dl') return { end: -1, stop: found.index }
   }
-  return { end: -1, stop: lower.length }
+  return { end: -1, stop: text.length }
 }
 
 type Role = 'plain' | 'bar' | 'unfiled' | 'folder'
@@ -167,7 +168,6 @@ interface Frame {
 /** The bar's items, and everything else. Throws `format` for text with no bookmarks in it. */
 export function parseBookmarksHtml (text: string): SourceBookmarks {
   if (text.length > MAX_IMPORT_BYTES) throw new ImportError('format')
-  const lower = text.toLowerCase()
   const budget = new NodeBudget()
   const other: BookmarkTreeInput[] = []
   const bar: BookmarkTreeInput[] = []
@@ -205,13 +205,13 @@ export function parseBookmarksHtml (text: string): SourceBookmarks {
     } else if (name === 'dt' && !closing) {
       pending = null
     } else if (name === 'h3' && !closing) {
-      const { end, stop } = titleEnd(lower, after, 'h3')
+      const { end, stop } = titleEnd(text, after, 'h3')
       const attributes = attributesOf(tag.attributes)
       const role: Role = attributes.get('PERSONAL_TOOLBAR_FOLDER') === 'true' ? 'bar' : attributes.get('UNFILED_BOOKMARKS_FOLDER') === 'true' ? 'unfiled' : 'folder'
       pending = { title: textOf(text.slice(after, stop)), role, added: addedOf(attributes) }
       if (end !== -1) cursor = end
     } else if (name === 'a' && !closing) {
-      const { end, stop } = titleEnd(lower, after, 'a')
+      const { end, stop } = titleEnd(text, after, 'a')
       const attributes = attributesOf(tag.attributes)
       const href = attributes.get('HREF')
       if (href !== undefined) {
@@ -225,6 +225,6 @@ export function parseBookmarksHtml (text: string): SourceBookmarks {
     }
   }
   while (stack.length > 1) closeLevel()
-  if (pages === 0 && !lower.includes('netscape-bookmark-file')) throw new ImportError('format')
+  if (pages === 0 && !/netscape-bookmark-file/i.test(text)) throw new ImportError('format')
   return { bar, other }
 }

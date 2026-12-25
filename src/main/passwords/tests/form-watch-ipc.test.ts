@@ -10,11 +10,13 @@ interface Rig {
   seen: Array<{ message: unknown, sender: FormSender }>
   remove: () => void
   registered: () => number
+  /** The tab's top frame, to change what it reports. */
+  top: { url: string, origin: string }
 }
 
 function rig (allow?: (key: number) => boolean): Rig {
   const window = { name: 'window' } as unknown as ShellWindow
-  const mainFrame = { url: 'https://site.example/login?next=1' }
+  const mainFrame = { url: 'https://site.example/login?next=1', origin: 'https://site.example' }
   const sender = { id: 7, mainFrame }
   const listeners = new Set<(event: IpcMainEvent, payload: unknown) => void>()
   const ipc = {
@@ -28,6 +30,7 @@ function rig (allow?: (key: number) => boolean): Rig {
   const remove = installFormWatchIpc(ipc, windows, watch, allow)
   return {
     seen,
+    top: mainFrame,
     remove,
     registered: () => listeners.size,
     send: (payload, over = {}) => {
@@ -45,6 +48,17 @@ describe('installFormWatchIpc', () => {
     expect(seen).toHaveLength(1)
     expect(seen[0]?.message).toEqual({ type: 'submit', username: 'ada', password: 'pw' })
     expect(seen[0]?.sender).toMatchObject({ tabId: 't1', origin: 'https://site.example' })
+  })
+
+  it('ignores a document that has a site\'s address and is not of that site, as one served sandboxed is', () => {
+    const { send, seen, top } = rig()
+    top.origin = 'null'
+    send({ type: 'hello' })
+    send({ type: 'submit', username: 'ada', password: 'pw' })
+    expect(seen).toEqual([])
+    top.origin = 'https://site.example'
+    send({ type: 'hello' })
+    expect(seen).toHaveLength(1)
   })
 
   it('ignores a sender that is not a tab of a shell window', () => {
@@ -143,7 +157,7 @@ describe('createFormWatch', () => {
 describe('fillFrame', () => {
   const contents = (url: string, extra: Partial<{ destroyed: boolean, send: () => void }> = {}): { wc: WebContents, send: ReturnType<typeof vi.fn> } => {
     const send = vi.fn(extra.send)
-    return { wc: { isDestroyed: () => extra.destroyed === true, mainFrame: { url, send } } as unknown as WebContents, send }
+    return { wc: { isDestroyed: () => extra.destroyed === true, mainFrame: { url, origin: new URL(url).origin, send } } as unknown as WebContents, send }
   }
   const command = { type: 'fill', username: 'ada', password: 'pw', both: false } as const
 

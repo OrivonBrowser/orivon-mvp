@@ -17,6 +17,8 @@ export interface LoginDeps {
   readonly ask: typeof requestSlot
   /** Shows the address a page is waiting on in the tab, or null to stop: the sheet names its server, the tab names the page. */
   readonly pending?: (contents: WebContents, url: string | null) => void
+  /** The address the browser, not a page, started the tab's last navigation with; null otherwise. */
+  readonly startedByBrowser: (contents: WebContents) => string | null
   readonly proxies: ProxyLoginDeps & {
     readonly requests: AskedRequests
     /** Whether the person asked for the page these web contents load, and not the page before it. */
@@ -46,6 +48,29 @@ export function isPageOfServer (pageUrl: string, server: AuthServer): boolean {
   return bare(page.hostname) === bare(server.host) && portOf(page) === server.port
 }
 
+const hostOf = (address: string): string | null => {
+  try {
+    return bare(new URL(address).hostname)
+  } catch {
+    return null
+  }
+}
+
+/** Whether the tab may name `url`, which it waits on, over the page it still shows and which goes on running: only for
+ * that page's own origin, or for a host the person asked for. Another page's choice of address is not named. */
+function mayName (url: string, onScreen: string, asked: string | null): boolean {
+  try {
+    if (new URL(url).origin === new URL(onScreen).origin && /^https?:/.test(onScreen)) return true
+  } catch {
+    // An empty tab, or an address with no origin: only what the person asked for names it.
+  }
+  return asked !== null && hostOf(asked) === hostOf(url)
+}
+
+function showPending (deps: LoginDeps, contents: WebContents, url: string | null): void {
+  if (url === null || mayName(url, contents.getURL(), deps.startedByBrowser(contents))) deps.pending?.(contents, url)
+}
+
 export function handleLogin (
   deps: LoginDeps,
   event: { preventDefault: () => void, defaultPrevented?: boolean },
@@ -72,7 +97,6 @@ export function handleLogin (
     callback()
     return
   }
-  const showPending = (url: string | null): void => { deps.pending?.(contents, url) }
   const server: AuthServer = { scheme: url.protocol.replace(/:$/, ''), host: info.host, port: info.port, isProxy: false, realm: info.realm }
   const mainFrame = details.isMainFrame === true
   const challenge = deps.challenges.add({
@@ -85,12 +109,12 @@ export function handleLogin (
     // A main-frame request is the page the person asked for; anything else is a part of some page.
     mismatch: !mainFrame && !isPageOfServer(contents.getURL(), server)
   }, (answer) => {
-    showPending(null)
+    showPending(deps, contents, null)
     if (answer === null) callback()
     else callback(answer.username, answer.password)
-  }, () => { showPending(null); slot?.cancel() })
+  }, () => { showPending(deps, contents, null); slot?.cancel() })
   if (challenge === null) return
-  if (mainFrame) showPending(details.url)
+  if (mainFrame) showPending(deps, contents, details.url)
   const slot = deps.ask({
     window: found.window,
     tabId: found.tabId,
@@ -104,8 +128,8 @@ export function handleLogin (
 /** A request with no web contents is a host process's (Orivon's own); web contents that are no tab (an extension's page, a shell view) get an answer already given, and never a sheet. */
 function loginToProxy (deps: LoginDeps, contents: WebContents | undefined, found: ReturnType<LoginDeps['findTab']>, details: LoginDetails, info: AuthInfo, callback: (username?: string, password?: string) => void): void {
   const page = found !== null && contents !== undefined && details.isMainFrame === true ? contents : undefined
-  const showPending = (url: string | null): void => { if (page !== undefined) deps.pending?.(page, url) }
-  showPending(details.url)
+  const waiting = (url: string | null): void => { if (page !== undefined) showPending(deps, page, url) }
+  waiting(details.url)
   void answerProxy(deps.proxies, { // orivon:floating-ok -- it catches its own failures
     info,
     request: deps.proxies.requests.of(contents === undefined ? `process ${String(details.pid)}` : `contents ${String(contents.id)}`, details.url, details.firstAuthAttempt),
@@ -114,7 +138,7 @@ function loginToProxy (deps: LoginDeps, contents: WebContents | undefined, found
     knownOnly: contents !== undefined && found === null,
     contents
   }, (username, password) => {
-    showPending(null)
+    waiting(null)
     if (username === undefined) callback()
     else callback(username, password)
   })

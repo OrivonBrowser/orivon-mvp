@@ -3,7 +3,7 @@
 // at the origin the login belongs to when the message is sent: the password is read from the store
 // asynchronously, and a page that navigated meanwhile receives nothing.
 import type { WebContents } from 'electron'
-import { originFromUrl } from '../../broker/policy/origin.js'
+import { originFromSenderFrame } from '../../broker/policy/origin.js'
 import { fillFrame } from './form-watch-ipc.js'
 import type { PasswordVault } from './vault.js'
 
@@ -12,7 +12,7 @@ type Send = typeof fillFrame
 /** Fills the login `id` of the tab's current origin into its top frame. False when the login is not this page's, has no password, or the page moved. */
 export async function fillLogin (contents: WebContents, vault: Pick<PasswordVault, 'list' | 'reveal' | 'touch'>, id: string, send: Send = fillFrame): Promise<boolean> {
   if (contents.isDestroyed()) return false
-  const origin = originFromUrl(contents.mainFrame.url)
+  const origin = originFromSenderFrame(contents.mainFrame)
   if (origin === null) return false
   // The id is the chooser's claim; the login must belong to where the page is now.
   const login = vault.list(origin).find((candidate) => candidate.id === id)

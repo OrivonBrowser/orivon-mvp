@@ -16,7 +16,7 @@ interface Rig {
 
 const openInternal = vi.fn()
 
-function rig (records: Record<string, TabRecord>, address = 'https://example.com/page'): Rig {
+function rig (records: Record<string, TabRecord>, address = 'https://example.com/page', kiosk = false): Rig {
   const reload = vi.fn()
   const closeTab = vi.fn()
   const close = vi.fn()
@@ -31,6 +31,7 @@ function rig (records: Record<string, TabRecord>, address = 'https://example.com
         openInternal
       }
     },
+    services: { kiosk },
     close
   } as unknown as OverlayWindow
   return { handler: sadTabOverlay.attach(win), reload, closeTab, close, records, gone }
@@ -49,7 +50,7 @@ describe('the sad-tab overlay', () => {
     it('builds the card from the record and the tab\'s address', () => {
       const { handler } = rig({ a: crashed('oom') })
       expect(handler.show?.({ id: 'a' })).toEqual({
-        kind: 'crashed', title: 'This page stopped working', body: 'This page ran out of memory. Closing other tabs may help.', address: 'https://example.com/page'
+        kind: 'crashed', title: 'This page stopped working', body: 'This page ran out of memory. Closing other tabs may help.', address: 'https://example.com/page', kiosk: false
       })
     })
 
@@ -72,6 +73,32 @@ describe('the sad-tab overlay', () => {
       expect(handler.show?.({ id: 7 })).toBeUndefined()
       expect(handler.show?.(null)).toBeUndefined()
       expect(handler.show?.(undefined)).toBeUndefined()
+    })
+  })
+
+  describe('in a kiosk, which has no way out but quitting', () => {
+    it('tells the page, and neither closes the tab nor opens the report page', () => {
+      openInternal.mockClear()
+      const r = rig({ a: crashed('crashed') }, undefined, true)
+      expect(r.handler.show?.({ id: 'a' })).toMatchObject({ kind: 'crashed', kiosk: true })
+      r.handler.request({ type: 'report' })
+      r.handler.request({ type: 'close-tab' })
+      expect(openInternal).not.toHaveBeenCalled()
+      expect(r.closeTab).not.toHaveBeenCalled()
+      expect(r.close).not.toHaveBeenCalled()
+    })
+
+    it('still reloads, and still waits', () => {
+      const r = rig({ a: crashed('crashed') }, undefined, true)
+      r.handler.show?.({ id: 'a' })
+      r.handler.request({ type: 'reload' })
+      expect(r.reload).toHaveBeenCalledTimes(1)
+      const tab = { crashed: null } as unknown as TabRecord
+      markUnresponsive(tab)
+      const hung = rig({ a: tab }, undefined, true)
+      hung.handler.show?.({ id: 'a' })
+      hung.handler.request({ type: 'wait' })
+      expect(hung.close).toHaveBeenCalledTimes(1)
     })
   })
 

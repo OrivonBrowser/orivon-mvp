@@ -73,3 +73,17 @@ describe('TabOpener.openTrusted: a tab with a tunnel choice', () => {
     expect(host.changed).toHaveBeenCalledTimes(2)
   })
 })
+
+describe('TabOpener.openInternal in a kiosk', () => {
+  it('opens no page of the browser\'s own, and does outside one', () => {
+    const open = (kiosk: boolean): ReturnType<typeof vi.fn> => {
+      const add = vi.fn()
+      const host: TabOpenerHost = { add, activate: vi.fn(), changed: vi.fn(), atCapacity: () => false, activeId: () => 'front', records: () => [], kiosk: () => kiosk }
+      const internal = vi.fn(() => ({ id: 'i1', record: { view: { webContents: { loadURL: vi.fn(() => Promise.resolve()) } } } }))
+      new TabOpener(host, { internal } as unknown as TabFactory).openInternal('settings')
+      return add
+    }
+    expect(open(true)).not.toHaveBeenCalled()
+    expect(open(false)).toHaveBeenCalledTimes(1)
+  })
+})

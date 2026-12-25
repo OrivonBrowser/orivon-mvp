@@ -45,7 +45,7 @@ function rig (over: { state?: VaultState, isPrivate?: boolean, refuseAsks?: bool
   const suggests: string[] = []
   const suggestCloses = { count: 0 }
   const suggestUp = { open: false }
-  const contents = { isDestroyed: () => false, mainFrame: { url: over.contentsUrl ?? `${ORIGIN}/login` } } as unknown as WebContents
+  const contents = { isDestroyed: () => false, mainFrame: { url: over.contentsUrl ?? `${ORIGIN}/login`, origin: new URL(over.contentsUrl ?? ORIGIN).origin } } as unknown as WebContents
   const forms = createWindowForms({} as ShellWindow, {
     vault,
     settings: { get: (key) => key === 'passwords.offerToSave' ? settings.offer : settings.autofill },

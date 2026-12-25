@@ -153,3 +153,16 @@ describe('parseBookmarksHtml', () => {
     })
   })
 })
+
+describe('a file whose titles change length in lower case', () => {
+  it('keeps every bookmark and every title whole', () => {
+    // U+0130 is one code unit, and two once lower-cased.
+    const title = '\u0130stanbul rehberi'
+    const rows = Array.from({ length: 300 }, (_, at) => `<DT><A HREF="https://site.example/${String(at)}">${title}</A>`).join('\n')
+    const { other } = parseBookmarksHtml(`<!DOCTYPE NETSCAPE-Bookmark-file-1>\n<DL><p>\n<DT><H3>${title}</H3>\n<DL><p>\n${rows}\n</DL><p>\n</DL><p>`)
+    const [folder] = other
+    expect(folder).toMatchObject({ kind: 'folder', title })
+    const children = folder?.kind === 'folder' ? folder.children ?? [] : []
+    expect(children.map((child) => child.title)).toEqual(Array.from({ length: 300 }, () => title))
+  })
+})

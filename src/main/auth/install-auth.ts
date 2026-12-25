@@ -13,7 +13,7 @@ import { certificates } from './note-certificate.js'
 import { loadOf } from './tab-load.js'
 import { requestSlot } from '../overlays/tab-slots.js'
 import { answerProxy, AskedRequests } from './proxy-login.js'
-import { openedByPerson, watchOpenings } from './person-opened.js'
+import { openedByPerson, startedByBrowser, watchOpenings } from './person-opened.js'
 import { connectProxySignIns, noteTabShown, proxySignIns, transportOf } from './proxy-sign-in-state.js'
 import { setProxySignInSource } from '../route/lookup-session.js'
 import { upgradeTracker } from '../privacy/https-fallback.js'
@@ -26,7 +26,7 @@ export const installAuth: ShellInstaller = {
   install: (app, services) => {
     const findTab = (contents: Parameters<typeof services.windows.findTab>[0]): ReturnType<typeof services.windows.findTab> => services.windows.findTab(contents)
     connectProxySignIns(findTab)
-    const login = { challenges, findTab, loadOf, ask: requestSlot, pending: setPendingAddress, proxies: { signIns: proxySignIns, transport: transportOf, requests: new AskedRequests(), openedByPerson } }
+    const login = { challenges, findTab, loadOf, ask: requestSlot, pending: setPendingAddress, startedByBrowser, proxies: { signIns: proxySignIns, transport: transportOf, requests: new AskedRequests(), openedByPerson } }
     watchOpenings(app)
     setProxySignInSource(({ host, port, scheme = '', realm = '' }, callback, request) => { void answerProxy(login.proxies, { info: { host, port, scheme, realm }, request }, callback) }) // orivon:floating-ok -- it catches its own failures
     const certificate = { findTab, ask: askChooser, formatDate, now: Date.now }

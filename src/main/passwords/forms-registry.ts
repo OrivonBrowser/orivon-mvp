@@ -1,5 +1,6 @@
 // The one `WindowForms` of each window, built on first use from the shell's real services. The watcher's
 // messages, the overlays and the chrome's state all reach a window's forms through here, so they agree.
+import { isProfilePartition } from '../route/site-partition.js'
 import type { ShellServices } from '../shell/shell-services.js'
 import type { ShellWindow } from '../shell/window-registry.js'
 import { promptAnchor } from '../shell/actions/prompt-anchor.js'
@@ -20,7 +21,11 @@ export function formsFor (window: ShellWindow, services: FormsServices): WindowF
       vault: services.passwords,
       settings: services.settings,
       isPrivate: services.isPrivate,
-      isAppTab: (tabId) => window.tabs.partitionOf(tabId) !== undefined,
+      // A tunnel's session holds ordinary websites: only a partition of an app's own keeps the watcher out.
+      isAppTab: (tabId) => {
+        const partition = window.tabs.partitionOf(tabId)
+        return partition !== undefined && !isProfilePartition(partition)
+      },
       now: Date.now,
       schedule: (run, ms) => {
         const timer = setTimeout(run, ms)
