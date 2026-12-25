@@ -19,6 +19,7 @@ import type { ConnectDenialReason } from './connect.js'
 import { checkConnectSecure } from './connect-secure.js'
 import type { ConnectSecureDenialReason } from './connect-secure.js'
 import { preflightConnect } from './connect-preflight.js'
+import type { NearAddress } from './local-addresses.js'
 
 export interface RoutedConnectAllowed {
   readonly allowed: true
@@ -46,12 +47,12 @@ export function isLoopbackTarget (host: string): boolean {
   return normalized === LOCALHOST || classifyAddress(normalized) === 'loopback'
 }
 
-export async function checkRoutedConnect (patterns: readonly Pattern[], hostArg: string, port: number): Promise<RoutedConnectDecision> {
+export async function checkRoutedConnect (patterns: readonly Pattern[], hostArg: string, port: number, near?: NearAddress): Promise<RoutedConnectDecision> {
   const pre = preflightConnect(patterns, hostArg, port)
   if (!pre.ok) return { allowed: false, code: 'denied', reason: pre.reason }
 
   if (pre.isLiteral) {
-    const decision = await checkConnect(patterns, hostArg, port, NO_RESOLVER)
+    const decision = await checkConnect(patterns, hostArg, port, NO_RESOLVER, undefined, near)
     const [address] = decision.allowed ? decision.addresses : []
     return address === undefined
       ? { allowed: false, code: 'denied', reason: decision.allowed ? 'empty-resolution' : decision.reason }
@@ -67,8 +68,8 @@ export async function checkRoutedConnect (patterns: readonly Pattern[], hostArg:
  * value `checkRoutedConnect` handed back: what a replacement grant must pass
  * for the socket to stay open.
  */
-export function routedStillAuthorised (patterns: readonly Pattern[], host: string, port: number): boolean {
+export function routedStillAuthorised (patterns: readonly Pattern[], host: string, port: number, near?: NearAddress): boolean {
   return classifyAddress(host) === 'unparseable'
     ? checkConnectSecure(patterns, host, port).allowed
-    : connectStillAuthorised(patterns, host, host, port)
+    : connectStillAuthorised(patterns, host, host, port, near)
 }
