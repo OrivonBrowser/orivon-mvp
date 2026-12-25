@@ -163,7 +163,7 @@ it('asks for a server\'s password in a sheet: the asker, the warning, a wrong an
 
 it('shows a long server name whole, so its last part is never cut off', async () => {
   const host = `${'a-long-label-of-words.'.repeat(6)}owner.test`
-  const app = await launchElectron({ appPath: '.', args: [`${HERMETIC_RESOLVER}, MAP ${host} 127.0.0.1`] })
+  const app = await launchElectron({ appPath: '.', args: [HERMETIC_RESOLVER.replace('=', `=MAP ${host} 127.0.0.1, `)] })
   try {
     expect(await waitFor(() => { try { findChrome(app); return true } catch { return false } })).toBe(true)
     await go(findChrome(app), `http://${host}:${String(site.port)}/cancel`)
