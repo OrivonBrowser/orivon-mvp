@@ -10,6 +10,7 @@ import { Readable, Writable } from 'node:stream'
 import { LIMITS } from '../../contracts/index.js'
 import type { OpenedFile } from '../broker-contracts.js'
 import type { CloseReason } from '../handles/handle-contracts.js'
+import { fail } from '../errors.js'
 import { modeOf } from './file-mode.js'
 import { openRegular } from './open-regular.js'
 
@@ -53,6 +54,9 @@ export function openFile (path: string, flags: string): Promise<OpenedFile> {
     const appends = flags.startsWith('a')
     const liveWriteStreams = new Set<WriteStream>()
     const liveReadStreams = new Set<ReadStream>()
+    // From here the descriptor's number may be another file's, so no stream is made on it again.
+    let closing = false
+    const closed = (): Error => fail('revoked', 'the file is closed')
 
     return {
       appends,
@@ -80,6 +84,7 @@ export function openFile (path: string, flags: string): Promise<OpenedFile> {
         return bytesWritten
       },
       readable: (opts) => {
+        if (closing) return new ReadableStream<Uint8Array>({ start (controller) { controller.error(closed()) } })
         const start = opts?.start ?? 0
         // contracts/handles.ts's own doc: "[start, end)" -- EXCLUSIVE of end.
         // Node's own `end` option on createReadStream is INCLUSIVE, so it is
@@ -100,6 +105,7 @@ export function openFile (path: string, flags: string): Promise<OpenedFile> {
         return Readable.toWeb(nodeStream) as ReadableStream<Uint8Array>
       },
       writable: (opts) => {
+        if (closing) return new WritableStream<Uint8Array>({ start (controller) { controller.error(closed()) } })
         const nodeStream = createWriteStream(path, { fd, start: appends ? undefined : opts?.start ?? 0, autoClose: false, fs: LENT })
         // REQUIRED, not decoration: `destroy()` below calls `stream.destroy()`
         // directly on the RAW stream for an abrupt reason, bypassing
@@ -156,6 +162,7 @@ export function openFile (path: string, flags: string): Promise<OpenedFile> {
       truncate: async (length) => { await handle.truncate(length) },
       sync: async () => { await handle.sync() },
       destroy: async (reason: CloseReason) => {
+        closing = true
         const flush = reason === 'closed' || reason === 'sessionEnded'
         const writes = Array.from(liveWriteStreams)
         await Promise.all([

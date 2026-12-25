@@ -54,6 +54,13 @@ describe('a stream that ends early leaves its handle open', () => {
     await two.destroy('closed')
   })
 
+  it('gives no stream that reads once the handle is closed', async () => {
+    const { open, a } = setUp()
+    const one = await open(a, 'r')
+    await one.destroy('closed')
+    await expect(one.readable().getReader().read()).rejects.toMatchObject({ code: 'revoked' })
+  })
+
   for (const reason of ['closed', 'revoked'] as const) {
     it(`a handle destroyed ('${reason}') under a paused readable() ends the stream, which reads no other file`, async () => {
       const { open, a, b } = setUp()
