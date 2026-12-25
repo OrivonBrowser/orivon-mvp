@@ -16,6 +16,7 @@ import { TAB_VISIBILITY_CHANNEL } from '../main/channels.js'
  * four properties are named literally, one `defineProperty` each, so check:page-globals can read every call.
  */
 function installInMainWorld (channel: string): void {
+  'strict in the page'
   const proto = Document.prototype
   let hidden = false
   /** The browser's own descriptor for `name` with only its getter replaced, or undefined where it has none. */

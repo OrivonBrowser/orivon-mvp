@@ -13,6 +13,7 @@ export function installSurfaceFiles (
   _limits: OrivonLimits,
   target: object = typeof window === 'undefined' ? {} : window
 ): void {
+  'strict in the page'
   const builders = (target as Record<symbol, SurfaceBuilders>)[Symbol.for('orivon.surface-builders')] as SurfaceBuilders
   const { toOrivonError, callRevived, pageClosed } = builders
 

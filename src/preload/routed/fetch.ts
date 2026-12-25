@@ -23,6 +23,7 @@ export function installFetchRoute (
   isAppTab: boolean,
   target: FetchRouteTarget = typeof window === 'undefined' ? {} : window as unknown as FetchRouteTarget
 ): void {
+  'strict in the page'
   if (!isAppTab) return
   const core = (target as Record<symbol, RoutedSlot | undefined>)[Symbol.for('orivon.routed-network')]?.core
   // Attribution, not just routing -- an extension's MAIN-world fetch() must

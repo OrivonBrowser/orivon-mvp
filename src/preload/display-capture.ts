@@ -199,6 +199,7 @@ function onStop (_event: unknown, payload: unknown): void {
  * page's `CaptureController` binds to it (see src/main/display-capture/DESIGN.md).
  */
 function wrapInMainWorld (shareInOtherWorld: (options: ShareOptions, callNow: CallNow) => Promise<ShareResult>, cloneEvent: string): void {
+  'strict in the page'
   // `MediaDevices` is exposed to secure contexts only: an error page and a blank page have none, and nothing to wrap.
   if (typeof MediaDevices === 'undefined') return
   const devices = MediaDevices.prototype

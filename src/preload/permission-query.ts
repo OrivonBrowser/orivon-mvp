@@ -26,6 +26,7 @@ async function ask (name: string): Promise<string | null> {
  * whose compartments scuttle their globals (LavaMoat) still gets its answer.
  */
 function wrapQuery (askMain: (name: string) => Promise<unknown>): void {
+  'strict in the page'
   // The interfaces exist for a secure context only: an error page and a blank page have none, and nothing to wrap.
   if (typeof Permissions === 'undefined' || typeof PermissionStatus === 'undefined') return
   const owner = Permissions.prototype

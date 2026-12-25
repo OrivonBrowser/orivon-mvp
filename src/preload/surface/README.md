@@ -126,6 +126,13 @@ the host script is its only caller, its stack holds no page script's URL for the
 neither a page's nor an extension's script can reach an isolated-world object. The filter stays on
 for every `installOrivon` that runs in a main world, which is the default.
 
+**A function sent to the main world is strict there.** `executeInMainWorld` sends a function's text
+alone, and a sloppy function can be reached by code it calls (`.caller`, a stack's `CallSite`), which
+would hand page or extension code what the caller check wraps. So each installer says `'strict in the
+page'` first in its body, which `scripts/build/bundles/strict-in-page-plugin.ts` turns into a
+`'use strict'` the built text carries. A new installer says it too, and joins the list in
+`tests/main-world-socket.test.ts`.
+
 **`orivon.ts`'s `exposeFallback()` is fail-closed, not merely `net`-less.** It runs when
 `contextBridge.executeInMainWorld` is absent or throws -- `guarded`
 is the only place a caller is attributed to the page, so an extension's script refused (ADR-0045);

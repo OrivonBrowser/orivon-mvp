@@ -8,6 +8,7 @@ export function installSurfaceErrors (
   _limits: OrivonLimits,
   target: object = typeof window === 'undefined' ? {} : window
 ): void {
+  'strict in the page'
   /** Builds a REAL `Error`, unlike ../orivon-error.ts's isolated-world twin -- see README.md's Design notes for why, and why this file cannot import that one either way. */
   function toOrivonError (
     code: OrivonErrorCode,
