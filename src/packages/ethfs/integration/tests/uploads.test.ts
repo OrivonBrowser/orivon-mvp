@@ -166,6 +166,47 @@ describe('what the node keeps of an upload', () => {
   })
 })
 
+describe('whose records are let go of', () => {
+  it('drops the records of the spaces the browser retired, and every record at a clear, and nothing else of the storage', () => {
+    const storage = createMemoryStorage()
+    storage.setItem('theme', 'dark')
+    const keep = createUploadKeep(storage)
+    keep.keep('plan-1', upload('space-1'))
+    keep.keep('plan-2', upload('space-2'))
+    keep.retired(['space-1'], false)
+    expect(keep.get('space-1', 'plan-1')).toBeUndefined()
+    expect(keep.get('space-2', 'plan-2')).toBeDefined()
+    keep.retired([], true)
+    expect(held(storage)).toEqual(['theme'])
+  })
+
+  it('drops a record older than a day when the page starts and when it is read', () => {
+    const storage = createMemoryStorage()
+    const { now, advance } = clock()
+    const keep = createUploadKeep(storage, now)
+    keep.keep('plan-1', upload())
+    keep.keep('plan-2', upload())
+    advance(KEPT_MS + 1)
+    expect(keep.get(OWNER, 'plan-1')).toBeUndefined()
+    expect(held(storage)).toEqual(['upload/plan-2'])
+    createUploadKeep(storage, now)
+    expect(held(storage)).toEqual([])
+  })
+
+  it('makes room from the site that holds the most, so one that uploads much does not push out another\'s', () => {
+    const storage = createMemoryStorage()
+    const { now, advance } = clock()
+    const keep = createUploadKeep(storage, now)
+    keep.keep('quiet', upload('space-quiet'))
+    for (let at = 0; at < MAX_KEPT * 2; at++) {
+      advance(1)
+      keep.keep(`busy-${String(at)}`, upload('space-busy'))
+    }
+    expect(storage.length).toBe(MAX_KEPT)
+    expect(keep.get('space-quiet', 'quiet')).toBeDefined()
+  })
+})
+
 describe('the storage held in memory', () => {
   it('holds, lists and removes values as the page\'s own storage does', () => {
     const storage = createMemoryStorage()
