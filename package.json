@@ -110,7 +110,7 @@
     "ipns": "^11.0.1",
     "micro-eth-signer": "0.20.1",
     "multiformats": "^14.0.5",
-    "orivon-shim": "git+ssh://git@github.com/OrivonBrowser/orivon-shim.git#22f2f8a327dd5b30245adc96cbccb67a1ca5daba",
+    "orivon-shim": "git+ssh://git@github.com/OrivonBrowser/orivon-shim.git#bda3d71bc92b00a2b3c8646dfeff610df5764d12",
     "os-browserify": "^0.3.0",
     "pako": "^3.0.1",
     "path-browserify": "^1.0.1",
