@@ -1,5 +1,5 @@
-// favicon-fetch.ts's memory of icons it has already fetched, as `data:` URLs keyed
-// by the candidate URL asked for. Pure, so it is tested with no Electron.
+// favicon-fetch.ts's memory of icons it has already fetched, as `data:` URLs under
+// the key it builds for each. Pure, so it is tested with no Electron.
 
 /** Least recently used dropped first, bounded by entry count and by total
  * characters, because any page can name any number of icon URLs and each
@@ -28,6 +28,11 @@ export class FaviconCache {
       if (this.entries.size <= this.maxEntries && this.chars <= this.maxChars) break
       this.forget(oldest)
     }
+  }
+
+  clear (): void {
+    this.entries.clear()
+    this.chars = 0
   }
 
   private forget (url: string): void {

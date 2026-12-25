@@ -265,10 +265,14 @@ describe('captureFaviconInto', () => {
     await captureFaviconInto(makeTarget(), [icon], () => 'https://a.example/', () => true, () => {})
 
     const target = makeTarget()
-    await captureFaviconInto(target, [icon], () => 'https://c.example/', () => true, () => {})
+    await captureFaviconInto(target, [icon], () => 'https://a.example/elsewhere', () => true, () => {})
 
     expect(net.request).toHaveBeenCalledTimes(1)
     expect(target.favicon).not.toBeNull()
+
+    mockRequestOnce((request) => { request.emit('response', respondOk(200, [PNG_BYTES])) })
+    await captureFaviconInto(makeTarget(), [icon], () => 'https://c.example/', () => true, () => {})
+    expect(net.request).toHaveBeenCalledTimes(2)
   })
 
   // page-favicon-updated does not fire again for a hash change, a

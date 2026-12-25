@@ -381,11 +381,41 @@ const MAX_CACHED_FAVICONS = 256
 const MAX_CACHED_FAVICON_CHARS = 16 * 1024 * 1024
 
 /** In memory only. Only successful fetches are cached, so a temporarily-down
- * favicon host is retried on the next visit rather than staying null. Keyed
- * by the candidate URL that was actually asked for, before any redirect -- a
- * page whose icon moves on its host is picked up again the next time
- * `page-favicon-updated` fires with a changed candidate list. */
+ * favicon host is retried on the next visit rather than staying null. Keyed by
+ * the session, the route and the declaring page's site beside the candidate URL:
+ * an icon one of them was given is asked again by any other, so an icon's host
+ * cannot tell that two are one person. The URL is the one asked for, before any
+ * redirect, so a page whose icon moves on its host is picked up again the next
+ * time `page-favicon-updated` fires with a changed candidate list. */
 const faviconCache = new FaviconCache(MAX_CACHED_FAVICONS, MAX_CACHED_FAVICON_CHARS)
+
+/** A number for each session object, for the key above; 0 is none. */
+const sessionNumbers = new WeakMap<Session, number>()
+let sessionsNumbered = 0
+
+function numberOf (session: Session | undefined): number {
+  if (session === undefined) return 0
+  const known = sessionNumbers.get(session)
+  if (known !== undefined) return known
+  sessionsNumbered += 1
+  sessionNumbers.set(session, sessionsNumbered)
+  return sessionsNumbered
+}
+
+function cacheKey (url: string, pageUrl: string, pageSession: Session | undefined, route: Session | undefined): string {
+  let site = pageUrl
+  try {
+    site = new URL(pageUrl).origin
+  } catch {
+    // Not an address: it shares with nothing but itself.
+  }
+  return JSON.stringify([numberOf(pageSession), numberOf(route), site, url])
+}
+
+/** For clearing browsing data: an icon kept is a record of where the person has been. */
+export function clearFaviconCache (): void {
+  faviconCache.clear()
+}
 
 /** The one exported function that reaches the network, answered from
  * faviconCache when it can be. Returns null on any failure (offline,
@@ -405,10 +435,11 @@ export async function fetchFaviconDataUrlCached (url: string, pageUrl: string, s
   const relay = route === undefined ? relayLookup() : undefined
   if (!(await isSafeFaviconUrl(url, pageUrl, relay === undefined ? electronResolveHost : resolvedByRelay(relay), { routed: route !== undefined }))) return null
 
-  const cached = faviconCache.get(url)
+  const key = cacheKey(url, pageUrl, pageSession, route)
+  const cached = faviconCache.get(key)
   if (cached !== undefined) return cached
 
   const result = await fetchUnchecked(url, pageUrl, pageSession, routeLookup, route !== undefined)
-  if (result !== null && stillWanted()) faviconCache.set(url, result)
+  if (result !== null && stillWanted()) faviconCache.set(key, result)
   return result
 }
