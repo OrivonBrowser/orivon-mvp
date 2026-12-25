@@ -98,6 +98,20 @@ describe('restorePinnedServing -- what a start checks', () => {
     expect(warned).toHaveBeenCalled()
   })
 
+  it('answers nothing of an app that holds grants and whose files are damaged, also when the damage cannot be recorded', async () => {
+    const origin = 'https://start-unmarked.example'
+    const storage = await freshStorage()
+    await pinApp(storage, origin)
+    await storage.writeAsset(origin, '/.well-known/orivon.json', utf8('{ not a manifest'))
+    storage.writeFullCheckMark = async () => { throw new Error('the disk is full') }
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    const { serve, session } = await start()
+
+    await serve.registerServingFor(storage, origin, { app: { hasGrantsSync: () => true, grants: async () => [] } } as never)
+
+    expect((await handlerOf(session)(new Request(`${origin}/`))).status).toBe(404)
+  })
+
   it('keeps going past an app that could not be restored, and checks the others', async () => {
     const storage = await freshStorage()
     await pinApp(storage, 'https://start-one.example')

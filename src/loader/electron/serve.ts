@@ -356,7 +356,8 @@ async function serveResolved (storage: LoaderStorage, origin: string, resolved: 
   // and the mark has it fetch the bundle again even where the name has not moved.
   if (pinnedManifest === undefined) {
     await saveCheckRecord(storage, origin, undefined)
-    await storage.writeFullCheckMark(origin, true)
+    // Not thrown: an origin that carries authority must still get the handler below that refuses everything.
+    await storage.writeFullCheckMark(origin, true).catch((error: unknown) => { console.error('[loader] could not mark the damaged files of', origin, error) })
   }
   if (pinnedManifest === undefined && !carriesLiveAuthority(origin, broker)) {
     // README.md, "When the cached bundle fails verification": serve nothing,
