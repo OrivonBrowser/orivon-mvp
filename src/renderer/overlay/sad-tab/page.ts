@@ -4,7 +4,7 @@ import type { SadTabView } from '../../../main/sad-tab/sad-tab-overlay.js'
 import { h } from '../../pages/shared/dom.js'
 import { warningIcon } from '../../pages/shared/icons.js'
 import type { Overlay, OverlayPage } from '../kit.js'
-import { shortenMiddle } from './address.js'
+import { shortenAddress } from './address.js'
 import './sad-tab.css'
 
 /** What fits on one line of the card at its width. */
@@ -40,7 +40,7 @@ export const sadTabPage: OverlayPage = {
           h('span', { className: 'sad-icon' }, warningIcon()),
           title,
           body,
-          ...(payload.address === '' ? [] : [h('p', { className: 'origin sad-address', title: payload.address }, shortenMiddle(payload.address, ADDRESS_FIT))]),
+          ...(payload.address === '' ? [] : [h('p', { className: 'origin sad-address', title: payload.address }, shortenAddress(payload.address, ADDRESS_FIT))]),
           h('div', { className: 'btn-row' }, ...others, reload)
         )
         reload.focus()

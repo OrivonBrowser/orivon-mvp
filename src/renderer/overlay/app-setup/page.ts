@@ -5,7 +5,7 @@ import type { SetupSheetView } from '../../../main/app-setup/setup-text.js'
 import { h } from '../../pages/shared/dom.js'
 import { warningIcon } from '../../pages/shared/icons.js'
 import type { Overlay, OverlayPage } from '../kit.js'
-import { shortenMiddle } from '../sad-tab/address.js'
+import { shortenAddress } from '../sad-tab/address.js'
 import './app-setup.css'
 
 /** What fits on one line of the sheet at its width. */
@@ -37,7 +37,7 @@ export const appSetupPage: OverlayPage = {
         card.replaceChildren(
           h('span', { className: 'app-setup-icon' }, warningIcon()),
           h('h1', { className: 'sheet-title', id: 'app-setup-title' }, payload.title),
-          ...(payload.address === '' ? [] : [h('p', { className: 'origin app-setup-address', title: payload.address }, shortenMiddle(payload.address, ADDRESS_FIT))]),
+          ...(payload.address === '' ? [] : [h('p', { className: 'origin app-setup-address', title: payload.address }, shortenAddress(payload.address, ADDRESS_FIT))]),
           h('p', { className: 'app-setup-text', id: 'app-setup-text' }, payload.body),
           ...(payload.files.length === 0 ? [] : [h('ul', { className: 'app-setup-files' }, ...payload.files.map((file) => h('li', { title: file }, file)))]),
           ...(payload.more === '' ? [] : [h('p', { className: 'app-setup-more' }, payload.more)]),
