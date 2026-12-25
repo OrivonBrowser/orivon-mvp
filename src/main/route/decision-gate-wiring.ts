@@ -6,6 +6,8 @@ import { createDecisionGate, DECISION_WAIT_MS } from '../verifier/decision-gate.
 import { decideByConnecting } from '../verifier/decide-by-connecting.js'
 import { setDecisionGate } from '../verifier/partition-stamp.js'
 import { createOwnReadDecider, setOwnReadDecider } from './own-read-decision.js'
+import { proxyAnswerFor, proxySetOverran, proxySettled } from './proxy-answers.js'
+import { awaitFinding, wouldRunSystemCode } from './system-code.js'
 
 export interface DecisionGateWiring {
   /** The credentials of the front Orivon runs at `info.port` on this computer, or none. */
@@ -25,10 +27,16 @@ export interface DecisionGateWiring {
 export function installDecisionGate (wiring: DecisionGateWiring): void {
   const gate = createDecisionGate({
     connect: async (target, host) => {
-      const answer = (await (target as Session).resolveProxy(`https://${host}/`)).trim()
+      // A session on the system's config hands the host to the system's script (T90): it is asked only once it holds a config of Orivon's own.
+      if (wouldRunSystemCode(target)) await awaitFinding()
+      await proxySettled(target).catch(() => {})
+      if (wouldRunSystemCode(target) || proxySetOverran(target)) return false
+      const answer = (await proxyAnswerFor(target as Session, `https://${host}/`)).trim()
       const port = /^PROXY 127\.0\.0\.1:(\d+)$/.exec(answer)?.[1]
       const credentials = port === undefined ? undefined : wiring.credentialsOfFront({ isProxy: true, host: '127.0.0.1', port: Number(port) })
-      if (port !== undefined && credentials !== undefined) await decideByConnecting(Number(port), credentials, host, DECISION_WAIT_MS)
+      if (port === undefined || credentials === undefined) return false
+      await decideByConnecting(Number(port), credentials, host, DECISION_WAIT_MS)
+      return true
     },
     refused: wiring.refusalNoted
   })
