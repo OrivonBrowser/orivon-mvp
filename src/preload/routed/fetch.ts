@@ -72,7 +72,7 @@ export function installFetchRoute (
     if (typeof rawUrl !== 'string') {
       throw new TypeError('orivon: fetch requires a URL, a URL string, or a Request')
     }
-    const base = typeof target.location?.href === 'string' ? target.location.href : undefined
+    const base = target.document?.baseURI ?? target.location?.href
     const url = new URL(rawUrl, base)
     // Attribution runs SYNCHRONOUSLY, before any `await` -- exactly like `../
     // surface/main-world-attribution.ts`'s `guarded`, and for the same reason: an
@@ -103,6 +103,7 @@ export function installFetchRoute (
       body,
       signal,
       redirect: init?.redirect ?? requestLike?.redirect ?? 'follow',
+      integrity: String(init?.integrity ?? requestLike?.integrity ?? ''),
       // A caller that passed its own signal runs its own clock.
       idle: init?.signal === undefined || init.signal === null
     })

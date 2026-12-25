@@ -43,6 +43,7 @@ export interface RoutedFetchInit {
   body?: unknown
   signal?: AbortSignal | null
   redirect?: RequestRedirect
+  integrity?: string
 }
 
 /** A `Request`, or anything else `fetch()` accepts, read only for the members a `Request` carries. */
@@ -53,6 +54,7 @@ export interface RoutedFetchRequestLike {
   signal?: AbortSignal | null
   body?: unknown
   redirect?: RequestRedirect
+  integrity?: string
   clone?: () => { arrayBuffer: () => Promise<ArrayBuffer> }
 }
 
@@ -72,6 +74,8 @@ export interface RoutedRequest {
   readonly redirect: RequestRedirect
   /** Arms the idle timeout; a caller holding its own signal or timer manages silence itself. */
   readonly idle: boolean
+  /** `fetch`'s Subresource Integrity metadata: the body is read whole and checked before the response is handed over. */
+  readonly integrity?: string
   readonly onUploadProgress?: (loaded: number, total: number) => void
 }
 
