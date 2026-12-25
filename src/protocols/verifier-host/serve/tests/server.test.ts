@@ -24,6 +24,7 @@ import { GatewayPool } from '../../../gateways/gateways.js'
 import { buildDag, fakeGateways } from '../../../../packages/ipfs/library/tests/dag.test-helpers.js'
 import { routeDomains, routeNothing } from '../../../tests/name-router.test-helpers.js'
 import { rowOf, sitesOf } from './ipfs-row.test-helpers.js'
+import { NODE_ROW_ID } from '../../../../packages/ipfs/integration/tests/ipfs-rows.test-helpers.js'
 import { NOT_CONTENT, cidOf, ipfsContent } from '../../../resolution/tests/content-pointers.test-helpers.js'
 
 const ROOT = 'bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi'
@@ -187,7 +188,7 @@ describe('the .eth loopback server', () => {
     expect(reply.status).toBe(200)
     expect(reply.body.toString()).toBe('<h1>home</h1>')
     expect(reply.headers['content-type']).toBe('text/html; charset=utf-8')
-    expect(reply.headers.etag).toBe(`"${ROOT}"`)
+    expect(reply.headers.etag).toBe(`"${NODE_ROW_ID}/${ROOT}"`)
     expect(reply.headers['cache-control']).toBe('no-cache')
     expect(reply.headers['x-content-type-options']).toBe('nosniff')
     expect(reply.headers['content-security-policy']).toBe("treat-as-public-address; frame-ancestors 'self'")
@@ -207,7 +208,7 @@ describe('the .eth loopback server', () => {
 
   it('answers a matching validator with 304 before opening anything, carrying the same CSP a full reply would', async () => {
     opened.length = 0
-    const reply = await get('/app.js', { headers: { 'if-none-match': `"${ROOT}"` } })
+    const reply = await get('/app.js', { headers: { 'if-none-match': `"${NODE_ROW_ID}/${ROOT}"` } })
     expect(reply.status).toBe(304)
     expect(opened).toEqual([])
     // A copy cached from before this CSP existed must not keep revalidating under its old headers.
@@ -215,7 +216,7 @@ describe('the .eth loopback server', () => {
   })
 
   it('serves a site with no root without a validator, never cached, and ignores a validator', async () => {
-    const reply = await get('/app.js', { host: 'rootless.eth', headers: { 'if-none-match': `"${ROOT}"` } })
+    const reply = await get('/app.js', { host: 'rootless.eth', headers: { 'if-none-match': `"${NODE_ROW_ID}/${ROOT}"` } })
     expect(reply.status).toBe(200)
     expect(reply.headers.etag).toBeUndefined()
     expect(reply.headers['cache-control']).toBe('no-store')
@@ -272,15 +273,15 @@ describe('the .eth loopback server', () => {
     try {
       const at = (movingServer.address() as AddressInfo).port
       const page = { 'sec-fetch-site': 'same-origin' }
-      expect((await get('/app.js', { port: at, headers: page })).headers.etag).toBe(`"${ROOT}"`)
+      expect((await get('/app.js', { port: at, headers: page })).headers.etag).toBe(`"${NODE_ROW_ID}/${ROOT}"`)
       points = NEXT
       clock.now = SITE_TTL_MS + 1
       await get('/app.js', { port: at, headers: page })
       await new Promise((resolve) => setTimeout(resolve, 20))
-      expect((await get('/app.js', { port: at, headers: page })).headers.etag).toBe(`"${ROOT}"`)
+      expect((await get('/app.js', { port: at, headers: page })).headers.etag).toBe(`"${NODE_ROW_ID}/${ROOT}"`)
       const install = await get('/app.js', { port: at, headers: { 'x-orivon-content-root': NEXT } })
       expect(install.status).toBe(200)
-      expect(install.headers.etag).toBe(`"${NEXT}"`)
+      expect(install.headers.etag).toBe(`"${NODE_ROW_ID}/${NEXT}"`)
       const fromPage = await get('/app.js', { port: at, headers: { ...page, 'x-orivon-content-root': NEXT } })
       expect(fromPage.status).toBe(409)
       expect(fromPage.body.toString()).toContain(`now points to ${ROOT}`)
@@ -332,7 +333,7 @@ describe('the .eth loopback server', () => {
     expect(page.headers['content-type']).toBe('text/html; charset=utf-8')
     expect(page.headers['x-content-type-options']).toBe('nosniff')
     expect(page.headers['content-security-policy']).toBe("default-src 'none'; style-src 'unsafe-inline'; treat-as-public-address; frame-ancestors 'self'")
-    expect(page.headers.etag).toBe(`"${ROOT}"`)
+    expect(page.headers.etag).toBe(`"${NODE_ROW_ID}/${ROOT}"`)
   })
 
   it('answers a listing whole and without ranges, whatever range or method asks', async () => {

@@ -22,6 +22,8 @@ const isTunnelGoneWord = (value: unknown): value is TunnelGoneWord => typeof val
 /** Chromium's codes for a `CONNECT` answered with a failure and for a proxy that could not be used. */
 const TUNNEL_FAILED = -111
 const PROXY_FAILED = -130
+/** What a request the browser cancelled itself reports: the stamp cancels the load of a site it holds back when no front decided its name. */
+const BLOCKED_BY_CLIENT = -20
 
 const COMPUTER_PROXY = 'your computer\'s proxy'
 
@@ -80,12 +82,24 @@ export function isBridgeSheetWord (value: unknown): value is BridgeSheetWord {
   return value === 'carry' || isTunnelGoneWord(value) || isNameRefusalWord(value) || isSiteRefusalWord(value) || value === 'not-found' || value === 'no-answer' || value === 'sign-in' || value === 'refused' || value === 'unreachable' || value === 'inside' || value === 'anonymity' || value === 'unsure' || value === 'unpinned'
 }
 
+/** The word a front noted for a name it refused, if it noted one for `url`. */
+function nameWordFor (url: string): NameRefusalWord | undefined {
+  try {
+    const { protocol, hostname, port } = new URL(url)
+    const found = source?.reasonFor(hostname, port === '' ? (protocol === 'http:' ? 80 : 443) : Number(port))
+    return isNameRefusalWord(found) ? found : undefined
+  } catch {
+    return undefined
+  }
+}
+
 /**
  * Why a front did not carry the load of `url` that failed with `code` in a tab of `session`; undefined for any other failure. A word noted for the host is that word; a
  * session on a front that failed with no word noted is `carry`; a session that is not on a front gets only a front's word for a name it refused, and what its tunnel's proxy answered for a site.
  */
 export function bridgeSheetWordFor (session: object, url: string, code: number): BridgeSheetWord | undefined {
-  if (source === undefined || (code !== TUNNEL_FAILED && code !== PROXY_FAILED)) return undefined
+  if (source === undefined || (code !== TUNNEL_FAILED && code !== PROXY_FAILED && code !== BLOCKED_BY_CLIENT)) return undefined
+  if (code === BLOCKED_BY_CLIENT) return nameWordFor(url)
   const gone = source.goneTunnel?.(session)
   if (gone !== undefined) return `${TUNNEL_GONE}${gone}`
   const onFront = source.onBridge(session)

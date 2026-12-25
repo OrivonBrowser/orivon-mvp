@@ -155,3 +155,16 @@ describe('a page held before its integration was judged Web3', () => {
     expect(askAbout.mock.calls[0]?.[1]).toMatchObject({ origin: PAGE, server: 'Fixture protocol', scheme: 'https' })
   })
 })
+
+describe('what the person confirmed on a claimed scheme\'s page', () => {
+  it('holds for the integration that serves it, and is asked again when another serves the scheme', async () => {
+    const { source } = setup()
+    askAbout.mockImplementation(async (_caller, facts) => ({ load: true, kept: facts.grants.map(({ key }) => key), dropped: [] }))
+    await source.held({ host: 'hello.fixproto.orivon', row: HANDLE, server: 'Fixture protocol', navigation: true })
+    expect(source.holds(PAGE)).not.toContain('https')
+    ADDRESSES.claimSchemes([{ ...CLAIM, by: { row: 'p0123456789ac', name: 'Another protocol' } }])
+    expect(source.holds(PAGE)).toContain('https')
+    ADDRESSES.claimSchemes([CLAIM])
+    expect(source.holds(PAGE)).not.toContain('https')
+  })
+})

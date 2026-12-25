@@ -45,6 +45,16 @@ export function entityTagOf (root: string, row: string | undefined, site: Pick<M
 }
 
 /**
+ * The root a tag names for the page of `site` when no claim or integration reading it names a row (`servedBy` undefined): a page whose bytes rest on an installed source's word (a reader's check, or
+ * none) names that source too, since two sources of one record report the same root and what one sent must never be validated under the other.
+ */
+export function taggedRootOf (root: string, servedBy: string | undefined, site: Pick<MountedSite, 'servedFrom'>, installed: Readonly<Record<string, unknown>>): string {
+  const served = site.servedFrom
+  const onItsWord = served !== undefined && (served.checkedBy !== undefined || served.checks === 'unchecked')
+  return servedBy === undefined && onItsWord && served.source !== undefined && Object.hasOwn(installed, served.source) ? `${served.source}/${root}` : root
+}
+
+/**
  * The headers of the 304 that answers a revalidation. The core's policy goes on it only for a page no row served: a row's answer may have narrowed it, the
  * 304 is answered without asking the row, and a browser replaces the stored policy with the one a 304 carries, so a 304 of a row's page says none.
  */

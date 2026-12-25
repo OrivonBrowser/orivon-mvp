@@ -127,9 +127,9 @@ export function installPartitionStamp (target: Session, choiceOf: (origin: strin
     // every mark is stripped there, the page's and the loader's own, and none is set.
     const { decision, gate } = await settledDecision(target, askRouteOf, host)
     const carries = ADDRESSES.mayCarryVerifierMarks(host, decision)
-    // A wait that no front answered, for a site the person holds back from a source nothing can check, cancels the request: the connection Chromium makes next reaches the verifier,
-    // which would load the site from that source. Every other request that ends so goes out stripped.
-    const unanswered = !carries && gate !== undefined && decision === undefined && !gate.refused(host)
+    // A wait that ended with no decision, for a site the person holds back from a source nothing can check, cancels the request: the connection Chromium makes next asks the name again,
+    // which may answer this time, and the verifier would load the site from that source. Every other request that ends so goes out stripped.
+    const unanswered = !carries && gate !== undefined && decision === undefined
     if (!carries && !unanswered) return { ...current, requestHeaders: withoutVerifierMarks(current.requestHeaders) }
     let frame: WebFrameMain | null | undefined
     try {

@@ -11,9 +11,11 @@ import type { Protocol } from './protocol.js'
 import { CHECK_WORDS, badgeOfType, rowNameOf, rowTypeOf } from './resolution/load-order.js'
 import type { InstalledRows, LoadRow } from './resolution/load-order.js'
 import { yesReasonOf } from './row-says.js'
-import { IDENTITY_TEXT, NoIntegrationNow, RecordsNotLoaded, ResolutionError, SourceHeld, SourceOffered, mostSpecificFailure, sourceOffered } from './resolution/records.js'
-import type { ContentIdentity, ContentRoot, NameRecord, RecordType, ResolutionFailure, SourceChecks, SourceFailure } from './resolution/records.js'
+import { IDENTITY_TEXT, RecordsNotLoaded, ResolutionError, SourceHeld, SourceOffered, sourceOffered } from './resolution/records.js'
+import type { ContentIdentity, ContentRoot, NameRecord, RecordType, SourceChecks, SourceFailure } from './resolution/records.js'
 import type { DataGatherer, MountedSite, NameResolver, Namespace, ResolveOptions, ServedFrom } from './resolution/providers.js'
+import { attemptOf, exhausted } from './resolution/attempts.js'
+import type { Attempt } from './resolution/attempts.js'
 import { openStep } from './resolution/progress.js'
 import { readPointerOf } from './resolution/record-address.js'
 import type { LoadProgress } from './resolution/progress.js'
@@ -31,40 +33,6 @@ export interface ResolvedName {
   /** The handle of the row of the person's order whose records these are, when a row of a group chose them. */
   readonly row?: string
   readonly records: readonly NameRecord[]
-}
-
-interface Attempt {
-  readonly provider: string
-  readonly failure: ResolutionFailure
-  readonly message: string
-  readonly sourceFault: boolean
-  /** The walk's pointer key of the record the attempt was for; absent for a resolver's. */
-  readonly key?: string
-  /** The row answered that no integration is on for its scheme. */
-  readonly noIntegration?: NoIntegrationNow
-  readonly retryInMs?: number
-  readonly lasting?: true
-}
-
-function attemptOf (provider: string, error: unknown): Attempt {
-  if (error instanceof ResolutionError) return { provider, failure: error.failure, message: error.message, sourceFault: error.sourceFault, ...(error.retryInMs !== undefined && { retryInMs: error.retryInMs }), ...(error instanceof NoIntegrationNow && { noIntegration: error }), ...(error.lasting === true && { lasting: true }) }
-  // A bug is not an answer: it must never look like one, nor like a proven absence.
-  return { provider, failure: 'unavailable', message: error instanceof Error ? error.message : String(error), sourceFault: false }
-}
-
-function exhausted (what: string, attempts: readonly Attempt[], installed?: InstalledRows, said?: string): ResolutionError {
-  const reasons = attempts.map((a) => `${rowNameOf(a.provider, installed)}: ${a.message}`).join('; ')
-  // Every row that was asked said no integration is on for what it reads: the person is told that, and not that the address could not be loaded.
-  const idle = attempts.find((a) => a.noIntegration !== undefined)?.noIntegration
-  if (idle !== undefined && attempts.every((a) => a.noIntegration !== undefined)) return idle
-  const failure = mostSpecificFailure(attempts.map((a) => a.failure))
-  // A source fault is kept only when every unverifiable attempt was one.
-  const sourceFault = failure === 'unverifiable' && attempts.filter((a) => a.failure === 'unverifiable').every((a) => a.sourceFault)
-  // The page says one failure, so it is that failure's own wait that says when to try again.
-  const worst = attempts.find((a) => a.failure === failure)
-  const error = new ResolutionError(failure, `${what} (${reasons})`, sourceFault, failure === 'not-found' ? said : undefined, worst?.retryInMs)
-  if (worst?.lasting === true) error.lasting = true
-  return error
 }
 
 const WORDS_OF_LIST = new Intl.ListFormat('en', { style: 'long', type: 'conjunction' })
@@ -465,14 +433,20 @@ export class ProtocolRegistry {
       request.loading?.(step.row)
       const listed = openStep(request.progress, { stage: 'content', by: rowNameOf(step.row, this.installed), label: LOADING_LABEL, limitMs: budget })
       const timed = time.row(signal, budget)
+      let unchecked: SourceHeld | undefined
       try {
         const hints = { fallback, ...(request.party !== undefined && { party: request.party }), ...(listed !== undefined && { report: listed.report }) }
         const mounted = await unlessAborted(timed.run(async () => await gatherer.mount(name, [step.record, ...anchorsFor(step.row, records, gatherer)], timed.signal, partition, hints)), timed.timeout)
         const report = checkedReport(mounted, type, step.record)
         const checks = checksOf(mounted.root, type, report, Object.hasOwn(this.installed, step.row) && this.installed[step.row]?.checksIdentity === true)
-        if (Object.hasOwn(this.installed, step.row) && this.installed[step.row]?.checksIdentity !== true && (checks === 'unchecked' || checks === 'unprotected') && isHeldStep({ ...step, checked: false }, request.holdUnchecked)) throw heldAt(name, { ...step, checked: false }, this.installed, request.nameRow) // vouching for nothing, it is a source nothing can check, whatever its type promised
         if (request.checkedOnly === true && checks !== 'verified') throw new ResolutionError('unavailable', 'it vouched for no identity of the content it loaded, and a page is answered only with content that was checked')
         if (request.checkedOnly === true && readersWord(mounted.root, checks, step.row, this.installed) && !(await (request.readerCounts?.(step.row, signal) ?? false))) throw new ResolutionError('unavailable', 'the reader it was read through checked the content on its word alone, and the providers in use rate that word too low for a page to be told the content was checked')
+        // The plan cannot tell of every step whether its mount will be checked (a source that reports no identity, a record that names a key): the hold is applied to what came back.
+        if (checks !== 'verified' && checks !== 'ddoc' && isHeldStep({ ...step, checked: false }, request.holdUnchecked)) {
+          unchecked = heldAt(name, step, this.installed, request.nameRow)
+          listed?.asking(heldWords(step))
+          throw unchecked
+        }
         const reason = consented.has(step.row) ? mounted.servedFrom?.reason ?? yesReasonOf(step.row, this.installed) : mounted.servedFrom?.reason
         const { checkedBy: _theirs, keyedBy: _theirKey, ...gathered } = mounted.servedFrom ?? {}
         const servedFrom: ServedFrom = { ...gathered, source: step.row, record: type, checks, ...(reason !== undefined && { reason }), ...(readersWord(mounted.root, checks, step.row, this.installed) && { checkedBy: { id: step.row, name: rowNameOf(step.row, this.installed) } }), ...(keyedReader(mounted.root, report, step.row, this.installed) && { keyedBy: { id: step.row, name: rowNameOf(step.row, this.installed) } }), failed }
@@ -480,7 +454,8 @@ export class ProtocolRegistry {
         const next = plan.steps.slice(index + 1).find((later) => later.kind === 'ask' && later.records.some((offered) => pointerKey(offered.pointer) === key))
         return { site: { ...mounted, servedFrom }, candidates: plan.candidates, ...(next !== undefined && { askAfter: next.row }) }
       } catch (error) {
-        if (error instanceof SourceHeld) { listed?.asking(heldWords(step)); throw error } // a hold is no failure of the source
+        // A hold is no failure of the row: the walk stops there, and no later row is tried.
+        if (error === unchecked) throw error
         const thrown = attemptOf(step.row, error)
         const attempt: Attempt = timed.timeout.aborted && !signal.aborted && !thrown.sourceFault
           ? { provider: step.row, failure: 'unavailable', message: `did not answer within ${String(Math.round(timed.tookMs() / 100) / 10)} s`, sourceFault: false }
