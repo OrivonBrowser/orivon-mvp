@@ -77,7 +77,8 @@ export function leaveForOpen (record: TabRecord, from: string, url: string, part
     const next = partitionForTab(address, record.tunnelChoice)
     return next === undefined || next === partition
   }
-  return leaveFor(from, target, partition, { origin: holder, stays })
+  // A popup with nothing in it yet is not the app's own blank document: its open was judged as it was made, so its first address is held to the same rule as the next.
+  return leaveFor(from, target, from === '' ? undefined : partition, { origin: holder, stays })
 }
 
 interface NavigationEvent {

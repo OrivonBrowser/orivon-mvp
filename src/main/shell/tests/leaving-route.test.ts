@@ -247,4 +247,10 @@ describe('leaveForOpen on a website opened through an app\'s tunnel', () => {
     leaveForOpen(record, 'https://news.example/', 'ipfs://some-name.eth/', 'orivon-route-tab-1')
     expect(leaveFor).toHaveBeenCalledWith('https://news.example/', 'https://some-name.eth/', 'orivon-route-tab-1', { origin: 'https://routed.example', stays: expect.any(Function) })
   })
+
+  it('judges the first address of a popup held in the app\'s session as a held page\'s, not as the app\'s own', () => {
+    const held = { partition: 'persist:app-1', heldRoute: { origin: 'https://routed.example', partition: 'persist:app-1' }, host: { services: undefined } } as never
+    leaveForOpen(held, '', 'https://news.example/', 'persist:app-1')
+    expect(leaveFor).toHaveBeenCalledWith('', 'https://news.example/', undefined, { origin: 'https://routed.example', stays: expect.any(Function) })
+  })
 })
