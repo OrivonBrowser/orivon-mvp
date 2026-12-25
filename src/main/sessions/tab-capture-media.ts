@@ -31,11 +31,10 @@ export function allowTabCaptureMediaRequest (contents: WebContents, details: obj
   // shape this carve-out expects, and the safe reading of "not confirmed
   // main-frame" is "refuse it".
   const isMainFrame = details !== undefined && 'isMainFrame' in details && details.isMainFrame === true
-  // The committed frame, not getURL(): that one can already name a page still loading.
-  if (!isHttpOrHttpsUrl(contents.mainFrame.url)) return false
   const now = Date.now()
   const allowed = isTabCaptureMediaRequestAllowed(origin, contents.id, mediaTypes, isMainFrame, now)
-  if (!allowed) return false
+  // The committed frame, not getURL(): that one can already name a page still loading.
+  if (!allowed || !isHttpOrHttpsUrl(contents.mainFrame.url)) return false
   const extensionId = extensionIdFromChromeExtensionOrigin(origin)
   if (extensionId !== undefined) markTabCaptureGrantConsumed(extensionId, contents.id, now)
   return true
