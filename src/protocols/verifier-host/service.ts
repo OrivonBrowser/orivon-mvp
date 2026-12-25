@@ -13,8 +13,8 @@ import type { ChunkCheckPool } from './chunk-check-pool.js'
 import { startProtocols } from './protocols.js'
 import { startTunnelProtocols } from './tunnel-protocols.js'
 import { NodeLinks } from './node-link.js'
-import { GatewayConsent } from './gateway-consent.js'
-import type { FromHost, NodeNotice, HostConfig, HostReplies, HostRequest, LightClientConfig, LightClientState, RelayToHost, ShellServes, SiteProvenance, TunnelRoute } from './protocol.js'
+import { GatewayConsent, consentKey } from './gateway-consent.js'
+import type { FetchRoute, FromHost, NodeNotice, HostConfig, HostReplies, HostRequest, LightClientConfig, LightClientState, RelayToHost, ShellServes, SiteProvenance, TunnelRoute } from './protocol.js'
 import { createVerifierServer } from './serve/server.js'
 import { ShellRelay } from './serve/shell-relay.js'
 import type { LightClientPace } from './pace.js'
@@ -116,21 +116,21 @@ export async function startHost (config: HostConfig, deps: HostDeps): Promise<Ru
   // The protocols of a tunnel are started at the first request of a website in its profile: a person who uses one tunnel never pays for the other's.
   const tunnelSets = new Map<TunnelRoute, { readonly sites: Sites, readonly route: RoutePace }>()
   // A top-level-domain name is shown by where its content lives, which is known once a gatherer is chosen for its records.
-  const sitesOf = (of: ProtocolRegistry, via: RoutePace): Sites => new Sites(of, Date.now, () => paceOn(via).mountTimeoutMs, (host, gatherer) => {
+  const sitesOf = (of: ProtocolRegistry, via: RoutePace, taken: FetchRoute): Sites => new Sites(of, Date.now, () => paceOn(via).mountTimeoutMs, (host, gatherer) => {
     const served = of.addresses.servedName(host)
     const scheme = of.schemeOfGatherer(gatherer)
     if (served?.namespace.startsWith('.') === true && scheme !== undefined) deps.post({ type: 'name-scheme', host: served.name, scheme })
-  }, (site, partition) => usedGatewaysByYes(site) || (site.servedFrom?.kind === 'node' && consent.pending(partition)))
+  }, (site, partition) => usedGatewaysByYes(site) || (site.servedFrom?.kind === 'node' && consent.pending(consentKey(partition, taken))))
   const tunnelSet = (tunnel: TunnelRoute): { readonly sites: Sites, readonly route: RoutePace } => {
     let set = tunnelSets.get(tunnel)
     if (set === undefined) {
       const protocolsOf = startTunnelProtocols(config, deps, stores, nodes, controls, names, tunnel)
-      set = { sites: sitesOf(new ProtocolRegistry(protocolsOf.protocols), protocolsOf.route), route: protocolsOf.route }
+      set = { sites: sitesOf(new ProtocolRegistry(protocolsOf.protocols), protocolsOf.route, tunnel), route: protocolsOf.route }
       tunnelSets.set(tunnel, set)
     }
     return set
   }
-  const sites = new RoutedSites(sitesOf(registry, route), (tunnel) => tunnelSet(tunnel).sites)
+  const sites = new RoutedSites(sitesOf(registry, route, 'direct'), (tunnel) => tunnelSet(tunnel).sites)
   const certificate = createRunCertificate()
   const shell = new ShellRelay({ post: deps.post, ownReadToken: config.shell?.ownReadToken })
   shell.setServed(config.shell?.origins ?? [])

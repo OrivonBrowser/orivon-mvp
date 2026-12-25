@@ -25,7 +25,7 @@ import { allowlisted, DEFAULT_CCIP_LIMITS, guardedCcipRequest } from './egress.j
 import type { CcipDeps } from './egress.js'
 import { withDnsFallback } from './dns-fallback.js'
 import { createFixtureResolver } from './fixture-resolver.js'
-import type { HostConfig, LightClientOffNotice } from './protocol.js'
+import type { FetchRoute, HostConfig, LightClientOffNotice } from './protocol.js'
 import { NodeUnavailable } from './node-link.js'
 import type { NodeLink, NodeLinks } from './node-link.js'
 import { IPFS_NODE_IDENTITY, IPFS_NODE_WORDS, PARTITION_HEADER } from '../ipfs-node/protocol.js'
@@ -36,7 +36,7 @@ import type { HostDeps, LightClient } from './service.js'
 import { lightClientPace, paceOn, routeFor } from './pace.js'
 import { DIRECT_ROUTE } from '../route-pace.js'
 import type { RoutePace } from '../route-pace.js'
-import { GatewayConsent } from './gateway-consent.js'
+import { GatewayConsent, consentKey } from './gateway-consent.js'
 import { lightClientFetch } from './light-client/lane-fetch.js'
 import { SwarmChunkDatabase } from './swarm-chunk-database.js'
 import { keptIn } from './swarm-chunk-memory.js'
@@ -175,7 +175,7 @@ function startIpfs (config: HostConfig, deps: HostDeps, node: NodeLink | undefin
   }
   if (config.ipfsNode === undefined || node === undefined) return ipfsProtocol(viaGateways)
   const nameServiceFetch = allowlisted(config.ipnsNameServices, reach, 'the IPFS gatherer')
-  return ipfsFromNode({ config, ipfsNode: config.ipfsNode, node, nodeFetch: allowlisted([config.ipfsNode.endpoint], deps.fetch, 'the IPFS node'), nameServiceFetch, viaGateways, common, controls, nodeRoute: nodeRouteOf(config, route) })
+  return ipfsFromNode({ config, ipfsNode: config.ipfsNode, node, nodeFetch: allowlisted([config.ipfsNode.endpoint], deps.fetch, 'the IPFS node'), nameServiceFetch, viaGateways, common, controls, taken: 'direct', nodeRoute: nodeRouteOf(config, route) })
 }
 
 /** The route a local node's reads wait for: the host's route when the node runs through the tunnel, a direct connection's otherwise. */
@@ -198,6 +198,8 @@ export interface IpfsFromNode {
   /** The route the node's reads wait for: the node's own network, which is direct unless the node runs through the tunnel. */
   readonly nodeRoute: RoutePace
   readonly controls: HostControls
+  /** The route of the websites served, under which the person's yes is kept. */
+  readonly taken: FetchRoute
   /** Why the node must not serve, in words, when something other than the node's own state says so. */
   readonly refusal?: () => string | undefined
 }
@@ -221,7 +223,7 @@ export function ipfsFromNode (parts: IpfsFromNode): Protocol {
   return ipfsProtocolOf(createNodeFirstGatherer({
     node: createIpfsGatherer(viaNode),
     gateways: createIpfsGatherer(parts.viaGateways),
-    takeConsent: (partition) => controls.consent.take(partition),
+    takeConsent: (partition) => controls.consent.take(consentKey(partition, parts.taken)),
     ready: async (signal) => {
       const refused = parts.refusal?.()
       if (refused !== undefined) throw new Error(refused)

@@ -8,7 +8,8 @@ import type { DataGatherer, GatheredFile, MountedSite, NameResolver } from '../.
 import { ProtocolRegistry } from '../../../registry.js'
 import { defineProtocol } from '../../../protocol.js'
 import { ENS } from '../../../ens/descriptor.js'
-import { OWN_READ_HEADER, PARTITION_HEADER, ROUTE_HEADER, SHELL_ANSWERED_HEADER } from '../../../../loader/fetch/content-root.js'
+import { browserProof } from '../../../../loader/fetch/browser-proof.js'
+import { BROWSER_PROOF_HEADER, OWN_READ_HEADER, PARTITION_HEADER, ROUTE_HEADER, SHELL_ANSWERED_HEADER } from '../../../../loader/fetch/content-root.js'
 import type { FromHost, RelayRequest } from '../../protocol.js'
 import { createRunCertificate } from '../certificate.js'
 import { createVerifierServer } from '../server.js'
@@ -63,7 +64,7 @@ interface Reply { status: number, headers: Record<string, string | string[] | un
 async function get (path: string, options: { host?: string, method?: string, headers?: Record<string, string> } = {}): Promise<Reply> {
   const host = options.host ?? 'kept.eth'
   return await new Promise((resolve) => {
-    const req = request({ host: '127.0.0.1', port, path, method: options.method ?? 'GET', servername: host, rejectUnauthorized: false, headers: { host, [PARTITION_HEADER]: `https://${host}`, 'sec-fetch-site': 'same-origin', ...options.headers } }, (res) => {
+    const req = request({ host: '127.0.0.1', port, path, method: options.method ?? 'GET', servername: host, rejectUnauthorized: false, headers: { host, [PARTITION_HEADER]: `https://${host}`, 'sec-fetch-site': 'same-origin', [BROWSER_PROOF_HEADER]: browserProof(TOKEN, host), ...options.headers } }, (res) => {
       const chunks: Buffer[] = []
       res.on('data', (chunk: Buffer) => chunks.push(chunk))
       res.on('end', () => { resolve({ status: res.statusCode ?? 0, headers: res.headers, body: Buffer.concat(chunks) }) })

@@ -460,7 +460,7 @@ describe('configureEmbedSession -- the verifier partition header is stripped and
       requestHeaders: { 'x-orivon-partition': 'https://attacker.example' },
       frame: { top: { url: 'https://shown.eth/' } }
     }, callback)
-    expect(callback).toHaveBeenCalledWith({ requestHeaders: { 'x-orivon-partition': 'https://shown.eth' } })
+    expect(callback).toHaveBeenCalledWith({ requestHeaders: { 'x-orivon-partition': 'https://shown.eth', 'x-orivon-proof': expect.any(String) } })
   })
 
   it('strips the header from a subframe request with no top frame to ask, rather than keeping what it sent', () => {
@@ -470,10 +470,12 @@ describe('configureEmbedSession -- the verifier partition header is stripped and
     onBeforeSendHeaders({
       url: 'https://shown.eth/frame',
       resourceType: 'subFrame',
-      requestHeaders: { 'x-orivon-partition': 'https://attacker.example' },
+      requestHeaders: { 'x-orivon-partition': 'https://attacker.example', 'x-orivon-proof': 'made up' },
       frame: undefined
     }, callback)
-    expect(callback).toHaveBeenCalledWith({ requestHeaders: {} })
+    const sent = (callback.mock.calls[0]?.[0] as { requestHeaders: Record<string, string> }).requestHeaders
+    expect(sent).toEqual({ 'x-orivon-proof': expect.any(String) })
+    expect(sent['x-orivon-proof']).not.toBe('made up')
   })
 
   it('is scoped to the verifier-routed hosts, the same way the default session is', () => {

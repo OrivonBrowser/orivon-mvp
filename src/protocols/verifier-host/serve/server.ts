@@ -21,8 +21,8 @@ import { namedPartition } from '../../../loader/fetch/own-site-request.js'
 import type { RunCertificate } from './certificate.js'
 import { ERROR_PAGE_CSP, reloadSeconds, renderCutShortPage, renderErrorPage, renderProxyAsksPage } from './error-pages.js'
 import type { GatewayOffer } from './error-pages.js'
-import { CONSENT_PATH, GatewayConsent } from '../gateway-consent.js'
-import { answerConsent, gatewayOffer, isDocumentLoad } from './gateway-offer.js'
+import { CONSENT_PATH, GatewayConsent, consentKey } from '../gateway-consent.js'
+import { answerConsent, gatewayOffer, offerHeaders, isDocumentLoad } from './gateway-offer.js'
 import { BufferBudget, MAX_BUFFERED_BYTES } from './buffer-budget.js'
 import { checkLeaf, expectedLeafOf, sliceChunks } from './leaf-check.js'
 import { ReloadSchedule } from './reload-schedule.js'
@@ -138,7 +138,7 @@ function sendError (res: ServerResponse, shown: string, error: unknown, servedRo
     'content-type': 'text/html; charset=utf-8',
     'content-security-policy': `${ERROR_PAGE_CSP}; ${PUBLIC_ADDRESS_CSP}; ${FRAME_ANCESTORS_SELF_CSP}`,
     'cache-control': 'no-store',
-    'x-content-type-options': 'nosniff'
+    'x-content-type-options': 'nosniff', ...offerHeaders(offer)
   }
   if (failure === 'not-synced') headers['retry-after'] = String(reloadAfter ?? 10)
   // Only content that is itself wrong: a source that lied while none delivered the real bytes is a source problem, and says so only in the page.
@@ -358,7 +358,7 @@ async function handle (reloads: ReloadSchedule, registry: ProtocolRegistry, site
     return
   }
   if (url.pathname === CONSENT_PATH) {
-    answerConsent(consent, req.headers, url, partitionOf(req, host), res, `${ERROR_PAGE_CSP}; ${PUBLIC_ADDRESS_CSP}`)
+    answerConsent(consent, req.headers, url, consentKey(partitionOf(req, host), routeOf(req)), res, `${ERROR_PAGE_CSP}; ${PUBLIC_ADDRESS_CSP}`, shell?.fromBrowser(host, req.headers))
     return
   }
   const expectedLeaf = expectedLeafOf(req.headers)
@@ -422,7 +422,9 @@ async function handle (reloads: ReloadSchedule, registry: ProtocolRegistry, site
       // A site's own 404 page still says which root has no such path, as `sendError` does: see `loader/fetch/manifest-at-root.ts`.
       ...(file.status === 404 ? { [CONTENT_ROOT_HEADER]: root } : {})
     }
-    const range = file.listing === true || file.status !== undefined ? { kind: 'none' as const } : parseRange(req.headers.range ?? null, file.size)
+    // A range asked for another version (a download resumed after the site changed) gets the whole of this one.
+    const resumesAnother = req.headers['if-range'] !== undefined && req.headers['if-range'] !== etag
+    const range = file.listing === true || file.status !== undefined || resumesAnother ? { kind: 'none' as const } : parseRange(req.headers.range ?? null, file.size)
     if (range.kind === 'unsatisfiable') {
       res.writeHead(416, { ...common, 'content-range': `bytes */${String(file.size)}` }).end()
       return
@@ -451,7 +453,7 @@ async function handle (reloads: ReloadSchedule, registry: ProtocolRegistry, site
   } catch (error) {
     loaded(error, root !== undefined)
     if (res.headersSent) res.destroy()
-    else sendError(res, shown, error, root, gatewayOffer(consent, req.headers, url, partition, error, servedByNode, routeOf(req) !== 'direct'), isDocumentLoad(req) ? () => reloads.next(reloadKey) : undefined, routeOf(req) === 'direct' && routes.proxyAsks?.() === true, routeOf(req) === 'direct' && routes.cutShort?.() === true)
+    else sendError(res, shown, error, root, gatewayOffer(consent, req.headers, url, consentKey(partition, routeOf(req)), error, servedByNode, routeOf(req) !== 'direct'), isDocumentLoad(req) ? () => reloads.next(reloadKey) : undefined, routeOf(req) === 'direct' && routes.proxyAsks?.() === true, routeOf(req) === 'direct' && routes.cutShort?.() === true)
   }
 }
 

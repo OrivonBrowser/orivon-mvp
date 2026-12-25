@@ -260,6 +260,20 @@ describe('the .eth loopback server', () => {
     expect(Number(whole.headers['content-length'])).toBe(whole.body.length)
   })
 
+  it('serves a range made for the version it has, and the whole file for one made for another', async () => {
+    const whole = await get('/app.js')
+    const etag = String(whole.headers.etag)
+    expect((await get('/app.js', { headers: { range: 'bytes=1-3', 'if-range': etag } })).status).toBe(206)
+    for (const other of ['"an-earlier-version"', `W/${etag}`, 'Tue, 15 Nov 1994 12:45:26 GMT']) {
+      const reply = await get('/app.js', { headers: { range: 'bytes=1-3', 'if-range': other } })
+      expect(reply.status).toBe(200)
+      expect(reply.headers['content-range']).toBeUndefined()
+      expect(reply.body.equals(whole.body)).toBe(true)
+    }
+    // Nothing to resume into: an earlier version's offset past this one's end is not an error.
+    expect((await get('/app.js', { headers: { range: 'bytes=10-20', 'if-range': '"an-earlier-version"' } })).status).toBe(200)
+  })
+
   it('serves a byte range, and refuses an unsatisfiable one', async () => {
     const reply = await get('/app.js', { headers: { range: 'bytes=1-3' } })
     expect(reply.status).toBe(206)

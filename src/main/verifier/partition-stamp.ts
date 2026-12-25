@@ -4,7 +4,7 @@
 
 import { webContents } from 'electron'
 import type { Session, WebFrameMain, WebRequestFilter } from 'electron'
-import { PARTITION_HEADER, ROUTE_HEADER, SHELL_ANSWERED_HEADER } from '../../loader/fetch/content-root.js'
+import { SHELL_ANSWERED_HEADER } from '../../loader/fetch/content-root.js'
 import { BUILTIN_ADDRESSES } from '../../protocols/builtin.js'
 import { holdsWorkerScript, refusesWorkerScript } from '../sessions/app-workers.js'
 import { noteMainFrameResponse } from '../sessions/shell-answered.js'
@@ -13,7 +13,7 @@ import { settledOrigin } from '../sessions/worker-settle.js'
 import type { TunnelRoute } from '../../protocols/verifier-host/protocol.js'
 import { failedFiles } from './failed-files-store.js'
 import { noteCompletedFile } from './failed-files.js'
-import { requestPartition, withPartition, withoutHttpCache, withRoute } from './partition.js'
+import { requestPartition, stampForVerifier, withoutHttpCache } from './partition.js'
 import { withoutCookieHeader } from './shared-cookies.js'
 import { isHandedToShell } from './shell-serves.js'
 
@@ -49,7 +49,7 @@ export function verifiedHostFilter (): WebRequestFilter {
  * session and on each website's session of its own (see README.md's Design notes for why no other), LAST among
  * `onBeforeSendHeaders` handlers there, so nothing that runs before it --
  * including a future extension rule -- can set or remove this header.
- * The same handler marks every request of a tunnel profile's session with that tunnel, whatever frame it
+ * The same handler puts the proof that the browser made the request (`partition.ts`'s `stampForVerifier`), and marks every request of a tunnel profile's session with that tunnel, whatever frame it
  * came from or whether it has one, and strips the mark from every other session's: the verifier fetches for it only
  * through that tunnel.
  * No request to the verifier carries a cookie (`shared-cookies.ts`).
@@ -66,7 +66,7 @@ export function installPartitionStamp (target: Session, tunnel: TunnelRoute | un
       frame = undefined
     }
     const partition = requestPartition({ url: details.url, resourceType: details.resourceType, topUrl: frame?.top?.url })
-    const stamped = withRoute(withPartition(withoutCookieHeader(current.requestHeaders), PARTITION_HEADER, partition), ROUTE_HEADER, tunnel)
+    const stamped = stampForVerifier(withoutCookieHeader(current.requestHeaders), details.url, partition, tunnel)
     // The stamped headers: the host decides on what it receives, and the stamp is part of its rule.
     return { ...current, requestHeaders: isHandedToShell(details.url, stamped) ? withoutHttpCache(stamped) : stamped }
   })

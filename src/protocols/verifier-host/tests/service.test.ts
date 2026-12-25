@@ -40,12 +40,12 @@ function deps (overrides: Partial<HostDeps> = {}): HostDeps & { posted: FromHost
   }
 }
 
-async function get (port: number, host: string, path = '/', partition = `https://${host}`, extra: Record<string, string> = {}): Promise<{ status: number, body: string, location?: string | undefined }> {
+async function get (port: number, host: string, path = '/', partition = `https://${host}`, extra: Record<string, string> = {}): Promise<{ status: number, body: string, location?: string | undefined, opener?: string | undefined }> {
   return await new Promise((resolve, reject) => {
     request({ host: '127.0.0.1', port, path, servername: host, rejectUnauthorized: false, headers: { host, 'x-orivon-partition': partition, ...extra } }, (res) => {
       let body = ''
       res.on('data', (c: Buffer) => { body += c.toString() })
-      res.on('end', () => { resolve({ status: res.statusCode ?? 0, body, ...(res.headers.location === undefined ? {} : { location: res.headers.location }) }) })
+      res.on('end', () => { resolve({ status: res.statusCode ?? 0, body, ...(res.headers.location === undefined ? {} : { location: res.headers.location }), opener: res.headers['cross-origin-opener-policy'] as string | undefined }) })
     }).on('error', reject).end()
   })
 }
@@ -262,6 +262,8 @@ describe('startHost with the IPFS node', () => {
     expect(refused.status).toBe(502)
     expect(refused.body).toContain('a proxy is configured')
     expect(refused.body).toContain('Load through public gateways')
+    // Only the tab that shows it can read the page that carries the yes: no window that opened it.
+    expect(refused.opener).toBe('noopener-allow-popups')
     expect(gw.requests).toEqual([])
     const href = /id="load-through-gateways" href="([^"]+)"/.exec(refused.body)?.[1]?.replaceAll('&#38;', '&')
     expect(href).toMatch(/^\/\.orivon\/load-through-gateways\?token=/)

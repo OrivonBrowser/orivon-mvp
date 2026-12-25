@@ -271,6 +271,18 @@ describe('the IPFS node for a tunnel-profile website', () => {
     expect(spied.direct).toEqual([])
   })
 
+  it('spends a yes given in a tunnel only on a load through that tunnel', async () => {
+    const { host, spied } = await started({})
+    const refused = await tunnelGet(host.port, DOCUMENT)
+    const href = /id="load-through-gateways" href="([^"]+)"/.exec(refused.body)?.[1]?.replaceAll('&#38;', '&') ?? ''
+    await new Promise<void>((resolve, reject) => {
+      request({ host: '127.0.0.1', port: host.port, path: href, servername: 'fixture.eth', rejectUnauthorized: false, headers: { host: 'fixture.eth', 'x-orivon-partition': 'https://fixture.eth', 'x-orivon-route': 'nym', 'sec-fetch-mode': 'navigate', 'sec-fetch-user': '?1' } }, (res) => { res.resume(); res.on('end', () => { resolve() }) }).on('error', reject).end()
+    })
+    expect((await tunnelGet(host.port, { ...DOCUMENT, 'x-orivon-route': 'socks5' })).status).toBe(502)
+    expect(spied.routed).toEqual([])
+    expect((await tunnelGet(host.port, DOCUMENT)).status).toBe(200)
+  })
+
   it('reads the gateways through the tunnel, as the person chose, when the source is gateways and no node is configured', async () => {
     const spied = deps()
     const host = await startHost(config(), spied)

@@ -35,6 +35,8 @@ export const PARTITION_HEADER = 'x-orivon-partition'
  * shell's handler for that host, which may be the very code making the read.
  */
 export const OWN_READ_HEADER = 'x-orivon-own-read'
+/** Set by the shell on every request a session makes to the verifier: the proof (`browser-proof.ts`) that the browser made it. */
+export const BROWSER_PROOF_HEADER = 'x-orivon-proof'
 
 /**
  * Set to `1` by the verifier's server, and by nothing else, on every response the shell answered for a request it relayed: the

@@ -12,6 +12,7 @@ import { Agent, request as httpsRequest } from 'node:https'
 import type { RequestOptions } from 'node:https'
 import type { ClientRequest, IncomingMessage } from 'node:http'
 import type { LookupAddress } from 'node:dns'
+import { isIP } from 'node:net'
 import { Readable } from 'node:stream'
 import { canonicalAddress, classifyAddress } from '../../broker/policy/address.js'
 
@@ -187,6 +188,12 @@ export function pinnedLookup (hostname: string, addresses: readonly string[]): (
   }
 }
 
+/** What a connection for a URL's `hostname` is made to: an address literal without its brackets and with no TLS server name (RFC 6066 allows none), a name as both. */
+export function targetOf (hostname: string): { readonly hostname: string, readonly servername?: string } {
+  const bare = hostname.replace(/^\[|\]$/g, '')
+  return isIP(bare) === 0 ? { hostname: bare, servername: bare } : { hostname: bare }
+}
+
 /**
  * A direct connection to one of `addresses`, for `url`'s hostname and path
  * -- GET or HEAD only, unless `allowPost` opts a caller into a string-bodied
@@ -212,15 +219,16 @@ export function createDirectFetch (options: DirectFetchOptions = {}): DirectFetc
     // OPTIONS is what a clock is read with (light-client/clock.ts).
     if (method !== 'GET' && method !== 'HEAD' && method !== 'OPTIONS' && !(allowPost && method === 'POST')) throw new Error(`direct fetch only supports ${allowed}, not ${method}`)
     if (addresses.length === 0) throw new Error('direct fetch given no pinned address')
-    const refused = addresses.find((address) => !dialable(address, fixture))
+    const target = targetOf(parsed.hostname)
+    // A literal is dialled as it is, never looked up, so it is checked like any address.
+    const refused = [...addresses, ...(target.servername === undefined ? [target.hostname] : [])].find((address) => !dialable(address, fixture))
     if (refused !== undefined) throw new Error(`direct fetch refuses to dial ${refused}: not a canonical public unicast address`)
     const requestBody = method === 'POST' && typeof init?.body === 'string' ? init.body : undefined
     if (method === 'POST' && requestBody === undefined) throw new Error('direct fetch only sends a POST body given as a string')
 
     const requestOptions: RequestOptions = {
       method,
-      hostname: parsed.hostname,
-      servername: parsed.hostname,
+      ...target,
       port: parsed.port !== '' ? parsed.port : 443,
       path: `${parsed.pathname}${parsed.search}`,
       headers: collectHeaders(init),

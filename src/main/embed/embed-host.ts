@@ -16,7 +16,7 @@ import type { Broker } from '../../broker/broker-contracts.js'
 import { originFromSenderFrame } from '../../broker/policy/origin.js'
 import { BUILTIN_ADDRESSES } from '../../protocols/builtin.js'
 import type { PageWay, TunnelKind } from '../route/route-state.js'
-import { requestPartition, withPartition, withRoute } from '../verifier/partition.js'
+import { requestPartition, stampForVerifier } from '../verifier/partition.js'
 import { addressesDialled, reachesLocalNodeByName } from '../sessions/local-node-ports.js'
 import { holdWhileNetworkServiceRestarts } from '../sessions/network-service-hold.js'
 import { heldNodePorts } from '../verifier/loopback-port.js'
@@ -35,12 +35,6 @@ import { watchPageDialogs } from '../shell/page-dialogs.js'
 
 /** How long a click or key press lets the app paste into a page it shows: as long as Chromium's own user activation lasts. */
 const PASTE_AFTER_INPUT_MS = 5000
-
-/** Spelled again, not imported: `content-root.ts` lives under `src/loader/`,
- * which this directory's README forbids depending on -- a shown page is
- * another site's document, never a pinned bundle. */
-const PARTITION_HEADER = 'x-orivon-partition'
-const ROUTE_HEADER = 'x-orivon-route'
 
 export interface EmbedHost {
   /** The app origin that shows guest `webContentsId`, or undefined for anything that is not a live guest. */
@@ -206,7 +200,7 @@ function configureEmbedSession (embedSession: Session, appOrigin: string, tunnel
     }
     const partition = requestPartition({ url: details.url, resourceType: details.resourceType, topUrl: frame?.top?.url })
     // The mark tells the verifier to read and prove the name through that tunnel; whatever a page set itself is stripped.
-    callback({ requestHeaders: withRoute(withPartition(withoutCookieHeader(details.requestHeaders), PARTITION_HEADER, partition), ROUTE_HEADER, tunnel) })
+    callback({ requestHeaders: stampForVerifier(withoutCookieHeader(details.requestHeaders), details.url, partition, tunnel) })
   })
 }
 

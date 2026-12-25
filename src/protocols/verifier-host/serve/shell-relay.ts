@@ -5,13 +5,14 @@
 
 import { timingSafeEqual } from 'node:crypto'
 import type { IncomingHttpHeaders, IncomingMessage, ServerResponse } from 'node:http'
-import { OWN_READ_HEADER, SHELL_ANSWERED_HEADER } from '../../../loader/fetch/content-root.js'
+import { isBrowserProof } from '../../../loader/fetch/browser-proof.js'
+import { BROWSER_PROOF_HEADER, OWN_READ_HEADER, SHELL_ANSWERED_HEADER } from '../../../loader/fetch/content-root.js'
 import { isOwnSiteRequest } from '../../../loader/fetch/own-site-request.js'
 import { isHeaderPairs, MAX_RELAYS } from '../protocol.js'
 import type { FromHost, HeaderPairs, RelayToHost } from '../protocol.js'
 
-/** Request headers that belong to this connection or describe a body the relay does not carry, and the mark of the shell's own reads. */
-const NOT_RELAYED_REQUEST = new Set(['host', 'connection', 'keep-alive', 'proxy-connection', 'transfer-encoding', 'upgrade', 'te', 'trailer', 'content-length', OWN_READ_HEADER])
+/** Request headers that belong to this connection or describe a body the relay does not carry, and the shell's marks that stay between the shell and this server. */
+const NOT_RELAYED_REQUEST = new Set(['host', 'connection', 'keep-alive', 'proxy-connection', 'transfer-encoding', 'upgrade', 'te', 'trailer', 'content-length', OWN_READ_HEADER, BROWSER_PROOF_HEADER])
 
 /** Response headers that belong to the connection the shell's answer was not made on, and the mark only this server may put on an answer. */
 const NOT_RELAYED_RESPONSE = new Set(['connection', 'keep-alive', 'proxy-connection', 'transfer-encoding', 'upgrade', 'te', 'trailer', SHELL_ANSWERED_HEADER])
@@ -92,13 +93,22 @@ export class ShellRelay {
   }
 
   /**
+   * Whether the browser made this request for `host`, and not another program on this computer, which can write any header
+   * Chromium writes (`loader/fetch/browser-proof.ts`). A host the shell gave no secret has nothing to tell them apart by.
+   */
+  fromBrowser (host: string, headers: IncomingHttpHeaders): boolean {
+    const secret = this.deps.ownReadToken
+    return secret === undefined || isBrowserProof(secret, host, headers[BROWSER_PROOF_HEADER])
+  }
+
+  /**
    * Whether the shell answers this request: its host is one the shell serves, the request is not a read the shell made itself,
-   * and the browser made it for the site (`loader/fetch/own-site-request.ts`), whichever route its session takes: the shell's handler
+   * and this browser made it (`fromBrowser`) for the site (`loader/fetch/own-site-request.ts`), whichever route its session takes: the shell's handler
    * checks each file, and its own reads of the network leave by that route. Anything else is answered as it always was, so no page
    * can time an allowed app's host and learn it is installed (A256).
    */
   wants (host: string, headers: IncomingHttpHeaders): boolean {
-    if (this.deps.ownReadToken === undefined || !this.served.has(host) || this.isOwnRead(headers)) return false
+    if (this.deps.ownReadToken === undefined || !this.served.has(host) || this.isOwnRead(headers) || !this.fromBrowser(host, headers)) return false
     return isOwnSiteRequest(headers, host)
   }
 
