@@ -660,6 +660,15 @@ describe('a blank page that is no new tab', () => {
     expect(stateOf('', { view })).not.toHaveProperty('blankPage')
   })
 
+  it('does not dress a blank page a page opened and can write into as the new tab', () => {
+    const view = {}
+    for (const wc of [{ opener: {} }, {}]) {
+      const record = { isDashboardTab: false, view, ...('opener' in wc ? {} : { popupWithOpener: view }) }
+      const state = buildTabState('t1', record as never, { getURL: () => 'about:blank', getTitle: () => '', isLoading: () => false, navigationHistory: { canGoBack: () => false, canGoForward: () => false }, ...wc } as never, env)
+      expect(state).toMatchObject({ isNewTab: false, blankPage: true, displayUrl: 'about:blank' })
+    }
+  })
+
   it('is not flagged on the dashboard tab while it shows the dashboard', () => {
     expect(stateOf(env.dashboardUrl, { isDashboardTab: true })).toMatchObject({ isNewTab: true })
     expect(stateOf(env.dashboardUrl, { isDashboardTab: true })).not.toHaveProperty('blankPage')
