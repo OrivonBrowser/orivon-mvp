@@ -249,50 +249,29 @@ export class GrantLedger {
    * strictly worse than never having called this at all. A failed forget
    * must change nothing.
    *
-   * The delete failing is LOGGED, NOT THROWN, unlike `registerApp`'s write
-   * above. The two are not held to one standard because they carry different
-   * risk: `registerApp`'s write is the security-critical half of a raise that
-   * already happened, so hiding its failure hides a real weakening. This is
-   * best-effort cleanup, and its failure leaves the ledger exactly as it was
-   * -- still safe, just still poisoned, which is the state the caller was
-   * already in.
+   * The delete failing is THROWN, with memory untouched: a caller that
+   * reports a site as forgotten must not do so while what it held is still on
+   * disk.
    *
-   * Never a throw. With no `LedgerStorage` injected it still clears the
-   * in-memory record -- there is simply no disk half to clear. For an origin
+   * With no `LedgerStorage` injected it still clears the in-memory record --
+   * there is simply no disk half to clear. For an origin
    * the ledger holds nothing for it is a no-op both halves.
    *
-   * NOT AN "UNINSTALL THIS APP" PRIMITIVE. It is correct and complete for the
-   * version floor and the persisted grants (A23) -- `deleteGrants` below
-   * closes that half, matching `ADR-0009`'s 2026-09-04 amendment that a full
-   * removal forgets everything. In-memory `manifest` and `fsBytesUsed` are
-   * also dropped, and two gaps remain open, neither reachable today since
-   * NOTHING CALLS THIS YET (docs/open-questions.md A60):
-   *   - dropping a grant here does not revoke the handles it authorised --
-   *     that cascade belongs one layer up, in `createBroker`, next to the one
-   *     `revoke` already performs (this class has no `HandleTable` reference).
-   *   - resetting `fsBytesUsed` to zero frees no bytes on disk; the next
-   *     session re-measures them, but this one does not.
+   * NOT AN "UNINSTALL THIS APP" PRIMITIVE on its own. Dropping a grant here
+   * does not revoke the handles it authorised (that cascade belongs one layer
+   * up, ../forget-origin.ts; this class has no `HandleTable` reference), and
+   * resetting `fsBytesUsed` to zero frees no bytes on disk.
    */
   forgetOrigin (origin: string): void {
-    if (this.#storage !== undefined) {
-      try {
-        // All four persisted pieces go together, disk-then-memory as above:
-        // if ANY delete throws, the in-memory record is left completely
-        // intact rather than half-forgotten -- best-effort across the four
-        // files, not a filesystem transaction. Called directly rather than
-        // through ./declined-consent.ts's own `clearDeclinedConsent`: that
-        // helper swallows a failed delete internally (A145's advisory value
-        // may outlive one lost write), which would break this method's
-        // stricter all-or-nothing contract.
-        this.#storage.deleteVersionFloor(origin)
-        this.#storage.deleteAcknowledgedRollbackVersion(origin)
-        this.#storage.deleteGrants(origin)
-        this.#storage.deleteDeclinedCapabilities(origin)
-      } catch (error) {
-        console.error('[broker] failed to delete a persisted version floor, rollback acknowledgement, grant set or declined-consent record; the in-memory record was left intact so nothing is half-forgotten', error)
-        return
-      }
-    }
+    // All four persisted pieces, disk then memory: if ANY delete throws, the
+    // in-memory record is left intact rather than half-forgotten (best effort
+    // across the four files, not a filesystem transaction). The storage is
+    // called directly, not through ./declined-consent.ts's helper, which
+    // swallows a failed delete.
+    this.#storage?.deleteVersionFloor(origin)
+    this.#storage?.deleteAcknowledgedRollbackVersion(origin)
+    this.#storage?.deleteGrants(origin)
+    this.#storage?.deleteDeclinedCapabilities(origin)
     this.#origins.delete(origin)
   }
 

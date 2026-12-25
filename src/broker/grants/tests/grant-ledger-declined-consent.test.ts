@@ -189,7 +189,7 @@ describe('GrantLedger -- forgetOrigin also clears the declined-consent record (A
     })
     ledger.recordDeclinedConsent(APP, ['tcp.connect'])
 
-    ledger.forgetOrigin(APP)
+    expect(() => { ledger.forgetOrigin(APP) }).toThrow()
 
     expect(ledger.declinedCapabilitiesFor(APP)).toEqual(['tcp.connect'])
   })
