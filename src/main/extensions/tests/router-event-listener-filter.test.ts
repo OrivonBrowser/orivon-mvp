@@ -33,7 +33,7 @@ function fakeSession (): Session {
  * the real `EventListener` shape wants a full `Electron.WebContents`, and
  * this suite only ever calls `.send`/`.isDestroyed`/`.once` on the fake. */
 function fakeHost (extensionId: string): any {
-  return { id: 1, isDestroyed: () => false, getURL: () => `chrome-extension://${extensionId}/page.html`, send: vi.fn(), once: vi.fn() }
+  return { id: 1, isDestroyed: () => false, mainFrame: { url: `chrome-extension://${extensionId}/page.html` }, getURL: () => `chrome-extension://${extensionId}/page.html`, send: vi.fn(), once: vi.fn() }
 }
 
 describe('router event-listener filter (UPSTREAM.md patch 15)', () => {

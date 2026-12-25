@@ -186,7 +186,15 @@ describe('a webNavigation listener\'s url filters', () => {
     expect(listener).toHaveBeenCalledTimes(1)
   })
 
-  it.each([{ url: [] }, { url: [{ hostname: 'x' }] }, { url: [{ cidrBlocks: [] }] }, {}, { url: [{ urlMatches: '(' }] }])('refuses the filter %j', async (filters) => {
+  it.each([{}, { url: [] }, { url: [{}] }])('delivers everything for %j, which names no address', async (filters) => {
+    const event = await navigation()
+    const listener = vi.fn()
+    event.addListener(listener, filters)
+    emit('https://x.test/')
+    expect(listener).toHaveBeenCalledTimes(1)
+  })
+
+  it.each([{ url: 'x.test' }, { url: [{ hostname: 'x' }] }, { url: [{ cidrBlocks: [] }] }, { url: [{ urlMatches: '(' }] }])('refuses the filter %j', async (filters) => {
     const event = await navigation()
     expect(() => event.addListener(vi.fn(), filters)).toThrow()
     expect(event.hasListeners()).toBe(false)

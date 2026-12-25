@@ -149,8 +149,8 @@ describe('cookies.onChanged: per-listener filtering (UPSTREAM.md router.ts patch
       return hasApiPermission(manifest, 'cookies') && hasHostAccess(manifest, url) ? args : undefined
     })
 
-    const wideHost = { isDestroyed: () => false, getURL: () => 'chrome-extension://wide/page.html', send: vi.fn(), once: vi.fn() }
-    const noneHost = { isDestroyed: () => false, getURL: () => 'chrome-extension://none/page.html', send: vi.fn(), once: vi.fn() }
+    const wideHost = { isDestroyed: () => false, mainFrame: { url: 'chrome-extension://wide/page.html' }, getURL: () => 'chrome-extension://wide/page.html', send: vi.fn(), once: vi.fn() }
+    const noneHost = { isDestroyed: () => false, mainFrame: { url: 'chrome-extension://none/page.html' }, getURL: () => 'chrome-extension://none/page.html', send: vi.fn(), once: vi.fn() }
     router.addListener({ type: 'frame', host: wideHost, extensionId: 'wide' }, 'wide', 'cookies.onChanged')
     router.addListener({ type: 'frame', host: noneHost, extensionId: 'none' }, 'none', 'cookies.onChanged')
 

@@ -11,7 +11,7 @@ export function createNearAddresses (deps: Pick<CreateBrokerOptions, 'interfaces
   let known: { readonly at: number, readonly near: NearAddress } | undefined
   return (address) => {
     const at = now()
-    if (known === undefined || at - known.at >= CARDS_KEPT_MS) known = { at, near: onThisNetwork(deps.interfaces?.() ?? {}) }
+    if (known === undefined || Math.abs(at - known.at) >= CARDS_KEPT_MS) known = { at, near: onThisNetwork(deps.interfaces?.() ?? {}) }
     return known.near(address)
   }
 }

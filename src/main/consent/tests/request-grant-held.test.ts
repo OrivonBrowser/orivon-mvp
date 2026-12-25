@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import { requestGrant } from '../request-grant.js'
+import { MAX_PATTERNS } from '../../../broker/policy/connect-preflight.js'
 import { APP } from '../../../broker/transport/tests/ipc.test-helpers.js'
 import { createBroker } from '../../../broker/index.js'
 import type { Broker } from '../../../broker/broker-contracts.js'
@@ -58,6 +59,16 @@ describe('requestGrant beside what the origin already holds', () => {
 
     await expect(requestGrant(broker, consent, APP, { capability: 'tcp.connect', patterns: ['b.example:443'] })).resolves.toBe(true)
     expect(await held(broker)).toEqual(['b.example:443'])
+  })
+
+  it('keeps the list within what a connection is checked against, the newest first to stay', async () => {
+    const broker = createBroker(baseDeps())
+    broker.registerApp(APP, manifestWith({ net: { tcp: { connect: ['*:443'] } } }))
+    const many = Array.from({ length: MAX_PATTERNS }, (_, i) => `h${String(i)}.example:443`)
+    await broker.grant(APP, 'tcp.connect', many)
+
+    await expect(requestGrant(broker, async () => true, APP, { capability: 'tcp.connect', patterns: ['new.example:443'] })).resolves.toBe(true)
+    expect(await held(broker)).toEqual([...many.slice(1), 'new.example:443'])
   })
 
   it('leaves what is held alone on a no', async () => {

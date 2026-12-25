@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
+import { createNearAddresses } from '../capabilities/net-near.js'
 import { createBroker } from '../index.js'
 import type { CreateBrokerOptions } from '../broker-contracts.js'
 import { APP, baseDeps, manifestWith } from './index.test-helpers.js'
@@ -20,5 +21,15 @@ describe('net under a wildcard, and this computer\'s own network', () => {
     expect(dial).not.toHaveBeenCalled()
     await expect(broker.net.connect(APP, { host: '2606:4700::1111', port: 80 })).rejects.not.toMatchObject({ code: 'denied' })
     expect(dial).toHaveBeenCalledTimes(1)
+  })
+
+  it('reads the cards again once the clock was set back', () => {
+    let now = 1_000_000
+    let table: typeof TABLE | Record<string, never> = TABLE
+    const near = createNearAddresses({ interfaces: () => table }, () => now)
+    expect(near(HELD)).toBe(true)
+    table = {}
+    now -= 500_000
+    expect(near(HELD)).toBe(false)
   })
 })

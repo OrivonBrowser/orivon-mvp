@@ -4,6 +4,7 @@ import type { Session } from 'electron'
 import debug from 'debug'
 
 import { resolvePartition } from './partition'
+import { committedUrl } from './committed-url'
 import { matchesGlob } from './glob'
 
 // Orivon patch (UPSTREAM.md patch 68): the extension whose API call is running, for the embedder's own
@@ -528,7 +529,7 @@ const getHostUrl = (host: FrameEventListener['host']) => host.getURL?.()
 // Orivon patch: a page's listeners are the document's that added them. An event goes to the page's main frame, so
 // what matters is what that frame shows now: the committed document, which `getURL()` can be ahead of.
 const showsExtension = (host: FrameEventListener['host'], extensionId: string) =>
-  (host.mainFrame?.url ?? getHostUrl(host))?.startsWith(`chrome-extension://${extensionId}/`) === true
+  committedUrl(host)?.startsWith(`chrome-extension://${extensionId}/`) === true
 
 const eventListenerEquals = (a: EventListener) => (b: EventListener) => {
   if (a === b) return true
