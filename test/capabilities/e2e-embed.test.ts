@@ -138,7 +138,7 @@ interface WebviewLike extends HTMLElement {
 }
 
 it(
-  'an app tab shows a granted site in a <webview> in its own embed partition, its page script runs first under a strict CSP and ' +
+  '[app:webview-load-and-paste-are-bounded] an app tab shows a granted site in a <webview> in its own embed partition, its page script runs first under a strict CSP and ' +
   'talks to the element both ways, an ungranted site and a file: URL are refused, popups go nowhere, an ordinary tab\'s element ' +
   'is inert, and revoking the grant closes the shown page',
   async () => {
