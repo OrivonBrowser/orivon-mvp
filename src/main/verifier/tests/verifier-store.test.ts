@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { CID } from 'multiformats/cid'
@@ -350,5 +350,31 @@ describe('where the Swarm chunks are kept', () => {
     const { dir } = store()
     writeFileSync(dir, 'not a folder')
     expect(new VerifierStore(dir).swarmChunks()).toBeUndefined()
+  })
+})
+
+describe('the partition salt and a file that cannot be read', () => {
+  const SALT_FILE = 'ipfs-node-partition-salt.json'
+
+  it.skipIf(process.getuid?.() === 0 || process.platform === 'win32')('keeps the salt already read, and leaves the file as it was', () => {
+    const { store: kept, dir } = store()
+    const salt = kept.partitionSalt()
+    chmodSync(join(dir, SALT_FILE), 0o000)
+    expect(kept.partitionSalt()).toBe(salt)
+    chmodSync(join(dir, SALT_FILE), 0o600)
+    expect(new VerifierStore(dir).partitionSalt()).toBe(salt)
+  })
+
+  it.skipIf(process.getuid?.() === 0 || process.platform === 'win32')('gives a run that never read it one salt of its own, and writes nothing over the kept one', () => {
+    const { store: first, dir } = store()
+    const salt = first.partitionSalt()
+    chmodSync(join(dir, SALT_FILE), 0o000)
+    const blind = new VerifierStore(dir)
+    const run = blind.partitionSalt()
+    expect(run).not.toBe(salt)
+    expect(blind.swarmChunks()).toBeUndefined()
+    chmodSync(join(dir, SALT_FILE), 0o600)
+    expect(blind.partitionSalt()).toBe(run)
+    expect(new VerifierStore(dir).partitionSalt()).toBe(salt)
   })
 })
