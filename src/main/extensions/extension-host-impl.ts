@@ -134,11 +134,14 @@ export function buildHostImpl (getBridge: () => ShellBridge | undefined, callerO
     if (win === undefined) throw new Error('extensions: no window to open a tab in')
     const shellWindow = bridge.services.windows.all().find((w) => w.window === win)
     if (shellWindow === undefined) throw new Error('extensions: window has no tabs')
-    return activatingTab<[WebContents, BaseWindow]>({ extensionId: callerOf(), window: win }, () => {
-      const opened = openExtensionTab(shellWindow.tabs, target, partitionOf(target))
+    const active = (details as { active?: boolean }).active !== false
+    const open = (): [WebContents, BaseWindow] => {
+      const opened = openExtensionTab(shellWindow.tabs, target, partitionOf(target), active)
       if (opened === undefined) throw new Error('extensions: tab capacity reached')
       return [opened[1], win]
-    })
+    }
+    // A tab left behind changes nothing in front, so it is no activation by the extension.
+    return active ? activatingTab({ extensionId: callerOf(), window: win }, open) : open()
   },
 
   // The library calls selectTab/removeTab for an extension-initiated

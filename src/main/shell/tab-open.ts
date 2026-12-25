@@ -92,15 +92,18 @@ export class TabOpener {
     return built === undefined ? undefined : this.addAndShow(built, active)
   }
 
-  /** createTab() for a trusted caller (the extension host): skips the sanitizeDirectUrl gate that refuses chrome-extension: outright, since its own policy already checked `target`. `partition` is the session the page must run in when the caller names one (a profile's, for a page of an extension in it, or the one `tunnelChoice` calls for). A `target` before web pages may load opens when they may, and this answers undefined, as at the limit. */
-  openTrusted (target?: string, partition?: string, tunnelChoice?: TabTunnelChoice): [string, WebContents] | undefined {
+  /** createTab() for a trusted caller (the extension host): skips the sanitizeDirectUrl gate that refuses chrome-extension: outright, since its own policy already checked `target`. `partition` is the session the page must run in when the caller names one (a profile's, for a page of an extension in it, or the one `tunnelChoice` calls for). A `target` before web pages may load opens when they may, and this answers undefined, as at the limit. `active: false` leaves the tab behind. */
+  openTrusted (target?: string, partition?: string, tunnelChoice?: TabTunnelChoice, active = true): [string, WebContents] | undefined {
     if (this.host.atCapacity()) return undefined
-    if (target !== undefined && deferUntilWebReady(() => { this.openTrusted(target, partition, tunnelChoice) })) return undefined
+    if (target !== undefined && deferUntilWebReady(() => { this.openTrusted(target, partition, tunnelChoice, active) })) return undefined
     const built = target === undefined ? this.factory.content() : this.factory.trusted(target, partition, tunnelChoice)
     this.host.add(built.id, built.record)
     void built.record.view.webContents.loadURL(built.target)
-    this.host.activate(built.id)
-    if (target === undefined) this.host.freshTabInFront?.(built.id, built.record.view.webContents)
+    if (!active) this.host.changed()
+    else {
+      this.host.activate(built.id)
+      if (target === undefined) this.host.freshTabInFront?.(built.id, built.record.view.webContents)
+    }
     return [built.id, built.record.view.webContents]
   }
 

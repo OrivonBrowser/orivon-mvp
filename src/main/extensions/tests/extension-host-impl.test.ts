@@ -208,6 +208,19 @@ describe('buildHostImpl: windows an extension opens and changes', () => {
     expect(openTrusted).toHaveBeenCalled()
   })
 
+  it('leaves the tab in front where it is for a tab asked for with active: false, and takes it otherwise', async () => {
+    const win = { id: 1, isDestroyed: () => false, isFocused: () => true }
+    const openTrusted = vi.fn((): [string, WebContents] => ['t', { on: vi.fn(), loadURL: vi.fn(async () => undefined) } as unknown as WebContents])
+    const bridge = { services: { windows: { all: () => [{ window: win, tabs: { openTrusted } }], focused: () => undefined } } } as unknown as ShellBridge
+    const host = buildHostImpl(() => bridge)
+
+    await host.createTab?.({ url: `chrome-extension://${ID}/welcome.html`, active: false } as never)
+    expect(openTrusted).toHaveBeenLastCalledWith(`chrome-extension://${ID}/welcome.html`, undefined, undefined, false)
+
+    await host.createTab?.({ url: `chrome-extension://${ID}/welcome.html` } as never)
+    expect(openTrusted).toHaveBeenLastCalledWith(`chrome-extension://${ID}/welcome.html`)
+  })
+
   it('opens behind the others for focused: false, and in front otherwise', async () => {
     expect((await create({ focused: false })).options.inactive).toBe(true)
     expect((await create({})).options.inactive).toBeUndefined()
