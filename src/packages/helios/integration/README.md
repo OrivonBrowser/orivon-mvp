@@ -17,6 +17,7 @@
 | `gnosis-build.ts` | Gnosis Chain's client as the page loads it: the glue imported and the WebAssembly compiled from the packet's own files (`orivon-helios-gnosis/`), which the packet's hash covers |
 | `gnosis-checkpoints.ts` | The checkpoint Gnosis Chain's client starts from: none ships with a release, so each start fetches one that Orivon's two beacon servers agree on (or the person's one beacon server alone) |
 | `chain-source.ts` | One network's source (Ethereum, a test network or Gnosis Chain, whose client stops after five minutes without a read): the client of the verifier (`light-client/light-client.ts`) started over the page's `fetch`, with the servers it is given (Orivon's unless Ethereum's choice says otherwise), stopped when idle or at once when released |
+| `route.ts` | The pace of the route the page is told it runs on, direct or a tunnel's, which its clients and checkpoint fetches wait by |
 | `checkpoints.ts` | The checkpoint a client starts from: the release's, the newest the client reported (kept in the page's storage) or one the beacon servers agree on |
 | `checkpoint-answers.ts` | What a beacon or checkpoint server answers when asked for a checkpoint (head, block root, header, bootstrap), read and bounded, and why one gave nothing to weigh. Pure |
 | `checkpoint.ts`, `checkpoint-fetch.ts` | What a checkpoint is worth, and how the servers' word on one is fetched and compared (two of three operators, ADR-0121): the form of a root, a slot's time, the age bound of each network, and the choice of the newest one not past it. Pure |

@@ -7,12 +7,14 @@ import { ResolutionError } from '../../../protocols/resolution/records.js'
 import { GNOSIS_ENDPOINTS, TESTNET_ENDPOINTS, ETHEREUM_ENDPOINTS } from './endpoints.js'
 import { chooseCheckpoint, parseCheckpoint, parseStoredCheckpoint } from './checkpoint.js'
 import type { Checkpoint, StoredCheckpoint } from './checkpoint.js'
-import { BOOTSTRAP_SEGMENT, CheckpointFetcher, CutShort, MalformedAnswer, NotFoundAnswer, RateLimited, fetchAgreedCheckpoint } from './checkpoint-fetch.js'
+import { BOOTSTRAP_SEGMENT, ATTEMPT_DEADLINE_MS, CheckpointFetcher, CutShort, MalformedAnswer, NotFoundAnswer, RateLimited, fetchAgreedCheckpoint } from './checkpoint-fetch.js'
 import type { BeaconGet, FetchOutcome, FetchProblem, ToldSilence } from './checkpoint-fetch.js'
 import { readClocks } from './light-client/clock.js'
 import type { ClockLead } from './light-client/clock.js'
 import { CUT_SHORT_REASON } from './light-client/helios-errors.js'
 import { BEACON_SILENCE_MS } from './light-client/pace.js'
+import { DIRECT_ROUTE } from '../../../protocols/route-pace.js'
+import type { RoutePace } from '../../../protocols/route-pace.js'
 import { problemOf } from './light-client/rpc-failover.js'
 import { outcomeOf } from './light-client/server-tally.js'
 import type { ServerOutcome } from './light-client/server-tally.js'
@@ -164,11 +166,11 @@ export async function readCapped (response: Response, limit: number, arriving?: 
 }
 
 /** A GET of a beacon server's JSON, through the page's `fetch`: a 404 is an answer, and a body too large to be what was asked for, or one that stops part way, is refused. `heard` is told the answer's `Date`, `arriving` each time more of its body is in. */
-export function beaconJson (fetch: (url: string, init?: RequestInit) => Promise<Response>): BeaconGet {
+export function beaconJson (fetch: (url: string, init?: RequestInit) => Promise<Response>, route: () => RoutePace = () => DIRECT_ROUTE): BeaconGet {
   return async (url, heard, arriving) => {
     const sentAt = Date.now()
     // A cached answer would carry the time it was made, not the server's time now.
-    const response = await fetch(url, { headers: { accept: 'application/json' }, cache: 'no-store', redirect: 'error', credentials: 'omit', signal: AbortSignal.timeout(BEACON_TIMEOUT_MS) })
+    const response = await fetch(url, { headers: { accept: 'application/json' }, cache: 'no-store', redirect: 'error', credentials: 'omit', signal: AbortSignal.timeout(route().firstWait(BEACON_TIMEOUT_MS)) })
     const at = new URL(url)
     const serverMs = Date.parse(response.headers.get('date') ?? '')
     if (Number.isFinite(serverMs)) heard?.({ serverMs, sentAt, receivedAt: Date.now(), server: at.hostname })
@@ -178,7 +180,7 @@ export function beaconJson (fetch: (url: string, init?: RequestInit) => Promise<
     // A checkpoint server says 500 "block not found" for a slot it has no block for.
     if (response.status === 500 && url.endsWith('/root') && (await response.text()).slice(0, MAX_ANSWER_BYTES).includes('block not found')) throw new NotFoundAnswer(`${shown} has no block there`)
     if (!response.ok) throw new Error(`${shown} answered ${String(response.status)}`)
-    const text = await readCapped(response, url.includes(BOOTSTRAP_SEGMENT) ? MAX_BOOTSTRAP_BYTES : MAX_ANSWER_BYTES, arriving, shown)
+    const text = await readCapped(response, url.includes(BOOTSTRAP_SEGMENT) ? MAX_BOOTSTRAP_BYTES : MAX_ANSWER_BYTES, arriving, shown, route().wait(BODY_SILENCE_MS))
     try {
       return JSON.parse(text) as unknown
     } catch {
@@ -213,6 +215,8 @@ export function countedCheckpointGet (get: BeaconGet, listed: readonly string[],
 const CLOCK_SET_MS = 60_000
 
 export interface CheckpointDeps {
+  /** The pace of the route the requests travel, read at each one; absent, a direct connection's. */
+  readonly route?: () => RoutePace
   readonly network: EthereumNetwork
   /** The page's `fetch`. */
   readonly fetch: (url: string, init?: RequestInit) => Promise<Response>
@@ -259,7 +263,7 @@ export interface Checkpoints {
   readonly clockLeadMs?: () => number
 }
 
-export function checkpointsOf ({ network, fetch, store, now, servers: serverChoice, test, heard, onLead }: CheckpointDeps): Checkpoints {
+export function checkpointsOf ({ network, fetch, store, now, servers: serverChoice, route = () => DIRECT_ROUTE, test, heard, onLead }: CheckpointDeps): Checkpoints {
   const chain = CHAIN_PARAMS[network]
   const standIn = network === 'mainnet' ? test : undefined
   const serversOf = serverChoice === undefined && standIn?.beaconApis === undefined
@@ -271,7 +275,7 @@ export function checkpointsOf ({ network, fetch, store, now, servers: serverChoi
         return beacon === undefined || beacon.length === 0 ? own : { ...own, checkpointBeaconApis: beacon, consensusRpc: beacon[0] as string, consensusFallbackRpcs: [], checkpointRootApis: standIn?.rootApis ?? [] }
       }
   const shipped = (): Checkpoint => standIn?.shippedAgeDays === undefined ? SHIPPED[network] : { root: standIn.shippedRoot ?? SHIPPED[network].root, timestamp: Math.floor(now() / 1000) - Math.round(standIn.shippedAgeDays * 86_400) }
-  const get = beaconJson(fetch)
+  const get = beaconJson(fetch, route)
   /** The last lead the beacon servers' time gave, and where the wall clock stood against the monotonic one then. */
   let measured: { readonly leadMs: number, readonly clock: number } | undefined
   /** Where the wall clock stood against the monotonic one when an attempt failed on a clock too far off, or on a wrong date. */
@@ -302,6 +306,7 @@ export function checkpointsOf ({ network, fetch, store, now, servers: serverChoi
     const found = await fetchAgreedCheckpoint(countedCheckpointGet(get, listed, heard), servers.checkpointBeaconApis, servers.consensusRpc, Math.floor(now() / 1000), {
       chain,
       unserved,
+      deadlineMs: route().firstWait(ATTEMPT_DEADLINE_MS),
       rootOnly,
       laggards: new Set(remembered && (store.beaconSilent(servers.consensusRpc) || store.beaconCut(servers.consensusRpc)) ? [servers.consensusRpc] : []),
       bootstrapFallbacks: servers.consensusFallbackRpcs ?? [],

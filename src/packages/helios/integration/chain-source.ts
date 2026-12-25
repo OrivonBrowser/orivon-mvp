@@ -6,7 +6,10 @@ import type { WebFetch } from '../../../protocols/gateways/allowlisted-fetch.js'
 import type { EthSource } from './eth-rpc.js'
 import { ResolutionError } from '../../../protocols/resolution/records.js'
 import { startHeliosLightClient } from './light-client/light-client.js'
-import { DIRECT_LIGHT_CLIENT_PACE } from './light-client/pace.js'
+import { lightClientPaceOn } from './light-client/pace.js'
+import type { LightClientPace } from './light-client/pace.js'
+import { DIRECT_ROUTE } from '../../../protocols/route-pace.js'
+import type { RoutePace } from '../../../protocols/route-pace.js'
 import { GNOSIS_IDLE_MS, NO_CHECKPOINT } from './light-client/protocol.js'
 import type { LightClientReport, LightClientConfig, LightClientState } from './light-client/protocol.js'
 import type { ClientFactory } from './light-client/client-factories.js'
@@ -53,6 +56,8 @@ export interface ChainSourceDeps {
   readonly asked?: () => Promise<boolean>
   /** True when the person signed in to the system's proxy since the last call: a failed checkpoint fetch or client is tried again at once. */
   readonly signedIn?: () => Promise<boolean>
+  /** The pace of the route the page's requests travel, asked before a client starts; absent, a direct connection's. */
+  readonly route?: () => Promise<RoutePace>
   /** Told each state the client reports of itself, and `off` when it is given back: what the page says of how the package stands is made from it. */
   readonly onState?: (state: LightClientState) => void
   /** Told which servers each client was started on and how each attempt at an execution server ended, for the bug report (`server-report.ts`). */
@@ -83,14 +88,18 @@ export function createChainSource (deps: ChainSourceDeps): ChainSource {
     heard: (place: number, outcome: ServerOutcome) => { deps.facts?.checkpointServer(place, outcome, ownRoles()) },
     onLead: (lead: ClockLead) => { deps.facts?.lead(lead) }
   }
+  /** The route as last asked; a client and its checkpoint fetches are paced by it. */
+  let route: RoutePace = DIRECT_ROUTE
   const checkpoints = network === 'gnosis'
-    ? gnosisCheckpoints({ fetch, now, servers: serversNow, ...told })
-    : checkpointsOf({ network, fetch, store, now, servers: serversNow, ...told, ...(deps.test === undefined ? {} : { test: deps.test }) })
-  const pace = network === 'mainnet'
-    ? DIRECT_LIGHT_CLIENT_PACE
-    : gnosis
-      ? { ...DIRECT_LIGHT_CLIENT_PACE, syncWaitMs: GNOSIS_SYNC_WAIT_MS, startAfterMs: 0, maxRetryMs: TESTNET_RETRY_MS }
-      : { ...DIRECT_LIGHT_CLIENT_PACE, startAfterMs: 0, maxRetryMs: TESTNET_RETRY_MS }
+    ? gnosisCheckpoints({ fetch, now, servers: serversNow, route: () => route, ...told })
+    : checkpointsOf({ network, fetch, store, now, servers: serversNow, route: () => route, ...told, ...(deps.test === undefined ? {} : { test: deps.test }) })
+  /** A client is made for a read that waits on it, so it starts at once on every route. */
+  const paceNow = (): LightClientPace => ({
+    ...lightClientPaceOn(route),
+    startAfterMs: 0,
+    ...(gnosis ? { syncWaitMs: route.firstWait(GNOSIS_SYNC_WAIT_MS) } : {}),
+    ...(network === 'mainnet' ? {} : { maxRetryMs: TESTNET_RETRY_MS })
+  })
 
   let running: Promise<LightClient> | undefined
   let state: LightClientState = { state: 'starting' }
@@ -129,6 +138,7 @@ export function createChainSource (deps: ChainSourceDeps): ChainSource {
       } catch (error) {
         throw error instanceof ServersWaiting ? new ResolutionError('unavailable', error.message) : error
       }
+      route = await deps.route?.() ?? route
       const using = chosen ?? SERVERS[network]
       if (chosen !== undefined) deps.notes?.chosen({ kind: chosen.own.execution || chosen.own.consensus ? 'custom' : 'orivon', own: chosen.own.execution ? chosen.executionRpcs.length : 0, beacon: chosen.own.consensus })
       // Gnosis Chain's client is given no checkpoint of the release's: it asks for one at each start and each retry (`renew`), and fails closed when none can be had.
@@ -159,7 +169,7 @@ export function createChainSource (deps: ChainSourceDeps): ChainSource {
         ...(network === 'mainnet' ? {} : { network })
       }
       const servers = deps.facts?.client(ownRoles())
-      return start(config, fetch, (message) => { report(message, using.consensusRpc, servers) }, 'direct', pace, network === 'mainnet' ? async () => await checkpoints.retry() : async () => await checkpoints.renew(), deps.factory, oneConnection(fetch))
+      return start(config, fetch, (message) => { report(message, using.consensusRpc, servers) }, 'direct', paceNow(), network === 'mainnet' ? async () => await checkpoints.retry() : async () => await checkpoints.renew(), deps.factory, oneConnection(fetch))
     })()
     try {
       return await running
