@@ -101,7 +101,9 @@ function* slices (type: 'text' | 'reasoning', text: string): Generator<ModelItem
 function callItem (call: PiToolCall): ModelItem | undefined {
   const text = JSON.stringify(call.arguments ?? {})
   if (text.length > MAX_CALL_ARGUMENTS) return undefined
-  return { type: 'toolCall', id: call.id.slice(0, MAX_ID), name: call.name.slice(0, MAX_ID), arguments: text }
+  // Some servers give a call no id, and some models write a name with characters no tool has: the caller can then answer that there is no such tool.
+  const id = call.id === '' ? `call_${crypto.randomUUID()}` : call.id.slice(0, MAX_ID)
+  return { type: 'toolCall', id, name: call.name.replace(/[^A-Za-z0-9_-]/g, '_').slice(0, MAX_ID), arguments: text }
 }
 
 /**

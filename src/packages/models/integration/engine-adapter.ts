@@ -16,6 +16,9 @@ import type { EngineCall, EngineFailure, EngineFinal, EngineItem, EngineUsage, M
 
 const NOTHING: EngineUsage = { inputTokens: 0, outputTokens: 0 }
 
+/** The service answered and what it sent is no item of the code: its answer is refused, and nothing is wrong with the road to it. */
+class UnfitItem extends PiStreamFailure {}
+
 export function createEngine ({ planRequest, now }: { readonly planRequest: (body: unknown) => unknown, readonly now: () => number }): ModelEngine {
   const runner = createPiRunner({ planRequest })
   const thinking = createThinkingStore(now)
@@ -36,18 +39,18 @@ export function createEngine ({ planRequest, now }: { readonly planRequest: (bod
       for (;;) {
         const step = await mapped.next()
         if (step.done === true) return step.value
-        if (itemProblem(step.value) !== undefined) throw new PiStreamFailure('the library sent an item the code does not have', usage)
+        if (itemProblem(step.value) !== undefined) throw new UnfitItem('the library sent an item the code does not have', usage)
         yield step.value
       }
     } catch (error) {
       if (error instanceof PiStreamFailure) usage = error.usage
       if (signal.aborted) return { stopReason: 'cancelled', usage }
       const evidence = guard.evidence()
-      const kind = failureKindOf(error) ?? classifyFailure({
+      const kind = failureKindOf(error) ?? (error instanceof UnfitItem ? 'rejected' : classifyFailure({
         ...(evidence ?? {}),
         message: `${error instanceof Error ? error.message : ''} ${evidence?.network ?? ''}`,
         ...(error instanceof PiStreamFailure && error.overflow ? { overflow: true } : {})
-      })
+      }))
       // The words are the kind's own: what the service said goes no further than here.
       throw Object.assign(new Error(FAILURE_WORDS[kind]), { kind, usage, sent: guard.count() > 0 }) satisfies EngineFailure
     } finally {

@@ -246,3 +246,14 @@ describe('a model at work whose output is no item yet', () => {
     expect(closed.done).toBe(true)
   })
 })
+
+describe('a tool call a server wrote loosely', () => {
+  it('is given an id of its own when the server sends none, and a name in the characters a tool name has', async () => {
+    const call = { id: '', name: 'functions.list_files', arguments: {} }
+    const { items } = await drain(of({ type: 'toolcall_end', toolCall: call }, { type: 'toolcall_end', toolCall: call }, { type: 'done', reason: 'toolUse', message: message('toolUse') }))
+    const calls = items.filter((item) => item.type === 'toolCall')
+    expect(calls.map((item) => item.name)).toEqual(['functions_list_files', 'functions_list_files'])
+    expect(new Set(calls.map((item) => item.id)).size).toBe(2)
+    for (const item of items) expect(itemProblem(item)).toBeUndefined()
+  })
+})
