@@ -854,10 +854,10 @@ What follows bounds this build of Orivon, not the standard.
   another's. Each provider's row under Scores in Integrations has a switch, "Use its block list", on by default: switched off, that
   provider's list is not fetched and not matched, and the others still are. A provider that is turned off is not asked at
   all, so its list is not used either. The switch is `web3.scoreFilterOff`, which holds the ids of the rows whose list is off.
-- **Subresources only.** A request is cancelled when a page of a tab made it and it is not the page itself: scripts, images,
+- **Subresources only.** A request is cancelled when a page of a tab, or a website's service worker, made it and it is not the page itself: scripts, images,
   frames, `fetch` and `XMLHttpRequest`, WebSockets. The address a person opens is never cancelled, so a site a list names still opens,
-  with its blocked parts missing. A request the browser makes for itself, one an extension makes, and one a service worker makes (which no
-  tab's request carries) are not cancelled.
+  with its blocked parts missing. A request the browser makes for itself and one an extension makes are not cancelled, and one with no tab
+  behind it is not counted.
 - **In every session a website runs in:** the shared session and the tunnel and direct profiles. The handler runs after the
   extensions' own: uBlock Origin and any other blocker keep blocking their own lists, the block lists cancel what is left, and only that is counted.
 - **The site info says how many.** For the tab it is about, "Blocked 3 requests (Web3 Score block lists)" counts what the lists cancelled

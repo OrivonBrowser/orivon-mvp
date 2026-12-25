@@ -9,19 +9,21 @@ export interface FilterRequest {
   readonly resourceType: string
   /** The origin that issued the request, when the browser did not start it itself. */
   readonly initiatorOrigin?: string | undefined
-  /** Whether a page of a tab made the request. A fetch the browser makes for itself has none. */
+  /** Whether a tab's page is behind the request. A service worker's has none, and neither has a fetch the browser makes for itself. */
   readonly fromPage: boolean
 }
 
 const WEB_ADDRESS = /^(?:https?|wss?):\/\//i
+const WEBSITE_ORIGIN = /^https?:\/\//i
 
 /**
  * Whether `request` is cancelled by the block lists behind `matcher`. Never the page itself, so a site stays reachable whatever
- * a list says; never a request the browser makes for itself (a provider's own files, an update check), which no page started;
- * never a request an extension makes, which the person asked for by installing it.
+ * a list says; never a request the browser makes for itself (a provider's own files, an update check), which no page and no
+ * website started (a website's service worker has no page behind it and is judged by its initiator); never a request an extension makes, which the person asked for by installing it.
  */
 export function blockedByLists (request: FilterRequest, matcher: FilterMatcher): boolean {
-  if (request.resourceType === 'mainFrame' || !request.fromPage) return false
+  if (request.resourceType === 'mainFrame') return false
+  if (!request.fromPage && !WEBSITE_ORIGIN.test(request.initiatorOrigin ?? '')) return false
   if (request.initiatorOrigin?.startsWith('chrome-extension://') === true) return false
   return WEB_ADDRESS.test(request.url) && matcher(request.url) !== undefined
 }

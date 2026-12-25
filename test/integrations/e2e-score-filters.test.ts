@@ -32,6 +32,10 @@ import { closeSiteInfo, openSiteInfo } from './use-support.js'
 
 const SITES = { plain: 'plain.filter.test', tunnelled: 'tunnelled.filter.test', direct: 'direct.filter.test', listed: 'listed.filter.test' } as const
 type Site = keyof typeof SITES
+/** A service worker that fetches the address it is sent and answers what became of it. */
+const WORKER = `self.addEventListener('message', (event) => {
+  event.waitUntil(fetch(event.data, { mode: 'no-cors', cache: 'no-store' }).then(() => 'ran', () => 'blocked').then((outcome) => { event.ports[0].postMessage(outcome) }))
+})`
 /** The first provider's list names this host; the second's names an address on ADS_B, and its other addresses are clean. */
 const TRACKER_A = 'tracker-a.filter.test'
 const ADS_B = 'ads-b.filter.test'
@@ -120,7 +124,10 @@ beforeAll(async () => {
   await new Promise<void>((resolve) => { assets.listen(0, '127.0.0.1', resolve) })
   assetsPort = (assets.address() as AddressInfo).port
   for (const site of Object.keys(SITES) as Site[]) {
-    const server = createServer(tls, (_request, response) => { response.writeHead(200, { 'content-type': 'text/html', 'cache-control': 'no-store' }).end(PAGE(site)) })
+    const server = createServer(tls, (request, response) => {
+      const worker = request.url === '/worker.js'
+      response.writeHead(200, { 'content-type': worker ? 'application/javascript' : 'text/html', 'cache-control': 'no-store' }).end(worker ? WORKER : PAGE(site))
+    })
     await new Promise<void>((resolve) => { server.listen(0, '127.0.0.1', resolve) })
     servers.push(server)
     ports[site] = (server.address() as AddressInfo).port
@@ -212,6 +219,23 @@ it('opens a page whose own host a list names, since a list cancels what a page a
   expect(outcome['clean']).toBe('ran')
   const title = await app.evaluate(({ webContents }, target) => webContents.getAllWebContents().find((wc) => wc.getURL() === target)?.getTitle() ?? 'none', url('listed'))
   expect(title).toBe('listed')
+}, 3 * QA_TEST_TIMEOUT_MS)
+
+it('cancels what a website\'s service worker asks for, which no tab\'s request carries', async () => {
+  await outcomeAt(url('plain'))
+  const view = findViewShowing(app, chrome, url('plain')) as Page
+  const ask = async (address: string): Promise<string> => await view.evaluate(async (target) => {
+    await navigator.serviceWorker.register('/worker.js')
+    const { active } = await navigator.serviceWorker.ready
+    return await new Promise<string>((resolve) => {
+      const channel = new MessageChannel()
+      channel.port1.onmessage = (event) => { resolve(event.data as string) }
+      active?.postMessage(target, [channel.port2])
+    })
+  }, address)
+  expect(await ask(asset(TRACKER_A, '/pagead/from-worker.js'))).toBe('blocked')
+  expect(await ask(asset(CLEAN, '/pagead/from-worker.js'))).toBe('ran')
+  expect(scriptHits(TRACKER_A, '/from-worker.js'), 'nothing the worker asked for reached the listed host').toEqual([])
 }, 3 * QA_TEST_TIMEOUT_MS)
 
 it('counts what the lists cancelled in the site info, and a provider\'s switch under Scores takes its list out of the union and puts it back', async () => {
