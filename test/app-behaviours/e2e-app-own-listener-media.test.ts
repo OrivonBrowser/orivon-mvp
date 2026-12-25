@@ -101,6 +101,18 @@ it('[app:page-media-from-own-listener] a page that listens plays media and shows
       ownAudio: EVERY_SPELLING, ownImage: EVERY_SPELLING, outsideAudio: NO_SPELLING, outsideImage: NO_SPELLING
     })
     expect(outsideHits, 'the outside server saw nothing from the loopback origin').toBe(0)
+    // A blank popup is a top frame with no web address of its own, and it runs as the app that opened it.
+    const fromPopup = await loopbackView.evaluate(async (port) => await new Promise<string>((resolve) => {
+      const popup = window.open('', '_blank')
+      if (popup === null) { resolve('no popup'); return }
+      const image = popup.document.createElement('img')
+      image.onload = () => { resolve('loaded') }
+      image.onerror = () => { resolve('error') }
+      image.src = `http://127.0.0.1:${String(port)}/a.gif`
+      popup.document.body.append(image)
+    }), outsidePort)
+    expect(fromPopup, 'from a blank popup of the app').toBe('error')
+    expect(outsideHits, 'the outside server saw nothing from the popup').toBe(0)
 
     const served = await serveApp(app, PINNED_ORIGIN, manifestFor(pinnedPort), 'tcp.listen.local', {
       '/index.html': new TextEncoder().encode(page),

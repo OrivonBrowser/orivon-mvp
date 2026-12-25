@@ -271,7 +271,9 @@ function isAnyHostThatAuthorises (entry: OmittedPattern): boolean {
  * A `*` host emits the `https:` scheme source instead, the one source here
  * wider than the grant: every `https:` request it admits reaches the app's
  * own `protocol.handle` and is re-authorised live there, which still
- * refuses loopback and private addresses. See src/loader/README.md's
+ * refuses loopback and private addresses. `WebTransport` is the exception: the
+ * same source admits it and its sessions never reach that handler
+ * (docs/architecture/security-model.md, T22). See src/loader/README.md's
  * Design notes for what it admits beyond that handler.
  */
 export function reachSourcesFor (granted: readonly Pattern[]): ConnectSrcPolicy {

@@ -12,7 +12,7 @@
 // and the public surface, this file keeps the rules.
 
 import { LIMITS } from '../../contracts/index.js'
-import type { Manifest } from '../../contracts/index.js'
+import type { CapabilityKind, Grant, Manifest } from '../../contracts/index.js'
 
 /** The fields of an origin's record this module reads and writes. `GrantLedger`'s own `OriginRecord` satisfies it structurally. */
 export interface ResourceLimitsRecord {
@@ -22,6 +22,7 @@ export interface ResourceLimitsRecord {
   fsBytesUsed: number
   /** The last measurement of the folder failed, and none has succeeded since. */
   fsUnmeasured?: boolean
+  readonly grants: ReadonlyMap<CapabilityKind, Grant>
 }
 
 /**
@@ -38,10 +39,24 @@ export interface ResourceLimitsRecord {
  * an origin never creates a row for it -- `GrantLedger.socketAllowance`
  * reads via `#origins.get`, not `#record`, to preserve that.
  */
-export function socketAllowance (record: ResourceLimitsRecord | undefined): number {
+export function socketAllowance (record: Pick<ResourceLimitsRecord, 'manifest' | 'fsBytesUsed'> | undefined): number {
   const declared = record?.manifest?.capabilities.net?.concurrentSockets
   if (declared === undefined) return LIMITS.defaultConcurrentSockets
   return Math.min(declared, LIMITS.concurrentSockets)
+}
+
+/** The declared storage size a live `fs` grant was last bounded by, while the registered manifest names no `fs` at all. */
+const heldQuotas = new WeakMap<ResourceLimitsRecord, { readonly grant: Grant, readonly bytes: number }>()
+
+/**
+ * Called with the manifest about to be registered, and returns it. A manifest that drops `fs` leaves the grant live, and
+ * nothing of it says how much that grant may store: the size declared before stays until the grant is made anew.
+ */
+export function keepFsQuota (record: ResourceLimitsRecord, next: Manifest): Manifest {
+  const grant = record.grants.get('fs')
+  const declared = (record.manifest ?? record.pinnedManifest)?.capabilities.fs?.quotaBytes
+  if (grant !== undefined && declared !== undefined && next.capabilities.fs === undefined) heldQuotas.set(record, { grant, bytes: declared })
+  return next
 }
 
 /**
@@ -63,7 +78,10 @@ export function socketAllowance (record: ResourceLimitsRecord | undefined): numb
  * the write does not end up landing.
  */
 export function reserveFsBytes (record: ResourceLimitsRecord, bytes: number): boolean {
-  const quotaBytes = (record.manifest ?? record.pinnedManifest)?.capabilities.fs?.quotaBytes
+  const declared = (record.manifest ?? record.pinnedManifest)?.capabilities.fs?.quotaBytes
+  const held = heldQuotas.get(record)
+  const kept = held !== undefined && held.grant === record.grants.get('fs') ? held.bytes : undefined
+  const quotaBytes = kept === undefined ? declared : Math.min(kept, declared ?? kept)
   // What an unmeasured folder holds is unknown, so under a quota it may not grow.
   if (quotaBytes !== undefined && bytes > 0 && (record.fsUnmeasured === true || record.fsBytesUsed + bytes > quotaBytes)) return false
   record.fsBytesUsed += bytes

@@ -128,3 +128,30 @@ describe('a restored app, not registered again yet', () => {
     await broker.fs.writeFile(APP, 'small', bytes(100))
   })
 })
+
+describe('a later manifest that drops fs', () => {
+  it('keeps the declared size on the grant that stays, also when fs comes back without one', async () => {
+    const broker = await quotaBroker(100)
+
+    await broker.registerApp(APP, manifestWith({}))
+    expect((await rejection(broker.fs.writeFile(APP, 'a', bytes(200)))).code).toBe('limit')
+    await broker.registerApp(APP, manifestWith({ fs: {} }))
+    expect((await rejection(broker.fs.writeFile(APP, 'a', bytes(200)))).code).toBe('limit')
+    await expect(broker.fs.writeFile(APP, 'a', bytes(90))).resolves.toBeUndefined()
+
+    await broker.grant(APP, 'fs', [])
+    await expect(broker.fs.writeFile(APP, 'a', bytes(200))).resolves.toBeUndefined()
+  })
+
+  it('bounds nothing that was never bounded, and follows a manifest that still declares fs', async () => {
+    const broker = createBroker(baseDeps({ fs: stubFs({ files: new Map() }) }))
+    await broker.registerApp(APP, manifestWith({ fs: {} }))
+    await broker.grant(APP, 'fs', [])
+    await broker.registerApp(APP, manifestWith({}))
+    await expect(broker.fs.writeFile(APP, 'a', bytes(200))).resolves.toBeUndefined()
+
+    const raised = await quotaBroker(100)
+    await raised.registerApp(APP, manifestWith({ fs: { quotaBytes: 300 } }))
+    await expect(raised.fs.writeFile(APP, 'a', bytes(200))).resolves.toBeUndefined()
+  })
+})

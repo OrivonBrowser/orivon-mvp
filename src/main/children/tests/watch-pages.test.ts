@@ -157,4 +157,40 @@ describe('watchPages', () => {
     tunnelled.emit('destroyed')
     expect([tracker.countAt(APP_ORIGIN), tracker.countAt(`nym ${APP_ORIGIN}`)]).toEqual([1, 0])
   })
+
+  it.each([
+    ['a load that failed before its page showed', true, 0],
+    ['a page that showed and then lost its connection', false, 1]
+  ])('counts after %s', (_name, provisional, left) => {
+    const app = fakeApp()
+    const tracker = createPageTracker()
+    watchPages(asApp(app), tracker)
+    let url = `${APP_ORIGIN}/a`
+    const page = Object.assign(fakeWindowContents(), { getURL: () => url })
+    app.emit('web-contents-created', {}, page)
+    page.emit('did-navigate', {}, url)
+
+    url = `${OTHER_ORIGIN}/`
+    if (provisional) page.emit('did-fail-provisional-load', {}, -105, '', url, true)
+    else url = `${APP_ORIGIN}/a`
+    page.emit('did-fail-load', {}, -105, '', url, true)
+
+    expect(tracker.countAt(APP_ORIGIN)).toBe(left)
+  })
+
+  it('keeps counting a page whose next load was cancelled or committed no error page', () => {
+    const app = fakeApp()
+    const tracker = createPageTracker()
+    watchPages(asApp(app), tracker)
+    const page = Object.assign(fakeWindowContents(), { getURL: () => `${APP_ORIGIN}/a` })
+    app.emit('web-contents-created', {}, page)
+    page.emit('did-navigate', {}, `${APP_ORIGIN}/a`)
+
+    page.emit('did-fail-provisional-load', {}, -3, '', `${APP_ORIGIN}/a`, true)
+    page.emit('did-fail-load', {}, -3, '', `${APP_ORIGIN}/a`, true)
+    page.emit('did-fail-provisional-load', {}, -105, '', `${OTHER_ORIGIN}/`, true)
+    page.emit('did-fail-load', {}, -105, '', `${OTHER_ORIGIN}/`, true)
+
+    expect(tracker.countAt(APP_ORIGIN)).toBe(1)
+  })
 })

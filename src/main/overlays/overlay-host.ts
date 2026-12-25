@@ -393,6 +393,7 @@ export function createOverlayHost (deps: OverlayHostDeps): OverlayHostHandle {
       if (slot !== undefined) closeSlot(slot, 'request')
     },
     isOpen: (name) => slots.get(name)?.open === true,
+    page: (name) => { const slot = slots.get(name); return slot?.open === true ? slot.view ?? undefined : undefined },
     popupOpen: () => openSlots().some((slot) => slot.def.layer === 'popup') || adopted.some((panel) => panel.isOpen()),
     reanchor (name, anchor) {
       const slot = slots.get(name)

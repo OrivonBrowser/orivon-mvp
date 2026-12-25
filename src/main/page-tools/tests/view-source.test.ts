@@ -95,6 +95,15 @@ describe('the source of an address, in a window whose tab in front has a tunnel 
   })
 })
 
+describe('the source of a website that has a setting of its own, from a tab with no tunnel choice', () => {
+  it.each(['nym', 'socks5', 'direct'] as const)('opens a typed address in the website\'s %s session', (profile) => {
+    setSiteRoutes({ profileFor: () => profile })
+    const manager = tabs()
+    expect(openTypedViewSource(manager, 'https://a.example/x')).toBe(true)
+    expect(manager.openTrusted).toHaveBeenCalledWith('view-source:https://a.example/x', profilePartitionFor(profile, 'https://a.example'))
+  })
+})
+
 describe('canViewSource', () => {
   const plain = { partition: undefined, internalPage: null, isDashboardTab: false }
 

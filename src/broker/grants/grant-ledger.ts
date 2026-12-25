@@ -13,7 +13,7 @@ import { createParsedPatternsCache } from './parsed-patterns-cache.js'
 import { dropUnfitting, persistGrants, replaceHydratedGrants } from './grant-persistence.js'
 import type { SupersededGrant } from './grant-persistence.js'
 import { clearDeclinedConsent, hydrateDeclinedCapabilities, recordDeclinedConsent } from './declined-consent.js'
-import { chargeFsBytes, releaseFsBytes, reserveFsBytes, socketAllowance } from './resource-limits.js'
+import { chargeFsBytes, keepFsQuota, releaseFsBytes, reserveFsBytes, socketAllowance } from './resource-limits.js'
 
 /**
  * 128 bits from the platform CSPRNG, as hex -- same construction as
@@ -171,7 +171,7 @@ export class GrantLedger {
    */
   registerApp (origin: string, manifest: Manifest): void {
     const record = this.#record(origin)
-    record.manifest = manifest
+    record.manifest = keepFsQuota(record, manifest)
     this.hydrateGrantsOnFirstRegistration(origin, manifest)
 
     // One writer for the raise-only rule and its persistence, shared with

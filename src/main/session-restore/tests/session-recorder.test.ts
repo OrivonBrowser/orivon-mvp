@@ -109,6 +109,16 @@ describe('the session recorder', () => {
     expect(session.changed).not.toHaveBeenCalled()
   })
 
+  it('writes a tab\'s tunnel choice as promptly as an address', () => {
+    const { windows, session } = setup(['a'])
+    const tab = { id: 't', url: 'https://a.example/', title: 'A', pinned: false }
+    windows[0]?.push({ activeTabId: 't', tabs: [tab] })
+    session.changed.mockClear()
+    windows[0]?.push({ activeTabId: 't', tabs: [{ ...tab, tunnelChoice: 'nym' }] })
+    windows[0]?.push({ activeTabId: 't', tabs: [tab] })
+    expect(session.changed).toHaveBeenCalledTimes(2)
+  })
+
   it('takes a window that closes while others stay open out of the session, and puts it on the closed stack', () => {
     const { recorder, windows, session, closed } = setup(['a', 'b'])
     recorder.closing(windows[1]?.shell as ShellWindow)

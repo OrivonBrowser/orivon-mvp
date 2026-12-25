@@ -3,7 +3,7 @@
 **What lives here.** [ADR-0046](../../../docs/decisions/ADR-0046-an-app-s-children-live-until-its-last-page-closes.md)'s
 Electron half. `page-tracker.ts`: a pure count of live pages per origin, with a one-shot
 "this origin just went to zero" subscription, no `electron` import. `watch-pages.ts`: feeds
-it from every real `WebContents` the process makes (`did-navigate`, `destroyed`,
+it from every real `WebContents` the process makes (`did-navigate`, a load that failed to its error page, `destroyed`,
 `render-process-gone`). `child-host.ts`: one offscreen, never-attached `WebContentsView` per
 app origin (and, for a website, per way its pages leave, `../sessions/page-way.ts`), in an in-memory session that answers
 the host's own document with the app's live CSP and every other request with `child-requests.ts`:

@@ -95,7 +95,7 @@ export class SessionRecorder {
       // Loading progress and favicons push state too, and none of it is in the file. Titles are: the first one a
       // page takes at an address is written promptly (the address was written before the page had named itself),
       // while later ones there wait, so a page retitling itself twice a second does not rewrite the file as often.
-      const seen = JSON.stringify([activeTabId, tabs.map((tab) => [tab.url, tab.pinned, tab.group ?? null]), groupsFor(shell.tabs).list()])
+      const seen = JSON.stringify([activeTabId, tabs.map((tab) => [tab.url, tab.pinned, tab.group ?? null, tab.tunnelChoice ?? null]), groupsFor(shell.tabs).list()])
       const titles = JSON.stringify(tabs.map((tab) => tab.title))
       if (seen !== last) {
         last = seen
