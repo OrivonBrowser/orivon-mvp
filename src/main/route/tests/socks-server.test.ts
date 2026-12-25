@@ -204,6 +204,39 @@ describe('the SOCKS5 server of a tunnel', () => {
     expect(record.released).toBe(1)
   })
 
+  /** Signs in and sends a request, then says it will send nothing more, as a client that gave up does; the server is half-open. */
+  function askAndLeave (port: number, command: 1 | 3): void {
+    const text = (value: string): Buffer => Buffer.concat([Buffer.from([value.length]), Buffer.from(value)])
+    const socket = netConnect(port, '127.0.0.1', () => {
+      socket.write(Buffer.from([5, 1, 2]))
+      socket.once('data', () => {
+        socket.write(Buffer.concat([Buffer.from([1]), text('app-one'), text(SECRET)]))
+        socket.once('data', () => {
+          socket.write(Buffer.from([5, command, 0, 1, 127, 0, 0, 1, 0, 80]))
+          setTimeout(() => { socket.end() }, 50)
+        })
+      })
+    })
+    socket.on('error', () => {})
+    socket.on('data', () => {})
+  }
+
+  it.each([['CONNECT', 1], ['UDP ASSOCIATE', 3]] as const)('gives up a %s whose client left while it was still being opened, and closes what opens late', async (_name, command) => {
+    const record = recorder()
+    let open: () => void = () => {}
+    const closed: string[] = []
+    const slow: Tunnel = {
+      connectTcp: async () => await new Promise<TcpStream>((resolve) => { open = () => { resolve({ read: async () => null, write: async () => {}, close: async () => { closed.push('stream') } }) } }),
+      bindUdp: async () => await new Promise<UdpChannel>((resolve) => { open = () => { resolve({ sendTo: async () => {}, recv: async () => await new Promise<never>(() => {}), close: () => { closed.push('channel') } }) } })
+    }
+    const port = await start(async () => leaseOf(slow, record), record)
+    askAndLeave(port, command)
+    await expect.poll(() => record.released, { timeout: 2000 }).toBe(1)
+    open()
+    await expect.poll(() => closed.length, { timeout: 2000 }).toBe(1)
+    expect(record.released).toBe(1)
+  })
+
   it('drops a connection whose handshake ends without an answer, so it holds no slot', async () => {
     const record = recorder()
     const port = await start(async () => { throw new Error('must not be asked') }, record)

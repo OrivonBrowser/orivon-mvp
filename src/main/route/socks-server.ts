@@ -101,6 +101,12 @@ export function sameSecret (given: string, secret: string): boolean {
 export class Reader {
   private buffered = Buffer.alloc(0)
   private ended = false
+
+  /** Whether the client has sent all it will send. */
+  get done (): boolean {
+    return this.ended
+  }
+
   private wake: (() => void) | undefined
   private held = false
 
@@ -251,7 +257,7 @@ function replyToFailedOpen (error: unknown): number {
   return (error as { code?: unknown } | null)?.code === 'notFound' ? REPLY_HOST_UNREACHABLE : REPLY_FAILURE
 }
 
-async function connect (socket: Socket, request: Request, lease: Lease, limits: { connectTimeoutMs: number, halfCloseGraceMs: number }): Promise<void> {
+async function connect (socket: Socket, request: Request, lease: Lease, abandoned: () => void, limits: { connectTimeoutMs: number, halfCloseGraceMs: number }): Promise<void> {
   let stream: TcpStream
   try {
     stream = await openStream(lease, request.destination, limits.connectTimeoutMs)
@@ -265,6 +271,8 @@ async function connect (socket: Socket, request: Request, lease: Lease, limits: 
     stream.close().catch(() => {})
     return
   }
+  // From here a client that has sent all it will send is still waiting for the answer.
+  socket.off('end', abandoned)
   socket.write(reply(REPLY_OK))
   const early = request.reader.release()
 
@@ -414,16 +422,25 @@ async function serve (socket: Socket, deps: SocksServerDeps, signedIn: () => boo
   // A relay that does not know which port is the client's would take the first datagram for it, from any program on this computer.
   if (request.command === COMMAND_ASSOCIATE && request.destination.port === 0) { socket.resume(); socket.end(reply(REPLY_NOT_ALLOWED)); return }
 
-  let lease: Lease
+  // A client that leaves before it is answered wants nothing more. The server is half-open, so that is heard as `end`, and the socket is not destroyed by it.
+  const abandoned = (): void => { socket.destroy() }
+  socket.once('end', abandoned)
+  if (reader.done) abandoned()
+
+  let acquired: Lease
   try {
-    lease = await deps.acquire(request.userName)
+    acquired = await deps.acquire(request.userName)
   } catch {
     // A tunnel that did not come up is a connection that dies, which the route reads as down.
     socket.destroy()
     return
   }
+  let released = false
+  const lease: Lease = { tunnel: acquired.tunnel, release: () => { if (!released) { released = true; acquired.release() } } }
   if (socket.destroyed) { lease.release(); return }
-  if (request.command === COMMAND_CONNECT) await connect(socket, request, lease, { connectTimeoutMs: deps.connectTimeoutMs ?? CONNECT_TIMEOUT_MS, halfCloseGraceMs: deps.halfCloseGraceMs ?? HALF_CLOSE_GRACE_MS })
+  // Releasing it ends an open that is still under way.
+  socket.once('close', lease.release)
+  if (request.command === COMMAND_CONNECT) await connect(socket, request, lease, abandoned, { connectTimeoutMs: deps.connectTimeoutMs ?? CONNECT_TIMEOUT_MS, halfCloseGraceMs: deps.halfCloseGraceMs ?? HALF_CLOSE_GRACE_MS })
   else await associate(socket, lease, request.destination.port)
 }
 
