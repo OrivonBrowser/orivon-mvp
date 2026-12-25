@@ -37,7 +37,8 @@ method of the same name in the main process, so `restrictGuest` replaces it on t
 shape (`httpReferrer`, `userAgent`, `extraHeaders`), a `postData` made only of bytes, and a `baseURLForDataURL` the
 document gate would admit; a body that names a file of this computer, or a base outside the grant, rejects the call. `paste`,
 `pasteAndMatchStyle` and a paste key or middle click sent with `sendInputEvent` act only just after the person's own click
-or key press in the app's tab, one paste each: a paste runs as a browser command, which asks for no clipboard permission.
+or key press in the app's tab, one paste each: a paste runs as a browser command, which asks for no clipboard permission. `print` always asks the person, whatever
+`silent` says.
 
 **Rewritten, not refused.** Electron's own warning on `webviewTag` is that a page can name a
 `preload` with Node integration. `hardenGuest` replaces the guest's `preload`, `partition` and
