@@ -140,8 +140,8 @@ person chose.
 
 **A WebAssembly decoder is never run here.** A third party's decoder is code, so `decodeFacts` answers
 `unavailable` for it and `decoder-runner.ts` sends it to the decoder host, a utility process that bounds it by
-memory and time. A decoder that could not be run (the host is down, or busy) leaves the confirmation showing
-the call without plain facts.
+memory and time. In this build only the install runs one, against its vectors: no confirmation shows its facts,
+so a third party's call is shown as its arguments.
 
 **The registry orders the providers; the book only holds them.** `ProviderBook.govern` puts a table in charge of `providersFor`, so the router
 and the consent facts read one order. `registry-providers.ts` is that table: for a module code it walks the registry's rows that are on and
