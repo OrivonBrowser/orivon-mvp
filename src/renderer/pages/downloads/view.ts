@@ -3,7 +3,7 @@
 import type { DownloadEntry } from '../../../main/downloads/download-types.js'
 import { h, replaceChildren } from '../shared/dom.js'
 import { downloadIcon } from '../shared/icons.js'
-import { isRemovable, spaceAction } from './actions.js'
+import { failureText, isRemovable, spaceAction } from './actions.js'
 import type { ActionId } from './actions.js'
 import { groupByStartDay } from './format.js'
 import { DownloadRow } from './row.js'
@@ -18,6 +18,7 @@ export class DownloadsView {
   private readonly list = h('div', { className: 'list', role: 'list' })
   private readonly folderLine = h('p', { className: 'folder-line' })
   private readonly banner = h('div', { className: 'banner info', hidden: true, role: 'status' })
+  private readonly failure = h('div', { className: 'banner error', hidden: true, role: 'alert' })
   private readonly clearButton = h('button', { className: 'btn danger', type: 'button', textContent: 'Clear list', disabled: true })
   private current: string | null = null
   private skeletonTimer: ReturnType<typeof setTimeout> | undefined
@@ -45,6 +46,7 @@ export class DownloadsView {
           h('button', { className: 'btn', type: 'button', textContent: 'Open downloads folder', onclick: () => { void this.state.openFolder() } }),
           this.clearButton)),
       this.banner,
+      this.failure,
       this.list))
   }
 
@@ -97,7 +99,7 @@ export class DownloadsView {
     }
     const row = new DownloadRow(entry, {
       act: (action, target) => { void this.act(action, target) },
-      open: (target) => { void this.state.open(target.id) }
+      open: (target) => { void this.act('open', target) }
     })
     this.rows.set(entry.id, row)
     return row
@@ -111,9 +113,14 @@ export class DownloadsView {
     this.clearButton.disabled = !this.state.clearable
   }
 
-  private async act (action: ActionId, entry: DownloadEntry): Promise<void> {
+  private async act (action: ActionId | 'open', entry: DownloadEntry): Promise<void> {
     if (action === 'remove') this.moveCurrentAway(entry.id)
-    await this.state.act(action, entry.id)
+    this.failure.hidden = true
+    if (await this.state.act(action, entry.id)) return
+    const text = failureText(action, entry.fileName)
+    if (text === null) return
+    this.failure.textContent = text
+    this.failure.hidden = false
   }
 
   private clear (): void {

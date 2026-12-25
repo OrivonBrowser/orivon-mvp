@@ -78,15 +78,15 @@ one field every platform's own folder/file dialog renders.
 origin at all, and a registered app's self-declared `appName` is the app's own claim about itself
 -- an attacker origin can declare whatever friendly name it likes. `origin` is derived from the
 sender's frame (T3) and cannot be spoofed the way a manifest's `name` can, so it is what actually
-appears; `appName`, when present, is added alongside it, never in its place.
+appears, first; `appName`, when present, follows it, cut short and without quotes or brackets (`describeRequester`), never in
+its place.
 
 **`createPickPath`'s dialog is parented to the window the person is using** (the focused
 `BaseWindow`, else the newest visible one; every shell window is a `BaseWindow`, which `BrowserWindow.getFocusedWindow()`
 never returns), not the real sender's own window: `ControlEvent` carries only `senderFrame`, structural-typed for testability
-(`ipc.ts`'s own header). A page can only reach this call with a fresh user activation (checked in
-the isolated-world preload before the IPC is even sent), so the focused window is, in practice,
-the sender's own -- a real cross-window fix belongs with `ControlEvent` gaining the sender's
-`WebContents`, which the session lane's own attribution work may already add.
+(`ipc.ts`'s own header). The sending page must have been clicked or typed into a moment before
+(checked in the preload, and again in the main process by [`picker-press.ts`](picker-press.ts), which spends the press),
+so the focused window is, in practice, the sender's own.
 
 **The refusal notice is not drawn here.** `notifyPickRefused` words it and hands it to `ctx.showNotice`, a sink
 `src/main/index.ts` publishes (the way `windowForSender` is), because this layer may not import the shell's panel

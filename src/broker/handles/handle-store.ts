@@ -92,7 +92,7 @@ export interface HandleRecord {
   /** Being closed, and refused to the app already (./teardown.ts). */
   ending: boolean
   /** Set through HandleTable.onUnlink, fired once by closeTree below. */
-  unlink: ((reason: CloseReason, code?: OrivonErrorCode) => void) | undefined
+  unlink: ((reason: CloseReason, code?: OrivonErrorCode, released?: Promise<void>) => void) | undefined
 }
 
 /**
@@ -356,8 +356,14 @@ export class OriginTable {
       }
     }
 
+    // Settles once a record's destroy has, for a listener that must not let go of the resource before it has flushed.
+    const released = new Map<HandleRecord, { readonly promise: Promise<void>, readonly resolve: () => void }>()
+
     for (const record of doomed) {
       const { id, parentId } = record.entry
+      let resolve!: () => void
+      const promise = new Promise<void>((done) => { resolve = done })
+      released.set(record, { promise, resolve })
       const authorisedBy = record.authorisation
       if (authorisedBy.by === 'grant') {
         const set = this.byGrant.get(authorisedBy.grantId)
@@ -401,7 +407,7 @@ export class OriginTable {
       record.unlink = undefined
       if (unlink !== undefined) {
         try {
-          unlink(reason, reason === 'closed' ? undefined : error.code)
+          unlink(reason, reason === 'closed' ? undefined : error.code, promise)
         } catch (caught) {
           onFault({ origin: record.entry.origin, handleId: id, error: caught })
         }
@@ -419,6 +425,8 @@ export class OriginTable {
         if (reason === 'closed') {
           record.rejectClosed(fail('internal', 'the handle could not be released cleanly', record.entry.id))
         }
+      } finally {
+        released.get(record)?.resolve()
       }
     })
 

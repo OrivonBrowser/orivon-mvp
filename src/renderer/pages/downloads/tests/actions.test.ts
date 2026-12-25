@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { DownloadEntry } from '../../../../main/downloads/download-types.js'
-import { actionsFor, isRemovable, opensFile, spaceAction } from '../actions.js'
+import { actionsFor, failureText, isRemovable, opensFile, spaceAction } from '../actions.js'
 
 const entry = (over: Partial<DownloadEntry>): DownloadEntry => ({
   id: 'a', url: 'https://a.example/a', referrer: '', fileName: 'a', savePath: '/d/a', mime: '', total: 1, received: 1,
@@ -62,5 +62,16 @@ describe('a held file', () => {
     expect(isRemovable(entry({ state: 'held' }))).toBe(false)
     expect(opensFile(entry({ state: 'held' }))).toBe(false)
     expect(spaceAction(entry({ state: 'held' }))).toBeNull()
+  })
+})
+
+describe('failureText', () => {
+  it('names the file and what did not happen', () => {
+    expect(failureText('deleteFile', 'a.txt')).toBe('a.txt could not be moved to the trash. It is still on this computer.')
+    expect(failureText('open', 'a.txt')).toBe('a.txt could not be opened.')
+  })
+
+  it('says nothing for an action whose row shows its own state', () => {
+    expect(failureText('pause', 'a.txt')).toBeNull()
   })
 })

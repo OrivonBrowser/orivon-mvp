@@ -151,6 +151,18 @@ describe('createDatagramPort -- outbound', () => {
     expect(port.sent).toEqual([expect.objectContaining({ kind: 'send', handleId: 'h1', port: 6881 })])
   })
 
+  it('sends only the datagram\'s own bytes, not the buffer it is a view of', async () => {
+    const port = fakePort()
+    const dp = createDatagramPort({ handleId: 'h1', port })
+    const whole = new Uint8Array([1, 2, 3, 4, 5, 6])
+
+    await dp.send({ ...datagram(), data: whole.subarray(2, 4) })
+
+    const sent = (port.sent[0] as { data: Uint8Array }).data
+    expect([...sent]).toEqual([3, 4])
+    expect(sent.buffer.byteLength).toBe(2)
+  })
+
   it('blocks once the outbound window is full, and resumes on an ack', async () => {
     const port = fakePort()
     const dp = createDatagramPort({ handleId: 'h1', port, windowDatagrams: 2 })

@@ -279,7 +279,8 @@ installDrag({
   },
   blocked: (ids) => new Set(ids.flatMap((id) => [...folderBranch(state.folders, id)])),
   folderIds: () => new Set(state.folders.map((folder) => folder.id)),
-  drop: (ids, parent, index) => { void actions.move(ids, parent, index).then(settle) }
+  drop: (ids, parent, index) => { void actions.move(ids, parent, index).then(settle) },
+  onEnd: settle
 })
 
 // A change from elsewhere (the bar, the star, another window) shows up here too, never under a form being typed in.

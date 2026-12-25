@@ -264,3 +264,30 @@ describe('snapshotWindow', () => {
     expect(snapshotWindow({ window: base, tabs: tabsOf([], null) } as unknown as ShellWindow)).toBeNull()
   })
 })
+
+describe('a window that closed before its saved tabs opened', () => {
+  it('gives up its hold on the session file when another window is open', () => {
+    const { recorder } = setup(['second'])
+    const release = vi.fn()
+    recorder.unfilled(release)
+    expect(release).toHaveBeenCalledOnce()
+  })
+
+  it('keeps it while there is no window, and gives it up when one opens', () => {
+    const { recorder, windows } = setup(['first'])
+    windows[0]!.base.destroyed = true
+    const release = vi.fn()
+    recorder.unfilled(release)
+    expect(release).not.toHaveBeenCalled()
+    recorder.opened(fake('later').shell)
+    expect(release).toHaveBeenCalledOnce()
+  })
+
+  it('keeps it when the browser is quitting', () => {
+    const { recorder } = setup(['only'])
+    recorder.beforeQuit()
+    const release = vi.fn()
+    recorder.unfilled(release)
+    expect(release).not.toHaveBeenCalled()
+  })
+})

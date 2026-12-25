@@ -47,6 +47,7 @@ import { admitControlCall, createControlLimiter, runAdmittedCall } from './contr
 import { RATE_REFUSAL_MESSAGE } from './token-bucket.js'
 import type { ControlLimiter } from './control-limiter.js'
 import { additionalProtectedRoots, notifyPickRefused, privateSessionGuard } from './picker-guard-wiring.js'
+import { createPickerPresses } from './picker-press.js'
 import { createPickPath } from './picker-dialog.js'
 import { createSyncFsPolicy } from './sync-fs-policy.js'
 import { handleSyncFsRequest } from './sync-fs.js'
@@ -450,7 +451,9 @@ export const brokerIpcSubsystem: Subsystem = {
     // FailableFileHandle instead of RegisteredSocket. One instance for the
     // subsystem's whole lifetime, exactly like `transport`. `dirRegistry`
     // (A195) is its DirectoryHandle counterpart, over FailableDirectoryHandle.
-    const fsTransport: FsTransport = { registry: createPortRegistry(), dirRegistry: createPortRegistry(), watches: createWatchTransport() }
+    const presses = createPickerPresses(realNow, () => ctx.app.accessibilitySupportEnabled)
+    ctx.app.on('web-contents-created', (_event, contents) => { presses.watch(contents) })
+    const fsTransport: FsTransport = { registry: createPortRegistry(), dirRegistry: createPortRegistry(), watches: createWatchTransport(), spendPress: presses.spend }
     const limiter = createControlLimiter(realNow)
     const broker = createBroker(deps)
     // publishBroker (src/main/registry.ts) is the one sanctioned way to set ctx.broker -- it throws instead of silently

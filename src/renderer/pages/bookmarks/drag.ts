@@ -18,6 +18,8 @@ export interface DragHost {
   folderIds: () => ReadonlySet<string>
   /** `parent` null: the folder the list shows. */
   drop: (ids: readonly string[], parent: string | null, index: number | undefined) => void
+  /** A drag is over, dropped or not, and the page is no longer busy with it. */
+  onEnd: () => void
 }
 
 const THRESHOLD = 5
@@ -67,6 +69,7 @@ export function installDrag (host: DragHost): void {
   }
 
   const finish = (): void => {
+    const dragged = active !== null
     clearMarks()
     active?.badge.remove()
     active?.line.remove()
@@ -75,6 +78,7 @@ export function installDrag (host: DragHost): void {
     active = null
     target = null
     start = null
+    if (dragged) host.onEnd()
   }
 
   host.pane.addEventListener('pointerdown', (event) => {

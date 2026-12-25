@@ -69,6 +69,8 @@ export interface FsTransport {
   readonly registry: PortRegistry<FailableFileHandle>
   readonly dirRegistry?: PortRegistry<FailableDirectoryHandle>
   readonly watches?: WatchTransport
+  /** Spends the sending page's last press (../picker-press.ts); absent where nothing records presses. */
+  readonly spendPress?: (sender: unknown) => boolean
 }
 
 /**
@@ -200,6 +202,7 @@ export async function dispatchFs (
         throw fail('invalid', 'fs.userSelected requires an optional { directory?: boolean, multiple?: boolean }')
       }
       if (transport === undefined) throw fail('internal', 'no fs transport configured for this broker')
+      if (transport.spendPress?.(event?.sender) === false) throw fail('denied', 'orivon.fs.userSelected needs a user gesture (a click or keypress) to show a picker')
       if (payload.directory === true) {
         // The FOLDER shape (A195, closing A194). `broker.fs.userSelected`'s
         // own directory overload (fs-contracts.ts) already resolves

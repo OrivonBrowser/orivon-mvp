@@ -55,6 +55,8 @@ import { installFocusedContentsGuard } from './focus/focused-contents-guard.js'
 import { quitHeld } from './shell/closing/quit-gate.js'
 import { configureVerifier, ethServersChanged, ipfsSettingsChanged, lightClientSettingChanged, swarmSettingChanged, tunnelDefaultChanged, verifierEthContentCid } from './verifier/verifier-subsystem.js'
 import { effectiveEthServers, noteEthSecrets } from './verifier/eth-servers.js'
+import { releaseWhenAnotherWindow } from './session-restore/session-hook.js'
+import { startFailed } from './startup/start-failed.js'
 import { noteSecret } from './diagnostics/secret-scrub.js'
 import { createPageScoreLookup } from './browsing/page-score-lookup.js'
 import { installSchemeRouting } from './scheme-routing/install-scheme-routing.js'
@@ -365,8 +367,12 @@ export function boot (runtime: Runtime): void {
       const fill = async (): Promise<void> => {
         await fuse
         const tabs = shell.windows.all().find((entry) => entry.window === window)?.tabs
-        // A window closed before it was filled is not refilled, and the hold stays: nothing of the previous session was opened, so the file keeps it.
-        if (tabs === undefined) return
+        // A window closed before it was filled is not refilled: nothing of the previous session was opened, so the file keeps
+        // it for as long as no other window is there.
+        if (tabs === undefined) {
+          if (release !== undefined) releaseWhenAnotherWindow(shell, release)
+          return
+        }
         try {
           planned?.(tabs)
           // With the plan's tabs in, the front one is the first tab (createShellWindow marks it when the window made one itself).
@@ -418,5 +424,12 @@ export function boot (runtime: Runtime): void {
       // Hashes the files of each installed app, one after the other, so the first open of one rarely waits for it (loader/electron/deferred-verification.ts).
       { name: 'installed apps', run: verifyDeferredTrees }
     ])
-  }).catch((error: unknown) => { console.error('[main] starting up failed:', error) })
+  }).catch((error: unknown) => {
+    startFailed(error, {
+      hasWindow: () => BaseWindow.getAllWindows().length > 0,
+      record: (cause) => { recordFatal('a failed start', cause) },
+      showError: (title, message) => { dialog.showErrorBox(title, message) },
+      end: () => { app.exit(1) }
+    })
+  })
 }

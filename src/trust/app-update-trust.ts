@@ -21,7 +21,7 @@ export interface UpdateTrustFacts {
   readonly pointersVerified: boolean
 }
 
-export type UnverifiedReason = 'no-provider' | 'no-score' | 'provider-unreachable' | 'lower-level' | 'not-newer' | 'other-home' | 'scheme-address' | 'unproven-name'
+export type UnverifiedReason = 'no-provider' | 'no-score' | 'provider-unreachable' | 'current-unchecked' | 'lower-level' | 'not-newer' | 'other-home' | 'scheme-address' | 'unproven-name'
 
 export type UpdateTrust =
   | { readonly verified: true, readonly level: number }
@@ -43,6 +43,8 @@ export function updateTrust (facts: UpdateTrustFacts): UpdateTrust {
   const missing = evaluationReason(facts.verdict)
   if (missing !== undefined) reasons.push(missing)
   if (facts.verdict.status === 'judged' && facts.pinnedVerdict.status === 'judged' && facts.verdict.evaluation.trustlessity.level < facts.pinnedVerdict.evaluation.trustlessity.level) reasons.push('lower-level')
+  // With no answer about the version in use it is unknown whether this one is rated lower.
+  if (facts.verdict.status === 'judged' && (facts.pinnedVerdict.status === 'unreachable' || facts.pinnedVerdict.status === 'pending')) reasons.push('current-unchecked')
   if (facts.versionOrder !== 1) reasons.push('not-newer')
   // A manifest cannot name a `.orivon` host (src/loader/manifest/domain.ts), so no update at an ipns:// key or DNSLink name can have a bound home.
   if (facts.originHost.endsWith('.orivon')) reasons.push('scheme-address')
@@ -58,6 +60,7 @@ export function reasonText (reason: UnverifiedReason, newDomain: string | undefi
     case 'no-provider': return 'No Web3 Score provider is chosen (Settings, Web3), so nothing says who looked at this version.'
     case 'no-score': return 'The Web3 Score provider has no evaluation of this exact version.'
     case 'provider-unreachable': return 'The Web3 Score provider did not answer, so this version could not be checked.'
+    case 'current-unchecked': return 'The Web3 Score provider did not answer about the version you are using, so this one may be rated lower.'
     case 'lower-level': return 'The provider rates this version lower than the one you are using.'
     case 'not-newer': return 'Its version number is not higher than the newest one you have installed.'
     case 'other-home': return newDomain === undefined ? 'This version\'s manifest names no home.' : `This version's manifest names ${newDomain} as its home, not this address.`

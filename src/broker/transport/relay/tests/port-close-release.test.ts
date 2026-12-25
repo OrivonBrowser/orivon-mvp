@@ -53,6 +53,33 @@ describe('a closed port gives the socket back', () => {
     expect(cancelled).toHaveBeenCalled()
   })
 
+  it('leaves the reader of a tcp socket alone when its page\'s session ends, until what was written has gone out', async () => {
+    let flushed: () => void = () => {}
+    const destroy = vi.fn(async () => { await new Promise<void>((resolve) => { flushed = resolve }) })
+    const cancelled = vi.fn()
+    const { table, handle } = acquire('tcpSocket', destroy)
+    const port = fakePort()
+    createSocketRelay({
+      origin: ORIGIN,
+      socket: { ...handle, readable: new ReadableStream<Uint8Array>({ cancel: cancelled }), writable: new WritableStream() } as unknown as FailableTcpSocket,
+      port,
+      registry: createPortRegistry<RegisteredSocket>(),
+      readWindowBytes: 1_024,
+      writeWindowBytes: 1_024
+    })
+
+    const dropped = table.dropOrigin(ORIGIN)
+    port.simulateClose()
+    await tick()
+    expect(destroy).toHaveBeenCalledWith('sessionEnded')
+    expect(cancelled).not.toHaveBeenCalled()
+
+    flushed()
+    await dropped
+    await tick()
+    expect(cancelled).toHaveBeenCalled()
+  })
+
   it('releases a udp handle, so its port is unbound', async () => {
     const destroy = vi.fn()
     const { table, handle } = acquire('udpSocket', destroy)

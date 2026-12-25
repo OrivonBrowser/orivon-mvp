@@ -213,22 +213,33 @@ export function createSocketRelay (options: SocketRelayOptions): SocketRelay {
   // 'revoked'/'aborted'/'failed' destroy the socket regardless, so there is
   // nothing to preserve and immediate teardown is the whole point.
   //
+  // 'closed' rejects at once for 'sessionEnded' too, while the flush is still running, so the handler below leaves the
+  // reader until `released`.
+  //
   // THE READER IS LEFT ALONE FOR 'revoked' AND 'aborted': their destroy, which
   // the handle table calls right after this in the same turn, is a reset. Were
   // the reader cancelled first, the socket would already be destroyed, and the
   // peer would see an ordinary end in place of the RST.
-  socket.onUnlink((reason, code) => {
-    if (reason === 'closed' || reason === 'sessionEnded') return
+  let flushing: Promise<void> | undefined
+  socket.onUnlink((reason, code, released) => {
+    if (reason === 'closed') return
+    if (reason === 'sessionEnded') { flushing = released; return }
     stop(code, reason === 'revoked' || reason === 'aborted')
   })
+
+  function settled (code?: OrivonErrorCode): void {
+    if (flushing === undefined) { stop(code); return }
+    stop(code, true)
+    flushing.then(() => { pump.cancelReader() }).catch((error: unknown) => { console.error('[broker] releasing a flushed socket failed', error) })
+  }
 
   // The .catch is not decoration -- this chain is nobody's awaited promise,
   // so anything these handlers throw becomes an unhandled rejection, and
   // Node's default for those since v15 is to THROW, taking the whole
   // Electron main process down from a socket-teardown path.
   socket.closed.then(
-    () => { stop() },
-    (error: unknown) => { stop(isOrivonErrorLike(error) ? error.code : 'internal') }
+    () => { settled() },
+    (error: unknown) => { settled(isOrivonErrorLike(error) ? error.code : 'internal') }
   ).catch((error: unknown) => {
     console.error('[broker] releasing a socket failed after it closed', error)
   })

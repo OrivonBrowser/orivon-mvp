@@ -9,6 +9,7 @@ import { CONTROL_CHANNEL } from '../../main/channels.js'
 import { LIMITS } from '../../contracts/index.js'
 import type { RequestEnvelope, ResponseEnvelope } from '../../contracts/ipc.js'
 import { toOrivonError } from '../orivon-error.js'
+import { argumentTooLarge } from './argument-size.js'
 import { FILE_CALL_METHODS, LARGE_AT_ONCE, createFileTurns } from '../../shared/file-turns.js'
 
 /** Every call through `call()` below carries an explicit timeout (../../contracts/ipc.ts's rule 2) -- this is where each capability's own budget is picked. */
@@ -189,6 +190,7 @@ async function sendWrite<TResult> (payload: unknown, timeoutMs: number): Promise
 
 /** One CONTROL_CHANNEL round trip: builds the envelope, races it against `timeoutMs`, and throws the real `OrivonError` on any failure shape. Every `orivon.*` method, here and in ./net.ts alike, calls through here. */
 export async function call<TResult> (method: string, payload: unknown, timeoutMs: number, onAbandon?: OnAbandon): Promise<TResult> {
+  if (argumentTooLarge(method, payload)) throw toOrivonError('limit', { message: `orivon: ${method}'s argument is too large` })
   if (!FILE_CALL_METHODS.has(method)) return await send<TResult>(method, payload, timeoutMs, onAbandon)
   if (method === 'fs.writeFile') return await sendWrite<TResult>(payload, timeoutMs)
   // A call with a free turn is sent in the same tick it was made.
