@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { CALL_WORDS, INITIAL, THOUGHT_WORDS, checkpointChanges, checkpointTitle, compactedWords, latestTask, reduce, restoreQuestion, shownItems, shownMessages, taskControl, taskHeading, thinkingKey, usageLine, waiting, workspaceLine, worthShowing } from '../panel-model.js'
+import { CALL_WORDS, CUT_WORDS, INITIAL, THOUGHT_WORDS, checkpointChanges, checkpointTitle, compactedWords, latestTask, reduce, restoreQuestion, shownItems, shownMessages, taskControl, taskHeading, thinkingKey, usageLine, waiting, workspaceLine, worthShowing } from '../panel-model.js'
 import type { PanelEvent, PanelState, ShownTask } from '../panel-model.js'
 import type { HostMessage } from '../protocol.js'
 import { NO_TASKS } from '../bounds.js'
@@ -128,6 +128,12 @@ const taskOf = (state: StoredTask['state'], steps: readonly StoredStep[], more: 
 const withTask = (task: StoredTask, messages: StoredConversation['messages'] = [{ role: 'user', text: 'hi' }]): StoredConversation => ({ ...conversation(messages), tasks: [task] })
 
 describe('what the built-in agent panel shows of a task', () => {
+  it('says why a task was cut off at the output limit', () => {
+    const state = run([host({ type: 'conversation', conversation: withTask(taskOf('token-limit', [plain], { cut: true })), streaming: '' })])
+    const card = shownItems(state).find((item) => item.kind === 'task')
+    expect(card?.kind === 'task' ? card.task.failure : null).toBe(CUT_WORDS)
+  })
+
   it('draws no card for a plain answer, which needs none', () => {
     expect(worthShowing(taskOf('done', [plain]))).toBe(false)
     expect(worthShowing(taskOf('stopped', [plain]))).toBe(false)

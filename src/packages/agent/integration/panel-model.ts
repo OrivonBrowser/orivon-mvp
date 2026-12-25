@@ -174,7 +174,7 @@ export interface ShownTask {
   readonly id: string
   readonly state: TaskState
   readonly heading: string
-  /** Why a failed task could not go on, in the words of `describeFailure` and read from the stored task, so it is there when the panel is opened again; null for any other task. */
+  /** Why a failed or cut off task could not go on, read from the stored task, so it is there when the panel is opened again; null for any other task. */
   readonly failure: string | null
   readonly tokens: string
   readonly steps: readonly ShownStep[]
@@ -183,6 +183,9 @@ export interface ShownTask {
   /** Words the person added that no step has read yet. */
   readonly unread: number
 }
+
+/** Why a task whose last step ran into the model's output limit ended. */
+export const CUT_WORDS = 'The model reached its output limit, so its last step was cut off. Ask it to go on, and to write a long file in parts.'
 
 /** What the card of a task says when the words of its first `steps` steps are no longer kept. */
 export const compactedWords = (steps: number): string => `The words of ${steps === 1 ? 'the first step' : `the first ${String(steps)} steps`} are not kept, only the calls they made.`
@@ -246,7 +249,8 @@ function shownTask (task: StoredTask, steered: number): ShownTask {
     return { kind: 'model', label: `Step ${String(number)}`, text: answered ? '' : step.text, thinking: step.thinking ?? '', ...(step.thoughtUnshared === true && (step.thinking ?? '') === '' ? { thoughtUnshared: true as const } : {}), calls: step.calls.map((call) => ({ name: callLabel(call.name), outcome: call.outcome, summary: call.summary })) }
   })
   const read = task.steps.filter((step) => step.kind === 'steer').length
-  return { id: task.id, state: task.state, heading: taskHeading(task), failure: task.state === 'failed' ? describeFailure(task.error ?? '') : null, tokens: `${task.tokens.toLocaleString('en-US')} tokens`, steps, compacted: task.compacted ?? 0, unread: isOpen(task.state) ? Math.max(0, steered - read) : 0 }
+  const why = task.state === 'failed' ? describeFailure(task.error ?? '') : task.cut === true ? CUT_WORDS : null
+  return { id: task.id, state: task.state, heading: taskHeading(task), failure: why, tokens: `${task.tokens.toLocaleString('en-US')} tokens`, steps, compacted: task.compacted ?? 0, unread: isOpen(task.state) ? Math.max(0, steered - read) : 0 }
 }
 
 export type ShownItem =

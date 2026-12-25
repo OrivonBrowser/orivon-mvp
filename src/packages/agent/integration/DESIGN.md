@@ -45,8 +45,9 @@ cut counts what the model thinks as well as what it writes, and a step that thin
 `inputTokens` and `outputTokens` of the final value of each `respond` call, the figures the router meters, so the task's count and the budget's agree
 whenever a call ends in a value; the task keeps counting them for its record and the report, and no decision reads the count. A call the browser cuts
 off, or one that fails, may have been metered for more than the task counted; that call ends the task, so the difference is at most one step. The
-`step-limit` and `token-limit` states stay in the types and in the words of the panel, because a task stored by a build that stopped at them must still read
-and draw. A task keeps a step each in its record, never a step fewer, but only the newest `MAX_WORDED_STEPS` keep their words: an older step keeps the names
+A last step the model stopped at its output limit, with no call for the loop to run, ends the task as `token-limit` with `cut`, and the card says why: the
+step is unfinished, so the task is not done. The `step-limit` state, and a `token-limit` without `cut`, stay in the types and in the words of the panel,
+because a task stored by a build that stopped at them must still read and draw. A task keeps a step each in its record, never a step fewer, but only the newest `MAX_WORDED_STEPS` keep their words: an older step keeps the names
 and outcomes of its calls and its tokens (`compactTask`), and the task says how many of its first steps this is done to (`StoredTask.compacted`), as the card of the
 task says to the person. A record is about 40 KB for steps of a couple of calls with short summaries and at most about 150 KiB for the newest steps when every one
 stores the most words and eight calls with the longest names and summaries, where it would be 450 KiB; the reasoning of a step (`MAX_STEP_THINKING_CHARS`) is kept and

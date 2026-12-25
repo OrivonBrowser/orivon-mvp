@@ -43,3 +43,6 @@ export const MAX_PATTERN_REPEATS = 6
 export const MAX_PATTERN_OPEN_REPEATS = 2
 /** The most a `{n,m}` repeat may count. */
 export const MAX_REPEAT_COUNT = 100
+
+/** The most characters of arguments a model's tool call carries to the agent (`LLM_0_1`): a longer call is dropped before it arrives. */
+export const MAX_CALL_ARGUMENT_CHARS = 65_000
