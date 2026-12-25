@@ -11,6 +11,7 @@ import { exportLogins, importLogins } from './passwords-transfer.js'
 import type { ImportCounts } from './passwords-transfer.js'
 import type { SecretClipboard } from './secret-clipboard.js'
 import type { Login, PasswordVault, VaultState } from './vault.js'
+import type { Written } from './write-private.js'
 
 export const GENERATED_LENGTH = 20
 export const REVEAL_HIDE_MS = 30_000
@@ -29,8 +30,8 @@ export interface PasswordsHost {
   /** Where the person wants the export, or undefined on cancel. */
   pickExport: (caller: InternalCaller, defaultName: string) => Promise<string | undefined>
   readFile: (path: string, maxBytes: number) => Promise<ReadResult>
-  /** Writes the file readable by its owner alone; false when it could not. */
-  writeFile: (path: string, text: string) => Promise<boolean>
+  /** Writes the file readable by its owner alone. */
+  writeFile: (path: string, text: string) => Promise<Written>
 }
 
 export interface PasswordsList {
@@ -42,7 +43,7 @@ export interface PasswordsList {
 
 export type TransferOutcome =
   | { readonly kind: 'cancelled' }
-  | { readonly kind: 'failed', readonly reason: 'unavailable' | 'too-large' | 'unreadable' | 'not-passwords' | 'not-written' }
+  | { readonly kind: 'failed', readonly reason: 'unavailable' | 'too-large' | 'unreadable' | 'not-passwords' | 'not-written' | 'part-written' }
   | ({ readonly kind: 'imported' } & ImportCounts)
   | { readonly kind: 'exported', readonly count: number }
 
@@ -77,7 +78,9 @@ export function passwordsDomain (host: PasswordsHost): InternalDomain {
     const path = await host.pickExport(caller, EXPORT_NAME)
     if (path === undefined) return { kind: 'cancelled' }
     const rows = await exportLogins(vault)
-    return await host.writeFile(path, printPasswordsCsv(rows)) ? { kind: 'exported', count: rows.length } : { kind: 'failed', reason: 'not-written' }
+    const written = await host.writeFile(path, printPasswordsCsv(rows))
+    if (written === true) return { kind: 'exported', count: rows.length }
+    return { kind: 'failed', reason: written === 'part-left' ? 'part-written' : 'not-written' }
   }
 
   return {

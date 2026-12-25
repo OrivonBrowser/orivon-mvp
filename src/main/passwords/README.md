@@ -57,7 +57,8 @@ rows costs a write per batch instead of one per row.
 hides a shown password after a time that main reports, so a test build can shorten it.
 
 **The exported file is plain text by nature.** The page asks for a second click before the save dialog, the domain
-refuses an export that does not say it was asked, the file is created readable by its owner alone, and the page says it
+refuses an export that does not say it was asked, the file is created readable by its owner alone and written beside the
+name picked before it takes it (so a write that stops leaves an earlier file as it was), and the page says it
 is unencrypted afterwards.
 
 **No page-visible API, and a fill only after a choice.** The watcher exposes nothing to the page's main world and

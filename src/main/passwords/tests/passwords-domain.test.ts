@@ -188,6 +188,8 @@ describe('the Passwords domain', () => {
       await vault.save({ origin: SITE, username: 'ada', password: 'p' })
       const domain = passwordsDomain({ ...host, pickExport: async () => await Promise.resolve('/x.csv'), writeFile: async () => await Promise.resolve(false) })
       expect(await domain.handle({ type: 'export', confirm: true }, caller)).toEqual({ kind: 'failed', reason: 'not-written' })
+      const left = passwordsDomain({ ...host, pickExport: async () => await Promise.resolve('/x.csv'), writeFile: async () => await Promise.resolve('part-left' as const) })
+      expect(await left.handle({ type: 'export', confirm: true }, caller)).toEqual({ kind: 'failed', reason: 'part-written' })
     })
   })
 })

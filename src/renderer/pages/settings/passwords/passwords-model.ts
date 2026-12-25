@@ -96,7 +96,8 @@ const FAILURES: Readonly<Record<string, string>> = {
   'too-large': 'That file is too large to be a list of passwords.',
   unreadable: 'That file could not be read.',
   'not-passwords': 'That file does not look like a list of passwords. It needs a header naming the address, username and password columns.',
-  'not-written': 'The file could not be written there. Pick another place.'
+  'not-written': 'The file could not be written there. Pick another place.',
+  'part-written': 'The file could not be written. A part of it is left there and could not be removed: delete it, as it holds passwords.'
 }
 
 /** What to tell the person after an import or an export; nothing when they cancelled. */

@@ -99,7 +99,7 @@ describe('transferNotice', () => {
   })
 
   it('explains a failure in words, and has words for one it does not know', () => {
-    for (const reason of ['unavailable', 'too-large', 'unreadable', 'not-passwords', 'not-written']) expect(transferNotice({ kind: 'failed', reason })).toMatchObject({ tone: 'error', text: expect.stringMatching(/\.$/) })
+    for (const reason of ['unavailable', 'too-large', 'unreadable', 'not-passwords', 'not-written', 'part-written']) expect(transferNotice({ kind: 'failed', reason })).toMatchObject({ tone: 'error', text: expect.stringMatching(/\.$/) })
     expect(transferNotice({ kind: 'failed', reason: 'other' })?.text).toBe('That did not work.')
   })
 })
