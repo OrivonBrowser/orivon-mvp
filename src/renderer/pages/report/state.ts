@@ -155,13 +155,15 @@ export class ReportState {
     this.outcome = null
     this.changed()
     try {
-      const reply = await this.bridge.request('report', { type: 'send', choices: this.choices }) as { ok: boolean, reportId?: string, text?: string, sent?: SentRow[] } | undefined
+      const reply = await this.bridge.request('report', { type: 'send', choices: this.choices }) as { ok: boolean, why?: string, reportId?: string, text?: string, sent?: SentRow[] } | undefined
       if (reply?.ok === true && reply.reportId !== undefined) {
         this.outcome = { kind: 'sent', reportId: reply.reportId }
         if (this.info !== null) this.info = { ...this.info, sent: reply.sent ?? this.info.sent, crashes: this.info.crashes.map((row) => row.id === this.choices.crashId ? { ...row, reported: true } : row) }
         this.choices.description = ''
       } else {
         this.outcome = { kind: 'failed', text: reply?.text ?? 'The report could not be sent.' }
+        // Main let this page's reading go: a new one is asked for, with what only this page can tell it.
+        if (reply?.why === 'stale') { this.sending = false; await this.load(null); return }
       }
     } catch {
       this.outcome = { kind: 'failed', text: 'The report could not be sent.' }
@@ -174,7 +176,9 @@ export class ReportState {
   /** Whether main put the Markdown on the clipboard. */
   async copy (): Promise<boolean> {
     try {
-      return (await this.bridge.request('report', { type: 'copy', choices: this.choices }) as { ok?: boolean } | undefined)?.ok === true
+      const reply = await this.bridge.request('report', { type: 'copy', choices: this.choices }) as { ok?: boolean, why?: string } | undefined
+      if (reply?.why === 'stale') await this.load(null)
+      return reply?.ok === true
     } catch {
       return false
     }

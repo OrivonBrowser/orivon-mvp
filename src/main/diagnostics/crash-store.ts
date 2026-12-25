@@ -49,6 +49,16 @@ export class CrashStore {
     this.save()
   }
 
+  /** Takes the page's address out of every record made at `since` or later. */
+  forgetPages (since: number): void {
+    this.records = this.records.map((record) => {
+      if (record.page === undefined || Date.parse(record.at) < since) return record
+      const { page: _page, ...kept } = record
+      return kept
+    })
+    this.save()
+  }
+
   private save (): void {
     try {
       writeDiagnosticsFile(this.path, JSON.stringify(this.records))

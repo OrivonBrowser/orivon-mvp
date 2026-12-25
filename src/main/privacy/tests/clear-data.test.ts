@@ -355,3 +355,15 @@ describe('parseClearRequest', () => {
     expect(parseClearRequest({ ...NOTHING, everything: true })).toEqual(NOTHING)
   })
 })
+
+describe('clearing history and the crash records', () => {
+  it('takes the page addresses of the cleared time out of them, and only when history is cleared', async () => {
+    const { deps } = setup()
+    const forgetCrashPages = vi.fn()
+    await clearBrowsingData({ ...NOTHING, cache: true }, { ...deps, forgetCrashPages })
+    expect(forgetCrashPages).not.toHaveBeenCalled()
+    await clearBrowsingData({ ...NOTHING, history: 'all' }, { ...deps, forgetCrashPages })
+    await clearBrowsingData({ ...NOTHING, history: 'hour' }, { ...deps, forgetCrashPages })
+    expect(forgetCrashPages.mock.calls).toEqual([[0], [deps.now() - 3_600_000]])
+  })
+})

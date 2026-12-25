@@ -16,7 +16,7 @@ export interface UsageStatus {
   readonly installId?: string | null
   readonly usage?: unknown
   readonly sites?: unknown
-  readonly sent?: ReadonlyArray<{ readonly payload: unknown, readonly sentAtMs: number }>
+  readonly sent?: ReadonlyArray<{ readonly payload: unknown, readonly sentAtMs: number, readonly times?: number }>
 }
 
 export type EraseOutcome = 'working' | 'done' | 'failed' | 'nothing'

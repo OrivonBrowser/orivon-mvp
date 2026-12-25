@@ -90,3 +90,15 @@ describe('redactAddresses', () => {
     expect(Date.now() - started).toBeLessThan(500)
   })
 })
+
+describe('redactAddresses with an apostrophe', () => {
+  it.each([
+    ["at https://en.example.org/wiki/Alzheimer's_disease?oldid=12&u=ann now", 'at https://••••.org/•••• now'],
+    ["at https://en.example.org/wiki/O'?u=ann", 'at https://••••.org/••••'],
+    ["loading 'https://en.example.org/wiki/Alzheimer's_disease', again", "loading 'https://••••.org/••••', again"],
+    ["(url: 'https://a.example/x').", "(url: 'https://••••.example/••••')."],
+    ["['https://a.example/x','https://b.example/y']", "['https://••••.example/••••','https://••••.example/••••']"]
+  ])('hides the whole of the address in %s', (line, shown) => {
+    expect(redactAddresses(line)).toBe(shown)
+  })
+})

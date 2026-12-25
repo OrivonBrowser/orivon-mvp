@@ -438,3 +438,19 @@ describe('a dialog listing several wildcard rows', () => {
     expect(content.detail).toContain('192.168.1.1 on port 22 (a computer on your local network)')
   })
 })
+
+describe('describeCapabilityGrant -- the ports of an address on this computer or the home network are said', () => {
+  const said = (pattern: string): string => describeCapabilityGrant('tcp.connect', [pattern as Pattern]).message
+
+  it('tells one port from every port', () => {
+    expect(said('127.0.0.1:8080')).toContain('127.0.0.1 on port 8080')
+    expect(said('127.0.0.1:*')).toContain('127.0.0.1 on any port')
+    expect(said('192.168.1.10:1-65535')).toContain('192.168.1.10 on any port')
+  })
+
+  it('shows a listening range as it is read, however the pattern is padded', () => {
+    const { message } = describeCapabilityGrant('tcp.listen.network', ['\n\n\n\n1024-65535' as Pattern])
+    expect(message).toContain('port 1024-65535')
+    expect(message).not.toContain('\n\n')
+  })
+})

@@ -100,3 +100,8 @@ export type Endpoint = 'usage' | 'sites' | 'erase' | 'report' | 'report-erase'
 export function endpointUrl (base: string, endpoint: Endpoint): string {
   return `${base}${endpoint}`
 }
+
+/** How a report is posted to the ingest server: JSON, with no cookie of the person's browsing and none kept from the answer. */
+export function ingestPost (body: string, timeoutMs: number): RequestInit {
+  return { method: 'POST', credentials: 'omit', cache: 'no-store', headers: { 'content-type': 'application/json' }, body, signal: AbortSignal.timeout(timeoutMs) }
+}

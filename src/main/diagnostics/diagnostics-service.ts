@@ -42,6 +42,16 @@ export interface NewCrash {
   readonly webContentsId?: number
 }
 
+/** The scheme and host of an address; the scheme alone where it names no host. */
+function siteOf (address: string): string {
+  try {
+    const { protocol, host } = new URL(address)
+    return `${protocol}//${host}`
+  } catch {
+    return ''
+  }
+}
+
 export class DiagnosticsService {
   readonly sessionId: string
   private readonly ring = new LogRing()
@@ -54,6 +64,7 @@ export class DiagnosticsService {
   private running: RunMarker | undefined
   private ended = false
   private windowEnd = false
+  private historyKept: () => boolean = () => true
 
   constructor (private readonly env: ServiceEnv) {
     this.sessionId = idFromBytes(env.randomBytes(8))
@@ -128,6 +139,16 @@ export class DiagnosticsService {
     this.logFile.flush()
   }
 
+  /** `kept` answers whether History is on; while it is off a record keeps the page's site only. */
+  followHistory (kept: () => boolean): void {
+    this.historyKept = kept
+  }
+
+  /** Clearing history takes the page addresses of that time out of the crash records. */
+  forgetPages (since: number): void {
+    this.store.forgetPages(since)
+  }
+
   /** Writes a crash record now, on disk before it returns. A private session keeps no page address. */
   record (crash: NewCrash): CrashRecord {
     const record: CrashRecord = {
@@ -140,7 +161,7 @@ export class DiagnosticsService {
       exitCode: crash.exitCode,
       message: cut(scrub(crash.message), LIMITS.message),
       stack: cut(scrub(crash.stack), LIMITS.stack),
-      ...(crash.page === undefined || this.env.isPrivate ? {} : { page: cut(scrub(crash.page), LIMITS.page) }),
+      ...(crash.page === undefined || this.env.isPrivate ? {} : { page: cut(scrub(this.historyKept() ? crash.page : siteOf(crash.page)), LIMITS.page) }),
       ...(crash.webContentsId === undefined ? {} : { webContentsId: crash.webContentsId })
     }
     this.store.add(record, this.env.now())

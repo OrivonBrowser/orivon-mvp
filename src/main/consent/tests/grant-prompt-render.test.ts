@@ -393,11 +393,17 @@ describe('formatOriginForDisplay -- A161: a multi-label PRIVATE hosting suffix n
     expect(displayed).toBe('https://...attacker.s3.amazonaws.com')
   })
 
-  it('the AWS regional compute suffix keeps its region label, which the old fixed cut used to drop', () => {
-    const displayed = formatOriginForDisplay('https://ec2-1-2-3-4.us-east-1.compute.amazonaws.com')
+  it.each([
+    'https://ec2-1-2-3-4.us-east-1.compute.amazonaws.com',
+    'https://attacker.s3.us-east-1.amazonaws.com',
+    'https://attacker.z13.web.core.windows.net',
+    'https://attacker.blob.core.windows.net'
+  ])('keeps the tenant label of %s', (origin) => {
+    expect(formatOriginForDisplay(origin)).toBe(origin)
+  })
 
-    expect(displayed).toContain('us-east-1')
-    expect(displayed).toBe('https://...us-east-1.compute.amazonaws.com')
+  it('keeps the tenant label of a deeper host on a listed hosting suffix', () => {
+    expect(formatOriginForDisplay('https://a.b.attacker.s3.us-east-1.amazonaws.com')).toBe('https://...attacker.s3.us-east-1.amazonaws.com')
   })
 
   it('an ORDINARY host past three labels still elides exactly as before -- this is a narrow escape hatch, not a rule change', () => {

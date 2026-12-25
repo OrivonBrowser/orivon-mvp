@@ -60,6 +60,15 @@ describe('recordSent -- append-only', () => {
   })
 })
 
+describe('recordSent -- one entry per report and month', () => {
+  it('keeps the newest message of a month and counts them all', () => {
+    let state = recordSent(initialHistoryState, entryFor('2026-08', 1))
+    for (let i = 2; i <= 50; i++) state = recordSent(state, entryFor('2026-09', i))
+
+    expect(state.entries).toEqual([entryFor('2026-08', 1), { ...entryFor('2026-09', 50), times: 49 }])
+  })
+})
+
 describe('recordSent -- capped, oldest dropped first', () => {
   it('never exceeds maxEntries: an older entry is evicted to make room for a newer one', () => {
     let state = initialHistoryState

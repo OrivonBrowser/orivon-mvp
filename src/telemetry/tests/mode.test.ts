@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { DEVELOPMENT_BASE_URL, TELEMETRY_BASE_URL, endpointUrl, ingestBaseUrl, modeInputsFromEnv, telemetryHome, telemetryOffReason, testOverrides } from '../mode.js'
+import { ingestPost, DEVELOPMENT_BASE_URL, TELEMETRY_BASE_URL, endpointUrl, ingestBaseUrl, modeInputsFromEnv, telemetryHome, telemetryOffReason, testOverrides } from '../mode.js'
 
 describe('telemetryOffReason', () => {
   const on = { development: false, disabledByEnv: false, privateSession: false }
@@ -71,5 +71,11 @@ describe('ingestBaseUrl', () => {
 describe('testOverrides', () => {
   it('reads nothing outside a test build, which is every unit test', () => {
     expect(testOverrides({ ORIVON_TELEMETRY_HOME: '/x', ORIVON_TELEMETRY_URL: 'http://127.0.0.1:1', ORIVON_TELEMETRY_TICK_MS: '100', ORIVON_TELEMETRY_ASSUME_ACTIVE: '1' })).toEqual({ home: undefined, url: undefined, tickMs: undefined, assumeActive: false })
+  })
+})
+
+describe('ingestPost', () => {
+  it('posts JSON with no cookie of the person\'s browsing', () => {
+    expect(ingestPost('{}', 1000)).toMatchObject({ method: 'POST', credentials: 'omit', body: '{}' })
   })
 })
