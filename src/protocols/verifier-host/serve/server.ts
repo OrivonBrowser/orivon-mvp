@@ -422,7 +422,9 @@ async function handle (reloads: ReloadSchedule, registry: ProtocolRegistry, site
       // A site's own 404 page still says which root has no such path, as `sendError` does: see `loader/fetch/manifest-at-root.ts`.
       ...(file.status === 404 ? { [CONTENT_ROOT_HEADER]: root } : {})
     }
-    const range = file.listing === true || file.status !== undefined ? { kind: 'none' as const } : parseRange(req.headers.range ?? null, file.size)
+    // A range asked for another version (a download resumed after the site changed) gets the whole of this one.
+    const resumesAnother = req.headers['if-range'] !== undefined && req.headers['if-range'] !== etag
+    const range = file.listing === true || file.status !== undefined || resumesAnother ? { kind: 'none' as const } : parseRange(req.headers.range ?? null, file.size)
     if (range.kind === 'unsatisfiable') {
       res.writeHead(416, { ...common, 'content-range': `bytes */${String(file.size)}` }).end()
       return
