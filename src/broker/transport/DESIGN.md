@@ -26,7 +26,7 @@ notice ends when the person closes it or the page leaves.
 
 **A byte range is checked here because the reader sends it as written.** `isFetchOpenParams` takes one range of the forms HTTP defines and nothing else (no list, no spaces or control characters, numbers of at most fifteen digits), so the text that becomes a request header is never a page's free text. The address is judged by the reader; only its length is bounded here.
 
-**A page leaving ends what it asked, and no timer finds out.** [`page-leaving.ts`](page-leaving.ts) keeps one `AbortSignal` per document of a tab, ended by the tab's `did-navigate` (the main frame committed another document, a reload too),
+**A page leaving ends what it asked, and no timer finds out.** [`page-leaving.ts`](page-leaving.ts) keeps one `AbortSignal` per document of a tab, ended by the tab's `did-navigate` (the main frame committed another document, a reload too), by a failed load that put the runtime's error page in its place (`did-fail-provisional-load`, which is how that commit is heard),
 `render-process-gone` and `destroyed`. `handleControlRequest` holds every request to it: `withTimeout` answers `closed` and aborts the `abandoned` signal handed to the dispatcher, which is the signal the router's call
 and the Account's question are made with, and a dial or a `use.request` takes it into its `cancelled` signal. `did-navigate` is used and `did-start-navigation` is not, because a navigation that is cancelled or becomes a
 download leaves the document in place; `did-navigate-in-page` (a hash change, a history step inside the document) is ignored for the same reason. A join of two requests (a connect or a notice that a second call waits behind)
