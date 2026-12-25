@@ -186,10 +186,10 @@ describe('sweeping what a crash left', () => {
   it('removes a directory whose pid was reused after a reboot, even though the probe says it is alive', async () => {
     const dir = createPrivateDir(home, home, tmp)
     // Marked in one boot (an arbitrary now/uptime pair)...
-    markPrivate(dir, 111, 1_700_000_000_000, 3600)
+    markPrivate(dir, 111, 1_700_000_000_000, 3600, 'first')
     // ...swept in a later one: the same pid now belongs to something else,
     // and process.kill(pid, 0) -- alive(111) here -- cannot tell the difference.
-    const removed = sweepPrivateDirs({ tmp, now: 1_700_100_000_000, uptimeSec: 60, isAlive: alive(111), uid: undefined })
+    const removed = sweepPrivateDirs({ tmp, now: 1_700_100_000_000, uptimeSec: 60, bootId: 'second', isAlive: alive(111), uid: undefined })
 
     expect(removed).toEqual([dir.slice(tmp.length + 1)])
     expect(existsSync(dir)).toBe(false)
@@ -202,6 +202,14 @@ describe('sweeping what a crash left', () => {
     const removed = sweepPrivateDirs({ tmp, now: 1_700_000_010_000, uptimeSec: 3610, isAlive: alive(111), uid: undefined })
 
     expect(removed).toEqual([])
+    expect(existsSync(dir)).toBe(true)
+  })
+
+  it('keeps a running session\'s directory when the computer\'s clock is set, told by the boot id', async () => {
+    const dir = createPrivateDir(home, home, tmp)
+    markPrivate(dir, 111, 1_700_000_000_000, 3600, 'first')
+
+    expect(sweepPrivateDirs({ tmp, now: 1_700_007_200_000, uptimeSec: 3610, bootId: 'first', isAlive: alive(111), uid: undefined })).toEqual([])
     expect(existsSync(dir)).toBe(true)
   })
 
