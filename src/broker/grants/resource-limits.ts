@@ -14,9 +14,11 @@
 import { LIMITS } from '../../contracts/index.js'
 import type { Manifest } from '../../contracts/index.js'
 
-/** The two fields of an origin's record this module reads and writes. `GrantLedger`'s own `OriginRecord` satisfies it structurally. */
+/** The fields of an origin's record this module reads and writes. `GrantLedger`'s own `OriginRecord` satisfies it structurally. */
 export interface ResourceLimitsRecord {
   manifest: Manifest | undefined
+  /** A restored app's, until a manifest is registered: its declared quota holds from the start. */
+  pinnedManifest?: Manifest
   fsBytesUsed: number
 }
 
@@ -59,7 +61,7 @@ export function socketAllowance (record: ResourceLimitsRecord | undefined): numb
  * the write does not end up landing.
  */
 export function reserveFsBytes (record: ResourceLimitsRecord, bytes: number): boolean {
-  const quotaBytes = record.manifest?.capabilities.fs?.quotaBytes
+  const quotaBytes = (record.manifest ?? record.pinnedManifest)?.capabilities.fs?.quotaBytes
   if (quotaBytes !== undefined && record.fsBytesUsed + bytes > quotaBytes) return false
   record.fsBytesUsed += bytes
   return true
