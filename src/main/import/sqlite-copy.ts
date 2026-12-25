@@ -23,6 +23,12 @@ async function copyOrThrow (from: string, to: string): Promise<void> {
   }
 }
 
+/** Removes the folder the copies are made in: a run that ended while it read one left it there. Call it before any copy of
+ * this run is made. A folder that cannot be removed is logged and left. */
+export async function clearCopies (temp: string): Promise<void> {
+  await rm(temp, { recursive: true, force: true }).catch((error: unknown) => { console.error('[import] an old copy could not be removed:', codeOf(error) ?? 'unknown') })
+}
+
 /** Runs `use` over a read-only copy of the database at `path`. Throws `locked` when the file cannot be copied
  * because it is in use, and `unreadable` when it is missing, is too large, is not a database, or `use` fails on its shape.
  * The file and its log are copied one after the other while their browser may be running, so a copy made across one of its

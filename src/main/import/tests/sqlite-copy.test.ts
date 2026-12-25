@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { ImportError } from '../import-types.js'
-import { MAX_DATABASE_BYTES, withDatabaseCopy } from '../sqlite-copy.js'
+import { clearCopies, MAX_DATABASE_BYTES, withDatabaseCopy } from '../sqlite-copy.js'
 import { makeChromeHistory } from './databases.js'
 
 let dir = ''
@@ -118,5 +118,19 @@ describe('withDatabaseCopy', () => {
     } finally {
       await chmod(path, 0o600)
     }
+  })
+})
+
+describe('clearCopies', () => {
+  it('removes a copy left by a run that ended while reading, and the folder it is in', async () => {
+    const left = join(temp, 'orivon-import-left')
+    await mkdir(left)
+    await writeFile(join(left, 'History'), 'x')
+    await clearCopies(temp)
+    await expect(stat(temp)).rejects.toThrow()
+  })
+
+  it('is content when there is no folder', async () => {
+    await expect(clearCopies(join(temp, 'none'))).resolves.toBeUndefined()
   })
 })
