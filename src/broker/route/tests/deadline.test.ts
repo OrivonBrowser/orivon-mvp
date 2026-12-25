@@ -51,4 +51,13 @@ describe('the dial deadline over a route', () => {
     await new Promise<void>((resolve) => { if (accepted?.destroyed === true) resolve(); else accepted?.once('close', () => { resolve() }) })
     expect(accepted?.destroyed).toBe(true)
   })
+
+  it('asks the route for nothing when the caller has already withdrawn', async () => {
+    const asked: string[] = []
+    const route: Route = { provider: { connect: async (host) => { asked.push(host); return await silentRoute().provider.connect(host, 443, AbortSignal.timeout(20)) } } }
+    const withdrawn = AbortSignal.abort()
+    await expect(dialSecureThroughRoute(route, { host: 'a.example', port: 443 }, {}, withdrawn, 1000)).rejects.toMatchObject({ code: 'revoked' })
+    await expect(dialThroughRoute(route, 'a.example', 443, withdrawn, 1000)).rejects.toMatchObject({ code: 'revoked' })
+    expect(asked).toEqual([])
+  })
 })
