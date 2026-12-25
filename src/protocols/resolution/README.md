@@ -11,7 +11,7 @@ share ([`dns-name.ts`](dns-name.ts), [`path-segments.ts`](path-segments.ts), [`s
 edited in [`load-order.ts`](load-order.ts), and [`walk.ts`](walk.ts) turns it and a name's records into the steps a load takes.
 [`confusables.ts`](confusables.ts) is Unicode's table of characters that look alike (`confusables.json`, written by `scripts/data/gen-confusables.mjs`; licence in `confusables.LICENSE.txt`) and `skeletonOf`, which reads a text through it; `records.ts`, [`../../trust/`](../../trust/) and [`../../main/integrations/icon-vetting.ts`](../../main/integrations/icon-vetting.ts) read names through it (DESIGN.md). [`lookalike.ts`](lookalike.ts) adds the ASCII pairs it leaves out (l, i, 1; 0, o; rn, m; vv, w): the one reading of a whole name for both.
 Ordinary ICANN names never pass through
-here (Chromium resolves them), except as the address of a type whose records may name a DNS name, whose DNSLink values ([`dnslink.ts`](dnslink.ts), read by the namespaces the record types declare) are records. Opening these interfaces to third-party Apps would be a
+here (Chromium resolves them), except as the address of a type whose records may name a DNS name, whose DNSLink values ([`dnslink.ts`](dnslink.ts), read by the namespaces the record types declare) are records. A value that names another DNS name is read for that name too, one step of the chain each, up to a limit ([`../verifier-host/scheme-row.ts`](../verifier-host/scheme-row.ts)). Opening these interfaces to third-party Apps would be a
 `src/contracts/` change, and is not part of this build.
 
 **Not tied to Electron.** Durable.

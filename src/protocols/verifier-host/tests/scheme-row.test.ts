@@ -15,6 +15,7 @@ import { NO_SCHEME_READS, createSchemeGatherer, schemeRow } from '../scheme-row.
 import type { SchemeReads } from '../scheme-row.js'
 import { acceptedRowSources } from '../scheme-row-source.js'
 import type { SchemeRowSource } from '../scheme-row-source.js'
+import { readPointerOf } from '../../resolution/record-address.js'
 import { dnslinkName, ipfsContent } from '../../resolution/tests/content-pointers.test-helpers.js'
 
 const ADDRESS = `0x${'ab'.repeat(20)}`
@@ -257,6 +258,26 @@ describe('a row that serves content by id', () => {
     ])
     expect(pointerChainVerdict(loaded.pointers)).toMatchObject({ verified: false })
     expect((await createSchemeGatherer(IPFS_SOURCE, () => readsOf(`cid:${CID}`)).mount('example.org', [byId], undefined, 'https://example.org')).pointers).toHaveLength(1)
+  })
+
+  it('follows a published value that names another DNS name, one hop for each read, whether or not the record already holds the first value', async () => {
+    const zone: Record<string, string> = { 'example.org': '/ipns/docs.example', 'docs.example': `/ipfs/${CID}` }
+    const held: NameRecord = { type: 'contenthash', key: 'dnslink', pointer: dnslinkName('example.org', '/ipns/docs.example'), provenance: { via: 'address' } }
+    for (const record of [named, held]) {
+      const loaded = await createSchemeGatherer(IPFS_SOURCE, () => readsOf(`cid:${CID}`), async (name) => zone[name] as string).mount('example.org', [record], undefined, 'https://example.org')
+      expect(seen.canonical).toEqual([CID])
+      expect(loaded.pointers.slice(1)).toEqual([
+        { step: 'dnslink', domain: 'example.org', target: '/ipns/docs.example' },
+        { step: 'dnslink', domain: 'docs.example', target: `/ipfs/${CID}` }
+      ])
+      expect(readPointerOf('ipfs', (record === held ? held : named).pointer, loaded.pointers.slice(1))).toEqual({ pointer: ipfsContent(CID), followed: [] })
+    }
+  })
+
+  it('stops following DNS names that lead to one another', async () => {
+    const dns = async (name: string): Promise<string> => name === 'example.org' ? '/ipns/docs.example' : '/ipns/example.org'
+    await expect(createSchemeGatherer(IPFS_SOURCE, () => readsOf(`cid:${CID}`), dns).mount('example.org', [named], undefined, 'https://example.org')).rejects.toMatchObject({ failure: 'unsupported' })
+    expect(seen.canonical).toEqual([])
   })
 
   it('is refused before the DNS name is looked up, and the row is asked nothing, when the host refuses the integration for this load', async () => {
