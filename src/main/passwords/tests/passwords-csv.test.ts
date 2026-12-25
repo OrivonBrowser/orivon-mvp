@@ -114,3 +114,25 @@ describe('printPasswordsCsv', () => {
     expect(parsePasswordsCsv(printPasswordsCsv(logins))).toEqual({ ok: true, logins, skipped: 0 })
   })
 })
+
+describe('a row with several addresses', () => {
+  const HEAD = 'login_uri,login_username,login_password\n'
+
+  it('saves a Bitwarden login once for each site its addresses name', () => {
+    const parsed = parsePasswordsCsv(`${HEAD}"https://a.example,https://login.a.example/start,https://a.example/other",ann,pw\n`)
+    expect(parsed).toEqual({ ok: true, skipped: 0, logins: [
+      { origin: 'https://a.example', username: 'ann', password: 'pw' },
+      { origin: 'https://login.a.example', username: 'ann', password: 'pw' }
+    ] })
+  })
+
+  it('takes a line break as a comma, and passes over a part that is no web address', () => {
+    const parsed = parsePasswordsCsv(`${HEAD}"androidapp://x.y\nhttps://b.example/?ids=1,2",bo,pw\n`)
+    expect(parsed).toEqual({ ok: true, skipped: 0, logins: [{ origin: 'https://b.example', username: 'bo', password: 'pw' }] })
+  })
+
+  it('never files a login under a host made of two addresses', () => {
+    const parsed = parsePasswordsCsv('url,username,password\n"https://a.example,https://b.example",u,pw\n')
+    expect(parsed).toEqual({ ok: true, skipped: 1, logins: [] })
+  })
+})

@@ -80,7 +80,15 @@ const columnOf = (header: readonly string[], names: readonly string[]): number =
 /** The origin a cell's address belongs to, or null when it is not an `http(s)` address. */
 export function originOfCell (cell: string): string | null {
   const origin = originFromUrl(cell.trim())
-  return origin !== null && isStorableOrigin(origin) ? origin : null
+  // No site's name holds a comma: such a host is two addresses run together.
+  return origin !== null && isStorableOrigin(origin) && !new URL(origin).hostname.includes(',') ? origin : null
+}
+
+/** The sites of an address cell. Bitwarden's `login_uri` holds a login's addresses in one cell, joined by commas or line
+ * breaks; a part that is no web address is passed over. */
+function originsOfCell (cell: string, joined: boolean): string[] {
+  const parts = joined ? cell.split(/[,\r\n]+/) : [cell]
+  return [...new Set(parts.map(originOfCell).filter((origin): origin is string => origin !== null))]
 }
 
 /** Reads an export with a header naming an address, a username and a password column, in any order. A row that cannot be kept is counted as skipped. */
@@ -93,15 +101,17 @@ export function parsePasswordsCsv (text: string): ParsedCsv {
   const username = columnOf(header, USERNAME_COLUMNS)
   if (url < 0 || password < 0) return { ok: false, reason: 'not-passwords' }
 
+  const joined = header[url]?.trim().toLowerCase() === 'login_uri'
+
   const logins: CsvLogin[] = []
   let skipped = 0
   for (const [offset, row] of rows.slice(1).entries()) {
     if (offset >= MAX_CSV_ROWS) { skipped += 1; continue }
-    const origin = originOfCell(row[url] ?? '')
+    const origins = originsOfCell(row[url] ?? '', joined)
     const secret = unescapeFormulaCell(row[password] ?? '')
     const name = username < 0 ? '' : unescapeFormulaCell(row[username] ?? '')
-    if (origin === null || secret === '' || secret.length > MAX_PASSWORD || name.length > MAX_USERNAME) { skipped += 1; continue }
-    logins.push({ origin, username: name, password: secret })
+    if (origins.length === 0 || secret === '' || secret.length > MAX_PASSWORD || name.length > MAX_USERNAME) { skipped += 1; continue }
+    for (const origin of origins) logins.push({ origin, username: name, password: secret })
   }
   return { ok: true, logins, skipped }
 }
