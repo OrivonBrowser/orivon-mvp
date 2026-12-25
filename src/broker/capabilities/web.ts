@@ -315,6 +315,7 @@ export function createWebCapability ({ deps, handleTable, ledger, canonical }: W
       // would catch (see ../policy/web-context-result.ts's header).
       const value = result === undefined ? null : result
       const rejection = webContextResultRejection(value)
+      if (rejection === 'too-large') throw fail('limit', `result exceeds ${String(LIMITS.webContextResultBytes)} bytes`)
       if (rejection !== null) throw fail('invalid', `the script's result is not JSON-compatible (${rejection})`)
 
       const text = JSON.stringify(value) // safe: `value` just proved strictly JSON-compatible
