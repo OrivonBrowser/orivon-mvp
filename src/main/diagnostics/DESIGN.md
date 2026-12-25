@@ -30,3 +30,19 @@ line per site mounted, one per file of 256 KiB or more and one per failure, so o
 A source run of the Swarm end-to-end spec (six sites mounted, one large file read, 13 s) made the verifier host write 6 lines, 4 within
 one second; the smoke run, which loads no `.eth` name, made it write none, and the other hosts ran in neither. A real person's log
 would settle the number.
+
+**An address in a log line is cut to its scheme and the kind of its site, in the report only.** Electron, Node and Orivon's own code print
+addresses through the console: a failed or refused load is `electron: Failed to load URL: <the page's whole address> with error: ERR_...`, which
+Node writes with `console.error`, and the loader, the first visit and the verifier name the origin of a site or an app. They reach the ring, and
+the log box is ticked when the form opens while the page address is not, so a line is not allowed to say which page the person was on.
+[`address-redact.ts`](address-redact.ts) turns every `scheme://` address in a log line into the scheme, a `••••` for the site's name with the last
+label of a domain name kept (`https://••••.org/••••`, `http://••••.onion/••••`, `ipfs://••••`, `file:///••••`) and `/••••` when anything follows the site:
+its credentials, port, path, query and fragment are gone, since each can name the page or hold a token. What stays is what a developer reads a
+line for: the error name, the scheme (which network failed), whether the site was a name on the web, an `.eth` or `.onion` name, or no domain
+at all (a content identifier, an address), and a loopback address whole with its port (which local service failed). The names of Orivon's own pages (`orivon://settings`)
+stay. `report-payload.ts` applies it to the log's lines beside the home directory, and one pass over a line already cut changes nothing.
+`logs/current.log` on this computer keeps the whole address, except of a page that failed to load: `DiagnosticsService.log` cuts that one to its
+site (and names none in a private session) before the ring and the file, in Electron's line, a rejected load's message and its `url`. The page address the person ticks, the description they wrote and the crash's message and
+stack are not cut: the first two are the person's own words, and a stack names Orivon's own files by address. A host name or a path that is not
+written as `scheme://` (a bare `vitalik.eth`, `/ipfs/<cid>/x`) is not found, and a private window's pages are cut the same way when the person
+ticks a log that starts unticked.
