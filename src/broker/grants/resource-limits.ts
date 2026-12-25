@@ -20,6 +20,8 @@ export interface ResourceLimitsRecord {
   /** A restored app's, until a manifest is registered: its declared quota holds from the start. */
   pinnedManifest?: Manifest
   fsBytesUsed: number
+  /** The last measurement of the folder failed, and none has succeeded since. */
+  fsUnmeasured?: boolean
 }
 
 /**
@@ -62,13 +64,15 @@ export function socketAllowance (record: ResourceLimitsRecord | undefined): numb
  */
 export function reserveFsBytes (record: ResourceLimitsRecord, bytes: number): boolean {
   const quotaBytes = (record.manifest ?? record.pinnedManifest)?.capabilities.fs?.quotaBytes
-  if (quotaBytes !== undefined && record.fsBytesUsed + bytes > quotaBytes) return false
+  // What an unmeasured folder holds is unknown, so under a quota it may not grow.
+  if (quotaBytes !== undefined && bytes > 0 && (record.fsUnmeasured === true || record.fsBytesUsed + bytes > quotaBytes)) return false
   record.fsBytesUsed += bytes
   return true
 }
 
 /** Adds bytes already on disk -- measured, not requested -- so no quota check applies. */
 export function chargeFsBytes (record: ResourceLimitsRecord, bytes: number): void {
+  record.fsUnmeasured = false
   record.fsBytesUsed += bytes
 }
 

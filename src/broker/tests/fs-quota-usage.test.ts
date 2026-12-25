@@ -86,6 +86,37 @@ describe('fs.quotaBytes counts disk usage', () => {
   })
 })
 
+describe('a folder that cannot be measured', () => {
+  async function unmeasurable (quota: number | undefined): Promise<{ broker: Broker, heal: () => void }> {
+    let broken = true
+    const stub = stubFs({ files: new Map() })
+    const measure = stub.diskUsage
+    const broker = createBroker(baseDeps({
+      fs: { ...stub, diskUsage: async (path) => { if (broken) throw Object.assign(new Error('too long'), { code: 'ENAMETOOLONG' }); return await measure?.(path) ?? 0 } }
+    }))
+    await broker.registerApp(APP, manifestWith({ fs: quota === undefined ? {} : { quotaBytes: quota } }))
+    await broker.grant(APP, 'fs', [])
+    return { broker, heal: () => { broken = false } }
+  }
+
+  it('refuses growth under a quota, keeps reads and removals, and counts again once it can be measured', async () => {
+    const { broker, heal } = await unmeasurable(100)
+
+    expect((await rejection(broker.fs.writeFile(APP, 'a', bytes(10)))).code).toBe('limit')
+    await broker.fs.mkdir(APP, 'dir')
+    await expect(broker.fs.rm(APP, 'dir', { recursive: true })).resolves.toBeUndefined()
+
+    heal()
+    await expect(broker.fs.writeFile(APP, 'a', bytes(10))).resolves.toBeUndefined()
+  })
+
+  it('leaves an app with no quota writing', async () => {
+    const { broker } = await unmeasurable(undefined)
+
+    await expect(broker.fs.writeFile(APP, 'a', bytes(10))).resolves.toBeUndefined()
+  })
+})
+
 describe('a restored app, not registered again yet', () => {
   it('is held to the quota its pinned manifest declares', async () => {
     const storage = memoryLedgerStorage()

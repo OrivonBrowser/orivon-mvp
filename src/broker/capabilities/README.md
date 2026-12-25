@@ -113,6 +113,10 @@ the count (`ensureMeasured`), so nothing is persisted and nothing drifts across 
 `writeFile`, a handle's `write` and `writable()` charge only growth (a handle opened to append
 grows by every byte); `rm`, `rename`, `truncate` and a truncating `open` give bytes back.
 
+A folder that cannot be measured (a path longer than the system takes) holds an unknown amount:
+under a declared quota nothing grows until a measurement succeeds, while reads, `rm` and `rename`,
+which can mend the tree, go on.
+
 - **Over-counts, towards `'limit'`, never past it.** Concurrent writes to one path each charge
   their own growth.
 - **Under-counts, bounded.** A removed or replaced file still open through a handle keeps its
