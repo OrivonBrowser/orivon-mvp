@@ -136,7 +136,7 @@ export function createUserSelectedCapability (
   /** `confineForOrigin`'s own root-parametrised twin -- same `confinePath` call, a picked folder in place of `deps.fs.rootFor(origin)`. */
   function confineToRoot (root: string, path: string, options?: { allowRoot?: boolean }): string {
     heldRoot(root)
-    const confined = confinePath(root, path, deps.fs.realpathSync, { ...options, readLink: deps.fs.readLink })
+    const confined = confinePath(root, path, deps.fs.realpathSync, { ...options, noStreams: true, readLink: deps.fs.readLink })
     if (!confined.ok) throw fail(CONFINEMENT_ERROR_CODE, 'the path is outside the picked folder')
     return confined.resolved
   }

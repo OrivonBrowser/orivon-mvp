@@ -537,8 +537,18 @@ describe('fileNameOf -- the basename a FileHandle carries, never a folder', () =
 })
 
 describe('confinePath and names Windows would read as a stream', () => {
-  it('refuses a colon in a segment of a Windows root, and keeps it elsewhere', () => {
-    expect(confinePath('C:\\apps\\foo', 'note.txt:hidden', (path) => path).ok).toBe(false)
-    expect(confinePath('/apps/foo', 'note.txt:kept', (path) => path).ok).toBe(true)
+  const same = (path: string): string => path
+  it('refuses a colon under a Windows folder of the person\'s own, and keeps it elsewhere', () => {
+    expect(confinePath('C:\\picked', 'note.txt:hidden', same, { noStreams: true }).ok).toBe(false)
+    expect(confinePath('C:\\apps\\foo', 'user:12.json', same).ok).toBe(true)
+    expect(confinePath('/picked', 'note.txt:kept', same, { noStreams: true }).ok).toBe(true)
+  })
+})
+
+describe('confinePath and how much it asks of the disk', () => {
+  it('looks a path that exists up once, however deep it is', () => {
+    const asked: string[] = []
+    expect(confinePath('/apps/foo', 'a/b/c/d/e.txt', (path) => { asked.push(path); return path }).ok).toBe(true)
+    expect(asked).toEqual(['/apps/foo', '/apps/foo/a/b/c/d/e.txt'])
   })
 })
