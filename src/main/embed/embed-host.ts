@@ -25,6 +25,7 @@ import { EMBED_EVENT_CHANNEL } from '../channels.js'
 import type { EmbedDownload, EmbedPopup } from '../../contracts/index.js'
 import { embedPartitionFor, guestRequestAllowed, hardenGuest, showsLocalPageOn } from './embed-guard.js'
 import { createNoticeBudget, downloadDetail, popupDetail } from './embed-events.js'
+import { restrictGuest } from './guest-methods.js'
 import { devModeEnabled } from '../dev/dev-mode.js'
 import { watchPageDialogs } from '../shell/page-dialogs.js'
 
@@ -253,10 +254,22 @@ export function installEmbedHost (broker: Broker, preloadPath = join(import.meta
     }
   })
 
+  /** The gate a document load passes, asked for the base a `data:` load would take. */
+  async function baseAllowed (guest: WebContents, baseUrl: string): Promise<boolean> {
+    const appOrigin = owners.get(guest.id)
+    if (appOrigin === undefined) return false
+    return await guestRequestAllowed(baseUrl, 'mainFrame', broker.embed.originsSync(appOrigin), resolveViaSession(guest.session),
+      (port) => broker.embed.holdsListenerSync(appOrigin, port), routes.isRouted(appOrigin))
+  }
+
   app.on('web-contents-created', (_event, contents) => {
     // Denies from the moment a guest exists: `disablePopups` is off (embed-guard.ts), so a
     // window asked for before `did-attach-webview` would otherwise open under Electron's default.
-    if (contents.getType() === 'webview') contents.setWindowOpenHandler(() => ({ action: 'deny' }))
+    if (contents.getType() === 'webview') {
+      contents.setWindowOpenHandler(() => ({ action: 'deny' }))
+      // Before the element can call one.
+      restrictGuest(contents, { baseAllowed: async (baseUrl) => await baseAllowed(contents, baseUrl) })
+    }
     contents.on('will-attach-webview', (event, webPreferences, params) => {
       const appOrigin = embedderOrigin(contents)
       const way = appOrigin === null || broker.embed.originsSync(appOrigin) === undefined ? 'unknown' : routes.wayOf(contents, appOrigin)

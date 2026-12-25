@@ -5,7 +5,8 @@
 wrote, which `persist:embed-` partition its pages live in, and whether a document request
 inside a shown page may proceed under the app's live `web.embed` grant. `embed-events.ts`: what
 the app is told of a window a shown page asked for and a download it started (ADR-0047), built
-from what Electron reports, with no `electron` import. `embed-host.ts`:
+from what Electron reports, with no `electron` import. `guest-methods.ts`: what the element's own methods may
+carry to the shown page, put on each guest before the app can call one. `embed-host.ts`:
 what Electron calls: `will-attach-webview` (refuse an app with no grant and a page whose way out cannot be told, rewrite the rest)
 and `did-attach-webview` (register the guest with the broker so a revoke closes it, deny its
 popups and tell the app of each, forget it when it goes) on every `WebContents`, and each embed
@@ -64,6 +65,11 @@ popup adopted as a tab, or a view a later stream builds, is covered without reme
 wire it. `webviewTag` itself is switched on only for a registered app's tab
 ([`../shell/tab-view.ts`](../shell/tab-view.ts)), and even there every attach is decided here
 against the live grant, so the switch grants nothing by itself.
+
+**The element's methods run in main, and are narrowed there.** `<webview>.loadURL` and its siblings reach the guest's own
+method of the same name in the main process, so `restrictGuest` replaces it on the guest. `loadURL` keeps the request's
+shape (`httpReferrer`, `userAgent`, `extraHeaders`), a `postData` made only of bytes, and a `baseURLForDataURL` the
+document gate would admit; a body that names a file of this computer, or a base outside the grant, rejects the call.
 
 **Rewritten, not refused.** Electron's own warning on `webviewTag` is that a page can name a
 `preload` with Node integration. `hardenGuest` replaces the guest's `preload`, `partition` and
