@@ -15,6 +15,7 @@ import { join } from 'node:path'
 import type { Broker } from '../../broker/broker-contracts.js'
 import { originFromUrl } from '../../broker/policy/origin.js'
 import { BUILTIN_ADDRESSES } from '../../protocols/builtin.js'
+import type { PageWay, TunnelKind } from '../route/route-state.js'
 import { requestPartition, withPartition, withRoute } from '../verifier/partition.js'
 import { holdWhileNetworkServiceRestarts } from '../sessions/network-service-hold.js'
 import { holdForVerifier } from '../verifier/verifier-access.js'
@@ -42,6 +43,21 @@ export interface EmbedHost {
 function embedderOrigin (embedder: WebContents): string | null {
   return originFromUrl(embedder.mainFrame.url)
 }
+
+/** How the pages an app or website shows leave the network. */
+export interface GuestRoutes {
+  /** Whether the traffic of `appOrigin` itself is routed: an app's own route, or the browser's. */
+  readonly isRouted: (appOrigin: string) => boolean
+  /**
+   * The way of the page that shows (`../sessions/page-way.ts`), which its shown pages take; `unknown` when nothing may be shown:
+   * its way cannot be told, or it is about to be moved to another. `../route/route-state.ts` has the words.
+   */
+  readonly wayOf: (embedder: WebContents, appOrigin: string) => PageWay
+  /** Resolves once `embedSession` leaves through the profile of `tunnel` (`../route/profile-guests.ts`); until then, and when it rejects, nothing is loaded in it. */
+  readonly join: (tunnel: TunnelKind, embedSession: Session) => Promise<void>
+}
+
+const NO_ROUTES: GuestRoutes = { isRouted: () => false, wayOf: () => 'own', join: async () => {} }
 
 /**
  * The app origin behind an embed partition's session, recorded once in
@@ -93,7 +109,16 @@ interface AppNotifier {
  * listener, except for devices: its device handler answers from the origin
  * alone, so a shown page at the app's origin would be given a device a tab was.
  */
-function configureEmbedSession (embedSession: Session, appOrigin: string, broker: Broker, notify: AppNotifier, isRouted: (appOrigin: string) => boolean): void {
+function configureEmbedSession (embedSession: Session, appOrigin: string, tunnel: TunnelKind | undefined, broker: Broker, notify: AppNotifier, routes: GuestRoutes): void {
+  // Joined now, so that the first page's web contents already has the profile's policy; tried again by each request while it fails.
+  let joined = tunnel === undefined ? undefined : routes.join(tunnel, embedSession)
+  joined?.catch((error: unknown) => { console.error('[embed] a session for shown pages could not take its tunnel:', error) })
+  const onItsWay = async (): Promise<void> => {
+    if (tunnel === undefined) return
+    joined = joined?.catch(async () => { await routes.join(tunnel, embedSession) })
+    await joined
+  }
+  const isRouted = (): boolean => tunnel !== undefined || routes.isRouted(appOrigin)
   embedSession.setDevicePermissionHandler(() => false)
   embedSession.on('will-download', (event, item, guest) => {
     // The item is gone from the next tick once cancelled: read it first.
@@ -106,19 +131,20 @@ function configureEmbedSession (embedSession: Session, appOrigin: string, broker
   embedSession.webRequest.onBeforeRequest((details, callback) => {
     // This session registers its own listener, which a second one would replace, so it waits here for the network service's
     // settings after a restart (sessions/README.md): before the guard, which looks a named host up.
-    holdWhileNetworkServiceRestarts().then(async () => await guestRequestAllowed(
+    // Then until the session leaves through the tunnel of the page that shows it, when it has one.
+    holdWhileNetworkServiceRestarts().then(onItsWay).then(async () => await guestRequestAllowed(
       details.url,
       details.resourceType,
       broker.embed.originsSync(appOrigin),
       resolve,
       (port) => broker.embed.holdsListenerSync(appOrigin, port),
-      isRouted(appOrigin)
+      isRouted()
     ))
       // A callback Electron waits on is called exactly once: a rejection
       // refuses, the way every refusal here fails closed.
       .then((allowed) => !allowed, () => true)
       // A session that follows the system's proxy would send a name the verifier serves to that proxy; a routed app's session is on a tunnel instead.
-      .then(async (cancel) => cancel || (!isRouted(appOrigin) && await refuseWhenProxySees(embedSession, details.url).then(() => false, () => true)))
+      .then(async (cancel) => cancel || (!isRouted() && await refuseWhenProxySees(embedSession, details.url).then(() => false, () => true)))
       .catch(() => true)
       .then(async (cancel) => {
         // The verifier host sleeps when unused: a shown page that names one of its hosts waits for it to listen.
@@ -143,13 +169,13 @@ function configureEmbedSession (embedSession: Session, appOrigin: string, broker
       frame = undefined
     }
     const partition = requestPartition({ url: details.url, resourceType: details.resourceType, topUrl: frame?.top?.url })
-    // An embed is never in a tunnel profile: a route mark a page set is stripped.
-    callback({ requestHeaders: withRoute(withPartition(details.requestHeaders, PARTITION_HEADER, partition), ROUTE_HEADER, undefined) })
+    // The mark tells the verifier to read and prove the name through that tunnel; whatever a page set itself is stripped.
+    callback({ requestHeaders: withRoute(withPartition(details.requestHeaders, PARTITION_HEADER, partition), ROUTE_HEADER, tunnel) })
   })
 }
 
 /** Installs the host: `will-attach-webview` and `did-attach-webview` on every WebContents from now on. */
-export function installEmbedHost (broker: Broker, preloadPath = join(import.meta.dirname, '../preload/embed.js'), isRouted: (appOrigin: string) => boolean = () => false): EmbedHost {
+export function installEmbedHost (broker: Broker, preloadPath = join(import.meta.dirname, '../preload/embed.js'), routes: GuestRoutes = NO_ROUTES): EmbedHost {
   const owners = new Map<number, string>()
   const guests = new Map<number, WebContents>()
   /** Guest id -> the page that holds its `<webview>`, where a notice for the guest is sent, and how many more this second. */
@@ -172,13 +198,13 @@ export function installEmbedHost (broker: Broker, preloadPath = join(import.meta
     download: (guestId, detail) => { sendToApp(guestId, 'orivon-download', detail) }
   }
 
-  function partitionReady (appOrigin: string): string {
-    const partition = embedPartitionFor(appOrigin)
+  function partitionReady (appOrigin: string, tunnel: TunnelKind | undefined): string {
+    const partition = embedPartitionFor(appOrigin, tunnel)
     if (!configured.has(partition)) {
       configured.add(partition)
       const embedSession = electronSession.fromPartition(partition)
       embedSessionOrigins.set(embedSession, appOrigin)
-      configureEmbedSession(embedSession, appOrigin, broker, notify, isRouted)
+      configureEmbedSession(embedSession, appOrigin, tunnel, broker, notify, routes)
     }
     return partition
   }
@@ -233,11 +259,12 @@ export function installEmbedHost (broker: Broker, preloadPath = join(import.meta
     if (contents.getType() === 'webview') contents.setWindowOpenHandler(() => ({ action: 'deny' }))
     contents.on('will-attach-webview', (event, webPreferences, params) => {
       const appOrigin = embedderOrigin(contents)
-      if (appOrigin === null || broker.embed.originsSync(appOrigin) === undefined) {
+      const way = appOrigin === null || broker.embed.originsSync(appOrigin) === undefined ? 'unknown' : routes.wayOf(contents, appOrigin)
+      if (appOrigin === null || way === 'unknown') {
         event.preventDefault()
         return
       }
-      hardenGuest(webPreferences, params, { preloadPath, partition: partitionReady(appOrigin), devTools: devModeEnabled() })
+      hardenGuest(webPreferences, params, { preloadPath, partition: partitionReady(appOrigin, way === 'own' ? undefined : way), devTools: devModeEnabled() })
     })
     contents.on('did-attach-webview', (_attachEvent, guest) => {
       const appOrigin = embedSessionOrigins.get(guest.session)

@@ -5,8 +5,9 @@ Electron half. `page-tracker.ts`: a pure count of live pages per origin, with a 
 "this origin just went to zero" subscription, no `electron` import. `watch-pages.ts`: feeds
 it from every real `WebContents` the process makes (`did-navigate`, `destroyed`,
 `render-process-gone`). `child-host.ts`: one offscreen, never-attached `WebContentsView` per
-app origin, in an in-memory session that answers the host's own document with the app's live
-CSP and delegates every other request to the session the app's own tabs already load from;
+app origin (and, for a website, per way its pages leave, `../sessions/page-way.ts`), in an in-memory session that answers
+the host's own document with the app's live CSP and every other request with `child-requests.ts`:
+the session the page itself loads from, a tunnel's profile among them;
 rebuilds it, rather than reusing it, once the origin's live grants have moved on from what it
 was built with, and clears the session's own storage once closed.
 `registry.ts`: the one entry point a tab's IPC request reaches -- derives the origin from
@@ -26,7 +27,7 @@ itself, and hands the page's own main-world code a small set of plain closures
 **What it depends on.** `electron`; [`../../broker/`](../../broker/) (`broker-contracts.ts`
 types, `policy/origin.ts`, `grants/origin-hash.ts`, `transport/relay/port-transport.ts`'s
 `ControlEvent`/`PortDeliveryFrame`); [`../../loader/electron/serve.ts`](../../loader/electron/serve.ts)
-(`liveCspHeaderFor`, `isOriginServedFromCacheSync`); [`../../loader/serve/csp.ts`](../../loader/serve/csp.ts) (`ISOLATION_HEADERS`);
+(`liveCspHeaderFor`, `isOriginServedFromCacheSync`, `reachOnlyHandlerFor`), its `app-partitions.ts` and `request-fetch.ts`; [`../route/`](../route/) and [`../sessions/page-way.ts`](../sessions/page-way.ts) (how the page leaves); [`../../loader/serve/csp.ts`](../../loader/serve/csp.ts) (`ISOLATION_HEADERS`);
 [`../shell/lock-navigation.ts`](../shell/lock-navigation.ts);
 the top-level `channels.ts` and `registry.ts`. `watch-pages.ts` and `child-host.ts` import
 `electron` at module scope; `registry.ts` imports `MessageChannelMain` from it as a value too
@@ -48,9 +49,11 @@ its host -- lives in `orivon-shim`'s [`src/shim/worker/`](https://github.com/Ori
 
 ## Design notes
 
-**A routed app's host session is pointed at its front before the host loads.** A child's own `WebSocket` leaves through the
-host's session whatever the document does, so `build` awaits `prepareSession` (`../route/`), which sets the app's proxy on
-it and leaves the host's own WebRTC policy to this file.
+**A routed page's host session is pointed at its front before the host loads.** A child's own `WebSocket` leaves through the
+host's session whatever the document does, so `build` awaits `ChildHostRoutes.prepare`: an app's proxy (`../route/`), or the
+profile of the tunnel the page is in, for good. The host's own WebRTC policy stays this file's. Pages that leave by two ways are
+counted apart (`watch-pages.ts`'s `pagesKey`) and share no host, since a session has one proxy. A website that follows the
+whole browser onto a tunnel, or off it, has its host closed (`closeRerouted`): the next child starts on the new route.
 
 **Why the page tracker and the host pool are two files, not one.** `page-tracker.ts` answers
 one question -- "does this origin have a page left?" -- from plain events, with no idea a host
@@ -67,7 +70,9 @@ host's own session answers that one path itself and delegates everything else (a
 module imports, a spawned program's bytes, any network request the app's own grants admit) to
 the app's own partition when the shell serves the app there, whether or not its tabs run in that
 session, since the handler that gates a third party the app holds no grant for is registered on
-the partition alone; an app the shell does not serve uses the default session, as its tabs do.
+the partition alone; an app the shell does not serve uses the default session, as its tabs do. For a page in a tunnel's
+profile both answers are the same but leave by the tunnel: the profile's session, or for a served site its own files and a
+third party reached under its grants. A front asks for a sign-in `Session.fetch` cannot give, so those are made with `net.request`.
 
 **The host is never a counted window, so it never keeps the process alive on its own.** An
 offscreen, never-attached `WebContentsView` is not what Electron's own `window-all-closed`

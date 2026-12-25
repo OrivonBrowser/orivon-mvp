@@ -1,5 +1,5 @@
 // The person puts the app behind a tunnel while a call that was checked for the direct way still waits: nothing of it
-// leaves this computer beside the tunnel (../capabilities/still-direct.ts).
+// leaves this computer beside the tunnel (../capabilities/net-reroute.ts).
 import { describe, expect, it } from 'vitest'
 import { createBroker } from '../index.js'
 import type { Broker, CreateBrokerOptions } from '../broker-contracts.js'

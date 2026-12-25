@@ -12,6 +12,7 @@ import type { Broker, FailableSecureTcpSocket } from '../../broker-contracts.js'
 import type { FailableTcpSocket } from '../../handles/handle-contracts.js'
 import type { BindScope, IpFamily, SecureHandshake, UdpMulticast } from '../../../contracts/index.js'
 import { parseGroupParams, parseMulticastInterfaceParams, parseMulticastLoopbackParams } from '../multicast-params.js'
+import type { CallWay } from '../../route/provider.js'
 import { parseSecureConnectParams } from '../secure-connect-params.js'
 import { parseSecureListenParams } from '../secure-listen-params.js'
 import { createSocketRelay } from '../relay/socket.js'
@@ -174,13 +175,15 @@ export async function dispatchNet (
   event: ControlEvent,
   transport: PortTransport | undefined,
   /** Aborts when the page cancels this `net.connect`, `net.connectSecure` or `net.resolve` request (../pending-dials.ts). */
-  dialAbandoned?: AbortSignal
+  dialAbandoned?: AbortSignal,
+  /** How the calling page leaves: every call that opens a socket or asks for a name goes with it. */
+  way?: CallWay
 ): Promise<unknown> {
   switch (method) {
     case 'net.connect': {
       if (!isNetConnectParams(payload)) throw fail('invalid', 'net.connect requires { host: string, port: number }')
       if (transport === undefined) throw fail('internal', 'no port transport configured for this broker')
-      const socket = await broker.net.connect(origin, withSignal({ host: payload.host, port: payload.port, ...(payload.localPort === undefined ? {} : { localPort: payload.localPort }) }, dialAbandoned))
+      const socket = await broker.net.connect(origin, withSignal({ host: payload.host, port: payload.port, ...(payload.localPort === undefined ? {} : { localPort: payload.localPort }) }, dialAbandoned), way)
       await refuseIfAbandoned(socket, dialAbandoned)
       return await deliverTcpSocket(origin, socket, event, transport)
     }
@@ -194,7 +197,7 @@ export async function dispatchNet (
       const parsed = parseSecureConnectParams(payload)
       if (!parsed.ok) throw fail('invalid', `net.connectSecure: ${parsed.problem}`)
       if (transport === undefined) throw fail('internal', 'no port transport configured for this broker')
-      const socket = await broker.net.connectSecure(origin, withSignal(parsed.params, dialAbandoned))
+      const socket = await broker.net.connectSecure(origin, withSignal(parsed.params, dialAbandoned), way)
       await refuseIfAbandoned(socket, dialAbandoned)
       const descriptor = await deliverTcpSocket(origin, socket, event, transport)
       return { ...descriptor, tls: handshakeOf(socket) }
@@ -202,7 +205,7 @@ export async function dispatchNet (
     case 'net.udpBind': {
       if (!isNetUdpBindParams(payload)) throw fail('invalid', "net.udpBind requires { port: number, scope?: 'local' | 'network' }")
       if (transport === undefined) throw fail('internal', 'no port transport configured for this broker')
-      const socket = await broker.net.udpBind(origin, { ...bindOptions(payload), ...(payload.reuseAddress === true ? { reuseAddress: true } : {}) })
+      const socket = await broker.net.udpBind(origin, { ...bindOptions(payload), ...(payload.reuseAddress === true ? { reuseAddress: true } : {}) }, way)
 
       const pair = transport.createPortPair()
       const relay = createDatagramRelay({
@@ -248,7 +251,7 @@ export async function dispatchNet (
     case 'net.listen': {
       if (!isNetUdpBindParams(payload)) throw fail('invalid', "net.listen requires { port: number, scope?: 'local' | 'network' }")
       if (transport === undefined) throw fail('internal', 'no port transport configured for this broker')
-      const server = await broker.net.listen(origin, bindOptions(payload))
+      const server = await broker.net.listen(origin, bindOptions(payload), way)
       return await deliverTcpServer(origin, server, event, transport)
     }
     // `net.listen` serving TLS (ADR-0120): the options are validated here, the credentials go to the broker once and
@@ -258,7 +261,7 @@ export async function dispatchNet (
       const parsed = parseSecureListenParams(payload)
       if (!parsed.ok) throw fail('invalid', `net.listenSecure: ${parsed.problem}`)
       if (transport === undefined) throw fail('internal', 'no port transport configured for this broker')
-      const server = await broker.net.listenSecure(origin, parsed.params)
+      const server = await broker.net.listenSecure(origin, parsed.params, way)
       return await deliverTcpServer(origin, server, event, transport)
     }
     // The page withdrawing one of its own pending dials. Only the frame that sent the dial, under the origin derived
@@ -308,14 +311,14 @@ export async function dispatchNet (
     // CONTROL_CHANNEL round trip alone is the whole delivery.
     case 'net.lookup': {
       if (!isNetLookupParams(payload)) throw fail('invalid', 'net.lookup requires { hostname: string }')
-      return await broker.net.lookup(origin, { hostname: payload.hostname })
+      return await broker.net.lookup(origin, { hostname: payload.hostname }, way)
     }
     case 'net.resolve': {
       if (!isNetResolveParams(payload)) throw fail('invalid', 'net.resolve requires { hostname: string, type: string | number }')
-      return await broker.net.resolve(origin, withSignal({ hostname: payload.hostname, type: payload.type }, dialAbandoned))
+      return await broker.net.resolve(origin, withSignal({ hostname: payload.hostname, type: payload.type }, dialAbandoned), way)
     }
     case 'net.localAddresses':
-      return await broker.net.localAddresses(origin)
+      return await broker.net.localAddresses(origin, way)
     case 'net.udpJoinGroup':
     case 'net.udpLeaveGroup':
     case 'net.udpMulticastInterface':

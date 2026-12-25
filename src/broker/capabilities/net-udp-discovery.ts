@@ -13,6 +13,7 @@ import { canonicalAddress } from '../policy/address.js'
 import { DISCOVERY_PORTS, broadcastAddresses, cardArgument, cardsFor, hopLimitStaysLocal, isMulticast, isSourceAddress, localGroup } from '../policy/discovery.js'
 import { GENERIC_PROXY_PROBE_URL } from '../policy/proxy-guard.js'
 import { createTokenBucketLimiter } from '../transport/token-bucket.js'
+import type { CallWay } from '../route/provider.js'
 import type { BoundMulticast, BoundUdpSocket, CreateBrokerOptions, SendOutcome } from '../broker-contracts.js'
 
 /** How long the broadcast addresses read from the network cards are used: a network that has just come up is met this late. */
@@ -38,7 +39,7 @@ export interface SocketDiscovery {
 export interface UdpDiscovery {
   /** Refuses `reuseAddress` unless the grant is held, the socket reaches the network and `port` is a discovery port. */
   readonly checkReuse: (origin: string, scope: BindScope, port: number) => void
-  readonly forSocket: (socket: { origin: string, scope: BindScope, reuse: boolean, bound: BoundUdpSocket }) => SocketDiscovery
+  readonly forSocket: (socket: { origin: string, way: CallWay | undefined, scope: BindScope, reuse: boolean, bound: BoundUdpSocket }) => SocketDiscovery
 }
 
 interface Membership {
@@ -68,13 +69,14 @@ export function createUdpDiscovery ({ deps, handleTable, ledger, onGrantsChanged
     return known.addresses.has(address)
   }
 
-  // As a network listener (./net-listen.ts, T20): a group is reached beside the person's proxy or tunnel. The tunnel is
-  // asked about again after the wait, in which the person can turn it on.
-  const routed = (origin: string): boolean => deps.routeFor?.(origin) !== undefined
-  const besideTheRoute = async (origin: string): Promise<boolean> =>
-    routed(origin) || await deps.proxyConfigured(GENERIC_PROXY_PROBE_URL) || routed(origin)
-
-  function forSocket ({ origin, scope, reuse, bound }: Parameters<UdpDiscovery['forSocket']>[0]): SocketDiscovery {
+  function forSocket ({ origin, way, scope, reuse, bound }: Parameters<UdpDiscovery['forSocket']>[0]): SocketDiscovery {
+    // As a network listener (./net-listen.ts, T20): a group is reached beside the person's proxy or tunnel. The tunnel is
+    // the one of the page that bound the socket, and is asked about again after the wait, in which the person can turn it
+    // on. A page beside a tunnelled one of its website is refused too, as it is told no `net.localAddresses`: a socket
+    // hears its own multicast, and with it this computer's address.
+    const routed = (): boolean => deps.routeFor?.(origin, way) !== undefined || deps.tunnelledByTab?.(origin) === true
+    const besideTheRoute = async (): Promise<boolean> =>
+      routed() || await deps.proxyConfigured(GENERIC_PROXY_PROBE_URL) || routed()
     const joined = new Map<string, Membership>()
     let handleId: string | undefined
     let disposed = false
@@ -87,7 +89,7 @@ export function createUdpDiscovery ({ deps, handleTable, ledger, onGrantsChanged
       const refused = (code: 'denied' | 'invalid' | 'limit' | 'unreachable'): SendOutcome => ({ sent: false, code })
       if (scope !== 'network' || bound.multicast === undefined) return refused('denied')
       try {
-        if (await besideTheRoute(origin) || !held(origin)) return refused('denied')
+        if (await besideTheRoute() || !held(origin)) return refused('denied')
       } catch {
         return refused('unreachable')
       }
@@ -112,7 +114,7 @@ export function createUdpDiscovery ({ deps, handleTable, ledger, onGrantsChanged
     async function usable (): Promise<BoundMulticast> {
       const denied = (): Error => fail('denied', 'multicast needs the udp.discovery grant and a socket bound with scope \'network\'')
       if (!held(origin) || scope !== 'network') throw denied()
-      if (await besideTheRoute(origin) || !held(origin)) throw denied()
+      if (await besideTheRoute() || !held(origin)) throw denied()
       if (disposed) throw fail('closed', 'the socket is closed')
       if (bound.multicast === undefined) throw fail('unreachable', 'this socket cannot take part in multicast')
       return bound.multicast

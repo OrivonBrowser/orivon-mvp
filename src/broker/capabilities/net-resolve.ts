@@ -18,8 +18,8 @@ import { isPublicUnicast } from '../policy/address.js'
 import { checkQuestion, questionName, typeNumber } from '../policy/dns-question.js'
 import { proxyProbeUrl } from '../policy/proxy-guard.js'
 import { withDeadline } from '../route/deadline.js'
-import { assertStillDirect } from './still-direct.js'
-import type { Route } from '../route/provider.js'
+import { assertSameWay, sameWay } from './net-reroute.js'
+import type { CallWay, Route } from '../route/provider.js'
 
 /** Response codes by Node's `dns` names; any other is an answer that cannot be read. */
 const RCODE_NAMES: ReadonlyMap<number, string> = new Map([[1, 'EFORMERR'], [2, 'ESERVFAIL'], [3, 'ENOTFOUND'], [4, 'ENOTIMP'], [5, 'EREFUSED']])
@@ -69,6 +69,20 @@ function createSharedQuestions (): (key: string, signal: AbortSignal, ask: (sign
   }
 }
 
+/** A name for each way out, so a question on its way through one tunnel is never joined by an origin that has moved to another. */
+function createWayNames (): (route: Route | undefined) => string {
+  const names = new WeakMap<object, string>()
+  let made = 0
+  return (route) => {
+    if (route === undefined) return 'direct'
+    const known = names.get(route.provider)
+    if (known !== undefined) return known
+    const name = `route ${String(++made)}`
+    names.set(route.provider, name)
+    return name
+  }
+}
+
 export interface ResolveCapabilityOptions {
   readonly deps: CreateBrokerOptions
   readonly handleTable: HandleTable
@@ -78,11 +92,12 @@ export interface ResolveCapabilityOptions {
   readonly outbound: readonly CapabilityKind[]
 }
 
-export function createResolve ({ deps, handleTable, ledger, canonical, outbound }: ResolveCapabilityOptions): (origin: string, opts: ResolveOptions) => Promise<readonly DnsRecord[]> {
+export function createResolve ({ deps, handleTable, ledger, canonical, outbound }: ResolveCapabilityOptions): (origin: string, opts: ResolveOptions, way?: CallWay) => Promise<readonly DnsRecord[]> {
   const shared = createSharedQuestions()
+  const wayOf = createWayNames()
 
   /** Sends the query the one way this app's question may leave, and answers the reply's bytes. */
-  async function send (dns: DnsResolveOptions, key: string, route: Route | undefined, name: string, query: Uint8Array, signal: AbortSignal): Promise<Uint8Array> {
+  async function send (dns: DnsResolveOptions, route: Route | undefined, stillRouted: () => boolean, name: string, query: Uint8Array, signal: AbortSignal): Promise<Uint8Array> {
     const where = dns.where(route !== undefined)
     if (route !== undefined) {
       // The system's servers are on the local network, which a route does not reach: nothing is asked instead.
@@ -94,15 +109,16 @@ export function createResolve ({ deps, handleTable, ledger, canonical, outbound 
     if (probeUrl === null) throw fail('denied', 'the hostname was not authorised by any held network grant')
     if (await deps.proxyConfigured(probeUrl)) throw fail('denied', 'a system proxy is configured; net.resolve refuses to bypass it')
     if (signal.aborted) throw fail('revoked', 'the grant authorising this question was withdrawn')
-    assertStillDirect(deps, key)
+    // A tab may have taken a tunnel while the system was asked about its proxy.
+    assertSameWay(stillRouted)
     return where.kind === 'doh' ? await dns.post(where.url, query, signal) : await askServers(dns.systemServers(), query, signal)
   }
 
-  async function ask (dns: DnsResolveOptions, key: string, route: Route | undefined, name: string, type: number, signal: AbortSignal): Promise<readonly DnsRecord[]> {
+  async function ask (dns: DnsResolveOptions, route: Route | undefined, stillRouted: () => boolean, name: string, type: number, signal: AbortSignal): Promise<readonly DnsRecord[]> {
     const question = { id: randomInt(0, 0x10000), name, type }
     let answer
     try {
-      answer = parseAnswer(await send(dns, key, route, name, buildQuery(question), signal), question)
+      answer = parseAnswer(await send(dns, route, stillRouted, name, buildQuery(question), signal), question)
     } catch (error) {
       if (isOrivonError(error)) throw error
       if (error instanceof DnsMessageError) throw noAnswer('EBADRESP')
@@ -118,7 +134,7 @@ export function createResolve ({ deps, handleTable, ledger, canonical, outbound 
     return kept
   }
 
-  return async function resolve (origin, opts) {
+  return async function resolve (origin, opts, way) {
     const key = canonical(origin)
     const type = typeNumber(opts.type)
     const asked = questionName(opts.hostname)
@@ -136,13 +152,15 @@ export function createResolve ({ deps, handleTable, ledger, canonical, outbound 
     if (held === undefined) throw fail('denied', 'the hostname was not authorised by any held network grant')
     if (!held.exists) throw fail('unreachable', 'the name does not exist', undefined, 'ENOTFOUND')
     if (dns === undefined) throw fail('denied', 'this broker asks no DNS server')
-    const route = deps.routeFor?.(key)
+    // By the way of the page that asks, as its sockets go.
+    const route = deps.routeFor?.(key, way)
+    const stillRouted = sameWay(deps.routeFor, { key, way, route })
 
     return await handleTable.run(key, { on: 'grant', grantId: held.grantId }, async (signal) => {
       if (signal.aborted) throw fail('revoked', 'the grant authorising this question was withdrawn')
       // Keyed by app and by way out, so no app's question, or route, answers another's.
-      const sharedKey = `${key}\n${route === undefined ? 'direct' : 'route'}\n${asked}\n${String(type)}`
-      return await shared(sharedKey, signal, async (stop) => await ask(dns, key, route, asked, type, stop))
+      const sharedKey = `${key}\n${wayOf(route)}\n${asked}\n${String(type)}`
+      return await shared(sharedKey, signal, async (stop) => await ask(dns, route, stillRouted, asked, type, stop))
     }, opts.signal)
   }
 }

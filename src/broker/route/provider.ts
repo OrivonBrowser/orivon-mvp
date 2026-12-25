@@ -50,8 +50,17 @@ export interface Route {
   readonly provider: RouteProvider
 }
 
-/** The route in force for an origin key, or undefined for an app that has none. */
-export type RouteFor = (key: string) => Route | undefined
+/**
+ * The way the page or process that makes a call leaves, named by main from the session it runs in. The broker reads nothing in
+ * it: it keeps it with what the call opens and hands it back to `RouteFor`.
+ */
+export type CallWay = string
+
+/**
+ * The route in force for a call of an origin key made by a page that leaves by `way`, or undefined for one that has none. With no
+ * `way`, a call no page made: the origin's own route.
+ */
+export type RouteFor = (key: string, way?: CallWay) => Route | undefined
 
 /** The part of `CreateBrokerOptions` that carries routes. */
 export interface RouteBrokerOptions {

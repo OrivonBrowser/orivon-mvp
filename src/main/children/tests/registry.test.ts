@@ -86,7 +86,7 @@ describe('createChildHostRegistry.connect', () => {
 
     await registry.connect(event(fakeFrame(APP_ORIGIN)))
 
-    expect(pool.getOrCreate).toHaveBeenCalledWith(APP_ORIGIN)
+    expect(pool.getOrCreate).toHaveBeenCalledWith(APP_ORIGIN, 'own')
   })
 
   it('refuses a frame whose origin is not a registered app', async () => {
@@ -214,5 +214,30 @@ describe('createChildHostRegistry.connect', () => {
     // duplicate in-flight connect.
     await expect(registry.connect(event(frame))).rejects.toThrow('host build failed')
     expect(pool.getOrCreate).toHaveBeenCalledTimes(2)
+  })
+
+  it('asks for the host of the way its page leaves by, and ends it with the last page that leaves that way', async () => {
+    const pool = fakePool(host)
+    const tracker = fakeTracker()
+    const registry = createChildHostRegistry(() => fakeBroker(new Set([APP_ORIGIN])), pool, tracker, () => undefined, () => 'nym')
+
+    await registry.connect(event(fakeFrame(APP_ORIGIN)))
+
+    expect(pool.getOrCreate).toHaveBeenCalledWith(APP_ORIGIN, 'nym')
+    const [pages, empty] = tracker.onceEmpty.mock.calls[0] as [string, () => void]
+    expect(pages).toBe(`nym ${APP_ORIGIN}`)
+    empty()
+    expect(pool.close).toHaveBeenCalledWith(APP_ORIGIN, 'nym')
+  })
+
+  it('gives a page whose way cannot be told no host, and answers it', async () => {
+    const pool = fakePool(host)
+    const frame = fakeFrame(APP_ORIGIN)
+    const registry = createChildHostRegistry(() => fakeBroker(new Set([APP_ORIGIN])), pool, fakeTracker(), () => undefined, () => 'unknown')
+
+    await registry.connect(event(frame))
+
+    expect(pool.getOrCreate).not.toHaveBeenCalled()
+    expect(frame.postMessage).toHaveBeenCalledWith(CHILD_HOST_PORT_CHANNEL, null)
   })
 })

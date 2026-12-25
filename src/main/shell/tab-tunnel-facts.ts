@@ -1,12 +1,14 @@
 // What the routes and a report read of the tabs that carry a tunnel choice (ADR-0101), apart from setting one
 // (`tab-tunnel-choice.ts`, which swaps a view). Electron-free: plain values and the registry's types.
+import type { WebContents } from 'electron'
 import { isPersistableOrigin, originFromUrl } from '../../broker/policy/origin.js'
 import { keepSiteApart, siteProfileOf } from '../route/site-routes.js'
 import { tunnelOfChoice } from '../route/tab-tunnel.js'
 import type { TabTunnelChoice } from '../route/tab-tunnel.js'
 import type { BrowserTunnelTab } from '../permissions/site-info.js'
 import { BUILTIN_ADDRESSES } from '../../protocols/builtin.js'
-import type { TunnelKind } from '../route/route-state.js'
+import { isTunnelKind } from '../route/route-state.js'
+import type { PageWay, TunnelKind } from '../route/route-state.js'
 import type { TabRecord } from './tab-types.js'
 import type { WindowRegistry } from './window-registry.js'
 
@@ -48,6 +50,39 @@ export function kindShowing (tabs: Iterable<ShownTab>, origin: string, isInstall
     if (originFromUrl(tab.url) === origin || (tab.inflightUrl !== undefined && originFromUrl(tab.inflightUrl) === origin)) return kind
   }
   return undefined
+}
+
+/**
+ * The tunnel each website was last opened through in this run, for the requests Orivon makes about it (its files kept for later,
+ * its name proved again): they may run on after the tab has moved on or closed, with no page to say how they leave. It holds
+ * until the website is opened in a session with no tunnel. Never written to disk.
+ */
+export function createOpenedThrough (): { readonly opened: (origin: string, way: PageWay) => void, readonly tunnelOf: (origin: string) => TunnelKind | undefined } {
+  const through = new Map<string, TunnelKind>()
+  return {
+    opened: (origin, way) => {
+      if (isTunnelKind(way)) through.set(origin, way)
+      else if (way === 'own') through.delete(origin)
+    },
+    tunnelOf: (origin) => through.get(origin)
+  }
+}
+
+/**
+ * The tunnel of Orivon's own requests about the website at `origin`: that of a tab with a choice that shows it (`showing`), else the
+ * one it was last opened through (`openedThrough`), unless a page of it that leaves by the website's own way shows (`wayOf`). Its
+ * icon, score and update check then go as that page does. Undefined for none. The pages are walked only for a website a tunnel opened.
+ */
+export function tunnelOfAsking (windows: Pick<WindowRegistry, 'all'>, origin: string, facts: { readonly showing: TunnelKind | undefined, readonly openedThrough: TunnelKind | undefined, readonly wayOf: (page: WebContents, origin: string) => PageWay }): TunnelKind | undefined {
+  if (facts.showing !== undefined || facts.openedThrough === undefined) return facts.showing
+  for (const window of windows.all()) {
+    if (window.window.isDestroyed()) continue
+    for (const id of window.tabs.ids()) {
+      const page = window.tabs.liveWebContents(id)
+      if (page !== undefined && originFromUrl(page.getURL()) === origin && facts.wayOf(page, origin) === 'own') return undefined
+    }
+  }
+  return facts.openedThrough
 }
 
 /** The tabs that carry a choice, in every window. */

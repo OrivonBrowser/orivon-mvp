@@ -2,10 +2,16 @@
 // real page from the moment the process starts, and the one channel a
 // tab's preload asks on to reach its app's child host.
 
-import { app, ipcMain } from 'electron'
+import { app, ipcMain, session } from 'electron'
+import type { WebContents } from 'electron'
 import type { Broker } from '../../broker/broker-contracts.js'
 import { CHILD_HOST_CONNECT_CHANNEL } from '../channels.js'
 import type { Subsystem, SubsystemContext } from '../registry.js'
+import { joinProfile } from '../route/profile-guests.js'
+import { profilePartitionFor } from '../route/site-partition.js'
+import { ensureSiteSession } from '../route/site-routes.js'
+import { wayForWork, wayOfPage } from '../sessions/page-way.js'
+import { childRequestsFor } from './child-requests.js'
 import { createChildHostPool } from './child-host.js'
 import { createPageTracker } from './page-tracker.js'
 import { watchPages } from './watch-pages.js'
@@ -21,13 +27,29 @@ export const childrenSubsystem: Subsystem = {
     }
 
     const tracker = createPageTracker()
-    watchPages(app, tracker)
+    watchPages(app, tracker, wayOfPage)
 
-    const pool = createChildHostPool(getBroker, async (origin, hostSession) => {
+    const pool = createChildHostPool(getBroker, {
       // The host confines WebRTC itself (child-host.ts), so only its proxy is the route's to set.
-      await ctx.routes?.controller.prepare(origin, hostSession, { webrtc: false })
+      prepare: async (origin, way, hostSession) => {
+        if (way === 'own') { await ctx.routes?.controller.prepare(origin, hostSession, { webrtc: false }); return }
+        if (way === 'unknown' || ctx.routes === undefined) throw new Error('nothing says how this page leaves, so no child is started for it')
+        await joinProfile(ctx.routes.controller, way, hostSession, false)
+      },
+      answerFor: (origin, way) => childRequestsFor(origin, way, getBroker(), {
+        profileSession: (tunnel, site) => {
+          const partition = profilePartitionFor(tunnel, site)
+          ensureSiteSession(partition, false)
+          return session.fromPartition(partition)
+        },
+        isRouted: (site) => ctx.routes?.hub.isRouted(site) === true
+      }),
+      routeNow: (origin, way) => way !== 'own' ? way : ctx.routes === undefined || ctx.routes.hub.isApp(origin) ? 'the app\'s own' : ctx.routes.hub.kindOf(origin) ?? 'none'
     })
-    const registry = createChildHostRegistry(getBroker, pool, tracker, () => ctx.senderAttributed)
+    const registry = createChildHostRegistry(getBroker, pool, tracker, () => ctx.senderAttributed, (sender, origin) => wayForWork(ctx, sender as WebContents, origin))
+    // A host's session is pointed for the route its page had. An app's is pointed again by the routes themselves; that of a website
+    // that follows the browser onto a tunnel, or off it, is closed with its children, and the next child starts on the new route.
+    ctx.routes?.hub.onChange(() => { pool.closeRerouted().catch((error: unknown) => { console.error('[children] closing the child processes of a changed route failed:', error) }) })
 
     // F5: an uncaught rejection here reaches index.ts's own
     // `unhandledRejection` handler, which is `app.exit(1)` -- the whole

@@ -1,26 +1,31 @@
-// One offscreen, never-attached WebContentsView per app origin: ADR-0046's
-// child host. Reused for as long as the origin has one (see ./registry.ts
+// One offscreen, never-attached WebContentsView per app origin (and, for a
+// website, per way its pages leave): ADR-0046's child host. Reused for as long as the origin has one (see ./registry.ts
 // for when that is), never freed early -- ../sessions/web-context-host.ts's
-// own reuse-per-slot shape, with no slot here since an origin gets exactly
-// one. README.md's Design notes has the measurements this reuses.
+// own reuse-per-slot shape, with no slot here since the pages of an origin
+// that leave one way share exactly one. README.md's Design notes has the measurements this reuses.
 
 import { session as electronSession, WebContentsView } from 'electron'
 import type { Session, WebContents } from 'electron'
 import { join } from 'node:path'
 import type { MessagePortMain } from 'electron'
-import { originHash, partitionFor } from '../../broker/grants/origin-hash.js'
-import { isOriginServedFromCacheSync, liveCspHeaderFor } from '../../loader/electron/serve.js'
+import { originHash } from '../../broker/grants/origin-hash.js'
+import { liveCspHeaderFor } from '../../loader/electron/serve.js'
 import { ISOLATION_HEADERS } from '../../loader/serve/csp.js'
 import { lockNavigation } from '../shell/lock-navigation.js'
 import { CHILD_HOST_PAGE_CHANNEL, CHILD_HOST_READY_CHANNEL } from '../channels.js'
 import type { Broker } from '../../broker/broker-contracts.js'
+import type { PageWay } from '../route/route-state.js'
+import { noteWorksFor } from '../sessions/page-way.js'
+import type { AnswerChild } from './child-requests.js'
+import { pagesKey } from './watch-pages.js'
 
 /** No `persist:` prefix: in-memory, forgotten with the process, like
  * web-context-host.ts's own partitions -- never freed while the app still
  * has one open, so the name only has to be stable across recreation of the
- * SAME origin's host, never across a whole process restart. */
-function childHostPartitionName (origin: string): string {
-  return `child-host-${originHash(origin)}`
+ * SAME origin's host, never across a whole process restart. A session
+ * leaves by one way, so each way a website's pages leave has its own. */
+function childHostPartitionName (origin: string, way: PageWay): string {
+  return way === 'own' ? `child-host-${originHash(origin)}` : `child-host-${way}-${originHash(origin)}`
 }
 
 /** Where this host's own document lives: a real path under the app's own
@@ -32,16 +37,6 @@ function wellKnownUrl (origin: string): string {
 }
 
 const EMPTY_CHILD_HOST_DOCUMENT = '<!DOCTYPE html><html><head><title></title></head><body></body></html>'
-
-/**
- * The session the host's requests are answered from: the partition an app the shell serves has, whether or not its tabs run
- * there. The app's handler is registered on that partition, and it is what refuses a third party the app holds no grant for;
- * the shared session has no such handler, so a request sent there would reach any host. An app the shell does not serve
- * (granted, network-served) has no partition and uses the default session.
- */
-function appSessionFor (origin: string): Session {
-  return isOriginServedFromCacheSync(origin) ? electronSession.fromPartition(partitionFor(origin)) : electronSession.defaultSession
-}
 
 /**
  * Every scheme the host session must answer `answer` on for `origin`: always
@@ -65,13 +60,13 @@ function schemesFor (origin: string): readonly string[] {
  * dial closed the same way an isolated WebContext's is, and `protocol.handle`
  * answering the host's own document with the app's live CSP (and its
  * isolation headers, when the manifest asks) while delegating every other
- * request to the session `origin`'s own tabs already load from -- so a
- * child's module, program and network requests are answered exactly as a
- * page's would be, the pinned bundle for a cached app or its own server for
- * a network-served one. Handled on every scheme in `schemesFor`, with the
- * SAME function: the document is answered "exactly at `wellKnownUrl(origin)`,
- * whatever the scheme" first, and everything else falls through to
- * `appSession.fetch` identically.
+ * request to `answerChild` (./child-requests.ts), the session `origin`'s own
+ * page loads from -- so a child's module, program and network requests are
+ * answered exactly as a page's would be, the pinned bundle for a cached app
+ * or its own server for a network-served one. Handled on every scheme in
+ * `schemesFor`, with the SAME function: the document is answered "exactly at
+ * `wellKnownUrl(origin)`, whatever the scheme" first, and everything else
+ * falls through to `answerChild` identically.
  *
  * NOT proxied through the discard port (W5, unlike `web-context-host.ts`'s
  * isolated context and the earlier version of this function): no app code
@@ -83,7 +78,7 @@ function schemesFor (origin: string): readonly string[] {
  * what the underlying session's own ICE gathering could leak even with
  * nothing here ever opening an `RTCPeerConnection`.
  */
-async function configureHostSession (hostSession: Session, origin: string, broker: Broker): Promise<void> {
+async function configureHostSession (hostSession: Session, origin: string, broker: Broker, answerChild: AnswerChild): Promise<void> {
   // The device handler too: the gate answers it from the origin alone, so the host would be given a device a tab was.
   hostSession.setDevicePermissionHandler(() => false)
   hostSession.setPermissionCheckHandler(() => false)
@@ -93,7 +88,6 @@ async function configureHostSession (hostSession: Session, origin: string, broke
   hostSession.on('will-download', (event) => { event.preventDefault() })
 
   const documentUrl = wellKnownUrl(origin)
-  const appSession = appSessionFor(origin)
 
   const answer = async (request: Request): Promise<Response> => {
     if (request.url === documentUrl) {
@@ -107,7 +101,7 @@ async function configureHostSession (hostSession: Session, origin: string, broke
       }
       return new Response(EMPTY_CHILD_HOST_DOCUMENT, { headers })
     }
-    return await appSession.fetch(request)
+    return await answerChild(request)
   }
   for (const scheme of schemesFor(origin)) {
     if (hostSession.protocol.isProtocolHandled(scheme)) hostSession.protocol.unhandle(scheme)
@@ -184,13 +178,26 @@ export interface ChildHost {
   postPagePort (port: MessagePortMain): void
 }
 
+/** What a host needs of the routes, for the way of the page it works for. */
+export interface ChildHostRoutes {
+  /** Points a host's session at the front of its app, or of its page's tunnel, before the host loads anything. Rejects when it cannot be: the host is not built. */
+  readonly prepare: (origin: string, way: PageWay, session: Session) => Promise<void>
+  /** What answers the requests of its children (./child-requests.ts). */
+  readonly answerFor: (origin: string, way: PageWay) => AnswerChild
+  /** Names the route such a host is on now. A host built on another is closed by `closeRerouted`. */
+  readonly routeNow: (origin: string, way: PageWay) => string
+}
+
 export interface ChildHostPool {
-  /** The origin's host, building it on first use and reusing it after -- unless its live grants
-   * have drifted from what it was built with (F2), in which case it is closed and rebuilt fresh
-   * first. Concurrent calls for the same not-yet-built origin share the one build in flight. */
-  getOrCreate (origin: string): Promise<ChildHost>
-  /** Closes one origin's host, if it has one. Idempotent. */
-  close (origin: string): Promise<void>
+  /** The origin's host for its pages that leave by `way`, building it on first use and reusing it
+   * after -- unless its live grants have drifted from what it was built with (F2), in which case it
+   * is closed and rebuilt fresh first. Concurrent calls for the same not-yet-built host share the
+   * one build in flight. */
+  getOrCreate (origin: string, way: PageWay): Promise<ChildHost>
+  /** Closes the origin's host for `way`, or every one it has when none is named. Idempotent. */
+  close (origin: string, way?: PageWay): Promise<void>
+  /** Closes every host whose route is no longer the one it was built on: the next child starts a host on the new one. */
+  closeRerouted (): Promise<void>
   /** Every open host -- `before-quit`'s own call. */
   closeAll (): Promise<void>
 }
@@ -214,26 +221,31 @@ interface HostRecord {
   readonly session: Session
   /** F2: what `origin`'s live grants looked like when this host was built. */
   readonly grantsSignature: string
+  /** Whether its route is the one it was built on. */
+  readonly stillRouted: () => boolean
 }
 
 /** `getBroker` is a lazy thunk for the same reason ../sessions/web-context-host.ts's is: this pool
  * is built and wired in before the real broker exists. */
 export function createChildHostPool (
   getBroker: () => Broker,
-  /** Points a routed app's host session at its front before the host loads anything. */
-  prepareSession: (origin: string, session: Session) => Promise<void> = async () => {},
+  routes: ChildHostRoutes,
   // import.meta.dirname is out/main/ for every file bundled into the single
   // main entry, whatever its own nesting under src/main/ -- tabs.ts's own
   // join(import.meta.dirname, '../preload/app.js') is the same shape.
   preloadPath: string = join(import.meta.dirname, '../preload/child-host.js')
 ): ChildHostPool {
+  /** By `pagesKey`: the pages that share a host are the ones counted together. */
   const hosts = new Map<string, Promise<HostRecord>>()
 
-  async function build (origin: string): Promise<HostRecord> {
+  async function build (origin: string, way: PageWay): Promise<HostRecord> {
     const broker = getBroker()
-    const hostSession = electronSession.fromPartition(childHostPartitionName(origin), { cache: false })
-    // A child's WebSocket leaves through this session whatever the document does, so a routed app's must go through its front.
-    await prepareSession(origin, hostSession)
+    const key = pagesKey(origin, way)
+    const route = routes.routeNow(origin, way)
+    const answerChild = routes.answerFor(origin, way)
+    const hostSession = electronSession.fromPartition(childHostPartitionName(origin, way), { cache: false })
+    // A child's WebSocket leaves through this session whatever the document does, so a routed page's must go through its front.
+    await routes.prepare(origin, way, hostSession)
 
     const view = new WebContentsView({
       webPreferences: {
@@ -250,6 +262,8 @@ export function createChildHostPool (
     })
     const webContents = view.webContents
     builtHosts.set(webContents, origin)
+    // Its `orivon.*` calls are its page's: they leave as the page does.
+    noteWorksFor(webContents, way)
     reportChildHostFailures(origin, webContents)
 
     // F5: a crash (or any other reason the renderer is gone) must close
@@ -259,8 +273,8 @@ export function createChildHostPool (
     // `hosts`) never deletes the newer, still-live one.
     webContents.on('render-process-gone', () => {
       if (!webContents.isDestroyed()) webContents.close()
-      void hosts.get(origin)?.then(
-        (record) => { if (record.webContents === webContents) hosts.delete(origin) },
+      void hosts.get(key)?.then(
+        (record) => { if (record.webContents === webContents) hosts.delete(key) },
         () => {} // this build already failed its own way below; nothing more to drop here
       )
     })
@@ -272,7 +286,7 @@ export function createChildHostPool (
       // to itself -- lockNavigation's own contract for a page like this one.
       lockNavigation(webContents)
 
-      await configureHostSession(hostSession, origin, broker)
+      await configureHostSession(hostSession, origin, broker, answerChild)
       // Registered BEFORE the load, never after: the preload can send its
       // ready ping at `document-start`, well before `loadURL`'s own promise
       // settles on `did-finish-load` -- awaiting `loadURL` first would race
@@ -286,12 +300,13 @@ export function createChildHostPool (
       throw error
     }
 
-    return { view, webContents, session: hostSession, grantsSignature: await grantsSignatureFor(origin, broker) }
+    return { view, webContents, session: hostSession, grantsSignature: await grantsSignatureFor(origin, broker), stillRouted: () => routes.routeNow(origin, way) === route }
   }
 
-  async function getOrCreate (origin: string): Promise<ChildHost> {
+  async function getOrCreate (origin: string, way: PageWay): Promise<ChildHost> {
     const broker = getBroker()
-    let pending = hosts.get(origin)
+    const key = pagesKey(origin, way)
+    let pending = hosts.get(key)
     if (pending !== undefined) {
       // F2: an existing, successfully built host whose grants have since
       // changed (granted, revoked, or its manifest/registration changed
@@ -302,23 +317,23 @@ export function createChildHostPool (
       // already failed, is never treated as stale -- there is nothing yet
       // to compare, and its own paths handle it.
       const stale = await pending.then(
-        async (record) => record.grantsSignature !== await grantsSignatureFor(origin, broker),
+        async (record) => !record.stillRouted() || record.grantsSignature !== await grantsSignatureFor(origin, broker),
         () => false
       )
       if (stale) {
-        await close(origin)
+        await closeOne(key)
         pending = undefined
       }
     }
     if (pending === undefined) {
-      pending = build(origin)
-      hosts.set(origin, pending)
+      pending = build(origin, way)
+      hosts.set(key, pending)
       const attempt = pending
       // A build that throws must not leave a dead promise blocking every
       // later attempt for this origin -- only if THIS attempt is still the
       // one on record (getOrCreate's own stale-close above may already have
       // replaced it by the time this settles).
-      attempt.catch(() => { if (hosts.get(origin) === attempt) hosts.delete(origin) })
+      attempt.catch(() => { if (hosts.get(key) === attempt) hosts.delete(key) })
     }
     const record = await pending
     return {
@@ -339,10 +354,15 @@ export function createChildHostPool (
     }
   }
 
-  async function close (origin: string): Promise<void> {
-    const pending = hosts.get(origin)
+  async function close (origin: string, way?: PageWay): Promise<void> {
+    const keys = way === undefined ? [...hosts.keys()].filter((key) => key === origin || key.endsWith(` ${origin}`)) : [pagesKey(origin, way)]
+    await Promise.all(keys.map(closeOne))
+  }
+
+  async function closeOne (key: string): Promise<void> {
+    const pending = hosts.get(key)
     if (pending === undefined) return
-    hosts.delete(origin)
+    hosts.delete(key)
     try {
       const { webContents, session: hostSession } = await pending
       if (!webContents.isDestroyed()) webContents.close()
@@ -357,9 +377,16 @@ export function createChildHostPool (
     } catch { /* the build itself failed; nothing was ever open */ }
   }
 
-  async function closeAll (): Promise<void> {
-    await Promise.all([...hosts.keys()].map(async (origin) => { await close(origin) }))
+  async function closeRerouted (): Promise<void> {
+    await Promise.all([...hosts].map(async ([key, pending]) => {
+      const moved = await pending.then((record) => !record.stillRouted(), () => false)
+      if (moved && hosts.get(key) === pending) await closeOne(key)
+    }))
   }
 
-  return { getOrCreate, close, closeAll }
+  async function closeAll (): Promise<void> {
+    await Promise.all([...hosts.keys()].map(closeOne))
+  }
+
+  return { getOrCreate, close, closeRerouted, closeAll }
 }

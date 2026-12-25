@@ -6,13 +6,21 @@
 
 import type { App, WebContents } from 'electron'
 import { originFromUrl } from '../../broker/policy/origin.js'
+import type { PageWay } from '../route/route-state.js'
 import type { PageTracker } from './page-tracker.js'
 
-/** The origin each tracked WebContents last committed, or null before its
+/** What the pages of an origin that leave by `way` are counted under: they share one host, and two ways share none (./child-host.ts). */
+export function pagesKey (origin: string, way: PageWay): string {
+  return way === 'own' ? origin : `${way} ${origin}`
+}
+
+type WayOf = (contents: WebContents, origin: string) => PageWay
+
+/** The key (`pagesKey`) each tracked WebContents last committed, or null before its
  * first document (about:blank) or after it has closed -- so a second
  * `destroyed`/`render-process-gone` for the same contents, or a navigation
  * that does not change origin, is a no-op rather than a double count. */
-const committedOrigin = new WeakMap<WebContents, string | null>()
+const committedKey = new WeakMap<WebContents, string | null>()
 
 /**
  * ALWAYS closes the previous document's origin before opening the new one's,
@@ -21,23 +29,24 @@ const committedOrigin = new WeakMap<WebContents, string | null>()
  * page (ADR-0046: "reloading the only page ends its children"). Only
  * `did-navigate-in-page`, which this file never listens for, must not.
  */
-function commit (contents: WebContents, tracker: PageTracker, url: string): void {
-  const prev = committedOrigin.get(contents) ?? null
+function commit (contents: WebContents, tracker: PageTracker, url: string, wayOf: WayOf): void {
+  const prev = committedKey.get(contents) ?? null
   if (prev !== null) tracker.recordPageClosed(prev)
-  const next = originFromUrl(url)
-  committedOrigin.set(contents, next)
+  const origin = originFromUrl(url)
+  const next = origin === null ? null : pagesKey(origin, wayOf(contents, origin))
+  committedKey.set(contents, next)
   if (next !== null) tracker.recordPageOpened(next)
 }
 
 function release (contents: WebContents, tracker: PageTracker): void {
-  const origin = committedOrigin.get(contents) ?? null
-  if (origin === null) return
-  committedOrigin.set(contents, null)
-  tracker.recordPageClosed(origin)
+  const key = committedKey.get(contents) ?? null
+  if (key === null) return
+  committedKey.set(contents, null)
+  tracker.recordPageClosed(key)
 }
 
 /** Wires every 'window' WebContents the process ever makes into `tracker`. */
-export function watchPages (app: Pick<App, 'on'>, tracker: PageTracker): void {
+export function watchPages (app: Pick<App, 'on'>, tracker: PageTracker, wayOf: WayOf = () => 'own'): void {
   app.on('web-contents-created', (_event, contents) => {
     if (contents.getType() !== 'window') return
     // A new document at the same origin the tab already showed (a reload)
@@ -45,7 +54,7 @@ export function watchPages (app: Pick<App, 'on'>, tracker: PageTracker): void {
     // origin, so a reload of an app's only page passes through zero and
     // fires onceEmpty -- exactly the "reloading the only page ends its
     // children" rule (ADR-0046).
-    contents.on('did-navigate', (_navigateEvent, url) => { commit(contents, tracker, url) })
+    contents.on('did-navigate', (_navigateEvent, url) => { commit(contents, tracker, url, wayOf) })
     contents.on('destroyed', () => { release(contents, tracker) })
     contents.on('render-process-gone', () => { release(contents, tracker) })
   })

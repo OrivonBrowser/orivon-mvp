@@ -120,6 +120,11 @@ export function onAppOriginRetired (listener: (origin: string) => void): () => v
 const appSessions = new Set<Session>()
 const appSessionListeners = new Set<(appSession: Session) => void>()
 
+/** Whether an app has been served from `target` in this run: a partition of an app's own. */
+export function isAppSession (target: Session): boolean {
+  return appSessions.has(target)
+}
+
 /**
  * Calls `listener` with every session an app is served from: the ones already so, and each new one
  * as its first origin registers. A cache-served app's page runs in such a session, so whatever must

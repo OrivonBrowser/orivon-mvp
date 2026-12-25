@@ -15,6 +15,9 @@ import type { WebsiteScore } from '../../contracts/index.js'
 import { createScoreProviderClient } from './score-provider-client.js'
 import type { ScoreProviderClient, ScoreProviderDeps } from './score-provider-client.js'
 import { readHomeAtRoot } from './site-home.js'
+import { readingAs } from '../route/read-way.js'
+import type { ReadWay } from '../route/read-way.js'
+import { isTunnelKind } from '../route/route-state.js'
 
 /** Explore asks about some sixty sites on one load. */
 export const PAGE_LOOKUP_CAPACITY = 128
@@ -28,17 +31,19 @@ const SWARM_ADDRESS = /^bzz:\/\/([^/?#\s]+)/i
 const BARE_ADDRESS = /^([^:/?#\s]+)(?:[/?#]|$)/
 
 export interface PageScoreDeps extends ScoreProviderDeps {
+  /** `way`: how the page that asks leaves, by its tunnel or directly, whatever tab shows its address besides; undefined when no page asks. */
+  readonly fetchJson: (url: string, origin?: string, way?: ReadWay) => ReturnType<ScoreProviderDeps['fetchJson']>
   /** The content CID a `.eth` host names, resolved by the verifier in `partition`; undefined or a throw when it does not resolve. */
   readonly resolveEthContent: (host: string, partition: string) => Promise<string | undefined>
   /** The manifest of the content `cid` names, read through `origin` (`Loader.manifestAt`); the shield reads it the same way. */
   readonly manifestAt: (origin: string, cid: string) => Promise<ManifestAtRoot>
-  /** Whether `caller` is an app the person routed: its lookups go through its route, and the two reads that cannot (the verifier resolving a name, the loader reading a manifest from a gateway) do not happen. */
+  /** Whether `caller` is an app or website the person routed (a page in a tunnel's profile is routed whatever this says): its lookups go through its route, and the two reads that cannot (the verifier resolving a name, the loader reading a manifest from a gateway) do not happen. */
   readonly routedCaller?: (caller: string) => boolean
 }
 
 export interface PageScoreLookup {
-  /** Rejects only `limit`: every other failure answers `level: null`. */
-  readonly websiteScore: (callerOrigin: string, address: string) => Promise<WebsiteScore>
+  /** Rejects only `limit`: every other failure answers `level: null`. `way` is how the page that asks leaves (`PageWay`): everything read for it leaves by that tunnel or is not read. */
+  readonly websiteScore: (callerOrigin: string, address: string, way?: string) => Promise<WebsiteScore>
 }
 
 type Named = { readonly kind: 'cid', readonly scheme: 'ipfs' | 'bzz', readonly cid: string } | { readonly kind: 'eth', readonly host: string }
@@ -75,21 +80,26 @@ function contentNamedBy (address: string): Named | undefined {
   return host === undefined ? undefined : { kind: 'eth', host }
 }
 
+/** The way the reads of a lookup are made in, of a page that leaves by `way`: none is made for one whose way cannot be told. */
+const readWayOf = (way: string | undefined): ReadWay | undefined => way === 'own' || isTunnelKind(way) ? way : undefined
+
 export function createPageScoreLookup (deps: PageScoreDeps): PageScoreLookup {
   const now = deps.now ?? Date.now
   const limiter = createTokenBucketLimiter({ capacity: PAGE_LOOKUP_CAPACITY, refillPerSecond: PAGE_LOOKUP_REFILL_PER_SECOND, now })
   // Least recently used first: a Map keeps insertion order, and a use re-inserts.
   const clients = new Map<string, ScoreProviderClient>()
 
-  function clientFor (caller: string): ScoreProviderClient {
-    let client = clients.get(caller)
+  function clientFor (caller: string, way: ReadWay | undefined): ScoreProviderClient {
+    // What one tunnel could reach is no answer for a page of another, nor for a direct one.
+    const key = `${way ?? ''} ${caller}`
+    let client = clients.get(key)
     if (client === undefined) {
-      client = createScoreProviderClient({ providerAddress: deps.providerAddress, isDevEthName: deps.isDevEthName, fetchJson: deps.fetchJson, now })
+      client = createScoreProviderClient({ providerAddress: deps.providerAddress, isDevEthName: deps.isDevEthName, fetchJson: async (url, origin) => await deps.fetchJson(url, origin, way), now })
       if (clients.size >= MAX_CALLERS) clients.delete(clients.keys().next().value!)
     } else {
-      clients.delete(caller)
+      clients.delete(key)
     }
-    clients.set(caller, client)
+    clients.set(key, client)
     return client
   }
 
@@ -100,12 +110,14 @@ export function createPageScoreLookup (deps: PageScoreDeps): PageScoreLookup {
     return cid === undefined || origin === undefined ? undefined : { cid, origin }
   }
 
-  async function answer (caller: string, address: string): Promise<WebsiteScore> {
+  async function answer (caller: string, address: string, way: string | undefined): Promise<WebsiteScore> {
     const configured = deps.providerAddress().trim()
     if (configured === '') return { provider: null, level: null }
-    const client = clientFor(caller)
+    // A way that cannot be told is not guessed: nothing is asked.
+    if (way === 'unknown') return { provider: configured, level: null }
+    const client = clientFor(caller, readWayOf(way))
     const named = contentNamedBy(address)
-    const routed = deps.routedCaller?.(caller) === true
+    const routed = isTunnelKind(way) || deps.routedCaller?.(caller) === true
     let content: { cid: string, origin: string } | undefined
     try {
       content = named === undefined || (routed && named.kind === 'eth') ? undefined : await contentOf(named, caller)
@@ -134,10 +146,10 @@ export function createPageScoreLookup (deps: PageScoreDeps): PageScoreLookup {
   }
 
   return {
-    async websiteScore (callerOrigin, address) {
+    async websiteScore (callerOrigin, address, way) {
       if (!limiter.tryConsume(callerOrigin)) throw fail('limit', 'this origin is asking for scores too frequently; wait and retry')
       try {
-        return await answer(callerOrigin, address)
+        return await readingAs(readWayOf(way), async () => await answer(callerOrigin, address, way), callerOrigin)
       } catch {
         return { provider: deps.providerAddress().trim() || null, level: null }
       }

@@ -263,6 +263,7 @@ export function boot (runtime: Runtime): void {
       providerAddress: () => shell.settings.get('web3.scoreProvider'),
       isDevEthName,
       fetchJson: netFetchJson,
+      // An app or a website with a route of its own; a page in a tunnel's profile says so itself (`way`).
       routedCaller: (caller) => ctx.routes?.hub.isRouted(caller) === true,
       resolveEthContent: verifierEthContentCid,
       manifestAt: async (origin, cid) => await ctx.loader?.manifestAt(origin, cid) ?? { kind: 'unread', reason: 'the loader is not running' }

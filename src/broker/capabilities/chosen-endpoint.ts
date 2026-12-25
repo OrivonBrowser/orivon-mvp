@@ -28,11 +28,14 @@ export function requestedBind (opts: { readonly family?: unknown, readonly addre
 /**
  * The address to open for `literal`, once the grant has allowed the scope: one
  * this computer may be asked for at that scope, or 'unreachable' as a system
- * answers for an address it does not have.
+ * answers for an address it does not have. While a tab sends `origin` through a
+ * tunnel no network address is one, as `net.localAddresses` tells none: the
+ * answer would say which addresses the tunnel hides.
  */
-export function allowedAddress (scope: BindScope, literal: string | undefined, deps: Pick<CreateBrokerOptions, 'interfaces'>): string | undefined {
+export function allowedAddress (scope: BindScope, literal: string | undefined, origin: string, deps: Pick<CreateBrokerOptions, 'interfaces' | 'tunnelledByTab'>): string | undefined {
   if (literal === undefined) return undefined
-  const reachable = scope === 'network' ? reachableAddresses(deps.interfaces?.() ?? {}).map((one) => one.address) : []
+  const told = scope === 'network' && deps.tunnelledByTab?.(origin) !== true
+  const reachable = told ? reachableAddresses(deps.interfaces?.() ?? {}).map((one) => one.address) : []
   const address = chosenBindAddress(scope, literal, reachable)
   if (address === undefined) throw fail('unreachable', 'this address cannot be opened at this scope', undefined, 'EADDRNOTAVAIL')
   return address

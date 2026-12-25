@@ -3,6 +3,7 @@
 
 import { fail } from '../../errors.js'
 import type { Broker } from '../../broker-contracts.js'
+import type { CallWay } from '../../route/provider.js'
 import { isTrustWebsiteScoreParams } from '../ipc-validation.js'
 import type { ControlMethod, TrustCtx } from '../ipc-validation.js'
 
@@ -19,14 +20,15 @@ export async function dispatchTrust (
   origin: string,
   method: TrustControlMethod,
   payload: unknown,
-  ctx: TrustCtx | undefined
+  ctx: TrustCtx | undefined,
+  way?: CallWay
 ): Promise<unknown> {
   switch (method) {
     case 'trust.websiteScore': {
       if (!isTrustWebsiteScoreParams(payload)) throw fail('invalid', 'trust.websiteScore requires { address: string }')
       broker.trust.requireScoreGrant(origin)
       if (ctx?.websiteScore === undefined) throw fail('internal', 'websiteScore is not available -- the shell has not wired the score lookup')
-      return await ctx.websiteScore(origin, payload.address)
+      return await ctx.websiteScore(origin, payload.address, way)
     }
     default: {
       // Exhaustiveness check, same reasoning and shape as ./secrets.ts's own.

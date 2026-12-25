@@ -40,6 +40,7 @@ interface Rig {
 
 function rig (options: {
   verdict?: ProviderVerdict
+  asked?: (id: string | undefined, origin: string) => void
   applied?: LoadResult
   quiet?: ReadonlyArray<{ cid: string, verified: boolean }>
   verified?: Partial<{ yes: boolean, quiet: boolean }> | null
@@ -70,7 +71,7 @@ function rig (options: {
   const capabilityPrompt = vi.fn(async () => true)
   const deps: AppUpdatesDeps = {
     outcome: { broker: fakeBroker({ versionFloor: options.floor ?? '1.0.0', grants: [grant()] }), loader, capabilityPrompt },
-    verdictFor: async () => options.verdict ?? judged(3),
+    verdictFor: async (id, origin) => { options.asked?.(id, origin); return options.verdict ?? judged(3) },
     prompts,
     coverTabs: (origin, offer) => {
       events.push('cover')
@@ -98,6 +99,12 @@ describe('a verified update', () => {
     expect(r.reloaded).toEqual([APP])
     expect(r.updates.pending(APP)).toBeUndefined()
     expect(r.changes.length).toBeGreaterThan(0)
+  })
+
+  it('asks the provider about both contents as the app\'s own requests leave: with its origin', async () => {
+    const asked: unknown[] = []
+    await rig({ asked: (id, origin) => { asked.push([id, origin]) } }).updates.offered(available())
+    expect(asked).toEqual([[`cid:${TO}`, APP], [`cid:${FROM}`, APP]])
   })
 
   it('reports the offer as verified, with its versions and level', async () => {

@@ -16,7 +16,7 @@ import { hasOwnPartition } from '../shell/app-session.js'
 import { partitionFor } from '../../broker/grants/origin-hash.js'
 import { isPersistableOrigin } from '../../broker/policy/origin.js'
 import { setLeavingRoutes } from './leaving-routes.js'
-import { answerChallengeOnly, answerRouteChallenge, lookupSessionFor, setDirectLookupSource, setLookupSessionSource, setRouteChallengeSource } from './lookup-session.js'
+import { answerChallengeOnly, answerRouteChallenge, lookupSessionFor, lookupSessionsOver, setDirectLookupSource, setLookupSessionSource, setRouteChallengeSource } from './lookup-session.js'
 import { followsSystem, hasOwnProxy, markFollowsSystem, markOwnProxy } from './own-proxy.js'
 import { migrateRouteKinds, moveNymProfileToProxy } from './kinds-migration.js'
 import { migrateLegacySites } from './legacy-sites.js'
@@ -367,6 +367,8 @@ export const routeSubsystem: Subsystem = {
     // The verifier host reads whether a proxy applies once, when it starts, and fetches through the shared front when the whole browser is on the tunnel: it stops at once, with the local nodes, and starts again with the new setting when something asks for it, once the sessions follow.
     routes.hub.onChange((origin) => {
       if (origin === SHARED_ORIGIN) tunnelDefaultChanged()
+      // What a website opened on the route it had is closed, as an app's sockets are: its pages move or load again, but a child process may outlive them.
+      ctx.broker?.dropRerouted().catch((error: unknown) => { console.error('[route] closing the sockets of a changed route failed:', error) })
     })
     setSiteRoutes({
       profileFor: routes.hub.profileFor,
@@ -413,15 +415,17 @@ export const routeSubsystem: Subsystem = {
     // The sessions handed out are Electron's own (`sessionFor` above), so the casts only restore what the controller's narrow type hides.
     // A site open in a temporary session is looked up about through that session; an app's own session wins for an app.
     // A site a tab with a tunnel choice shows is looked up about through that tunnel's profile, ahead of the site's own entry: the page leaves by it.
-    const tabSession = (origin: string): Session | undefined => {
-      const kind = tabKindShowing(origin)
+    const tabSession = (origin: string, kind = tabKindShowing(origin)): Session | undefined => {
       if (kind === undefined) return undefined
       const partition = profilePartitionFor(kind, origin)
       ensureSiteSession(partition, false)
       return session.fromPartition(partition)
     }
-    setLookupSessionSource(async (origin) => tabSession(origin) ?? await routes.controller.fetchSessionFor(origin) as Session | undefined
-      ?? (temporary.count() === 0 ? undefined : temporarySessionShowing(webContents.getAllWebContents(), temporary.owns, origin) as Session | undefined))
+    setLookupSessionSource(lookupSessionsOver({
+      inTunnel: tabSession,
+      routed: async (origin) => await routes.controller.fetchSessionFor(origin) as Session | undefined,
+      temporary: (origin) => temporary.count() === 0 ? undefined : temporarySessionShowing(webContents.getAllWebContents(), temporary.owns, origin) as Session | undefined
+    }))
     setLeavingRoutes({
       world: {
         isRouted: routes.hub.isRouted,

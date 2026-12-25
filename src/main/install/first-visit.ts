@@ -14,6 +14,8 @@ import { applyInstallConsent, askInstallConsent } from '../consent/install-conse
 import type { InstallAsk } from '../consent/install-consent-ask.js'
 import type { InstallConsentPrompt } from '../consent/install-consent.js'
 import type { DialogCaller } from '../consent/request-grant.js'
+import { keepingAs } from '../route/read-way.js'
+import type { PageWay } from '../route/route-state.js'
 import type { CapabilityPromptPrompt } from '../consent/update-outcomes.js'
 import type { DeclinedApps } from './declined-apps.js'
 import { judgeBundle, visitKind } from './first-visit-decisions.js'
@@ -52,6 +54,10 @@ export interface FirstVisitDeps {
   readonly askerFor?: ((origin: string) => DialogCaller | undefined) | undefined
   /** Called when an origin becomes, or stops being, an app Orivon was never let into, so the chrome can ask again about its key. */
   readonly changed?: (() => void) | undefined
+  /** How the tab the visit is in leaves (`../sessions/page-way.ts`): what is read of the origin for the visit, the download after its answer too, leaves the same way whatever other tabs show it. Absent, it follows what tabs show. */
+  readonly wayOf?: ((caller: DialogCaller | undefined) => PageWay | undefined) | undefined
+  /** Whether the origin is an app with a session of its own by now, which leaves by its own route and no tab's. */
+  readonly keepsOwnRoute?: ((origin: string) => boolean) | undefined
   /** How long after a tab is let in the background download waits, so it begins once the first page is up. */
   readonly backgroundDelayMs?: number | undefined
   /** The longest the caching waits for the first page to finish loading; `FIRST_PAGE_HOLD_MS` when unset. */
@@ -353,9 +359,11 @@ export function createFirstVisit (options: FirstVisitOptions): FirstVisit {
     if (canonical === null || canonical !== origin) return await runFirstVisit(deps, origin, hintedUrl, caller, host, signal)
     const tab = host.tab?.()
     if (tab !== undefined && running.some((visit) => visit.origin === origin && sameTab(visit.tab, tab))) return { outcome: 'duplicate' }
+    const way = deps.wayOf?.(caller)
+    if (way === 'unknown') { host.end(); return { outcome: 'left' } }
     const mine = { origin, tab }
     running.push(mine)
-    return await withOriginQueue(origin, async () => {
+    return await keepingAs(way, (asked) => asked === origin && deps.keepsOwnRoute?.(origin) !== true, async () => await withOriginQueue(origin, async () => {
       const kind = await kindOf(origin)
       if (kind !== 'first') return { outcome: kind }
       const result = await runFirstVisit(deps, origin, hintedUrl, caller, host, signal)
@@ -368,7 +376,7 @@ export function createFirstVisit (options: FirstVisitOptions): FirstVisit {
         void outsideOriginQueue(async () => await withOriginQueue(origin, async () => await result.background)).then((outcome) => { if (outcome !== 'unfinished') settling.delete(origin) }).catch((error: unknown) => { console.error('[install] outside origin queue failed:', error) })
       }
       return result
-    }).finally(() => { running.splice(running.indexOf(mine), 1) })
+    })).finally(() => { running.splice(running.indexOf(mine), 1) })
   }
 
   async function resume (): Promise<void> {

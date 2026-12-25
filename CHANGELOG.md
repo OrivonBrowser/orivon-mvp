@@ -17,9 +17,16 @@ What an app that runs on Orivon must now do differently. One line per behaviour,
 now do and which ports to recheck. CI requires a line here for a row of that page that is rewritten or removed, and for a change to the
 public surface of `src/contracts/` (named `contracts/<file>`).
 
+- **`tab-tunnel-carries-the-page-sockets`**: new. In a tab on a tunnel `orivon.net` goes through that tunnel: no network listener or bind, no address from `localAddresses`, no multicast, no chosen port to leave from, and a socket ends when its tunnel changes. An app that listens for others must handle the refusal.
+- **`tunnelled-website-children-leave-through-the-tunnel`**: new. Pages of one website in a direct tab and in a tunnel tab have child processes of their own.
 - **`orivon-shim`** 0.10.0: the Node shim's package on npm is named `orivon-shim`; `@orivon/shim` ends at 0.9.0. An app that bundles it installs `orivon-shim` and writes that name in its imports and its build. Recheck: every port that bundles the shim.
 - **`orivon-shim`** 0.10.0, programs: a program written for Linux and compiled to WebAssembly (WASIX) gets processes and signals, Linux's files, sockets and terminals, and what programs share. A build of a site that uses `child_process` writes `orivon-programs/` beside its output, and the site serves it. Recheck: ports that start programs.
 - **`node-net-local-socket-server-on-page`**: reworded, for the package's new name only. Apps change nothing. Recheck: none.
+
+### Fixed
+
+- **An app with network access, opened in a tab on a tunnel, no longer connects directly.** Everything it opens leaves through that tab's tunnel or not at all: connections, packets, name lookups, child processes and the pages it shows inside its own.
+- **What Orivon asks about a page leaves by that page's tunnel**: its score, its icon and the files of a first visit, also after the tab has gone elsewhere.
 
 ## [0.1.2] - 2026-12-24
 

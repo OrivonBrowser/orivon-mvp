@@ -309,6 +309,15 @@ describe('the .eth loopback server', () => {
     expect((await get('/app.js')).status).toBe(200)
   })
 
+  it('ends a WebSocket before it looks at the name, whose mount would be the direct route\'s, and keeps serving', async () => {
+    partitions.length = 0
+    opened.length = 0
+    const socket = { connection: 'Upgrade', upgrade: 'websocket', 'sec-websocket-version': '13', 'sec-websocket-key': 'AAAAAAAAAAAAAAAAAAAAAA==', origin: 'https://news.example' }
+    expect(await get('/', { host: 'part.eth', headers: socket })).toMatchObject({ status: 0, error: 'socket hang up' })
+    expect({ partitions, opened }).toEqual({ partitions: [], opened: [] })
+    expect((await get('/app.js', { host: 'part.eth' })).status).toBe(200)
+  })
+
   it('stops a large response when its client leaves, releasing the body and aborting its open', async () => {
     await new Promise<void>((resolve) => {
       const req = request({ host: '127.0.0.1', port, path: '/stream.bin', servername: 'site.eth', rejectUnauthorized: false, headers: { host: 'site.eth' } }, (res) => {
