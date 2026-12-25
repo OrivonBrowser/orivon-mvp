@@ -241,8 +241,10 @@ describe('a swap after the page committed carries its sessionStorage to the view
   it('makes no swap when the tab has moved on while the page was being asked', async () => {
     const { manager, site, page } = letIn()
     site.webContents.emit('did-navigate', {}, page)
+    const [, asked] = site.webContents.send.mock.calls.at(-1) as [string, number]
     showing(site, `${SITE}/elsewhere`)
-    answer(site, [['challenge', 'one']])
+    site.webContents.emit('did-navigate', {}, `${SITE}/elsewhere`)
+    takeStorageReport(site.webContents as never, site.webContents.mainFrame, { id: asked, entries: [['challenge', 'one']] })
     await Promise.resolve()
     await Promise.resolve()
     expect(createdViews).toHaveLength(1)
@@ -338,6 +340,37 @@ describe('a swap after the page committed carries its sessionStorage to the view
     app.webContents.emit('did-navigate', {}, `${SITE}/return`)
     expect(app.webContents.send).not.toHaveBeenCalled()
     expect(manager.activeWebContents()).toBe(viewAt(0).webContents)
+  })
+})
+
+describe('what a page writes to its address while its view is replaced to load it again', () => {
+  /** A tab on a website that is let in as an app while it shows its page, then sent to that page's address again. */
+  function enteredWhileShowing (): { site: RecordedView } {
+    const known = new Set<string>()
+    const manager = newManager(known)
+    const id = manager.createTab(`${SITE}/`)
+    const site = viewAt(0)
+    showing(site, `${SITE}/`)
+    known.add(SITE)
+    manager.navigate(id, `${SITE}/`)
+    return { site }
+  }
+
+  it('opens the app where the page is once it has answered, when it wrote while it was read', async () => {
+    const { site } = enteredWhileShowing()
+    showing(site, `${SITE}/?q=sent`)
+    answer(site, [])
+    await vi.waitFor(() => { expect(createdViews).toHaveLength(2) })
+    expect(viewAt(1).webContents.loadURL).toHaveBeenCalledWith(`${SITE}/?q=sent`)
+  })
+
+  it('sends the app on to what the page writes after the swap, as the page leaves', async () => {
+    const { site } = enteredWhileShowing()
+    answer(site, [])
+    await vi.waitFor(() => { expect(createdViews).toHaveLength(2) })
+    site.webContents.emit('did-navigate-in-page', {}, `${SITE}/?q=late`, true)
+    site.webContents.emit('did-navigate', {}, 'about:blank')
+    expect(viewAt(1).webContents.loadURL).toHaveBeenLastCalledWith(`${SITE}/?q=late`, undefined)
   })
 })
 

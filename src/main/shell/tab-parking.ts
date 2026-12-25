@@ -17,6 +17,7 @@ import { endTypedSearchUnless } from './inflight-url.js'
 import { carryHistory, listOf } from './tab-history.js'
 import { EMPTY_OUTER, keepBehind, leaveView } from './tab-outer-history.js'
 import { holdSessionStorage, readSessionStorage, SESSION_STORAGE_CARRY_FLAG, showsOriginOf } from './session-storage-handoff.js'
+import { followLastMove, watchNewDocument } from './page-moves.js'
 import type { StorageSnapshot } from './session-storage-snapshot.js'
 import { storageMayCrossSwap } from './tab-partition.js'
 import { appTabArgsFor, appTabOrigins, appTabViews, dashboardViews, makeDashboardView, makeTabView, wireView } from './tab-view.js'
@@ -129,7 +130,9 @@ export function closeParkedViews (record: TabRecord): void {
  *
  * `carryStorage`: when the page the tab shows is of `target`'s origin, has no opener, and the swap does not cross a route (`storageMayCrossSwap`), its
  * sessionStorage goes to the new view, which a parked view that returns already holds. Reading it takes a moment of the old page's
- * time, so the swap is made once the page has answered, and not at all when the tab has moved on by then (./DESIGN.md says why). */
+ * time, so the swap is made once the page has answered, and not at all when the tab has moved on by then (./DESIGN.md says why).
+ * Where the swap loads the page's own address again, what the page writes to it meanwhile is not moving on: the new view opens
+ * at the last such address (page-moves.ts). */
 export function repartitionView (
   id: string,
   record: TabRecord,
@@ -145,17 +148,30 @@ export function repartitionView (
   const oldView = record.view
   const dashboard = step && target === host.dashboardUrl
   const parkedFits = dashboard ? false : parkedViewFor(record, nextPartition, appTabArgsFor(target, host.broker), target)?.fits === true
+  const mayFollow = carryStorage && !step && !dashboard && storageMayCrossSwap(target, record.partition, nextPartition, record.tunnelChoice)
+  const shownAt = oldView.webContents.isDestroyed() ? '' : oldView.webContents.getURL()
+  /** The swap, to `address`: the page's own address as it is now, or the one asked for. */
+  const swap = (address: string, storage: StorageSnapshot | undefined): void => {
+    swapView(id, record, address, nextPartition, step, referrer, storage)
+    const newView = record.view
+    if (mayFollow && shownAt === target && newView !== oldView && !oldView.webContents.isDestroyed()) {
+      followLastMove(oldView.webContents, newView.webContents, address, referrer, () => record.view === newView)
+    }
+  }
   // A page that still has an opener runs its scripts, with that opener, for as long as the swap waits: a swap made to cut it must not wait.
   const hasOpener = !oldView.webContents.isDestroyed() && oldView.webContents.opener !== null && oldView.webContents.opener !== undefined
-  if (!carryStorage || step || dashboard || parkedFits || hasOpener || !showsOriginOf(oldView.webContents, target) || !storageMayCrossSwap(target, record.partition, nextPartition, record.tunnelChoice)) {
-    swapView(id, record, target, nextPartition, step, referrer, undefined)
+  if (!mayFollow || parkedFits || hasOpener || !showsOriginOf(oldView.webContents, target)) {
+    swap(target, undefined)
     return
   }
-  const shownAt = oldView.webContents.getURL()
+  const document = watchNewDocument(oldView.webContents)
   void readSessionStorage(oldView.webContents, target).then((snapshot) => {
+    document.stop()
     // Still where the move began: another swap, a page that went on, a closed view or tab make it moot.
-    if (record.view !== oldView || oldView.webContents.isDestroyed() || oldView.webContents.getURL() !== shownAt || host.isClosing()) return
-    swapView(id, record, target, nextPartition, step, referrer, snapshot)
+    if (record.view !== oldView || oldView.webContents.isDestroyed() || host.isClosing()) return
+    const now = oldView.webContents.getURL()
+    if (now !== shownAt && document.replaced()) return
+    swap(target === shownAt ? now : target, snapshot)
   }).catch((error: unknown) => { console.error('[shell] a view swap that waited for the page\'s sessionStorage failed:', error) })
 }
 
