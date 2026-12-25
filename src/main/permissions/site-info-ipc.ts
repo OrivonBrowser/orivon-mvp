@@ -225,14 +225,15 @@ export function registerSiteInfoIpc (
         return await controller.siteInfoFor(origin)
       case 'clearBrowserData': {
         const tab = activeWebContents()
-        if (tab === undefined) return
+        if (tab === undefined) return false
         sitePermissions.forgetAppAnswers(origin)
         try {
           await clearOriginData(tab.session, origin)
         } catch (error) {
           console.error('[site-info] clearData failed', origin, error)
+          return false
         }
-        return
+        return true
       }
       case 'removeCookie': {
         const tab = activeWebContents()
