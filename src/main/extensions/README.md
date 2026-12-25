@@ -32,7 +32,7 @@ extension's real loaded manifest -- UPSTREAM.md patch 37's own doc; and `extensi
 serves a manifest `sandbox.pages` document Chrome's own CSP `sandbox` directive, so it actually
 gets an opaque origin rather than only withholding `chrome.*` (UPSTREAM.md patch 40); and `chrome.sidePanel`
 (`side-panel-options.ts`, `side-panel-gesture.ts`, `side-panel-api.ts`, `side-panel-driver.ts`,
-`side-panel-runner.ts`, `side-panel-pages.ts`, `side-panel-behavior-file.ts`): an extension's own page shown in a
+`side-panel-runner.ts`, `side-panel-pages.ts`, `side-panel-behavior-file.ts`, `side-panel-navigation.ts`): an extension's own page shown in a
 window's side panel (`../side-panel/`), opened by its toolbar button, its key or its `open()` call, the last after
 input on the extension's own surfaces or a click or key in a page it reaches (`side-panel-gesture.ts`); the windows an
 extension opens and moves (`extension-window-geometry.ts`: the `popup` type and where a window may sit, applied by
@@ -44,7 +44,7 @@ rules say what the page's `navigator.permissions.query` reads for the camera and
 the page would be asked), which is what a wallet's webcam check goes by before it asks.
 
 **What it depends on.** `electron` (every file except `side-panel-api.ts`, `side-panel-behavior-file.ts`,
-`side-panel-driver.ts`, `side-panel-gesture.ts`, `side-panel-options.ts`, `side-panel-pages.ts` (types only), `action-pins-runner.ts`, `action-pins.ts`, `base-manifest-source.ts`, `crx.ts`, `crx3-format.ts`,
+`side-panel-driver.ts`, `side-panel-gesture.ts`, `side-panel-options.ts`, `side-panel-pages.ts` (types only), `side-panel-navigation.ts`, `action-pins-runner.ts`, `action-pins.ts`, `base-manifest-source.ts`, `crx.ts`, `crx3-format.ts`,
 `extension-popup-geometry.ts`, `extension-window-geometry.ts`, `profile-demand.ts`,
 `details-media.ts`, `details-optional.ts`, `details-private-windows.ts`, `dnr-action-options.ts`, `extension-data.ts`, `dnr-api.ts`, `dnr-match-log.ts`,
 `effective-manifest.ts`, `electron-chrome-extensions-lib.d.ts`, `extension-commands.ts`,
@@ -122,7 +122,7 @@ same exception, reached only through the virtual specifiers above).
 | `extension-popup-geometry.ts` | The decision for where a popup sits in its window -- no `electron`, unit-tested with no display |
 | `extension-popup-host.ts` | The real I/O for a popup: attaches its view above the window's other views, places it, gives the keyboard back; the panel the overlay host restacks |
 | `extension-pending-navigation.ts` | Which pages have a main-frame navigation that has not yet committed or failed, for a popup opened over one |
-| `side-panel-options.ts`, `side-panel-gesture.ts`, `side-panel-api.ts`, `side-panel-driver.ts`, `side-panel-behavior-file.ts`, `side-panel-pages.ts` | `chrome.sidePanel`'s decisions: what each extension set and which panel a tab shows, the short-lived record of the person's input that `open()` needs, the argument and tab rules of the API, what each window's panel does as tabs and options change, the saved toolbar behaviour, and which window a panel page belongs to (fakes for everything they reach) |
+| `side-panel-options.ts`, `side-panel-gesture.ts`, `side-panel-api.ts`, `side-panel-driver.ts`, `side-panel-behavior-file.ts`, `side-panel-pages.ts`, `side-panel-navigation.ts` | `chrome.sidePanel`'s decisions: what each extension set and which panel a tab shows, the short-lived record of the person's input that `open()` needs, the argument and tab rules of the API, what each window's panel does as tabs and options change, the saved toolbar behaviour, and which window a panel page belongs to (fakes for everything they reach) |
 | `side-panel-runner.ts` | `chrome.sidePanel` in the real browser: the page of an extension's panel (a `WebContentsView` per window and extension), the session's load and unload, the shell's tabs, input on the extension's own pages, the toolbar click |
 | `extension-host.ts`, `extension-host-impl.ts`, `extension-popup-policy.ts`, `extension-options-tab.ts`, `extension-event-filter.ts` | The library wiring: construction and tab lifecycle, the shell callbacks, the popup and background-page window policy, the options page's one tab, the per-listener event filter |
 | `api/` | Main-side handlers for the namespaces Orivon adds to `chrome.*`, and the one permission check (`api/README.md`) |

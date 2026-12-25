@@ -16,6 +16,7 @@ import { openExtensionTab } from './extension-opened-pages.js'
 import { setupWindowOpenPolicy } from './extension-popup-policy.js'
 import { extensionOpenedUrl } from './extension-url-policy.js'
 import { readExtensionFacts } from './extensions-view-runner.js'
+import { keepPanelOnExtension } from './side-panel-navigation.js'
 import { createPanelDriver } from './side-panel-driver.js'
 import type { PanelDriver, PanelPage, PanelPageEvents } from './side-panel-driver.js'
 import { createSidePanelApi } from './side-panel-api.js'
@@ -59,14 +60,11 @@ function makePage (ctx: ExtensionApiContext, extensionId: string, window: ShellW
   registerSidePanelPage(contents, window.window)
   setupWindowOpenPolicy(contents, { services: ctx.shell, isLoaded: isLoadedExtension })
 
-  // The panel stays on its extension's pages: a link that leaves them opens as a tab, through the same address policy a tab an extension opens goes through.
-  const prefix = `chrome-extension://${extensionId}/`
-  const keepInside = (event: { preventDefault: () => void }, target: string): void => {
-    if (target.startsWith(prefix)) return
-    event.preventDefault()
+  // A link that leaves the extension's pages opens as a tab, through the same address policy a tab an extension opens goes through.
+  const keepInside = keepPanelOnExtension(`chrome-extension://${extensionId}/`, (target) => {
     const address = extensionOpenedUrl(target, isLoadedExtension)
     if (address !== undefined) openExtensionTab(window.tabs, address)
-  }
+  })
   contents.on('will-navigate', (event, target) => { keepInside(event, target) })
   contents.on('will-redirect', (event, target) => { keepInside(event, target) })
   // Only text editing gets a menu, as in the shell's own popups: nothing in it opens a tab or reaches the page's tools.
