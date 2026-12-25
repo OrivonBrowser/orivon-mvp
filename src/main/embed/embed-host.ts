@@ -23,7 +23,7 @@ import { refuseWhenProxySees } from '../route/verifier-name-guard.js'
 import { relayLookup } from '../route/name-relay/pinned-endpoint.js'
 import { EMBED_EVENT_CHANNEL } from '../channels.js'
 import type { EmbedDownload, EmbedPopup } from '../../contracts/index.js'
-import { embedPartitionFor, guestRequestAllowed, hardenGuest, showsLocalPageOn } from './embed-guard.js'
+import { embedPartitionFor, committedDocumentAllowed, guestRequestAllowed, hardenGuest, showsLocalPageOn } from './embed-guard.js'
 import { createNoticeBudget, downloadDetail, popupDetail } from './embed-events.js'
 import { restrictGuest } from './guest-methods.js'
 import { devModeEnabled } from '../dev/dev-mode.js'
@@ -233,6 +233,13 @@ export function installEmbedHost (broker: Broker, preloadPath = join(import.meta
     })
     // The shown page's alert, confirm and prompt are asked in the app's own tab, headed with the shown page's origin.
     watchPageDialogs(guest, () => !guest.isDestroyed(), undefined, () => embedder)
+    // A service worker answers a navigation with no request the session sees, so what committed is judged again. A response
+    // code means a document from a server or a worker, never an error page or one that reaches nowhere.
+    guest.on('did-frame-navigate', (_navigation, url, httpResponseCode) => {
+      if (httpResponseCode <= 0 || guest.isDestroyed()) return
+      const held = (port: number): boolean => broker.embed.holdsListenerSync(appOrigin, port)
+      if (!committedDocumentAllowed(url, broker.embed.originsSync(appOrigin), held)) guest.close()
+    })
     guest.once('destroyed', () => {
       owners.delete(guest.id)
       guests.delete(guest.id)

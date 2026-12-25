@@ -81,11 +81,20 @@ function localListenerHeld (listenerHeld: (port: number) => boolean, port: numbe
   }
 }
 
+/** A socket to a host is held to what a page there would be. */
+function asPageUrl (url: string): string {
+  return url.startsWith('ws:') || url.startsWith('wss:') ? `http${url.slice(2)}` : url
+}
+
 /**
  * Whether a request inside a shown page may proceed under `patterns`. A
- * subresource always may: the grant names which sites the app shows, and
- * what those sites load is their own business. A document load, top frame
- * or subframe, must pass the grant, and with no live grant nothing loads.
+ * subresource may: the grant names which sites the app shows, and what those
+ * sites load is their own business. The exception is a local pattern's host
+ * and port, which every request reaches only while the app holds the listener:
+ * a page can be shown with no request of its own (a service worker's answer),
+ * and whatever binds the port next would answer it as its own origin. A
+ * document load, top frame or subframe, must pass the grant, and with no live
+ * grant nothing loads.
  *
  * No cancellable Electron webRequest event carries the address a document
  * load actually connects to, so a `"*"`-admitted NAME is checked first,
@@ -121,11 +130,11 @@ export async function guestRequestAllowed (
   routed = false
 ): Promise<boolean> {
   if (patterns === undefined) return false
+  const admission = embedAdmissionKind(asPageUrl(url), patterns)
+  if (admission.kind === 'local') return localListenerHeld(listenerHeld, admission.port)
   if (!DOCUMENT_TYPES.has(resourceType)) return true
-  const admission = embedAdmissionKind(url, patterns)
   if (admission.kind === 'refused') return false
   if (admission.kind === 'exact') return true
-  if (admission.kind === 'local') return localListenerHeld(listenerHeld, admission.port)
   if (classifyAddress(admission.hostname) !== 'unparseable') return true
   // A routed app's names are resolved by its proxy: looking one up here would be a lookup from this machine.
   if (routed) return true
@@ -136,6 +145,17 @@ export async function guestRequestAllowed (
     return false
   }
   return addresses.length > 0 && addresses.every(isPublicUnicast)
+}
+
+/**
+ * Whether a document a shown page's frame committed, from a server or a
+ * service worker, is one the gate would have let load. No name is looked up.
+ */
+export function committedDocumentAllowed (url: string, patterns: readonly Pattern[] | undefined, listenerHeld: (port: number) => boolean): boolean {
+  if (patterns === undefined) return false
+  const admission = embedAdmissionKind(url, patterns)
+  if (admission.kind === 'local') return localListenerHeld(listenerHeld, admission.port)
+  return admission.kind !== 'refused'
 }
 
 /**

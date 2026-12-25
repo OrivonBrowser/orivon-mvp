@@ -77,8 +77,8 @@ function fakeEmbedder (url: string): EventEmitter & { mainFrame: { url: string, 
 }
 
 /** `session` is the guest's OWN Session object, the way Electron hands back whatever `webPreferences.partition` the attach actually used -- did-attach-webview reads origin from it, never from the embedder. */
-function fakeGuest (id: number, session: FakeSession, frameUrls: readonly string[] = []): { id: number, session: FakeSession, isDestroyed: () => boolean, close: ReturnType<typeof vi.fn>, setWindowOpenHandler: ReturnType<typeof vi.fn>, once: ReturnType<typeof vi.fn>, mainFrame: { framesInSubtree: Array<{ url: string }> } } {
-  return { id, session, isDestroyed: () => false, close: vi.fn(), setWindowOpenHandler: vi.fn(), once: vi.fn(), mainFrame: { framesInSubtree: frameUrls.map((url) => ({ url })) } }
+function fakeGuest (id: number, session: FakeSession, frameUrls: readonly string[] = []): { id: number, session: FakeSession, isDestroyed: () => boolean, close: ReturnType<typeof vi.fn>, setWindowOpenHandler: ReturnType<typeof vi.fn>, once: ReturnType<typeof vi.fn>, on: ReturnType<typeof vi.fn>, mainFrame: { framesInSubtree: Array<{ url: string }> } } {
+  return { id, session, isDestroyed: () => false, close: vi.fn(), setWindowOpenHandler: vi.fn(), once: vi.fn(), on: vi.fn(), mainFrame: { framesInSubtree: frameUrls.map((url) => ({ url })) } }
 }
 
 function fakeBroker (
@@ -296,6 +296,30 @@ describe('installEmbedHost -- a guest is paired with the app origin its OWN sess
 // is the one actually asked, that its `endpoints[].address` shape is read
 // correctly, and that onBeforeRequest's callback receives `cancel` built
 // from the async verdict rather than a synchronous one.
+describe('installEmbedHost -- what a shown page committed is judged too', () => {
+  beforeEach(() => {
+    fakeApp.removeAllListeners()
+    sessionsByPartition.clear()
+  })
+
+  it('closes a guest that committed a served document the grant does not show, and leaves the rest', () => {
+    installEmbedHost(fakeBroker(new Set([ORIGIN_A]), vi.fn(() => ({ release: vi.fn() })), ['https://site.example']), '/preload/embed.js')
+    const embedder = fakeEmbedder(`${ORIGIN_A}/tab`)
+    fakeApp.emit('web-contents-created', {}, embedder)
+    embedder.emit('will-attach-webview', { preventDefault: vi.fn() }, {}, {})
+    const guest = fakeGuest(5, sessionsByPartition.get(embedPartitionFor(ORIGIN_A)) as FakeSession)
+    embedder.emit('did-attach-webview', {}, guest)
+    const committed = guest.on.mock.calls.find(([name]) => name === 'did-frame-navigate')?.[1] as (event: unknown, url: string, code: number) => void
+
+    committed({}, 'https://site.example/page', 200)
+    committed({}, 'chrome-error://chromewebdata/', -1)
+    committed({}, 'about:blank', -1)
+    expect(guest.close).not.toHaveBeenCalled()
+    committed({}, 'https://other.example/', 200)
+    expect(guest.close).toHaveBeenCalledTimes(1)
+  })
+})
+
 describe('configureEmbedSession -- onBeforeRequest resolves through the guest session before admitting a "*" document', () => {
   beforeEach(() => {
     fakeApp.removeAllListeners()

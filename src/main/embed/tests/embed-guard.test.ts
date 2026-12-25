@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { WebPreferences } from 'electron'
 import { partitionFor } from '../../../broker/grants/origin-hash.js'
-import { embedPartitionFor, guestRequestAllowed, hardenGuest, showsLocalPageOn } from '../embed-guard.js'
+import { committedDocumentAllowed, embedPartitionFor, guestRequestAllowed, hardenGuest, showsLocalPageOn } from '../embed-guard.js'
 
 // ADR-0039: whatever a <webview> asked for, the guest it gets is sandboxed,
 // isolated, in the app's own embed partition, running the shell's preload.
@@ -240,10 +240,22 @@ describe('guestRequestAllowed -- the local pattern', () => {
     expect(held).not.toHaveBeenCalled()
   })
 
-  it('never asks about a listener for a subresource, which is always the page\'s own business', async () => {
+  // A page can outlive its document request: a service worker answers it with no network request at all. So whatever
+  // goes to such a host, not only a document, needs the app to hold the port.
+  it('lets any request to a local pattern\'s host through only while the app holds the port', async () => {
+    const { resolve } = neverResolves()
+    for (const [url, type] of [['http://a.localhost:8123/x.js', 'script'], ['http://a.localhost:8123/api', 'xhr'], ['ws://a.localhost:8123/live', 'webSocket'], ['http://a.localhost:8123/sw.js', 'other']] as const) {
+      await expect(guestRequestAllowed(url, type, local, resolve, () => false), url).resolves.toBe(false)
+      await expect(guestRequestAllowed(url, type, local, resolve, () => true), url).resolves.toBe(true)
+    }
+  })
+
+  it('asks about no listener for a subresource anywhere else, which is the page\'s own business', async () => {
     const { resolve } = neverResolves()
     const held = vi.fn(() => false)
-    await expect(guestRequestAllowed('http://a.localhost:8123/x.js', 'script', local, resolve, held)).resolves.toBe(true)
+    await expect(guestRequestAllowed('https://cdn.example/x.js', 'script', local, resolve, held)).resolves.toBe(true)
+    await expect(guestRequestAllowed('http://a.localhost:8124/x.js', 'script', local, resolve, held)).resolves.toBe(true)
+    await expect(guestRequestAllowed('http://a.localhost:8123/x.js', 'script', [...local, 'http://a.localhost:8123'], resolve, held)).resolves.toBe(true)
     expect(held).not.toHaveBeenCalled()
   })
 
@@ -280,5 +292,23 @@ describe('showsLocalPageOn', () => {
 
   it('is false with no frames at all', () => {
     expect(showsLocalPageOn([], patterns, 8123)).toBe(false)
+  })
+})
+
+// A document that commits with no request the session saw (a service worker's answer) is judged once it has.
+describe('committedDocumentAllowed', () => {
+  const patterns = ['https://example.com', 'http://*.localhost:8123']
+  const held = (): boolean => true
+
+  it('allows what the gate would have let load', () => {
+    for (const url of ['https://example.com/page', 'http://a.localhost:8123/', 'about:blank', 'data:text/html,x']) {
+      expect(committedDocumentAllowed(url, patterns, held), url).toBe(true)
+    }
+  })
+
+  it('refuses a site the grant no longer covers, and a local page whose port the app no longer holds', () => {
+    expect(committedDocumentAllowed('https://other.example/', patterns, held)).toBe(false)
+    expect(committedDocumentAllowed('http://a.localhost:8123/', patterns, () => false)).toBe(false)
+    expect(committedDocumentAllowed('https://example.com/', undefined, held)).toBe(false)
   })
 })

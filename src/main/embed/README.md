@@ -99,6 +99,11 @@ resolver rules (`../verifier/resolver-rules.ts`), the address the app's listener
 on `[::1]` cannot answer for it; no lookup happens, and nothing else on this computer can be
 reached by name through the pattern.
 
+**A request, not only a document, needs the listener; and what committed is judged again.** A service worker a shown page
+registered answers later navigations with no request the session sees. So any request to a local pattern's host and port,
+a socket included, is refused while the app holds no listener there, and a document that committed from a server or a
+worker and that the gate would not have let load closes its guest (`committedDocumentAllowed`).
+
 **The script's identity comes from the sender, never the request.** `EMBED_SCRIPT_CHANNEL` is
 synchronous so the script runs before the page's own code, and its reply is decided from
 `event.sender` alone: a webview guest the host adopted, whose app still holds the grant. A
