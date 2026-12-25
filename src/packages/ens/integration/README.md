@@ -16,3 +16,5 @@
 **Not tied to Electron.** Durable. **What it may import.** Core's generic machinery (`src/protocols/resolution/`, `src/contracts/`); never `electron`, `node:*`, `src/main/` or another package.
 
 **One entry, no rank among nodes.** The page is given the person's nodes through one handle, so the resolver sees a single node that answers or does not; the order of the nodes and the fallback between them are the browser's, and whether the handle's answers are proven is its word, tallied per answer.
+
+**Who the owner is.** On ENSv1 a second-level `.eth` name is answered the holder of its registrar token, who may replace the manager the registry names; a wrapped name the holder the NameWrapper names; any other name, and an expired one, what the registry says. A name goes to ENSv1 only when the resolver set on the way is ENS's own mirror, known by its address (`ENSV1_RESOLVER`): a contract that says it is the mirror is not. A subname's own answer is as good as the registry its parent chose, so the publisher check also reads the parents' owners.
