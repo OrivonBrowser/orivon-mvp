@@ -43,6 +43,15 @@ async function storeDdoc (storage: LoaderStorage, origin: string, declaration: D
   }
 }
 
+/** What follows a written pin is clean-up: a failure is logged, and the install stands. The next start sweeps what is left. */
+async function cleanUp (origin: string, step: () => Promise<void>): Promise<void> {
+  try {
+    await step()
+  } catch (error) {
+    console.error('[loader] could not clean up after an install', origin, error)
+  }
+}
+
 /**
  * Commits every staged file whose bytes differ from what the code cache
  * already holds at that path, then writes the pin -- unless the bundle is
@@ -78,7 +87,7 @@ async function install (
     const moved = fromBundleTree(canonicalOrigin, existingPin.bundleHash, existingPin.assets, existingPin.version, existingPin.pinnedAt, content)
     await storage.writePin(canonicalOrigin, moved)
     await storeDdoc(storage, canonicalOrigin, declaration)
-    await storage.clearStaging(canonicalOrigin)
+    await cleanUp(canonicalOrigin, async () => { await storage.clearStaging(canonicalOrigin) })
     return { pin: moved, changed }
   }
   const pin = unchanged ? existingPin : fromBundleTree(canonicalOrigin, tree.root, tree.assets, manifest.version, now, content)
@@ -91,7 +100,7 @@ async function install (
     await warnUndeclaredReferences(storage, canonicalOrigin, manifest, tree)
   }
   await storeDdoc(storage, canonicalOrigin, declaration)
-  await storage.clearStaging(canonicalOrigin)
+  await cleanUp(canonicalOrigin, async () => { await storage.clearStaging(canonicalOrigin) })
   return { pin, changed }
 }
 
@@ -123,7 +132,7 @@ export async function installAndNotify (
   try {
     installed = await install(options.storage, canonicalOrigin, manifest, tree, entries, declaration, content, options.now(), existingPin)
     // The pin now says what a consent record had to: the app is held, whole.
-    await options.storage.writePending(canonicalOrigin, undefined)
+    await cleanUp(canonicalOrigin, async () => { await options.storage.writePending(canonicalOrigin, undefined) })
   } catch (error) {
     // The raw message is a node:fs one and carries the absolute host path it
     // failed on. policy/paths.ts's CONFINEMENT_ERROR_CODE states the rule:
