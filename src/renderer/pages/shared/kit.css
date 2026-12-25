@@ -328,6 +328,7 @@
 
 .banner {
   --tone: var(--wwarn);
+  overflow-wrap: anywhere;
   padding: 10px 14px;
   border-radius: var(--wradius);
   background: color-mix(in srgb, var(--tone) 12%, transparent);
