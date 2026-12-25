@@ -9,7 +9,7 @@ a link of a scheme an app lists in its manifest's `protocols` (`magnet:`) goes t
 | `scheme-choices.ts` | The app chosen for each scheme, in `scheme-handlers.json` under the profile (memory only in a private session) |
 | `open-url-queue.ts` | The links not yet taken by an app's page: held up to 16 and two minutes, handed to the page that waits |
 | `scheme-routing.ts` | What the external-link gate calls (`LinkRouting`) and what the control channel reaches (`SchemeHost`): choose, remember, queue, `requestSchemeHandler`, `isSchemeHandler` |
-| `show-app.ts` | Shows the tab already on the app, else opens one in the window the link came from |
+| `show-app.ts` | Shows the tab already on the app, else opens one in the window the link came from. A link from a tab set to a tunnel goes only to a tab in that tunnel |
 | `grant-watch.ts` | Ending an app's last grant forgets the schemes it was the default for |
 | `install-scheme-routing.ts` | Wires all of the above to the running shell and publishes `ctx.schemeHost` |
 
