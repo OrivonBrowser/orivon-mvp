@@ -266,3 +266,19 @@ describe('a call that ended while the person was being asked', () => {
     expect(yes.size).toBe(0)
   })
 })
+
+describe('a call the floors confirm', () => {
+  const floor = { floor: true as const, address: undefined }
+
+  it('is not answered by a mode, and is asked of the person', async () => {
+    const { gate, sheets } = world(undefined, { answeredByMode: () => true })
+    await expect(gate(request({ confirmed: floor, onBehalfOf: INTEGRATION }))).resolves.toBe('go')
+    expect(sheets).toHaveLength(1)
+  })
+
+  it('is not asked a second time of an AI agent, whose own question the floors put first', async () => {
+    const { gate, sheets } = world(undefined, { isAgent: (principal) => principal === INTEGRATION })
+    await expect(gate(request({ confirmed: floor, caller: INTEGRATION }))).resolves.toBe('go')
+    expect(sheets).toHaveLength(0)
+  })
+})

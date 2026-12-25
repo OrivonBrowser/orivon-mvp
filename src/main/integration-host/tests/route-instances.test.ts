@@ -78,8 +78,10 @@ describe('a node, which has one route', () => {
     const offer = async (): Promise<undefined> => undefined
     const { instances, resolved } = setup({ spec: own({ source: { storage: undefined as never, bundleHash: 'h', offer } }) })
     await instances.start(NODE, 'nym')
-    expect(resolved[0]?.source).toEqual({ storage: undefined, bundleHash: 'h' })
+    expect(resolved[0]?.source).toMatchObject({ storage: undefined, bundleHash: 'h' })
     expect(resolved[0]?.source.offer).toBeUndefined()
+    // The one thing an instance is lent: the route it is on.
+    expect(resolved[0]?.source.values?.()).toEqual({ 'orivon-route': resolved[0]?.route })
     expect(Object.keys(resolved[0]?.source ?? {})).not.toContain('offer')
   })
 })

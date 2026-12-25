@@ -1,5 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { startHeliosLightClient } from '../light-client/light-client.js'
+import { DIRECT_LIGHT_CLIENT_PACE, lightClientPaceOn } from '../light-client/pace.js'
+import type { LightClientPace } from '../light-client/pace.js'
+import { RouteMeter, TUNNEL_PROFILE } from '../../../../protocols/route-pace.js'
 import type { LightClientReport, LightClientConfig } from '../light-client/protocol.js'
 import mainnetShipped from '../mainnet-checkpoint.json'
 import sepoliaShipped from '../sepolia-checkpoint.json'
@@ -21,12 +24,12 @@ function memory (): Pick<Storage, 'getItem' | 'setItem'> & { readonly values: Ma
   return { values, getItem: (key) => values.get(key) ?? null, setItem: (key, value) => { values.set(key, value) } }
 }
 
-interface Started { config: LightClientConfig, report: (message: LightClientReport) => void, renewal: (() => Promise<string | undefined>) | undefined, requests: string[], stopped: number }
+interface Started { config: LightClientConfig, report: (message: LightClientReport) => void, renewal: (() => Promise<string | undefined>) | undefined, requests: string[], stopped: number, pace: LightClientPace, fetch: (url: string) => Promise<Response> }
 
 function standIn (): { start: typeof startHeliosLightClient, started: Started[] } {
   const started: Started[] = []
-  const start = ((config: LightClientConfig, _fetch: unknown, report: (message: LightClientReport) => void, _route?: unknown, _pace?: unknown, renewal?: () => Promise<string | undefined>) => {
-    const entry: Started = { config, report, renewal, requests: [], stopped: 0 }
+  const start = ((config: LightClientConfig, fetch: Started['fetch'], report: (message: LightClientReport) => void, _route?: unknown, pace?: LightClientPace, renewal?: () => Promise<string | undefined>) => {
+    const entry: Started = { config, report, renewal, requests: [], stopped: 0, pace: pace as LightClientPace, fetch }
     started.push(entry)
     return {
       provider: { request: async (args: { method: string }) => { entry.requests.push(args.method); return '0x1' } },
@@ -56,6 +59,28 @@ describe('the source of one network in the page', () => {
     expect(started[0]?.config.network).toBeUndefined()
     expect(started[0]?.config.executionRpcs.every((server) => server.startsWith('https://'))).toBe(true)
     expect(started[0]?.requests).toEqual(['eth_blockNumber', 'eth_chainId'])
+  })
+
+  it('waits as long as the route needs on a tunnel, and as on a direct connection without one', async () => {
+    for (const [route, expected] of [[undefined, DIRECT_LIGHT_CLIENT_PACE], [new RouteMeter(TUNNEL_PROFILE), lightClientPaceOn(new RouteMeter(TUNNEL_PROFILE))]] as const) {
+      const { start, started } = standIn()
+      const source = createChainSource({ network: 'mainnet', fetch: never, store: storedCheckpoints(memory()), now: () => NOW, start, ...(route === undefined ? {} : { route: async () => route }) })
+      await source.provider.request({ method: 'eth_blockNumber' })
+      expect(started[0]?.pace).toEqual({ ...expected, startAfterMs: 0 })
+    }
+  })
+
+  it('gives the client a fetch that reaches its servers alone and follows no redirect of theirs', async () => {
+    const { start, started } = standIn()
+    const answered: string[] = []
+    const source = createChainSource({ network: 'mainnet', store: storedCheckpoints(memory()), now: () => NOW, start, fetch: async (url) => { answered.push(url); return url.endsWith('/moved') ? new Response(null, { status: 302, headers: { location: 'https://elsewhere.example/' } }) : new Response('{}') } })
+    await source.provider.request({ method: 'eth_blockNumber' })
+    const server = started[0]?.config.executionRpcs[0] as string
+    const fetch = started[0]?.fetch as Started['fetch']
+    await expect(fetch(server)).resolves.toMatchObject({ status: 200 })
+    await expect(fetch(`${new URL(server).origin}/moved`)).rejects.toThrow('redirect')
+    await expect(fetch('https://elsewhere.example/')).rejects.toThrow('may not reach')
+    expect(answered).toHaveLength(2)
   })
 
   it('tells what the client reports of itself, and that it is off once it is given back', async () => {

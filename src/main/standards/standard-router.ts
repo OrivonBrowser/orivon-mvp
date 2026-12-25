@@ -305,6 +305,8 @@ export function createStandardRouter ({ registry, providers, now, tracker, outco
     let admitted: Admitted
     try { admitted = admitNow() } catch (error) { admitted = await admittedAfter(error, admitNow, context, abandoned, internal) }
     const { module, found, list, heldKey, heldLimit, metered } = admitted
+    const asked = internal ? undefined : confirmedCall(registry, confirmEach?.(), code, fn, args, found.group, context, (work, controller) => settle(work, context, controller, abandoned), () => { metered?.failed() })
+    if (asked !== undefined) await asked
     const started = now()
     const endAt = context.depth === 1 ? started + USE_LIMITS.maxStreamMs : Math.min(context.deadlineAt, started + USE_LIMITS.maxStreamMs)
     const idleMs = Math.min(found.deadlineMs ?? USE_LIMITS.streamIdleMs, USE_LIMITS.streamIdleMs)

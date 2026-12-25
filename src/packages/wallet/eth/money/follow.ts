@@ -2,7 +2,7 @@
 // status 1, and for a token the Transfer of the move's amount to its payee), `failed` (mined and did not go through), `replaced` (the chain's count passed its
 // nonce and a node answered that it has no receipt), `known` (a node has it) or `none`. The light client answers a receipt it does not have with an error, never with
 // null, so a receipt that cannot be read says nothing and the transaction itself is asked for; only when that fails too is there no answer. `proven` says the node
-// checked the answer; the browser decides what it accepts unproven. A receipt too old for any node to check comes with `have`, the blocks that lie on it, and `need`, only when
+// checked the answer; the browser decides what it accepts unproven, and no node proves that a transaction does not exist. A receipt too old for any node to check comes with `have`, the blocks that lie on it, and `need`, only when
 // the count of the address was checked and has passed the nonce.
 import { recoverTransactionAddress } from 'viem'
 import type { OrivonUse, StandardCode } from '../../../../contracts/index.js'
@@ -13,10 +13,13 @@ import type { ChainPicker } from '../chains.js'
 import { chainOf, Refusal } from '../crypto.js'
 import { moveOf } from './moves.js'
 import type { EthMove } from './moves.js'
-import { callOf, count, handleOf, record, unavailable } from './reads.js'
+import { callOf, count, handleOf, hexOf, record, unavailable } from './reads.js'
 
 /** How many blocks must lie on a transaction whose receipt no node checked for it to be leaned on: two epochs of the chain, after which a block is final. *Provisional*. */
 export const UNCHECKED_DEPTH = 64
+
+/** How far back the block that took a place is looked for: servers keep the state of older blocks too unevenly to count on. */
+const TAKEN_SEARCH_BLOCKS = 128
 
 const RAW = /^(?:[0-9a-f]{2})+$/
 
@@ -57,6 +60,29 @@ function logOf (value: unknown): (TransferLog & { readonly removed: boolean }) |
   return { address, topics: topics as string[], data, removed: log?.['removed'] === true }
 }
 
+/**
+ * Whether proven reads show that another transaction holds this one's place: the block in which the sender's count passed its nonce does not list it. False when that
+ * block is further back than the search, or when anything of it cannot be proved.
+ */
+async function takenElsewhere (use: OrivonUse, code: StandardCode, sender: string, nonce: number, txid: string): Promise<boolean> {
+  try {
+    const proven = async (fn: string, args: readonly unknown[]): Promise<unknown> => record(await callOf(await handleOf(use, code, { proof: 'only' }), fn, args))?.['value']
+    const countAt = async (block: number): Promise<number> => count(await proven('getTransactionCount', [sender, hexOf(BigInt(block))]))
+    let high = count(await proven('blockNumber', []))
+    let low = Math.max(0, high - TAKEN_SEARCH_BLOCKS)
+    if (await countAt(low) > nonce || await countAt(high) <= nonce) return false
+    while (high - low > 1) {
+      const middle = Math.floor((low + high) / 2)
+      if (await countAt(middle) > nonce) high = middle
+      else low = middle
+    }
+    const listed = record(await proven('getBlock', [hexOf(BigInt(high))]))?.['transactions']
+    return Array.isArray(listed) && !listed.some((hash) => typeof hash !== 'string' || hash.toLowerCase() === txid)
+  } catch {
+    return false
+  }
+}
+
 /** What a receipt says of the transaction `txid`. */
 function judge (txid: string, receipt: Proved, move: EthMove | undefined): LookAnswer {
   const found = record(receipt.value) ?? unavailable()
@@ -87,9 +113,10 @@ export async function lookUp (use: OrivonUse, nodes: ChainPicker, id: unknown, r
   const { net, read: code } = await nodes(use, read.chainId)
   if (Number(await chainOf(net)) !== read.chainId) unavailable()
   const receiptOf = async (): Promise<Proved | undefined> => await provedRead(use, code, 'getTransactionReceipt', [read.txid]).catch((): undefined => undefined)
+  const senderOf = async (): Promise<string | undefined> => await recoverTransactionAddress({ serializedTransaction: `0x${raw as string}` as `0x02${string}` }).catch((): undefined => undefined)
   /** Whether the chain's count passed the nonce, and whether that was checked; undefined when it cannot be read. */
   const passed = async (): Promise<{ readonly yes: boolean, readonly proven: boolean } | undefined> => {
-    const sender = await recoverTransactionAddress({ serializedTransaction: `0x${raw as string}` as `0x02${string}` }).catch((): undefined => undefined)
+    const sender = await senderOf()
     const spent = sender === undefined ? undefined : await provedRead(use, code, 'getTransactionCount', [sender, 'latest']).catch((): undefined => undefined)
     return spent === undefined ? undefined : { yes: count(spent.value) > read.nonce, proven: spent.proven }
   }
@@ -114,7 +141,14 @@ export async function lookUp (use: OrivonUse, nodes: ChainPicker, id: unknown, r
   }
   const known = await provedRead(use, code, 'getTransaction', [read.txid])
   if (known.value !== null) return { state: 'known', proven: known.proven }
-  // A node that checks nothing, asked after one that proves could give neither, may keep no old transactions: while the nonce may be taken, its word is not that this one is gone.
-  if (receipt === undefined && !known.proven && (await passed())?.yes !== false) unavailable()
+  // A node that checks nothing may keep no old transactions: while the nonce may be taken, its word is not that this one is gone, unless the block that took it proves it.
+  if (receipt === undefined && !known.proven) {
+    const over = await passed()
+    if (over?.yes !== false) {
+      const sender = shownOnly || over?.proven !== true ? undefined : await senderOf()
+      if (sender !== undefined && await takenElsewhere(use, code, sender, read.nonce, read.txid)) return { state: 'replaced', proven: true }
+      unavailable()
+    }
+  }
   return { state: 'none', proven: known.proven }
 }

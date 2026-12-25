@@ -33,6 +33,8 @@ import { reachingBeacon } from './beacon-reach.js'
 import { ASK_FEE_HISTORY_METHOD, ASK_LOGS_METHOD, askServersForFeeHistory, askServersForLogs } from './server-ask.js'
 import { SEND_METHOD, createSingleSend } from './single-send.js'
 import { serverReads } from './server-reads.js'
+import { checkpointReporter } from './checkpoint-report.js'
+import { hasStoppedFollowing } from './stopped-following.js'
 import { outcomeOf, ServerTally } from './server-tally.js'
 import type { ServerOutcome, ServerRole } from './server-tally.js'
 import { BLOCK_ROOT_PATTERN } from './protocol.js'
@@ -57,11 +59,6 @@ const HEAD_GRACE_MS = 2 * 60_000
 
 function message (error: unknown): string {
   return error instanceof Error ? error.message : String(error)
-}
-
-async function finalizedTimestamp (helios: Helios): Promise<number | undefined> {
-  const block = await helios.request({ method: 'eth_getBlockByNumber', params: ['finalized', false] }) as { timestamp?: unknown } | null
-  return typeof block?.timestamp === 'string' ? Number(BigInt(block.timestamp)) : undefined
 }
 
 /**
@@ -168,11 +165,12 @@ export function startHeliosLightClient (config: LightClientConfig, plainFetch: W
   /** The attempt the schedule makes next, while the client is failed, and when the last one ended (monotonic). */
   let next: { readonly attempt: number, readonly timer: ReturnType<typeof setTimeout> } | undefined
   let failedAt = 0
-  let lastCheckpoint: string | undefined
   /** The local clock time of the last SUCCESSFUL head read -- not the
    * block's own timestamp, which is chain time and does not move with a
    * skewed local clock the same way. */
   let lastHeadReadAt: number | undefined
+  /** The same moment on the monotonic clock, which a clock set by hand does not move. */
+  let headReadTick = 0
   /** Refresh failures since the last success. Reset on every success --
    * this is "since success", not "ever", so a client that has been failing
    * for a while and then recovers gets full tolerance again immediately. */
@@ -185,6 +183,8 @@ export function startHeliosLightClient (config: LightClientConfig, plainFetch: W
   let leadBroad = false
   /** The monotonic time of the last measurement, so a due one is tried at most once a `REFRESH_MS`. */
   let lastMeasuredAt = Number.NEGATIVE_INFINITY
+
+  const reportCheckpoint = checkpointReporter(report)
 
   const setState = (next: LightClientState): void => {
     if (stopped) return
@@ -239,6 +239,7 @@ export function startHeliosLightClient (config: LightClientConfig, plainFetch: W
     const head = await client.request({ method: 'eth_getBlockByNumber', params: ['latest', false] }) as { number?: unknown, timestamp?: unknown } | null
     if (typeof head?.number !== 'string' || typeof head.timestamp !== 'string') throw new Error('the light client has no verified block')
     lastHeadReadAt = Date.now()
+    headReadTick = performance.now()
     consecutiveFailures = 0
     const at = Number(BigInt(head.timestamp)) * 1000
     const lead = heliosClockLead(network)
@@ -246,19 +247,6 @@ export function startHeliosLightClient (config: LightClientConfig, plainFetch: W
     // Wakes a request waiting in `provider.request` the moment a refresh
     // recovers from a downgrade, instead of after its full SYNC_WAIT_MS.
     settle()
-  }
-
-  /** Never changes state, on success or failure -- a checkpoint is a bonus
-   * the shell persists for next launch, not something a `.eth` load waits
-   * on, so its own failure (a slow/flaky finalized-block read, say) must
-   * never be why a mount fails. */
-  const reportCheckpoint = async (client: Helios): Promise<void> => {
-    const root = await client.request({ method: 'helios_getCurrentCheckpoint', params: [] })
-    const timestamp = await finalizedTimestamp(client)
-    if (typeof root === 'string' && timestamp !== undefined && root !== lastCheckpoint) {
-      lastCheckpoint = root
-      report({ type: 'checkpoint', root: root.toLowerCase(), timestamp })
-    }
   }
 
   /** Self-scheduling rather than a free-running interval: the next refresh
@@ -294,7 +282,8 @@ export function startHeliosLightClient (config: LightClientConfig, plainFetch: W
             if (heliosClockLead(network) !== 0 || outOfSync(error) !== undefined) recheckDue = true
             setState({ state: 'syncing', since: Date.now() })
           }
-          scheduleRefresh(client, REFRESH_RETRY_MS)
+          if (hasStoppedFollowing(consecutiveFailures, headReadTick)) replace(client)
+          else scheduleRefresh(client, REFRESH_RETRY_MS)
         }
       )
     }, delayMs)
@@ -353,6 +342,17 @@ export function startHeliosLightClient (config: LightClientConfig, plainFetch: W
       throw new Error(noOwnCheckpoint ? `the consensus server named for ${chain.name} could not give a recent checkpoint` : `no recent ${chain.name} checkpoint could be fetched`)
     }
     return config.checkpoint
+  }
+
+  /** Destroys a client that stopped following the chain and starts another, from a checkpoint chosen now. */
+  const replace = (client: Helios): void => {
+    if (stopped) return
+    console.error(`[verifier] the light client of ${chain.name} has not followed the chain for a while; it is started again`)
+    helios = undefined
+    consecutiveFailures = 0
+    pinned.forget()
+    void client.destroy().catch(() => {})
+    void run(0)
   }
 
   const run = async (attempt: number): Promise<void> => {

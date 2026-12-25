@@ -69,14 +69,17 @@ export function createGatherAnswerer ({ call, sourceOf, spaceOf, keyOf, inFlight
   const open = new Map<number, AbortController>()
   const bound = new Map<string, Bound>()
 
-  const bind = (key: string, value: Bound): boolean => {
-    const held = bound.get(key)
-    // The same id for a second mount in the same space is the source's business; in another space it would let one read reach the other's files.
-    if (held !== undefined && held.generation === value.generation) return held.partition === value.partition && held.route === value.route
-    if (held === undefined && bound.size >= MAX_BOUND_MOUNTS) bound.delete(bound.keys().next().value as string)
+  /**
+   * The newer mount of an id takes it over, so a read under the earlier space is `denied` and never reaches the newer one's files. A source's page starts again with an empty table after a sleep, and hands
+   * out its ids again.
+   */
+  const bind = (key: string, value: Bound): void => {
+    if (!bound.has(key) && bound.size >= MAX_BOUND_MOUNTS) bound.delete(bound.keys().next().value as string)
     bound.set(key, value)
-    return true
   }
+
+  /** The page on each route is a page of its own, with ids of its own. */
+  const keyFor = (provider: string, route: FetchRoute | undefined, mountId: unknown): string => `${provider}\n${route ?? 'direct'}\n${String(mountId)}`
 
   return {
     async answer (message, generation, line) {
@@ -96,7 +99,7 @@ export function createGatherAnswerer ({ call, sourceOf, spaceOf, keyOf, inFlight
         if (stamp.keeps) hostAsked = handRecorder(handed, source.provider, space, site)
         args = [asked.recordType, asked.value, space]
       } else {
-        const held = bound.get(`${source.provider}\n${asked.mountId}`)
+        const held = bound.get(keyFor(source.provider, message.route, asked.mountId))
         if (held === undefined || held.generation !== generation || held.partition !== message.partition || held.route !== (message.route ?? 'direct')) return { ok: false, code: 'denied' }
         args = asked.fn === 'read' ? [asked.mountId, asked.path, asked.offset, asked.length] : [asked.mountId]
       }
@@ -112,7 +115,8 @@ export function createGatherAnswerer ({ call, sourceOf, spaceOf, keyOf, inFlight
         const value = await call('internal:verifier', GATHER_CODE, asked.fn, args, { onBehalfOf: message.onBehalfOf, provider: source.provider, signal: controller.signal, ...(progress === undefined ? {} : { progress }), ...(hostAsked === undefined ? {} : { hostAsked }), ...(message.route === undefined ? {} : { tunnel: message.route }), ...(message.route === undefined && message.progress !== true ? {} : { deadlineMs: message.deadlineMs }) })
         if (asked.fn === 'mount') {
           const mountId = typeof value === 'object' && value !== null ? (value as { mountId?: unknown }).mountId : undefined
-          if (typeof mountId !== 'string' || !bind(`${source.provider}\n${mountId}`, { generation, partition: message.partition, route: message.route ?? 'direct' })) return { ok: false, code: 'invalid' }
+          if (typeof mountId !== 'string') return { ok: false, code: 'invalid' }
+          bind(keyFor(source.provider, message.route, mountId), { generation, partition: message.partition, route: message.route ?? 'direct' })
         }
         return { ok: true, value }
       } catch (error) {

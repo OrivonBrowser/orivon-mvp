@@ -119,6 +119,13 @@ const PROVEN_METHODS: ReadonlySet<string> = new Set([
   'eth_getStorageAt', 'eth_call', 'eth_estimateGas', 'eth_getTransactionByHash', 'eth_getTransactionReceipt', 'eth_getLogs'
 ])
 
+/** The lookups whose answer of nothing is a server's word: a light client can check what it is shown, never that a transaction or a block does not exist. */
+const LOOKUP_METHODS: ReadonlySet<string> = new Set(['eth_getBlockByNumber', 'eth_getBlockByHash', 'eth_getTransactionByHash', 'eth_getTransactionReceipt'])
+
+export function isUnprovenAbsence (method: string, result: unknown): boolean {
+  return (result === null || result === undefined) && LOOKUP_METHODS.has(method)
+}
+
 export function isProvenMethod (method: string): boolean {
   return PROVEN_METHODS.has(method)
 }

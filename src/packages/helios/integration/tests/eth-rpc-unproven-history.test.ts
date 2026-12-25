@@ -139,3 +139,12 @@ describe('the receipt of a transaction, asked of a caller that asked for proof',
     expect(await answerEthRpc(receipt(), source)).toMatchObject({ ok: false })
   })
 })
+
+describe('a lookup that finds nothing', () => {
+  const lookups: ReadonlyArray<readonly [string, readonly unknown[]]> = [['eth_getTransactionByHash', [HASH]], ['eth_getTransactionReceipt', [HASH]], ['eth_getBlockByHash', [HASH, false]], ['eth_getBlockByNumber', ['0x1', false]]]
+
+  it.each(lookups)('is a server\'s word for %s, and said unproven', async (method, params) => {
+    const { source } = world(() => true, answerAsServers, { provider: { request: async () => null } })
+    expect(await answerEthRpc({ kind: 'eth-rpc', method, params }, source)).toMatchObject({ ok: true, result: null, answeredBy: { provider: 'helios', proven: false } })
+  })
+})

@@ -207,11 +207,12 @@ describe('answering the verifier host about the row of an address scheme', () =>
     expect(await direct.answerer.answer(read(), 1)).toMatchObject({ ok: true })
   })
 
-  it('keeps the first route of an id a row hands to a mount on another route in the same space', async () => {
+  it('holds an id apart on each route, since the instance on each route has ids of its own', async () => {
     const { answerer } = harness()
     await answerer.answer(mount({ route: 'nym' }), 1)
-    expect(await answerer.answer(mount({ id: 3, route: 'socks5' }), 1)).toEqual({ ok: false, code: 'invalid' })
+    expect(await answerer.answer(mount({ id: 3, route: 'socks5' }), 1)).toMatchObject({ ok: true })
     expect(await answerer.answer(read({ route: 'nym' }), 1)).toMatchObject({ ok: true })
+    expect(await answerer.answer(read({ route: 'socks5' }), 1)).toMatchObject({ ok: true })
   })
 
   it('asks for a scope the integration of that scope alone, with no row at all, and refuses a call carrying a token that is not live or that no row is for', async () => {
@@ -239,7 +240,7 @@ describe('answering the verifier host about the row of an address scheme', () =>
     expect(seen.filter((call) => call.fn === 'read')).toHaveLength(1)
   })
 
-  it('binds a mount id again for the next scope of the same row, since the token the first one was made for is no longer live, and never for a second space', async () => {
+  it('binds a mount id again for the next scope of the same row, since the token the first one was made for is no longer live, and a second space takes it over', async () => {
     const { answerer, scopes } = harness()
     scopes.set('s0123456789ab\nfixproto\nTOKENtokenTOKENtokenAA', PRINCIPAL)
     const first = { row: 's0123456789ab', scope: 'TOKENtokenTOKENtokenAA' }
@@ -251,7 +252,8 @@ describe('answering the verifier host about the row of an address scheme', () =>
     expect(await answerer.answer(mount({ ...next, id: 4 }), 1)).toMatchObject({ ok: true })
     expect(await answerer.answer(read(next), 1)).toMatchObject({ ok: true })
     expect(await answerer.answer(read(first), 1)).toEqual({ ok: false, code: 'denied' })
-    expect(await answerer.answer(mount({ ...next, id: 5, partition: 'space-b', call: { fn: 'mount', name: 'hello', partition: 'space-b' } }), 1)).toEqual({ ok: false, code: 'invalid' })
+    expect(await answerer.answer(mount({ ...next, id: 5, partition: 'space-b', call: { fn: 'mount', name: 'hello', partition: 'space-b' } }), 1)).toMatchObject({ ok: true })
+    expect(await answerer.answer(read(next), 1)).toEqual({ ok: false, code: 'denied' })
   })
 
   it('binds a mount id again for the next scope under a new handle and for the row of the integration once it is added, and refuses it for a second row of one scope', async () => {
@@ -278,11 +280,12 @@ describe('answering the verifier host about the row of an address scheme', () =>
     expect(await answerer.answer(mount({ row: 's0123456789ae', scope: 'BOTHtokenBOTHtokenBOTHA', id: 7 }), 1)).toEqual({ ok: false, code: 'invalid' })
   })
 
-  it('refuses a mount id the provider hands to a second space, since the first space\'s files would be read through it', async () => {
+  it('gives a mount id the provider hands to a second space to the newer mount, and the earlier space reads nothing through it', async () => {
     const { answerer } = harness()
     await answerer.answer(mount(), 1)
-    expect(await answerer.answer(mount({ id: 4, partition: 'space-b', call: { fn: 'mount', name: 'hello', partition: 'space-b' } }), 1)).toEqual({ ok: false, code: 'invalid' })
-    expect(await answerer.answer(mount({ id: 5 }), 1)).toMatchObject({ ok: true })
+    expect(await answerer.answer(mount({ id: 4, partition: 'space-b', call: { fn: 'mount', name: 'hello', partition: 'space-b' } }), 1)).toMatchObject({ ok: true })
+    expect(await answerer.answer(read(), 1)).toEqual({ ok: false, code: 'denied' })
+    expect(await answerer.answer(read({ partition: 'space-b' }), 1)).toMatchObject({ ok: true })
   })
 
   it('binds nothing for a mount that answers with a problem', async () => {

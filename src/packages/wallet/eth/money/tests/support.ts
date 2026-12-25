@@ -63,7 +63,8 @@ export function moneyOver (world: Chain): (fn: string, ...args: unknown[]) => Pr
         if (answer === undefined) throw new Error(`no answer for ${String(name)}`)
         const value = await answer(args)
         if (options?.proof === undefined) return value
-        const proven = world.proves && !world.unchecked.has(String(name))
+        // As a real node: nothing it could check says that a transaction does not exist.
+        const proven = world.proves && value !== null && !world.unchecked.has(String(name))
         if (options.proof === 'only' && !proven) throw new Error('no provider proves')
         return { value, proven }
       }

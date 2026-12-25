@@ -194,7 +194,9 @@ The core enforces, whatever a module says:
 | `protocol` | 6 | no |
 
 The risk shown and asked at is the module's, raised to the floor of its section, never lowered. Any
-function with effect `account` is confirmed on every call, in any section.
+function with effect `account` is confirmed on every call, in any section. Where no sheet of the browser asks (a code neither the wallet nor the core answers),
+the router puts the question itself before any provider is asked: every time, with no answer kept and none given by an agent's mode. An AI agent's own call is already asked about by
+the agent's floor. An official standard's function with effect `account` outside those sections signs through the wallet, whose sheet is the confirmation.
 
 ## The kind of a node
 
@@ -496,7 +498,7 @@ and fails with the new ones; `createLiveRegistry` throws on a module that differ
 | `BOLTZ_NET_0_1` | network-node | `quote` (read, risk 2): `pairs`; `swap` (write, risk 4): `createSubmarine`; `status` (read, risk 2): `swapStatus` | the browser's own payments call it, and a site may ask for it with the usual question; amounts are whole satoshis |
 | `THORNODE_NET_0_1` | network-node | `quote` (read, risk 2): `quote`; `status` (read, risk 2): `inboundAddresses`, `depositStatus` | the browser's own payments call it, and a site may ask for it with the usual question; amounts are strings in THORChain's eight decimals |
 | `PINNING_0_1` | network-node | `read` (read, risk 2): `name`, `states`; `keep` (write, risk 4): `keep`, `release`; `setup` (write, risk 6): `view`, `connect`, `forget` | `browserOnly`: only the browser asks it, to ask the pinning service the person chose to keep a folder, let it go, say what it holds and set the connection up; a publish asks it for nothing. The token is in no answer; a failure is told by a kind and never by the service's words |
-| `SEPOLIA_NET_0_1`, `HOODI_NET_0_1` | network-node | the groups and functions of `ETH_NET_0_1` | `browserOnly`: only the browser's own wallet and payments read a test network through them; `SEPOLIA_NET_0_1` is also `openToIntegrations`; chain ids 11155111 and 560048; `call` answers as `ETH_NET_0_1`'s does |
+| `SEPOLIA_NET_0_1`, `HOODI_NET_0_1` | network-node | the groups and functions of `ETH_NET_0_1` | `browserOnly`: only the browser's own wallet and payments read a test network through them; `SEPOLIA_NET_0_1` and `HOODI_NET_0_1` are also `openToIntegrations`; chain ids 11155111 and 560048; `call` answers as `ETH_NET_0_1`'s does |
 | `BTC_PRICE_0_1`, `ETH_PRICE_0_1` | network-node | `read` (risk 2): `price` | the built-in provider answers `USD` only, as one source |
 | `NAMES_0_1` | name-resolution | `resolve` (name-resolution, risk 2): `resolve` | `keyedBy` the `name` argument, kind `namespace` |
 | `NAMES_0_2` | name-resolution | `resolve` (name-resolution, risk 2): `resolve`, as in `NAMES_0_1`; `manage` (account, risk 8): `setRecord` | `keyedBy` the `name` argument, kind `namespace`. `setRecord(name, recordType, value)` is the `contenthash` record to an `ipfs://`, `ipns://` or `bzz://` address and nothing else; its answer is a status (`sent`, `seen`, `declined`, `not-manager`, `no-resolver`, `failed`) with the transaction, the value, the value before and the verified block. No shipped integration serves it: a resolver that answers sites holds no key (the ENS resolver reads only and answers `unavailable`), and the change is made by the record page of the ENS package, which answers no code. Its behaviour vectors are refusals only, so a conformance run never sends a transaction |

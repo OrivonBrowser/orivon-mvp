@@ -52,6 +52,8 @@ export interface ConfirmedCall {
   readonly address: string | undefined
   /** How the function's result says a refusal, when it does: the words its `verdict` field takes, the fields it has and the words of its `reason`. Absent when the result has no `verdict` choice; a refusal is then an error. */
   readonly refusal?: RefusalForm
+  /** Set for a call the floors confirm and no mark does: asked each time, with no answer kept and none given by a mode. */
+  readonly floor?: true
 }
 
 /** What a function's result lets the browser say of a call it did not let through, so the caller reads a verdict and not an error. */
@@ -268,7 +270,7 @@ export function createStandardRegistry (modules: readonly StandardModule[] = [])
 }
 
 /** The refusal form of a result that is an object with a `verdict` choice, as a member to spread into a `ConfirmedCall`; nothing for any other result. */
-function refusalIn (result: FunctionSpec['result']): { readonly refusal: RefusalForm } | Record<string, never> {
+export function refusalIn (result: FunctionSpec['result']): { readonly refusal: RefusalForm } | Record<string, never> {
   if (result.kind !== 'object') return {}
   const verdict = result.fields['verdict'] as TypeSpec | undefined
   if (verdict?.kind !== 'enum') return {}

@@ -28,6 +28,8 @@ export interface ConfirmGateDeps {
   readonly retirementsOf?: (caller: string) => number
   /** Whether the person's mode answers the sheet for the AI agent the call serves (Auto does), so it is not asked and nothing is kept of the answer: the same sheet asks again in Manual. Asked only where the sheet would be drawn. */
   readonly answeredByMode?: AnsweredByMode
+  /** Whether a principal is an AI agent, whose own call the floors have already asked about before it is routed. */
+  readonly isAgent?: (principal: string) => boolean
   /** Where a fixed line about how a call ended goes (Rule 19): the standard's code and group and the word, never a site or an address. */
   readonly say?: (line: string) => void
   /** Where how a question or a kept yes ended is counted for the report (Rule 19): the standard's code and group and the same closed word, never a site or an address. A call that waited on a question already asked is not counted again. */
@@ -56,7 +58,7 @@ export function createConfirmGate (deps: ConfirmGateDeps): AskConfirmEachCall {
     const origin = deps.originOf(site)
     if (signal.aborted) return ['declined', 'declined']
     // The mode's answer is for this call alone, as an unchecked "remember" would be: nothing goes in the book.
-    if (answeredBy(request)) return ['go', 'by-mode']
+    if (confirmed.floor !== true && answeredBy(request)) return ['go', 'by-mode']
     const named = origin === undefined ? deps.integrationNamed?.(request.caller) : undefined
     const asker: Asker = origin !== undefined ? { origin } : named === undefined ? {} : { integration: named }
     const reply = await deps.ask(sender, confirmSheet(confirmed, asker), signal).catch((): QuestionResult => ({ response: NOT_NOW, checkboxChecked: false }))
@@ -67,6 +69,7 @@ export function createConfirmGate (deps: ConfirmGateDeps): AskConfirmEachCall {
 
   return async (request) => {
     const { confirmed, signal } = request
+    if (confirmed.floor === true && deps.isAgent?.(request.caller) === true) return 'go'
     const site = request.root ?? request.caller
     const network: YesNetwork = `standard:${confirmed.moduleCode}:${confirmed.group}`
     // An address that holds a line break would run two parts of the book's key together, so it is kept as it is written in a web address.

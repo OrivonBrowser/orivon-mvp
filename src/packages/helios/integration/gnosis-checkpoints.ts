@@ -25,19 +25,20 @@ export interface GnosisCheckpointDeps {
   /** As `CheckpointDeps`: told how each request to a checkpoint server ended, and how far the servers' time says this computer's clock is off. */
   readonly heard?: CheckpointDeps['heard']
   readonly onLead?: CheckpointDeps['onLead']
+  readonly route?: CheckpointDeps['route']
 }
 
 export function gnosisCheckpoints (deps: GnosisCheckpointDeps): Checkpoints {
   const now = deps.now ?? Date.now
   const chain = CHAIN_PARAMS.gnosis
-  const get = beaconJson(deps.fetch)
+  const get = beaconJson(deps.fetch, deps.route)
   /** How far this computer's clock was behind the servers' at the last fetch. */
   let leadMs = 0
   const fetcher = new CheckpointFetcher({
     run: async (): Promise<FetchOutcome> => {
       const servers = deps.servers()
       // The servers' time, where their headers agree this computer's clock is off, is what `fetchAgreedCheckpoint` judges the checkpoint by.
-      return await fetchAgreedCheckpoint(countedCheckpointGet(get, servers.checkpointBeaconApis, deps.heard), servers.checkpointBeaconApis, servers.consensusRpc, Math.floor(now() / 1000), { chain, onLead: (lead) => { leadMs = lead.ms; deps.onLead?.(lead) }, deadlineMs: FETCH_DEADLINE_MS, ...(servers.sole === true ? { minServers: 1 as const } : {}) })
+      return await fetchAgreedCheckpoint(countedCheckpointGet(get, servers.checkpointBeaconApis, deps.heard), servers.checkpointBeaconApis, servers.consensusRpc, Math.floor(now() / 1000), { chain, onLead: (lead) => { leadMs = lead.ms; deps.onLead?.(lead) }, deadlineMs: deps.route?.().firstWait(FETCH_DEADLINE_MS) ?? FETCH_DEADLINE_MS, ...(servers.sole === true ? { minServers: 1 as const } : {}) })
     },
     now,
     backoff: FAILURE_WAIT

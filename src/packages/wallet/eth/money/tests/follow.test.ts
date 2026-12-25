@@ -76,7 +76,7 @@ describe('what became of a transaction', () => {
   it('is known while a node holds it and none while no node does, though the light client has no receipt to say so with', async () => {
     const { raw, id } = await signed()
     expect(await look(unmined({ getTransaction: () => ({ hash: id }) }), id, raw)).toEqual({ state: 'known', proven: true })
-    expect(await look(unmined(), id, raw)).toEqual({ state: 'none', proven: true })
+    expect(await look(unmined(), id, raw)).toEqual({ state: 'none', proven: false })
   })
 
   it('is replaced once the count passed its nonce, only when a node answered that there is no receipt', async () => {
@@ -84,17 +84,27 @@ describe('what became of a transaction', () => {
     const world = unmined({ getTransactionReceipt: nullReceipt, getTransactionCount: () => 6 })
     expect(await look(world, id, raw)).toEqual({ state: 'replaced', proven: true })
     expect(world.calls.find((each) => each.fn === 'getTransactionCount')?.args).toEqual([account.address, 'latest'])
-    // A receipt that could not be read may be there: the count says only that something took the nonce.
-    expect(await look(unmined({ getTransactionCount: () => 6 }), id, raw)).toEqual({ state: 'none', proven: true })
+    // A receipt that could not be read may be there: the count says only that something took the nonce, and a node that has no such transaction may only have forgotten it.
+    await expect(look(unmined({ getTransactionCount: () => 6 }), id, raw)).rejects.toThrow()
   })
 
-  it('reads nothing of the count of its address when only whether a node shows it is asked', async () => {
+  it('is replaced when the proven block in which the count passed its nonce does not list it, and no answer when it does or cannot be found', async () => {
     const { raw, id } = await signed()
-    for (const getTransactionReceipt of [noReceipt, nullReceipt]) {
-      const world = unmined({ getTransactionReceipt, getTransactionCount: () => 6 })
-      expect(await moneyOver(world)('look', 'ETH_0_1', id, raw, ether, true)).toEqual({ state: 'none', proven: true })
-      expect(world.calls.some((each) => each.fn === 'getTransactionCount')).toBe(false)
-    }
+    // The nonce of the transaction was taken in block 190 of a chain at block 200.
+    const taken = (listed: readonly string[], at = 190): Chain => unmined({ blockNumber: () => 200, getTransactionCount: ([, block]) => block === undefined || block === 'latest' || Number(block) >= at ? 6 : 5, getBlock: () => ({ transactions: listed }) })
+    const world = taken([`0x${'1'.repeat(64)}`])
+    expect(await look(world, id, raw)).toEqual({ state: 'replaced', proven: true })
+    expect(world.calls.find((each) => each.fn === 'getBlock')?.args).toEqual(['0xbe'])
+    await expect(look(taken([id]), id, raw)).rejects.toThrow()
+    await expect(look(taken([], 1), id, raw)).rejects.toThrow()
+  })
+
+  it('never says replaced when only whether a node shows it is asked', async () => {
+    const { raw, id } = await signed()
+    const world = unmined({ getTransactionReceipt: nullReceipt, getTransactionCount: () => 6 })
+    expect(await moneyOver(world)('look', 'ETH_0_1', id, raw, ether, true)).toEqual({ state: 'none', proven: false })
+    expect(world.calls.some((each) => each.fn === 'getTransactionCount')).toBe(false)
+    await expect(moneyOver(unmined({ getTransactionCount: () => 6 }))('look', 'ETH_0_1', id, raw, ether, true)).rejects.toThrow()
   })
 
   it('reads the receipt again before it says replaced, since it may have been mined between the reads', async () => {

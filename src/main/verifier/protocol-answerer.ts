@@ -101,31 +101,36 @@ export function createProtocolAnswerer ({ call, providerOf, rowOf, spaceOf, keyO
     return table
   }
 
+  /** The page on each route is a page of its own, with ids of its own. */
+  const keyFor = (route: FetchRoute, id: string): string => `${route}\n${id}`
+
   const bind = (provider: string, id: string, value: Bound): boolean => {
     const table = tableOf(provider)
-    const held = table.get(id)
-    // The same id for a second mount in the same space is the row's business; in another space it would let one read reach the other's files.
-    if (held !== undefined && held.generation === value.generation) {
-      if (held.partition !== value.partition || held.scheme !== value.scheme || held.route !== value.route) return false
+    const key = keyFor(value.route, id)
+    const held = table.get(key)
+    // The same id for a second mount in the same space is the row's business. In another space the newer mount takes it over, so a read under the earlier space is `denied` and never reaches the newer one's
+    // files: a row's page starts again with an empty table after a sleep, and hands out its ids again.
+    if (held !== undefined && held.generation === value.generation && held.partition === value.partition) {
+      if (held.scheme !== value.scheme) return false
       // Another row's mount under the same id is a collision only while both are of one scope: a scope's handle is new for each scope, and an integration that is added after its site ran it is read under its own row, so the id
       // of a scope that has ended is the next one's (a read of it under the earlier row is denied, since the mount is held to its row).
       if (held.row !== value.row && held.scope === value.scope) return false
       // Another scope of the row's own space: the one the id was made for has ended, and a read under its token is refused before it gets here.
-      table.delete(id)
-      table.set(id, held.scope !== value.scope ? value : { ...held, host: value.host })
+      table.delete(key)
+      table.set(key, held.scope !== value.scope ? value : { ...held, host: value.host })
       return true
     }
-    table.delete(id)
+    table.delete(key)
     if (held === undefined && table.size >= MAX_BOUND_PROTOCOL_MOUNTS) table.delete(table.keys().next().value as string)
-    table.set(id, value)
+    table.set(key, value)
     return true
   }
 
-  /** The mount `id` of `provider`, moved to the end of its table as the one read last. */
-  const touch = (provider: string, id: string, held: Bound): void => {
+  /** The mount `key` of `provider`, moved to the end of its table as the one read last. */
+  const touch = (provider: string, key: string, held: Bound): void => {
     const table = tableOf(provider)
-    table.delete(id)
-    table.set(id, held)
+    table.delete(key)
+    table.set(key, held)
   }
 
   const give = (space: string): void => {
@@ -163,9 +168,9 @@ export function createProtocolAnswerer ({ call, providerOf, rowOf, spaceOf, keyO
         hostAsked = async (route, host) => { answeredBy = host; await record?.(route) }
         args = [scheme, asked.name, space]
       } else {
-        const held = bound.get(provider)?.get(asked.mountId)
+        const held = bound.get(provider)?.get(keyFor(message.route ?? 'direct', asked.mountId))
         if (held === undefined || held.generation !== generation || held.partition !== message.partition || held.scheme !== scheme || held.row !== message.row || held.scope !== message.scope || held.route !== (message.route ?? 'direct')) return { ok: false, code: 'denied' }
-        touch(provider, asked.mountId, held)
+        touch(provider, keyFor(held.route, asked.mountId), held)
         reading = held
         hostAsked = (_route, host) => { answeredBy = host }
         readsServer = held.server
@@ -200,7 +205,8 @@ export function createProtocolAnswerer ({ call, providerOf, rowOf, spaceOf, keyO
         // A read that failed on a host started since the mount (asleep for memory, ended by a moved tunnel, crashed) is one of a mount nobody holds: the verifier host mounts again.
         if (asked.fn === 'read' && reading?.host !== undefined && answeredBy !== undefined && answeredBy !== reading.host) {
           const table = bound.get(provider)
-          if (table?.get(asked.mountId) === reading) table.delete(asked.mountId)
+          const key = keyFor(reading.route, asked.mountId)
+          if (table?.get(key) === reading) table.delete(key)
           return { ok: false, code: 'denied' }
         }
         return { ok: false, code: codeOf(error) }
