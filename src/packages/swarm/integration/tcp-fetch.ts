@@ -55,6 +55,9 @@ function bodyBytes (body: BodyInit | null | undefined): Uint8Array | undefined {
   throw new Error('a request of the page carries text or bytes only')
 }
 
+/** Whether an address is one this `fetch` reaches: it makes no TLS connection, so no https one. */
+export const reachesAddress = (address: string): boolean => !address.startsWith('https:')
+
 export function createTcpFetch (connect: Connect): Fetch {
   return async (input, init) => {
     const url = new URL(input)

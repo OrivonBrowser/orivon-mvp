@@ -39,7 +39,7 @@ export const UPLOAD_STATE = { sending: 'Uploading', paused: 'Waiting', done: 'Pu
 export const UPLOAD_SITE = 'A folder'
 
 export const OWN_ADDRESS_LABEL = 'Address of your node'
-export const OWN_ADDRESS_HINT = 'For a node on this computer or your home network, type the address as numbers, like http://192.168.1.20:1633. Any other address starts with https://.'
+export const OWN_ADDRESS_HINT = 'For a node on this computer or your home network, type the address as numbers, like http://192.168.1.20:1633. Orivon cannot reach a node over https yet.'
 export const OWN_ADDRESS_PLACEHOLDER = 'http://127.0.0.1:1633'
 export const OWN_TOKEN_LABEL = 'Token'
 export const OWN_TOKEN_ARIA = 'Token of the node, only if it is in restricted mode'
