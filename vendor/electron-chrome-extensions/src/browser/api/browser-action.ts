@@ -181,19 +181,9 @@ export class BrowserActionAPI {
         const tabId = tabIdOf(details)
         const action = this.getAction(extension.id)
 
-        let result
-
-        if (tabId) {
-          if (action.tabs[tabId]) {
-            result = action.tabs[tabId][propName]
-          } else {
-            result = action[propName]
-          }
-        } else {
-          result = action[propName]
-        }
-
-        return result
+        // Orivon patch (UPSTREAM.md patch 90): a property the tab has no value of its own for is the general one.
+        const own = tabId ? action.tabs[tabId]?.[propName] : undefined
+        return own ?? action[propName]
       }
 
     const setDetails = (

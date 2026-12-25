@@ -997,6 +997,9 @@ and `api/common.ts`/`impl.ts` sit on the same import path and needed no patch of
     `onRemoveListener` return before anything reads `extensionId` or `eventName` unless both are strings. Reason:
     both are plain `ipcMain.on` listeners, so a value that cannot be turned into a string threw out of one and ended
     the browser.
+90. **A tab's own action values win.** `src/browser-action.ts` lays a tab's set values over the general ones, not
+    under them, and `src/browser/api/browser-action.ts`'s getters answer the general value for a property the tab has
+    none of. Reason: Chrome's rule; an extension that cleared the general badge lost every tab's count.
 
 Nothing else changed; upstream code is not reformatted.
 

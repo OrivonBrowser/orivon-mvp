@@ -255,7 +255,11 @@ export const injectBrowserAction = () => {
 
         const activeTabId = this.tab
         const tabInfo = activeTabId > -1 ? action.tabs[activeTabId] : {}
-        const info = { ...tabInfo, ...action }
+        // Orivon patch (UPSTREAM.md patch 90): a value set for the tab wins over the general one, as in Chrome.
+        const info = { ...action }
+        for (const [key, value] of Object.entries(tabInfo ?? {})) {
+          if (value !== undefined && value !== null) info[key] = value
+        }
 
         this.title = typeof info.title === 'string' ? info.title : ''
 
