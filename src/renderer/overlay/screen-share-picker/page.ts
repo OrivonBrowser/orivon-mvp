@@ -18,7 +18,8 @@ const isRecord = (value: unknown): value is Record<string, unknown> => typeof va
 
 export const screenSharePickerPage: OverlayPage = {
   mount (content, overlay: Overlay) {
-    const root = h('div', { className: 'picker', tabIndex: -1 })
+    // Arming from the start: until main has sent the cards there is nothing to share, and the panel must not look as if there were.
+    const root = h('div', { className: 'picker arming', tabIndex: -1 })
     root.setAttribute('role', 'dialog')
     content.append(root)
 
