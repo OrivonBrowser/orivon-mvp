@@ -87,7 +87,7 @@ function explainedSpec (to: string, data: string, functions: readonly ScoreFunct
   const screening = screenEth('eth-transaction', payload, ASKING)
   if (screening === null) throw new Error('the request was not read')
   if (screening.contract === undefined || screening.call === undefined) throw new Error('the transaction was not read as a call to an unclaimed contract')
-  const words = wordsFor({ functions: [{ by: PROVIDER, functions }], contract: screening.contract.address, data: screening.call.data, signer: SIGNER })
+  const words = wordsFor({ functions: [{ by: PROVIDER, functions }], contract: screening.contract.address, chainId: 1, data: screening.call.data, signer: SIGNER })
   if (words.kind !== 'explained') throw new Error(`the provider's words were not used (${words.why})`)
   return {
     asker: { kind: 'site', origin: ASKING, scoreLevel: 2, provider: PROVIDER },

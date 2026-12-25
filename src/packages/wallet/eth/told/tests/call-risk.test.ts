@@ -4,7 +4,7 @@ import type { CallReading, CallRisk, CallRiskFacts, ProviderAnswer } from '../ca
 import type { ScreeningRisk } from '../levels.js'
 
 type Explained = Extract<CallReading, { kind: 'explained' }>
-const explained: Explained = { kind: 'explained', explainers: 1, movesValue: false, grantsPower: false, unknownKey: false }
+const explained: Explained = { kind: 'explained', explainers: 1, movesValue: false, grantsPower: false, unknownKey: false, hidden: false }
 
 /** One provider that judged the contract and explains the function, at level 3, with no flag, and a call that sends no coin: the facts of the lowest risk. */
 const FACTS: CallRiskFacts = { providers: ['judged'], reading: explained, level: 3, sendsCoin: false }
