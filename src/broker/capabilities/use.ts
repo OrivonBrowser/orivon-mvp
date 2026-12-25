@@ -2,6 +2,7 @@
 // go to a provider. It reads the standards registry and the code-grant ledger and consults no provider, so
 // the answer to a page never depends on what happens to be installed beyond what the grant itself shows.
 
+import { createHeldUse } from './use-held.js'
 import { BUDGET_REASON, USE_LIMITS } from '../../contracts/index.js'
 import { topLevel } from '../../standards/call-context.js'
 import { streamingFunctions } from '../../standards/module-format.js'
@@ -283,14 +284,7 @@ export function createUseCapability ({ ledger, standards, standardSwitch, now, c
     return usedThrough >= figure ? { kind: 'through', site: served, code: counted, group, budget: figure, used: usedThrough } : undefined
   }
 
-  /** What the calls under way may still use, by holder and group and, for a site's call through an integration, by the site: in memory, since a call that ends with the browser is not counted either. */
-  const held = new Map<string, number>()
-  const heldFor = (key: string): number => held.get(key) ?? 0
-  const hold = (key: string, amount: number): void => {
-    const left = heldFor(key) + amount
-    if (left > 0) held.set(key, left)
-    else held.delete(key)
-  }
+  const held = createHeldUse()
 
   const budgets: UseBudgets = {
     open (caller, code, group, root): BudgetTicket {
@@ -305,27 +299,11 @@ export function createUseCapability ({ ledger, standards, standardSwitch, now, c
       // A holder with no limit is never refused for its total, and its calls are counted all the same; a site that reaches it is still held to its figure.
       const total = JSON.stringify([caller, counted, group])
       const rooted = served === undefined ? undefined : JSON.stringify([caller, counted, group, served])
-      if (reachedBudget(meter.used(caller, counted, group) + heldFor(total), budget) || (served !== undefined && meter.usedForRoot(caller, counted, group, served) + heldFor(rooted as string) >= siteCapOf(served, counted, group, budget))) {
+      if (reachedBudget(meter.used(caller, counted, group) + held.under(total), budget) || (served !== undefined && meter.usedForRoot(caller, counted, group, served) + held.under(rooted as string) >= siteCapOf(served, counted, group, budget))) {
         meter.refuse(caller, counted, group)
         throw fail('limit', 'the daily budget for this is spent', undefined, BUDGET_REASON)
       }
-      let told = false
-      let holding = 0
-      const holdIt = (amount: number): void => {
-        hold(total, amount - holding)
-        if (rooted !== undefined) hold(rooted, amount - holding)
-        holding = amount
-      }
-      return {
-        hold (amount) { if (!told) holdIt(amount) },
-        release () { holdIt(0) },
-        count (amount) {
-          if (told) return
-          holdIt(0)
-          told = true
-          meter.add(caller, counted, group, amount, served)
-        }
-      }
+      return held.ticket(rooted === undefined ? [total] : [total, rooted], (amount) => { meter.add(caller, counted, group, amount, served) })
     },
     spent (caller, code, group, root) {
       const row = ledger.get(caller, code, group)

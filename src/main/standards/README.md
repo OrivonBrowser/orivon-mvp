@@ -163,9 +163,8 @@ and before it looks for a provider, so a budget that is spent is refused whether
 settles, whichever provider answered, and a call that falls back to a second provider is still one call. A call that fails before
 the provider worked on it (nothing answers, the asker left first) counts nothing; one the provider began and did not finish
 (a deadline, an error that is not `unavailable`, the asker leaving mid-call) counts the bound, because the provider may have spent
-what it was asked to. A call under way when the budget is crossed finishes. While a call runs, the most it may use is held
-against the budget in memory (released when it is counted, spent nothing or ends), so no further call is admitted once the day's
-total and the held amounts reach the budget, and calls side by side cannot run past it by more than the last one admitted. The count is keyed by the module's code, so a profile of it cannot
+what it was asked to. A call under way finishes; what it may use is held against the budget until it is counted, so
+calls side by side pass it by no more than the last one admitted. The count is keyed by the module's code, so a profile of it cannot
 multiply the budget, and it is the broker's `use.budgets`, not a router field, that holds the budget and the day's count.
 
 **A chain's lines go to one step, each provider's under its own name.** The sink given to `callInternal` rides on `CallContext.lines` into every call made inside the chain: the first call's provider gets it as it is, a nested one gets `nestedLines` (its own name before each line, no fraction); a page's own `orivon.use` has none ([`DESIGN.md`](DESIGN.md), The step of a chain).
