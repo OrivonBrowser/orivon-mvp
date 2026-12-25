@@ -24,8 +24,7 @@ logic; see this file's Design notes below. `own-listener-media-gate.ts` is `ADR-
 it cancels a loopback image or media request from a page that holds a `tcp.listen` grant when the
 port is not one its own listeners hold, on the default session and on each session an app is served
 from, with the pure decision in [`../../broker/policy/own-listener-media.ts`](../../broker/policy/own-listener-media.ts).
-`local-node-port-gate.ts` cancels, in every session, a request from any page to a loopback port a local node holds
-(`local-node-ports.ts` is the pure decision), so no page can time a node that keeps what it fetched.
+`local-node-port-gate.ts` and `app-socket-gate.ts` cancel requests no page may make (`DESIGN.md`).
 `network-service-restart.ts`, `network-service-recovery.ts`, `network-service-hold.ts` and `network-service-runner.ts` keep what Orivon set on Chromium's network service across its restart (the first Design note below): the hold on requests and its bound, the order of a recovery with the probe of each session that says its context is the new one, the one hold of the process, and the Electron wiring that listens for the process ending and sends each registered setting again (`reapplyAfterNetworkServiceRestart` for secure DNS and the verifier host, `reapplyToSessionsAfterNetworkServiceRestart` for the verifier's certificate check). `network-service-test-seam.ts` is what a test build exposes of all this.
 `app-files-by-url.ts` is `ADR-0070`'s Electron half: on the same sessions it redirects an app page's image or
 media request for `/orivon/app/<path>` to the `orivon-file:` scheme and answers that scheme with the app's own

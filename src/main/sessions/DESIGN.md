@@ -23,3 +23,14 @@ pass every other test. `tab-capture-media.ts` reads the committed main frame, an
 **The local node gate judges a name by what it resolves to.** A request to a held port on a name is cancelled when an
 answer is this computer. It is asked only where `resolveProxy` answers `DIRECT`: behind a proxy the proxy looks the name
 up, and asking here would tell this computer's resolver.
+
+## Requests a session cancels whatever the page's policy says
+
+`local-node-port-gate.ts` cancels, in every session, a request from any page to a loopback port a local node holds
+(`local-node-ports.ts` is the pure decision), so no page can time a node that keeps what it fetched.
+
+`app-socket-gate.ts` cancels, on each session an app is served from, a WebSocket that a page of a served app's origin
+opens outside its own host and its `tcp.connect` grant, whether or not the page carries the served CSP: a document a
+service worker made carries none. The decision is
+[`../../broker/policy/app-socket.ts`](../../broker/policy/app-socket.ts), and it admits what `connect-src` admits.
+An extension's frame and a worker's request with no frame are left to their own policies.

@@ -96,7 +96,8 @@ export function createNameUpdates (
   /** What `content`, the name's content now, means for the pin. */
   async function comparedToPin (hintedUrl: string, origin: string, pin: PinRecord, content: ContentAddress, context: LoadContext): Promise<LoadResult> {
     const fromCid = pin.content?.cid
-    if (content.cid === fromCid) {
+    // Files marked as damaged are fetched again from the root the pin names, which is where they came from.
+    if (content.cid === fromCid && !await options.storage.readFullCheckMark(origin)) {
       const previous = await loadCheckRecord(options.storage, origin)
       await saveCheckRecord(options.storage, origin, checkRecord(options.now(), previous?.validators, previous?.manifestLeaf ?? await pinnedManifestLeaf(options.storage, origin)))
       return { outcome: 'up-to-date', canonicalOrigin: origin, atPinnedContent: true }

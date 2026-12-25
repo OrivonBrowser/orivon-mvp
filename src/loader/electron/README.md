@@ -47,7 +47,9 @@ fire and nothing could repair the cache. So an origin whose pin or manifest fail
 that fails a whole-tree verification before it is registered (an install, or a start after a
 failure marked it), is registered and hydrated as nothing: it loads as an ordinary website, its
 hint runs `load()`, and [`../cache/install.ts`](../cache/install.ts) rewrites exactly the files
-that no longer match. The one exception stays fail-closed: an origin already served from cache, or
+that no longer match. Such a start also leaves the full-check mark, and `load()` then fetches the
+bundle again even where the app's name has not moved: a fetch that gives the bundle the pin already
+names rewrites the files with no question. The one exception stays fail-closed: an origin already served from cache, or
 holding a live grant, this session keeps a handler that denies everything, since its partition
 carries authority and must never fall through to whatever the network serves next. That is also
 what an app gets whose files fail their check at its first answer of a run

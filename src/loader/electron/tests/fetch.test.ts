@@ -67,7 +67,7 @@ describe('netFetch', () => {
     requestMock.mockReturnValue(fakeRequest([]) as never)
     await netFetch('https://x.example/a.js', new AbortController().signal)
 
-    expect(requestMock).toHaveBeenCalledExactlyOnceWith({ url: 'https://x.example/a.js', method: 'GET', credentials: 'omit', useSessionCookies: false, redirect: 'manual' })
+    expect(requestMock).toHaveBeenCalledExactlyOnceWith({ url: 'https://x.example/a.js', method: 'GET', credentials: 'omit', useSessionCookies: false, redirect: 'manual', cache: 'no-cache' })
   })
 
   it('sends the extra request headers it is given, and none otherwise', async () => {

@@ -233,6 +233,21 @@ describe('an app a failed first answer marked', () => {
   })
 })
 
+describe('a pinned manifest that cannot be read at a start', () => {
+  it('marks the app, so its next visit fetches it again', async () => {
+    const origin = 'https://manifest-lost.example'
+    const storage = await freshStorage()
+    await pinApp(storage, origin)
+    await storage.writeAsset(origin, '/.well-known/orivon.json', utf8('damaged'))
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const { serve } = await start()
+
+    await serve.restorePinnedServing(storage)
+
+    expect(await storage.readFullCheckMark(origin)).toBe(true)
+  })
+})
+
 describe('verifyDeferredTrees', () => {
   it('verifies every app of the start without a request, finds the damaged one, and leaves the healthy one answering at once', async () => {
     const storage = await freshStorage()

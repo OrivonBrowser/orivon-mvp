@@ -60,6 +60,10 @@ record is cleared and a mark is left beside its pin (`LoaderStorage.writeFullChe
 full before it registers it, as an install does; if it still fails it is not served, so its next visit loads it as a website and
 reinstalls it, and a passing verification or a reinstall clears the mark. Provisional.
 
+**What an app's handler answers on its own** ([`refusal.ts`](refusal.ts)): a refusal, a stopped app and
+a file the host would not give all carry `default-src 'none'; sandbox` and `nosniff`, since a document at
+the app's origin with no policy of its own would be bound by none of the grants.
+
 **What the served bundle's CSP admits, and why** ([`csp.ts`](csp.ts)). Set on every served
 response (`onHeadersReceived` never fires for one, A110) and rebuilt from the live grants per
 request. `csp.ts` gives the reasons for `script-src`'s eval sources and for the `data:`/`blob:`
@@ -106,5 +110,10 @@ session with any `webRequest` listener, which is every session of the product, E
 redirect's status and headers together with the final hop's body (measured on 44.0, 44.7 and 45 beta, for fetch,
 XHR and navigation), so a bare 302 would load the entry with no served CSP, no nosniff and no isolation. The 302
 therefore carries the same `policyHeaders` and content type the entry carries. The `fetch` status still reads 302.
-`serve.ts` and `live-serve.ts` are the only places the loader issues a redirect; a third-party hop is passed through
-as the host sent it.
+`serve.ts` and `live-serve.ts` are the only places the loader issues a redirect of its own.
+
+**A redirect from a third-party host is not passed through as sent** ([`reach-redirect.ts`](reach-redirect.ts)). The
+document at the end of a chain gets the headers of the chain's first redirect and none of its own (measured, Electron
+44), so a host's redirect keeps only its `Location`, cookies and caching headers (a subresource's also its type). One
+that points back to the app's own origin carries the app's own policy headers, and a navigation that came back through
+more than one redirect is answered with a page that loads the same address again, with no redirect in front of it.
