@@ -2,7 +2,7 @@
 // once accepted, lets the integration run; 'Remove' takes it out of the browser after a confirmation. Both find the integration
 // by its row id in main, whatever the popup sent.
 import { askCaller } from '../consent/ask-caller.js'
-import { keepsKeysHere } from '../integrations/row-decorators.js'
+import { keepsKeysHere } from '../integrations/kept-keys.js'
 import type { SubsystemContext } from '../registry.js'
 
 const REMOVE = 1
@@ -15,7 +15,7 @@ export function integrationActionsOf (ctx: SubsystemContext): (id: string, actio
     const asked = await askCaller(undefined, {
       kind: 'confirm',
       title: `Remove ${row.name}?`,
-      message: `${row.name} stops, and what it was given in this browser is taken back.${keepsKeysHere(row) ? ' Its recovery phrases are deleted with it. Back them up first.' : ''}`,
+      message: `${row.name} stops, and what it was given in this browser is taken back.${keepsKeysHere(row.declaration) ? ' Its recovery phrases are deleted with it. Back them up first.' : ''}`,
       buttons: ['Keep it', 'Remove'],
       cancelId: 0,
       guarded: [REMOVE],
