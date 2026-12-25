@@ -16,7 +16,8 @@ vi.mock('electron', () => ({
   ipcMain: { handle: vi.fn(), on: vi.fn() },
   BrowserWindow: { fromWebContents: vi.fn() },
   nativeImage: { createFromBuffer: vi.fn() },
-  powerMonitor: {}
+  powerMonitor: {},
+  webContents: { fromFrame: vi.fn() }
 }))
 
 const setFetch = vi.fn<(next: (url: string, init?: RequestInit) => Promise<Response>) => void>()
@@ -170,6 +171,15 @@ describe('startWebStore', () => {
     expect(options['autoUpdate']).toBe(true)
     expect(options['allowlist']).toBeUndefined()
     expect(options['preloadPath']).toBe('/preload.js')
+  })
+
+  it('names the extension id in the install question, the one thing a store page cannot dress up', async () => {
+    const prompt = vi.fn<InstallContext['prompt']>(async () => false)
+    await startWebStore({ ...ctxWith(prompt), privateSession: false }, '/preload.js')
+    const options = installChromeWebStore.mock.lastCall?.[0] as Record<string, any>
+    const id = 'abcdefghijklmnopabcdefghijklmnop'
+    await options['beforeInstall']({ id, manifest: { manifest_version: 3, name: 'Fixture', version: '1.0', permissions: ['tabs'] }, frame: {} })
+    expect(prompt.mock.calls[0]?.[0].detail).toBe(`Read your browsing history\n\nExtension ID ${id}`)
   })
 
   it('in a private runtime keeps the page APIs, runs no updater and denies every install with no question', async () => {

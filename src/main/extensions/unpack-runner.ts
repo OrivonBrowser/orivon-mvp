@@ -189,6 +189,27 @@ export function peekManifest (archive: Buffer): Record<string, unknown> {
   return readManifestObject(parsed, 'archive')
 }
 
+const LOCALE_MESSAGES = /^_locales\/[^/]+\/messages\.json$/
+
+/** Every language's `messages.json` in the archive, each as message name (lower case) to text; one that is too big or does not parse is left out. */
+export function peekLocaleCatalogs (archive: Buffer): ReadonlyArray<ReadonlyMap<string, string>> {
+  const catalogs: Array<ReadonlyMap<string, string>> = []
+  for (const entry of new AdmZip(archive).getEntries()) {
+    const { size, compressedSize } = entry.header
+    if (!LOCALE_MESSAGES.test(entry.entryName) || size > MAX_MANIFEST_BYTES || size / Math.max(compressedSize, 1) > MAX_ENTRY_RATIO) continue
+    try {
+      const parsed = readManifestObject(JSON.parse(entry.getData().toString('utf8')), entry.entryName)
+      catalogs.push(new Map(Object.entries(parsed).flatMap(([key, value]) => {
+        const message = (value as { message?: unknown } | null)?.message
+        return typeof message === 'string' ? [[key.toLowerCase(), message] as const] : []
+      })))
+    } catch {
+      continue
+    }
+  }
+  return catalogs
+}
+
 export function writeManifestOver (dir: string, manifestJson: string): void {
   writeFileSync(join(dir, 'manifest.json'), manifestJson)
 }
