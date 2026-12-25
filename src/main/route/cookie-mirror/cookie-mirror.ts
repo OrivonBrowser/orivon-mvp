@@ -481,10 +481,7 @@ export function createCookieMirror (deps: CookieMirrorDeps): CookieMirror {
       return step(end)
     },
     settle: () => step(async () => { if (!asked) await clearRecorded() }),
-    forget: async () => {
-      await step(forgetSites)
-      if (owed) throw new Error('a tunnel profile session still holds copied cookies; the clear stays owed')
-    },
+    forget: () => step(forgetSites).then(() => { if (owed) throw new Error('copied cookies are still in a tunnel profile; the clear stays owed') }),
     idle: async () => {
       for (;;) {
         await Promise.resolve()

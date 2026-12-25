@@ -149,8 +149,7 @@ the same way either way (https, port 443, every address public unicast), but onl
 rebind window a second, unpinned resolution would otherwise leave (`net` cannot pin a request to
 an address a check already resolved, confirmed against Electron 44's API, the same gap
 `open-questions.md`'s A66 names for a different caller) -- when `HostConfig.ccipDirect` says main
-found no proxy in front of the default session, nor, asked before the dial (`address-lookup`), in
-front of that host, since a proxy rule can answer by address. With one, the request goes back through
+found no proxy for the session or that host. With one, the request goes back through
 `net` by hostname instead: a proxy must keep doing the resolving, never be silently gone around for
 one kind of request (T20), so the residual rebind window is accepted there rather than closed by
 bypassing it. **While the whole browser is on the tunnel** (`HostConfig.front`) the host fetches with `net.request` and answers
@@ -158,9 +157,7 @@ the front's proxy challenge itself, for that front's address and port alone ([`f
 `login` event and would end at the front's `407`; main points the process's own requests at the front with `app.setProxy`, a name is
 never resolved on this computer (`resolveHost` refuses, and a CCIP-Read check resolves nothing, the far end does), and `unproxiedGateways` and `ccipDirect` are empty and false, so
 none of the host's direct routes is taken. Main restarts the host when the setting flips. `ccipDirect` is a snapshot taken once, when the host starts
-(`main/verifier/verifier-subsystem.ts`'s `ccipDirectFor`, checked against a generic URL since a
-CCIP-Read destination is not known yet, and `HostConfig.serversProxied` keeps the light client's servers off
-a direct dial when a proxy applies to one of them); a proxy turned on mid-run is not seen until the host
+(`ccipDirectFor`, then per host: [`DESIGN.md`](DESIGN.md)); a proxy turned on mid-run is not seen until the host
 restarts, the same shape as `security-model.md` T40's own snapshot. The one OTHER path around
 `net` is [`dns-fallback.ts`](dns-fallback.ts), only for a gateway that had no proxy configured when
 the host started (ADR-0030's 2026-09-26 amendment); taking it for a proxied gateway would silently

@@ -5,7 +5,12 @@ import { webRequestOwnerFor } from '../sessions/web-request-owner.js'
 import { OpenRequests } from './open-requests.js'
 import { targetsVerifiedHost, verifiedHostFilter } from './partition-stamp.js'
 
-export function watchOpenRequests (target: Session, open: OpenRequests<Session>): void {
+const open = new OpenRequests<Session>()
+
+/** Whether any watched session still has a request being answered. */
+export const answeringRequests = (): boolean => open.any()
+
+export function watchOpenRequests (target: Session): void {
   const owner = webRequestOwnerFor(target)
   const filter = verifiedHostFilter()
   // From its first bytes: a request still waiting for an answer was counted as a use when it was made.

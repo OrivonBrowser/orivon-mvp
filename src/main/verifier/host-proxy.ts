@@ -42,6 +42,11 @@ export async function serversProxied (lightClient: HostConfig['lightClient']): P
   return (await Promise.all(servers.map(proxyApplies))).includes(true)
 }
 
+/** What the host may dial around the proxy setting; nothing through the tunnel or under the test seam (`never`). */
+export async function directDials (never: boolean, lightClient: HostConfig['lightClient']): Promise<Pick<HostConfig, 'ccipDirect' | 'serversProxied'>> {
+  return { ccipDirect: await ccipDirectFor(never), ...(!never && await serversProxied(lightClient) && { serversProxied: true as const }) }
+}
+
 /**
  * The tunnel's front the host fetches through while the whole browser is on the tunnel, once the requests made with no session
  * have been pointed at it (`app.setProxy`, which the host's checks of whether a proxy applies read); undefined otherwise.
