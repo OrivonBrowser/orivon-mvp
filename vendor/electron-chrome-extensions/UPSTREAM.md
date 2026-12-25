@@ -953,6 +953,10 @@ and `api/common.ts`/`impl.ts` sit on the same import path and needed no patch of
     `getContexts` does too. Reason: a window the display server took away is destroyed with no `close`, stays in
     `tabToWindow`, and every read of it (its `id` included) throws "Object has been destroyed"; the next tab to
     end then threw from `onActivated` out of the embedder's tab activation.
+78. **A listener message whose names are not strings is dropped.** `src/browser/router.ts`: `onAddListener` and
+    `onRemoveListener` return before anything reads `extensionId` or `eventName` unless both are strings. Reason:
+    both are plain `ipcMain.on` listeners, so a value that cannot be turned into a string threw out of one and ended
+    the browser.
 
 Nothing else changed; upstream code is not reformatted.
 
