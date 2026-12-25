@@ -8,7 +8,7 @@ import type { StartupRefusal } from './cli-events.js'
 import type { OrivonNative } from '../../../contracts/index.js'
 import { ClaudeSession, openSession } from './session.js'
 import { answerSignature, fingerprintOf, picturesOf, replayOf, signaturesOf, startsWith, textOf, turnOf, userLine } from './conversation.js'
-import { MAX_SESSIONS, SESSION_IDLE_MS } from './limits.js'
+import { MAX_BUSY_PER_CALLER, MAX_SESSIONS, SESSION_IDLE_MS } from './limits.js'
 import type { EffortLevel } from './limits.js'
 import type { ModelItem } from '../../../standards/llm/model-types.js'
 
@@ -22,6 +22,13 @@ export interface ManagerDeps {
   readonly onStartRefused?: (why: StartupRefusal) => void
 }
 
+/** Whom a session answers: who it counts against, and the space and site id the browser retires it by. */
+export interface SessionOwner {
+  readonly caller: string
+  readonly partition?: string
+  readonly siteId?: string
+}
+
 export interface Lease {
   readonly session: ClaudeSession
   /** The signatures of the call's messages: with the answer's, what the session holds once the answer is read. */
@@ -30,7 +37,9 @@ export interface Lease {
 
 export interface SessionManager {
   /** The session the next answer to `request` is read from, ready to read it. A session runs with one model and one effort: a call that differs in either is answered by another. */
-  lease (request: ModelRequest, model: string, effort: EffortLevel | undefined, key: string | undefined): Promise<Lease>
+  lease (request: ModelRequest, model: string, effort: EffortLevel | undefined, key: string | undefined, owner?: SessionOwner): Promise<Lease>
+  /** Ends the sessions of the spaces and site ids the browser retired (`OrivonIntegrationHost.onForget`); `cleared` retires every space. */
+  forget (partitions: readonly string[], cleared: boolean, siteIds: readonly string[]): Promise<void>
   /** The answer was read to its end: the session is kept (a conversation with an id) or ended. */
   finish (lease: Lease, items: readonly ModelItem[], keep: boolean): Promise<void>
   /** The answer failed or was cancelled: the session is ended. */
@@ -55,6 +64,10 @@ function answerWaiting (session: ClaudeSession, results: readonly ModelMessage[]
 export function createSessionManager (deps: ManagerDeps): SessionManager {
   const all = new Set<ClaudeSession>()
   const byKey = new Map<string, ClaudeSession>()
+  const owners = new WeakMap<ClaudeSession, SessionOwner>()
+  /** The calls of each caller that are still being given a session, counted with the sessions it is being answered in. */
+  const leasing = new Map<string, number>()
+  const answering = (caller: string): number => [...all].filter((session) => session.busy && owners.get(session)?.caller === caller).length + (leasing.get(caller) ?? 0)
 
   async function end (session: ClaudeSession): Promise<void> {
     all.delete(session)
@@ -85,39 +98,63 @@ export function createSessionManager (deps: ManagerDeps): SessionManager {
     return true
   }
 
-  return {
-    async lease (request, model, effort, key) {
-      const signatures = signaturesOf(request.input)
-      const fingerprint = fingerprintOf(model, effort, request.instructions, request.tools ?? [])
-      const kept = key === undefined ? undefined : byKey.get(key)
-      if (kept !== undefined) {
-        if (kept.busy) throw failureError('rate-limit')
-        if (!kept.ended && continues(kept, request, fingerprint, signatures)) {
-          kept.busy = true
-          return { session: kept, signatures }
-        }
-        await end(kept)
+  async function give (request: ModelRequest, model: string, effort: EffortLevel | undefined, key: string | undefined, owner: SessionOwner | undefined): Promise<Lease> {
+    const signatures = signaturesOf(request.input)
+    const fingerprint = fingerprintOf(model, effort, request.instructions, request.tools ?? [])
+    const kept = key === undefined ? undefined : byKey.get(key)
+    if (kept !== undefined) {
+      if (kept.busy) throw failureError('rate-limit')
+      if (!kept.ended && continues(kept, request, fingerprint, signatures)) {
+        kept.busy = true
+        return { session: kept, signatures }
       }
-      await makeRoom()
-      const version = await deps.version()
-      const session = await openSession({
-        native: deps.native,
-        version,
-        key: key ?? '',
-        fingerprint,
-        model,
-        ...(effort === undefined ? {} : { effort }),
-        instructions: request.instructions,
-        tools: request.tools ?? [],
-        now: deps.now,
-        ...(deps.startTimeoutMs === undefined ? {} : { startTimeoutMs: deps.startTimeoutMs }),
-        ...(deps.onStartRefused === undefined ? {} : { onStartRefused: deps.onStartRefused })
-      })
-      session.busy = true
-      all.add(session)
-      if (key !== undefined) byKey.set(key, session)
-      session.send(userLine(replayOf(request.input)))
-      return { session, signatures }
+      await end(kept)
+    }
+    await makeRoom()
+    const version = await deps.version()
+    const session = await openSession({
+      native: deps.native,
+      version,
+      key: key ?? '',
+      fingerprint,
+      model,
+      ...(effort === undefined ? {} : { effort }),
+      instructions: request.instructions,
+      tools: request.tools ?? [],
+      now: deps.now,
+      ...(deps.startTimeoutMs === undefined ? {} : { startTimeoutMs: deps.startTimeoutMs }),
+      ...(deps.onStartRefused === undefined ? {} : { onStartRefused: deps.onStartRefused })
+    })
+    session.busy = true
+    all.add(session)
+    if (owner !== undefined) owners.set(session, owner)
+    if (key !== undefined) byKey.set(key, session)
+    session.send(userLine(replayOf(request.input)))
+    return { session, signatures }
+  }
+
+  return {
+    async lease (request, model, effort, key, owner) {
+      if (owner === undefined) return await give(request, model, effort, key, owner)
+      const { caller } = owner
+      // Pages of one site that never read their answers must not leave no session for anybody else.
+      if (answering(caller) >= MAX_BUSY_PER_CALLER) throw failureError('rate-limit')
+      leasing.set(caller, (leasing.get(caller) ?? 0) + 1)
+      try {
+        return await give(request, model, effort, key, owner)
+      } finally {
+        const left = (leasing.get(caller) ?? 1) - 1
+        if (left === 0) leasing.delete(caller)
+        else leasing.set(caller, left)
+      }
+    },
+    async forget (partitions, cleared, siteIds) {
+      await Promise.all([...all].filter((session) => {
+        const owner = owners.get(session)
+        if (owner === undefined) return false
+        if (owner.siteId !== undefined && siteIds.includes(owner.siteId)) return true
+        return owner.partition !== undefined && (cleared || partitions.includes(owner.partition))
+      }).map(end))
     },
     async finish (lease, items, keep) {
       const { session } = lease

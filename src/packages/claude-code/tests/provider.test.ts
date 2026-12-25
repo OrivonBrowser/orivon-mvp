@@ -356,6 +356,28 @@ describe('a conversation kept in a running program', () => {
     expect(sessions(r.fake)).toHaveLength(2)
   })
 
+  it('goes on in the same program for a site on the space it had, and starts another after its data was cleared', async () => {
+    const r = rig()
+    const first = ask('script:plain', { conversationId: 'c1' })
+    await r.call(first, { partition: 'space-1' })
+    await r.call(next(first, 'more'), { partition: 'space-1' })
+    expect(sessions(r.fake)).toHaveLength(1)
+    await r.call(next(next(first, 'more'), 'again'), { partition: 'space-2' })
+    expect(sessions(r.fake)).toHaveLength(2)
+  })
+
+  it('ends the programs of a space the browser retired, and of a site it ended, and no other', async () => {
+    const r = rig()
+    const talk = async (name: string, partition: string, siteId: string): Promise<unknown> => await r.call(ask('script:plain', { conversationId: name }), { partition, siteId })
+    await talk('a', 'space-a', 'site-a')
+    await talk('b', 'space-b', 'site-b')
+    await talk('c', 'space-c', 'site-c')
+    await r.provider.manager.forget(['space-a'], false, ['site-b'])
+    expect(r.provider.manager.open()).toBe(1)
+    await r.provider.manager.forget([], true, [])
+    expect(r.provider.manager.open()).toBe(0)
+  })
+
   it('refuses a second call while the conversation is being answered', async () => {
     const r = rig({}, { paid: true })
     const controller = new AbortController()

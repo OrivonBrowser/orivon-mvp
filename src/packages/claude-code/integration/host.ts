@@ -18,6 +18,7 @@ let push: (() => void) | undefined
 const provider = createClaudeProvider({ native, settings, host: surface, now: Date.now, changed: () => { push?.(); surface.report(factsOf(provider, settings)) } })
 push = serveChannel(provider, settings)
 surface.provide(MODEL_CODE, provider.implementation)
+surface.onForget(async (partitions, cleared, siteIds) => { await provider.manager.forget(partitions, cleared, siteIds) })
 surface.report(factsOf(provider, settings))
 void carryChoices({ fetch: async (input, init) => await window.fetch(input, init), settings, sleep: async (ms) => await new Promise((resolve) => { setTimeout(resolve, ms) }) }).then((outcome) => {
   if (outcome === 'imported') { push?.(); surface.report(factsOf(provider, settings)) }

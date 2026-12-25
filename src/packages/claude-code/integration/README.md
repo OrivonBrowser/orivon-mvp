@@ -3,7 +3,8 @@
 **How a call goes.** The version and the login of the program are read (`login.ts`, two fixed commands, no model call). A conversation is held in a running program (`session-manager.ts`): it is told the instructions and
 the name of this package's tool server in `initialize`, the model and effort in `apply_flag_settings`, which `get_settings` confirms, and it reaches the caller's tools by `mcp_message` requests on its own lines
 (`wire.ts`). No file is written, nothing listens on a port, and the command line is one fixed list (`declaration.ts`).
-
+(`wire.ts`). No file is written, nothing listens on a port, and the command line is one fixed list (`declaration.ts`). A conversation is kept under the space the browser keeps for the site, so a Clear of the
+site's data starts a new program, and the programs of a retired space or site are ended (`onForget`). One caller is answered in all but one of the sessions at most, so another is still answered.
 | File | Job |
 |---|---|
 | `declaration.ts`, `pages.ts`, `host.ts` | The declaration with the program and its commands, the two documents, and the script of the hidden page |
