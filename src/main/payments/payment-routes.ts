@@ -129,7 +129,7 @@ function feeWords (route: Route, words: RouteWords): string {
   return parts.length === 0 || parts.includes(undefined) ? 'fee not priced' : `fee ${parts.join(' + ')}`
 }
 
-/** `0.0085 ETH (Ethereum)`: what a leg takes or delivers, in its own coin; only the coin when its decimals are not known. */
+/** What a leg takes or delivers, in its own coin with its network; only the coin when its decimals are not known. */
 export function coinWords (units: bigint, asset: AssetRef, words: Pick<RouteWords, 'decimalsOf'>): string {
   const decimals = words.decimalsOf(asset)
   return decimals === undefined ? assetWords(asset) : `${formatUnits(units, decimals)} ${assetWords(asset)}`
