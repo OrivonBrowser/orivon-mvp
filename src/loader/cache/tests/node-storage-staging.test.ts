@@ -83,3 +83,39 @@ describe('nodeLoaderStorage staging', () => {
     expect(await storage.readAssetStream(ORIGIN, '/missing.bin')).toBeUndefined()
   })
 })
+
+describe('a version that turns a file into a folder, or a folder into a file', () => {
+  async function commit (storage: ReturnType<typeof nodeLoaderStorage>, path: string, text: string): Promise<void> {
+    const writer = await storage.openStaged(ORIGIN)
+    await writer.write(utf8(text))
+    await writer.close()
+    await storage.commitStaged(ORIGIN, writer.id, path)
+  }
+  const read = async (storage: ReturnType<typeof nodeLoaderStorage>, path: string): Promise<string | undefined> => {
+    const bytes = await storage.readAsset(ORIGIN, path)
+    return bytes === undefined ? undefined : new TextDecoder().decode(bytes)
+  }
+
+  it.each(['commit', 'write'])('puts a folder where a file was (%s)', async (way) => {
+    const { storage } = await freshStorage()
+    await storage.writeAsset(ORIGIN, '/about', utf8('one'))
+    await storage.writeAsset(ORIGIN, '/kept.js', utf8('kept'))
+
+    if (way === 'commit') await commit(storage, '/about/index.html', 'two')
+    else await storage.writeAsset(ORIGIN, '/about/index.html', utf8('two'))
+
+    expect(await read(storage, '/about/index.html')).toBe('two')
+    expect(await read(storage, '/kept.js')).toBe('kept')
+  })
+
+  it.each(['commit', 'write'])('puts a file where a folder was (%s)', async (way) => {
+    const { storage } = await freshStorage()
+    await storage.writeAsset(ORIGIN, '/about/index.html', utf8('one'))
+    await storage.writeAsset(ORIGIN, '/about/more/a.js', utf8('one'))
+
+    if (way === 'commit') await commit(storage, '/about', 'two')
+    else await storage.writeAsset(ORIGIN, '/about', utf8('two'))
+
+    expect(await read(storage, '/about')).toBe('two')
+  })
+})

@@ -64,7 +64,7 @@ class ProxyDown extends Error {}
 
 async function untilAbandoned<T> (work: Promise<T>, signal: AbortSignal): Promise<T> {
   return await new Promise((resolve, reject) => {
-    if (signal.aborted) { reject(abandoned()); return }
+    if (signal.aborted) { work.catch(() => {}); reject(abandoned()); return }
     const onAbort = (): void => { reject(abandoned()) }
     signal.addEventListener('abort', onAbort, { once: true })
     work.then(resolve, reject).finally(() => { signal.removeEventListener('abort', onAbort) })

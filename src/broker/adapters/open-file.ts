@@ -8,6 +8,7 @@ import { createReadStream, createWriteStream, open as fsOpenCallback, read, writ
 import type { ReadStream, WriteStream } from 'node:fs'
 import { open as fsOpen } from 'node:fs/promises'
 import { Readable, Writable } from 'node:stream'
+import { LIMITS } from '../../contracts/index.js'
 import type { OpenedFile } from '../broker-contracts.js'
 import type { CloseReason } from '../handles/handle-contracts.js'
 import { modeOf } from './file-mode.js'
@@ -66,7 +67,7 @@ export function openFile (path: string, flags: string): Promise<OpenedFile> {
         // growing the file after this stat is a short read exactly as
         // permitted; one shrinking it is `handle.read`'s own EOF case.
         const { size } = await handle.stat()
-        const clamped = Math.max(0, Math.min(length, size - position))
+        const clamped = Math.max(0, Math.min(length, size - position, LIMITS.fileReadBytes))
         const buffer = Buffer.alloc(clamped)
         const { bytesRead } = await handle.read({ buffer, position, length: clamped })
         // Same copy discipline as readFile above -- see that method's own

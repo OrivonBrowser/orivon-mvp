@@ -5,6 +5,8 @@
 // Electron import, so favicon.ts and bookmarks.ts stay importable under
 // plain vitest.
 
+import { iconIsBounded } from './icon-bounds.js'
+
 /** Generous enough for an SVG that embeds a raster image inline -- a real
  * shape (web3compass.net's own icons run 57 KiB doing exactly this), and
  * several times what any bitmap favicon format needs. */
@@ -177,12 +179,13 @@ export function oneIcoImage (bytes: Uint8Array): Uint8Array {
 }
 
 /** `bytes` as a base64 `data:` URL labelled by sniffImageType, or `null` for
- * anything it does not recognise. The only way this codebase builds an
+ * anything it does not recognise or that is too much to draw (icon-bounds.ts). The only way this codebase builds an
  * icon's `data:` URL, so a label always matches the bytes it names. */
 export function toDataUrl (bytes: Uint8Array): string | null {
   const type = sniffImageType(bytes)
   if (type === null) return null
   const kept = type === 'image/x-icon' ? oneIcoImage(bytes) : bytes
+  if (!iconIsBounded(type, kept, (url) => decodeDataUrl(url, MAX_FAVICON_BYTES), sniffImageType)) return null
   return `data:${type};base64,${Buffer.from(kept).toString('base64')}`
 }
 

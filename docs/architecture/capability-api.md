@@ -349,7 +349,9 @@ orivon.net.localAddresses()          // => Promise<LookupAddress[]>  needs tcp.l
                                       //   udp.bind.network; empty behind a proxy or tunnel
 
 // --- fs, rooted at the app's files directory ---
-orivon.fs.readFile(path)             // => Promise<Uint8Array>  byte-oriented, no encoding option (A12)
+orivon.fs.readFile(path)             // => Promise<Uint8Array>  byte-oriented, no encoding option (A12);
+                                      //   'limit' past LIMITS.wholeFileReadBytes. One FileHandle.read answers
+                                      //   at most LIMITS.fileReadBytes, so a longer length comes back short
 orivon.fs.writeFile(path, data)      // => Promise<void>
 orivon.fs.readFileSync(path)         // => Uint8Array  the one synchronous call (ADR-0016); genuinely blocks
 orivon.fs.open(path, flags)          // => Promise<FileHandle>

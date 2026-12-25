@@ -15,10 +15,17 @@ import { applyTabSignals } from './tab-signals.js'
 import { carryHistory, listOf } from './tab-history.js'
 import { EMPTY_OUTER, keepBehind, leaveView } from './tab-outer-history.js'
 import { appTabArgsFor, appTabOrigins, appTabViews, dashboardViews, makeDashboardView, makeTabView, wireView } from './tab-view.js'
-import type { WebContentsView } from 'electron'
+import type { WebContents, WebContentsView } from 'electron'
+
+/** A view's page, or undefined once it is closed: Electron leaves a closed view's webContents undefined, and other code
+ * closes parked pages (an update settling, a block). */
+function pageOf (view: WebContentsView): WebContents | undefined {
+  const page = view.webContents as WebContents | undefined
+  return page === undefined || page.isDestroyed() ? undefined : page
+}
 
 function closeView (view: WebContentsView): void {
-  if (!view.webContents.isDestroyed()) view.webContents.close()
+  pageOf(view)?.close()
 }
 
 /** The identity a view parks under, so a tab returning to it can find it
@@ -43,12 +50,13 @@ function parkKeyFor (partition: string | undefined, isAppTab: boolean, origin: s
 function retireView (record: TabRecord, view: WebContentsView, partition: string | undefined): void {
   record.host.devtools?.closeFor(view.webContents)
   const key = parkKeyFor(partition, appTabViews.has(view), appTabOrigins.get(view) ?? null)
-  if (key === undefined || partition === INTERNAL_PARTITION || view.webContents.isDestroyed()) {
+  const page = pageOf(view)
+  if (key === undefined || partition === INTERNAL_PARTITION || page === undefined) {
     closeView(view)
     return
   }
   record.parkedViews.set(key, view)
-  void view.webContents.loadURL('about:blank')
+  void page.loadURL('about:blank')
 }
 
 /** The view this tab parked for `target`, if it can serve it. Its app-tab
@@ -61,7 +69,7 @@ function takeParkedView (record: TabRecord, partition: string | undefined, appTa
   const view = record.parkedViews.get(key)
   if (view === undefined) return undefined
   record.parkedViews.delete(key)
-  if (!view.webContents.isDestroyed() && appTabViews.has(view) === (appTabArgs !== undefined)) return view
+  if (pageOf(view) !== undefined && appTabViews.has(view) === (appTabArgs !== undefined)) return view
   closeView(view)
   return undefined
 }

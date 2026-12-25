@@ -345,7 +345,8 @@ export function wireView (id: string, record: TabRecord): void {
     // whatever document it held, and this is the only remaining chance to
     // release it.
     releaseOriginDocument(wc, record.host.broker)
-    if (shown()) record.host.forgetTab(id)
+    if (shown()) { record.host.forgetTab(id); return }
+    for (const [key, parked] of record.parkedViews) if (parked === view) record.parkedViews.delete(key)
   })
 
   wc.on('enter-html-full-screen', () => { record.host.htmlFullscreenChanged(id, true) })

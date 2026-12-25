@@ -135,6 +135,11 @@ export function refusalPage (reason: string): string {
 /** The words for an `open` that failed without saying why. */
 const NOT_REACHED = 'Orivon could not reach this site.'
 
+/** The reason phrase to write back: none when it holds what Node refuses to put on a status line. */
+function reasonFor (reason: string | undefined): string {
+  return reason === undefined || /[^\t\x20-\x7e\x80-\xff]/.test(reason) ? '' : reason
+}
+
 /** Why a front with `open` refuses a name a protocol serves, which the page of a tunnel front would not say. */
 export const ROUTED_NAME_NOT_CARRIED = 'Orivon opens this name itself, so it is never sent through your proxy.'
 
@@ -258,7 +263,14 @@ export async function startRouteFront (options: RouteFrontOptions): Promise<Rout
         const name = answer.rawHeaders[index] ?? ''
         if (!NOT_FORWARDED.has(name.toLowerCase())) forwarded.push(name, answer.rawHeaders[index + 1] ?? '')
       }
-      res.writeHead(answer.statusCode ?? 502, answer.statusMessage, forwarded)
+      try {
+        res.writeHead(answer.statusCode ?? 502, reasonFor(answer.statusMessage), forwarded)
+      } catch {
+        // The head is the far server's to write, and this is an event of its stream: a throw would end the process.
+        carrier.destroy()
+        res.writeHead(502, { Connection: 'close', 'Content-Length': 0 }).end()
+        return
+      }
       answer.pipe(res)
       // A body cut short must not leave the client waiting for the rest.
       answer.on('error', () => { res.destroy() })

@@ -365,6 +365,8 @@ class RoutingDelegate {
   }
 
   private onAddListener = (event: IpcAnyEvent, extensionId: string, eventName: string) => {
+    // Orivon patch: a page chooses both values, and one that cannot be turned into a string would throw below.
+    if (!namesListener(extensionId, eventName)) return
     // Orivon patch: same check as onRouterMessage above -- without it, one
     // loaded extension's page or worker could subscribe to any other loaded
     // extension's events by naming its id here instead of its own.
@@ -435,7 +437,8 @@ class RoutingDelegate {
     extensionId: string,
     eventName: string,
   ) => {
-    // Orivon patch: same check as onAddListener above.
+    // Orivon patch: same checks as onAddListener above.
+    if (!namesListener(extensionId, eventName)) return
     if (gMessageSenderIdCheck && !gMessageSenderIdCheck(event as IpcAnyEvent, extensionId)) {
       d(`crx-remove-listener refused: sender is not extension ${extensionId}`)
       return
@@ -514,6 +517,10 @@ type HandlerMap = Map<EventName, Handler>
 type FrameEventListener = { type: 'frame'; host: Electron.WebContents; extensionId: string }
 type SWEventListener = { type: 'service-worker'; extensionId: string }
 type EventListener = FrameEventListener | SWEventListener
+
+/** Orivon patch: true when a listener message names its extension and event as the strings they are. */
+const namesListener = (extensionId: unknown, eventName: unknown): boolean =>
+  typeof extensionId === 'string' && typeof eventName === 'string'
 
 const getHostId = (host: FrameEventListener['host']) => host.id
 const getHostUrl = (host: FrameEventListener['host']) => host.getURL?.()
