@@ -393,7 +393,7 @@ export function createUseCapability ({ ledger, standards, standardSwitch, now, c
 
     forgetCodeEverywhere: (code) => { ledger.forgetCode(code) },
 
-    holders: (code) => ledger.holders(code),
+    holders: (code) => ledger.holdersOfModule(code),
 
     setDailyBudget (holder, code, group, dailyBudget) {
       return ledger.setDailyBudget(holderOf(holder), code, group, dailyBudget)
@@ -404,7 +404,7 @@ export function createUseCapability ({ ledger, standards, standardSwitch, now, c
 
     revoke (origin, code, group) {
       const principal = canonical(origin)
-      return group === undefined ? ledger.revokeCode(principal, code) > 0 : ledger.revoke(principal, code, group)
+      return group === undefined ? ledger.revokeModule(principal, code) > 0 : ledger.revoke(principal, code, group)
     },
 
     confirmGivenUnder: (origin, code, group, under) => ledger.setGivenUnder(canonical(origin), code, group, under),

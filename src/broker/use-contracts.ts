@@ -401,7 +401,7 @@ export interface BrokerUseMethods {
    * refused one or could not list the stored ones, and a second call finishes the rest.
    */
   forgetCodeEverywhere (code: string): void
-  /** The sites that hold a grant of exactly `code`, remembered or this-time. Main's alone, for finding what an Account's removal reaches; no transport calls it. */
+  /** The sites that hold a grant of `code` or of a profile of it, remembered or this-time. Main's alone, for finding what an Account's removal reaches; no transport calls it. */
   holders (code: string): readonly string[]
   /**
    * Changes the daily budget of a metered group a holder has been granted: a site's, given by its origin, or an integration's, given by
@@ -412,7 +412,7 @@ export interface BrokerUseMethods {
   readonly budgets: UseBudgets
   /** The principals of the integrations that hold a code grant now, remembered or this-time, whether or not any record names them. Main's alone, for finding what a set-aside of records this version cannot read frees; no transport calls it. Throws `internal` when the stored ones could not be listed. */
   integrationPrincipals (): readonly Principal[]
-  /** One group, or every group of the code when `group` is absent; whether anything was removed. */
+  /** One group, or every group of the code and of its profiles when `group` is absent; whether anything was removed. */
   revoke (origin: string, code: string, group?: string): boolean
   /**
    * The person let a page that came over `under` keep a grant they gave while the files were checked: the row is kept as it is, with that word, so a load over that
