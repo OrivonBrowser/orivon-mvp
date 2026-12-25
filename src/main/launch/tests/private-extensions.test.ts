@@ -283,6 +283,17 @@ describe('the data a private session starts with', () => {
     ])
   })
 
+  it('keeps a tunnel\'s data in that tunnel\'s folder, for a tunnel no list names yet, and never in the default session', async () => {
+    profile()
+    const stored = join('Local Extension Settings', ALLOWED, '000003.log')
+    const tunnel = join('Partitions', 'tunnel-0123456789abcdef-profile', stored)
+    put(join(from, stored), 'ordinary')
+    put(join(from, tunnel), 'tunnel')
+    await copyPrivateExtensions(from, into, { log })
+    expect(readFileSync(join(into, stored), 'utf8')).toBe('ordinary')
+    expect(readFileSync(join(into, tunnel), 'utf8')).toBe('tunnel')
+  })
+
   it('is not taken through a link', async () => {
     if (process.platform === 'win32') return
     profile()
