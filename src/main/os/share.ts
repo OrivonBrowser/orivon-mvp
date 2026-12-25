@@ -5,7 +5,7 @@ import type { TabState } from '../shell/tab-types.js'
 import { oneLine } from './one-line.js'
 import { webLinkDiffering } from './web-link.js'
 
-type Shareable = Pick<TabState, 'isNewTab' | 'isInternal' | 'displayUrl'>
+type Shareable = Pick<TabState, 'isNewTab' | 'isInternal' | 'displayUrl' | 'blankPage' | 'addressPending'>
 
 /** The address to share for `tab`, or undefined for one that has none worth sharing: the new-tab page, the shell's own
  * pages, and any scheme the address bar would not load (an extension's page, `file:`, `view-source:`). */

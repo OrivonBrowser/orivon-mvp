@@ -13,7 +13,7 @@ const SHEET_WIDTH = 440
 /** How long after the page draws the sheet, and after the last key, a choice is taken: as long as the permission prompts wait. */
 export const CHOOSE_GUARD_MS = 500
 
-type Command = { type: 'choose', id: string, item: string } | { type: 'cancel' | 'drawn', id: string }
+type Command = { type: 'choose', id: string, item: string } | { type: 'cancel', id: string } | { type: 'drawn', id: string }
 
 function asCommand (command: unknown): Command | undefined {
   if (typeof command !== 'object' || command === null) return undefined
