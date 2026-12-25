@@ -121,11 +121,11 @@ describe('permissions.request', () => {
     })
   })
 
-  it('cuts a very long name at a hundred and twenty characters', async () => {
+  it('cuts a very long name at seventy-five characters', async () => {
     const { call, ask } = setup({ identity: async () => ({ name: 'N'.repeat(200), icon: undefined }) })
     await call('permissions.request', { permissions: ['history'] }, true)
     const shown = (ask.mock.calls[0] as unknown as [unknown, unknown, { name: string }])[2].name
-    expect(shown).toHaveLength(120)
+    expect(shown).toHaveLength(75)
     expect(shown.endsWith('…')).toBe(true)
   })
 
