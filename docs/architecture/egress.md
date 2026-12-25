@@ -479,7 +479,7 @@ tunnel's profile ([`ADR-0101`](../decisions/ADR-0101-a-tab-can-carry-a-tunnel-ch
 How everything below leaves is decided by that session, never by what the tab shows. *Refused* also means: when the tunnel is
 down, off, removed or has no address, nothing goes another way.
 
-**What the engine gives a page.** `e2e-tab-tunnel-engine-ways` drives each of these but the last eight.
+**What the engine gives a page.** `e2e-tab-tunnel-engine-ways` drives each of these but the last nine.
 
 | Way | Leaves | Because |
 |---|---|---|
@@ -500,6 +500,7 @@ down, off, removed or has no address, nothing goes another way.
 | Location, push messages | Refused | Orivon has no location service and no push service |
 | A link that opens a program (`mailto:`) | **The program's own way** | The person is asked each time; the address is handed over |
 | A link that opens in an installed app | **The app's own way** | An installed app keeps its own route in any tab |
+| Adding an extension from a Chrome Web Store page | Nothing is sent | The page has no function to install with in a tunnel's session: the store is set up in the default one only (`extensions/store-runner.ts`) |
 
 **What `orivon` gives a website's page**, under the grants it holds. The dashboard of an integration on a new tab runs as its site in a
 session of its own: its calls take the tunnel of its tab, else the site's own way.
