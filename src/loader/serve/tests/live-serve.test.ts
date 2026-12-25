@@ -528,6 +528,22 @@ describe('files of an ordinary site held whole on their way to being checked', (
     expect(statuses).toEqual([200, 200, 200, 200])
   }, 30_000)
 
+  it('keeps a file counted until its body is read or cancelled, so responses left unread do not pile up', async () => {
+    const paths = ['/big0.js', '/big1.js', '/big2.js', '/big3.js']
+    const views = viewsOf(60 * MIB)
+    const leaves = await Promise.all(paths.map(async (path) => ({ path, leaf: await leafOf(path, 60 * MIB, views) })))
+    const used = { seen: [], fetchNetwork: async () => ({ status: 200, body: streamOf(views) }) }
+    const { handle } = await networkHandler({ manifest: manifestOf({ assets: paths.map((path) => path.slice(1)) }), declaration: declaration(leaves) }, used)
+    const first = await handle('/big0.js')
+    const second = await handle('/big1.js')
+    expect([first.status, second.status]).toEqual([200, 200])
+    // Nothing moves for the whole wait: there is no room for a third while the first two are unread.
+    expect((await handle('/big2.js')).type).toBe('error')
+    await first.body?.cancel()
+    expect((await second.arrayBuffer()).byteLength).toBe(60 * MIB)
+    expect((await handle('/big3.js')).status).toBe(200)
+  }, 30_000)
+
   it('gives back what a refused file had taken, so a file read after it fits in that room', async () => {
     // A gathers 60 MiB and its host then goes silent; B takes the other 36 MiB of the 96 MiB reserve and finds no room for more.
     let goSilent: () => void = () => {}

@@ -51,6 +51,23 @@ export type FetchUpstream = (url: string, init: { readonly method: string, reado
 const HELD_BYTES = 96 * 1024 * 1024
 /** How long a file waits for room in that with nothing moving in it, and so for the files beside it to be done. */
 const HELD_WAIT_MS = 10_000
+/** How much of a gathered file each read of its response's body hands on. */
+const SENT_CHUNK = 64 * 1024
+
+/**
+ * `bytes` as a body that says when it is done with them: read to its end, or cancelled, which Electron does for a
+ * request whose page went away. Until then they are in this process's memory, however long the page takes to read.
+ */
+function heldBody (bytes: Uint8Array, done: () => void): ReadableStream<Uint8Array> {
+  let at = 0
+  return new ReadableStream<Uint8Array>({
+    pull (controller) {
+      if (at < bytes.length) controller.enqueue(bytes.subarray(at, at += SENT_CHUNK))
+      if (at >= bytes.length) { controller.close(); done() }
+    },
+    cancel: done
+  }, { highWaterMark: 0 })
+}
 
 /** One version of an app: what the person was asked about and the tree its site declared for it. */
 export interface LiveVersion {
@@ -200,8 +217,8 @@ export function createLiveRequestHandler (deps: LiveServeDeps): AppRequestHandle
     return refusal(`${path} was not served (${String(upstream.status)})`, upstream.status)
   }
 
-  /** The bytes of a file answered, as the range asked for. */
-  const answered = async (request: Request, path: string, manifest: Manifest, chunks: readonly Uint8Array[], total: number): Promise<Response> => {
+  /** The bytes of a file answered, as the range asked for. `keep` is told how many of them the response's body holds on to. */
+  const answered = async (request: Request, path: string, manifest: Manifest, chunks: readonly Uint8Array[], total: number, keep: (bytes: number) => () => void): Promise<Response> => {
     const range = parseRange(request.headers.get('range'), total)
     const headers = await answerHeaders(path, manifest)
     if (range.kind === 'unsatisfiable') return new Response(null, { status: 416, headers: { ...headers, 'content-range': `bytes */${String(total)}` } })
@@ -217,9 +234,9 @@ export function createLiveRequestHandler (deps: LiveServeDeps): AppRequestHandle
     }
     delivered(body.length)
     const sent = { ...headers, 'content-length': String(body.length) }
-    const head = request.method === 'HEAD'
-    if (range.kind === 'none') return new Response(head ? null : body, { status: 200, headers: sent })
-    return new Response(head ? null : body, { status: 206, headers: { ...sent, 'content-range': `bytes ${String(start)}-${String(end)}/${String(total)}` } })
+    const stream = request.method === 'HEAD' ? null : heldBody(body, keep(body.length))
+    if (range.kind === 'none') return new Response(stream, { status: 200, headers: sent })
+    return new Response(stream, { status: 206, headers: { ...sent, 'content-range': `bytes ${String(start)}-${String(end)}/${String(total)}` } })
   }
 
   /**
@@ -240,7 +257,14 @@ export function createLiveRequestHandler (deps: LiveServeDeps): AppRequestHandle
     const reader = held.enter()
     const chunks: Uint8Array[] = []
     let total = 0
-    // Every way out leaves the line and gives back what this file took, once.
+    let kept = 0
+    /** The answer's body keeps `bytes` of what was taken, and gives them back when it is done with them. */
+    const keep = (bytes: number): () => void => {
+      kept = bytes
+      let given = false
+      return () => { if (!given) { given = true; held.give(bytes) } }
+    }
+    // Every way out leaves the line and gives back what this file took and no answer holds, once.
     try {
       try {
         const source = upstream.body?.getReader()
@@ -264,15 +288,15 @@ export function createLiveRequestHandler (deps: LiveServeDeps): AppRequestHandle
       } catch {
         return block({ differing: [path] })
       }
-      if (found === expected) return await answered(request, path, version.manifest, chunks, total)
+      if (found === expected) return await answered(request, path, version.manifest, chunks, total, keep)
       const next = await current()
       const nextState = next === undefined ? undefined : derive(origin, next)
       if (next === undefined || nextState === undefined || nextState.leaves.get(path) !== found || !nextState.files.assets.some((asset) => asset.path === path)) return block({ differing: [path] })
       if (!await follow(next)) return failedLoad()
-      return await answered(request, path, next.manifest, chunks, total)
+      return await answered(request, path, next.manifest, chunks, total, keep)
     } finally {
       held.leave(reader)
-      held.give(total)
+      held.give(total - kept)
     }
   }
 
