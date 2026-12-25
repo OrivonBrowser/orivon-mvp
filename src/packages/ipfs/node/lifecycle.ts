@@ -12,6 +12,8 @@ import type { NetLimits } from '../../../protocols/local-node/node-net-policy.js
 const QUEUE_MAX = 16
 /** After the node ends on its own, the next start waits this long, so a node that cannot run does not restart at every connection. */
 const RESTART_BACKOFF_MS = 5_000
+/** The longest pause between tries to run a node that is to stay up; each one that fails or ends early doubles the pause up to here. */
+const RESTART_PAUSE_MAX_MS = 10 * 60 * 1000
 /** A stopped component is given this long to end before what it still holds is taken from it. */
 const END_WAIT_MS = 10_000
 
@@ -75,6 +77,9 @@ export function createNodeLifecycle (deps: LifecycleDeps): NodeLifecycle {
   let active = 0
   let idle: ReturnType<typeof setTimeout> | undefined
   let blockedUntil = 0
+  /** The wait before a node that is to stay up is run again, and the timer of the wait under way. */
+  let pause = RESTART_BACKOFF_MS
+  let restart: ReturnType<typeof setTimeout> | undefined
   /** Settles when the work a stop was made for ends; no start begins before it. */
   let holdOff: Promise<void> | undefined
   /** Counts the stops: a listener the node was given before a stop hands out nothing after it. */
@@ -210,6 +215,20 @@ export function createNodeLifecycle (deps: LifecycleDeps): NodeLifecycle {
     await deps.released().catch(() => {})
   }
 
+  /** Whether the node is to run with no new connection to ask for it: it holds something it announces or names, or connections wait for it. */
+  const wanted = (): boolean => !ended && run === undefined && (queue.length > 0 || deps.keepAwake?.() === true)
+
+  /** Runs a node that ended by itself again while it is wanted, each try a longer pause after the one before. */
+  function runAgain (): void {
+    if (restart !== undefined || !wanted()) return
+    const wait = pause
+    pause = Math.min(pause * 2, RESTART_PAUSE_MAX_MS)
+    restart = setTimeout(() => {
+      restart = undefined
+      if (wanted()) void ensureStarted().then(runAgain)
+    }, wait)
+  }
+
   function ensureStarted (): Promise<void> {
     if (run !== undefined) return Promise.resolve()
     starting ??= (async () => {
@@ -223,16 +242,24 @@ export function createNodeLifecycle (deps: LifecycleDeps): NodeLifecycle {
         run = started
         deps.condition('node')
         armIdle()
+        const since = now()
         started.finished.then(() => {
           if (run !== started) return
           blockedUntil = now() + RESTART_BACKOFF_MS
+          // A node that ran for long enough is not one that cannot run.
+          if (now() - since >= RESTART_PAUSE_MAX_MS) pause = RESTART_BACKOFF_MS
           void stopNode()
+          runAgain()
         }, () => {})
       } catch {
         blockedUntil = now() + RESTART_BACKOFF_MS
         for (const connection of queue.splice(0)) await connection.close().catch(() => {})
       }
-    })().finally(() => { starting = undefined })
+    })().finally(() => {
+      starting = undefined
+      // The port is read again: a queue that was full stopped the reading, and only a running node takes from it.
+      void pump()
+    })
     return starting
   }
 
@@ -275,6 +302,7 @@ export function createNodeLifecycle (deps: LifecycleDeps): NodeLifecycle {
     },
     close: async () => {
       ended = true
+      clearTimeout(restart)
       await stopNode()
       for (const connection of queue.splice(0)) await connection.close().catch(() => {})
       for (const waiter of waiters.splice(0)) waiter(undefined)
