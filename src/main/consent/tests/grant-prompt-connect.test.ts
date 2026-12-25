@@ -235,6 +235,23 @@ describe('describeCapabilityGrant -- A197: a private/loopback/link-local address
   })
 })
 
+// A connection to the unspecified address lands on this computer, so it is worded as the loopback one is.
+describe('describeCapabilityGrant -- the unspecified address is this computer', () => {
+  it.each(['0.0.0.0:6379', '[::]:6379', '0.0.0.0:*'])('says %s is your own device', (pattern) => {
+    const summary = describeCapabilityGrant('tcp.connect', [pattern])
+
+    expect(summary.warning).toBe(true)
+    expect(summary.explanation).toContain('your own device')
+    expect(summary.explanation).not.toContain('unspecified')
+  })
+
+  it('says it beside a wildcard too', () => {
+    const summary = describeCapabilityGrant('tcp.connect', ['*:443', '0.0.0.0:6379'])
+
+    expect(summary.explanation).toContain('0.0.0.0 on port 6379 (your own device)')
+  })
+})
+
 // A198: investigated, not reproduced. `describeCapabilityGrant` has no
 // validation of its own -- it trusts whatever pattern array it is handed --
 // so this calls it directly with blank-line-padded patterns, the MOST

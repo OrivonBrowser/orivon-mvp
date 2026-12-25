@@ -162,7 +162,8 @@ function describeAddressClass (cls: Exclude<AddressClass, 'public' | 'unparseabl
     case 'loopback': return 'your own device'
     case 'private': return 'a computer on your local network'
     case 'link-local': return 'a device on your local network'
-    case 'unspecified': return 'an unspecified address'
+    // A connection to it lands on this computer (broker/policy/own-loopback.ts).
+    case 'unspecified': return 'your own device'
     case 'multicast': return 'a group of devices on your network'
     case 'broadcast': return 'every device on your network'
     case 'reserved': return 'a reserved address, not part of the ordinary internet'
