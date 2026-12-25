@@ -242,7 +242,11 @@ export function createChannel (deps: ChannelDeps): IntegrationChannel {
       if (message.codes.some((code) => !declaresUse(code))) throw fail('denied', 'this code is not one the integration declares')
       const specs = message.codes.map((code): CodeHandleSpec | null => {
         const own = accountFunctions(code)
-        if (own !== null && !doors.standardOff(code)) return { code, functions: [...own] }
+        if (own !== null && !doors.standardOff(code)) {
+          // The host arms no timer of its own for these, as this channel arms none.
+          const noDeadline = own.filter((fn) => deps.deadlineMsOf(code, fn) === undefined)
+          return { code, functions: [...own], ...(noDeadline.length === 0 ? {} : { noDeadline }) }
+        }
         const provided = router.hasProvider(code, principal)
         return failures.useAnswered(code, provided, doors.handleFor(code, { provided, ...(message.groups === undefined ? {} : { groups: message.groups }) }))
       })
