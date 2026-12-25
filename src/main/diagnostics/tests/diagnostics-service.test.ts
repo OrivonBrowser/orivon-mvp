@@ -327,3 +327,25 @@ describe('a key in an Ethereum server\'s address the person typed in Settings', 
     expect(readFileSync(join(root, 'diagnostics', 'crashes.json'), 'utf8')).not.toContain(KEY)
   })
 })
+
+describe('the page address a crash record keeps', () => {
+  const crash = { kind: 'renderer', process: 'tab', reason: 'crashed', exitCode: 1, message: 'm', stack: '', page: 'https://site.example/path?q=1' } as const
+
+  it('is whole while History is on and the site alone while it is off', () => {
+    const service = new DiagnosticsService(env())
+    expect(service.record(crash).page).toBe('https://site.example/path?q=1')
+    service.followHistory(() => false)
+    expect(service.record(crash).page).toBe('https://site.example')
+  })
+
+  it('is taken out of the records of the time that is cleared', () => {
+    const service = new DiagnosticsService(env())
+    const old = service.record(crash)
+    clock += 3_600_000
+    const recent = service.record(crash)
+    service.forgetPages(clock)
+    expect(service.crash(old.id)?.page).toBeDefined()
+    expect(service.crash(recent.id)?.page).toBeUndefined()
+    expect(new DiagnosticsService(env()).crash(recent.id)?.page).toBeUndefined()
+  })
+})

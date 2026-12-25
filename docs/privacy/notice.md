@@ -221,8 +221,9 @@ report ID, for access, deletion or anything else; the rights and the complaint r
 
 **What stays on your computer.** So that a report can say what went wrong, Orivon keeps, in its
 own profile folder: its log of this run and of the previous one, a record of the last 30
-problems (from the last 30 days), and up to 10 crash dumps from the last 30 days. None of it
-leaves unless you send a report that includes it. A private window's records go when it closes.
+problems (from the last 30 days), and up to 10 crash dumps from the last 30 days. The record of
+a crashed page holds its address, or only its site while History is off; clearing history takes
+those addresses out. None of it leaves unless you send a report that includes it. A private window's records go when it closes.
 Orivon also writes a CPU profile of its start, which lists the names of the functions it ran and
 the paths of its own program files (the path of your home folder among them), only when you start
 it with the environment variable `ORIVON_STARTUP_PROFILE` naming a file, and only to that file: it

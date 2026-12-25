@@ -33,6 +33,7 @@ import { web3Domain } from '../verifier/web3-domain.js'
 import { appDomain } from './app-domain.js'
 import { telemetryDomain } from './telemetry-domain.js'
 import { reportDomainFor } from '../diagnostics/report-runner.js'
+import { diagnostics } from '../diagnostics/diagnostics-runner.js'
 import { defaultBrowserHost } from '../os/default-browser-runner.js'
 import { osDomain } from '../os/os-domain.js'
 import { answerOfOffer, updatesDomain } from '../self-update/updates-domain.js'
@@ -131,6 +132,7 @@ export function startInternalPages (services: ShellServices, ctx: SubsystemConte
   if (routes === undefined) throw new Error('startInternalPages requires ctx.routes -- check routeSubsystem\'s position in subsystems.ts')
   // An app can be routed once there is a proxy and its files are held here: its updates are not checked while routed, which a first visit has no pin to skip.
   const routeSwitch = routes.routeSwitch
+  diagnostics()?.followHistory(() => services.history.remembering)
   const appRoutes: AppRoutes = {
     stateOf: (origin) => routes.hub.state(origin),
     kindOf: (origin) => routes.hub.kindOf(origin) ?? null,
@@ -237,6 +239,7 @@ export function startInternalPages (services: ShellServices, ctx: SubsystemConte
       forgetNodeData,
       forgetEarnedLevels: () => { forgetKeptProvenance(); services.scoreProvider.forget() },
       forgetMirroredSites,
+      forgetCrashPages: (since) => { diagnostics()?.forgetPages(since) },
       now: Date.now
     }, secureDnsAnswering)),
     sites: afterStartTail(sitesDomain(siteSettings, { isPrivate: services.isPrivate, devices: deviceRows, declinedApps: { list: () => declinedApps()?.list() ?? [], remove: (origin) => declinedApps()?.remove(origin) === true } })),

@@ -65,6 +65,8 @@ export interface ClearDeps {
   readonly forgetEarnedLevels?: () => void
   /** The sites opened in tunnels whose sign-ins the browser keeps the same as normal browsing's (Settings, Tunnels), and the copies of their cookies in the tunnel profiles: forgotten with any history, since the list carries no times. */
   readonly forgetMirroredSites?: () => Promise<void>
+  /** The page addresses in the crash records made since a time: they name sites visited, as history does. */
+  readonly forgetCrashPages?: (since: number) => void
   readonly now: () => number
 }
 
@@ -138,6 +140,10 @@ export async function clearBrowsingData (request: ClearRequest, deps: ClearDeps)
   if (request.siteData || request.cache || request.history !== 'none') await attempt('icons', () => { deps.forgetIcons?.() })
   if (request.siteData || request.cache || request.history === 'all') await attempt('earnedLevels', () => { deps.forgetEarnedLevels?.() })
   if (request.history !== 'none') await attempt('tunnelSignIns', async () => { await deps.forgetMirroredSites?.() })
+  if (request.history !== 'none') {
+    const since = request.history === 'all' ? 0 : deps.now() - RANGE_MS[request.history]
+    await attempt('crashPages', () => { deps.forgetCrashPages?.(since) })
+  }
   if (request.zoomLevels) await attempt('zoomLevels', () => { deps.zoom.clear() })
   if (request.siteSettings) await attempt('siteSettings', () => { deps.siteSettings.resetAll() })
   if (request.appData) {
