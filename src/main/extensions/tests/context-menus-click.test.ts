@@ -12,7 +12,7 @@ function setup (withHook: boolean) {
   const tab = { id: 3, isDestroyed: () => false }
   const ctx = {
     router: { apiHandler: () => vi.fn(), sendEvent: (_id: string, name: string) => { order.push(`event:${name}`) } },
-    session: { extensions: { on: vi.fn() } },
+    session: { extensions: { on: vi.fn(), getExtension: () => ({ id: ID, manifest: {} }) } },
     store: {
       impl: withHook ? { menuItemClicked: (id: string, contents: unknown) => { order.push(`hook:${id}:${String(contents === tab)}`) } } : {},
       tabDetailsCache: new Map([[3, { id: 3 }]])

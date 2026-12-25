@@ -4,6 +4,7 @@ import { PopupView } from '../popup'
 export { setPopupHost } from '../popup'
 export type { PopupHost, PopupPlacement } from '../popup'
 import type { ExtensionEvent } from '../router'
+import { tabAsInvoked } from './tabs'
 import {
   getExtensionUrl,
   getExtensionManifest,
@@ -704,7 +705,9 @@ export class BrowserActionAPI {
       d(`dispatching onClicked for ${extensionId}`)
 
       const tabDetails = this.ctx.store.tabDetailsCache.get(tab.id)
-      this.ctx.router.sendEvent(extensionId, 'browserAction.onClicked', tabDetails)
+      const extensions = this.ctx.session.extensions || this.ctx.session
+      const visible = tabDetails && tabAsInvoked(extensions.getExtension(extensionId), tabDetails)
+      this.ctx.router.sendEvent(extensionId, 'browserAction.onClicked', visible)
     } else {
       // Orivon patch (UPSTREAM.md patch 76): onClicked carries the tab clicked on; there is none.
       d(`no popup and no tab: not dispatching onClicked for ${extensionId}`)

@@ -1003,6 +1003,10 @@ and `api/common.ts`/`impl.ts` sit on the same import path and needed no patch of
 91. **The toolbar's state is the toolbar's.** `src/browser/api/browser-action.ts`: `getState`, `addObserver` and
     `removeObserver` refuse a call that names an extension, as `activate` does. Reason: `getState` answers every
     extension's titles, popups and badges, and an extension reaches the same handler table over `crx-msg`.
+92. **A click gives the tab as the extension may see it.** `src/browser/api/tabs.ts`: `tabAsInvoked`, used by
+    `browserAction.onClicked` and `contextMenus.onClicked`: `filterTabDetails`, and with `activeTab` the address,
+    title and icon of the web page too. Reason: both sent the cached details whole, whatever the extension had
+    been granted.
 
 Nothing else changed; upstream code is not reformatted.
 

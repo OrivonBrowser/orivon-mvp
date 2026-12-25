@@ -2,6 +2,7 @@ import { Menu, MenuItem } from 'electron'
 import type { MenuItemConstructorOptions } from 'electron/main'
 import type { ExtensionContext } from '../context'
 import type { ExtensionEvent } from '../router'
+import { tabAsInvoked } from './tabs'
 import { type ContextMenuType, getIconImage, matchesPattern } from './common'
 
 type ContextItemProps = chrome.contextMenus.CreateProperties & { id: string }
@@ -347,6 +348,7 @@ export class ContextMenusAPI {
 
     // Orivon patch (UPSTREAM.md patch 70): the host hears of the click first.
     this.ctx.store.impl.menuItemClicked?.(extensionId, webContents)
-    this.ctx.router.sendEvent(extensionId, 'contextMenus.onClicked', data, tab)
+    const extension = (this.ctx.session.extensions || this.ctx.session).getExtension(extensionId)
+    this.ctx.router.sendEvent(extensionId, 'contextMenus.onClicked', data, tabAsInvoked(extension, tab))
   }
 }
