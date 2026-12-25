@@ -69,12 +69,8 @@ resize or the window closing dismisses them with every overlay, and showing a po
 for a panel that toggles itself straight after. `relayout()` closes an adopted panel every time, so
 its `close` must be idempotent. `popupOpen()` counts an adopted panel that is open as a popup, so a
 feature that must not open over one (the downloads peek) sees it.
-An extension's open popup is adopted too, with a `close` that does nothing: each state push lifts it above the
-bars, the side panel's guest and a new tab's view, and a tab the popup's own extension opens must not close it,
-so the library closes it itself (`../extensions/extension-popup-host.ts`).
-It is adopted as going under questions: every overlay that declares `question` is attached above it again,
-also when the popup opens while the question is up, so a popup never hides what a person is asked to answer.
-A new overlay that asks the person something declares `question: true`.
+An extension's popup is adopted too, under every overlay that declares `question` (a new one that asks the person
+something declares it), with a `close` that does nothing: the library closes it (`../extensions/extension-popup-host.ts`).
 
 **A toggle leaves an overlay whose handler holds.** `holdsOnToggle()` true (the site prompt while it
 asks a question) makes a toggle of that name do nothing: a button that shares the name (the
