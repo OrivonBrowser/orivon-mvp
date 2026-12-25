@@ -79,7 +79,7 @@ export function retiredCode (item: UpdateItem): string | undefined {
 }
 
 /** The refusal when an Address list among `items` describes a coin otherwise than the record pinned: its connected sites would be given other addresses. */
-export function relisted (held: (principal: Principal) => IntegrationGrant | undefined, items: readonly UpdateItem[], lists: ReadonlyMap<string, Readonly<Record<string, string>>>): RunRefusal | undefined {
+export function relisted (held: (principal: Principal) => IntegrationGrant | undefined, items: ReadonlyArray<Pick<UpdateItem, 'id' | 'principal' | 'next'>>, lists: ReadonlyMap<string, Readonly<Record<string, string>>>): RunRefusal | undefined {
   for (const { id, principal, next } of items) {
     if (next?.declaration.type !== 'address-list') continue
     const pins = held(principal)?.listPins ?? {}

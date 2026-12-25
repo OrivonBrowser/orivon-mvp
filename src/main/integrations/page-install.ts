@@ -184,11 +184,12 @@ export interface PageDeps extends Pick<InstallPlanDeps, 'skipRunnableGate' | 'pa
 }
 
 /** What the sheet is told: the plan, the question the same install would have asked and what an update changes. */
-export async function sheetAskOf (deps: PageDeps, plan: InstallPlan, shown: readonly PromptItem[], bundle: FetchedBundle, picture: string | undefined): Promise<PageSheetAsk> {
+export async function sheetAskOf (deps: PageDeps, plan: InstallPlan, shown: readonly PromptItem[], bundle: FetchedBundle, picture: string | undefined, listsMove?: string): Promise<PageSheetAsk> {
   const content = describeInstall({ origin: plan.origin, score: plan.score, items: shown })
   // An update turns nothing on that the person turned off.
   const turnsAgentsOn = plan.package?.replaces === undefined && deps.agentSwitch?.isOn() === false && shown.some((item) => item.type === 'ai-agent')
-  return { plan, content, bundleHash: bundle.tree.root, picture, update: updateOf(deps, plan, content, bundle.tree.root), turnsAgentsOn }
+  const update = updateOf(deps, plan, content, bundle.tree.root)
+  return { plan, content, bundleHash: bundle.tree.root, picture, update: update === undefined || listsMove === undefined ? update : { ...update, changes: [...update.changes, { words: listsMove }] }, turnsAgentsOn }
 }
 
 /**
@@ -211,6 +212,8 @@ export interface PageWait {
   /** The plan of the same files against what is installed now, and the ids it would add; undefined when it no longer holds. */
   readonly again: () => Promise<{ readonly plan: InstallPlan, readonly fresh: readonly string[] } | undefined>
   readonly fresh: readonly string[]
+  /** What the checks found of an Address list that gives the connected sites other addresses than the version held did. */
+  readonly listsMove?: string | undefined
 }
 
 /**
@@ -222,10 +225,10 @@ export async function askPage (deps: PageDeps, page: PageInstall, plan: InstallP
   if (bundle === undefined) return { accepted: false }
   const path = plan.package?.record.info?.picture
   const picture = path === undefined ? undefined : await deps.icons?.pictureFromFetched?.(bundle, path, plan.package?.record.title ?? plan.origin, deps.integrations.entries())
-  const ask = await sheetAskOf(deps, plan, shown, bundle, picture)
+  const ask = await sheetAskOf(deps, plan, shown, bundle, picture, wait.listsMove)
   if (!await wait.outside(async () => await page.sheet(ask))) return { accepted: false }
   const again = await wait.again()
-  if (again === undefined || shownOf(await sheetAskOf(deps, again.plan, shown, bundle, picture), again.fresh) !== shownOf(ask, wait.fresh)) return { refused: pageChanged() }
+  if (again === undefined || shownOf(await sheetAskOf(deps, again.plan, shown, bundle, picture, wait.listsMove), again.fresh) !== shownOf(ask, wait.fresh)) return { refused: pageChanged() }
   return addAnswer(ask.content, ask.update)
 }
 

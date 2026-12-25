@@ -3,13 +3,17 @@
 // deciding does not hold the install's turn.
 import { afterEach, describe, expect, it } from 'vitest'
 import { builtIn, grantFor, seeded } from './support.js'
+import { recordedHosting } from './check-hosting-rig.js'
+import type { Integration } from '../../../contracts/index.js'
+import type { ConformanceInvoke } from '../../../standards/conformance.js'
+import { pinOfList } from '../../../wallet/address-list.js'
 import type { IntegrationEntry } from '../../../integrations/registry-model.js'
 import { createInstallRunner } from '../install-runner.js'
 import type { InstallRunResult } from '../install-runner.js'
 import { createTurns } from '../turns.js'
 import { ORIGIN, createRig, scoreDeclaration } from './install-rig.js'
 import type { Rig } from './install-rig.js'
-import { NO_HASH, OTHER, PAGE_CID, PAGE_CONTENT, STORE, askOf, heldVersion, pageOf, replacing, rootOf, site } from './page-install-rig.js'
+import { NO_HASH, OTHER, PACKAGE, PAGE_CID, PAGE_CONTENT, STORE, askOf, heldVersion, pageOf, replacing, rootOf, site } from './page-install-rig.js'
 
 const rigs: Rig[] = []
 const rig = (...args: Parameters<typeof createRig>): Rig => { const made = createRig(...args); rigs.push(made); return made }
@@ -208,5 +212,26 @@ describe('the sheet is told what it is asked for', () => {
     const { update, content } = askOf(page)
     expect(content.question.facts?.length).toBeGreaterThan(0)
     expect([...(update?.kept ?? [])]).toEqual([['r0', { on: false }]])
+  })
+})
+
+describe('a version whose Address list describes another path than the one held', () => {
+  const list = { type: 'address-list', id: 'mine', name: 'My accounts', codes: ['ETH_0_1'], entry: 'list.html' } as Integration
+  const FIRST = 'm/44\'/60\'/1\'/0/{i}'
+  const nodes = recordedHosting((): ConformanceInvoke => async () => ({ kind: 'derivation', pathTemplate: FIRST }))
+  /** What the sheet says changes, when the version held was pinned at `pathTemplate`. */
+  async function changesFrom (pathTemplate: string): Promise<readonly string[]> {
+    const made = rig({ site: { manifest: { id: PACKAGE, name: 'Example package' }, integrations: [list], files: { 'list.html': '<!doctype html><title>list</title>' } }, content: site().content })
+    heldVersion(made, [list])
+    made.integrations.grants.put(grantFor(list, OTHER, { listPins: { ETH_0_1: pinOfList({ kind: 'derivation', id: 'x', code: 'ETH_0_1', label: 'x', pathTemplate }) } }))
+    const page = pageOf(await rootOf(made))
+    const replace = async (origin: string): Promise<boolean> => made.integrations.change((rows) => ({ ok: true, entries: rows.filter((row) => row.origin !== origin) })).ok
+    expect(await createInstallRunner({ ...made.deps, nodes, replace }).install({ ...request, page })).toMatchObject({ outcome: 'installed' })
+    return askOf(page).update?.changes.map((change) => change.words) ?? []
+  }
+
+  it('says on the sheet that the connected sites are given other addresses, and says nothing when the path is the same', async () => {
+    expect(await changesFrom('m/44\'/60\'/2\'/0/{i}')).toEqual([expect.stringContaining('other addresses for ETH_0_1')])
+    expect(await changesFrom(FIRST)).toEqual([])
   })
 })

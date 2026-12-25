@@ -12,6 +12,7 @@ import type { RunRefusal } from './run-refusals.js'
 import { addressesBefore } from './update-apply.js'
 import type { ApplyDeps } from './update-apply.js'
 import { installedOf } from './update-plan.js'
+import { relisted } from './update-record.js'
 
 /** The rows of a version of the package, and the providers chosen for each of its integrations, by declaration id. */
 export interface HeldVersion {
@@ -42,6 +43,14 @@ export async function checksBeside<D extends CheckDeps & Pick<ApplyDeps, 'addres
   const old = installedOf(deps.integrations.entries(), from)
   const addresses = await addressesBefore(deps as Pick<ApplyDeps, 'addressesHeld' | 'integrations'>, items.flatMap((next) => old.map((row) => ({ next, principal: row.principal }))))
   return 'refusal' in addresses ? addresses : { ...deps, integrations: withoutOrigin(deps.integrations, from), heldAddresses: addresses.held }
+}
+
+/** What the person is told when an Address list of `items` gives the connected sites other addresses than the version it takes the place of did; undefined when none does. */
+export function listsMovedBeside (integrations: Pick<IntegrationsService, 'entries' | 'grants'>, plan: InstallPlan, items: readonly PlanItem[], lists: Parameters<typeof relisted>[2]): string | undefined {
+  const from = plan.package?.replaces
+  if (from === undefined) return undefined
+  const old = installedOf(integrations.entries(), from)
+  return relisted((principal) => integrations.grants.get(principal), items.flatMap((next) => old.filter((row) => row.declaration.id === next.declaration.id).map(({ principal }) => ({ id: next.id, principal, next }))), lists)?.words
 }
 
 /** Keeps the name the plan's site holds for its package, and answers what puts the list back; undefined when it cannot be kept, which refuses the install. */
