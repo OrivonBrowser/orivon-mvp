@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { MAX_PARAM_ROWS as PINNED_PARAM_ROWS } from '../../../../../../test/support/recorded-coin-pins.js'
 import { MAX_EXPLAINED_PARAMS } from '../../../../../main/shell/confirm-sheet/confirm-spec.js'
 import type { AbiValue } from '../../../../coin-lib/eth/abi-read.js'
-import { drawCall, drawValue, MAX_NAME_SHOWN, MAX_PARAM_ROWS, MAX_STRING_SHOWN } from '../explained-draw.js'
+import { drawCall, drawValue, hidesArguments, MAX_NAME_SHOWN, MAX_PARAM_ROWS, MAX_STRING_SHOWN } from '../explained-draw.js'
 import type { ExplainedCall, ExplainedValue } from '../explained-call.js'
 
 const OWNER = '0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266'
@@ -122,8 +122,8 @@ describe('drawCall', () => {
     const drawn = drawCall(explained(), OWNER)
     expect(drawn.signature).toBe('register(label, owner, resolver, secret)')
     expect(drawn.params).toEqual([
-      { name: 'label', value: 'qaregister' }, { name: 'owner', value: '0xf39F...2266 (you)' },
-      { name: 'resolver', value: '0x7099...79C8' }, { name: 'secret', value: '0x8c1f...02de' }
+      { name: 'label', value: 'qaregister' }, { name: 'owner', value: `${OWNER} (you)` },
+      { name: 'resolver', value: OTHER }, { name: 'secret', value: `0x8c1f${'00'.repeat(28)}02de` }
     ])
     expect(drawn.more).toBe(0)
     expect(drawn.sentence).toEqual([{ text: 'Buy ' }, { value: 'qaregister' }, { text: '.v1.orivonid.eth for good for ' }, { value: '0xf39F...2266 (you)' }])
@@ -144,6 +144,14 @@ describe('drawCall', () => {
     expect(drawn.params[11]).toEqual({ name: 'p11', value: '11' })
     expect(drawn.more).toBe(4)
     expect(drawn.signature).toBe(`register(${rows.map((row) => row.name).join(', ')})`)
+  })
+
+  it('lists a short list of values one by one, whole, and says when anything is left out', () => {
+    const list = (length: number) => explained({ rows: [{ name: 'to', type: 'address[]', value: { kind: 'array', items: Array.from({ length }, () => address(OTHER)) } }], does: [] })
+    expect(drawCall(list(2), OWNER).params).toEqual([{ name: 'to[0]', value: OTHER }, { name: 'to[1]', value: OTHER }])
+    expect(hidesArguments(list(2), OWNER)).toBe(false)
+    expect(drawCall(list(20), OWNER).params).toEqual([{ name: 'to', value: '20 items' }])
+    expect(hidesArguments(list(20), OWNER)).toBe(true)
   })
 
   it('leaves the note out when the provider gave none', () => {
