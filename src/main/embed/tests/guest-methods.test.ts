@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import { restrictGuest } from '../guest-methods.js'
-import type { ElementRules } from '../guest-methods.js'
+import type { ElementCalls, ElementRules } from '../guest-methods.js'
 
 // What an app's `<webview>` methods may do to the page it shows: they run in the
 // main process, so what they carry is judged there.
@@ -9,9 +9,9 @@ const RULES: ElementRules = { baseAllowed: async (url) => url === 'https://grant
 
 function guestWith (rules: ElementRules = RULES): { loadURL: (url: string, options?: unknown) => Promise<void>, loaded: ReturnType<typeof vi.fn> } {
   const loaded = vi.fn(async (_url: string, _options?: unknown) => {})
-  const guest = { loadURL: loaded as (url: string, options?: unknown) => Promise<void> }
+  const guest = { loadURL: loaded as ElementCalls['loadURL'] }
   restrictGuest(guest, rules)
-  return { loadURL: (url, options) => guest.loadURL(url, options), loaded }
+  return { loadURL: (url, options) => guest.loadURL(url, options as never), loaded }
 }
 
 describe('a shown page\'s loadURL', () => {

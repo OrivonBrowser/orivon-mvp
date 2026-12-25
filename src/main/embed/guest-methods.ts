@@ -1,11 +1,13 @@
 // What an app may ask of the page it shows through the `<webview>` element's own
 // methods. Electron runs those by calling the guest's method of the same name in
 // the main process, so replacing it on the guest is the one place every call
-// passes through. No `electron` import: a guest is used structurally.
+// passes through. Only types of `electron`: a guest is used structurally.
+
+import type { LoadURLOptions } from 'electron'
 
 /** A guest's methods that carry more than the app's own page may give. */
 export interface ElementCalls {
-  loadURL: (url: string, options?: unknown) => Promise<void>
+  loadURL: (url: string, options?: LoadURLOptions) => Promise<void>
 }
 
 export interface ElementRules {
@@ -46,8 +48,9 @@ export async function keptLoadOptions (options: unknown, baseAllowed: ElementRul
 /** Puts the rules on `guest`'s own methods, before the app can call one. */
 export function restrictGuest (guest: ElementCalls, rules: ElementRules): void {
   const loadURL = guest.loadURL.bind(guest)
+  // The element sends whatever the app wrote: the options are read as unknown.
   guest.loadURL = async (url, options) => {
     const kept = await keptLoadOptions(options, rules.baseAllowed)
-    await (kept === undefined ? loadURL(url) : loadURL(url, kept))
+    await (kept === undefined ? loadURL(url) : loadURL(url, kept as LoadURLOptions))
   }
 }
