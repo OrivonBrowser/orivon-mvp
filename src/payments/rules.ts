@@ -27,6 +27,8 @@ export interface RuleContext {
   readonly unit: PaymentAsk['unit']
   /** A fee's value in the ask's unit as base units, or `undefined` when it cannot be priced there. */
   readonly priceFee: (fee: LegFee) => bigint | undefined
+  /** A limit written in dollars as base units of the ask's unit, or `undefined` when the unit cannot be priced. */
+  readonly fromDollars?: (dollars: string) => bigint | undefined
 }
 
 export interface RuleVerdict {
@@ -61,7 +63,7 @@ export function usesLightning(route: Route): boolean {
 }
 
 function feeLimit(rule: Extract<Rule, { kind: 'max-fee' }>, context: RuleContext): bigint | undefined {
-  if (rule.unit !== undefined && rule.unit !== context.unit.symbol) return undefined
+  if (rule.unit !== undefined && rule.unit !== context.unit.symbol) return rule.unit === 'USD' ? context.fromDollars?.(rule.limit) : undefined
   const parsed = parseUnits(rule.limit, context.unit.decimals)
   if (parsed.ok) return parsed.units
   return parsed.reason === 'zero' ? 0n : undefined
