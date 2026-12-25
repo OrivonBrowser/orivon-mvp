@@ -66,6 +66,29 @@ export interface GrantRequestDecision {
   readonly patterns: readonly Pattern[]
 }
 
+function covers (capability: CapabilityKind, held: readonly Pattern[], wanted: readonly Pattern[]): boolean {
+  return !widensAuthority({ [capability]: held }, { [capability]: wanted })
+}
+
+/** True when what an origin holds of `capability` already reaches everything in `wanted`: there is nothing to ask. */
+export const grantCovers = covers
+
+/**
+ * What an origin holds after a yes to `wanted`: what it held that the manifest still covers, and `wanted`. A grant of
+ * a kind replaces the one before it, so leaving the held patterns out would take them away.
+ */
+export function mergedGrantPatterns (
+  manifest: Manifest,
+  capability: CapabilityKind,
+  held: readonly Pattern[],
+  wanted: readonly Pattern[]
+): readonly Pattern[] {
+  const kept = held.filter((pattern) => decideGrantRequest(manifest, capability, [pattern]).allowed)
+  if (capability !== 'resources') return [...new Set([...kept, ...wanted])]
+  const byMember = new Map([...kept, ...wanted].map((pattern) => [parseResourcePattern(pattern)?.member, pattern]))
+  return RESOURCE_MEMBERS.flatMap((member) => byMember.get(member) ?? [])
+}
+
 /**
  * Decides whether a `requestGrant(capability, patterns)` call may proceed to
  * a person at all.

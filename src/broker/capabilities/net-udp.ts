@@ -18,6 +18,7 @@ import { GENERIC_PROXY_PROBE_URL, proxyProbeUrl } from '../policy/proxy-guard.js
 import { bindGrantFor, familyArgument, requestedScope } from './net-bind-grant.js'
 import { allowedAddress, requestedBind } from './chosen-endpoint.js'
 import { routeBoundUdp } from './net-udp-route.js'
+import type { NearAddress } from '../policy/local-addresses.js'
 import { createUdpDiscovery } from './net-udp-discovery.js'
 import type { SocketDiscovery } from './net-udp-discovery.js'
 import type { GrantsChangeListener } from '../grants/grant-events.js'
@@ -34,9 +35,11 @@ export interface UdpBindOptions {
   readonly socketAllowance: (origin: string) => number
   /** The broker's grants-changed signal: a withdrawn `udp.discovery` closes the sockets that use it. */
   readonly onGrantsChanged: (listener: GrantsChangeListener) => () => void
+  /** Which public addresses are this computer's or its network's (./net-near.ts). */
+  readonly near: NearAddress
 }
 
-export function createUdpBind ({ deps, handleTable, ledger, canonical, socketAllowance, onGrantsChanged }: UdpBindOptions): (origin: string, opts: { port: number, scope?: BindScope, family?: IpFamily, address?: string, reuseAddress?: boolean }, way?: CallWay) => Promise<FailableUdpSocket> {
+export function createUdpBind ({ deps, handleTable, ledger, canonical, socketAllowance, onGrantsChanged, near }: UdpBindOptions): (origin: string, opts: { port: number, scope?: BindScope, family?: IpFamily, address?: string, reuseAddress?: boolean }, way?: CallWay) => Promise<FailableUdpSocket> {
   const discovery = createUdpDiscovery({ deps, handleTable, ledger, onGrantsChanged })
   const held = createHeldPorts()
 
@@ -98,7 +101,7 @@ export function createUdpBind ({ deps, handleTable, ledger, canonical, socketAll
     if (!direct) {
       // A route carries no packet's own lifetime, so one that asks for it is refused rather than sent without.
       if (routing === undefined || live === undefined || datagram.ttl !== undefined) return { sent: false, code: 'denied' }
-      const routed = await checkRoutedConnect(grant.patterns, datagram.address, datagram.port)
+      const routed = await checkRoutedConnect(grant.patterns, datagram.address, datagram.port, near)
       return routed.allowed ? await routing.sendThrough(live, routed.host, datagram.port, datagram.data, stands) : { sent: false, code: 'denied' }
     }
 
@@ -112,7 +115,7 @@ export function createUdpBind ({ deps, handleTable, ledger, canonical, socketAll
       }
       // Only this machine is reached directly while a route is in force, and
       // that needs no resolver.
-      decision = await checkConnect(grant.patterns, datagram.address, datagram.port, live === undefined ? deps.resolve : NO_RESOLVER, ledger.parsedPatternsFor(grant))
+      decision = await checkConnect(grant.patterns, datagram.address, datagram.port, live === undefined ? deps.resolve : NO_RESOLVER, ledger.parsedPatternsFor(grant), near)
     } catch (error) {
       const mapped = mapIoError(error, 'net')
       // The key is omitted, not set to undefined: exactOptionalPropertyTypes

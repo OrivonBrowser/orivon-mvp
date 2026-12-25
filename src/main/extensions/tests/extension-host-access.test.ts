@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { HOST_ACCESS_RULES, apiOrHostAccessFor, hasApiOrHostAccess, hasApiPermission, hasHostAccess, hostAccessFor, hostAccessForPatterns, type HostAccessRule } from '../extension-host-access.js'
+import { HOST_ACCESS_RULES, apiOrHostAccessFor, hasApiOrHostAccess, hasApiPermission, hasHostAccess, hostAccessFor, hostAccessForPatterns, mayInsertCss, type HostAccessRule } from '../extension-host-access.js'
 
 const MANIFEST_WITH_COOKIES = { manifest_version: 3, name: 'x', version: '1.0.0', permissions: ['cookies'] }
 const MANIFEST_WITH_HOST = { manifest_version: 3, name: 'x', version: '1.0.0', host_permissions: ['https://a.example/*'] }
@@ -135,5 +135,37 @@ describe('apiOrHostAccessFor', () => {
     expect(apiOrHostAccessFor(ID, MANIFEST_WITH_COOKIES, 'cookies', 'https://anything.example/')).toBe(true)
     expect(apiOrHostAccessFor(ID, MANIFEST_WITH_HOST, 'tabs', 'https://a.example/path')).toBe(true)
     expect(apiOrHostAccessFor(ID, MANIFEST_BARE, 'tabs', 'https://a.example/path')).toBe(false)
+  })
+})
+
+describe('another extension\'s pages', () => {
+  const ID = 'a'.repeat(32)
+  const OTHER = 'b'.repeat(32)
+  const manifest = (host: string): Record<string, unknown> => ({ ...MANIFEST_BARE, host_permissions: [host] })
+
+  it.each(['chrome-extension://*/*', `chrome-extension://${OTHER}/*`, '<all_urls>'])('are not reached by %s, nor by a grant', (pattern) => {
+    expect(hostAccessFor(ID, manifest(pattern), `chrome-extension://${OTHER}/index.html`)).toBe(false)
+    expect(hostAccessForPatterns(ID, [pattern], `chrome-extension://${OTHER}/index.html`)).toBe(false)
+    const live = HOST_ACCESS_RULES as HostAccessRule[]
+    live.unshift(() => true)
+    try {
+      expect(hostAccessForPatterns(ID, [pattern], `chrome-extension://${OTHER}/index.html`)).toBe(false)
+    } finally { live.shift() }
+    expect(hasHostAccess(manifest(pattern), `chrome-extension://${OTHER}/index.html`)).toBe(false)
+  })
+
+  it('its own pages stay reachable by a pattern that names the scheme', () => {
+    expect(hostAccessFor(ID, manifest('chrome-extension://*/*'), `chrome-extension://${ID}/index.html`)).toBe(true)
+  })
+})
+
+describe('mayInsertCss', () => {
+  const ID = 'a'.repeat(32)
+  const all = { ...MANIFEST_BARE, host_permissions: ['<all_urls>'] }
+
+  it('follows host access, and styles no web store page', () => {
+    expect(mayInsertCss(ID, all, 'https://a.example/')).toBe(true)
+    expect(mayInsertCss(ID, all, 'https://chromewebstore.google.com/detail/x')).toBe(false)
+    expect(mayInsertCss(ID, all, undefined)).toBe(false)
   })
 })

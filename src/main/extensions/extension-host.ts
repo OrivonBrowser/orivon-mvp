@@ -43,7 +43,7 @@ import { createExtensionPageRecovery, RELOAD_AFTER_GRACE_MS, type ExtensionPageR
 import { isExtensionOpened } from './extension-opened-pages.js'
 import { senderMatchesClaimedExtensionId } from './extension-sender-id-check.js'
 import { registerSandboxPageQuery } from './extension-sandbox-page-query.js'
-import { apiOrHostAccessFor, hostAccessFor } from './extension-host-access.js'
+import { apiOrHostAccessFor, hostAccessFor, mayInsertCss } from './extension-host-access.js'
 import { clearInvocationsForExtension, hasRecentInvocation } from './extension-tab-invocation.js'
 import { recordExtensionInvocation } from './side-panel-gesture.js'
 import { sidePanelWindowOf } from './side-panel-pages.js'
@@ -123,7 +123,7 @@ export function createExtensionHost (preloadPath: string): ElectronChromeExtensi
   setUrlPatternMatcher(matchesExtensionUrlPattern)
   setCookieHostAccessCheck((manifest, url, extensionId) => hostAccessFor(extensionId, manifest, url))
   setTabUrlAccessCheck((manifest, url, extensionId, tabId) => apiOrHostAccessFor(extensionId, manifest, 'tabs', url, tabId))
-  setTabHostAccessCheck((manifest, url, extensionId, tabId) => hostAccessFor(extensionId, manifest, url, tabId))
+  setTabHostAccessCheck((manifest, url, extensionId, tabId) => mayInsertCss(extensionId, manifest, url, tabId))
   setTabCaptureInvocationRecorder(recordExtensionInvocation)
   setTabCaptureInvocationCheck(hasRecentInvocation)
   setTabCaptureGrantRecorder((extensionId, targetTabId) => { mintTabCaptureGrant(extensionId, targetTabId, Date.now()) })

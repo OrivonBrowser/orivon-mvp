@@ -20,6 +20,7 @@ import type { ListenerRegistry } from './listener-registry.js'
 import { checkConnect, connectStillAuthorised } from '../policy/connect.js'
 import type { Resolver } from '../policy/connect.js'
 import { checkConnectSecure } from '../policy/connect-secure.js'
+import type { NearAddress } from '../policy/local-addresses.js'
 import { normalizeHost } from '../policy/canonical-host.js'
 import { proxyProbeUrl } from '../policy/proxy-guard.js'
 import { classifyAddress } from '../policy/address.js'
@@ -39,6 +40,8 @@ export interface ConnectSecureOptions {
   readonly tcpPorts: ListenerRegistry
   /** ./net.ts's own wrapper, shared so both paths attach the same handle-table escape hatches (Rule 3). */
   readonly toFailableSocket: (key: string, entry: HandleEntry, socketFields: Omit<DialedSocket, 'destroy'>) => FailableTcpSocket
+  /** Which public addresses are this computer's or its network's (./net-near.ts). */
+  readonly near: NearAddress
 }
 
 /**
@@ -66,10 +69,10 @@ function isLiteral (host: string): boolean {
   return classifyAddress(host) !== 'unparseable'
 }
 
-export function createConnectSecure ({ deps, handleTable, ledger, canonical, socketAllowance, toFailableSocket, tcpPorts }: ConnectSecureOptions): (origin: string, opts: SecureConnectOptions, way?: CallWay) => Promise<FailableSecureTcpSocket> {
+export function createConnectSecure ({ deps, handleTable, ledger, canonical, socketAllowance, toFailableSocket, tcpPorts, near }: ConnectSecureOptions): (origin: string, opts: SecureConnectOptions, way?: CallWay) => Promise<FailableSecureTcpSocket> {
   /** Resolve once, require every answer to pass the same grant, dial only what was checked -- `connect`'s own T12 rule, on top of the name match. */
   async function addressCheckedTarget (patterns: readonly Pattern[], host: string, port: number, resolve: Resolver = deps.resolve): Promise<SecureDialTarget> {
-    const decision = await checkConnect(patterns, host, port, resolve)
+    const decision = await checkConnect(patterns, host, port, resolve, undefined, near)
     if (!decision.allowed) throw fail('denied', 'the secure connection was not authorised')
     return { host, port, addresses: decision.addresses }
   }
@@ -197,7 +200,7 @@ export function createConnectSecure ({ deps, handleTable, ledger, canonical, soc
         destroy,
         socketLimit: socketAllowance(key),
         stillCovered: (patterns) => checkConnectSecure(patterns, host, port).allowed &&
-          (addressUnchecked || connectStillAuthorised(patterns, host, socketFields.remoteAddress, port)),
+          (addressUnchecked || connectStillAuthorised(patterns, host, socketFields.remoteAddress, port, near)),
         ...(stillRouted === undefined ? {} : { stillRouted })
       })
 

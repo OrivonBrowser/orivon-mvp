@@ -976,6 +976,23 @@ and `api/common.ts`/`impl.ts` sit on the same import path and needed no patch of
     undefined. `src/browser/store.ts` and `src/browser/api/windows.ts`: no window is then recorded and the call
     answers null. Reason: the embedder opens `incognito: true` as a private window that the extension, like one
     Chrome has not allowed in private windows, is not told about.
+85. **`chrome.cookies` names a cookie with plain strings only.** `src/browser/api/cookies.ts`: `url`, `name`,
+    `value`, `domain` and `path` are refused unless they are strings, and `get`, `set` and `remove` hand the
+    session the address they checked, written out by `new URL`. Reason: Electron reads a filter value that is not
+    a plain string as absent, and a filter with no `url` covers every cookie of the session.
+86. **A page's listeners end with the document that added them.** `src/browser/router.ts`: a frame host's
+    listeners of an extension it no longer shows are removed on `did-navigate` and all of them on
+    `render-process-gone`, and `sendEvent` sends to a page only while its main frame holds a page of the listening
+    extension. Reason: a tab can go from one extension's page to another's, and what one extension may be told must
+    not reach the other.
+87. **A tab's details name the document it holds.** `src/browser/api/tabs.ts`: `url` is the committed history entry
+    and `pendingUrl` the address still loading; `filterTabDetails` judges each on its own, `title` and `favIconUrl`
+    going with `url`; `insertCSS` needs host access to both; `tabs.query`'s `url` filter matches either; and
+    `did-navigate` updates the details. Reason: `getURL()` reads a navigation in flight while the title, the icon and
+    the document a sheet goes into are still the page before.
+88. **`tabs.update` answers whatever becomes of the load.** `src/browser/api/tabs.ts`: a load that fails is logged
+    and the tab's details are returned, as Chrome does. Reason: Electron's error text quotes the address that failed
+    or that took its place, and `tabs.update` needs no permission.
 
 Nothing else changed; upstream code is not reformatted.
 

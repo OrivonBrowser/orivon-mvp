@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { LocalFileApps, installLocalFileApps } from '../../local-files/local-file-apps.js'
 import { addDeclinedCapability, clearDeclinedCapability, requestGrant } from '../request-grant.js'
 import type { PendingGrantRequests } from '../request-grant.js'
-import { APP, stubBroker } from '../../../broker/transport/tests/ipc.test-helpers.js'
+import { APP, stubBroker as emptyBroker } from '../../../broker/transport/tests/ipc.test-helpers.js'
 import type { BrokerCall } from '../../../broker/transport/tests/ipc.test-helpers.js'
 import { createBroker } from '../../../broker/index.js'
 import type { Broker } from '../../../broker/broker-contracts.js'
@@ -20,6 +20,9 @@ import { baseDeps, manifestWith } from '../../../broker/tests/index.test-helpers
 // assertions) and then once more against a REAL createBroker (index.ts) so
 // "a real, persisted grant" is not just a mocked promise resolving --
 // see the last describe block.
+
+/** A stub broker whose origin holds nothing. */
+const stubBroker: typeof emptyBroker = (calls, overrides) => emptyBroker(calls, { grants: async () => [], ...overrides })
 
 describe('requestGrant for a local file nobody let use Orivon permissions', () => {
   const FILE_KEY = 'file:///home/u/notes/app.html'

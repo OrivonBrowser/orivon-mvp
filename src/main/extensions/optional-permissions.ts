@@ -72,7 +72,7 @@ function parsePattern (pattern: string): ParsedPattern | undefined {
 }
 
 function schemeCovers (outer: ParsedPattern, inner: ParsedPattern): boolean {
-  if (outer.all) return inner.scheme !== 'file'
+  if (outer.all) return inner.scheme !== 'file' && inner.scheme !== 'chrome-extension'
   if (outer.scheme === inner.scheme) return true
   return outer.scheme === '*' && (inner.scheme === 'http' || inner.scheme === 'https')
 }

@@ -19,7 +19,8 @@ that refuses UDP ASSOCIATE). Any other failure inside the route is `unreachable`
 app has, with one difference: a hostname is matched by name
 ([`../policy/connect-routed.ts`](../policy/connect-routed.ts)), because the address it points to is
 the proxy's to choose, so what a name that points into the local network reaches is the proxy's
-decision. The paths are in
+decision. A name only a private network answers for (a single label, `.local`, `.internal`, `.lan` and the
+like) is the exception: a wildcard does not reach it, only a pattern that writes it out. The paths are in
 [`../capabilities/`](../capabilities/); the broker option is `CreateBrokerOptions.routeFor`.
 
 **Which route a call takes** depends on the page that makes it as well as on its origin: main names the way of the page

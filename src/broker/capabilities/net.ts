@@ -22,6 +22,7 @@ import { createResolve } from './net-resolve.js'
 import { createLocalAddresses } from './net-local-addresses.js'
 import { createListen } from './net-listen.js'
 import { dialFromPort, requestedLocalPort } from './chosen-endpoint.js'
+import { createNearAddresses } from './net-near.js'
 import { createListenerRegistry } from './listener-registry.js'
 import { createUdpBind } from './net-udp.js'
 import type { ListenerRegistry } from './listener-registry.js'
@@ -100,6 +101,7 @@ export function createNetCapability ({ deps, handleTable, ledger, canonical, lis
 
   // Which TCP ports each origin holds, listeners and chosen outgoing ports alike (./chosen-endpoint.ts).
   const tcpPorts = createListenerRegistry()
+  const near = createNearAddresses(deps)
 
   async function connect (origin: string, opts: ConnectOptions, way?: CallWay): Promise<FailableTcpSocket> {
     const key = canonical(origin)
@@ -135,14 +137,14 @@ export function createNetCapability ({ deps, handleTable, ledger, canonical, lis
         if (viaRoute) {
           // A routed app: the route is its proxy, so T20 is not asked, and the
           // name goes to the route unresolved (policy/connect-routed.ts).
-          const decision = await checkRoutedConnect(current.patterns, opts.host, opts.port)
+          const decision = await checkRoutedConnect(current.patterns, opts.host, opts.port, near)
           if (!decision.allowed) throw fail('denied', 'the connection was not authorised')
           if (localPort !== undefined) throw fail('denied', 'a connection through a proxy or tunnel has no port of the app\'s choosing')
           if (signal.aborted) throw fail('revoked', 'the grant authorising this connection was withdrawn')
           assertSameWay(stillRouted)
           assertSocketRoom(handleTable, key, socketAllowance(key))
           dialed = await dialThroughRoute(route, decision.host, opts.port, signal)
-          stillCovered = (patterns) => routedStillAuthorised(patterns, decision.host, opts.port)
+          stillCovered = (patterns) => routedStillAuthorised(patterns, decision.host, opts.port, near)
         } else {
           // Checked BEFORE `checkConnect`, which resolves the host through
           // real Node DNS -- a query no proxy sees. Waiting until after
@@ -157,7 +159,7 @@ export function createNetCapability ({ deps, handleTable, ledger, canonical, lis
           }
           // Before the name is looked up here, and again before the dial: this call may have waited behind others for seconds.
           assertSameWay(stillRouted)
-          const decision = await checkConnect(current.patterns, opts.host, opts.port, route === undefined ? deps.resolve : NO_RESOLVER)
+          const decision = await checkConnect(current.patterns, opts.host, opts.port, route === undefined ? deps.resolve : NO_RESOLVER, undefined, near)
           if (!decision.allowed || reachesOwnLoopbackPort(decision.addresses, opts.port, deps.ownLoopbackPort)) throw fail('denied', 'the connection was not authorised')
           // Checked here too, not only after `dial` resolves below: without
           // this, a grant revoked while resolve was still pending would still
@@ -168,7 +170,7 @@ export function createNetCapability ({ deps, handleTable, ledger, canonical, lis
           assertSameWay(stillRouted)
           assertSocketRoom(handleTable, key, socketAllowance(key))
           dialed = await dialFromPort(tcpPorts, key, localPort, deps, async () => await deps.dial(decision.addresses, opts.port, signal, ...(localPort === undefined ? [] as const : [localPort] as const)))
-          stillCovered = (patterns) => connectStillAuthorised(patterns, opts.host, dialed.remoteAddress, opts.port)
+          stillCovered = (patterns) => connectStillAuthorised(patterns, opts.host, dialed.remoteAddress, opts.port, near)
         }
       } catch (error) {
         throw mapIoError(error, 'net')
@@ -210,10 +212,10 @@ export function createNetCapability ({ deps, handleTable, ledger, canonical, lis
   }
 
   /** `orivon.net.connectSecure` (ADR-0017) -- ./net-connect-secure.ts, sharing this file's state and `toFailableSocket`. */
-  const connectSecure = createConnectSecure({ deps, handleTable, ledger, canonical, socketAllowance, toFailableSocket, tcpPorts })
+  const connectSecure = createConnectSecure({ deps, handleTable, ledger, canonical, socketAllowance, toFailableSocket, tcpPorts, near })
 
   /** `orivon.net.udpBind` -- ./net-udp.ts, sharing this file's state. */
-  const udpBind = createUdpBind({ deps, handleTable, ledger, canonical, socketAllowance, onGrantsChanged })
+  const udpBind = createUdpBind({ deps, handleTable, ledger, canonical, socketAllowance, onGrantsChanged, near })
 
   /** `orivon.net.listen` and `listenSecure` -- ./net-listen.ts, sharing this file's state and `toFailableSocket`. */
   const { listen, listenSecure } = createListen({ deps, handleTable, ledger, canonical, socketAllowance, listeners, tcpPorts, toFailableSocket })

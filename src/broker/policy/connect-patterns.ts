@@ -13,6 +13,7 @@
 
 import type { Pattern } from '../../contracts/index.js'
 import { canonicalAddress, classifyAddress, isPublicUnicast } from './address.js'
+import type { NearAddress } from './local-addresses.js'
 import { MAX_HOST_LENGTH, MAX_PORT, isAsciiHost, normalizeHost } from './canonical-host.js'
 
 /** A host at the limit, a colon, and the widest port range. */
@@ -167,17 +168,21 @@ export function hostSpecKind (spec: string): HostSpecKind {
 /**
  * Decides whether one pattern's host part authorises `address`.
  *
+ * `near` refuses a public address that is this computer's or its network's own (./local-addresses.ts)
+ * under `*` or a name: only a pattern that writes such an address out reaches it.
+ *
  * `requested` is the normalised name the app asked for. It is a SECONDARY
  * bound, never the primary one: a hostname pattern additionally requires the
  * resolved address to be public unicast, so matching the name can only ever
  * narrow what `address` already permitted.
  */
-export function hostMatches (spec: string, requested: string, address: string): boolean {
+export function hostMatches (spec: string, requested: string, address: string, near?: NearAddress): boolean {
   const host = normalizeHost(spec)
+  const outThere = (): boolean => isPublicUnicast(address) && near?.(address) !== true
 
   switch (hostSpecKind(spec)) {
     case 'any-public-unicast':
-      return isPublicUnicast(address)
+      return outThere()
     case 'authorises-nothing':
       return false
     case 'address-literal': {
@@ -216,7 +221,7 @@ export function hostMatches (spec: string, requested: string, address: string): 
       // of the rebinding attack, so a name cannot be the evidence that the
       // range was intended. Reaching a LAN host requires declaring its address
       // literally, above.
-      return host === requested && isPublicUnicast(address)
+      return host === requested && outThere()
   }
 }
 
@@ -232,11 +237,12 @@ export function patternAuthorises (
   parsed: ParsedPattern | null,
   requested: string,
   address: string,
-  port: number
+  port: number,
+  near?: NearAddress
 ): boolean {
   if (parsed === null) return false
   if (!portMatches(parsed.port, port)) return false
-  return hostMatches(parsed.host, requested, address)
+  return hostMatches(parsed.host, requested, address, near)
 }
 
 /**

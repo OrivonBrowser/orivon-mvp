@@ -29,6 +29,7 @@ import { canonicalAddress, classifyAddress } from './address.js'
 import { MAX_HOST_LENGTH, isAsciiHost, isValidPort, normalizeHost } from './canonical-host.js'
 import { LOCALHOST, LOOPBACK_LITERALS, couldAnyPatternMatch, patternAuthorises } from './connect-patterns.js'
 import type { ParsedPattern } from './connect-patterns.js'
+import type { NearAddress } from './local-addresses.js'
 import { preflightConnect } from './connect-preflight.js'
 
 /**
@@ -180,11 +181,11 @@ export const MAX_ANSWERS = 64
  * re-run against a replacement grant (HandleTable.replaceGrant) with the
  * address the socket actually reached, so nothing is resolved again.
  */
-export function connectStillAuthorised (patterns: readonly Pattern[], hostArg: string, address: string, port: number): boolean {
+export function connectStillAuthorised (patterns: readonly Pattern[], hostArg: string, address: string, port: number, near?: NearAddress): boolean {
   const pre = preflightConnect(patterns, hostArg, port)
   if (!pre.ok) return false
   const reached = canonicalAddress(address)
-  return reached !== null && pre.eligible.some((pattern) => patternAuthorises(pattern, pre.requested, reached, port))
+  return reached !== null && pre.eligible.some((pattern) => patternAuthorises(pattern, pre.requested, reached, port, near))
 }
 
 /**
@@ -219,7 +220,8 @@ export async function checkConnect (
   hostArg: string,
   port: number,
   resolveFn: Resolver,
-  parsedPatterns?: ReadonlyArray<ParsedPattern | null>
+  parsedPatterns?: ReadonlyArray<ParsedPattern | null>,
+  near?: NearAddress
 ): Promise<ConnectDecision> {
   // Runtime shape guard, kept for the same reason hostArg and answer each get
   // one below: the type signature is a compile-time promise, not a runtime
@@ -270,7 +272,7 @@ export async function checkConnect (
     // that assumption. See address.ts's canonicalAddress.
     if (canonicalAddress(address) !== address) return deny('bad-answer', [...addresses, address])
 
-    if (!eligible.some((pattern) => patternAuthorises(pattern, requested, address, port))) {
+    if (!eligible.some((pattern) => patternAuthorises(pattern, requested, address, port, near))) {
       return deny('no-pattern-match', [...addresses, address])
     }
 

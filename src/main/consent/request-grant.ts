@@ -17,7 +17,7 @@
 //      header for what is trusted on the read-back path; this file never
 //      reads a grant back, only ever writes one forward via broker.grant().
 
-import { decideGrantRequest, isCapabilityKind } from '../../broker/policy/request-grant.js'
+import { decideGrantRequest, grantCovers, isCapabilityKind, mergedGrantPatterns } from '../../broker/policy/request-grant.js'
 import { isUnrecordedLocalFile } from '../local-files/local-file-apps.js'
 import type { Broker } from '../../broker/broker-contracts.js'
 import type { CapabilityRequest, Pattern, CapabilityKind } from '../../contracts/index.js'
@@ -149,6 +149,11 @@ async function withOriginTurn<T> (origin: string, turns: PendingGrantPrompts, ta
   }
 }
 
+/** The patterns `origin` holds of `capability`; undefined when it holds no such grant. */
+async function heldPatterns (broker: Broker, origin: string, capability: CapabilityKind): Promise<readonly Pattern[] | undefined> {
+  return (await broker.app.grants(origin)).find((grant) => grant.capability === capability)?.patterns
+}
+
 /**
  * The real work of one `requestGrant` call, split out so `requestGrant`
  * itself can wrap it in the in-flight de-dup above without an `await`
@@ -182,6 +187,12 @@ async function requestGrantOnce (
   // old "no" here is retired by a "yes", never by asking again.
   const declined = await broker.declinedCapabilitiesFor(origin)
   if (declined?.includes(request.capability) === true) return false
+
+  // An empty list names nothing to ask about, and a yes to it would empty the grant of a kind that has patterns.
+  if (request.patterns?.length === 0 && decideGrantRequest(manifest, request.capability, undefined).patterns.length > 0) return false
+
+  const already = await heldPatterns(broker, origin, request.capability)
+  if (already !== undefined && grantCovers(request.capability, already, decision.patterns)) return true
 
   // The caller's own IPC transport times out a call it has waited too long
   // for (A153) well before withOriginTurn's queue necessarily reaches this
@@ -233,7 +244,12 @@ async function requestGrantOnce (
   const revalidated = decideGrantRequest(currentManifest, request.capability, decision.patterns)
   if (!revalidated.allowed) return false
 
-  await broker.grant(origin, request.capability, revalidated.patterns)
+  // Read after the question, so a grant taken away while it was open stays taken away.
+  const held = await heldPatterns(broker, origin, request.capability) ?? []
+  const merged = decideGrantRequest(currentManifest, request.capability, mergedGrantPatterns(currentManifest, request.capability, held, revalidated.patterns))
+  if (!merged.allowed) return false
+
+  await broker.grant(origin, request.capability, merged.patterns)
   // A172(3): this is a SECOND door to a grant -- install-consent.ts's own
   // all-or-nothing accept clears an origin's whole declined-consent record
   // because it just re-asked about everything the manifest declares

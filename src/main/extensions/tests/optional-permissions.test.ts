@@ -167,3 +167,10 @@ describe('patternCovers -- a port', () => {
     expect(patternCovers('http://localhost:3000/*', 'http://localhost:3001/*')).toBe(false)
   })
 })
+
+describe('<all_urls> and the extension scheme', () => {
+  it('covers no extension\'s pages, and still covers websites', () => {
+    expect(patternCovers('<all_urls>', 'chrome-extension://*/*')).toBe(false)
+    expect(patternCovers('<all_urls>', 'https://a.example/*')).toBe(true)
+  })
+})
