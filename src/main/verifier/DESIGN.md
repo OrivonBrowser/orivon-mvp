@@ -59,3 +59,10 @@ every `<name>.ipfs.orivon` request, and more than the server's header limit of t
 Every website session, and every embed session, removes such a cookie as it is set (and those it already keeps), and the stamp
 takes the `Cookie` header off every request to the verifier, which reads none. A page's own cookies stay in the browser, where
 `document.cookie` reads them.
+
+## The stamp's proof
+
+**The stamp also carries the proof that the browser made the request** (`stampForVerifier`,
+`loader/fetch/browser-proof.ts`): an HMAC of the host under this run's secret. Any program on this computer can connect to
+the server's port and write the headers Chromium writes, so the server hands a request to the shell, and takes a yes to a
+load through public gateways, only with this proof. A request without it is answered as for a site the shell does not keep.

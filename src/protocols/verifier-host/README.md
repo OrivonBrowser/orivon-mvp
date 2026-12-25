@@ -53,11 +53,9 @@ gatherers over the same protocol, one over the node's endpoint and one over `gat
 ([`../ipfs/node-first.ts`](../ipfs/node-first.ts)). A mount asks the link for the node: ready, it reads only the
 node; off, failed, still starting, or ready but unable to find the content, the mount fails with `GatewaysOffered`, which the error page
 ([`serve/error-pages.ts`](serve/error-pages.ts)) turns into a button, "Load through public gateways". The button is a link to
-`/.orivon/load-through-gateways` on the site's own origin with a token only that page was given ([`gateway-consent.ts`](gateway-consent.ts):
-an HMAC of the site's origin and of the yeses already used); the server grants a yes only to a navigation the person started
-(`Sec-Fetch-User`) that carries the token for the request's own partition, and redirects back to the page. The page with the button is cut off
-from the window that opened it (`Cross-Origin-Opener-Policy: noopener-allow-popups`), so no other page of the site reads the token, and the
-yes is kept for the route the tab travels, so one given in a tunnel is never spent by a direct load. The yes is for one load: the first mount in that partition takes it (`take`), it is
+`/.orivon/load-through-gateways` with a token only that page was given ([`gateway-consent.ts`](gateway-consent.ts)); the server grants a yes
+only to a navigation the person started (`Sec-Fetch-User`) with that token, and the yes is kept for the tab's route
+([`DESIGN.md`](DESIGN.md)). The yes is for one load: the first mount in that partition takes it (`take`), it is
 gone after a minute unused, and `Sites.get` does not reuse a site a yes loaded for a page load the person starts (a document navigation), so a
 reload or a new tab asks again. The mounted site says why it came from gateways (`servedFrom`). With no node chosen (the person's standing choice
 of gateways) `ipfsNode` is absent and the gateways serve as the person chose. A name
