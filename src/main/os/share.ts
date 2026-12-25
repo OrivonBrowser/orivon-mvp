@@ -10,7 +10,7 @@ type Shareable = Pick<TabState, 'isNewTab' | 'isInternal' | 'displayUrl'>
 /** The address to share for `tab`, or undefined for one that has none worth sharing: the new-tab page, the shell's own
  * pages, and any scheme the address bar would not load (an extension's page, `file:`, `view-source:`). */
 export function shareAddressFor (tab: Shareable | undefined): string | undefined {
-  if (tab === undefined || tab.isNewTab || tab.isInternal || tab.blankPage === true || tab.displayUrl === '') return undefined
+  if (tab === undefined || tab.isNewTab || tab.isInternal || tab.blankPage === true || tab.addressPending === true || tab.displayUrl === '') return undefined
   // Only the verdict is used: for a protocol's address the validator answers with the https URL serving it, and
   // what the person copies is the address they see.
   return sanitizeDirectUrl(tab.displayUrl) === null ? undefined : tab.displayUrl

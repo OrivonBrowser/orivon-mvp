@@ -18,6 +18,14 @@ describe('the pending-address signal', () => {
     expect(stateOf(contents)).toEqual({})
   })
 
+  it('says the address is not yet a site the tab holds, so no mark, shield or connection state is drawn for it', () => {
+    const contents = wc()
+    setPendingAddress(contents, 'http://server.example/')
+    expect(stateOf(contents)).toMatchObject({ addressPending: true, connection: 'none' })
+    setPendingAddress(contents, null)
+    expect(stateOf(contents)).not.toHaveProperty('addressPending')
+  })
+
   it('shows only a website\'s address, and keeps another tab\'s state alone', () => {
     const one = wc()
     const two = wc()

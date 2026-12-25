@@ -7,10 +7,11 @@ const tab = (over: Partial<TabState> = {}): TabState => ({ isNewTab: false, isIn
 describe('hasSite', () => {
   it('is true for a tab showing a site', () => { expect(hasSite(tab())).toBe(true) })
 
-  it('is false for the new tab, the shell\'s own pages, and a blank page a page writes into', () => {
+  it('is false for the new tab, the shell\'s own pages, a blank page a page writes into, and an address not yet loaded', () => {
     expect(hasSite(tab({ isNewTab: true }))).toBe(false)
     expect(hasSite(tab({ isInternal: true }))).toBe(false)
     expect(hasSite(tab({ blankPage: true }))).toBe(false)
+    expect(hasSite(tab({ addressPending: true }))).toBe(false)
     expect(hasSite(undefined)).toBe(false)
   })
 })
