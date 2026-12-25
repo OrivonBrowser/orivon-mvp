@@ -8,7 +8,11 @@ import { crossingAnchor, promptAnchor, promptAnchorReport, TOOLBAR_OVERLAP } fro
 
 class FakeTab extends EventEmitter {
   constructor (public url = 'https://meet.example/room') { super() }
-  getURL (): string { return this.url }
+  /** An address the tab is still loading: what `getURL()` reads until the document commits. */
+  loading: string | undefined
+  getURL (): string { return this.loading ?? this.url }
+  isDestroyed (): boolean { return false }
+  get mainFrame (): { url: string, origin: string } { return { url: this.url, origin: new URL(this.url).origin } }
 }
 
 function rig (active = 't1') {
@@ -43,6 +47,13 @@ describe('askSite', () => {
     held?.settle('allow')
     expect(await answer).toBe('allow')
     expect(pendingAsk(payload.id)).toBeUndefined()
+  })
+
+  it('names the site of the document the tab holds, not of an address it is still loading', () => {
+    const { ask, shows, contents, tab } = rig()
+    tab.loading = 'https://next.example/'
+    void ask(['camera'], contents)
+    expect(pendingAsk(idOf(shows))?.origin).toBe('https://meet.example')
   })
 
   it('holds whether granting also turns a setting on, for the question to say so', () => {

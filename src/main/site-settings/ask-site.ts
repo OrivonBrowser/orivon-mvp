@@ -5,6 +5,7 @@
 import { randomBytes } from 'node:crypto'
 import type { WebContents } from 'electron'
 import { originFromUrl } from '../../broker/policy/origin.js'
+import { committedPageOrigin } from '../sessions/top-frame-origin.js'
 import { requestSlot } from '../overlays/tab-slots.js'
 import { crossingAnchor } from '../shell/actions/prompt-anchor.js'
 import type { ShellWindow, WindowRegistry } from '../shell/window-registry.js'
@@ -103,7 +104,7 @@ function holdPrompt (tab: WebContents, found: { readonly window: ShellWindow, re
 export function createAskSite (deps: AskSiteDeps): AskSite {
   return (kinds, tab, options) => {
     const found = deps.windows.findTab(tab)
-    const origin = originFromUrl(tab.getURL())
+    const origin = committedPageOrigin(tab)
     if (found === null || origin === null) return Promise.resolve('dismiss')
     return new Promise<SiteAnswer>((resolve) => {
       let answer: SiteAnswer = 'dismiss'

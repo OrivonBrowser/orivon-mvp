@@ -15,6 +15,8 @@ class FakeTab extends EventEmitter {
   reload = vi.fn()
   constructor (public url = `${SITE}/room`) { super() }
   getURL (): string { return this.url }
+  isDestroyed (): boolean { return false }
+  get mainFrame (): { url: string, origin: string } { return { url: this.url, origin: new URL(this.url).origin } }
 }
 
 function rig (options: { isPrivate?: boolean, defaults?: Record<string, string> } = {}) {
