@@ -25,7 +25,7 @@ export interface RequestFetchOptions {
   readonly session?: Session
   /** Answers the proxy's challenge, or cancels it by calling back with nothing. */
   readonly answer: AnswerChallenge
-  /** `include` sends and keeps the session's cookies, as `Session.fetch` did for the Reader's pictures; the default sends none. */
+  /** `include` sends and keeps the session's cookies for a call that does not itself say `credentials: 'omit'`; the default sends none. */
   readonly credentials?: 'omit' | 'include'
 }
 
@@ -81,11 +81,13 @@ export function createRequestFetch (options: RequestFetchOptions): (url: string,
     return await new Promise<Response>((resolve, reject) => {
       if (signal?.aborted === true) { reject(signal.reason); return }
       const redirect = init.redirect === 'manual' || init.redirect === 'error' ? init.redirect : 'follow'
+      // A call can only ask for less than the fetch was made with: `omit` sends and keeps no cookie.
+      const withCookies = options.credentials === 'include' && init.credentials !== 'omit'
       const request = options.net.request({
         url,
         method: init.method ?? 'GET',
-        credentials: options.credentials ?? 'omit',
-        useSessionCookies: options.credentials === 'include',
+        credentials: withCookies ? 'include' : 'omit',
+        useSessionCookies: withCookies,
         redirect,
         ...(options.session === undefined ? {} : { session: options.session })
       })
