@@ -24,12 +24,12 @@ function memory (): Pick<Storage, 'getItem' | 'setItem'> & { readonly values: Ma
   return { values, getItem: (key) => values.get(key) ?? null, setItem: (key, value) => { values.set(key, value) } }
 }
 
-interface Started { config: LightClientConfig, report: (message: LightClientReport) => void, renewal: (() => Promise<string | undefined>) | undefined, requests: string[], stopped: number, pace: LightClientPace }
+interface Started { config: LightClientConfig, report: (message: LightClientReport) => void, renewal: (() => Promise<string | undefined>) | undefined, requests: string[], stopped: number, pace: LightClientPace, fetch: (url: string) => Promise<Response> }
 
 function standIn (): { start: typeof startHeliosLightClient, started: Started[] } {
   const started: Started[] = []
-  const start = ((config: LightClientConfig, _fetch: unknown, report: (message: LightClientReport) => void, _route?: unknown, pace?: LightClientPace, renewal?: () => Promise<string | undefined>) => {
-    const entry: Started = { config, report, renewal, requests: [], stopped: 0, pace: pace as LightClientPace }
+  const start = ((config: LightClientConfig, fetch: Started['fetch'], report: (message: LightClientReport) => void, _route?: unknown, pace?: LightClientPace, renewal?: () => Promise<string | undefined>) => {
+    const entry: Started = { config, report, renewal, requests: [], stopped: 0, pace: pace as LightClientPace, fetch }
     started.push(entry)
     return {
       provider: { request: async (args: { method: string }) => { entry.requests.push(args.method); return '0x1' } },
@@ -68,6 +68,19 @@ describe('the source of one network in the page', () => {
       await source.provider.request({ method: 'eth_blockNumber' })
       expect(started[0]?.pace).toEqual({ ...expected, startAfterMs: 0 })
     }
+  })
+
+  it('gives the client a fetch that reaches its servers alone and follows no redirect of theirs', async () => {
+    const { start, started } = standIn()
+    const answered: string[] = []
+    const source = createChainSource({ network: 'mainnet', store: storedCheckpoints(memory()), now: () => NOW, start, fetch: async (url) => { answered.push(url); return url.endsWith('/moved') ? new Response(null, { status: 302, headers: { location: 'https://elsewhere.example/' } }) : new Response('{}') } })
+    await source.provider.request({ method: 'eth_blockNumber' })
+    const server = started[0]?.config.executionRpcs[0] as string
+    const fetch = started[0]?.fetch as Started['fetch']
+    await expect(fetch(server)).resolves.toMatchObject({ status: 200 })
+    await expect(fetch(`${new URL(server).origin}/moved`)).rejects.toThrow('redirect')
+    await expect(fetch('https://elsewhere.example/')).rejects.toThrow('may not reach')
+    expect(answered).toHaveLength(2)
   })
 
   it('tells what the client reports of itself, and that it is off once it is given back', async () => {

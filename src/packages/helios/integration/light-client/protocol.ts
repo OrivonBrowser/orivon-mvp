@@ -45,6 +45,9 @@ export interface LightClientConfig {
   readonly clockLeadMs?: number
 }
 
+/** Every server a client started on `config` may ask, and so every origin its fetch reaches. */
+export const serversNamedBy = (config: LightClientConfig): string[] => [...config.executionRpcs, ...(config.logRpcs ?? []), config.consensusRpc, ...(config.consensusFallbackRpcs ?? [])]
+
 export type LightClientState =
   | { readonly state: 'off' }
   | { readonly state: 'starting' }

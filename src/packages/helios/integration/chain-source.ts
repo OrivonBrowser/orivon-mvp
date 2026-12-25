@@ -2,6 +2,7 @@
 // Ethereum pays nothing for it and a host that sleeps holds no client. The client is the verifier's (`light-client/light-client.ts`) run over the page's own `fetch`: its requests
 // leave through the broker as any request of this page does, so the declaration's patterns bound them. Nothing here proves anything: an answer is proven when the client says it is.
 import type { Eip1193Provider } from '../../../protocols/resolution/eth-net-selection.js'
+import { allowlisted } from '../../../protocols/gateways/allowlisted-fetch.js'
 import type { WebFetch } from '../../../protocols/gateways/allowlisted-fetch.js'
 import type { EthSource } from './eth-rpc.js'
 import { ResolutionError } from '../../../protocols/resolution/records.js'
@@ -10,7 +11,7 @@ import { lightClientPaceOn } from './light-client/pace.js'
 import type { LightClientPace } from './light-client/pace.js'
 import { DIRECT_ROUTE } from '../../../protocols/route-pace.js'
 import type { RoutePace } from '../../../protocols/route-pace.js'
-import { GNOSIS_IDLE_MS, NO_CHECKPOINT } from './light-client/protocol.js'
+import { GNOSIS_IDLE_MS, NO_CHECKPOINT, serversNamedBy } from './light-client/protocol.js'
 import type { LightClientReport, LightClientConfig, LightClientState } from './light-client/protocol.js'
 import type { ClientFactory } from './light-client/client-factories.js'
 import type { LightClient } from './light-client/protocol.js'
@@ -169,7 +170,9 @@ export function createChainSource (deps: ChainSourceDeps): ChainSource {
         ...(network === 'mainnet' ? {} : { network })
       }
       const servers = deps.facts?.client(ownRoles())
-      return start(config, fetch, (message) => { report(message, using.consensusRpc, servers) }, 'direct', paceNow(), network === 'mainnet' ? async () => await checkpoints.retry() : async () => await checkpoints.renew(), deps.factory, oneConnection(fetch))
+      // A server is trusted for availability alone: a redirect would send the client's requests wherever it said, this computer included.
+      const toServers = (send: WebFetch): WebFetch => allowlisted(serversNamedBy(config), send, 'the light client')
+      return start(config, toServers(fetch), (message) => { report(message, using.consensusRpc, servers) }, 'direct', paceNow(), network === 'mainnet' ? async () => await checkpoints.retry() : async () => await checkpoints.renew(), deps.factory, toServers(oneConnection(fetch)))
     })()
     try {
       return await running
