@@ -20,6 +20,10 @@ that opens in another session (an app with a session of its own, a website with 
 is loaded there, and the person is told the form was not sent. Its fields cannot be carried over, and sending them first
 in the old session would reach the site by the wrong route.
 
+**[`page-started-load.ts`](page-started-load.ts): a navigation moved to another session stays the page's in its cookies.**
+The load from main has no initiator, so it would carry `SameSite=Strict` cookies for a page of another site. They are removed
+from that one request and its redirects, by a header handler that is there only while the load is.
+
 **[`popups.ts`](popups.ts): a load a page starts stays Chromium's own where it can.** A `noopener` or `noreferrer` open
 that stays in the opener's session is adopted like any popup (Chromium has already cut the link), so the address receives it
 as the page's request and not as one the person typed: `SameSite` cookies and Fetch Metadata work. An open that must go to

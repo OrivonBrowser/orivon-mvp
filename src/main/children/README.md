@@ -4,7 +4,7 @@
 Electron half. `page-tracker.ts`: a pure count of live pages per origin, with a one-shot
 "this origin just went to zero" subscription, no `electron` import. `watch-pages.ts`: feeds
 it from every real `WebContents` the process makes (`did-navigate`, a load that failed to its error page, `destroyed`,
-`render-process-gone`). `child-host.ts`: one offscreen, never-attached `WebContentsView` per
+`render-process-gone`). `built-hosts.ts`: the origin each host was built for, which the broker's attribution and the question panel read (a host's question is drawn in a tab of its site, and in none when the site has no tab). `child-host.ts`: one offscreen, never-attached `WebContentsView` per
 app origin (and, for a website, per way its pages leave, `../sessions/page-way.ts`), in an in-memory session that answers
 the host's own document with the app's live CSP and every other request with `child-requests.ts`:
 the session the page itself loads from, a tunnel's profile among them, for the child's own origin, and the page's grant

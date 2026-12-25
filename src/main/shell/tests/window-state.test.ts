@@ -187,6 +187,15 @@ describe('createWindowState', () => {
     expect(setFavicon).toHaveBeenCalledExactlyOnceWith('a.example:8080', 'data:icon')
   })
 
+  it('keeps no icon under an address the tab only waits on', () => {
+    const { push, setFavicon } = setup()
+    const shown = tab('t1', 'https://a.example/', 'data:icon')
+    push([{ ...shown, displayUrl: 'https://b.example/', addressPending: true } as FakeTab], 't1')
+    expect(setFavicon).not.toHaveBeenCalled()
+    push([shown], 't1')
+    expect(setFavicon).toHaveBeenCalledExactlyOnceWith('a.example', 'data:icon')
+  })
+
   it('does no icon work for a push that leaves a tab\'s icon as it was', () => {
     const { push, fillMissingFavicon, setFavicon } = setup()
     const tabs = [tab('a', 'https://a.example/', 'data:icon'), tab('b', 'https://b.example/', 'data:other')]

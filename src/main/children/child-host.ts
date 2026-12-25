@@ -17,6 +17,7 @@ import type { Broker } from '../../broker/broker-contracts.js'
 import type { PageWay } from '../route/route-state.js'
 import { noteWorksFor } from '../sessions/page-way.js'
 import type { AnswerChild } from './child-requests.js'
+import { childHostOrigin, noteChildHost } from './built-hosts.js'
 import { pagesKey } from './watch-pages.js'
 
 /** No `persist:` prefix: in-memory, forgotten with the process, like
@@ -202,9 +203,6 @@ export interface ChildHostPool {
   closeAll (): Promise<void>
 }
 
-/** Every host this pool built, by the origin it was built for: `isChildHostFor` reads it. */
-const builtHosts = new WeakMap<WebContents, string>()
-
 /**
  * Whether `contents` is the child host this process built for `origin`, still showing its own
  * document. The broker attributes a call to an origin only from that origin's session
@@ -212,7 +210,7 @@ const builtHosts = new WeakMap<WebContents, string>()
  * here instead, and nothing else in that session ever is.
  */
 export function isChildHostFor (contents: WebContents, origin: string): boolean {
-  return builtHosts.get(contents) === origin && !contents.isDestroyed() && contents.getURL() === wellKnownUrl(origin)
+  return childHostOrigin(contents) === origin && !contents.isDestroyed() && contents.getURL() === wellKnownUrl(origin)
 }
 
 interface HostRecord {
@@ -261,7 +259,7 @@ export function createChildHostPool (
       }
     })
     const webContents = view.webContents
-    builtHosts.set(webContents, origin)
+    noteChildHost(webContents, origin)
     // Its `orivon.*` calls are its page's: they leave as the page does.
     noteWorksFor(webContents, way)
     reportChildHostFailures(origin, webContents)

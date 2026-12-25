@@ -9,11 +9,16 @@ import type { DialogCaller } from './request-grant.js'
 
 const contentsOf = (caller: DialogCaller | undefined): object | undefined => caller?.contents?.() as object | undefined
 
-/** Asks in the calling tab's panel. An aborted signal, the given one or the caller's own, withdraws the question as a cancel. */
+/**
+ * Asks in the calling tab's panel. An aborted signal, the given one or the caller's own, withdraws the question as a
+ * cancel. So does another page in the tab (a step through its history passes the hold) for a caller that withdraws
+ * nothing itself; one that does may be asking about a page that has not committed yet.
+ */
 export async function askCaller (caller: DialogCaller | undefined, spec: QuestionSpec, signal?: AbortSignal): Promise<QuestionResult> {
   const signals = [signal, caller?.signal].filter((candidate): candidate is AbortSignal => candidate !== undefined)
   const withdrawn = signals.length > 1 ? AbortSignal.any(signals) : signals[0]
-  return await askQuestion({ contents: contentsOf(caller) }, spec, withdrawn === undefined ? {} : { signal: withdrawn })
+  const endOnNavigation = caller?.signal === undefined && caller?.unheld !== true
+  return await askQuestion({ contents: contentsOf(caller) }, spec, { ...(endOnNavigation ? { endOnNavigation } : {}), ...(withdrawn === undefined ? {} : { signal: withdrawn }) })
 }
 
 /** Holds the calling tab's page until the returned release is called. */
