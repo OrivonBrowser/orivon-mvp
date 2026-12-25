@@ -41,7 +41,8 @@ import { atStartup, readLaunchRequest } from './launch/launch-request.js'
 import type { LaunchRequest } from './launch/launch-request.js'
 import { handleOpenUrl } from './os/open-url.js'
 import { handleOpenFile } from './os/open-file.js'
-import { removeAfterExit, removePrivateDir, sweepPrivateDirs } from './launch/private-session.js'
+import { privateDirToRemove, removeAfterExit, removePrivateDir, sweepPrivateDirs } from './launch/private-session.js'
+import { restartRequested } from './launch/relaunch.js'
 import { copyPrivateExtensions } from './launch/private-extensions.js'
 import { copyPrivatePicture } from './launch/private-picture.js'
 import { moveLongNamedPartitionFolders } from './launch/partition-folders.js'
@@ -201,10 +202,12 @@ export function boot (runtime: Runtime): void {
     requested.push(started ? request : atStartup(request))
     void startedUp.then(() => { for (const waiting of requested.splice(0)) opener(waiting) }).catch((error: unknown) => { console.error('[main] opening a queued launch request failed:', error) })
   }
-  // A private session nobody started from another browser removes its own directory once its process is gone: Chromium
-  // writes more as it quits, so a removal from inside would be undone. The sweep at a later start removes what is left.
-  const madeDir = runtime.madeDir
-  if (madeDir !== undefined) process.once('exit', () => { if (!removeAfterExit(madeDir, process.pid)) removePrivateDir(madeDir) })
+  // A private session removes its own directory once its process is gone: Chromium writes more as it quits, so a removal
+  // from inside would be undone, and the browser that opened it may be gone. The sweep at a later start removes what is left.
+  process.once('exit', () => {
+    const own = privateDirToRemove(runtime, restartRequested())
+    if (own !== undefined && !removeAfterExit(own, process.pid)) removePrivateDir(own)
+  })
   if (!runtime.isPrivate) {
     app.on('second-instance', (_event, argv, _workingDirectory, data) => { queueLaunch(readLaunchRequest(data, argv)) })
     // A flavour on an `orivon:` link that started this browser is a first-run hint; one that reaches a browser already open is not.
@@ -387,7 +390,7 @@ export function boot (runtime: Runtime): void {
     if (runtime.isPrivate) {
       await begin(async () => {
         // A private session begins with the page that says what it does, and has no welcome screen: it is the person's own second browser.
-        const plan = firstWindowOptions({ services: shell, isPrivate: true, argv: process.argv, packaged: app.isPackaged })
+        const plan = firstWindowOptions({ services: shell, isPrivate: true, argv: [...process.argv, ...runtime.addresses ?? []], packaged: app.isPackaged })
         return createFirstWindow(plan, plan.first === undefined ? { first: (tabs) => { tabs.openInternal('private') } } : {}, async () => false)
       })
     } else {

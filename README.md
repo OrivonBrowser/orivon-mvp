@@ -264,6 +264,9 @@ irm https://raw.githubusercontent.com/OrivonBrowser/orivon-mvp/main/scripts/rele
 release's AppImage unpacked once so that it starts as fast as the `.deb`, a menu entry and an icon), and opens it. Run it again to update.
 It needs what a desktop already has (GTK 3, NSS, ALSA, GBM) and names what is missing. The AppImage run by itself also
 needs FUSE (package `fuse3` or `fuse`): where it cannot mount, start it with `--appimage-extract-and-run`.
+**On Ubuntu 24.04 and other systems that do not let a program make a user namespace, this install and the AppImage run
+with Chromium's sandbox off**, which the installer and a bar in the browser say; the `.deb` keeps it on
+([details](docs/known-limitations.md#packages)).
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/OrivonBrowser/orivon-mvp/main/scripts/release/install-linux.sh | bash

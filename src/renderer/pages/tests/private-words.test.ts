@@ -5,7 +5,7 @@ describe('what the Private page says', () => {
   it('says an ordinary private window keeps nothing past its last window, and offers another ordinary one', () => {
     const words = privateWords(undefined)
     expect(words.title).toBe('You are in a private window')
-    expect(words.lead).toBe('It starts empty, and everything it holds is deleted when you close its last window.')
+    expect(words.lead).toBe('It starts empty, and everything it holds is deleted when you close its last window. Anything that cannot be deleted then goes the next time Orivon starts.')
     expect(words.hidesNot[0]).toContain('Your network address')
     expect(words.another).toBe('Open another private window')
   })

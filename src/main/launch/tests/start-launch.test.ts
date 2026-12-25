@@ -206,3 +206,23 @@ describe('a run from source', () => {
     for (const call of [setName, setDesktopName, setPath]) expect(call).not.toHaveBeenCalled()
   })
 })
+
+describe('the AppImage variables of another program', () => {
+  it('are not taken for Orivon\'s own, nor handed to what it starts', () => {
+    const { app } = fakeApp(true)
+    const env: NodeJS.ProcessEnv = { APPIMAGE: '/home/ada/Editor.AppImage', APPDIR: '/tmp/.mount_Editor' }
+    const runtime = startLaunch(app, ['/opt/Orivon/orivon'], env, '/opt/Orivon/orivon', tmp)
+    expect(runtime?.source.appImage).toBeUndefined()
+    expect(env).toEqual({})
+  })
+})
+
+describe('the addresses left for a private session another browser opened', () => {
+  it('are read once from its directory, and only web addresses among them', () => {
+    const given = mkdtempSync(join(tmp, 'orivon-private-'))
+    writeFileSync(join(given, '.orivon-open.json'), JSON.stringify(['https://a.example/invite?t=1', 'file:///etc/passwd', 7]))
+    const runtime = run(fakeApp(false).app, '--orivon-private', `--orivon-private-dir=${given}`)
+    expect(runtime?.addresses).toEqual(['https://a.example/invite?t=1'])
+    expect(existsSync(join(given, '.orivon-open.json'))).toBe(false)
+  })
+})

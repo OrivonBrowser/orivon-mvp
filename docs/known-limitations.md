@@ -171,6 +171,11 @@ servers for data. None of them is trusted to be right; each of them sees what it
   [`development/packaging.md`](development/packaging.md) has the detail. Linux
   packages are not signed on any distribution. The Microsoft Store package is signed by the Store and
   never warned; an install from it is updated by the Store and looks for no update itself.
+- **The Linux one-line install and the AppImage run without Chromium's sandbox where a program may not make a user
+  namespace** (Ubuntu 24.04 does this unless told otherwise), or where the `unshare` program is missing: their launch script
+  then adds `--no-sandbox`, because neither can hold a setuid-root sandbox helper. A web page that exploits a fault in the
+  browser could then reach your files. The installer says so, and so does a bar at the top of every window, until you
+  dismiss it for that run. The `.deb` keeps the sandbox on there.
 
 ## Usage statistics
 

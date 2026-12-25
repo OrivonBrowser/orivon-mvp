@@ -16,6 +16,7 @@ import { installLauncherMenu } from '../os/install-launcher-menu.js'
 import { installMediaGrants } from '../display-capture/install-media-grants.js'
 import { installMemorySaver } from '../memory-saver/install-memory-saver.js'
 import { installTabSlots } from '../overlays/install-tab-slots.js'
+import { installSandboxNotice } from './sandbox-notice.js'
 import { installTabVisibility } from './install-tab-visibility.js'
 import { installTelemetrySites } from './install-telemetry-sites.js'
 import { installFormWatch } from '../passwords/install-form-watch.js'
@@ -67,6 +68,7 @@ export const SHELL_INSTALLERS: readonly ShellInstaller[] = [
   installQuestions,
   installReader,
   installReferrerPolicyWatch,
+  installSandboxNotice,
   installSidePanel,
   installSitePermissions,
   installSiteSessions,

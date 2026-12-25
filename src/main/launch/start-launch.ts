@@ -13,9 +13,10 @@ import { SOURCE_PROGRAM } from './program-names.js'
 import type { Launch } from './launch-context.js'
 import { launchData, requestFromArgv } from './launch-request.js'
 import { NYM_HELD_SETTINGS, forceSettingsFile } from '../settings/settings-file.js'
-import { createPrivateDir, isPrivateDirName, markPrivate } from './private-session.js'
+import { createPrivateDir, isPrivateDirName, markPrivate, takeAddresses } from './private-session.js'
 import { canWrite } from './unwritable-profile.js'
 import { ProfileStore } from './profile-store.js'
+import { dropForeignAppImage } from './own-app-image.js'
 import type { PeerSource } from './peer-spawn.js'
 
 /** What this process is. */
@@ -32,6 +33,8 @@ export interface Runtime {
   readonly madeDir?: string
   /** The profile directory whose allowed extensions this private process still has to copy into its own, before its subsystems start (`copyPrivateExtensions`, which `index.ts` awaits). Absent when another browser made the directory and already copied them. */
   readonly extensionsFrom?: string
+  /** The addresses the browser that opened this private session left for it, which its first window opens. */
+  readonly addresses?: readonly string[]
   /** The switches of this launch that a process it starts must have too, or it would look for its data somewhere else. */
   readonly inherit: readonly string[]
 }
@@ -59,6 +62,7 @@ export function takeSourceIdentity (app: Pick<LaunchApp, 'isPackaged' | 'setName
 /** Null when this process is not to go on: a launch that could not be understood, or a profile that is already open. */
 export function startLaunch (app: LaunchApp, argv: readonly string[], env: NodeJS.ProcessEnv = process.env, execPath = process.execPath, tmp = tmpdir(), cannotWrite: (dir: string) => void = () => { app.exit(2) }): Runtime | null {
   takeSourceIdentity(app)
+  dropForeignAppImage(env, execPath)
   const home = app.getPath('userData')
   const fail = (problem: string): null => {
     console.error(`[orivon] cannot start: ${problem}`)
@@ -106,6 +110,7 @@ export function startLaunch (app: LaunchApp, argv: readonly string[], env: NodeJ
     profileId = 'private'
     markPrivate(dir, process.pid)
   }
+  const addresses = launch.kind === 'private' && launch.dir !== null ? takeAddresses(launch.dir) : []
   if (dir !== home) app.setPath('userData', dir)
 
   // One browser per profile: a second start of it hands over what it was asked and stops. A private session named
@@ -140,5 +145,5 @@ export function startLaunch (app: LaunchApp, argv: readonly string[], env: NodeJ
   // Chromium's own command line as well: a launcher can take a switch back off argv once it has taken effect, and a
   // peer started with the sandbox where this one runs without it aborts on a machine that has none.
   if (!inherit.includes('--no-sandbox') && app.commandLine.hasSwitch('no-sandbox')) inherit.push('--no-sandbox')
-  return { launch: launched, dir, profiles, source, isPrivate: launched.kind === 'private', profileId, inherit, ...(madeDir === undefined ? {} : { madeDir }), ...(extensionsFrom === undefined ? {} : { extensionsFrom }) }
+  return { launch: launched, dir, profiles, source, isPrivate: launched.kind === 'private', profileId, inherit, ...(madeDir === undefined ? {} : { madeDir }), ...(extensionsFrom === undefined ? {} : { extensionsFrom }), ...(addresses.length === 0 ? {} : { addresses }) }
 }

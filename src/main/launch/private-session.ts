@@ -6,13 +6,15 @@
 // and Windows will not delete a file that is open. The browser that opened the
 // session removes it when the process exits; a session that made its own directory
 // (no browser opened it) has `removeAfterExit` do it, and the next start of any
-// browser sweeps what a crash or Windows left.
+// browser sweeps what a crash or Windows left. A session another browser opened has the same cleaner beside its opener's
+// removal, since that browser may close first.
 import { spawn as nodeSpawn } from 'node:child_process'
 import { chmodSync, cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir, uptime } from 'node:os'
 import { basename, dirname, join, resolve } from 'node:path'
 import { NYM_HELD_SETTINGS, forceSettingsFile } from '../settings/settings-file.js'
 import { copyPublicSeed } from './public-seed.js'
+import { urlsFromArgv } from './launch-context.js'
 import type { PrivateTunnel } from './launch-context.js'
 import { bootTimeMs, isPidRecordAlive, processIsAlive } from './pid-liveness.js'
 import type { PidRecord } from './pid-liveness.js'
@@ -64,6 +66,25 @@ export function markPrivate (dir: string, pid: number, now = Date.now(), uptimeS
   }
 }
 
+/** The addresses a new session is to open, left in its own directory: every account of the computer can read a command line. */
+const ADDRESSES = '.orivon-open.json'
+
+export function leaveAddresses (dir: string, addresses: readonly string[]): void {
+  if (addresses.length > 0) writeFileSync(join(dir, ADDRESSES), JSON.stringify(addresses), { mode: 0o600 })
+}
+
+/** Read once, and removed. */
+export function takeAddresses (dir: string): string[] {
+  const path = join(dir, ADDRESSES)
+  try {
+    const left: unknown = JSON.parse(readFileSync(path, 'utf8'))
+    rmSync(path, { force: true })
+    return urlsFromArgv(Array.isArray(left) ? left.filter((entry) => typeof entry === 'string') : [])
+  } catch {
+    return []
+  }
+}
+
 export const isPrivateDirName = (name: string): boolean => NAME.test(name)
 
 /** Removes a private directory: only one made here (named as mkdtemp names it, directly under the temp directory, no link). */
@@ -97,6 +118,14 @@ export function removeAfterExit (dir: string, pid: number, tmp = tmpdir(), platf
   } catch {
     return false
   }
+}
+
+/** The directory this process is to remove once it has ended: a private session's own, whoever made it, so that it goes
+ * when the browser that opened it has gone. None while a restart is about to start in it again (one handed this
+ * directory; a session that made its own restarts into a new one). */
+export function privateDirToRemove (runtime: { readonly isPrivate: boolean, readonly dir: string, readonly madeDir?: string }, restarting: boolean): string | undefined {
+  if (!runtime.isPrivate || (restarting && runtime.madeDir === undefined)) return undefined
+  return runtime.dir
 }
 
 export interface SweepOptions {

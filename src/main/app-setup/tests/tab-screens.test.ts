@@ -375,4 +375,24 @@ describe('createTabSetup', () => {
       expect(cancels[0]).toHaveBeenCalledTimes(1)
     })
   })
+
+  it('knows the tab moved on when a document of another origin commits, though no start of it was seen', async () => {
+    const { contents, setup } = rig()
+    const screens = setup(asContents(contents), ADDRESS)!
+    const answer = screens.sheet({ kind: 'blocked', name: 'L', differing: [], differingCount: 0, rootMatches: false })
+    contents.emit('did-navigate', {}, `${ADDRESS}other`)
+    expect(screens.moved()).toBe(false)
+    contents.emit('did-navigate', {}, 'https://elsewhere.example/')
+    expect(screens.moved()).toBe(true)
+    expect(screens.signal.aborted).toBe(true)
+    await expect(answer).resolves.toBe('leave')
+  })
+
+  it('does not take the commit of the empty page it put there for the person moving on', async () => {
+    const { contents, setup } = rig()
+    const screens = setup(asContents(contents), ADDRESS)!
+    await screens.blank()
+    contents.emit('did-navigate', {}, 'about:blank')
+    expect(screens.moved()).toBe(false)
+  })
 })

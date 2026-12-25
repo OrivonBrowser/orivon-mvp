@@ -15,7 +15,7 @@ right place and steps aside if that profile is already open; `profile-store.ts` 
 the OS has since reused its pid for;
 `private-picture.ts` gives a new private session the new tab's picture of the profile that opened it, copied asynchronously because it can be 20 MB;
 `public-seed.ts` is the one list of what a new profile or a private session is given from the default profile;
-`unpacked-app-image.ts` finds the `AppRun` an AppImage unpacked by the one-line installer keeps beside its executable (such a copy has no `APPIMAGE`, and a desktop entry that outlives a run must start it through that file, which decides at each start whether the sandbox can be used); `peer-spawn.ts` starts another Orivon process; `relaunch.ts` is the one command line a restart starts with (the switches of this start, and the one site a caller wants back, by its origin alone, since a command line is readable by every user of the computer and a path can hold a token) and the program it starts, which inside an AppImage is the AppImage file, as for a peer, never the executable in the mount that ends with this process; `profiles-service.ts` is what the rest of the shell asks:
+`unpacked-app-image.ts` finds the `AppRun` an AppImage unpacked by the one-line installer keeps beside its executable (such a copy has no `APPIMAGE`, and a desktop entry that outlives a run must start it through that file, which decides at each start whether the sandbox can be used); `own-app-image.ts` drops a foreign AppImage's env; `peer-spawn.ts` starts another Orivon process; `relaunch.ts` is the one command line a restart starts with (the switches of this start, and the one site a caller wants back, by its origin alone, since a command line is readable by every user of the computer and a path can hold a token) and the program it starts, which inside an AppImage is the AppImage file, as for a peer, never the executable in the mount that ends with this process; `profiles-service.ts` is what the rest of the shell asks:
 this process's own profile, the list, changes to it, and "open"; `profiles-domain.ts` is what the Profiles,
 Private and Settings pages may ask of it.
 
@@ -72,7 +72,7 @@ would any input from another process, reading anything malformed as a plain open
 line. A request that reaches a browser still starting waits until its first window is filled (its tabs open once web pages may load); a new window with no address then
 only brings that window forward, so one launch never shows two. The second exits with status 0. A first start of a profile with `--new-private-window` has nothing to hand
 over to: it releases the lock and runs as a private session, leaving the profile free for the next start. A
-private session that made its own directory has a small program of its own remove it once the process has ended (on
+private session has a small program of its own remove its directory once its process has ended (on
 Linux and macOS; Chromium writes as it quits, so a removal from inside would be undone), and the sweep at a later
 start removes what is left, which on Windows is everything. A private session started
 with `--orivon-private` has a directory of its own and takes no lock, so no second start reaches it.
