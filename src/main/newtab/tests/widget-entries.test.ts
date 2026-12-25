@@ -27,7 +27,7 @@ const manifest = (widgets: Manifest['widgets']): FirstManifest => ({
   content: undefined
 })
 
-function rig (read: FirstManifest, answer = 1, privateSession = false, unreadable: (id: string) => boolean = () => false, room = 1024, filledWhenAsked = false, refusal: 'list-unreadable' | undefined = undefined) {
+function rig (read: FirstManifest, answer = 1, privateSession = false, unreadable: (id: string) => boolean = () => false, room = 1024, filledWhenAsked = false, refusal: 'list-unreadable' | undefined = undefined, turnedOff: string | undefined = undefined) {
   let rows: readonly IntegrationEntry[] = [builtinRow(), installedRow({ state: 'idle' })]
   const asked: unknown[] = []
   const adder = createWidgetAdder({
@@ -36,6 +36,7 @@ function rig (read: FirstManifest, answer = 1, privateSession = false, unreadabl
       privateSession,
       holdsUnreadableId: unreadable,
       holdsPastCapId: () => false,
+      revocationFor: () => turnedOff,
       blockedFiles: () => refusal === undefined ? [] : ['installed.json'] as const,
       wouldRefuse: () => refusal,
       roomForRows: () => room,
@@ -142,9 +143,17 @@ describe('the widgets of a site, read from its manifest', () => {
 
   it('are not added in a private window, and the site is not even read', async () => {
     const read = vi.fn()
-    const adder = createWidgetAdder({ loader: { readManifest: read }, integrations: { privateSession: true, entries: () => [], holdsUnreadableId: () => false, holdsPastCapId: () => false, roomForRows: () => 1024, blockedFiles: () => [], wouldRefuse: () => undefined, change: vi.fn() as never }, ask: vi.fn() as never, now: () => 1 })
+    const adder = createWidgetAdder({ loader: { readManifest: read }, integrations: { privateSession: true, entries: () => [], holdsUnreadableId: () => false, holdsPastCapId: () => false, revocationFor: () => undefined, roomForRows: () => 1024, blockedFiles: () => [], wouldRefuse: () => undefined, change: vi.fn() as never }, ask: vi.fn() as never, now: () => 1 })
     expect(await adder.add(WIDGET_SITE, 'widget:weather')).toMatchObject({ outcome: 'refused' })
     expect(read).not.toHaveBeenCalled()
+  })
+})
+
+describe('a widget of a site Orivon turned off', () => {
+  it('is refused with the reason before any question', async () => {
+    const { adder, asked } = rig(manifest([WEATHER]), 1, false, () => false, 1024, false, undefined, 'A fake site.')
+    expect(await adder.add(WIDGET_SITE, 'widget:weather')).toEqual({ outcome: 'refused', words: 'Turned off by Orivon: A fake site.' })
+    expect(asked).toEqual([])
   })
 })
 
@@ -179,7 +188,7 @@ describe('a widget added while a file of the registry cannot be used', () => {
     let calls = 0
     const flaky = createWidgetAdder({
       loader: { readManifest: async () => manifest([WEATHER]) },
-      integrations: { privateSession: false, holdsUnreadableId: () => false, holdsPastCapId: () => false, roomForRows: () => 1024, blockedFiles: () => ['installed.json'], wouldRefuse: () => { calls += 1; return undefined }, entries: () => [], change: () => ({ ok: false, reason: 'list-unreadable' }) },
+      integrations: { privateSession: false, holdsUnreadableId: () => false, holdsPastCapId: () => false, revocationFor: () => undefined, roomForRows: () => 1024, blockedFiles: () => ['installed.json'], wouldRefuse: () => { calls += 1; return undefined }, entries: () => [], change: () => ({ ok: false, reason: 'list-unreadable' }) },
       ask: async () => ({ response: 1, checkboxChecked: false }),
       now: () => 42
     })

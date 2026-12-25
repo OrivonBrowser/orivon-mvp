@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { Integration } from '../../contracts/index.js'
 import { declarationHashOf } from '../../loader/manifest/integrations.js'
-import { addExtension, replaceActive, setState } from '../registry-edit.js'
+import { addExtension, addWidget, replaceActive, setState } from '../registry-edit.js'
 import type { IntegrationEntry } from '../registry-model.js'
 import { indexRevocations } from '../revocations.js'
 import type { RevocationEntry } from '../revocations.js'
@@ -122,5 +122,20 @@ describe('an extension a site carries', () => {
   it('is left on when the list names another file or site', () => {
     const rows = carried()
     expect(turnOffRevoked(rows, listing({ kind: 'hash', value: 'ee'.repeat(32), reason: 'No.' }, { kind: 'origin', value: 'https://other.example', reason: 'No.' }))).toBe(rows)
+  })
+})
+
+describe('a widget, which has no declaration', () => {
+  const widget = accepted(addWidget([], { origin: ORIGIN, widget: { id: 'weather', name: 'Weather', entry: 'weather.html' } as never, installedAt: 1 }))
+  const site = listing({ kind: 'origin', value: ORIGIN, reason: 'A fake site.' })
+
+  it('is named by an entry for its site, turned off, and never left running', () => {
+    expect(revocationReasonOf(site, widget[0] as IntegrationEntry)).toBe('A fake site.')
+    expect(leavesRevokedRowRunning(widget, site)).toBe(true)
+    expect(turnOffRevoked(widget, site)[0]?.state).toBe('off')
+  })
+
+  it('is left alone by an entry for another site', () => {
+    expect(turnOffRevoked(widget, listing({ kind: 'origin', value: 'https://other.example', reason: 'No.' }))).toBe(widget)
   })
 })

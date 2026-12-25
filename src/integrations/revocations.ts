@@ -149,13 +149,17 @@ export function subjectOfDeclaration (declaration: Integration, origin: string |
   }
 }
 
+/** What a site itself is asked about: an entry for its origin names all it offers, a widget among it, which has no declaration. */
+export const subjectOfSite = (origin: string): RevocationSubject => ({ origin, hashes: [], codes: [] })
+
 /**
- * What a row is asked about: the declaration pinned for it, or for an extension a site carries the site and the file it was added
+ * What a row is asked about: the declaration pinned for it, for a widget its site, or for an extension a site carries the site and the file it was added
  * with (the hash its declaration pinned). Code compiled into the browser has no declaration, so no list names it, and it is switched off
  * in Settings.
  */
 export function subjectOfEntry (entry: IntegrationEntry): RevocationSubject | undefined {
   if (entry.carrier !== undefined) return { origin: entry.carrier.origin, hashes: [entry.carrier.hash], codes: [] }
+  if (entry.widget !== undefined && entry.origin !== undefined) return subjectOfSite(entry.origin)
   if (entry.declaration === undefined || entry.declarationHash === undefined) return undefined
   return subjectOfDeclaration(entry.declaration, entry.origin, entry.declarationHash)
 }

@@ -1104,7 +1104,8 @@ site's **scope**, held by main (`src/integrations/protocol-scopes.ts`, pure; the
 
 Orivon keeps a list of what it has turned off ([ADR-TBD](../decisions/ADR-TBD-the-browser-holds-a-kill-switch-for-integrations.md)).
 It is one file, `orivon-revocations/1`, of at most 4096 entries: a `hash` (a declaration's hash, or the hash of the module a
-standard points at), an `origin` (a site, and so all it offers) or a `code` (a standard code), each with a reason of at most
+standard points at), an `origin` (a site, and so all it offers, a widget included: it is turned off and is
+not added again) or a `code` (a standard code), each with a reason of at most
 100 characters. The build carries a list in `resources/integrations/revocations.json`, and a browser asks for a newer one at an
 Orivon `.eth` name about once a day, through the verifier and the route of Orivon's own requests. The list with the newer
 `issued` date is the one in force, and a profile keeps the newest it fetched in `integrations/revocations.json`.
