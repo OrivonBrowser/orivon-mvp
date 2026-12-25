@@ -24,8 +24,9 @@
 // placeholder pending owner decision d-D (caps become manifest
 // declarations the user sees, per A80) -- see docs/open-questions.md.
 
-import { readFileSync as nodeReadFileSync, statSync } from 'node:fs'
+import { closeSync, fstatSync, readFileSync as nodeReadFileSync } from 'node:fs'
 import { fail } from '../errors.js'
+import { openRegularSync } from '../adapters/open-regular.js'
 import type { Broker } from '../broker-contracts.js'
 import type { SyncFsPolicy } from './sync-fs.js'
 
@@ -49,14 +50,18 @@ export function createSyncFsPolicy (
     readFileSync: (resolvedPath) => {
       // stat before read, not read-then-measure -- the whole point is that
       // the main process must never block on bytes it is about to refuse.
-      const { size } = statSync(resolvedPath)
-      if (size > maxReadBytes) {
-        throw fail('limit', 'the file exceeds the synchronous read size cap')
+      const fd = openRegularSync(resolvedPath, 'r')
+      try {
+        if (fstatSync(fd).size > maxReadBytes) {
+          throw fail('limit', 'the file exceeds the synchronous read size cap')
+        }
+        // A copy, not a view into node:fs's pool-backed Buffer -- see
+        // ../adapters/README.md's Design notes for why this one memcpy is
+        // load-bearing here too.
+        return new Uint8Array(nodeReadFileSync(fd))
+      } finally {
+        closeSync(fd)
       }
-      // A copy, not a view into node:fs's pool-backed Buffer -- see
-      // ../adapters/README.md's Design notes for why this one memcpy is
-      // load-bearing here too.
-      return new Uint8Array(nodeReadFileSync(resolvedPath))
     }
   }
 }

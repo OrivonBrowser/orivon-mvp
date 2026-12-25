@@ -17,19 +17,18 @@ import {
   mkdir,
   open as fsOpen,
   readdir as fsReaddir,
-  readFile as fsReadFile,
   rename as fsRename,
   rm as fsRm,
   rmdir as fsRmdir,
   stat as fsStat,
   utimes as fsUtimes,
-  chmod as fsChmod,
-  writeFile as fsWriteFile
+  chmod as fsChmod
 } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import type { BrokerFs, BrokerFsSync, FileTimes, RawDirEntry } from '../broker-contracts.js'
 import { modeOf } from './file-mode.js'
 import { openFile } from './open-file.js'
+import { openRegular, openRegularSync } from './open-regular.js'
 export { modeOf }
 import { createFolderWatcher } from './folder-watcher.js'
 import { appDataRoot, originHash } from '../grants/origin-hash.js'
@@ -191,9 +190,15 @@ export function nodeFs (userDataPath: string): BrokerFs {
     // this idea (code-guidelines.md Rule 3), and every method below follows
     // the same no-catch rule for the same reason.
     readFile: async (path) => {
-      // Asked before reading: an app sizes its own file as it likes, sparsely and at no cost.
-      if ((await fsStat(path)).size > LIMITS.wholeFileReadBytes) throw fail('limit', 'the file is too large to read whole; read it in pieces')
-      const buffer = await fsReadFile(path)
+      const handle = await openRegular(path, 'r')
+      let buffer: Buffer
+      try {
+        // Asked before reading: an app sizes its own file as it likes, sparsely and at no cost.
+        if ((await handle.stat()).size > LIMITS.wholeFileReadBytes) throw fail('limit', 'the file is too large to read whole; read it in pieces')
+        buffer = await handle.readFile()
+      } finally {
+        await handle.close()
+      }
       // A COPY, not a zero-copy view over `buffer.buffer`. A Node Buffer is
       // a Uint8Array, but it can be a window into Node's shared allocation
       // pool (an 8KB slab holding unrelated data), and structured clone --
@@ -205,7 +210,12 @@ export function nodeFs (userDataPath: string): BrokerFs {
     },
     writeFile: async (path, data) => {
       await mkdir(dirname(path), { recursive: true })
-      await fsWriteFile(path, data)
+      const handle = await openRegular(path, 'w')
+      try {
+        await handle.writeFile(data)
+      } finally {
+        await handle.close()
+      }
     },
     mkdir: async (path, opts) => { await mkdir(path, { recursive: opts?.recursive ?? false }) },
     // Names only, never full paths -- capability-api.ts's `readdir`.
@@ -265,7 +275,12 @@ async function diskUsage (path: string): Promise<number> {
 const nodeFsSync: BrokerFsSync = {
   writeFile: (path, data) => {
     mkdirSync(dirname(path), { recursive: true })
-    writeFileSync(path, data)
+    const fd = openRegularSync(path, 'w')
+    try {
+      writeFileSync(fd, data)
+    } finally {
+      closeSync(fd)
+    }
   },
   mkdir: (path, opts) => { mkdirSync(path, { recursive: opts?.recursive ?? false }) },
   readdir: (path) => readdirSync(path),

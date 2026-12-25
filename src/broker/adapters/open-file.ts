@@ -6,12 +6,12 @@
 
 import { createReadStream, createWriteStream, open as fsOpenCallback, read, write, writev } from 'node:fs'
 import type { ReadStream, WriteStream } from 'node:fs'
-import { open as fsOpen } from 'node:fs/promises'
 import { Readable, Writable } from 'node:stream'
 import { LIMITS } from '../../contracts/index.js'
 import type { OpenedFile } from '../broker-contracts.js'
 import type { CloseReason } from '../handles/handle-contracts.js'
 import { modeOf } from './file-mode.js'
+import { openRegular } from './open-regular.js'
 
 /** The file system a stream on a lent descriptor uses: the real one, with a `close` that leaves the number open. */
 const LENT = { open: fsOpenCallback, read, write, writev, close: (_fd: number, done: (error: NodeJS.ErrnoException | null) => void) => { done(null) } }
@@ -45,7 +45,7 @@ async function letGo (stream: ReadStream | WriteStream): Promise<void> {
  * notes for the full reasoning.
  */
 export function openFile (path: string, flags: string): Promise<OpenedFile> {
-  return fsOpen(path, flags).then((handle) => {
+  return openRegular(path, flags).then((handle) => {
     const fd = handle.fd
     // A handle opened to append names no position in any write, so the system puts each at the end, also with two
     // handles writing at once. Naming one is not enough: under O_APPEND macOS writes at the position, over what is
