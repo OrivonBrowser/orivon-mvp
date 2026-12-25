@@ -27,6 +27,8 @@ export async function sleepOrAbort (ms: number, signal: AbortSignal): Promise<vo
  * first: for a caller that stops waiting on work others may still share. */
 export async function unlessAborted<T> (promise: Promise<T>, signal: AbortSignal | null | undefined): Promise<T> {
   if (signal === null || signal === undefined) return await promise
+  // Still observed when the caller has already gone: a rejection nobody takes ends the process.
+  if (signal.aborted) promise.catch(() => {})
   signal.throwIfAborted()
   let onAbort: (() => void) | undefined
   const aborted = new Promise<never>((_resolve, reject) => {
