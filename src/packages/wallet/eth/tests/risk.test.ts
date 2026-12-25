@@ -1,3 +1,4 @@
+import { readEthPayload } from '../../../coin-lib/eth/eth-decoder.js'
 // The cases of how a signature of ETH_0_1 is rated, run on the Crypto as the browser calls it: `read` with the asking site in `about`. A request the Crypto cannot read is refused,
 // which the browser draws as one it cannot read at Severe.
 import { hexToBytes } from '@noble/hashes/utils.js'
@@ -168,6 +169,13 @@ describe('Permit2 transfers that carry a witness, and a token\'s own authorisati
   it.each([['PermitWitnessTransferFrom', false], ['PermitBatchWitnessTransferFrom', true]] as const)('reads %s as a permit: severe when unlimited, with the spender as the power', async (name, batch) => {
     const screening = await eth(typed(witnessRequest(name, batch)), 'eth-typed-data')
     expect(screening).toMatchObject({ risk: 'severe', power: idOf(SPENDER) })
+  })
+
+  it('does not read a transfer permit of zero as ending an allowance, and keeps the spender rated high', async () => {
+    const request = witnessRequest('PermitWitnessTransferFrom', false)
+    const zero = typed({ ...request, message: { ...request.message, permitted: { token: USDC, amount: '0' } } })
+    expect(readEthPayload(zero)).toMatchObject({ kind: 'permit', headline: expect.stringMatching(/^Let .* spend up to 0 USDC$/) })
+    expect(await eth(zero, 'eth-typed-data')).toMatchObject({ risk: 'high', power: idOf(SPENDER) })
   })
 
   it('names no contract for typed data it cannot read at Permit2 or at a known token, so neither lends its level', async () => {

@@ -100,14 +100,15 @@ type Network = ReturnType<typeof domainRows>
 const LAST_DATE = 8_640_000_000_000n
 const allowedUntil = (expiration: bigint): string => expiration === 0n ? 'this block only' : expiration > LAST_DATE ? 'no end date' : utcTime(expiration)
 
-function permitReading (grants: readonly Grant[], spender: string, deadline: string, viaPermit2: boolean, network: Network): EthReading {
+/** `via` is how the token is handed over: a signature transfer is used once and changes no allowance, so a zero in it revokes nothing. */
+function permitReading (grants: readonly Grant[], spender: string, deadline: string, via: 'token' | 'allowance' | 'transfer', network: Network): EthReading {
   const chain = network.chainId ?? 0n
   const amountOf = (grant: Grant): string => {
     const known = knownToken(chain, grant.token)
     return known === undefined ? `${grant.amount.toString()} (smallest units)` : `${formatUnits(grant.amount, known.decimals)} ${known.symbol}`
   }
   const unlimited = grants.some((grant) => grant.amount >= grant.limit)
-  const revoking = grants.every((grant) => grant.amount === 0n)
+  const revoking = via !== 'transfer' && grants.every((grant) => grant.amount === 0n)
   const rows: FactRow[] = [...network.rows, { label: 'Spender', value: spender }]
   const shown = grants.slice(0, MAX_GRANTS_SHOWN)
   for (const grant of shown) rows.push({ label: `Allows (${shortAddress(grant.token)})`, value: grant.amount >= grant.limit ? 'no limit' : amountOf(grant) })
@@ -119,7 +120,7 @@ function permitReading (grants: readonly Grant[], spender: string, deadline: str
   const hidden = grants.length - shown.length
   if (hidden > 0) warnings.push(`${hidden.toString()} more tokens are not shown`)
   if (grants.some((grant) => grant.amount > 0n && grant.expiration !== undefined && grant.expiration > LAST_DATE)) warnings.push(`${shortAddress(spender)} keeps this allowance with no end date`)
-  if (viaPermit2 && network.contract !== PERMIT2) warnings.push(`It names ${network.contract ?? 'no contract'}, which is not the Permit2 contract`)
+  if (via !== 'token' && network.contract !== PERMIT2) warnings.push(`It names ${network.contract ?? 'no contract'}, which is not the Permit2 contract`)
   const first = grants[0] as Grant
   const what = grants.length > 1 ? `${grants.length.toString()} kinds of token` : knownToken(chain, first.token)?.symbol ?? shortAddress(first.token)
   if (unlimited) warnings.push(`Unlimited approval: ${shortAddress(spender)} can take every ${what} you hold now or get later`)
@@ -158,13 +159,13 @@ function readPermit (data: TypedData, network: Network): EthReading | null {
     const spender = addressOf(message.spender)
     const value = integerValue('uint256', message.value)
     const deadline = integerValue('uint256', message.deadline)
-    return spender === null || value === null || deadline === null ? null : permitReading([{ token, amount: value, limit: UNLIMITED_AMOUNT }], spender, utcTime(deadline), false, network)
+    return spender === null || value === null || deadline === null ? null : permitReading([{ token, amount: value, limit: UNLIMITED_AMOUNT }], spender, utcTime(deadline), 'token', network)
   }
   if (primaryType === 'Permit' && token !== null && hasShape(data, 'Permit', [...address('holder'), ...address('spender'), ['nonce', 'uint'], ['expiry', 'uint'], ['allowed', 'bool']])) {
     const spender = addressOf(message.spender)
     const expiry = integerValue('uint256', message.expiry)
     if (spender === null || expiry === null || typeof message.allowed !== 'boolean') return null
-    return permitReading([{ token, amount: message.allowed ? UNLIMITED_AMOUNT : 0n, limit: UNLIMITED_AMOUNT }], spender, expiry === 0n ? 'no deadline' : utcTime(expiry), false, network)
+    return permitReading([{ token, amount: message.allowed ? UNLIMITED_AMOUNT : 0n, limit: UNLIMITED_AMOUNT }], spender, expiry === 0n ? 'no deadline' : utcTime(expiry), 'token', network)
   }
   const allowance: ReadonlyArray<readonly [string, string]> = [['token', 'address'], ['amount', 'uint'], ['expiration', 'uint'], ['nonce', 'uint']]
   const take: ReadonlyArray<readonly [string, string]> = [['token', 'address'], ['amount', 'uint']]
@@ -173,14 +174,14 @@ function readPermit (data: TypedData, network: Network): EthReading | null {
     const grants = grantsOf(asList(message.details, single), 'uint160', UNLIMITED_PERMIT2_AMOUNT, true)
     const spender = addressOf(message.spender)
     const deadline = integerValue('uint256', message.sigDeadline)
-    return grants === null || spender === null || deadline === null ? null : permitReading(grants, spender, utcTime(deadline), true, network)
+    return grants === null || spender === null || deadline === null ? null : permitReading(grants, spender, utcTime(deadline), 'allowance', network)
   }
   for (const [name, single] of [['PermitTransferFrom', true], ['PermitBatchTransferFrom', false]] as const) {
     if (primaryType !== name || !hasShape(data, 'TokenPermissions', take) || !hasShape(data, name, [['permitted', single ? 'TokenPermissions' : 'TokenPermissions[]'], ...address('spender'), ['nonce', 'uint'], ['deadline', 'uint']])) continue
     const grants = grantsOf(asList(message.permitted, single), 'uint256', UNLIMITED_AMOUNT)
     const spender = addressOf(message.spender)
     const deadline = integerValue('uint256', message.deadline)
-    return grants === null || spender === null || deadline === null ? null : permitReading(grants, spender, utcTime(deadline), true, network)
+    return grants === null || spender === null || deadline === null ? null : permitReading(grants, spender, utcTime(deadline), 'transfer', network)
   }
   // The same transfer permit with a witness: the extra struct is what the spender must prove at the transfer, and this sheet cannot read it.
   for (const [name, single] of [['PermitWitnessTransferFrom', true], ['PermitBatchWitnessTransferFrom', false]] as const) {
@@ -190,7 +191,7 @@ function readPermit (data: TypedData, network: Network): EthReading | null {
     const spender = addressOf(message.spender)
     const deadline = integerValue('uint256', message.deadline)
     if (grants === null || spender === null || deadline === null) return null
-    const reading = permitReading(grants, spender, utcTime(deadline), true, network)
+    const reading = permitReading(grants, spender, utcTime(deadline), 'transfer', network)
     return { ...reading, warnings: [...reading.warnings, 'It also signs a witness that the browser cannot read'] }
   }
   return null
