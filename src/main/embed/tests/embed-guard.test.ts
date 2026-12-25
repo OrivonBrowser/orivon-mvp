@@ -116,6 +116,14 @@ describe('guestRequestAllowed', () => {
     expect(calls).toEqual([])
   })
 
+  it('judges the document an <object> or <embed> loads against the grant, as a frame\'s', async () => {
+    const { resolve } = resolverAnswering(['93.184.216.34'])
+    const granted = ['https://example.com']
+    await expect(guestRequestAllowed('https://example.com/chart.svg', 'object', granted, resolve)).resolves.toBe(true)
+    await expect(guestRequestAllowed('https://other.example/page', 'object', granted, resolve)).resolves.toBe(false)
+    await expect(guestRequestAllowed('http://192.168.1.1/page', 'object', wildcard, resolve)).resolves.toBe(false)
+  })
+
   it('lets a subresource through under a "*" grant without ever calling resolve', async () => {
     const { resolve, calls } = resolverAnswering(['192.168.1.1'])
     await expect(guestRequestAllowed('https://anything.example/lib.js', 'script', wildcard, resolve)).resolves.toBe(true)

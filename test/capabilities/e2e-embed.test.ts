@@ -68,6 +68,11 @@ function shownSite (label: string): Server {
       res.end(`<!doctype html><title>framed</title><iframe src="http://${HOST}:${OTHER_PORT}/"></iframe><input id="box">`)
       return
     }
+    if (req.url === '/objects') {
+      res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' })
+      res.end(`<!doctype html><title>objects</title><object data="/own-object"></object><object data="http://${HOST}:${OTHER_PORT}/object-document"></object><embed src="http://${HOST}:${OTHER_PORT}/embed-document" type="text/html">`)
+      return
+    }
     if (req.url === '/probe.js') {
       res.writeHead(200, { 'content-type': 'text/javascript' })
       res.end("document.title = 'probe:' + typeof window.orivonProbe + ':' + (window.orivonProbe ? window.orivonProbe.value : '-')")
@@ -475,6 +480,48 @@ it(
         }, 30_000)
         check('the page the worker answered with for a site outside the grant is closed', outcome === 'closed', outcome)
       } finally {
+        await closeElectronApp(app)
+      }
+    })
+  },
+  TEST_TIMEOUT_MS
+)
+
+// An <object> or <embed> loads a document of its own inside the shown page, which the grant judges like a frame's.
+it(
+  '[app:webview-object-documents-held-to-grant] the document an <object> or <embed> loads inside a shown page is held to the grant',
+  async () => {
+    await runPhase('web.embed object e2e', async (check) => {
+      const app = await launchElectron({ appPath: '.', args: [HERMETIC_RESOLVER] })
+      const asked: string[] = []
+      const note = (prefix: string) => (req: { url?: string }): void => { asked.push(`${prefix}${req.url ?? ''}`) }
+      const onSite = note('site')
+      const onOther = note('other')
+      site.on('request', onSite)
+      other.on('request', onOther)
+      try {
+        await app.evaluate(async (_electron, request: DevGrantRequest) => {
+          const hook = (globalThis as unknown as { __orivonDevGrant?: (r: DevGrantRequest) => Promise<Grant> }).__orivonDevGrant
+          if (typeof hook !== 'function') throw new Error('dev-grant hook missing -- was this built via npm run test:e2e?')
+          await hook(request)
+        }, { origin: FIXTURE_ORIGIN, manifest: testManifest(), capability: 'web.embed', patterns: [SITE_ORIGIN] } satisfies DevGrantRequest)
+        const view = await navigateToFixture(app, FIXTURE_URL, 'Orivon fixture app')
+        await view.evaluate((url: string) => { (window as unknown as { __orivonE2eObjectsUrl: string }).__orivonE2eObjectsUrl = url }, `${SITE_ORIGIN}/objects`)
+        const title = await evaluateRetrying(view, async () => {
+          const el = document.createElement('webview') as WebviewLike
+          const loaded = new Promise((resolve) => { el.addEventListener('did-finish-load', resolve, { once: true }) })
+          el.src = (window as unknown as { __orivonE2eObjectsUrl: string }).__orivonE2eObjectsUrl
+          document.body.appendChild(el)
+          await loaded
+          await new Promise((resolve) => { setTimeout(resolve, 1500) })
+          return el.getTitle()
+        }, 30_000)
+        check('the shown page stays open', title === 'objects', title)
+        check('an object of the page\'s own site loads', asked.includes('site/own-object'), JSON.stringify(asked))
+        check('nothing is asked of a site outside the grant for an <object> or <embed> document', !asked.some((entry) => entry.startsWith('other')), JSON.stringify(asked))
+      } finally {
+        site.off('request', onSite)
+        other.off('request', onOther)
         await closeElectronApp(app)
       }
     })
