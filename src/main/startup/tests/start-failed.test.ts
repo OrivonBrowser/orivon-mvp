@@ -1,8 +1,8 @@
 import { describe, expect, it, vi } from 'vitest'
-import { startFailed } from '../start-failed.js'
+import { startFailed, type StartFailureSteps } from '../start-failed.js'
 
-function steps (hasWindow: boolean): { hasWindow: () => boolean, record: ReturnType<typeof vi.fn>, showError: ReturnType<typeof vi.fn>, end: ReturnType<typeof vi.fn> } {
-  return { hasWindow: () => hasWindow, record: vi.fn(), showError: vi.fn(), end: vi.fn() }
+function steps (hasWindow: boolean) {
+  return { hasWindow: () => hasWindow, record: vi.fn<StartFailureSteps['record']>(), showError: vi.fn<StartFailureSteps['showError']>(), end: vi.fn<StartFailureSteps['end']>() }
 }
 
 describe('a start that threw', () => {

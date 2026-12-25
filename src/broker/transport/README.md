@@ -84,10 +84,9 @@ its place.
 **`createPickPath`'s dialog is parented to the window the person is using** (the focused
 `BaseWindow`, else the newest visible one; every shell window is a `BaseWindow`, which `BrowserWindow.getFocusedWindow()`
 never returns), not the real sender's own window: `ControlEvent` carries only `senderFrame`, structural-typed for testability
-(`ipc.ts`'s own header). A page can only reach this call with a fresh user activation (checked in
-the isolated-world preload before the IPC is even sent), so the focused window is, in practice,
-the sender's own -- a real cross-window fix belongs with `ControlEvent` gaining the sender's
-`WebContents`, which the session lane's own attribution work may already add.
+(`ipc.ts`'s own header). The sending page must have been clicked or typed into a moment before
+(checked in the preload, and again in the main process by [`picker-press.ts`](picker-press.ts), which spends the press),
+so the focused window is, in practice, the sender's own.
 
 **The refusal notice is not drawn here.** `notifyPickRefused` words it and hands it to `ctx.showNotice`, a sink
 `src/main/index.ts` publishes (the way `windowForSender` is), because this layer may not import the shell's panel
