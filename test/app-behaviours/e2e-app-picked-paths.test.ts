@@ -22,7 +22,7 @@ import { ABSENCE_SETTLE_MS, delay } from '../support/smoke-helpers.mjs'
 import { bundleForApp } from '../node-runtime/pinned-app.js'
 
 /** Whether the installed shim answers synchronous calls on a picked path, from what it holds of the pick. */
-const picksAnswerAtOnce = existsSync(join(dirname(createRequire(import.meta.url).resolve('@orivon/shim/package.json')), 'src/shim-electron/picked-sync.ts'))
+const picksAnswerAtOnce = existsSync(join(dirname(createRequire(import.meta.url).resolve('orivon-shim/package.json')), 'src/shim-electron/picked-sync.ts'))
 const PAGE = '<!doctype html><title>picked paths</title><body><button id="go">go</button><script src="/app.js"></script></body>'
 let server: AppServer
 let scratch: string

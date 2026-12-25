@@ -32,7 +32,7 @@ let detail = ''
 /** A folder of the host, outside every app's files, holding a file that sets a flag when something evaluates it. */
 let outsideFolder = ''
 
-const shim = dirname(createRequire(import.meta.url).resolve('@orivon/shim/package.json'))
+const shim = dirname(createRequire(import.meta.url).resolve('orivon-shim/package.json'))
 /** Whether the installed shim's bundler gives each module of a bundle its own file's name (`import.meta.url` for `createRequire`). */
 const modulesKnowTheirNames = existsSync(join(shim, 'src/shim/bundler/program-identity.ts'))
 /** Whether its `require` evaluates an ES module, as its support table says of `require.extensions`. */

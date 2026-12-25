@@ -93,11 +93,11 @@ describe('a new version of the Node shim', () => {
   const core = ['test/app-loading/e2e-served-csp.test.ts', 'test/capabilities/e2e-fetch-routing.test.ts', 'test/node-runtime/e2e-sqlite.test.ts', 'test/qa/e2e-qa-adversarial.test.ts', 'test/sites/e2e-site-info.test.ts']
 
   it('is told from any other change to package.json by what else differs', () => {
-    const before = manifest({ vite: '1.0.0', '@orivon/shim': '0.1.0' })
-    expect(onlyShimMoved(before, manifest({ vite: '1.0.0', '@orivon/shim': '0.1.1' }))).toBe(true)
+    const before = manifest({ vite: '1.0.0', 'orivon-shim': '0.1.0' })
+    expect(onlyShimMoved(before, manifest({ vite: '1.0.0', 'orivon-shim': '0.1.1' }))).toBe(true)
     expect(onlyShimMoved(manifest({ vite: '1.0.0' }), before)).toBe(true)
-    expect(onlyShimMoved(before, manifest({ vite: '2.0.0', '@orivon/shim': '0.1.1' }))).toBe(false)
-    expect(onlyShimMoved(before, manifest({ vite: '1.0.0', '@orivon/shim': '0.1.1' }, { scripts: { a: 'x' } }))).toBe(false)
+    expect(onlyShimMoved(before, manifest({ vite: '2.0.0', 'orivon-shim': '0.1.1' }))).toBe(false)
+    expect(onlyShimMoved(before, manifest({ vite: '1.0.0', 'orivon-shim': '0.1.1' }, { scripts: { a: 'x' } }))).toBe(false)
     expect(onlyShimMoved(before, 'not json')).toBe(false)
   })
 
@@ -107,9 +107,9 @@ describe('a new version of the Node shim', () => {
       name: 'app',
       lockfileVersion: 3,
       packages: {
-        '': { name: 'app', devDependencies: { vite: '1.0.0', '@orivon/shim': shim }, ...root },
-        'node_modules/@orivon/shim': { version: shim, integrity: `sha512-${shim}`, dependencies: { events: '^3.3.0' } },
-        'node_modules/@orivon/shim/node_modules/left-pad': { version: shim },
+        '': { name: 'app', devDependencies: { vite: '1.0.0', 'orivon-shim': shim }, ...root },
+        'node_modules/orivon-shim': { version: shim, integrity: `sha512-${shim}`, dependencies: { events: '^3.3.0' } },
+        'node_modules/orivon-shim/node_modules/left-pad': { version: shim },
         'node_modules/events': { version: '3.3.0' },
         'node_modules/vite': { version: '1.0.0' },
         ...entries
@@ -119,18 +119,18 @@ describe('a new version of the Node shim', () => {
 
     it('keeps the shortcut for the shim entry, the entries nested in it and its value in the root entry', () => {
       expect(lockOnlyShimMoved(before, lockfile('0.1.1'))).toBe(true)
-      expect(lockOnlyShimMoved(before, lockfile('0.1.1', { 'node_modules/@orivon/shim/node_modules/right-pad': { version: '1' } }))).toBe(true)
+      expect(lockOnlyShimMoved(before, lockfile('0.1.1', { 'node_modules/orivon-shim/node_modules/right-pad': { version: '1' } }))).toBe(true)
     })
 
     it('loses it for any other locked package: a changed one, a new hoisted dependency of the shim, one dropped', () => {
       expect(lockOnlyShimMoved(before, lockfile('0.1.1', { 'node_modules/vite': { version: '2.0.0' } }))).toBe(false)
       expect(lockOnlyShimMoved(before, lockfile('0.1.1', { 'node_modules/new-shim-dependency': { version: '1.0.0' } }))).toBe(false)
       expect(lockOnlyShimMoved(lockfile('0.1.1', { 'node_modules/new-shim-dependency': { version: '1.0.0' } }), before)).toBe(false)
-      expect(lockOnlyShimMoved(before, lockfile('0.1.1', { 'node_modules/@orivon/shim-other': { version: '1.0.0' } }))).toBe(false)
+      expect(lockOnlyShimMoved(before, lockfile('0.1.1', { 'node_modules/orivon-shim-other': { version: '1.0.0' } }))).toBe(false)
     })
 
     it('loses it when the root entry or the lockfile itself changes beyond the shim', () => {
-      expect(lockOnlyShimMoved(before, lockfile('0.1.1', {}, { devDependencies: { vite: '2.0.0', '@orivon/shim': '0.1.1' } }))).toBe(false)
+      expect(lockOnlyShimMoved(before, lockfile('0.1.1', {}, { devDependencies: { vite: '2.0.0', 'orivon-shim': '0.1.1' } }))).toBe(false)
       expect(lockOnlyShimMoved(before, lockfile('0.1.1', {}, { license: 'MIT' }))).toBe(false)
       expect(lockOnlyShimMoved(before, before.replace('"lockfileVersion":3', '"lockfileVersion":4'))).toBe(false)
       expect(lockOnlyShimMoved(before, 'not json')).toBe(false)
@@ -142,8 +142,8 @@ describe('a new version of the Node shim', () => {
     const root = mkdtempSync(join(tmpdir(), 'select-e2e-'))
     const git = (...args: string[]): string => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', ...args], { cwd: root, encoding: 'utf8' })
     const commit = (shim: string, vite: string, lockVite: string): void => {
-      writeFileSync(join(root, 'package.json'), manifest({ vite, '@orivon/shim': shim }))
-      writeFileSync(join(root, 'package-lock.json'), JSON.stringify({ lockfileVersion: 3, packages: { '': { devDependencies: { vite, '@orivon/shim': shim } }, 'node_modules/@orivon/shim': { version: shim }, 'node_modules/vite': { version: lockVite } } }))
+      writeFileSync(join(root, 'package.json'), manifest({ vite, 'orivon-shim': shim }))
+      writeFileSync(join(root, 'package-lock.json'), JSON.stringify({ lockfileVersion: 3, packages: { '': { devDependencies: { vite, 'orivon-shim': shim } }, 'node_modules/orivon-shim': { version: shim }, 'node_modules/vite': { version: lockVite } } }))
       git('add', '.')
       git('commit', '-m', shim)
     }

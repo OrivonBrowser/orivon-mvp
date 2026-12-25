@@ -11,8 +11,8 @@ import { createRequire } from 'node:module'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import type { ConsoleMessage, ElectronApplication, Page } from 'playwright'
-import { echoProgram, failingProgram, trappingProgram } from '@orivon/shim/wasi/tests/support/programs.js'
-import { op, wasiModule } from '@orivon/shim/wasi/tests/support/wasm-module.js'
+import { echoProgram, failingProgram, trappingProgram } from 'orivon-shim/wasi/tests/support/programs.js'
+import { op, wasiModule } from 'orivon-shim/wasi/tests/support/wasm-module.js'
 import { assertNoElectronSurvivors, closeElectron, launchElectron } from '../support/launch-electron.mjs'
 import { HERMETIC_RESOLVER } from '../support/smoke-helpers.mjs'
 import { closeElectronApp, navigateToFixture, waitForPageGlobal } from '../support/e2e-helpers.js'
@@ -23,7 +23,7 @@ let app: ElectronApplication | undefined
 const results: Record<string, any> = {}
 const report: string[] = []
 
-const shimPackage = dirname(createRequire(import.meta.url).resolve('@orivon/shim/package.json'))
+const shimPackage = dirname(createRequire(import.meta.url).resolve('orivon-shim/package.json'))
 const bundled = async (entry: string, format: 'iife' | 'esm' = 'iife'): Promise<Uint8Array> => await bundleForApp(fileURLToPath(new URL(entry, import.meta.url)), format)
 
 /** A program that writes a file under its preopened folder and returns from `_start`. */

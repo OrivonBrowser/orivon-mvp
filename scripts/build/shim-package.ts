@@ -1,20 +1,20 @@
-// Where the build and the unit tests find the Node shim, which is the package `@orivon/shim`.
+// Where the build and the unit tests find the Node shim, which is the package `orivon-shim`.
 //
 // The two configs that use this file are run by Node, and Node strips types from no file under node_modules
-// (the package ships TypeScript), so a bare `@orivon/shim/...` import of one of its modules in a config fails to load (the package's root is JavaScript and loads by name). A relative import
+// (the package ships TypeScript), so a bare `orivon-shim/...` import of one of its modules in a config fails to load (the package's root is JavaScript and loads by name). A relative import
 // is compiled with the config instead, so the two modules a config needs are imported by their path in the
 // installed package. Everything else reaches the package by name, as the rest of the repository does.
 import { createRequire } from 'node:module'
 import { dirname, resolve } from 'node:path'
-import { shimTsconfigRaw } from '@orivon/shim'
+import { shimTsconfigRaw } from 'orivon-shim'
 import { transformWithEsbuild, type Plugin, type Rollup } from 'vite'
-import type { ShimAliasEntry } from '../../node_modules/@orivon/shim/src/shim/module-map.js'
+import type { ShimAliasEntry } from '../../node_modules/orivon-shim/src/shim/module-map.js'
 
-export { aliasPattern, buildAliasEntries } from '../../node_modules/@orivon/shim/src/shim/module-map.js'
-export { isShimSource } from '../../node_modules/@orivon/shim/src/shim/is-shim-source.js'
+export { aliasPattern, buildAliasEntries } from '../../node_modules/orivon-shim/src/shim/module-map.js'
+export { isShimSource } from '../../node_modules/orivon-shim/src/shim/is-shim-source.js'
 
 /** The installed package's folder, which holds `src/shim/` and `src/shim-electron/`. */
-export const shimRoot = dirname(createRequire(import.meta.url).resolve('@orivon/shim/package.json'))
+export const shimRoot = dirname(createRequire(import.meta.url).resolve('orivon-shim/package.json'))
 
 /**
  * What an alias row stands for: a `local` row is a file of the package's `src/shim/`, and a `package` row is the bare name
@@ -28,7 +28,7 @@ export function aliasTarget ({ kind, implementation }: Pick<ShimAliasEntry, 'kin
 }
 
 /** A TypeScript file of the installed package, which is under node_modules. */
-const SHIM_TYPESCRIPT = /[\\/]node_modules[\\/]@orivon[\\/]shim[\\/].*\.ts$/
+const SHIM_TYPESCRIPT = /[\\/]node_modules[\\/]orivon-shim[\\/].*\.ts$/
 
 /**
  * Compiles the package's TypeScript before Vite's own pass (`shimEsbuild` takes these files out of it). Vite reads no

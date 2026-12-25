@@ -23,7 +23,7 @@ which is the whole reason for the ceremony.
 
 ## Why it exists
 
-[`src/broker/`](../broker/) must never import [`src/preload/`](../preload/) or the Node shim (the package [`@orivon/shim`](https://github.com/OrivonBrowser/orivon-shim)), and
+[`src/broker/`](../broker/) must never import [`src/preload/`](../preload/) or the Node shim (the package [`orivon-shim`](https://github.com/OrivonBrowser/orivon-shim)), and
 neither may import `src/broker/`, because importing the broker would hand renderer-side code main-process
 authority. Those boundaries are load-bearing and are not going to be relaxed.
 

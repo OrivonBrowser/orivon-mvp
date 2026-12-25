@@ -21,7 +21,7 @@ const THRESHOLD = ['high', 'critical']
  *
  * A reason may not say "a development dependency, so it never ships": every
  * library is a devDependency, and the main, preload and renderer builds bundle
- * the ones the app imports, with the dependencies of `@orivon/shim` for the shim's
+ * the ones the app imports, with the dependencies of `orivon-shim` for the shim's
  * own, into the package. A package ships when `out/THIRD-PARTY-NOTICES.txt` lists it.
  */
 export const ACCEPTED = new Map([

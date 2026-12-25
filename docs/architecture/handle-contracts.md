@@ -962,5 +962,5 @@ declare function publishToRelay(event: object): Promise<void>
   exhaustion, broker freeze), T11c (cross-origin handle forgery), T12 (resolved-address
   policy), T17 (port isolation).
 - `docs/planning/spike-verdict.md`: what the week-0 spike measured with its `net` and `dgram`
-  shims. The live shims, in `@orivon/shim`, present Node's `EventEmitter` and stream shapes,
+  shims. The live shims, in `orivon-shim`, present Node's `EventEmitter` and stream shapes,
   one layer up from what this document defines.

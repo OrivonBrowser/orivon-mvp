@@ -96,11 +96,11 @@ describe('embeddedPackages', () => {
   }
   const listing = (packages: string[]): string => JSON.stringify({ source: 'x', packages })
   // A repository's own bundle, and a bundle inside an installed package, whose own dependencies this install laid out its way.
-  for (const path of ['node_modules/pako', 'node_modules/@emnapi/core', 'node_modules/@orivon/shim', 'node_modules/@orivon/shim/node_modules/own', 'node_modules/browserify-zlib', 'node_modules/browserify-zlib/node_modules/pako']) install(path)
+  for (const path of ['node_modules/pako', 'node_modules/@emnapi/core', 'node_modules/orivon-shim', 'node_modules/orivon-shim/node_modules/own', 'node_modules/browserify-zlib', 'node_modules/browserify-zlib/node_modules/pako']) install(path)
   writeFileSync(join(root, 'runtime.generated.json'), listing(['node_modules/pako', 'node_modules/@emnapi/core']))
   writeFileSync(join(root, 'other.json'), JSON.stringify({ packages: ['node_modules/not-listed'] }))
-  mkdirSync(join(root, 'node_modules/@orivon/shim/src'), { recursive: true })
-  const packaged = join(root, 'node_modules/@orivon/shim/src/bundle.generated.json')
+  mkdirSync(join(root, 'node_modules/orivon-shim/src'), { recursive: true })
+  const packaged = join(root, 'node_modules/orivon-shim/src/bundle.generated.json')
   writeFileSync(packaged, listing(['node_modules/own', 'node_modules/@emnapi/core', 'node_modules/browserify-zlib/node_modules/pako', 'node_modules/browserify-zlib', 'node_modules/gone', 'node_modules/gone/node_modules/deeper']))
 
   it('names the package folders a prebuilt bundle holds, from the root', () => {
@@ -110,7 +110,7 @@ describe('embeddedPackages', () => {
   it('finds a package of a bundle inside an installed package by its name, where this install holds it', () => {
     const found = embeddedPackages(packaged, root)
     expect(found.slice(0, 4)).toEqual([
-      `${slashed}/node_modules/@orivon/shim/node_modules/own`,
+      `${slashed}/node_modules/orivon-shim/node_modules/own`,
       `${slashed}/node_modules/@emnapi/core`,
       `${slashed}/node_modules/browserify-zlib/node_modules/pako`,
       `${slashed}/node_modules/browserify-zlib`
@@ -119,7 +119,7 @@ describe('embeddedPackages', () => {
 
   it('names a package this install lacks where the bundle\'s own tree held it, so the build can fail on it', () => {
     const found = embeddedPackages(packaged, root)
-    expect(found.slice(4)).toEqual([`${slashed}/node_modules/@orivon/shim/node_modules/gone`, `${slashed}/node_modules/@orivon/shim/node_modules/gone/node_modules/deeper`])
+    expect(found.slice(4)).toEqual([`${slashed}/node_modules/orivon-shim/node_modules/gone`, `${slashed}/node_modules/orivon-shim/node_modules/gone/node_modules/deeper`])
   })
 
   it('reads no other file', () => {

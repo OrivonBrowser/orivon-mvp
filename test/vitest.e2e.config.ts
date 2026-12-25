@@ -28,6 +28,6 @@ export default defineConfig({
     globalSetup: ['test/support/qa-global-setup.ts'],
     setupFiles: ['test/support/qa-setup.ts'],
     // The specs import the shim package's test support, TypeScript that Node loads from no file under node_modules.
-    server: { deps: { inline: ['@orivon/shim'] } }
+    server: { deps: { inline: ['orivon-shim'] } }
   }
 })

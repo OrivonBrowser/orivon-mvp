@@ -74,7 +74,7 @@ describe('dependencyFingerprint', () => {
     const before = dependencyFingerprint(manifest({}))
     expect(dependencyFingerprint(manifest({ scripts: { a: 'y' } }))).toBe(before)
     expect(dependencyFingerprint(manifest({ devDependencies: { vite: '2.0.0' } }))).not.toBe(before)
-    expect(dependencyFingerprint(manifest({ devDependencies: { vite: '1.0.0', '@orivon/shim': '0.1.0' } }))).not.toBe(before)
+    expect(dependencyFingerprint(manifest({ devDependencies: { vite: '1.0.0', 'orivon-shim': '0.1.0' } }))).not.toBe(before)
     expect(dependencyFingerprint(manifest({ overrides: { foo: '1.0.0' } }))).not.toBe(before)
   })
 })
