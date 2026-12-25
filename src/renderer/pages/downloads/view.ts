@@ -18,7 +18,7 @@ export class DownloadsView {
   private readonly list = h('div', { className: 'list', role: 'list' })
   private readonly folderLine = h('p', { className: 'folder-line' })
   private readonly banner = h('div', { className: 'banner info', hidden: true, role: 'status' })
-  private readonly failure = h('div', { className: 'banner', hidden: true, role: 'alert' })
+  private readonly failure = h('div', { className: 'banner error', hidden: true, role: 'alert' })
   private readonly clearButton = h('button', { className: 'btn danger', type: 'button', textContent: 'Clear list', disabled: true })
   private current: string | null = null
   private skeletonTimer: ReturnType<typeof setTimeout> | undefined
