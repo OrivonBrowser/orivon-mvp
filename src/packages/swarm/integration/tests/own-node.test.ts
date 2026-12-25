@@ -1,5 +1,5 @@
 import { createTcpFetch } from '../tcp-fetch.js'
-import { NODE_WORDS, NO_HTTPS_WORDS } from '../../publisher/own-node/words.js'
+import { NO_HTTPS_WORDS } from '../../publisher/own-node/words.js'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { NO_NODE, TOKEN_ID, createOwnNodeKeeper, settingOf } from '../own-node.js'
 import type { OwnNodeKeeperDeps } from '../own-node.js'
