@@ -953,6 +953,8 @@ and `api/common.ts`/`impl.ts` sit on the same import path and needed no patch of
     `getContexts` does too. Reason: a window the display server took away is destroyed with no `close`, stays in
     `tabToWindow`, and every read of it (its `id` included) throws "Object has been destroyed"; the next tab to
     end then threw from `onActivated` out of the embedder's tab activation.
+78. **A capture is judged by the document the tab holds.** `src/browser/api/tab-capture.ts`: `getMediaStreamId`
+    and the re-check after a navigation read `mainFrame.url`, since `getURL()` can name a page still loading.
 
 Nothing else changed; upstream code is not reformatted.
 

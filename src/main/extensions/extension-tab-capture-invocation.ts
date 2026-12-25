@@ -1,6 +1,7 @@
 import type { WebContents } from 'electron'
 import { originFromUrl } from '../../broker/policy/origin.js'
 import { clearInvocation, recordInvocation } from './extension-tab-invocation.js'
+import { committedPageUrl } from '../sessions/top-frame-origin.js'
 
 /** Tabs a (extensionId, tab) pair already has its clear-on-navigate/
  * clear-on-close listeners attached for -- recordTabCaptureInvocation runs
@@ -15,10 +16,9 @@ const wiredInvocations = new WeakMap<WebContents, Set<string>>()
 /** browser-action.ts's activateClick calls this on every toolbar click --
  * extension-tab-invocation.ts's own ledger says why this exists at all
  * (Chrome's tabCapture rule). Cleared the moment the tab navigates to a
- * different origin or is closed, mirroring activeTab's own real lifetime;
- * `tab.getURL()` at grant time is the origin measured against, not the
- * origin the CLICK happened on, since both are the same thing here (the
- * click always happens on the tab as it exists right now). */
+ * different origin or is closed, mirroring activeTab's own real lifetime.
+ * The origin measured against is that of the document the tab holds at the
+ * click, never of an address it is still loading. */
 export function recordTabCaptureInvocation (extensionId: string, tab: WebContents): void {
   // Captured once, here, while `tab` is definitely alive (a real toolbar
   // click just happened on it) -- `clear` reads THIS value, never `tab.id`
@@ -34,10 +34,10 @@ export function recordTabCaptureInvocation (extensionId: string, tab: WebContent
   if (wired.has(extensionId)) return
   wired.add(extensionId)
 
-  const grantedOrigin = originFromUrl(tab.getURL())
+  const grantedOrigin = originFromUrl(committedPageUrl(tab))
   const clear = (): void => { clearInvocation(extensionId, tabId) }
   const onNavigate = (): void => {
-    if (tab.isDestroyed() || originFromUrl(tab.getURL()) === grantedOrigin) return
+    if (tab.isDestroyed() || originFromUrl(committedPageUrl(tab)) === grantedOrigin) return
     clear()
     tab.removeListener('destroyed', clear)
     tab.removeListener('did-navigate', onNavigate)

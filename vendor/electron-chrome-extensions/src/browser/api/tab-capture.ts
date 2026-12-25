@@ -31,6 +31,11 @@ import type { OffscreenAPI } from './offscreen'
 const NOT_INVOKED_MESSAGE =
   'Extension has not been invoked for the current page (see activeTab permission). Chrome pages cannot be captured.'
 
+// Orivon patch: `getURL()` can name a page still loading, so the address of the document the tab holds is read apart.
+function committedUrl(tab: Electron.WebContents): string {
+  return tab.mainFrame?.url ?? tab.getURL()
+}
+
 /**
  * A capturable target is an ordinary web page, never a
  * `chrome-extension://` page. MEASURED: `ctx.store` (this file's own header)
@@ -166,7 +171,8 @@ export class TabCaptureAPI {
     if (targetTab.session !== this.ctx.session) {
       throw new Error('tabCapture.getMediaStreamId: refused -- the target tab is not in this extension\'s session.')
     }
-    if (!isHttpOrHttpsUrl(targetTab.getURL())) {
+    // Orivon patch: the document the tab holds, and the one it is loading, both.
+    if (!isHttpOrHttpsUrl(targetTab.getURL()) || !isHttpOrHttpsUrl(committedUrl(targetTab))) {
       throw new Error('tabCapture.getMediaStreamId: refused -- only an http(s) tab may be captured.')
     }
     // Captured once, while `targetTab` is definitely alive (it was just
@@ -292,7 +298,7 @@ export class TabCaptureAPI {
    * the check newly refuses, the same way a real tab-close would. */
   private recheckCaptureStillAllowed (tab: Electron.WebContents): void {
     if (tab.isDestroyed()) return
-    if (isHttpOrHttpsUrl(tab.getURL())) return
+    if (isHttpOrHttpsUrl(committedUrl(tab))) return
     const record = this.capturedTabs.get(tab)
     if (!record) return
     for (const extensionId of Array.from(record.capturedBy)) this.endCapture(extensionId, tab, record.tabId)

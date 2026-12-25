@@ -31,3 +31,12 @@ export function committedPageOrigin (contents: Pick<WebContents, 'isDestroyed' |
     return null
   }
 }
+
+/** The address of the document `contents` holds, empty when it cannot be read; `getURL()` can name a page still loading. */
+export function committedPageUrl (contents: Pick<WebContents, 'isDestroyed' | 'mainFrame'>): string {
+  try {
+    return contents.isDestroyed?.() === true ? '' : contents.mainFrame.url
+  } catch {
+    return ''
+  }
+}
