@@ -60,7 +60,7 @@ of the path's purpose (84 is ECDSA, 86 is Schnorr), and the handler accepts eith
 a built-in decoder must. Which outputs are the person's own, so that change is not shown as a payment, and which network the
 addresses are written for are what only the wallet knows; it installs them with `setBtcDecoderContext({ owns, network })`. With no
 context every output is a payment on mainnet. Up to three payments are listed in full and the rest are totalled. A fee above a
-tenth of what is sent or above 500 sat/vB is called out; an OP_RETURN output's note and a message are shown as text only when they hold no control character (a note must also be one line), with every character that draws as nothing or as a blank spelled `\u{...}` and counted as its spelling, so padding shows as what it is; a message is drawn whole, and past 500 drawn characters it is rated High with a caution that names its length; an
+tenth of what is sent or above 500 sat/vB is called out; an OP_RETURN output and a message are shown as text only when they hold no control character (a note must also be one line), with every character that draws as nothing or as a blank spelled `\u{...}` and counted as its spelling, so padding shows as what it is; a long message is drawn whole and rated High; an
 output that burns coins is named as such; replaceability and a locktime are stated. A message request ends "This moves no coins."
 
 **Coin selection looks for an exact fit, then accumulates.** `coin-select.ts` searches for a combination that leaves no change
@@ -69,8 +69,6 @@ own script (294 sats for P2WPKH, 330 for P2TR) is paid to the miners. The fee is
 rounded up; a coin that costs more to spend than it holds is never chosen. The change address is the internal address at the index of
 the site's own, and a build accepts a coin only at that receive address or that change address: it never searches the account, so it
 cannot tell a site whether another address is the person's.
-
-**A message is never signed as a transaction.** A PSBT with an input worth nothing and one bare OP_RETURN output is what a BIP-322 signature is made over (`isMessageProof`); the sheet of a payment would not show the message, so the prepare step, the page's screen, the decoder and the signer each refuse it. `signMessage` is the way to sign one.
 
 **A message is signed over the address it claims.** `messagePayload` frames the request as `address`, a line feed and the message.
 The handler derives the script of its own key at the request's path and signs only when that script is the address's, so a request
