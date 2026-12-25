@@ -38,6 +38,14 @@ export function setTabUrlAccessCheck(check: TabUrlAccessCheck): void {
 
 const SENSITIVE_TAB_FIELDS = ['url', 'pendingUrl', 'title', 'favIconUrl'] as const
 
+// Orivon patch: the address of the document the tab holds. `getURL()` can already read a navigation still in
+// flight, while the title, the icon and the page a sheet goes into are still this one's. Undefined before the first commit.
+function committedUrl(tab: TabContents): string | undefined {
+  const history = tab.navigationHistory
+  const index = history?.getActiveIndex() ?? -1
+  return index < 0 ? undefined : history.getEntryAtIndex(index)?.url
+}
+
 /** `details` as `event`'s own extension may see it: unchanged when
  * `gTabUrlAccessCheck` is unset or allows it, else a SHALLOW COPY with
  * SENSITIVE_TAB_FIELDS removed -- never a mutation in place, since
@@ -48,9 +56,17 @@ export function filterTabDetails(
   details: Partial<chrome.tabs.Tab> | undefined,
 ): Partial<chrome.tabs.Tab> | undefined {
   if (!details) return details
-  if (!gTabUrlAccessCheck || gTabUrlAccessCheck(event.extension.manifest, details.url, event.extension.id, details.id)) return details
+  const check = gTabUrlAccessCheck
+  if (!check) return details
+  const may = (url: string | undefined) => check(event.extension.manifest, url, event.extension.id, details.id)
+  // The address the tab holds and the one it is loading are each judged on their own, as Chrome does.
+  const document = may(details.url)
+  const pending = details.pendingUrl === undefined || may(details.pendingUrl)
+  if (document && pending) return details
   const filtered = { ...details }
-  for (const field of SENSITIVE_TAB_FIELDS) delete (filtered as any)[field]
+  for (const field of SENSITIVE_TAB_FIELDS) {
+    if (field === 'pendingUrl' ? !(details.pendingUrl !== undefined && may(details.pendingUrl)) : !document) delete (filtered as any)[field]
+  }
   return filtered
 }
 
@@ -126,6 +142,7 @@ export class TabsAPI {
       'media-paused', // audible
       'did-start-navigation', // url
       'did-redirect-navigation', // url
+      'did-navigate', // url, once it is the document the tab holds
       'did-navigate-in-page', // url
 
       // Listen for 'tab-updated' to handle all other cases which don't have
@@ -172,6 +189,9 @@ export class TabsAPI {
     const win = this.ctx.store.liveWindowOf(tab)
     const [width = 0, height = 0] = win ? win.getSize() : []
 
+    const loading = tab.getURL()
+    const url = committedUrl(tab) ?? loading
+
     const details: chrome.tabs.Tab = {
       active: activeTab?.id === tabId,
       audible: tab.isCurrentlyAudible(),
@@ -190,7 +210,8 @@ export class TabsAPI {
       selected: true,
       status: tab.isLoading() ? 'loading' : 'complete',
       title: tab.getTitle(),
-      url: tab.getURL(), // TODO: tab.mainFrame.url (Electron 12)
+      url,
+      ...(tab.isLoading() && loading && loading !== url ? { pendingUrl: loading } : {}),
       width,
       windowId: win ? win.id : -1,
     }
@@ -276,7 +297,10 @@ export class TabsAPI {
     // Orivon patch: host access only -- the `tabs` permission alone (which
     // gTabUrlAccessCheck above also accepts) never authorizes an injection,
     // only visibility of url/title/favIconUrl (Chrome's own rule).
-    if (gTabHostAccessCheck && !gTabHostAccessCheck(event.extension.manifest, tab.getURL(), event.extension.id, tab.id)) {
+    // Both the document that is there and the one on its way: the sheet goes into one of them.
+    const check = gTabHostAccessCheck
+    const urls = new Set([committedUrl(tab) ?? tab.getURL(), tab.getURL()])
+    if (check && ![...urls].every((url) => check(event.extension.manifest, url, event.extension.id, tab.id))) {
       throw new Error('tabs.insertCSS requires host access to the tab\'s URL')
     }
 
@@ -326,15 +350,10 @@ export class TabsAPI {
           if (typeof info.title === 'string' && !matchesTitlePattern(info.title, tab.title)) return false
         }
         if (isSet(info.url)) {
-          if (typeof tab.url !== 'string') return false
-          if (typeof info.url === 'string' && !matchesPattern(info.url, tab.url)) {
-            return false
-          } else if (
-            Array.isArray(info.url) &&
-            !info.url.some((pattern) => matchesPattern(pattern, tab.url!))
-          ) {
-            return false
-          }
+          // Orivon patch: the address the tab holds or the one it is loading, of those this extension may see.
+          const urls = [tab.url, tab.pendingUrl].filter((url): url is string => typeof url === 'string')
+          const patterns = Array.isArray(info.url) ? info.url : [info.url!]
+          if (!urls.some((url) => patterns.some((pattern) => matchesPattern(pattern, url)))) return false
         }
         if (isSet(info.windowId)) {
           if (info.windowId === TabsAPI.WINDOW_ID_CURRENT) {

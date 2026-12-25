@@ -962,6 +962,11 @@ and `api/common.ts`/`impl.ts` sit on the same import path and needed no patch of
     `render-process-gone`, and `sendEvent` sends to a page only while its main frame holds a page of the listening
     extension. Reason: a tab can go from one extension's page to another's, and what one extension may be told must
     not reach the other.
+80. **A tab's details name the document it holds.** `src/browser/api/tabs.ts`: `url` is the committed history entry
+    and `pendingUrl` the address still loading; `filterTabDetails` judges each on its own, `title` and `favIconUrl`
+    going with `url`; `insertCSS` needs host access to both; `tabs.query`'s `url` filter matches either; and
+    `did-navigate` updates the details. Reason: `getURL()` reads a navigation in flight while the title, the icon and
+    the document a sheet goes into are still the page before.
 
 Nothing else changed; upstream code is not reformatted.
 
