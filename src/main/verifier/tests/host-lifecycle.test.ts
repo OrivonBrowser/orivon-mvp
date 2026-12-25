@@ -19,6 +19,19 @@ describe('HostLifecycle', () => {
   beforeEach(() => { vi.useFakeTimers() })
   afterEach(() => { vi.useRealTimers() })
 
+  it('does not sleep while something holds it, and waits anew once that ends', () => {
+    let held = true
+    const { lifecycle, idle } = setup({ held: () => held })
+    lifecycle.request()
+    vi.advanceTimersByTime(IDLE_STOP_MS * 3)
+    expect(idle).not.toHaveBeenCalled()
+    held = false
+    vi.advanceTimersByTime(IDLE_STOP_MS - MIN)
+    expect(idle).not.toHaveBeenCalled()
+    vi.advanceTimersByTime(MIN * 2)
+    expect(idle).toHaveBeenCalledTimes(1)
+  })
+
   describe('launch', () => {
     it('starts nothing at launch when the checkpoint is fresh', () => {
       const { lifecycle, start, state } = setup()

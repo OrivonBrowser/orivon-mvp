@@ -3,7 +3,7 @@ import type { OverlayHandler, OverlayWindow } from '../../overlays/overlay-types
 import type { PasswordVault } from '../../passwords/vault.js'
 import { AuthChallenges } from '../auth-queue.js'
 import type { AuthServer } from '../auth-queue.js'
-import { authSheetOverlayFor, MAX_FIELD } from '../auth-sheet-overlay.js'
+import { AUTH_GUARD_MS, authSheetOverlayFor, MAX_FIELD } from '../auth-sheet-overlay.js'
 import type { AuthView } from '../auth-text.js'
 
 const SERVER: AuthServer = { scheme: 'http', host: '127.0.0.1', port: 8080, isProxy: false, realm: 'Staging' }
@@ -19,6 +19,9 @@ function setup (over: { vault?: 'ready' | 'unavailable' | 'private', logins?: Lo
   answers: unknown[]
   add: (patch?: { mismatch?: boolean, first?: boolean, server?: AuthServer, tabId?: string }) => string
   state: { active: string }
+  /** Shows the sheet as a person meets it: drawn, and long enough ago to take an answer. */
+  show: (id: string) => AuthView
+  clock: { now: number }
 } {
   let n = 0
   const challenges = new AuthChallenges({ schedule: () => () => undefined, newId: () => `c${String(++n)}` })
@@ -33,7 +36,8 @@ function setup (over: { vault?: 'ready' | 'unavailable' | 'private', logins?: Lo
     reveal: vi.fn(async (id: string) => id === 'l1' ? 'saved-secret' : undefined)
   } as unknown as PasswordVault
   const services = { passwords: vault, settings: { get: (key: string) => key === 'passwords.autofill' ? over.autofill ?? true : key === 'passwords.offerToSave' ? over.offerToSave ?? true : undefined } }
-  const def = authSheetOverlayFor({ challenges, submitted })
+  const clock = { now: 1000 }
+  const def = authSheetOverlayFor({ challenges, submitted }, () => clock.now)
   const handler = def.attach({ window, services, send: vi.fn(), close } as unknown as OverlayWindow)
   const answers: unknown[] = []
   const add = (patch: { mismatch?: boolean, first?: boolean, server?: AuthServer, tabId?: string } = {}): string => {
@@ -42,7 +46,13 @@ function setup (over: { vault?: 'ready' | 'unavailable' | 'private', logins?: Lo
     }, (answer) => { answers.push(answer) }, () => undefined)
     return challenge?.id as string
   }
-  return { handler, challenges, window, close, submitted, answers, add, state }
+  const show = (id: string): AuthView => {
+    const view = handler.show?.({ id }) as AuthView
+    void handler.request({ type: 'drawn', id })
+    clock.now += AUTH_GUARD_MS
+    return view
+  }
+  return { handler, challenges, window, close, submitted, answers, add, state, show, clock }
 }
 
 describe('the sign-in overlay', () => {
@@ -114,7 +124,7 @@ describe('the sign-in overlay', () => {
   it('passes a submitted answer to the challenge and closes', async () => {
     const s = setup()
     const id = s.add()
-    s.handler.show?.({ id })
+    s.show(id)
     await s.handler.request({ type: 'submit', id, username: 'u', password: 'p' })
     expect(s.answers).toEqual([{ username: 'u', password: 'p' }])
     expect(s.close).toHaveBeenCalledOnce()
@@ -124,7 +134,7 @@ describe('the sign-in overlay', () => {
   it('cancels on request', async () => {
     const s = setup()
     const id = s.add()
-    s.handler.show?.({ id })
+    s.show(id)
     await s.handler.request({ type: 'cancel', id })
     expect(s.answers).toEqual([null])
     expect(s.close).toHaveBeenCalledOnce()
@@ -134,7 +144,7 @@ describe('the sign-in overlay', () => {
     const s = setup()
     const id = s.add()
     const other = s.add({ server: { ...SERVER, realm: 'B' } })
-    s.handler.show?.({ id })
+    s.show(id)
     await s.handler.request({ type: 'submit', id: other, username: 'u', password: 'p' })
     await s.handler.request({ type: 'submit', id: 'old', username: 'u', password: 'p' })
     s.state.active = 't2'
@@ -146,7 +156,7 @@ describe('the sign-in overlay', () => {
   it('refuses oversize strings, wrong types, extra fields and empty answers', async () => {
     const s = setup()
     const id = s.add()
-    s.handler.show?.({ id })
+    s.show(id)
     const big = 'x'.repeat(MAX_FIELD + 1)
     for (const bad of [
       undefined, null, 'submit', { type: 'submit' }, { type: 'submit', id, username: big, password: 'p' }, { type: 'submit', id, username: 'u', password: big },
@@ -163,7 +173,7 @@ describe('the sign-in overlay', () => {
   it('answers with the saved password when the username is the saved one and the password box is empty', async () => {
     const s = setup({ logins: [{ id: 'l1', origin: 'http://127.0.0.1:8080', username: 'alice', created: 1, used: 1 }] })
     const id = s.add()
-    s.handler.show?.({ id })
+    s.show(id)
     await s.handler.request({ type: 'submit', id, username: 'bob', password: '', useSaved: true })
     expect(s.answers).toEqual([])
     await s.handler.request({ type: 'submit', id, username: 'alice', password: '', useSaved: true })
@@ -173,7 +183,7 @@ describe('the sign-in overlay', () => {
   it('keeps a typed password over the saved one', async () => {
     const s = setup({ logins: [{ id: 'l1', origin: 'http://127.0.0.1:8080', username: 'alice', created: 1, used: 1 }] })
     const id = s.add()
-    s.handler.show?.({ id })
+    s.show(id)
     await s.handler.request({ type: 'submit', id, username: 'alice', password: 'typed', useSaved: true })
     expect(s.answers).toEqual([{ username: 'alice', password: 'typed' }])
   })
@@ -181,14 +191,14 @@ describe('the sign-in overlay', () => {
   it('remembers only when asked and only where a vault can keep it', async () => {
     const s = setup()
     const id = s.add()
-    s.handler.show?.({ id })
+    s.show(id)
     await s.handler.request({ type: 'submit', id, username: 'u', password: 'p', remember: true })
     expect(s.submitted).toHaveBeenCalledWith(s.window, expect.anything(), 't1')
     expect(s.challenges.takeRemember(s.window, 't1')).toEqual({ origin: 'http://127.0.0.1:8080', username: 'u', password: 'p' })
 
     const priv = setup({ vault: 'private' })
     const privId = priv.add()
-    priv.handler.show?.({ id: privId })
+    priv.show(privId)
     await priv.handler.request({ type: 'submit', id: privId, username: 'u', password: 'p', remember: true })
     expect(priv.submitted).not.toHaveBeenCalled()
     expect(priv.challenges.takeRemember(priv.window, 't1')).toBeUndefined()
@@ -197,7 +207,7 @@ describe('the sign-in overlay', () => {
   it('offers and keeps nothing when the person turned the offer to save passwords off', async () => {
     const s = setup({ offerToSave: false })
     const id = s.add()
-    expect((s.handler.show?.({ id }) as AuthView).canRemember).toBe(false)
+    expect(s.show(id).canRemember).toBe(false)
     await s.handler.request({ type: 'submit', id, username: 'u', password: 'p', remember: true })
     expect(s.submitted).not.toHaveBeenCalled()
     expect(s.challenges.takeRemember(s.window, 't1')).toBeUndefined()
@@ -206,9 +216,48 @@ describe('the sign-in overlay', () => {
   it('starts the clock again when its tab goes to the background, and cancels nothing itself', () => {
     const s = setup()
     const id = s.add()
-    s.handler.show?.({ id })
+    s.show(id)
     s.handler.closed?.('tab-switch')
     expect(s.answers).toEqual([])
     expect(s.challenges.get(id)).toBeDefined()
+  })
+
+  it('takes no answer until the sheet has been drawn for a moment and the keyboard was quiet', async () => {
+    const s = setup()
+    const id = s.add()
+    s.handler.show?.({ id })
+    const submit = { type: 'submit', id, username: 'u', password: 'p' }
+    await s.handler.request(submit)
+    expect(s.answers, 'not before the page drew it').toEqual([])
+    await s.handler.request({ type: 'drawn', id })
+    s.clock.now += AUTH_GUARD_MS - 1
+    await s.handler.request(submit)
+    expect(s.answers, 'not at once').toEqual([])
+    s.handler.key?.({ key: 'a', isAutoRepeat: false })
+    s.clock.now += AUTH_GUARD_MS - 1
+    s.handler.key?.({ key: 'Enter', isAutoRepeat: false })
+    await s.handler.request(submit)
+    expect(s.answers, 'not while the person is still typing').toEqual([])
+    s.clock.now += 1
+    await s.handler.request(submit)
+    expect(s.answers).toEqual([{ username: 'u', password: 'p' }])
+  })
+
+  it('goes on taking an answer while the person types their sign-in, once it has waited', async () => {
+    const s = setup()
+    const id = s.add()
+    s.show(id)
+    s.handler.key?.({ key: 'a', isAutoRepeat: false })
+    await s.handler.request({ type: 'submit', id, username: 'a', password: 'p' })
+    expect(s.answers).toHaveLength(1)
+  })
+
+  it('waits again when its window moves or comes back', async () => {
+    const s = setup()
+    const id = s.add()
+    s.show(id)
+    s.handler.moved?.()
+    await s.handler.request({ type: 'submit', id, username: 'u', password: 'p' })
+    expect(s.answers).toEqual([])
   })
 })

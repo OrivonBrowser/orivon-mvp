@@ -42,6 +42,8 @@ export interface CcipDeps {
    * started (`main/verifier/verifier-subsystem.ts`'s `ccipDirectFor`): a
    * snapshot, not re-checked per request or per URL. */
   readonly direct: boolean
+  /** With `direct`: whether no proxy applies to this host in particular, since a proxy rule can answer by address. */
+  readonly directTo?: (host: string) => Promise<boolean>
   /** The request goes through the tunnel (the host's `config.front`), whose far end resolves the name: no name is resolved on this computer. */
   readonly farEnd?: boolean
 }
@@ -98,9 +100,9 @@ async function requestOne (template: string, parameters: CcipRequestParameters, 
     const init: RequestInit = post
       ? { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ data: parameters.data, sender: parameters.sender }), signal }
       : { method: 'GET', signal }
-    // The URL and address checks above run either way; only the transport
-    // differs, on a choice fixed for the whole run (CcipDeps.direct).
-    const response = deps.direct
+    // The URL and address checks above run either way; only the transport differs.
+    const direct = deps.direct && (deps.directTo === undefined || await deps.directTo(new URL(url).hostname.replace(/^\[|\]$/g, '')))
+    const response = direct
       ? await deps.directFetch(url, init, check.addresses)
       : await deps.fetch(url, { ...init, redirect: 'manual', credentials: 'omit' })
     if (response.status >= 300 && response.status < 400) {

@@ -4,7 +4,7 @@ import type { LoadErrorView } from '../../../main/sad-tab/load-error-overlay.js'
 import { h } from '../../pages/shared/dom.js'
 import { warningIcon } from '../../pages/shared/icons.js'
 import type { Overlay, OverlayPage } from '../kit.js'
-import { shortenMiddle } from '../sad-tab/address.js'
+import { shortenAddress } from '../sad-tab/address.js'
 import './load-error.css'
 
 /** What fits on one line of the sheet at its width. */
@@ -30,7 +30,7 @@ export const loadErrorPage: OverlayPage = {
         card.replaceChildren(
           h('span', { className: 'load-error-icon' }, warningIcon()),
           h('h1', { className: 'sheet-title', id: 'load-error-title' }, payload.title),
-          ...(payload.address === '' ? [] : [h('p', { className: 'origin load-error-address', title: payload.address }, shortenMiddle(payload.address, ADDRESS_FIT))]),
+          ...(payload.address === '' ? [] : [h('p', { className: 'origin load-error-address', title: payload.address }, shortenAddress(payload.address, ADDRESS_FIT))]),
           h('p', { className: 'load-error-text', id: 'load-error-text' }, payload.body),
           ...(payload.note === '' ? [] : [h('p', { className: 'load-error-note' }, payload.note)]),
           ...(payload.name === '' ? [] : [h('p', { className: 'load-error-name' }, payload.name)]),

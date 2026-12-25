@@ -256,7 +256,7 @@ function startSwarm (config: HostConfig, deps: HostDeps, node: NodeLink | undefi
 export function ethereumRoute (config: HostConfig, deps: HostDeps, tunnel: RoutePace): { readonly web: HostDeps['fetch'], readonly ccip: CcipDeps, readonly pace: RoutePace } {
   const outside = config.ethereumOutside === true && config.front !== undefined ? deps.outside : undefined
   if (outside !== undefined) return { web: outside.send, ccip: { directFetch: deps.ccipFetch, fetch: outside.send, resolveHost: outside.resolveHost, direct: true }, pace: DIRECT_ROUTE }
-  return { web: deps.fetch, ccip: { directFetch: deps.ccipFetch, fetch: deps.fetch, resolveHost: deps.resolveForCheck ?? deps.resolveHost, direct: config.ccipDirect, farEnd: config.front !== undefined }, pace: tunnel }
+  return { web: deps.fetch, ccip: { directFetch: deps.ccipFetch, fetch: deps.fetch, resolveHost: deps.resolveForCheck ?? deps.resolveHost, direct: config.ccipDirect, ...(deps.directTo !== undefined && { directTo: deps.directTo }), farEnd: config.front !== undefined }, pace: tunnel }
 }
 
 function startNames (config: HostConfig, deps: HostDeps, tunnel: RoutePace): { protocols: readonly Protocol[], lightClient: LightClient | undefined } {
@@ -270,7 +270,7 @@ function startNames (config: HostConfig, deps: HostDeps, tunnel: RoutePace): { p
     return { protocols: ethereumNames(config, deps, { off: reason }), lightClient: undefined }
   }
   // Straight from this computer only: a proxy or the tunnel must not be gone round.
-  const alone = config.front === undefined && config.ccipDirect && deps.oneConnection !== undefined ? lightClientFetch(config.lightClient, deps.oneConnection, deps.localFetch, 'the light client') : undefined
+  const alone = config.front === undefined && config.ccipDirect && config.serversProxied !== true && deps.oneConnection !== undefined ? lightClientFetch(config.lightClient, deps.oneConnection, deps.localFetch, 'the light client') : undefined
   const lightClient = deps.startLightClient(config.lightClient, reach.send, deps.post, undefined, lightClientPace(paceOn(route.pace)), alone !== undefined && 'send' in alone ? alone.send : undefined)
   const ccipRequest: CcipRequest = async (parameters, signal) => await guardedCcipRequest(parameters, route.ccip, DEFAULT_CCIP_LIMITS, signal)
   return { protocols: ethereumNames(config, deps, { provider: lightClient.provider, ccipRequest, servers: lightClient.serverReads, ready: lightClient.ready }), lightClient }

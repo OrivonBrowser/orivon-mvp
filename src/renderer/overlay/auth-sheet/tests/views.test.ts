@@ -3,7 +3,7 @@ import { isChooserView } from '../../chooser/page.js'
 import { isCertificatePage, validityNote } from '../../certificate/page.js'
 import { isAuthView } from '../page.js'
 
-const AUTH = { id: 'c1', title: 'Sign in', origin: 'http://a.test', line: 'l', realm: null, mismatch: null, insecure: null, retry: false, username: '', saved: null, canRemember: false }
+const AUTH = { id: 'c1', title: 'Sign in', origin: 'http://a.test', line: 'l', realm: null, mismatch: null, insecure: null, retry: false, username: '', saved: null, canRemember: false, guardMs: 500 }
 
 describe('what the overlay pages accept from main', () => {
   it('takes a whole sign-in view and nothing less', () => {

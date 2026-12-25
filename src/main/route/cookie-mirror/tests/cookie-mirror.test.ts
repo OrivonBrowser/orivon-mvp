@@ -721,7 +721,7 @@ describe('forgetting the sites when history is cleared', () => {
     r.main.seed(signIn())
     await watching(r, [NYM])
     r.nym.failRemoves = true
-    await r.mirror.forget()
+    await expect(r.mirror.forget(), 'the caller is told').rejects.toThrow()
     expect(r.disk.current).toEqual({ domains: { [NYM]: ['example.com'] }, owed: true })
     r.nym.failRemoves = false
     const next = rig({ join: ['nym'], record: r.disk.current, stores: r })

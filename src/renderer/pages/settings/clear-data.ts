@@ -10,7 +10,7 @@
 // any time. A local variable would reset to the defaults on every redraw,
 // silently discarding whatever the person had chosen a moment before.
 import type { SiteDataPart } from './site-data/site-data-part.js'
-import type { ClearRequest, HistoryRange } from '../../../main/privacy/clear-data.js'
+import type { ClearRequest, ClearStep, HistoryRange } from '../../../main/privacy/clear-data.js'
 import { h } from '../shared/dom.js'
 import { armEnded } from '../shared/armed.js'
 import type { SettingsState } from './state.js'
@@ -23,11 +23,16 @@ const RANGES: ReadonlyArray<readonly [HistoryRange, string]> = [
   ['all', 'All time']
 ]
 
-const FAILED_WORDS: Readonly<Record<string, string>> = {
+const FAILED_WORDS: Readonly<Record<ClearStep, string>> = {
   history: 'history',
   siteData: 'cookies and site data',
   cache: 'cached files',
   nameSchemes: 'which network each .eth or .og name was found on',
+  nodeData: 'the files kept of sites opened from IPFS or Swarm',
+  nameLookups: 'the addresses looked up for sites',
+  icons: 'the icons of sites',
+  earnedLevels: 'the Website levels sites earned',
+  tunnelSignIns: 'the sign-ins copied into tunnel profiles',
   zoomLevels: 'saved zoom levels',
   siteSettings: 'site settings',
   declinedApps: 'the sites whose first question you closed',
@@ -52,7 +57,7 @@ function clearWords (outcome: ClearOutcome | null): string {
     case 'nothing-chosen': return 'Choose what to clear.'
     case 'refused': return 'That could not be cleared.'
     case 'ok': return 'Cleared.'
-    case 'failed': return `Could not clear ${outcome.names.map((name) => FAILED_WORDS[name] ?? name).join(', ')}.`
+    case 'failed': return `Could not clear ${outcome.names.map((name) => FAILED_WORDS[name]).join(', ')}.`
   }
 }
 

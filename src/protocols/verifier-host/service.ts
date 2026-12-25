@@ -46,6 +46,8 @@ export interface HostDeps {
    * for (`relayed-addresses.ts`), and `resolveHost` while it does not. Left out, the check uses `resolveHost`.
    */
   readonly resolveForCheck?: (host: string) => Promise<readonly string[]>
+  /** Whether no proxy applies to a host, main's to say. Left out, the start's one answer stands for every host. */
+  readonly directTo?: (host: string) => Promise<boolean>
   readonly post: (message: FromHost) => void
   /** `route` a tunnel: the client that proves the names of the websites in that tunnel's profile, which reports nothing and has requests of its own. */
   readonly startLightClient: (config: LightClientConfig, fetch: WebFetch, report: (message: FromHost) => void, route?: TunnelRoute, pace?: LightClientPace, oneConnection?: WebFetch) => LightClient

@@ -12,6 +12,8 @@ export const ANSWER_TIMEOUT_MS = 20_000
 export interface RelayedAddresses {
   /** The addresses of `host`; rejects when main refuses, does not answer in time, or has too many questions waiting. */
   readonly resolve: (host: string) => Promise<readonly string[]>
+  /** Whether no proxy applies to `host`, as main said when its addresses were asked for, or asked now; no when main does not say. */
+  readonly directTo: (host: string) => Promise<boolean>
   /** Main's answer. One for a question that is not waiting (late, repeated, never asked) is dropped. */
   readonly receive: (answer: AddressAnswer) => void
 }
@@ -26,15 +28,32 @@ export interface RelayedAddressesDeps {
 export function createRelayedAddresses (deps: RelayedAddressesDeps): RelayedAddresses {
   let nextId = 1
   const waiting = new Map<number, { readonly settle: (answer: AddressAnswer) => void }>()
+  /** What main last said of each name asked about, read once by the request that asked. */
+  const proxied = new Map<string, boolean>()
+  const ask = async (host: string): Promise<AddressAnswer> => {
+    if (waiting.size >= MAX_PENDING) throw new Error('too many addresses are being looked up at once')
+    const id = nextId++
+    const answer = await new Promise<AddressAnswer>((resolve, reject) => {
+      const timer = setTimeout(() => { waiting.delete(id); reject(new Error('the name relay did not answer in time')) }, deps.timeoutMs ?? ANSWER_TIMEOUT_MS)
+      waiting.set(id, { settle: (given) => { clearTimeout(timer); resolve(given) } })
+      deps.post({ type: 'address-lookup', id, host })
+    })
+    proxied.set(host, answer.proxied === true)
+    return answer
+  }
   return {
+    directTo: async (host) => {
+      try {
+        if (!proxied.has(host)) await ask(host)
+      } catch {
+        return false
+      }
+      const through = proxied.get(host) === true
+      proxied.delete(host)
+      return !through
+    },
     resolve: async (host) => {
-      if (waiting.size >= MAX_PENDING) throw new Error('too many addresses are being looked up at once')
-      const id = nextId++
-      const answer = await new Promise<AddressAnswer>((resolve, reject) => {
-        const timer = setTimeout(() => { waiting.delete(id); reject(new Error('the name relay did not answer in time')) }, deps.timeoutMs ?? ANSWER_TIMEOUT_MS)
-        waiting.set(id, { settle: (given) => { clearTimeout(timer); resolve(given) } })
-        deps.post({ type: 'address-lookup', id, host })
-      })
+      const answer = await ask(host)
       if (answer.kind === 'none') return await deps.own(host)
       if (answer.kind === 'refused' || answer.addresses.length === 0 || answer.addresses.length > MAX_ANSWERED_ADDRESSES) throw new Error('the name relay could not look this name up')
       return answer.addresses

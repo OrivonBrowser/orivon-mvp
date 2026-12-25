@@ -3,7 +3,7 @@
 import type { LoadingScreenView } from '../../../main/loading-screen/loading-screen-overlay.js'
 import { h } from '../../pages/shared/dom.js'
 import type { OverlayPage } from '../kit.js'
-import { shortenMiddle } from '../sad-tab/address.js'
+import { shortenAddress } from '../sad-tab/address.js'
 import './loading-screen.css'
 
 /** What fits on one line of the column at its width. */
@@ -32,7 +32,7 @@ export const loadingScreenPage: OverlayPage = {
       column.setAttribute('aria-busy', String(view.busy))
       column.replaceChildren(
         h('p', { className: 'loading-screen-title' }, view.title),
-        h('p', { className: 'loading-screen-address', title: view.address }, shortenMiddle(view.address, ADDRESS_FIT)),
+        h('p', { className: 'loading-screen-address', title: view.address }, shortenAddress(view.address, ADDRESS_FIT)),
         ...(view.busy ? [h('div', { className: 'loading-screen-bar', ariaHidden: 'true' }, h('span', { className: 'loading-screen-slide' }))] : []),
         ...(view.detail === '' ? [] : [h('p', { className: 'loading-screen-detail' }, view.detail)]))
     }

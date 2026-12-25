@@ -26,10 +26,13 @@ export interface ClearRequest {
   readonly siteSettings: boolean
 }
 
+/** The stores a clear goes through, each named so the page can say which one failed. */
+export type ClearStep = 'history' | 'siteData' | 'cache' | 'nameSchemes' | 'nodeData' | 'nameLookups' | 'icons' | 'earnedLevels' | 'tunnelSignIns' | 'zoomLevels' | 'siteSettings' | 'appData'
+
 export interface ClearResult {
   readonly ok: boolean
   /** What could not be cleared, by the name the page uses for it. */
-  readonly failed: readonly string[]
+  readonly failed: readonly ClearStep[]
 }
 
 export interface ClearDeps {
@@ -85,8 +88,8 @@ export function parseClearRequest (value: unknown): ClearRequest | null {
 }
 
 export async function clearBrowsingData (request: ClearRequest, deps: ClearDeps): Promise<ClearResult> {
-  const failed: string[] = []
-  const attempt = async (name: string, run: () => void | Promise<void>): Promise<void> => {
+  const failed: ClearStep[] = []
+  const attempt = async (name: ClearStep, run: () => void | Promise<void>): Promise<void> => {
     try {
       await run()
     } catch (error) {

@@ -48,8 +48,9 @@ import { EthServersSource } from './eth-servers-source.js'
 import { ipfsReadFromNode, nodeEndpointNames, swarmEndpoints } from './node-endpoints.js'
 import type { EthServers } from './eth-servers.js'
 import { answerAddressLookup } from './address-lookup.js'
-import { ccipDirectFor, proxyAsksNow, signInThroughMain, tunnelFront, tunnelProfileFronts, unproxiedGatewaysFor } from './host-proxy.js'
+import { directDials, proxyApplies, proxyAsksNow, signInThroughMain, tunnelFront, tunnelProfileFronts, unproxiedGatewaysFor } from './host-proxy.js'
 import { HostLifecycle } from './host-lifecycle.js'
+import { answeringRequests, watchOpenRequests } from './open-requests-sessions.js'
 import { mountCeilingMs } from '../../protocols/verifier-host/pace.js'
 import { anyTabOnVerifiedOrigin } from './tab-on-verified-origin.js'
 import type { TabsOfWindow } from './tab-on-verified-origin.js'
@@ -227,7 +228,7 @@ async function hostConfig (): Promise<HostConfig> {
     gateways,
     // Through the tunnel nothing is reached around it, whatever the proxy check answers.
     unproxiedGateways: front === undefined ? await unproxiedGatewaysFor(gateways, seam !== undefined) : [],
-    ccipDirect: front === undefined && await ccipDirectFor(seam !== undefined),
+    ...(await directDials(front !== undefined || seam !== undefined, lightClient.lightClient)),
     ...(front === undefined ? {} : { front }),
     profileFronts: await tunnelProfileFronts(routesOf()),
     ipnsNameServices: seam === undefined ? DEFAULT_ENDPOINTS.ipnsNameServices : [],
@@ -379,7 +380,7 @@ export const verifierSubsystem: Subsystem = {
     BUILTIN_ADDRESSES.learnSchemes((name) => verifierStore().nameScheme(name))
     installCertificateCheck(session.defaultSession)
     // The shared session and each session of its own a website gets: any of them can load a `.eth` page.
-    forEachWebsiteSession((target, tunnel) => { installPartitionStamp(target, tunnel); installShellAnswerWatch(target); installWorkerScriptGuard(target); installFileFailureWatch(target); installListeningGate(target, () => { startHost() }, listeningGate, pageLoads); installSharedCookieGuard(target) })
+    forEachWebsiteSession((target, tunnel) => { installPartitionStamp(target, tunnel); installShellAnswerWatch(target); installWorkerScriptGuard(target); installFileFailureWatch(target); installListeningGate(target, () => { startHost() }, listeningGate, pageLoads); installSharedCookieGuard(target); watchOpenRequests(target) })
     pageLoads.watch(app)
     const host = new HostSupervisor({
       fork: hostForker({ module: join(__dirname, 'verifier-host.js'), serviceName: 'Orivon verifier', prefix: '[verifier]', unlimited: process.env['ORIVON_VERIFIER_LOG'] === '1', signInThroughMain }),
@@ -457,7 +458,7 @@ export const verifierSubsystem: Subsystem = {
         },
         nodeTraffic: (name, active, bytes) => { ledger.record(name, active, bytes) },
         relay: (message) => { responder.receive(message) },
-        addressLookup: (id, name) => { void answerAddressLookup(relayLookup(), id, name).then((answer) => host.send(answer)).catch(() => { console.error('[verifier] an address answer could not be sent to the host') }) },
+        addressLookup: (id, name) => { void answerAddressLookup(relayLookup(), id, name, proxyApplies).then((answer) => host.send(answer)).catch(() => { console.error('[verifier] an address answer could not be sent to the host') }) },
         servesApplied: noteServesApplied,
         abandoned: () => { responder.abortAll() },
         nodeWanted: answerNodeAsks(() => host, NODES)
@@ -469,9 +470,8 @@ export const verifierSubsystem: Subsystem = {
     const responder = serveShell(host)
     followNodes(NODES, host, changed)
     const lifecycle = new HostLifecycle({
-      start: () => { host.start() },
-      idle: () => { host.idle() },
-      tabShowsVerifiedOrigin: () => tabsOnVerifiedOrigin(),
+      start: () => { host.start() }, idle: () => { host.idle() },
+      tabShowsVerifiedOrigin: () => tabsOnVerifiedOrigin(), held: answeringRequests,
       checkpointAgeSeconds: () => renewal.usableAgeSeconds(),
       startDelayMs: verifierStartDelayMs,
       privateSession: ctx.privateSession

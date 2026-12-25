@@ -123,6 +123,7 @@ describe('PasswordsPart', () => {
       part.pressReveal('a')
       await vi.advanceTimersByTimeAsync(0)
       expect(part.revealed).toBeNull()
+      expect(part.notice).toEqual({ tone: 'error', text: 'This password could not be read from your system keyring.' })
     })
 
     it('hides a shown password when its login is no longer listed', async () => {
@@ -149,11 +150,16 @@ describe('PasswordsPart', () => {
     expect(part.toast).toBeNull()
   })
 
-  it('says nothing when main could not copy', async () => {
-    const { part } = setup({ copy: { ok: false } })
-    await part.load()
-    await part.copy('a')
-    expect(part.toast).toBeNull()
+  it('says why when a password could not be copied', async () => {
+    const unreadable = setup({ copy: { ok: false, reason: 'unreadable' } })
+    await unreadable.part.load()
+    await unreadable.part.copy('a')
+    expect(unreadable.part.toast).toBeNull()
+    expect(unreadable.part.notice).toEqual({ tone: 'error', text: 'This password could not be read from your system keyring.' })
+    const clipboard = setup({ copy: { ok: false } })
+    await clipboard.part.load()
+    await clipboard.part.copy('a')
+    expect(clipboard.part.notice).toEqual({ tone: 'error', text: 'The password could not be copied to the clipboard.' })
   })
 
   describe('deleting', () => {

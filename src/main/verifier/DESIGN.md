@@ -59,3 +59,5 @@ every `<name>.ipfs.orivon` request, and more than the server's header limit of t
 Every website session, and every embed session, removes such a cookie as it is set (and those it already keeps), and the stamp
 takes the `Cookie` header off every request to the verifier, which reads none. A page's own cookies stay in the browser, where
 `document.cookie` reads them.
+
+**The host is held while a request to it is being answered.** A download or a stream is read from the host long after it was asked for, and the idle wait counts only requests starting; [`open-requests.ts`](open-requests.ts) counts each from the first bytes of its answer to its end, so a host that nothing has asked anew does not sleep under it.

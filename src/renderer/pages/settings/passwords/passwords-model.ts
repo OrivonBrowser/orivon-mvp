@@ -33,7 +33,7 @@ export type TransferOutcome =
   | { readonly kind: 'cancelled' }
   | { readonly kind: 'failed', readonly reason: string }
   | { readonly kind: 'imported', readonly added: number, readonly updated: number, readonly unchanged: number, readonly skipped: number }
-  | { readonly kind: 'exported', readonly count: number }
+  | { readonly kind: 'exported', readonly count: number, readonly unreadable?: number }
 
 export interface Notice {
   readonly tone: 'ok' | 'warn' | 'error'
@@ -91,6 +91,9 @@ export function visibleEntries<T> (entries: readonly T[], showAll: boolean): { r
 
 const plural = (count: number, one: string, many: string): string => `${String(count)} ${count === 1 ? one : many}`
 
+export const UNREADABLE_TEXT = 'This password could not be read from your system keyring.'
+export const NOT_COPIED_TEXT = 'The password could not be copied to the clipboard.'
+
 const FAILURES: Readonly<Record<string, string>> = {
   unavailable: 'Passwords cannot be saved on this computer, so there is nothing to move.',
   'too-large': 'That file is too large to be a list of passwords.',
@@ -114,8 +117,12 @@ export function transferNotice (outcome: TransferOutcome): Notice | null {
       if (outcome.skipped > 0) parts.push(`${plural(outcome.skipped, 'row was', 'rows were')} skipped.`)
       return { tone: 'ok', text: parts.join(' ') }
     }
-    case 'exported':
-      return { tone: 'warn', text: `Exported ${plural(outcome.count, 'password', 'passwords')} to a file anyone can read. Delete it when you are done.` }
+    case 'exported': {
+      const written = `Exported ${plural(outcome.count, 'password', 'passwords')} to a file anyone can read.`
+      const left = outcome.unreadable ?? 0
+      if (left === 0) return { tone: 'warn', text: `${written} Delete it when you are done.` }
+      return { tone: 'warn', text: `${written} ${plural(left, 'password', 'passwords')} could not be read from your system keyring and ${left === 1 ? 'is' : 'are'} not in the file. Delete the file when you are done.` }
+    }
   }
 }
 

@@ -36,7 +36,7 @@ interface OrivonSiteInfo {
   testTunnel: (kind: 'nym' | 'socks5') => Promise<unknown>
   openHome: () => Promise<void>
   openSupport: () => Promise<void>
-  clearBrowserData: () => Promise<void>
+  clearBrowserData: () => Promise<boolean>
   deleteLocalFile: () => Promise<boolean>
   removeCookie: (key: string) => Promise<void>
   clearCookies: () => Promise<void>
@@ -98,7 +98,7 @@ let sitePermissions: SitePermissionsView | null = null
 const touchedKinds = new Set<SiteKind>()
 let permissionsMoreOpen = false
 let permissionsChanged = false
-let dataView: DataPageView = { cookiesOpen: false, armed: null, deleted: false }
+let dataView: DataPageView = { cookiesOpen: false, armed: null, deleted: false, failed: false }
 let disarmTimer: ReturnType<typeof setTimeout> | undefined
 /** A second press within this long confirms a delete. */
 const ARM_MS = 4000
@@ -276,13 +276,19 @@ async function afterDelete (): Promise<void> {
 
 /** A local file's data is gone and the tab shows the page as it was, so it reloads, into the session every unrecorded file shares. */
 async function deleteLocalFile (): Promise<void> {
-  await bridge.deleteLocalFile()
+  // Some of it stayed: the popover stays open to say so, and the button tries again.
+  if (!await bridge.deleteLocalFile()) {
+    dataView = { ...dataView, failed: true }
+    data = await bridge.data()
+    renderCurrent()
+    return
+  }
   await bridge.reload()
   bridge.close()
 }
 
 async function clearBrowserData (): Promise<void> {
-  await bridge.clearBrowserData()
+  dataView = { ...dataView, failed: !await bridge.clearBrowserData() }
   await afterDelete()
 }
 

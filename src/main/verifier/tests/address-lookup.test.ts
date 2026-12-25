@@ -29,4 +29,13 @@ describe('answerAddressLookup', () => {
     const exact = many.slice(0, MAX_ANSWERED_ADDRESSES)
     expect(await answerAddressLookup(async () => exact, 9, 'c.example')).toMatchObject({ kind: 'addresses', addresses: exact })
   })
+
+  it('says when a proxy applies to the name asked about, relay or none, and nothing when none does', async () => {
+    const asked: string[] = []
+    const proxied = async (url: string): Promise<boolean> => { asked.push(url); return !url.includes('direct') }
+    expect(await answerAddressLookup(undefined, 1, 'gateway.example', proxied)).toEqual({ type: 'address-answer', id: 1, kind: 'none', proxied: true })
+    expect(await answerAddressLookup(undefined, 2, 'direct.example', proxied)).toEqual({ type: 'address-answer', id: 2, kind: 'none' })
+    await answerAddressLookup(undefined, 3, '2606:2800::1', proxied)
+    expect(asked).toEqual(['https://gateway.example/', 'https://direct.example/', 'https://[2606:2800::1]/'])
+  })
 })
