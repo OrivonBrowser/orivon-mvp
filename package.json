@@ -3,7 +3,7 @@
   "version": "0.0.0",
   "private": true,
   "description": "Orivon Browser - runs applications impossible in Chrome, under user-granted per-app capabilities",
-  "license": "AGPL-3.0-only",
+  "license": "BUSL-1.1",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/OrivonBrowser/orivon-mvp.git"
@@ -108,7 +108,7 @@
     "util": "^0.12.5",
     "viem": "^2.56.8",
     "vite": "~7.3.6",
-    "vitest": "^4.1.11",
+    "vitest": "^4.1.12",
     "ws": "^8.23.1"
   },
   "overrides": {
