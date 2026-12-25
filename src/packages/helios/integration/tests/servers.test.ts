@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest'
+import { HELIOS_DECLARATION } from '../declaration.js'
 import { ETHEREUM_ENDPOINTS } from '../endpoints.js'
+import { HELIOS_ABOUT_PAGE } from '../pages.js'
 import { CARRY_KEY, GNOSIS_SETTINGS_KEY, ORIVON_SERVERS, SETTINGS_KEY, isOrivonsChoice, settingsKeyOf, ServersWaiting, effectiveServers, holdsSettings, parseSettings, readCarryNote, readSettings, sameServers, saveSettings } from '../servers.js'
 import { addressProblem, isReached, isThisComputer, settingsProblem } from '../server-checks.js'
 
@@ -62,6 +64,17 @@ describe('the servers a client asks', () => {
     const onlyBeacon = effectiveServers({ ...own, rpcs: '  ' }, ETHEREUM_ENDPOINTS)
     expect(onlyBeacon.executionRpcs).toEqual(ETHEREUM_ENDPOINTS.executionRpcs)
     expect(onlyBeacon.own).toEqual({ execution: false, consensus: true })
+  })
+
+  it("asks Orivon's servers for logs only beside its own execution servers, never beside ones the person named, and lists them on its page", () => {
+    expect(effectiveServers(ORIVON_SERVERS, ETHEREUM_ENDPOINTS).logRpcs).toEqual(ETHEREUM_ENDPOINTS.logRpcs)
+    expect(effectiveServers({ ...own, rpcs: '' }, ETHEREUM_ENDPOINTS).logRpcs).toEqual(ETHEREUM_ENDPOINTS.logRpcs)
+    expect(effectiveServers(own, ETHEREUM_ENDPOINTS).logRpcs).toBeUndefined()
+    // The system's proxy is given a name only where the grant holds that very name, and the person reads who is asked.
+    for (const url of ETHEREUM_ENDPOINTS.logRpcs) {
+      expect(HELIOS_DECLARATION.capabilities?.net?.https?.connect).toContain(`${new URL(url).hostname}:443`)
+      expect(HELIOS_ABOUT_PAGE).toContain(new URL(url).host)
+    }
   })
 
   it('asks nothing while a field the person filled has no address, and says what to do without naming an address', () => {

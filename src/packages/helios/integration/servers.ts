@@ -99,6 +99,8 @@ export function effectiveServers (settings: ServerSettings, defaults: NetworkSer
   const consensusRpc = beacon !== '' ? beacon : defaults.consensusRpc
   return {
     executionRpcs: rpcs.length > 0 ? rpcs : defaults.executionRpcs,
+    // Orivon's servers for logs stand beside its own execution servers only, never beside ones the person named.
+    ...(rpcs.length === 0 && defaults.logRpcs !== undefined ? { logRpcs: defaults.logRpcs } : {}),
     consensusRpc,
     checkpointBeaconApis: beacon !== '' ? [beacon] : defaults.checkpointBeaconApis,
     // A beacon server of the person's stands alone: none of Orivon's is asked beside it.
@@ -110,5 +112,5 @@ export function effectiveServers (settings: ServerSettings, defaults: NetworkSer
 
 /** Whether a request would go to the same servers, in the same order: what decides that a running client must start again. */
 export function sameServers (a: ServersInUse, b: ServersInUse): boolean {
-  return a.consensusRpc === b.consensusRpc && a.executionRpcs.length === b.executionRpcs.length && a.executionRpcs.every((url, index) => url === b.executionRpcs[index])
+  return a.consensusRpc === b.consensusRpc && a.logRpcs?.length === b.logRpcs?.length && a.executionRpcs.length === b.executionRpcs.length && a.executionRpcs.every((url, index) => url === b.executionRpcs[index])
 }

@@ -29,6 +29,8 @@ export type HeliosNetwork = LightClientNetwork
 /** What a network is asked of: its execution servers, its consensus server and the beacon servers that vouch for a checkpoint together. */
 export interface NetworkServers {
   readonly executionRpcs: readonly string[]
+  /** Asked before those for logs and for a transaction by its hash (`light-client/log-servers.ts`). */
+  readonly logRpcs?: readonly string[]
   readonly consensusRpc: string
   readonly checkpointBeaconApis: readonly string[]
   /** Beacon servers the light client asks, in order, when `consensusRpc` gives no usable answer. */

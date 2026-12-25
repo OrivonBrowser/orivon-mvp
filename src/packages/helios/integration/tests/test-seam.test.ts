@@ -16,7 +16,7 @@ describe('what a test run lends the Helios page', () => {
     const root = `0x${'a'.repeat(64)}`
     const [rpc, first, second] = ['http://127.0.0.1:4001', 'http://127.0.0.1:4002', 'http://127.0.0.1:4003']
     expect(heliosTestOf(JSON.stringify({ executionRpcs: [rpc], lightBeacons: [first, second], shippedCheckpointRoot: root, shippedCheckpointAgeDays: 0 })))
-      .toEqual({ lightClient: { executionRpcs: [rpc], consensusRpc: first, consensusFallbackRpcs: [second] }, shippedRoot: root, shippedAgeDays: 0 })
+      .toEqual({ lightClient: { executionRpcs: [rpc], logRpcs: [], consensusRpc: first, consensusFallbackRpcs: [second] }, shippedRoot: root, shippedAgeDays: 0 })
     for (const half of [{ executionRpcs: [rpc] }, { lightBeacons: [first] }, { executionRpcs: ['https://rpc.example.com'], lightBeacons: [first] }, { shippedCheckpointRoot: '0x12' }]) expect(heliosTestOf(JSON.stringify(half)), JSON.stringify(half)).toBeUndefined()
   })
 

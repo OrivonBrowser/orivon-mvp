@@ -313,8 +313,8 @@ it('[app:wasm-streaming-under-served-csp] [app:blob-worker-runs] a pinned bundle
           }
           if (url.pathname === '/hop') return new Response('moved', { status: 302, headers: { ...cors, location: 'https://hop-b.orivon.test/final' } })
           if (url.pathname === '/loop') {
-            // Ends at 60 so the chain terminates: a loader with the Fetch
-            // standard's 20-hop cap would have failed long before.
+            // Ends at 60 so the chain terminates under a loader with no cap; the
+            // Fetch standard's 20 redirects fail it long before.
             const n = Number(url.searchParams.get('n'))
             if (n >= 60) return new Response('end', { headers: cors })
             return new Response(null, { status: 302, headers: { ...cors, location: `/loop?n=${String(n + 1)}` } })
@@ -395,8 +395,8 @@ it('[app:wasm-streaming-under-served-csp] [app:blob-worker-runs] a pinned bundle
       check('Chromium drops Authorization on the cross-origin hop', finalHop !== undefined && finalHop.authorization === null, detail)
       check('redirect: \'manual\' yields an opaque redirect and the handler never sees the target',
         (m.manual.result.r as { type: string }).type === 'opaqueredirect' && m.manual.seen.length === 1, detail)
-      check('MEASURED: the page\'s loader applies NO redirect cap to a protocol.handle response -- 60 hops resolve -- so the handler must cap hops itself',
-        m.loop.result.r === 'resolved end' && m.loop.seen.length === 61, detail)
+      check('MEASURED: the page\'s loader follows 20 redirects of a protocol.handle response and refuses the 21st, as the handler\'s own cap does',
+        m.loop.result.r === 'rejected' && m.loop.seen.length === 21, detail)
       for (const name of ['wssFromHttpsHost', 'wssFromHttpsScheme', 'wssFromBareHost'] as const) {
         check(`MEASURED: a wss: WebSocket is refused by connect-src under ${name} -- neither https:// sources nor bare host:port admit wss: from an https page`,
           m[name].result.v.some((entry) => entry.startsWith('connect-src <- wss:')), detail)

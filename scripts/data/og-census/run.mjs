@@ -7,11 +7,12 @@ import { join } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 
 const here = fileURLToPath(new URL('.', import.meta.url))
-const bundle = join(here, '..', '..', '..', '.cache', 'og-census', 'main.mjs')
+const root = join(here, '..', '..', '..')
+const bundle = join(root, '.cache', 'og-census', 'main.mjs')
 
 buildSync({ entryPoints: [join(here, 'main.ts')], outfile: bundle, bundle: true, platform: 'node', format: 'esm', target: 'node22', packages: 'external', logLevel: 'error' })
 const { main } = await import(pathToFileURL(bundle).href)
-main(process.argv.slice(2)).then(
+main(process.argv.slice(2), root).then(
   (code) => { process.exitCode = code },
   (error) => { console.error(error instanceof Error ? error.message : String(error)); process.exitCode = 1 }
 )
