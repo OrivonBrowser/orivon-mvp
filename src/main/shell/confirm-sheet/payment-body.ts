@@ -28,6 +28,8 @@ export interface PaymentLegView {
   /** What happens if it stops, from what the shell knows of the step. */
   readonly ifItStops: string
   readonly providerSays: string | undefined
+  /** `0.0085 ETH (Ethereum) in, 25 USDC (Ethereum) out`. */
+  readonly amounts?: string
 }
 
 export interface PaymentRouteView {

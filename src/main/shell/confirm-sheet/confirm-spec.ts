@@ -277,7 +277,7 @@ const optionalLine = (text: unknown): string | undefined => {
 }
 
 function cleanLegView (leg: PaymentLegView): PaymentLegView {
-  return { what: line(leg.what), score: line(leg.score), custody: line(leg.custody), lock: optionalLine(leg.lock), stoppers: line(leg.stoppers), ifItStops: line(leg.ifItStops), providerSays: optionalLine(leg.providerSays) }
+  return { what: line(leg.what), score: line(leg.score), custody: line(leg.custody), lock: optionalLine(leg.lock), stoppers: line(leg.stoppers), ifItStops: line(leg.ifItStops), providerSays: optionalLine(leg.providerSays), ...(leg.amounts === undefined ? {} : { amounts: line(leg.amounts) }) }
 }
 
 function cleanRouteView (route: PaymentRouteView, at: number): PaymentRouteView {

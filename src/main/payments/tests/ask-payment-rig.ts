@@ -30,7 +30,7 @@ export const TAB = { id: 7 }
 export interface Pair { readonly id: string, readonly custodial: boolean, fee: bigint, output?: bigint }
 
 /** A facilitator that swaps ETH to USDC at a fee, custodial or not, and prepares what it quoted unless told otherwise. */
-export function swapper (pair: Pair, prepared: { current: ((leg: Leg) => { output?: bigint, fee?: bigint }) | undefined }): Facilitator {
+export function swapper (pair: Pair, prepared: { current: ((leg: Leg) => { input?: bigint, output?: bigint, fee?: bigint }) | undefined }): Facilitator {
   return {
     id: pair.id,
     origin: `https://${pair.id}.example`,
@@ -42,7 +42,7 @@ export function swapper (pair: Pair, prepared: { current: ((leg: Leg) => { outpu
     } satisfies QuotedLeg],
     prepare: async (leg) => {
       const change = prepared.current?.(leg) ?? {}
-      return { input: leg.input, output: change.output ?? leg.output, fee: { asset: leg.fee.asset, amount: change.fee ?? leg.fee.amount }, target: leg.target ?? '0xvault' }
+      return { input: change.input ?? leg.input, output: change.output ?? leg.output, fee: { asset: leg.fee.asset, amount: change.fee ?? leg.fee.amount }, target: leg.target ?? '0xvault' }
     }
   }
 }
@@ -62,7 +62,7 @@ export function hop (id: string, from: string, to: string, duration: { expected:
   }
 }
 
-export type PreparedRef = { current: ((leg: Leg) => { output?: bigint, fee?: bigint }) | undefined }
+export type PreparedRef = { current: ((leg: Leg) => { input?: bigint, output?: bigint, fee?: bigint }) | undefined }
 
 export interface Opened { readonly spec: ConfirmSpec, readonly payment: PaymentControl, readonly answer: (answer: ConfirmAnswer) => void, finished: boolean }
 

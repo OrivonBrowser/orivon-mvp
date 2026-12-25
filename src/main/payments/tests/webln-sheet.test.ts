@@ -106,7 +106,7 @@ describe('the sheet for a WebLN payment', () => {
     expect(body.amount).toBe('0.00002100 BTC')
     expect(body.routes).toHaveLength(1)
     expect(body.routes[0]).toMatchObject({ account: 'Main account', toFull: INVOICE, broken: undefined })
-    expect(body.routes[0]?.path).toBe('BTC (Bitcoin) -> BTC (Boltz)')
+    expect(body.routes[0]?.path).toMatch(/^[0-9.]+ BTC \(Bitcoin\) -> BTC \(Boltz\)$/)
     expect(JSON.stringify(made.opens[0]?.spec)).not.toContain('a test payment')
     made.opens[0]?.answer('reject')
     await expect(result).resolves.toEqual({ kind: 'closed' })

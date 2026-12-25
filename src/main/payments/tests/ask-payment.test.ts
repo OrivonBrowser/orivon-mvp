@@ -23,7 +23,7 @@ describe('the rows of the sheet', () => {
     expect(body.amount).toBe('25.00 USD')
     expect(body.rule).toBe('Your rule: Ethereum payments never custodial')
     expect(body.routes.map((row) => row.number)).toEqual([1, 2])
-    expect(body.routes[0]).toMatchObject({ account: 'Main account', path: 'ETH (Ethereum) -> USDC (dex-a)', to: '0x2222..2222', toFull: PAYEE, broken: undefined })
+    expect(body.routes[0]).toMatchObject({ account: 'Main account', path: expect.stringMatching(/^[0-9.]+ ETH \(Ethereum\) -> USDC \(dex-a\)$/), to: '0x2222..2222', toFull: PAYEE, broken: undefined })
     expect(body.routes[1]?.broken).toBe('breaks your rule: never custodial')
     expect(body.selected).toBe(body.routes[0]?.id)
     expect(body.canWaive).toBe(true)
@@ -221,6 +221,21 @@ describe('Pay', () => {
     }
   })
 
+  it('says what leaves the wallet now and what it was when preparing raises it', async () => {
+    const made = setup()
+    made.prepared.current = () => ({ input: 2n * 10n ** 18n })
+    const { result, pay } = await asked(made)
+    const before = made.bodyOf().routes[0]?.path.split(' -> ')[0]
+    ;(made.opens[0] as Opened).payment.pay(pay)
+    made.opens[0]?.answer('confirm')
+    await made.until(() => made.opens.length > 1)
+    const after = made.bodyOf(1).routes[0]?.path.split(' -> ')[0]
+    expect(after).toBe('2 ETH (Ethereum)')
+    expect(made.opens[1]?.payment.frame().body.notice).toBe(`${AMOUNTS_CHANGED_WORDS} It now takes ${String(after)}, not ${String(before)}.`)
+    made.opens[1]?.answer('reject')
+    await expect(result).resolves.toEqual({ kind: 'closed' })
+  })
+
   it('draws the sheet again, and starts nothing, when the facilitator\'s prepared amounts differ from the quote', async () => {
     const made = setup()
     made.prepared.current = () => ({ fee: 500_000_000_000_000n })
@@ -230,7 +245,7 @@ describe('Pay', () => {
     made.opens[0]?.answer('confirm')
     await made.until(() => made.opens.length > 1)
     expect(made.begun).toEqual([])
-    expect(made.opens[1]?.payment.frame().body.notice).toBe(AMOUNTS_CHANGED_WORDS)
+    expect(made.opens[1]?.payment.frame().body.notice).toContain(AMOUNTS_CHANGED_WORDS)
     expect(quoted).toBe('fee 0.04 USD')
     expect(made.bodyOf(1).routes[0]?.fee).toBe('fee 0.05 USD')
     // The new sheet is asked before the old one is closed, so the page is never left without one.
