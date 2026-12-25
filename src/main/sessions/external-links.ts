@@ -108,6 +108,9 @@ export function askableScheme (url: string): string | null {
 /** The longest link handed to an app: far past any real magnet or payment link, short enough that a page cannot queue megabytes in an app's inbox. */
 export const MAX_ROUTED_URL_LENGTH = 4096
 
+/** How long a click or key press speaks for the link that follows it, as a browser's user activation does. */
+export const PRESS_FRESH_MS = 5_000
+
 /** An app that declares a scheme and holds a grant, as the question names it. */
 export interface AppLinkOption {
   readonly origin: string
@@ -161,14 +164,17 @@ export function createExternalLinks<W> (deps: ExternalLinkDeps<W>) {
     const window = deps.windowShowing(tab)
     if (window === undefined) return false
 
+    // Read before anything waits: only a press just made in the tab sends a link to a remembered app unasked.
+    const pressed = state.pressedAt !== undefined && Date.now() - state.pressedAt < PRESS_FRESH_MS
     state.prompting = true
     state.touched = false
+    state.pressedAt = undefined
     try {
       const question = { scheme, url, origin }
       const routing = deps.routing?.()
       const apps = routing === undefined || url.length > MAX_ROUTED_URL_LENGTH ? [] : await routing.appsFor(scheme)
       if (routing === undefined || apps.length === 0) return await deps.confirm(window, question, tab)
-      const chosen = routing.defaultAmong(scheme, apps)
+      const chosen = pressed ? routing.defaultAmong(scheme, apps) : undefined
       const answer: LinkAnswer = chosen === undefined ? await routing.choose(window, question, apps, tab) : { kind: 'app', origin: chosen, remember: false }
       if (answer.kind === 'system') return true
       if (answer.kind === 'app') {

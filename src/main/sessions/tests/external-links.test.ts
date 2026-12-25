@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { askableScheme, createExternalLinks, isHandableScheme, MAX_ROUTED_URL_LENGTH, type AppLinkOption, type ExternalLinkQuestion, type LinkAnswer, type LinkRouting } from '../external-links.js'
+import { askableScheme, createExternalLinks, isHandableScheme, MAX_ROUTED_URL_LENGTH, type AppLinkOption, type ExternalLinkQuestion, type LinkAnswer, type LinkRouting, PRESS_FRESH_MS } from '../external-links.js'
 import { tabPromptState } from '../tab-prompts.js'
 import { fakeTab } from './fake-tab.js'
 
@@ -234,16 +234,37 @@ describe('createExternalLinks with apps that declare the scheme', () => {
   it('hands the link to the default app with no question', async () => {
     const { request, routing, confirm } = routed({ fallback: TORRENT_APP.origin })
     const tab = fakeTab()
+    tabPromptState(tab)
+    tab.touch('mouseDown')
     expect(await request(tab, { externalURL: MAGNET, requestingUrl: PAGE })).toBe(false)
     expect(routing.choose).not.toHaveBeenCalled()
     expect(confirm).not.toHaveBeenCalled()
     expect(routing.open).toHaveBeenCalledWith(TORRENT_APP.origin, MAGNET, tab)
   })
 
+  it('asks before using the default app when the person has not just pressed anything in the tab', async () => {
+    vi.useFakeTimers()
+    try {
+      const { request, routing } = routed({ fallback: TORRENT_APP.origin, answer: { kind: 'cancel' } })
+      await request(fakeTab(), { externalURL: MAGNET, requestingUrl: PAGE })
+      const tab = fakeTab()
+      tabPromptState(tab)
+      tab.touch('mouseDown')
+      vi.advanceTimersByTime(PRESS_FRESH_MS)
+      await request(tab, { externalURL: MAGNET, requestingUrl: PAGE })
+      expect(routing.choose).toHaveBeenCalledTimes(2)
+      expect(routing.open).not.toHaveBeenCalled()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   // The default skips the question, so a page could loop the delivery as it could the question.
   it('delivers to the default app again only after the person has acted in the page', async () => {
     const { request, routing } = routed({ fallback: TORRENT_APP.origin })
     const tab = fakeTab()
+    tabPromptState(tab)
+    tab.touch('mouseDown')
     await request(tab, { externalURL: MAGNET, requestingUrl: PAGE })
     await request(tab, { externalURL: MAGNET, requestingUrl: PAGE })
     expect(routing.open).toHaveBeenCalledTimes(1)
