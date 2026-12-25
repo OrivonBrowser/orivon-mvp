@@ -8,7 +8,8 @@ import type { MountedSite, NameResolver } from '../../../resolution/providers.js
 import { ProtocolRegistry } from '../../../registry.js'
 import { defineProtocol } from '../../../protocol.js'
 import { ENS } from '../../../tests/ens-descriptor.js'
-import { CHECKED_BY_HEADER, CONTENT_ROOT_HEADER, FETCH_READ_HEADER, LOADED_UNDER_HEADER, SERVICE_WORKER_HEADER, VERIFIER_PAGE_HEADER } from '../../../../loader/fetch/content-root.js'
+import { CHECKED_BY_HEADER, CONTENT_ROOT_HEADER, FETCH_READ_HEADER, LOADED_UNDER_HEADER, SERVICE_WORKER_HEADER, VERIFIER_PAGE_HEADER, EXPECT_LEAF_HEADER } from '../../../../loader/fetch/content-root.js'
+import { leafOf } from '../../../../loader/leaf-hash.js'
 import { createRunCertificate } from '../certificate.js'
 import { createVerifierServer } from '../server.js'
 import type { ServedSites, SiteRecord } from '../sites.js'
@@ -232,6 +233,14 @@ describe('how the files of a tab\'s page were served, said on the answers the ve
     expect(mirror).not.toBe(reader)
     expect((await get('mirror.eth', { ...DOCUMENT, 'if-none-match': reader as string })).status).toBe(200)
     expect((await get('reader.eth', { ...DOCUMENT, 'if-none-match': reader as string })).status).toBe(304)
+  })
+
+  it('lets the word of a source that hashes nothing install no service worker, unless a declared leaf names the script', async () => {
+    const worker = { 'sec-fetch-site': 'same-origin', 'sec-fetch-mode': 'same-origin', 'sec-fetch-dest': 'serviceworker', [SERVICE_WORKER_HEADER]: 'script' }
+    expect((await get('mirror.eth', worker, '/sw.js')).status).toBe(403)
+    expect((await get('reader.eth', worker, '/sw.js')).status).toBe(200)
+    const leaf = await leafOf('/sw.js', PAGE.length, [PAGE])
+    expect((await get('mirror.eth', { ...worker, [EXPECT_LEAF_HEADER]: leaf }, '/sw.js')).status).toBe(200)
   })
 
   it('takes the reader from the load and never from the request', async () => {

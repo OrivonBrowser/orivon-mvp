@@ -46,6 +46,8 @@ address answer would otherwise stand in front of the served row.
   providers rate Level 1 pins nothing (`withoutReadersCheck`, `verifier-requests.ts`). A typed `ipns://` address names no content outright and no name leads to it, so it is not checked and not pinned.
 - A typed address whose record type fixes a content id outright (`fixedByRecord`) is known by that id once the walk marked it `verified` and named the reader that checked it (`checkedAddressContent`), as the page of a name
   leading to the same record is: a provider is asked about the id, the reader's rating holds the page, and the Delivery level reads the address as the content's own hash. Any other typed page stays under its address.
+- A service worker outlives the source that served it, so a source that declares no identity it hashes (an Arweave or torrent source, which only says which content it sent) installs none on its word alone: only a script
+  its app's declared tree names, hashed to that leaf.
 - A reader rated Level 1 holds its pages at Level 1.
 - A read by address (`orivon.fetch`, the `fetch` of a record) carries no level, so the reader's rating decides the one yes or no it gives. The host names the reader whose word is the only check of the bytes (`ServedFrom.checkedBy`)
   on the answer, and main asks the person's providers about that row on each read (`readerWordCounts`, nothing kept between reads). A reader rated Level 1 makes the read not `checked` (`orivon.fetch`, for a file and for the 404 of
