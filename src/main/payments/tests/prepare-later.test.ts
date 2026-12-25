@@ -4,7 +4,7 @@ import { NO_RULES } from '../../../payments/rules.js'
 import type { PaymentRules } from '../../../payments/rules.js'
 import type { Leg } from '../../../payments/types.js'
 import { PayeeRefused, QuoteForgotten } from '../../../payments/facilitator.js'
-import { prepareLater, stopOfWaitingLeg } from '../prepare-later.js'
+import { prepareLater, termsNoWorse, stopOfWaitingLeg } from '../prepare-later.js'
 import type { PrepareDeps } from '../prepare-later.js'
 import { fakeFacilitator, heldOf, legOf, NOW, OWN, PAYEE, paymentOf, storedLeg } from './payments-fixture.js'
 
@@ -141,5 +141,22 @@ describe('a later leg prepared for less than the payee is owed', () => {
   it('stops a middle leg that is prepared for less than the next leg takes in, and lets one that still covers it go on', async () => {
     expect(await prepareLater(depsOf(lowered(() => 24_999_999n)), threeLegs(legOf(false)), 1, signal)).toEqual({ ok: false, reason: 'pays-less', retry: false })
     expect((await prepareLater(depsOf(lowered(() => 25_000_000n)), threeLegs(legOf(false, 'fake', { output: 26_000_000n })), 1, signal)).ok).toBe(true)
+  })
+})
+
+describe('the terms a new quote of a later step may have', () => {
+  const confirmed = { mechanism: 'swap', custody: 'time-locked', inputs: { custody: 'time-locked', timelockBlocks: 144, whoCanStop: ['provider'] } } as unknown as Leg
+  const quoted = (custody: string, lock: number | null, stoppers: readonly string[], mechanism = 'swap'): Leg =>
+    ({ mechanism, custody, inputs: { custody, timelockBlocks: lock, whoCanStop: stoppers } }) as unknown as Leg
+
+  it('are the confirmed ones or better', () => {
+    expect(termsNoWorse(confirmed, quoted('time-locked', 144, ['provider']))).toBe(true)
+    expect(termsNoWorse(confirmed, quoted('none', 100, ['nobody']))).toBe(true)
+  })
+
+  it('are never stronger custody, a longer or lost time lock, someone new who can stop it, or another operation', () => {
+    for (const worse of [quoted('custodial', 144, ['provider']), quoted('time-locked', 145, ['provider']), quoted('time-locked', null, ['provider']), quoted('time-locked', 144, ['network']), quoted('time-locked', 144, ['provider'], 'deposit')]) {
+      expect(termsNoWorse(confirmed, worse)).toBe(false)
+    }
   })
 })

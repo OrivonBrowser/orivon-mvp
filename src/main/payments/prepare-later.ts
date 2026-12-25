@@ -9,7 +9,7 @@ import { withLaterLegMargin } from '../../payments/fees.js'
 import type { PaymentRules, RuleContext, RuleKind } from '../../payments/rules.js'
 import { judgeRoute } from '../../payments/rules.js'
 import type { Leg, Route } from '../../payments/types.js'
-import { paymentTypeOf, sameContracts } from '../../payments/types.js'
+import { CUSTODIES, paymentTypeOf, sameContracts } from '../../payments/types.js'
 import type { StopReason, StoredLeg, StoredPayment } from './in-progress-model.js'
 
 export interface PrepareDeps {
@@ -78,6 +78,18 @@ function pastReserve (stored: StoredLeg, prepared: PreparedLeg): boolean {
 const keptUnnamed = (leg: Leg): boolean => leg.contracts === undefined && leg.target !== undefined && leg.mechanism !== 'transfer'
 
 /**
+ * Whether a new quote holds the person's funds no worse than the leg they confirmed: the same kind of operation, no stronger custody, a time lock where there was one and no
+ * longer, and nobody new who can stop it. No sheet is left to show a later leg's new terms on.
+ */
+export function termsNoWorse (confirmed: Leg, fresh: Leg): boolean {
+  const lock = confirmed.inputs.timelockBlocks
+  const now = fresh.inputs.timelockBlocks
+  return fresh.mechanism === confirmed.mechanism && CUSTODIES.indexOf(fresh.custody) <= CUSTODIES.indexOf(confirmed.custody) &&
+    (lock === null ? now === null : now !== null && now <= lock) &&
+    fresh.inputs.whoCanStop.every((stopper) => stopper === 'nobody' || confirmed.inputs.whoCanStop.includes(stopper))
+}
+
+/**
  * Readies leg `index` for its signature. The person confirmed the leg at the score of the contracts its quote named, and this is the last look before a signature: a new quote is taken only when it
  * names those, and one that names others leaves the leg as it is, with what the leg before it delivered in the person's wallet.
  */
@@ -98,9 +110,9 @@ export async function prepareLater (deps: PrepareDeps, payment: StoredPayment, i
     const quoted = answers.flatMap((raw) => { const checked = checkQuotedLeg(raw, request, facilitator, deps.now(), DEFAULT_LIMITS); return 'leg' in checked ? [checked.leg] : [] })
     // Nothing offered may pass, as a node that is not up yet at a launch does; an answer that is no quote of this leg does not.
     if (quoted.length === 0) return stop('quote-unavailable', answers.length === 0)
-    const fresh = unnamed ? quoted[0] : quoted.find((offer) => sameContracts(offer.contracts ?? [], leg.contracts ?? []))
+    const fresh = quoted.find((offer) => (unnamed || sameContracts(offer.contracts ?? [], leg.contracts ?? [])) && termsNoWorse(leg, offer))
     if (fresh === undefined) {
-      deps.log?.(`[payments] payment ${payment.id}: step ${String(index + 1)} of ${String(payment.legs.length)} was not signed: its facilitator now names other contracts than the ones the step was scored by`)
+      deps.log?.(`[payments] payment ${payment.id}: step ${String(index + 1)} of ${String(payment.legs.length)} was not signed: its facilitator now names other contracts than the ones the step was scored by, or worse terms`)
       return stop('quote-unavailable', true)
     }
     looked = await prepare({ ...fresh, score: leg.score })
