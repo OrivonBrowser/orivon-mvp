@@ -1,6 +1,7 @@
 // The Web3site data domain on the real machine: the lists of refusals, steps and skipped views are built here and
 // nowhere else, so a store that holds something per site adds one step to `deleteSteps`, a view that runs a site's
 // code without a tab adds one predicate to `ignoredViews`, and a reason to keep a site's files adds one refusal.
+import { existsSync } from 'node:fs'
 import { rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import { app, session, shell, webContents } from 'electron'
@@ -28,7 +29,8 @@ import type { SubsystemContext } from '../registry.js'
 import { forgetCodeFilesForDelete, loadChoices, principalsKeepingFor, siteDataForgotten, siteIdHandedFor } from '../verifier/verifier-subsystem.js'
 import { madeSiteSessions } from '../route/site-routes.js'
 import { walletServices } from '../wallet/wallet-subsystem.js'
-import { allProfiles, profilePartitionsToClear } from '../route/site-partition.js'
+import { allProfiles, kindOfProfile, profilePartitionsToClear } from '../route/site-partition.js'
+import { embedPartitionFor } from '../embed/embed-guard.js'
 import type { ShellServices } from '../shell/shell-services.js'
 import { pickFolder, pickOpenFile, pickSaveFile } from '../shell/file-dialogs.js'
 import { askQuestion } from '../shell/question/ask-question.js'
@@ -151,6 +153,10 @@ export function web3siteDataDomainFor (services: ShellServices, ctx: SubsystemCo
           const apart = allProfiles().filter((profile) => routes.store.isApart(origin, profile))
           return [session.defaultSession, ...profilePartitionsToClear((profile) => apart.includes(profile), madeSiteSessions()).map((name) => session.fromPartition(name))]
         },
+        // Only those that exist: asking for any other would make an empty one.
+        shownSessions: (origin) => allProfiles().map((profile) => embedPartitionFor(origin, kindOfProfile(profile)))
+          .filter((name) => existsSync(join(userDataPath, 'Partitions', name.slice('persist:'.length))))
+          .map((name) => session.fromPartition(name)),
         removeCookies: removeHostCookies,
         cleared: (origin) => { for (const profile of allProfiles()) if (routes.store.isApart(origin, profile)) routes.store.dropApart(origin, profile) }
       }),
