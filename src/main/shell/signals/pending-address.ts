@@ -1,6 +1,7 @@
 // An address a tab is waiting on that the person has to answer before the page can load (a sign-in), shown in the
 // address bar and the tab's title in place of the page the tab still holds: without it the sheet floats over a
 // page that gives no hint which site is asking. The tab's real URL is untouched; only what is shown changes.
+// Which addresses may be shown so is the caller's decision (../../auth/login-handler.ts).
 import type { WebContents } from 'electron'
 import { BUILTIN_ADDRESSES } from '../../../protocols/builtin.js'
 import type { TabSignal } from '../tab-signals.js'

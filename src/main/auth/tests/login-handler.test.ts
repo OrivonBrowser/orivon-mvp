@@ -15,19 +15,22 @@ const PAGE = 'https://site.example/page'
 
 const settle = async (): Promise<void> => { await new Promise((resolve) => setImmediate(resolve)) }
 
-function setup (over: { tab?: boolean, pageUrl?: string, waiting?: boolean, byPage?: boolean } = {}): {
+function setup (over: { tab?: boolean, pageUrl?: string, waiting?: boolean, byPage?: boolean, started?: string | null } = {}): {
   deps: Parameters<typeof handleLogin>[0]
   challenges: AuthChallenges
   asks: SlotAsk[]
   cancel: ReturnType<typeof vi.fn>
   contents: WebContents
   pending: Array<string | null>
+  /** The address the browser started the tab's last navigation with: null for one a page started, undefined for the one asked for. */
+  start: { url: string | null | undefined, asked: string }
 } {
   let n = 0
   const challenges = new AuthChallenges({ schedule: () => () => undefined, newId: () => `c${String(++n)}` })
   const asks: SlotAsk[] = []
   const cancel = vi.fn()
   const pending: Array<string | null> = []
+  const start = { url: over.started, asked: '' }
   const contents = { id: 7, getURL: () => over.pageUrl ?? PAGE } as unknown as WebContents
   const sheet = { challenges, ask: (ask: SlotAsk) => { asks.push(ask); return { cancel } }, loadOf: () => 1 }
   const signIns = new ProxySignIns<ProxyTab>({
@@ -45,9 +48,10 @@ function setup (over: { tab?: boolean, pageUrl?: string, waiting?: boolean, byPa
       ...sheet,
       findTab: (candidate) => candidate === contents && over.tab !== false ? { window: WINDOW, tabId: 't1' } : null,
       pending: (_contents, url) => { pending.push(url) },
+      startedByBrowser: () => start.url === undefined ? start.asked : start.url,
       proxies: { signIns, transport: async () => 'http', requests: new AskedRequests(), openedByPerson: () => over.byPage !== true }
     },
-    challenges, asks, cancel, contents, pending
+    challenges, asks, cancel, contents, pending, start
   }
 }
 
@@ -58,6 +62,7 @@ const info = (patch: Partial<AuthInfo> = {}): AuthInfo => ({ isProxy: false, sch
 function run (s: ReturnType<typeof setup>, d = details(), i = info(), contents: WebContents | null = s.contents): { prevented: boolean, callback: ReturnType<typeof vi.fn> } {
   const callback = vi.fn()
   let prevented = false
+  s.start.asked = d.url
   handleLogin(s.deps, { preventDefault: () => { prevented = true } }, contents, d, i, callback)
   return { prevented, callback }
 }
@@ -88,6 +93,32 @@ describe('handleLogin', () => {
     expect(s.pending).toEqual(['http://127.0.0.1:8080/secret'])
     s.challenges.answer('c1', { username: 'u', password: 'p' })
     expect(s.pending).toEqual(['http://127.0.0.1:8080/secret', null])
+  })
+
+  it('keeps the address of the page on screen when that page, and not the person, asked for another site\'s sign-in', () => {
+    const s = setup({ pageUrl: PAGE, started: null })
+    run(s, details({ url: 'https://other.example/secret' }), info({ host: 'other.example', port: 443 }))
+    expect(s.asks).toHaveLength(1)
+    expect(s.pending).toEqual([])
+  })
+
+  it('keeps it too when a page\'s reload is sent on to another site, or a proxy asks for a page a page asked for', async () => {
+    const sent = setup({ pageUrl: PAGE, started: PAGE })
+    run(sent, details({ url: 'https://other.example/secret' }), info({ host: 'other.example', port: 443 }))
+    expect(sent.pending).toEqual([])
+    const proxied = setup({ pageUrl: PAGE, started: null })
+    run(proxied, details({ url: 'http://other.example/' }), info({ isProxy: true, host: 'proxy.lan', port: 3128 }))
+    await settle()
+    expect(proxied.pending.filter((url) => url !== null)).toEqual([])
+  })
+
+  it('names the page a site asks of itself, whoever started it, and the one the person typed under its secure address', () => {
+    const same = setup({ pageUrl: PAGE, started: null })
+    run(same, details({ url: 'https://site.example/admin' }), info({ host: 'site.example', port: 443 }))
+    expect(same.pending).toEqual(['https://site.example/admin'])
+    const upgraded = setup({ pageUrl: PAGE, started: 'http://other.example/' })
+    run(upgraded, details({ url: 'https://other.example/' }), info({ host: 'other.example', port: 443 }))
+    expect(upgraded.pending).toEqual(['https://other.example/'])
   })
 
   it('shows no address for a part of the page, which is not the page the tab is loading', () => {

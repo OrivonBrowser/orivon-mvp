@@ -1,7 +1,7 @@
 import { EventEmitter } from 'node:events'
 import type { WebContents } from 'electron'
 import { describe, expect, it } from 'vitest'
-import { INPUT_MS, openedByPerson, startedByPerson, watchOpenings } from '../person-opened.js'
+import { INPUT_MS, openedByPerson, startedByBrowser, startedByPerson, watchOpenings } from '../person-opened.js'
 
 const NEVER = { at: null, consumed: false }
 
@@ -25,5 +25,18 @@ describe('a page the person asked for', () => {
     expect(start({ isMainFrame: false, isSameDocument: false, initiator: null }), 'a frame of it').toBe(false)
     expect(start({ isMainFrame: true, isSameDocument: true, initiator: null }), 'a place in it').toBe(false)
     expect(start({ isMainFrame: true, isSameDocument: false, initiator: null })).toBe(true)
+  })
+
+  it('keeps the address the browser started the last navigation with, and none for one a page started', () => {
+    const app = new EventEmitter()
+    watchOpenings(app as never)
+    const contents = new EventEmitter()
+    app.emit('web-contents-created', {}, contents)
+    const asked = contents as unknown as WebContents
+    expect(startedByBrowser(asked)).toBeNull()
+    contents.emit('did-start-navigation', { isMainFrame: true, isSameDocument: false, initiator: null, url: 'https://typed.example/' })
+    expect(startedByBrowser(asked)).toBe('https://typed.example/')
+    contents.emit('did-start-navigation', { isMainFrame: true, isSameDocument: false, initiator: {}, url: 'https://elsewhere.example/' })
+    expect(startedByBrowser(asked)).toBeNull()
   })
 })
