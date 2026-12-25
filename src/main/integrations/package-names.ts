@@ -24,6 +24,7 @@ import type { IntegrationsService } from './integrations-service.js'
 import { noteStore, prefixed } from './kept-stores.js'
 import { INTEGRATIONS_DIR, isRecord, readStoredFile, startsEmpty } from './stored-file.js'
 import type { Log } from './stored-file.js'
+import { MAX_VERSION_LENGTH } from '../../loader/manifest/manifest.js'
 
 export const PACKAGE_NAMES_FILE = 'package-names.json'
 
@@ -31,8 +32,6 @@ const VERSION = 1
 const LIST_KEY = 'packages'
 /** The longest `Manifest.name` the loader reads. */
 const MAX_TITLE = 200
-/** The longest manifest `version` a record keeps. */
-const MAX_VERSION = 64
 const AREA = 'package-names'
 /** The members of a `package` block that `complete` fills: what a card says of the package and the page it opens. The declaration that draws the page (`guiHost`) comes only with the page, below. */
 const COMPLETED = ['summary', 'gui'] as const
@@ -127,7 +126,7 @@ function readRecord (value: unknown, paired: PairedNames): PackageRecord | undef
   const { askedBy } = value
   if (askedBy !== undefined && (typeof askedBy !== 'string' || originFromUrl(askedBy) !== askedBy)) return undefined
   const { version } = value
-  if (version !== undefined && (typeof version !== 'string' || version.length === 0 || version.length > MAX_VERSION)) return undefined
+  if (version !== undefined && (typeof version !== 'string' || version.length === 0 || version.length > MAX_VERSION_LENGTH)) return undefined
   return info.ok ? { origin, name, title, ...(info.info === undefined ? {} : { info: info.info }), ...(askedBy === undefined ? {} : { askedBy }), ...(version === undefined ? {} : { version }) } : undefined
 }
 
