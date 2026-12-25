@@ -48,6 +48,12 @@ function isHttpOrHttpsUrl (url: string): boolean {
   return url.startsWith('http://') || url.startsWith('https://')
 }
 
+// Orivon patch (UPSTREAM.md patch 94): the document on screen, which is what a capture shows. `getURL()` can
+// already read an address still loading while another page is shown.
+function showsWebPage (tab: Electron.WebContents): boolean {
+  return isHttpOrHttpsUrl(tab.mainFrame?.url ?? '')
+}
+
 type InvocationCheck = (extensionId: string, tabId: number) => boolean
 let gInvocationCheck: InvocationCheck | undefined
 export function setTabCaptureInvocationCheck (check: InvocationCheck): void {
@@ -166,7 +172,7 @@ export class TabCaptureAPI {
     if (targetTab.session !== this.ctx.session) {
       throw new Error('tabCapture.getMediaStreamId: refused -- the target tab is not in this extension\'s session.')
     }
-    if (!isHttpOrHttpsUrl(targetTab.getURL())) {
+    if (!showsWebPage(targetTab)) {
       throw new Error('tabCapture.getMediaStreamId: refused -- only an http(s) tab may be captured.')
     }
     // Captured once, while `targetTab` is definitely alive (it was just
@@ -292,7 +298,7 @@ export class TabCaptureAPI {
    * the check newly refuses, the same way a real tab-close would. */
   private recheckCaptureStillAllowed (tab: Electron.WebContents): void {
     if (tab.isDestroyed()) return
-    if (isHttpOrHttpsUrl(tab.getURL())) return
+    if (showsWebPage(tab)) return
     const record = this.capturedTabs.get(tab)
     if (!record) return
     for (const extensionId of Array.from(record.capturedBy)) this.endCapture(extensionId, tab, record.tabId)

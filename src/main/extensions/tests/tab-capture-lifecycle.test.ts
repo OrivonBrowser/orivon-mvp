@@ -37,7 +37,10 @@ class FakeWebContents extends EventEmitter {
     if (this.destroyedFlag) throw new Error('Object has been destroyed')
   }
   get id (): number { this.assertLive(); return this._id }
-  getURL (): string { this.assertLive(); return this.url }
+  getURL (): string { this.assertLive(); return this.pending ?? this.url }
+  /** An address still loading: `getURL()` reads it while the frame holds the page before. */
+  pending: string | undefined
+  get mainFrame (): { url: string } { this.assertLive(); return { url: this.url } }
   setURL (url: string): void { this.url = url }
   isDestroyed (): boolean { return this.destroyedFlag }
   setAudioMuted (v: boolean): void { this.assertLive(); this.audioMuted = v }
@@ -104,6 +107,18 @@ describe('TabCaptureAPI: only an http(s) target tab may be captured', () => {
     const tabs = new Map([[1, tab]])
     const ctx = fakeCtx(session, tabs)
     const api = new TabCaptureAPI(ctx, fakeOffscreen(consumer))
+
+    await expect(
+      (api as any).getMediaStreamId({ extension: { id: EXT_A } }, { targetTabId: 1 }),
+    ).rejects.toThrow(/only an http\(s\) tab/)
+  })
+
+  it("judges the page on screen, not an address still loading over it", async () => {
+    const { session } = fakeSession()
+    const tab = new FakeWebContents(1, 'chrome-extension://other-ext/popup.html', session)
+    tab.pending = HTTP_URL
+    const consumer = new FakeWebContents(2, 'chrome-extension://ext-a/offscreen.html', session)
+    const api = new TabCaptureAPI(fakeCtx(session, new Map([[1, tab]])), fakeOffscreen(consumer))
 
     await expect(
       (api as any).getMediaStreamId({ extension: { id: EXT_A } }, { targetTabId: 1 }),

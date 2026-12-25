@@ -1009,6 +1009,9 @@ and `api/common.ts`/`impl.ts` sit on the same import path and needed no patch of
     been granted.
 93. **`chrome.contextMenus` needs its permission.** `src/browser/api/context-menus.ts`: `create`, `remove` and
     `removeAll` are registered with `permission: 'contextMenus'`, as Chrome requires.
+94. **A capture is judged by the page on screen.** `src/browser/api/tab-capture.ts`: the http(s) rule reads
+    `mainFrame.url`, at the mint and at each navigation. Reason: `getURL()` can name an address still loading
+    while an extension's page is what the tab shows.
 
 Nothing else changed; upstream code is not reformatted.
 
