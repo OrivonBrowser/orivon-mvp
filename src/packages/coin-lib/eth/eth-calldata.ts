@@ -1,6 +1,7 @@
 // Reads the call a transaction makes to a contract, for the few functions that move or hand over tokens. Every one of
-// them takes only fixed-size arguments, so the data must be exactly the selector and one 32-byte word per argument;
-// anything else reads as an unknown call, never as a guess. Selectors are computed from the signatures below.
+// them takes only fixed-size arguments, so the data is the selector and one 32-byte word per argument. A contract runs a
+// call that has more, or whose address or flag words carry stray bits, so those are read as the contract reads them and
+// said; data too short reads as an unknown call. Selectors are computed from the signatures below.
 import { keccak_256 } from '@noble/hashes/sha3.js'
 import { bytesToHex } from '@noble/hashes/utils.js'
 import { toChecksumAddress } from '../sign-payloads/eth-address.js'
@@ -122,7 +123,8 @@ function permit2Reading (context: CallContext, [token, spender, amount, expiry]:
   return made('approval', `Let ${shortAddress(who)} spend up to ${amount.toString()} (smallest units) of ${shortAddress(subject)} through Permit2`, [])
 }
 
-interface Signature { readonly text: string, readonly words: number, readonly read: Reader, readonly onlyAt?: string }
+/** `flag` is the word that is a yes or no. `strict` contracts refuse a stray bit, so one is never read past. */
+interface Signature { readonly text: string, readonly words: number, readonly read: Reader, readonly onlyAt?: string, readonly flag?: number, readonly strict?: true }
 
 const SIGNATURES: readonly Signature[] = [
   { text: 'transfer(address,uint256)', words: 2, read: ([to, amount], context) => to === undefined || amount === undefined ? null : sendReading(context, to, amount) },
@@ -130,12 +132,12 @@ const SIGNATURES: readonly Signature[] = [
   { text: 'safeTransferFrom(address,address,uint256)', words: 3, read: ([from, to, id], context) => from === undefined || to === undefined || id === undefined ? null : nftReading(context, from, to, id) },
   { text: 'approve(address,uint256)', words: 2, read: ([spender, amount], context) => spender === undefined || amount === undefined ? null : approvalReading(context, 'set', spender, amount) },
   { text: 'increaseAllowance(address,uint256)', words: 2, read: ([spender, amount], context) => spender === undefined || amount === undefined ? null : approvalReading(context, 'add', spender, amount) },
-  { text: 'setApprovalForAll(address,bool)', words: 2, read: ([operator, approved], context) => operator === undefined || approved === undefined ? null : operatorReading(context, operator, approved) },
+  { text: 'setApprovalForAll(address,bool)', words: 2, flag: 1, read: ([operator, approved], context) => operator === undefined || approved === undefined ? null : operatorReading(context, operator, approved) },
   {
     text: 'permit(address,address,uint256,uint256,uint8,bytes32,bytes32)', words: 7,
     read: ([, spender, amount, deadline], context) => spender === undefined || amount === undefined || deadline === undefined ? null : approvalReading(context, 'permit', spender, amount, [{ label: 'Deadline', value: utcTime(deadline) }])
   },
-  { text: 'approve(address,address,uint160,uint48)', words: 4, onlyAt: PERMIT2, read: (words, context) => permit2Reading(context, words) }
+  { text: 'approve(address,address,uint160,uint48)', words: 4, onlyAt: PERMIT2, strict: true, read: (words, context) => permit2Reading(context, words) }
 ]
 
 /** The text of every function this file reads, which `claimed-selectors.ts` holds so that no declaration of a name system's contract can claim one. */
@@ -155,15 +157,29 @@ export function selectorOf (data: Uint8Array): string | null {
   return data.length < 4 ? null : `0x${bytesToHex(data.subarray(0, 4))}`
 }
 
-/** What a call to a function this file knows says, or null for any other call, or for data that does not fit its function. */
+const STRAY_BITS = 'Its arguments are not written as this function writes them'
+
+/** The words of `signature`'s address arguments and of its flag, as a contract that ignores stray bits reads them, and whether any had one. */
+function cleaned (signature: Signature, words: readonly Word[]): { words: readonly Word[], stray: boolean } {
+  if (signature.strict === true) return { words, stray: false }
+  const kinds = signature.text.slice(signature.text.indexOf('(') + 1, -1).split(',')
+  const read = words.map((word, at) => at === signature.flag ? (word === 0n ? 0n : 1n) : kinds[at] === 'address' ? BigInt.asUintN(160, word) : word)
+  return { words: read, stray: read.some((word, at) => word !== words[at]) }
+}
+
+/** What a call to a function this file knows says, or null for any other call, or for data too short for its function. */
 export function readKnownCall (contract: string, chainId: bigint, data: Uint8Array): EthReading | null {
   const selector = selectorOf(data)
   if (selector === null) return null
   for (const signature of BY_SELECTOR.get(selector.slice(2)) ?? []) {
-    if (data.length !== 4 + WORD * signature.words || (signature.onlyAt !== undefined && signature.onlyAt !== contract)) continue
-    const words = Array.from({ length: signature.words }, (_, index) => BigInt(`0x${bytesToHex(data.subarray(4 + WORD * index, 4 + WORD * (index + 1)))}`))
+    const extra = data.length - 4 - WORD * signature.words
+    if (extra < 0 || (signature.onlyAt !== undefined && signature.onlyAt !== contract)) continue
+    const sent = Array.from({ length: signature.words }, (_, index) => BigInt(`0x${bytesToHex(data.subarray(4 + WORD * index, 4 + WORD * (index + 1)))}`))
+    const { words, stray } = cleaned(signature, sent)
     const reading = signature.read(words, { contract, chainId })
-    if (reading !== null) return reading
+    if (reading === null) continue
+    const added = [...stray ? [STRAY_BITS] : [], ...extra > 0 ? [`It carries ${extra.toString()} ${extra === 1 ? 'byte' : 'bytes'} after the call that the browser cannot read`] : []]
+    return added.length === 0 ? reading : { ...reading, warnings: [...reading.warnings, ...added], ...(stray ? { severe: true as const } : {}) }
   }
   return null
 }

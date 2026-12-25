@@ -46,18 +46,24 @@ is the same as none for the person, so a site cannot dodge the flag by asking fo
 `2^200` read as "no limit". A false positive errs toward the warning. Permit2's amounts are 160 bits and use the same threshold.
 A Permit2 allowance also has its own end date (`expiration`), shown apart from the date the signature stops being good.
 
-**Unknown is said, not guessed.** A call is named only when its data is exactly the selector and one 32-byte word per
-argument of a function in the table, and an address word has no bits above 160. Any other data reads as "Contract call
-(unknown function 0x...)". A token the table does not know shows its amount in the smallest unit, with a warning. ERC-20 and
+**The sheet is built from the reading, row by row.** `packages/wallet/eth/facts.ts` takes the headline, rows and cautions of the reading itself, never the one-line form, so no row is dropped to fit a length. A list a request can make long is shown whole up to a bound the sheet's 80 rows hold (30 tokens of a permit), and past it the sheet says how many are not shown and the request is rated Severe.
+
+**Unknown is said, not guessed, and what a contract would run is not called unknown.** A call is named when its data holds the selector and one 32-byte word per
+argument of a function in the table. A contract ignores bytes past the arguments, and older token contracts ignore stray bits in an address or a flag, so those
+calls read as what the contract would do, with a caution that says what else is there (a stray bit, which no encoder writes, is rated Severe). Data too short, and
+any other function, reads as "Contract call (unknown function 0x...)". A token the table does not know shows its amount in the smallest unit, with a warning. ERC-20 and
 ERC-721 share the selectors of `transferFrom` and `approve`, so at a contract the table does not know the one warning says
 the amount is in the smallest unit or, if it is an NFT collection, the number of the token the call moves or hands over (the number is not repeated, so the security rows stay on the line); a `transferFrom` there is rated severe. An approval of a pinned token is rated by its spender alone, as typed data is.
 
 **Text from a request is never shown raw.** A control or format character, a line or paragraph separator, a character that draws as
 nothing or as a blank (the default-ignorable ones, among them the variation selectors and the Hangul fillers, the Braille blank, and private-use
-and unassigned code points; the one list is `../../../standards/decoders/hidden-characters.ts`, which the Nostr and Bitcoin decoders and the confirmation sheet's cleaning read too), a quote and a bar are spelled out or escaped (`\u{a}`, `\u{202e}`, `\u{3164}`, `\"`, `\|`), and every value is cut to a
-length, so a message cannot fake a row, a warning or the browser's own line, or pad itself out of sight. White space is not spelled: the sheet
+and unassigned code points; the one list is `../../../standards/decoders/hidden-characters.ts`, which the Nostr and Bitcoin decoders and the confirmation sheet's cleaning read too), a quote and a bar are spelled out or escaped (`\u{a}`, `\u{202e}`, `\u{3164}`, `\"`, `\|`), and every value of a call or a permit is
+cut to a length, so none can fake a row, a warning or the browser's own line, or pad another out of sight. A message is the other way round: it is what is signed, so it is drawn whole, spelled out and scrolling, and past
+`LONG_TEXT` (500) drawn characters the sheet names its length and the request is rated High. White space is not spelled: the sheet
 draws a run of it as one space. The registry refuses a line over 500 characters or with such a character, and the decoder keeps
-to both, except for a sign-in.
+to both, except for a sign-in and a long message.
+
+**A message that opens as a sign-in is treated as one even when it is not.** A site's verifier reads more forms than `parseSignIn` accepts, so a first line of the form `<domain> wants you to sign in with your Ethereum account:` makes the message show the domain, say that it does not follow the format, be rated High and be compared with the asking site. The parser takes any fraction of a second and any nonce of eight characters or more.
 
 **A sign-in shows every part of what it signs, whole.** `eth-siwe.ts` writes a row for the site, the account, the network, the URI the
 signature is for, the expiry, the time it becomes valid, the request id, the statement and each resource (one to a row, numbered when there are several), and the
@@ -85,9 +91,11 @@ allow-revert flag and is shown) and names every address that is paid, so a swap 
 someone the sheet did not name. A recipient that is not the signer is written into the headline. The parser takes only the canonical encoding (offsets,
 zero padding and length exact), because a lax reader and the contract would otherwise read two different calls from one set of bytes. A call to a pinned
 router that has no steps, an unknown command, a reserved bit, more than twelve commands or an encoding the parser will not read is rated severe (the
-black-on-red sheet) whatever its kind, as is an unlimited approval, and so is Ether sent with the call that no step that cannot be skipped wraps or pays out (a sweep, a
-whole-balance transfer or a payout of every share empties the router; a partial transfer, however small, takes only its own amount), because what stays in the router
-is there for anyone to sweep; a router that is not pinned is no router and reads as an unknown contract call. The
+black-on-red sheet) whatever its kind, as is an unlimited approval, and so is anything a step leaves in the router that no later step that cannot be skipped takes out,
+because what stays there is there for anyone to sweep. That holds for the coin sent with the call (as the coin or wrapped), for what a swap bought and for what was pulled from
+the person: a sweep, a whole-balance transfer, a payout of every share, an unwrap (of WETH) or a swap the router pays with all of it empties a token, each only to a recipient outside
+the router, and a fixed amount takes only its own. A swap the person pays whose amount is the router's whole-balance marker, or whose limit is that large, takes an amount the
+request does not fix, and is rated severe too; a router that is not pinned is no router and reads as an unknown contract call. The
 slippage a swap allows is not in the calldata and is not claimed: it is the input amount the sheet shows ("up to"), which the router enforces.
 
 **The vectors are frozen and say where each came from.** A row that names a specification, documentation page or test file

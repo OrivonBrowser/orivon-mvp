@@ -243,8 +243,9 @@ describe('an Ethereum message', () => {
     }
   })
 
-  it('reads a text that only resembles a sign-in as a message', async () => {
-    expect((await eth(message('app.example wants you to sign in with your Ethereum account:\nnot an address'), 'eth-personal-message')).risk).toBe('medium')
+  it('asks High for a text that opens as a sign-in and is not one, and leaves a mention of signing in as a message', async () => {
+    expect((await eth(message('app.example wants you to sign in with your Ethereum account:\nnot an address'), 'eth-personal-message')).risk).toBe('high')
+    expect((await eth(message('Note: the shop wants you to read this.'), 'eth-personal-message')).risk).toBe('medium')
   })
 })
 

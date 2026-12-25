@@ -454,7 +454,7 @@ describe('the risk of a call read through a declaration is the risk without it',
       expect(without?.headline, sample.headline).toMatch(/^Contract call \(unknown function /)
       expect(structure(named), sample.headline).toEqual(structure(without))
       expect(named).toMatchObject({ kind: 'contract-call', contract: getAddress(CONTRACT), chainId: 1 })
-      for (const rated of ['spender', 'unlimited', 'severe', 'longStatement'] as const) expect(named, `${sample.headline} ${rated}`).not.toHaveProperty(rated)
+      for (const rated of ['spender', 'unlimited', 'severe', 'longText'] as const) expect(named, `${sample.headline} ${rated}`).not.toHaveProperty(rated)
       expect(named?.unclaimed).toEqual({ data: bytesOf(sample.data), value: 0n })
     }
   })
