@@ -34,11 +34,15 @@ export interface ResolveRequest {
 export type Resolution =
   | { readonly kind: 'file', readonly path: string }
   | { readonly kind: 'curated', readonly specifier: string }
+  /** A reference the bundler leaves as it is written. */
+  | { readonly kind: 'external' }
   | { readonly kind: 'refused', readonly problem: Problem }
 
 /** Extensions tried after the exact name, in order, and again after a folder's `index`. */
 export const IMPORT_EXTENSIONS = ['.js', '.jsx', '.mjs', '.ts', '.tsx', '.json', '.css'] as const
 
+/** What a `url()` of a style sheet may hold as it stands: data written in the file, or a shape of the page. Neither is fetched. */
+const IN_THE_PAGE = /^(?:data:|#)/i
 const ADDRESS = /^(?:\/\/|[a-z][a-z0-9+.-]+:)/i
 
 const refused = (kind: Problem['kind'], words: string): Resolution => ({ kind: 'refused', problem: { kind, words } })
@@ -106,6 +110,7 @@ function entry (specifier: string, files: ReadonlySet<string>): Resolution {
 
 /** What `request` names: a file of the site, a package of the set, or a refusal in words. */
 export function resolveImport (request: ResolveRequest, view: ResolveView): Resolution {
+  if (request.kind === 'url-token' && IN_THE_PAGE.test(request.specifier)) return { kind: 'external' }
   const { specifier } = request
   if (request.kind === 'entry-point') return entry(specifier, view.files)
   if (ADDRESS.test(specifier)) {
