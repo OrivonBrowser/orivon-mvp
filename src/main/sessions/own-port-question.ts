@@ -3,9 +3,11 @@
 // It imports no `electron` and nothing under `src/loader/`, so the embed directory may ask it. Every port is read at each request: a node, a front or a listener that starts later is covered, one that stops is let go.
 // The one exception is a return pass (`grantReturnPass`): the tab a package's page opened may navigate, once, to a listener of the integration that drew that page.
 
+import { networkInterfaces } from 'node:os'
 import { chosenVerifierPorts, heldNodePorts } from '../verifier/loopback-port.js'
 import { reachesLocalNode } from './local-node-ports.js'
 import type { FrontPortTest } from './local-node-ports.js'
+import { interfaceAddresses, ownNodePlace, reachesOwnNode } from './own-node-place.js'
 
 const NONE: ReadonlySet<number> = new Set()
 let integrationPorts: () => ReadonlySet<number> = () => NONE
@@ -75,6 +77,31 @@ export function spendReturnPass (request: ReturnRequest): boolean {
 export function refusesOwnPort (url: string): boolean {
   try {
     return reachesLocalNode(url, gatedPorts(), gatedFrontPort)
+  } catch {
+    return true
+  }
+}
+
+let unreadSaid = false
+
+/** This computer's interface addresses now, or undefined when the system will not list them (said once: a gate then judges on the side of doubt). */
+export function addressesHere (): readonly string[] | undefined {
+  try {
+    return interfaceAddresses(networkInterfaces())
+  } catch (error) {
+    if (!unreadSaid) {
+      unreadSaid = true
+      console.error('[own-node-gate] this computer\'s addresses could not be listed; a node named by a network address is taken to be on this computer', error)
+    }
+    return undefined
+  }
+}
+
+/** Whether a request to `url` is one a page may not make because it names the node the person runs here (`own-node-place.ts`). A session that sets its own listener asks it itself, since the owner's gate never runs there. */
+export function refusesOwnNode (url: string): boolean {
+  try {
+    const place = ownNodePlace()
+    return place !== undefined && reachesOwnNode(url, place, addressesHere())
   } catch {
     return true
   }
