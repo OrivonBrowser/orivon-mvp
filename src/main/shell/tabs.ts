@@ -112,8 +112,7 @@ export class TabManager {
       forgetTab: (id) => { this.forgetTab(id, false) },
       openTab: (url, active, loadOptions, choice) => this.liveWebContents(this.openedByPage(() => this.createTab(url, active, loadOptions, choice))),
       adoptPopup: (view, partition, active, choice, held) => {
-        const before = this.order.length
-        const opener = this.activeId
+        const [before, opener] = [this.order.length, this.activeId]
         this.adoptPopup(view, partition, active, choice, held)
         const id = this.order.at(-1)
         if (id !== undefined && this.order.length > before) this.afterOpen?.(id, opener)
