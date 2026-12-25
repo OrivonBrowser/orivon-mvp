@@ -18,7 +18,7 @@ const { shareRegistry } = await import('../bindings.js')
 const SITE = 'https://share.example'
 
 function tab (): never {
-  return { id: 1, mainFrame: { processId: 10, routingId: 2, url: `${SITE}/page` }, isDestroyed: () => false, getURL: () => `${SITE}/page` } as never
+  return { id: 1, mainFrame: { processId: 10, routingId: 2, url: `${SITE}/page`, origin: SITE }, isDestroyed: () => false, getURL: () => `${SITE}/page` } as never
 }
 
 describe('installDisplayCapture', () => {

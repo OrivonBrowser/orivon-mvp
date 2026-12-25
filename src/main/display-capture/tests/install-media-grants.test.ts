@@ -7,10 +7,10 @@ import { installMediaGrants } from '../install-media-grants.js'
 
 const APP = 'https://app.example'
 
-interface Tab { url: string, destroyed: boolean, getURL: () => string, isDestroyed: () => boolean, on: () => void }
+interface Tab { url: string, destroyed: boolean, mainFrame: { url: string, origin: string }, isDestroyed: () => boolean, on: () => void }
 
 function makeTab (url = `${APP}/`): Tab {
-  const tab: Tab = { url, destroyed: false, getURL: () => tab.url, isDestroyed: () => tab.destroyed, on: () => {} }
+  const tab: Tab = { url, destroyed: false, get mainFrame () { return { url: tab.url, origin: new URL(tab.url).origin } }, isDestroyed: () => tab.destroyed, on: () => {} }
   return tab
 }
 
