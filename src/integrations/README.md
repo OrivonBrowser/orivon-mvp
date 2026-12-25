@@ -72,8 +72,7 @@ the placeholder is never removed, so that place is there again once the last sou
 the default, `makeDefault` moves it and turns the row on, and a default that is turned off or removed passes to the
 next row that is on. A default that is off and alone stays flagged, so turning it on again restores it.
 
-**Back to the built-in.** An exclusive key hands back to its first built-in, else to its first row `own` names (a package the build
-carries, `shippedRow`); where it has neither nothing is active,
+**Back to the built-in.** An exclusive key hands back to its first built-in or `own` row, else nothing is active,
 which a link scheme shows as 'Ask each time'. An ordered key (never the tunnels') turns its built-ins on and moves them above every
 installed row.
 
@@ -96,7 +95,7 @@ without the badge.
 and answers the same array when no row changes, so the service writes only a real change. A built-in is never named, and the
 `hash` an entry carries is read from the pinned declaration (`declarationHash`) and from the module a standard points at,
 so a site that changes what it serves cannot slip past an entry for what the person accepted. A revoked active row of an
-exclusive group hands its place to the built-in (or shipped row) that waits beside it, so a code is never left with nothing behind it. An
+exclusive group hands its place to the built-in (or `own` row) waiting beside it, leaving no code bare. An
 extension a Web3site carries has no declaration: its row keeps the site and the file's hash it was added with (`carrier`), and
 `subjectOfEntry` asks the list about those, so a `hash` or `origin` entry reaches it like any installed row.
 

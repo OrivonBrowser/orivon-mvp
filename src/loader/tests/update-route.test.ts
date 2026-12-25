@@ -393,9 +393,11 @@ describe('integrationWideningFrom: every part of a declaration that lets it do m
   })
 
   it('counts a contract a resolver newly reads calls to, not one it drops', () => {
-    const call = { chainId: 1, namespace: '.sol', address: '0x1', method: 'x' }
+    const call = { chainId: 1, namespace: '.sol', address: '0x1', functions: [{ signature: 'a()' }, { signature: 'b()' }] }
     expect(widened(resolver, { contracts: [call] })).toEqual({ id: 'sol', calls: true })
-    expect(widened({ ...resolver, contracts: [call] } as unknown as Integration, { contracts: [] })).toBeNull()
+    const held = { ...resolver, contracts: [call] } as unknown as Integration
+    expect(widened(held, { contracts: [] })).toBeNull()
+    expect(widened(held, { contracts: [{ ...call, functions: [{ signature: 'a()' }] }] })).toBeNull()
   })
 
   it('counts what gives a protocol a new say in how sites load', () => {

@@ -120,7 +120,7 @@ function factsOf (installed: Integration, next: Integration, widening: Integrati
     ...(widening.hosting === true ? ['It now runs another way'] : []),
     ...(provides.length === 0 ? [] : [`It now supplies ${provides.slice(0, MOST_LISTED).join(', ')}${provides.length > MOST_LISTED ? ' and more' : ''}`]),
     ...(widening.reach === true ? ['It now reaches an address it did not reach before'] : []),
-    ...(widening.calls === true ? ['It now reads a contract it did not read before'] : []),
+    ...(widening.calls === true ? ['It now reads contract calls it did not read before'] : []),
     ...(widening.loading ?? []).map((change) => LOADING_WORDS[change]),
     ...(widening.keys === true ? ['It now holds keys it did not hold before'] : []),
     ...(widening.capabilities?.includes('devices.hid') === true ? ['It now lists a device filter it did not list before'] : []),

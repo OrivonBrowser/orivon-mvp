@@ -27,6 +27,7 @@ import { hiddenIn } from './on-the-fly-sinks.js'
 import { offerReplace } from './replace-offer.js'
 import { notSaved } from './run-refusals.js'
 import { noteRefusedAdds } from './unread-problems.js'
+import { nameUnproven, unprovenFiles } from './unproven-update.js'
 import type { Turns } from './turns.js'
 import type { UpdateKept } from './update-kept.js'
 import { filesNeededBy, installedOf, planUpdate, protocolRowsAddedBy } from './update-plan.js'
@@ -214,18 +215,7 @@ export function createIntegrationUpdates (deps: IntegrationUpdatesDeps, turns: T
     return waiting ? 'stopped' : unproven ? 'unproven' : 'ok'
   }
 
-  /** Whether `update` is of a `.eth` name that no proving node said where it points: its files would come from an answer nobody checked. */
-  function nameUnproven (update: UpdatePlan): boolean {
-    return update.offered.root?.pointersVerified === false && update.items.some((item) => deps.integrations.grants.get(item.principal)?.publisher?.kind === 'owner')
-  }
-
-  /**
-   * Whether `update` brings files that a pointer nobody proved (a DNS answer, a reader's word) named, to an integration whose site is not its own content. A move nobody is
-   * asked about never takes them: `judgePublisher` cannot tell who answered.
-   */
-  function unprovenFiles (update: UpdatePlan): boolean {
-    return update.offered.root?.pointersVerified === false && update.items.some((item) => deps.integrations.grants.get(item.principal)?.publisher?.kind !== 'fixed')
-  }
+  const publisherOf = (principal: Principal): Publisher | undefined => deps.integrations.grants.get(principal)?.publisher
 
   /** The press found the name unproven: nothing moves, and the person is told, as they are of any update that is refused. */
   async function notProven (origin: string, caller: DialogCaller | undefined, signal: AbortSignal | undefined): Promise<UpdateOutcome> {
@@ -309,11 +299,11 @@ export function createIntegrationUpdates (deps: IntegrationUpdatesDeps, turns: T
         return { outcome: 'refused', words: update.refusals.map((refusal) => refusal.words) }
       }
       if (deps.kept.has(origin, update.offeredKey)) return { outcome: 'kept' }
-      if (nameUnproven(update)) {
+      if (nameUnproven(update, publisherOf)) {
         say(`[integrations] ${origin} offers a version that is not offered to the person: ${NOT_PROVEN}`)
         return { outcome: 'refused', words: [NOT_PROVEN] }
       }
-      if (version !== undefined && unprovenFiles(update)) {
+      if (version !== undefined && unprovenFiles(update, publisherOf)) {
         say(`[integrations] ${origin} has other files, which a pointer nobody proved names, so they wait for a version that asks`)
         return { outcome: 'none' }
       }
@@ -325,7 +315,7 @@ export function createIntegrationUpdates (deps: IntegrationUpdatesDeps, turns: T
         const looked = await checkPublisher(origin, heldAt(origin), signal)
         if (looked === 'stopped') return { outcome: 'stopped' } as const
         const fresh = await plan(origin, origin, signal)
-        if (looked === 'unproven' || (fresh !== undefined && nameUnproven(fresh))) return await notProven(origin, callerOf(origin, caller), signal)
+        if (looked === 'unproven' || (fresh !== undefined && nameUnproven(fresh, publisherOf))) return await notProven(origin, callerOf(origin, caller), signal)
         return fresh === undefined || !sameBasis(update, fresh) ? undefined : await moveTo(update, asked.answers, origin, callerOf(origin, caller), signal)
       })
       if (done !== undefined) return done.outcome === 'updated' ? await withReplaceOffer(update, done, callerOf(origin, caller), signal) : done
@@ -354,7 +344,7 @@ export function createIntegrationUpdates (deps: IntegrationUpdatesDeps, turns: T
       if (looked === 'stopped') return { outcome: 'stopped' } as const
       const fresh = await plan(origin, origin, signal)
       if (looked === 'unproven' || fresh === undefined || !sameBasis(update, fresh)) return quiet ? { outcome: 'none' } as const : { outcome: 'refused', words: [CHANGED_WHILE_ASKED] } as const
-      if (quiet && unprovenFiles(fresh)) {
+      if (quiet && unprovenFiles(fresh, publisherOf)) {
         say(`[integrations] ${origin} was not updated: ${NOT_PROVEN}`)
         return { outcome: 'refused', words: [NOT_PROVEN] } as const
       }
@@ -493,7 +483,7 @@ export function createIntegrationUpdates (deps: IntegrationUpdatesDeps, turns: T
         noteRefusedAdds(update.refusals.map((refusal) => refusal.code))
         return { refused: update.refusals[0] }
       }
-      if (nameUnproven(update)) {
+      if (nameUnproven(update, publisherOf)) {
         say(`[integrations] ${origin} was not updated before the add: ${NOT_PROVEN}`)
         return { refused: nameNotProven(NOT_PROVEN) }
       }

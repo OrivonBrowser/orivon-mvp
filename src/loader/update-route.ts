@@ -191,11 +191,12 @@ function supplied (declaration: Integration): readonly string[] | typeof EVERY {
   }
 }
 
-/** Whether a resolver newly lists a contract it may read calls to. */
+/** Whether a resolver newly lists a contract it may read calls to, or more calls of one it lists. */
 function newCalls (installed: Integration, next: Integration): boolean {
   if (next.type !== 'name-resolution') return false
   const was = installed.type === 'name-resolution' ? installed.contracts ?? [] : []
-  return (next.contracts ?? []).some((call) => !was.some((prior) => isDeepStrictEqual(prior, call)))
+  return (next.contracts ?? []).some(({ functions, ...call }) => !was.some(({ functions: held, ...prior }) =>
+    isDeepStrictEqual(prior, call) && functions.every((read) => held.some((each) => isDeepStrictEqual(each, read)))))
 }
 
 /** What a declaration newly says that gives it more say in how sites load: a new row of the load order, another identity to judge its pages under, others' servers to read, names it left to the browser. */

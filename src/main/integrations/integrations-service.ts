@@ -25,6 +25,7 @@ import { keptMethods } from './kept-service.js'
 import type { KeptSiteAll } from './kept-rows.js'
 import { builtInAccountsKeptOut, carriedModes, choiceKey, choicesToKeep, privateView, repaired, withBuiltIns, withEarlierModes, withStops } from './registry-assembly.js'
 import type { CarriedRow, EarlierMode } from './registry-assembly.js'
+import { sameEntries, sameRows } from './same-rows.js'
 import { RegistryStore, isKept } from './registry-store.js'
 import { NewListDesk } from './new-list-desk.js'
 import { netWord } from './declared-sockets.js'
@@ -231,14 +232,6 @@ const refused = (reason: ChangeRefusal): ChangeResult => ({ ok: false, reason })
 function notedRefusal (reason: ChangeRefusal, code: string): ChangeResult {
   noteRefusedAdd(code)
   return refused(reason)
-}
-
-/** Whether two lists hold the same rows, field for field. */
-const sameEntries = (a: readonly IntegrationEntry[], b: readonly IntegrationEntry[]): boolean => a === b || JSON.stringify(a) === JSON.stringify(b)
-
-/** Whether a change left the same rows, each with the same answer to the private-windows switch. */
-function sameRows (before: readonly IntegrationEntry[], after: readonly IntegrationEntry[]): boolean {
-  return before.length === after.length && before.every((entry) => findEntry(after, entry)?.privateWindows === entry.privateWindows)
 }
 
 export function createIntegrationsService (options: IntegrationsOptions): IntegrationsService {
