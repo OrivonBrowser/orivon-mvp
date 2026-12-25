@@ -72,10 +72,11 @@ const PORT = 49_152 + 8000
 
 describe('the port a publishing node listens on', () => {
   it('waits on the timers of a page, which are numbers with no unref', async () => {
-    const w = world({ setTimer: undefined, clearTimer: undefined })
+    const w = world()
+    const { setTimer: _own, clearTimer: _clear, ...deps } = w.deps
     const timers = vi.spyOn(globalThis, 'setTimeout').mockImplementation((() => 7) as unknown as typeof setTimeout)
     try {
-      await createPublishPort(w.deps).yes()
+      await createPublishPort(deps).yes()
     } finally {
       timers.mockRestore()
     }
