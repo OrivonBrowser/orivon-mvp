@@ -7,6 +7,8 @@ import {
   matchesTitlePattern,
   validateExtensionUrl,
 } from './common'
+// Orivon patch (UPSTREAM.md patch 79).
+export { setUrlPatternMatcher } from './common'
 import type { TabContents } from './common'
 import { WindowsAPI } from './windows'
 import { popupParentOf } from '../popup'

@@ -44,6 +44,20 @@ function schemeMatches (patternScheme: string, urlScheme: string, isAllUrls: boo
   return patternScheme === urlScheme && EXPLICIT_SCHEMES.has(urlScheme)
 }
 
+/** Whether `pattern` is written in the match-pattern grammar. */
+export function isHostPattern (pattern: string): boolean {
+  return parsePattern(pattern) !== undefined
+}
+
+/** The ports a URL with none written is on. */
+const DEFAULT_PORTS: Readonly<Record<string, string>> = { http: '80', https: '443', ws: '80', wss: '443', ftp: '21' }
+
+/** A pattern's host and the port written after it, `*` when there is none. */
+function splitPort (patternHost: string): { readonly host: string, readonly port: string } {
+  const match = /^(.*):(\*|\d+)$/.exec(patternHost)
+  return match === null ? { host: patternHost, port: '*' } : { host: match[1] ?? '', port: match[2] ?? '*' }
+}
+
 function hostMatches (patternHost: string, urlHost: string): boolean {
   if (patternHost === '*') return true
   const lowerUrlHost = urlHost.toLowerCase()
@@ -99,7 +113,9 @@ export function matchesHostPattern (pattern: string, urlString: string): boolean
   }
   const urlScheme = url.protocol.slice(0, -1)
   if (!schemeMatches(parsed.scheme, urlScheme, pattern === '<all_urls>')) return false
-  if (!hostMatches(parsed.host, url.hostname)) return false
+  const { host, port } = splitPort(parsed.host)
+  if (!hostMatches(host, url.hostname)) return false
+  if (port !== '*' && port !== (url.port || DEFAULT_PORTS[urlScheme])) return false
   if (!pathMatches(parsed.path, `${url.pathname}${url.search}`)) return false
   return true
 }

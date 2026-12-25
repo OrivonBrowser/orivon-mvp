@@ -176,6 +176,7 @@ declare module 'orivon:crx-extensions-cookies' {
 }
 
 declare module 'orivon:crx-extensions-tabs' {
+  export function setUrlPatternMatcher (matcher: (pattern: string, url: string) => boolean | undefined): void
   export function setTabUrlAccessCheck (check: (manifest: unknown, url: string | undefined, extensionId: string, tabId?: number) => boolean): void
   /** Gates chrome.tabs.insertCSS: host access only, never satisfied by the
    * `tabs` permission alone (that one only ever governs url/title/

@@ -59,6 +59,7 @@ vi.mock('orivon:crx-extensions-cookies', () => ({
 }))
 
 vi.mock('orivon:crx-extensions-tabs', () => ({
+  setUrlPatternMatcher: vi.fn(),
   setTabUrlAccessCheck: vi.fn(),
   setTabHostAccessCheck: vi.fn()
 }))
