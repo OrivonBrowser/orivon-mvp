@@ -10,6 +10,7 @@ import {
 // Orivon patch (UPSTREAM.md patch 79).
 export { setUrlPatternMatcher } from './common'
 import type { TabContents } from './common'
+import { committedUrl } from '../committed-url'
 import { WindowsAPI } from './windows'
 import { popupParentOf } from '../popup'
 import debug from 'debug'
@@ -39,14 +40,6 @@ export function setTabUrlAccessCheck(check: TabUrlAccessCheck): void {
 }
 
 const SENSITIVE_TAB_FIELDS = ['url', 'pendingUrl', 'title', 'favIconUrl'] as const
-
-// Orivon patch: the address of the document the tab holds. `getURL()` can already read a navigation still in
-// flight, while the title, the icon and the page a sheet goes into are still this one's. Undefined before the first commit.
-function committedUrl(tab: TabContents): string | undefined {
-  const history = tab.navigationHistory
-  const index = history?.getActiveIndex() ?? -1
-  return index < 0 ? undefined : history.getEntryAtIndex(index)?.url
-}
 
 /** `details` as `event`'s own extension may see it: unchanged when
  * `gTabUrlAccessCheck` is unset or allows it, else a SHALLOW COPY with

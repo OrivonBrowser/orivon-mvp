@@ -19,6 +19,7 @@ function fakeHost (url: string): any {
     id: 1,
     url,
     isDestroyed: () => false,
+    mainFrame: { get url (): string { return host.url } },
     getURL: () => host.url,
     send: vi.fn()
   })
@@ -58,6 +59,18 @@ describe('extension event listeners and the document that added them', () => {
 
     host.emit('render-process-gone')
     expect((router as any).listeners.has('tabs.onUpdated')).toBe(false)
+  })
+
+  it('goes on to the other listeners when the renderer of one is gone', () => {
+    const router = setup()
+    const gone = fakeHost(page(A))
+    Object.defineProperty(gone, 'mainFrame', { value: { get url (): string { throw new Error('Render frame was disposed') } } })
+    const live = Object.assign(fakeHost(page(A)), { id: 2 })
+    router.addListener({ type: 'frame', host: gone, extensionId: A }, A, 'tabs.onUpdated')
+    router.addListener({ type: 'frame', host: live, extensionId: A }, A, 'tabs.onUpdated')
+    router.broadcastEvent('tabs.onUpdated', 1)
+    expect(gone.send).not.toHaveBeenCalled()
+    expect(live.send).toHaveBeenCalledTimes(1)
   })
 
   it('keeps delivering to another page of the same extension', () => {

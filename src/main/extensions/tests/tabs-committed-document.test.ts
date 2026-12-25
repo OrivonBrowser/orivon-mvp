@@ -31,10 +31,9 @@ function loadingTab (committed: string | undefined, loading: string): any {
     getTitle: () => 'Title of the page that is there',
     getURL: () => loading,
     favicon: 'https://theirs.example/icon.png',
-    navigationHistory: {
-      getActiveIndex: () => (committed === undefined ? -1 : 0),
-      getEntryAtIndex: () => ({ url: committed })
-    },
+    mainFrame: { url: committed ?? '' },
+    // The active entry is the one a step back or forward is going to, before it arrives.
+    navigationHistory: { getActiveIndex: () => 0, getEntryAtIndex: () => ({ url: loading }) },
     insertCSS: vi.fn(async () => 'key'),
     loadURL: vi.fn(async () => {}),
     setAudioMuted: vi.fn()
@@ -85,6 +84,21 @@ describe('a tab on its way to another page', () => {
     const seen = await call('tabs.get', 1)
     expect(seen.url).toBe(MINE)
     expect(seen.pendingUrl).toBeUndefined()
+  })
+
+  it('goes by the page that is there while a step back is on its way', async () => {
+    const tab = { ...loadingTab(THEIRS, MINE), getURL: () => THEIRS }
+    const call = setup(tab)
+    const seen = await call('tabs.get', 1)
+    expect(seen.url).toBeUndefined()
+    expect(seen.title).toBeUndefined()
+    await expect(call('tabs.insertCSS', 1, { code: 'body {}' })).rejects.toThrow(/host access/)
+  })
+
+  it('still answers for a tab whose renderer is gone', async () => {
+    const tab = loadingTab(MINE, MINE)
+    Object.defineProperty(tab, 'mainFrame', { value: { get url (): string { throw new Error('Render frame was disposed') } } })
+    expect((await setup(tab)('tabs.get', 1)).url).toBe(MINE)
   })
 
   it('names the address being loaded for a tab that holds nothing yet', async () => {

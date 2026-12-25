@@ -985,11 +985,12 @@ and `api/common.ts`/`impl.ts` sit on the same import path and needed no patch of
     `render-process-gone`, and `sendEvent` sends to a page only while its main frame holds a page of the listening
     extension. Reason: a tab can go from one extension's page to another's, and what one extension may be told must
     not reach the other.
-87. **A tab's details name the document it holds.** `src/browser/api/tabs.ts`: `url` is the committed history entry
-    and `pendingUrl` the address still loading; `filterTabDetails` judges each on its own, `title` and `favIconUrl`
+87. **A tab's details name the document it holds.** `src/browser/api/tabs.ts`: `url` is the main frame's
+    committed address (`src/browser/committed-url.ts`) and `pendingUrl` the address still loading; `filterTabDetails` judges each on its own, `title` and `favIconUrl`
     going with `url`; `insertCSS` needs host access to both; `tabs.query`'s `url` filter matches either; and
-    `did-navigate` updates the details. Reason: `getURL()` reads a navigation in flight while the title, the icon and
-    the document a sheet goes into are still the page before.
+    `did-navigate` updates the details. Reason: `getURL()` can read a navigation in flight, and the active history
+    entry is already the one a step back is going to, while the title, the icon and the document a sheet goes into are
+    still the page before.
 88. **`tabs.update` answers whatever becomes of the load.** `src/browser/api/tabs.ts`: a load that fails is logged
     and the tab's details are returned, as Chrome does. Reason: Electron's error text quotes the address that failed
     or that took its place, and `tabs.update` needs no permission.
