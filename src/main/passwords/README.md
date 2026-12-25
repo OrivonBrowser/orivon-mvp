@@ -21,6 +21,7 @@ saved login and a filled one:
 | `passwords-provider.ts`, `password-code.ts`, `install-passwords-code.ts` | `PASSWORD_0_1`: the provider that asks the vault Accounts it is given (the built-in one, then each installed Account that holds `password-entry`, from `../wallet/installed-accounts.ts`) and answers one caller, the typed door the chooser and the fill use, and the installer that adds the provider to the standards |
 | `logins-state.ts`, `passwords-key-action.ts` | `ShellState.logins` for the address bar's password button, and the button's click |
 | `install-form-watch.ts` | the installer `../shell/shell-installers.ts` runs at start: the channel, the navigations, the settings and vault changes |
+| `saved-passwords-switch.ts` | the switch on the built-in Account: off, its logins are not listed or revealed by the code, counted by the button, offered under a box or filled by the sign-in sheet (`../auth/`); Settings and the save offer still write the store |
 
 The watcher itself is [`../../preload/form-watch.ts`](../../preload/form-watch.ts); the two overlay pages are
 [`../../renderer/overlay/password-save/`](../../renderer/overlay/password-save/) and

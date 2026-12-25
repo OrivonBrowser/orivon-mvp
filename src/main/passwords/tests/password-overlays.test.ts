@@ -60,7 +60,7 @@ function rig (): Rig {
     }
   } as unknown as ShellWindow
   const run = vi.fn()
-  const services = { passwords: vault, passwordCode: code, settings: { get: () => true }, isPrivate: false, commands: { run } } as unknown as ShellServices
+  const services = { passwords: vault, savedPasswords: { on: () => true, onChange: () => () => {} }, passwordCode: code, settings: { get: () => true }, isPrivate: false, commands: { run } } as unknown as ShellServices
   return { window, services, vault, refs, frame, sends, shows, closes, overlaySends, active, run }
 }
 

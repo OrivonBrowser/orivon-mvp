@@ -12,6 +12,7 @@ export const loginsStatePart: ShellStatePart = {
     const stops = [
       formsFor(window, services).onChange(push),
       services.passwords.onChange(vaultChanged),
+      services.savedPasswords.onChange(push),
       vaultChanged.cancel,
       services.settings.onChange(({ key }) => { if (key.startsWith('passwords.')) push() })
     ]

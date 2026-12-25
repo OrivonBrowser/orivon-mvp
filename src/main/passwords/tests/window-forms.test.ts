@@ -19,6 +19,7 @@ interface Rig {
   cancelled: SlotAsk[]
   sent: Array<{ origin: string, command: FormCommand }>
   settings: { offer: boolean, autofill: boolean }
+  account: { on: boolean }
   advance: (ms: number) => void
   pushes: () => number
   sender: (over?: Partial<FormSender>) => FormSender
@@ -35,6 +36,7 @@ interface Rig {
 function rig (over: { state?: VaultState, isPrivate?: boolean, refuseAsks?: boolean, contentsUrl?: string } = {}): Rig {
   const vault = memoryVault(over.state ?? 'ready')
   const settings = { offer: true, autofill: true }
+  const account = { on: true }
   let now = 1000
   const timers: Array<{ at: number, run: () => void, off: boolean }> = []
   const asks: SlotAsk[] = []
@@ -48,6 +50,7 @@ function rig (over: { state?: VaultState, isPrivate?: boolean, refuseAsks?: bool
   const contents = { isDestroyed: () => false, mainFrame: { url: over.contentsUrl ?? `${ORIGIN}/login` } } as unknown as WebContents
   const forms = createWindowForms({} as ShellWindow, {
     vault,
+    vaultOn: () => account.on,
     settings: { get: (key) => key === 'passwords.offerToSave' ? settings.offer : settings.autofill },
     isPrivate: over.isPrivate === true,
     isAppTab: (tabId) => appTabs.has(tabId),
@@ -73,7 +76,7 @@ function rig (over: { state?: VaultState, isPrivate?: boolean, refuseAsks?: bool
   let pushes = 0
   forms.onChange(() => { pushes += 1 })
   return {
-    forms, vault, asks, cancelled, sent, settings, appTabs, active, suggests, suggestCloses, suggestUp,
+    forms, vault, asks, cancelled, sent, settings, account, appTabs, active, suggests, suggestCloses, suggestUp,
     advance: (ms) => {
       now += ms
       for (const timer of [...timers]) if (!timer.off && timer.at <= now) { timer.off = true; timer.run() }
@@ -669,5 +672,20 @@ describe('the chooser under a focused box', () => {
     expect(r.forms.keyFor('t2', 'ArrowDown')).toBe(false)
     r.forms.setKeys(null)
     expect(r.forms.keyFor('t1', 'ArrowDown')).toBe(false)
+  })
+})
+
+describe('with the saved-passwords Account switched off', () => {
+  it('counts no login and opens no list on a sign-in box, and still offers a strong password on a sign-up', async () => {
+    const r = rig()
+    await r.vault.save({ origin: ORIGIN, username: 'ada', password: 'pw' })
+    r.account.on = false
+    r.forms.fields(r.sender(), { type: 'fields', hasPassword: true, signUp: false })
+    expect(r.forms.loginState('t1').count).toBe(0)
+    expect(r.forms.chooserWanted('t1')).toBe(false)
+    r.forms.fields(r.sender(), { type: 'fields', hasPassword: true, signUp: true })
+    expect(r.forms.chooserWanted('t1')).toBe(true)
+    r.account.on = true
+    expect(r.forms.loginState('t1').count).toBe(1)
   })
 })

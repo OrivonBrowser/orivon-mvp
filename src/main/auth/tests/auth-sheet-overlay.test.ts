@@ -10,7 +10,7 @@ const SERVER: AuthServer = { scheme: 'http', host: '127.0.0.1', port: 8080, isPr
 
 interface Login { id: string, origin: string, username: string, created: number, used: number }
 
-function setup (over: { vault?: 'ready' | 'unavailable' | 'private', logins?: Login[], autofill?: boolean, offerToSave?: boolean, active?: string } = {}): {
+function setup (over: { vault?: 'ready' | 'unavailable' | 'private', logins?: Login[], autofill?: boolean, offerToSave?: boolean, switchedOff?: boolean, active?: string } = {}): {
   handler: OverlayHandler
   challenges: AuthChallenges
   window: object
@@ -32,7 +32,7 @@ function setup (over: { vault?: 'ready' | 'unavailable' | 'private', logins?: Lo
     list: (origin?: string) => logins.filter((login) => origin === undefined || login.origin === origin),
     reveal: vi.fn(async (id: string) => id === 'l1' ? 'saved-secret' : undefined)
   } as unknown as PasswordVault
-  const services = { passwords: vault, settings: { get: (key: string) => key === 'passwords.autofill' ? over.autofill ?? true : key === 'passwords.offerToSave' ? over.offerToSave ?? true : undefined } }
+  const services = { passwords: vault, savedPasswords: { on: () => over.switchedOff !== true }, settings: { get: (key: string) => key === 'passwords.autofill' ? over.autofill ?? true : key === 'passwords.offerToSave' ? over.offerToSave ?? true : undefined } }
   const def = authSheetOverlayFor({ challenges, submitted })
   const handler = def.attach({ window, services, send: vi.fn(), close } as unknown as OverlayWindow)
   const answers: unknown[] = []
@@ -168,6 +168,14 @@ describe('the sign-in overlay', () => {
     expect(s.answers).toEqual([])
     await s.handler.request({ type: 'submit', id, username: 'alice', password: '', useSaved: true })
     expect(s.answers).toEqual([{ username: 'alice', password: 'saved-secret' }])
+  })
+
+  it('offers and fills no saved login while the saved-passwords Account is switched off', async () => {
+    const s = setup({ switchedOff: true, logins: [{ id: 'l1', origin: 'http://127.0.0.1:8080', username: 'alice', created: 1, used: 1 }] })
+    const id = s.add()
+    expect(s.handler.show?.({ id })).toMatchObject({ saved: null, username: '' })
+    await s.handler.request({ type: 'submit', id, username: 'alice', password: '', useSaved: true })
+    expect(s.answers).toEqual([])
   })
 
   it('keeps a typed password over the saved one', async () => {
