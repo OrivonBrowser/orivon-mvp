@@ -119,11 +119,13 @@ const RASTER_SIZES: Record<Exclude<SniffedImageType, 'image/svg+xml'>, (bytes: U
 }
 
 /**
- * True for an SVG with few enough `<use>` elements, no `<marker>` (drawn at every point of a path, and markers in
+ * True for an SVG that declares no entity (entities that expand one another grow without bound while being parsed, and a
+ * real icon declares none), with few enough `<use>` elements, no `<marker>` (drawn at every point of a path, and markers in
  * markers multiply), no reference written so that it cannot be read here, and no picture inside it that is past these
  * bounds itself. `nested` is an SVG inside an SVG, which may hold no third one.
  */
 function svgIsBounded (text: string, decode: (url: string) => Uint8Array | null, typeOf: (bytes: Uint8Array) => SniffedImageType | null, nested: boolean): boolean {
+  if (/<!entity/i.test(text)) return false
   if ((text.match(/<(?:[^\s<>/:]+:)?use[\s/>]/g)?.length ?? 0) > MAX_SVG_USES) return false
   if (/<(?:[^\s<>/:]+:)?marker[\s/>]/.test(text) || /href\s*=\s*["'][^"']*&#/.test(text)) return false
   for (const url of text.match(/data:image\/[^"'()<>]*/gi) ?? []) {
