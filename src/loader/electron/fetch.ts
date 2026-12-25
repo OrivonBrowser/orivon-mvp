@@ -108,9 +108,27 @@ export function redirectRefusal (requestedUrl: string, redirectUrl: string, hops
   return null
 }
 
-/** Electron's IncomingMessage as the minimal `FetchResponse` fetch/budget.ts reads. */
-function toFetchResponse (url: string, response: IncomingMessage): FetchResponse {
-  const body = Readable.toWeb(response as unknown as Readable) as ReadableStream<Uint8Array>
+/** `body` that ends its request when cancelled: destroying Electron's response alone leaves the transfer, and its connection, open. */
+function endingRequest (body: ReadableStream<Uint8Array>, end: () => void): ReadableStream<Uint8Array> {
+  const reader = body.getReader()
+  return new ReadableStream<Uint8Array>({
+    async pull (controller) {
+      const next = await reader.read()
+      if (next.done) controller.close()
+      else controller.enqueue(next.value)
+    },
+    async cancel (reason) {
+      end()
+      await reader.cancel(reason).catch(() => {})
+    }
+  }, { highWaterMark: 0 })
+}
+
+/** Electron's IncomingMessage as the minimal `FetchResponse` fetch/budget.ts reads. `end` ends its request. */
+function toFetchResponse (url: string, response: IncomingMessage, end: () => void): FetchResponse {
+  const source = response as unknown as Readable
+  // Paused first: a chunk already on its way would otherwise be handed to the stream after it has closed, which throws.
+  const body = endingRequest(Readable.toWeb(source) as ReadableStream<Uint8Array>, () => { source.pause(); end() })
   return {
     ok: response.statusCode >= 200 && response.statusCode < 300,
     status: response.statusCode,
@@ -183,7 +201,7 @@ export async function netFetch (url: string, signal: AbortSignal, headers?: Requ
     request.on('response', (response) => {
       if (settled) return
       settled = true
-      resolve(toFetchResponse(url, response))
+      resolve(toFetchResponse(url, response, () => { request.abort() }))
     })
     request.on('error', (error) => { fail(error) })
     if (signal.aborted) { fail(new Error('aborted')); return }
