@@ -4,6 +4,7 @@
 // browser by role (`../../integration/page-steps.ts`), and the payment address is held against the one `getAddresses` answers.
 import { base64, hex } from '@scure/base'
 import { decodeAddress, scriptKind, xOnlyOf } from '../../../coin-lib/btc/btc-address.js'
+import { buildableCoins, MAX_COINS } from '../../../coin-lib/btc/btc-build.js'
 import { messageHash } from '../../../coin-lib/btc/bip322.js'
 import { BTC_CODE, btcAddressFromKey } from '../../../coin-lib/btc/btc-code.js'
 import { parseFormat } from '../../../coin-lib/btc/btc-format.js'
@@ -231,13 +232,26 @@ async function signedPsbt (steps: Steps, plan: Extract<BitcoinPlan, { kind: 'sig
   return plan.broadcast ? { psbt: answered, txid: await broadcast(steps, done.txHex) } : { psbt: answered }
 }
 
+/**
+ * The coins of `from` that one payment can be built from. A native SegWit input needs its funding transaction, so the coins are those a build proves (`buildableCoins`); a Taproot
+ * signature commits to every amount and needs none, so only the build's own bound on the list holds.
+ */
+function oneTransactionCan<T extends { readonly txid: string, readonly index: number, readonly sats: number }> (from: string, coins: readonly T[]): T[] {
+  const script = decodeAddress(from)?.script
+  return script !== undefined && scriptKind(script) === 'p2tr' ? [...coins].sort((a, b) => b.sats - a.sats).slice(0, MAX_COINS) : buildableCoins(coins)
+}
+
 async function transfer (steps: Steps, plan: Extract<BitcoinPlan, { kind: 'send-transfer' }>): Promise<unknown> {
   const given = await connected(steps)
   const from = paymentOf(given).address
   await needs(steps, SEND)
   // Confirmed coins only: a payment built on one still in the pool can be replaced under the page.
-  const coins = (await coinsOf(steps, from)).filter((coin) => coin.height !== null && coin.sats > 0).map((coin) => ({ txid: coin.txid, index: coin.index, sats: coin.sats, address: from }))
-  if (coins.length === 0) throw invalidParams('This wallet holds no confirmed coin to send from.')
+  const confirmed = (await coinsOf(steps, from)).filter((coin) => coin.height !== null && coin.sats > 0).map((coin) => ({ txid: coin.txid, index: coin.index, sats: coin.sats, address: from }))
+  if (confirmed.length === 0) throw invalidParams('This wallet holds no confirmed coin to send from.')
+  const coins = oneTransactionCan(from, confirmed)
+  const total = (of: readonly { readonly sats: number }[]): number => of.reduce((sum, coin) => sum + coin.sats, 0)
+  const short = coins.length < confirmed.length && total(coins) <= plan.recipients.reduce((sum, recipient) => sum + recipient.amountSats, 0)
+  if (short) throw invalidParams('The amount needs more coins than one transaction can carry. Send a smaller amount.')
   const fees = await steps.call(READONLY, 'estimateFees', [])
   const normal = typeof fees === 'object' && fees !== null ? (fees as { normal?: unknown }).normal : undefined
   if (typeof normal !== 'number' || !Number.isFinite(normal) || normal <= 0) throw internalError('The wallet cannot answer now.')

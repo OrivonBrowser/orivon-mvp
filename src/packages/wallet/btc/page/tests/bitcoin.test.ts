@@ -314,6 +314,17 @@ describe('sendTransfer', () => {
     expect(world.calls.map((call) => call.fn)).toEqual(['getAddresses', 'getUTXOs', 'estimateFees', 'buildTransaction', 'signTransaction', 'broadcastTransaction'])
   })
 
+  it('builds from no more coins than one transaction can prove, and says so when the amount needs more', async () => {
+    const many = Array.from({ length: 60 }, (_, at) => ({ txid: (at + 16).toString(16).padStart(2, '0').repeat(32), index: 0, sats: 20_000, height: 849_000 }))
+    const { handle } = handlerOf()
+    const world = worldOf({ held: CONNECTED, call: (_code, fn) => (fn === 'getUTXOs' ? many : undefined) })
+    await handle(ORIGIN, { method: 'sendTransfer', params: { recipients: [{ address: STRANGER, amount: 40_000 }] } }, world.tools)
+    expect((world.calls.find((call) => call.fn === 'buildTransaction')?.args[2] as unknown[]).length).toBe(25)
+    const over = worldOf({ held: CONNECTED, call: (_code, fn) => (fn === 'getUTXOs' ? many : undefined) })
+    expect(await handle(ORIGIN, { method: 'sendTransfer', params: { recipients: [{ address: STRANGER, amount: 900_000 }] } }, over.tools)).toEqual(refused(-32602))
+    expect(over.calls.some((call) => call.fn === 'buildTransaction')).toBe(false)
+  })
+
   it('answers -32602 when the wallet holds no confirmed coin or the payment cannot be built, and sends nothing', async () => {
     const { handle } = handlerOf()
     const empty = worldOf({ held: CONNECTED, call: (code, fn) => (fn === 'getUTXOs' ? [] : undefined) })
