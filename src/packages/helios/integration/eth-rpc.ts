@@ -10,7 +10,7 @@ import type { Eip1193Provider } from '../../../protocols/resolution/eth-net-sele
 import { EgressRefused, allowlisted } from '../../../protocols/gateways/allowlisted-fetch.js'
 import type { WebFetch } from '../../../protocols/gateways/allowlisted-fetch.js'
 import { CALL_DEADLINE_MS, MAX_CALL_LOOKUPS, OFFCHAIN_LOOKUP, callFollowingLookups, revertData } from './lookup-following.js'
-import { ASK_SMALLER_RANGE, HEX_BLOCK_NUMBER, LOG_RANGE_TOO_WIDE, MAX_LOG_BLOCKS, ethRpcRefusal, isProvenMethod } from './eth-rpc-params.js'
+import { ASK_SMALLER_RANGE, HEX_BLOCK_NUMBER, LOG_RANGE_TOO_WIDE, MAX_LOG_BLOCKS, ethRpcRefusal, isProvenMethod, isUnprovenAbsence } from './eth-rpc-params.js'
 import { leastGas } from './least-gas.js'
 import { AnswerTooLarge, FIRST_PIECE_BLOCKS, REPLY_MARGIN_MS, TOO_SLOW, WHOLE_RETRY_MS, namedBlocks, readLogs, rangeTooLarge } from './log-reads.js'
 import type { LogReadDeps } from './log-reads.js'
@@ -431,6 +431,7 @@ async function answerProven (request: EthRpcRequest, source: EthSource, cancelle
     noteFailure(request.method, reply, cancelled, serverTroublesOf(error))
     return reply
   }
+  if (isUnprovenAbsence(request.method, result)) by = { ...by, proven: false }
   try {
     return { ok: true, result: toJson(result, { nodes: 0 }), answeredBy: by }
   } catch (error) {
