@@ -3,8 +3,26 @@
 // The validator of such a page is the core's too, and names the row that served it (README.md's Design notes).
 
 import { randomBytes } from 'node:crypto'
-import { CONTENT_ROOT_HEADER } from '../../../loader/fetch/content-root.js'
+import type { IncomingHttpHeaders } from 'node:http'
+import { CONTENT_ROOT_HEADER, CONTENT_VERSION_HEADER } from '../../../loader/fetch/content-root.js'
 import type { GatheredFile, MountedSite } from '../../resolution/providers.js'
+import { followedVersion } from '../../resolution/records.js'
+import type { ContentIdentity, ContentRoot } from '../../resolution/records.js'
+
+/** The version of followed content a request names, or undefined for one that names none. */
+export function versionAsked (headers: IncomingHttpHeaders): string | undefined {
+  const asked = headers[CONTENT_VERSION_HEADER]
+  return typeof asked === 'string' ? asked : undefined
+}
+
+/** Why a request pinned to a root, and for followed content to a version, is not answered by a mount that names `root`; undefined when it is. */
+export function movedRefusal (host: string, headers: IncomingHttpHeaders, root: string | undefined, site: { readonly root?: ContentRoot | ContentIdentity, readonly version?: string }): string | undefined {
+  const expected = headers[CONTENT_ROOT_HEADER]
+  if (typeof expected === 'string' && expected !== root) return root === undefined ? `${host} now loads from a source that names no content root, not ${expected}` : `${host} now points to ${root}, not ${expected}`
+  // A feed's root stays the same across its updates, so the version is asked too.
+  const version = versionAsked(headers)
+  return version === undefined || version === followedVersion(site.root, site.version) ? undefined : `${host} now loads another version of its content than ${version}`
+}
 
 /** `core`, with the headers `file` carries added where `core` sets none of that name, and its policy joined to the core's. */
 export function withAnswerHeaders (core: Readonly<Record<string, string>>, file: Pick<GatheredFile, 'headers'>): Record<string, string> {

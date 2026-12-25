@@ -62,3 +62,7 @@ The host keeps, for each top-level-domain name, the records its last proved load
 **A relayed request the shell has no answer for ends on a page when it opens one** ([`shell-relay.ts`](shell-relay.ts)). A connection cut before the head reads as a server that sent nothing, which tells a person
 neither why nor what to do, so a navigation is answered with the error page of a site that could not be loaded, with Try again. A file of a page has nobody to read one, and an answer already begun cannot become
 another: both are cut, and the page sees a failed load.
+
+## A download of followed content names its version
+
+A request for followed content (a feed, whose root stays the same while the content moves) also names the version it reads (`x-orivon-content-version`). It is answered from a mount that stands at that version and refused with a `409` otherwise, so that every file of one download is from the one update that was judged.

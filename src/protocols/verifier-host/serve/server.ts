@@ -14,7 +14,7 @@ import type { InstalledRows } from '../../resolution/load-order.js'
 import { MAX_STEP_BY, openFile, openStep } from '../../resolution/progress.js'
 import type { FileHandle, LoadProgress, LoadStep, StepHandle, StepReport } from '../../resolution/progress.js'
 import { bytesText } from '../../resolution/progress-words.js'
-import { IDENTITY_TEXT, RecordsNotLoaded, ResolutionError, SourceHeld, followedVersion, pinnedRootId } from '../../resolution/records.js'
+import { IDENTITY_TEXT, RecordsNotLoaded, ResolutionError, SourceHeld, pinnedRootId } from '../../resolution/records.js'
 import type { GatheredFile, GatherRange, ServedFrom } from '../../resolution/providers.js'
 import { MAX_ADDRESS_NAME } from '../../address.js'
 import { integrationLabel } from '../../scheme-claims.js'
@@ -23,7 +23,7 @@ import type { ProtocolAddresses } from '../../address.js'
 import type { ProtocolRegistry } from '../../registry.js'
 import { contentTypeFor } from '../../../loader/serve/content-type.js'
 import { parseRange } from '../../../loader/serve/range.js'
-import { CHECKED_BY_HEADER, CONTENT_ROOT_HEADER, CONTENT_VERSION_HEADER, FETCH_READ_HEADER, LOADED_UNDER_HEADER, PARTITION_HEADER, PRIORITY_BACKGROUND, PRIORITY_HEADER, SERVICE_WORKER_HEADER } from '../../../loader/fetch/content-root.js'
+import { CHECKED_BY_HEADER, CONTENT_ROOT_HEADER, FETCH_READ_HEADER, LOADED_UNDER_HEADER, PARTITION_HEADER, PRIORITY_BACKGROUND, PRIORITY_HEADER, SERVICE_WORKER_HEADER } from '../../../loader/fetch/content-root.js'
 import { namedPartition } from '../../../loader/fetch/own-site-request.js'
 import type { RunCertificate } from './certificate.js'
 import { ERROR_PAGE_CSP, errorPageHeaders, reloadSeconds, renderErrorPage, renderProxyAsksPage } from './error-pages.js'
@@ -31,7 +31,7 @@ import { NoIntegrationNow, OpensOnlyFrom } from '../scheme-answerer.js'
 import { renderOpensOnlyFrom } from './opens-only-page.js'
 import { originOfAddress } from './scheme-endpoint.js'
 import type { CanonicalOf } from './scheme-endpoint.js'
-import { entityTagOf, missingUnder, notModifiedHeaders, withAnswerHeaders } from './answer-headers.js'
+import { entityTagOf, missingUnder, notModifiedHeaders, withAnswerHeaders, movedRefusal, versionAsked } from './answer-headers.js'
 import type { ErrorPage, PageFacts, SourceOffer } from './error-pages.js'
 import { CONSENT_PATH, SourceConsent } from '../gateway-consent.js'
 import { inLoad } from '../tunnel-latch.js'
@@ -319,8 +319,7 @@ async function handle (reloads: ReloadSchedule, registry: ProtocolRegistry, site
     // while a page's own requests go on being served from the root its document came from.
     const expected = req.headers[CONTENT_ROOT_HEADER]
     // An update check of an installed app held its mount to the record the app came from, and the reads of that release name its root.
-    const expectedVersion = req.headers[CONTENT_VERSION_HEADER]
-    const named = typeof expected === 'string' && partition !== undefined ? await sites.held?.(host, partition, route, expected, typeof expectedVersion === 'string' ? expectedVersion : undefined) : undefined
+    const named = typeof expected === 'string' && partition !== undefined ? await sites.held?.(host, partition, route, expected, versionAsked(req.headers)) : undefined
     // Only the shell's own reads for no page (no fetch metadata, no partition named) may ask where the name points now: a page's request, its own or the one the shell makes for an app's page, is held to the root its document came from.
     const fromShell = (req.headers['sec-fetch-site'] === undefined || req.headers['sec-fetch-site'] === 'none') && namedPartition(req.headers) === undefined
     const found = named ?? (typeof expected === 'string' && fromShell
@@ -367,15 +366,8 @@ async function handle (reloads: ReloadSchedule, registry: ProtocolRegistry, site
     if (via !== undefined && !registry.readers.has(via.id)) throw new ResolutionError('unavailable', `${host} is now read through another integration: reload the page`)
     const servedBy = via?.id ?? claim?.by.row
     const etag = root === undefined ? undefined : entityTagOf(root, servedBy, site)
-    if (typeof expected === 'string' && expected !== root) {
-      res.writeHead(409, { 'content-type': 'text/plain', 'cache-control': 'no-store' }).end(root === undefined ? `${host} now loads from a source that names no content root, not ${expected}` : `${host} now points to ${root}, not ${expected}`)
-      return
-    }
-    // A feed's root stays the same across its updates, so the version is asked too.
-    if (typeof expectedVersion === 'string' && expectedVersion !== followedVersion(site.root, site.version)) {
-      res.writeHead(409, { 'content-type': 'text/plain', 'cache-control': 'no-store' }).end(`${host} now loads another version of its content than ${expectedVersion}`)
-      return
-    }
+    const moved = movedRefusal(host, req.headers, root, site)
+    if (moved !== undefined) { res.writeHead(409, { 'content-type': 'text/plain', 'cache-control': 'no-store' }).end(moved); return }
     // Before any file is opened: an unchanged root answers with no gateway asked.
     const unchanged = etag !== undefined && req.headers['if-none-match'] === etag
     // A site being compared with a second source is sent a file whole the first time, even to a browser that has it, since only a file sent is compared.
