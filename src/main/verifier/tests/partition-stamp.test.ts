@@ -641,10 +641,17 @@ describe('the first request of a session for a name nobody has decided yet, whic
     for (const mark of MARKS) expect(mark in answered.requestHeaders, mark).toBe(false)
   })
 
-  it('goes out stripped, not cancelled, when a front noted a refusal, so Chromium\'s own connection meets it and the sheet says why', async () => {
+  it('is cancelled when a front noted a refusal for a site the person holds back: the front asks again on every connection, which may then answer and load the site from that source', async () => {
     everyName()
     gateOf(undefined, true)
     const answered = await first('https://shop.example.com/', { choice: { crossCheck: false, holdUnchecked: ['https'] } })
+    expect(answered.cancel).toBe(true)
+  })
+
+  it('goes out stripped when a front noted a refusal for a site that holds nothing back, so Chromium\'s own connection meets it and the sheet says why', async () => {
+    everyName()
+    gateOf(undefined, true)
+    const answered = await first('https://shop.example.com/', { choice: { crossCheck: false } })
     expect(answered.cancel).toBeUndefined()
     for (const mark of MARKS) expect(mark in answered.requestHeaders, mark).toBe(false)
   })

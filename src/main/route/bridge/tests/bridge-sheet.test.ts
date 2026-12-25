@@ -45,6 +45,13 @@ describe('why a session on the bridge failed to load a page', () => {
     expect(bridgeSheetWordFor(SESSION, 'not a url', -111)).toBe('carry')
   })
 
+  it('is a front\'s word for a name too when the browser itself cancelled the request after the front refused it, and nothing when no word was noted', () => {
+    asked(new Map([['name.eth.:443', 'spelling']]))
+    expect(bridgeSheetWordFor(OTHER, 'https://name.eth./', -20)).toBe('spelling')
+    expect(bridgeSheetWordFor(OTHER, 'https://closed.example/', -20)).toBeUndefined()
+    expect(bridgeSheetWordFor(SESSION, 'https://unnoted.example/', -20)).toBeUndefined()
+  })
+
   it('is nothing for another code, and before a source is set', () => {
     expect(bridgeSheetWordFor(SESSION, 'https://shop.example/', -111)).toBeUndefined()
     const seen = asked(new Map([['shop.example:443', 'refused']]))
