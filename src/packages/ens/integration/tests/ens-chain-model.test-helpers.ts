@@ -105,9 +105,9 @@ const REVERT: Answer = { kind: 'revert' }
 
 /** The labels of a DNS-encoded name, leaf first. */
 export function labelsOfDns (dns: Hex): string[] {
-  const bytes = Buffer.from(dns.slice(2), 'hex')
+  const bytes = hexToBytes(dns)
   const labels: string[] = []
-  for (let at = 0; bytes[at] !== undefined && bytes[at] !== 0; at += bytes[at]! + 1) labels.push(bytes.subarray(at + 1, at + 1 + bytes[at]!).toString('utf8'))
+  for (let at = 0; bytes[at] !== undefined && bytes[at] !== 0; at += bytes[at]! + 1) labels.push(new TextDecoder().decode(bytes.subarray(at + 1, at + 1 + bytes[at]!)))
   return labels
 }
 
