@@ -54,6 +54,24 @@ function harness (given: Given = {}) {
   return { reader, query, asked, derived, most: () => most, pass: (ms: number) => { now += ms } }
 }
 
+describe('an address that was not read', () => {
+  it('leaves the amount unread rather than summing the others, and the account is asked again later', async () => {
+    const h = harness()
+    let failing = true
+    const derive = async (index: number): Promise<HoldingSource> => {
+      if (failing && index === 1) throw new Error('not answered')
+      return { path: `m/${String(index)}`, address: `a${String(index)}` }
+    }
+    await h.reader.read(h.query({ indexes: [0, 1, 2], derive }))
+    expect(h.reader.peek(h.query()).balance).toEqual({ state: 'none' })
+    expect(h.asked).toEqual([])
+    failing = false
+    h.pass(FAILED_MS)
+    await h.reader.read(h.query({ indexes: [0, 1, 2], derive }))
+    expect(h.asked[0]?.addresses).toEqual(['a0', 'a1', 'a2'])
+  })
+})
+
 describe('the main indexes', () => {
   it('are the first twenty of a code, less every index a group other than the main one holds below them', () => {
     expect(mainIndexes(emptyTriageState(), 'ETH_0_1')).toHaveLength(MAX_ADDRESSES)

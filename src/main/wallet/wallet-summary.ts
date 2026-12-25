@@ -204,7 +204,7 @@ export function createWalletSummary (deps: SummaryDeps): WalletSummary {
     const pending: HoldingsQuery[] = []
     let holdsCoins = false
     for (const code of served) {
-      const address = (await derive?.(code, mainIndex(triage, code)))?.address
+      const address = (await derive?.(code, mainIndex(triage, code)).catch(() => null))?.address
       if (address === undefined || derive === undefined) continue
       const name = deps.title(code)
       const chain = name.toLowerCase()
