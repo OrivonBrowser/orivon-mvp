@@ -5,8 +5,8 @@ import type { NameGateway } from '../../contracts/index.js'
 /** The id of the grant row an install of a resolver that lists gateways adds. */
 export const GATEWAYS_GRANT_ID = 'name-gateways'
 
-/** AI-chosen, provisional: the row lets a link to a host open as a name in the person's tabs, so it sits above a reading and below a thing that moves funds. */
-const GATEWAYS_RISK = 6
+/** AI-chosen, provisional: what a website loads from a listed host, scripts included, is then served by the resolver, so it is high. */
+const GATEWAYS_RISK = 7
 
 /** `a`, `a and b`, `a, b and c`. */
 function listed (items: readonly string[]): string {
@@ -24,9 +24,10 @@ function hostsByNamespace (gateways: readonly NameGateway[]): ReadonlyArray<{ re
   return groups
 }
 
-/** The grant of a resolver that lists gateways: what the install tells the person a link to one of its hosts will do. One row names every host. */
+/** The grant of a resolver that lists gateways: what the install tells the person the hosts will do, for links and for what websites load. One row names every host. */
 export function gatewaysRow (gateways: readonly NameGateway[]): { readonly risk: number, readonly words: string } {
-  return { risk: GATEWAYS_RISK, words: `Opens links to ${listed(hostsByNamespace(gateways).map((group) => `${listed(group.hosts)} as ${group.namespace} names`))}` }
+  const mapped = listed(hostsByNamespace(gateways).map((group) => `${listed(group.hosts)} as ${group.namespace} names`))
+  return { risk: GATEWAYS_RISK, words: `Opens links to ${mapped}, and replaces what any website loads from there, scripts included, with those names' files` }
 }
 
 /** Why a gateway is refused, finishing "Its gateway <host> is refused:". `by` names the integration (or the browser) whose host it overlaps. */
