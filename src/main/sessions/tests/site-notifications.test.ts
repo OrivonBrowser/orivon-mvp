@@ -132,6 +132,12 @@ describe('site notifications: the request (Notification.requestPermission)', () 
     expect(decisions.set).not.toHaveBeenCalled()
     expect(tabPromptState(tab).prompting).toBe(false)
   })
+
+  it('does not ask while the tab\'s address is another site\'s, which the question would name', async () => {
+    const { notifications, ask } = setup()
+    expect(await notifications.request(fakeTab('https://other.example/'), { requestingUrl: PAGE, isMainFrame: true })).toBe(false)
+    expect(ask).not.toHaveBeenCalled()
+  })
 })
 
 // The CHECK handler is what Notification.permission, the Permissions API and
