@@ -99,11 +99,11 @@ describe('names, signer key and settings', () => {
     }
   })
 
-  it('puts state and the signer key under the XDG folders, the work folder under the temp folder, and requires nothing else', () => {
+  it('puts state and the signer key under the XDG folders, the work folder inside the state one, and requires nothing else', () => {
     const cfg = readSettings({ HOME: '/home/someone' })
     expect(cfg.stateDir).toBe('/home/someone/.local/state/orivon-swarm-feeds')
     expect(cfg.signerKeyFile).toBe('/home/someone/.config/orivon-swarm-feeds/feed-signer.key')
-    expect(cfg.workDir).toBe(join(tmpdir(), 'orivon-swarm-feeds'))
+    expect(cfg.workDir).toBe(join(cfg.stateDir, 'work'))
     expect(cfg.namesFile).toBeUndefined()
     expect(cfg.beeApi).toBe('http://127.0.0.1:1633')
     expect(cfg.pointer).toMatchObject({ depth: 18, minDays: 120, targetDays: 240, diluteAt: 0.75 })

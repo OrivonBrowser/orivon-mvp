@@ -9,6 +9,7 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, statSync } fro
 import { join } from 'node:path'
 import { Readable } from 'node:stream'
 import { pipeline } from 'node:stream/promises'
+import { ownWorkDir } from '../work-dir.mjs'
 import { reachFailure } from './bee.mjs'
 import { parseSshUrl, sshKubo } from './ssh.mjs'
 
@@ -109,7 +110,7 @@ export function clearWork (workDir) {
  * @returns {Promise<{ file: string, bytes: number, hasIndex: boolean, cleanup: () => void }>}
  */
 export async function packSite ({ kubo, cid, workDir }) {
-  mkdirSync(workDir, { recursive: true })
+  ownWorkDir(workDir)
   const dir = mkdtempSync(join(workDir, 'site-'))
   const cleanup = () => { rmSync(dir, { recursive: true, force: true }) }
   try {

@@ -23,7 +23,7 @@
  * spent then), 2 for a usage or configuration error. A run after days off finds the same state and carries on.
  */
 import { appendFileSync, readFileSync } from 'node:fs'
-import { homedir, tmpdir } from 'node:os'
+import { homedir } from 'node:os'
 import { join, posix, resolve } from 'node:path'
 import { isInvokedDirectly } from '../lib/cli.mjs'
 import { beeClient, defaultSleep } from './swarm-feeds/bee.mjs'
@@ -86,7 +86,7 @@ export function readSettings (env) {
     skip: parseList(env.SKIP_KEYS),
     signerKeyFile: env.SIGNER_KEY_FILE ?? join(xdg('XDG_CONFIG_HOME', '.config'), 'orivon-swarm-feeds', 'feed-signer.key'),
     stateDir,
-    workDir: env.WORK_DIR ?? join(tmpdir(), 'orivon-swarm-feeds'),
+    workDir: env.WORK_DIR ?? join(stateDir, 'work'),
     summaryLog: env.SUMMARY_LOG,
     pointer: { depth: number('POINTER_DEPTH', 18, { min: 17, max: 40, integer: true }), ...days('POINTER_TTL_MIN_DAYS', 120, 'POINTER_TTL_TARGET_DAYS', 240), diluteAt: number('POINTER_DILUTE_AT', 0.75, { min: 0.01, max: 1 }) },
     content: { depth: number('CONTENT_DEPTH', 22, { min: 17, max: 40, integer: true }), ...days('CONTENT_TTL_MIN_DAYS', 21, 'CONTENT_TTL_TARGET_DAYS', 35) },

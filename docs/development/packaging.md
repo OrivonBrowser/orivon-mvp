@@ -182,6 +182,8 @@ The Orivon node runs it from a systemd timer every 15 minutes:
 [Service]
 Type=oneshot
 User=<a user that can reach the Kubo API>
+# The downloads and the refused list; the script takes no folder another user owns.
+StateDirectory=orivon-release-pinner
 Environment=IPFS_API=/ip4/127.0.0.1/tcp/5001 KEEP=3 LATEST_KEY=latest-release
 ExecStart=/path/to/pin-releases.sh sync
 
@@ -257,7 +259,8 @@ buys nothing twice. A pointer batch that is new to the state is filled again fro
 signed update, so the feeds read as before. Sites are
 handled one at a time: the version is streamed from Kubo through `tar` into a folder in `WORK_DIR`, packed
 into one tar, the folder removed, and the tar streamed to Bee, so the disk holds one site (twice, for a moment)
-and memory holds none. Keep `WORK_DIR` on a disk with room for twice the largest site. A site whose upload has
+and memory holds none. `WORK_DIR` defaults to `work` under `STATE_DIR` and is never a folder another
+user owns or every user can write. Keep it on a disk with room for twice the largest site. A site whose upload has
 not finished syncing within `SYNC_TIMEOUT_MIN` gets no feed update that run, and the next run takes up the same
 upload. A run after days off finds the same state and carries on; one that starts while Bee is still starting or
 has no peers exits 1 and spends nothing.
