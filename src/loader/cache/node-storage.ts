@@ -21,6 +21,7 @@ import type { AssetStream, LoaderStorage, OpenedAsset, StagingWriter } from './s
 import { appRootDirectoryName } from './storage.js'
 import { listOriginsWithRecord } from './list-records.js'
 import { renameOver } from './rename-over.js'
+import { makeRoom } from './make-room.js'
 import { parsePending } from '../pending-consent.js'
 
 function appRoot (userDataPath: string, origin: string): string {
@@ -366,7 +367,9 @@ export function nodeLoaderStorage (userDataPath: string): LoaderStorage {
       await writeOrRemove(userDataPath, origin, fullCheckMarkPath(userDataPath, origin), marked ? {} : undefined)
     },
     writeAsset: async (origin, path, content) => {
-      const resolved = resolveAssetPath(codeRoot(userDataPath, origin), path)
+      const root = codeRoot(userDataPath, origin)
+      const resolved = resolveAssetPath(root, path)
+      await makeRoom(root, resolved)
       await writeAtomically(userDataPath, origin, resolved, content)
     },
     clearStaging: async (origin) => {
@@ -384,7 +387,9 @@ export function nodeLoaderStorage (userDataPath: string): LoaderStorage {
       }
     },
     commitStaged: async (origin, id, path) => {
-      const resolved = resolveAssetPath(codeRoot(userDataPath, origin), path)
+      const root = codeRoot(userDataPath, origin)
+      const resolved = resolveAssetPath(root, path)
+      await makeRoom(root, resolved)
       await mkdir(dirname(resolved), { recursive: true })
       await renameOver(stagedPath(userDataPath, origin, id), resolved)
     },

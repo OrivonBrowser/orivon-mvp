@@ -28,4 +28,6 @@ a 404. Superseded files stay on disk and servable for the rest of the process
 once per file identity ([`../serve/asset.ts`](../serve/asset.ts)). A path both pins declare is
 overwritten, so only its new bytes exist: the entry document and any unhashed file, which the
 reload fetches anyway. `restorePinnedServing` prunes to the verified pin, and clears any staging
-a crash left, at the next start, before any page can still need the old files.
+a crash left, at the next start, before any page can still need the old files. The one file an
+install does remove is one that stands where the new version needs a folder, or a folder where it
+needs a file (`make-room.ts`): both cannot exist, and a manifest that lists both is refused.

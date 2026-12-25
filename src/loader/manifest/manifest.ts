@@ -29,6 +29,7 @@ import { ownProperty } from '../../broker/policy/own-property.js'
 import { compareVersions } from '../../broker/policy/update.js'
 import { DDOC_PATH } from '../ddoc-declaration.js'
 import { readCapabilities } from './capabilities.js'
+import { fileThatIsAlsoAFolder } from './file-tree.js'
 import { readDomain, readOtherDomains } from './domain.js'
 import { readSupport } from './support.js'
 
@@ -329,7 +330,8 @@ function isAbsoluteUrl (text: string): boolean {
 }
 
 /** The manifest is always a leaf, and the published hash tree never is one (ADR-0029). */
-const RESERVED_KEYS = new Set([MANIFEST_PATH, DDOC_PATH].map((path) => collisionKey(path.slice(1))))
+const RESERVED_PATHS = [MANIFEST_PATH, DDOC_PATH].map((path) => path.slice(1))
+const RESERVED_KEYS = new Set(RESERVED_PATHS.map((path) => collisionKey(path)))
 
 /**
  * `assets` (ADR-0011), validated the same way `entry` is, plus three checks
@@ -442,6 +444,8 @@ function readManifest (value: unknown): Omit<ManifestOk, 'ok'> {
   validateRelativePath('entry', entry)
 
   const assets = readAssets(value, entry)
+  const clash = fileThatIsAlsoAFolder([entry, ...(assets ?? []), ...RESERVED_PATHS])
+  if (clash !== undefined) reject(`assets or entry list ${describeValue(clash)} both as a file and as a folder`)
 
   const capabilitiesRaw = ownProperty(value, 'capabilities', isAny)
   if (capabilitiesRaw === undefined) reject('capabilities is required')
