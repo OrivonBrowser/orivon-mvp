@@ -81,3 +81,18 @@ describe('readExtensionFacts', () => {
     expect(facts.manifestFacts).toBeUndefined()
   })
 })
+
+describe('readExtensionFacts: oversized files', () => {
+  it('leaves out an icon or a message catalogue over the cap, and keeps the rest of the row', async () => {
+    await writeManifest(dir, { manifest_version: 3, name: '__MSG_name__', version: '1.0.0', default_locale: 'en', icons: { 48: 'icon.png' } })
+    await mkdir(join(dir, '_locales', 'en'), { recursive: true })
+    await writeFile(join(dir, '_locales', 'en', 'messages.json'), JSON.stringify({ name: { message: 'x'.repeat(5 * 1024 * 1024) } }))
+    await writeFile(join(dir, 'icon.png'), Buffer.alloc(2 * 1024 * 1024))
+
+    const facts = await readExtensionFacts(entryAt(dir))
+
+    expect(facts.iconDataUrl).toBeUndefined()
+    expect(facts.resolvedName).toBe('__MSG_name__')
+    expect(facts.manifestFacts).toBeDefined()
+  })
+})

@@ -20,6 +20,7 @@ export const passwordSaveOverlay: OverlayDef = {
   // The person has just submitted a form and may already be typing in the next page: the prompt asks for the keyboard only when they click it.
   focus: 'never',
   layer: 'bar',
+  question: true,
   closeOn: { blur: false, tabSwitch: true, navigation: false, layout: false },
   keep: 'fresh',
   height: { initial: 260, min: 40, max: 360 },

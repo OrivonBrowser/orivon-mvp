@@ -120,7 +120,8 @@ export function createWindowPanels ({ ctx, win, services, tabs, overlays, dirnam
   overlays.adopt(networks, networks.restack)
   overlays.adopt(siteInfo, siteInfo.restack)
   // An extension's popup is a view in this window: lifted above the bars with each state push, never closed by the host.
-  const extensionPopup = extensionPopupPanel(win)
-  overlays.adopt(extensionPopup, extensionPopup.restack)
+  // It goes under every question, also when it opens while one is up.
+  const extensionPopup = extensionPopupPanel(win, () => { overlays.restack() })
+  overlays.adopt(extensionPopup, extensionPopup.restack, true)
   return { networks, siteInfo, siteInfoController }
 }

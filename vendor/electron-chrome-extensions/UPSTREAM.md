@@ -972,6 +972,10 @@ and `api/common.ts`/`impl.ts` sit on the same import path and needed no patch of
     url })` on the eight events that take filters calls back only for an address one `UrlFilter` matches, in the
     page; a filter it does not know (`cidrBlocks` among them) throws. Reason: the second argument was dropped, so
     a listener meant for one site ran for every site.
+84. **`chrome.windows.create` may answer no window.** `src/browser/impl.ts`: `createWindow` may resolve
+    undefined. `src/browser/store.ts` and `src/browser/api/windows.ts`: no window is then recorded and the call
+    answers null. Reason: the embedder opens `incognito: true` as a private window that the extension, like one
+    Chrome has not allowed in private windows, is not told about.
 
 Nothing else changed; upstream code is not reformatted.
 

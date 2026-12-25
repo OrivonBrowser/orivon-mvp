@@ -212,6 +212,29 @@ describe('installFromStoreCrx', () => {
     })
   })
 
+  it('does not hold back an update over a permission Orivon removes from the copy it keeps, but holds one that makes an optional one required', async () => {
+    await withTempDir(async (root) => {
+      const userDataPath = join(root, 'userData')
+      const { session } = fakeSession()
+      const dev = makeRsaKeyPair()
+      const watching = { ...STORE_MANIFEST, permissions: ['webRequest'] }
+      const first = buildStoreCrx(watching, dev)
+      const installed = await installFromStoreCrx({ userDataPath, session, prompt: ALWAYS_DENY }, first.bytes, first.id, JSON.stringify(watching), { skipPrompt: true, publisherKeyHash: first.publisherKeyHash })
+      expect(installed.installed).toBe(true)
+
+      const next = buildStoreCrx({ ...watching, version: '1.1.0' }, dev)
+      const update = await installFromStoreCrx({ userDataPath, session, prompt: ALWAYS_DENY }, next.bytes, first.id, JSON.stringify(watching), { skipPrompt: true, publisherKeyHash: next.publisherKeyHash })
+      expect(update.installed).toBe(true)
+
+      const optional = buildStoreCrx({ ...STORE_MANIFEST, version: '1.2.0', optional_permissions: ['webRequest'] }, dev)
+      const narrower = await installFromStoreCrx({ userDataPath, session, prompt: ALWAYS_DENY }, optional.bytes, first.id, JSON.stringify(watching), { skipPrompt: true, publisherKeyHash: optional.publisherKeyHash })
+      expect(narrower.installed).toBe(true)
+      const required = buildStoreCrx({ ...watching, version: '1.3.0' }, dev)
+      const widened = await installFromStoreCrx({ userDataPath, session, prompt: ALWAYS_DENY }, required.bytes, first.id, JSON.stringify(watching), { skipPrompt: true, publisherKeyHash: required.publisherKeyHash })
+      expect(widened).toEqual({ installed: false, reason: 'needs your approval: See the requests websites make' })
+    })
+  })
+
   it('refuses a prompt-less store install that carries no approved manifest, and writes nothing', async () => {
     await withTempDir(async (root) => {
       const userDataPath = join(root, 'userData')

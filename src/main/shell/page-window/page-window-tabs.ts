@@ -23,9 +23,9 @@ export class PageWindowTabs extends TabManager {
     return other === undefined ? super.openBlobTab(url, partition, active, loadOptions, tunnelChoice) : other.openBlobTab(url, partition, active, loadOptions, tunnelChoice)
   }
 
-  override openTrusted (target?: string, partition?: string, tunnelChoice?: TabTunnelChoice): [string, WebContents] | undefined {
+  override openTrusted (target?: string, partition?: string, tunnelChoice?: TabTunnelChoice, active = true): [string, WebContents] | undefined {
     const other = this.other()
-    return other === undefined ? super.openTrusted(target, partition, tunnelChoice) : other.openTrusted(target, partition, tunnelChoice)
+    return other === undefined ? super.openTrusted(target, partition, tunnelChoice, active) : other.openTrusted(target, partition, tunnelChoice, active)
   }
 
   override openInternal (page: InternalPageId, path = '/'): void {

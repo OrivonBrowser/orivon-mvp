@@ -222,6 +222,7 @@ const common = {
   // Focus goes to the panel so a key typed at the page cannot answer it.
   focus: 'take',
   layer: 'bar',
+  question: true,
   // A click elsewhere leaves the question open and a tab switch hides it; the ask ends when the tab does.
   closeOn: { blur: false, tabSwitch: true, navigation: false, layout: false },
   keep: 'fresh',

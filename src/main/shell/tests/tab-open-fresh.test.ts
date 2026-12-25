@@ -62,4 +62,14 @@ describe('TabOpener.openTrusted: a tab with a tunnel choice', () => {
     opener.openTrusted('view-source:https://a.example/', 'persist:tunnel-profile', 'nym')
     expect(trusted).toHaveBeenCalledWith('view-source:https://a.example/', 'persist:tunnel-profile', 'nym')
   })
+  it('leaves a tab asked for behind where it is', () => {
+    const host: TabOpenerHost = { add: vi.fn(), activate: vi.fn(), changed: vi.fn(), atCapacity: () => false, activeId: () => 'front', records: () => [], freshTabInFront: vi.fn() }
+    const built = { id: 't1', target: 'x', record: { view: { webContents: { loadURL: vi.fn(() => Promise.resolve()) } } } }
+    const opener = new TabOpener(host, { content: () => built, trusted: () => built } as unknown as TabFactory)
+    expect(opener.openTrusted('https://a.example/', undefined, undefined, false)?.[0]).toBe('t1')
+    opener.openTrusted(undefined, undefined, undefined, false)
+    expect(host.activate).not.toHaveBeenCalled()
+    expect(host.freshTabInFront).not.toHaveBeenCalled()
+    expect(host.changed).toHaveBeenCalledTimes(2)
+  })
 })

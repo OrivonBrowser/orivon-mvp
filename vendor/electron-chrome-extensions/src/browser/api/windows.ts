@@ -208,6 +208,8 @@ export class WindowsAPI {
       details = { ...details, url: Array.isArray(details.url) ? resolved : resolved[0] }
     }
     const win = await this.ctx.store.createWindow(event, details)
+    // Orivon patch (UPSTREAM.md patch 84).
+    if (!win) return null
     // Populated by default: the tabs a create() call just asked for opened,
     // never a stranger's -- still filtered per this extension's own access.
     return this.toExtensionWindow(event, this.getWindowDetails(win), true)

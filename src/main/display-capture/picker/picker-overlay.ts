@@ -241,6 +241,7 @@ export function pickerOverlayFor (deps: PickerDeps): OverlayDef {
     surface: 'panel',
     focus: 'take',
     layer: 'bar',
+    question: true,
     // A tab switch only hides the picker (the slot keeps it for the tab); any other way out ends it as a cancel.
     closeOn: { blur: false, tabSwitch: true, navigation: true, layout: false },
     keep: 'fresh',

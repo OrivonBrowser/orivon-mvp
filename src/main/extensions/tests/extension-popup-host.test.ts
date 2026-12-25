@@ -36,6 +36,15 @@ describe('mount and unmount', () => {
     expect(panelFor(win as never).isOpen()).toBe(true)
   })
 
+  it('tells the window once the view has joined, so what stays above it can be lifted again', () => {
+    const { host, panelFor } = createExtensionPopupHost({ focusTab })
+    const win = fakeWindow()
+    const mounted = vi.fn(() => { expect(attachShown).toHaveBeenCalled() })
+    panelFor(win as never, mounted)
+    host.mount(win as never, fakeView() as never)
+    expect(mounted).toHaveBeenCalledOnce()
+  })
+
   it('removes the view and reports it closed', () => {
     const { host, panelFor } = createExtensionPopupHost({ focusTab })
     const win = fakeWindow()

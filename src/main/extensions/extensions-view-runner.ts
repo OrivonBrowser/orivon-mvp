@@ -2,7 +2,7 @@
 // loaded folder -- the I/O half of extensions-view.ts (src/main/README.md's
 // suffix rule): every decision about what those bytes mean lives there, not
 // here.
-import { readFile } from 'node:fs/promises'
+import { readFile, stat } from 'node:fs/promises'
 import { isAbsolute, join, relative, resolve } from 'node:path'
 import { readExtensionManifest } from '../../broker/policy/extension-manifest.js'
 import type { ExtensionManifestFacts } from '../../broker/policy/extension-manifest.js'
@@ -11,16 +11,20 @@ import type { ExtensionFacts } from './extensions-view.js'
 import type { InstalledExtension } from './registry.js'
 
 const MAX_ICON_SIZE = 48
+// Every listing reads these into the main process and sends them on, so a package's oversized file is not shown.
+const MAX_ICON_BYTES = 1024 * 1024
+const MAX_CATALOG_BYTES = 4 * 1024 * 1024
 
-/** `relativePath`'s bytes, only if it stays inside `root` -- an icon or
+/** `relativePath`'s bytes, only if it stays inside `root` and is at most `maxBytes` long -- an icon or
  * locale path comes from the extension's own manifest, never trusted to
  * stay put (the same confinement `src/main/pages/serve.ts`'s `readInside`
  * applies to a page's own assets). */
-async function readInside (root: string, relativePath: string): Promise<Buffer | null> {
+async function readInside (root: string, relativePath: string, maxBytes: number): Promise<Buffer | null> {
   const target = resolve(root, relativePath)
   const inside = relative(root, target)
   if (inside === '' || inside.startsWith('..') || isAbsolute(inside)) return null
   try {
+    if ((await stat(target)).size > maxBytes) return null
     return await readFile(target)
   } catch {
     return null
@@ -29,7 +33,7 @@ async function readInside (root: string, relativePath: string): Promise<Buffer |
 
 export async function readLocaleCatalog (root: string, defaultLocale: string | undefined): Promise<Map<string, string> | undefined> {
   if (defaultLocale === undefined) return undefined
-  const bytes = await readInside(root, `_locales/${defaultLocale}/messages.json`)
+  const bytes = await readInside(root, `_locales/${defaultLocale}/messages.json`, MAX_CATALOG_BYTES)
   if (bytes === null) return undefined
   let parsed: unknown
   try {
@@ -83,7 +87,7 @@ export async function readExtensionFacts (entry: Pick<InstalledExtension, 'path'
   const choice = pickIconPath(icons, MAX_ICON_SIZE)
   let iconDataUrl: string | undefined
   if (choice !== undefined) {
-    const bytes = await readInside(entry.path, choice.path)
+    const bytes = await readInside(entry.path, choice.path, MAX_ICON_BYTES)
     if (bytes !== null) iconDataUrl = `data:${iconMimeType(choice.path)};base64,${bytes.toString('base64')}`
   }
 

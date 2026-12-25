@@ -24,7 +24,7 @@ export async function uninstall (ctx: InstallContext, id: string): Promise<void>
     } catch (error) {
       console.error(`[extensions] could not close the side panels of ${id}:`, error)
     }
-    await deleteExtensionData(ctx, id)
+    await deleteExtensionData(ctx, id, entry.path)
     ctx.session.extensions.removeExtension(id)
     // An extension that ships with Orivon is loaded from the application's own folder: removing it is only forgetting it.
     if (isProfileFolder(ctx.userDataPath, entry.path)) rmSync(entry.path, { recursive: true, force: true })

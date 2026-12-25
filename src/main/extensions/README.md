@@ -149,8 +149,8 @@ front (`toolbar-partition.ts`), so a click acts on that session's copy; a page o
 (`chrome.tabs.create`, the options page) is a tab of the same session (`openTrusted`'s `partition`), so that it talks to
 the copy the call came from. One copy of each extension is loaded per profile, never per website. **Each copy has storage of its
 own**, so the settings of an extension (uBlock Origin's lists and whitelist) are kept per profile and are not carried across;
-the popover and Settings say so. An uninstall empties the extension's data in both profile sessions (`extension-data.ts`: through its own origin where the copy
-is loaded, and by removing its settings folders from disk where it is not). What the copies share, being the process's: the
+the popover and Settings say so. An uninstall empties the extension's data in every session (`extension-data.ts`: through its own origin, or a
+blank stand-in's with the same key where the copy is not loaded). What the copies share, being the process's: the
 rules an extension adds at run time (one `declarativeNetRequest` engine keyed by extension id, so the last copy to write wins),
 history, bookmarks and top sites, and the answer of `runtime.onInstalled`, which the first copy to ask takes. What a profile does not have: the side panel, the keyboard shortcuts of extension commands, and any
 extension in a plain-http website's profile, which is kept in memory, where Electron loads none.

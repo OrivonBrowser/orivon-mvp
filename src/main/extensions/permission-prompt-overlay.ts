@@ -130,6 +130,7 @@ export const permissionOverlay: OverlayDef = {
   surface: 'panel',
   focus: 'take',
   layer: 'popup',
+  question: true,
   closeOn: { blur: true, tabSwitch: true, navigation: false, layout: false },
   keep: 'fresh',
   height: { min: 200, max: 460 },

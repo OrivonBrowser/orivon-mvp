@@ -50,10 +50,12 @@ const popup: OverlayDef = {
   closeOn: CLOSE_LIKE_POPUP, keep: 'warm', attach: () => ({ request: () => undefined })
 }
 
+const question: OverlayDef = { ...bar, name: 'question', question: true }
+
 function setup (): ReturnType<typeof createOverlayHost> {
   const win = { getContentBounds: () => ({ x: 0, y: 0, width: 1200, height: 800 }), isFocused: () => true }
   return createOverlayHost({
-    win: win as never, contentView: {} as never, dirname: '/app', defs: [cover, bar, popup],
+    win: win as never, contentView: {} as never, dirname: '/app', defs: [cover, bar, popup, question],
     context: () => ({ window: { chrome: { webContents: { id: 5 } } }, services: { windows: { all: () => [{ window: win }] } } }) as never,
     area: () => AREA, paneArea: () => PANE.current, activeContents: () => undefined
   })
@@ -191,5 +193,24 @@ describe('createOverlayHost: reshow', () => {
     host.close('bar')
     expect(host.reshow()).toEqual([])
     expect(reshown).toEqual([])
+  })
+})
+
+describe('createOverlayHost: a question', () => {
+  it('is lifted above an open panel that goes under questions, and no other bar is', async () => {
+    const host = setup()
+    let open = true
+    host.show('question')
+    host.show('bar')
+    await ready()
+    host.adopt({ close: () => {}, isOpen: () => open }, () => { attachOrder.push('panel') }, true)
+    attachOrder.length = 0
+    host.restack()
+    expect(attachOrder).toEqual(['question', 'bar', 'panel', 'question'])
+
+    open = false
+    attachOrder.length = 0
+    host.restack()
+    expect(attachOrder).toEqual(['question', 'bar', 'panel'])
   })
 })

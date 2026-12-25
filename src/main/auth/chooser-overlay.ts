@@ -36,6 +36,7 @@ export function chooserOverlayFor (store: ChooserStore, now: () => number = Date
     surface: 'panel',
     focus: 'take',
     layer: 'bar',
+    question: true,
     closeOn: { blur: false, tabSwitch: true, navigation: true, layout: false },
     keep: 'fresh',
     height: { min: 200, max: 460 },

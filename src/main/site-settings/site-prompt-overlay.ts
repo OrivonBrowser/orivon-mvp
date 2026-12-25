@@ -206,6 +206,7 @@ export const sitePromptOverlay: OverlayDef = {
   // Focus goes to the prompt so a key the person types at the page cannot answer it; the page puts it on the dialog, not a button.
   focus: 'take',
   layer: 'bar',
+  question: true,
   // A click elsewhere leaves a question open and a tab switch hides it. A new document ends a question in ask-site.ts, an offer
   // to restart there when the tab leaves the site, and a review in the handler; the slot's own navigation close also fires when a
   // page only rewrites its address, which must not dismiss a question a single-page app is waiting on. The review bubble closes itself on blur.

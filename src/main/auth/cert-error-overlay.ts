@@ -25,6 +25,7 @@ export const certErrorOverlay: OverlayDef = {
   surface: 'panel',
   focus: 'take',
   layer: 'bar',
+  question: true,
   // The failed page is what the tab's address now says, so the address changing is not the person leaving it: the
   // watcher takes the sheet away when the tab starts a navigation of its own. A click elsewhere does not dismiss it.
   closeOn: { blur: false, tabSwitch: true, navigation: false, layout: false },

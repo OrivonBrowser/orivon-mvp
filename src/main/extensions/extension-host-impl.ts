@@ -134,11 +134,14 @@ export function buildHostImpl (getBridge: () => ShellBridge | undefined, callerO
     if (win === undefined) throw new Error('extensions: no window to open a tab in')
     const shellWindow = bridge.services.windows.all().find((w) => w.window === win)
     if (shellWindow === undefined) throw new Error('extensions: window has no tabs')
-    return activatingTab<[WebContents, BaseWindow]>({ extensionId: callerOf(), window: win }, () => {
-      const opened = openExtensionTab(shellWindow.tabs, target, partitionOf(target))
+    const active = details.active !== false
+    const open = (): [WebContents, BaseWindow] => {
+      const opened = openExtensionTab(shellWindow.tabs, target, partitionOf(target), active)
       if (opened === undefined) throw new Error('extensions: tab capacity reached')
       return [opened[1], win]
-    })
+    }
+    // A tab left behind changes nothing in front, so it is no activation by the extension.
+    return active ? activatingTab({ extensionId: callerOf(), window: win }, open) : open()
   },
 
   // The library calls selectTab/removeTab for an extension-initiated
@@ -173,6 +176,13 @@ export function buildHostImpl (getBridge: () => ShellBridge | undefined, callerO
     const urls = raw
       .map((u) => extensionOpenedUrl(u, isLoadedExtension))
       .filter((u): u is string => u !== undefined)
+    // In a private session every window is private already.
+    if (details.incognito === true && !bridge.services.isPrivate) {
+      // Chrome answers no window for this call. Nothing may open here instead: it would be signed in and recorded.
+      if (urls.length < raw.length || urls.some((u) => !/^https?:/i.test(u))) throw new Error('extensions: a private window opens web addresses only')
+      if (!bridge.services.profiles.openPrivate(urls)) throw new Error('extensions: could not open a private window')
+      return undefined
+    }
     const popup = extensionWindowType(details) === 'popup'
     // Its first tabs are pages, and the library asks the new window for them: it opens once web pages may load.
     if (urls.length > 0) await webContentReady()

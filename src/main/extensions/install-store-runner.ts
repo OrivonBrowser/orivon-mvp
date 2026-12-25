@@ -101,8 +101,11 @@ export async function installFromStoreCrx (
     if (installed === undefined && !isNamedAs(crx.archive, next.facts.name, approved.facts.name)) {
       return { installed: false, reason: 'the downloaded extension is not the one you were asked about' }
     }
-    if (updateRequiresConsent(approved.facts, next.facts)) {
-      const reason = `needs your approval: ${describeWhatIsNew(approved.facts, next.facts)}`
+    // The kept manifest lacks the permissions removed from the loaded copy, which the person approved too.
+    const held = readRegistry(ctx.userDataPath).find((entry) => entry.id === expectedId)?.stripped.permissions ?? []
+    const before = { ...approved.facts, apiPermissions: [...new Set([...approved.facts.apiPermissions, ...held])] }
+    if (updateRequiresConsent(before, next.facts)) {
+      const reason = `needs your approval: ${describeWhatIsNew(before, next.facts)}`
       await patchStoreUpdater(ctx.userDataPath, expectedId, {
         lastCheckedAt: Date.now(),
         lastResult: reason,

@@ -47,6 +47,7 @@ export function authSheetOverlayFor (deps: AuthSheetDeps): OverlayDef {
     surface: 'panel',
     focus: 'take',
     layer: 'bar',
+    question: true,
     // The question belongs to the page that asked: leaving the tab hides it and a new page ends it, but a click
     // elsewhere does not, because the person may need the page's own text to know which password to type.
     closeOn: { blur: false, tabSwitch: true, navigation: true, layout: false },

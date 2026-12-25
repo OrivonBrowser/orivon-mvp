@@ -49,6 +49,7 @@ export const setupSheetOverlay: OverlayDef = {
   surface: 'panel',
   focus: 'take',
   layer: 'bar',
+  question: true,
   // The address in the bar is the app that was not opened, so it changing is not the person leaving: the
   // tab's screens take the sheet away when the tab starts a navigation of its own.
   closeOn: { blur: false, tabSwitch: true, navigation: false, layout: false },
