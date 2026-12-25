@@ -35,6 +35,7 @@ export function createTabSurface<T extends object, W extends object> (deps: TabS
   const changed = new Set<T>()
   const shownProgress = new Map<W, TabProgress>()
   let shownBadge: number | 'dot' = 0
+  const badgedWindows = new WeakSet<W>()
 
   function update (): void {
     for (const page of changed) deps.redraw(page)
@@ -59,10 +60,13 @@ export function createTabSurface<T extends object, W extends object> (deps: TabS
     }
     for (const window of shownProgress.keys()) if (!open.includes(window)) shownProgress.delete(window)
     const total = badgeTotal(badged) ?? 0
-    // Only on a change: an ordinary website's own badge reaches the dock by itself, and is not overwritten while no app has a count.
-    if (total === shownBadge) return
+    // Only on a change, or for a window that opened since (Windows marks each one): an ordinary website's own badge reaches
+    // the dock by itself, and is not overwritten while no app has a count.
+    const targets = total !== shownBadge ? open : total === 0 ? [] : open.filter((window) => !badgedWindows.has(window))
+    if (targets.length === 0 && total === shownBadge) return
     shownBadge = total
-    deps.setBadge(total, open)
+    for (const window of targets) badgedWindows.add(window)
+    deps.setBadge(total, targets)
   }
 
   const schedule = throttle(update)
