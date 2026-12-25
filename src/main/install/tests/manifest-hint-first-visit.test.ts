@@ -134,4 +134,23 @@ describe('createManifestHintListener: the first visit', () => {
     await flush()
     expect(leaves.callers[0]!.stillOn(APP)).toBe(false)
   })
+
+  it('follows the tab from the moment of the hint, before the origin is looked up', () => {
+    const order: string[] = []
+    const visit = { kindOf: async () => { order.push('looked up'); return 'known' as const } } as unknown as FirstVisit
+    const screens = { end: () => { order.push('ended') } } as unknown as TabScreens
+    const listener = createManifestHintListener(vi.fn<InstallApp>(async () => REJECTED), undefined, undefined, undefined, { firstVisit: () => visit, screensFor: () => { order.push('screens'); return screens } })
+    listener(frameFor(APP), `${APP}/.well-known/orivon.json`)
+    expect(order.slice(0, 2)).toEqual(['screens', 'looked up'])
+  })
+
+  it('is no longer there once the tab shows a document of another origin, whatever its screens saw', async () => {
+    const { listener, callers } = rig()
+    const event = frameFor(APP)
+    listener(event, `${APP}/.well-known/orivon.json`)
+    await flush()
+    expect(callers[0]!.stillOn(APP)).toBe(true)
+    ;(event.sender as unknown as { mainFrame: unknown }).mainFrame = frameFor('https://elsewhere.example').senderFrame
+    expect(callers[0]!.stillOn(APP)).toBe(false)
+  })
 })

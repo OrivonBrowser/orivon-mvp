@@ -29,7 +29,9 @@ grants and no Node globals; the visit runs beside it. The ways out of the visit:
 send the tab, through the address bar's own path, to the address its page is at by then while that is still the app's origin (something was granted), so the tab swaps to the view an app needs before the page loads again, now as the app.
 
 **The visit follows the tab, not the page.** A question about a page that has not committed cannot ask the page which origin it is on, so the tab
-counts as still there until it starts another navigation or is destroyed (`TabScreens.moved`).
+counts as still there until it starts a navigation to another origin, commits a document of one (a redirect, or a navigation that started before the
+screens were built) or is destroyed (`TabScreens.moved`). The screens are built as soon as the visit is possible, before the origin is looked up,
+and a hint-started visit also asks its page's main frame for its origin.
 
 **A hint-started visit leaves its page running too.** A page on an ordinary https site reports its manifest hint after it has loaded; the visit then asks beside the running page, and a grant loads the address again as the app. Contents that no window holds as a tab have no screens to draw: the question is the only screen there, and entering reloads them.
 
