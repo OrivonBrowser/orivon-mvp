@@ -69,9 +69,10 @@ export const installContentSettings: ShellInstaller = {
       const owner = webRequestOwnerFor(target)
       // The owner matches a handler by address alone, so each one checks the kind of request it is about.
       const wanted = [
-        handlerWhileNeeded(() => canBlock('javascript'), () => owner.onHeadersReceived(CONTENT_ORDER, { urls: WEB, types: ['mainFrame', 'subFrame'] }, WEB_ADDRESS, (details, current) => {
-          if (details.resourceType !== 'mainFrame' && details.resourceType !== 'subFrame') return current
-          // A main frame's own address is the page; a frame's page is the top document it sits in.
+        handlerWhileNeeded(() => canBlock('javascript'), () => owner.onHeadersReceived(CONTENT_ORDER, { urls: WEB, types: ['mainFrame', 'subFrame', 'object'] }, WEB_ADDRESS, (details, current) => {
+          // 'object' is the document an <object> or <embed> holds.
+          if (details.resourceType !== 'mainFrame' && details.resourceType !== 'subFrame' && details.resourceType !== 'object') return current
+          // A main frame's own address is the page; any other document's page is the top document it sits in.
           const page = details.resourceType === 'mainFrame' ? details.url : pageOf(details)
           if (!rules.scriptsBlocked(page) || isPdf(current.responseHeaders)) return current
           return { ...current, responseHeaders: withScriptBlock(current.responseHeaders) }

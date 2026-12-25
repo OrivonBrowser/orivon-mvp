@@ -44,6 +44,7 @@ async function serve (): Promise<Site> {
     else if (url.pathname === '/cached') page(JS_PAGE, { 'cache-control': 'max-age=600' })
     else if (url.pathname === '/frame') page(FRAME_PAGE)
     else if (url.pathname === '/outer') page(`<!doctype html><title>outer</title><iframe id="f" src="${url.searchParams.get('src') ?? ''}" style="width:300px;height:60px"></iframe>`)
+    else if (url.pathname === '/object') page(`<!doctype html><title>object</title><object data="${url.searchParams.get('src') ?? ''}" style="width:300px;height:60px"></object>`)
     else if (url.pathname === '/img') page(`<!doctype html><title>img</title><link rel="icon" href="/fav.png"><img id="a" alt="logo" src="/logo.png"><img id="b" alt="other" src="${url.searchParams.get('other') ?? ''}">`)
     else if (url.pathname.endsWith('.png')) { response.writeHead(200, { 'content-type': 'image/png' }); response.end(PNG) }
     else if (url.pathname === '/tone') page(TONE_PAGE)
@@ -124,6 +125,9 @@ it('runs no script for a site told to block JavaScript, and runs every other sit
     expect(await frameText(view, `${x.origin}/frame`)).toBe('frame script ran')
     view = await visit(app, chrome, `${x.origin}/outer?src=${encodeURIComponent(`${y.origin}/frame`)}`)
     expect(await frameText(view, `${y.origin}/frame`)).toBe('static frame')
+    // A document an <object> holds follows the page it sits in as well.
+    view = await visit(app, chrome, `${x.origin}/object?src=${encodeURIComponent(`${y.origin}/frame?object`)}`)
+    expect(await frameText(view, `${y.origin}/frame?object`)).toBe('static frame')
 
     // A page served from the HTTP cache is blocked as well: the server saw it once.
     await visit(app, chrome, `${x.origin}/cached`)

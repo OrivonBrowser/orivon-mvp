@@ -64,7 +64,7 @@ describe('the content-settings installer', () => {
     const { store, changeSetting, values } = rig()
 
     store.set(SITE, 'javascript', 'block')
-    expect(owner.onHeadersReceived).toHaveBeenCalledWith(30, { urls: ['http://*/*', 'https://*/*'], types: ['mainFrame', 'subFrame'] }, expect.any(Function), expect.any(Function))
+    expect(owner.onHeadersReceived).toHaveBeenCalledWith(30, { urls: ['http://*/*', 'https://*/*'], types: ['mainFrame', 'subFrame', 'object'] }, expect.any(Function), expect.any(Function))
     const matches = owner.onHeadersReceived.mock.calls.at(-1)?.[2] as (url: string) => boolean
     expect(matches('https://a.example/')).toBe(true)
     expect(matches('orivon://settings/')).toBe(false)
@@ -79,6 +79,13 @@ describe('the content-settings installer', () => {
     values['sites.javascript'] = 'allow'
     changeSetting('sites.javascript')
     expect(active.onHeadersReceived).toBe(0)
+  })
+
+  it('adds the script block to a document an object or embed holds, judged by the page it sits in', () => {
+    const { store } = rig()
+    store.set(SITE, 'javascript', 'block')
+    const answer = headersHandler()({ resourceType: 'object', url: 'https://other.example/inner', frame: { top: { url: `${SITE}/` } } }, { responseHeaders: {} })
+    expect(answer.responseHeaders['Content-Security-Policy']).toEqual([SCRIPT_BLOCK_POLICY])
   })
 
   it('registers the image handler, for images only, while images can be blocked', () => {
