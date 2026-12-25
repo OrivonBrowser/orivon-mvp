@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { describeCapabilityGrant, describeCapabilityPrompt, describeGrantRequest, describeInstallConsent, describeReconsent, describeRollbackChoice, formatOriginForDisplay } from '../grant-prompt-render.js'
+import { NO_DISK_LIMIT_NOTE } from '../grant-prompt-disk.js'
+import { describeInstallPanel } from '../install-consent-panel.js'
 import { manifestWith } from '../../../broker/tests/index.test-helpers.js'
 import type { CapabilityKind, Pattern } from '../../../contracts/index.js'
 
@@ -414,7 +416,7 @@ describe('formatOriginForDisplay -- A161: a multi-label PRIVATE hosting suffix n
 describe('describeGrantRequest -- the confusable is elided everywhere the origin appears (A115)', () => {
   it('renders title and detail with the SAME elided, safe string -- never the raw confusable', () => {
     const confusable = 'https://accounts.google.com.attacker.example'
-    const manifest = manifestWith({ fs: {} })
+    const manifest = manifestWith({ fs: { quotaBytes: 4096 } })
 
     const content = describeGrantRequest(confusable, manifest, 'fs', [])
 
@@ -430,7 +432,7 @@ describe('describeGrantRequest -- the confusable is elided everywhere the origin
   })
 
   it('still renders an ordinary short origin exactly as before (no regression for the common case)', () => {
-    const manifest = manifestWith({ fs: {} })
+    const manifest = manifestWith({ fs: { quotaBytes: 4096 } })
 
     const content = describeGrantRequest(ORIGIN, manifest, 'fs', [])
 
@@ -506,7 +508,7 @@ describe('describeInstallConsent', () => {
 
   it('elides a confusable origin the same way describeGrantRequest does (A115), never the raw string', () => {
     const confusable = 'https://accounts.google.com.attacker.example'
-    const manifest = manifestWith({ fs: {} })
+    const manifest = manifestWith({ fs: { quotaBytes: 4096 } })
 
     const content = describeInstallConsent(confusable, manifest, ['fs'])
 
@@ -685,7 +687,7 @@ describe('describeInstallConsent', () => {
 // not just the install prompt this lane's PR body leads with.
 describe('describeCapabilityPrompt -- shares describeInstallConsent\'s row rendering and address-last order', () => {
   it('renders the claim, then the row, then the address last', () => {
-    const manifest = manifestWith({ fs: {} })
+    const manifest = manifestWith({ fs: { quotaBytes: 4096 } })
 
     const content = describeCapabilityPrompt(ORIGIN, manifest, { fs: [] })
 
@@ -701,7 +703,7 @@ describe('describeCapabilityPrompt -- shares describeInstallConsent\'s row rende
 
 describe('describeReconsent -- the claim and notice come first, the address last', () => {
   it('renders exactly this order (owner decision 2026-09-14)', () => {
-    const manifest = manifestWith({ fs: {} })
+    const manifest = manifestWith({ fs: { quotaBytes: 4096 } })
 
     const content = describeReconsent(ORIGIN, manifest)
 
@@ -717,7 +719,7 @@ describe('describeReconsent -- the claim and notice come first, the address last
 
 describe('describeRollbackChoice -- the claim and both notices come first, the address last', () => {
   it('renders exactly this order (owner decision 2026-09-14)', () => {
-    const manifest = manifestWith({ fs: {} })
+    const manifest = manifestWith({ fs: { quotaBytes: 4096 } })
 
     const content = describeRollbackChoice(ORIGIN, manifest, '2.0.0')
 
@@ -755,7 +757,7 @@ describe('ADR-0037 -- Level 4 carries no warning, on every dialog level threads 
   })
 
   it('describeInstallConsent: strips every warned row\'s ⚠ and explanation, keeps a narrow row\'s wording exactly', () => {
-    const manifest = manifestWith({ net: { https: { connect: ['*:*'] } }, fs: {} })
+    const manifest = manifestWith({ net: { https: { connect: ['*:*'] } }, fs: { quotaBytes: 4096 } })
 
     const content = describeInstallConsent(ORIGIN, manifest, ['https.connect', 'fs'], [], 4)
 
@@ -785,5 +787,21 @@ describe('ADR-0037 -- Level 4 carries no warning, on every dialog level threads 
 
     expect(content.warning).toBe(false)
     expect(content.detail).not.toContain('⚠')
+  })
+})
+
+describe('an fs question says when nothing limits the disk space', () => {
+  const unbounded = manifestWith({ fs: {} })
+  const bounded = manifestWith({ fs: { quotaBytes: 1024 } })
+
+  it('says it for an app that declares no quota, in the question, the whole set and the switch panel', () => {
+    expect(describeGrantRequest(ORIGIN, unbounded, 'fs', []).detail).toContain(NO_DISK_LIMIT_NOTE)
+    expect(describeInstallConsent(ORIGIN, unbounded, ['fs']).detail).toContain(NO_DISK_LIMIT_NOTE)
+    expect(describeInstallPanel(ORIGIN, unbounded, ['fs']).rows[0]?.explanation).toBe(NO_DISK_LIMIT_NOTE)
+  })
+
+  it('says nothing for an app that declares one', () => {
+    expect(describeGrantRequest(ORIGIN, bounded, 'fs', []).detail).not.toContain(NO_DISK_LIMIT_NOTE)
+    expect(describeInstallPanel(ORIGIN, bounded, ['fs']).rows[0]?.explanation).toBeUndefined()
   })
 })

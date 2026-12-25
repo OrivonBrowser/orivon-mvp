@@ -4,7 +4,7 @@ import { buildSiteInfo } from '../../permissions/site-info.js'
 import { describeInstallPanel, TOGETHER_NOTE } from '../install-consent-panel.js'
 
 const ORIGIN = 'https://app.example'
-const MANIFEST = manifestWith({ net: { https: { connect: ['a.example:443'] }, tcp: { connect: ['*:*'] } }, fs: {} })
+const MANIFEST = manifestWith({ net: { https: { connect: ['a.example:443'] }, tcp: { connect: ['*:*'] } }, fs: { quotaBytes: 4096 } })
 
 describe('describeInstallPanel', () => {
   it('has one row per capability being decided, in the order given, with the words of the key popup', () => {

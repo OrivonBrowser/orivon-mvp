@@ -14,7 +14,7 @@ const ORIGIN = 'https://app.example'
 
 describe('describeGrantRequest -- extensionsOnSite', () => {
   it('adds no extensions line when none reach the site (no regression, empty default)', () => {
-    const manifest = manifestWith({ fs: {} })
+    const manifest = manifestWith({ fs: { quotaBytes: 4096 } })
 
     const content = describeGrantRequest(ORIGIN, manifest, 'fs', [])
 
@@ -22,7 +22,7 @@ describe('describeGrantRequest -- extensionsOnSite', () => {
   })
 
   it('names up to three extensions, still keeping the origin last', () => {
-    const manifest = manifestWith({ fs: {} })
+    const manifest = manifestWith({ fs: { quotaBytes: 4096 } })
 
     const content = describeGrantRequest(ORIGIN, manifest, 'fs', [], undefined, ['A', 'B'])
 
@@ -34,7 +34,7 @@ describe('describeGrantRequest -- extensionsOnSite', () => {
   })
 
   it('a fourth name and beyond collapses to a count', () => {
-    const manifest = manifestWith({ fs: {} })
+    const manifest = manifestWith({ fs: { quotaBytes: 4096 } })
 
     const content = describeGrantRequest(ORIGIN, manifest, 'fs', [], undefined, ['A', 'B', 'C', 'D', 'E'])
 
