@@ -48,14 +48,26 @@ interface Mounted {
   readonly served: Served
 }
 
+/** A file as it was read: `version` is set for one no address commits to, and says which bytes they were. */
+interface Read {
+  readonly file: Uint8Array
+  readonly served: Served
+  readonly version?: string
+}
+
 type MountAnswer =
-  | { readonly mountId: string, readonly identity: string, readonly problem: null, readonly detail: null }
+  | { readonly mountId: string, readonly identity: string | null, readonly version?: string, readonly problem: null, readonly detail: null }
   | { readonly mountId: null, readonly identity: null, readonly problem: 'not-found' | 'unavailable' | 'unsupported' | 'refused', readonly detail: string }
 
 export type EthfsRow = {
   readonly canonical: (context: IntegrationCallContext, scheme: unknown, name: unknown) => Promise<unknown>
   readonly mount: (context: IntegrationCallContext, scheme: unknown, name: unknown, partition: unknown) => Promise<unknown>
   readonly read: (context: IntegrationCallContext, mountId: unknown, path: unknown, query: unknown, offset: unknown, length: unknown) => Promise<unknown>
+}
+
+async function digestOf (bytes: Uint8Array): Promise<string> {
+  const digest = await crypto.subtle.digest('SHA-256', new Uint8Array(bytes))
+  return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, '0')).join('')
 }
 
 function randomId (): string {
@@ -108,7 +120,7 @@ export function createEthfsRow (options: RowOptions = {}): EthfsRow {
   }
 
   /** One read of the file through the nodes of the person's order, with `proof` asked of what they answer: the refusal or the file, and whether the refusal came from answers all proven. */
-  async function readOnce (context: IntegrationCallContext, pointer: string, proof: 'with' | 'only'): Promise<{ readonly file: Uint8Array, readonly served: Served } | { readonly refusal: EthfsRefused, readonly proven: boolean }> {
+  async function readOnce (context: IntegrationCallContext, pointer: string, proof: 'with' | 'only'): Promise<Read | { readonly refusal: EthfsRefused, readonly proven: boolean }> {
     const reads = await ethereumReads(context.use, proof)
     const reading = new FileReading(ETHEREUM_SOURCE, context.progress, options.now, pointer, limits.maxChunkBytes + DATA_OFFSET)
     context.progress(proof === 'only' ? 'Asking the Ethereum nodes that prove their answers for the file' : `Asking ${reading.source} for the file`)
@@ -116,7 +128,9 @@ export function createEthfsRow (options: RowOptions = {}): EthfsRow {
       const read = await readEthfsFile(reading.watching(reads.reader), { pointer }, { block: reads.block, signal: context.signal, limits, allowUnverifiable: true })
       if (!read.verified && !reads.proven()) throw new EthfsRefused('unverifiable', 'the File has a slice that takes part of a contract, which no pointer commits to')
       const file = fileOfStored(read.bytes, limits.maxDecodedBytes)
-      return { file, served: reading.finish() }
+      // A slice of part of a contract is proven at this block only and may read otherwise later, so such a file is no content an address names.
+      const version = read.verified ? {} : { version: await digestOf(file) }
+      return { file, served: reading.finish(), ...version }
     } catch (error) {
       reading.abandon()
       if (error instanceof EthfsRefused) return { refusal: error, proven: reads.proven() }
@@ -128,7 +142,7 @@ export function createEthfsRow (options: RowOptions = {}): EthfsRow {
    * The file at `pointer`. Every chunk is held against the address that names it whatever node answered, so a node can withhold the file but cannot change it. An answer no node proved
    * that looks like a lie, or like nothing there, is read again from nodes that prove theirs, and only what they say ends the read.
    */
-  async function fileOf (context: IntegrationCallContext, pointer: string): Promise<{ readonly file: Uint8Array, readonly served: Served } | Extract<MountAnswer, { problem: string }>> {
+  async function fileOf (context: IntegrationCallContext, pointer: string): Promise<Read | Extract<MountAnswer, { problem: string }>> {
     const first = await readOnce(context, pointer, 'with')
     if ('file' in first) return first
     if (first.proven || !MAY_BE_A_NODE_LYING.has(first.refusal.reason)) return problemOf(first.refusal, first.proven)
@@ -163,6 +177,7 @@ export function createEthfsRow (options: RowOptions = {}): EthfsRow {
         if (mounts.size <= maxMounts && kept <= keptBytes) break
         if (oldest !== mountId) forget(oldest)
       }
+      if (found.version !== undefined) return { mountId, identity: null, version: found.version, problem: null, detail: null }
       return { mountId, identity: `${ETHFS_RECORD}:${pointer.slice(2)}`, problem: null, detail: null }
     },
 
