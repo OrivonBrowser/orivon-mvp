@@ -18,6 +18,7 @@ import {
 import { isString, ownProperty } from '../../broker/policy/own-property.js'
 import { verifyCrx3 } from './crx.js'
 import { peekManifest, readManifestObject, unpackZip, writeFolderCopy, writeManifestOver } from './unpack-runner.js'
+import { parseManifestJson } from './manifest-json.js'
 import {
   canonicalizeManifestKey, isProfileFolder, readRegistry, resolveInstallKey, slotOfFileEntry, withRegistryLock, writeRegistry
 } from './registry-runner.js'
@@ -367,7 +368,7 @@ export async function finishInstall (ctx: InstallContext, pending: PendingInstal
 export async function installFromFolder (ctx: InstallContext, dir: string, where?: InstallWhere): Promise<InstallOutcome> {
   const refused = refusePrivateInstall(ctx)
   if (refused !== undefined) return refused
-  const rawManifest = readManifestObject(JSON.parse(readFileSync(join(dir, 'manifest.json'), 'utf8')), dir)
+  const rawManifest = readManifestObject(parseManifestJson(readFileSync(join(dir, 'manifest.json'), 'utf8'), 'manifest.json'), dir)
   return await finishInstall(ctx, {
     rawManifest,
     source: { kind: 'unpacked', from: dir },
