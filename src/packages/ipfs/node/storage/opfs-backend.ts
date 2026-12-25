@@ -102,8 +102,8 @@ export function createOpfsBackend (root: DirectoryEntry): FileBackend {
           slot.opens -= 1
           if (slot.opens > 0) return
           held.delete(path)
-          handle.flush()
-          handle.close()
+          // A handle that is not closed holds the file against every later open.
+          try { handle.flush() } finally { handle.close() }
         }
       }
       return file

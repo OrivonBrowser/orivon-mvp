@@ -8,6 +8,7 @@ class FakeFile implements FileEntry {
   readonly kind = 'file'
   data = new Uint8Array(0)
   held = false
+  flushFails = false
   constructor (public name: string, private readonly parent: FakeDirectory) {}
   getFile = async (): Promise<{ size: number, lastModified: number }> => ({ size: this.data.length, lastModified: 7 })
   createSyncAccessHandle = async (): Promise<SyncHandle> => {
@@ -18,7 +19,7 @@ class FakeFile implements FileEntry {
       write: (buffer, { at }) => { const grown = new Uint8Array(Math.max(this.data.length, at + buffer.length)); grown.set(this.data); grown.set(buffer, at); this.data = grown; return buffer.length },
       getSize: () => this.data.length,
       truncate: (length) => { const next = new Uint8Array(length); next.set(this.data.subarray(0, length)); this.data = next },
-      flush: () => {},
+      flush: () => { if (this.flushFails) throw named('QuotaExceededError') },
       close: () => { this.held = false }
     }
   }
@@ -64,6 +65,17 @@ const WRITE = { create: true, exclusive: false, truncate: false }
 const READ = { create: false, exclusive: false, truncate: false }
 
 describe('the node\'s files in the origin\'s private file system', () => {
+  it('gives a file back when its last flush fails, so it can be opened again', async () => {
+    const root = new FakeDirectory()
+    const backend = createOpfsBackend(root)
+    const file = await backend.open('blocks.db', WRITE)
+    const stored = root.entries.get('blocks.db') as FakeFile
+    stored.flushFails = true
+    await expect(file.close()).rejects.toThrow()
+    stored.flushFails = false
+    await expect(backend.open('blocks.db', WRITE)).resolves.toBeDefined()
+  })
+
   it('makes the directories a file is in when it creates the file, and reads short at the end', async () => {
     const root = new FakeDirectory()
     const backend = createOpfsBackend(root)
