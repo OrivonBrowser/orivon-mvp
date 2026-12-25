@@ -43,7 +43,7 @@ body[data-overlay='install-sheet'] .is-rows { list-style: none; display: flex; f
 body[data-overlay='install-sheet'] .is-rows > .row { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 6px; background: var(--wsurface); }
 body[data-overlay='install-sheet'] .is-rows .grant-icon { width: 16px; height: 16px; flex: none; color: var(--wink-dim); }
 body[data-overlay='install-sheet'] .is-rows .row-message { flex: 1; min-width: 0; overflow-wrap: anywhere; }
-body[data-overlay='install-sheet'] .is-rows .row-detail { display: block; color: var(--wink-dim); font-size: 11px; overflow-wrap: anywhere; }
+body[data-overlay='install-sheet'] .is-rows .row-detail { display: block; color: var(--wink-dim); font-size: 11px; overflow-wrap: anywhere; white-space: pre-line; }
 body[data-overlay='install-sheet'] .risk-chip { display: inline-flex; align-items: center; gap: 3px; flex: none; padding: 0 6px; border-radius: 4px; font-size: 10px; font-weight: 600; line-height: 16px; white-space: nowrap; }
 body[data-overlay='install-sheet'] .risk-chip .icon { width: 10px; height: 10px; flex: none; }
 body[data-overlay='install-sheet'] .risk-chip[data-risk='high'] { background: var(--wrisk-high-bg); color: var(--wrisk-high-fg); }

@@ -3,6 +3,7 @@ import { isWarningLine } from '../../../trust/warning-words.js'
 import { scoreDeclaration, searchDeclaration } from '../../integrations/tests/install-rig.js'
 import { ADD_GUARD_MS, buildSheetView, shortened } from '../sheet-view.js'
 import type { SheetFacts } from '../sheet-view.js'
+import { nativeWords } from '../../integrations/program-words.js'
 import { capturedAsk } from './ask-fixture.js'
 
 const FACTS: SheetFacts = { address: 'ipfs://bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi', askedBy: 'https://store.example' }
@@ -163,5 +164,18 @@ describe('the sheet of an update', () => {
   it('has nothing to lose when it only adds', async () => {
     const { ask } = await capturedAsk()
     expect(buildSheetView(ask, FACTS).losses).toEqual([])
+  })
+})
+
+describe('the lines under a row of the sheet', () => {
+  it('are all drawn: which program runs, its command lines, and the metered figure', async () => {
+    const { ask } = await capturedAsk()
+    const { words, detail } = nativeWords([{ name: 'tool', title: 'Tool', file: 'tool', commands: { start: ['--serve'] } } as never])
+    const choice = { id: 'x', message: words, detail, icon: 'native.run', risk: 'severe', fixed: true }
+    const amount = { id: 'y', message: 'Ask', detail: 'Who answers', icon: 'code-network', fixed: true, amount: { before: 'Up to', value: 5, after: 'a day' } }
+    const rows = buildSheetView({ ...ask, content: { ...ask.content, question: { ...ask.content.question, choices: [choice, amount] } } } as never, FACTS).rows.filter((row) => row.kind === 'grant')
+    expect(rows[0]).toMatchObject({ icon: 'native.run', detail })
+    expect(detail).toContain('tool --serve')
+    expect(rows[1]).toMatchObject({ detail: 'Who answers\nUp to 5 a day' })
   })
 })

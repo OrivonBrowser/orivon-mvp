@@ -1,6 +1,6 @@
 // What the install sheet says, as data: main decides every word and every row, and the sheet's page only draws them. Pure over what the
 // install found once the files were fetched and checked, so a page can neither add a row nor hide one.
-import type { IntegrationType } from '../../contracts/index.js'
+import type { CapabilityKind, IntegrationType } from '../../contracts/index.js'
 import { isVerifiedName } from '../../integrations/package-name.js'
 import { drawnLine } from '../../standards/decoders/hidden-characters.js'
 import { formatOriginForDisplay } from '../consent/grant-prompt-origin.js'
@@ -17,7 +17,7 @@ const MAX_FACT = 200
 /** One line of "It can:". `type` rows say what the package is made of; `grant` rows say what each of them is let do, with the words and the chip the popup's rows use. */
 export type SheetRow =
   | { readonly kind: 'type', readonly type: IntegrationType, readonly names: readonly string[] }
-  | { readonly kind: 'grant', readonly icon: 'code-network' | 'devices.hid', readonly words: string, readonly detail: string | undefined, readonly risk: RiskLevel }
+  | { readonly kind: 'grant', readonly icon: CapabilityKind | 'code-network', readonly words: string, readonly detail: string | undefined, readonly risk: RiskLevel }
 
 export interface SheetView {
   readonly mode: 'add' | 'update'
@@ -89,7 +89,9 @@ export function buildSheetView (ask: PageSheetAsk, facts: SheetFacts): SheetView
   const grants = choices.flatMap((choice, index): SheetRow[] => {
     if (!granted(index) || !wanted(index)) return []
     const metered = choice.amount === undefined ? undefined : `${choice.amount.before} ${choice.amount.value === null ? (choice.amount.emptyWords ?? 'no limit') : String(choice.amount.value)} ${choice.amount.after}`
-    return [{ kind: 'grant', icon: choice.icon === 'devices.hid' ? 'devices.hid' : 'code-network', words: choice.message, detail: metered, risk: choice.risk ?? 'low' }]
+    // Every line the panel draws under a row is drawn here: it says which program runs, and what else an Add lets the integration do.
+    const lines = [choice.detail, metered].filter((line): line is string => line !== undefined)
+    return [{ kind: 'grant', icon: (choice.icon ?? 'code-network') as CapabilityKind | 'code-network', words: choice.message, detail: lines.length === 0 ? undefined : lines.join('\n'), risk: choice.risk ?? 'low' }]
   })
   const types = [...new Set(content.items.flatMap((item, position) => update === undefined || update.newItems.has(position) ? [item.type] : []))]
   const kinds = types.map((type): SheetRow => ({ kind: 'type', type, names: content.items.filter((item, position) => item.type === type && (update === undefined || update.newItems.has(position))).map((item) => drawnLine(item.name, MAX_NAME, '…')) }))
