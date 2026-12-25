@@ -49,13 +49,14 @@ export async function signedMatches (raw: Uint8Array, payload: Uint8Array, signe
     // Serialized again from its fields and its signature, the bytes are the same bytes: no trailing byte, and no spelling the node reads and this does not.
     const { r, s, v, yParity, ...fields } = signed as typeof signed & { v?: bigint, yParity?: number }
     if (serializeTransaction(fields as TransactionSerializableEIP1559 | TransactionSerializableLegacy, { r, s, ...(v === undefined ? {} : { v }), ...(yParity === undefined ? {} : { yParity }) } as Signature) !== hex) return false
-    if (BigInt(signed.chainId) !== unsigned.chainId || BigInt(signed.nonce ?? -1) !== unsigned.nonce || signed.gas !== unsigned.gasLimit || (signed.value ?? 0n) !== unsigned.value) return false
+    // The parser leaves a field whose value is zero out.
+    if (BigInt(signed.chainId) !== unsigned.chainId || BigInt(signed.nonce ?? 0) !== unsigned.nonce || signed.gas !== unsigned.gasLimit || (signed.value ?? 0n) !== unsigned.value) return false
     if (signed.to === undefined || signed.to === null || unsigned.to === null || signed.to.toLowerCase() !== bytesToHex(unsigned.to)) return false
     if (!sameBytes(hexToBytes((signed.data ?? '0x').slice(2)), unsigned.data) || unsigned.accessList.length !== 0) return false
     if (unsigned.type === 2) {
-      if (signed.type !== 'eip1559' || signed.maxFeePerGas !== unsigned.maxFeePerGas || signed.maxPriorityFeePerGas !== unsigned.maxPriorityFeePerGas) return false
+      if (signed.type !== 'eip1559' || (signed.maxFeePerGas ?? 0n) !== unsigned.maxFeePerGas || (signed.maxPriorityFeePerGas ?? 0n) !== unsigned.maxPriorityFeePerGas) return false
       if ((signed.accessList ?? []).length !== 0) return false
-    } else if (signed.type !== 'legacy' || signed.gasPrice !== unsigned.maxFeePerGas) {
+    } else if (signed.type !== 'legacy' || (signed.gasPrice ?? 0n) !== unsigned.maxFeePerGas) {
       return false
     }
     return (await recoverTransactionAddress({ serializedTransaction: hex as TransactionSerialized })).toLowerCase() === signer.toLowerCase()
