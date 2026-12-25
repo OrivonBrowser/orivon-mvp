@@ -13,7 +13,7 @@ vi.mock('../../shell/actions/prompt-anchor.js', () => ({ crossingAnchor: vi.fn()
 
 const VIEW: SheetView = {
   mode: 'add', title: 'Add "X" to Orivon?', name: 'X', picture: undefined, byline: 'store.example', verified: false, badge: undefined, packageLine: 'Package a.b.c · version 1 · 1 integration', change: undefined,
-  heading: 'It can:', rows: [], nothingNew: false, note: undefined, facts: [], askedBy: 'Asked by store.example', hashLine: 'The package matches the hash the page gave: sha256:aaaa', button: 'Add', risky: false, twice: undefined, guardMs: ADD_GUARD_MS
+  heading: 'It can:', rows: [], nothingNew: false, note: undefined, losses: [], facts: [], askedBy: 'Asked by store.example', hashLine: 'The package matches the hash the page gave: sha256:aaaa', button: 'Add', risky: false, twice: undefined, guardMs: ADD_GUARD_MS
 }
 const RISKY: SheetView = { ...VIEW, risky: true, twice: 'Press Add twice: a high-risk row is on.' }
 

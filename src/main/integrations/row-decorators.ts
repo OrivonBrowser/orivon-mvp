@@ -13,6 +13,7 @@ import type { CarriedList } from './recommended-load.js'
 import { claimedSchemes, listedName } from '../../integrations/claimed-schemes.js'
 import type { RevocationOf } from '../../integrations/claimed-schemes.js'
 import type { SchemeOrderGroup } from './page-rows.js'
+import { keepsKeysHere } from './kept-keys.js'
 
 /** What the domain knows of the block lists of the Web3 Score providers. */
 export interface BlockListFacts {
@@ -69,7 +70,7 @@ export function withVerified (list: PageList, isVerified: (id: string) => boolea
  * declaration the row holds, so it names no package and no id, and it holds for any Account of the type.
  */
 export function withKeptKeys (list: PageList, entries: ReadonlyArray<Pick<IntegrationEntry, 'id' | 'builtIn' | 'declaration'>>): PageList {
-  const keeping = new Set(entries.flatMap((entry) => !entry.builtIn && entry.declaration?.type === 'account' && entry.declaration.descriptors.some((descriptor) => descriptor.key.held === 'here') ? [entry.id] : []))
+  const keeping = new Set(entries.flatMap((entry) => !entry.builtIn && keepsKeysHere(entry.declaration) ? [entry.id] : []))
   return keeping.size === 0 ? list : { ...list, rows: list.rows.map((row) => keeping.has(row.id) ? { ...row, keepsKeys: true as const } : row) }
 }
 /**

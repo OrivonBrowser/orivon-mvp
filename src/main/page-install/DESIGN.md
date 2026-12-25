@@ -35,6 +35,10 @@ failure between the two cannot put the old version back; the install is refused 
 had (a switch left off, a lowered budget) is carried to the new one, so an update never turns on what they turned off, and the sheet's
 "Nothing new to allow." stays true; only a row that is new takes its default.
 
+**What the old version stored does not follow the package, and the sheet says so.** The new version is another origin, so it starts with empty
+storage. An update's sheet names the Accounts whose keys rest in that storage and the integrations the new version leaves out, and takes a second
+press when keys are lost. Carrying the storage over is not done: it would hand the stored phrases to new code on a press that grants nothing.
+
 **Add answers only after the page has drawn, the keyboard has been quiet and the pointer has arrived on it; any earlier press starts it over.** The
 guard counts from the page's report that it drew, not from the show, because a cold overlay page can take longer to load than the guard lasts and
 a person cannot press what is not on screen. It is Chromium's protector for its install prompt: a press made before Add is armed restarts the

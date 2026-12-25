@@ -17,6 +17,7 @@ import type { FetchedBundle } from './integration-bundles.js'
 import { pageChanged, pageHashDiffers, pagePackageDiffers, pageVersionLower } from './run-refusals.js'
 import type { RunRefusal } from './run-refusals.js'
 import { installedOf, planUpdate } from './update-plan.js'
+import { keepsKeysHere } from './kept-keys.js'
 import { registryIdOf } from './cycle-check.js'
 
 /** What the sheet is told of the version a page's install replaces. */
@@ -29,6 +30,10 @@ export interface PageUpdate {
   readonly newRows: ReadonlySet<number>
   /** What the person made of each other row of the held version, by the row's choice id (`r<n>`): the answer to Add keeps it, and only a new row takes its default. */
   readonly kept: ReadonlyMap<string, KeptChoice>
+  /** The Accounts of the version held that keep their keys in its own storage: it goes with the version, and the new one starts empty. */
+  readonly losesKeys: readonly string[]
+  /** The integrations of the version held that the version offered does not have: they are removed with it. */
+  readonly dropped: readonly string[]
 }
 
 /** One row of the version held as the person has it now: whether it is on, and the figure of a metered one (`null`: no limit). */
@@ -119,7 +124,10 @@ export function updateOf (deps: Pick<PageDeps, 'skipRunnableGate' | 'integration
       }
     })
   })
-  return { from: deps.packageNames.of(from)?.version, newItems, newRows, kept }
+  const losesKeys = held.filter((row) => keepsKeysHere(row.declaration)).map((row) => row.declaration.name)
+  const offered = new Set(plan.items.map((item) => item.id))
+  const dropped = held.filter((row) => !offered.has(row.id)).map((row) => row.declaration.name)
+  return { from: deps.packageNames.of(from)?.version, newItems, newRows, kept, losesKeys: [...new Set(losesKeys)], dropped: [...new Set(dropped)] }
 }
 
 /**
@@ -165,7 +173,7 @@ function shownOf (ask: PageSheetAsk, fresh: readonly string[]): string {
   return JSON.stringify([
     plan.package?.name, plan.package?.replaces, fresh, ask.turnsAgentsOn, content.question,
     plan.items.map((item) => [item.id, item.declarationHash, item.refusals.map((refusal) => refusal.code)]),
-    update === undefined ? null : [update.from, [...update.newItems], [...update.newRows], [...update.kept]]
+    update === undefined ? null : [update.from, [...update.newItems], [...update.newRows], [...update.kept], update.losesKeys, update.dropped]
   ])
 }
 

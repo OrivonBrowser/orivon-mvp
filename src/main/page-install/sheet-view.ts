@@ -38,6 +38,8 @@ export interface SheetView {
   /** An update that asks for nothing more: the sheet says so instead of listing. */
   readonly nothingNew: boolean
   readonly note: string | undefined
+  /** What an update deletes with the version it replaces, each a line of its own. */
+  readonly losses: readonly string[]
   /** The lines "Add from a site..." puts under its question, in its order: a provider's warning, the Web3 Score, the tests that passed, the node's integration level, why a row is shown softer. */
   readonly facts: readonly string[]
   readonly askedBy: string
@@ -65,6 +67,17 @@ export function shortened (text: string, head: number, tail: number): string {
 
 const countWords = (count: number): string => `${String(count)} ${count === 1 ? 'integration' : 'integrations'}`
 
+const names = (list: readonly string[]): string => list.map((name) => drawnLine(name, MAX_NAME, '…')).join(', ')
+
+/** An update is another origin to the browser: what the version held stored goes with it, and the sheet says so, the keys of an Account first. */
+function lossLines (update: NonNullable<PageSheetAsk['update']>): string[] {
+  return [
+    ...(update.losesKeys.length === 0 ? [] : [`Updating deletes the recovery phrases of ${names(update.losesKeys)}. Back them up first, or the keys and what they hold are lost.`]),
+    ...(update.dropped.length === 0 ? [] : [`Not in this version, so removed: ${names(update.dropped)}.`]),
+    'What the version you have has stored is deleted.'
+  ]
+}
+
 export function buildSheetView (ask: PageSheetAsk, facts: SheetFacts): SheetView {
   const { plan, content, update } = ask
   const record = plan.package?.record
@@ -85,6 +98,9 @@ export function buildSheetView (ask: PageSheetAsk, facts: SheetFacts): SheetView
   const highRow = grants.some((row) => row.kind === 'grant' && (row.risk === 'high' || row.risk === 'severe'))
   const warned = (plan.score.warnings ?? []).length > 0
   const button = update === undefined ? 'Add' : 'Update'
+  const losses = update === undefined ? [] : lossLines(update)
+  const losesKeys = (update?.losesKeys.length ?? 0) > 0
+  const twiceWhy = losesKeys ? 'it deletes recovery phrases' : highRow ? 'a high-risk row is on' : warned ? 'a Web3 Score provider warns about this package' : undefined
   const version = plan.read.manifest.version
   const from = update?.from
   return {
@@ -100,13 +116,14 @@ export function buildSheetView (ask: PageSheetAsk, facts: SheetFacts): SheetView
     heading: update === undefined ? 'It can:' : 'It can now also:',
     rows,
     nothingNew: update !== undefined && rows.length === 0,
+    losses,
     note: ask.turnsAgentsOn ? 'AI agents are off in your browser. Adding an AI agent turns them on.' : undefined,
     facts: (content.question.facts ?? []).slice(0, MAX_FACTS).map((fact) => drawnLine(fact, MAX_FACT, '…')),
     askedBy: `Asked by ${formatOriginForDisplay(facts.askedBy)}`,
     hashLine: `The package matches the hash the page gave: ${shortened(ask.bundleHash, 14, 6)}`,
     button,
-    risky: highRow || warned,
-    twice: highRow ? `Press ${button} twice: a high-risk row is on.` : warned ? `Press ${button} twice: a Web3 Score provider warns about this package.` : undefined,
+    risky: twiceWhy !== undefined,
+    twice: twiceWhy === undefined ? undefined : `Press ${button} twice: ${twiceWhy}.`,
     guardMs: ADD_GUARD_MS
   }
 }

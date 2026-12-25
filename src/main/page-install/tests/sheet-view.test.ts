@@ -141,3 +141,27 @@ describe('a long text', () => {
     expect(shortened('abcdefghijkl', 3, 2)).toBe('abc…kl')
   })
 })
+
+describe('the sheet of an update', () => {
+  const update = { from: '0.9.0', newItems: new Set<number>(), newRows: new Set<number>(), kept: new Map(), losesKeys: [] as string[], dropped: [] as string[] }
+
+  it('takes two presses and says what is lost when the version held keeps keys of its own', async () => {
+    const { ask } = await capturedAsk()
+    const view = buildSheetView({ ...ask, update: { ...update, losesKeys: ['Pocket wallet'] } }, FACTS)
+    expect(view.risky).toBe(true)
+    expect(view.twice).toBe('Press Update twice: it deletes recovery phrases.')
+    expect(view.losses[0]).toContain('recovery phrases of Pocket wallet')
+  })
+
+  it('names what the new version does not have, and takes one press when no keys or risk are at stake', async () => {
+    const { ask } = await capturedAsk()
+    const view = buildSheetView({ ...ask, update: { ...update, dropped: ['Old name resolver'] } }, FACTS)
+    expect(view.losses).toEqual(['Not in this version, so removed: Old name resolver.', 'What the version you have has stored is deleted.'])
+    expect(view.risky).toBe(false)
+  })
+
+  it('has nothing to lose when it only adds', async () => {
+    const { ask } = await capturedAsk()
+    expect(buildSheetView(ask, FACTS).losses).toEqual([])
+  })
+})

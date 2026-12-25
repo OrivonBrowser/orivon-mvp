@@ -145,6 +145,7 @@ export const installSheetPage: OverlayPage = {
         h('div', { className: 'is-foot' },
           h('p', { className: 'is-asked', textContent: view.askedBy }),
           hashLine(view.hashLine)),
+        view.losses.length > 0 && h('div', { className: 'is-losses' }, ...view.losses.map((line) => h('p', { textContent: line }))),
         view.twice !== undefined && h('p', { className: 'is-twice', textContent: view.twice }),
         h('div', { className: 'btn-row' }, cancel, add),
         hint)

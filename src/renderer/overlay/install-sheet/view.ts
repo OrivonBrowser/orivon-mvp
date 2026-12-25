@@ -21,6 +21,7 @@ export function isSheetView (value: unknown): value is SheetView {
   return text && (value['mode'] === 'add' || value['mode'] === 'update') && (value['button'] === 'Add' || value['button'] === 'Update') &&
     optionalText(value['picture']) && optionalText(value['change']) && optionalText(value['note']) && optionalText(value['twice']) &&
     Array.isArray(value['facts']) && value['facts'].every((fact) => typeof fact === 'string') &&
+    Array.isArray(value['losses']) && value['losses'].every((line) => typeof line === 'string') &&
     typeof value['verified'] === 'boolean' && typeof value['nothingNew'] === 'boolean' && typeof value['risky'] === 'boolean' && typeof value['guardMs'] === 'number' &&
     (value['badge'] === undefined || isRecord(value['badge'])) && Array.isArray(value['rows']) && value['rows'].every(isRow)
 }
