@@ -149,7 +149,7 @@ interface Left {
 
 /**
  * Follows what is in the router through the steps, so that whatever no step takes out is said: the page's next call, or anybody's, can
- * sweep it. A step that can be skipped is counted for nothing. A token is taken out by a sweep, a transfer of the whole balance, a payout
+ * sweep it. A step that can be skipped takes nothing out for certain, and what it would put there is counted as there. A token is taken out by a sweep, a transfer of the whole balance, a payout
  * of every share or (WETH) an unwrap, each only to a recipient outside the router, or by a swap the router pays with all of it; a fixed
  * amount takes only that much. What a swap bought is of no known amount, so only all of it takes it out.
  */
@@ -168,18 +168,39 @@ function leftInRouter (reader: Reader, commands: readonly Command[]): Left {
   const take = (token: string, amount: bigint): void => {
     const key = token.toLowerCase()
     const all = amount === CONTRACT_BALANCE
-    if (isZeroAddress(token)) coin.own -= all ? coin.own : least(amount, coin.own)
+    // One amount leaves once: what the coin sent covers of it is not taken from the same token held beside it.
+    let rest = amount
+    if (isZeroAddress(token)) {
+      const taken = all ? coin.own : least(rest, coin.own)
+      coin.own -= taken
+      rest -= taken
+    }
     if (key === weth) {
-      coin.wrapped -= all ? coin.wrapped : least(amount, coin.wrapped)
+      const taken = all ? coin.wrapped : least(rest, coin.wrapped)
+      coin.wrapped -= taken
+      rest -= taken
       if (coin.wrapped === 0n) coin.ceiling = false
     }
     const other = held.get(key)
     if (other === undefined) return
-    if (all || (other.amount !== null && other.amount <= amount)) held.delete(key)
-    else if (other.amount !== null) held.set(key, { ...other, amount: other.amount - amount })
+    if (all || (other.amount !== null && other.amount <= rest)) held.delete(key)
+    else if (other.amount !== null) held.set(key, { ...other, amount: other.amount - rest })
+  }
+  /** What a step that may not run would leave in the router, beside what is there if it does not run. */
+  const mayAdd = (step: Command): void => {
+    if (step.kind === 'swap' && inside(step.recipient)) add(step.tokens.at(-1) ?? '', null, true)
+    else if (step.kind === 'permit-transfer' && inside(step.recipient)) add(step.token, step.amount, false)
+    else if (step.kind === 'wrap' && inside(step.recipient) && reader.weth !== undefined && coin.own > 0n) add(reader.weth, least(step.amount, coin.own), false)
+    else if (step.kind === 'unwrap' && inside(step.recipient)) {
+      const bought = held.get(weth)
+      if (coin.wrapped > 0n || bought !== undefined) add(ZERO_ADDRESS, bought === undefined ? coin.wrapped : bought.amount === null ? null : coin.wrapped + bought.amount, bought?.bought === true)
+    }
   }
   for (const step of commands) {
-    if (step.allowRevert) continue
+    if (step.allowRevert) {
+      mayAdd(step)
+      continue
+    }
     switch (step.kind) {
       case 'wrap': {
         const moved = least(step.amount, coin.own)
