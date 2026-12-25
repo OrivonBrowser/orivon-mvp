@@ -131,6 +131,13 @@ describe('contentOfAddress -- nothing widens what an address may name', () => {
     expect(await contentOfAddress('ipfs', 'Vitalik.ETH', PAGE, spelling.spell)).toBeUndefined()
     expect(spelling.asked).toEqual([])
   })
+
+  it('asks the integration about such a name with a number after it, which opens no site of the name', async () => {
+    routeDomains('eth')
+    const spelling = spellingOfThePackages()
+    await contentOfAddress('ipfs', 'vitalik.eth:1', PAGE, spelling.spell)
+    expect(spelling.asked).toEqual([{ scheme: 'ipfs', name: 'vitalik.eth:1', partition: PAGE }])
+  })
 })
 
 describe('originOfContentId', () => {

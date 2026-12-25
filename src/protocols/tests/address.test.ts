@@ -295,6 +295,14 @@ describe('onClaimsChanged', () => {
     expect(told).toHaveLength(3)
   })
 
+  it('opens a name\'s own site for a claim that follows names, and asks the integration where the name carries a number', () => {
+    const mine = new ProtocolAddresses(PROTOCOLS)
+    mine.claimSchemes([{ ...claim('fixproto'), followsNames: true }])
+    expect(mine.servedUrl('fixproto://name.eth/x')).toBe('https://name.eth/x')
+    expect(mine.servedUrl('fixproto://name.eth:1/x')).toBe('https://fixproto.orivon/name.eth:1/x')
+    expect(mine.servedUrl('fixproto://name.eth:11155111/x')).toBe('https://fixproto.orivon/name.eth:11155111/x')
+  })
+
   it('never takes a scheme a protocol already serves', () => {
     const mine = new ProtocolAddresses(PROTOCOLS)
     const dropped: string[] = []
