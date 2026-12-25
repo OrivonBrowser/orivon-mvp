@@ -68,3 +68,18 @@ describe('windowOpenHandler and the pop-up blocker', () => {
     expect(blocked).not.toHaveBeenCalled()
   })
 })
+
+describe('the window budgets', () => {
+  it('counts against the one all tabs share only the windows a tab\'s own limit lets through', () => {
+    processWindowBudget.reset()
+    const { host } = hostWith()
+    const opened = vi.fn(() => 'w')
+    const windows: Host = { ...host, openWindow: opened as never, partitionFor: () => 'persist:app' }
+    const click = { ...details('https://pay.example/'), disposition: 'new-window' as const, features: 'noopener' }
+    const busy = windowOpenHandler(windows, () => OPENER)
+    for (let i = 0; i < 40; i++) busy(click)
+    opened.mockClear()
+    windowOpenHandler(windows, () => OPENER)(click)
+    expect(opened).toHaveBeenCalledTimes(1)
+  })
+})

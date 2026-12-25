@@ -276,7 +276,7 @@ export function windowOpenHandler (
     const loadOptions = loadOptionsFor(details)
     // As a new tab or window: a burst is bounded per tab and per process, and a window falls back to a tab.
     const openOutside = (): void => {
-      const canOpenWindow = details.disposition === 'new-window' && processWindowBudget.allow() && limiter.allow()
+      const canOpenWindow = details.disposition === 'new-window' && limiter.allow() && processWindowBudget.allow()
       if (!canOpenWindow || host.openWindow(details.url, loadOptions) === undefined) {
         host.openTab(details.url, active, loadOptions)
       }
@@ -340,7 +340,7 @@ export function windowOpenHandler (
           } else if (opensInHeldSession(details.url, from, host)) {
             const opened = openInTemporary(host, details.url, from.partition, active, loadOptions)
             if (opened !== undefined) return opened
-          } else if (details.disposition === 'new-window' && processWindowBudget.allow() && limiter.allow()) {
+          } else if (details.disposition === 'new-window' && limiter.allow() && processWindowBudget.allow()) {
             const opened = host.openWindow(details.url, loadOptions)
             if (opened !== undefined) return opened
           }
@@ -359,7 +359,7 @@ export function windowOpenHandler (
         const view = new WebContentsView({ webContents: guest, ...webPreferences })
         // A link opened into a window (a shift-click) carries no window features, as a page's own popup does:
         // it gets a window of its own, within the same bounds as one opened without a guest.
-        if (details.disposition === 'new-window' && (!hasWindowFeatures(details) || seversOpener(details.features)) && host.adoptWindow !== undefined && processWindowBudget.allow() && limiter.allow()) {
+        if (details.disposition === 'new-window' && (!hasWindowFeatures(details) || seversOpener(details.features)) && host.adoptWindow !== undefined && limiter.allow() && processWindowBudget.allow()) {
           host.adoptWindow(view, from.partition, details.url)
         } else {
           host.adoptPopup(view, from.partition, details.url, active)
