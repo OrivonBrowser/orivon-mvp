@@ -106,7 +106,7 @@ function callItem (call: PiToolCall): ModelItem | undefined {
 
 /**
  * Reads the library's events and yields the items; returns the final value. A stream the person's signal ended is `cancelled` with what was
- * counted; a model that refused is `refused`; a call whose arguments are too long to carry ends the answer as `length` without it. Any other
+ * counted; a model that refused is `refused`; a call whose arguments are too long to carry ends the answer as `length` without it, once the service has said its count. Any other
  * failure, or a stream that ends without a stop, is a `PiStreamFailure`. A thinking block that ends with none of its words streamed, because the
  * service sent it with no text or redacted it, is one reasoning item with no text, at its place: the model thought and its words are not shared. While
  * the model sends a piece of thinking with no words, or a piece of a tool call that is an item only whole, nothing goes out for it: a usage item does now and
@@ -130,8 +130,11 @@ async function * readEvents (events: AsyncIterable<PiEvent>, signal: AbortSignal
   let calls = 0
   /** The thinking blocks that are open, by their place in the message, each with whether any of its words has streamed. */
   const thinking = new Map<number, boolean>()
+  /** A call too long to carry ended the answer: nothing more is an item, and the stream is read on for the count the service gives at its end. */
+  let tooLong = false
   for await (const event of events) {
-    if (event.type === 'text_delta' && event.delta !== undefined) yield * slices('text', event.delta)
+    if (tooLong && event.type !== 'done' && event.type !== 'error') yield * quiet(alive, event)
+    else if (event.type === 'text_delta' && event.delta !== undefined) yield * slices('text', event.delta)
     else if (event.type === 'thinking_start' && event.contentIndex !== undefined) thinking.set(event.contentIndex, false)
     else if (event.type === 'thinking_delta' && event.delta !== undefined) {
       if (event.delta !== '' && event.contentIndex !== undefined && thinking.has(event.contentIndex)) thinking.set(event.contentIndex, true)
@@ -145,13 +148,16 @@ async function * readEvents (events: AsyncIterable<PiEvent>, signal: AbortSignal
       if (withheld) yield { type: 'reasoning', text: '' }
     } else if (event.type === 'toolcall_end' && event.toolCall !== undefined) {
       const item = callItem(event.toolCall)
-      if (item === undefined) return { stopReason: 'length', usage: { inputTokens: 0, outputTokens: 0 } }
-      calls += 1
-      yield item
+      if (item === undefined) tooLong = true
+      else {
+        calls += 1
+        yield item
+      }
     } else if (event.type === 'done' && event.message !== undefined) {
       const usage = usageOf(event.message.usage)
       yield { type: 'usage', usage }
       const stop = STOPS[event.message.stopReason] ?? 'end'
+      if (tooLong) return { stopReason: 'length', usage }
       return { stopReason: stop === 'tool' && calls === 0 ? 'end' : stop, usage }
     } else if (event.type === 'error' && event.error !== undefined) {
       const usage = usageOf(event.error.usage)
