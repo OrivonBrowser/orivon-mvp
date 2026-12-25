@@ -61,18 +61,32 @@ export function parseCsvRows (text: string): string[][] {
 /** A spreadsheet reads a cell that starts with one of these as a formula. */
 const FORMULA_START = /^'*[=+\-@\t\r]/
 
+/** A spreadsheet may split a cell at `;`, a tab or `|` and read what follows as a cell of its own. Only a formula that can
+ * call or refer to something (`(` or `!`) counts there: passwords hold these separators and signs, and other programs
+ * read the export as it is written. */
+const INNER_FORMULA = /([;\t\r\n|])(?='*[=+\-@])/g
+const INNER_QUOTED = /([;\t\r\n|])'(?='*[=+\-@])/g
+
+/** Replaces each match that has a `(` or a `!` somewhere after it, in one pass whatever the cell's length. */
+function beforeCalls (cell: string, pattern: RegExp, added: string): string {
+  const last = Math.max(cell.lastIndexOf('('), cell.lastIndexOf('!'))
+  return cell.replace(pattern, (found: string, separator: string, at: number) => at < last ? `${separator}${added}` : found)
+}
+
 /**
  * A page chooses the username it gets saved under, so an export opened in a spreadsheet must not run it: a cell that
  * would start a formula gets one leading quote, which the spreadsheet shows as text. A cell that already starts with
  * quotes before such a character gets one more, so reading the file back removes exactly what was added.
  */
 export function escapeFormulaCell (cell: string): string {
-  return FORMULA_START.test(cell) ? `'${cell}` : cell
+  const inner = beforeCalls(cell, INNER_FORMULA, "'")
+  return FORMULA_START.test(cell) ? `'${inner}` : inner
 }
 
 /** Undoes `escapeFormulaCell`. */
 export function unescapeFormulaCell (cell: string): string {
-  return cell.startsWith("'") && FORMULA_START.test(cell.slice(1)) ? cell.slice(1) : cell
+  const outer = cell.startsWith("'") && FORMULA_START.test(cell.slice(1)) ? cell.slice(1) : cell
+  return beforeCalls(outer, INNER_QUOTED, '')
 }
 
 const columnOf = (header: readonly string[], names: readonly string[]): number => header.findIndex((cell) => names.includes(cell.trim().toLowerCase()))
