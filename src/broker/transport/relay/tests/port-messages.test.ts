@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
-  isCreditMessage, isWriteAbortMessage, isWriteEndMessage, isWriteMessage, parseRendererToBrokerMessage
+  isCreditMessage, isSendMessage, isWriteAbortMessage, isWriteEndMessage, isWriteMessage, parseRendererToBrokerMessage
 } from '../port-messages.js'
 import { LIMITS } from '../../../../contracts/index.js'
 
@@ -44,8 +44,26 @@ describe('isWriteMessage', () => {
     expect(isWriteMessage(value)).toBe(false)
   })
 
+  it('rejects a short view over a buffer larger than the write window', () => {
+    const chunk = new Uint8Array(new ArrayBuffer(LIMITS.writeWindowBytes + 1), 0, 1)
+    expect(isWriteMessage({ kind: 'write', handleId: HANDLE, chunk })).toBe(false)
+  })
+
   it('accepts a chunk exactly at the write-window boundary', () => {
     expect(isWriteMessage({ kind: 'write', handleId: HANDLE, chunk: new Uint8Array(LIMITS.writeWindowBytes) })).toBe(true)
+  })
+})
+
+describe('isSendMessage', () => {
+  const send = (over: object): boolean => isSendMessage({ kind: 'send', handleId: HANDLE, data: new Uint8Array(4), address: 'peer.example', port: 1, ...over })
+
+  it('accepts a datagram that fills its own buffer', () => {
+    expect(send({ data: new Uint8Array(LIMITS.maxDatagramBytes) })).toBe(true)
+  })
+
+  it('rejects a short view over a buffer larger than a datagram, and an address no name is that long', () => {
+    expect(send({ data: new Uint8Array(new ArrayBuffer(LIMITS.maxDatagramBytes + 1), 0, 1) })).toBe(false)
+    expect(send({ address: 'a'.repeat(256) })).toBe(false)
   })
 })
 

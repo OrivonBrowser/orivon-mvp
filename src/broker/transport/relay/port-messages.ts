@@ -10,6 +10,9 @@ import type {
 } from '../../../contracts/index.js'
 import { LIMITS } from '../../../contracts/index.js'
 
+/** A host name is at most 253 characters, and an address with its zone is shorter. */
+const MAX_ADDRESS_LENGTH = 255
+
 function hasStringHandleId (value: object): value is { handleId: string } {
   return typeof (value as { handleId?: unknown }).handleId === 'string'
 }
@@ -28,8 +31,9 @@ export function isCreditMessage (value: unknown): value is CreditMessage {
 }
 
 /**
- * `chunk.byteLength` is bounded here too, not only by ./port-sink.ts's own
- * write-window check -- defense in depth against the RETAINED-vs-PEAK
+ * The chunk's whole backing buffer is bounded, since a structured clone
+ * carries all of it behind a view of any length; bounded here too, not only
+ * by ./port-sink.ts's own write-window check -- defense in depth against the RETAINED-vs-PEAK
  * distinction: Electron structured-clones a WriteMessage into this process
  * BEFORE anything here runs, so a hostile renderer's oversized chunk has
  * already cost the memory by the time the window check would reject it.
@@ -41,7 +45,7 @@ export function isWriteMessage (value: unknown): value is WriteMessage {
   if (typeof value !== 'object' || value === null || !hasStringHandleId(value)) return false
   if ((value as { kind?: unknown }).kind !== 'write') return false
   const chunk = (value as { chunk?: unknown }).chunk
-  return chunk instanceof Uint8Array && chunk.byteLength <= LIMITS.writeWindowBytes
+  return chunk instanceof Uint8Array && chunk.buffer.byteLength <= LIMITS.writeWindowBytes
 }
 
 export function isWriteEndMessage (value: unknown): value is WriteEndMessage {
@@ -67,7 +71,7 @@ export function isDatagramCreditMessage (value: unknown): value is DatagramCredi
 }
 
 /**
- * `data.byteLength` is bounded HERE as well as by the adapter's own check, for
+ * The datagram's whole buffer is bounded HERE as well as by the adapter's own check, for
  * the same retained-vs-peak reason isWriteMessage gives: Electron has already
  * structured-cloned the message into this process before any of this runs.
  *
@@ -82,8 +86,8 @@ export function isSendMessage (value: unknown): value is SendMessage {
   const data = (value as { data?: unknown }).data
   const address = (value as { address?: unknown }).address
   const port = (value as { port?: unknown }).port
-  return data instanceof Uint8Array && data.byteLength <= LIMITS.maxDatagramBytes &&
-    typeof address === 'string' && address.length > 0 &&
+  return data instanceof Uint8Array && data.buffer.byteLength <= LIMITS.maxDatagramBytes &&
+    typeof address === 'string' && address.length > 0 && address.length <= MAX_ADDRESS_LENGTH &&
     typeof port === 'number' && Number.isInteger(port) && port > 0 && port <= 65535 &&
     isHopLimit((value as { ttl?: unknown }).ttl)
 }
