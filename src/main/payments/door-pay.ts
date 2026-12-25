@@ -63,8 +63,10 @@ export function orderOf (value: PlainValue, codes: readonly string[]): { readonl
   if (!Array.isArray(accepts) || accepts.length === 0 || accepts.length > MAX_ACCEPTS || !Number.isSafeInteger(deadlineAt)) return undefined
   const symbol = unit['symbol']
   const decimals = unit['decimals'] as number
+  // The unit is named without a test network (`USDC@sepolia` is priced in USDC), which is how a page's request names it and the stored payment reads it.
+  const priced = symbol.split('@', 1)[0] as string
   // The person's limits are counted in the unit's decimals, so those of a unit the browser lists are the browser's.
-  if ((listedDecimalsOf(symbol) ?? decimals) !== decimals) return undefined
+  if ((listedDecimalsOf(priced) ?? decimals) !== decimals) return undefined
   let price: bigint | undefined
   const read = accepts.map((each) => {
     // Whatever else the way carries is the sheet's to read (`pay-offer.ts`), held here to text of a bounded length.
@@ -84,11 +86,11 @@ export function orderOf (value: PlainValue, codes: readonly string[]): { readonl
   const value0 = rows[0] as NonNullable<(typeof read)[number]>
   return {
     offer: {
-      amount: { value: value0.amount, unit: symbol, decimals },
+      amount: { value: value0.amount, unit: priced, decimals },
       accepts: rows.map(({ asset, ways }, index) => ({ ...ways, index, asset })),
       deadlineAt: deadlineAt as number
     },
-    ask: { unit: { symbol, decimals }, accepts: rows.map(({ asset, amount }) => ({ asset, amount, until: deadlineAt as number })) }
+    ask: { unit: { symbol: priced, decimals }, accepts: rows.map(({ asset, amount }) => ({ asset, amount, until: deadlineAt as number })) }
   }
 }
 
