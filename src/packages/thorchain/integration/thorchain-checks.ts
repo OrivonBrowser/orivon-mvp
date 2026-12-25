@@ -2,7 +2,7 @@
 // never believed: the vault it lists must be one this build can pay, the router must be the one pinned for the chain, the fee must be
 // in the asset asked for, and the memo it wrote must be the swap the browser would have written.
 
-import { decodeAddress } from '../../coin-lib/btc/btc-address.js'
+import { decodeAddress, networkAccepts } from '../../coin-lib/btc/btc-address.js'
 import type { BtcNetwork } from '../../coin-lib/btc/btc-address.js'
 import { isPinnedRouter, pinnedRouter } from './router.js'
 import { isPinnedContract, MAINNET_CHAIN_ID } from '../../coin-lib/eth/tokens.js'
@@ -84,7 +84,7 @@ export function quoteRefusal (quote: SwapQuote, ask: QuoteAsk, vault: InboundAdd
 export function destinationRefusal (to: ThorAsset, destination: string, network: BtcNetwork): string | undefined {
   if (to.chain === 'BTC') {
     const decoded = decodeAddress(destination)
-    return decoded === null || decoded.network !== network || decoded.legacy ? 'not a Bitcoin address of this network' : undefined
+    return decoded === null || !networkAccepts(network, decoded) ? 'not a Bitcoin address of this network' : undefined
   }
   const bytes = parseAddress(destination)
   if (bytes === null) return 'not an Ethereum address'
