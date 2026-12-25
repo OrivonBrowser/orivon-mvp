@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 
 const { served, contents, DEFAULT_SESSION, sessions } = vi.hoisted(() => ({
   served: new Set<string>(),
-  contents: [] as Array<{ id: number, session: unknown, url: string, isDestroyed: () => boolean, getURL: () => string, mainFrame?: { processId: number, origin?: string } }>,
+  contents: [] as Array<{ id: number, session: unknown, url: string, isDestroyed: () => boolean, getURL: () => string, mainFrame?: { processId: number, origin?: string }, opener?: object | null }>,
   DEFAULT_SESSION: { name: 'default' },
   sessions: new Map<string, { name: string }>()
 }))
@@ -96,12 +96,13 @@ describe('the pages that share a renderer process', () => {
 })
 
 describe('the pages that show no address of their own', () => {
-  it('are those whose main frame runs as the origin, and none that show a web address', () => {
-    const at = (id: number, url: string, origin: string): void => { contents.push({ id, session: DEFAULT_SESSION, url, isDestroyed: () => false, getURL: () => url, mainFrame: { processId: id, origin } }) }
+  it('are the popups whose main frame runs as the origin: none that show a web address, and no view a tab parked', () => {
+    const at = (id: number, url: string, origin: string, opener: object | null = {}): void => { contents.push({ id, session: DEFAULT_SESSION, url, isDestroyed: () => false, getURL: () => url, mainFrame: { processId: id, origin }, opener }) }
     at(1, 'about:blank', KEPT)
     at(2, `blob:${KEPT}/6f1c`, KEPT)
     at(3, 'about:blank', PLAIN)
     at(4, `${KEPT}/a`, KEPT)
+    at(6, 'about:blank', KEPT, null)
     page(5, DEFAULT_SESSION, 'about:blank')
     expect(blankPagesOf(KEPT).map((found) => (found as unknown as { id: number }).id)).toEqual([1, 2])
   })

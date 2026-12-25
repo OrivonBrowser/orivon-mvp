@@ -9,7 +9,7 @@ import type { WebContents } from 'electron'
 import { isCarryPageUrl } from '../../loader/electron/carry-page.js'
 import { markEndedOnPurpose, takeEndedOnPurpose } from '../diagnostics/crash-lookup.js'
 import { isDashboardSessionFor } from '../newtab/dashboard-sessions.js'
-import { blankPagesOf, pagesInProcesses, pagesOfOrigin, processOf } from '../app-setup/pages-of-origin.js'
+import { blankPagesOf, isPopup, pagesInProcesses, pagesOfOrigin, processOf } from '../app-setup/pages-of-origin.js'
 import { reloadStalePage } from './stale-pages.js'
 
 /** Loads `page` again and resolves once the new document has committed, or the page is gone. */
@@ -216,7 +216,7 @@ export async function endEarlierPages (origin: string, isEntering: (page: WebCon
   // The page sent in keeps its renderer, so the pages that share it and show no address of their own are closed instead of ended with it.
   const entering = shown.filter(isEntering)
   const stays = new Set([...processesOf(entering)].filter((process) => !processes.has(process)))
-  const blankBeside = (): readonly WebContents[] => pagesInProcesses(stays).filter((page) => !shells(page) && !ofDashboard(page) && !isHttpsAddress(page.getURL()))
+  const blankBeside = (): readonly WebContents[] => pagesInProcesses(stays).filter((page) => !shells(page) && !ofDashboard(page) && !isHttpsAddress(page.getURL()) && isPopup(page))
   const beside = blankBeside()
   // Its scripts run until the visit's load commits, so what they open in the meantime is closed then.
   for (const page of entering) page.once('did-navigate', () => { for (const late of blankBeside()) late.close({ waitForBeforeUnload: false }) })
