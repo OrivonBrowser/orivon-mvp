@@ -9,7 +9,7 @@ import { DEFAULT_LOAD_ORDER } from '../../../protocols/resolution/load-order.js'
 import type { LoadRow } from '../../../protocols/resolution/load-order.js'
 import type { SchemeRowSource } from '../../../protocols/verifier-host/scheme-row-source.js'
 import { IPFS_PACKET } from '../listing.js'
-import { EXTRA_ROOTS_VALUE } from '../extra-roots-offer.js'
+import { EXTRA_ROOTS_READING, EXTRA_ROOTS_VALUE } from '../extra-roots-offer.js'
 import { systemRoots } from '../../../protocols/system-roots.js'
 import { createPinningSection } from './pinning/pinning-section.js'
 import { relayOptions } from '../node/relay.js'
@@ -84,10 +84,11 @@ export function installIpfsPackage (ctx: SubsystemContext, inputs: IpfsPackageIn
   // The node's page and the reader's page judge records by the time the browser was told, and the node's own clock is moved by it.
   // It also checks certificates against its own list, so it is lent the roots this computer's store adds (`../extra-roots-offer.ts`).
   if (node !== null) {
-    let extraRoots = ''
-    const readRoots = (): void => { void systemRoots.extra().then((roots) => { extraRoots = roots.join('\n') }) } // orivon:floating-ok -- the read catches its own failure and answers no roots
+    // Unset until the store has been read (`extra` answers none for a read that outlasts its wait), so the page never takes a read under way for no roots.
+    let extraRoots: string | undefined
+    const readRoots = (): void => { void systemRoots.extra().then((roots) => { if (systemRoots.count() !== null) extraRoots = roots.join('\n') }) } // orivon:floating-ok -- the read catches its own failure and answers no roots
     readRoots()
-    lendHostValues(node, () => { readRoots(); return { ...clockLeadValues(), [EXTRA_ROOTS_VALUE]: extraRoots } })
+    lendHostValues(node, () => { readRoots(); return { ...clockLeadValues(), [EXTRA_ROOTS_VALUE]: extraRoots ?? EXTRA_ROOTS_READING } })
   }
   // The reader's page asks a name service for an IPNS record only while the person's lookup-service switch is on: it reads the switch from the values its host is lent, which is what the node's page last reported.
   const reader = integrationPrincipal(originOf(IPFS_PACKET), IPFS_DECLARATION_ID)
