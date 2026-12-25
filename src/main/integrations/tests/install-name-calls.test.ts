@@ -137,8 +137,8 @@ describe('a new version of a name resolver that declares contracts', () => {
   const contractsOf = (made: Rig): readonly NameCallContract[] => (made.integrations.entries().find((entry) => entry.id === `${ORIGIN}#demo`)?.declaration as { readonly contracts?: readonly NameCallContract[] } | undefined)?.contracts ?? []
   const listing = (...entries: readonly NameCallContract[]): readonly MixProvider[] => [{ name: 'Fixture provider', first: true, says: { level: 3 }, nameCalls: entries.map(nameCallHashOf) }]
 
-  it('reads a change that only narrows its contracts as a move that asks nothing and applies nothing, so the contracts the person accepted stay the ones a signing sheet reads', async () => {
-    const { made, up } = await installedThenServing(withPage(resolverOf([claimOnly])))
+  it('reads a change of only its contracts as a move that asks nothing and applies nothing, so the contracts the person accepted stay the ones a signing sheet reads', async () => {
+    const { made, up } = await installedThenServing(withPage(resolverOf([describing(held)])), [claimOnly])
     const read = await buildInstallPlan({ ...made.deps, skipRunnableGate: true }, { hintedUrl: ORIGIN })
     if (!read.ok) throw new Error('unreadable')
     const plan = planUpdate(made.deps, installedOf(made.integrations.entries(), ORIGIN), read.plan)
@@ -146,17 +146,7 @@ describe('a new version of a name resolver that declares contracts', () => {
     expect([plan.asks, plan.refusals]).toEqual([false, []])
     expect(await up.updates.check(ORIGIN)).toEqual({ outcome: 'none' })
     expect(made.asked).toEqual([])
-    expect(contractsOf(made)).toEqual([describing(held)])
-  })
-
-  it('counts a function a contract newly lists as asking for more, so it is never applied unasked', async () => {
-    const { made } = await installedThenServing(withPage(resolverOf([describing(held)])), [claimOnly])
-    const read = await buildInstallPlan({ ...made.deps, skipRunnableGate: true }, { hintedUrl: ORIGIN })
-    if (!read.ok) throw new Error('unreadable')
-    const plan = planUpdate(made.deps, installedOf(made.integrations.entries(), ORIGIN), read.plan)
-    expect(plan.items.map((item) => item.kind)).toEqual(['widened'])
-    expect(plan.items[0]?.facts).toEqual(['It now reads contract calls it did not read before'])
-    expect(plan.asks).toBe(true)
+    expect(contractsOf(made)).toEqual([claimOnly])
   })
 
   it('applies a changed contract that comes with a widening the person took, after the install checks, and no provider has confirmed the contract it became', async () => {

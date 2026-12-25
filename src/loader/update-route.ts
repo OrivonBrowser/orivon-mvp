@@ -191,8 +191,11 @@ function supplied (declaration: Integration): readonly string[] | typeof EVERY {
   }
 }
 
-/** Whether a resolver newly lists a contract it may read calls to, or more calls of one it lists. */
-function newCalls (installed: Integration, next: Integration): boolean {
+/**
+ * Whether a resolver newly lists a contract it may read calls to, or more calls of one it lists. It is no widening by itself (a contract is read only once the score providers list it,
+ * and an update of contracts alone moves nothing unasked); an update that asks anyway says it.
+ */
+export function newCalls (installed: Integration, next: Integration): boolean {
   if (next.type !== 'name-resolution') return false
   const was = installed.type === 'name-resolution' ? installed.contracts ?? [] : []
   return (next.contracts ?? []).some(({ functions, ...call }) => !was.some(({ functions: held, ...prior }) =>
@@ -269,7 +272,7 @@ function runsAnotherWay (installed: Integration, next: Integration): boolean {
 /**
  * What `next` asks for that `installed`, the declaration the person was asked about, did not: a background
  * run, another way of running, a code newly used or made mandatory, a capability kind or a pattern, quota, socket count or curve of one that the accepted
- * declaration did not cover, a web host a name resolver newly lists as a gateway or a contract it newly lists, a new say in how sites load, a server newly named by an integration that opens connections or one that drops its list of servers, a code, namespace,
+ * declaration did not cover, a web host a name resolver newly lists as a gateway a new say in how sites load, a server newly named by an integration that opens connections or one that drops its list of servers, a code, namespace,
  * scheme, tunnel kind, leg, record type or output newly supplied, a new address to reach, new keys, a panel,
  * a standard whose definition changed.
  * `null` when it asks for nothing more, a rename or a narrowing included. `'removed'` and `'type-changed'`
@@ -300,7 +303,6 @@ export function integrationWideningFrom (installed: Integration, next: Integrati
     ...(newCodes.length > 0 && { uses: newCodes }),
     ...(kinds.length > 0 && { capabilities: kinds }),
     ...(hosts.length > 0 && { gateways: hosts }),
-    ...(newCalls(installed, next) && { calls: true as const }),
     ...(loading.length > 0 && { loading }),
     ...(provides.length > 0 && { provides }),
     ...(reaches(next).some((address) => !reachedBefore.has(address)) && { reach: true as const }),

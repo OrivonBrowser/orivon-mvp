@@ -7,7 +7,7 @@ import type { Integration } from '../../contracts/index.js'
 import { contentCid } from '../../broker/policy/pin.js'
 import type { Principal } from '../../broker/policy/principal.js'
 import { keysOf } from '../../integrations/registry-model.js'
-import { integrationWideningFrom } from '../../loader/update-route.js'
+import { integrationWideningFrom, newCalls } from '../../loader/update-route.js'
 import type { IntegrationWidening, LoadingChange } from '../../loader/load-result.js'
 import { effectiveHosting } from '../../loader/manifest/integrations.js'
 import { BACKGROUND_GRANT_ID, BROWSER_CALLS_GRANT_ID, nameResolutionRow } from '../../standards/risk-table.js'
@@ -120,7 +120,7 @@ function factsOf (installed: Integration, next: Integration, widening: Integrati
     ...(widening.hosting === true ? ['It now runs another way'] : []),
     ...(provides.length === 0 ? [] : [`It now supplies ${provides.slice(0, MOST_LISTED).join(', ')}${provides.length > MOST_LISTED ? ' and more' : ''}`]),
     ...(widening.reach === true ? ['It now reaches an address it did not reach before'] : []),
-    ...(widening.calls === true ? ['It now reads contract calls it did not read before'] : []),
+    ...(newCalls(installed, next) ? ['It now reads contract calls it did not read before'] : []),
     ...(widening.loading ?? []).map((change) => LOADING_WORDS[change]),
     ...(widening.keys === true ? ['It now holds keys it did not hold before'] : []),
     ...(widening.capabilities?.includes('devices.hid') === true ? ['It now lists a device filter it did not list before'] : []),
@@ -151,9 +151,9 @@ function ownRowGrew (installed: Integration, next: Integration): boolean {
   return installed.type === 'link-scheme' && next.type === 'link-scheme' && next.opens === 'payment' && installed.opens !== 'payment'
 }
 
-/** Whether a row of the offered declaration asks about something the update widened: a capability kind, the hosts a name resolver newly lists or the contracts it newly reads, or what its own row now says. */
+/** Whether a row of the offered declaration asks about something the update widened: a capability kind, the hosts a name resolver newly lists or the contract calls it newly reads, or what its own row now says. */
 function widenedRow (grant: PlannedGrant, widening: IntegrationWidening, installed: Integration, next: Integration): boolean {
-  return (grant.id === next.type && ownRowGrew(installed, next)) || (grant.id === NAME_CALLS_GRANT_ID && widening.calls === true) || (grant.capability !== undefined && widening.capabilities?.includes(grant.capability) === true) || (grant.id === GATEWAYS_GRANT_ID && (widening.gateways ?? []).length > 0)
+  return (grant.id === next.type && ownRowGrew(installed, next)) || (grant.id === NAME_CALLS_GRANT_ID && newCalls(installed, next)) || (grant.capability !== undefined && widening.capabilities?.includes(grant.capability) === true) || (grant.id === GATEWAYS_GRANT_ID && (widening.gateways ?? []).length > 0)
 }
 
 function itemOf (held: InstalledRow, offered: InstallPlan, files: OfferedFiles | undefined): UpdateItem {

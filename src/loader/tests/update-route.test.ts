@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest'
 import type { Integration, Manifest } from '../../contracts/index.js'
 import { createLoader } from '../index.js'
 import type { LoadContext, LoadResult } from '../index.js'
-import { integrationWideningFrom, integrationsChangedBetween } from '../update-route.js'
+import { integrationWideningFrom, integrationsChangedBetween, newCalls } from '../update-route.js'
 import { MANIFEST_URL, ORIGIN, PUBLIC_RESOLVER, manifestJson, memoryStorage, stubFetch, utf8 } from './test-helpers.js'
 
 const NO_GRANTS: LoadContext = { grantedPatterns: {}, versionFloor: '0.0.0', acknowledgedRollbackVersion: undefined }
@@ -392,12 +392,12 @@ describe('integrationWideningFrom: every part of a declaration that lets it do m
     expect(widened(links, { opens: 'payment' })).toEqual({ id: 'links', provides: ['LINK_PAYMENT_0_1'] })
   })
 
-  it('counts a contract a resolver newly reads calls to, not one it drops', () => {
+  it('tells a contract call newly read from one dropped, and neither asks by itself', () => {
     const call = { chainId: 1, namespace: '.sol', address: '0x1', functions: [{ signature: 'a()' }, { signature: 'b()' }] }
-    expect(widened(resolver, { contracts: [call] })).toEqual({ id: 'sol', calls: true })
     const held = { ...resolver, contracts: [call] } as unknown as Integration
-    expect(widened(held, { contracts: [] })).toBeNull()
-    expect(widened(held, { contracts: [{ ...call, functions: [{ signature: 'a()' }] }] })).toBeNull()
+    expect(newCalls(resolver, held)).toBe(true)
+    expect(newCalls(held, { ...held, contracts: [{ ...call, functions: [{ signature: 'a()' }] }] } as unknown as Integration)).toBe(false)
+    expect(integrationWideningFrom(resolver, held)).toBeNull()
   })
 
   it('counts what gives a protocol a new say in how sites load', () => {

@@ -7,10 +7,10 @@ import { SHA256_PATTERN } from '../../integrations/library-ref.js'
 import { NO_LIBRARIES_STATUS } from '../libraries/library-rows.js'
 import type { LibrariesFacts } from '../libraries/library-rows.js'
 import { NoRoomToProtect } from '../libraries/library-store.js'
-import { moveServedClaim } from '../../integrations/claim-order.js'
+import { moveServedClaim, shippedRow } from '../../integrations/claim-order.js'
 import { backToBuiltIn, makeDefault, move, moveInList, replaceActive, setState } from '../../integrations/registry-edit.js'
 import type { RegistryEdit, RegistryReplacement } from '../../integrations/registry-edit.js'
-import { DEFAULTED_TYPES, findEntry, groupOf, isDashboardChoice } from '../../integrations/registry-model.js'
+import { DEFAULTED_TYPES, findEntry, groupOf, isDashboardChoice, entriesOf } from '../../integrations/registry-model.js'
 import { loadTableOf } from '../../protocols/resolution/load-order.js'
 import type { PaymentRulesSettings } from '../payments/payment-rules-settings.js'
 import { paymentRulesReply, setAsidePaymentRules, setPaymentRule } from './payment-rules-reply.js'
@@ -147,6 +147,9 @@ const reply = (refusal: ChangeRefusal): DomainReply => ({ ok: false, reason: ref
 const TURNED_OFF: DomainReply = { ok: false, reason: 'turned-off' }
 
 export function integrationsDomain (deps: IntegrationsDomainDeps): InternalDomain {
+  /** The question a row asks before it takes its key: what it signs, reads or serves. */
+  const askingUse = (row: IntegrationEntry | undefined): IntegrationsDomainDeps['useCrypto'] =>
+    row?.type === 'crypto' ? deps.useCrypto : row?.type === 'ai-agent' ? deps.useAgent : row?.type === 'protocol' ? deps.useProtocol : undefined
   const { service } = deps
   const kept = keptCommands(service, deps)
   const packaged = packageCommands(service, deps.packages, { ...(deps.detail?.scoreOf === undefined ? {} : { scoreOf: deps.detail.scoreOf }), ...(deps.marks === undefined ? {} : { markOf: deps.marks.markOf }), ...(deps.iconsOf === undefined ? {} : { iconsOf: deps.iconsOf }), ...(deps.detail?.folderName === undefined ? {} : { folderName: deps.detail.folderName }) }, deps.addCarried)
@@ -304,9 +307,7 @@ export function integrationsDomain (deps: IntegrationsDomainDeps): InternalDomai
           const follows = row === undefined ? undefined : service.inStep.wordsOf(row)
           if (follows !== undefined) return { ok: false, reason: 'in-step', detail: inStepRefusal(follows) }
           if (state === 'on' && row !== undefined && isDashboardChoice(row) && deps.useDashboard !== undefined) return await deps.useDashboard(ref, caller)
-          if (state === 'on' && row?.type === 'crypto' && deps.useCrypto !== undefined) return await deps.useCrypto(ref, caller)
-          if (state === 'on' && row?.type === 'ai-agent' && deps.useAgent !== undefined) return await deps.useAgent(ref, caller)
-          if (state === 'on' && row?.type === 'protocol' && deps.useProtocol !== undefined) return await deps.useProtocol(ref, caller)
+          if (state === 'on' && askingUse(row) !== undefined) return await askingUse(row)!(ref, caller)
           if (state !== 'off' && row !== undefined && turnedOff(row)) return TURNED_OFF
           // A row of the load order is a source of content: the owner's own record is loaded or not, never asked about.
           const extensionId = extensionIdOf(row)
@@ -320,9 +321,7 @@ export function integrationsDomain (deps: IntegrationsDomainDeps): InternalDomai
           const row = ref === undefined ? undefined : findEntry(service.entries(), ref)
           // A dashboard sees what is installed, a Crypto decides what is signed, an agent reads what is asked, a protocol serves its scheme's pages: each asks first.
           if (ref !== undefined && row !== undefined && isDashboardChoice(row) && deps.useDashboard !== undefined) return await deps.useDashboard(ref, caller)
-          if (ref !== undefined && row?.type === 'crypto' && deps.useCrypto !== undefined) return await deps.useCrypto(ref, caller)
-          if (ref !== undefined && row?.type === 'ai-agent' && deps.useAgent !== undefined) return await deps.useAgent(ref, caller)
-          if (ref !== undefined && row?.type === 'protocol' && deps.useProtocol !== undefined) return await deps.useProtocol(ref, caller)
+          if (ref !== undefined && askingUse(row) !== undefined) return await askingUse(row)!(ref, caller)
           return makeDefaultOf(request)
         }
         case 'useDashboard': {
@@ -334,6 +333,10 @@ export function integrationsDomain (deps: IntegrationsDomainDeps): InternalDomai
           // `type` names the command, so the integration type of the group travels as `kind`.
           if (!isType(request.kind) || !isText(request.key, MAX_KEY_LENGTH)) return INVALID
           const { kind, key } = request
+          // The way back to a shipped package's row asks what making it the default asks.
+          const shipped = kind === 'link-scheme' ? undefined : shippedRow(entriesOf(service.entries(), kind, key), service.own)
+          const ask = shipped?.builtIn === false && shipped.state !== 'on' ? askingUse(shipped) : undefined
+          if (shipped !== undefined && ask !== undefined) return await ask({ id: shipped.id, key }, caller)
           // A link scheme's way back also forgets the app that was only chosen, as it stood for nothing else.
           return change((entries) => kind === 'link-scheme' ? forgetHandler(entries, key) : backToBuiltIn(entries, kind, key, service.own))
         }
