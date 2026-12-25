@@ -216,7 +216,7 @@ describe('forgetting every site\'s answers', () => {
         history: { removeRange: () => {}, clear: () => {} },
         zoom: { clear: () => {} },
         siteSettings: { resetAll: () => { resetAllSiteSettings(controller, devices) } },
-        websites: { clearData: async () => {}, clearStorageData: async () => {} },
+        websites: { clearData: async () => {}, clearStorageData: async () => {}, cookies: { get: async () => [], remove: async () => {}, set: async () => {}, flushStore: async () => {} } },
         appSessions: async () => [],
         forgetNameSchemes: async () => {},
         now: () => 0

@@ -6,6 +6,9 @@ import type { CookieLike } from './cookie-list.js'
 import { removeCookies } from './cookie-runner.js'
 import type { CookieJar } from './cookie-runner.js'
 
+/** A session as far as its stored data goes. */
+export type StoredDataSession = Pick<Session, 'clearData'> & { readonly cookies: CookieJar }
+
 /** Every kind `clearData` can remove but cookies. */
 export const DATA_WITHOUT_COOKIES = ['backgroundFetch', 'cache', 'downloads', 'fileSystems', 'indexedDB', 'localStorage', 'serviceWorkers', 'webSQL'] as const
 
@@ -21,7 +24,7 @@ export async function removeCookiesWhere (jar: CookieJar, picks: (host: string) 
 }
 
 /** Everything `origin` stored in `session`: its storage by origin, and the cookies of its host and no other. */
-export async function clearOriginData (session: Pick<Session, 'clearData' | 'cookies'>, origin: string): Promise<void> {
+export async function clearOriginData (session: StoredDataSession, origin: string): Promise<void> {
   await session.clearData({ origins: [origin], dataTypes: [...DATA_WITHOUT_COOKIES] })
   const hosts = hostsOf([origin])
   await removeCookiesWhere(session.cookies, (host) => hosts.has(host))

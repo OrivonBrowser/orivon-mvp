@@ -225,6 +225,19 @@ describe('clearing browsing data', () => {
       expect(stored).toEqual(['sub.kept.eth'])
     })
 
+    it('forgets which sites had storage in a profile only once the profiles were cleared, sparing the apps', async () => {
+      const { deps, websites } = setup()
+      const forgetSiteRecords = vi.fn()
+      const withRecords = { ...deps, forgetSiteRecords, appOrigins: () => [KEPT] }
+      await clearBrowsingData({ ...NOTHING, cache: true, history: 'all', appData: true }, withRecords)
+      expect(forgetSiteRecords).not.toHaveBeenCalled()
+      websites.clearData.mockRejectedValueOnce(new Error('busy'))
+      await clearBrowsingData({ ...NOTHING, siteData: true }, withRecords)
+      expect(forgetSiteRecords).not.toHaveBeenCalled()
+      await clearBrowsingData({ ...NOTHING, siteData: true }, withRecords)
+      expect(forgetSiteRecords).toHaveBeenCalledWith(new Set([KEPT]))
+    })
+
     it('asks for no exclusion while no app runs there', async () => {
       const { deps, websites } = setup()
       await clearBrowsingData({ ...NOTHING, siteData: true }, { ...deps, appOrigins: () => [] })
