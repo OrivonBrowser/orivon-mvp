@@ -114,11 +114,12 @@ the count (`ensureMeasured`), so nothing is persisted and nothing drifts across 
 `writeFile`, a handle's `write` and `writable()` charge only growth (a handle opened to append
 grows by every byte); `rm`, `rename`, `truncate` and a truncating `open` give bytes back.
 
-- **Over-counts, towards `'limit'`, never past it.** Concurrent writes to one path each charge
-  their own growth.
-- **Under-counts, bounded.** A removed or replaced file still open through a handle keeps its
-  bytes on disk after they are given back, bounded by the files the origin may hold open and ending
-  when the handles close.
+- **Turns** (`fs-books.ts`). What reads a size and gives back a difference (`writeFile`, `rm`,
+  `rename`, `truncate`, a truncating open) runs alone for its origin; a handle's writes, which charge
+  before they add, run together. A blocking call cannot wait, so it gives nothing back while one that
+  runs alone is under way: that over-counts until the next start.
+- **A removed or replaced file still open** through a handle keeps its bytes counted until the last
+  handle on it closes. Windows does not report such a file, so there they are given back at once.
 - Files picked with `fs.userSelected` charge the same count but are outside the measurement, so
   what is given back for them never exceeds what was charged for them (`quota-bytes.ts`).
 

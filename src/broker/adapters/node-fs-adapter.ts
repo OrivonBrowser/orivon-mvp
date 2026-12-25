@@ -9,7 +9,7 @@
 // here instead.
 
 import {
-  chmodSync, closeSync, constants, existsSync, fchmodSync, fstatSync, openSync, lstatSync, mkdirSync, readdirSync, readlinkSync, realpathSync, renameSync, rmdirSync, rmSync, statSync, utimesSync, writeFileSync
+  chmodSync, closeSync, constants, existsSync, fchmodSync, fstatSync, openSync, opendirSync, lstatSync, mkdirSync, readdirSync, readlinkSync, realpathSync, renameSync, rmdirSync, rmSync, statSync, utimesSync, writeFileSync
 } from 'node:fs'
 import type { Dirent } from 'node:fs'
 import {
@@ -243,7 +243,17 @@ export function nodeFs (userDataPath: string): BrokerFs {
     rename: async (from, to) => { await fsRename(from, to) },
     open: openFile,
     diskUsage,
+    fileId,
     sync: nodeFsSync
+  }
+}
+
+function fileId (path: string): string | undefined {
+  try {
+    const s = lstatSync(path, { bigint: true })
+    return s.ino === 0n ? undefined : `${String(s.dev)}:${String(s.ino)}`
+  } catch {
+    return undefined
   }
 }
 
@@ -297,7 +307,16 @@ const nodeFsSync: BrokerFsSync = {
   },
   rm: (path, opts) => { rmSync(path, { recursive: opts?.recursive ?? false }) },
   rename: (from, to) => { renameSync(from, to) },
-  diskUsage: (path, maxEntries) => diskUsageSync(path, { left: maxEntries ?? Infinity })
+  diskUsage: (path, maxEntries) => diskUsageSync(path, { left: maxEntries ?? Infinity }),
+  holdsMoreThan: (path, max) => {
+    const folder = opendirSync(path)
+    try {
+      for (let count = 0; folder.readSync() !== null; count += 1) if (count === max) return true
+      return false
+    } finally {
+      folder.closeSync()
+    }
+  }
 }
 
 /** `diskUsage`, blocking: lstat, never stat, so a symlink is counted as itself and never followed. `budget.left` entries remain; `null` once the tree needs more. */

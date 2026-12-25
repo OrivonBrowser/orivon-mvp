@@ -24,8 +24,9 @@ import { fail, isOrivonErrorLike } from '../errors.js'
 import { mapIoError } from '../io-errors.js'
 import { CONFINEMENT_ERROR_CODE, confinePath, fileNameOf } from '../policy/paths.js'
 import { createFileHandleWrapper, TRUNCATING_FLAGS, VALID_OPEN_FLAGS } from './fs-handle-wrapper.js'
-import { createFsEntries, READS_ROOT } from './fs-entries.js'
-import { bytesAt, fileSize } from './quota-bytes.js'
+import { createFsEntries, READS_ROOT, SYNC_LIST_ENTRY_LIMIT } from './fs-entries.js'
+import { bytesAt, fileSize, namesOneFile } from './quota-bytes.js'
+import type { FsBooks } from './fs-books.js'
 import type { ConfinedForOrigin } from './fs-entries.js'
 import type { HandleTable } from '../handles/handles.js'
 import type { FailableFileHandle, OperationScope } from '../handles/handle-contracts.js'
@@ -48,6 +49,8 @@ export interface FsCapabilityOptions {
   readonly deps: CreateBrokerOptions
   readonly handleTable: HandleTable
   readonly ledger: GrantLedger
+  /** ./fs-books.ts, one for the broker. */
+  readonly books: FsBooks
   /** Origin normalisation plus the malformed-origin 'internal' throw -- ../index.ts's own `canonical`, shared rather than redefined here. */
   readonly canonical: (origin: string) => string
 }
@@ -59,7 +62,7 @@ export interface FsCapabilityOptions {
  * builds instead (a different authorisation shape entirely); `../index.ts`
  * spreads both factories' results into one `fs` object.
  */
-export function createFsCapability ({ deps, handleTable, ledger, canonical }: FsCapabilityOptions): Omit<Broker['fs'], 'userSelected'> {
+export function createFsCapability ({ deps, handleTable, ledger, books: { turns, openFiles }, canonical }: FsCapabilityOptions): Omit<Broker['fs'], 'userSelected'> & { forgetUsage: (key: string) => void } {
   /**
    * The `fs` capability check plus path confinement, shared by every method
    * below (Rule 3 -- these were byte-for-byte the same logic before this
@@ -124,7 +127,7 @@ export function createFsCapability ({ deps, handleTable, ledger, canonical }: Fs
   // FailableFileHandle shape are ./fs-handle-wrapper.ts now -- shared with
   // ./user-selected.ts, which needs the identical wrapping for a
   // picked file (Rule 3). `open` below is this file's only caller.
-  const { toFailableFileHandle } = createFileHandleWrapper({ handleTable, ledger })
+  const { toFailableFileHandle } = createFileHandleWrapper({ handleTable, ledger, turns })
 
   // The quota counts what the origin's files occupy, measured once per
   // session before anything charges or frees bytes (README.md's Design
@@ -146,6 +149,12 @@ export function createFsCapability ({ deps, handleTable, ledger, canonical }: Fs
       measured.set(key, pending)
     }
     await pending
+  }
+
+  /** For an origin whose count was dropped (../forget-origin.ts): what it still holds is measured again. */
+  function forgetUsage (key: string): void {
+    measured.delete(key)
+    measuredDone.delete(key)
   }
 
   /**
@@ -207,12 +216,18 @@ export function createFsCapability ({ deps, handleTable, ledger, canonical }: Fs
     }
   }
 
-  /** `bytesAt`, blocking. */
-  function bytesAtSync (path: string): number {
+  /** What a removal gives back, less what open files keep on the disk. */
+  function releaseRemoved (key: string, freed: number): void {
+    if (freed > 0) ledger.releaseFsBytes(key, Math.max(0, freed - openFiles.keptBytes(key, ledger)))
+  }
+
+  /** `bytesAt`, blocking. A tree that cannot be walked was not counted, so no blocking removal takes it on. */
+  function bytesAtSync (path: string, recursive: boolean): number {
     let usage: number | null
     try {
       usage = syncIo().diskUsage(path, SYNC_WALK_ENTRY_LIMIT)
     } catch {
+      if (recursive) throw tooLargeForSync()
       return 0
     }
     if (usage === null) throw tooLargeForSync()
@@ -235,7 +250,7 @@ export function createFsCapability ({ deps, handleTable, ledger, canonical }: Fs
       if (growth > 0) ledger.releaseFsBytes(key, growth)
       throw error
     }
-    if (growth < 0) ledger.releaseFsBytes(key, -growth)
+    if (growth < 0 && !turns.freeingNow(key)) ledger.releaseFsBytes(key, -growth)
   }
 
   function mkdirSync (origin: string, path: string, opts?: { recursive?: boolean }): void {
@@ -243,7 +258,10 @@ export function createFsCapability ({ deps, handleTable, ledger, canonical }: Fs
   }
 
   function readdirSync (origin: string, path: string): readonly string[] {
-    return syncIo().readdir(confineForOrigin(canonical(origin), path, READS_ROOT).resolved)
+    const { resolved } = confineForOrigin(canonical(origin), path, READS_ROOT)
+    const io = syncIo()
+    if (io.holdsMoreThan?.(resolved, SYNC_LIST_ENTRY_LIMIT) === true) throw tooLargeForSync()
+    return io.readdir(resolved)
   }
 
   function statSync (origin: string, path: string): RawFileStat {
@@ -256,9 +274,9 @@ export function createFsCapability ({ deps, handleTable, ledger, canonical }: Fs
     const { resolved } = confineForOrigin(key, path)
     const io = syncIo()
     ensureMeasuredSync(key)
-    const freed = bytesAtSync(resolved)
+    const freed = bytesAtSync(resolved, opts?.recursive === true)
     io.rm(resolved, opts)
-    ledger.releaseFsBytes(key, freed)
+    if (!turns.freeingNow(key)) releaseRemoved(key, freed)
   }
 
   /** `rename`'s blocking twin: both sides confined independently, and a file the rename replaces gives its bytes back. */
@@ -268,9 +286,9 @@ export function createFsCapability ({ deps, handleTable, ledger, canonical }: Fs
     const destination = confineForOrigin(key, to)
     const io = syncIo()
     ensureMeasuredSync(key)
-    const replaced = source.resolved === destination.resolved ? 0 : fileSizeSync(destination.resolved)
+    const replaced = namesOneFile(deps.fs, source.resolved, destination.resolved) ? 0 : fileSizeSync(destination.resolved)
     io.rename(source.resolved, destination.resolved)
-    ledger.releaseFsBytes(key, replaced)
+    if (!turns.freeingNow(key)) releaseRemoved(key, replaced)
   }
 
   async function readFile (origin: string, path: string): Promise<Uint8Array> {
@@ -285,15 +303,15 @@ export function createFsCapability ({ deps, handleTable, ledger, canonical }: Fs
    * difference back), because the quota counts what the files occupy.
    * `ledger.reserveFsBytes` checks AND reserves in one synchronous step
    * after the size is read, so concurrent callers cannot all pass on the
-   * same count; concurrent writes to one path each charge their own growth,
-   * which can only over-count. Undeclared quota means unlimited.
+   * same count. It may shrink the file, so it takes a `freeing` turn
+   * (./fs-books.ts). Undeclared quota means unlimited.
    * deps.fs.writeFile takes no AbortSignal, so once called it lands whatever
    * a revoke says, and its charge stays.
    */
   async function writeFile (origin: string, path: string, data: Uint8Array): Promise<void> {
     const key = canonical(origin)
     const { resolved, grant } = confineForOrigin(key, path)
-    await runFsIo(key, grant, async () => {
+    await runFsIo(key, grant, async () => await turns.freeing(key, async () => {
       await ensureMeasured(key)
       const growth = data.length - await fileSize(deps.fs, resolved)
       if (growth > 0 && !ledger.reserveFsBytes(key, growth)) {
@@ -306,7 +324,7 @@ export function createFsCapability ({ deps, handleTable, ledger, canonical }: Fs
         throw error
       }
       if (growth < 0) ledger.releaseFsBytes(key, -growth)
-    })
+    }))
   }
 
   /**
@@ -340,12 +358,12 @@ export function createFsCapability ({ deps, handleTable, ledger, canonical }: Fs
   async function rm (origin: string, path: string, opts?: { recursive?: boolean }): Promise<void> {
     const key = canonical(origin)
     const { resolved, grant } = confineForOrigin(key, path)
-    await runFsIo(key, grant, async () => {
+    await runFsIo(key, grant, async () => await turns.freeing(key, async () => {
       await ensureMeasured(key)
       const freed = await bytesAt(deps.fs, resolved)
       await deps.fs.rm(resolved, opts)
-      ledger.releaseFsBytes(key, freed)
-    })
+      releaseRemoved(key, freed)
+    }))
   }
 
   /**
@@ -364,14 +382,14 @@ export function createFsCapability ({ deps, handleTable, ledger, canonical }: Fs
     const key = canonical(origin)
     const source = confineForOrigin(key, from)
     const destination = confineForOrigin(key, to)
-    await runFsIo(key, source.grant, async () => {
+    await runFsIo(key, source.grant, async () => await turns.freeing(key, async () => {
       await ensureMeasured(key)
       // A file the rename replaces is gone, so its bytes come back: the
       // write-a-temp-file-then-rename-it save pattern stays at one copy.
-      const replaced = source.resolved === destination.resolved ? 0 : await fileSize(deps.fs, destination.resolved)
+      const replaced = namesOneFile(deps.fs, source.resolved, destination.resolved) ? 0 : await fileSize(deps.fs, destination.resolved)
       await deps.fs.rename(source.resolved, destination.resolved)
-      ledger.releaseFsBytes(key, replaced)
-    })
+      releaseRemoved(key, replaced)
+    }))
   }
 
   /**
@@ -402,26 +420,30 @@ export function createFsCapability ({ deps, handleTable, ledger, canonical }: Fs
 
     return await handleTable.run(key, { on: 'grant', grantId: grant.id }, async (signal) => {
       await ensureMeasured(key) // before this handle's writes can charge anything
-      const emptied = TRUNCATING_FLAGS.has(flags) ? await fileSize(deps.fs, resolved) : 0
-      if (signal.aborted) throw fail('revoked', 'the grant authorising this fs operation was withdrawn')
-      let opened: OpenedFile
-      try {
-        opened = await deps.fs.open(resolved, flags)
-      } catch (error) {
-        throw mapIoError(error, 'fs')
+      const openIt = async (): Promise<OpenedFile> => {
+        const emptied = TRUNCATING_FLAGS.has(flags) ? await fileSize(deps.fs, resolved) : 0
+        if (signal.aborted) throw fail('revoked', 'the grant authorising this fs operation was withdrawn')
+        let file: OpenedFile
+        try {
+          file = await deps.fs.open(resolved, flags)
+        } catch (error) {
+          throw mapIoError(error, 'fs')
+        }
+        ledger.releaseFsBytes(key, emptied)
+        return file
       }
-      ledger.releaseFsBytes(key, emptied)
+      const opened = TRUNCATING_FLAGS.has(flags) ? await turns.freeing(key, openIt) : await openIt()
       if (signal.aborted) {
         await opened.destroy('revoked')
         throw fail('revoked', 'the grant authorising this fs operation was withdrawn')
       }
 
-      const { destroy, ...fields } = opened
+      const { destroy, unlinked, ...fields } = opened
       const entry = handleTable.acquire({
         origin: key,
         kind: 'file',
         authorisedBy: { by: 'grant', grantId: grant.id },
-        destroy
+        destroy: openFiles.track(key, opened)
       })
 
       return toFailableFileHandle(key, entry, fields, fileNameOf(resolved))
@@ -438,8 +460,8 @@ export function createFsCapability ({ deps, handleTable, ledger, canonical }: Fs
     return fail('denied', 'no such file handle for this origin', handleId)
   }
 
-  const entries = createFsEntries({ deps, canonical, confineForOrigin, runFsIo, syncIo })
+  const entries = createFsEntries({ deps, canonical, confineForOrigin, runFsIo, syncIo, tooLargeForSync })
   const { readdirKinds, rmdir, utimes, chmod } = entries
   const sync = { writeFile: writeFileSync, mkdir: mkdirSync, readdir: readdirSync, stat: statSync, rm: rmSync, rename: renameSync, ...entries.sync }
-  return { readFile, writeFile, confineSync, sync, mkdir, readdir, readdirKinds, stat, rmdir, utimes, chmod, rm, rename, open, handleGone }
+  return { readFile, writeFile, confineSync, sync, mkdir, readdir, readdirKinds, stat, rmdir, utimes, chmod, rm, rename, open, handleGone, forgetUsage }
 }

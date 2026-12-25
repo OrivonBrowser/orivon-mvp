@@ -54,6 +54,8 @@ export interface OpenedFile {
   stat(): Promise<RawFileStat>
   truncate(length: number): Promise<void>
   sync(): Promise<void>
+  /** Which file this is and what it holds, once no name leads to it any more: the disk keeps it until it is closed. */
+  unlinked?(): { id: string, size: number } | undefined
   /** Matches HandleTable's DestroyResource exactly -- `acquire()` uses it directly as the handle's destroy callback. */
   readonly destroy: DestroyResource
 }
@@ -120,6 +122,11 @@ export interface BrokerFs {
    */
   diskUsage?(path: string): Promise<number>
   /**
+   * What is the same for two paths exactly when they name one file, as two spellings do where the system reads letter
+   * case as one. `undefined` for nothing there, or where the system has no such number.
+   */
+  fileId?(path: string): string | undefined
+  /**
    * The top-level directory every origin's `rootFor` is computed under --
    * `node-fs-adapter.ts`'s `nodeFs` builds it from the real app data
    * directory. `./capabilities/user-selected.ts`'s picker guard refuses a
@@ -179,6 +186,8 @@ export interface BrokerFsSync {
    * refuses rather than let one call block the main thread for as long as the app's own tree is large.
    */
   diskUsage(path: string, maxEntries?: number): number | null
+  /** Whether the folder at `path` holds more than `max` entries, reading no more of it than that takes. */
+  holdsMoreThan?(path: string, max: number): boolean
 }
 
 /**

@@ -28,7 +28,8 @@ import { createFolderWatches } from './folder-watch.js'
 import type { BrokerFolderWatch } from './folder-watch.js'
 import { describeEntries, openPickedFile, pickedFile, rmdirFailure, withoutMode } from './fs-entries.js'
 import { createFolderGate } from './folder-gate.js'
-import { bytesAt, fileSize, pickedQuota } from './quota-bytes.js'
+import { bytesAt, fileSize, namesOneFile, pickedQuota } from './quota-bytes.js'
+import type { FsBooks } from './fs-books.js'
 import type { HandleTable } from '../handles/handles.js'
 import type { Authorisation, CloseReason, FailableDirectoryHandle, FailableFileHandle, HandleEntry } from '../handles/handle-contracts.js'
 import type { GrantLedger } from '../grants/grant-ledger.js'
@@ -87,6 +88,8 @@ export interface UserSelectedCapabilityOptions {
   readonly deps: CreateBrokerOptions
   readonly handleTable: HandleTable
   readonly ledger: GrantLedger
+  /** ./fs-books.ts, the one ./fs.ts has. */
+  readonly books: FsBooks
   readonly pickedPaths: PickedPathLedger
   readonly canonical: (origin: string) => string
   /** `createPickGuardCheck(deps)` -- `../index.ts`'s own instance, shared rather than rebuilt here. */
@@ -99,12 +102,17 @@ export interface UserSelectedCapabilityOptions {
 
 /** Builds the `userSelected` member of `Broker['fs']` -- see this file's header for why it is its own capability rather than a branch inside capabilities/fs.ts. */
 export function createUserSelectedCapability (
-  { deps, handleTable, ledger, pickedPaths, canonical, pickGuardCheck, notifyGrantsChanged }: UserSelectedCapabilityOptions
+  { deps, handleTable, ledger, books: { turns, openFiles }, pickedPaths, canonical, pickGuardCheck, notifyGrantsChanged }: UserSelectedCapabilityOptions
 ): Pick<BrokerFsMethods, 'userSelected'> {
   // A picked folder's bytes count against the SAME per-origin quota an app's own files directory does: writing
   // through a folder the person gave is not a way around a declared storage limit.
   const quota = pickedQuota(ledger)
-  const { toFailableFileHandle } = createFileHandleWrapper({ handleTable, ledger: quota })
+  const { toFailableFileHandle } = createFileHandleWrapper({ handleTable, ledger: quota, turns })
+
+  /** What a removal gives back, less what open files keep on the disk. */
+  const releaseRemoved = (key: string, freed: number): void => {
+    if (freed > 0) quota.releaseFsBytes(key, Math.max(0, freed - openFiles.keptBytes(key, quota)))
+  }
   // One open picker per origin. A page cannot pop a second OS dialog while
   // its first is still pending -- unbounded concurrent pickers is a real
   // flood (hundreds from one origin, each racing the real dialog).
@@ -215,26 +223,26 @@ export function createUserSelectedCapability (
       }),
       stat: async (path) => await runDirIo(key, entry.id, root, async () => withoutMode(await deps.fs.stat(resolveOptional(path)))),
       mkdir: async (path, opts) => await runDirIo(key, entry.id, root, async () => { await deps.fs.mkdir(confineToRoot(root, path), opts) }),
-      rm: async (path, opts) => await runDirIo(key, entry.id, root, async () => {
+      rm: async (path, opts) => await runDirIo(key, entry.id, root, async () => await turns.freeing(key, async () => {
         const resolved = confineToRoot(root, path)
         const freed = await bytesAt(deps.fs, resolved)
         await deps.fs.rm(resolved, opts)
-        quota.releaseFsBytes(key, freed)
-      }),
+        releaseRemoved(key, freed)
+      })),
       // BOTH sides confined independently -- capabilities/fs.ts's own `rename`
       // doc explains why a check on `from` alone would turn this into an
       // arbitrary-write primitive; the same argument applies to a picked
       // root exactly as it does to the app's own files directory.
-      rename: async (from, to) => await runDirIo(key, entry.id, root, async () => {
+      rename: async (from, to) => await runDirIo(key, entry.id, root, async () => await turns.freeing(key, async () => {
         const source = confineToRoot(root, from)
         const destination = confineToRoot(root, to)
-        const replaced = source === destination ? 0 : await fileSize(deps.fs, destination)
+        const replaced = namesOneFile(deps.fs, source, destination) ? 0 : await fileSize(deps.fs, destination)
         await deps.fs.rename(source, destination)
-        quota.releaseFsBytes(key, replaced)
-      }, true),
+        releaseRemoved(key, replaced)
+      }), true),
       readFile: async (path) => await runDirIo(key, entry.id, root, async () => await deps.fs.readFile(confineToRoot(root, path))),
       // Charges growth alone, as `orivon.fs.writeFile` does.
-      writeFile: async (path, data) => await runDirIo(key, entry.id, root, async () => {
+      writeFile: async (path, data) => await runDirIo(key, entry.id, root, async () => await turns.freeing(key, async () => {
         const resolved = confineToRoot(root, path)
         const growth = data.length - await fileSize(deps.fs, resolved)
         if (growth > 0 && !quota.reserveFsBytes(key, growth)) {
@@ -247,32 +255,37 @@ export function createUserSelectedCapability (
           throw error
         }
         if (growth < 0) quota.releaseFsBytes(key, -growth)
-      }),
+      })),
       open: async (path, flags) => {
         if (!VALID_OPEN_FLAGS.has(flags)) throw fail('invalid', `unrecognised fs.open flags: ${flags}`)
         return await handleTable.run(key, { on: 'handle', handleId: entry.id }, async (signal) => {
           if (signal.aborted) throw fail('revoked', 'the pick authorising this operation was revoked')
-          const { resolved, opened, emptied } = await gate(root, false, async () => {
+          const { resolved, opened } = await gate(root, false, async () => {
             const resolved = confineToRoot(root, path)
-            const emptied = TRUNCATING_FLAGS.has(flags) ? await fileSize(deps.fs, resolved) : 0
-            try {
-              return { resolved, opened: pickedFile(await deps.fs.open(resolved, flags)), emptied }
-            } catch (error) {
-              throw mapIoError(error, 'fs')
+            const openIt = async (): Promise<OpenedFile> => {
+              const emptied = TRUNCATING_FLAGS.has(flags) ? await fileSize(deps.fs, resolved) : 0
+              let file: OpenedFile
+              try {
+                file = pickedFile(await deps.fs.open(resolved, flags))
+              } catch (error) {
+                throw mapIoError(error, 'fs')
+              }
+              quota.releaseFsBytes(key, emptied)
+              return file
             }
+            return { resolved, opened: TRUNCATING_FLAGS.has(flags) ? await turns.freeing(key, openIt) : await openIt() }
           })
-          quota.releaseFsBytes(key, emptied)
           if (signal.aborted) {
             await opened.destroy('revoked')
             throw fail('revoked', 'the pick authorising this operation was revoked')
           }
-          const { destroy, ...fields } = opened
+          const { destroy, unlinked, ...fields } = opened
           // SAME `pickId` as the directory itself -- not a derived handle
           // (`acquireDerived` is a tcpSocket-only mechanism, handles.ts's
           // own guard), a second row under the identical Authorisation. This
           // is what makes revoking the FOLDER pick also close a file opened
           // from inside it: both live in the same `byPickedPath` bucket.
-          const fileEntry = handleTable.acquire({ origin: key, kind: 'file', authorisedBy: entry.authorisedBy, destroy })
+          const fileEntry = handleTable.acquire({ origin: key, kind: 'file', authorisedBy: entry.authorisedBy, destroy: openFiles.track(key, opened) })
           return toFailableFileHandle(key, fileEntry, fields, fileNameOf(resolved))
         })
       }

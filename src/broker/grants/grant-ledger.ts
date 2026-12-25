@@ -265,13 +265,9 @@ export class GrantLedger {
    * version floor and the persisted grants (A23) -- `deleteGrants` below
    * closes that half, matching `ADR-0009`'s 2026-09-04 amendment that a full
    * removal forgets everything. In-memory `manifest` and `fsBytesUsed` are
-   * also dropped, and two gaps remain open, neither reachable today since
-   * NOTHING CALLS THIS YET (docs/open-questions.md A60):
-   *   - dropping a grant here does not revoke the handles it authorised --
-   *     that cascade belongs one layer up, in `createBroker`, next to the one
-   *     `revoke` already performs (this class has no `HandleTable` reference).
-   *   - resetting `fsBytesUsed` to zero frees no bytes on disk; the next
-   *     session re-measures them, but this one does not.
+   * also dropped. Two things are the caller's (../forget-origin.ts), since this
+   * class has neither a `HandleTable` nor the filesystem: closing the handles
+   * the grants authorised, and having the files still on disk counted again.
    */
   forgetOrigin (origin: string): void {
     if (this.#storage !== undefined) {

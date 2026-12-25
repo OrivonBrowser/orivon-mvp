@@ -14,6 +14,8 @@ export interface ForgetOriginDeps {
   readonly revokeUserSelectedPath: (origin: string, pickId: string) => Promise<boolean>
   readonly handleTable: Pick<HandleTable, 'dropOrigin'>
   readonly ledger: Pick<GrantLedger, 'forgetOrigin'>
+  /** Forgets that the origin's files were counted, along with the count the ledger drops. */
+  readonly forgetUsage: (origin: string) => void
   readonly grantsChanged: { readonly emit: (origin: string) => void }
 }
 
@@ -25,6 +27,7 @@ export function createForgetOrigin (deps: ForgetOriginDeps): (origin: string) =>
     for (const { id } of await deps.pickedPaths(key)) await deps.revokeUserSelectedPath(key, id)
     await deps.handleTable.dropOrigin(key)
     deps.ledger.forgetOrigin(key)
+    deps.forgetUsage(key)
     deps.grantsChanged.emit(key)
   }
 }

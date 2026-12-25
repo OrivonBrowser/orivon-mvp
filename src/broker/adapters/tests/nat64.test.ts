@@ -83,7 +83,7 @@ describe('asking the routing table', () => {
   it('counts a socket that cannot be bound as a route, and closes it once', async () => {
     let closed = 0
     const socket = Object.assign(new EventEmitter(), {
-      connect () { process.nextTick(() => { this.emit('error', Object.assign(new Error('bind'), { code: 'EMFILE' })) }) },
+      connect (this: EventEmitter) { process.nextTick(() => { this.emit('error', Object.assign(new Error('bind'), { code: 'EMFILE' })) }) },
       close () { closed += 1 }
     })
     await expect(routesIpv4(() => socket as unknown as Socket)).resolves.toBe(true)

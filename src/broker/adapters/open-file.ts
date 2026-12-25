@@ -4,7 +4,7 @@
 // a destroyed Node stream closes its descriptor even with `autoClose: false`, and the system hands a closed number
 // to the next file or socket anything in the process opens.
 
-import { createReadStream, createWriteStream, open as fsOpenCallback, read, write, writev } from 'node:fs'
+import { createReadStream, createWriteStream, fstatSync, open as fsOpenCallback, read, write, writev } from 'node:fs'
 import type { ReadStream, WriteStream } from 'node:fs'
 import { Readable, Writable } from 'node:stream'
 import { LIMITS } from '../../contracts/index.js'
@@ -158,6 +158,11 @@ export function openFile (path: string, flags: string): Promise<OpenedFile> {
       stat: async () => {
         const s = await handle.stat()
         return { size: s.size, isFile: s.isFile(), isDirectory: s.isDirectory(), mtimeMs: s.mtimeMs, mode: modeOf(s) }
+      },
+      unlinked: () => {
+        if (closing) return undefined
+        const s = fstatSync(fd, { bigint: true })
+        return s.nlink === 0n ? { id: `${String(s.dev)}:${String(s.ino)}`, size: Number(s.size) } : undefined
       },
       truncate: async (length) => { await handle.truncate(length) },
       sync: async () => { await handle.sync() },

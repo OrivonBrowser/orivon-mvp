@@ -136,6 +136,9 @@ export async function openPickedFile (open: (path: string, flags: string) => Pro
   })
 }
 
+/** The most names a blocking listing returns: about a tenth of a second of the main thread. The asynchronous call has no such limit. */
+export const SYNC_LIST_ENTRY_LIMIT = 100_000
+
 /** `readdir` and `stat` alone may name the app's files folder itself. */
 export const READS_ROOT = { allowRoot: true }
 
@@ -149,11 +152,12 @@ export interface FsEntriesOptions {
   readonly confineForOrigin: (key: string, path: string, options?: { allowRoot?: boolean }) => ConfinedForOrigin
   readonly runFsIo: <T>(key: string, grant: Grant, io: () => Promise<T>) => Promise<T>
   readonly syncIo: () => BrokerFsSync
+  readonly tooLargeForSync: () => Error
 }
 
 type EntryCall = 'readdirKinds' | 'rmdir' | 'utimes' | 'chmod'
 
-export function createFsEntries ({ deps, canonical, confineForOrigin, runFsIo, syncIo }: FsEntriesOptions):
+export function createFsEntries ({ deps, canonical, confineForOrigin, runFsIo, syncIo, tooLargeForSync }: FsEntriesOptions):
 Pick<BrokerFsMethods, EntryCall> & { sync: Pick<BrokerFsSyncMethods, EntryCall> } {
   async function readdirKinds (origin: string, path: string): Promise<readonly DirectoryEntry[]> {
     const key = canonical(origin)
@@ -199,6 +203,7 @@ Pick<BrokerFsMethods, EntryCall> & { sync: Pick<BrokerFsSyncMethods, EntryCall> 
     readdirKinds: (origin, path) => {
       const { root, resolved } = confineForOrigin(canonical(origin), path, READS_ROOT)
       const io = syncIo()
+      if (io.holdsMoreThan?.(resolved, SYNC_LIST_ENTRY_LIMIT) === true) throw tooLargeForSync()
       return describeEntries.sync(io.readdirKinds(resolved), { root, path, realpath: deps.fs.realpathSync, readLink: deps.fs.readLink }, (target) => io.stat(target))
     },
     rmdir: (origin, path) => {
