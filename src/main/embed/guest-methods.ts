@@ -3,16 +3,21 @@
 // the main process, so replacing it on the guest is the one place every call
 // passes through. Only types of `electron`: a guest is used structurally.
 
-import type { LoadURLOptions } from 'electron'
+import type { KeyboardInputEvent, LoadURLOptions, MouseInputEvent, MouseWheelInputEvent } from 'electron'
 
 /** A guest's methods that carry more than the app's own page may give. */
 export interface ElementCalls {
   loadURL: (url: string, options?: LoadURLOptions) => Promise<void>
+  paste: () => void
+  pasteAndMatchStyle: () => void
+  sendInputEvent: (event: MouseInputEvent | MouseWheelInputEvent | KeyboardInputEvent) => Promise<void> | void
 }
 
 export interface ElementRules {
   /** Whether the grant lets a document be shown at the origin of `baseUrl`, the base a `data:` load takes. */
   readonly baseAllowed: (baseUrl: string) => Promise<boolean>
+  /** Whether the person's own input just asked for a paste. A yes is spent: it answers one paste. */
+  readonly mayPaste: () => boolean
 }
 
 /** `loadURL` options that only shape the request, or carry bytes the app already holds. */
@@ -45,6 +50,19 @@ export async function keptLoadOptions (options: unknown, baseAllowed: ElementRul
   return kept
 }
 
+const PASTE_MODIFIERS: ReadonlySet<string> = new Set(['control', 'ctrl', 'meta', 'command', 'cmd'])
+
+/** Whether input sent to the page would paste into it: a paste key, or the middle button, which pastes a selection on Linux. */
+function pastes (event: unknown): boolean {
+  if (typeof event !== 'object' || event === null) return false
+  const { type, keyCode, modifiers, button } = event as { type?: unknown, keyCode?: unknown, modifiers?: unknown, button?: unknown }
+  if (type === 'mouseDown' || type === 'mouseUp') return button === 'middle'
+  if (type !== 'keyDown' && type !== 'rawKeyDown' && type !== 'char') return false
+  const key = String(keyCode).toLowerCase()
+  const held = Array.isArray(modifiers) ? modifiers.map((name) => String(name).toLowerCase()) : []
+  return key === 'paste' || (key === 'v' && held.some((name) => PASTE_MODIFIERS.has(name))) || (key === 'insert' && held.includes('shift'))
+}
+
 /** Puts the rules on `guest`'s own methods, before the app can call one. */
 export function restrictGuest (guest: ElementCalls, rules: ElementRules): void {
   const loadURL = guest.loadURL.bind(guest)
@@ -53,4 +71,11 @@ export function restrictGuest (guest: ElementCalls, rules: ElementRules): void {
     const kept = await keptLoadOptions(options, rules.baseAllowed)
     await (kept === undefined ? loadURL(url) : loadURL(url, kept as LoadURLOptions))
   }
+  // Electron runs these as browser commands, which no clipboard permission is asked about.
+  for (const name of ['paste', 'pasteAndMatchStyle'] as const) {
+    const paste = guest[name].bind(guest)
+    guest[name] = () => { if (rules.mayPaste()) paste() }
+  }
+  const send = guest.sendInputEvent.bind(guest)
+  guest.sendInputEvent = (event) => pastes(event) && !rules.mayPaste() ? undefined : send(event)
 }

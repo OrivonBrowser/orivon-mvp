@@ -20,6 +20,7 @@ says the embedding app itself holds a listener on that port; the guard resolves 
 **What it depends on.** `electron`; [`../../broker/`](../../broker/) (`broker-contracts.ts`
 types, `policy/embed-origin.ts`'s document gate, `policy/address.ts`'s address classes, `policy/origin.ts`, `grants/origin-hash.ts`);
 [`../dev/dev-mode.ts`](../dev/dev-mode.ts) (DevTools in a guest, developer mode only);
+[`../site-settings/tab-interaction.ts`](../site-settings/tab-interaction.ts) (the person's last input in the app's tab, which a paste needs);
 [`../shell/page-dialogs.ts`](../shell/page-dialogs.ts) (a shown page's `alert`, `confirm` and `prompt`, asked in the app's own tab with the shown page's origin, from Electron's own dialog event on the guest);
 [`../../protocols/builtin.ts`](../../protocols/builtin.ts) (which hostnames route to the
 verifier) and [`../verifier/partition.ts`](../verifier/partition.ts) (the same partition-stamp
@@ -69,7 +70,9 @@ against the live grant, so the switch grants nothing by itself.
 **The element's methods run in main, and are narrowed there.** `<webview>.loadURL` and its siblings reach the guest's own
 method of the same name in the main process, so `restrictGuest` replaces it on the guest. `loadURL` keeps the request's
 shape (`httpReferrer`, `userAgent`, `extraHeaders`), a `postData` made only of bytes, and a `baseURLForDataURL` the
-document gate would admit; a body that names a file of this computer, or a base outside the grant, rejects the call.
+document gate would admit; a body that names a file of this computer, or a base outside the grant, rejects the call. `paste`,
+`pasteAndMatchStyle` and a paste key or middle click sent with `sendInputEvent` act only just after the person's own click
+or key press in the app's tab, one paste each: a paste runs as a browser command, which asks for no clipboard permission.
 
 **Rewritten, not refused.** Electron's own warning on `webviewTag` is that a page can name a
 `preload` with Node integration. `hardenGuest` replaces the guest's `preload`, `partition` and

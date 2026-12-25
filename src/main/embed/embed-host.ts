@@ -26,8 +26,12 @@ import type { EmbedDownload, EmbedPopup } from '../../contracts/index.js'
 import { embedPartitionFor, committedDocumentAllowed, guestRequestAllowed, hardenGuest, showsLocalPageOn } from './embed-guard.js'
 import { createNoticeBudget, downloadDetail, popupDetail } from './embed-events.js'
 import { restrictGuest } from './guest-methods.js'
+import { TabInteraction } from '../site-settings/tab-interaction.js'
 import { devModeEnabled } from '../dev/dev-mode.js'
 import { watchPageDialogs } from '../shell/page-dialogs.js'
+
+/** How long a click or key press lets the app paste into a page it shows: as long as Chromium's own user activation lasts. */
+const PASTE_AFTER_INPUT_MS = 5000
 
 /** Spelled again, not imported: `content-root.ts` lives under `src/loader/`,
  * which this directory's README forbids depending on -- a shown page is
@@ -198,6 +202,17 @@ export function installEmbedHost (broker: Broker, preloadPath = join(import.meta
   /** Guest id -> the page that holds its `<webview>`, where a notice for the guest is sent, and how many more this second. */
   const embedders = new Map<number, { readonly page: WebContents, readonly allow: () => boolean }>()
   const configured = new Set<string>()
+  /** The person's input in each app tab, which an app cannot make up: it sends input only to the pages it shows. */
+  const input = new TabInteraction<WebContents>()
+
+  function mayPaste (guestId: number): boolean {
+    const page = embedders.get(guestId)?.page
+    if (page === undefined) return false
+    const { at, consumed } = input.read(page)
+    if (at === null || consumed || Date.now() - at > PASTE_AFTER_INPUT_MS) return false
+    input.consume(page)
+    return true
+  }
 
   function sendToApp (guestId: number, name: 'orivon-popup' | 'orivon-download', detail: EmbedPopup | EmbedDownload): void {
     const embedder = embedders.get(guestId)
@@ -292,7 +307,7 @@ export function installEmbedHost (broker: Broker, preloadPath = join(import.meta
     if (contents.getType() === 'webview') {
       contents.setWindowOpenHandler(() => ({ action: 'deny' }))
       // Before the element can call one.
-      restrictGuest(contents, { baseAllowed: async (baseUrl) => await baseAllowed(contents, baseUrl) })
+      restrictGuest(contents, { baseAllowed: async (baseUrl) => await baseAllowed(contents, baseUrl), mayPaste: () => mayPaste(contents.id) })
     }
     contents.on('will-attach-webview', (event, webPreferences, params) => {
       const appOrigin = embedderOrigin(contents)
@@ -301,6 +316,7 @@ export function installEmbedHost (broker: Broker, preloadPath = join(import.meta
         event.preventDefault()
         return
       }
+      input.watch(contents)
       hardenGuest(webPreferences, params, { preloadPath, partition: partitionReady(appOrigin, way === 'own' ? undefined : way), devTools: devModeEnabled() })
     })
     contents.on('did-attach-webview', (_attachEvent, guest) => {

@@ -5,11 +5,11 @@ import type { ElementCalls, ElementRules } from '../guest-methods.js'
 // What an app's `<webview>` methods may do to the page it shows: they run in the
 // main process, so what they carry is judged there.
 
-const RULES: ElementRules = { baseAllowed: async (url) => url === 'https://granted.example/' }
+const RULES: ElementRules = { baseAllowed: async (url) => url === 'https://granted.example/', mayPaste: () => false }
 
 function guestWith (rules: ElementRules = RULES): { loadURL: (url: string, options?: unknown) => Promise<void>, loaded: ReturnType<typeof vi.fn> } {
   const loaded = vi.fn(async (_url: string, _options?: unknown) => {})
-  const guest = { loadURL: loaded as ElementCalls['loadURL'] }
+  const guest: ElementCalls = { loadURL: loaded as ElementCalls['loadURL'], paste: vi.fn(), pasteAndMatchStyle: vi.fn(), sendInputEvent: vi.fn() }
   restrictGuest(guest, rules)
   return { loadURL: (url, options) => guest.loadURL(url, options as never), loaded }
 }
@@ -53,5 +53,50 @@ describe('a shown page\'s loadURL', () => {
     const { loadURL, loaded } = guestWith()
     await loadURL('https://site.example/', { somethingElse: true })
     expect(loaded).toHaveBeenCalledWith('https://site.example/', {})
+  })
+})
+
+// A paste reads this computer's clipboard into the shown page, where the app can read it, so it needs the person's own input.
+describe('a shown page\'s paste', () => {
+  function pasting (may: boolean): { guest: ElementCalls, pasted: ReturnType<typeof vi.fn>, sent: ReturnType<typeof vi.fn>, asked: ReturnType<typeof vi.fn> } {
+    const pasted = vi.fn()
+    const sent = vi.fn()
+    const asked = vi.fn(() => may)
+    const guest: ElementCalls = { loadURL: async () => {}, paste: pasted, pasteAndMatchStyle: pasted, sendInputEvent: sent as ElementCalls['sendInputEvent'] }
+    restrictGuest(guest, { baseAllowed: async () => false, mayPaste: asked })
+    return { guest, pasted, sent, asked }
+  }
+  const PASTES = [
+    { type: 'keyDown', keyCode: 'v', modifiers: ['control'] },
+    { type: 'keyDown', keyCode: 'V', modifiers: ['shift', 'meta'] },
+    { type: 'rawKeyDown', keyCode: 'Insert', modifiers: ['shift'] },
+    { type: 'keyDown', keyCode: 'Paste' },
+    { type: 'mouseDown', x: 1, y: 1, button: 'middle' }
+  ]
+
+  it('does nothing without the person\'s own input', () => {
+    const { guest, pasted, sent } = pasting(false)
+    guest.paste()
+    guest.pasteAndMatchStyle()
+    for (const event of PASTES) void guest.sendInputEvent(event as never)
+    expect(pasted).not.toHaveBeenCalled()
+    expect(sent).not.toHaveBeenCalled()
+  })
+
+  it('pastes after the person\'s own input', () => {
+    const { guest, pasted, sent } = pasting(true)
+    guest.paste()
+    guest.pasteAndMatchStyle()
+    void guest.sendInputEvent(PASTES[0] as never)
+    expect(pasted).toHaveBeenCalledTimes(2)
+    expect(sent).toHaveBeenCalledTimes(1)
+  })
+
+  it('sends every other input as it is, asking nothing', () => {
+    const { guest, sent, asked } = pasting(false)
+    const others = [{ type: 'keyDown', keyCode: 'v' }, { type: 'keyDown', keyCode: 'c', modifiers: ['control'] }, { type: 'mouseDown', x: 1, y: 1, button: 'left' }, { type: 'mouseWheel', x: 1, y: 1 }]
+    for (const event of others) void guest.sendInputEvent(event as never)
+    expect(sent).toHaveBeenCalledTimes(others.length)
+    expect(asked).not.toHaveBeenCalled()
   })
 })
