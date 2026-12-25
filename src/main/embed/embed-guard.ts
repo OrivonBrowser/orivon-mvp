@@ -70,7 +70,7 @@ export function hardenGuest (webPreferences: WebPreferences, params: Record<stri
 }
 
 /** Request types that load a document: the only ones the grant judges. */
-const DOCUMENT_TYPES: ReadonlySet<string> = new Set(['mainFrame', 'subFrame'])
+const DOCUMENT_TYPES: ReadonlySet<string> = new Set(['mainFrame', 'subFrame', 'object'])
 
 /** A local pattern reaches only a listener the embedding app itself holds; anything that cannot be answered refuses. */
 function localListenerHeld (listenerHeld: (port: number) => boolean, port: number): boolean {

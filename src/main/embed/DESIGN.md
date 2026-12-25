@@ -47,7 +47,7 @@ working with the properties holding whatever the app wrote. The one refusal, an 
 `web.embed` grant at all, gets `preventDefault`, since there is nothing to rewrite towards.
 
 **A refused document load never commits, and the app sees it as a rejected `loadURL()`.** The
-embed session's `onBeforeRequest` cancels a top-frame or subframe document request outside the
+embed session's `onBeforeRequest` cancels a top-frame or subframe document request (an `<object>`'s among them) outside the
 grant, and Chromium reports it to the guest as a failed navigation that never leaves the page
 it was showing. Electron's `<webview>` fires no `did-fail-load` for that case, measured in
 Electron 44; the element's `loadURL()` promise rejects instead, and

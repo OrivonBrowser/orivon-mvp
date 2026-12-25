@@ -112,6 +112,8 @@ describe('guestRequestAllowed', () => {
     await expect(guestRequestAllowed('https://example.com/page', 'mainFrame', granted, resolve)).resolves.toBe(true)
     await expect(guestRequestAllowed('https://other.example/page', 'mainFrame', granted, resolve)).resolves.toBe(false)
     await expect(guestRequestAllowed('https://other.example/frame', 'subFrame', granted, resolve)).resolves.toBe(false)
+    // What an <object> or <embed> loads as a document is one too.
+    await expect(guestRequestAllowed('https://other.example/frame', 'object', granted, resolve)).resolves.toBe(false)
     await expect(guestRequestAllowed('https://cdn.other.example/lib.js', 'script', granted, resolve)).resolves.toBe(true)
     expect(calls).toEqual([])
   })
