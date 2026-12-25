@@ -88,9 +88,11 @@ allow-revert flag and is shown) and names every address that is paid, so a swap 
 someone the sheet did not name. A recipient that is not the signer is written into the headline. The parser takes only the canonical encoding (offsets,
 zero padding and length exact), because a lax reader and the contract would otherwise read two different calls from one set of bytes. A call to a pinned
 router that has no steps, an unknown command, a reserved bit, more than twelve commands or an encoding the parser will not read is rated severe (the
-black-on-red sheet) whatever its kind, as is an unlimited approval, and so is Ether sent with the call that no step that cannot be skipped wraps or pays out (a sweep, a
-whole-balance transfer or a payout of every share empties the router; a partial transfer, however small, takes only its own amount), because what stays in the router
-is there for anyone to sweep; a router that is not pinned is no router and reads as an unknown contract call. The
+black-on-red sheet) whatever its kind, as is an unlimited approval, and so is anything a step leaves in the router that no later step that cannot be skipped takes out,
+because what stays there is there for anyone to sweep. That holds for the coin sent with the call (as the coin or wrapped), for what a swap bought and for what was pulled from
+the person: a sweep, a whole-balance transfer, a payout of every share, an unwrap (of WETH) or a swap the router pays with all of it empties a token, each only to a recipient outside
+the router, and a fixed amount takes only its own. A swap the person pays whose amount is the router's whole-balance marker, or whose limit is that large, takes an amount the
+request does not fix, and is rated severe too; a router that is not pinned is no router and reads as an unknown contract call. The
 slippage a swap allows is not in the calldata and is not claimed: it is the input amount the sheet shows ("up to"), which the router enforces.
 
 **The vectors are frozen and say where each came from.** A row that names a specification, documentation page or test file

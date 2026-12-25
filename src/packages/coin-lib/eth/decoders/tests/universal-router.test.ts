@@ -291,3 +291,57 @@ describe('a call built to push the warnings off the sheet, or to leave Ether beh
     expect(line(payload(ROUTER, cut, TEN))).toContain('Sends: 10 ETH')
   })
 })
+
+describe('what a call leaves in the router', () => {
+  const FIVE = 5n * 10n ** 18n
+  const STRANGER = '0x3333333333333333333333333333333333333333'
+  const addr = (token: string, recipient: string, amount: bigint): Uint8Array => hexToBytes(encodeAbiParameters([{ type: 'address' }, { type: 'address' }, { type: 'uint256' }], [token as `0x${string}`, recipient as `0x${string}`, amount]).slice(2))
+  const exactIn = (recipient: string, amount: bigint, from: string, to: string, payerIsUser: boolean): Uint8Array =>
+    hexToBytes(encodeAbiParameters([{ type: 'address' }, { type: 'uint256' }, { type: 'uint256' }, { type: 'bytes' }, { type: 'bool' }], [recipient as `0x${string}`, amount, 1n, `0x${from.slice(2)}0001f4${to.slice(2)}`, payerIsUser]).slice(2))
+  const stays = (data: Uint8Array, text: string): void => {
+    expect(readEthPayload(data)?.warnings.join(' / ')).toContain(text)
+    expect(severe(data)).toBe(true)
+  }
+  const emptied = (data: Uint8Array): void => {
+    expect(readEthPayload(data)?.warnings.join(' / ')).not.toContain('anyone can take')
+    expect(severe(data)).toBe(false)
+  }
+
+  it('counts coin wrapped for the router as still there until a step takes it out', () => {
+    stays(execute([COMMAND.WRAP_ETH], [inputs.wrapEth(THIS, FIVE)], FIVE), '5 ETH stays in the router')
+    stays(execute([COMMAND.WRAP_ETH, COMMAND.V3_SWAP_EXACT_IN], [inputs.wrapEth(THIS, FIVE), exactIn(SENDER, 10n ** 18n, WETH, USDC, false)], FIVE), '4 ETH stays in the router')
+    emptied(execute([COMMAND.WRAP_ETH, COMMAND.V3_SWAP_EXACT_IN], [inputs.wrapEth(THIS, FIVE), exactIn(SENDER, FIVE, WETH, USDC, false)], FIVE))
+    emptied(execute([COMMAND.WRAP_ETH, COMMAND.SWEEP], [inputs.wrapEth(THIS, FIVE), addr(WETH, SENDER, 0n)], FIVE))
+  })
+
+  it('does not count change as given back by a step that may be skipped', () => {
+    const swaps = ethToUsdc()
+    const flagged = swaps.commands.map((code, index) => index === 2 ? code | 0x80 : code)
+    const data = execute(flagged, swaps.inputs, ETH_HALF)
+    expect(line(data)).toContain('unwrap the router\'s WETH and send the coin to you (may be skipped)')
+    expect(readEthPayload(data)?.warnings).toContain('The part of the coin sent that the swap does not use is not returned to you')
+    stays(data, 'stays in the router')
+  })
+
+  it('says that what a swap or a pull leaves there stays, unless a step that cannot be skipped sends it out', () => {
+    const swap = exactIn(THIS, 10n ** 18n, DAI, USDC, true)
+    const result = 'The result stays in the router, where anyone can take it'
+    stays(execute([COMMAND.V3_SWAP_EXACT_IN], [swap]), result)
+    stays(execute([COMMAND.V3_SWAP_EXACT_IN, COMMAND.SWEEP], [swap, addr(DAI, SENDER, 0n)]), result)
+    stays(execute([COMMAND.V3_SWAP_EXACT_IN, COMMAND.TRANSFER], [swap, addr(USDC, SENDER, 1n)]), result)
+    stays(execute([COMMAND.V3_SWAP_EXACT_IN, COMMAND.SWEEP | 0x80], [swap, addr(USDC, SENDER, 0n)]), result)
+    stays(execute([COMMAND.PERMIT2_TRANSFER_FROM], [addr(DAI, THIS, 10n ** 18n)]), 'DAI stays in the router, where anyone can take it')
+    emptied(execute([COMMAND.V3_SWAP_EXACT_IN, COMMAND.PAY_PORTION, COMMAND.SWEEP], [swap, addr(USDC, STRANGER, 25n), addr(USDC, SENDER, 0n)]))
+    emptied(execute([COMMAND.PERMIT2_TRANSFER_FROM, COMMAND.V3_SWAP_EXACT_IN], [addr(DAI, THIS, 10n ** 18n), exactIn(SENDER, 10n ** 18n, DAI, USDC, false)]))
+    emptied(execute([COMMAND.V3_SWAP_EXACT_IN, COMMAND.V3_SWAP_EXACT_IN], [swap, exactIn(SENDER, 1n << 255n, USDC, DAI, false)]))
+    emptied(execute([COMMAND.V3_SWAP_EXACT_IN, ROUTER_COMMAND.UNWRAP_WETH], [exactIn(THIS, 10n ** 18n, DAI, WETH, true), inputs.unwrapWeth(SENDER, 0n)]))
+  })
+
+  it('does not say the router pays when the person does and the amount is the router\'s whole balance', () => {
+    const data = execute([COMMAND.V3_SWAP_EXACT_IN], [exactIn(SENDER, 1n << 255n, DAI, USDC, true)])
+    const reading = readEthPayload(data)
+    expect(reading?.headline).not.toContain('the router holds')
+    expect(reading?.warnings).toContain('The amount taken from you is not fixed by this request')
+    expect(severe(data)).toBe(true)
+  })
+})
