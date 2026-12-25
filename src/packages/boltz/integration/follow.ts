@@ -8,7 +8,7 @@ import { readSpendingTransaction } from '../../coin-lib/btc/swap-spend.js'
 import type { Lock } from './keep.js'
 import { buildSwapRefund, MAX_REFUND_FEE_RATE } from './refund.js'
 import type { Lockup } from './refund.js'
-import { classifySpend } from './spend.js'
+import { classifySpend, spendIsSigned } from './spend.js'
 
 /** What a refund pays per virtual byte when the rate given is not one: a refund waits for no estimator. *Provisional*: the fee rates a real node answers when a refund is due settle it. */
 export const FALLBACK_REFUND_RATE = 10
@@ -53,7 +53,7 @@ export type Standing =
 
 type Spend =
   | { readonly kind: 'claim', readonly preimage: Uint8Array, readonly txid: string }
-  | { readonly kind: 'refund' | 'wrong' | 'other', readonly txid: string }
+  | { readonly kind: 'refund' | 'other', readonly txid: string }
   | { readonly kind: 'none' }
 
 const sameBytes = (a: Uint8Array, b: Uint8Array): boolean => a.length === b.length && a.every((byte, at) => byte === b[at])
@@ -79,7 +79,10 @@ async function inBlock (chain: ChainReads, lock: Lock, txid: string): Promise<bo
   return touch !== undefined && touch.height !== null
 }
 
-/** What spent the lockup, as far as the chain shows. `wrong`: a claim whose preimage is not the one of the invoice. Throws when the chain cannot be read. */
+/**
+ * What spent the lockup, as far as the chain shows: a claim that shows the invoice's preimage, or a spend the lockup's keys signed. Anything else is a node's word alone,
+ * since no block takes it, and is passed over. Throws when the chain cannot be read.
+ */
 async function spendOf (chain: ChainReads, lock: Lock, lockup: Lockup): Promise<Spend> {
   const outpoint = { txid: lockup.txid, index: lockup.vout }
   const ids = await chain.history(lock.address)
@@ -91,8 +94,9 @@ async function spendOf (chain: ChainReads, lock: Lock, lockup: Lockup): Promise<
     if (tx === null || tx.txid !== id) continue
     const spend = classifySpend(tx, outpoint, lock.claimLeaf, lock.refundLeaf)
     if (spend === null) continue
-    if (spend.kind !== 'claim') return { kind: spend.kind, txid: id }
-    return sameBytes(sha256(spend.preimage), lock.paymentHash) ? { kind: 'claim', preimage: spend.preimage, txid: id } : { kind: 'wrong', txid: id }
+    if (spend.kind === 'claim') {
+      if (sameBytes(sha256(spend.preimage), lock.paymentHash)) return { kind: 'claim', preimage: spend.preimage, txid: id }
+    } else if (found !== null && spendIsSigned(found.raw, spend.kind, lockup.sats, lock)) return { kind: spend.kind, txid: id }
   }
   return { kind: 'none' }
 }
@@ -129,8 +133,7 @@ export async function follow (deps: FollowDeps, lock: Lock, txid: string): Promi
     // Any other spend ends the leg only once a block has it: until then the coins may yet be taken back.
     if (spend !== undefined && spend.kind !== 'none') {
       if (await inBlock(chain, lock, spend.txid)) return spend.kind === 'refund' ? { state: 'returned' } : { state: 'failed', words: SPENT_ELSEWHERE_WORDS }
-      // A claim with another preimage satisfies no leaf, so bytes no block has are not believed and the way back stays open.
-      if (spend.kind !== 'wrong') return waiting(lock)
+      return waiting(lock)
     }
   }
   if (!due || !await inBlock(chain, lock, txid)) return waiting(lock)
