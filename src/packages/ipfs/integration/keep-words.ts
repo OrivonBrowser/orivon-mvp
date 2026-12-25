@@ -5,16 +5,16 @@
 // own detail and goes no further; it says the other two of its own switches. Nothing here names a content id, a key, a name, an address or a path.
 
 /** Visitors have no way to reach this computer: the router's port is switched off and no relay is named. */
-export const NO_WAY_WORDS = 'publishing needs a way to be reached: turn on Open a port for published sites in Settings, under Web3, or set a relay there'
+export const NO_WAY_WORDS = 'Integrations, IPFS page: allow a router port or set a relay, to publish'
 
 /** The person switched announcing off. */
-export const PAUSED_WORDS = 'announcing is switched off: turn on Keep published sites announced in Settings, under Web3'
+export const PAUSED_WORDS = 'off: Integrations, IPFS page, turn on Keep published sites announced'
 
 /** The person reads IPFS from public gateways, or the node's row is Off: there is no node to keep or announce anything. */
 export const NO_NODE_WORDS = 'IPFS is read from public gateways, which keep nothing: adding and keeping content need the IPFS node Orivon runs on this computer'
 
-/** The node is on but did not start, or did not answer its health check: Settings, under Web3, says why. */
-export const NODE_DOWN_WORDS = 'the IPFS node Orivon runs on this computer is not running and could not be started now: Settings, under Web3, says why'
+/** The node is on but did not start, or did not answer its health check: its row in Integrations says why. */
+export const NODE_DOWN_WORDS = 'the IPFS node is not running: its row in Integrations says why'
 
 /** The space every site's pins and files share is used up. */
 export const SPACE_FULL_WORDS = 'the space this computer keeps for sites is full'
