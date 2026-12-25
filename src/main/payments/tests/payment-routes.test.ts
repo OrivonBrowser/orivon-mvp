@@ -119,6 +119,16 @@ describe('the step over a signature', () => {
     expect(stepWords([leg()], 0)).toBeUndefined()
     expect(stepWords(legs, 5)).toBeUndefined()
   })
+
+  it('says after a step that pays out Ether or Bitcoin that its arrival was not checked, and after a token or a plain send says nothing', () => {
+    const paying = (to: typeof ETH, mechanism: Leg['mechanism'] = 'swap'): readonly Leg[] => [leg({ to, mechanism }), leg({ mechanism: 'transfer', from: to })]
+    for (const to of [ETH, { code: 'BTC_0_1', asset: 'BTC' }]) {
+      expect(stepWords(paying(to), 1)).toBe('Step 2 of 2: sign the payment (arrival of step 1 not checked)')
+      expect(stepWords(paying(to), 0)).toBe('Step 1 of 2: sign the swap')
+    }
+    expect(stepWords(paying(USDC), 1)).toBe('Step 2 of 2: sign the payment')
+    expect(stepWords(paying(ETH, 'transfer'), 1)).toBe('Step 2 of 2: sign the payment')
+  })
 })
 
 describe('the words for ways left out for the network fee', () => {

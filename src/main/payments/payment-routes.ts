@@ -1,5 +1,6 @@
 // The words of a payment sheet's rows: a ranked route as the person reads it, in Orivon's own voice. What a facilitator wrote (the sentence it
 // gives for a leg that fails) is carried apart as `providerSays`; everything else is composed here from the fields the browser checked.
+import { readDirectAsset } from '../../payments/assets.js'
 import { formatUnits } from '../../payments/units.js'
 import { feesOf, totalFee } from '../../payments/rules.js'
 import type { PaymentRules, Rule, RuleContext, RuleKind, RuleVerdict } from '../../payments/rules.js'
@@ -246,9 +247,16 @@ export function routeView (route: Route, verdict: RuleVerdict, at: number, sheet
 }
 
 /** The words over a signature of a payment that has several: `Step 1 of 2: sign the swap`. */
-export function stepWords (legs: readonly Pick<Leg, 'mechanism'>[], at: number): string | undefined {
+export function stepWords (legs: readonly (Pick<Leg, 'mechanism'> & Partial<Pick<Leg, 'to'>>)[], at: number): string | undefined {
   const leg = legs[at]
   if (legs.length < 2 || leg === undefined) return undefined
   const what = leg.mechanism === 'transfer' ? 'payment' : MECHANISM_WORDS[leg.mechanism]
-  return `Step ${String(at + 1)} of ${String(legs.length)}: sign the ${what}`
+  return `Step ${String(at + 1)} of ${String(legs.length)}: sign the ${what}${unchecked(legs[at - 1]) ? ` (arrival of step ${String(at)} not checked)` : ''}`
+}
+
+/** A payout in Ether or Bitcoin is taken on a transaction being in a block: nothing reads that it reached the person's address, so the next signature says so. */
+function unchecked (before: Pick<Leg, 'mechanism'> & Partial<Pick<Leg, 'to'>> | undefined): boolean {
+  if (before?.to === undefined || before.mechanism === 'transfer') return false
+  const kind = readDirectAsset(before.to)?.kind
+  return kind === 'ether' || kind === 'bitcoin'
 }
