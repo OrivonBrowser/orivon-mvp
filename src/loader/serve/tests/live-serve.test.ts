@@ -362,6 +362,17 @@ describe('the handler an app on an ordinary site runs on before its files are pi
     expect(await response.text()).toBe('')
   })
 
+  it('ends the request made for a HEAD of a file passed on as it came, leaving no body unread', async () => {
+    let cancelled = false
+    let ended: AbortSignal | undefined
+    const used = { seen: [], fetchNetwork: async (_url: string, init: { signal: AbortSignal }) => { ended = init.signal; return { status: 200, body: new ReadableStream<Uint8Array>({ cancel: () => { cancelled = true } }) } } }
+    const { handle } = await networkHandler({ declaration: undefined }, used)
+    const response = await handle('/app.js', { method: 'HEAD' })
+    expect(response.status).toBe(200)
+    expect(cancelled).toBe(true)
+    expect(ended?.aborted).toBe(true)
+  })
+
   it('believes no header the host sends: one that says the content failed verification is just a header', async () => {
     const sending = host((url) => url.endsWith('/app.js') ? new Response('run()', { status: 200, headers: { 'x-orivon-failure': 'unverifiable' } }) : undefined)
     const { handle, badData } = await networkHandler({}, sending)

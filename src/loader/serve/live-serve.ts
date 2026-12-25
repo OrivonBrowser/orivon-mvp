@@ -281,9 +281,11 @@ export function createLiveRequestHandler (deps: LiveServeDeps): AppRequestHandle
     const range = request.headers.get('range')
     if (range !== null) headers['range'] = range
     const head = request.method === 'HEAD'
+    // An ordinary host is asked with a GET whatever the page sent, so for a HEAD the request is ended once it has answered.
+    const headEnd = new AbortController()
     let upstream: UpstreamResponse
     try {
-      upstream = await fetchUpstream(`${origin}${path}`, { method: head ? 'HEAD' : 'GET', headers, signal: request.signal })
+      upstream = await fetchUpstream(`${origin}${path}`, { method: head ? 'HEAD' : 'GET', headers, signal: head ? AbortSignal.any([request.signal, headEnd.signal]) : request.signal })
     } catch {
       return failedLoad()
     }
@@ -309,6 +311,10 @@ export function createLiveRequestHandler (deps: LiveServeDeps): AppRequestHandle
     }
     const length = Number(out['content-length'])
     delivered(Number.isFinite(length) ? length : undefined)
+    if (head) {
+      void upstream.body?.cancel().catch(() => {})
+      headEnd.abort()
+    }
     return new Response(head ? null : upstream.body, { status: upstream.status, headers: out })
   }
 
