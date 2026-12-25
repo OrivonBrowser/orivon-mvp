@@ -59,7 +59,7 @@ vi.mock('../../standards/decoder-host/decoder-host-launch.js', () => ({ createDe
 vi.mock('../../standards/decoder-runner.js', () => ({ createDecoderRunner: vi.fn() }))
 vi.mock('../../../protocols/address.js', async (importOriginal) => ({ ...await importOriginal<typeof import('../../../protocols/address.js')>(), ADDRESSES: { routedSuffixes: () => [] } }))
 vi.mock('../../../loader/electron/fetch.js', () => ({ electronFetch: vi.fn() }))
-vi.mock('../../../loader/electron/resolve.js', () => ({ electronResolveHost: vi.fn() }))
+vi.mock('../../../loader/electron/resolve.js', () => ({ electronResolveSite: vi.fn() }))
 vi.mock('../../verifier/test-seam.js', () => ({ firstLookDelayMs: (ms: number) => ms, updateWatchMs: () => undefined }))
 vi.mock('../dialog-caller.js', () => ({ dialogCallerFor: vi.fn() }))
 vi.mock('../site-extensions.js', () => ({ siteExtensionsOf: vi.fn() }))
