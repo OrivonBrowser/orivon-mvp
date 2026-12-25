@@ -63,10 +63,15 @@ describe('fetchImage', () => {
     expect(await fetchImage(serving(() => endless), 'https://img.test/a.png', PAGE)).toBeNull()
   })
 
-  it('asks without credentials and says where the reader came from', async () => {
+  it.each([
+    ['its own origin the whole address', 'https://news.test/a?q=1#top', 'https://news.test/a.png', { referer: 'https://news.test/a?q=1' }],
+    ['another origin the origin alone', 'https://news.test/a?q=1', 'https://img.test/a.png', { referer: 'https://news.test/' }],
+    ['plain http from a secure page nothing', 'https://news.test/a', 'http://news.test/a.png', {}]
+  ])('asks without credentials and tells %s of where the article is', async (_name, page, picture, headers) => {
     const fetcher = vi.fn<ImageFetcher>(async () => await Promise.resolve(reply(PNG)))
-    await fetchImage(fetcher, 'https://img.test/a.png', PAGE)
-    expect(fetcher.mock.calls[0]?.[1]).toMatchObject({ credentials: 'omit', referrer: PAGE })
+    await fetchImage(fetcher, picture, page)
+    expect(fetcher.mock.calls[0]?.[1]).toMatchObject({ credentials: 'omit', headers })
+    expect(fetcher.mock.calls[0]?.[1].headers).toEqual(headers)
   })
 
   it('gives up on a fetch that never ends', async () => {

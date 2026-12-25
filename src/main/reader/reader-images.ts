@@ -5,7 +5,7 @@ import { webUrl } from './reader-blocks.js'
 
 export const IMAGE_LIMITS = { count: 12, bytes: 1_500_000, ms: 5000, parallel: 4 } as const
 
-export type ImageFetcher = (url: string, init: { signal: AbortSignal, credentials: 'omit', referrer: string }) => Promise<Response>
+export type ImageFetcher = (url: string, init: { signal: AbortSignal, credentials: 'omit', headers: Record<string, string> }) => Promise<Response>
 
 const TYPES = ['image/png', 'image/jpeg', 'image/webp', 'image/gif', 'image/avif'] as const
 
@@ -58,6 +58,19 @@ async function readCapped (response: Response, limit: number): Promise<Uint8Arra
   return bytes
 }
 
+/** The `Referer` the article's page would send with a request for its picture, under the browser's default policy
+ * (strict-origin-when-cross-origin): the page's address to its own origin, the origin alone to another, nothing from
+ * https to http. It goes as a header, which is what the request fetcher sends. */
+function refererFor (address: string, pageUrl: string): Record<string, string> {
+  const from = new URL(pageUrl)
+  const to = new URL(address)
+  if ((from.protocol !== 'http:' && from.protocol !== 'https:') || (from.protocol === 'https:' && to.protocol === 'http:')) return {}
+  from.hash = ''
+  from.username = ''
+  from.password = ''
+  return { referer: from.origin === to.origin ? from.href : `${from.origin}/` }
+}
+
 /** One picture as a `data:` URL, or null for anything that is not a small enough raster image. */
 export async function fetchImage (fetcher: ImageFetcher, url: string, pageUrl: string): Promise<string | null> {
   const address = webUrl(url, pageUrl)
@@ -65,7 +78,7 @@ export async function fetchImage (fetcher: ImageFetcher, url: string, pageUrl: s
   const controller = new AbortController()
   const timer = setTimeout(() => { controller.abort() }, IMAGE_LIMITS.ms)
   try {
-    const response = await fetcher(address, { signal: controller.signal, credentials: 'omit', referrer: pageUrl })
+    const response = await fetcher(address, { signal: controller.signal, credentials: 'omit', headers: refererFor(address, pageUrl) })
     if (!response.ok) return null
     // Wherever a redirect ended is held to the same rule as the address the article named.
     if (response.url !== '' && webUrl(response.url, address) === null) return null
