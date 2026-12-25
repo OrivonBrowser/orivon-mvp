@@ -94,6 +94,15 @@ describe('the row the integration reading a contract declares', () => {
     expect(walked.site.servedFrom?.failed?.map((failure) => failure.source)).toEqual([IPFS_NODE, IPFS_GATEWAYS])
   })
 
+  it('is held when it vouches for no identity of what it loaded, for a record type that promised a check', async () => {
+    const reader = source(WEB3, async () => mounted(WEB3, undefined))
+    const record = typed('arw', { kind: 'content', type: 'arw', identity: 'arw:x' })
+    const rows = new ProtocolRegistry([defineProtocol({ id: 'test', schemes: [], topLevelDomains: ['eth'] }, { sources: [{ row: WEB3, gatherer: reader, installed: { ...DECLARED, type: 'arw' } }] })])
+    const error = await rows.walk('a.eth', [record], request({ holdUnchecked: ['https'] })).catch((e: unknown) => e)
+    expect(error).toBeInstanceOf(SourceHeld)
+    expect((await rows.walk('a.eth', [record], request())).site.servedFrom).toMatchObject({ checks: 'unchecked' })
+  })
+
   describe('with its integration not on', () => {
     const idle = (): Source => source(WEB3, async () => { throw new NoIntegrationNow('web3') })
 
