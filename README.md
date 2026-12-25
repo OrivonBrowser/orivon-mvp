@@ -14,7 +14,7 @@ No installer. No account. No Orivon server in the path of using it.
 
 [![Release](https://img.shields.io/github/v/release/OrivonBrowser/orivon-mvp?include_prereleases&label=release&color=6d3ff2)](https://github.com/OrivonBrowser/orivon-mvp/releases/latest)
 [![Status: early access](https://img.shields.io/badge/status-early%20access-a7e638)](docs/known-limitations.md)
-[![Licence: AGPL-3.0](https://img.shields.io/badge/licence-AGPL--3.0-6d3ff2)](LICENSE)
+[![Licence: BUSL-1.1](https://img.shields.io/badge/licence-BUSL--1.1-6d3ff2)](LICENSE)
 [![Platforms](https://img.shields.io/badge/platform-Linux%20%7C%20Windows%20%7C%20macOS-1fb4ff)](#download)
 [![CI](https://github.com/OrivonBrowser/orivon-mvp/actions/workflows/ci.yml/badge.svg)](https://github.com/OrivonBrowser/orivon-mvp/actions/workflows/ci.yml)
 
@@ -109,7 +109,7 @@ through the same grants. Nothing an app ships runs as machine code on your syste
 
 Nothing of ours sits between you and an app. No account, no cloud: your keys and data stay on your
 machine. Usage statistics and bug reports go to a small endpoint we run, and only if you say yes.
-Copyleft under the AGPL, so it stays that way.
+The source is public, and each version becomes AGPL a year after its release, so it stays that way.
 
 </td>
 </tr>
@@ -264,6 +264,9 @@ irm https://raw.githubusercontent.com/OrivonBrowser/orivon-mvp/main/scripts/rele
 release's AppImage unpacked once so that it starts as fast as the `.deb`, a menu entry and an icon), and opens it. Run it again to update.
 It needs what a desktop already has (GTK 3, NSS, ALSA, GBM) and names what is missing. The AppImage run by itself also
 needs FUSE (package `fuse3` or `fuse`): where it cannot mount, start it with `--appimage-extract-and-run`.
+**On Ubuntu 24.04 and other systems that do not let a program make a user namespace, this install and the AppImage run
+with Chromium's sandbox off**, which the installer and a bar in the browser say; the `.deb` keeps it on
+([details](docs/known-limitations.md#packages)).
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/OrivonBrowser/orivon-mvp/main/scripts/release/install-linux.sh | bash

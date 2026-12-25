@@ -440,6 +440,31 @@ describe.skipIf(!onUnix)('scripts/release/install-linux.sh', () => {
     expect(install([withImage('v0.0.11-rc.1'), { ...withImage('v0.0.10'), prerelease: false }, { ...withImage('v0.0.9'), prerelease: false }])).toBe('# 0.0.10')
   })
 
+  describe('a system where Orivon will run without its sandbox', () => {
+    // electron-builder's AppRun adds --no-sandbox where `unshare -Ur true` does not succeed.
+    const unshareExits = (code: number): void => {
+      writeFileSync(join(toolDir, 'unshare'), `#!/bin/sh\nexit ${String(code)}\n`)
+      chmodSync(join(toolDir, 'unshare'), 0o755)
+    }
+
+    it('says so, and names the package that keeps it on', () => {
+      publish([withImage('v0.0.8')])
+      unshareExits(1)
+      const { status, out } = run(['--no-launch'])
+      expect(status, out).toBe(0)
+      expect(out).toContain('sandbox OFF')
+      expect(out).toContain('.deb')
+    })
+
+    it('says nothing of it where a program can make a user namespace', () => {
+      publish([withImage('v0.0.8')])
+      unshareExits(0)
+      const { status, out } = run(['--no-launch'])
+      expect(status, out).toBe(0)
+      expect(out).not.toContain('sandbox')
+    })
+  })
+
   describe('a system that lacks a library the program links', () => {
     const lddSaying = (text: string): void => {
       writeFileSync(join(toolDir, 'ldd'), `#!/bin/sh\nprintf '%s\\n' ${text}\n`)

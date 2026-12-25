@@ -244,6 +244,16 @@ missing_libraries () {
   ldd "$1" 2>/dev/null | awk '/=> not found/ { print $1 }' | sort -u | tr '\n' ' '
 }
 
+# Prints why Chromium's sandbox will be off on this system, or nothing. electron-builder's AppRun, which the launcher
+# runs, adds --no-sandbox exactly where `unshare -Ur true` does not succeed, so the same command is asked here.
+sandbox_off_reason () {
+  if ! command -v unshare >/dev/null 2>&1; then
+    echo "the unshare program (package util-linux) is not installed"
+  elif ! unshare -Ur true >/dev/null 2>&1; then
+    echo "this system does not let a program make a user namespace (Ubuntu 24.04 does this unless told otherwise)"
+  fi
+}
+
 # Unpacks the AppImage in $1 (an absolute path, run from its own folder or a copy) into $2/app. The unpacked tree is
 # built beside the install, on its own filesystem, so the swap is renames: the new tree goes in at a temporary name,
 # the old one is renamed aside, the new one renamed in, the old one removed unless Orivon runs from it (see
@@ -396,6 +406,13 @@ main () {
     say "Start it from a terminal with: $lib_dir/orivon"
   fi
   say "Run this command again at any time to update Orivon."
+  local unsandboxed
+  unsandboxed=$(sandbox_off_reason)
+  if [ -n "$unsandboxed" ]; then
+    say "WARNING: Orivon will run here with Chromium's sandbox OFF, because $unsandboxed."
+    say "  A web page that exploits a fault in the browser could then reach your files."
+    say "  The .deb package runs with the sandbox on: https://github.com/$REPO/releases"
+  fi
   local lacking
   lacking=$(missing_libraries "$lib_dir/app/orivon") || lacking=""
   if [ -n "$lacking" ]; then

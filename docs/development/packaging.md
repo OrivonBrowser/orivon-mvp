@@ -783,7 +783,9 @@ time, the program starts from disk as the deb's does, with no FUSE at all, so it
 mount (section Caveats). The launcher starts the unpacked app's `AppRun`, not its `orivon` binary:
 electron-builder's `AppRun` sets the search paths the app's libraries need and adds `--no-sandbox` only where
 unprivileged user namespaces are unavailable (Ubuntu 24.04 restricts them), which the unpacked tree needs because its
-`chrome-sandbox` cannot be setuid root in a home folder. The unpacked app has no `APPIMAGE` in its environment: it is
+`chrome-sandbox` cannot be setuid root in a home folder. A person is told: the installer asks the same
+`unshare -Ur true` and warns, and a packaged Orivon started with `--no-sandbox` shows a bar in each window
+(`src/main/shell/sandbox-notice.ts`). The unpacked app has no `APPIMAGE` in its environment: it is
 a packaged program in a folder, and what must know it came from an AppImage finds the `AppRun` beside its executable
 (`src/main/launch/unpacked-app-image.ts`: a site shortcut's entry names that file, and a problem report calls it the
 `appimage` channel).
