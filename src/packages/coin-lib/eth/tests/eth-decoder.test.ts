@@ -198,7 +198,7 @@ describe('the facts of a transaction', () => {
     expect(line(call(nft, 'a22cb465', addressWord(SPENDER), word(1n)))).toContain('move ALL your tokens')
     expect(readEthPayload(call(nft, 'a22cb465', addressWord(SPENDER), word(1n)))).toMatchObject({ kind: 'approval-for-all', unlimited: true })
     expect(line(call(nft, 'a22cb465', addressWord(SPENDER), word(0n)))).toContain('Stop 0x1111...1111')
-    expect(readEthPayload(call(nft, 'a22cb465', addressWord(SPENDER), word(2n)))).toMatchObject({ kind: 'contract-call' })
+    expect(readEthPayload(call(nft, 'a22cb465', addressWord(SPENDER), word(2n)))).toMatchObject({ kind: 'approval-for-all', spender: SPENDER, severe: true })
   })
 
   it('names an EIP-2612 permit sent as a call, with its deadline', () => {
@@ -213,13 +213,25 @@ describe('the facts of a transaction', () => {
     expect(readEthPayload(call('0x6666666666666666666666666666666666666666', '87517c45', ...words))).toMatchObject({ kind: 'contract-call' })
   })
 
-  it('reads a call whose data does not fit its function as an unknown call, never as a guess', () => {
-    const exact = call(USDC, '095ea7b3', addressWord(SPENDER), word(UINT256_MAX))
-    expect(readEthPayload(exact)?.kind).toBe('approval')
-    const longer = transaction({ to: USDC, data: `0x095ea7b3${addressWord(SPENDER)}${word(UINT256_MAX)}00` })
+  it('reads a call whose data is too short for its function as an unknown call, never as a guess', () => {
     const shorter = transaction({ to: USDC, data: `0x095ea7b3${addressWord(SPENDER)}` })
-    const dirtyAddress = call(USDC, '095ea7b3', `ff${addressWord(SPENDER).slice(2)}`, word(UINT256_MAX))
-    for (const payload of [longer, shorter, dirtyAddress]) expect(readEthPayload(payload)?.kind).toBe('contract-call')
+    expect(readEthPayload(shorter)?.kind).toBe('contract-call')
+  })
+
+  it('names what a contract would do with bytes past the arguments, and says they are there', () => {
+    const longer = readEthPayload(transaction({ to: USDC, data: `0x095ea7b3${addressWord(SPENDER)}${word(UINT256_MAX)}00` }))
+    expect(longer).toMatchObject({ kind: 'approval', unlimited: true, spender: SPENDER })
+    expect(longer?.warnings).toContain('It carries 1 byte after the call that the browser cannot read')
+    const limited = readEthPayload(transaction({ to: USDC, data: `0xa9059cbb${addressWord(SPENDER)}${word(5n)}${'ab'.repeat(16)}` }))
+    expect(limited?.kind).toBe('token-transfer')
+    expect(limited?.severe).toBeUndefined()
+  })
+
+  it('names the spender of an argument padded as no encoder writes it, and asks at the top', () => {
+    const dirtyAddress = readEthPayload(call(USDC, '095ea7b3', `ff${addressWord(SPENDER).slice(2)}`, word(5n)))
+    expect(dirtyAddress).toMatchObject({ kind: 'approval', spender: SPENDER, severe: true })
+    const dirtyFlag = readEthPayload(call(USDC, 'a22cb465', addressWord(SPENDER), word(2n)))
+    expect(dirtyFlag).toMatchObject({ kind: 'approval-for-all', spender: SPENDER, severe: true })
   })
 
   it('says the function is unknown with its selector, and handles data too short for one', () => {
