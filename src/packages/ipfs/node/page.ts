@@ -46,7 +46,7 @@ import { KEY_SECRET_NAME } from './import-offered.js'
 import { heldBefore, keepHolds, takeEarlierHolds } from './holds.js'
 import { importWhenReady } from './import-when-ready.js'
 import { nodeMayStart } from '../../../integrations/offer-wait.js'
-import { startSecretOf } from './secret.js'
+import { sealedSecretStore, startSecretOf } from './secret.js'
 import { COMPONENT_NAME, startPageNode } from './start.js'
 import { askStartQuestions } from './start-options.js'
 import { NEW_STORE_WORDS, NO_STORE_WORDS } from './store-recovery.js'
@@ -93,7 +93,9 @@ function run (host: Host, net: NonNullable<Host['net']>): void {
     table?.spent('compiled', done - prepared.compileMs, done)
     return prepared
   })
-  const cipher = { get: () => window.localStorage.getItem(KEY_SECRET_NAME), set: (value: string) => { window.localStorage.setItem(KEY_SECRET_NAME, value) } }
+  // What the page must find after a crash is committed to the disk before anything goes on (`durable-list.ts`).
+  const lists = durableLists()
+  const cipher = sealedSecretStore(lists(KEY_SECRET_NAME), window.localStorage)
 
   /** What the node says of its start, as the words the person reads of it. */
   function said (message: FromNode): void {
@@ -271,7 +273,6 @@ function run (host: Host, net: NonNullable<Host['net']>): void {
   const limits = test?.retryWaitMs === undefined ? undefined : { blockRetry: { ...LOCAL_NODE_BLOCK_RETRY, waitMs: test.retryWaitMs } }
   const reader = createNodeReader(toNode, NODE_ENDPOINT, limits, sequences, clock.now)
   // The lists of spaces are committed to the disk before the page answers for them (`durable-list.ts`), so a quit cannot lose one the browser or the node was told of.
-  const lists = durableLists()
   const kept = createKeptSpaces(lists(KEPT_SPACES))
   const send = async (url: string, init: RequestInit): Promise<Response> => await toNode(url, init)
   const keepDeps = { now: clock.now, endpoint: NODE_ENDPOINT, storeless: () => storeless, send, readBack: createReadBackReader(send), readied: () => { void forget.retry(); void sites.retry(); void copies.retry() }, kept: kept.note }

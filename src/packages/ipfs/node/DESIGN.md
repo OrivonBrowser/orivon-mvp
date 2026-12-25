@@ -87,7 +87,7 @@ partition and a key in the site's key scope (below), and a root or key of anothe
 IPNS keys and its own identity in `keys.db` beside `blocks.db`, each sealed under a secret main hands it at the start as `--key-secret <hex>` (32 to 128
 hexadecimal characters; `KEY_SECRET` in [`config.ts`](config.ts)), or as `--keys-in-memory` when the secret would live for this run only: a start that keeps keys
 takes exactly one of the two, and every start of a build that names `sealed-keys` is one unless announcing is off (`keyedStartOf`). `nodeArguments` chooses by `LocalNodeConfig.secret.kept`, which the page sets from the secret its integration seals
-(`secrets`); the secret reaches the arguments of
+(`secrets`) and keeps sealed in its strict storage, committed before the node is started with it ([`secret.ts`](secret.ts)); the secret reaches the arguments of
 this start and nowhere else. The key routes need a second header, `x-orivon-keys`
 (`KEYS_HEADER`): a scope of 1 to 128 characters of `[A-Za-z0-9_-]` that the verifier host makes from the unhashed name of the site's partition at
 generation 0 and a salt of its own ([`../../../protocols/verifier-host/partition-key.ts`](../../../protocols/verifier-host/partition-key.ts) `keyScopeOf`), because the partition's key changes with every clear
