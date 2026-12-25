@@ -30,10 +30,9 @@ import { specOf } from './ask-payment-spec.js'
 import { ownSendServices } from './own-send-sheet.js'
 import { planRoutes, rankPlanned, sameSheet } from './payment-plan.js'
 import type { PlanServices } from './payment-plan.js'
-import { coinWords, feeShortWords, payingAddressWords, priceWords, routeView, ruleLine, stepWords, UNPRICED_LOG, unpricedWords, waivedWords } from './payment-routes.js'
+import { coinWords, feeShortWords, payingAddressWords, priceWords, routeView, ruleLine, stepWords, UNPRICED_LOG, unpricedWords, waivedWords, decimalsIn, type RouteWords } from './payment-routes.js'
 import { laterFeeRise } from './fee-recheck.js'
 import { isAddressWait } from './payments-view.js'
-import type { RouteWords } from './payment-routes.js'
 import { confirmedPayment } from './runner.js'
 import type { BeginResult, PaymentRunner } from './runner.js'
 
@@ -173,8 +172,6 @@ function selectRow (session: Session, prefer: string | undefined): void {
 }
 
 /** One show of the sheet: the frame it is drawn from and the answers its page may give. */
-const decimalsIn = (services: PlanServices): RouteWords['decimalsOf'] => (asset) => services.supportedAssets().find((supported) => sameAsset(supported.asset, asset))?.decimals
-
 function createControl (deps: AskPaymentDeps, services: PlanServices, input: PaymentSheetInput, session: Session, ids: ReturnType<typeof createIds>, account: (code: string) => string | undefined, bitcoinFrom: string | undefined): PaymentControl {
   const { origin, offer, ask } = input
   const log = deps.log ?? warn

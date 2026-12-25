@@ -9,6 +9,7 @@ import { sameAsset } from '../../payments/types.js'
 import { ratingOf } from '../../payments/weakest-leg.js'
 import type { PaymentLegView, PaymentRouteView } from '../shell/confirm-sheet/payment-body.js'
 import { shortAddress } from '../wallet/wallet-popover-view.js'
+import type { PlanServices } from './payment-plan.js'
 
 export interface RouteWords {
   readonly facilitatorName: (facilitatorId: string) => string
@@ -18,6 +19,9 @@ export interface RouteWords {
   /** The Account that pays from a coin's code, or undefined when none does. */
   readonly account: (code: string) => string | undefined
 }
+
+/** The decimals of a coin, as the planner's own list of the assets it knows has them. */
+export const decimalsIn = (services: Pick<PlanServices, 'supportedAssets'>): RouteWords['decimalsOf'] => (asset) => services.supportedAssets().find((supported) => sameAsset(supported.asset, asset))?.decimals
 
 const NETWORK_WORDS: Readonly<Record<string, string>> = { ETH_0_1: 'Ethereum', BTC_0_1: 'Bitcoin', LN_0_1: 'Lightning' }
 
