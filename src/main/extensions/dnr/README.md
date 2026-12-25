@@ -53,6 +53,8 @@ instructions, or one RE2 does not accept (a backreference or a lookaround), make
 invalid rule, a dynamic or session update throws, and `isRegexSupported` gives the same answer.
 RE2 matching costs several times what `RegExp` does for an ordinary pattern, which is why the number
 of regex rules stays capped at `MAX_NUMBER_OF_REGEX_RULES`.
+It is matched against a URL's first 16 KiB (patch 19): the cost of a match grows with the URL, and a page
+chooses its length. `urlFilter` and the domain conditions read the whole URL.
 
 **Static rules draw on a global pool, as in Chrome.** An extension's enabled static rulesets hold
 up to `GUARANTEED_MINIMUM_STATIC_RULES` (30,000) rules on their own; rules beyond that come out
