@@ -84,6 +84,12 @@ export function chooserOverlayFor (store: ChooserStore, now: () => number = Date
           }
           return undefined
         },
+        // The window moved or came back in front: a press may already be on its way, so the wait starts over.
+        moved: () => {
+          if (drawnAt === null) return
+          drawnAt = now()
+          ready = false
+        },
         closed: (reason) => {
           shownId = null
           slotClosed(window, CHOOSER_OVERLAY, reason)

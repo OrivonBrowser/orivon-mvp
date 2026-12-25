@@ -170,6 +170,18 @@ describe('the chooser overlay, before the person can have read it', () => {
     expect(s.close).toHaveBeenCalledOnce()
   })
 
+  it('waits again when the window comes back in front of the person, since a press may be on its way', () => {
+    const s = asked()
+    s.handler.request({ type: 'drawn', id: 'q1' })
+    s.clock.now = CHOOSE_GUARD_MS * 3
+    s.handler.moved?.()
+    choose(s)
+    expect(s.close).not.toHaveBeenCalled()
+    s.clock.now += CHOOSE_GUARD_MS
+    choose(s)
+    expect(s.close).toHaveBeenCalledOnce()
+  })
+
   it('takes a cancel at once', () => {
     const s = asked()
     s.handler.request({ type: 'cancel', id: 'q1' })
