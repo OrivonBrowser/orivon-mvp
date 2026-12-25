@@ -187,20 +187,22 @@ export function installRoutedCore (
     const response = new Response(body, { status: head.status, statusText: head.statusText, headers })
     const finalUrl = new URL(url.href)
     finalUrl.hash = ''
-    return keeping(response, { url: finalUrl.href, redirected })
+    return keeping(response, finalUrl.href, redirected)
   }
 
-  /** Puts `own` on the response and on every clone of it: the platform's clone copies neither. */
-  function keeping (response: Response, own: Record<string, unknown>): Response {
-    for (const [name, value] of Object.entries(own)) Object.defineProperty(response, name, { value, configurable: true })
+  /** Puts what a routed response adds on it and on every clone of it: the platform's clone copies none of these. */
+  function keeping (response: Response, url: string, redirected: boolean, type?: ResponseType): Response {
+    Object.defineProperty(response, 'url', { value: url, configurable: true })
+    Object.defineProperty(response, 'redirected', { value: redirected, configurable: true })
+    if (type !== undefined) Object.defineProperty(response, 'type', { value: type, configurable: true })
     const platformClone = response.clone
-    Object.defineProperty(response, 'clone', { value: () => keeping(platformClone.call(response), own), writable: true, configurable: true })
+    Object.defineProperty(response, 'clone', { value: () => keeping(platformClone.call(response), url, redirected, type), writable: true, configurable: true })
     return response
   }
 
   /** A `redirect: 'manual'` answer, shaped like the platform's opaque-redirect response: status 0, no headers, no body. */
   function opaqueRedirect (url: URL): Response {
-    return keeping(Response.error(), { type: 'opaqueredirect', url: url.href.replace(/#.*$/, '') })
+    return keeping(Response.error(), url.href.replace(/#.*$/, ''), false, 'opaqueredirect')
   }
 
   /**
@@ -219,12 +221,12 @@ export function installRoutedCore (
     }
     if (bits === 0) return response
     if (response.type === 'opaqueredirect') throw wire.networkError(`${request.url.host}: a redirect cannot be checked against integrity`)
-    const own = { url: response.url, redirected: response.redirected }
+    const { url, redirected } = response
     const bodiless = response.body === null
     const content = await response.arrayBuffer()
     const digest = btoa(String.fromCharCode(...new Uint8Array(await crypto.subtle.digest(`SHA-${bits}`, content)))).replace(/=+$/, '')
     if (!digests.includes(digest)) throw wire.networkError(`${request.url.host}: the content does not match the integrity given`)
-    return keeping(new Response(bodiless ? null : content, response), own)
+    return keeping(new Response(bodiless ? null : content, response), url, redirected)
   }
 
   async function exchange (req: RoutedRequest): Promise<Response | undefined> {
