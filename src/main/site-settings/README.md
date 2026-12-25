@@ -85,7 +85,7 @@ stored, so a select never lists two ways to say the same thing.
 seconds (Chromium's own transient-activation lifetime, so a sign-in popup opened after a short network call still
 opens) lets one window through; a second needs a new input. Input a script synthesises with `dispatchEvent` never
 reaches the browser process, so it counts for nothing. A shell page and an
-extension are outside the rule, and an app unless its site is set to Block. Block, the site's own or the default for a website, refuses the first such download of a load too, and a page that loads itself again with nothing pressed is not given another first one. A tab still at a blank or `blob:` address (a popup its opener's script drives) is judged by the site that opened it, in the pop-up blocker, the automatic-download asker and the per-site sound mute alike (`effective-page.ts`); one whose opener cannot be read gets the kind's default, and an automatic download from such a page is refused unasked unless its site allowed it, since there is no page to ask about.
+extension are outside the rule, and an app unless its site is set to Block. A tab still at a blank or `blob:` address (a popup its opener's script drives) is judged by the site that opened it, in the pop-up blocker, the automatic-download asker and the per-site sound mute alike (`effective-page.ts`); one whose opener cannot be read gets the kind's default, and an automatic download from such a page is refused unasked unless its site allowed it, since there is no page to ask about.
 
 **JavaScript is switched off with a response header, and images are cancelled at the request** ([`DESIGN.md`](DESIGN.md)).
 

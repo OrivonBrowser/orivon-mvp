@@ -35,3 +35,9 @@ next load, in the default, tunnel and app sessions.
 registers the response-header handler while the `sites.javascript` default is `block` or any site is stored as blocked
 for JavaScript (`SiteSettingsStore.hasBlock`), and the image handler likewise, and re-evaluates on every settings and
 site-settings change. With no such rule an image or document request makes no round trip through the main process for them.
+
+## A blocked automatic download
+
+Block refuses the first unclicked download of a page load too, the site's own setting for any page and the default for a
+website (an app keeps its first under the default). A page that loads itself again with nothing pressed is the same visit,
+so it is not given another first one; a load the browser starts, or one after a press, starts over.
