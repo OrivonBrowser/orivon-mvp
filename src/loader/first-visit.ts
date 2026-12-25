@@ -219,9 +219,11 @@ export function createFirstVisit (
       // An ordinary host is reached from main as every install reaches it, through the same guard and the same fetch.
       let guard: Promise<Awaited<ReturnType<typeof ensurePublicUnicastOrigin>>> | undefined
       fetchNetwork = async (url, init) => {
-        guard ??= ensurePublicUnicastOrigin(origin, options.resolve)
-        const checked = await guard
-        if (!checked.ok) throw new Error(checked.reason)
+        // Only a passing check is kept: a name that could not be looked up is looked up again at the next request.
+        const asking = guard ??= ensurePublicUnicastOrigin(origin, options.resolve)
+        const forget = (): void => { if (guard === asking) guard = undefined }
+        const checked = await asking.catch((error: unknown) => { forget(); throw error })
+        if (!checked.ok) { forget(); throw new Error(checked.reason) }
         return await options.fetch(url, checked.addresses, init.signal, init.headers)
       }
     }
