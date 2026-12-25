@@ -17,6 +17,8 @@ import { originFromSenderFrame } from '../../broker/policy/origin.js'
 import { BUILTIN_ADDRESSES } from '../../protocols/builtin.js'
 import type { PageWay, TunnelKind } from '../route/route-state.js'
 import { requestPartition, withPartition, withRoute } from '../verifier/partition.js'
+import { reachesLocalNodeFrom } from '../sessions/local-node-ports.js'
+import { heldNodePorts } from '../verifier/loopback-port.js'
 import { holdWhileNetworkServiceRestarts } from '../sessions/network-service-hold.js'
 import { holdForVerifier } from '../verifier/verifier-access.js'
 import { installSharedCookieGuard, withoutCookieHeader } from '../verifier/shared-cookies.js'
@@ -154,7 +156,7 @@ function configureEmbedSession (embedSession: Session, appOrigin: string, tunnel
     // This session registers its own listener, which a second one would replace, so it waits here for the network service's
     // settings after a restart (sessions/README.md): before the guard, which looks a named host up.
     // Then until the session leaves through the tunnel of the page that shows it, when it has one.
-    holdWhileNetworkServiceRestarts().then(onItsWay).then(async () => await guestRequestAllowed(
+    holdWhileNetworkServiceRestarts().then(onItsWay).then(async () => !await reachesLocalNodeFrom(embedSession, details.url, heldNodePorts()) && await guestRequestAllowed(
       details.url,
       details.resourceType,
       broker.embed.originsSync(appOrigin),

@@ -15,6 +15,8 @@ vi.mock('electron', async () => (await import('./embed-host.test-helpers.js')).e
 
 const dialogs = vi.hoisted(() => ({ watch: vi.fn() }))
 vi.mock('../../shell/page-dialogs.js', () => ({ watchPageDialogs: dialogs.watch }))
+const nodes = vi.hoisted(() => ({ ports: new Set<number>() }))
+vi.mock('../../verifier/loopback-port.js', async (original) => ({ ...await original<object>(), heldNodePorts: () => nodes.ports }))
 
 const { installEmbedHost } = await import('../embed-host.js')
 type GuestRoutes = import('../embed-host.js').GuestRoutes
@@ -474,6 +476,15 @@ describe('configureEmbedSession -- a local pattern asks whether the embedding ap
     expect(await loadOutcome(session, 'http://a.localhost:8123/')).toEqual({ cancel: false })
     expect(holds).toHaveBeenCalledWith(ORIGIN_A, 8123)
     expect(session.resolveHost).not.toHaveBeenCalled()
+  })
+
+  // The listener here replaces the one the local nodes' gate registered on the session, so it asks the same question.
+  it('cancels every request to a port one of Orivon\'s own nodes holds', async () => {
+    nodes.ports.add(8124)
+    const session = localSession(() => true)
+    for (const url of ['http://127.0.0.1:8124/x.png', 'http://a.localhost:8124/']) expect(await loadOutcome(session, url), url).toEqual({ cancel: true })
+    expect(await loadOutcome(session, 'http://a.localhost:8123/')).toEqual({ cancel: false })
+    nodes.ports.clear()
   })
 
   it('cancels the page once the broker says the app holds no such listener', async () => {

@@ -7,30 +7,24 @@
 // `session.webRequest.onBeforeRequest`, which would replace a sibling's listener.
 // Match patterns name hosts one by one and cannot say every spelling of an address, so it takes
 // every URL, lets the owner's predicate drop all but the held ports, and decides the host itself.
+// A session that registers its own listener replaces this one, and asks `reachesLocalNodeFrom` there (../embed/embed-host.ts).
 
 import { app, session } from 'electron'
 import type { Session } from 'electron'
 import { forEachAppSession } from '../../loader/electron/serve.js'
 import type { Subsystem } from '../registry.js'
 import { heldNodePorts } from '../verifier/loopback-port.js'
-import { reachesLocalNodeByName, requestsHeldPort } from './local-node-ports.js'
+import { reachesLocalNodeFrom, requestsHeldPort } from './local-node-ports.js'
 import { webRequestOwnerFor } from './web-request-owner.js'
 
 const gated = new WeakSet<Session>()
-
-/** What `target` would dial for `host`; undefined behind a proxy, which looks the name up, so it is not asked here, outside the proxy. */
-async function dialled (target: Session, host: string, url: string): Promise<readonly string[] | undefined> {
-  if (await target.resolveProxy(url) !== 'DIRECT') return undefined
-  const resolved = await target.resolveHost(host)
-  return resolved.endpoints.map((endpoint) => endpoint.address)
-}
 
 /** Registers the gate on `target`, once. */
 export function installLocalNodePortGate (target: Session, ports: () => ReadonlySet<number> = heldNodePorts): void {
   if (gated.has(target)) return
   gated.add(target)
   webRequestOwnerFor(target).onBeforeRequest(0, { urls: ['<all_urls>'] }, (url) => requestsHeldPort(url, ports()), async (details, current) =>
-    await reachesLocalNodeByName(details.url, ports(), async (host, url) => await dialled(target, host, url)) ? { ...current, cancel: true } : current)
+    await reachesLocalNodeFrom(target, details.url, ports()) ? { ...current, cancel: true } : current)
 }
 
 export const localNodePortGateSubsystem: Subsystem = {
