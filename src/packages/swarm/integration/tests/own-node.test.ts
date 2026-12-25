@@ -1,3 +1,5 @@
+import { createTcpFetch } from '../tcp-fetch.js'
+import { NO_HTTPS_WORDS } from '../../publisher/own-node/words.js'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { NO_NODE, TOKEN_ID, createOwnNodeKeeper, settingOf } from '../own-node.js'
 import type { OwnNodeKeeperDeps } from '../own-node.js'
@@ -180,6 +182,17 @@ describe('the node the person named, kept by the page', () => {
     const good = world()
     await createOwnNodeKeeper({ ...good.deps, checked: (outcome) => { ended.push(outcome) } }).check({ url: ADDRESS })
     expect(ended).toEqual(['address', 'token', 'not-a-node', 'ok'])
+  })
+
+  it('says a node at an https address cannot be reached yet, never that nothing answered there', async () => {
+    const { deps, saved } = world()
+    const send = createTcpFetch(async () => { throw new Error('no connection is made for an https address') })
+    const keeper = createOwnNodeKeeper({ ...deps, send })
+    const answer = await keeper.check({ url: 'https://bee.example.org' })
+    expect(answer).toMatchObject({ ok: false, words: NO_HTTPS_WORDS })
+    expect(saved).toEqual([])
+    await keeper.carry(JSON.stringify({ version: 1, chosen: 'own', url: 'https://bee.example.org' }), undefined)
+    expect(await keeper.handle()?.ready()).toBe(NODE_WORDS.https)
   })
 
   it('carries a setting and a token an earlier version kept, once, and never over what the page holds', async () => {

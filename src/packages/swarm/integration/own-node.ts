@@ -4,6 +4,7 @@
 // at use for any other address). Plain TypeScript for a Chromium page: it runs under plain vitest with a fake send and vault.
 import { MAX_UPLOAD_SECONDS } from '../node-protocol/upload-clock.js'
 import { OWN_NODE_TOKEN_ID } from './declaration.js'
+import { reachesAddress } from './tcp-fetch.js'
 import { createNodeApi, isTokenUnread, TOKEN_UNREAD } from '../publisher/node-api.js'
 import { parseNodeAddress } from '../publisher/own-node/address.js'
 import type { NodeAddress } from '../publisher/own-node/address.js'
@@ -13,7 +14,7 @@ import type { NodeFetch } from '../publisher/own-node/node-fetch.js'
 import { tokenOf } from '../publisher/own-node/token.js'
 import type { OwnNodeReply, OwnNodeView } from '../publisher/own-node/view.js'
 import { OWN_NODE_PAGE_WORDS } from '../publisher/own-node-page-words.js'
-import { CHECK_WORDS, KEEP_WORDS, NODE_WORDS, STATE_WORDS, TOKEN_FORM_WORDS } from '../publisher/own-node/words.js'
+import { CHECK_WORDS, KEEP_WORDS, NODE_WORDS, NO_HTTPS_WORDS, STATE_WORDS, TOKEN_FORM_WORDS } from '../publisher/own-node/words.js'
 import type { CheckOutcome } from '../publisher/own-node/words.js'
 import type { ReadBack } from '../publisher/own-node/read-back.js'
 import type { NodeKind, OwnNodeHandle } from '../publisher/ports.js'
@@ -103,7 +104,8 @@ async function readiness (fetch: NodeFetch, url: string): Promise<string | undef
     if (response.status === 401 || response.status === 403) return OWN_NODE_PAGE_WORDS.token
     return NOT_READY.has(response.status) ? OWN_NODE_PAGE_WORDS.notReady : OWN_NODE_PAGE_WORDS.unreachable
   } catch (error) {
-    return isTokenUnread(error) ? NODE_WORDS.tokenRead : OWN_NODE_PAGE_WORDS.unreachable
+    if (isTokenUnread(error)) return NODE_WORDS.tokenRead
+    return reachesAddress(url) ? OWN_NODE_PAGE_WORDS.unreachable : NODE_WORDS.https
   }
 }
 
@@ -213,7 +215,7 @@ export function createOwnNodeKeeper (deps: OwnNodeKeeperDeps): OwnNodeKeeper {
     const used = typed ?? (held?.state === 'ok' ? held.secret : undefined)
     const result = await checkBeeNode(fetchFor(address, CHECK_MS, async () => used), address.url)
     deps.checked?.(result.ok ? 'ok' : result.outcome)
-    if (!result.ok) return { ok: false, words: CHECK_WORDS[result.outcome] }
+    if (!result.ok) return { ok: false, words: result.outcome === 'unreachable' && !reachesAddress(address.url) ? NO_HTTPS_WORDS : CHECK_WORDS[result.outcome] }
     const failure = await keep(address, typed, same)
     if (failure !== undefined) return { ok: false, words: failure }
     askedThisRun = true

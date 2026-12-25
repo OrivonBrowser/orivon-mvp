@@ -247,3 +247,9 @@ network node only (`src/broker/adapters/node-nat64.ts`): an app's own socket is 
 **What was compiled is kept for the life of the page.** A node stopped for being idle, or started again for a changed setting, instantiates the modules it has, so it reads, hashes and compiles nothing. The price is that the compiled modules stay in the page's memory while the node is stopped. A preparation that failed is forgotten, so the next start reads again.
 
 **The modules are compiled from whole bytes, not streamed.** `compileStreaming` keeps compiled code between runs only for a response Chromium caches, and the page's files are not served as cacheable, so a later run compiles again either way.
+
+**Once the page has sent its word, an earlier node's copy is never deleted** ([`import-offered.ts`](import-offered.ts)). The browser answers several offers under one word and may have let go of some of them when it answers with an error, so the copy stays with its mark: it is copied afresh where the files are offered again, and is what the node runs on where they are not.
+
+**The relay and the announcing switch are arguments** ([`start-settings.ts`](start-settings.ts)). Each start takes the relay the person named and, with Keep published sites announced off, the option that stops publishing and leaves the keys out. A node that runs is started again when either is changed on the package's page, and one that announces nothing is stopped when idle like any other.
+
+**Only the node is asked** ([`node-port.ts`](node-port.ts)). A request to the node's endpoint goes out only while this page holds the port: a program that listened there first is not the node, and is sent no file, space or name. The node does not prove itself to the page, so holding the port is what the page tells it by.

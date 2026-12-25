@@ -75,6 +75,8 @@ interface Bound {
   readonly scope: string | undefined
   /** The route the mount was stamped for: a read of it is answered on that route alone, so a mount made on one tunnel is never read on another or directly. */
   readonly route: FetchRoute
+  /** The start of the row's host that answered the mount, when it runs as a host: one started afresh holds none of the mounts of the one before. */
+  readonly host: object | undefined
 }
 
 const codeOf = (error: unknown): GatherFailure => {
@@ -110,7 +112,7 @@ export function createProtocolAnswerer ({ call, providerOf, rowOf, spaceOf, keyO
       if (held.row !== value.row && held.scope === value.scope) return false
       // Another scope of the row's own space: the one the id was made for has ended, and a read under its token is refused before it gets here.
       table.delete(id)
-      table.set(id, held.scope !== value.scope ? value : held)
+      table.set(id, held.scope !== value.scope ? value : { ...held, host: value.host })
       return true
     }
     table.delete(id)
@@ -142,6 +144,10 @@ export function createProtocolAnswerer ({ call, providerOf, rowOf, spaceOf, keyO
       let hostAsked: InternalCallOptions['hostAsked']
       /** Whether the mount a read is for was made for a row with a server of another integration's. */
       let readsServer = false
+      /** The start of the host that answers, said by a provider that runs as one. */
+      let answeredBy: object | undefined
+      /** The mount a read is for, once it is found. */
+      let reading: Bound | undefined
       /** The space a mount is made in, for the table of what the browser still holds. */
       let mountedIn = message.partition
       if (asked.fn === 'canonical') {
@@ -153,12 +159,15 @@ export function createProtocolAnswerer ({ call, providerOf, rowOf, spaceOf, keyO
         if (!stamp.ok) return { ok: false, code: stamp.code }
         const { space, site } = stamp
         mountedIn = space
-        if (stamp.keeps) hostAsked = handRecorder(handed, provider, space, site)
+        const record = stamp.keeps ? handRecorder(handed, provider, space, site) : undefined
+        hostAsked = async (route, host) => { answeredBy = host; await record?.(route) }
         args = [scheme, asked.name, space]
       } else {
         const held = bound.get(provider)?.get(asked.mountId)
         if (held === undefined || held.generation !== generation || held.partition !== message.partition || held.scheme !== scheme || held.row !== message.row || held.scope !== message.scope || held.route !== (message.route ?? 'direct')) return { ok: false, code: 'denied' }
         touch(provider, asked.mountId, held)
+        reading = held
+        hostAsked = (_route, host) => { answeredBy = host }
         readsServer = held.server
         args = [asked.mountId, asked.path, asked.query, asked.offset, asked.length, ...(asked.form === undefined ? [] : [asked.form])]
       }
@@ -184,10 +193,16 @@ export function createProtocolAnswerer ({ call, providerOf, rowOf, spaceOf, keyO
         if (asked.fn === 'mount') {
           const mountId = typeof value === 'object' && value !== null ? (value as { mountId?: unknown }).mountId : undefined
           // A mount that answers with a problem minted no id, so there is nothing to bind.
-          if (mountId !== undefined && mountId !== null && (typeof mountId !== 'string' || !bind(provider, mountId, { generation, row: message.row, server: row?.endpoint !== undefined, space: mountedIn, partition: message.partition, scheme, scope: message.scope, route: message.route ?? 'direct' }))) return { ok: false, code: 'invalid' }
+          if (mountId !== undefined && mountId !== null && (typeof mountId !== 'string' || !bind(provider, mountId, { generation, row: message.row, server: row?.endpoint !== undefined, space: mountedIn, partition: message.partition, scheme, scope: message.scope, route: message.route ?? 'direct', host: answeredBy }))) return { ok: false, code: 'invalid' }
         }
         return { ok: true, value }
       } catch (error) {
+        // A read that failed on a host started since the mount (asleep for memory, ended by a moved tunnel, crashed) is one of a mount nobody holds: the verifier host mounts again.
+        if (asked.fn === 'read' && reading?.host !== undefined && answeredBy !== undefined && answeredBy !== reading.host) {
+          const table = bound.get(provider)
+          if (table?.get(asked.mountId) === reading) table.delete(asked.mountId)
+          return { ok: false, code: 'denied' }
+        }
         return { ok: false, code: codeOf(error) }
       } finally {
         open.delete(message.id)

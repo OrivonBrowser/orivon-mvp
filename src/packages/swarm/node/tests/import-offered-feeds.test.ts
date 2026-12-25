@@ -123,13 +123,13 @@ describe('the feeds an earlier version made, beside the node the browser lends t
     expect(lent.words).toEqual([{ ok: true, files: [{ path: 'postage/b.bin', size: 3 }] }])
   })
 
-  it('takes the feeds back with the rest when the browser did not hear the word, so the next start offers them again', async () => {
+  it('keeps the feeds with the rest when the browser answers the word with an error, since it may have let go of them', async () => {
     const taking = page()
     const lent = { ...withEarlier(), answers: 500 }
     const store = createMemoryStore()
     expect(await importOffered({ ...taking.deps(lent), store })).toBe('failed')
     await taking.vault.ready()
-    expect(taking.vault.ids()).toEqual([])
-    expect(await store.keys()).toEqual([])
+    expect(taking.vault.ids()).toEqual([feedIdOf(SITE, 'main')])
+    expect(await store.keys()).toContain('postage/b.bin')
   })
 })

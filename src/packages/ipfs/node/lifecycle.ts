@@ -45,6 +45,8 @@ export interface LifecycleDeps {
 export interface NodeLifecycle {
   /** Takes the API port. False, with the reason reported, when the port cannot be listened on. */
   readonly hold: () => Promise<boolean>
+  /** Whether the port is this page's: taken by `hold` and not lost since. */
+  readonly holds: () => boolean
   /** Whether the component runs now. */
   readonly running: () => boolean
   /** Starts the component without a connection, as a connection would; resolves once it runs, or once the attempt has failed. */
@@ -248,6 +250,7 @@ export function createNodeLifecycle (deps: LifecycleDeps): NodeLifecycle {
       void pump()
       return true
     },
+    holds: () => server !== undefined && !ended,
     running: () => run !== undefined,
     start: ensureStarted,
     rearm: armIdle,

@@ -13,6 +13,7 @@ import type { Refusal } from '../../../protocols/resolution/providers.js'
 import { blockstoreFor } from './blockstore.js'
 import type { BlockSource } from './blockstore.js'
 import { inParallel } from './directory-entries.js'
+import { entryAt } from './path-walk.js'
 
 /** Entries typed at the same time. */
 const TYPING_CONCURRENCY = 6
@@ -52,7 +53,7 @@ export async function folderEntries (source: BlockSource, root: CID, pathname: s
   const store = blockstoreFor(source, { blocks: 0, bytes: 0 }, signal, onRefusal)
   let found: UnixFSEntry
   try {
-    found = await exporter([root.toString(), ...segments].join('/'), store, { signal })
+    found = await entryAt(root, segments, store, signal)
   } catch (error) {
     throw failureOf(error, pathname)
   }

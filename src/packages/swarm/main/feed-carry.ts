@@ -233,9 +233,14 @@ export function feedCarryOffer (deps: FeedCarryDeps): OfferMaker {
           return
         }
         record('imported', [...moving.keys()])
-        await forget(vault, moving.keys())
-        record('done')
-        deps.say(`[orivon][carry] ${String(moving.size)} feed records were moved into the page and removed here`)
+        // From here the page holds them: a removal that does not finish is the next start's, and the word is answered all the same.
+        try {
+          await forget(vault, moving.keys())
+          record('done')
+          deps.say(`[orivon][carry] ${String(moving.size)} feed records were moved into the page and removed here`)
+        } catch {
+          deps.say('[orivon][carry] the feed records the page holds could not all be removed here; the next start tries again')
+        }
       }
     }
     return offer

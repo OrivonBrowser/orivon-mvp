@@ -16,6 +16,7 @@ import { createKeeps } from './keep.js'
 import { createNodeLifecycle } from './lifecycle.js'
 import type { NodeRun } from './lifecycle.js'
 import { createNamedReads } from './named-reads.js'
+import { heldPortFetch } from './node-port.js'
 import { createNodeReader, createReadBackReader } from './node-reader.js'
 import { createAnnounced } from './announce.js'
 import { createPublishNotes } from './publish-notes.js'
@@ -26,6 +27,7 @@ import { siteLetGo, withdrawnUnder } from './let-go.js'
 import { MountGate, createReads } from './read.js'
 import { storedSequences } from '../integration/sequences.js'
 import { createRoutingChoice } from './routing-choice.js'
+import { createStartSettings } from './start-settings.js'
 import { createPageClock } from '../../../protocols/local-node/clock-lead.js'
 import { LOOKUP_OFF, LOOKUP_ON, LOOKUP_SERVICE_VALUE } from '../lookup-service-offer.js'
 import { SETTINGS_CHANNEL } from '../node-settings-channel.js'
@@ -115,7 +117,14 @@ function run (host: Host, net: NonNullable<Host['net']>): void {
   // A switch turned while it runs starts the component again.
   const settings = createNodeSettingsStore(window.localStorage)
   // A value the person changes is told to the browser's side at once, and the router's port follows the switch for announcing.
-  answerSettings(new BroadcastChannel(SETTINGS_CHANNEL), settings, () => { publishing.changed(); void reporter.tick(); void wakeIfHeld() })
+  const startSettings = createStartSettings(settings.view)
+  answerSettings(new BroadcastChannel(SETTINGS_CHANNEL), settings, () => {
+    publishing.changed()
+    startSettings.changed(async () => { await lifecycle.whileStopped(async () => {}) })
+    lifecycle.rearm()
+    void reporter.tick()
+    void wakeIfHeld()
+  })
   const routing = createRoutingChoice({
     ask: async () => ({ status: 200, json: async () => ({ values: { [LOOKUP_SERVICE_VALUE]: settings.view().lookupService ? LOOKUP_ON : LOOKUP_OFF } }) }),
     log: (line) => { console.log(line) }
@@ -135,7 +144,7 @@ function run (host: Host, net: NonNullable<Host['net']>): void {
     apiPort: NODE_API_PORT,
     idleMs: IDLE_MS,
     released: async () => { await fs.closeOpen() },
-    keepAwake: () => told.holds() || standIn,
+    keepAwake: () => (told.holds() && settings.view().keepAnnounced) || standIn,
     condition: (id, words) => { host.condition(id, words) },
     listening: () => {
       const line = table?.listening()
@@ -147,9 +156,10 @@ function run (host: Host, net: NonNullable<Host['net']>): void {
       const prepared = standIn ? undefined : component()
       // A refusal of it is said where the start awaits it.
       prepared?.catch(() => {})
+      const own = { ...options, ...startSettings.take() }
       const asked = await askStartQuestions({
-        base: options,
-        secret: async () => await startSecretOf(options, host.secrets, cipher),
+        base: own,
+        secret: async () => await startSecretOf(own, host.secrets, cipher),
         clock: clock.refresh,
         openChoice: openChoice.take,
         // The router is asked for the port before the options are read, and the node starts the way its answer asks (`publish-port.ts`).
@@ -219,6 +229,9 @@ function run (host: Host, net: NonNullable<Host['net']>): void {
     log: (line) => { console.log(line) }
   })
   let stopReaching = (): void => {}
+  // Resolves once the port was taken or will not be: what is asked of the node waits for it (`node-port.ts`).
+  let portTried = (): void => {}
+  const tried = new Promise<void>((resolve) => { portTried = resolve })
   // An earlier node's files, when the browser lends them, are copied in before the node ever runs on this storage. While the browser has an earlier node it cannot lend
   // yet the page waits and asks again; the node then starts only when the earlier node was carried or there is none, and the browser, which was told how the copy ended, is
   // the one that says so on the report. After a carry that failed the node stays down and the port is not held (the condition says why), so no identity is made beside an
@@ -238,6 +251,7 @@ function run (host: Host, net: NonNullable<Host['net']>): void {
   }).then(async (end) => {
     if (!nodeMayStart(end)) return
     await lifecycle.hold()
+    portTried()
     // A stand-in is reached through the browser's own redirect and not through the port, so it starts whether or not the port was taken.
     if (standIn) await lifecycle.start()
     // The settings an earlier version kept are in this page's storage now, so what it tells the browser's side is the person's. So is the earlier choice of opening a port, read now and not at the node's first start: a yes
@@ -245,19 +259,21 @@ function run (host: Host, net: NonNullable<Host['net']>): void {
     await openChoice.take()
     stopReporting = reporter.watch()
     stopReaching = reachWatch.watch()
-  })
+  }).finally(() => { portTried() })
   window.addEventListener('pagehide', () => { stopWatching(); stopReporting(); stopReaching(); stopClock(); void publishing.stop(); void lifecycle.close() })
 
-  // The reads and the keeps go to the node over the page's own `fetch`, which the browser holds to the declared loopback pattern; the node wakes at the first connection.
+  // The reads and the keeps go to the node over the page's own `fetch`, which the browser holds to the declared loopback pattern; the node wakes at the first connection. They
+  // go out only while the port is this page's (`node-port.ts`); a stand-in is reached through the browser's redirect, port or not.
+  const toNode = heldPortFetch(async (url, init) => await fetch(url, init), { holds: () => standIn || lifecycle.holds(), tried })
   // The newest record seen of each IPNS name a page read is kept in the page's storage, so a record older than one seen is never taken after a restart.
   const sequences = storedSequences(window.localStorage)
   // The wait before the node is asked again for what it could not give does not wait out the node's own memory of a miss.
   const limits = test?.retryWaitMs === undefined ? undefined : { blockRetry: { ...LOCAL_NODE_BLOCK_RETRY, waitMs: test.retryWaitMs } }
-  const reader = createNodeReader(async (url, init) => await fetch(url, init), NODE_ENDPOINT, limits, sequences, clock.now)
+  const reader = createNodeReader(toNode, NODE_ENDPOINT, limits, sequences, clock.now)
   // The lists of spaces are committed to the disk before the page answers for them (`durable-list.ts`), so a quit cannot lose one the browser or the node was told of.
   const lists = durableLists()
   const kept = createKeptSpaces(lists(KEPT_SPACES))
-  const send = async (url: string, init: RequestInit): Promise<Response> => await fetch(url, init)
+  const send = async (url: string, init: RequestInit): Promise<Response> => await toNode(url, init)
   const keepDeps = { now: clock.now, endpoint: NODE_ENDPOINT, storeless: () => storeless, send, readBack: createReadBackReader(send), readied: () => { void forget.retry(); void sites.retry(); void copies.retry() }, kept: kept.note }
   const keeps = createKeeps(keepDeps)
   // One gate for the file reads by content id and by name, so a site's reads of both count against one figure.

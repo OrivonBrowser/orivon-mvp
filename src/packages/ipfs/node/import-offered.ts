@@ -1,7 +1,8 @@
 // The page's half of the one-time move of an earlier node into this one's storage. The browser lends the page the earlier node's files and its key's secret, sealed
 // for this page's principal (`orivonIntegration.secrets` opens it, nothing else does), under the paths of `host-offer-wire.ts`; the page copies the files into the
 // storage the node runs on, keeps the sealed secret where `secret.ts` reads it, and says what it holds, and only then does the browser let go of the earlier files.
-// A copy that does not finish leaves nothing behind (not even the folders it made), and the earlier files are still where they were. An earlier node the browser cannot lend
+// A copy that does not finish leaves nothing behind (not even the folders it made), and the earlier files are still where they were. Once the browser has been told what is held,
+// the copy stays whatever it answers, since it may have let go of some of it; the mark stays with it, so a start that is offered it again copies it afresh. An earlier node the browser cannot lend
 // yet is `waiting`, never `none`: `import-when-ready.ts` asks again, so the node is never started on empty storage beside an earlier node that is coming; and a carry that
 // `failed` leaves the node down in the same way, so that the next start asks again over empty storage and the identity and the pins are never orphaned by a fresh node.
 
@@ -47,7 +48,8 @@ export interface ImportDeps {
 }
 
 /**
- * `none`: nothing was offered. `imported`: the files and the secret are here and the browser has them. `failed`: nothing was kept, and the browser was told, or the browser refused the carry itself.
+ * `none`: nothing was offered. `imported`: the files and the secret are here and the browser has them. `failed`: nothing was kept and the browser was told, or the browser refused the carry itself, or
+ * it did not take the word, and then what was copied stays.
  * `waiting`: the browser holds an earlier node it cannot lend yet; nothing was written and nothing was said, and the page asks again.
  */
 export type ImportOutcome = 'none' | 'imported' | 'failed' | 'waiting'
@@ -152,8 +154,8 @@ async function undo (deps: ImportDeps, offered: Offered): Promise<void> {
 
 /**
  * Reads what the browser offers, if it offers anything, and copies it in. Storage that already holds the node's own files and has no mark of an interrupted copy is
- * never written to: the answer is `failed`, the browser keeps the earlier files, and the node is not started over them. A failed attempt leaves the storage as it found it
- * (empty), so the next start asks again.
+ * never written to: the answer is `failed`, the browser keeps the earlier files, and the node is not started over them. An attempt that fails before the browser is told leaves
+ * the storage as it found it (empty), so the next start asks again.
  */
 export async function importOffered (deps: ImportDeps): Promise<ImportOutcome> {
   const failed = (why: CarryFailure): 'failed' => {
@@ -204,7 +206,6 @@ export async function importOffered (deps: ImportDeps): Promise<ImportOutcome> {
       await (await deps.fs.open(IMPORTING_MARK, 'w')).close()
       for (const file of sealed.files) held.push({ path: file.path, size: await copy(deps, file) })
       for (const [name, value] of Object.entries(sealed.values)) deps.keep(keptName(name), value)
-      await remove(deps.fs, IMPORTING_MARK)
     }
     // The settings take the values the person has not set here, so keeping them again after a failed word changes nothing.
     for (const file of settings) held.push(await keepSettings(deps, file))
@@ -231,9 +232,9 @@ export async function importOffered (deps: ImportDeps): Promise<ImportOutcome> {
       await say(deps, { ok: false })
       return 'none'
     }
-    if (await say(deps, { ok: true, files: held })) return 'imported'
-    if (wrote) await undo(deps, sealed)
-    return failed('browser-not-told')
+    if (!await say(deps, { ok: true, files: held })) return failed('browser-not-told')
+    if (wrote) await remove(deps.fs, IMPORTING_MARK).catch(() => undefined)
+    return 'imported'
   } catch {
     // Only what this attempt wrote is taken away: before the storage was found empty (or wiped of an interrupted copy) nothing here is this attempt's.
     if (wrote) await undo(deps, sealed)

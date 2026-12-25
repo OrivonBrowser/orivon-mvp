@@ -107,3 +107,39 @@ describe('the connection', () => {
     expect(await open().get()).toMatchObject({ url: 'https://one.test/psa' })
   })
 })
+
+describe('the first opening of a saved connection', () => {
+  const saved = { url: 'https://pins.test/psa', token: TOKEN }
+  async function slow () {
+    const store = memoryStore()
+    await createPinningConnection({ secrets: memorySecrets(true), store }).put(saved)
+    let release = (): void => {}
+    const gate = new Promise<void>((resolve) => { release = resolve })
+    const secrets = memorySecrets(true)
+    return { store, release, connection: createPinningConnection({ secrets: { ...secrets, decrypt: async (sealed) => { await gate; return await secrets.decrypt(sealed) } }, store }) }
+  }
+
+  it('is what every read made meanwhile answers', async () => {
+    const { connection, release } = await slow()
+    const views = Promise.all([connection.view(), connection.view()])
+    release()
+    expect((await views).map((view) => view.set)).toEqual([true, true])
+  })
+
+  it('never replaces a connection put or forgotten while it was still being opened', async () => {
+    const put = await slow()
+    void put.connection.get()
+    const written = put.connection.put({ url: 'https://other.test/psa', token: TOKEN })
+    put.release()
+    await written
+    expect((await put.connection.get())?.url).toBe('https://other.test/psa')
+
+    const forgotten = await slow()
+    void forgotten.connection.get()
+    const gone = forgotten.connection.forget()
+    forgotten.release()
+    await gone
+    expect(await forgotten.connection.get()).toBeUndefined()
+    expect(forgotten.store.get()).toBeNull()
+  })
+})

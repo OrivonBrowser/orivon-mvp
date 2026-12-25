@@ -274,7 +274,8 @@ describe('the feeds an earlier version made, carried from the profile into the n
     // The browser stops after it wrote that the page kept them, and before the records went.
     const stopping = browserOf(profile.folder, [GARDEN, SHOP], { vault: () => ({ ids: real.ids, has: real.has, get: real.get, read: real.read, remove: async () => { throw new Error('the browser stopped') } }) })
     const offer = await offerOf(stopping)
-    await expect(offer.imported({ ok: true, files: [{ path: FEED_CARRY_PATH, size: offer.offered.files[0]?.size ?? 0 }] })).rejects.toThrow('the browser stopped')
+    // The word is answered all the same: the state says the page holds them, so the next start finishes.
+    await offer.imported({ ok: true, files: [{ path: FEED_CARRY_PATH, size: offer.offered.files[0]?.size ?? 0 }] })
     const written = stateOf(profile.folder) as { state: string, moved: string[] }
     expect(written.state).toBe('imported')
     expect([...written.moved].sort()).toEqual(moved)
