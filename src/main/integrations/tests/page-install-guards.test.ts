@@ -2,7 +2,8 @@
 // installed row is looked at, the address must be the files' own, a version never moves back, a package keeps the page that asked for it, and the person
 // deciding does not hold the install's turn.
 import { afterEach, describe, expect, it } from 'vitest'
-import { grantFor } from './support.js'
+import { builtIn, grantFor, seeded } from './support.js'
+import type { IntegrationEntry } from '../../../integrations/registry-model.js'
 import { createInstallRunner } from '../install-runner.js'
 import type { InstallRunResult } from '../install-runner.js'
 import { createTurns } from '../turns.js'
@@ -117,6 +118,23 @@ describe('a version never moves back', () => {
       made.serve({ version })
       expect((await replacing(made).install({ ...request, page: pageOf(await rootOf(made)) })).outcome, version).toBe('installed')
     }
+  })
+})
+
+describe('a version that no longer carries the extension the held one did', () => {
+  it('is installed in its place, and the extension stays', async () => {
+    const made = rig(site())
+    heldVersion(made, [scoreDeclaration()])
+    const carried = { ...(seeded(builtIn('x', 'extension', 'extension'))[0] as IntegrationEntry), builtIn: false, id: 'chrome-extension://abcdefghijklmnopabcdefghijklmnop', carrier: { origin: OTHER, hash: NO_HASH } }
+    expect(made.integrations.change((rows) => ({ ok: true, entries: [...rows, carried] })).ok).toBe(true)
+
+    const result = await replacing(made).install({ ...request, page: pageOf(await rootOf(made)) })
+
+    expect(result.outcome).toBe('installed')
+    expect(made.packageNames.of(ORIGIN)?.name).toBe('com.example.pkg')
+    expect(rowsOf(made, ORIGIN).length).toBeGreaterThan(0)
+    expect(rowsOf(made, OTHER)).toEqual([])
+    expect(made.integrations.entries().some((entry) => entry.id === carried.id)).toBe(true)
   })
 })
 

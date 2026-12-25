@@ -164,8 +164,12 @@ interface Writing {
 }
 
 /** Keeps the name the plan's site holds for its package, and answers what puts the list back; undefined when it cannot be kept, which refuses the install. */
-const keepPackage = (deps: InstallRunDeps, plan: InstallPlan): (() => void) | undefined =>
-  plan.package === undefined ? undefined : deps.packageNames.keep(plan.package.record, liveOriginsOf(deps.integrations).has)
+function keepPackage (deps: InstallRunDeps, plan: InstallPlan): (() => void) | undefined {
+  if (plan.package === undefined) return undefined
+  const { record, replaces } = plan.package
+  // The version being replaced gives up the name, though an extension it carried may stay and keep its origin live.
+  return deps.packageNames.keep(record, (origin) => origin !== replaces && liveOriginsOf(deps.integrations).has(origin))
+}
 
 /** Writes in the order that leaves the least to take back: files, standards, code grants, records, and the rows last. `undo` holds what to take back, newest first. */
 async function write (deps: InstallRunDeps, work: Writing, undo: (() => void | Promise<void>)[]): Promise<InstallRunResult> {
