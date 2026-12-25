@@ -244,4 +244,12 @@ describe('createSingleSend', () => {
     const error = await failureOf(createSingleSend(() => ['https://a.rpc/v3/secret-key'], net.fetch).send(RAW))
     expect((error as Error).message).not.toMatch(/secret-key|a\.rpc/)
   })
+
+  it('masks the key of a server that quotes its own address in a refusal', async () => {
+    const key = 'https://a.rpc/v3/KeyOfMine9abcdefgh'
+    const net = network({ [key]: () => refusedWith('not for KeyOfMine9abcdefgh here') })
+    const error = await failureOf(createSingleSend(() => [key], net.fetch).send(RAW))
+    expect((error as Error).message).toContain('not for')
+    expect((error as Error).message).not.toContain('KeyOfMine')
+  })
 })
