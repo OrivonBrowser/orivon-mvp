@@ -1,10 +1,12 @@
 // The Cryptos and Address lists the person installed, as the wallet reads them. The registry says which Crypto of a code is active; this
 // gives the wallet what it needs of an installed one: the offer the triage matches to the row, the Crypto that answers a call, and the
 // Address lists described through their channel, held against the lists accepted before them in the registry's order. A Crypto that Orivon turned off, or that keeps
-// failing, is handed back to the built-in beside it for the wallet exactly as the registry's table hands it back for a site. Every
+// failing, is handed back to the Crypto that came with the browser beside it for the wallet exactly as the registry's table hands it back for a site. Every
 // read is of the registry at the time of use, so an install, a Replace and a private window change it with no event of their own.
 import { fail } from '../../broker/errors.js'
 import type { CoinAsset, SignedSend, StandardCode } from '../../contracts/index.js'
+import { isBuiltIn, shippedRow } from '../../integrations/claim-order.js'
+import type { IsOwn } from '../../integrations/claim-order.js'
 import { activeFor } from '../../integrations/registry-model.js'
 import type { IntegrationEntry } from '../../integrations/registry-model.js'
 import { pinOfList } from '../../wallet/address-list.js'
@@ -49,6 +51,8 @@ export type RulesCall = (principal: string, code: string) => (fn: string, args: 
 
 export interface InstalledCryptosDeps {
   readonly entries: () => readonly IntegrationEntry[]
+  /** The rows that came with the browser (`IntegrationsService.own`); without it, the built-ins alone. */
+  readonly own?: IsOwn
   /** Why Orivon turned the row off, if it did. */
   readonly revocationOf: (entry: IntegrationEntry) => string | undefined
   /** Whether the integration behind a principal is passed over now because it keeps failing. */
@@ -77,7 +81,7 @@ export interface ListsWanted {
 }
 
 export interface InstalledCryptos {
-  /** The registry's rows as the wallet reads them: an installed Crypto that cannot answer now is idle, and the built-in beside it is on. */
+  /** The registry's rows as the wallet reads them: an installed Crypto that cannot answer now is idle, and the built-in or shipped one beside it is on. */
   readonly effective: (entries: readonly IntegrationEntry[]) => readonly IntegrationEntry[]
   /** The offers of the installed Cryptos and the installed Address lists the triage matches to their rows. */
   readonly offers: (wanted?: ListsWanted) => Promise<{ readonly cryptos: readonly CryptoOffer[], readonly lists: readonly AddressListInfo[] }>
@@ -153,7 +157,7 @@ export function createInstalledCryptos (deps: InstalledCryptosDeps): InstalledCr
     for (const code of Object.keys(CRYPTO_REQUIRES)) {
       const active = activeFor(entries, 'crypto', code)
       if (active === undefined || active.builtIn || usable(active)) continue
-      const beside = entries.find((row) => row.builtIn && row.type === 'crypto' && row.key === code && row.state !== 'off')
+      const beside = shippedRow(entries.filter((row) => row.type === 'crypto' && row.key === code && row.id !== active.id), deps.own ?? isBuiltIn, (row) => row.state !== 'off' && (row.builtIn || usable(row)))
       if (beside === undefined) continue
       handedBack.set(`${active.id}\n${active.key}`, { ...active, state: 'idle' })
       handedBack.set(`${beside.id}\n${beside.key}`, { ...beside, state: 'on' })
@@ -348,6 +352,7 @@ export function installedCryptosOf (ctx: SubsystemContext): InstalledCryptos {
   if (standards === undefined || integrations === undefined) throw new Error('the standards have not started')
   const cryptos = createInstalledCryptos({
     entries: () => integrations.entries(),
+    own: integrations.own,
     revocationOf: (entry) => integrations.revocationOf(entry),
     skipped: (principal) => ctx.integrationHost?.lifetime.skipped(principal) === true,
     call: (principal, code) => async (fn, args, serving, answered) => await callHost(ctx, principal, code, fn, args, serving, answered),

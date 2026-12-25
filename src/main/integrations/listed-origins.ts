@@ -22,3 +22,9 @@ export const carriedOriginsOf = (context: { readonly integrationInstall: { reado
  * takes (an install, an update, the pre-install, the start's one-time landing), so a package that is removed and added again from its listed site stands where the build's packages stand and not behind a person's claim.
  */
 export const ownRowsOf = (names: ListedNames | undefined): IsOwn => (entry) => entry.builtIn || isListedOrigin(names, entry.origin)
+
+/** `ownRowsOf` for a reader that starts before the record of package names is there: a built-in row, or a row of one of `origins`, the sites the build's list carries. */
+export function rowsShippedFrom (origins: Iterable<string>): IsOwn {
+  const shipped = new Set(origins)
+  return (entry) => entry.builtIn || (entry.origin !== undefined && shipped.has(entry.origin))
+}

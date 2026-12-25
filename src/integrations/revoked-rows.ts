@@ -4,6 +4,8 @@
 import { entriesOf, groupOf } from './registry-model.js'
 import type { IntegrationEntry } from './registry-model.js'
 import { setState } from './registry-edit.js'
+import { isBuiltIn, shippedRow } from './claim-order.js'
+import type { IsOwn } from './claim-order.js'
 import { subjectOfEntry } from './revocations.js'
 import type { RevocationIndex } from './revocations.js'
 
@@ -25,9 +27,9 @@ export function leavesRevokedRowRunning (entries: readonly IntegrationEntry[], i
 
 /**
  * `entries` with every row `isOff` names turned off. A row that was the active one of an exclusive group hands the place to the
- * built-in that waits beside it, so a code is never left with nothing behind it. The same array when no row changes.
+ * built-in (or row `own` names) that waits beside it, so a code is never left with nothing behind it. The same array when no row changes.
  */
-export function turnOffWhere (entries: readonly IntegrationEntry[], isOff: (entry: IntegrationEntry) => boolean): readonly IntegrationEntry[] {
+export function turnOffWhere (entries: readonly IntegrationEntry[], isOff: (entry: IntegrationEntry) => boolean, own: IsOwn = isBuiltIn): readonly IntegrationEntry[] {
   let rows = entries
   for (const entry of entries) {
     if (entry.state === 'off' || !isOff(entry)) continue
@@ -35,7 +37,7 @@ export function turnOffWhere (entries: readonly IntegrationEntry[], isOff: (entr
     if (!off.ok) continue
     rows = off.entries
     if (entry.state !== 'on' || groupOf(entry.type, entry.key) !== 'exclusive') continue
-    const standby = entriesOf(rows, entry.type, entry.key).find((member) => member.builtIn && member.state === 'idle')
+    const standby = shippedRow(entriesOf(rows, entry.type, entry.key), own, (member) => member.state === 'idle' && !isOff(member))
     const back = standby === undefined ? undefined : setState(rows, standby, 'on')
     if (back?.ok === true) rows = back.entries
   }
@@ -43,5 +45,5 @@ export function turnOffWhere (entries: readonly IntegrationEntry[], isOff: (entr
 }
 
 /** `entries` with every revoked row off (`turnOffWhere`). */
-export const turnOffRevoked = (entries: readonly IntegrationEntry[], index: RevocationIndex): readonly IntegrationEntry[] =>
-  turnOffWhere(entries, (entry) => revocationReasonOf(index, entry) !== undefined)
+export const turnOffRevoked = (entries: readonly IntegrationEntry[], index: RevocationIndex, own: IsOwn = isBuiltIn): readonly IntegrationEntry[] =>
+  turnOffWhere(entries, (entry) => revocationReasonOf(index, entry) !== undefined, own)

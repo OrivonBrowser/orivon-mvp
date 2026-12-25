@@ -265,8 +265,9 @@ the person accepted it, never from the site's current manifest.
 
 An address list keeps one default per crypto code and search keeps one: the list a site gets unless
 the person picks another. Replacing the active row of an exclusive key leaves the old one installed
-and idle, one click back. 'Back to the built-in' makes an exclusive key's built-in active again, or
-leaves a key with none asking each time, and puts an ordered key's built-ins back on above every
+and idle, one click back. 'Back to the built-in' makes an exclusive key's built-in, or else its row of a package the build carries,
+active again, or leaves a key with none asking each time (a link scheme goes back to asking, never to a package's row). Removing
+the active row, or Orivon turning it off, hands the key back the same way. It also and puts an ordered key's built-ins back on above every
 installed row.
 
 A widget a site offers is a row of the `dashboard` type keyed `widget:<id>`, with the id `<origin>#widget:<id>` and the widget as the
@@ -1112,7 +1113,7 @@ What a list does, with no question to the person:
 
 - **At start and when a newer list arrives,** every installed row it names is `off`, and its health reads 'Turned off by
   Orivon: <reason>'. Its host, if one runs, leaves at once and the data it stored stays. A revoked active row of an exclusive
-  group hands its place to the built-in beside it. A built-in is never named.
+  group hands its place to the built-in, or the shipped package's row, beside it. A built-in is never named.
 - **An extension a Web3site carries is named by the file or the site it was added with.** A `hash` entry for the file its
   declaration pinned, or an `origin` entry for the site, turns the extension off at start and when a newer list arrives, and
   it is not loaded at the next start; turning it on is refused as for any revoked row, and removing it is allowed. An extension

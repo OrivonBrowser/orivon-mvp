@@ -218,7 +218,7 @@ export function integrationsDomain (deps: IntegrationsDomainDeps): InternalDomai
         case 'list': {
           const entries = service.entries()
           const { verified, carried } = checkedRows(entries, (principal) => service.grants.get(principal), deps.detail?.carried)
-          const listed = unpacked.decorate(withVerified(pageList(entries, deps.modules, deps.healthOf ?? defaultHealth, deps.revocationOf, usesSource), (id) => verified.has(id), (id) => carried.has(id)))
+          const listed = unpacked.decorate(withVerified(pageList(entries, deps.modules, deps.healthOf ?? defaultHealth, deps.revocationOf, usesSource, service.own), (id) => verified.has(id), (id) => carried.has(id)))
           const held = deps.standardHolders === undefined ? listed : withStandardHolders(listed, deps.standardHolders, (code) => !standardIsOn(entries, code))
           const keysKept = withInStepRows(withKeptKeys(held, entries), entries, service.inStep.wordsOf)
           const marked = withSchemeOrder(withRecommendedLoad(deps.marks === undefined ? keysKept : withMarks(keysKept, entries, deps.marks), entries, deps.packages), entries, (row) => deps.revocationOf?.(row))
@@ -335,7 +335,7 @@ export function integrationsDomain (deps: IntegrationsDomainDeps): InternalDomai
           if (!isType(request.kind) || !isText(request.key, MAX_KEY_LENGTH)) return INVALID
           const { kind, key } = request
           // A link scheme's way back also forgets the app that was only chosen, as it stood for nothing else.
-          return change((entries) => kind === 'link-scheme' ? forgetHandler(entries, key) : backToBuiltIn(entries, kind, key))
+          return change((entries) => kind === 'link-scheme' ? forgetHandler(entries, key) : backToBuiltIn(entries, kind, key, service.own))
         }
         case 'remove': {
           if (!isText(request.id, MAX_ID_LENGTH)) return INVALID

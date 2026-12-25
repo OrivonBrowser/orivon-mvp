@@ -358,3 +358,14 @@ describe('the context the wallet calls an installed Crypto in, inside the call t
     expect(walletCallInside({ caller: 'internal:verifier', onBehalfOf: SITE }, serving, Date.now(), undefined)).toMatchObject({ caller: 'internal:wallet', root: 'internal:verifier' })
   })
 })
+
+describe('a Crypto of a package the build carries', () => {
+  const SHIPPED = 'https://shipped.example'
+  const shippedId = `${SHIPPED}#ours`
+
+  it('takes the coin back from an installed Crypto that cannot answer', () => {
+    const rows = replaced(registry(installed(nostr, 'NOSTR_0_1'), installed({ ...nostr, id: 'ours' }, 'NOSTR_0_1', SHIPPED)), NOSTR_ROW, 'NOSTR_0_1').filter((row) => !row.builtIn)
+    const { cryptos } = cryptosOf(() => rows, { own: (row) => row.builtIn || row.origin === SHIPPED, skipped: (principal) => principal === PRINCIPAL })
+    expect(cryptos.effective(rows).filter((row) => row.state === 'on').map((row) => row.id)).toEqual([shippedId])
+  })
+})

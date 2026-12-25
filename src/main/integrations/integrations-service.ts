@@ -5,6 +5,8 @@
 import { join } from 'node:path'
 import type { IntegrationType } from '../../contracts/index.js'
 import type { Principal } from '../../broker/policy/principal.js'
+import { isBuiltIn } from '../../integrations/claim-order.js'
+import type { IsOwn } from '../../integrations/claim-order.js'
 import { add, removeIntegration, setPrivateWindows } from '../../integrations/registry-edit.js'
 import type { NewBuiltIn, NewInstalled, RegistryEdit, RegistryRefusal, RegistryReplacement } from '../../integrations/registry-edit.js'
 import { settleEngineFirst } from '../../integrations/engine-order.js'
@@ -88,6 +90,8 @@ export type RegistryChange = (entries: readonly IntegrationEntry[]) => RegistryE
 export type ChangeOutlook = { readonly ok: true, readonly changes: boolean } | { readonly ok: false, readonly reason: ChangeRefusal }
 
 export interface IntegrationsService {
+  /** The rows that came with the browser: a built-in, or a row of a package the build carries. A key left without its active row goes back to one of them. */
+  readonly own: IsOwn
   /** The rows a package keeps in step with another row, which the person does not switch (`in-step-rows.ts`). */
   readonly inStep: InStepRows
   /** Fixed for the life of the process. */
@@ -216,6 +220,8 @@ export interface IntegrationsOptions {
   readonly privateSession: boolean
   /** The list in force when the service starts: the newest of the build's and the profile's. Without one, none is. */
   readonly revocations?: RevocationList
+  /** `IntegrationsService.own`; without it, the built-ins alone. */
+  readonly own?: IsOwn
   readonly log?: Log
 }
 
@@ -238,6 +244,7 @@ function sameRows (before: readonly IntegrationEntry[], after: readonly Integrat
 export function createIntegrationsService (options: IntegrationsOptions): IntegrationsService {
   const log: Log = options.log ?? ((message: string) => { console.warn(message) })
   const privateSession = options.privateSession
+  const own = options.own ?? isBuiltIn
   const store = new RegistryStore(options.userData, { writable: !privateSession, log })
   const grants = new GrantStore(options.userData, { writable: !privateSession, log })
   const stored = store.load()
@@ -262,10 +269,10 @@ export function createIntegrationsService (options: IntegrationsOptions): Integr
   let remembered = asMap(stored.choices)
   let revoked = indexRevocations(options.revocations ?? EMPTY_REVOCATIONS)
   let rows: readonly IntegrationEntry[] = repaired(stored.installed, { closeLists: false })
-  if (privateSession) rows = privateView(rows, stored.handBack)
+  if (privateSession) rows = privateView(rows, stored.handBack, own)
   /** The built-in Accounts a private session was given and did not run, by id: each seeding adds the ones it described, and a later one that describes others keeps them. */
   const leftOutBuiltIns = new Map<string, IntegrationEntry>()
-  rows = turnOffRevoked(rows, revoked)
+  rows = turnOffRevoked(rows, revoked, own)
   const listeners = new Set<() => void>()
   const inStep = createInStepRows()
   let seen: { readonly rows: readonly IntegrationEntry[], readonly stops: ReadonlySet<Principal>, readonly view: readonly IntegrationEntry[] } | undefined
@@ -363,6 +370,7 @@ export function createIntegrationsService (options: IntegrationsOptions): Integr
   }
 
   return {
+    own,
     inStep,
     privateSession,
     loadedWholeFor: (origin) => store.readWholeFor(origin) && grants.readWholeFor(origin),
@@ -407,7 +415,7 @@ export function createIntegrationsService (options: IntegrationsOptions): Integr
     },
     seedBuiltIns: (builtIns) => {
       const seeded = settleEngineFirst(withBuiltIns(rows, builtIns, remembered, log))
-      const next = privateSession ? privateView(seeded, stored.handBack) : seeded
+      const next = privateSession ? privateView(seeded, stored.handBack, own) : seeded
       if (privateSession) for (const entry of builtInAccountsKeptOut(seeded)) leftOutBuiltIns.set(entry.id, entry)
       if (sameEntries(next, rows)) return
       rows = next
@@ -457,7 +465,7 @@ export function createIntegrationsService (options: IntegrationsOptions): Integr
       // The records of the integration go with its rows: a file of records that cannot be written leaves them for a reinstall to inherit.
       if (grants.blocked) { noted(); return refused('list-unreadable') }
       const principals = new Set(rows.filter((entry) => entry.id === id).map((entry) => entry.principal))
-      const result = apply(removeIntegration(rows, id))
+      const result = apply(removeIntegration(rows, id, own))
       if (!result.ok) return result
       for (const principal of principals) {
         if (principal === undefined) continue
@@ -477,7 +485,7 @@ export function createIntegrationsService (options: IntegrationsOptions): Integr
     setRevocations: (list) => {
       if (list.issued <= revoked.list.issued) return false
       revoked = indexRevocations(list)
-      const next = turnOffRevoked(rows, revoked)
+      const next = turnOffRevoked(rows, revoked, own)
       if (next !== rows) {
         // A row stays off in memory even when the disk refuses: the next start turns it off again from the list.
         if (!privateSession) {

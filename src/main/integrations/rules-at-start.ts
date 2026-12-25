@@ -25,7 +25,7 @@ import { withUseGroups } from './use-groups.js'
 
 /** What a start reads and may change. */
 export interface RulesAtStart {
-  readonly integrations: Pick<IntegrationsService, 'entries' | 'grants' | 'change' | 'privateSession'>
+  readonly integrations: Pick<IntegrationsService, 'entries' | 'grants' | 'change' | 'privateSession'> & Partial<Pick<IntegrationsService, 'own'>>
   readonly standards: StandardsRead
   readonly use: Pick<BrokerUseMethods, 'revokePrincipal' | 'restorePrincipal' | 'grantedPrincipal'>
   /** Nothing starts the host of this principal, or the server of its tunnel, for the rest of the run: given for each principal left unregistered, with the words its row and its report say. */
@@ -300,7 +300,7 @@ export function recheckInstalledRules ({ integrations, standards, use, refuseSta
       const wasOn = needed && integrations.entries().some((entry) => entry.principal === principal && entry.state !== 'off')
       let result: Pick<RuleRefusal, 'turnedOff' | 'turnOffFailed'> = { turnedOff: false }
       if (needed) {
-        const off = integrations.change((entries) => ({ ok: true, entries: turnOffWhere(entries, (entry) => entry.principal === principal) }))
+        const off = integrations.change((entries) => ({ ok: true, entries: turnOffWhere(entries, (entry) => entry.principal === principal, integrations.own) }))
         result = off.ok ? { turnedOff: true } : { turnedOff: false, turnOffFailed: off.reason }
         // Only where `NOT_TAKEN` holds: a group that was not saved as taken, so the hold keeps the host from starting again. When every group was taken, a start allows the integration to run without the use.
         if (leftAlone !== undefined && unremoved && !off.ok) endHost?.(principal)

@@ -3,6 +3,8 @@
 // groups hold again, as if it had been reached by valid edits.
 import { DEFAULTED_TYPES, ONE_LIST_TYPES, allowedInPrivateWindows, entriesOf, entriesOfType, findEntry, groupOf, statesOf } from '../../integrations/registry-model.js'
 import type { EntryState, IntegrationEntry } from '../../integrations/registry-model.js'
+import { isBuiltIn, shippedRow } from '../../integrations/claim-order.js'
+import type { IsOwn } from '../../integrations/claim-order.js'
 import { add, move, setPrivateWindows, setState } from '../../integrations/registry-edit.js'
 import type { NewBuiltIn } from '../../integrations/registry-edit.js'
 import type { Principal } from '../../broker/policy/principal.js'
@@ -215,17 +217,17 @@ export function repaired (entries: readonly IntegrationEntry[], options: { reado
 /**
  * What a private session runs: the rows the person let in. A group in `handBack` lost the installed row the person had
  * active, and a group whose active built-in is kept out of private windows by its own switch lost that row too; each is
- * served by its idle built-in until they say otherwise. A group the person left with nothing active is neither, and stays
+ * served by its idle built-in (or row `own` names) until they say otherwise. A group the person left with nothing active is neither, and stays
  * so, because the private window does no more than the person chose.
  */
-export function privateView (entries: readonly IntegrationEntry[], handBack: readonly GroupRef[]): IntegrationEntry[] {
+export function privateView (entries: readonly IntegrationEntry[], handBack: readonly GroupRef[], own: IsOwn = isBuiltIn): IntegrationEntry[] {
   const allowed = entries.filter(allowedInPrivateWindows)
   const promoted = new Map<IntegrationEntry, IntegrationEntry>()
   const keptOut = entries.filter((entry) => entry.builtIn && entry.state === 'on' && !allowedInPrivateWindows(entry))
   for (const { type, key } of [...handBack, ...keptOut]) {
     if (groupOf(type, key) !== 'exclusive') continue
     const members = entriesOf(allowed, type, key)
-    const standby = members.some((member) => member.state === 'on') ? undefined : members.find((member) => member.builtIn && member.state === 'idle')
+    const standby = members.some((member) => member.state === 'on') ? undefined : shippedRow(members, own, (member) => member.state === 'idle')
     if (standby !== undefined) promoted.set(standby, { ...standby, state: 'on' })
   }
   return allowed.map((entry) => promoted.get(entry) ?? entry)
