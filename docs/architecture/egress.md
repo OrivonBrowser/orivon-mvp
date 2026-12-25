@@ -603,7 +603,7 @@ what they know, since files, keys and grants belong to the website.
   person's proxy opens through that proxy alone. A malicious tunnel integration can withhold its own revocation and the update that carries it, since both go through it.
 - **The local nodes' guest code.** What a WebAssembly node does with its sockets goes through `orivonIntegration.net` of its package's page, under the grants its declaration names, with the limits and the datagram rule of `src/protocols/local-node/node-net-policy.ts` (`src/protocols/local-node/README.md`).
 - **The router's port.** `src/main/network/` asks the person's router to forward the one port the IPFS node publishes through, after the yes to publishing and never while
-  the node follows a tunnel: `@achingbrain/nat-port-mapper` sends a multicast search and HTTP requests to a router on the local network (a gateway that is not a private IPv4
+  the node follows a tunnel: Orivon sends a multicast search, and `@achingbrain/nat-port-mapper` HTTP requests, to a router on the local network (a gateway that is not a private IPv4
   address is not asked, and neither is a control URL that names another host) and a UDP request to the default gateway, and `default-gateway.ts` runs the system's own
   routing-table program with fixed arguments. None of it reaches an internet host, so the tunnel has nothing to carry; the mapping is removed when publishing stops and when Orivon quits
   (`src/main/network/README.md`).

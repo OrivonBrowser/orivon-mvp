@@ -14,6 +14,8 @@ import type { Gateway } from '@achingbrain/nat-port-mapper'
 import type { RouterMapping } from '../../contracts/index.js'
 import { defaultGateway } from './default-gateway.js'
 import { addressBeside, isLanAddress, isPublicInternetAddress } from './lan.js'
+import { dropPmpGateway, guardPmpGateway } from './pmp-guard.js'
+import { searchGateways } from './router-search.js'
 
 /** The lease asked of the router; the library asks again a minute before it ends. */
 export const LEASE_MS = 3_600_000
@@ -57,8 +59,23 @@ export interface PortMapper {
 /** The library's routers, as this asks for them. */
 async function * libraryRouters (signal: AbortSignal): AsyncGenerator<FoundRouter> {
   const address = await defaultGateway()
-  if (address !== undefined) yield { kind: 'pmp', gateway: pmpNat(address, { ttl: LEASE_MS, autoRefresh: true }) }
-  for await (const gateway of upnpNat({ ttl: LEASE_MS, autoRefresh: true }).findGateways({ signal })) yield { kind: 'upnp', gateway }
+  if (address !== undefined) {
+    const gateway = pmpNat(address, { ttl: LEASE_MS, autoRefresh: true })
+    if (guardPmpGateway(gateway)) yield { kind: 'pmp', gateway }
+    else dropPmpGateway(gateway)
+  }
+  const upnp = upnpNat({ ttl: LEASE_MS, autoRefresh: true })
+  for await (const location of searchGateways(signal)) {
+    // A description is read only from the local network, wherever a reply points.
+    if (!isLanAddress(location.hostname)) continue
+    let gateway: Gateway
+    try {
+      gateway = await upnp.getGateway(location, { signal })
+    } catch {
+      continue
+    }
+    yield { kind: 'upnp', gateway }
+  }
 }
 
 /**
@@ -103,6 +120,7 @@ export function createPortMapper (deps: PortMapperDeps): PortMapper {
 
   async function release (gateway: Gateway): Promise<void> {
     await within(gateway.stop(), CLOSE_MS)
+    dropPmpGateway(gateway)
   }
 
   /** Tries one router: the mapped port, 'public' false for a router whose own address is private, or undefined for one that did not map. */
