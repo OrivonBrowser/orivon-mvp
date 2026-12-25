@@ -29,7 +29,7 @@ const remove = vi.hoisted(() => vi.fn())
 
 vi.mock('electron', () => ({
   app: { on: vi.fn(), prependListener: vi.fn(), getPath: () => electron.userData, resolveProxy: async () => 'DIRECT', commandLine: { getSwitchValue: () => '', appendSwitch: vi.fn() } },
-  session: { defaultSession: { setCertificateVerifyProc: vi.fn() } },
+  session: { defaultSession: { setCertificateVerifyProc: vi.fn(), cookies: { on: vi.fn(), get: async () => [] } } },
   utilityProcess: { fork: (_module: string, _args: string[], options: unknown) => { const host = new FakeProcess(); host.options = options; electron.forks.push(host); return host } }
 }))
 

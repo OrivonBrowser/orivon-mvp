@@ -19,6 +19,7 @@ import type { PageWay, TunnelKind } from '../route/route-state.js'
 import { requestPartition, withPartition, withRoute } from '../verifier/partition.js'
 import { holdWhileNetworkServiceRestarts } from '../sessions/network-service-hold.js'
 import { holdForVerifier } from '../verifier/verifier-access.js'
+import { installSharedCookieGuard, withoutCookieHeader } from '../verifier/shared-cookies.js'
 import { refuseWhenProxySees } from '../route/verifier-name-guard.js'
 import { relayLookup } from '../route/name-relay/pinned-endpoint.js'
 import { EMBED_EVENT_CHANNEL } from '../channels.js'
@@ -127,6 +128,7 @@ function configureEmbedSession (embedSession: Session, appOrigin: string, tunnel
     // A download that names no page has no app to tell.
     if (guest !== undefined && guest !== null) notify.download(guest.id, detail)
   })
+  installSharedCookieGuard(embedSession)
   const resolve = resolveViaSession(embedSession)
   embedSession.webRequest.onBeforeRequest((details, callback) => {
     // This session registers its own listener, which a second one would replace, so it waits here for the network service's
@@ -170,7 +172,7 @@ function configureEmbedSession (embedSession: Session, appOrigin: string, tunnel
     }
     const partition = requestPartition({ url: details.url, resourceType: details.resourceType, topUrl: frame?.top?.url })
     // The mark tells the verifier to read and prove the name through that tunnel; whatever a page set itself is stripped.
-    callback({ requestHeaders: withRoute(withPartition(details.requestHeaders, PARTITION_HEADER, partition), ROUTE_HEADER, tunnel) })
+    callback({ requestHeaders: withRoute(withPartition(withoutCookieHeader(details.requestHeaders), PARTITION_HEADER, partition), ROUTE_HEADER, tunnel) })
   })
 }
 

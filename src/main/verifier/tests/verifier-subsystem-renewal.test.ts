@@ -31,7 +31,7 @@ vi.mock('electron', () => ({
     resolveProxy: async () => 'DIRECT',
     commandLine: { getSwitchValue: () => '', appendSwitch: vi.fn() }
   },
-  session: { defaultSession: { setCertificateVerifyProc: vi.fn() } },
+  session: { defaultSession: { setCertificateVerifyProc: vi.fn(), cookies: { on: vi.fn(), get: async () => [] } } },
   utilityProcess: { fork: () => { const host = new FakeProcess(); electron.forks.push(host); return host } }
 }))
 
