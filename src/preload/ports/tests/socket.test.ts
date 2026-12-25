@@ -141,6 +141,26 @@ describe('createSocketPort -- write side', () => {
     expect(fatal).toHaveBeenCalledWith('limit')
   })
 
+  it('a write refused because the other side has ended fails only the writing side', async () => {
+    const port = fakePort()
+    const socketPort = createSocketPort({ handleId: HANDLE, port })
+    const fatal = vi.fn()
+    socketPort.onFatal(fatal)
+    const settled = vi.fn()
+    socketPort.closed.then(settled, settled)
+
+    const written = socketPort.write(new Uint8Array([1]))
+    port.emit({ kind: 'write-failed', handleId: HANDLE, code: 'closed' })
+
+    await expect(written).rejects.toMatchObject({ code: 'closed' })
+    await tick()
+    expect(fatal).not.toHaveBeenCalled()
+    expect(settled).not.toHaveBeenCalled()
+
+    port.emit({ kind: 'end', handleId: HANDLE })
+    await expect(socketPort.closed).resolves.toBeUndefined()
+  })
+
   it('endWrite sends write-end', async () => {
     const port = fakePort()
     const socketPort = createSocketPort({ handleId: HANDLE, port })

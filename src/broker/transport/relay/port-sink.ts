@@ -40,7 +40,7 @@ export interface PortSinkOptions {
    * means, which is that the wire is already dead and must not be touched.
    */
   readonly onAbort?: () => void
-  /** Called once, when write-end has drained and the writer's close (our FIN) has been issued. */
+  /** Called once, when the writing side is over: write-end has drained and the writer's close (our FIN) has been issued, or the writable had already ended under a write. */
   readonly onEnded?: () => void
 }
 
@@ -224,7 +224,8 @@ export function createPortSink (options: PortSinkOptions): PortSink {
           // A69: the writable ended on its own, not the transport -- fail
           // only this direction, with the code for "you wrote after your
           // own writable already ended", never the whole handle.
-          if (isWritableAlreadyEnded(error)) { fail('closed', undefined, false); return }
+          // The writing side is over, so the handle may be released once the reading side ends too.
+          if (isWritableAlreadyEnded(error)) { fail('closed', undefined, false); onEnded?.(); return }
           fail(mapError(error), error)
         }
       ).catch(() => {
