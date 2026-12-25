@@ -92,6 +92,16 @@ export function requestPage (details: RequestPageFacts): string | undefined {
   return undefined
 }
 
+/**
+ * The origins a site's service workers can be stored under: the browser keeps the dotted spelling of a host name
+ * (`https://x.example.`) apart from the plain one, while the site's setting is one for both.
+ */
+export function workerOrigins (origin: string): string[] {
+  const url = new URL(origin)
+  url.hostname = url.hostname.endsWith('.') ? url.hostname.slice(0, -1) : `${url.hostname}.`
+  return [...new Set([origin, url.origin])]
+}
+
 /** A second policy beside whatever the page sends: policies intersect, so this only ever removes what a script may do. Inline handlers and `javascript:` addresses are covered as well as script files. */
 export const SCRIPT_BLOCK_POLICY = "script-src 'none'"
 

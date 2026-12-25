@@ -5,6 +5,8 @@ const owner = { onBeforeRequest: vi.fn(), onBeforeSendHeaders: vi.fn(), onHeader
 /** How many handlers each event holds right now: a registration counts until its handle is removed. */
 const active = { onBeforeRequest: 0, onBeforeSendHeaders: 0, onHeadersReceived: 0 }
 beforeEach(() => {
+  clearStorageData.mockClear()
+  serviceWorkers.on.mockClear()
   for (const event of Object.keys(active) as Array<keyof typeof active>) {
     active[event] = 0
     owner[event].mockReset()
@@ -15,8 +17,8 @@ beforeEach(() => {
     })
   }
 })
-const { clearStorageData } = vi.hoisted(() => ({ clearStorageData: vi.fn(async () => {}) }))
-vi.mock('electron', () => ({ session: { defaultSession: { name: 'default', clearStorageData } } }))
+const { clearStorageData, serviceWorkers } = vi.hoisted(() => ({ clearStorageData: vi.fn(async () => {}), serviceWorkers: { on: vi.fn() } }))
+vi.mock('electron', () => ({ session: { defaultSession: { name: 'default', clearStorageData, serviceWorkers } } }))
 vi.mock('../../sessions/web-request-owner.js', () => ({ webRequestOwnerFor: vi.fn(() => owner) }))
 vi.mock('../../../loader/electron/serve.js', () => ({ isOriginServedFromCacheSync: () => false, forEachAppSession: () => {} }))
 
@@ -163,14 +165,35 @@ describe('the content-settings installer', () => {
     })
 
     it('takes the service workers off a site told to block JavaScript, and off every site when blocking becomes the default', () => {
-      clearStorageData.mockClear()
       const { store, changeSetting } = rig({ 'sites.javascript': 'block' })
+      clearStorageData.mockClear()
       store.set(SITE, 'javascript', 'block')
       expect(clearStorageData).toHaveBeenCalledWith({ origin: SITE, storages: ['serviceworkers'] })
+      // The browser keeps the dotted spelling's storage apart, and the site's answer covers it.
+      expect(clearStorageData).toHaveBeenCalledWith({ origin: 'https://shop.example.', storages: ['serviceworkers'] })
       store.set('https://allowed.example', 'javascript', 'allow')
-      expect(clearStorageData).toHaveBeenCalledTimes(1)
+      expect(clearStorageData).toHaveBeenCalledTimes(2)
       changeSetting('sites.javascript')
       expect(clearStorageData).toHaveBeenLastCalledWith({ storages: ['serviceworkers'] })
+    })
+
+    it('takes off what a session first seen now may still hold', () => {
+      rig({ 'sites.javascript': 'block' })
+      expect(clearStorageData).toHaveBeenCalledWith({ storages: ['serviceworkers'] })
+      clearStorageData.mockClear()
+      rig()
+      expect(clearStorageData).not.toHaveBeenCalled()
+    })
+
+    it('takes off a worker a blocked site registers afterwards, and leaves every other site\'s', () => {
+      const { store } = rig()
+      store.set(SITE, 'javascript', 'block')
+      const registered = serviceWorkers.on.mock.calls.find(([event]) => event === 'registration-completed')?.[1] as (event: unknown, details: { scope: string }) => void
+      clearStorageData.mockClear()
+      registered({}, { scope: 'https://other.example/' })
+      expect(clearStorageData).not.toHaveBeenCalled()
+      registered({}, { scope: 'https://shop.example./app/' })
+      expect(clearStorageData).toHaveBeenCalledWith({ origin: 'https://shop.example.', storages: ['serviceworkers'] })
     })
 
     it('hands the same headers back for a site that was not told to, and for a PDF', () => {
