@@ -5,7 +5,7 @@ import { exposeIntegrationsForTests } from '../dev/dev-integrations.js'
 import { publishIntegrations } from '../registry.js'
 import type { Subsystem, SubsystemContext } from '../registry.js'
 import { noteProblem } from '../diagnostics/problem-hook.js'
-import { addsOf, listedSites } from '../preinstalled/listed.js'
+import { listedPacketOrigins } from '../install/integration-install-subsystem.js'
 import { rowsShippedFrom } from './listed-origins.js'
 import { createIntegrationsService } from './integrations-service.js'
 import type { IntegrationsService } from './integrations-service.js'
@@ -18,7 +18,7 @@ import { builtinEnv, seedBuiltins } from './seed-builtins.js'
 /** The profile folder's registry, started with the revocation list in force: the newer of the build's and the one the profile fetched (a private session's copy of it). */
 function startedService (ctx: SubsystemContext): IntegrationsService {
   const userData = ctx.app.getPath('userData')
-  return createIntegrationsService({ userData, privateSession: ctx.privateSession, revocations: revocationsInForce(userData, bundledRevocations(), (message) => { console.warn(message) }), own: rowsShippedFrom(addsOf(listedSites().packets).map(({ origin }) => origin)) })
+  return createIntegrationsService({ userData, privateSession: ctx.privateSession, revocations: revocationsInForce(userData, bundledRevocations(), (message) => { console.warn(message) }), own: rowsShippedFrom(listedPacketOrigins()) })
 }
 
 export function createIntegrationsSubsystem (make: (ctx: SubsystemContext) => IntegrationsService = startedService): Subsystem {
