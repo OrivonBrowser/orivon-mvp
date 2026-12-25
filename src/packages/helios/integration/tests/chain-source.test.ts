@@ -525,6 +525,16 @@ describe('renewing a checkpoint the consensus server will not bootstrap', () => 
     expect(store.read('mainnet')).toMatchObject({ root: ROOT })
   })
 
+  it('stays on the renewed root after a try from it fails for another reason, and never goes back to the refused one', async () => {
+    const { started, servers, clock, source } = launch()
+    await source.provider.request({ method: 'eth_blockNumber' })
+    servers.serve(ROOT, clock.at, 600)
+    started[0]?.report(missing(clock.at))
+    expect(await started[0]?.renewal?.()).toBe(ROOT)
+    started[0]?.report({ type: 'status', status: { state: 'failed', reason: 'error sending request', retryAt: clock.at + 5000 } })
+    expect(await started[0]?.renewal?.()).toBe(ROOT)
+  })
+
   it('treats a failed bootstrap that is not a missing one as the client\'s own retry, and renews nothing', async () => {
     const { started, servers, clock, source } = launch()
     await source.provider.request({ method: 'eth_blockNumber' })

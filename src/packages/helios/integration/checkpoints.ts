@@ -294,6 +294,8 @@ export function checkpointsOf ({ network, fetch, store, now, servers: serverChoi
   const slots = new Map<string, number>()
   /** The root the running client was started from, so that a failed bootstrap is held against the checkpoint that caused it. */
   let startedFrom: string | undefined
+  /** The root `start` last answered, which is the running client's configured one. */
+  let configured: string | undefined
   const choose = (): ReturnType<typeof chooseCheckpoint> => chooseCheckpoint(shipped(), store.read(network), nowSeconds(), chain.maxCheckpointAgeSeconds, unserved)
   /** One ask of the beacon servers: the checkpoint they agreed on, kept; or what they said was wrong. */
   const asked = async (): Promise<{ readonly checkpoint: StoredCheckpoint } | { readonly problem: FetchProblem }> => {
@@ -394,7 +396,8 @@ export function checkpointsOf ({ network, fetch, store, now, servers: serverChoi
       if (startedFrom !== undefined) unserved.add(startedFrom)
     },
     retry: async () => {
-      if (startedFrom === undefined || !unserved.has(startedFrom)) return undefined
+      // The client falls back to the root it was configured with, which may be the refused one: a renewed root is named again until it is refused too.
+      if (startedFrom === undefined || !unserved.has(startedFrom)) return startedFrom === configured ? undefined : startedFrom
       const atHand = choose()
       if (atHand.ok) return (startedFrom = atHand.checkpoint.root)
       const outcome = await renewed()
@@ -409,11 +412,11 @@ export function checkpointsOf ({ network, fetch, store, now, servers: serverChoi
         if (fresh !== undefined) return fresh.root
       }
       const choice = choose()
-      if (choice.ok) return (startedFrom = choice.checkpoint.root)
+      if (choice.ok) return (configured = startedFrom = choice.checkpoint.root)
       // The beacon servers are asked through the fetcher: once at a time and not again within the wait after a failure, however often a page asks.
       const outcome = network === 'mainnet' ? await renewed() : undefined
       const fresh = outcome?.ok === true ? choose() : undefined
-      if (fresh?.ok === true) return (startedFrom = fresh.checkpoint.root)
+      if (fresh?.ok === true) return (configured = startedFrom = fresh.checkpoint.root)
       if (fetcher.lastProblem() === 'wrong-date') throw new ResolutionError('unavailable', wrongDateReason(new Date(now())))
       if (fetcher.lastProblem() === 'certificate-refused') throw new ResolutionError('unavailable', UNTRUSTED_REASON)
       if (fetcher.lastProblem() === 'cut-short') throw new ResolutionError('unavailable', CUT_SHORT_REASON)
