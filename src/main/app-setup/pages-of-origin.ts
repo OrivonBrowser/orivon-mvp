@@ -18,6 +18,21 @@ export function pagesOfOrigin (origin: string): readonly WebContents[] {
   return webContents.getAllWebContents().filter((contents) => !contents.isDestroyed() && !isIntegrationHost(contents) && (contents.session === own || originOfAddress(contents.getURL()) === origin))
 }
 
+/**
+ * Every page that shows no address of an origin of its own (`about:blank`, a `blob:` address) and whose main frame runs as `origin`: a popup a
+ * page of the origin opened, which `pagesOfOrigin` cannot find by its address.
+ */
+export function blankPagesOf (origin: string): readonly WebContents[] {
+  return webContents.getAllWebContents().filter((contents) => {
+    if (contents.isDestroyed() || isIntegrationHost(contents) || /^https?:/iu.test(contents.getURL())) return false
+    try {
+      return contents.mainFrame.origin === origin
+    } catch {
+      return false
+    }
+  })
+}
+
 /** The renderer process (Chromium's own id for it) that runs `page`'s main frame; undefined for a page that has none to read, such as one whose renderer is gone. */
 export function processOf (page: WebContents): number | undefined {
   try {
