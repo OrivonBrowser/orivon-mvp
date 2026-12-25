@@ -203,6 +203,28 @@ describe('the share registry', () => {
     expect(first.id).toBe('share-1')
   })
 
+  it('keeps a tab share whose tracks are reported ended while its tab is still captured, and ends it when the capture does', () => {
+    const { registry, capturing, tick } = setup()
+    registry.start({ requester, origin: 'https://a.example', choice: TAB, audio: false, nonce: 'n' })
+    registry.received(requester, 'n')
+    capturing.add(shown)
+    registry.tracksEnded(requester, 'n')
+    tick()
+    expect(registry.list()).toHaveLength(1)
+    capturing.delete(shown)
+    tick()
+    expect(registry.list()).toEqual([])
+  })
+
+  it('takes the report for a tab something else was already capturing when the share started', () => {
+    const { registry, capturing } = setup()
+    capturing.add(shown)
+    registry.start({ requester, origin: 'https://a.example', choice: TAB, audio: false, nonce: 'n' })
+    registry.received(requester, 'n')
+    registry.tracksEnded(requester, 'n')
+    expect(registry.list()).toEqual([])
+  })
+
   it('ends a tab share once the tab was seen captured and then is not, and not before', () => {
     const { registry, capturing, tick } = setup()
     registry.start({ requester, origin: 'https://a.example', choice: TAB, audio: false, nonce: 'n' })

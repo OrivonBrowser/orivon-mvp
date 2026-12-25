@@ -79,7 +79,9 @@ offer only tabs that are.
 **The permission check names the page as its own embedder.** Electron sets `embeddingOrigin` for a top frame too, so only an
 embedder that is a different origin refuses the `display-capture` check.
 
-**A tab share's end is read from `isBeingCaptured()` and from the tracks the preload reports.** A browser under automation
+**A tab share's end is read from `isBeingCaptured()` and from the tracks the preload reports.** A report that the tracks ended
+does not end a share whose tab Chromium still captures (a copy the preload never saw keeps it captured), unless something else
+was capturing that tab before the share started. A browser under automation
 that records its views (Playwright's screencast) keeps `isBeingCaptured()` true, so the end-to-end spec proves the share's
 end through the preload's report; the registry's own poll is unit-tested.
 
