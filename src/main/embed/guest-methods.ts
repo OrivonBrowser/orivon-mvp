@@ -67,9 +67,11 @@ function pastes (event: unknown): boolean {
 export function restrictGuest (guest: ElementCalls, rules: ElementRules): void {
   const loadURL = guest.loadURL.bind(guest)
   // The element sends whatever the app wrote: the options are read as unknown.
-  guest.loadURL = async (url, options) => {
-    const kept = await keptLoadOptions(options, rules.baseAllowed)
-    await (kept === undefined ? loadURL(url) : loadURL(url, kept as LoadURLOptions))
+  guest.loadURL = (url, options) => {
+    const loaded = keptLoadOptions(options, rules.baseAllowed).then(async (kept) => await (kept === undefined ? loadURL(url) : loadURL(url, kept as LoadURLOptions)))
+    // As Electron's own loadURL does: a caller that does not wait, its own loading of `src` among them, leaves no unhandled rejection.
+    loaded.catch(() => {})
+    return loaded
   }
   // Electron runs these as browser commands, which no clipboard permission is asked about.
   for (const name of ['paste', 'pasteAndMatchStyle'] as const) {

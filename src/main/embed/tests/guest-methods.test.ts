@@ -49,6 +49,16 @@ describe('a shown page\'s loadURL', () => {
     expect(loaded).toHaveBeenCalledTimes(1)
   })
 
+  it('leaves no unhandled rejection when nobody waits for a refused load', async () => {
+    const unhandled = vi.fn()
+    process.on('unhandledRejection', unhandled)
+    const { loadURL } = guestWith()
+    void loadURL('https://site.example/', { postData: 'text' })
+    await new Promise((resolve) => { setTimeout(resolve, 10) })
+    process.off('unhandledRejection', unhandled)
+    expect(unhandled).not.toHaveBeenCalled()
+  })
+
   it('passes on no option it does not know', async () => {
     const { loadURL, loaded } = guestWith()
     await loadURL('https://site.example/', { somethingElse: true })
