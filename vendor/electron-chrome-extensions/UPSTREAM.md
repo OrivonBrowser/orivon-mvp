@@ -1019,6 +1019,10 @@ and `api/common.ts`/`impl.ts` sit on the same import path and needed no patch of
     loaded frame's own address and is sent once, from `did-frame-finish-load`; `onCreatedNavigationTarget` is sent
     for a tab a page opened (`navigationTargetCreated` in `src/browser/index.ts`, called by the host), not for the
     first link a tab follows; `onErrorOccurred` is sent for a failed navigation.
+97. **A menu entry is its extension's.** `src/browser/api/context-menus.ts`: each extension's entries are built
+    on their own, and `create` keeps no entry with a type, title or `enabled` the menu cannot take. Reason: one
+    map keyed by the bare id let a later extension's entry replace an earlier one's, and one entry that threw
+    removed every extension's.
 
 Nothing else changed; upstream code is not reformatted.
 

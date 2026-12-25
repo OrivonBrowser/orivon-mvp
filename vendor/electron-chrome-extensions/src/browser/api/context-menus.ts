@@ -16,6 +16,15 @@ type ContextItemConstructorOptions = {
 }
 
 const DEFAULT_CONTEXTS = ['page']
+const ITEM_TYPES: ReadonlyArray<unknown> = [undefined, 'normal', 'checkbox', 'radio', 'separator']
+
+// Orivon patch (UPSTREAM.md patch 97): an entry the menu could not be built with is not kept.
+function isUsableItem({ type, title, enabled }: ContextItemProps): boolean {
+  if (!ITEM_TYPES.includes(type)) return false
+  if (enabled !== undefined && typeof enabled !== 'boolean') return false
+  if (title !== undefined && typeof title !== 'string') return false
+  return type === 'separator' || !!title
+}
 
 const getContextTypesFromParams = (params: Electron.ContextMenuParams): Set<ContextMenuType> => {
   const contexts = new Set<ContextMenuType>(['all'])
@@ -141,12 +150,12 @@ export class ContextMenusAPI {
     // Group by ID
     for (const item of menuItemTemplates) {
       const menuItem = this.buildMenuItem(item)
-      itemMap.set(item.props.id, menuItem)
+      itemMap.set(String(item.props.id), menuItem)
     }
 
     // Organize in tree
     for (const item of menuItemTemplates) {
-      const menuItem = itemMap.get(item.props.id)
+      const menuItem = itemMap.get(String(item.props.id))
       if (item.props.parentId) {
         const parentMenuItem = itemMap.get(`${item.props.parentId}`)
         if (parentMenuItem) {
@@ -178,7 +187,7 @@ export class ContextMenusAPI {
       // Items with parents will be handled recursively
       if (item.props.parentId) continue
 
-      const menuItem = itemMap.get(item.props.id)!
+      const menuItem = itemMap.get(String(item.props.id))!
       menuItems.push(buildFromTemplate(menuItem))
     }
 
@@ -191,7 +200,16 @@ export class ContextMenusAPI {
   ): Electron.MenuItem[] {
     if (webContents.session !== this.ctx.session) return []
 
-    let menuItemOptions: ContextItemConstructorOptions[] = []
+    // Orivon patch (UPSTREAM.md patch 97): each extension's entries are built on their own, so an id or a
+    // parentId names only its own, and one that cannot be built takes no other's away.
+    const menuItems: Electron.MenuItem[] = []
+    const add = (options: ContextItemConstructorOptions[]) => {
+      try {
+        menuItems.push(...this.buildMenuItemsFromTemplate(options))
+      } catch (error) {
+        console.error(`[Extensions] Unable to build the menu entries of ${options[0]?.extension.id}`, error)
+      }
+    }
 
     const conditions = {
       contextTypes: getContextTypesFromParams(params),
@@ -223,7 +241,8 @@ export class ContextMenusAPI {
 
       if (topLevelItems.length > 1) {
         // Create new top-level item to group children
-        const groupId = `group${extension.id}`
+        // Not an id an extension's own entry can have.
+        const groupId = `\0group`
         const groupMenuItemOptions: ContextItemConstructorOptions = {
           extension,
           webContents,
@@ -248,18 +267,18 @@ export class ContextMenusAPI {
               },
         )
 
-        menuItemOptions = [...menuItemOptions, groupMenuItemOptions, ...children]
+        add([groupMenuItemOptions, ...children])
       } else if (extensionMenuItemOptions.length > 0) {
         // Set all top-level children to show icon
         const children = extensionMenuItemOptions.map((opt) => ({
           ...opt,
           showIcon: !opt.props.parentId,
         }))
-        menuItemOptions = [...menuItemOptions, ...children]
+        add(children)
       }
     }
 
-    return this.buildMenuItemsFromTemplate(menuItemOptions)
+    return menuItems
   }
 
   private buildMenuItemsForExtension(
@@ -290,14 +309,7 @@ export class ContextMenusAPI {
   }
 
   private create = ({ extension }: ExtensionEvent, createProperties: ContextItemProps) => {
-    const { id, type, title } = createProperties
-
-    if (this.menus.has(id)) {
-      // TODO: duplicate error
-      return
-    }
-
-    if (!title && type !== 'separator') {
+    if (!isUsableItem(createProperties)) {
       // TODO: error
       return
     }
