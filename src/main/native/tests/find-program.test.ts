@@ -2,7 +2,7 @@ import { chmodSync, mkdirSync, mkdtempSync, realpathSync, rmSync, statSync, syml
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { changeableByOthers, findProgram, leadsToShare, placesOf } from '../find-program.js'
+import { changeableByOthers, findProgram, isInside, leadsToShare, placesOf } from '../find-program.js'
 import { childEnvironment } from '../child-env.js'
 import { formatOf } from '../executable-format.js'
 import { ELF_EXECUTABLE, SCRIPT_SHIM } from './header-vectors.js'
@@ -43,6 +43,15 @@ describe('where a program is looked for on Windows', () => {
     expect(leadsToShare('C:\\tools\\claude.exe', '\\\\host\\share\\claude.exe')).toBe(true)
     expect(leadsToShare('\\\\server\\apps\\claude.exe', '\\\\server\\apps\\claude.exe')).toBe(false)
     expect(leadsToShare('C:\\tools\\claude.exe', 'D:\\claude.exe')).toBe(false)
+  })
+})
+
+describe('whether a program is in a folder', () => {
+  it('is read from the path the system spells out, so a short name of the folder is the folder', () => {
+    const spell = (path: string): string => path.replace('downlo~1', 'Downloads')
+    const web = join('/home/p', 'Downloads')
+    expect(isInside(join('/home/p', 'downlo~1', 'prog.exe'), [web], 'win32', spell)).toBe(true)
+    expect(isInside(join('/home/p', 'Downloads2', 'prog.exe'), [web], 'win32', spell)).toBe(false)
   })
 })
 

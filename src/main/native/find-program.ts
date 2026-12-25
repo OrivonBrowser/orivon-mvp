@@ -105,13 +105,18 @@ function headOf (path: string): Uint8Array | undefined {
   }
 }
 
-/** Whether `file`, a real path, is inside one of `folders`. macOS and Windows usually keep one file under either letter case. */
-function isInside (file: string, folders: readonly string[], platform: NodeJS.Platform): boolean {
+/** The path as the system itself spells it, or as written when it cannot say. On Windows this spells out a short name (`DOWNLO~1`), which `realpathSync` keeps. */
+function spelledOut (path: string): string {
+  try { return realpathSync.native(path) } catch { return path }
+}
+
+/** Whether `file` is inside one of `folders`. macOS and Windows usually keep one file under either letter case. */
+export function isInside (file: string, folders: readonly string[], platform: NodeJS.Platform, spell: (path: string) => string = spelledOut): boolean {
   const fold = platform === 'linux' ? (path: string): string => path : (path: string): string => path.toLowerCase()
+  const real = fold(spell(file))
   return folders.some((folder) => {
-    let real = folder
-    try { real = realpathSync(folder) } catch { /* compared as written */ }
-    return fold(file).startsWith(fold(real.endsWith(sep) ? real : real + sep))
+    const above = spell(folder)
+    return real.startsWith(fold(above.endsWith(sep) ? above : above + sep))
   })
 }
 
