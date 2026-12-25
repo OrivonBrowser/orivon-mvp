@@ -360,3 +360,31 @@ describe('createChildHostPool', () => {
     expect(() => { host.postPagePort({} as never) }).not.toThrow()
   })
 })
+
+describe('createChildHostPool -- two pages asking while an outdated host is being closed', () => {
+  it.each(['one after the other', 'at once'] as const)('builds one replacement, and it is the one that closeAll reaches (%s)', async (order) => {
+    let grants: unknown[] = []
+    const broker = { app: { manifest: vi.fn(async () => undefined), grants: vi.fn(async () => grants) } } as unknown as Broker
+    const web = lastWebContents.current as { loadURL: ReturnType<typeof vi.fn>, close: ReturnType<typeof vi.fn> }
+    const pool = poolOf(() => broker)
+    const way = 'own' as const
+    await pool.getOrCreate('https://app.example', way)
+
+    grants = [{ capability: 'net.connect' }]
+    let cleared!: () => void
+    const hostSession = [...sessionsByPartition.values()][0] as FakeSession
+    hostSession.clearData.mockImplementationOnce(async () => await new Promise<void>((resolve) => { cleared = resolve }))
+
+    const first = pool.getOrCreate('https://app.example', way)
+    if (order === 'one after the other') await vi.waitFor(() => { expect(hostSession.clearData).toHaveBeenCalled() })
+    const second = pool.getOrCreate('https://app.example', way)
+    await vi.waitFor(() => { expect(cleared).toBeDefined() })
+    await new Promise((resolve) => setTimeout(resolve, 10))
+    cleared()
+    await Promise.all([first, second])
+
+    expect(web.loadURL).toHaveBeenCalledTimes(2)
+    await pool.closeAll()
+    expect(web.close).toHaveBeenCalledTimes(2)
+  })
+})

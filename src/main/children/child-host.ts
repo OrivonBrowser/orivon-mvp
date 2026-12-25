@@ -321,8 +321,9 @@ export function createChildHostPool (
         () => false
       )
       if (stale) {
-        await closeOne(key)
-        pending = undefined
+        // Another call may have replaced the host while this one was asking or closing: then that one is used.
+        if (hosts.get(key) === pending) await closeOne(key)
+        pending = hosts.get(key)
       }
     }
     if (pending === undefined) {
