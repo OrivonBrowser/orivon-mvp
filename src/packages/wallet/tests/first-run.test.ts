@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import { MAIN_ACCOUNT_LABEL } from '../account/book.js'
-import { FIRST_RUN_WAIT_MS, NEEDS_SETUP_ID, NEEDS_SETUP_WORDS, answerAfterFirstRun, reportFirstRun, runFirst } from '../account/first-run.js'
+import { FIRST_RUN_WAIT_MS, NEEDS_SETUP_ID, NEEDS_SETUP_WORDS, STORAGE_FAILED_WORDS, answerAfterFirstRun, reportFirstRun, runFirst } from '../account/first-run.js'
 import { HARDHAT, fakeSecrets, rig } from './harness.js'
 
 describe('the first run of the Account', () => {
@@ -55,7 +55,8 @@ describe('what the first run tells the browser', () => {
 
   it('reports needs setup three times, which is what makes the browser read it as standing', () => {
     expect(said('needs-setup')).toEqual(Array.from({ length: 3 }, () => [NEEDS_SETUP_ID, NEEDS_SETUP_WORDS]))
-    expect(said('failed')).toHaveLength(3)
+    expect(said('failed')).toEqual(Array.from({ length: 3 }, () => [NEEDS_SETUP_ID, STORAGE_FAILED_WORDS]))
+    expect(STORAGE_FAILED_WORDS.length).toBeLessThanOrEqual(80)
   })
 
   it('clears the report once the run made or found an account', () => {

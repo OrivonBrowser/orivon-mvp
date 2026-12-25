@@ -13,11 +13,12 @@ export interface FirstRunDeps {
   readonly testPhrase?: string | undefined
 }
 
-export async function runFirst (deps: FirstRunDeps): Promise<FirstRun> {
+export async function runFirst (deps: FirstRunDeps): Promise<FirstRun | 'failed'> {
   if (deps.testPhrase !== undefined && deps.provider.keepInMemory(deps.testPhrase, MAIN_ACCOUNT_LABEL) !== null) return 'test-account'
   if ((await deps.book.accounts()).length > 0) return 'existing'
   if (!await deps.book.sealsNow()) return 'needs-setup'
-  return (await deps.book.create(MAIN_ACCOUNT_LABEL)).ok ? 'created' : 'needs-setup'
+  const made = await deps.book.create(MAIN_ACCOUNT_LABEL)
+  return made.ok ? 'created' : made.reason === 'no-keyring' ? 'needs-setup' : 'failed'
 }
 
 /** The longest the Account's first list waits for its first run: under the browser's own deadline for a list (ten seconds), so a first run that never ends costs the list its answer and no strike. */
@@ -39,6 +40,8 @@ export function answerAfterFirstRun<Args extends readonly unknown[], Result> (li
 
 /** The words the health card shows while the Account cannot keep a phrase: one line, at most 80 characters. */
 export const NEEDS_SETUP_WORDS = 'Needs setup: no OS keyring'
+/** The words while its storage did not answer or did not keep the account. */
+export const STORAGE_FAILED_WORDS = 'The accounts could not be read or saved: storage failed'
 export const NEEDS_SETUP_ID = 'no-keyring'
 
 /**
@@ -47,11 +50,11 @@ export const NEEDS_SETUP_ID = 'no-keyring'
  */
 const REPORTS_TO_STAND = 3
 
-/** Says how the first run came out to the browser: the Account needs setup, or (with no words) it is well. A run that failed to finish says needs setup too. */
+/** Says how the first run came out to the browser: the Account needs setup, its storage failed, or (with no words) it is well. A run that failed to finish is a storage failure. */
 export function reportFirstRun (outcome: FirstRun | 'failed', condition: (id: string, words?: string) => void): void {
   if (outcome !== 'needs-setup' && outcome !== 'failed') {
     condition(NEEDS_SETUP_ID)
     return
   }
-  for (let report = 0; report < REPORTS_TO_STAND; report += 1) condition(NEEDS_SETUP_ID, NEEDS_SETUP_WORDS)
+  for (let report = 0; report < REPORTS_TO_STAND; report += 1) condition(NEEDS_SETUP_ID, outcome === 'failed' ? STORAGE_FAILED_WORDS : NEEDS_SETUP_WORDS)
 }

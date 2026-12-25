@@ -29,12 +29,22 @@ const settled = async <T>(request: IDBRequest<T>): Promise<T> => await new Promi
 /** The store in `factory`'s database `wallet-account`, made on first use. */
 export function indexedDbStore (factory: IDBFactory = globalThis.indexedDB): AccountStore {
   let opened: Promise<IDBDatabase> | undefined
+  // One connection, kept while it is good: a failed open, and a connection the browser closed or asks back, are forgotten so that the next call opens again.
   const database = async (): Promise<IDBDatabase> => {
-    opened ??= new Promise((resolve, reject) => {
+    opened ??= new Promise<IDBDatabase>((resolve, reject) => {
       const request = factory.open(DATABASE, 1)
       request.onupgradeneeded = () => { request.result.createObjectStore(STORE, { keyPath: 'id' }) }
-      request.onsuccess = () => { resolve(request.result) }
+      request.onsuccess = () => {
+        const connection = request.result
+        const forget = (): void => { opened = undefined; connection.close() }
+        connection.onclose = forget
+        connection.onversionchange = forget
+        resolve(connection)
+      }
       request.onerror = () => { reject(request.error ?? new Error('storage failed')) }
+    }).catch((error: unknown) => {
+      opened = undefined
+      throw error
     })
     return await opened
   }
