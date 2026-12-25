@@ -142,6 +142,19 @@ describe('a version that no longer carries the extension the held one did', () =
   })
 })
 
+describe('a version whose name cannot be kept', () => {
+  it('is refused before the version held is taken away', async () => {
+    const made = rig(site())
+    heldVersion(made, [scoreDeclaration()])
+    const page = pageOf(await rootOf(made))
+    page.sheet.mockImplementation(async () => { made.packageNames.keep = () => undefined; return true })
+
+    expect((await replacing(made).install({ ...request, page })).outcome).toBe('refused')
+    expect(rowsOf(made, OTHER).length).toBeGreaterThan(0)
+    expect(rowsOf(made, ORIGIN)).toEqual([])
+  })
+})
+
 describe('the person deciding does not hold the install\'s turn', () => {
   /** A sheet that answers when told to, and the install running behind it. */
   async function waiting (made: Rig, turns = createTurns()): Promise<{ answer: (yes: boolean) => void, install: Promise<InstallRunResult>, turns: ReturnType<typeof createTurns> }> {

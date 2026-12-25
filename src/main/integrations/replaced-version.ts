@@ -61,3 +61,11 @@ export function keepPackage (deps: Pick<InstallPlanDeps, 'packageNames' | 'integ
   // The version being replaced holds the name no longer.
   return deps.packageNames.keep(record, replaces === undefined ? live : (origin) => origin !== replaces && live(origin))
 }
+
+/** Whether the package's name can be kept for the version offered. Asked before the version held is taken away, which is not put back: a list of names that cannot be written then leaves that version as it is. */
+export function nameCanMove (deps: Parameters<typeof keepPackage>[0], plan: InstallPlan): boolean {
+  if (plan.package?.replaces === undefined) return true
+  const putBack = keepPackage(deps, plan)
+  putBack?.()
+  return putBack !== undefined
+}
