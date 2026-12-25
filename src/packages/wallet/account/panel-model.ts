@@ -6,6 +6,7 @@ export const NO_KEYRING_WORDS = 'No OS keyring is available here, so a recovery 
 export const SIGNING_WORDS = 'Your keys are kept by this wallet. It signs only what you confirm in the sheet.'
 export const BACKUP_WORDS = 'Write these words down in order and keep them somewhere only you can reach. Anyone who has them holds your keys, and removing this wallet from the browser deletes the phrases it keeps.'
 export const NOT_OPENED_WORDS = 'The phrase could not be opened now. Nothing was changed.'
+export const MARK_NOT_SAVED_WORDS = 'That could not be saved. Nothing was changed.'
 export const MEMORY_IMPORTED_WORDS = 'Imported for this run only: it is gone when the wallet stops running.'
 export const MEMORY_REFUSED_WORDS = 'The wallet did not take the phrase. Check that it is a valid recovery phrase and try again.'
 

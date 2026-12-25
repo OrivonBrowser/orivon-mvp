@@ -42,7 +42,16 @@ export function indexedDbStore (factory: IDBFactory = globalThis.indexedDB): Acc
   return {
     list: async () => ((await settled((await objects('readonly')).getAll())) as StoredAccount[]).sort((a, b) => a.createdAt - b.createdAt || a.id.localeCompare(b.id)),
     get: async (id) => (await settled((await objects('readonly')).get(id))) as StoredAccount | undefined,
-    put: async (account) => { await settled((await objects('readwrite')).put(account)) }
+    // A write is kept only once its transaction completes: a full disk aborts it after the request has succeeded. These records hold the only copy of a phrase, so the commit is durable.
+    put: async (account) => {
+      const transaction = (await database()).transaction(STORE, 'readwrite', { durability: 'strict' })
+      const committed = new Promise<void>((resolve, reject) => {
+        transaction.oncomplete = () => { resolve() }
+        transaction.onabort = () => { reject(transaction.error ?? new Error('storage failed')) }
+      })
+      transaction.objectStore(STORE).put(account)
+      await committed
+    }
   }
 }
 
