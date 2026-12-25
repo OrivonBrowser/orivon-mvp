@@ -20,9 +20,12 @@ export interface MixedScoreDeps extends Omit<ScoreProviderDeps, 'providerAddress
   readonly qualifyNames?: boolean
 }
 
+/** A mix, and beside it, when the names are left as the providers give them, the same mix as the browser's own surfaces name them. */
+export type NamedVerdict = MixedVerdict & { readonly asBrowserNames?: MixedVerdict }
+
 export interface MixedScoreClient {
   /** What the providers say of a website identifier, mixed. Past `waitMs` a provider that has not answered is `pending` and its lookup carries on. Never throws. */
-  readonly verdictFor: (id: string | undefined, waitMs?: number, origin?: string) => Promise<MixedVerdict>
+  readonly verdictFor: (id: string | undefined, waitMs?: number, origin?: string) => Promise<NamedVerdict>
   /** What the providers say of one integration, by what identifies it (`integrationIdOf`), mixed as `verdictFor` mixes a website: the first provider in the order that judged it is shown, every provider's warnings are kept and the lowest Security level. Never throws. */
   readonly integrationFor: (identity: IntegrationIdentity | undefined, waitMs?: number, origin?: string) => Promise<MixedVerdict>
   /**
@@ -154,7 +157,8 @@ export function createMixedScoreClient (deps: MixedScoreDeps): MixedScoreClient 
       const mixing = mixOn()
       const { clients: asking, names, others } = asked(mixing)
       const verdicts = await Promise.all(asking.map(async (client) => await client.verdictFor(id, waitMs, origin)))
-      return mixedVerdict(shown(verdicts, others), mixing, names)
+      const mixed = mixedVerdict(shown(verdicts, others), mixing, names)
+      return qualifyNames ? mixed : { ...mixed, asBrowserNames: mixedVerdict(verdicts.map((verdict, index) => shownAs(verdict, others[index], true)), mixing, names) }
     },
     async integrationFor (identity, waitMs, origin) {
       const mixing = mixOn()
