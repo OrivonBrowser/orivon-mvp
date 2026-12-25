@@ -30,7 +30,7 @@ function fakeAppSession (): Session {
 }
 
 const { net, session } = await import('electron')
-const { fetchFaviconDataUrlCached, isSafeFaviconUrl, MAX_FAVICON_REDIRECTS, readCapped } = await import('../favicon-fetch.js')
+const { clearFaviconCache, fetchFaviconDataUrlCached, isSafeFaviconUrl, MAX_FAVICON_REDIRECTS, readCapped } = await import('../favicon-fetch.js')
 const { fakeIncomingMessage, mockRequestOnce, PNG_BYTES, PUBLIC_PAGE, requests, respondOk } = await import('./favicon.test-helpers.js')
 
 /** The network path, with nothing it fetches kept: every call below that
@@ -572,5 +572,43 @@ describe('the icon of a page the verifier serves', () => {
     } finally {
       retireAppOrigin(fakeAppSession(), 'https://kept.eth')
     }
+  })
+})
+
+// An icon one session was given must not stand in for a request another would make: the icon's host would see
+// which icons are not asked for, and so tell that two sessions belong to one person.
+describe('fetchFaviconDataUrlCached -- what is kept is kept for one session and one site', () => {
+  const ICON = 'https://93.184.216.34/shared.png'
+  const respond = (): void => { mockRequestOnce((request) => { request.emit('response', respondOk(200, [PNG_BYTES])) }) }
+  const page = { name: 'page' } as unknown as Session
+  const fetch = async (pageUrl: string, pageSession?: Session, route?: Session): Promise<string | null> =>
+    await fetchFaviconDataUrlCached(ICON, pageUrl, () => true, pageSession, route === undefined ? undefined : async () => route)
+
+  beforeEach(() => { clearFaviconCache() })
+
+  it('answers the same page of the same session from what it kept', async () => {
+    respond()
+    await expect(fetch('https://one.example/a', page)).resolves.toMatch(/^data:/)
+    await expect(fetch('https://one.example/b', page)).resolves.toMatch(/^data:/)
+    expect(vi.mocked(net.request)).toHaveBeenCalledTimes(1)
+  })
+
+  it('asks again for another session, another route and another site', async () => {
+    const other = { name: 'other' } as unknown as Session
+    const route = { name: 'route' } as unknown as Session
+    for (const [pageUrl, pageSession, via] of [['https://one.example/', page], ['https://one.example/', other], ['https://one.example/', page, route], ['https://two.example/', page]] as const) {
+      respond()
+      await fetch(pageUrl, pageSession, via)
+    }
+    expect(vi.mocked(net.request)).toHaveBeenCalledTimes(4)
+  })
+
+  it('keeps nothing once it is cleared', async () => {
+    respond()
+    await fetch('https://one.example/', page)
+    clearFaviconCache()
+    respond()
+    await fetch('https://one.example/', page)
+    expect(vi.mocked(net.request)).toHaveBeenCalledTimes(2)
   })
 })

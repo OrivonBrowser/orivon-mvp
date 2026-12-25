@@ -69,6 +69,17 @@ describe('clearing browsing data', () => {
     expect(history.clear).toHaveBeenCalledTimes(1)
   })
 
+  it('drops the icons kept in memory with site data, the cache and any history', async () => {
+    const forgetIcons = vi.fn()
+    const { deps } = setup()
+    await clearBrowsingData({ ...NOTHING, zoomLevels: true, appData: true, siteSettings: true }, { ...deps, forgetIcons })
+    expect(forgetIcons).not.toHaveBeenCalled()
+    for (const request of [{ history: 'hour' }, { siteData: true }, { cache: true }] as Array<Partial<ClearRequest>>) {
+      await clearBrowsingData({ ...NOTHING, ...request }, { ...deps, forgetIcons })
+    }
+    expect(forgetIcons).toHaveBeenCalledTimes(3)
+  })
+
   it('forgets the Website levels sites earned with site data, the cache and all history, and not with a part of history', async () => {
     const forgetEarnedLevels = vi.fn()
     const { deps } = setup()

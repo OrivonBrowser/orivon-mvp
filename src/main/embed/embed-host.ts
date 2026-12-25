@@ -13,7 +13,7 @@ import { app, session as electronSession } from 'electron'
 import type { Session, WebContents, WebFrameMain } from 'electron'
 import { join } from 'node:path'
 import type { Broker } from '../../broker/broker-contracts.js'
-import { originFromUrl } from '../../broker/policy/origin.js'
+import { originFromSenderFrame } from '../../broker/policy/origin.js'
 import { BUILTIN_ADDRESSES } from '../../protocols/builtin.js'
 import type { PageWay, TunnelKind } from '../route/route-state.js'
 import { requestPartition, withPartition, withRoute } from '../verifier/partition.js'
@@ -23,10 +23,15 @@ import { refuseWhenProxySees } from '../route/verifier-name-guard.js'
 import { relayLookup } from '../route/name-relay/pinned-endpoint.js'
 import { EMBED_EVENT_CHANNEL } from '../channels.js'
 import type { EmbedDownload, EmbedPopup } from '../../contracts/index.js'
-import { embedPartitionFor, guestRequestAllowed, hardenGuest, showsLocalPageOn } from './embed-guard.js'
+import { embedPartitionFor, committedDocumentAllowed, guestRequestAllowed, hardenGuest, showsLocalPageOn } from './embed-guard.js'
 import { createNoticeBudget, downloadDetail, popupDetail } from './embed-events.js'
+import { restrictGuest } from './guest-methods.js'
+import { TabInteraction } from '../site-settings/tab-interaction.js'
 import { devModeEnabled } from '../dev/dev-mode.js'
 import { watchPageDialogs } from '../shell/page-dialogs.js'
+
+/** How long a click or key press lets the app paste into a page it shows: as long as Chromium's own user activation lasts. */
+const PASTE_AFTER_INPUT_MS = 5000
 
 /** Spelled again, not imported: `content-root.ts` lives under `src/loader/`,
  * which this directory's README forbids depending on -- a shown page is
@@ -39,9 +44,12 @@ export interface EmbedHost {
   ownerOf(webContentsId: number): string | undefined
 }
 
-/** The app origin of the tab a `<webview>` is attaching inside, from the tab's own top frame, never from anything the page sent. */
+/**
+ * The app origin of the tab a `<webview>` is attaching inside, from the tab's own top frame, never from anything the page sent.
+ * As for a broker call: a document whose origin is not the one its address names (a sandboxed upload) is no app.
+ */
 function embedderOrigin (embedder: WebContents): string | null {
-  return originFromUrl(embedder.mainFrame.url)
+  return originFromSenderFrame(embedder.mainFrame)
 }
 
 /** How the pages an app or website shows leave the network. */
@@ -70,6 +78,18 @@ const NO_ROUTES: GuestRoutes = { isRouted: () => false, wayOf: () => 'own', join
  * another tab. See README.md's Design notes for why this holds.
  */
 const embedSessionOrigins = new WeakMap<Session, string>()
+
+/** The names each embed session has shown a page at under `"*"` (./embed-guard.ts). */
+const shownNames = new WeakMap<Session, Set<string>>()
+
+function shownNamesOf (embedSession: Session): Set<string> {
+  let names = shownNames.get(embedSession)
+  if (names === undefined) {
+    names = new Set()
+    shownNames.set(embedSession, names)
+  }
+  return names
+}
 
 /**
  * The resolver `guestRequestAllowed` asks, the whole point of A286's check:
@@ -138,7 +158,8 @@ function configureEmbedSession (embedSession: Session, appOrigin: string, tunnel
       broker.embed.originsSync(appOrigin),
       resolve,
       (port) => broker.embed.holdsListenerSync(appOrigin, port),
-      isRouted()
+      isRouted(),
+      shownNamesOf(embedSession)
     ))
       // A callback Electron waits on is called exactly once: a rejection
       // refuses, the way every refusal here fails closed.
@@ -181,6 +202,17 @@ export function installEmbedHost (broker: Broker, preloadPath = join(import.meta
   /** Guest id -> the page that holds its `<webview>`, where a notice for the guest is sent, and how many more this second. */
   const embedders = new Map<number, { readonly page: WebContents, readonly allow: () => boolean }>()
   const configured = new Set<string>()
+  /** The person's input in each app tab, which an app cannot make up: it sends input only to the pages it shows. */
+  const input = new TabInteraction<WebContents>()
+
+  function mayPaste (guestId: number): boolean {
+    const page = embedders.get(guestId)?.page
+    if (page === undefined) return false
+    const { at, consumed } = input.read(page)
+    if (at === null || consumed || Date.now() - at > PASTE_AFTER_INPUT_MS) return false
+    input.consume(page)
+    return true
+  }
 
   function sendToApp (guestId: number, name: 'orivon-popup' | 'orivon-download', detail: EmbedPopup | EmbedDownload): void {
     const embedder = embedders.get(guestId)
@@ -229,6 +261,13 @@ export function installEmbedHost (broker: Broker, preloadPath = join(import.meta
     })
     // The shown page's alert, confirm and prompt are asked in the app's own tab, headed with the shown page's origin.
     watchPageDialogs(guest, () => !guest.isDestroyed(), undefined, () => embedder)
+    // A service worker answers a navigation with no request the session sees, so what committed is judged again. A response
+    // code means a document from a server or a worker, never an error page or one that reaches nowhere.
+    guest.on('did-frame-navigate', (_navigation, url, httpResponseCode) => {
+      if (httpResponseCode <= 0 || guest.isDestroyed()) return
+      const held = (port: number): boolean => broker.embed.holdsListenerSync(appOrigin, port)
+      if (!committedDocumentAllowed(url, broker.embed.originsSync(appOrigin), held, shownNamesOf(guest.session))) guest.close()
+    })
     guest.once('destroyed', () => {
       owners.delete(guest.id)
       guests.delete(guest.id)
@@ -246,17 +285,30 @@ export function installEmbedHost (broker: Broker, preloadPath = join(import.meta
     for (const [id, guest] of [...guests]) {
       if (owners.get(id) !== appOrigin || guest.isDestroyed()) continue
       try {
-        if (showsLocalPageOn(guest.mainFrame.framesInSubtree.map((frame) => frame.url), patterns, port)) guest.close()
+        // Each frame's origin too: a page that moved to about:blank keeps the origin of the page that sent it there.
+        if (showsLocalPageOn(guest.mainFrame.framesInSubtree.flatMap((frame) => [frame.url, frame.origin ?? '']), patterns, port)) guest.close()
       } catch {
         // A frame went away while it was read: it is on its way out anyway.
       }
     }
   })
 
+  /** The gate a document load passes, asked for the base a `data:` load would take. */
+  async function baseAllowed (guest: WebContents, baseUrl: string): Promise<boolean> {
+    const appOrigin = owners.get(guest.id)
+    if (appOrigin === undefined) return false
+    return await guestRequestAllowed(baseUrl, 'mainFrame', broker.embed.originsSync(appOrigin), resolveViaSession(guest.session),
+      (port) => broker.embed.holdsListenerSync(appOrigin, port), routes.isRouted(appOrigin))
+  }
+
   app.on('web-contents-created', (_event, contents) => {
     // Denies from the moment a guest exists: `disablePopups` is off (embed-guard.ts), so a
     // window asked for before `did-attach-webview` would otherwise open under Electron's default.
-    if (contents.getType() === 'webview') contents.setWindowOpenHandler(() => ({ action: 'deny' }))
+    if (contents.getType() === 'webview') {
+      contents.setWindowOpenHandler(() => ({ action: 'deny' }))
+      // Before the element can call one.
+      restrictGuest(contents, { baseAllowed: async (baseUrl) => await baseAllowed(contents, baseUrl), mayPaste: () => mayPaste(contents.id) })
+    }
     contents.on('will-attach-webview', (event, webPreferences, params) => {
       const appOrigin = embedderOrigin(contents)
       const way = appOrigin === null || broker.embed.originsSync(appOrigin) === undefined ? 'unknown' : routes.wayOf(contents, appOrigin)
@@ -264,6 +316,7 @@ export function installEmbedHost (broker: Broker, preloadPath = join(import.meta
         event.preventDefault()
         return
       }
+      input.watch(contents)
       hardenGuest(webPreferences, params, { preloadPath, partition: partitionReady(appOrigin, way === 'own' ? undefined : way), devTools: devModeEnabled() })
     })
     contents.on('did-attach-webview', (_attachEvent, guest) => {
