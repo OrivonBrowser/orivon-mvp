@@ -90,7 +90,7 @@ main addresses, what they hold and the last things it signed, built by `wallet-s
 | `address-table.ts` | `cryptoPanels`, `addressRows`: the Cryptos an Account answers with their lists, and the addresses of one list by index, derived for display five at a time and never given to a site |
 | `connection-rows.ts` | `connectionRows`: each site that holds a wallet code, with the address it has for each, the lists it may choose and whether it has an address of its own; the icon only as a re-encoded `data:` URL |
 | `log-rows.ts` | `readLog`: a page of the signing log in the words a person reads, and the callers for the filter |
-| `account-connections.ts` | `choicesServedBy`, `sitesServedBy`, `forgetServed`: the sites an Account serves (by their choices and by who holds the grant), and ending their grant and dropping their choice when it is removed |
+| `account-connections.ts` | `choicesServedBy`, `sitesServedBy`, `forgetServed`, `accountRemovalOf`: the sites an Account serves (by their choices and by who holds the grant), and ending their grant and dropping their choice when it is removed |
 | `wallet-service-seat.ts` | `seatWalletService`: keeps the service `installWalletCodes` built for a page that reads it later |
 | `holdings.ts` | `createWalletHoldings`: what the person's own addresses (the main range and the indexes taken for own receiving) hold of one asset, asked of the Crypto of the coin one asset a call, labelled from the nodes the router saw answer, with a 30 second memory and one read in flight for each account and asset |
 | `holdings-source.ts` | `holdingsOverStandards`: wires the reader to the money of the active Cryptos, the node names and the connection levels |

@@ -5,7 +5,7 @@ import { FIXTURE_ACCOUNT_ID } from './test-account.js'
 import { describe, expect, it } from 'vitest'
 import type { AccountIntegration } from '../../../contracts/index.js'
 import type { IntegrationEntry } from '../../../integrations/registry-model.js'
-import { choiceFor } from '../../../wallet/address-groups.js'
+import { choiceFor, setSiteChoice } from '../../../wallet/address-groups.js'
 
 import { addressText, shortAddress } from '../address-views.js'
 import { createConnections } from '../connections.js'
@@ -159,5 +159,22 @@ describe('what is kept when the Account was picked', () => {
     expect(await applyChoices(deps, SITE, new Map([['ETH_0_1', { account: { entryId: 'https://nobody.example#x', accountId: 'one' } }]]), 'x')).toBe('refused')
     expect(await applyChoices(deps, SITE, new Map([['ETH_0_1', { dropList: true as const }]]), 'x')).toBe('refused')
     expect(choiceFor(triage.state(), SITE, 'ETH_0_1')).toBeUndefined()
+  })
+})
+
+describe('a site whose chosen Account is not installed any more', () => {
+  it('is offered the Accounts that are there, and asked rather than answered unasked', async () => {
+    const { connect, triage } = await twoAccounts()
+    expect(triage.edit((state) => setSiteChoice(state, { principal: SITE, code: 'ETH_0_1', groupId: 'main', accountEntryId: 'https://gone.example#acct', accountId: 'one' })).ok).toBe(true)
+    const offer = await connect.offer(SITE, 'shop.example', ROWS, { unlock: true, autoConnectOn: true })
+    expect(offer?.accounts?.offers).toHaveLength(2)
+    expect(offer?.silent).toBe(false)
+  })
+
+  it('keeps the choice of an Account that is installed', async () => {
+    const { connect, triage } = await twoAccounts()
+    expect(triage.edit((state) => setSiteChoice(state, { principal: SITE, code: 'ETH_0_1', groupId: 'main', accountEntryId: ENTRY, accountId: 'one' })).ok).toBe(true)
+    await connect.offer(SITE, 'shop.example', ROWS, ASKED)
+    expect(choiceFor(triage.state(), SITE, 'ETH_0_1')?.accountEntryId).toBe(ENTRY)
   })
 })

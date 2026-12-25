@@ -48,6 +48,8 @@ export interface RemoveDeps {
    * Throws when the connections could be neither forgotten nor written down for a later start.
    */
   readonly forgetWallet: (principal: Principal, oweIfDown: boolean) => WalletForget
+  /** What removing an Account ends, read before its host stops: the returned step ends it once the row is gone. Absent, or for another type, nothing. */
+  readonly accountServed?: (entryId: string) => Promise<() => void>
   /** Stops the integration's host and resolves once it is gone and its storage is cleared. Resolves at once for an integration that has no host. */
   readonly endHost: (principal: Principal) => Promise<void>
   /** From now nothing starts the integration's host or the server of its tunnel, though its row is still listed: a call that waited for the host's end would start a new one in the cleared session. Counted with `allowStarts`. */
@@ -117,9 +119,13 @@ export async function removeIntegration (deps: RemoveDeps, id: string, known?: R
   }
   const { principal, origin, declaration } = first
   if (principal === undefined || origin === undefined) return refused('unknown')
+  // Before starts are refused: the Account's host must still be able to say which accounts it holds.
+  const endServed = first.type === 'account' ? await deps.accountServed?.(id) : undefined
   deps.refuseStarts(principal)
   try {
-    return await removeHosted(deps, id, principal, origin, declaration, known)
+    const result = await removeHosted(deps, id, principal, origin, declaration, known)
+    if (result.ok) endServed?.()
+    return result
   } finally {
     deps.allowStarts(principal)
   }

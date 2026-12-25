@@ -11,6 +11,7 @@ import type { AccountView, AddressView } from './address-views.js'
 import { applyChoices, groupLabel } from './site-choice.js'
 import type { AddressPick, ChoiceDeps } from './site-choice.js'
 import type { ConnectionHow, Connections } from './connections.js'
+import { compatibleAccounts } from '../../wallet/triage.js'
 import type { DoorAlso } from './page-door-also.js'
 
 /** What the score says of the asking site, as the question read it. */
@@ -103,6 +104,25 @@ function lineOf (view: AddressView, alone: boolean): string {
   return `${label}: ${shortAddress(view.text)} (${view.accountLabel})`
 }
 
+async function dropGoneAccounts (deps: ChoiceDeps, principal: string, codes: readonly string[]): Promise<boolean> {
+  const held = deps.triage.state().choices.filter((choice) => choice.principal === principal && codes.includes(choice.code) && choice.accountEntryId !== undefined)
+  if (held.length === 0) return false
+  const read = await deps.service.sources()
+  const gone = new Set(held.filter((choice) => !read.entries.some((entry) => entry.id === choice.accountEntryId) && compatibleAccounts(read, choice.code).length > 0).map((choice) => choice.code))
+  if (gone.size === 0) return false
+  return deps.triage.edit((state) => ({
+    ok: true,
+    state: {
+      ...state,
+      choices: state.choices.map((choice) => {
+        if (choice.principal !== principal || !gone.has(choice.code)) return choice
+        const { accountEntryId: _entry, accountId: _account, ...rest } = choice
+        return rest
+      })
+    }
+  })).ok
+}
+
 export function createWalletConnect (deps: WalletConnectDeps): WalletConnect {
   const { firstLists } = deps
   return {
@@ -112,6 +132,8 @@ export function createWalletConnect (deps: WalletConnectDeps): WalletConnect {
     async offer (principal, display, rows, facts) {
       const codes = [...new Set(rows.filter((row) => isWalletConnectCode(row.code)).map((row) => row.code))]
       if (codes.length === 0) return undefined
+      // A choice of an Account that is not installed any more answers for nothing: the question offers the Accounts that are there.
+      const dropped = await dropGoneAccounts(deps, principal, codes)
       const views: AddressView[] = []
       for (const code of codes) {
         const view = await viewFor(deps, principal, code)
@@ -119,7 +141,7 @@ export function createWalletConnect (deps: WalletConnectDeps): WalletConnect {
         views.push(view)
       }
       const switchedOff = rows.some((row) => row.group !== undefined && deps.connections.isSwitchedOff(principal, row.code, row.group))
-      const silent = onlyWalletRows(rows, deps.readOnlyNetworks?.()) && connectDecision({ ...facts, existing: { switchedOff, unknown: deps.connections.marksUnknown(principal) } }) === 'silent'
+      const silent = !dropped && onlyWalletRows(rows, deps.readOnlyNetworks?.()) && connectDecision({ ...facts, existing: { switchedOff, unknown: deps.connections.marksUnknown(principal) } }) === 'silent'
       const [only] = views
       const accountViews = views.length === 1 && only !== undefined ? await accountViewsFor(deps, principal, only.code) : []
       const selectedView = accountViews.find((view) => view.selected) ?? accountViews[0]

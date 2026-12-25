@@ -2,7 +2,7 @@ import { FIXTURE_ACCOUNT_ID } from './test-account.js'
 import { describe, expect, it, vi } from 'vitest'
 import { setSiteChoice } from '../../../wallet/address-groups.js'
 import type { SiteChoice } from '../../../wallet/address-groups.js'
-import { choicesServedBy, forgetServed, sitesServedBy } from '../account-connections.js'
+import { choicesServedBy, accountRemovalOf, forgetServed, sitesServedBy } from '../account-connections.js'
 
 import { PHRASE_B } from './phrases.js'
 import { OTHER_SITE, SITE, walletFixture } from './wallet-fixture.js'
@@ -103,5 +103,31 @@ describe('forgetting what an Account served', () => {
     const counter = fixture.triage.state().next
     forgetServed({ triage: fixture.triage, revoke: () => {} }, [{ principal: SITE, code: 'ETH_0_1' }])
     expect(fixture.triage.state().next).toEqual(counter)
+  })
+})
+
+describe('removing an Account', () => {
+  it('ends the grant and the choice of each site it served, found while it still lists its accounts', async () => {
+    const fixture = await walletFixture()
+    keep(fixture, [choice(OTHER_SITE, 'ETH_0_1', { accountEntryId: FIXTURE_ACCOUNT_ID, accountId: fixture.accountId })])
+    const revoke = vi.fn()
+    let listed = true
+    const service = { sources: async () => { const read = await fixture.service.sources(); return listed ? read : { ...read, accounts: [] } } }
+    const end = await accountRemovalOf({ triage: fixture.triage, service, holders: (code) => code === 'ETH_0_1' ? [SITE, OTHER_SITE] : [], revoke }, FIXTURE_ACCOUNT_ID)
+    expect(revoke).not.toHaveBeenCalled()
+    listed = false
+    end()
+    expect(revoke.mock.calls.map((call) => call[0]).sort()).toEqual([OTHER_SITE, SITE])
+    expect(fixture.triage.state().choices).toEqual([])
+  })
+
+  it('still ends the sites whose choice names it when the wallet is not running', async () => {
+    const fixture = await walletFixture()
+    keep(fixture, [choice(SITE, 'ETH_0_1', { accountEntryId: FIXTURE_ACCOUNT_ID, accountId: fixture.accountId }), choice(OTHER_SITE, 'ETH_0_1')])
+    const revoke = vi.fn()
+    const end = await accountRemovalOf({ triage: fixture.triage, holders: () => [SITE, OTHER_SITE], revoke }, FIXTURE_ACCOUNT_ID)
+    end()
+    expect(revoke.mock.calls).toEqual([[SITE, 'ETH_0_1']])
+    expect(principals(fixture.triage.state().choices)).toEqual([`${OTHER_SITE} ETH_0_1`])
   })
 })

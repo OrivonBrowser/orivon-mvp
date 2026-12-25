@@ -43,8 +43,10 @@ Why the code here has its shape. Read it only when changing one of these decisio
 
 **Removing an Account ends what it served, and keeps what was handed out.** The sites that chose the Account (or that no
 other Account answers the code before) lose their grant of the wallet code and their per-site choice, so a site never
-asks an Account that is gone. The groups and the counters stay, so importing the same phrase again does not hand an
-address out twice.
+asks an Account that is gone. They are found before the Account's host stops, while it still lists its accounts, and ended
+once its row is gone (`account-connections.ts`). A choice that still names an Account that is not installed is dropped
+when the site asks to connect again, so the question offers the Accounts that are there and is never answered unasked. The
+groups and the counters stay, so importing the same phrase again does not hand an address out twice.
 
 **A switch-off ends the grant and leaves the mark; only Delete and Clear data forget.** The Connections view's switch ends the site's
 grant of each wallet code it holds (an open handle then fails its next check) and marks every group of every wallet code, held or not,
