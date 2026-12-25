@@ -138,6 +138,33 @@ describe('addUrl and deleteUrl', () => {
   })
 })
 
+describe('a page named by its address', () => {
+  const shown = 'ipfs://bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi/page'
+
+  it('is found under the address the history shows, a content address included', async () => {
+    const s = setup()
+    visit(s, shown, 'Content')
+    expect(await s.call('history.getVisits', { url: shown })).toHaveLength(1)
+    await s.call('history.deleteUrl', { url: shown })
+    expect(s.service.list()).toEqual([])
+  })
+
+  it('is added under the address the history shows', async () => {
+    const s = setup()
+    await s.call('history.addUrl', { url: shown })
+    expect(s.service.list().map((entry) => entry.url)).toEqual([shown])
+  })
+
+  it('is found behind more newer pages of its site than one read gives', async () => {
+    const s = setup()
+    visit(s, 'https://a.test/', 'Front', NOW - 10_000)
+    for (let at = 0; at < 620; at++) visit(s, `https://a.test/p${String(at)}`, 'P', NOW - at)
+    expect(await s.call('history.getVisits', { url: 'https://a.test/' })).toHaveLength(1)
+    await s.call('history.deleteUrl', { url: 'https://a.test/' })
+    expect(await s.call('history.search', { text: 'Front', startTime: 0 })).toEqual([])
+  })
+})
+
 describe('deleteRange and deleteAll', () => {
   it('forgets the visits in a range', async () => {
     const s = setup()
