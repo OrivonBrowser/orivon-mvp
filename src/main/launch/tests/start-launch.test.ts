@@ -216,3 +216,13 @@ describe('the AppImage variables of another program', () => {
     expect(env).toEqual({})
   })
 })
+
+describe('the addresses left for a private session another browser opened', () => {
+  it('are read once from its directory, and only web addresses among them', () => {
+    const given = mkdtempSync(join(tmp, 'orivon-private-'))
+    writeFileSync(join(given, '.orivon-open.json'), JSON.stringify(['https://a.example/invite?t=1', 'file:///etc/passwd', 7]))
+    const runtime = run(fakeApp(false).app, '--orivon-private', `--orivon-private-dir=${given}`)
+    expect(runtime?.addresses).toEqual(['https://a.example/invite?t=1'])
+    expect(existsSync(join(given, '.orivon-open.json'))).toBe(false)
+  })
+})

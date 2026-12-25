@@ -390,7 +390,7 @@ export function boot (runtime: Runtime): void {
     if (runtime.isPrivate) {
       await begin(async () => {
         // A private session begins with the page that says what it does, and has no welcome screen: it is the person's own second browser.
-        const plan = firstWindowOptions({ services: shell, isPrivate: true, argv: process.argv, packaged: app.isPackaged })
+        const plan = firstWindowOptions({ services: shell, isPrivate: true, argv: [...process.argv, ...runtime.addresses ?? []], packaged: app.isPackaged })
         return createFirstWindow(plan, plan.first === undefined ? { first: (tabs) => { tabs.openInternal('private') } } : {}, async () => false)
       })
     } else {

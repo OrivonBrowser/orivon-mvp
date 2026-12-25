@@ -14,6 +14,7 @@ import { tmpdir, uptime } from 'node:os'
 import { basename, dirname, join, resolve } from 'node:path'
 import { NYM_HELD_SETTINGS, forceSettingsFile } from '../settings/settings-file.js'
 import { copyPublicSeed } from './public-seed.js'
+import { urlsFromArgv } from './launch-context.js'
 import type { PrivateTunnel } from './launch-context.js'
 import { bootTimeMs, isPidRecordAlive, processIsAlive } from './pid-liveness.js'
 import type { PidRecord } from './pid-liveness.js'
@@ -62,6 +63,25 @@ export function markPrivate (dir: string, pid: number, now = Date.now(), uptimeS
     writeFileSync(join(dir, MARKER), JSON.stringify({ pid, startedAt: now, bootTime: bootTimeMs(now, uptimeSec) }))
   } catch {
     // The sweep then treats it as a directory whose process has not said, and waits out the grace.
+  }
+}
+
+/** The addresses a new session is to open, left in its own directory: every account of the computer can read a command line. */
+const ADDRESSES = '.orivon-open.json'
+
+export function leaveAddresses (dir: string, addresses: readonly string[]): void {
+  if (addresses.length > 0) writeFileSync(join(dir, ADDRESSES), JSON.stringify(addresses), { mode: 0o600 })
+}
+
+/** Read once, and removed. */
+export function takeAddresses (dir: string): string[] {
+  const path = join(dir, ADDRESSES)
+  try {
+    const left: unknown = JSON.parse(readFileSync(path, 'utf8'))
+    rmSync(path, { force: true })
+    return urlsFromArgv(Array.isArray(left) ? left.filter((entry) => typeof entry === 'string') : [])
+  } catch {
+    return []
   }
 }
 

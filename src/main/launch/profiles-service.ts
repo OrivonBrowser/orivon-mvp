@@ -4,7 +4,7 @@
 // data and the request, never a second browser inside this one.
 import { copyPrivateExtensions, hasPrivateExtensions } from './private-extensions.js'
 import { copyPrivatePicture, hasPrivatePicture } from './private-picture.js'
-import { removePrivateDir, createPrivateDir } from './private-session.js'
+import { removePrivateDir, createPrivateDir, leaveAddresses } from './private-session.js'
 import { flagsFor, urlsFromArgv, DEFAULT_PROFILE_ID } from './launch-context.js'
 import type { PrivateTunnel } from './launch-context.js'
 import { spawnPeer } from './peer-spawn.js'
@@ -115,9 +115,9 @@ export class ProfilesService {
     try {
       const made = createPrivateDir(this.runtime.dir, this.runtime.launch.home, undefined, tunnel)
       dir = made
-      const address = url === undefined ? [] : urlsFromArgv(typeof url === 'string' ? [url] : url)
+      leaveAddresses(made, url === undefined ? [] : urlsFromArgv(typeof url === 'string' ? [url] : url))
       const start = (): void => {
-        const child = this.spawn(this.runtime.source, [...this.runtime.inherit, ...flagsFor({ kind: 'private', dir: made, ...(tunnel === undefined ? {} : { tunnel }) }), ...address])
+        const child = this.spawn(this.runtime.source, [...this.runtime.inherit, ...flagsFor({ kind: 'private', dir: made, ...(tunnel === undefined ? {} : { tunnel }) })])
         console.log(`[private] started a private session, process ${String(child.pid)}`)
         child.once('exit', (code, signal) => {
           console.log(`[private] a private session ended (code ${String(code)}, signal ${String(signal)})`)
