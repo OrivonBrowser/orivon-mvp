@@ -109,15 +109,16 @@ against: `../adapters/node-fs-adapter.ts`.
 written: a database that rewrites its file on each load (nedb, as FreeTube uses it) would
 exhaust any count of writes within a session. The first call that can change usage in a session adds `BrokerFs.diskUsage(root)` to
 the count (`ensureMeasured`), so nothing is persisted and nothing drifts across a restart.
-`writeFile` charges only growth; `rm` and `rename` give bytes back.
+`writeFile`, a handle's `write` and `writable()` charge only growth (a handle opened to append
+grows by every byte); `rm`, `rename`, `truncate` and a truncating `open` give bytes back.
 
-- **Over-counts, towards `'limit'`, never past it.** Handle writes (`write`, `writable()`)
-  charge every byte, so a rewrite in place is charged again; concurrent `writeFile`s to one
-  path each charge their own growth.
+- **Over-counts, towards `'limit'`, never past it.** Concurrent writes to one path each charge
+  their own growth.
 - **Under-counts, bounded.** A removed or replaced file still open through a handle keeps its
   bytes on disk after they are given back, bounded by the files the origin may hold open and ending
   when the handles close.
-- Files picked with `fs.userSelected` charge the same count but are outside the measurement.
+- Files picked with `fs.userSelected` charge the same count but are outside the measurement, so
+  what is given back for them never exceeds what was charged for them (`quota-bytes.ts`).
 
 ### `web.ts`: why a timed-out `evaluate` makes `closed` reject
 

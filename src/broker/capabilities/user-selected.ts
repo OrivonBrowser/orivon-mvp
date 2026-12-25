@@ -23,10 +23,11 @@ import { mapIoError } from '../io-errors.js'
 import { CONFINEMENT_ERROR_CODE, confinePath, fileNameOf } from '../policy/paths.js'
 import { pickerBlockReason } from '../policy/picker-blocklist.js'
 import type { PickerGuardRoots } from '../policy/picker-blocklist.js'
-import { createFileHandleWrapper, VALID_OPEN_FLAGS } from './fs-handle-wrapper.js'
+import { createFileHandleWrapper, TRUNCATING_FLAGS, VALID_OPEN_FLAGS } from './fs-handle-wrapper.js'
 import { createFolderWatches } from './folder-watch.js'
 import type { BrokerFolderWatch } from './folder-watch.js'
 import { describeEntries, pickedFile, rmdirFailure, withoutMode } from './fs-entries.js'
+import { bytesAt, fileSize, pickedQuota } from './quota-bytes.js'
 import type { HandleTable } from '../handles/handles.js'
 import type { Authorisation, CloseReason, FailableDirectoryHandle, FailableFileHandle, HandleEntry } from '../handles/handle-contracts.js'
 import type { GrantLedger } from '../grants/grant-ledger.js'
@@ -99,7 +100,10 @@ export interface UserSelectedCapabilityOptions {
 export function createUserSelectedCapability (
   { deps, handleTable, ledger, pickedPaths, canonical, pickGuardCheck, notifyGrantsChanged }: UserSelectedCapabilityOptions
 ): Pick<BrokerFsMethods, 'userSelected'> {
-  const { toFailableFileHandle } = createFileHandleWrapper({ handleTable, ledger })
+  // A picked folder's bytes count against the SAME per-origin quota an app's own files directory does: writing
+  // through a folder the person gave is not a way around a declared storage limit.
+  const quota = pickedQuota(ledger)
+  const { toFailableFileHandle } = createFileHandleWrapper({ handleTable, ledger: quota })
   // One open picker per origin. A page cannot pop a second OS dialog while
   // its first is still pending -- unbounded concurrent pickers is a real
   // flood (hundreds from one origin, each racing the real dialog).
@@ -187,50 +191,52 @@ export function createUserSelectedCapability (
       }),
       stat: async (path) => await runDirIo(key, entry.id, async () => withoutMode(await deps.fs.stat(resolveOptional(path)))),
       mkdir: async (path, opts) => await runDirIo(key, entry.id, async () => { await deps.fs.mkdir(confineToRoot(root, path), opts) }),
-      rm: async (path, opts) => await runDirIo(key, entry.id, async () => { await deps.fs.rm(confineToRoot(root, path), opts) }),
+      rm: async (path, opts) => await runDirIo(key, entry.id, async () => {
+        const resolved = confineToRoot(root, path)
+        const freed = await bytesAt(deps.fs, resolved)
+        await deps.fs.rm(resolved, opts)
+        quota.releaseFsBytes(key, freed)
+      }),
       // BOTH sides confined independently -- capabilities/fs.ts's own `rename`
       // doc explains why a check on `from` alone would turn this into an
       // arbitrary-write primitive; the same argument applies to a picked
       // root exactly as it does to the app's own files directory.
-      rename: async (from, to) => await runDirIo(key, entry.id, async () => { await deps.fs.rename(confineToRoot(root, from), confineToRoot(root, to)) }),
+      rename: async (from, to) => await runDirIo(key, entry.id, async () => {
+        const source = confineToRoot(root, from)
+        const destination = confineToRoot(root, to)
+        const replaced = source === destination ? 0 : await fileSize(deps.fs, destination)
+        await deps.fs.rename(source, destination)
+        quota.releaseFsBytes(key, replaced)
+      }),
       readFile: async (path) => await runDirIo(key, entry.id, async () => await deps.fs.readFile(confineToRoot(root, path))),
-      writeFile: async (path, data) => {
+      // Charges growth alone, as `orivon.fs.writeFile` does.
+      writeFile: async (path, data) => await runDirIo(key, entry.id, async () => {
         const resolved = confineToRoot(root, path)
-        // Same reserve-then-write-then-refund-on-failure shape as
-        // capabilities/fs.ts's own `writeFile` -- a picked folder's bytes
-        // count against the SAME per-origin quota an app's own files
-        // directory does; writing through a user-granted folder is not a
-        // way around a declared storage limit.
-        if (!ledger.reserveFsBytes(key, data.length)) {
+        const growth = data.length - await fileSize(deps.fs, resolved)
+        if (growth > 0 && !quota.reserveFsBytes(key, growth)) {
           throw fail('limit', "this write would exceed the app's declared storage quota")
         }
-        let started = false
         try {
-          await runDirIo(key, entry.id, async () => {
-            started = true
-            try {
-              await deps.fs.writeFile(resolved, data)
-            } catch (error) {
-              ledger.releaseFsBytes(key, data.length)
-              throw error
-            }
-          })
+          await deps.fs.writeFile(resolved, data)
         } catch (error) {
-          if (!started) ledger.releaseFsBytes(key, data.length)
+          if (growth > 0) quota.releaseFsBytes(key, growth) // nothing landed
           throw error
         }
-      },
+        if (growth < 0) quota.releaseFsBytes(key, -growth)
+      }),
       open: async (path, flags) => {
         if (!VALID_OPEN_FLAGS.has(flags)) throw fail('invalid', `unrecognised fs.open flags: ${flags}`)
         const resolved = confineToRoot(root, path)
         return await handleTable.run(key, { on: 'handle', handleId: entry.id }, async (signal) => {
           if (signal.aborted) throw fail('revoked', 'the pick authorising this operation was revoked')
+          const emptied = TRUNCATING_FLAGS.has(flags) ? await fileSize(deps.fs, resolved) : 0
           let opened: OpenedFile
           try {
             opened = pickedFile(await deps.fs.open(resolved, flags))
           } catch (error) {
             throw mapIoError(error, 'fs')
           }
+          quota.releaseFsBytes(key, emptied)
           if (signal.aborted) {
             await opened.destroy('revoked')
             throw fail('revoked', 'the pick authorising this operation was revoked')
