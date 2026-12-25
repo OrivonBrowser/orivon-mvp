@@ -62,3 +62,12 @@ export function addressReadOf (view: ReadShapes, code: string, fn: string, args:
   const inside = (path ?? '').replace(/^\/+|\/+$/gu, '')
   return { kind: scheme, key: readKey(address, path), shown: scheme === NAME ? address : `${scheme}://${address}${inside === '' ? '' : `/${inside}`}`, target: sends.to }
 }
+
+/** The content id, reference, name or address the call reads, as its argument holds it and without the path inside it; undefined when it is no read. */
+export function readSource (view: ReadShapes, code: string, fn: string, args: readonly unknown[]): string | undefined {
+  const module = view.lookup(code)
+  const spec = module !== null && Object.hasOwn(module.functions, fn) ? module.functions[fn] : undefined
+  const index = spec?.sends === undefined ? -1 : spec.args.findIndex((arg) => arg.name === spec.sends?.address)
+  const address = index < 0 ? undefined : args[index]
+  return typeof address === 'string' ? address : undefined
+}
