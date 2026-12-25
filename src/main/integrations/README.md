@@ -630,7 +630,7 @@ the queue of installs and removals; the press is applied inside it, after the pl
 (`integration-updates.ts`). An install that needs files the installed integrations run another version of asks the same update first.
 `update-apply.ts` fetches and checks the new files before anything stops or is written, and pins the bundle before the records move.
 A publisher read that could not be proven is no answer either way: nothing is stopped, offered or moved until a proven read comes back. A `.eth` name whose pointers no proving node checked is refused the same way: its files would come from an unverified answer. A private session keeps its copy, runs the publisher look and records a stop in memory, and offers and moves nothing.
-Declarations as accepted over other files move at the look with no question, by a reload's path: a page integration is tested in a host over them before they are pinned, and a version refused there waits for other files. An Account or a Crypto asks first.
+Declarations as accepted, or with permissions taken away, move at the look with no question, by a reload's path: a page integration is tested in a host over them before they are pinned, and a version refused there waits for other files. A declaration that differs otherwise is asked about, with what changed. An Account or a Crypto asks first.
 
 **A protocol run for a site's pages is one scope, claimed by the tab that opens it.** [`protocol-on-the-fly.ts`](protocol-on-the-fly.ts)'s `createProtocolOffer` opens the
 scope with the tab the link was clicked in, so the scheme is claimed and its address can be served, then opens the address in a new tab beside it, which joins in

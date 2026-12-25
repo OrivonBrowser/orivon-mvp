@@ -114,17 +114,23 @@ function recordAfter (held: IntegrationGrant, item: UpdateItem, given: ItemAnswe
     version,
     // What the ledger holds for a kind, and the row that asks again for a declaration that holds keys, are not the record's.
     grants: typeChanged ? keptInRecord(given?.grants ?? []) : withoutDroppedGateways(withoutDroppedBrowserCalls(mergedGrants(held.grants, keptInRecord(given?.grants ?? [])), next.grants), next.declaration),
-    // A use the new declaration leaves off is not held, whatever the record held of it before: the report and the question say it is off.
-    uses: (typeChanged ? given?.uses ?? [] : mergedUses(held.uses, given?.uses ?? [])).filter((use) => !next.leftOff.some((left) => left.code === use.code)),
+    // A use the new declaration leaves off or no longer lists is not held, whatever the record held of it before.
+    uses: (typeChanged ? given?.uses ?? [] : mergedUses(held.uses, given?.uses ?? [])).filter((use) => !next.leftOff.some((left) => left.code === use.code) && (next.declaration.uses ?? []).some((listed) => listed.code === use.code)),
     providerOverrides: typeChanged ? {} : held.providerOverrides,
     ...(report === undefined ? {} : { conformance: { ...report, at } }),
     ...(pins === undefined ? {} : { listPins: pins })
   }
 }
 
-/** Takes from the broker the groups `held` records of each use `leftOff` names: they go from it as they go from the record, and the answer given is only for the uses that stay. */
-function revokeLeftOff (use: Pick<BrokerUseMethods, 'revokePrincipal'>, principal: Principal, held: IntegrationGrant | undefined, leftOff: readonly LeftOffUse[]): void {
+/** Takes from the broker the groups `held` records of each use `leftOff` names (left off, or dropped): they go from it as they go from the record, and the answer given is only for the uses that stay. */
+function revokeLeftOff (use: Pick<BrokerUseMethods, 'revokePrincipal'>, principal: Principal, held: IntegrationGrant | undefined, leftOff: readonly Pick<LeftOffUse, 'code'>[]): void {
   for (const left of leftOff) for (const group of held?.uses.find((each) => each.code === left.code)?.groups ?? []) use.revokePrincipal(principal, left.code, group)
+}
+
+/** The uses the record holds that the offered declaration no longer lists: they go with the version that dropped them. */
+function droppedUses (held: IntegrationGrant | undefined, item: UpdateItem): readonly GrantedUse[] {
+  const next = item.next?.declaration
+  return next === undefined ? [] : (held?.uses ?? []).filter((use) => !(next.uses ?? []).some((listed) => listed.code === use.code))
 }
 
 /** The code of a standard the integration defined that the new declaration no longer defines under that code, or undefined. */
@@ -458,7 +464,8 @@ async function commit (deps: ApplyDeps, update: UpdatePlan, answers: ReadonlyMap
       if (refusal !== undefined) throw new RefusedAtWrite(refusal)
       written.push(item)
       if (item.kind === 'type-changed') deps.use.forgetPrincipal(item.principal)
-      revokeLeftOff(deps.use, item.principal, before.find((candidate) => candidate.principal === item.principal), item.next?.leftOff ?? [])
+      const earlierRecord = before.find((candidate) => candidate.principal === item.principal)
+      revokeLeftOff(deps.use, item.principal, earlierRecord, [...(item.next?.leftOff ?? []), ...droppedUses(earlierRecord, item)])
       if (given !== undefined && item.next !== undefined) deps.use.grantPrincipal(item.principal, offered(item.uses, origin), answerOf(given), { askedAtInstall: true })
       // The capability kinds: the new declaration is registered only now, after the answer, and a kind asked about again is granted as it was accepted.
       if (item.next !== undefined) {

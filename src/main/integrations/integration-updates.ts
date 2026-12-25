@@ -137,7 +137,7 @@ type Asked =
 
 /**
  * What a look at the version on offer found when it asks for nothing more: `same` when the files are the ones pinned and every integration is as accepted; `files` (with their
- * tree root) when every declaration is as accepted and the files are others; `declared` when a declaration differs, which a reload moves and a look leaves; `unread` when the files could not be fetched.
+ * tree root) when there is something to move and no declaration differs in more than what it takes away; `declared` when one does, so the person is asked; `unread` when the files could not be fetched.
  */
 type Seen =
   | { readonly seen: 'same' }
@@ -233,7 +233,7 @@ export function createIntegrationUpdates (deps: IntegrationUpdatesDeps, turns: T
     const content = describeUpdate({ origin: update.origin, score: update.offered.score, items, asks: update.asks, ...(deps.source === undefined ? {} : { source: deps.source }) })
     const result = await deps.ask(caller, content.question, signal)
     if (keptOld(result)) {
-      if (update.asks && remember) deps.kept.keep(update.origin, update.offeredKey)
+      if ((update.asks || update.changes) && remember) deps.kept.keep(update.origin, update.offeredKey)
       return { outcome: 'kept' }
     }
     const answer = readUpdateAnswer(content, result)
@@ -283,13 +283,13 @@ export function createIntegrationUpdates (deps: IntegrationUpdatesDeps, turns: T
       const update = await plan(origin, origin, signal)
       // A site that cannot be read now says nothing about a hold a record keeps: the line stays until a plan that was made says otherwise.
       if (update === undefined) return { outcome: 'none' }
-      // Declarations as accepted over other files are moved as a reload moves them, with no question. One that differs and asks for nothing more is left to a reload, and files that cannot be fetched now say nothing either way.
+      // Declarations as accepted, or with permissions taken away, over other files are moved as a reload moves them, with no question. One that differs otherwise is asked about, and files that cannot be fetched now say nothing either way.
       const seen = update.asks ? undefined : await look(update, signal)
-      if (seen !== undefined && seen.seen !== 'files') {
+      if (seen?.seen === 'same' || seen?.seen === 'unread') {
         if (seen.seen !== 'unread') heldBack.delete(origin)
         return { outcome: 'none' }
       }
-      const version = seen === undefined ? undefined : `${seen.root}\n${update.offeredKey}`
+      const version = seen?.seen !== 'files' ? undefined : `${seen.root}\n${update.offeredKey}`
       const refusedBefore = refusedAt.get(origin)
       if (version !== undefined && refusedBefore?.version === version) return { outcome: 'refused', words: [refusedBefore.words] }
       const kept = update.refusals.find((refusal) => refusal.code === 'kept-bundle')
@@ -323,11 +323,12 @@ export function createIntegrationUpdates (deps: IntegrationUpdatesDeps, turns: T
 
   /** Whether the files on offer are the ones pinned and every integration is as accepted, so there is nothing to move. The bundle is staged only to read the root the loader gives it (once for a content address), then thrown away. */
   async function look (update: UpdatePlan, signal: AbortSignal | undefined): Promise<Seen> {
-    if (update.items.some((item) => item.kind !== 'same')) return { seen: 'declared' }
-    if (filesNeededBy(update.items).length === 0) return { seen: 'same' }
+    if (update.changes) return { seen: 'declared' }
+    const narrowed = update.items.some((item) => item.kind === 'moved')
+    if (filesNeededBy(update.items).length === 0) return narrowed ? { seen: 'files', root: '' } : { seen: 'same' }
     const read = update.files === undefined ? await keyFiles.root(update.offered, signal) : { root: update.files.root }
     if ('refusal' in read) return { seen: 'unread' }
-    return read.root === await deps.bundles.pinnedHash(update.origin) ? { seen: 'same' } : { seen: 'files', root: read.root }
+    return !narrowed && read.root === await deps.bundles.pinnedHash(update.origin) ? { seen: 'same' } : { seen: 'files', root: read.root }
   }
 
   /**

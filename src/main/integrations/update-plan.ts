@@ -2,6 +2,7 @@
 // the declaration the person accepted for each integration (the snapshot its rows hold), never with the site's pin, which moves
 // with every update of the site itself. Pure over the plan the loader read; it asks and writes nothing.
 import { createHash } from 'node:crypto'
+import { isDeepStrictEqual } from 'node:util'
 import { NETWORK_FREE_TYPES } from '../../contracts/index.js'
 import type { Integration } from '../../contracts/index.js'
 import { contentCid } from '../../broker/policy/pin.js'
@@ -71,6 +72,8 @@ export interface UpdatePlan {
   readonly files: OfferedFiles | undefined
   /** Some integration asks for more, is another type now, or holds keys and runs other code: the person is asked. */
   readonly asks: boolean
+  /** Some declaration differs in more than what it takes away and asks for nothing more: the person is shown what changed. */
+  readonly changes: boolean
   /** Why the update is never offered, when it is not: a check an offered declaration fails. */
   readonly refusals: readonly Refusal[]
 }
@@ -101,6 +104,20 @@ export function protocolRowsAddedBy (items: readonly UpdateItem[]): readonly Pla
     const entries = next.entries.filter((entry) => !held.includes(entry.key))
     return entries.length === 0 ? [] : [{ ...next, entries }]
   })
+}
+
+/** Whether `next` differs from the accepted declaration only by permissions it no longer lists: capabilities (never wider here), uses and the background run. */
+export function onlyTakesAway (installed: Integration, next: Integration): boolean {
+  const rest = ({ capabilities: _capabilities, uses: _uses, background: _background, ...others }: Integration & { readonly background?: boolean }): object => others
+  return isDeepStrictEqual(rest(installed), rest(next)) && (next.uses ?? []).every((use) => installed.uses?.some((was) => was.code === use.code && was.why === use.why) === true)
+}
+
+/** The lines for a declaration that changed and asks for nothing more. */
+function changeFacts (installed: Integration, next: Integration): readonly string[] {
+  if (onlyTakesAway(installed, next)) return []
+  const renamed = installed.name !== next.name
+  const others = !onlyTakesAway({ ...installed, name: next.name }, next)
+  return [...(renamed ? [`Its name changes from ${installed.name} to ${next.name}`] : []), ...(others ? ['What it declares about itself changes'] : [])].map(clipped)
 }
 
 function factsOf (installed: Integration, next: Integration, widening: IntegrationWidening | undefined, kind: UpdateKind): readonly string[] {
@@ -151,7 +168,7 @@ function itemOf (held: InstalledRow, offered: InstallPlan, files: OfferedFiles |
     // Code that holds keys is replaced only once the person says so, even when it asks for nothing more than the declaration accepted, and even when the declaration is the one
     // accepted: a page declares no hash of its code, so the files themselves are what moved.
     if (holdsKeys(next.declaration) && (!same || files?.moved.has(held.id) === true)) return { ...base, kind: 'widened', widening: undefined, grants: [keyUpdateRow(next.declaration, next.grants.find((grant) => grant.id === next.declaration.type)?.risk)], uses: [], facts: [] }
-    return { ...base, kind: same ? 'same' : 'moved', widening: undefined, grants: [], uses: [], facts: [] }
+    return { ...base, kind: same ? 'same' : 'moved', widening: undefined, grants: [], uses: [], facts: same ? [] : changeFacts(held.declaration, next.declaration) }
   }
   return {
     ...base,
@@ -212,6 +229,7 @@ export function planUpdate (deps: Pick<InstallPlanDeps, 'skipRunnableGate' | 'in
     items,
     files,
     asks: items.some((item) => item.kind === 'widened' || item.kind === 'type-changed'),
+    changes: items.some((item) => item.kind === 'moved' && item.next !== undefined && !onlyTakesAway(item.installed, item.next.declaration)),
     refusals: [...refusalsOf(deps, items), ...(keptFiles !== undefined && filesNeededBy(items).length > 0 ? [keptBundle(offered.origin, keptFiles)] : [])]
   }
 }
