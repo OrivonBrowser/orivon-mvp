@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest'
+import { integrationPrincipal } from '../../../broker/policy/principal.js'
 import type { Integration } from '../../../contracts/index.js'
 import type { ConformanceInvoke } from '../../../standards/conformance.js'
 import { moduleJson } from '../../../standards/tests/module-fixture.js'
@@ -60,5 +61,33 @@ describe('an update of a site that edits the vectors of a standard it defines', 
     expect(await up.updates.check(ORIGIN)).toMatchObject({ outcome: 'updated' })
 
     expect(made.registry.view.lookup(TRADE)?.behaviour.vectors).toEqual([REFUSED_WITH_INVALID, extra])
+  })
+})
+
+describe('an update that brings a new code of the site\'s own standard', () => {
+  it('asks about it and grants it to the integration that uses it', async () => {
+    const coded = (code: string): { declaration: Integration, file: string } => {
+      const module = moduleJson()
+      module.code = code
+      module.behaviour.vectors = []
+      const file = JSON.stringify(module)
+      return { declaration: standardDeclaration(file, { code }), file }
+    }
+    const next = TRADE.replace('0_1', '0_2')
+    const user = (code: string): Integration => ({ ...node, codes: [code] } as Integration)
+    const helper = (code: string): Integration => ({ type: 'search', id: 'search', name: 'Site search', url: 'https://search.example/?q=%s', uses: [{ code, why: 'To trade.' }] } as unknown as Integration)
+    const before = coded(TRADE)
+    const made = createRig({ site: { integrations: [before.declaration, user(TRADE), helper(TRADE)], files: { ...files, 'trade.json': before.file } } })
+    rigs.push(made)
+    const up = updatesRig(made, { nodes: hosts })
+    expect(await up.runner.install({ hintedUrl: ORIGIN })).toMatchObject({ outcome: 'installed' })
+    const after = coded(next)
+    made.serve({ version: '2.0.0', integrations: [after.declaration, user(next), helper(next)], files: { ...files, 'trade.json': after.file } })
+
+    expect(await up.updates.check(ORIGIN)).toMatchObject({ outcome: 'updated' })
+
+    const held = made.integrations.grants.get(integrationPrincipal(ORIGIN, 'search') ?? '')?.uses ?? []
+    expect(held.map((use) => use.code)).toEqual([next])
+    expect(held[0]?.groups.length).toBeGreaterThan(0)
   })
 })

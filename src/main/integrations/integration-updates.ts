@@ -25,11 +25,13 @@ import { createKeyFiles } from './key-files.js'
 import { liveOriginsOf } from './package-names.js'
 import { hiddenIn } from './on-the-fly-sinks.js'
 import { offerReplace } from './replace-offer.js'
+import { offeredBesideStandards } from './uses-beside.js'
 import { notSaved } from './run-refusals.js'
 import { noteRefusedAdds } from './unread-problems.js'
 import type { Turns } from './turns.js'
 import type { UpdateKept } from './update-kept.js'
 import { filesNeededBy, installedOf, planUpdate, protocolRowsAddedBy } from './update-plan.js'
+import { CHANGED_WHILE_ASKED, HELD_BACK, NOTHING_LOADED, NOT_APPLIED, NOT_PROVEN, UNCHANGED, UPDATE_UNDONE } from './update-words.js'
 import type { InstalledRow, UpdatePlan } from './update-plan.js'
 import { describeUpdate, keptOld, promptItemsOf, readUpdateAnswer, updateFits } from './update-prompt.js'
 import type { RunRefusal } from './run-refusals.js'
@@ -104,27 +106,6 @@ export interface IntegrationUpdatesDeps extends Omit<InstallRunDeps, 'publisher'
 const BOUND_MS = 30_000
 const ROUNDS = 2
 
-/** What the person is told when an update they pressed could not go on because the name behind the site was not proven. */
-const NOT_PROVEN = 'Who publishes this site could not be proven just now, so nothing was updated. Try again when the Ethereum node has synced.'
-
-/** What the person is told when they review an integration whose list and record disagree because an update could not be taken back completely: nothing says which files its declaration belongs to. */
-const UPDATE_UNDONE = 'An update of this integration could not be taken back completely, so what is listed no longer matches what you accepted for it. It stays off. Remove it and add it again.'
-
-/** What a reload answers when the files are the ones already running. */
-const UNCHANGED = 'Nothing changed since the last load'
-
-/** What a reload answers when the integrations of the place it was asked for are gone. */
-const NOTHING_LOADED = 'Nothing is loaded from there now, so there is nothing to reload.'
-
-/** What a reload answers when the integrations changed under it while the person was asked. */
-const CHANGED_WHILE_ASKED = 'The integrations changed while you were asked, so nothing was reloaded. Try again.'
-
-/** The words a report carries when the integrations of a site are held back: fixed, since a report names no site. */
-const HELD_BACK = 'An integration this version of Orivon cannot read runs from the files of a site, so the integrations of that site are not updated.'
-
-/** What a report says of a version whose files did not pass their checks at a look, so the earlier files keep running: fixed, since a report names no site. */
-const NOT_APPLIED = 'An update of an integration was not applied because its new files did not pass their checks, so the earlier files keep running.'
-
 /** The refusals that say nothing of the files: the site did not answer, or the write failed. The next look tries the same files again. */
 const TRANSIENT: ReadonlySet<string> = new Set(['bundle-unavailable', 'not-saved', 'files-changed'])
 
@@ -172,7 +153,9 @@ export function createIntegrationUpdates (deps: IntegrationUpdatesDeps, turns: T
   /** The update of `held` to what `offered` carries, planned with the files read for the integrations that hold keys: their code is replaced when only the files moved, and the person is asked. The refusal when those files cannot be fetched. */
   async function planWith (origin: string, held: readonly InstalledRow[], offered: InstallPlan, signal: AbortSignal | undefined): Promise<{ readonly plan: UpdatePlan } | { readonly refusal: RunRefusal }> {
     const files = await keyFiles.read(held, offered, signal)
-    return files.ok ? { plan: planUpdate(deps, held, offered, await keptBundleOf(deps, origin), files.files) } : { refusal: files.refusal }
+    if (!files.ok) return { refusal: files.refusal }
+    const beside = await offeredBesideStandards(deps, offered, signal)
+    return { plan: { ...planUpdate(deps, held, beside.plan, await keptBundleOf(deps, origin), files.files), standards: beside.standards } }
   }
   const callerOf = (origin: string, given: DialogCaller | undefined): DialogCaller | undefined => given ?? deps.callerFor?.(origin)
 
@@ -228,7 +211,7 @@ export function createIntegrationUpdates (deps: IntegrationUpdatesDeps, turns: T
 
   /** The question for the update, and what the person answered. `remember` is false for a reload, which never records a version as kept. */
   async function ask (update: UpdatePlan, caller: DialogCaller | undefined, signal: AbortSignal | undefined, remember = true): Promise<Asked> {
-    const items = promptItemsOf(deps.standards, update)
+    const items = promptItemsOf(update.standards ?? deps.standards, update)
     if (!updateFits(items)) return { outcome: 'refused', words: ['These integrations ask for more than one question can show, so they are not updated.'] }
     const content = describeUpdate({ origin: update.origin, score: update.offered.score, items, asks: update.asks, ...(deps.source === undefined ? {} : { source: deps.source }) })
     const result = await deps.ask(caller, content.question, signal)
@@ -268,8 +251,8 @@ export function createIntegrationUpdates (deps: IntegrationUpdatesDeps, turns: T
     const planned = await buildInstallPlan(planDeps, { hintedUrl, boundMs: BOUND_MS })
     if (!planned.ok || planned.plan.origin !== origin) return undefined
     const made = await planWith(origin, heldAt(origin), planned.plan, signal)
-    if ('refusal' in made) say(`[integrations] ${origin} was not looked at: ${made.refusal.words}`)
-    return 'plan' in made ? made.plan : undefined
+    if ('plan' in made) return made.plan
+    say(`[integrations] ${origin} was not looked at: ${made.refusal.words}`)
   }
 
   /** Records that a record this version cannot read holds the site's integrations back, and notes it once for the version offered, where the person and a report can read it. */

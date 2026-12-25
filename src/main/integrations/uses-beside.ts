@@ -1,10 +1,12 @@
-// The uses of an integration that name a code its own site defines in the same install. The plan reads every use against the standards
+// The uses of an integration that name a code its own site defines in the same install or update. The plan reads every use against the standards
 // the browser holds, so such a code is not described then, and the question would grant nothing of it: a facilitator could never reach the
 // node its site ships beside it. Once the site's standards are checked they are read as if held, and each node of the same install that
 // answers the code is named as answering it.
 import type { StandardModule } from '../../standards/module-format.js'
-import { withSiteStandards } from './conformance-at-install.js'
-import type { PlanItem } from './install-plan.js'
+import { checkStandard, withSiteStandards } from './conformance-at-install.js'
+import type { ConformanceDeps } from './conformance-at-install.js'
+import type { InstallPlan, PlanItem } from './install-plan.js'
+import type { IntegrationBundles } from './integration-bundles.js'
 import { plannedUses } from './planned-uses.js'
 import type { Answerer, PlannedUse, StandardsRead } from './planned-uses.js'
 
@@ -34,4 +36,37 @@ export function usesBesideStandards (standards: StandardsRead, items: readonly P
     return { ...item, uses }
   })
   return { items: placed, standards: read }
+}
+
+/**
+ * `offered` as an update's question reads it: the uses of a code one of its own standards defines, and no standard held does, read against that
+ * definition, with the standards that read them. A definition that cannot be fetched or fails its checks is left out; the update's checks refuse it.
+ */
+export async function offeredBesideStandards (
+  deps: { readonly standards: StandardsRead, readonly bundles: Pick<IntegrationBundles, 'stage' | 'readFetched'>, readonly decoders?: ConformanceDeps['decoders'] },
+  offered: InstallPlan,
+  signal?: AbortSignal
+): Promise<{ readonly plan: InstallPlan, readonly standards: StandardsRead }> {
+  const used = new Set(offered.items.flatMap((item) => (item.declaration.uses ?? []).map((use) => use.code)))
+  const fresh = offered.items.flatMap((item) => item.declaration.type === 'standard' && used.has(item.declaration.code) && deps.standards.view.lookup(item.declaration.code) === null ? [item.declaration] : [])
+  const unread = { plan: offered, standards: deps.standards }
+  if (fresh.length === 0) return unread
+  const staged = await deps.bundles.stage(offered.read, offered.origin, signal)
+  if (!staged.ok) return unread
+  const modules = new Map<string, StandardModule>()
+  try {
+    for (const declaration of fresh) {
+      const checked = await checkStandard(declaration, {
+        files: { origin: offered.origin, read: async (path, maxBytes) => await deps.bundles.readFetched(staged, path, maxBytes) },
+        registry: deps.standards.view,
+        decoders: deps.decoders,
+        invokeFor: undefined
+      })
+      if (checked.ok) modules.set(checked.module.code, checked.module)
+    }
+  } finally {
+    await staged.discard()
+  }
+  const beside = usesBesideStandards(deps.standards, offered.items, modules, offered.origin)
+  return { plan: { ...offered, items: beside.items }, standards: beside.standards }
 }
