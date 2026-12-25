@@ -172,6 +172,4 @@ live numbers, an `undefined`-valued key as present. A `JSON.stringify` check tes
 copy and passes the original through. A function, symbol, `bigint` or DOM object never reaches
 this file: structured clone refuses it, `executeJavaScript` rejects, and
 `../capabilities/web.ts` answers `'invalid'`. Depth is bounded because the script is untrusted
-input to the broker's own process: a clean `'invalid'`, never a stack overflow. The walk also
-stops at `LIMITS.webContextResultBytes`, charging no more than each value's JSON costs: a clone
-keeps shared references, so a few objects can be reached along more paths than a walk finishes.
+input to the broker's own process: a clean `'invalid'`, never a stack overflow.

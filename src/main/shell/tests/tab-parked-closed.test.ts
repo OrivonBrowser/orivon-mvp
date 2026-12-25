@@ -119,7 +119,7 @@ function leftAndClosed (): { manager: InstanceType<typeof TabManager>, id: strin
   const id = manager.createTab(`${APP}/start`)
   const app = (createdViews[0] as RecordedView).webContents
   app.emit('did-navigate', {}, 'https://idp.example/authorize')
-  app.close()
+  ;(app.close as () => void)()
   return { manager, id, app }
 }
 

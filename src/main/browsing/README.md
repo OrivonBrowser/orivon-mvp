@@ -5,7 +5,7 @@
 operation), `bookmark-file.ts` (reading and writing the file, pure),
 `bookmarks-domain.ts` (what the Bookmarks page may ask, each field checked), `bookmarks-undo.ts` (what a delete in it can take back),
 `bookmarks-html-export.ts` (the Netscape bookmark file, pure) and `bookmarks-export-runner.ts` (the save dialog and the write),
-`favicon.ts` (which icon a tab shows, and the capture), `favicon-fetch.ts` (the fetch and its T12 gate), its pure byte-sniffing half `favicon-format.ts` (a tab's icon as a `data:` URL), `icon-bounds.ts` (how large a picture, and how much SVG drawing, an icon may ask for) and `favicon-timeout.ts` (how long a fetch may take),
+`favicon.ts` (which icon a tab shows, and the capture), `favicon-fetch.ts` (the fetch and its T12 gate), `favicon-format.ts` (sniffs a tab's icon), `icon-bounds.ts` (bounds it) and `favicon-timeout.ts` (how long a fetch may take),
 `search-engines.ts` (the built-in Web2 engines, their keywords and suggestion addresses, the Web3 engines, and the template rule), `search-resolve.ts` and
 `search-current.ts` (which engine a typed search goes to: the Web3 engine or the Web2 one by `search.mode`, with keywords working in both; pure), `search-engine-store.ts` (the engines a person keeps in
 `search-engines.json`; its rules are in `search-engine-rules.ts` and the starting site engines in `site-engines.ts`),
