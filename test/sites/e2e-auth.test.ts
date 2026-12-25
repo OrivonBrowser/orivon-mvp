@@ -126,14 +126,14 @@ it('asks for a server\'s password in a sheet: the asker, the warning, a wrong an
 
     await sheet.fill('#auth-username', USER)
     await sheet.fill('#auth-password', 'wrong-one')
-    expect(await sheet.locator('button[type=submit]').isDisabled()).toBe(false)
+    // Held back until the sheet has been on screen for a moment.
+    await sheet.waitForSelector('button[type=submit]:enabled')
     // The eye shows what was typed, and hides it again.
     await sheet.click('button[aria-label="Show password"]')
     expect(await sheet.locator('#auth-password').getAttribute('type')).toBe('text')
     await shoot(app, chrome, sheet, 'auth-filled')
     await sheet.click('button[aria-label="Hide password"]')
     expect(await sheet.locator('#auth-password').getAttribute('type')).toBe('password')
-    await sheet.waitForSelector('button[type=submit]:enabled')
     await safely(sheet.press('#auth-password', 'Enter'))
 
     // The server asks again: a new sheet with the error and the username kept.
