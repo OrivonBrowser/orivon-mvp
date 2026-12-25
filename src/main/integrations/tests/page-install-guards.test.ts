@@ -147,7 +147,7 @@ describe('a version whose name cannot be kept', () => {
     const made = rig(site())
     heldVersion(made, [scoreDeclaration()])
     const page = pageOf(await rootOf(made))
-    page.sheet.mockImplementation(async () => { made.packageNames.keep = () => undefined; return true })
+    page.sheet.mockImplementation(async () => { Object.assign(made.packageNames, { keep: () => undefined }); return true })
 
     expect((await replacing(made).install({ ...request, page })).outcome).toBe('refused')
     expect(rowsOf(made, OTHER).length).toBeGreaterThan(0)
