@@ -27,10 +27,13 @@ export interface PaymentPlan {
 export interface ConfirmedPayment extends PaymentPlan { readonly [CONFIRMED]: true }
 
 /** Called by the code that holds the person's confirmation of a route, and by nothing that reads a message or a file. */
-export const confirmedPayment = (plan: PaymentPlan): ConfirmedPayment => ({ ...plan, details: plan.details.map((detail) => ({ ...detail, destination: UPPER_INVOICE.test(detail.destination) ? detail.destination.toLowerCase() : detail.destination })), [CONFIRMED]: true })
+export const confirmedPayment = (plan: PaymentPlan): ConfirmedPayment => ({ ...plan, details: plan.details.map((detail) => ({ ...detail, destination: keptDestination(detail.destination) })), [CONFIRMED]: true })
 
 /** A BOLT 11 invoice in the all-capitals form a QR code carries; it is kept in the lower case the stored file reads. */
 const UPPER_INVOICE = /^LN[A-Z0-9]{1,4090}$/
+
+/** A destination in the one spelling a payment is prepared, remembered and stored under. */
+export const keptDestination = (destination: string): string => UPPER_INVOICE.test(destination) ? destination.toLowerCase() : destination
 
 export const isConfirmedPayment = (value: unknown): value is ConfirmedPayment => typeof value === 'object' && value !== null && (value as Record<symbol, unknown>)[CONFIRMED] === true
 

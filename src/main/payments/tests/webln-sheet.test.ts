@@ -2,7 +2,7 @@
 // a payment that ended is the preimage the runner read, never the lockup's transaction id.
 import { sha256 } from '@noble/hashes/sha2.js'
 import { bytesToHex } from '@noble/hashes/utils.js'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import type { Facilitator } from '../../../payments/facilitator.js'
 import { validInvoice } from '../../../payments/tests/invoice-builder.js'
 import { BITCOIN_ASSET, LIGHTNING } from '../../../payments/assets.js'
@@ -126,6 +126,25 @@ describe('the sheet for a WebLN payment', () => {
     expect(made.begun[0]?.amount).toBe('0.00002100')
     if (shown.kind !== 'confirmed') throw new Error('not confirmed')
     await expect(shown.completion).resolves.toEqual({ kind: 'paid', receipt: { accepted: 0, preimage: PREIMAGE_HEX } })
+  })
+
+  it('prepares an invoice written in the capitals of a QR code under the very text the confirmed payment keeps', async () => {
+    const value = '0.00002100'
+    const shown = INVOICE.toUpperCase()
+    const order = orderOf({ unit: { symbol: 'BTC', decimals: 8 }, accepts: [{ asset: LIGHTNING, amount: value, to: shown, lightning: shown }], deadlineAt: NOW + 3_600_000 } as unknown as PlainValue, [BITCOIN_ASSET.code])
+    if (order === undefined) throw new Error('the order was refused')
+    const asked: string[] = []
+    const prepare = lightning.prepare
+    const spy = vi.spyOn(lightning, 'prepare').mockImplementation(async (leg, details, signal) => { asked.push(details.destination); return await prepare(leg, details, signal) })
+    const made = setup({ preimage: PREIMAGE_HEX })
+    const result = made.sheet.show({ origin: SITE, tab: TAB, ...order, unprotected: false, signal: new AbortController().signal })
+    await made.until(() => made.opens.length > 0)
+    ;(made.opens[0] as Opened).payment.pay(made.bodyOf().routes[0]?.id as string)
+    made.opens[0]?.answer('confirm')
+    await result
+    spy.mockRestore()
+    expect(asked).toEqual([INVOICE])
+    expect(made.begun[0]?.details).toEqual([{ destination: INVOICE }])
   })
 
   it('ends as a failed payment when the leg ended paid without a preimage, whatever transaction it shows', async () => {

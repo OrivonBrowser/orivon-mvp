@@ -6,6 +6,7 @@
 //     guard counts from that draw. A price read at Pay that differs from the one shown (a fee, an amount, a contract, the order) is not paid.
 //   - Pay is no signature: each leg's sheet is its own, asked by the runner with the facts of its bytes. The tab is held for the payment
 //     from here to the last leg's signature, so no other sheet of the page can slip in between and be confirmed as the next step.
+import { keptDestination } from './confirmed-payment.js'
 import type { PaymentReceipt } from '../../contracts/index.js'
 import { BITCOIN_ASSET, BITCOIN_CODE, ETHEREUM_CODE, LIGHTNING, NATIVE_SYMBOL } from '../../payments/assets.js'
 import { changesOnPrepare, legAsPrepared } from '../../payments/facilitator.js'
@@ -124,7 +125,7 @@ function acceptOf (route: Route, offer: PayOffer): OfferAccept | undefined {
 const finishesBefore = (route: Route, deadlineAt: number | undefined, now: number): boolean =>
   deadlineAt === undefined || now + (route.legs.length > 1 ? route.duration.worst : route.duration.expected) * 1000 < deadlineAt
 
-const destinationOf = (accept: OfferAccept, route: Route): string => route.legs[route.legs.length - 1]?.to.code === 'LN_0_1' ? accept.lightning ?? accept.to : accept.to
+const destinationOf = (accept: OfferAccept, route: Route): string => keptDestination(route.legs[route.legs.length - 1]?.to.code === 'LN_0_1' ? accept.lightning ?? accept.to : accept.to)
 
 /** What the sheet is drawn from. `selected` and `chosen` are planner ids; the page only ever sees `ids`. */
 interface Session {
