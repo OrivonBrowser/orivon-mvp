@@ -2,7 +2,7 @@ import { IDBFactory } from 'fake-indexeddb'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { MAX_CONVERSATIONS, MAX_WORDED_STEPS, NO_FAILURES, NO_TASKS, hasRoom, withTask } from '../bounds.js'
 import type { StoredConversation, StoredTask } from '../bounds.js'
-import { LATE_NOTICE, NO_TASK_NOTICE, createAgentHost, droppedNotice, tasksDroppedNotice } from '../host-core.js'
+import { LATE_NOTICE, NOT_KEPT_NOTICE, NOT_KEPT_WORDS, NO_TASK_NOTICE, createAgentHost, droppedNotice, tasksDroppedNotice } from '../host-core.js'
 import type { AgentHost } from '../host-core.js'
 import type { HostMessage } from '../protocol.js'
 import { openConversationStore } from '../store.js'
@@ -83,6 +83,39 @@ describe('the hidden page of the built-in agent', () => {
     expect(textsOf(model, 1)).toEqual(['one', 'answer', 'two'])
     model.finish({ stopReason: 'end' })
     await second
+  })
+
+  it('says a message could not be kept, to the panel that sent it, and takes the next one', async () => {
+    const save = store.save.bind(store)
+    store.save = async () => { throw new Error('QuotaExceededError') }
+    await host.handle({ type: 'send', id: null, text: 'hi', panel: 'p1' })
+    expect(posted.at(-1)).toEqual({ type: 'failed', id: 'id1', code: 'unavailable', message: NOT_KEPT_WORDS, for: 'p1' })
+    store.save = save
+    const sending = host.handle({ type: 'send', id: null, text: 'again' })
+    await settled()
+    model.finish({ stopReason: 'end' })
+    await sending
+    expect(posted.at(-2)).toMatchObject({ type: 'done' })
+  })
+
+  it('shows an answer it cannot keep, and says it was not kept', async () => {
+    const sending = host.handle({ type: 'send', id: null, text: 'hi' })
+    await settled()
+    store.save = async () => { throw new Error('QuotaExceededError') }
+    model.push({ type: 'text', text: 'the answer' })
+    model.finish({ stopReason: 'end' })
+    await sending
+    const shown = posted.flatMap((message) => message.type === 'conversation' ? [message.conversation] : []).at(-1)
+    expect(shown?.messages.at(-1)).toMatchObject({ role: 'assistant', text: 'the answer' })
+    expect(posted).toContainEqual({ type: 'notice', text: NOT_KEPT_NOTICE })
+  })
+
+  it('tells every panel which conversation has the task as soon as it starts', async () => {
+    const sending = host.handle({ type: 'send', id: null, text: 'hi' })
+    expect(posted[0]).toEqual({ type: 'busy', id: 'id1' })
+    await settled()
+    model.finish({ stopReason: 'end' })
+    await sending
   })
 
   it('ends the stream on Stop, keeps the words so far marked cut, and answers done as cancelled', async () => {

@@ -30,6 +30,8 @@ export interface PanelState {
   readonly streaming: { readonly id: string, readonly text: string } | null
   /** A task is under way: the person can stop, pause or steer it and cannot send another message. */
   readonly busy: boolean
+  /** The conversation the task under way works in, as the hidden page last said, or null. */
+  readonly running: string | null
   /** How many times the person has added words to the task under way. */
   readonly steered: number
   /** The agent's files and checkpoints, or null while it has not said. */
@@ -63,14 +65,15 @@ export type PanelEvent =
   | { readonly kind: 'dismiss' }
 
 export const INITIAL: PanelState = {
-  view: 'chat', connected: false, conversations: [], usage: null, current: null, streaming: null, busy: false, steered: 0,
+  view: 'chat', connected: false, conversations: [], usage: null, current: null, streaming: null, busy: false, running: null, steered: 0,
   workspace: null, restoring: null, unfolded: [], exporting: false, exported: null, notice: null, error: null, mode: 'manual'
 }
 
 function fromHost (state: PanelState, message: HostMessage, mine: boolean): PanelState {
   switch (message.type) {
     case 'up': return state
-    case 'ready': return { ...state, connected: true, busy: message.busy !== null }
+    case 'ready': return { ...state, connected: true, busy: message.busy !== null, running: message.busy }
+    case 'busy': return { ...state, busy: message.id !== null, running: message.id, steered: message.id === null ? 0 : state.steered }
     case 'list': {
       // A conversation on show that the list no longer holds was deleted, by the person or to make room.
       const current = state.current !== null && message.conversations.some((each) => each.id === state.current?.id) ? state.current : null
@@ -91,8 +94,12 @@ function fromHost (state: PanelState, message: HostMessage, mine: boolean): Pane
     case 'delta':
       if (state.current?.id !== message.id) return state
       return { ...state, streaming: { id: message.id, text: `${state.streaming?.id === message.id ? state.streaming.text : ''}${message.text}` } }
-    case 'done': return { ...state, busy: false, steered: 0, streaming: state.streaming?.id === message.id ? null : state.streaming }
-    case 'failed': return { ...state, busy: false, steered: 0, error: message.message, streaming: message.id !== null && state.streaming?.id === message.id ? null : state.streaming }
+    case 'done': return { ...state, busy: false, running: null, steered: 0, streaming: state.streaming?.id === message.id ? null : state.streaming }
+    case 'failed': {
+      // A refused request leaves the task under way as it was.
+      if (state.running !== null && (message.code === 'busy' || message.id !== state.running)) return { ...state, error: message.message }
+      return { ...state, busy: false, running: null, steered: 0, error: message.message, streaming: message.id !== null && state.streaming?.id === message.id ? null : state.streaming }
+    }
     case 'notice': return { ...state, notice: message.text, exporting: false }
     case 'workspace': return {
       ...state,
@@ -102,6 +109,13 @@ function fromHost (state: PanelState, message: HostMessage, mine: boolean): Pane
     case 'export-files': return state
     case 'mode': return { ...state, mode: message.mode }
   }
+}
+
+/** The words of a send the hidden page has not taken yet, and what to put back in the box when it says it will not. */
+export function heldWords (held: string | null, message: HostMessage, panel: string): { readonly held: string | null, readonly restore: string | null } {
+  if (message.type === 'conversation' && message.for === panel) return { held: null, restore: null }
+  if (message.type === 'failed' && message.for === panel) return { held: null, restore: held }
+  return { held, restore: null }
 }
 
 export function reduce (state: PanelState, event: PanelEvent): PanelState {

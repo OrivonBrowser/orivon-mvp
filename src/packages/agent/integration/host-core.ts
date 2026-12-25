@@ -81,6 +81,10 @@ export const restoredWords = (at: CheckpointInfo): string => `Put the workspace 
 export const restoredForModel = (at: CheckpointInfo): string =>
   `The person put your workspace back to ${whereTo(at)}. Files you wrote or edited since may have changed or gone: list the files and read what you need again before you rely on them.`
 
+export const NOT_KEPT_WORDS = 'The conversation could not be kept on this computer. Check that its disk has room, then send your message again.'
+export const NOT_KEPT_NOTICE = 'The latest of this conversation could not be kept on this computer. Copy what you need before you close the agent.'
+export const BROKE_WORDS = 'The agent could not go on with this task.'
+
 export const NO_FILES_NOTICE = 'The workspace holds no files.'
 export const GONE_NOTICE = 'That checkpoint is gone: the agent keeps only the newest ones.'
 export const SAME_NOTICE = 'The workspace is already as it was then.'
@@ -109,14 +113,18 @@ export function createAgentHost (deps: HostDeps): AgentHost {
     const { dropped } = await store.save(conversation)
     if (dropped > 0) post({ type: 'notice', text: droppedNotice(dropped) })
   }
-  const failed = (id: string | null, code: 'no-model' | 'busy' | 'full' | 'provider' | 'unavailable', message: string): void => { post({ type: 'failed', id, code, message }) }
+  const failed = (id: string | null, code: 'no-model' | 'busy' | 'full' | 'provider' | 'unavailable', message: string, panel?: string): void => { post({ type: 'failed', id, code, message, ...answerTo(panel) }) }
 
   /** Writes `conversation` after the writes before it, unless the person has deleted it meanwhile; the panel is shown it either way. */
   function write (turn: Running, conversation: StoredConversation, andPost = true): Promise<void> {
     turn.conversation = conversation
     turn.saving = turn.saving.then(async () => {
       if (turn.removed) return
-      await keep(conversation)
+      // A conversation that cannot be stored is still shown: the answer is not lost with it.
+      await keep(conversation).catch((error: unknown) => {
+        console.error('[orivon-agent]', error)
+        post({ type: 'notice', text: NOT_KEPT_NOTICE })
+      })
       if (andPost) post({ type: 'conversation', conversation, streaming: turn.task?.live() ?? '' })
     }).catch((error: unknown) => { console.error('[orivon-agent]', error) })
     return turn.saving
@@ -124,19 +132,22 @@ export function createAgentHost (deps: HostDeps): AgentHost {
 
   /** Takes the one place there is for a task, at once and before anything is awaited, so two sends cannot both start. */
   async function send (given: string | null, text: string, panel: string | undefined): Promise<void> {
-    if (running !== undefined) { failed(running.id, 'busy', 'The agent is still working.'); return }
+    if (running !== undefined) { failed(running.id, 'busy', 'The agent is still working.', panel); return }
     const turn: Running = { id: given ?? deps.newId(), conversation: undefined, task: undefined, stopWanted: false, removed: false, saving: Promise.resolve() }
     running = turn
+    let kept = false
     try {
+      post({ type: 'busy', id: turn.id })
       const now = deps.now()
       const stored = given === null ? undefined : await store.get(given)
-      if (given !== null && stored === undefined) { failed(given, 'unavailable', 'That conversation is gone.'); return }
+      if (given !== null && stored === undefined) { failed(given, 'unavailable', 'That conversation is gone.', panel); return }
       // A conversation that its task records fill gives them up, older first, before it refuses the person's words.
       const held = stored === undefined ? undefined : makeRoom(stored)
-      if (held !== undefined && !hasRoom(held)) { failed(given, 'full', 'This conversation is full. Start a new one.'); return }
+      if (held !== undefined && !hasRoom(held)) { failed(given, 'full', 'This conversation is full. Start a new one.', panel); return }
       const base = held ?? { id: turn.id, title: titleOf(text), createdAt: now, updatedAt: now, messages: [] }
       const conversation: StoredConversation = { ...base, updatedAt: now, messages: [...base.messages, { role: 'user', text }] }
       await keep(conversation)
+      kept = true
       const removed = (stored?.tasks?.length ?? 0) - (held?.tasks?.length ?? 0)
       if (removed > 0) post({ type: 'notice', text: tasksDroppedNotice(removed) })
       post({ type: 'conversation', conversation, streaming: '', ...answerTo(panel) })
@@ -146,6 +157,9 @@ export function createAgentHost (deps: HostDeps): AgentHost {
       if (await hasNoModel(model)) { failed(conversation.id, 'no-model', NO_MODEL_WORDS); return }
       if (await hasNoToolModel(model)) { failed(conversation.id, 'no-model', NO_TOOLS_WORDS); return }
       await work(turn, conversation, model)
+    } catch (error) {
+      console.error('[orivon-agent]', error)
+      failed(turn.id, 'unavailable', kept ? BROKE_WORDS : NOT_KEPT_WORDS, panel)
     } finally {
       running = undefined
     }
@@ -186,7 +200,7 @@ export function createAgentHost (deps: HostDeps): AgentHost {
     if (turn.stopWanted) task.stop()
     const result = await task.done
     await turn.saving
-    if (turn.removed) { await postList(); return }
+    if (turn.removed) { post({ type: 'busy', id: null }); await postList(); return }
     const messages = result.answer === null ? conversation.messages : [...conversation.messages, { role: 'assistant' as const, text: result.answer.text, ...(result.answer.cut ? { cut: true as const } : {}) }]
     const saved = withTask({ ...(turn.conversation ?? conversation), updatedAt: deps.now(), messages }, result.task)
     await write(turn, saved)

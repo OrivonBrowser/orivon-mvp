@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { CALL_WORDS, CUT_WORDS, INITIAL, THOUGHT_WORDS, checkpointChanges, checkpointTitle, compactedWords, latestTask, reduce, restoreQuestion, shownItems, shownMessages, taskControl, taskHeading, thinkingKey, usageLine, waiting, workspaceLine, worthShowing } from '../panel-model.js'
+import { CALL_WORDS, CUT_WORDS, INITIAL, THOUGHT_WORDS, checkpointChanges, checkpointTitle, compactedWords, latestTask, heldWords, reduce, restoreQuestion, shownItems, shownMessages, taskControl, taskHeading, thinkingKey, usageLine, waiting, workspaceLine, worthShowing } from '../panel-model.js'
 import type { PanelEvent, PanelState, ShownTask } from '../panel-model.js'
 import type { HostMessage } from '../protocol.js'
 import { NO_TASKS } from '../bounds.js'
@@ -465,5 +465,22 @@ describe('what the built-in agent panel shows of a task whose older steps keep n
     const state = run([{ kind: 'sent' }, host({ type: 'conversation', conversation: withTask(running), streaming: '' }), { kind: 'steered' }, { kind: 'steered' }])
     const card = shownItems(state).find((item) => item.kind === 'task')
     expect(card?.kind === 'task' ? card.task.unread : -1).toBe(1)
+  })
+})
+
+describe('a panel while another panel has a task under way', () => {
+  it('shows the task as soon as it starts, and keeps showing it when its own message is refused or another request fails', () => {
+    let state = run([host({ type: 'ready', busy: null }), host({ type: 'busy', id: 'a' })])
+    expect(state.busy).toBe(true)
+    state = run([{ kind: 'sent' }, host({ type: 'failed', id: 'a', code: 'busy', message: 'The agent is still working.' }), host({ type: 'failed', id: 'gone', code: 'unavailable', message: 'gone' })], state)
+    expect(state).toMatchObject({ busy: true, running: 'a', error: 'gone' })
+    expect(run([host({ type: 'failed', id: 'a', code: 'provider', message: 'no answer' })], state)).toMatchObject({ busy: false, running: null })
+    expect(run([host({ type: 'busy', id: null })], state)).toMatchObject({ busy: false, running: null })
+  })
+
+  it('puts back the words of a message the hidden page did not take, and only in the panel that sent it', () => {
+    const refusal = { type: 'failed', id: 'a', code: 'busy', message: 'no', for: 'p1' } as const
+    expect(heldWords('hello', refusal, 'p1')).toEqual({ held: null, restore: 'hello' })
+    expect(heldWords('hello', refusal, 'p2')).toEqual({ held: 'hello', restore: null })
   })
 })
