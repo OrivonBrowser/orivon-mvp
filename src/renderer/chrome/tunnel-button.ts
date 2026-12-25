@@ -42,9 +42,9 @@ export interface TunnelButtonLook {
   readonly label: string
 }
 
-/** Whether the tab in front has the button: the new tab, every website and the shell's own pages have it; a blank page in a tab that is not the dashboard's (a popup opened with no address) does not. */
+/** Whether the tab in front has the button: the new tab, every website and the shell's own pages have it; a blank page in a tab that is not the dashboard's (a popup opened with no address) does not, nor does a tab whose shown address is still waiting to load. */
 function hasButton (tab: TabState | undefined): tab is TabState {
-  return tab !== undefined && tab.blankPage !== true
+  return tab !== undefined && tab.blankPage !== true && tab.addressPending !== true
 }
 
 /**

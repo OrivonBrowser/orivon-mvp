@@ -161,6 +161,22 @@ it('asks for a server\'s password in a sheet: the asker, the warning, a wrong an
   }
 }, TEST_TIMEOUT_MS)
 
+it('shows a long server name whole, so its last part is never cut off', async () => {
+  const host = `${'a-long-label-of-words.'.repeat(6)}owner.test`
+  const app = await launchElectron({ appPath: '.', args: [HERMETIC_RESOLVER.replace('=', `=MAP ${host} 127.0.0.1, `)] })
+  try {
+    expect(await waitFor(() => { try { findChrome(app); return true } catch { return false } })).toBe(true)
+    await go(findChrome(app), `http://${host}:${String(site.port)}/cancel`)
+    const sheet = await waitOverlay(app, 'auth-sheet')
+    await sheet.waitForSelector('#auth-username')
+    expect(await text(sheet, '.origin')).toBe(`http://${host}:${String(site.port)}`)
+    const cut = await sheet.locator('.origin').evaluate((line) => line.scrollWidth - line.clientWidth)
+    expect(cut).toBeLessThanOrEqual(0)
+  } finally {
+    await closeElectron(app)
+  }
+}, TEST_TIMEOUT_MS)
+
 it('Cancel and Escape leave the server\'s own 401 page, and a cancelled server is not asked again for that page', async () => {
   const { app, chrome } = await start()
   try {

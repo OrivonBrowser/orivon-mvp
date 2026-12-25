@@ -58,6 +58,8 @@ it('lists the offered certificates and sends the one chosen with the keyboard', 
     expect(await prevented(app)).toBe(true)
     const sheet = await waitOverlay(app, 'chooser')
     await sheet.waitForSelector('.listbox-item')
+    // The sheet takes a choice once it has been on screen for a moment.
+    await sheet.waitForSelector('.chooser:not(.arming)')
     expect(await sheet.locator('.sheet-title').innerText()).toBe('Choose a certificate')
     expect(await sheet.locator('.origin').innerText()).toBe('mtls.test:8443')
     expect(await sheet.locator('.chooser-line').innerText()).toBe('This site asks you to identify yourself with a certificate.')
@@ -101,6 +103,8 @@ it('sends the row that was double-clicked, and none when the sheet is cancelled 
     await ask(app, 2)
     let sheet = await waitOverlay(app, 'chooser')
     await sheet.waitForSelector('.listbox-item')
+    // The sheet takes a choice once it has been on screen for a moment.
+    await sheet.waitForSelector('.chooser:not(.arming)')
     await safely(sheet.locator('.listbox-item').nth(0).dblclick())
     expect(await waitFor(async () => (await picked(app)).length === 1)).toBe(true)
     expect(await picked(app)).toEqual([[CERTIFICATES[0]?.subjectName]])
@@ -109,6 +113,8 @@ it('sends the row that was double-clicked, and none when the sheet is cancelled 
     await ask(app, 2)
     sheet = await waitOverlay(app, 'chooser')
     await sheet.waitForSelector('.listbox-item')
+    // The sheet takes a choice once it has been on screen for a moment.
+    await sheet.waitForSelector('.chooser:not(.arming)')
     await safely(sheet.click('button:has-text("Cancel")'))
     expect(await waitFor(async () => (await picked(app)).length === 1)).toBe(true)
     expect(await picked(app)).toEqual([[]])
@@ -116,6 +122,8 @@ it('sends the row that was double-clicked, and none when the sheet is cancelled 
     await ask(app, 2)
     sheet = await waitOverlay(app, 'chooser')
     await sheet.waitForSelector('.listbox-item')
+    // The sheet takes a choice once it has been on screen for a moment.
+    await sheet.waitForSelector('.chooser:not(.arming)')
     await safely(sheet.keyboard.press('Escape'))
     expect(await waitFor(async () => (await picked(app)).length === 1)).toBe(true)
     expect(await picked(app)).toEqual([[]])

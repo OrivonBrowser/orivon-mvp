@@ -104,7 +104,7 @@ export interface TabToBookmark { url: string, title: string, favicon: string | n
 /** The tabs "Bookmark all tabs" saves, in strip order: every tab that is showing a site. The new-tab page and the shell's own pages have none. */
 export function tabsToBookmark (tabs: readonly TabState[], faviconFor: (id: string) => string | null): TabToBookmark[] {
   return tabs
-    .filter((tab) => !tab.isNewTab && !tab.isInternal && tab.url !== '')
+    .filter((tab) => !tab.isNewTab && !tab.isInternal && tab.blankPage !== true && tab.addressPending !== true && tab.url !== '')
     .map((tab) => ({ url: tab.url, title: tab.title.length > 0 ? tab.title : tab.url, favicon: faviconFor(tab.id) }))
 }
 

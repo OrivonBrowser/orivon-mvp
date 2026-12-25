@@ -1,6 +1,7 @@
 // An address a tab is waiting on that the person has to answer before the page can load (a sign-in), shown in the
 // address bar and the tab's title in place of the page the tab still holds: without it the sheet floats over a
-// page that gives no hint which site is asking. The tab's real URL is untouched; only what is shown changes.
+// page that gives no hint which site is asking. The tab's real URL is untouched; only what is shown changes, and
+// `addressPending` says the address is not the page the tab holds, so nothing is drawn or checked for either.
 import type { WebContents } from 'electron'
 import { BUILTIN_ADDRESSES } from '../../../protocols/builtin.js'
 import type { TabSignal } from '../tab-signals.js'
@@ -34,6 +35,6 @@ export const pendingAddressSignal: TabSignal = {
   wire: ({ record, wc }) => { announce.set(wc, () => { record.host.emitState() }) },
   state: (_record, wc) => {
     const shown = wc === undefined ? undefined : pending.get(wc)
-    return shown === undefined ? {} : { displayUrl: BUILTIN_ADDRESSES.displayUrl(shown.url), isNewTab: false, title: shown.host }
+    return shown === undefined ? {} : { displayUrl: BUILTIN_ADDRESSES.displayUrl(shown.url), isNewTab: false, title: shown.host, addressPending: true, connection: 'none' }
   }
 }

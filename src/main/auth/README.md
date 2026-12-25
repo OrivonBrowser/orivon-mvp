@@ -61,5 +61,9 @@ verdict. The cache holds public data for at most 200 hosts. The viewer answers o
 in main, and only for an `https:` page. Chromium does not call the proc again for a host whose verification it still
 holds, so a host the cache dropped cannot be read again by reloading until Chromium verifies it afresh.
 
+**A chooser choice waits.** The sheet opens on a press of the page's own, so main takes no `choose` until `CHOOSE_GUARD_MS` after
+the page reported it drawn and after the last key (a key pressed once that has held restarts nothing), and the page
+holds its rows and button back as long. Cancel is taken at once.
+
 **A chooser answers with an id main offered.** The page returns the id of a row; the store refuses any other, and
 every way the sheet can end but a choice answers the question with null.

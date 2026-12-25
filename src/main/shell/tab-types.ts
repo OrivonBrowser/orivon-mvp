@@ -92,6 +92,8 @@ export interface TabState {
   shared?: boolean
   /** The page is a blank one in a tab that is not the dashboard's, in whatever session: a popup a page opened with no address, or one whose first page has not committed (`popupWithOpener`), which the page writes into, or a tab whose address was refused. It is not the new tab the tunnel button is about, and it has no button. Absent reads as false. */
   blankPage?: boolean
+  /** The address shown is one the tab is waiting on (a sign-in), not the page it holds: no mark, permission, connection state or bookmark is drawn or taken for it. Absent reads as false. */
+  addressPending?: boolean
   /** The tunnel the tab was told to send every website it opens through (`nym`, `socks5`), or `direct`. Absent when it has none. */
   tunnelChoice?: TabTunnelChoice
   /** The unsent text of the address field on this tab, which a window that is given the tab puts back in its own field. Absent when there is none. */

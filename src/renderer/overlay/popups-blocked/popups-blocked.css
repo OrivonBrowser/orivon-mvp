@@ -3,7 +3,7 @@
 
 body[data-overlay='popups-blocked'] .popups-bubble { padding: 14px 16px 14px; outline: none; }
 body[data-overlay='popups-blocked'] .sheet-title { margin: 0; }
-body[data-overlay='popups-blocked'] .origin { margin: 2px 0 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; }
+body[data-overlay='popups-blocked'] .origin { margin: 2px 0 0; font-size: 13px; overflow-wrap: anywhere; }
 
 body[data-overlay='popups-blocked'] .pb-list { margin: 10px -4px 0; max-height: 220px; overflow-y: auto; }
 body[data-overlay='popups-blocked'] .listbox { outline-offset: 0; }
