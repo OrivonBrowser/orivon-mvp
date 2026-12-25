@@ -364,6 +364,15 @@ describe('what a page writes to its address while its view is replaced to load i
     expect(viewAt(1).webContents.loadURL).toHaveBeenCalledWith(`${SITE}/?q=sent`)
   })
 
+  it('makes no swap when the address of another site is on its way into the tab, which the tab names before it commits', async () => {
+    const { site } = enteredWhileShowing()
+    showing(site, 'https://typed.example/')
+    answer(site, [])
+    await Promise.resolve()
+    await Promise.resolve()
+    expect(createdViews).toHaveLength(1)
+  })
+
   it('sends the app on to what the page writes after the swap, as the page leaves', async () => {
     const { site } = enteredWhileShowing()
     answer(site, [])
