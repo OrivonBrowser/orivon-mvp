@@ -1,7 +1,7 @@
 // The gate that decides which request for the screen is granted (ADR-0055), proved from a real page with the
 // test-only picker standing in for the person: a share of a screen or a tab, a cancel, the legacy
 // `getUserMedia({ chromeMediaSource })` paths and a call from a realm the preload did not wrap all refused with
-// the picker never shown, the site's block, Stop reaching the page's track and its clone, navigation ending a share,
+// the picker never shown, the site's block, Stop reaching every copy of the page's track, navigation ending a share,
 // and two calls at once in one tab. Fake pickers only: no real dialog, no window, no sound.
 import type { ElectronApplication, Page } from 'playwright'
 import { afterAll, beforeAll, expect, it } from 'vitest'
@@ -160,6 +160,34 @@ it('grants only the call the preload makes after the pick, and refuses every oth
     expect(await waitFor(async () => (await shares(app)).length === 0)).toBe(true)
 
     expect(mainOutput(app)).not.toMatch(/reached no display handler/)
+  } finally {
+    await closeElectron(app)
+  }
+}, E2E_TIMEOUT_MS)
+
+it('ends every track the page holds of a share on Stop, a video element\'s copy and its clones among them, and asks no `then` of the page\'s about the stream', async () => {
+  const { app, chrome } = await launchShell()
+  try {
+    const view = await visit(app, chrome, `${origins.a}/`)
+    expect(await waitFor(async () => (await app.evaluate(() => (globalThis as unknown as { __orivonDevDisplayChooser?: unknown }).__orivonDevDisplayChooser)) !== undefined)).toBe(true)
+    await useChooser(app, { kind: 'screen' })
+    await run(view, "window.asked = 0; Object.defineProperty(Object.prototype, 'then', { configurable: true, get () { if (this instanceof MediaStream) window.asked++ } }); window.share('screen', { video: true })")
+    expect(await result(view, 'screen')).toMatchObject({ tracks: 1, state: 'live', surface: 'monitor' })
+    expect(await view.evaluate(() => { delete (Object.prototype as { then?: unknown }).then; return (window as unknown as { asked: number }).asked })).toBe(0)
+    expect(await waitFor(async () => (await frames(view)) > 0, 20_000)).toBe(true)
+
+    await view.evaluate(() => {
+      const page = window as unknown as { __video: HTMLVideoElement & { captureStream: () => MediaStream }, __got: MediaStream[] }
+      const copy = page.__video.captureStream()
+      page.__got.push(copy, copy.clone(), new MediaStream(copy.getTracks().map((track) => track.clone())))
+    })
+    const live = async (): Promise<number> => await view.evaluate(() => (window as unknown as { live: () => number }).live())
+    expect(await live()).toBe(4)
+
+    const [screen] = await shares(app)
+    await stopShare(app, (screen as { id: string }).id)
+    expect(await waitFor(async () => (await live()) === 0, 10_000)).toBe(true)
+    expect(await waitFor(async () => (await shares(app)).length === 0, 10_000)).toBe(true)
   } finally {
     await closeElectron(app)
   }
