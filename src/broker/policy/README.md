@@ -3,7 +3,8 @@
 **What lives here.** The security-critical decisions, as pure functions: capability matching,
 private-address classification, path confinement, origin derivation, the update decision table.
 
-**What it depends on.** [`src/contracts/`](../../contracts/), types only.
+**What it depends on.** [`src/contracts/`](../../contracts/), types only, and `tldts`, the public-suffix list, which
+reads nothing and asks nothing (`extension-permission-words.ts`).
 
 **What it must never import.** **`electron`, `node:fs`, `node:net`, `node:dns`, or anything
 that performs I/O.** This is what lets `createBroker({ dial, resolve, now, fs, keychain })` run
