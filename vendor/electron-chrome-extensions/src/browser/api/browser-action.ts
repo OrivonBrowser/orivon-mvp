@@ -153,6 +153,14 @@ const VALUE_TYPES: Partial<Record<ExtensionActionKey, (value: unknown) => boolea
   popup: (value) => typeof value === 'string',
 }
 
+// Orivon patch (UPSTREAM.md patch 91): the handlers of the embedder's own toolbar arrive over crx-msg-remote,
+// which names no extension; a call that resolves one came from an extension, and is refused.
+function refuseExtension(event: ExtensionEvent, name: string): void {
+  if (event.extension !== undefined) {
+    throw new Error(`browserAction.${name} refused: it is the browser toolbar's, not '${event.extension.id}'s.`)
+  }
+}
+
 interface ExtensionActionStore extends Partial<ExtensionAction> {
   tabs: { [key: string]: ExtensionAction }
 }
@@ -255,6 +263,7 @@ export class BrowserActionAPI {
     handle(
       'browserAction.addObserver',
       (event) => {
+        refuseExtension(event, 'addObserver')
         if (event.type != 'frame') return
         const observer = event.sender
         this.observers.add(observer)
@@ -267,6 +276,7 @@ export class BrowserActionAPI {
     handle(
       'browserAction.removeObserver',
       (event) => {
+        refuseExtension(event, 'removeObserver')
         if (event.type != 'frame') return
         const { sender: observer } = event
         this.observers.delete(observer)
@@ -537,6 +547,8 @@ export class BrowserActionAPI {
   }
 
   private getState(event?: ExtensionEvent) {
+    // Orivon patch (UPSTREAM.md patch 91): every extension's toolbar state, for a toolbar alone.
+    if (event !== undefined) refuseExtension(event, 'getState')
     // Get state without icon data.
     const actions = this.visibleActions().map(([id, details]) => {
       const { icon, tabs, ...rest } = details

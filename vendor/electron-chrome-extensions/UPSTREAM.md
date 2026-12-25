@@ -1000,6 +1000,9 @@ and `api/common.ts`/`impl.ts` sit on the same import path and needed no patch of
 90. **A tab's own action values win.** `src/browser-action.ts` lays a tab's set values over the general ones, not
     under them, and `src/browser/api/browser-action.ts`'s getters answer the general value for a property the tab has
     none of. Reason: Chrome's rule; an extension that cleared the general badge lost every tab's count.
+91. **The toolbar's state is the toolbar's.** `src/browser/api/browser-action.ts`: `getState`, `addObserver` and
+    `removeObserver` refuse a call that names an extension, as `activate` does. Reason: `getState` answers every
+    extension's titles, popups and badges, and an extension reaches the same handler table over `crx-msg`.
 
 Nothing else changed; upstream code is not reformatted.
 
