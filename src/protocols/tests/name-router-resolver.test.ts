@@ -75,9 +75,22 @@ describe('whether a name resolver the person has on is asked for a host', () => 
 
   it('never serves a name the router hands no resolver, whichever group would: a special-use name and the address suffix', () => {
     const { router } = rig(group('*', integration('a'), engine()))
-    expect(router.pathOf('x.localhost')).toBe('integration')
+    expect(router.pathOf('x.localhost')).toBe('engine')
     for (const host of ['x.localhost', 'node.test', 'slug.unpacked.invalid', 'a.b.invalid', 'x.example', 'printer.local', 'nas.home.arpa', 'x.ipfs.orivon', 'x.alt']) expect(router.hasResolverFor(host), host).toBe(false)
     expect(router.hasResolverFor('example.com')).toBe(true)
+  })
+
+  it('asks no resolver of * about a name of the home or office network: the name stays with the engine', () => {
+    const { router } = rig(group('*', integration('a'), engine()))
+    for (const host of ['printer.local', 'wiki.corp', 'nas.lan', 'nas.home.arpa', 'a.internal', 'x.localhost']) expect(router.pathOf(host), host).toBe('engine')
+    expect(router.pathOf('example.com')).toBe('integration')
+  })
+
+  it('keeps those names from DNS while the engine row of * is off', () => {
+    const { router } = rig(group('*', integration('a'), engine('off')))
+    expect(router.pathOf('printer.local')).toBe('integration')
+    router.failClosed()
+    expect(router.pathOf('printer.local')).toBe('integration')
   })
 
   it('leaves a name to its own group: the off row of a group that holds the domain is not overridden by a resolver of *', () => {

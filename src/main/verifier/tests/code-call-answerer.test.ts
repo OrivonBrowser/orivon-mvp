@@ -221,6 +221,7 @@ describe('the answerer of the verifier host\'s calls to an installed name resolv
   it.each([
     ['a name the protocols serve under their suffix', 'bafy.ipfs.orivon'],
     ['a name of a domain that has a group of its own', 'bob.eth'],
+    ['a name of the home or office network', 'printer.local'],
     ['an address', '93.184.216.34'],
     ['a single label', 'localhost']
   ])('never asks the row of `*` for %s: %s', async (_what, name) => {

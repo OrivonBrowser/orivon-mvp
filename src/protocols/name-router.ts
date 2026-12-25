@@ -4,7 +4,7 @@
 // registry feeds it (`src/main/verifier/name-router-feed.ts`) and every reader asks it. Rationale: README.md.
 
 import { ADDRESS_SUFFIX } from './protocol.js'
-import { RESERVED_TOP_LEVEL_DOMAINS } from './reserved-names.js'
+import { LOCAL_NETWORK_TOP_LEVELS, RESERVED_TOP_LEVEL_DOMAINS } from './reserved-names.js'
 import { isDnsLabel } from './resolution/dns-name.js'
 import type { TunnelRoute } from './verifier-host/protocol.js'
 
@@ -265,6 +265,10 @@ export class NameRouter {
       if (domain === '*') other = path
       else (path === 'integration' ? integration : engine).add(domain)
       for (const row of rows) if (row.state === 'revoked') revoked.add(`${domain}\n${row.id}`)
+    }
+    // A resolver of every other name is asked about no name of the home or office network. A switched-off engine row, the closed table among them, still keeps those from DNS.
+    if (other === 'integration' && !(rowsOf.get('*') ?? []).some((row) => row.kind === 'engine' && row.state === 'off')) {
+      for (const domain of LOCAL_NETWORK_TOP_LEVELS) if (!integration.has(domain)) engine.add(domain)
     }
     const revokedNow = [...revoked].filter((key) => !this.#revoked.has(key)).map((key) => key.slice(0, key.indexOf('\n')))
     this.#revoked = revoked

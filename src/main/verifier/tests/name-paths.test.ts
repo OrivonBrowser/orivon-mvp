@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { FoundDomain } from '../../../protocols/found-domains.js'
 import { NameRouter } from '../../../protocols/name-router.js'
+import { LOCAL_NETWORK_TOP_LEVELS } from '../../../protocols/reserved-names.js'
 import type { ToHost } from '../../../protocols/verifier-host/protocol.js'
 import { followNamePaths, namePathsOf } from '../name-paths.js'
 
@@ -24,7 +25,7 @@ describe('the paths the verifier host is told', () => {
   it('are the router\'s three sets, and no found domain when no record is given', () => {
     const router = new NameRouter()
     router.setGroups([{ key: '.orv', rows: [integration('a')] }, { key: '.com', rows: [engine] }, { key: '*', rows: [integration('x'), engine] }])
-    expect(namePathsOf(router)).toEqual({ integration: ['orivon', 'orv'], engine: ['com'], other: 'integration', found: [] })
+    expect(namePathsOf(router)).toEqual({ integration: ['orivon', 'orv'], engine: ['com', ...LOCAL_NETWORK_TOP_LEVELS].sort(), other: 'integration', found: [] })
   })
 
   it('name every domain of the record, on or off, without its dot', () => {

@@ -81,7 +81,8 @@ Nothing else decides it.
 - **Path of a group.** The integration path when an integration row of any state is above the engine row, or when the engine
   row is off, the engine path otherwise. A row that is off, stopped or revoked still holds the group on the integration path: a
   name never falls through to DNS behind a resolver the person has not taken out, and a group whose engine row is off keeps its
-  names off DNS.
+  names off DNS. A home or office network's own names (`LOCAL_NETWORK_TOP_LEVELS`: `.local`, `.lan`, `.corp` and the rest) stay on the
+  engine path whatever the group of `*` holds, unless its engine row is off: no resolver of every other name is asked about one.
 - **Questions.** `integrationDomains()`, `engineDomains()`, `otherPath()` and `pathOf(host)`. `pathOf` reads a host by its last
   label in any spelling: a trailing dot or an empty label (`a..orv`) is the domain it hides, so a front can refuse it; a single label and an address literal are always the engine's.
 - **Per-host decision.** A front records what it answered for a host (`content`, `address` or `engine`) once its dial has resolved, before TLS, and the
