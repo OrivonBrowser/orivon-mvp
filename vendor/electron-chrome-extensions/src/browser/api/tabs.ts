@@ -285,7 +285,13 @@ export class TabsAPI {
 
   private async create(event: ExtensionEvent, details: chrome.tabs.CreateProperties = {}) {
     const url = details.url ? validateExtensionUrl(details.url, event.extension) : undefined
-    const tab = await this.ctx.store.createTab({ ...details, url })
+    // Orivon patch (UPSTREAM.md patch 90): the constant for "current" is no window the host knows.
+    let { windowId } = details
+    if (windowId === TabsAPI.WINDOW_ID_CURRENT) {
+      const own = this.currentWindowId(event)
+      windowId = own !== undefined && this.ctx.store.getWindowById(own) ? own : undefined
+    }
+    const tab = await this.ctx.store.createTab({ ...details, windowId, url })
     const tabDetails = this.getTabDetails(tab)
     if (details.active) {
       queueMicrotask(() => this.onActivated(tab.id))

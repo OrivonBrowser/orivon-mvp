@@ -997,6 +997,10 @@ and `api/common.ts`/`impl.ts` sit on the same import path and needed no patch of
     `onRemoveListener` return before anything reads `extensionId` or `eventName` unless both are strings. Reason:
     both are plain `ipcMain.on` listeners, so a value that cannot be turned into a string threw out of one and ended
     the browser.
+90. **A tab asked for without a window goes to an ordinary one.** `src/browser/store.ts`, `api/windows.ts`,
+    `api/tabs.ts`: `tabs.create` with no `windowId` names the last focused window that is no popup, and none once
+    that window is gone, so the host decides; `WINDOW_ID_CURRENT` is resolved to the caller's window. Reason: the
+    last focused window can be an extension's small popup window or a closed one.
 
 Nothing else changed; upstream code is not reformatted.
 
