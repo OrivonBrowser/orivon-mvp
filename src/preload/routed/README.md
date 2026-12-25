@@ -92,8 +92,13 @@ written down, since a silent divergence in a web platform API is a trap.
   `http://` or `ws:` host, only one the manifest named and a person granted. ADR-0017 records
   why.
 - **No cookie jar, cache or credentials mode.** `credentials`, `withCredentials`, `cache`,
-  `referrer`, `integrity` and `keepalive` are accepted and ignored; a `Set-Cookie` is visible to
+  `referrer` and `keepalive` are accepted and ignored; a `Set-Cookie` is visible to
   the app, never stored. `mode: 'no-cors'` still yields a readable response.
+- **`integrity`** is checked as in a browser, but the whole body is read before the response is
+  handed over.
+- **Compressed bodies.** An empty one and `deflate` without its zlib header are read, as a browser
+  reads them. Bytes after the end of the compressed data fail the body read, where a browser drops
+  them.
 - **One connection per request**: `Connection: close`, no keep-alive pool (A208).
 - **Headers.** `User-Agent`, `Accept: */*` and `Accept-Encoding` are sent unless the app set its
   own. `br` is advertised only when `DecompressionStream` accepts `'brotli'` (detected at

@@ -203,6 +203,54 @@ export function installRoutedWire (
     return { done: false, endsAtClose: true, feed: (bytes) => [bytes] }
   }
 
+  /**
+   * One coding's decoder, chosen once the body's first bytes are in, as a browser's network stack is lenient where
+   * `DecompressionStream` alone is strict: a body of no bytes is an empty one, and `deflate` sent without its zlib
+   * header is the raw form.
+   */
+  function inflate (source: ReadableStream<Uint8Array>, format: string): ReadableStream<Uint8Array> {
+    const input = source.getReader()
+    const held: Uint8Array[] = []
+    let output: ReadableStreamDefaultReader<Uint8Array> | undefined
+
+    /** False when the body has no bytes at all. */
+    async function open (): Promise<boolean> {
+      let size = 0
+      while (size < 2) {
+        const { done, value } = await input.read()
+        if (done) break
+        held.push(value)
+        size += value.byteLength
+      }
+      if (size === 0) return false
+      const [first = 0, second = 0] = held.flatMap((chunk) => Array.from(chunk.subarray(0, 2)))
+      const raw = format === 'deflate' && ((first & 0x0f) !== 8 || (first * 256 + second) % 31 !== 0)
+      const replay = new ReadableStream<Uint8Array>({
+        async pull (controller) {
+          const kept = held.shift()
+          if (kept !== undefined) { controller.enqueue(kept); return }
+          const { done, value } = await input.read()
+          if (done) controller.close()
+          else controller.enqueue(value)
+        },
+        async cancel (reason) { await input.cancel(reason) }
+      })
+      // lib.dom types the writable side as BufferSource; the runtime pair is exactly what pipeThrough needs.
+      output = replay.pipeThrough(new DecompressionStream((raw ? 'deflate-raw' : format) as CompressionFormat) as unknown as ReadableWritablePair<Uint8Array, Uint8Array>).getReader()
+      return true
+    }
+
+    return new ReadableStream<Uint8Array>({
+      async pull (controller) {
+        if (output === undefined && !await open()) { controller.close(); return }
+        const { done, value } = await output!.read()
+        if (done) controller.close()
+        else controller.enqueue(value)
+      },
+      async cancel (reason) { await (output === undefined ? input.cancel(reason) : output.cancel(reason)) }
+    })
+  }
+
   /** Undoes each Content-Encoding in reverse order of application, through the platform's own DecompressionStream. An unknown coding stops decoding there, as a browser passes an unknown coding through. */
   function decode (stream: ReadableStream<Uint8Array>, contentEncoding: string): ReadableStream<Uint8Array> {
     const codings = contentEncoding.split(',').map((c) => c.trim().toLowerCase()).filter((c) => c !== '' && c !== 'identity')
@@ -211,8 +259,7 @@ export function installRoutedWire (
       const format = coding === 'gzip' || coding === 'x-gzip' ? 'gzip' : coding === 'deflate' ? 'deflate' : coding === 'br' ? 'brotli' : undefined
       if (format === undefined) break
       if (format === 'brotli' && !brotli) throw networkError('the response is brotli-encoded, which this platform cannot decode')
-      // lib.dom types the writable side as BufferSource; the runtime pair is exactly what pipeThrough needs.
-      current = current.pipeThrough(new DecompressionStream(format as CompressionFormat) as unknown as ReadableWritablePair<Uint8Array, Uint8Array>)
+      current = inflate(current, format)
     }
     return current
   }

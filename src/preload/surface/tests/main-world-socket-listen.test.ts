@@ -71,6 +71,27 @@ describe('installOrivon -- net.listen backpressure (highWaterMark: 0, end to end
   })
 })
 
+describe('installOrivon -- net.listen with nobody left reading `connections`', () => {
+  it('closes a connection accepted after the page cancelled the stream', async () => {
+    const server = fakeServerBridgeResult()
+    const target: Record<string, unknown> = {}
+    installOrivon(fakeBridge(fakeSocketBridgeResult(), undefined, undefined, undefined, server), LIMITS, target)
+    const tcpServer = await (asPage(target.orivon) as { net: { listen: (opts: unknown) => Promise<Record<string, unknown>> } }).net.listen({ port: 4001 })
+    const reader = (tcpServer.connections as ReadableStream).getReader()
+    void reader.read().catch(() => {})
+    await tick()
+    await reader.cancel()
+
+    const accepted = fakeSocketBridgeResult()
+    let closes = 0
+    accepted.close = async () => { closes++ }
+    expect(() => { server.emitConnection(accepted) }).not.toThrow()
+    await tick()
+
+    expect(closes).toBe(1)
+  })
+})
+
 describe('installOrivon -- net.listen wiring', () => {
   function listenTarget (server = fakeServerBridgeResult()): {
     orivon: { net: { listen: (opts: unknown) => Promise<Record<string, unknown>> } }
