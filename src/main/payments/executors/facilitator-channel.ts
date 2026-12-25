@@ -48,6 +48,8 @@ export const CHANNEL_EXECUTOR_ID = 'facilitator-channel'
 /** How long the quote must still have left before anything is signed, and how often a receipt is looked for. */
 export const MIN_LEFT_MS = 20_000
 export const POLL_MS = 3_000
+/** How long before its quote ends a signed call is last sent: a block has to take it while the quote still stands. */
+export const BLOCK_MS = 12_000
 
 export interface ChannelExecutorDeps {
   readonly now: () => number
@@ -125,7 +127,7 @@ function checkTime (run: Pick<Run, 'deps' | 'leg' | 'signal'>): void {
  * signature that was asked for is never asked for again.
  */
 async function signStep (run: Run, turn: Turn, step: PlannedStep, follows: boolean): Promise<SignedTransaction & { readonly place: number }> {
-  const inTime = (): void => { if (run.deps.now() >= run.leg.expiresAt) throw new LegError('refused', 'the quote ended before the signature was made') }
+  const inTime = (): void => { if (run.deps.now() >= run.leg.expiresAt - MIN_LEFT_MS) throw new LegError('refused', 'the quote ended before the signature was made') }
   let asked = false
   const signer: MoveSignerDeps = { ...run.signer, sign: async (...given) => { asked = true; return await run.signer.sign(...given) } }
   for (let tries = 0; ; tries += 1) {
@@ -365,7 +367,9 @@ async function begin (deps: ChannelExecutorDeps, port: CryptoPort, signer: MoveS
     txid: signed.txid,
     expected,
     signedAt: deps.now(),
-    ...kept(prepared)
+    ...kept(prepared),
+    // A call mined after its quote ended fails and costs its fee: the signed bytes are not sent that late, at once or by a later step.
+    sendBy: leg.expiresAt - BLOCK_MS
   }
 }
 

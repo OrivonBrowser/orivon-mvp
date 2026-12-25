@@ -18,7 +18,7 @@ export const MEMPOOL_GIVE_UP_MS = 72 * 3_600_000
 export const SEEN_STEP_MS = 600_000
 
 /** Why a deposit is given up once the time its facilitator gave for it has passed with nothing sent: it is never sent after it. */
-export const DEPOSIT_LATE_FAILURE = 'the deposit was not sent in time, so it is never sent'
+export const DEPOSIT_LATE_FAILURE = 'it was not sent in time, so it is never sent'
 
 const DROPPED_FAILURE = 'the network dropped the payment'
 

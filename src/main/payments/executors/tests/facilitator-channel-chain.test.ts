@@ -54,6 +54,30 @@ describe('what the calls of an installed facilitator need of the chain', () => {
     expect(nonceOf(await executor.start(await r.confirm(), r.signal))).toBe(5)
   })
 
+  it('never sends the signed call once its quote is about to end, and gives its nonce back', async () => {
+    const r = channelRig()
+    const nonces = createPlaceLedger(() => r.world.now)
+    const executor = r.executor({ nonces })
+    const leg = await r.confirm()
+    const signed = await executor.start(leg, r.signal)
+    expect(signed.sendBy).toBeLessThan(leg.leg.expiresAt)
+    r.world.now = leg.leg.expiresAt
+    expect(await executor.advance(signed, r.signal)).toBe(signed)
+    r.world.now = NOW + REFUSAL_GRACE_MS + 1
+    expect(await executor.advance(signed, r.signal)).toMatchObject({ phase: 'failed', failure: DEPOSIT_LATE_FAILURE })
+    expect(r.eth.world.attempts).toHaveLength(0)
+    r.world.now = NOW
+    expect(nonceOf(await executor.start(await r.confirm(), r.signal))).toBe(5)
+  })
+
+  it('uses no signature that came with too little of the quote left to send it', async () => {
+    const r = channelRig()
+    const leg = await r.confirm()
+    const sign = r.ports.sign.ethereum
+    r.ports.sign.ethereum = async (transaction, payer, signal) => { r.world.now = leg.leg.expiresAt - 1_000; return await sign(transaction, payer, signal) }
+    expect((await failure(r.executor().start(leg, r.signal))).reason).toMatch(/quote ended/)
+  })
+
   it('gives each of two payments from one address a nonce of its own', async () => {
     const r = channelRig()
     const executor = r.executor()
