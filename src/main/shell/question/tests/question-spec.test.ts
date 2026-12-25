@@ -57,6 +57,22 @@ describe('normaliseSpec', () => {
   })
 })
 
+describe('normaliseSpec -- what a permission question lists is never cut', () => {
+  const long = `${'- one permission\n'.repeat(2000)}- the last permission`
+
+  it('keeps a consent question whole, in its detail and in its rows', () => {
+    const out = normaliseSpec(spec({ detail: long, choices: [{ id: 'fs', icon: 'folder', message: long, detail: long }] }))
+
+    expect(out.detail).toBe(long)
+    expect(out.choices?.[0]).toMatchObject({ message: long, detail: long })
+  })
+
+  it('still cuts what only informs or what a page wrote', () => {
+    expect(normaliseSpec(spec({ kind: 'notice', detail: long })).detail?.length).toBe(4000)
+    expect(normaliseSpec(spec({ kind: 'page-alert', message: 'm', detail: long })).detail?.length).toBeLessThanOrEqual(1000)
+  })
+})
+
 describe('viewOf', () => {
   it('carries the guard length and the fields the panel draws', () => {
     const view = viewOf('abc', normaliseSpec(spec({ guarded: [0], origin: 'https://a.example' })))
