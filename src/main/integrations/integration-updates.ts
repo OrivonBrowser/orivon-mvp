@@ -32,7 +32,7 @@ import { noteRefusedAdds } from './unread-problems.js'
 import type { Turns } from './turns.js'
 import type { UpdateKept } from './update-kept.js'
 import { filesNeededBy, installedOf, planUpdate, protocolRowsAddedBy } from './update-plan.js'
-import { CHANGED_WHILE_ASKED, HELD_BACK, NOTHING_LOADED, NOT_APPLIED, NOT_PROVEN, UNCHANGED, UPDATE_UNDONE } from './update-words.js'
+import { CHANGED_WHILE_ASKED, HELD_BACK, NOTHING_LOADED, NOT_APPLIED, UNCHANGED, UPDATE_UNDONE } from './update-words.js'
 import type { InstalledRow, UpdatePlan } from './update-plan.js'
 import { describeUpdate, keptOld, promptItemsOf, readUpdateAnswer, updateFits } from './update-prompt.js'
 import type { RunRefusal } from './run-refusals.js'
@@ -106,6 +106,9 @@ export interface IntegrationUpdatesDeps extends Omit<InstallRunDeps, 'publisher'
 
 const BOUND_MS = 30_000
 const ROUNDS = 2
+
+/** What the person is told when an update they pressed could not go on because the name behind the site was not proven. */
+const NOT_PROVEN = 'Who publishes this site could not be proven just now, so nothing was updated. Try again when the Ethereum node has synced.'
 
 /** The refusals that say nothing of the files: the site did not answer, or the write failed. The next look tries the same files again. */
 const TRANSIENT: ReadonlySet<string> = new Set(['bundle-unavailable', 'not-saved', 'files-changed', 'list-moved'])
