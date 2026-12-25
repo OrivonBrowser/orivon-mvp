@@ -13,6 +13,7 @@ import type { Socket } from 'node:net'
 import { connect as tlsConnect } from 'node:tls'
 import type { Duplex } from 'node:stream'
 import { collectHeaders, sendNodeRequest } from './direct-fetch.js'
+import { createSlots } from './slots.js'
 import type { WebFetch } from './egress.js'
 
 /** A tunnel profile's front, as main hands it over (`HostConfig.profileFronts`). */
@@ -144,6 +145,17 @@ function agentFor (secure: boolean, options: AgentSettings): HttpAgent {
   return new FrontHttpAgent(settings)
 }
 
+/**
+ * A request to a server with no stream kept, while the agent holds as many as it may, would wait for an idle one to other
+ * servers to time out: one of those is closed for it.
+ */
+function makeRoom (agent: HttpAgent, options: RequestOptions): void {
+  const open = (pool: NodeJS.ReadOnlyDict<Socket[]>): Socket[] => Object.values(pool).flatMap((sockets) => sockets ?? []).filter((socket) => !socket.destroyed)
+  const idle = open(agent.freeSockets)
+  const kept = Object.keys(agent.freeSockets).some((name) => name.startsWith(`${String(options.hostname)}:${String(options.port)}:`))
+  if (!kept && idle.length + open(agent.sockets).length >= TOTAL_SOCKETS) idle[0]?.destroy()
+}
+
 function bodyOf (body: BodyInit | null | undefined): string | Uint8Array | undefined {
   if (body === null || body === undefined) return undefined
   if (typeof body === 'string') return body
@@ -162,6 +174,9 @@ export function createRoutedFetch (options: RoutedFetchOptions): WebFetch {
   const settings = { front: options.front, maxSockets: options.maxSockets ?? DEFAULT_MAX_SOCKETS, connectTimeoutMs: options.connectTimeoutMs ?? DEFAULT_CONNECT_TIMEOUT_MS, idleTimeoutMs, ca: options.ca }
   const secureAgent = agentFor(true, settings)
   const plainAgent = options.allowHttp === true ? agentFor(false, settings) : undefined
+  // Node counts a connection only once it has the stream, which here is after the tunnel's answer, so a burst would open one
+  // each: the requests under way are counted here instead, from before the first dial until the answer is done with.
+  const slot = createSlots(settings.maxSockets, TOTAL_SOCKETS)
   return async (url, init) => {
     const parsed = new URL(url)
     const secure = parsed.protocol === 'https:'
@@ -182,6 +197,15 @@ export function createRoutedFetch (options: RoutedFetchOptions): WebFetch {
       signal: init?.signal ?? undefined,
       timeout: idleTimeoutMs
     }
-    return await sendNodeRequest({ request: secure ? httpsRequest : httpRequest, options: requestOptions, method, body, hostname: parsed.hostname, idleTimeoutMs, allowRedirect: true, label: 'routed fetch' })
+    const release = await slot(parsed.origin, init?.signal ?? undefined)
+    const send = secure ? httpsRequest : httpRequest
+    const counted = ((...args: Parameters<typeof httpsRequest>) => send(...args).once('close', release)) as typeof httpsRequest
+    makeRoom((secure ? secureAgent : plainAgent)!, requestOptions)
+    try {
+      return await sendNodeRequest({ request: counted, options: requestOptions, method, body, hostname: parsed.hostname, idleTimeoutMs, allowRedirect: true, label: 'routed fetch' })
+    } catch (error) {
+      release()
+      throw error
+    }
   }
 }

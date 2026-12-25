@@ -60,3 +60,41 @@ describe('a routed fetch whose far end stops after the headers', () => {
     expect(await response.text()).toBe('xxx')
   }, 5_000)
 })
+
+describe('a burst of routed fetches before the tunnel has answered the first', () => {
+  const answerAll = (socket: Socket, request: string): void => {
+    for (let n = request.split('\r\n\r\n').length - 1; n > 0; n--) socket.write('HTTP/1.1 200 OK\r\ncontent-length: 2\r\n\r\nok')
+  }
+
+  it('opens no more streams to a server than its limit, and answers every request', async () => {
+    let connects = 0
+    const { port } = await startFront(answerAll, 100, () => { connects++ })
+    const fetch = createRoutedFetch({ ...through(port), maxSockets: 4 })
+    const bodies = await Promise.all(Array.from({ length: 30 }, async (_, at) => await (await fetch(`http://site.example/${String(at)}`, undefined)).text()))
+    expect(bodies).toEqual(Array.from({ length: 30 }, () => 'ok'))
+    expect(connects).toBeLessThanOrEqual(4)
+  }, 10_000)
+
+  it('keeps to the tunnel\'s limit across many servers, and then serves the rest without waiting for an idle stream to close', async () => {
+    let connects = 0
+    const { port } = await startFront(answerAll, 500, () => { connects++ })
+    const fetch = createRoutedFetch(through(port))
+    const all = Promise.all(Array.from({ length: 50 }, async (_, at) => await (await fetch(`http://s${String(at)}.example/`, undefined)).text()))
+    await new Promise((resolve) => { setTimeout(resolve, 250) })
+    expect(connects).toBe(32)
+    expect(await all).toHaveLength(50)
+  }, 10_000)
+
+  it('drops a request that is called off while it waits its turn, and lets the next one through', async () => {
+    const { port } = await startFront(answerAll, 100)
+    const fetch = createRoutedFetch({ ...through(port), maxSockets: 1 })
+    const first = fetch('http://site.example/1', undefined)
+    const called = new AbortController()
+    const second = fetch('http://site.example/2', { signal: called.signal })
+    const third = fetch('http://site.example/3', undefined)
+    called.abort(new Error('no longer wanted'))
+    await expect(second).rejects.toThrow('no longer wanted')
+    expect(await (await first).text()).toBe('ok')
+    expect(await (await third).text()).toBe('ok')
+  }, 10_000)
+})
