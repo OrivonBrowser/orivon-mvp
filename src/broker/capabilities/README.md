@@ -13,7 +13,8 @@ decline-tracking surface (A145) `createBroker` returns directly, split out here 
 "no state of its own, only `GrantLedger` and `canonical` taken as constructed dependencies" shape
 as `id.ts`.
 
-`folder-watch.ts` is what `DirectoryHandle.watch` holds between two readings, its limits and its end; `user-selected.ts` confines the folder and ties each watch to the folder's handle.
+`folder-gate.ts` keeps a picked folder's renames apart from its other calls, and `quota-bytes.ts` counts
+what a path holds. `folder-watch.ts` is what `DirectoryHandle.watch` holds between two readings, its limits and its end; `user-selected.ts` confines the folder and ties each watch to the folder's handle.
 
 **Breaking an app.** What a working app relies on is a row of
 [`test/app-behaviours/catalogue.md`](../../../test/app-behaviours/catalogue.md), proven by an end-to-end spec, so a
