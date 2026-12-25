@@ -96,7 +96,9 @@ const WARNING_HEADLINE = 'Unlimited network access'
 /** `port 443`, or `ports 22, 443, 5432` for more than one -- shared by
  * `tcp.listen`/`udp.bind`'s own rendering (grant-prompt-render.ts) and
  * connect breadth here (AR-02), rather than a second joiner. */
-export function portsPhrase (patterns: readonly Pattern[]): string {
+export function portsPhrase (requested: readonly Pattern[]): string {
+  // The matcher reads a port pattern trimmed, so that is what the person reads: padding must not push the range out of sight.
+  const patterns = requested.map((pattern) => pattern.trim())
   return patterns.length === 1 ? `port ${patterns[0]}` : `ports ${joinCapped(patterns)}`
 }
 
@@ -350,18 +352,20 @@ function namedHostsSummaryWithSensitiveAddresses (verb: string, singular: string
 
   // Every sensitive host gets its own sentence, however many there are
   // (A197: never folded into a count). Only the headline is capped.
-  const sentences = sensitiveHosts.map((host) => {
+  const ports = sensitiveHosts.map((host) => portsListPhrase(sensitive.filter((info) => info.host === host).map((info) => info.port), true))
+  const hostAndPorts = sensitiveHosts.map((host, i) => `${host} on ${String(ports[i])}`)
+  const sentences = sensitiveHosts.map((host, i) => {
     const cls = classByHost.get(host)
     // Every entry in sensitiveHosts came from `sensitive`, so `cls` is
     // always defined here -- the `as` below is not a type escape hatch,
     // just TypeScript not following that through a Map lookup.
-    return `${host} is ${describeAddressClass(cls as Exclude<AddressClass, 'public' | 'unparseable'>)}.`
+    return `${host} is ${describeAddressClass(cls as Exclude<AddressClass, 'public' | 'unparseable'>)}, reached on ${String(ports[i])}.`
   })
   const closingSentence = sensitiveHosts.length === 1 ? 'This is not part of the public internet.' : 'These are not part of the public internet.'
 
   return {
     warning: true,
-    message: `${WARNING_MARK}${verb} ${joinCapped(sensitiveHosts)}${otherSitesClause}`,
+    message: `${WARNING_MARK}${verb} ${joinCapped(hostAndPorts)}${otherSitesClause}`,
     explanation: `${sentences.join(' ')} ${closingSentence}`
   }
 }
