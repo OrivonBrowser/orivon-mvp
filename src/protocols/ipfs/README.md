@@ -11,7 +11,7 @@ the design, and its 2026-09-26 amendment the gateway scheduling.
 
 **Not tied to Electron.** Durable. It runs over an injected `fetch` and an injected TXT resolver.
 
-**What it depends on.** [`../resolution/`](../resolution/); `multiformats`, `@ipld/dag-pb`,
+**What it depends on.** [`../resolution/`](../resolution/); `multiformats`, `@ipld/dag-pb`, `@multiformats/murmur3` (a sharded folder's name hash),
 `ipfs-unixfs`, `ipfs-unixfs-exporter` (path resolution, HAMT directories included) and `ipns`
 (record parsing and signature checks): the primitives beneath Helia, which pulls in a native
 module (Rule 8).
@@ -27,6 +27,10 @@ and a TXT resolver.
 **[`blockstore.ts`](blockstore.ts) is the whole defence.** The exporter decodes whatever its
 blockstore returns and never hashes a block, so it must only ever read through this one, which
 returns a block only after [`verify-block.ts`](verify-block.ts) has checked it.
+
+**A path is walked by [`path-walk.ts`](path-walk.ts), never by the exporter's.** The exporter builds a hash table from
+the fan-out a sharded folder states and the names it lists, both the publisher's choice; the walk follows a name's own
+hash instead and refuses a fan-out no folder uses.
 
 **The exporter's own file reader must not be used** ([`file-reader.ts`](file-reader.ts)). A block
 failing two or more levels down escapes it as an unhandled rejection, which would end the verifier
