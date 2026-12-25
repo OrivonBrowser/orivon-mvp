@@ -139,12 +139,12 @@ describe('answering the verifier host about a source that runs as a page', () =>
       expect(seen).toHaveLength(1)
     })
 
-    it('stays with the first profile space when a source hands the same id to a mount in another', async () => {
+    it('goes to the newer mount when a source hands the same id to a mount in another space, and the earlier space reads nothing', async () => {
       const { answerer } = harness()
       await answerer.answer(mount(), 1)
-      expect(await answerer.answer(mount({ id: 3, partition: 'space-b', call: { fn: 'mount', recordType: 'arw', value: 'B'.repeat(43), partition: 'space-b' } }), 1)).toEqual({ ok: false, code: 'invalid' })
-      expect(await answerer.answer(read(), 1)).toMatchObject({ ok: true })
-      expect(await answerer.answer(read({ partition: 'space-b' }), 1)).toEqual({ ok: false, code: 'denied' })
+      expect(await answerer.answer(mount({ id: 3, partition: 'space-b', call: { fn: 'mount', recordType: 'arw', value: 'B'.repeat(43), partition: 'space-b' } }), 1)).toMatchObject({ ok: true })
+      expect(await answerer.answer(read(), 1)).toEqual({ ok: false, code: 'denied' })
+      expect(await answerer.answer(read({ partition: 'space-b' }), 1)).toMatchObject({ ok: true })
     })
 
     it('is read only on the route it was stamped for', async () => {
@@ -154,7 +154,9 @@ describe('answering the verifier host about a source that runs as a page', () =>
       expect(await answerer.answer(read(), 1)).toEqual({ ok: false, code: 'denied' })
       expect(await answerer.answer(read({ route: 'socks5' }), 1)).toMatchObject({ ok: true })
       expect(seen.filter((call) => call.fn === 'read')).toHaveLength(1)
-      expect(await answerer.answer(mount({ id: 3, route: 'nym' }), 1)).toEqual({ ok: false, code: 'invalid' })
+      // The page on another route has ids of its own, so the same id there takes nothing from this one.
+      expect(await answerer.answer(mount({ id: 3, route: 'nym' }), 1)).toMatchObject({ ok: true })
+      expect(await answerer.answer(read({ route: 'socks5' }), 1)).toMatchObject({ ok: true })
     })
 
     it('may be handed again to a mount in the same space', async () => {
