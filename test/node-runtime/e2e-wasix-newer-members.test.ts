@@ -25,7 +25,7 @@ const PROGRAMS = fileURLToPath(new URL(`${SHIM}programs/`, import.meta.url))
 const GROUP = '239.7.7.9'
 const PORTS = '1024-65535'
 const PROGRAMS_ASKED = 200
-/** More than the 64 a site gets without asking, and fewer than the 90 one tab holds. */
+/** More than the 64 a site gets without asking, and fewer than the 100 one tab holds. */
 const AT_ONCE = 70
 /** Said in the log where a case has no network card to run on, which no runner of CI lacks. */
 const NO_CARD = 'not run: this computer has no network card with an IPv4 address'
