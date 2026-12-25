@@ -12,11 +12,11 @@ describe('providerNameShown', () => {
     expect(providerNameShown('Attila', ['Attila Mirror'])).toBe('Attila')
   })
 
-  it.each(['Orivon', 'ORIVON', 'orivon', 'Or ivon', 'O-rivon', '0rivon', 'Оrivon', 'Orіvon', 'Orivon Security', 'The Orivon team', 'Ｏｒｉｖｏｎ'])('says a provider called %j names itself', (name) => {
+  it.each(['Orivon', 'ORIVON', 'orivon', 'Or ivon', 'O-rivon', '0rivon', 'Оrivon', 'Orіvon', 'Orivon Security', 'The Orivon team', 'Or1von', 'Or|von', 'Orlvon', 'ORlVON', 'Ｏｒｉｖｏｎ'])('says a provider called %j names itself', (name) => {
     expect(providerNameShown(name, [])).toBe(QUALIFIED(name))
   })
 
-  it.each(['Attila', 'attila', 'ATTILA', 'Att ila', 'Att-ila', 'Аttila', 'Atti1a', 'AttiIa'])('says a second provider called %j names itself while Attila is on', (name) => {
+  it.each(['Attila', 'attila', 'ATTILA', 'Att ila', 'Att-ila', 'Аttila', 'Atti1a', 'AttiIa', 'Att1la', 'Attlla', 'ATTlLA'])('says a second provider called %j names itself while Attila is on', (name) => {
     expect(providerNameShown(name, ['Attila'])).toBe(QUALIFIED(name))
   })
 
