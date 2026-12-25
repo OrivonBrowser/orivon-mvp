@@ -191,6 +191,15 @@ export function ownFetch (sent: OwnFetch, origin?: string): OwnFetch {
 }
 
 /**
+ * `ownFetch` for a request that must say nothing about who is asking: no cookie is sent or stored, and no cache is used.
+ * For what Orivon sends for itself to a service the person may also be signed in to.
+ */
+export function anonymousFetch (sent: OwnFetch): OwnFetch {
+  const send = ownFetch(sent)
+  return async (url, init) => await send(url, { ...init, credentials: 'omit', cache: 'no-store' })
+}
+
+/**
  * A `fetch` for a request made on behalf of a tab with a tunnel choice, with no page to ask about (the address bar's suggestions as
  * the person types): it is made in that tunnel's profile session, whatever the browser-wide setting says, and it fails, it is
  * never made directly, when that session cannot be had. A `direct` choice, or none, is `ownFetch`'s own.

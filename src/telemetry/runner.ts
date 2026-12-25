@@ -19,7 +19,7 @@ import type { Subsystem } from '../main/registry.js'
 import { devModeEnabled } from '../main/dev/dev-mode.js'
 import { reportedFlavour } from '../main/flavour/reported-flavour.js'
 import { parseFlavours } from '../main/flavour/flavours.js'
-import { ownFetch } from '../main/route/own-requests.js'
+import { anonymousFetch } from '../main/route/own-requests.js'
 import type { SiteKey } from './accounting.js'
 import type { ConsentSource } from './consent.js'
 import type { ErasePayload, SentPayload } from './disclosure.js'
@@ -45,7 +45,7 @@ async function post (endpoint: Endpoint, body: SentPayload | ErasePayload): Prom
   const base = ingestBaseUrl(IS_TEST_BUILD, testOverrides().url, modeInputsFromEnv(process.env, devModeEnabled(), false).development)
   try {
     // Through the tunnel while the whole browser is on it, or not at all.
-    const response = await ownFetch(async (url, init) => await net.fetch(url, init))(endpointUrl(base, endpoint), {
+    const response = await anonymousFetch(async (url, init) => await net.fetch(url, init))(endpointUrl(base, endpoint), {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify(body),

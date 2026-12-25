@@ -9,7 +9,7 @@ import { currentOzonePlatform, x11VulkanReading } from '../graphics/x11-vulkan-r
 import { secureDnsAnswering, secureDnsHistory } from '../privacy/install-privacy-net.js'
 import { ethNamesReading } from '../verifier/verifier-subsystem.js'
 import { unpackedAppRun } from '../launch/unpacked-app-image.js'
-import { ownFetch } from '../route/own-requests.js'
+import { anonymousFetch } from '../route/own-requests.js'
 import { startupRecord } from '../startup/startup-marks-runner.js'
 import { networkServiceRestart } from '../sessions/network-service-hold.js'
 import { cookieMirrorStatus } from '../route/cookie-mirror/mirror-status.js'
@@ -39,7 +39,7 @@ function id32 (): string {
 
 const post: Post = async (url, body, timeoutMs) => {
   // Through the tunnel while the whole browser is on it, or not at all.
-  const response = await ownFetch(async (target, init) => await net.fetch(target, init))(url, { method: 'POST', headers: { 'content-type': 'application/json' }, body, signal: AbortSignal.timeout(timeoutMs) })
+  const response = await anonymousFetch(async (target, init) => await net.fetch(target, init))(url, { method: 'POST', headers: { 'content-type': 'application/json' }, body, signal: AbortSignal.timeout(timeoutMs) })
   // Only the status is read: the server's answer to a report is its status and nothing else.
   return { status: response.status }
 }

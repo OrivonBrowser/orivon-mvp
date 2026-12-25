@@ -8,7 +8,7 @@ import type { App } from 'electron'
 import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { writeFileAtomicAsync } from '../../broker/adapters/atomic-write.js'
-import { ownFetch } from '../route/own-requests.js'
+import { anonymousFetch } from '../route/own-requests.js'
 import type { WindowRegistry } from '../shell/window-registry.js'
 import { pickNewestRelease } from './newest-release.js'
 import { GITHUB_OWNER, GITHUB_REPO, releaseUrl } from './release-url.js'
@@ -58,7 +58,7 @@ async function fetchLatestGithubRelease (): Promise<ReleaseInfo | null> {
 
   // Offline, a DNS failure or a timeout rejects: the source was not reached, and the check is not recorded.
   // Through the tunnel while the whole browser is on it, or not at all.
-  const response = await ownFetch(async (url, init) => await net.fetch(url, init))(RELEASES_API, {
+  const response = await anonymousFetch(async (url, init) => await net.fetch(url, init))(RELEASES_API, {
     headers: {
       accept: 'application/vnd.github+json',
       'user-agent': `${GITHUB_REPO}-update-check`
