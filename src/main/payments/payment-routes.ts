@@ -1,5 +1,8 @@
 // The words of a payment sheet's rows: a ranked route as the person reads it, in Orivon's own voice. What a facilitator wrote (the sentence it
 // gives for a leg that fails) is carried apart as `providerSays`; everything else is composed here from the fields the browser checked.
+import type { IsOwn } from '../../integrations/claim-order.js'
+import type { IntegrationEntry } from '../../integrations/registry-model.js'
+import { providerNameShown } from '../../trust/provider-name.js'
 import { readDirectAsset } from '../../payments/assets.js'
 import { formatUnits } from '../../payments/units.js'
 import { feesOf, totalFee } from '../../payments/rules.js'
@@ -244,6 +247,17 @@ export function routeView (route: Route, verdict: RuleVerdict, at: number, sheet
     broken: brokenWords(rules, route, verdict, words.facilitatorName),
     legs: route.legs.map((leg) => legView(leg, words))
   }
+}
+
+/**
+ * The name a payment service is shown by on the sheet and in the rule lines. It is text the service chose, so one that would pass for the browser's or for another service's says who gave
+ * it; a row of the browser's own (`isOwn`) is shown as it is.
+ */
+export function facilitatorNameOf (entries: readonly IntegrationEntry[], isOwn: IsOwn, facilitatorId: string): string {
+  const entry = entries.find((candidate) => candidate.id === facilitatorId)
+  if (entry === undefined) return facilitatorId
+  if (isOwn(entry)) return entry.name
+  return providerNameShown(entry.name, entries.filter((other) => other.type === 'payment' && other.origin !== entry.origin).map((other) => other.name))
 }
 
 /** The words over a signature of a payment that has several: `Step 1 of 2: sign the swap`. */

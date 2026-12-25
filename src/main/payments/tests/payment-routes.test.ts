@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest'
+import type { IntegrationEntry } from '../../../integrations/registry-model.js'
 import type { PaymentRules } from '../../../payments/rules.js'
 import { NO_RULES } from '../../../payments/rules.js'
 import type { Leg, Route } from '../../../payments/types.js'
-import { assetWords, brokenWords, feeShortWords, legView, payingAddressWords, routeView, ruleLine, scoreWords, stepWords, timeWords } from '../payment-routes.js'
+import { assetWords, brokenWords, facilitatorNameOf, feeShortWords, legView, payingAddressWords, routeView, ruleLine, scoreWords, stepWords, timeWords } from '../payment-routes.js'
 import type { RouteWords } from '../payment-routes.js'
 
 const ETH = { code: 'ETH_0_1', asset: 'ETH' }
@@ -163,5 +164,23 @@ describe('the words for the address a payment is paid from', () => {
     expect(said).toContain('only what the paying address holds counts')
     expect(said).not.toMatch(/0x/)
     expect(said).toMatch(/the wallet page lists your addresses/)
+  })
+})
+
+describe('the name of a payment service on the sheet', () => {
+  const row = (id: string, name: string, origin: string): IntegrationEntry => ({ id, type: 'payment', name, origin, builtIn: false }) as IntegrationEntry
+  const rows = [row('listed', 'Uniswap', 'https://listed.example'), row('honest', 'Changelly', 'https://changelly.example'), row('borrows', 'Orivon Swap', 'https://a.example'), row('echo', 'Uniswap', 'https://b.example')]
+  const isOwn = (entry: IntegrationEntry): boolean => entry.origin === 'https://listed.example'
+  const shown = (id: string): string => facilitatorNameOf(rows, isOwn, id)
+
+  it('says who gave a name that would pass for the browser\'s or another service\'s', () => {
+    expect(shown('borrows')).toBe('Orivon Swap (as it names itself)')
+    expect(shown('echo')).toBe('Uniswap (as it names itself)')
+  })
+
+  it('shows as it is the name of a service of its own, and of one the build lists', () => {
+    expect(shown('honest')).toBe('Changelly')
+    expect(shown('listed')).toBe('Uniswap')
+    expect(shown('gone')).toBe('gone')
   })
 })

@@ -4,6 +4,7 @@
 import type { WebContents } from 'electron'
 import { BITCOIN_CODE, ETHEREUM_CODE } from '../../payments/assets.js'
 import type { OperationScoreLookup } from '../browsing/operation-score.js'
+import { ownRowsOf } from '../integrations/listed-origins.js'
 import type { SubsystemContext } from '../registry.js'
 import { holdTabForPayment, openConfirmation } from '../shell/confirm-sheet/ask-confirmation.js'
 import type { ShellServices } from '../shell/shell-services.js'
@@ -12,11 +13,12 @@ import { walletReaders } from '../wallet/wallet-readers.js'
 import { createPaymentSheet } from './ask-payment.js'
 import { createLegScores } from './leg-scores.js'
 import { mainAccountName } from './holdings.js'
+import { facilitatorNameOf } from './payment-routes.js'
 import { currentPaymentRules, paymentsRunner, paymentsServices } from './payments-subsystem.js'
 import type { PaymentSheet } from './pay-sheet.js'
 
 export interface PaymentSheetSources {
-  readonly ctx: Pick<SubsystemContext, 'integrations'>
+  readonly ctx: Pick<SubsystemContext, 'integrations' | 'integrationInstall'>
   readonly shell: Pick<ShellServices, 'windows'>
   readonly places: Pick<ShellPlaces, 'places' | 'siteScore'>
   readonly operationScore: OperationScoreLookup
@@ -60,7 +62,7 @@ export function createShellPaymentSheet (sources: PaymentSheetSources): PaymentS
       return undefined
     },
     siteScore: places.siteScore,
-    facilitatorName: (facilitatorId) => ctx.integrations?.entries().find((entry) => entry.id === facilitatorId)?.name ?? facilitatorId,
+    facilitatorName: (facilitatorId) => facilitatorNameOf(ctx.integrations?.entries() ?? [], ownRowsOf(ctx.integrationInstall?.packageNames), facilitatorId),
     account: accountLabel
   })
 }
