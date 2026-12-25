@@ -91,7 +91,7 @@ describe('what the page lets go of for an id a Delete ended', () => {
     node.keys.set(SITE_A, ['blog', 'docs'])
     node.keys.set(SITE_B, ['blog'])
     const forgotten: string[] = []
-    expect(await siteLetGo({ publishOps: node.publishOps, forgetNames: async (id) => { forgotten.push(id) } }, SITE_A, SPACE)).toBe(true)
+    expect(await siteLetGo({ publishOps: node.publishOps, forgetNames: async (id) => { forgotten.push(id); return true } }, SITE_A, SPACE)).toBe(true)
     expect(forgotten).toEqual([SITE_A])
     expect(node.keys.get(SITE_A)).toEqual([])
     expect(node.keys.get(SITE_B)).toEqual(['blog'])
@@ -100,20 +100,27 @@ describe('what the page lets go of for an id a Delete ended', () => {
   it('lets go of the names even when the node cannot be asked, and says false so the id stays pending', async () => {
     const node = fakeNode({ down: () => true })
     const forgotten: string[] = []
-    expect(await siteLetGo({ publishOps: node.publishOps, forgetNames: async (id) => { forgotten.push(id) } }, SITE_A, SPACE)).toBe(false)
+    expect(await siteLetGo({ publishOps: node.publishOps, forgetNames: async (id) => { forgotten.push(id); return true } }, SITE_A, SPACE)).toBe(false)
     expect(forgotten).toEqual([SITE_A])
   })
 
   it('says false when the node kept a key, and has deleted the others', async () => {
     const node = fakeNode({ failDelete: 'docs' })
     node.keys.set(SITE_A, ['blog', 'docs'])
-    expect(await siteLetGo({ publishOps: node.publishOps, forgetNames: async () => {} }, SITE_A, SPACE)).toBe(false)
+    expect(await siteLetGo({ publishOps: node.publishOps, forgetNames: async () => true }, SITE_A, SPACE)).toBe(false)
     expect(node.keys.get(SITE_A)).toEqual(['docs'])
+  })
+
+  it('says false when the node did not let go of a name, and deletes the keys all the same', async () => {
+    const node = fakeNode()
+    node.keys.set(SITE_A, ['blog'])
+    expect(await siteLetGo({ publishOps: node.publishOps, forgetNames: async () => false }, SITE_A, SPACE)).toBe(false)
+    expect(node.keys.get(SITE_A)).toEqual([])
   })
 
   it('takes a key the node says it does not have for deleted, and a space it refuses for one that holds none', async () => {
     const refuses: Run = async () => ({ ok: false, failure: 'refused', reason: 'not a scope it keeps in' }) as Reply
-    expect(await siteLetGo({ publishOps: { run: refuses }, forgetNames: async () => {} }, SITE_A, SPACE)).toBe(true)
+    expect(await siteLetGo({ publishOps: { run: refuses }, forgetNames: async () => true }, SITE_A, SPACE)).toBe(true)
   })
 
   it('tells how many ended ids are still pending as it writes and reads them, and none when the list cannot be read', async () => {
@@ -138,7 +145,7 @@ describe('what the page lets go of for an id a Delete ended', () => {
     let reachable = false
     const node = fakeNode({ down: () => !reachable })
     node.keys.set(SITE_A, ['blog'])
-    const letGo = async (id: string, space: string | undefined): Promise<boolean> => await siteLetGo({ publishOps: node.publishOps, forgetNames: async () => {} }, id, space)
+    const letGo = async (id: string, space: string | undefined): Promise<boolean> => await siteLetGo({ publishOps: node.publishOps, forgetNames: async () => true }, id, space)
     const first = createSiteForget({ pending: written, letGo })
     expect(await first.record([SITE_A], [SPACE])).toBe(true)
     await first.retry()
@@ -161,7 +168,7 @@ function pageWith (node: ReturnType<typeof fakeNode>, pending = memoryList(), le
     pending,
     letGo: async (id, space) => {
       letGoSpaces.push(space)
-      return await siteLetGo({ publishOps: node.publishOps, forgetNames: async () => {} }, id, space)
+      return await siteLetGo({ publishOps: node.publishOps, forgetNames: async () => true }, id, space)
     }
   })
   const spaces = createForget({ keeps: { pins: async () => ({ ok: true, pins: [] }), pin: async () => ({ ok: true, pin: { cid: ROOT } }) } as unknown as Pick<Keeps, 'pins' | 'pin'>, reader: { forget: () => {}, forgetAll: () => {} }, pending: memoryList(), emptyStore: async () => {} })
@@ -213,7 +220,7 @@ describe('the space an ended id is let go of in', () => {
     expect(first).toEqual([`${SITE_A}@${SPACE}`, `${SITE_B}@${'b'.repeat(43)}`, `${INTEGRATION}@undefined`])
     unreachable = false
     const again: string[] = []
-    const restarted = createSiteForget({ pending, letGo: async (id, space) => { again.push(`${id}@${String(space)}`); return await siteLetGo({ publishOps: node.publishOps, forgetNames: async () => {} }, id, space) } })
+    const restarted = createSiteForget({ pending, letGo: async (id, space) => { again.push(`${id}@${String(space)}`); return await siteLetGo({ publishOps: node.publishOps, forgetNames: async () => true }, id, space) } })
     await restarted.retry()
     expect(again).toEqual(first)
     expect(await pending.read()).toEqual([])

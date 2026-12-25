@@ -7,6 +7,7 @@ import { checkSignedRecord } from '../library/ipns-record-check.js'
 import { putNameOf } from '../library/put-name.js'
 import { MAX_KEEP_EVERY_SECONDS, MAX_KEPT_LISTED, MAX_SITE_KEPT, MIN_KEEP_EVERY_SECONDS } from '../integration/keep-protocol.js'
 import type { IpfsKept, IpfsPublished } from '../integration/keep-protocol.js'
+import { lacksWords } from '../integration/keep-words.js'
 import type { NodeFeature } from '../integration/keep-words.js'
 import type { CodeReply } from '../../../protocols/verifier-host/protocol.js'
 import type { DurableList } from './durable-list.js'
@@ -156,9 +157,9 @@ export interface SiteNames {
   readonly put: (site: string, name: string, record: Uint8Array, every: number | undefined, cancelled?: AbortSignal, deadlineMs?: number) => Answer
   readonly kept: (site: string, cancelled?: AbortSignal) => Answer
   readonly unkeep: (site: string, name: string) => Promise<CodeReply<{ published: IpfsPublished }>>
-  /** The names `site` kept are let go of, as a Delete of the site does: how many there were. */
-  readonly forget: (site: string) => Promise<number>
-  /** The node has started: each name sites keep is put to it again. */
+  /** The names `site` kept are let go of, as a Delete of the site does: false while the node has not let go of one, which the next call asks for again. */
+  readonly forget: (site: string) => Promise<boolean>
+  /** The node has started: each name sites keep is put to it again, and one it could not be asked to take is put again after a pause. */
   readonly nodeReady: () => void
   /** How many names sites keep, for the node's hold. */
   readonly count: () => number
@@ -201,26 +202,83 @@ export function createSiteNames (deps: SiteNamesDeps): SiteNames {
     }
   }
 
-  /** The node taking `name`'s record, or false (it was not asked, or it said no). `every` is the seconds the node waits before it puts the record again. */
-  async function putToNode (name: string, bytes: Uint8Array, every: number): Promise<boolean> {
-    if (now() < pausedUntil) return false
-    const ready = await prepare(deps.node, undefined, SITE_PUT_FEATURES, undefined, NODE_DEADLINE_MS, { anonymous: true })
-    if (isFailure(ready)) { pausedUntil = now() + PAUSE_MS; return false }
-    const response = await deps.node.send(`${ready.endpoint}/orivon/ipns/put`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name, record: toBase64(bytes), republishSeconds: every, background: true }), signal: ready.signal })
-    await response.body?.cancel()
-    // A 409 is the node holding a newer record of the name already: it is kept, only not by this one.
-    if (response.ok || response.status === 409) return true
-    log(`the node did not keep a record that was handed to it: it answered ${String(response.status)}`)
-    return false
+  /** One turn for each name: a put and a let-go of one name never cross. */
+  const turns = new Map<string, Promise<unknown>>()
+  async function inTurn<T> (name: string, work: () => Promise<T>): Promise<T> {
+    const next = (turns.get(name) ?? Promise.resolve()).then(work)
+    const over: Promise<void> = next.then(() => {}, () => {}).then(() => { if (turns.get(name) === over) turns.delete(name) })
+    turns.set(name, over)
+    return await next
   }
 
-  async function letGo (name: string): Promise<void> {
-    const ready = await prepare(deps.node, undefined, 'ipns-put', undefined, NODE_DEADLINE_MS, { anonymous: true })
-    if (isFailure(ready)) return
-    const response = await deps.node.send(`${ready.endpoint}/orivon/ipns/kept/${encodeURIComponent(name)}`, { method: 'DELETE', signal: ready.signal })
-    await response.body?.cancel()
+  /** The node taking `name`'s record: `later` when it could not be asked or was too busy, `refused` when it said no. `every` is the seconds the node waits before it puts the record again. */
+  async function putToNode (name: string, bytes: Uint8Array, every: number): Promise<'taken' | 'refused' | 'later'> {
+    if (now() < pausedUntil) return 'later'
+    try {
+      const ready = await prepare(deps.node, undefined, SITE_PUT_FEATURES, undefined, NODE_DEADLINE_MS, { anonymous: true })
+      if (isFailure(ready)) { pausedUntil = now() + PAUSE_MS; return 'later' }
+      const response = await deps.node.send(`${ready.endpoint}/orivon/ipns/put`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name, record: toBase64(bytes), republishSeconds: every, background: true }), signal: ready.signal })
+      await response.body?.cancel()
+      // A 409 is the node holding a newer record of the name already: it is kept, only not by this one.
+      if (response.ok || response.status === 409) return 'taken'
+      log(`the node did not keep a record that was handed to it: it answered ${String(response.status)}`)
+      return response.status === 429 || response.status >= 500 ? 'later' : 'refused'
+    } catch (error) {
+      log(`a record could not be handed to the node: ${error instanceof Error ? error.message : String(error)}`)
+      return 'later'
+    }
+  }
+
+  /** The names the node has not taken since it started, and the timer that puts them again. */
+  const missed = new Set<string>()
+  let again: ReturnType<typeof setTimeout> | undefined
+
+  /** Puts each kept name to the node, or only those of `only`. */
+  async function handOver (only?: ReadonlySet<string>): Promise<void> {
+    await ready()
+    const latest = new Map<string, SiteKeep>()
+    for (const { keep } of book.every()) latest.set(keep.name, keep)
+    missed.clear()
+    for (const keep of latest.values()) {
+      if (only !== undefined && !only.has(keep.name)) continue
+      await inTurn(keep.name, async () => {
+        // Let go of, or replaced by a newer put, since the list was read: there is nothing of this one to put.
+        if (book.highest(keep.name) !== keep.sequence) return
+        const outcome = await putToNode(keep.name, keep.bytes, book.period(keep.name) ?? DEFAULT_PUT_EVERY_SECONDS)
+        if (outcome === 'taken') book.taken(keep.name, keep.sequence)
+        else if (outcome === 'later') missed.add(keep.name)
+      })
+    }
+    if (missed.size > 0) {
+      again ??= setTimeout(() => {
+        again = undefined
+        pausedUntil = 0
+        if (deps.on()) enqueue(async () => { await handOver(new Set(missed)) })
+      }, PAUSE_MS)
+    }
+  }
+
+  /** Whether the node no longer keeps `name` for anyone: a name kept again since it was let go of is not dropped. Never rejects. */
+  async function letGo (name: string): Promise<boolean> {
+    return await inTurn(name, async () => {
+      if (book.highest(name) !== undefined) return true
+      try {
+        const ready = await prepare(deps.node, undefined, 'ipns-put', undefined, NODE_DEADLINE_MS, { anonymous: true })
+        // A node that cannot put records holds none.
+        if (isFailure(ready)) return !ready.ok && ready.reason === lacksWords('ipns-put')
+        const response = await deps.node.send(`${ready.endpoint}/orivon/ipns/kept/${encodeURIComponent(name)}`, { method: 'DELETE', signal: ready.signal })
+        await response.body?.cancel()
+        if (response.ok || response.status === 404) return true
+        log(`the node did not let go of a kept record: it answered ${String(response.status)}`)
+      } catch (error) {
+        log(`the node could not be asked to let go of a kept record: ${error instanceof Error ? error.message : String(error)}`)
+      }
+      return false
+    })
   }
   const letGoOf = (names: readonly string[]): void => { if (names.length > 0) enqueue(async () => { for (const name of names) await letGo(name) }) }
+  /** The names of each ended site that the node has not let go of. In memory: a node that starts again holds only what it is handed again. */
+  const owed = new Map<string, Set<string>>()
 
   /** What the node says it has done with each name it keeps: when a peer last took it and how many hold it. Whatever it cannot say is left out. */
   async function stateOf (cancelled: AbortSignal | undefined): Promise<Map<string, { readonly published?: number, readonly peers?: number }>> {
@@ -264,28 +322,31 @@ export function createSiteNames (deps: SiteNamesDeps): SiteNames {
       if (highest !== undefined && sequence < highest) return { ok: true, published: { op: 'name-put', verdict: 'stale', ...(seen !== undefined && { highest: seen }) } }
       const node = await prepare(deps.node, undefined, SITE_PUT_FEATURES, cancelled, deadlineMs, { anonymous: true })
       if (isFailure(node)) return node
-      try {
-        const body = { name, record: toBase64(record), republishSeconds: book.period(name, every === undefined ? undefined : { site, every }) ?? 0, background: true }
-        const response = await deps.node.send(`${node.endpoint}/orivon/ipns/put`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body), signal: node.signal })
-        if (response.status === 409) {
-          const said = await jsonOf(response).catch(() => undefined)
-          const newer = isRecord(said) && isCount(said['highest']) ? said['highest'] : undefined
-          return { ok: true, published: { op: 'name-put', verdict: 'stale', ...(newer !== undefined && { highest: newer }) } }
+      return await inTurn(name, async (): Answer => {
+        try {
+          const body = { name, record: toBase64(record), republishSeconds: book.period(name, every === undefined ? undefined : { site, every }) ?? 0, background: true }
+          const response = await deps.node.send(`${node.endpoint}/orivon/ipns/put`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body), signal: node.signal })
+          if (response.status === 409) {
+            const said = await jsonOf(response).catch(() => undefined)
+            const newer = isRecord(said) && isCount(said['highest']) ? said['highest'] : undefined
+            return { ok: true, published: { op: 'name-put', verdict: 'stale', ...(newer !== undefined && { highest: newer }) } }
+          }
+          // A 400 is the node saying the record does not verify, which the page has checked: the site's to fix.
+          if (response.status === 400) { await response.body?.cancel(); return fail('refused', 'the node would not take that record') }
+          if (!response.ok) return await statusFailure(response, 'the record')
+          const said = await jsonOf(response)
+          if (!isRecord(said) || !isCount(said['sequence']) || BigInt(said['sequence']) !== sequence || !isCount(said['peers']) || (said['put'] !== 'done' && said['put'] !== 'pending')) return fail('unavailable', 'the node answered a put with something unexpected')
+          const checkedBy = said['sequenceChecked'] === 'local' ? 'local' : 'network'
+          book.keep(site, name, record, sequence, validUntil, every)
+          // A record put once replaces the one of a name that is kept, which is written down too.
+          if (every !== undefined || book.highest(name) !== undefined) await saved()
+          const exact = safe(sequence)
+          return { ok: true, published: { op: 'name-put', verdict: 'ok', ...(exact !== undefined && { sequence: exact }), validUntil, checked: checkedBy, put: said['put'], ...(said['put'] === 'done' && { peers: said['peers'] }) } }
+        } catch (error) {
+          if (node.signal.aborted) return fail('unavailable', 'the put was stopped, or did not finish in the time this call was given')
+          return codeFailure(error)
         }
-        // A 400 is the node saying the record does not verify, which the page has checked: the site's to fix.
-        if (response.status === 400) { await response.body?.cancel(); return fail('refused', 'the node would not take that record') }
-        if (!response.ok) return await statusFailure(response, 'the record')
-        const said = await jsonOf(response)
-        if (!isRecord(said) || !isCount(said['sequence']) || BigInt(said['sequence']) !== sequence || !isCount(said['peers']) || (said['put'] !== 'done' && said['put'] !== 'pending')) return fail('unavailable', 'the node answered a put with something unexpected')
-        const checkedBy = said['sequenceChecked'] === 'local' ? 'local' : 'network'
-        book.keep(site, name, record, sequence, validUntil, every)
-        if (every !== undefined) await saved()
-        const exact = safe(sequence)
-        return { ok: true, published: { op: 'name-put', verdict: 'ok', ...(exact !== undefined && { sequence: exact }), validUntil, checked: checkedBy, put: said['put'], ...(said['put'] === 'done' && { peers: said['peers'] }) } }
-      } catch (error) {
-        if (node.signal.aborted) return fail('unavailable', 'the put was stopped, or did not finish in the time this call was given')
-        return codeFailure(error)
-      }
+      })
     },
     async kept (site, cancelled) {
       await ready()
@@ -309,18 +370,16 @@ export function createSiteNames (deps: SiteNamesDeps): SiteNames {
     async forget (site) {
       await ready()
       const kept = book.list(site).length
-      letGoOf(book.forget(site))
+      const left = new Set([...owed.get(site) ?? [], ...book.forget(site)])
+      if (left.size > 0) owed.set(site, left)
       if (kept > 0) await saved()
-      return kept
+      for (const name of left) if (await letGo(name)) left.delete(name)
+      if (left.size === 0) owed.delete(site)
+      return left.size === 0
     },
     nodeReady () {
       if (!deps.on()) return
-      enqueue(async () => {
-        await ready()
-        const latest = new Map<string, SiteKeep>()
-        for (const { keep } of book.every()) latest.set(keep.name, keep)
-        for (const keep of latest.values()) if (await putToNode(keep.name, keep.bytes, book.period(keep.name) ?? DEFAULT_PUT_EVERY_SECONDS)) book.taken(keep.name, keep.sequence)
-      })
+      enqueue(async () => { await handOver() })
     },
     take: async (text) => {
       await ready()
