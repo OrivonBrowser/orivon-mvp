@@ -100,6 +100,14 @@ describe('requestingDocumentOf -- which page a request belongs to', () => {
     expect(requestingDocumentOf(frame('about:srcdoc', frame('about:blank', top)))).toEqual({ kind: 'web', origin: 'http://127.0.0.1:3000' })
   })
 
+  it('gives a blank popup, which has no parent, the origin it runs in', () => {
+    const popup = { url: 'about:blank', origin: 'https://app.example', parent: null }
+    expect(requestingDocumentOf(popup)).toEqual({ kind: 'web', origin: 'https://app.example' })
+    expect(requestingDocumentOf({ ...popup, url: '' })).toEqual({ kind: 'web', origin: 'https://app.example' })
+    expect(requestingDocumentOf({ url: 'file:///home/me/page.html', origin: 'file://', parent: null })).toEqual({ kind: 'not-web' })
+    expect(requestingDocumentOf({ ...popup, origin: 'null' })).toEqual({ kind: 'not-web' })
+  })
+
   it('reads a blob frame as the origin that made it', () => {
     expect(requestingDocumentOf(frame('blob:https://app.example/4f1c'))).toEqual({ kind: 'web', origin: 'https://app.example' })
   })

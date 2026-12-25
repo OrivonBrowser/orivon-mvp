@@ -35,6 +35,8 @@ export type RequestingDocument =
 /** The part of a frame `requestingDocumentOf` reads: Electron's `WebFrameMain` has it, and a test can build it. */
 export interface FrameLike {
   readonly url: string
+  /** The security origin, which a blank popup has from the page that opened it. */
+  readonly origin?: string
   readonly parent: FrameLike | null
 }
 
@@ -45,8 +47,9 @@ function webOriginOf (url: string): string | null {
 
 /**
  * The document a request came from. A frame with no web address of its own (`about:blank`, a
- * `srcdoc`, a `blob:` it made) belongs to the first ancestor that has one; a request whose chain
- * ends without a web page is from a page of another kind, and one with no frame at all is unknown.
+ * `srcdoc`, a `blob:` it made) belongs to the first ancestor that has one, and then to the web origin
+ * it runs in, which covers a blank popup, a top frame of its own. A request with neither is from a page
+ * of another kind, and one with no frame at all is unknown.
  */
 export function requestingDocumentOf (frame: FrameLike | null | undefined): RequestingDocument {
   if (frame === null || frame === undefined) return { kind: 'unknown' }
@@ -55,6 +58,8 @@ export function requestingDocumentOf (frame: FrameLike | null | undefined): Requ
       const origin = webOriginOf(current.url)
       if (origin !== null) return { kind: 'web', origin }
     }
+    const inherited = frame.origin === undefined ? null : originFromUrl(frame.origin)
+    if (inherited !== null) return { kind: 'web', origin: inherited }
   } catch {
     // A frame destroyed mid-request throws when read: it cannot be attributed.
     return { kind: 'unknown' }
