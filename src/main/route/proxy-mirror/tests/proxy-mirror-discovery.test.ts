@@ -129,13 +129,13 @@ describe('a computer that finds its proxy script itself', () => {
     mirror.stop()
   })
 
-  it('is composed over DIRECT, and nothing is searched for, where Chromium found no script', async () => {
+  it('is composed over DIRECT where Chromium goes direct and the search ends with no script', async () => {
     const { mirror, world } = setup()
     world.chromiumFinds = undefined
+    world.served = new Map()
     await mirror.start()
     expect(mirror.status()).toMatchObject({ mode: 'detect', state: 'mirrored', config: 'composed', composedFrom: 'direct' })
-    expect(world.searches).toBe(0)
-    expect(world.fetched).toEqual([])
+    expect(world.searches).toBe(1)
     mirror.stop()
   })
 

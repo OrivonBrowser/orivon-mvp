@@ -68,3 +68,7 @@ another: both are cut, and the page sees a failed load.
 ## Which loads may install a service worker
 
 A worker outlives the load that registered it, and the source that served it. `workerRefusal` ([`leaf-check.ts`](leaf-check.ts)) refuses the script (`403`) for any load that is not `checked`: checks `unchecked` or `unprotected`, a reader whose word does not count, or a name pointed at by a node or resolver that did not prove its answer. A source that declares no identity it hashes (an Arweave or torrent source) only says which content it sent, so it installs none unless the request names a leaf of the app's declared tree and the file hashes to it, as under a claimed scheme.
+
+## A download of followed content names its version
+
+A request for followed content (a feed, whose root stays the same while the content moves) also names the version it reads (`x-orivon-content-version`). It is answered from a mount that stands at that version and refused with a `409` otherwise, so that every file of one download is from the one update that was judged.

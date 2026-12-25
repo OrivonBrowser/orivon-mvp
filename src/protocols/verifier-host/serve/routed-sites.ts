@@ -49,7 +49,7 @@ export class RoutedSites implements ServedSites, FixedSites {
     return this.for(route).documentLoad(host, partition)
   }
 
-  async held (host: string, partition: string, route: FetchRoute | undefined, root: string): Promise<SiteRecord | undefined> {
-    return await this.for(route).held(host, partition, root)
+  async held (host: string, partition: string, route: FetchRoute | undefined, root: string, version?: string): Promise<SiteRecord | undefined> {
+    return await this.for(route).held(host, partition, root, version)
   }
 }

@@ -1,0 +1,27 @@
+// What an internet name on the integration path (one a resolver the person put above the engine answers, such as `*` or `.com`) is for a connection Orivon dials itself (a read of
+// a site, an integration's or an app's socket): the name chain says, as it says to a front, and the address checks judge what it gives. A name outside the internet's own is the verifier's and is not asked here.
+
+import { ADDRESSES } from '../../protocols/address.js'
+import { INTEGRATION_HOST_NOT_LOOKED_UP, isIntegrationHost } from '../../protocols/integration-path-host.js'
+import { askNameOutcome } from '../verifier/name-outcome-asker.js'
+
+/** How long the chain may take to answer for one name here: a read waits no longer than a connection's own wait for it. */
+export const PATH_ANSWER_WAIT_MS = 30_000
+
+/**
+ * The addresses the chain answers for an internet name on the integration path; undefined when this computer looks `host` up as any other (it is off the path, or the chain
+ * ends at the built-in engine, which dials it by name). Throws for a name the chain answers any other way (the verifier's content, no answer) and for a name outside the internet's own.
+ */
+export async function pathAnswer (host: string): Promise<readonly string[] | undefined> {
+  if (!isIntegrationHost(host)) return undefined
+  if (ADDRESSES.namesOfTheVerifier(host)) throw new Error(INTEGRATION_HOST_NOT_LOOKED_UP)
+  const outcome = await askNameOutcome(host, undefined, AbortSignal.timeout(PATH_ANSWER_WAIT_MS))
+  if (outcome.kind === 'engine') return undefined
+  if (outcome.kind === 'address') return outcome.addresses
+  throw new Error(INTEGRATION_HOST_NOT_LOOKED_UP)
+}
+
+/** Whether `host` is an internet name the chain decides, so a read of it is checked as any other site's and never taken as the verifier's. */
+export function isInternetNameOnPath (host: string): boolean {
+  return isIntegrationHost(host) && !ADDRESSES.namesOfTheVerifier(host)
+}

@@ -21,7 +21,7 @@ import type { FetchBundleRejected } from './fetch/budget.js'
 import { ensurePublicUnicastOrigin } from './fetch/install-origin.js'
 import { retryBackoffFor, retryTransient } from './fetch/retry.js'
 import type { StagedAsset } from './fetch/bundle.js'
-import { PRIORITY_BACKGROUND, PRIORITY_HEADER, pinnedToRoot } from './fetch/content-root.js'
+import { PRIORITY_BACKGROUND, PRIORITY_HEADER, pinnedToContent } from './fetch/content-root.js'
 import { fetchManifestAtRoot } from './fetch/manifest-at-root.js'
 import type { ManifestAtRoot } from './fetch/manifest-at-root.js'
 import type { CreateLoaderOptions } from './index.js'
@@ -179,7 +179,7 @@ export function createFirstVisit (
     const besidePage = servedByVerifier(origin) ? { atFirst: { concurrency: BESIDE_PAGE_CONCURRENCY, until: pageReadsOf(origin).quiet } } : {}
     const limits = { assetBytes: MAX_ASSET_BYTES, bundleBytes: MAX_BUNDLE_BYTES, strictDeclaration: true, ...besidePage, ...(signal === undefined ? {} : { signal }) }
     const libraries: LibrarySource | undefined = answered ? options.libraries : undefined
-    const fetched = await fetchBundle(behindThePage(pinnedToRoot(options.fetch, contentCid(read.content))), hintedUrl, options.resolve, options.storage, limits, undefined, libraries)
+    const fetched = await fetchBundle(behindThePage(pinnedToContent(options.fetch, read.content)), hintedUrl, options.resolve, options.storage, limits, undefined, libraries)
     if (!fetched.ok) {
       const kind: Partial<Pick<FetchBundleRejected, 'transient' | 'tooLarge' | 'integrity' | 'status'>> = 'notModified' in fetched ? {} : fetched
       const moved = servedByVerifier(read.canonicalOrigin) && kind.status === 409
@@ -208,7 +208,7 @@ export function createFirstVisit (
     signal?.addEventListener('abort', forwardLeft, { once: true })
     const timer = setTimeout(() => { controller.abort() }, BUNDLE_TIMEOUT_MS)
     try {
-      const fetchFn = pinnedToRoot(options.fetch, contentCid(read.content))
+      const fetchFn = pinnedToContent(options.fetch, read.content)
       const fetched = await retryTransient(async () => await fetchDdocDeclaration(fetchFn, origin, guard.addresses, new ByteBudget(MAX_DDOC_BYTES), controller.signal, true), retryBackoffFor(origin), controller.signal)
       if (fetched !== undefined && 'ok' in fetched) return { kind: 'failed', reason: fetched.reason, ...(fetched.integrity === true ? { integrity: true as const } : {}) }
       if (fetched === undefined) return { kind: 'none' }

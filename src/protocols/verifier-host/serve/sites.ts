@@ -4,7 +4,7 @@
 // site's pages opened is cold for every other site, so timing a request
 // tells a page nothing about where the person has been (A256).
 
-import { ResolutionError, pinnedRootId, SourceOffered } from '../../resolution/records.js'
+import { ResolutionError, followedVersion, pinnedRootId, SourceOffered } from '../../resolution/records.js'
 import type { NameRecord, RecordType } from '../../resolution/records.js'
 import type { MountedSite } from '../../resolution/providers.js'
 import { DEFAULT_LOAD_ORDER } from '../../resolution/load-order.js'
@@ -347,13 +347,13 @@ export class Sites {
   }
 
   /**
-   * The mount of `host` in `partition` that was held to one record (`LoadChoice.only`) and serves `root`, under no other condition than
+   * The mount of `host` in `partition` that was held to one record (`LoadChoice.only`) and serves `root` (at `version`, when one is named), under no other condition than
    * that: a request that names a root is for the release an update check read (its last proof, `moved` when it landed on other bytes), which
    * the name's walk without the hold may not lead to. Only the shell's own requests make such a mount, so a request cannot reach another's.
    */
-  async held (host: string, partition: string, root: string): Promise<SiteRecord | undefined> {
+  async held (host: string, partition: string, root: string, version?: string): Promise<SiteRecord | undefined> {
     const names = (record: SiteRecord | undefined): record is SiteRecord =>
-      record?.site.root !== undefined && pinnedRootId(record.site.root) === root && this.now() - record.mountedAt <= STALE_SERVE_MS
+      record?.site.root !== undefined && pinnedRootId(record.site.root) === root && (version === undefined || followedVersion(record.site.root, record.site.version) === version) && this.now() - record.mountedAt <= STALE_SERVE_MS
     for (const entry of this.entries.values()) {
       if (entry.held?.host !== host || entry.held.partition !== partition) continue
       if (names(entry.moved)) return entry.moved

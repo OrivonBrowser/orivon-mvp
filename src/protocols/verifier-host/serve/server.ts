@@ -31,7 +31,7 @@ import { NoIntegrationNow, OpensOnlyFrom } from '../scheme-answerer.js'
 import { renderOpensOnlyFrom } from './opens-only-page.js'
 import { originOfAddress } from './scheme-endpoint.js'
 import type { CanonicalOf } from './scheme-endpoint.js'
-import { entityTagOf, missingUnder, notModifiedHeaders, withAnswerHeaders, taggedRootOf } from './answer-headers.js'
+import { entityTagOf, missingUnder, notModifiedHeaders, withAnswerHeaders, taggedRootOf, movedRefusal, versionAsked } from './answer-headers.js'
 import type { ErrorPage, PageFacts, SourceOffer } from './error-pages.js'
 import { CONSENT_PATH, SourceConsent } from '../gateway-consent.js'
 import { inLoad } from '../tunnel-latch.js'
@@ -317,7 +317,7 @@ async function handle (reloads: ReloadSchedule, registry: ProtocolRegistry, site
     // while a page's own requests go on being served from the root its document came from.
     const expected = req.headers[CONTENT_ROOT_HEADER]
     // An update check of an installed app held its mount to the record the app came from, and the reads of that release name its root.
-    const named = typeof expected === 'string' && partition !== undefined ? await sites.held?.(host, partition, route, expected) : undefined
+    const named = typeof expected === 'string' && partition !== undefined ? await sites.held?.(host, partition, route, expected, versionAsked(req.headers)) : undefined
     // Only the shell's own reads for no page (no fetch metadata, no partition named) may ask where the name points now: a page's request, its own or the one the shell makes for an app's page, is held to the root its document came from.
     const fromShell = (req.headers['sec-fetch-site'] === undefined || req.headers['sec-fetch-site'] === 'none') && namedPartition(req.headers) === undefined
     const found = named ?? (typeof expected === 'string' && fromShell
@@ -364,10 +364,8 @@ async function handle (reloads: ReloadSchedule, registry: ProtocolRegistry, site
     if (via !== undefined && !registry.readers.has(via.id)) throw new ResolutionError('unavailable', `${host} is now read through another integration: reload the page`)
     const servedBy = via?.id ?? claim?.by.row
     const etag = root === undefined ? undefined : entityTagOf(taggedRootOf(root, servedBy, site, registry.installedRows()), servedBy, site)
-    if (typeof expected === 'string' && expected !== root) {
-      res.writeHead(409, { 'content-type': 'text/plain', 'cache-control': 'no-store' }).end(root === undefined ? `${host} now loads from a source that names no content root, not ${expected}` : `${host} now points to ${root}, not ${expected}`)
-      return
-    }
+    const moved = movedRefusal(host, req.headers, root, site)
+    if (moved !== undefined) { res.writeHead(409, { 'content-type': 'text/plain', 'cache-control': 'no-store' }).end(moved); return }
     // Before any file is opened: an unchanged root answers with no gateway asked.
     const unchanged = etag !== undefined && req.headers['if-none-match'] === etag
     // A site being compared with a second source is sent a file whole the first time, even to a browser that has it, since only a file sent is compared.

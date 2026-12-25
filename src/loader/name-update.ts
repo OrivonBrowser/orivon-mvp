@@ -16,7 +16,7 @@ import type { LoadResult } from './load-result.js'
 import { fetchBundle } from './fetch/bundle.js'
 import { clearStagingOf } from './cache/storage.js'
 import type { StagedAsset } from './fetch/bundle.js'
-import { pinnedToRoot } from './fetch/content-root.js'
+import { pinnedToContent } from './fetch/content-root.js'
 import { fetchManifestAtRoot } from './fetch/manifest-at-root.js'
 import { checkRecord, checkedRecently, loadCheckRecord, pinnedManifestLeaf, saveCheckRecord } from './fetch/update-check.js'
 import { leafOf } from './leaf-hash.js'
@@ -171,12 +171,12 @@ export function createNameUpdates (
     const kept = offers.get(origin)
     if (kept !== undefined && kept.fromCid === fromName && kept.toCid === toName) return offerOf(origin, kept, content)
 
-    const read = await fetchManifestAtRoot(options.fetch, options.resolve, origin, nowCid)
+    const read = await fetchManifestAtRoot(options.fetch, options.resolve, origin, nowCid, content.followed === true ? content.version : undefined)
     if (read.kind === 'unread') return { outcome: 'rejected', reason: `the manifest at ${origin}'s new content could not be read: ${read.reason}` }
     if (read.kind === 'website') return { outcome: 'rejected', reason: `${origin}'s new content has no manifest` }
 
     if (await sameManifest(origin, pin, read.bytes)) {
-      const fetched = await fetchBundle(pinnedToRoot(options.fetch, nowCid), hintedUrl, options.resolve, options.storage, undefined, undefined, options.libraries)
+      const fetched = await fetchBundle(pinnedToContent(options.fetch, content), hintedUrl, options.resolve, options.storage, undefined, undefined, options.libraries)
       if (!fetched.ok) return { outcome: 'rejected', reason: fetched.reason }
       if (fetched.tree.root === pin.bundleHash && await stillAt(origin, content, toName)) {
         const { scored: _gate, ...address } = content
@@ -195,7 +195,7 @@ export function createNameUpdates (
     if (content === undefined) return { outcome: 'rejected', reason: `${origin} no longer points at IPFS content` }
     if ('outcome' in content) return content
     if (named(content) !== toCid) return { outcome: 'rejected', reason: `${origin} moved again since the update was offered; it will be offered again`, movedAgain: true }
-    const fetched = await fetchBundle(pinnedToRoot(options.fetch, contentCid(content)), hintedUrl, options.resolve, options.storage, undefined, undefined, await librariesForKept(options.libraries, options.storage, origin))
+    const fetched = await fetchBundle(pinnedToContent(options.fetch, content), hintedUrl, options.resolve, options.storage, undefined, undefined, await librariesForKept(options.libraries, options.storage, origin))
     if (!fetched.ok) return { outcome: 'rejected', reason: fetched.reason }
     if (!await stillAt(origin, content, toCid)) {
       await clearStagingOf(options.storage, origin, fetched.entries).catch(() => {})

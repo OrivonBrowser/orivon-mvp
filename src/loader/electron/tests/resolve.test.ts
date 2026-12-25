@@ -8,7 +8,8 @@ const resolveHost = vi.hoisted(() => vi.fn())
 vi.mock('electron', () => ({ net: { resolveHost } }))
 vi.mock('../../../main/route/found-names.js', async (original) => ({ ...await original<typeof import('../../../main/route/found-names.js')>(), isFoundName: (host: string) => host.endsWith('.tunnelled') }))
 
-const { electronResolveHost } = await import('../resolve.js')
+const { setNameOutcomeAsker } = await import('../../../main/verifier/name-outcome-asker.js')
+const { electronResolveHost, electronResolveSite } = await import('../resolve.js')
 
 afterEach(() => { setOwnRequests(undefined); installRelayCallers(undefined); resolveHost.mockReset() })
 
@@ -85,5 +86,42 @@ describe('electronResolveHost', () => {
     resolveHost.mockResolvedValue({ endpoints: [{ address: '93.184.216.34', family: 'ipv4' }] })
     await expect(electronResolveHost('nowhere.example')).rejects.toThrow('not-found')
     expect(resolveHost).not.toHaveBeenCalled()
+  })
+})
+
+describe('electronResolveSite for an internet name a resolver above the engine answers', () => {
+  const everyName = (): void => { NAME_ROUTER.setGroups([{ key: '*', rows: [{ kind: 'integration', id: 'resolver', state: 'on' }] }]) }
+  afterEach(() => { NAME_ROUTER.setGroups([]); setNameOutcomeAsker(undefined) })
+
+  it('looks a name the chain leaves to the engine up as any other', async () => {
+    everyName()
+    setNameOutcomeAsker(async () => ({ kind: 'engine' }))
+    resolveHost.mockResolvedValue({ endpoints: [{ address: '93.184.216.34', family: 'ipv4' }] })
+    expect(await electronResolveSite('app.example.com')).toEqual(['93.184.216.34'])
+    expect(resolveHost).toHaveBeenCalledExactlyOnceWith('app.example.com')
+  })
+
+  it('answers the addresses the chain gave, and asks no resolver of this computer', async () => {
+    everyName()
+    setNameOutcomeAsker(async () => ({ kind: 'address', addresses: ['93.184.216.34'] }))
+    expect(await electronResolveSite('app.example.com')).toEqual(['93.184.216.34'])
+    expect(resolveHost).not.toHaveBeenCalled()
+  })
+
+  it('refuses a name the chain answers with content, or cannot answer', async () => {
+    everyName()
+    setNameOutcomeAsker(async () => ({ kind: 'content' }))
+    await expect(electronResolveSite('app.example.com')).rejects.toThrow(INTEGRATION_HOST_NOT_LOOKED_UP)
+    setNameOutcomeAsker(async () => ({ kind: 'stop', reason: 'stopped' }))
+    await expect(electronResolveSite('app.example.com')).rejects.toThrow(INTEGRATION_HOST_NOT_LOOKED_UP)
+    expect(resolveHost).not.toHaveBeenCalled()
+  })
+
+  it('never asks the chain about a name of the verifier\'s own, which no computer looks up', async () => {
+    NAME_ROUTER.setGroups([{ key: '.orv', rows: [{ kind: 'integration', id: 'resolver', state: 'on' }] }])
+    const asked = vi.fn(async () => ({ kind: 'engine' as const }))
+    setNameOutcomeAsker(asked)
+    await expect(electronResolveSite('shop.orv')).rejects.toThrow(INTEGRATION_HOST_NOT_LOOKED_UP)
+    expect(asked).not.toHaveBeenCalled()
   })
 })

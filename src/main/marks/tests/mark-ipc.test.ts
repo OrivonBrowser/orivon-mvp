@@ -14,7 +14,7 @@ interface Rig {
 
 function rig (allow?: (key: number) => boolean): Rig {
   const window = { name: 'window' } as unknown as ShellWindow
-  const mainFrame = { url: 'https://site.example/shop?x=1' }
+  const mainFrame = { url: 'https://site.example/shop?x=1', origin: 'https://site.example' }
   const sender = { id: 7, mainFrame }
   const listeners = new Set<(event: IpcMainEvent, payload: unknown) => void>()
   const ipc = {
@@ -51,9 +51,9 @@ describe('installMarkWatchIpc', () => {
 
   it('ignores a sender that is not a tab of a shell window, a subframe and a message with no frame', () => {
     const { send, seen } = rig()
-    const other = { id: 9, mainFrame: { url: 'https://site.example/' } }
+    const other = { id: 9, mainFrame: { url: 'https://site.example/', origin: 'https://site.example' } }
     send({ type: 'hello' }, { sender: other, frame: other.mainFrame })
-    send({ type: 'hello' }, { frame: { url: 'https://site.example/shop' } })
+    send({ type: 'hello' }, { frame: { url: 'https://site.example/shop', origin: 'https://site.example' } })
     send({ type: 'hello' }, { frame: null })
     expect(seen).toEqual([])
   })
@@ -68,6 +68,18 @@ describe('installMarkWatchIpc', () => {
       listener?.({ sender: tab, senderFrame: frame } as unknown as IpcMainEvent, { type: 'hello' })
       expect(seen, url).toEqual([])
     }
+  })
+
+  it('ignores a sandboxed document at a site\'s address, and sends it nothing', () => {
+    const frame = { url: 'https://site.example/upload.html', origin: 'null', send: vi.fn() }
+    const tab = { id: 1, mainFrame: frame, isDestroyed: () => false }
+    const seen: unknown[] = []
+    let listener: ((event: IpcMainEvent, payload: unknown) => void) | undefined
+    installMarkWatchIpc({ on: (_c, fn) => { listener = fn }, removeListener: () => undefined }, { findTab: () => ({ window: {} as ShellWindow, tabId: 't' }) }, { hello: (from) => { seen.push(from) }, subjects: () => undefined, press: () => undefined })
+    listener?.({ sender: tab, senderFrame: frame } as unknown as IpcMainEvent, { type: 'hello' })
+    expect(seen).toEqual([])
+    expect(sendToFrame(tab as unknown as WebContents, 'https://site.example', { type: 'config', doc: 'd' })).toBe(false)
+    expect(frame.send).not.toHaveBeenCalled()
   })
 
   it('drops anything the wire does not allow', () => {
@@ -108,7 +120,7 @@ describe('createLimiter', () => {
 describe('sendToFrame', () => {
   const contentsAt = (url: string, destroyed = false) => {
     const send = vi.fn()
-    return { send, contents: { isDestroyed: () => destroyed, mainFrame: { url, send } } as unknown as WebContents }
+    return { send, contents: { isDestroyed: () => destroyed, mainFrame: { url, origin: new URL(url).origin, send } } as unknown as WebContents }
   }
 
   it('sends to the top frame only while it is still at the origin', () => {

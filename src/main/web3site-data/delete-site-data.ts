@@ -319,19 +319,25 @@ export interface BrowserStorageDeps {
   readonly ownSession: (origin: string) => Promise<{ readonly clearData: () => Promise<void> } | undefined> | { readonly clearData: () => Promise<void> } | undefined
   /** The sessions many sites share that may hold this one: the default session and each tunnel profile's. */
   readonly sharedSessions: (origin: string) => readonly CopySession[]
+  /** The sessions of the pages the site showed inside itself that exist, each this site's alone and cleared whole: a shown page stays signed in there. */
+  readonly shownSessions?: (origin: string) => ReadonlyArray<{ readonly clearData: () => Promise<void>, readonly clearStorageData?: (options: { storages: ['cachestorage'] }) => Promise<void> }>
   /** Removes the cookies of exactly the origin's host from a session. */
   readonly removeCookies: (session: CopySession, origin: string) => Promise<void>
   /** Called once the storage is gone. */
   readonly cleared: (origin: string) => void
 }
 
-/** The step that clears a site's browser storage: its own session whole, and in each shared session its data and its host's cookies, no other site's. */
+/** The step that clears a site's browser storage: its own session and those of the pages it showed whole, and in each shared session its data and its host's cookies, no other site's. */
 export function browserStorageStep (deps: BrowserStorageDeps): DeleteStep {
   return {
     name: 'browser storage',
     run: async (origin) => {
       const own = await deps.ownSession(origin)
       if (own !== undefined) await own.clearData()
+      for (const shown of deps.shownSessions?.(origin) ?? []) {
+        await shown.clearData()
+        await shown.clearStorageData?.({ storages: ['cachestorage'] })
+      }
       for (const shared of deps.sharedSessions(origin)) {
         await shared.clearData({ origins: [origin], dataTypes: [...DATA_WITHOUT_COOKIES] })
         await deps.removeCookies(shared, origin)

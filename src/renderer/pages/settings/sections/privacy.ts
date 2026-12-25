@@ -47,7 +47,7 @@ export const privacy: Section = {
     {
       id: 'clear-data',
       label: 'Clear browsing data',
-      help: 'Choose what to forget. Bookmarks, the permissions you gave Web3sites and the files Web3sites saved are not touched.',
+      help: 'Choose what to forget. Bookmarks, the permissions you approved when installing a Web3site and the files Web3sites saved are not touched.',
       keywords: ['clear', 'delete', 'cookies', 'cache', 'site data', 'history', 'zoom', 'wipe', 'forget', 'erase', 'site settings', 'permissions'],
       control: { type: 'clearData' }
     }

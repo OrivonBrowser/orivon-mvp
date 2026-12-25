@@ -33,7 +33,9 @@ boundary of Orivon today, written down so you meet it here rather than in use. N
   and is refused behind the bridge. Windows has "Automatically detect settings" ticked in a new installation, and the names open there while
   detection finds no script: Orivon asks Chromium which proxy it would use for two ordinary addresses, and detection counts as finding
   none while both answers are DIRECT, taken after the settings were last read and no more than ten seconds ago. Another answer means
-  detection found a script, and the bridge carries the sessions; a missing or late one is waited for. Windows' registry tools blocked by policy are read through PowerShell instead. What that leaves open: a hostile network
+  detection found a script, and the bridge carries the sessions; a missing or late one is waited for. A script that sends only some
+  sites to a proxy answers DIRECT for those two, so Orivon also searches for the script itself and copies what it finds: where its search
+  cannot find a script your computer does find, the sites that script would proxy are reached directly. Windows' registry tools blocked by policy are read through PowerShell instead. What that leaves open: a hostile network
   that serves a detection script answering DIRECT for every address is never noticed, and the script sees the names; each session runs
   its own detection, so between two samples a session may already have found a script the probe has not seen. A name asked for over plain `http:` is refused whatever the proxy is,
   except the developer names of a run that serves them. The settings are read every thirty seconds, and at once when Chromium's
@@ -200,7 +202,9 @@ servers for data. None of them is trusted to be right; each of them sees what it
   to the built-in engine when Orivon is on in the group. With Orivon off in that group the chain stops there, and so do the reads of the servers
   under it: `.eth` and IPFS names stop opening until Orivon is on again or a resolver answers them. The verifier never looks such a name up on
   this computer's resolver, and while no front is on its road (a start that names a proxy of its own, a setting Orivon could not copy
-  and could not bridge) it refuses such a server rather than ask the computer's setting.
+  and could not bridge) it refuses such a server rather than ask the computer's setting. The same resolver decides the names integrations and apps connect to: under a domain it was
+  placed above, a connection goes where the resolver says, or to the built-in engine's answer. An app you sent through a proxy or a tunnel cannot connect by such a name,
+  and behind a proxy an integration cannot connect to a name the resolver gave an address for.
 - **Servers you name are told the names, and the file keeps their keys.** With Your own servers
   chosen in Settings > Web3, only your servers are asked for what you fill in (a list or a
   beacon server you leave empty keeps Orivon's server for it), and when they fail `.eth` names

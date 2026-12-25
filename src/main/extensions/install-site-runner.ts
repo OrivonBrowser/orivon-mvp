@@ -16,7 +16,7 @@ import { readExtensionFacts } from './extensions-view-runner.js'
 import { PRIVATE_INSTALL_REASON, refusePrivateInstall } from './install-private.js'
 import { DECLINED_REASON, DISMISSED_REASON, finishInstall, scoreForFile } from './install-runner.js'
 import type { InstallContext, InstallWhere, PendingInstall } from './install-runner.js'
-import { describeWhatIsNew } from './install-store-runner.js'
+import { describeWhatIsNew, withRemoved } from './install-store-runner.js'
 import { patchSiteUpdater, readRegistry } from './registry-runner.js'
 import type { InstalledExtension } from './registry.js'
 import { isMessageReference, peekManifest, peekMessage, unpackZip, writeManifestOver } from './unpack-runner.js'
@@ -197,7 +197,9 @@ async function applyFile (ctx: InstallContext, entry: InstalledExtension, site: 
   if (compareVersions(next.facts.version, entry.version) === -1) return { kind: 'refused', reason: `install refused: ${site.crxPath} is an older version than the ${entry.version} installed` }
   const baseText = readBaseManifestText(dirname(entry.path))
   const approved = baseText === undefined ? undefined : readExtensionManifest(JSON.parse(baseText))
-  const widens = approved === undefined || !approved.ok || updateRequiresConsent(approved.facts, next.facts)
+  // The kept manifest lacks the permissions removed from the loaded copy, which the person approved too.
+  const before = approved?.ok === true ? withRemoved(approved.facts, entry.stripped.permissions) : undefined
+  const widens = before === undefined || updateRequiresConsent(before, next.facts)
   const outcome = await finishInstall(ctx, pendingOf(site, read, !widens, `updated to ${next.facts.version}`, entry.updater.kind === 'site' ? entry.updater.publisher : undefined), where)
   if (outcome.installed) {
     const { resolvedName } = await readExtensionFacts(outcome.entry)
@@ -205,7 +207,7 @@ async function applyFile (ctx: InstallContext, entry: InstalledExtension, site: 
   }
   if (outcome.reason === DISMISSED_REASON) return { kind: 'dismissed' }
   if (outcome.reason !== DECLINED_REASON) return { kind: 'refused', reason: outcome.reason }
-  const added = approved?.ok === true ? describeWhatIsNew(approved.facts, next.facts, ctx) : 'more access'
+  const added = before === undefined ? 'more access' : describeWhatIsNew(before, next.facts, ctx)
   await patchSiteUpdater(ctx.userDataPath, entry.id, { lastCheckedAt: Date.now(), lastResult: `version ${next.facts.version} needs your approval: ${added}`, declinedHash: site.hash })
   return { kind: 'declined', version: next.facts.version }
 }

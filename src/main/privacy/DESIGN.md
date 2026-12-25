@@ -28,3 +28,7 @@ read by its loop, so this covers a held-up loop and not a main thread that stays
 `secure` mode back within seconds.
 
 **`orivon.net.resolve` asks by the same choice.** `dns-ask.ts` wires it and `dns-doh.ts` holds its two Electron-free decisions: which provider the setting names, and the DNS-over-HTTPS POST. A question through an app's route takes the setting's provider even while this computer is on the fallback, since the fallback is about this computer's network.
+
+## Names an app asks about under a resolver placed above the engine
+
+`chromium-resolver.ts` asks [`../route/path-answer.ts`](../route/path-answer.ts) about an internet name on the integration path, and Chromium only where the chain leaves the name to the engine.

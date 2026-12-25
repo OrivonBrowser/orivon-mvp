@@ -113,3 +113,13 @@ describe('the step that clears a site\'s browser storage', () => {
     expect(cleared).toHaveBeenCalledExactlyOnceWith(ORIGIN)
   })
 })
+
+describe('the storage step, for the pages the site showed inside itself', () => {
+  it('clears each of their sessions whole', async () => {
+    const shown = fakeSession([cookie('signed-in', 'mail.example.com')])
+    const step = browserStorageStep({ ownSession: () => undefined, sharedSessions: () => [], shownSessions: () => [shown], removeCookies: removeHostCookies, cleared: () => {} })
+    await step.run(ORIGIN)
+    expect(shown.clears).toEqual([undefined])
+    expect(shown.jar).toEqual([])
+  })
+})

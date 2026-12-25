@@ -22,6 +22,7 @@ import type { WebsiteScore } from '../../contracts/index.js'
 import { createMixedScoreClient } from './mixed-score-client.js'
 import type { MixedScoreClient, MixedScoreDeps } from './mixed-score-client.js'
 import { identifierOf, neutralMark } from './page-mark.js'
+import { MARK_LIMITS } from '../../contracts/mark.js'
 import type { PageMark } from './page-mark.js'
 import { contentOfAddress, originOfContentId } from './scheme-content.js'
 import type { SchemeContent, SpellAddress } from './scheme-content.js'
@@ -223,6 +224,7 @@ export function createPageScoreLookup (deps: PageScoreDeps): PageScoreLookup & P
 
   /** The identifier a subject is filed under, and the content and name it stands for where it has them. Undefined when it names nothing. */
   async function markTarget (subject: string, caller: string, how: Asking): Promise<Target | undefined> {
+    if (subject.length > MARK_LIMITS.subjectChars) return undefined
     const identifier = identifierOf(subject.trim())
     if (identifier !== undefined) {
       const id = scoreIdOf(identifier)

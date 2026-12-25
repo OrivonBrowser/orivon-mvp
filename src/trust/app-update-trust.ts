@@ -4,12 +4,14 @@
 // Verified means a Web3 Score provider has evaluated exactly the offered content, no lower than
 // the content in use, and the evaluation lists the name the app is shown at. An evaluation that
 // lists no names is checked by the manifest instead: the offered manifest must name the origin's host as its home.
-// It does not mean safe: the Security score has no levels yet.
+// A version any provider warns about is never verified. It does not mean safe: the Security score has no levels yet.
 
 import { nameBinding } from './name-binding.js'
 import type { ShownAt } from './name-binding.js'
 import { evaluationListsNames } from './score-provider.js'
 import type { ProviderVerdict } from './score-provider.js'
+import type { MixWarning } from './score-mix.js'
+import { warningLine } from './warning-words.js'
 
 export interface UpdateTrustFacts {
   /** The chosen provider's verdict on `cid:<the offered root>`, asked with no wait: never pending in practice. */
@@ -25,9 +27,11 @@ export interface UpdateTrustFacts {
   readonly originHost: string
   /** Whether every pointer from the name to the offered CID was proven: false through a DNSLink. */
   readonly pointersVerified: boolean
+  /** Every provider's warnings about the offered content, from all that are on, not the first alone. */
+  readonly warnings?: readonly MixWarning[]
 }
 
-export type UnverifiedReason = 'no-provider' | 'no-score' | 'provider-unreachable' | 'lower-level' | 'not-newer' | 'not-listed' | 'other-home' | 'scheme-address' | 'unproven-name'
+export type UnverifiedReason = 'warned' | 'no-provider' | 'no-score' | 'provider-unreachable' | 'lower-level' | 'not-newer' | 'not-listed' | 'other-home' | 'scheme-address' | 'unproven-name'
 
 export type UpdateTrust =
   | { readonly verified: true, readonly level: number }
@@ -45,7 +49,7 @@ function evaluationReason (verdict: ProviderVerdict): UnverifiedReason | undefin
 }
 
 export function updateTrust (facts: UpdateTrustFacts): UpdateTrust {
-  const reasons: UnverifiedReason[] = []
+  const reasons: UnverifiedReason[] = (facts.warnings?.length ?? 0) > 0 ? ['warned'] : []
   const missing = evaluationReason(facts.verdict)
   if (missing !== undefined) reasons.push(missing)
   if (facts.verdict.status === 'judged' && facts.pinnedVerdict.status === 'judged' && facts.verdict.evaluation.trustlessity.level < facts.pinnedVerdict.evaluation.trustlessity.level) reasons.push('lower-level')
@@ -72,11 +76,13 @@ export interface ReasonContext {
   readonly newDomain: string | undefined
   readonly shownName: string
   readonly unprovenBy?: string
+  readonly warnings?: readonly MixWarning[]
 }
 
 /** One reason, in words for the notice and the key's panel. */
-export function reasonText (reason: UnverifiedReason, { newDomain, shownName, unprovenBy }: ReasonContext): string {
+export function reasonText (reason: UnverifiedReason, { newDomain, shownName, unprovenBy, warnings = [] }: ReasonContext): string {
   switch (reason) {
+    case 'warned': return warningLine(warnings) ?? 'A Web3 Score provider warns about this version.'
     case 'no-provider': return 'No Web3 Score provider is chosen (Settings, Web3), so nothing says who looked at this version.'
     case 'no-score': return 'The Web3 Score provider has no evaluation of this exact version.'
     case 'provider-unreachable': return 'The Web3 Score provider did not answer, so this version could not be checked.'

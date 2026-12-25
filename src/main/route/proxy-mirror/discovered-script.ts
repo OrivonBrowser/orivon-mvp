@@ -1,5 +1,6 @@
 // The proxy script a computer finds by itself (DHCP, or `wpad` in its DNS domain), found the same way: where the settings say to look for a script
-// and Chromium's own answer shows it found one, each address `discover` names is fetched in turn, direct, and the first that loads and is a
+// (also while Chromium answers the ordinary addresses DIRECT, since a script may proxy only some hosts),
+// each address `discover` names is fetched in turn, direct, and the first that loads and is a
 // script is held for the mirror to copy as it copies a script the settings name. Nothing here knows how an address is made or fetched: both are
 // handed in. A search is a guess, so a failure finds nothing and says nothing but a word.
 
@@ -37,7 +38,7 @@ export interface DiscoveredScript {
   /** What a composed script is made from where the script found is the computer's own answer, or undefined while none is held. */
   base: () => ScriptBase | undefined
   /**
-   * Follows one pass of the mirror. Where the settings are a search for a script (`detect`) and Chromium's own answer is not DIRECT (`probe`), searches when it is due:
+   * Follows one pass of the mirror. Where the settings are a search for a script (`detect`) and Chromium has answered (`probe`), searches when it is due:
    * never searched, a move of the network (`moved`: Chromium's answers changed, or the script held did not agree with them) at least `DISCOVER_RECHECK_MS` after the last
    * search, half an hour, or a script held that the last search did not find again. Where the settings are anything else that can be read, forgets. Resolves with whether
    * the script held changed, which is a new input of the pass.
@@ -112,7 +113,7 @@ export function createDiscoveredScript (deps: DiscoveredScriptDeps): DiscoveredS
     base: () => held === undefined ? undefined : { kind: 'script', text: held.text },
     follow: async (kind, probe, moved, routing) => {
       if (discover === undefined || fetchScript === undefined) return false
-      if (kind === 'detect') return probe === 'not-direct' && routing !== undefined && await search(discover, fetchScript, moved, routing)
+      if (kind === 'detect') return probe !== 'unsure' && routing !== undefined && await search(discover, fetchScript, moved, routing)
       if (kind === 'unreadable') return false
       const had = held !== undefined
       held = undefined

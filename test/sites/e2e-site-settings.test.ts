@@ -364,7 +364,7 @@ it('sets a kind the site never asked about from "Add a permission", lists it in 
     await option.waitFor()
     expect(await textOf(settings, '.clear-option >> text=Site settings and permissions')).toBeTruthy()
     expect(await option.locator('input').isChecked()).toBe(false)
-    expect(await textOf(settings, '.clear-option .muted')).toContain('Forgets what you allowed or blocked for each site.')
+    expect(await textOf(settings, '.clear-option .muted')).toContain('Forgets what you allowed or blocked for each site, what sites may use from the browser, which sites are connected to your wallet or switched off from it, and the separate addresses they were given.')
     await settings.locator('.clear-history input').uncheck()
     await shootBoth(app, 'settings-clear-data', settings, '#row-clear-data')
     // Unticked: clearing something else leaves the answer.

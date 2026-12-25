@@ -16,6 +16,9 @@ export interface UpdateContent {
   readonly warning: boolean
 }
 
+/** The reasons a question's text lists: a warning is drawn as a red fact of the question instead. */
+const listed = (offer: UpdateOffer): UpdateOffer['reasons'] => offer.reasons.filter((reason) => reason !== 'warned')
+
 /** The name moved to other content that carries the version number already in use. */
 const sameVersion = (offer: UpdateOffer): boolean => offer.fromVersion === offer.toVersion
 
@@ -57,7 +60,7 @@ export function describeUnverifiedUpdate (offer: UpdateOffer): UpdateContent {
   return {
     title: origin,
     message: `${origin} ${what}. Its Web3 Score has not been verified yet. To switch, open the key icon and choose Trust & Force update.`,
-    detail: [claimLine(offer), ...versionLines(offer), ...homeInfo(offer), ...offer.reasons.map((reason) => reasonText(reason, offer)), 'The version you have keeps running until you switch.'].join('\n'),
+    detail: [claimLine(offer), ...versionLines(offer), ...homeInfo(offer), ...listed(offer).map((reason) => reasonText(reason, offer)), 'The version you have keeps running until you switch.'].join('\n'),
     warning: false
   }
 }
@@ -70,7 +73,7 @@ export function describeForceUpdate (offer: UpdateOffer, held: readonly string[]
   return {
     title: origin,
     message: `Switch ${origin} to a version nobody has verified?`,
-    detail: [claimLine(offer), ...versionLines(offer), ...homeInfo(offer), ...offer.reasons.map((reason) => reasonText(reason, offer)), ...carried].join('\n'),
+    detail: [claimLine(offer), ...versionLines(offer), ...homeInfo(offer), ...listed(offer).map((reason) => reasonText(reason, offer)), ...carried].join('\n'),
     warning: true
   }
 }
