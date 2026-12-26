@@ -58,7 +58,7 @@ describe('refusals of the mapping', () => {
   it('names the methods it will not serve with 4200, an unknown method with -32601, and a chain it has not with 4902', async () => {
     const { handle } = handlerOf()
     const world = worldOf({ held: CONNECTED })
-    for (const method of ['eth_sign', 'eth_signTransaction', 'wallet_addEthereumChain', 'wallet_watchAsset', 'eth_subscribe']) {
+    for (const method of ['eth_sign', 'eth_signTransaction', 'wallet_addEthereumChain', 'wallet_watchAsset']) {
       expect(await handle(ORIGIN, { method, params: [] }, world.tools), method).toMatchObject({ ok: false, code: 4200 })
     }
     expect(await handle(ORIGIN, { method: 'eth_getBlockByHash', params: [HASH, false] }, world.tools)).toMatchObject({ ok: false, code: -32601 })

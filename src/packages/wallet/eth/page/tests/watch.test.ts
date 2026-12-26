@@ -35,9 +35,9 @@ describe('what a page is owed', () => {
     expect(await watched(null, world(), chainOf(SEPOLIA))).toEqual({ events: [], told: { accounts: [MINE], chain: SEPOLIA } })
   })
 
-  it('owes accountsChanged with the new list, and connect with the chain, when the origin goes from no account to one', async () => {
+  it('owes accountsChanged with the new list when the origin goes from no account to one, and no connect, which is about the chain', async () => {
     const owed = await watched({ accounts: [] }, world(), chainOf(SEPOLIA))
-    expect(owed?.events).toEqual([{ name: 'accountsChanged', value: [MINE] }, { name: 'connect', value: { chainId: '0xaa36a7' } }])
+    expect(owed?.events).toEqual([{ name: 'accountsChanged', value: [MINE] }])
   })
 
   it('owes accountsChanged([]) when the connection is turned off, and nothing more while an Account still answers', async () => {
@@ -47,10 +47,25 @@ describe('what a page is owed', () => {
     expect((await watched({ accounts: [MINE], chain: 1 }, at))?.events).toEqual([{ name: 'accountsChanged', value: [] }])
   })
 
-  it('owes disconnect with 4900, after accountsChanged([]), when the origin lost its accounts because no Account answers any more', async () => {
+  it('owes accountsChanged([]) and no disconnect when no Account answers any more: the chain is still reached', async () => {
     const at = world()
     at.state.code = 'unavailable'
-    expect((await watched({ accounts: [MINE], chain: 1 }, at))?.events).toEqual([{ name: 'accountsChanged', value: [] }, { name: 'disconnect', value: { code: 4900, message: 'The provider is disconnected.' } }])
+    expect((await watched({ accounts: [MINE], chain: 1 }, at))?.events).toEqual([{ name: 'accountsChanged', value: [] }])
+  })
+
+  it('owes disconnect with 4900 when the chain can no longer be reached, and connect with the chain when it can again, each once', async () => {
+    const chain = chainOf(1)
+    const read = Object.assign(async () => await chain.chain(), { unreachable: () => chain.state.failing })
+    const at = handlerOf({ chain: read })
+    chain.state.failing = true
+    const gone = await at.watch(ORIGIN, { accounts: [MINE], chain: 1 }, world().tools)
+    expect(gone?.events).toEqual([{ name: 'disconnect', value: { code: 4900, message: 'The provider is disconnected.' } }])
+    expect(gone?.told).toMatchObject({ lost: true, chain: 1 })
+    expect((await at.watch(ORIGIN, gone?.told, world().tools))?.events).toEqual([])
+    chain.state.failing = false
+    const back = await at.watch(ORIGIN, gone?.told, world().tools)
+    expect(back?.events).toEqual([{ name: 'connect', value: { chainId: '0x1' } }])
+    expect((await at.watch(ORIGIN, back?.told, world().tools))?.events).toEqual([])
   })
 
   it('owes nothing when nothing changed, and counts the same addresses in another order as a change', async () => {
@@ -64,9 +79,9 @@ describe('what a page is owed', () => {
     expect(await watched({ accounts: [MINE], chain: 1 }, at)).toBeNull()
   })
 
-  it('owes the chain first when it moved with the accounts, and the connect names the chain it is on', async () => {
+  it('owes the chain first when it moved with the accounts, as chainChanged and networkChanged', async () => {
     const owed = await watched({ accounts: [], chain: 1 }, world(), chainOf(SEPOLIA))
-    expect(owed?.events).toEqual([{ name: 'chainChanged', value: '0xaa36a7' }, { name: 'accountsChanged', value: [MINE] }, { name: 'connect', value: { chainId: '0xaa36a7' } }])
+    expect(owed?.events).toEqual([{ name: 'chainChanged', value: '0xaa36a7' }, { name: 'networkChanged', value: '11155111' }, { name: 'accountsChanged', value: [MINE] }])
   })
 
   it('owes nothing for a chain it could not read, and keeps the chain the page was told', async () => {
