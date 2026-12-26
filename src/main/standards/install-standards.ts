@@ -46,7 +46,7 @@ import { hostedProvidersOf, servedByRoutes } from './hosted-providers.js'
 import { hostedWiringOf } from './hosted-wiring.js'
 import { installAgentReads } from './install-agent-reads.js'
 import { faceTable } from './site-models/site-face.js'
-import { createSiteKey } from './site-models/site-key.js'
+import { createSiteKey, useSiteKey } from './site-models/site-key.js'
 import type { CredentialVault } from '../keyring/credential-vault.js'
 import { installWebFetch } from './install-web-fetch.js'
 import { createRegistryProviders } from './registry-providers.js'
@@ -172,7 +172,8 @@ export function installStandards (ctx: SubsystemContext, { websiteScore, integra
     else {
       // A site is given the providers of `LLM_0_1` as one list of models in the browser's own ids (`site-models/README.md`).
       const siteKey = createSiteKey(models.vault)
-      standards.providers.govern(faceTable(table, { key: async () => await siteKey.get() }))
+      useSiteKey(siteKey)
+      standards.providers.govern(faceTable(table, { key: async (site) => await siteKey.get(site) }))
     }
     exposeRoutingForTests({
       addProvider: (id, code) => { standards.providers.add({ id, name: id, where: 'this computer', codes: [code], call: async () => id }) },

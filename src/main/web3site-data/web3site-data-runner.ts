@@ -53,6 +53,7 @@ import { createImporter } from './import-site.js'
 import type { PermissionRow } from './import-site.js'
 import { createBusy } from './site-busy.js'
 import { tellSiteDeleted } from './site-deleted-hook.js'
+import { forgetSiteModelIds } from '../standards/site-models/site-key.js'
 import type { IgnoredView } from './site-busy.js'
 import { writeArchive, readSiteFiles } from './site-archive-runner.js'
 import { declaredQuota, ensureFilesFolder, filesFolderFor, filesFolderState } from './site-files.js'
@@ -132,7 +133,7 @@ export function web3siteDataDomainFor (services: ShellServices, ctx: SubsystemCo
       integration,
       offlineDownload: { name: 'offline download', run: async (origin) => { await firstVisitNow()?.forget(origin) } },
       offlineServing: { name: 'offline serving', run: async (origin) => { if (isOriginServedFromCacheSync(origin)) servedBefore.add(origin); await forgetServingFor(origin) } },
-      permissions: permissionsStep(async (origin) => { await ctx.broker?.forgetOrigin(origin) }, permissionsFailed),
+      permissions: permissionsStep(async (origin) => { await ctx.broker?.forgetOrigin(origin); await forgetSiteModelIds(origin) }, permissionsFailed),
       sharedLibraries,
       choices: choicesStep({
         schemes: services.schemeChoices,

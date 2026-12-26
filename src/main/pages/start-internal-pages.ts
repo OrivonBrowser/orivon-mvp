@@ -111,6 +111,7 @@ import { forgetDevicesWhenGrantEnds, forgetIntegrationDevicesWhenGrantEnds } fro
 import { forgetRoutesOfGoneApps } from '../route/forget-watch.js'
 import { forgetMirroredSites } from '../route/cookie-mirror/mirror-forget.js'
 import { forgetNameLookups } from '../route/name-relay/lookup-forget.js'
+import { forgetAllSiteModelIds } from '../standards/site-models/site-key.js'
 import { profilePartitionsToClear } from '../route/site-partition.js'
 import { madeSiteSessions } from '../route/site-routes.js'
 import { declaresCapability } from '../site-settings/app-origin.js'
@@ -382,6 +383,7 @@ export function startInternalPages (services: ShellServices, ctx: SubsystemConte
       forgetKeptVersions: () => { ctx.integrationInstall?.updates?.forgetAllKept() },
       endOnTheFlyHosts: async () => { await ctx.onTheFly?.endAll() },
       forgetNameLookups,
+      forgetModelIds: forgetAllSiteModelIds,
       forgetNodeData,
       forgetEarnedLevels: () => { forgetKeptProvenance(); services.scoreProvider.forget() },
       forgetMirroredSites,
