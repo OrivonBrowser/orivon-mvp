@@ -392,7 +392,7 @@ describe('opening a tab', () => {
   it('names the last ordinary window where none or the current one is meant, and keeps a named one', async () => {
     const made = opened((t, w) => [t, w])
     const a = made.add()
-    for (const windowId of [undefined, 0, -2]) await made.record.createTab({ windowId })
+    for (const details of [{}, { windowId: 0 }, { windowId: -2 }]) await made.record.createTab(details)
     await made.record.createTab({ windowId: 999 })
     expect((made.createTab.mock.calls as any[]).map((c) => c[0].windowId)).toEqual([a.window.id, a.window.id, a.window.id, 999])
     a.window.destroy()
