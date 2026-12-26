@@ -433,13 +433,11 @@ describe('CodeGrantLedger forgetting', () => {
     expect(ledger.granted(SITE).map((row) => row.code).sort()).toEqual(['FOO_1_0@x.eth', 'FOO_1_2_READ@x.eth'])
   })
 
-  it('holdersOfModule and revokeModule take the profiles of the code with it, and no other minor', () => {
+  it('holders, asked for profiles too, takes those of the code and no other minor', () => {
     const ledger = ledgerWith()
     for (const code of ['FOO_1_2_READ@x.eth', 'FOO_1_0@x.eth']) ledger.grant(SITE, code, ['read'], { duration: 'remembered' })
     expect(ledger.holders('FOO_1_2@x.eth')).toEqual([])
-    expect(ledger.holdersOfModule('FOO_1_2@x.eth')).toEqual([SITE])
-    expect(ledger.revokeModule(SITE, 'FOO_1_2@x.eth')).toBe(1)
-    expect(ledger.granted(SITE).map((row) => row.code)).toEqual(['FOO_1_0@x.eth'])
+    expect(ledger.holders('FOO_1_2@x.eth', true)).toEqual([SITE])
   })
 
   it('forgetCode tries every principal when the disk refuses one, throws internal after the last, and a retry finishes', () => {

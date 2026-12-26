@@ -160,12 +160,13 @@ export const operationText = (operation: CryptoOperation): string | null => enco
 const MAX_PART_BYTES = 65_536
 const TOO_LONG = 'this transaction is too large to be handed to the coin support: at most about 130,000 bytes'
 
-/** How `prepare` hands an operation over: its text, or its text with the bytes beside it, or null when no call can carry it. */
-export function handed (operation: CryptoOperation): { readonly text: string, readonly parts?: readonly Uint8Array[] } | null {
+/** How `prepare` hands an operation over: its text, or its text with the bytes beside it; 'too-long' for a byte string no call can carry, null for what is no plain data. */
+export function handed (operation: CryptoOperation): { readonly text: string, readonly parts?: readonly Uint8Array[] } | 'too-long' | null {
   const whole = operationText(operation)
   if (whole !== null) return { text: whole }
   const split = encodePlainParts(wireOf(operation), MAX_RULES_TEXT, MAX_PARTS)
-  return split === null || split.parts.some((part) => part.byteLength > MAX_PART_BYTES) ? null : split
+  if (split === null) return null
+  return split.parts.some((part) => part.byteLength > MAX_PART_BYTES) ? 'too-long' : split
 }
 
 /** A request of an answer: the fields the standard names, a payload type of the code and bytes of its own. The key and scheme are judged by the caller. */
@@ -420,7 +421,8 @@ export function createCryptoClient (deps: CryptoClientDeps): CryptoClient {
 
     async prepare (operation, from, keys, about, under) {
       const carried = handed(operation)
-      if (carried === null) return { ok: false, reason: 'bad-arguments', words: TOO_LONG }
+      if (carried === null) return failed('bad-arguments')
+      if (carried === 'too-long') return { ok: false, reason: 'bad-arguments', words: TOO_LONG }
       const source = { path: from.path, scheme: from.scheme, address: from.address, ...optional('format', from.format) }
       const reply = await ask(deps.call, 'prepare', [code, carried.text, source, keys === null ? null : keysWire(keys), about, ...(carried.parts === undefined ? [] : [carried.parts])])
       if (reply === undefined) return failed('unavailable')

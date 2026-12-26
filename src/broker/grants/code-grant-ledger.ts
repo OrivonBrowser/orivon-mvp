@@ -207,27 +207,12 @@ export class CodeGrantLedger {
     return changed
   }
 
-  /** `revokeCode`, and every profile of the module `code` too: for ending all a holder was allowed of a code, however it asked. The number removed. */
-  revokeModule (principal: Principal, code: string): number {
-    const held = [...this.#existing(principal)?.rows.values() ?? []].map((row) => row.code).filter((held) => moduleCodeOf(held) === code)
-    return [...new Set([code, ...held])].reduce((removed, each) => removed + this.revokeCode(principal, each), 0)
-  }
-
-  /** `holders`, and the sites that hold a row on a profile of the module `code`. */
-  holdersOfModule (code: string): readonly Principal[] {
-    return this.#sitesWith((held) => held === code || moduleCodeOf(held) === code)
-  }
-
-  /** The sites that hold a row on exactly `code` now, stored or not. A disk that cannot be listed leaves out the stored ones. */
-  holders (code: string): readonly Principal[] {
-    return this.#sitesWith((held) => held === code)
-  }
-
-  #sitesWith (holds: (code: string) => boolean): readonly Principal[] {
+  /** The sites that hold a row on exactly `code` now (with `profiles`, or on a profile of that module), stored or not. A disk that cannot be listed leaves out the stored ones. */
+  holders (code: string, profiles = false): readonly Principal[] {
     const found: Principal[] = []
     for (const principal of new Set<Principal>([...this.#principals.keys(), ...this.#listStored()])) {
       if (parsePrincipal(principal)?.kind !== 'site') continue
-      if ([...(this.#existing(principal)?.rows.values() ?? [])].some((row) => holds(row.code))) found.push(principal)
+      if ([...(this.#existing(principal)?.rows.values() ?? [])].some((row) => row.code === code || (profiles && moduleCodeOf(row.code) === code))) found.push(principal)
     }
     return found
   }

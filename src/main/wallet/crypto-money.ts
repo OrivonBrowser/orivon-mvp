@@ -267,8 +267,8 @@ export function createCryptoMoney (deps: CryptoMoneyDeps): CryptoMoney {
 
     async place (operation, from) {
       const sent = operationText(operation)
-      // An operation no call can carry has no place to find, and `prepare` says it is too large.
-      if (sent === null) return handed(operation) === null ? { ok: true, value: null } : failed
+      // An operation too long for any call has no place to find, and `prepare` is what says it is too large.
+      if (sent === null) return handed(operation) === 'too-long' ? { ok: true, value: null } : failed
       const given = await ask('place', [code, sent, sourceWire(from)])
       if (given === undefined) return unavailable
       if (given.reply === null) return { ok: true, value: null }
