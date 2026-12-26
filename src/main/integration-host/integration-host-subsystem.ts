@@ -299,7 +299,7 @@ export function createIntegrationHostSubsystem (): Subsystem {
         pool: made,
         specOf: lifetimeSpecOf,
         whyNone: (principal) => {
-          if (removal.holds(principal)) return removal.whyHeld(principal) ?? 'its removal is under way'
+          if (removal.holds(principal)) return removal.whyHeld(principal) ?? 'it is being removed or updated'
           const read = readInstalledHostSpec(integrations, bundles, principal, (code) => functionsOf(code), agentsOn())
           return 'none' in read ? read.none : undefined
         },

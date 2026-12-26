@@ -53,7 +53,12 @@ export interface ApplyDeps extends CheckDeps {
   readonly broker: PrincipalBroker
   readonly now: () => number
   /** Stops the host of an integration and keeps what its session stored, or, `end`, clears the session as well. Both resolve once the process has left. */
-  readonly hosts: { readonly sleep: (principal: Principal) => Promise<void>, readonly end: (principal: Principal) => Promise<void> }
+  readonly hosts: {
+    readonly sleep: (principal: Principal) => Promise<void>
+    readonly end: (principal: Principal) => Promise<void>
+    /** Nothing starts the host of `principal` until what it returns is called: a call that arrives while another host stops would start the version being replaced. */
+    readonly hold?: (principal: Principal) => () => void
+  }
   /** Starts again the hosts that run in the background. Never rejects. */
   readonly relaunch: () => Promise<void>
   /** The address each connected site has under the Crypto of a row that answers its coin now. An update of its files that would change one, or that cannot be compared, is refused before anything is written. */
@@ -86,11 +91,14 @@ interface HostStopper {
   readonly failure: () => string | undefined
   /** Whether a host was asked to stop, so that the ones that run in the background are started again when the update does not go on. */
   readonly touched: () => boolean
+  /** Lets the hosts start again, once what the update wrote, or put back, is final. */
+  readonly release: () => void
 }
 
 /** Stops the host of each integration being moved, once each. Before the checks they only sleep; a host of an integration of another type ends, and its session is cleared, only once the update is going on. */
 function hostStopper (deps: ApplyDeps, origin: string, items: readonly UpdateItem[]): HostStopper {
   const stopped = new Set<string>()
+  const holds = new Map<string, () => void>()
   let touched = false
   let failure: string | undefined
   const stopEach = async (end: boolean): Promise<string | undefined> => {
@@ -98,6 +106,8 @@ function hostStopper (deps: ApplyDeps, origin: string, items: readonly UpdateIte
       const done = end && item.kind === 'type-changed' ? `end:${item.id}` : item.id
       if (stopped.has(done)) continue
       touched = true
+      const release = holds.has(item.principal) ? undefined : deps.hosts.hold?.(item.principal)
+      if (release !== undefined) holds.set(item.principal, release)
       try {
         await (end && item.kind === 'type-changed' ? deps.hosts.end(item.principal) : deps.hosts.sleep(item.principal))
         stopped.add(done)
@@ -113,7 +123,11 @@ function hostStopper (deps: ApplyDeps, origin: string, items: readonly UpdateIte
     stop: async () => await stopEach(false),
     stopForGood: async () => await stopEach(true),
     failure: () => failure,
-    touched: () => touched
+    touched: () => touched,
+    release: () => {
+      for (const release of holds.values()) release()
+      holds.clear()
+    }
   }
 }
 
@@ -154,10 +168,14 @@ export async function applyUpdate (deps: ApplyDeps, update: UpdatePlan, answers:
     completed = result.ok
     return result
   } finally {
-    if (!completed) {
-      await pin?.rollback()
-      if (hosts.touched()) await deps.relaunch().catch((error: unknown) => { console.error('[integrations] starting the background hosts again failed:', error) })
+    const failedRelaunch = (error: unknown): void => { console.error('[integrations] starting the background hosts again failed:', error) }
+    try {
+      if (!completed) await pin?.rollback()
+    } finally {
+      hosts.release()
     }
+    if (completed) deps.relaunch().catch(failedRelaunch)
+    else if (hosts.touched()) await deps.relaunch().catch(failedRelaunch)
     if (staged !== undefined && pin?.pinned() !== true) await staged.discard()
   }
 }
@@ -452,6 +470,5 @@ async function commit (deps: ApplyDeps, update: UpdatePlan, answers: ReadonlyMap
   for (const item of items) if (item.next !== undefined && written.includes(item)) reportLeftOff(item.principal, item.next.declaration.type, item.next.leftOff)
   // No record names the files that were replaced now.
   await deps.bundles.prune(origin).catch((error: unknown) => { console.warn(`[integrations] the earlier files of ${origin} were not cleared: ${String(error)}`) })
-  deps.relaunch().catch((error: unknown) => { console.error('[integrations] starting the background hosts again failed:', error) })
   return { ok: true, bundleHash }
 }

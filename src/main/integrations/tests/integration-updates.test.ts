@@ -59,6 +59,24 @@ describe('a new version of what a site offered', () => {
     expect(made.asked).toHaveLength(1)
   })
 
+  it.each([['goes on', { outcome: 'updated' }], ['cannot be saved', { outcome: 'refused' }]])('holds the starts of what it moves from before the first stop until it %s, and starts the background hosts after', async (kind, expected) => {
+    const held = new Set<string>()
+    const seen: string[] = []
+    const sleep = vi.fn(async (principal: string) => { seen.push(held.has(principal) ? 'held' : 'free') })
+    const relaunch = vi.fn(async () => { seen.push(held.size === 0 ? 'relaunch' : 'relaunch while held') })
+    const hold = (principal: string): (() => void) => { held.add(principal); return () => { held.delete(principal) } }
+    const made = start({ site: { integrations: [scoreDeclaration(), searchDeclaration()] } })
+    const up = updatesRig(made, { extras: { hosts: { sleep, end: sleep, hold }, relaunch } })
+    await up.runner.install({ hintedUrl: ORIGIN })
+    made.serve({ integrations: [scoreDeclaration(), searchDeclaration({ background: true })] })
+    seen.length = 0
+    if (kind === 'cannot be saved') vi.spyOn(made.integrations, 'change').mockReturnValue({ ok: false, reason: 'not-saved' })
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+    expect(await up.updates.check(ORIGIN)).toMatchObject(expected)
+    expect(seen).toEqual(['held', 'held', 'relaunch'])
+    expect(held.size).toBe(0)
+  })
+
   it('asks nothing when the site declares what was accepted', async () => {
     const { made, up } = await installedThenServing({ version: '1.1.0' })
     expect(await up.updates.check(ORIGIN)).toEqual({ outcome: 'none' })
