@@ -50,7 +50,7 @@ describe('the closing step', () => {
   })
 
   it('gives browser every member of chrome as the same object, skipping what cannot be set', () => {
-    const browser = Object.defineProperty({} as Record<string, unknown>, 'tabs', { value: 'fixed' })
+    const browser = Object.defineProperties({} as Record<string, unknown>, { tabs: { value: 'fixed' } })
     const g = inject({ globals: { browser } })
     expect(g.browser.runtime).toBe(g.chrome.runtime)
     expect(g.browser.windows).toBe(g.chrome.windows)

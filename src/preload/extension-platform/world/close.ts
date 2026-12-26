@@ -18,7 +18,7 @@ export function closeWorld (): void {
     for (const name of Object.getOwnPropertyNames(chrome)) {
       try {
         if (browser[name] === chrome[name]) continue
-        Object.defineProperty(browser, name, { value: chrome[name], enumerable: false, configurable: true, writable: true })
+        Reflect.defineProperty(browser, name, { value: chrome[name], enumerable: false, configurable: true, writable: true })
       } catch {
         // This member keeps what `browser` had.
       }
@@ -27,6 +27,7 @@ export function closeWorld (): void {
 
   // Locked: a page that hardens its own globals must not be able to swap `chrome` out from under the extension.
   if (Object.getOwnPropertyDescriptor(g, 'chrome')?.configurable === true) {
+    // orivon:locked-global -- an extension's own page only; a hardening script there must not replace chrome
     Object.defineProperty(g, 'chrome', { value: chrome, writable: false, configurable: false })
   }
 

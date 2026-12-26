@@ -73,7 +73,11 @@ export function coreWorld (): void {
   const define = (ns: string, build: (base: any) => object): void => {
     // One namespace that cannot be defined must not take the others with it.
     report(() => {
-      Object.defineProperty(g.chrome, ns, { value: build(g.chrome[ns]), enumerable: false, configurable: true })
+      const value = build(g.chrome[ns])
+      // A member of `chrome`, not a global of the page; `Reflect` answers false where the browser's own cannot be replaced.
+      if (!Reflect.defineProperty(g.chrome, ns, { value, enumerable: false, configurable: true })) {
+        throw new Error(`chrome.${ns} cannot be replaced`)
+      }
     })
   }
 
@@ -83,7 +87,7 @@ export function coreWorld (): void {
     let set = false
     try {
       before = Object.getOwnPropertyDescriptor(target, 'lastError')
-      Object.defineProperty(target, 'lastError', { value: { message }, enumerable: true, configurable: true })
+      Object.defineProperty(target, 'lastError', { value: { message }, enumerable: true, writable: true, configurable: true })
       set = true
     } catch {
       console.error('Unchecked runtime.lastError: ' + message)
@@ -93,6 +97,7 @@ export function coreWorld (): void {
     } finally {
       if (set) {
         if (before === undefined) delete target.lastError
+        // orivon:locked-global -- puts back the descriptor the browser itself had on chrome.runtime
         else Object.defineProperty(target, 'lastError', before)
       }
     }
