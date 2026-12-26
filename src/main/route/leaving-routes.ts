@@ -52,6 +52,8 @@ export function leaveFor (fromUrl: string, toUrl: string, partition?: string, he
 export async function openTemporaryRoute (from: string): Promise<string> {
   if (source === undefined) throw new Error('no routes are running')
   const partition = await source.temporary.open(source.kindOf(from) ?? source.defaultKind())
+  // A session that has ended takes its entry with it, so the list holds no more than the sessions alive.
+  for (const earlier of openers.keys()) if (!source.temporary.isLive(earlier)) openers.delete(earlier)
   openers.set(partition, from)
   return partition
 }
