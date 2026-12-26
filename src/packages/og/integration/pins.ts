@@ -68,12 +68,14 @@ export const TOPICS = Object.freeze({
   legacyContentChanged: '0xddf9507c4f14f3df8deb8ac10db31f7c63671768b62655280e9787bcd3b9c921',
   /** `TextChanged(bytes32 indexed node, string key, string value)` on the OG Resolver. */
   textChanged: '0xd8c9334b1a9c2f9da342a0a2b32629c1a229b6445dad78947f674b44444a7550',
+  /** `NameWrapped(bytes32 indexed node, string name, address indexed owner)` on the OG.LIMO wrapper: the full name of a node, which the census tool finds its names by. */
+  nameWrapped: '0x10a693c84398022d0ccfddd01ee6f80c3d268caa44301a8dc308ed71665632d1',
   /** `RecordChanged(bytes32 indexed label, address destination, bytes32 contentHash)` on a child registrar. */
   recordChanged: '0x80f8ad7a3cd9c7a19c94ed3f57b1d8787f734ac7b4479ac06c0aa2aa29b5a600'
 } as const)
 
 /** The block each contract was created in: no log of it is older. */
-export const DEPLOY_BLOCKS = Object.freeze({ registry: 51807, wrapper: 15663114, proxy: 15829140, limo: 26561619 })
+export const DEPLOY_BLOCKS = Object.freeze({ registry: 51807, wrapper: 15663114, proxy: 15829140, limo: 26561609 })
 
 /** The text key each record type is read from, in the order the answer lists them. */
 export const TEXT_KEYS: readonly (readonly [string, string])[] = Object.freeze([
@@ -115,3 +117,11 @@ export const REGISTRY_CONTENT = 'registry.content'
  * the resolver reads, and so never counts: that fails closed, and a cut of the census at any block gives the same file.
  */
 export const REGISTRY_CONTENT_FLOOR = 26_400_000
+
+/**
+ * The block the census tool starts reading child registrars' `RecordChanged` logs from, whatever their address. A registrar is any contract
+ * with one of the two codes, so no list of addresses can bound the read. Both registrars a name had at block 26,710,865 were created after
+ * this one (26,667,889 and 26,671,848), as was the clones' implementation (26,658,922), and no log of the event was found from block
+ * 26,330,000 to 26,710,865. A record written before it is not in the census, has no log the resolver reads, and so never counts: that fails closed.
+ */
+export const CHILD_RECORDS_FLOOR = 26_480_000
