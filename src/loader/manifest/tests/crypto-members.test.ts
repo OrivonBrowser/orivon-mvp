@@ -176,3 +176,29 @@ describe('manifest.integrations: a Crypto names where its signed transactions go
     expect(read(sends({ relay: 'https://x.example' })).entry).toBeUndefined()
   })
 })
+
+describe('the members of a door a page of an older kind reads', () => {
+  const values = { chainId: { read: 'eth_chainId', event: 'accountsChanged' }, account: { read: 'eth_accounts', first: true } }
+  const connection = { says: 'isConnected', value: 'chainId', up: 'accountsChanged', down: 'accountsChanged' }
+  const older = { enable: 'eth_requestAccounts', send: true, now: { eth_accounts: { list: 'account' }, x: { answer: true, sends: true } }, resolves: { '_metamask.isUnlocked': true } }
+  const whole = { methods: ['request'], constants: undefined, failure: 'throws', values, connection, older, initialized: true }
+
+  it('are kept as written', () => {
+    expect(read(door(whole))).toMatchObject({ ignored: [], entry: { page: [{ values, connection, older, initialized: true }] } })
+  })
+
+  it.each([
+    ['a value that reaches a prototype', { values: { constructor: { read: 'a' } } }],
+    ['a value read by a request that asks', { values: { a: { read: 'eth_requestAccounts' } }, connection: undefined, older: undefined }],
+    ['a value of an event the door lacks', { values: { a: { read: 'a', event: 'other' } }, connection: undefined, older: undefined }],
+    ['a connection to a value there is none of', { connection: { ...connection, value: 'other' } }],
+    ['a list of a value that is no list', { older: { send: true, now: { a: { list: 'chainId' } } } }],
+    ['an answer at once without send', { older: { now: older.now } }],
+    ['two members of one name', { older: { ...older, resolves: { send: true } } }],
+    ['a door without request', { methods: ['other'] }],
+    ['a value named like an emitter member', { values: { ...values, once: { read: 'a' } } }],
+    ['initialized that is false', { initialized: false }]
+  ])('refuses %s', (_label, over) => {
+    expect(parse(door({ ...whole, ...over })).ok).toBe(false)
+  })
+})

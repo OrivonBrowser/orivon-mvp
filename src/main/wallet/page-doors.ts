@@ -44,7 +44,7 @@ const PLAIN_ICON = 'data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My
 
 /** What a preload draws of a door, member by member, so nothing else of the declaration reaches a page's process. */
 export function drawnDoor ({ door, icon }: HeldDoor): DrawnDoor {
-  const { name, title, methods, constants, events, failure, announce, declined, absent } = door
+  const { name, title, methods, constants, events, values, connection, older, initialized, failure, announce, declined, absent } = door
   return {
     name,
     title,
@@ -52,6 +52,10 @@ export function drawnDoor ({ door, icon }: HeldDoor): DrawnDoor {
     methods,
     ...(constants === undefined ? {} : { constants }),
     ...(events === undefined ? {} : { events }),
+    ...(values === undefined ? {} : { values }),
+    ...(connection === undefined ? {} : { connection }),
+    ...(older === undefined ? {} : { older }),
+    ...(initialized === undefined ? {} : { initialized }),
     failure,
     ...(announce === undefined ? {} : { announce }),
     declined: { code: declined.code },
