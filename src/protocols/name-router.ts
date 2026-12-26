@@ -343,6 +343,13 @@ export class NameRouter {
     return domain !== undefined && !RESERVED_TOP_LEVEL_DOMAINS.has(domain) && askedRows(this.#rows.get(domain) ?? this.#rows.get('*') ?? []).length > 0
   }
 
+  /** Whether the row `id` is one of those asked for `host`, in a group whose engine row is on: a row left out of its own question may then leave the name to the engine. */
+  asksWithEngine (host: string, id: string): boolean {
+    const domain = topLevelDomainOf(host)
+    const rows = domain === undefined ? [] : this.#rows.get(domain) ?? this.#rows.get('*') ?? []
+    return askedRows(rows).some((row) => row.id === id) && !rows.some((row) => row.kind === 'engine' && row.state === 'off')
+  }
+
   /** The path of a host, by its last label in any spelling. A single label and an address are the engine's. A trailing dot or an empty label is read as the domain it hides, so that a front can refuse the spelling instead of letting it through. */
   pathOf (host: string): NamePath {
     return pathIn(this.#sets, spell(host))

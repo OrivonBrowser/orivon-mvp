@@ -79,7 +79,7 @@ export interface IntegrationWays {
 export interface IntegrationWaysDeps {
   readonly system: SystemProxy
   readonly resolve: Resolver
-  readonly resolveLookup: (host: string) => Promise<readonly LookupAddress[]>
+  readonly resolveLookup: (host: string, asker?: string) => Promise<readonly LookupAddress[]>
 }
 
 /** The words of a name that does not resolve, for every name that is not looked up: which names Orivon serves is not said. */
@@ -148,7 +148,7 @@ export function createIntegrationWays ({ system, resolve, resolveLookup }: Integ
     const own: OwnRoute = {
       route,
       trying,
-      names: system.namesOver(providerFor(route, trying)),
+      names: system.namesOver(providerFor(key, route, trying)),
       forget: () => { route.forget(); say(undefined) }
     }
     routes.set(key, own)
@@ -156,12 +156,12 @@ export function createIntegrationWays ({ system, resolve, resolveLookup }: Integ
   }
 
   /** The way to the DNS-over-HTTPS servers, which the proxy is given by name, as a browser gives it every host. */
-  function providerFor (route: ProxyRoute, trying: () => void): RouteProvider {
+  function providerFor (key: string, route: ProxyRoute, trying: () => void): RouteProvider {
     return {
       connect: async (host, port, signal): Promise<Socket> => {
         const since = current.signal
         const under = AbortSignal.any([signal, since])
-        const way = await system.wayTo(host, port)
+        const way = await system.wayTo(host, port, key)
         under.throwIfAborted()
         if (way.kind === 'refused') throw fail('unreachable', NO_WAY)
         let socket: Socket
@@ -169,7 +169,7 @@ export function createIntegrationWays ({ system, resolve, resolveLookup }: Integ
           trying()
           socket = await route.connect(way, host, port, under)
         } else {
-          const [address] = await resolve(host)
+          const [address] = await resolve(host, key)
           if (address === undefined) throw unresolved(host)
           socket = await connectDirect(address, port, under)
         }
@@ -185,7 +185,7 @@ export function createIntegrationWays ({ system, resolve, resolveLookup }: Integ
     /** The answer for the name that was asked for; none for an address, which is its own name. */
     let named: Promise<SystemWay> | undefined
     const wayOfName = async (name: string): Promise<SystemWay> => {
-      named ??= system.wayTo(name, port)
+      named ??= system.wayTo(name, port, key)
       const way = await named
       if (way.kind === 'refused' || began.aborted) throw unresolved(name)
       return way
@@ -247,10 +247,10 @@ export function createIntegrationWays ({ system, resolve, resolveLookup }: Integ
 
     return {
       resolve: async (name) => {
-        if ((await wayOfName(name)).kind === 'direct') return await resolve(name)
+        if ((await wayOfName(name)).kind === 'direct') return await resolve(name, key)
         return (await overHttps(key, name)).map(({ address }) => address)
       },
-      lookup: async (name) => (await wayOfName(name)).kind === 'direct' ? await resolveLookup(name) : await overHttps(key, name),
+      lookup: async (name) => (await wayOfName(name)).kind === 'direct' ? await resolveLookup(name, key) : await overHttps(key, name),
       dial: async (addresses, signal, direct, fromPort = false) => await under(signal, async (both) => await carry(addresses, both, direct, async (way, address, attempt) => {
         const socket = await withDeadline(attempt, async (one) => await socketVia(way, address, one), ADDRESS_MS).catch((error: unknown) => { throw mapRouteError(error) })
         return wrapRouted(socket, address, port)

@@ -52,7 +52,7 @@ import { preflightConnect } from './connect-preflight.js'
  * request however it resolved, so the oracle is reachable only for requests
  * the grant genuinely could have allowed.
  */
-export type Resolver = (host: string) => Promise<readonly string[]>
+export type Resolver = (host: string, asker?: string) => Promise<readonly string[]>
 
 export interface ConnectAllowed {
   readonly allowed: true

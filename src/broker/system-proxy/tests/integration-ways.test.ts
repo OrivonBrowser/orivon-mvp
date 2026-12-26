@@ -70,6 +70,14 @@ describe('who the rule is for', () => {
     expect(w.asked).toEqual([])
   })
 
+  it('says which integration a connection is for, to the system and to the resolver', async () => {
+    const said: Array<string | undefined> = []
+    const w = await world((host, _port, asker) => { if (host !== PEER) said.push(asker); return { kind: 'direct' } }, { deps: { resolve: async (_host, asker) => { said.push(asker); return [PEER] }, resolveLookup: async (_host, asker) => { said.push(asker); return [v4(PEER)] } } })
+    await w.broker.net.connect(NODE, { host: 'a.test', port: 4001 }).catch(() => {})
+    await w.broker.net.lookup(OTHER, { hostname: 'b.test' })
+    expect(new Set(said)).toEqual(new Set([NODE, OTHER]))
+  })
+
   it('has an integration refused behind a proxy where the browser gives the broker no such rule', async () => {
     const w = await world({ kind: 'direct' }, { deps: { systemProxy: undefined, proxyConfigured: async () => true } as object })
     expect((await failure(w.broker.net.connect(NODE, { host: PEER, port: 4001 }))).code).toBe('denied')

@@ -111,7 +111,7 @@ export interface CreateBrokerOptions extends RouteBrokerOptions {
    */
   readonly answerRefused?: (reason: ConnectDenialReason) => void
   /** `orivon.net.lookup`'s real DNS call (d-0030) -- ../adapters/node-adapters.ts's `resolveLookup`. */
-  readonly resolveLookup: (hostname: string) => Promise<readonly LookupAddress[]>
+  readonly resolveLookup: (hostname: string, asker?: string) => Promise<readonly LookupAddress[]>
   /** How `orivon.net.resolve` asks DNS; absent, it is refused (./dns/options.ts). */
   readonly dns?: DnsResolveOptions
   /** This computer's network cards as `os.networkInterfaces` lists them, read per call; absent, `net.localAddresses` answers none. */
