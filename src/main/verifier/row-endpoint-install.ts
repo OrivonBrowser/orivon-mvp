@@ -3,7 +3,7 @@
 import { net } from 'electron'
 import { createControlLimiter } from '../../broker/transport/control-limiter.js'
 import type { Principal } from '../../broker/policy/principal.js'
-import { electronResolveHost } from '../../loader/electron/resolve.js'
+import { electronResolveSite } from '../../loader/electron/resolve.js'
 import { systemRoots } from '../../protocols/system-roots.js'
 import { createDirectFetch } from '../../protocols/verifier-host/direct-fetch.js'
 import type { IntegrationEntry } from '../../integrations/registry-model.js'
@@ -38,7 +38,7 @@ export function installRowEndpoints (entries: () => readonly IntegrationEntry[])
   return rowEndpointsOf({
     transportOf: rowTransportOf({
       fetchOn: (route) => ownFetchForTab(async (url, init) => await net.fetch(url, init), route),
-      resolveHost: electronResolveHost,
+      resolveHost: electronResolveSite,
       directFetch,
       noProxy,
       ownTunnelled: ownRequestsTunnelled

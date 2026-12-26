@@ -177,9 +177,23 @@ describe('read in auto mode', () => {
     expect(await read('/post/string!words', 'mime.content=text/html')).toEqual([['content-type', 'text/html'], sandboxed])
     expect(await read('/post/string!words', 'mime.type=svg')).toEqual([['content-type', 'image/svg+xml'], sandboxed])
     expect(await read('/post/string!words', 'mime.content=application/xhtml%2Bxml')).toEqual([['content-type', 'application/xhtml+xml'], sandboxed])
+    for (const type of ['application/json%2Bxml', 'video/x%2Bxml', 'text/plain%2Bxml', 'image/png%2Bxml', 'text/plain,text=html']) {
+      expect(await read('/post/string!words', `mime.content=${type}`), type).toEqual([['content-type', decodeURIComponent(type)], sandboxed])
+    }
     // What runs nothing keeps the site's origin.
+    expect(await read('/post/string!words', 'mime.type=js')).toEqual([['content-type', 'text/javascript']])
     expect(await read('/post/string!words')).toEqual([['content-type', 'text/plain']])
     expect(await read('/post/string!words', 'mime.content=image/png')).toEqual([['content-type', 'image/png']])
+  })
+
+  it('keeps the site\'s origin for a root whose bytes say its type, and not for one a link calls a page', async () => {
+    const rootOf = async (body: string, query: string): Promise<string[][]> => {
+      const { client } = setup({ [MAIN]: autoContract({ '': { types: [], answer: () => bytesAnswer(body) } }) })
+      return headerPairs((await client.read(await open(client, MAIN), '/', query, 0, 100)).headers)
+    }
+    expect(await rootOf('<h1>root</h1>', '')).toEqual([['content-type', 'text/html']])
+    expect(await rootOf('<h1>root</h1>', 'mime.type=html')).toEqual([['content-type', 'text/html']])
+    expect(await rootOf('words of someone <b>', 'mime.type=html')).toEqual([['content-type', 'text/html'], ['content-security-policy', expect.stringMatching(/^sandbox /) as string]])
   })
 
   it('shows the answer as JSON for returns', async () => {

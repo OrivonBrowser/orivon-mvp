@@ -59,9 +59,9 @@ parses as `bytes` is read as one, any other is the page as it came, and an empty
 ERC-4804 defines, and keeps refusing what is not ABI `bytes`.
 
 **A link cannot make a method's answer a page of the site.** In auto mode every public view method is an address, and its arguments and media type come from the link, so the
-body may be anyone's words. An answer of a type that could run them (markup, or any type not known to run nothing) carries `content-security-policy: sandbox` without
+body may be anyone's words. An answer of a type not known to run nothing carries `content-security-policy: sandbox` without
 `allow-same-origin`: it shows and runs with an opaque origin, which holds none of the site's storage and which the browser allows no capability. The root (`/`) is the
-contract's own page and is served as it is.
+contract's own page, served as is unless the link names a type its bytes do not say.
 
 **A body in chunks has no size.** The first answer's status and headers are the page's; later chunks add bytes and their own
 next address, nothing else. A body is only measured by walking it, so `read` answers `size: null` for one and `end` says when the

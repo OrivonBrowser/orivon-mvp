@@ -12,6 +12,7 @@ import { INTERNAL_PARTITION } from '../pages/internal-pages.js'
 import { isLocalPartition } from '../local-files/partition.js'
 import type { TabRecord } from './tab-types.js'
 import type { NavigationReferrer } from './navigation-referrer.js'
+import { forgetOpenedByPage } from './opened-by-page.js'
 import { applyTabSignals } from './tab-signals.js'
 import { endTypedSearchUnless } from './inflight-url.js'
 import { carryHistory, listOf } from './tab-history.js'
@@ -73,6 +74,7 @@ export function retireView (record: TabRecord, view: WebContentsView, partition:
   const displaced = record.parkedViews.get(key)
   if (displaced !== undefined && displaced !== view) closeView(displaced)
   record.parkedViews.set(key, view)
+  forgetOpenedByPage(view.webContents)
   void view.webContents.loadURL('about:blank')
 }
 

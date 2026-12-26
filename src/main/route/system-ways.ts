@@ -36,15 +36,15 @@ const isNeverPut = (host: string): boolean => isIP(host) === 0 && (!NAME_ROUTER.
 /**
  * The way the system sends a connection to `host` and `port`. Never rejects: whatever cannot be told is `refused`. A name of the verifier's own is never put to the system. An
  * internet name a resolver above the engine answers is put to it only where the name chain leaves it to the engine; where the chain gave addresses, the system is asked about
- * one of those, and only a direct way serves, since a proxy would look the name up past the resolver.
+ * one of those, and only a direct way serves, since a proxy would look the name up past the resolver. `asker` is the integration the connection is for (`pathAnswer`).
  */
-export async function systemWayTo (host: string, port: number, ask: Ask = systemProxyFor): Promise<SystemWay> {
+export async function systemWayTo (host: string, port: number, ask: Ask = systemProxyFor, asker?: string): Promise<SystemWay> {
   if (isIP(host) === 0 && !HOST.test(host)) return REFUSED
   if (isNeverPut(host)) return REFUSED
   if (isIP(host) === 0 && isIntegrationHost(host)) {
     let answered: readonly string[] | undefined
     try {
-      answered = await pathAnswer(host)
+      answered = await pathAnswer(host, asker)
     } catch {
       return REFUSED
     }

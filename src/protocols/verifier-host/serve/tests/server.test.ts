@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { taggedRootOf } from '../answer-headers.js'
 import { request } from 'node:https'
 import type { AddressInfo } from 'node:net'
 import type { Server } from 'node:https'
@@ -182,13 +183,16 @@ async function get (path: string, options: { host?: string, servername?: string,
   })
 }
 
+/** The tag of a page the installed row served on its own word: the root, after a hash that names the row without saying which it is. */
+const tagOf = (root: string): string => `"${taggedRootOf(root, undefined, { servedFrom: { source: NODE_ROW_ID, checks: 'unchecked', failed: [] } }, { [NODE_ROW_ID]: true })}"`
+
 describe('the .eth loopback server', () => {
   it('serves a verified file with its type, a CID validator and no caching without revalidation', async () => {
     const reply = await get('/')
     expect(reply.status).toBe(200)
     expect(reply.body.toString()).toBe('<h1>home</h1>')
     expect(reply.headers['content-type']).toBe('text/html; charset=utf-8')
-    expect(reply.headers.etag).toBe(`"${NODE_ROW_ID}/${ROOT}"`)
+    expect(reply.headers.etag).toBe(tagOf(ROOT))
     expect(reply.headers['cache-control']).toBe('no-cache')
     expect(reply.headers['x-content-type-options']).toBe('nosniff')
     expect(reply.headers['content-security-policy']).toBe("treat-as-public-address; frame-ancestors 'self'")
@@ -208,7 +212,7 @@ describe('the .eth loopback server', () => {
 
   it('answers a matching validator with 304 before opening anything, carrying the same CSP a full reply would', async () => {
     opened.length = 0
-    const reply = await get('/app.js', { headers: { 'if-none-match': `"${NODE_ROW_ID}/${ROOT}"` } })
+    const reply = await get('/app.js', { headers: { 'if-none-match': tagOf(ROOT) } })
     expect(reply.status).toBe(304)
     expect(opened).toEqual([])
     // A copy cached from before this CSP existed must not keep revalidating under its old headers.
@@ -216,7 +220,7 @@ describe('the .eth loopback server', () => {
   })
 
   it('serves a site with no root without a validator, never cached, and ignores a validator', async () => {
-    const reply = await get('/app.js', { host: 'rootless.eth', headers: { 'if-none-match': `"${NODE_ROW_ID}/${ROOT}"` } })
+    const reply = await get('/app.js', { host: 'rootless.eth', headers: { 'if-none-match': tagOf(ROOT) } })
     expect(reply.status).toBe(200)
     expect(reply.headers.etag).toBeUndefined()
     expect(reply.headers['cache-control']).toBe('no-store')
@@ -273,15 +277,15 @@ describe('the .eth loopback server', () => {
     try {
       const at = (movingServer.address() as AddressInfo).port
       const page = { 'sec-fetch-site': 'same-origin' }
-      expect((await get('/app.js', { port: at, headers: page })).headers.etag).toBe(`"${NODE_ROW_ID}/${ROOT}"`)
+      expect((await get('/app.js', { port: at, headers: page })).headers.etag).toBe(tagOf(ROOT))
       points = NEXT
       clock.now = SITE_TTL_MS + 1
       await get('/app.js', { port: at, headers: page })
       await new Promise((resolve) => setTimeout(resolve, 20))
-      expect((await get('/app.js', { port: at, headers: page })).headers.etag).toBe(`"${NODE_ROW_ID}/${ROOT}"`)
+      expect((await get('/app.js', { port: at, headers: page })).headers.etag).toBe(tagOf(ROOT))
       const install = await get('/app.js', { port: at, headers: { 'x-orivon-content-root': NEXT } })
       expect(install.status).toBe(200)
-      expect(install.headers.etag).toBe(`"${NODE_ROW_ID}/${NEXT}"`)
+      expect(install.headers.etag).toBe(tagOf(NEXT))
       const fromPage = await get('/app.js', { port: at, headers: { ...page, 'x-orivon-content-root': NEXT } })
       expect(fromPage.status).toBe(409)
       expect(fromPage.body.toString()).toContain(`now points to ${ROOT}`)
@@ -333,7 +337,7 @@ describe('the .eth loopback server', () => {
     expect(page.headers['content-type']).toBe('text/html; charset=utf-8')
     expect(page.headers['x-content-type-options']).toBe('nosniff')
     expect(page.headers['content-security-policy']).toBe("default-src 'none'; style-src 'unsafe-inline'; treat-as-public-address; frame-ancestors 'self'")
-    expect(page.headers.etag).toBe(`"${NODE_ROW_ID}/${ROOT}"`)
+    expect(page.headers.etag).toBe(tagOf(ROOT))
   })
 
   it('answers a listing whole and without ranges, whatever range or method asks', async () => {

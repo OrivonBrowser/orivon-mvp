@@ -52,6 +52,20 @@ describe('an internet name a resolver above the engine answers', () => {
     expect(await systemWayTo('api.example.com', 443, system({}, 'PROXY proxy.test:3128').ask)).toEqual({ kind: 'refused' })
   })
 
+  it('is the engine\'s for the resolver itself, whose own question would otherwise wait for its answer, and for no other integration', async () => {
+    const engine = (state: 'on' | 'off'): void => { NAME_ROUTER.setGroups([{ key: '*', rows: [{ kind: 'integration', id: 'https://names.example#dns', state: 'on' }, { kind: 'engine', id: 'engine', state }] }]) }
+    let asked = 0
+    setNameOutcomeAsker(async () => { asked += 1; return { kind: 'stop', reason: 'stopped' } })
+    engine('on')
+    expect(await systemWayTo('dns.example.com', 443, system({}).ask, 'integration:https://names.example#dns')).toEqual({ kind: 'direct' })
+    expect(asked).toBe(0)
+    expect(await systemWayTo('dns.example.com', 443, system({}).ask, 'integration:https://other.example#dns')).toEqual({ kind: 'refused' })
+    expect(await systemWayTo('dns.example.com', 443, system({}).ask, 'https://names.example')).toEqual({ kind: 'refused' })
+    engine('off')
+    expect(await systemWayTo('dns.example.com', 443, system({}).ask, 'integration:https://names.example#dns')).toEqual({ kind: 'refused' })
+    expect(asked).toBe(3)
+  })
+
   it('is refused where the chain answers anything else', async () => {
     everyName()
     setNameOutcomeAsker(async () => ({ kind: 'stop', reason: 'stopped' }))

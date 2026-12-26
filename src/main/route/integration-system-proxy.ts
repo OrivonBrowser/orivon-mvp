@@ -53,7 +53,7 @@ export function systemProxyForIntegrations (options: { readonly privateSession: 
   const log = (line: string): void => { console.info(line) }
   return {
     applies: keptAnswer(async () => await systemUsesProxy(), onSystemProxyMoved),
-    wayTo: async (host, port) => await systemWayTo(host, port),
+    wayTo: async (host, port, asker) => await systemWayTo(host, port, undefined, asker),
     signIn: signInForNode,
     onSignInsChanged: onProxyAnswersChanged,
     onMoved: (listener) => { onSystemProxyMoved(listener) },

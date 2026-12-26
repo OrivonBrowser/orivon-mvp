@@ -14,7 +14,7 @@ export const PEER = '8.8.8.8'
 export const http = (port: number): ProxyEntry => ({ scheme: 'http', host: '127.0.0.1', port })
 export const via = (...proxies: ProxyEntry[]): SystemWay => ({ kind: 'proxies', proxies })
 
-export type Way = SystemWay | ((host: string, port: number) => SystemWay | Promise<SystemWay>)
+export type Way = SystemWay | ((host: string, port: number, asker?: string) => SystemWay | Promise<SystemWay>)
 
 export interface World {
   readonly broker: Broker
@@ -51,7 +51,7 @@ export async function world (way: Way, options: WorldOptions = {}): Promise<Worl
   const made: { applies: World['applies'] } = { applies: true }
   const system: SystemProxy = {
     applies: async () => typeof made.applies === 'function' ? await made.applies() : made.applies,
-    wayTo: async (host, port) => { asked.push(`${host}:${String(port)}`); return typeof way === 'function' ? await way(host, port) : way },
+    wayTo: async (host, port, asker) => { asked.push(`${host}:${String(port)}`); return typeof way === 'function' ? await way(host, port, asker) : way },
     ...(options.signIn === false ? {} : { signIn: async (ask) => { signInAsks.push(ask); return await (options.answers?.shift() ?? { none: 'unanswered' as const }) } }),
     onSignInsChanged: (listener) => { renew = listener },
     onMoved: (listener) => { moved = listener },

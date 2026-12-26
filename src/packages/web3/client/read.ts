@@ -33,20 +33,21 @@ function typeHeader (declared: string, body: Uint8Array): Header[] {
   return body.length === 0 ? [] : [{ name: 'content-type', value: sniffMime(body) }]
 }
 
-/** The types a document of runs nothing as: a picture that is no markup, sound, film, a font, plain words and data. */
-const RUNS_NOTHING = /^(?:image\/(?:png|jpeg|gif|webp|avif|bmp|x-icon)|audio\/|video\/|font\/|text\/plain|application\/(?:json|octet-stream|pdf))/i
+/** The types a document of runs nothing as: a picture that is no markup, sound, film, a font, plain words, code read as text and data. A `+xml` type of any kind is markup that may run. */
+const RUNS_NOTHING = /^(?:image\/(?:png|jpeg|gif|webp|avif|bmp|x-icon)|audio\/[\w.-]+|video\/[\w.-]+|font\/[\w.-]+|text\/(?:plain|css|javascript)|application\/(?:json|octet-stream|pdf))(?:;[^,]*)?$/i
 
 /** An opaque origin: the document shows and runs, with none of the site's storage and none of what the person allowed the site. */
 const NO_ORIGIN = 'sandbox allow-scripts allow-forms allow-popups allow-popups-to-escape-sandbox allow-modals allow-downloads'
 
 /**
  * The headers of an auto-mode method's answer. The link chooses the method, its arguments and the type, so the body may be anyone's words: a type that could run them is shown
- * apart from the site's origin. The root is the contract's own page and keeps it.
+ * apart from the site's origin. The root is the contract's own page and keeps it, unless the link gives its bytes a type they do not say themselves.
  */
 function autoHeaders (path: string, declared: string, body: Uint8Array): Header[] {
   const headers = typeHeader(declared, body)
   const type = headers[0]?.value
-  if (path === '' || path === '/' || type === undefined || RUNS_NOTHING.test(type)) return headers
+  if (type === undefined || RUNS_NOTHING.test(type)) return headers
+  if ((path === '' || path === '/') && (declared === '' || declared.toLowerCase() === sniffMime(body))) return headers
   return [...headers, { name: 'content-security-policy', value: NO_ORIGIN }]
 }
 
