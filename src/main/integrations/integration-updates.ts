@@ -171,8 +171,11 @@ export function createIntegrationUpdates (deps: IntegrationUpdatesDeps, turns: T
     } catch (error) {
       say(`[integrations] the host of ${grant.principal} did not stop when it was stopped: ${String(error)}`)
     }
+    // The look runs outside the installs' turn, so the record is read again here, with nothing awaited before the write: one removed, or installed anew from another publisher, gets no stop.
+    const held = deps.integrations.grants.get(grant.principal)
+    if (held === undefined || !deps.integrations.entries().some((row) => row.principal === grant.principal) || JSON.stringify(held.publisher) !== JSON.stringify(grant.publisher)) return
     try {
-      deps.integrations.grants.put({ ...grant, stopped: { reason, at: deps.now(), ...(seen === undefined ? {} : { seen }) } })
+      deps.integrations.grants.put({ ...held, stopped: { reason, at: deps.now(), ...(seen === undefined ? {} : { seen }) } })
     } catch (error) {
       say(`[integrations] the stop of ${grant.principal} could not be written, so it is held in memory: ${String(error)}`)
       deps.integrations.grants.forceStopped(grant.principal, reason)

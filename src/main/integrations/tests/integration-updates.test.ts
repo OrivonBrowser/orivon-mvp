@@ -260,6 +260,36 @@ describe('who publishes the site', () => {
     expect(made.integrations.grants.get(principalOf('search'))?.publisher).toEqual({ kind: 'owner', owner: ALICE })
   })
 
+  it('writes no stop for an integration that was removed while the site was looked at', async () => {
+    const made = start({ site: { integrations: [searchDeclaration()] } })
+    const up = updatesRig(made)
+    up.publishes(ens(ALICE))
+    await up.runner.install({ hintedUrl: ORIGIN })
+    up.publishes(ens(BOB))
+    up.sleep.mockImplementationOnce(async () => {
+      made.integrations.change((rows) => ({ ok: true, entries: rows.filter((row) => row.origin !== ORIGIN) }))
+      made.integrations.grants.delete(principalOf('search'))
+    })
+    await up.updates.check(ORIGIN)
+    expect(made.integrations.grants.get(principalOf('search'))).toBeUndefined()
+  })
+
+  it('adds the stop to the record as it is once the host has stopped', async () => {
+    const made = start({ site: { integrations: [searchDeclaration()] } })
+    const up = updatesRig(made)
+    up.publishes(ens(ALICE))
+    await up.runner.install({ hintedUrl: ORIGIN })
+    up.publishes(ens(BOB))
+    up.sleep.mockImplementationOnce(async () => {
+      const record = made.integrations.grants.get(principalOf('search'))
+      if (record !== undefined) made.integrations.grants.put({ ...record, grants: record.grants.map((grant) => ({ ...grant, on: false })) })
+    })
+    await up.updates.check(ORIGIN)
+    const after = made.integrations.grants.get(principalOf('search'))
+    expect(after?.stopped).toMatchObject({ reason: 'new-publisher' })
+    expect(after?.grants.every((grant) => !grant.on)).toBe(true)
+  })
+
   it('stops an integration whose name keeps its owner but names another key', async () => {
     const made = start({ site: { integrations: [searchDeclaration()] } })
     const up = updatesRig(made)
