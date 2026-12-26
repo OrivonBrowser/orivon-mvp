@@ -1,13 +1,15 @@
 // The grants the install question lists for an integration, each with its risk from the one table: the grant of the type, and beside it the
 // ones an Account, a protocol, a network node, a name resolver and a background run ask for, and one for each capability kind the declaration
 // lists. Plain TypeScript over the declaration and the standards read.
+import { namesBesideWildcard } from '../../broker/policy/connect-secure.js'
 import { patternSetFromCapabilities } from '../../broker/policy/manifest-patterns.js'
-import type { CapabilityKind, Integration } from '../../contracts/index.js'
+import type { CapabilityKind, Integration, Pattern } from '../../contracts/index.js'
 import { describeDeclaredLeg, readDeclaredLegs } from '../../payments/declared-legs.js'
 import { isWalletDeclaration } from '../../integrations/dependency-graph.js'
 import { SHARE_GROUP } from '../../standards/floors.js'
 import { BACKGROUND_EXECUTION, BACKGROUND_GRANT_ID, BROAD_RISK, BROWSER_CALLS_GRANT_ID, RESOURCE_SHARING_WORDS, SHARE_GRANT_ID, capabilityRisk, codeGroupRisk, integrationGrantRow, nameResolutionRow, paymentLinksRow, paymentRoutesRow, protocolSchemesRow } from '../../standards/risk-table.js'
 import { offerCapability } from '../consent/capability-row.js'
+import { joinCapped } from '../consent/grant-prompt-connect.js'
 import { browserCallsOf } from './browser-calls.js'
 import { CAPABILITY_GRANT_PREFIX, capabilityGrantId } from './capability-grant-id.js'
 import { accountKindWords } from './capability-words.js'
@@ -62,6 +64,12 @@ export function keptInRecord<Row extends { readonly id: string }> (rows: readonl
 /** The version a row is worded under: the words and the risk of a kind do not depend on it. */
 const ROW_VERSION = '0.0.0'
 
+/** What a row for connecting to any website adds when it also writes names out: a system proxy is given those by name (broker/system-proxy/README.md). */
+function proxyNames (patterns: readonly Pattern[]): string | undefined {
+  const names = [...new Set(namesBesideWildcard(patterns).map(({ host }) => host))]
+  return names.length === 0 ? undefined : `Behind a proxy, the proxy looks these names up itself, so it can reach a server of its own network by them: ${joinCapped(names)}.`
+}
+
 /**
  * One required row for each kind the declaration lists in `capabilities`, in the words a site's prompt uses for the same kind (an Account's
  * USB devices and camera in the words of an Account, and the programs it runs by their titles and command lines, each with lines under them) with the site's sentence under it and the one risk table's risk
@@ -75,7 +83,8 @@ export function capabilityRowsOf (declaration: Integration): readonly PlannedGra
     if (offer === undefined) return []
     const own = kind === 'native.run' ? nativeWords(declaration.capabilities?.native?.programs ?? []) : declaration.type === 'account' ? accountKindWords(kind, offer.patterns) : undefined
     // The sentence under a site's row names what the headline leaves out, such as a home-network address beside every website.
-    const detail = own === undefined ? offer.explanation?.replace(/\b(This|this|The) Web3site\b/g, '$1 integration') : own.detail
+    const said = own === undefined ? offer.explanation?.replace(/\b(This|this|The) Web3site\b/g, '$1 integration') : own.detail
+    const detail = [said, kind === 'https.connect' ? proxyNames(offer.patterns) : undefined].filter((line) => line !== undefined).join(' ') || undefined
     return [{ id: capabilityGrantId(kind), risk: capabilityRisk(kind, offer.patterns), words: own?.words ?? offer.message, optional: false, own: true, capability: kind, ...(detail === undefined ? {} : { detail }) }]
   })
 }

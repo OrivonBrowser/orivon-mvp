@@ -18,7 +18,7 @@ import type { Subsystem } from '../registry.js'
 import { createCancelLog } from '../diagnostics/cancel-log.js'
 import { namesThisComputerAt, reachesLocalNode, requestsHeldPort } from './local-node-ports.js'
 import type { FrontPortTest } from './local-node-ports.js'
-import { gatedFrontPort, gatedPorts, seatIntegrationListenPorts, seatRouteFrontPorts, spendReturnPass } from './own-port-question.js'
+import { gatedFrontPort, gatedPorts, reachesListenerAddress, seatIntegrationListenPorts, seatRouteFrontPorts, spendReturnPass } from './own-port-question.js'
 import { webRequestOwnerFor } from './web-request-owner.js'
 
 const gated = new WeakSet<Session>()
@@ -31,7 +31,7 @@ export function installLocalNodePortGate (target: Session, ports: () => Readonly
   const cancelled = createCancelLog('[local-node-port-gate] a request to this computer could not be judged, so it was cancelled')
   webRequestOwnerFor(target).onBeforeRequest(0, { urls: ['<all_urls>'] }, (url) => requestsHeldPort(url, ports(), front), async (details, current) => {
     try {
-      return reachesLocalNode(details.url, ports(), front) && !spendReturnPass(details) ? { ...current, cancel: true } : current
+      return (reachesLocalNode(details.url, ports(), front) || reachesListenerAddress(details.url)) && !spendReturnPass(details) ? { ...current, cancel: true } : current
     } catch (error) {
       // The composer takes a failing handler for "no opinion", which is a pass: a gate that cannot tell cancels what its answer depends on. That is a request to a name of this
       // computer; the answer for any other host is a pass whatever the ports are, so it passes as it would have, and a source that fails does not take every page offline.

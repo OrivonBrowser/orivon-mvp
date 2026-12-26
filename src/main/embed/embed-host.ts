@@ -20,7 +20,7 @@ import { NAME_ROUTER } from '../../protocols/name-router.js'
 import type { PageWay, TunnelKind } from '../route/route-state.js'
 import { requestPartition, withLoadChoice, withoutVerifierMarks, withPartition } from '../verifier/partition.js'
 import { holdWhileNetworkServiceRestarts } from '../sessions/network-service-hold.js'
-import { refusesOwnPort } from '../sessions/own-port-question.js'
+import { refusesOwnNode, refusesOwnPort } from '../sessions/own-port-question.js'
 import { decisionOnSession } from '../verifier/session-decision.js'
 import type { AskRouteOf } from '../verifier/session-decision.js'
 import { holdForVerifier } from '../verifier/verifier-access.js'
@@ -162,8 +162,8 @@ function configureEmbedSession (embedSession: Session, appOrigin: string, tunnel
   // This session's listeners are set here and nowhere else: the web-request owner must not replace them (sessions/README.md).
   reserveWebRequest(embedSession, ['onBeforeRequest', 'onBeforeSendHeaders'])
   embedSession.webRequest.onBeforeRequest((details, callback) => {
-    // The local-node port gate never runs in a session that sets its own listener, so a shown page's request to a port Orivon holds is refused here, before anything waits or looks a host up.
-    if (refusesOwnPort(details.url)) { callback({ cancel: true }); return }
+    // The gates for Orivon's ports and for the person's own node never run in a session that sets its own listener, so a shown page's request to either is refused here, before anything waits or looks a host up.
+    if (refusesOwnPort(details.url) || refusesOwnNode(details.url)) { callback({ cancel: true }); return }
     // This session registers its own listener, which a second one would replace, so it waits here for the network service's
     // settings after a restart (sessions/README.md) and for its own first proxy setting (route/session-hold.ts): before the guard, which looks a named host up.
     // Then until the session leaves through the tunnel of the page that shows it, when it has one.

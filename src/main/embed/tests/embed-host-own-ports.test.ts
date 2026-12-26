@@ -48,6 +48,8 @@ const { holdNewSession } = await import('../../route/session-hold.js')
 const { nodePort, loopbackPort } = await import('../../verifier/loopback-port.js')
 const { seatIntegrationListenPorts, seatRouteFrontPorts } = await import('../../sessions/own-port-question.js')
 
+const { setOwnNodePlace } = await import('../../sessions/own-node-place.js')
+
 const ORIGIN = 'https://a.example'
 const flush = async (): Promise<void> => { await new Promise<void>((resolve) => { setImmediate(resolve) }) }
 
@@ -117,6 +119,25 @@ describe('the embedded-page session\'s own request listener and the ports Orivon
       expect(callback).toHaveBeenCalledExactlyOnceWith({ cancel: true })
     } finally {
       seatRouteFrontPorts(() => false)
+    }
+  })
+})
+
+describe('the embedded-page session\'s own request listener and the node the person named', () => {
+  it('cancels a shown page\'s request to that node\'s port on this computer, and lets another port through', async () => {
+    setOwnNodePlace({ host: '127.0.0.1', port: 1633 })
+    try {
+      const { listener: onBeforeRequest } = configuredSession()
+      for (const url of ['http://127.0.0.1:1633/bzz/x', 'ws://localhost:1633/', 'http://[::1]:1633/']) {
+        const callback = vi.fn()
+        onBeforeRequest({ url, resourceType: 'image' }, callback)
+        expect(callback, url).toHaveBeenCalledExactlyOnceWith({ cancel: true })
+      }
+      const other = vi.fn()
+      onBeforeRequest({ url: 'https://example.com/a.png', resourceType: 'image' }, other)
+      await vi.waitFor(() => { expect(other).toHaveBeenCalledExactlyOnceWith({ cancel: false }) })
+    } finally {
+      setOwnNodePlace(undefined)
     }
   })
 })

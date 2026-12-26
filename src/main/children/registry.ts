@@ -38,7 +38,9 @@ export function createChildHostRegistry (
   /** `ctx.senderAttributed`, read lazily: the same session check every broker channel applies. */
   getAttributed: () => ((sender: unknown, origin: string) => boolean) | undefined = () => undefined,
   /** How the page that asks leaves, which its children then do too: `unknown` gets it no host (../sessions/page-way.ts's `wayForWork`). */
-  wayOf: (sender: unknown, origin: string) => PageWay = () => 'own'
+  wayOf: (sender: unknown, origin: string) => PageWay = () => 'own',
+  /** `watchPages`' own (./watch-pages.ts): the page that asks is then counted under the way its children leave. */
+  countAs: (sender: unknown, origin: string, way: PageWay) => void = () => {}
 ): ChildHostRegistry {
   /** Pages keys (./watch-pages.ts) with a live `tracker.onceEmpty`
    * subscription -- at most one per key at a time, so two connect() calls for the same origin before its
@@ -106,6 +108,7 @@ export function createChildHostRegistry (
     }
 
     try {
+      countAs(event.sender, origin, way)
       watchForEmpty(origin, way)
       let host: Awaited<ReturnType<typeof pool.getOrCreate>>
       try {

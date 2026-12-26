@@ -299,10 +299,15 @@ export function registerSiteInfoIpc (
         // The row as the popup draws it: one that says the same as others stands for each of their groups, and its switch moves every one.
         const row = on ? switchedOff.covering(code, group) : foldUseRows(controller.usesFor(origin)).find((candidate) => pairsOf(candidate).some((pair) => pair.code === code && pair.group === group))
         // Only a switch the person could see is moved: off a row the site holds, on a row they switched off here. A group at a time, through the one path that revokes or grants.
-        const moved = row === undefined ? [] : pairsOf(row).map((pair) => controller.useSwitch(origin, pair.code, pair.group, on))
+        // Read before the grant goes: taking it back forgets the limits the person set.
+        const figures = on || row === undefined ? [] : pairsOf(row).flatMap((pair) => { const held = controller.useFigures(origin, pair.code, pair.group); return held === undefined ? [] : [{ ...pair, ...held }] })
+        const moved = row === undefined ? [] : pairsOf(row).map((pair) => {
+          const limits = on ? switchedOff.figuresOf(pair.code, pair.group) : undefined
+          return controller.useSwitch(origin, pair.code, pair.group, on, ...(limits === undefined ? [] : [limits]))
+        })
         const ok = moved.length > 0 && moved.every((outcome) => outcome === 'ok')
         if (ok && on) switchedOff.on(code, group)
-        else if (ok && row !== undefined) switchedOff.off(row)
+        else if (ok && row !== undefined) switchedOff.off(row, figures)
         return { ok, info: withRoute(await controller.siteInfoFor(origin)) } satisfies UseSwitchResult
       }
       case 'useBudget': {

@@ -34,7 +34,7 @@ export const childrenSubsystem: Subsystem = {
     watchPages(app, pageTracker, isIntegrationHost)
     // Counted apart, by way: the children of a page end with the last page that leaves as it does, and everything else with the last page of the origin.
     const tracker = createPageTracker()
-    watchPages(app, tracker, isIntegrationHost, wayOfPage)
+    const countAs = watchPages(app, tracker, isIntegrationHost, wayOfPage)
 
     const pool = createChildHostPool(getBroker, {
       // The host confines WebRTC itself (child-host.ts), so only its proxy is the route's to set.
@@ -53,7 +53,7 @@ export const childrenSubsystem: Subsystem = {
       }),
       routeNow: (origin, way) => way !== 'own' ? way : ctx.routes === undefined || ctx.routes.hub.isApp(origin) ? 'the app\'s own' : ctx.routes.hub.kindOf(origin) ?? 'none'
     })
-    const registry = createChildHostRegistry(getBroker, pool, tracker, () => ctx.senderAttributed, (sender, origin) => wayForWork(ctx, sender as WebContents, origin))
+    const registry = createChildHostRegistry(getBroker, pool, tracker, () => ctx.senderAttributed, (sender, origin) => wayForWork(ctx, sender as WebContents, origin), (sender, origin, way) => { countAs(sender as WebContents, origin, way) })
     // A host's session is pointed for the route its page had. An app's is pointed again by the routes themselves; that of a website
     // that follows the browser onto a tunnel, or off it, is closed with its children, and the next child starts on the new route.
     ctx.routes?.hub.onChange(() => { pool.closeRerouted().catch((error: unknown) => { console.error('[children] closing the child processes of a changed route failed:', error) }) })

@@ -408,3 +408,18 @@ describe('integrationWideningFrom: every part of a declaration that lets it do m
     expect(widened({ ...pages, loadRows: [row] } as unknown as Integration, { loadRows: [{ ...row, note: 'Reads it anew.' }] })).toBeNull()
   })
 })
+
+describe('a server newly named beside a wildcard', () => {
+  const holder = (connect: string[]): Integration => ({ type: 'network-node', id: 'node', name: 'Node', codes: ['IPFS_0_1'], capabilities: { net: { https: { connect } } } }) as Integration
+
+  it('is asked about: a system proxy is given that name, which the wildcard alone never is', () => {
+    expect(integrationWideningFrom(holder(['*:443']), holder(['*:443', 'api.example.com:443']))).toEqual({ id: 'node', capabilities: ['https.connect'] })
+  })
+
+  it('is not asked about again, nor is dropping one, narrowing its port set or naming an address', () => {
+    expect(integrationWideningFrom(holder(['*:443', 'api.example.com:443']), holder(['*:443', 'api.example.com:443']))).toBeNull()
+    expect(integrationWideningFrom(holder(['*:443', 'api.example.com:443']), holder(['*:443']))).toBeNull()
+    expect(integrationWideningFrom(holder(['*:443', 'api.example.com:*']), holder(['*:443', 'api.example.com:443']))).toBeNull()
+    expect(integrationWideningFrom(holder(['*:443']), holder(['*:443', '93.184.216.34:443']))).toBeNull()
+  })
+})

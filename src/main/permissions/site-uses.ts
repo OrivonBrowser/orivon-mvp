@@ -2,7 +2,7 @@
 // and the choices the browser makes for the site that are not switches (its tunnel). Pure: the registry and the providers are
 // read through the `UseFactsOf` handed in, so the rows read the same for any set of grants.
 
-import type { CodeGrant, CodeGrantDuration } from '../../broker/grants/code-grant-storage.js'
+import type { CodeGrant, CodeGrantDuration, DailyBudget, ThroughBudget } from '../../broker/grants/code-grant-storage.js'
 import type { Integration, IntegrationWidget } from '../../contracts/index.js'
 import { providesOf } from '../../integrations/dependency-graph.js'
 import { CHOICE_ROW_ID_PREFIX } from '../../loader/manifest/integrations.js'
@@ -181,10 +181,18 @@ export function foldUseRows (rows: readonly CodeUseRow[]): readonly CodeUseRow[]
   return folded.map((entry) => entry.row)
 }
 
+/** The limits a grant of one group holds, which taking it back forgets: its own for the day, and a site's through integrations. */
+export interface GroupFigures {
+  readonly dailyBudget?: DailyBudget
+  readonly through?: readonly ThroughBudget[]
+}
+
 /** The rows the person switched off while this popover has been open, which are no longer grants. */
 export interface SwitchedOffUses {
   /** Remembers a row that was switched off, as it was drawn, less its budget: nothing counts against a grant that was taken back. A folded row is remembered whole, so switching it back on gives back every group it covered. */
-  off (row: CodeUseRow): void
+  off (row: CodeUseRow, figures?: ReadonlyArray<GroupFigures & { readonly code: string, readonly group: string }>): void
+  /** The limits the grant of the group had when it was switched off, for the switch back on. */
+  figuresOf (code: string, group: string): GroupFigures | undefined
   /** Forgets the row that covers the group: it was switched back on. */
   on (code: string, group: string): void
   /** Whether a row switched off here covers the group. */
@@ -201,8 +209,13 @@ export function switchedOffUses (): SwitchedOffUses {
   const held = new Map<string, CodeUseRow>()
   const covers = (row: CodeUseRow, code: string, group: string): boolean => pairsOf(row).some((pair) => pair.code === code && pair.group === group)
   const covering = (code: string, group: string): CodeUseRow | undefined => [...held.values()].find((row) => covers(row, code, group))
+  const kept = new Map<string, GroupFigures>()
   return {
-    off: ({ budget: _counted, ...row }) => { held.set(keyOf(row.code, row.group), { ...row, on: false }) },
+    off: ({ budget: _counted, ...row }, figures = []) => {
+      held.set(keyOf(row.code, row.group), { ...row, on: false })
+      for (const { code, group, ...limits } of figures) kept.set(keyOf(code, group), limits)
+    },
+    figuresOf: (code, group) => kept.get(keyOf(code, group)),
     on: (code, group) => {
       const row = covering(code, group)
       if (row !== undefined) held.delete(keyOf(row.code, row.group))

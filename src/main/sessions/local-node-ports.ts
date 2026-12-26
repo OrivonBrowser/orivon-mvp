@@ -4,7 +4,7 @@
 // attacker points at 127.0.0.1, or a name an administrator added to the hosts file, is not decided here: a request's address is known only
 // after it connects, and docs/architecture/security-model.md T12 names that residual.
 
-import { canonicalAddress } from '../../broker/policy/address.js'
+import { canonicalAddress, classifyAddress } from '../../broker/policy/address.js'
 
 /** `localhost` and every name under it, with or without the dots that end a name: the system answers all of them with loopback. */
 const LOCALHOST_NAME = /(?:^|\.)localhost\.*$/i
@@ -14,13 +14,6 @@ const HOSTS_FILE_NAMES: ReadonlySet<string> = new Set([
   'localhost4', 'localhost6', 'localhost.localdomain', 'localhost4.localdomain4', 'localhost6.localdomain6', 'ip6-localhost', 'ip6-loopback'
 ])
 
-/**
- * The addresses refused, once an IPv4-mapped IPv6 literal is read as the IPv4 address it maps: 127.0.0.1, where Orivon's own nodes listen; 0.0.0.0, which a
- * connection reaches as the computer's own address; and `::1`, the other address `localhost` names. The rest of 127.0.0.0/8 and `::` reach no listener of
- * theirs, which bind 127.0.0.1 alone.
- */
-const REFUSED_ADDRESSES: ReadonlySet<string> = new Set(['127.0.0.1', '0.0.0.0', '::1'])
-
 /** Whether a route front listens on `port`: asked of the one port a request names, because the fronts are looked up by port and never listed. */
 export type FrontPortTest = (port: number) => boolean
 
@@ -28,7 +21,10 @@ export type FrontPortTest = (port: number) => boolean
 function namesThisComputer (hostname: string): boolean {
   if (LOCALHOST_NAME.test(hostname) || HOSTS_FILE_NAMES.has(hostname.toLowerCase().replace(/\.+$/, ''))) return true
   const address = canonicalAddress(hostname)
-  return address !== null && REFUSED_ADDRESSES.has(address.replace(/^::ffff:(?=\d+\.\d+\.\d+\.\d+$)/, ''))
+  if (address === null) return false
+  // The whole loopback and unspecified class: Orivon's own nodes bind 127.0.0.1, but an integration's listener may be on any of these.
+  const kind = classifyAddress(address.replace(/^::ffff:(?=\d+\.\d+\.\d+\.\d+$)/, ''))
+  return kind === 'loopback' || kind === 'unspecified'
 }
 
 /** Whether a route front holds `port`; a question that cannot be answered says yes, so the request is refused and never let through unasked. */

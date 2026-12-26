@@ -53,7 +53,8 @@ its host -- lives in `orivon-shim`'s [`src/shim/worker/`](https://github.com/Ori
 **A routed page's host session is pointed at its front before the host loads.** A child's own `WebSocket` leaves through the
 host's session whatever the document does, so `build` awaits `ChildHostRoutes.prepare`: an app's proxy (`../route/`), or the
 profile of the tunnel the page is in, for good. The host's own WebRTC policy stays this file's. Pages that leave by two ways are
-counted apart (`watch-pages.ts`'s `pagesKey`) and share no host, since a session has one proxy. A website that follows the
+counted apart (`watch-pages.ts`'s `pagesKey`) and share no host, since a session has one proxy. A page is
+counted again under the way it connects by (an integration's dashboard takes its site's tunnel), so its children end with it. A website that follows the
 whole browser onto a tunnel, or off it, has its host closed (`closeRerouted`): the next child starts on the new route.
 
 **Why the page tracker and the host pool are two files, not one.** `page-tracker.ts` answers

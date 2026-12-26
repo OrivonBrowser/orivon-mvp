@@ -11,6 +11,7 @@ allowed at install, and never while the node follows a tunnel. A router that map
 | `pmp-router.ts` | A NAT-PMP router over the library's client: the lease in the protocol's seconds, renewed at half its life and again a minute after a renewal that failed; the removal is sent, waited for and repeated before the socket is closed. The library's own lifetime unit, renewal and `stop()` are not used |
 | `router-search.ts` | The UPnP search (SSDP): reads each reply itself and ignores any that is not a gateway's answer |
 | `pmp-guard.ts` | What guards the library's NAT-PMP client: only the router's own whole answers reach it, and a socket error maps nothing |
+| `upnp-unmap.ts` | Around the library's UPnP gateway: a mapping is removed with its own protocol and the external port the router chose |
 | `router-ports.ts` | `createHostRouter`: the ports of one integration's host, each with a mapper of its own. A port opens only while a held `tcp.router` pattern covers it, read from the ledger at each ask (`denied` otherwise, whatever the reason), at most eight at once; it is let go on `close`, when the grant stops covering it (`recheck`) and when the host ends (`closeAll`) |
 | `stand-in-mapper.ts` | A test build's mapper: asks no router and says what the suite says for the port it is asked for |
 | `default-gateway.ts` | The address of the default route, read from the system's routing table (`/proc/net/route`, `route -n get default`, `route print`): where NAT-PMP is asked |

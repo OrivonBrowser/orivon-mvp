@@ -295,7 +295,18 @@ export function createSiteInfoController (ctx: SubsystemContext, trustSources: S
 
     usesFor,
 
-    useSwitch (origin, code, group, on) {
+    useFigures (origin, code, group) {
+      try {
+        const row = ctx.broker?.use.granted(origin).find((held) => held.code === code && held.group === group)
+        if (row === undefined || (row.dailyBudget === undefined && row.throughBudgets === undefined)) return undefined
+        return { ...(row.dailyBudget === undefined ? {} : { dailyBudget: row.dailyBudget }), ...(row.throughBudgets === undefined ? {} : { through: row.throughBudgets }) }
+      } catch (error) {
+        console.error('[site-info] a grant\'s limits could not be read:', error)
+        return undefined
+      }
+    },
+
+    useSwitch (origin, code, group, on, figures) {
       const broker = ctx.broker
       if (broker === undefined) return 'refused'
       if (parseStandardCode(code) === null || !isGroupId(group)) return 'refused'
@@ -307,7 +318,11 @@ export function createSiteInfoController (ctx: SubsystemContext, trustSources: S
         }
         const plan = broker.use.plan(origin, [code], [group])
         if (plan.codes[0]?.groups.some((candidate) => candidate.id === group) !== true) return 'refused'
-        broker.use.grant(origin, plan, { decision: 'remembered', groups: [{ code, groups: [group] }] })
+        // A grant takes one through figure for a group, and keeps those it already holds: one grant for each.
+        const [first, ...more] = figures?.through ?? []
+        for (const through of [first, ...more]) {
+          broker.use.grant(origin, plan, { decision: 'remembered', groups: [{ code, groups: [group], ...(figures?.dailyBudget === undefined ? {} : { budgets: { [group]: figures.dailyBudget } }), ...(through === undefined ? {} : { through: { [group]: through } }) }] })
+        }
         walletSwitched(origin, code, group, true)
         return 'ok'
       } catch (error) {

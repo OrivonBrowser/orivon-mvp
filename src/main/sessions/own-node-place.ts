@@ -33,7 +33,7 @@ export function onOwnNodePlaceChanged (listener: () => void): void {
 }
 
 /** An address as one spelling: an IPv4-mapped IPv6 literal is the IPv4 address it maps. */
-function spelled (host: string): string {
+export function spelledAddress (host: string): string {
   const bare = host.replace(/^\[|\]$/g, '').toLowerCase()
   const canonical = canonicalAddress(bare)
   return canonical === null ? bare : canonical.replace(/^::ffff:(?=\d+\.\d+\.\d+\.\d+$)/, '')
@@ -95,8 +95,8 @@ export function answerReachesOwnNode (address: string, place: OwnNodePlace, here
 export function reachesOwnNode (url: string, place: OwnNodePlace, here: readonly string[] | undefined): boolean {
   const parsed = parse(url)
   if (parsed === undefined || networkPort(parsed) !== place.port) return false
-  if (spelled(parsed.hostname) === spelled(place.host)) return true
-  const known = here === undefined ? undefined : new Set(here.map(spelled))
-  if (!namesLoopbackClass(place.host) && known !== undefined && !known.has(spelled(place.host))) return false
-  return namesLoopbackClass(parsed.hostname) || known?.has(spelled(parsed.hostname)) === true
+  if (spelledAddress(parsed.hostname) === spelledAddress(place.host)) return true
+  const known = here === undefined ? undefined : new Set(here.map(spelledAddress))
+  if (!namesLoopbackClass(place.host) && known !== undefined && !known.has(spelledAddress(place.host))) return false
+  return namesLoopbackClass(parsed.hostname) || known?.has(spelledAddress(parsed.hostname)) === true
 }

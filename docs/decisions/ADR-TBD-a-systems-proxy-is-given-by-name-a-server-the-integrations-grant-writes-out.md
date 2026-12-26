@@ -26,7 +26,8 @@ no `.eth` page opened, while an ordinary page did, since a browser gives its pro
   part the proxy refuses.
 
 ## Reasoning
-A name written out in the grant is one the person was shown and the integration cannot vary, and the certificate says who answered. What is
+A name written out in the grant is one the person accepted and the integration cannot vary, and the certificate says who answered. Beside a
+wildcard the question's row would not show it, so the row names each such server, and an update that newly names one is asked about. What is
 given up is the check of the address: the proxy may resolve that name to a server of its own network, which must then hold a certificate
 for it.
 

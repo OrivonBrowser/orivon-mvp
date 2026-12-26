@@ -13,7 +13,7 @@ manifest's `protocols` (`magnet:`), or that an installed integration declares, g
 | `in-place-links.ts` | `activeInPlaceRow`: the scheme's active row when it is an installed link-scheme integration that declares `opens: 'payment'` and is not revoked, and the `InPlaceLinks` type the payments side gives main (`open(row, url, from)`) |
 | `scheme-routing.ts` | What the external-link gate calls (`LinkRouting`) and what the control channel reaches (`SchemeHost`): choose, remember, queue, `requestSchemeHandler`, `isSchemeHandler`, the hand-over to an installed row that reads the scheme's links in place, and `handsToSystem`: whether the scheme's choice is to go straight to the system's app (the gate reads it, and asks for the person's press first) |
 | `show-app.ts` | Shows the tab already on the app, else opens one in the window the link came from |
-| `grant-watch.ts` | Ending an app's last grant forgets the schemes it was the default for |
+| `grant-watch.ts` | Ending an app's last grant forgets the choices the browser remembers for it; a scheme an installed integration takes stays |
 | `install-scheme-routing.ts` | Wires all of the above to the running shell and publishes `ctx.schemeHost` |
 
 **What it depends on.** [`../sessions/external-links.ts`](../sessions/external-links.ts) (the gate's types and the scheme rules),

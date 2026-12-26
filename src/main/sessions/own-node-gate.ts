@@ -3,35 +3,20 @@
 // and registered again when the person names another node or forgets it. Match patterns cannot say 127.0.0.0/8, so it takes every URL, lets the
 // owner's predicate drop all but the node's port, and decides the host from this computer's interfaces, read afresh at each decision.
 
-import { networkInterfaces } from 'node:os'
 import { app, session } from 'electron'
 import type { Session } from 'electron'
 import { forEachAppSession } from '../../loader/electron/serve.js'
 import { createCancelLog } from '../diagnostics/cancel-log.js'
 import type { Subsystem } from '../registry.js'
-import { answerReachesOwnNode, interfaceAddresses, nameAsked, onOwnNodePlaceChanged, ownNodePlace, reachesOwnNode, requestsNodePort } from './own-node-place.js'
+import { answerReachesOwnNode, nameAsked, onOwnNodePlaceChanged, ownNodePlace, reachesOwnNode, requestsNodePort } from './own-node-place.js'
 import type { OwnNodePlace } from './own-node-place.js'
+import { addressesHere } from './own-port-question.js'
 import { webRequestOwnerFor } from './web-request-owner.js'
 import type { WebRequestHandlerHandle } from './web-request-owner.js'
 
 const installed = new WeakSet<Session>()
 const sessions = new Set<WeakRef<Session>>()
 const handles = new WeakMap<Session, WebRequestHandlerHandle>()
-let unreadSaid = false
-
-/** This computer's interface addresses now, or undefined when the system will not list them (said once: the gate then judges on the side of doubt). */
-function addressesHere (): readonly string[] | undefined {
-  try {
-    return interfaceAddresses(networkInterfaces())
-  } catch (error) {
-    if (!unreadSaid) {
-      unreadSaid = true
-      console.error('[own-node-gate] this computer\'s addresses could not be listed; a node named by a network address is taken to be on this computer', error)
-    }
-    return undefined
-  }
-}
-
 /**
  * Whether the name `url` asks for leads to the node, by `target`'s own resolver. A request a proxy or a tunnel carries is not looked up: the name is resolved at the other end, and asking here
  * would tell this computer's resolver what was asked for. A name that does not resolve connects to nothing.
