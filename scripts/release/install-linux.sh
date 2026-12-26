@@ -84,7 +84,8 @@ for release in releases if isinstance(releases, list) else []:
 if best:
     print("\n".join(best[1:]))
 PYTHON
-  printf '%s' "$1" | python3 -c "$code"
+  # -I: no module from the folder the person runs this in is loaded in place of one of Python's own.
+  printf '%s' "$1" | python3 -I -c "$code"
 }
 
 pick_with_jq () {
@@ -133,6 +134,8 @@ if [ ! -x "$here/app/AppRun" ]; then
   echo "[orivon] $here/app/AppRun is missing: run the install command again to repair this install." >&2
   exit 1
 fi
+# A program that is an AppImage hands these to what it starts, and AppRun would then look for Orivon inside that one.
+unset APPDIR APPIMAGE ARGV0 OWD
 exec "$here/app/AppRun" "$@"
 LAUNCHER
   chmod 755 "$1"
@@ -242,6 +245,16 @@ remove_old_tree () {
 missing_libraries () {
   command -v ldd >/dev/null 2>&1 || return 0
   ldd "$1" 2>/dev/null | awk '/=> not found/ { print $1 }' | sort -u | tr '\n' ' '
+}
+
+# Prints why Chromium's sandbox will be off on this system, or nothing. electron-builder's AppRun, which the launcher
+# runs, adds --no-sandbox exactly where `unshare -Ur true` does not succeed, so the same command is asked here.
+sandbox_off_reason () {
+  if ! command -v unshare >/dev/null 2>&1; then
+    echo "the unshare program (package util-linux) is not installed"
+  elif ! unshare -Ur true >/dev/null 2>&1; then
+    echo "this system does not let a program make a user namespace (Ubuntu 24.04 does this unless told otherwise)"
+  fi
 }
 
 # Unpacks the AppImage in $1 (an absolute path, run from its own folder or a copy) into $2/app. The unpacked tree is
@@ -396,6 +409,13 @@ main () {
     say "Start it from a terminal with: $lib_dir/orivon"
   fi
   say "Run this command again at any time to update Orivon."
+  local unsandboxed
+  unsandboxed=$(sandbox_off_reason)
+  if [ -n "$unsandboxed" ]; then
+    say "WARNING: Orivon will run here with Chromium's sandbox OFF, because $unsandboxed."
+    say "  A web page that exploits a fault in the browser could then reach your files."
+    say "  The .deb package runs with the sandbox on: https://github.com/$REPO/releases"
+  fi
   local lacking
   lacking=$(missing_libraries "$lib_dir/app/orivon") || lacking=""
   if [ -n "$lacking" ]; then

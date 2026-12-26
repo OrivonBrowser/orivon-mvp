@@ -34,7 +34,9 @@ if [ -n "${OLD_UPSTREAM:-}" ]; then
       echo "same" > result
       exit 0
     fi
-    pkgrel=$((${OLD_PKGREL:-1} + 1))
+    # It comes from the AUR's PKGBUILD, and Bash runs commands written into an arithmetic operand: digits only.
+    [[ ${OLD_PKGREL:-1} =~ ^[0-9]+$ ]] || { echo "the pkgrel the AUR holds is not a whole number" >&2; exit 1; }
+    pkgrel=$((10#${OLD_PKGREL:-1} + 1))
   fi
 fi
 

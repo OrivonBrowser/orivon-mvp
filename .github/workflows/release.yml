@@ -6,29 +6,13 @@ name: Release
 # writes its description (CHANGELOG section, which file suits which computer, IPFS CID). The
 # Windows leg also builds the Store package (artifact `store-msix`, never attached to a release).
 # The winget, store and aur jobs then offer the release to winget-pkgs, Partner Center and the AUR;
-# run by hand with a tag, those three offer that published release again. A pull request that
-# touches packaging runs the build jobs without publishing. A pinning node puts each release on
+# run by hand with a tag, those three offer that published release again. Run by hand without
+# one, it packages and tests on every system and keeps no package. The program comes finished, from a
+# file kept with the releases (the package job names its hash). A pinning node puts each release on
 # IPFS (scripts/hosting/pin-releases.sh).
 on:
   release:
     types: [published]
-  pull_request:
-    paths:
-      - electron-builder.yml
-      - build/**
-      - scripts/release/smoke-packaged.mjs
-      - scripts/release/smoke-orivon-link.mjs
-      - scripts/qa/first-start-probe.mjs
-      - scripts/qa/start-budget.mjs
-      - scripts/qa/start-launch.mjs
-      - scripts/qa/quit-app.mjs
-      - scripts/qa/bare-app/**
-      - scripts/ci/fetch-release-package.mjs
-      - scripts/hosting/pin-releases.sh
-      - scripts/release/install-macos.sh
-      - scripts/release/install-linux.sh
-      - scripts/release/install-windows.ps1
-      - .github/workflows/release.yml
   workflow_dispatch:
     inputs:
       tag:
@@ -77,54 +61,11 @@ jobs:
           TAG: ${{ github.event.release.tag_name }}
         run: node scripts/release/release-preflight.mjs --tag "$TAG" --max-age-days "$MAX_CHECKPOINT_AGE_DAYS"
 
-  # The real uBlock Origin must load and block on the Electron this release ships: the same spec the pull request
-  # gate runs (ci.yml, ublock-gate), here on every release, since it costs one Linux runner for a few minutes and
-  # a release is the one place an Electron upgrade that slipped through unnoticed would reach people. The packages
-  # are not built until it passes.
-  ublock:
-    needs: preflight
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
-        with:
-          node-version: '24'
-          cache: npm
-
-      - run: npm ci
-
-      - name: Fetch the pinned uBlock Origin package, failing if it cannot be had
-        run: node scripts/build/fetch-bundled-extensions.mjs --required
-
-      - name: Install a virtual display
-        run: sudo apt-get update && sudo apt-get install -y xvfb
-
-      - name: Enable Chromium's setuid sandbox helper
-        run: |
-          sudo chown root:root node_modules/electron/dist/chrome-sandbox
-          sudo chmod 4755 node_modules/electron/dist/chrome-sandbox
-
-      - name: Build with the developer-only hooks the spec needs
-        run: node scripts/build/build-e2e.mjs
-
-      - name: uBlock Origin loads and blocks on this Electron
-        run: >-
-          xvfb-run -a node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts
-          test/extensions/e2e-extensions-profiles-ublock.test.ts
-
-      - name: Upload failure evidence
-        if: failure()
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
-        with:
-          name: qa-artifacts-ublock
-          path: qa-artifacts/latest/
-          if-no-files-found: ignore
-          retention-days: 7
-
   package:
-    needs: ublock
+    needs: preflight
+    # A draft release is read only with write access; the one step that fetches the program holds the token.
+    permissions:
+      contents: write
     name: package (${{ matrix.platform }})
     if: ${{ inputs.tag == '' }}
     strategy:
@@ -150,11 +91,26 @@ jobs:
         shell: bash
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
 
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: '24'
           cache: npm
+
+      # The finished program: Orivon's source is not here. The file is checked against the hash written in this workflow.
+      - name: Fetch the finished program
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PROGRAM_ASSET: '946708284'
+          PROGRAM_SHA256: 43e38c9d9c0df450e90aed9be1cb24bd3d9b4bd2954325944a3fcba5587717df
+        run: |
+          set -euo pipefail
+          gh api -H 'Accept: application/octet-stream' "repos/$GITHUB_REPOSITORY/releases/assets/$PROGRAM_ASSET" > "$RUNNER_TEMP/program.tar.gz"
+          node -e 'const c=require("node:crypto"),f=require("node:fs");const h=c.createHash("sha256").update(f.readFileSync(process.argv[1])).digest("hex");if(h!==process.env.PROGRAM_SHA256){console.error("::error::the program is not the one this workflow names");process.exit(1)}' "$RUNNER_TEMP/program.tar.gz"
+          tar --force-local -xzf "$RUNNER_TEMP/program.tar.gz" || tar -xzf "$RUNNER_TEMP/program.tar.gz"
+          test -f out/main/start.js
 
       - run: npm ci
 
@@ -168,7 +124,7 @@ jobs:
       # electron-builder skips all macOS signing on a pull request unless told otherwise, and
       # an unsigned arm64 app does not launch. A pull request has no secret, so macOS is signed ad hoc.
       - name: Package
-        if: ${{ matrix.platform != 'mac' || github.event_name == 'pull_request' }}
+        if: ${{ matrix.platform != 'mac' }}
         env:
           CSC_FOR_PULL_REQUEST: 'true'
         run: npm run package:${{ matrix.platform }}
@@ -658,7 +614,9 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
+      # Only for a release: anyone signed in to GitHub can download an artifact of a public run, so a trial keeps no package.
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: github.event_name == 'release'
         with:
           name: orivon-${{ matrix.platform }}
           path: ${{ matrix.files }}
@@ -670,7 +628,7 @@ jobs:
       # the owner downloads it here to upload by hand when that job cannot (release-checklist.md), hence the
       # longer retention.
       - name: Keep the Store package for the store job and for upload by hand
-        if: matrix.platform == 'win'
+        if: matrix.platform == 'win' && github.event_name == 'release'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: store-msix
@@ -704,7 +662,7 @@ jobs:
   # The CID of the release's files as one directory, with the same Kubo and flags a pinning node
   # uses to add them, so the node can refuse files that do not add up to it.
   manifest:
-    if: ${{ inputs.tag == '' }}
+    if: github.event_name == 'release'
     needs: [package, flavours]
     runs-on: ubuntu-latest
     steps:
@@ -1126,6 +1084,7 @@ jobs:
               old_upstream=$(sed -n "s/^_upstream=//p" old-PKGBUILD | head -1)
               old_pkgrel=$(sed -n "s/^pkgrel=//p" old-PKGBUILD | head -1)
               old_sha=$(sed -n "s/^sha256sums=('\\(.*\\)')\$/\\1/p" old-PKGBUILD | head -1)
+              [[ $old_pkgrel =~ ^[0-9]*$ ]] || { echo "::error title=AUR::the AUR's PKGBUILD holds a pkgrel that is not a whole number."; exit 1; }
               ;;
             404) ;;
             *) echo "::error title=AUR::the AUR answered $code when asked for the current PKGBUILD of orivon-bin."; exit 1 ;;
@@ -1175,13 +1134,19 @@ jobs:
         run: |
           set -euo pipefail
           umask 077
+          # The build container could write aur/: a link there would be followed by the copy below.
+          for file in aur/PKGBUILD aur/.SRCINFO; do
+            if [ -L "$file" ] || [ ! -f "$file" ]; then echo "::error title=AUR::$file is not a regular file."; exit 1; fi
+          done
+          mkdir "$RUNNER_TEMP/aur-files"
+          cp aur/PKGBUILD aur/.SRCINFO "$RUNNER_TEMP/aur-files/"
           mkdir -p "$RUNNER_TEMP/ssh"
           printf '%s\n' "$AUR_SSH_PRIVATE_KEY" > "$RUNNER_TEMP/ssh/key"
           # The AUR's ed25519 host key, SHA256:RFzBCUItH9LZS0cKB5UE6ceAYhBD5C8GeOBip8Z11+4, as the AUR announces it.
           echo 'aur.archlinux.org ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIEuBKrPzbawxA/k2g6NcyV5jmqwJ2s+zpgZGZ7tpLIcN' > "$RUNNER_TEMP/ssh/known_hosts"
           export GIT_SSH_COMMAND="ssh -i $RUNNER_TEMP/ssh/key -o IdentitiesOnly=yes -o UserKnownHostsFile=$RUNNER_TEMP/ssh/known_hosts -o StrictHostKeyChecking=yes -o HostKeyAlgorithms=ssh-ed25519"
           git clone ssh://aur@aur.archlinux.org/orivon-bin.git aur-repo
-          cp aur/PKGBUILD aur/.SRCINFO aur-repo/
+          cp "$RUNNER_TEMP/aur-files/PKGBUILD" "$RUNNER_TEMP/aur-files/.SRCINFO" aur-repo/
           cd aur-repo
           git checkout -B master
           git add PKGBUILD .SRCINFO

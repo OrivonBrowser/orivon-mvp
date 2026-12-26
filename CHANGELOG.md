@@ -10,6 +10,11 @@ Each section below lists what that release carried; `[Unreleased]` is what has l
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-26
+
+Release, published 2026-12-26. [Release page](https://github.com/OrivonBrowser/orivon-mvp/releases/tag/v0.2.0).
+From this version on Orivon's source is not published. The package carries its licence, the Business Source License 1.1; versions up to 0.1.2 stay under AGPL-3.0-only.
+
 ### Changed for apps
 
 What an app that runs on Orivon must now do differently. One line per behaviour, naming its id from
@@ -17,6 +22,8 @@ What an app that runs on Orivon must now do differently. One line per behaviour,
 now do and which ports to recheck. CI requires a line here for a row of that page that is rewritten or removed, and for a change to the
 public surface of `src/contracts/` (named `contracts/<file>`).
 
+- **`orivon.use`**, **`orivon.pay`**, **`orivon.fetch`**, **`orivon.integrations`**: new members of `window.orivon`. Each is asked about once and answers `undefined` on an earlier Orivon: look for the member before calling it.
+- **`net.udp.sendLan`**: new. An app that sends UDP to devices on the person's own network declares it. An Orivon before 0.2.0 refuses a manifest that names it.
 - **`tab-tunnel-carries-the-page-sockets`**: new. In a tab on a tunnel `orivon.net` goes through that tunnel: no network listener or bind, no address from `localAddresses`, no multicast, no chosen port to leave from, and a socket ends when its tunnel changes. An app that listens for others must handle the refusal.
 - **`tunnelled-website-children-leave-through-the-tunnel`**: new. Pages of one website in a direct tab and in a tunnel tab have child processes of their own.
 - **`orivon-shim`** 0.10.0: the Node shim's package on npm is named `orivon-shim`; `@orivon/shim` ends at 0.9.0. An app that bundles it installs `orivon-shim` and writes that name in its imports and its build. Recheck: every port that bundles the shim.
@@ -29,11 +36,30 @@ public surface of `src/contracts/` (named `contracts/<file>`).
 - **`site-program-runs`**, **`site-program-changed`**, **`site-program-needs-isolation`**, **`site-program-writes-past-2-mb`**, `orivon-shim` 0.12.0: new. `child_process.spawn` with `inPage: { sha256, files }` runs a WebAssembly (WASIX) program the site serves in its page, under the site's own permissions. A site built with that shim runs in Orivon 0.1.2 too. Recheck: none.
 - **`node-page-atomics-wait-thread-writes-past-2-mb`**, `orivon-shim` 0.12.0: new. A thread of a page that waits with `Atomics.wait` writes one open file past 2 MiB, where it failed with `ERR_ORIVON_FS_SYNC_UNSUPPORTED`. Recheck: a port whose threads write large files.
 
+### Added
+
+- **Integrations.** Settings > Integrations shows what your browser uses for each job: names, storage, wallet, payments, tunnels, search, scores and AI. Turn any of them off, or add one a site offers. Nothing a site offers is added without your yes.
+- **A built-in wallet** for Ethereum, Bitcoin and Nostr, behind the wallet button. Every signature is confirmed on Orivon's own sheet, which says what it does and how risky it is. Back your account up before you keep coins in it.
+- **Payments.** A site can ask to be paid, and Orivon lists the routes that can pay, with their fee and time. You choose one and confirm each step.
+- **An AI agent**, off until you turn it on. It works in a panel beside the page with an AI model you connect, and you choose what it may do.
+- **`web3://` addresses** open as pages, read from Ethereum through the light client on your computer.
+- **Publishing.** A site you allow can publish a folder from your computer to IPFS or Swarm, after you confirm it.
+- **More tunnels.** A site can offer a tunnel of its own beside Nym and your proxy, and each tab, site or app can use a different one.
+
+### Changed
+
+- **uBlock Origin can be removed**, like any other integration.
+- **Usage statistics are asked about again** if you had turned them on: a new report counts the integration packages you added through a Featured site.
+
 ### Fixed
 
 - **An app with network access, opened in a tab on a tunnel, no longer connects directly.** Everything it opens leaves through that tab's tunnel or not at all: connections, packets, name lookups, child processes and the pages it shows inside its own.
 - **What Orivon asks about a page leaves by that page's tunnel**: its score, its icon and the files of a first visit, also after the tab has gone elsewhere.
 - **Closing a site's first question while one of its files is still being saved no longer closes the whole browser.**
+
+### Security
+
+- **Many security repairs across the browser.** If you use an earlier version, update.
 
 ## [0.1.2] - 2026-12-24
 
