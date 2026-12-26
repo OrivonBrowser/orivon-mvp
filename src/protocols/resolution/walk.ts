@@ -81,13 +81,14 @@ export const isCheckedSource = (type: RecordType | undefined, hasDdoc: boolean, 
   (record === undefined || unprovenSourceOf(record.provenance) === undefined) && type !== 'web3' && ((type !== 'https' && type !== 'http') || hasDdoc)
 
 /**
- * The records of a walk as the hold reads them. A name resolver's word that it proved where a name points lifts the hold on its records only while main counts the word of its row
- * (`counts`: how the person's Web3 Score providers rate it). Asked only where the hold could apply: a site with permissions not yet confirmed for a source that proves nothing.
+ * A resolved name as every reader of its records takes it: the hold, what a grant is recorded under and a service worker. A name resolver's word that it proved
+ * where a name points stands only while main counts the word of its row (`counts`: how the person's Web3 Score providers rate it).
  */
-export async function asCounted (records: readonly NameRecord[], row: string | undefined, held: readonly HeldTransport[] | undefined, counts: ((row: string, signal?: AbortSignal) => Promise<boolean>) | undefined, signal?: AbortSignal): Promise<readonly NameRecord[]> {
+export async function asCounted<T extends { readonly records: readonly NameRecord[], readonly row?: string | undefined }> (resolved: T, counts: ((row: string, signal?: AbortSignal) => Promise<boolean>) | undefined, signal?: AbortSignal): Promise<T> {
+  const { records, row } = resolved
   const claims = (record: NameRecord): boolean => record.provenance.via === 'integration' && record.provenance.proven
-  if (row === undefined || counts === undefined || held?.includes('node') !== true || !records.some(claims) || await counts(row, signal)) return records
-  return records.map((record) => record.provenance.via === 'integration' ? { ...record, provenance: { ...record.provenance, proven: false } } : record)
+  if (row === undefined || counts === undefined || !records.some(claims) || await counts(row, signal)) return resolved
+  return { ...resolved, records: records.map((record) => record.provenance.via === 'integration' ? { ...record, provenance: { ...record.provenance, proven: false } } : record) }
 }
 
 /** The step that loads `record` through the row `row` of record type `type`, `hasDdoc` saying whether the name has a DDOC record. */

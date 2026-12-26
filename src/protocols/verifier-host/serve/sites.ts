@@ -466,13 +466,13 @@ export class Sites {
       const unproved = early.servesAhead ? await early.serveAhead(progress, loading) : undefined
       if (unproved !== undefined) return { ...record(unproved.resolved, unproved.walked), unproved: true as const }
       const served = lane ?? (toPage?.aborted === true ? 'page' : undefined)
-      const resolved = fixed?.names ?? (claimed !== undefined && named !== undefined ? { name: claimed.name, resolver: claimed.claim.by.row, records: await valuesOfDnsName(named, claimed.scheme, stopped, this.dnsRecords) } : undefined) ?? await this.registry.resolve(host, stopped, progress, served === undefined ? undefined : { lane: served }).catch((error: unknown) => {
+      const resolved = await asCounted(fixed?.names ?? (claimed !== undefined && named !== undefined ? { name: claimed.name, resolver: claimed.claim.by.row, records: await valuesOfDnsName(named, claimed.scheme, stopped, this.dnsRecords) } : undefined) ?? await this.registry.resolve(host, stopped, progress, served === undefined ? undefined : { lane: served }).catch((error: unknown) => {
         if (!stopped.aborted) this.tellRow(host, undefined)
         throw error
-      })
+      }), this.readerCounts, stopped)
       stage = 'loading its content'
       watch.loadingContent()
-      const walked = await early.walk(resolved, progress, loading, async () => await this.registry.walk(resolved.name, await asCounted(resolved.records, resolved.row, choice.holdUnchecked, this.readerCounts, stopped), {
+      const walked = await early.walk(resolved, progress, loading, async () => await this.registry.walk(resolved.name, resolved.records, {
         order, signal: stopped, deadlineAt, time, progress, loading,
         ...(fixed !== undefined && { party: fixed.party, checkedOnly: true as const, ...(fixed.readerCounts !== undefined && { readerCounts: fixed.readerCounts }) }),
         ...(choice.from !== undefined && { prefer: choice.from }),

@@ -2,6 +2,7 @@
 
 import { describe, expect, it, vi } from 'vitest'
 import { asCounted, isHeldStep, tryStep } from '../resolution/walk.js'
+import { loadedUnderOf } from '../resolution/loaded-under.js'
 import type { NameRecord } from '../resolution/records.js'
 import { ipfsContent } from '../resolution/tests/content-pointers.test-helpers.js'
 
@@ -9,18 +10,21 @@ const record: NameRecord = { type: 'contenthash', pointer: ipfsContent('bafybeig
 const held = (records: readonly NameRecord[]): boolean => isHeldStep(tryStep('ipfs', 'ipfs', records[0]!, false), ['node'])
 
 describe('a proof a name resolver says of itself', () => {
-  it('stands while its row\'s word counts, and is asked only where a hold could apply', async () => {
+  const named = { name: 'site.eth', records: [record], row: 'r1' }
+
+  it('stands while its row\'s word counts, and is asked only of a resolver that says it proved something', async () => {
     const counts = vi.fn(async () => true)
-    expect(held(await asCounted([record], 'r1', ['node'], counts))).toBe(false)
+    expect(await asCounted(named, counts)).toBe(named)
     expect(counts).toHaveBeenCalledWith('r1', undefined)
     counts.mockClear()
-    await asCounted([record], 'r1', ['https'], counts)
-    await asCounted([record], undefined, ['node'], counts)
-    await asCounted([{ ...record, provenance: { via: 'address' } }], 'r1', ['node'], counts)
+    await asCounted({ ...named, row: undefined }, counts)
+    await asCounted({ ...named, records: [{ ...record, provenance: { via: 'address' as const } }] }, counts)
     expect(counts).not.toHaveBeenCalled()
   })
 
-  it('does not lift the hold once that word does not count', async () => {
-    expect(held(await asCounted([record], 'r1', ['node'], async () => false))).toBe(true)
+  it('is disbelieved everywhere once that word does not count: the hold, the grant recorded and a service worker read the same record', async () => {
+    const { records } = await asCounted(named, async () => false)
+    expect(held(records)).toBe(true)
+    expect(loadedUnderOf({ pointers: [{ step: 'contenthash', name: named.name, pointer: record.pointer, provenance: records[0]!.provenance }] })).toBe('unchecked-https')
   })
 })
