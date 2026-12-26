@@ -44,6 +44,37 @@ describe('calls that overlap', () => {
     await holds(300)
   })
 
+  it('give the bytes of a file back once when two truncating opens, or one and a save, meet', async () => {
+    const { broker, holds } = await setUp()
+    await broker.fs.writeFile(APP, 'keep', bytes(300))
+    await broker.fs.writeFile(APP, 'a', bytes(600))
+    const opened = await Promise.all([broker.fs.open(APP, 'a', 'w'), broker.fs.open(APP, 'a', 'w+')])
+    await Promise.all(opened.map(async (handle) => { await handle.close() }))
+    await holds(300)
+    await broker.fs.writeFile(APP, 'a', bytes(600))
+    const [handle] = await Promise.all([broker.fs.open(APP, 'a', 'w'), broker.fs.writeFile(APP, 'a', bytes(0))])
+    await handle.close()
+    await holds(300)
+  })
+
+  it('give a picked folder\'s bytes back once when two truncating saves meet', async () => {
+    const picked = mkdtempSync(join(tmpdir(), 'orivon-picked-'))
+    dirs.push(picked)
+    const userData = mkdtempSync(join(tmpdir(), 'orivon-overlap-'))
+    dirs.push(userData)
+    const broker = createBroker(baseDeps({ fs: nodeFs(userData), pickPath: async () => ({ canceled: false, paths: [picked] }) }))
+    await broker.registerApp(APP, manifestWith({ fs: { quotaBytes: 1000 } }))
+    await broker.grant(APP, 'fs', [])
+    const folder = await broker.fs.userSelected(APP, { directory: true })
+    if (folder === null) throw new Error('no folder')
+    await broker.fs.writeFile(APP, 'keep', bytes(300))
+    await folder.writeFile('a', bytes(600))
+    const opened = await Promise.all([folder.open('a', 'w'), folder.open('a', 'w')])
+    await Promise.all(opened.map(async (handle) => { await handle.close() }))
+    await expect(broker.fs.writeFile(APP, 'probe', bytes(701))).rejects.toMatchObject({ code: 'limit' })
+    await broker.fs.writeFile(APP, 'probe', bytes(700))
+  })
+
   it('count a positional write that meets a truncate of the same file', async () => {
     const { broker, root, holds } = await setUp()
     await broker.fs.writeFile(APP, 'a', bytes(600))
