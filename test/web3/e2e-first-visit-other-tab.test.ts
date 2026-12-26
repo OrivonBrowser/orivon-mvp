@@ -167,7 +167,9 @@ it('[app:first-visit-leaves-no-page-of-the-website-running] closes a blank popup
       await waitFor(async () => (await pagesOfOrigin(running, origin)).some(showsWebsite), 30_000)
       await running.evaluate(async ({ webContents }, site) => {
         const page = webContents.getAllWebContents().find((one) => !one.isDestroyed() && one.getURL().startsWith(site))
-        await page?.executeJavaScript('window.beside = window.open("about:blank"); window.beside.opener = null; true', true)
+        // Opened by a click, as the pop-up blocker lets through.
+        await page?.executeJavaScript('document.documentElement.addEventListener("click", () => { const beside = window.open("about:blank"); beside.opener = null; window.beside = beside }, { once: true }); true')
+        for (const type of ['mouseDown', 'mouseUp'] as const) page?.sendInputEvent({ type, x: 20, y: 12, button: 'left', clickCount: 1 })
       }, origin)
       let popups: Awaited<ReturnType<typeof blanks>> = []
       await waitFor(async () => { popups = await blanks(); return popups.length === 1 && popups[0]?.linked === false }, 15_000)
