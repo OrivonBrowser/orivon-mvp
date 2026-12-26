@@ -81,7 +81,8 @@ export interface SiteExtensions {
 export type CarriedResult =
   /** `notAdded`: why a further extension of the request was refused, for the person to be told. */
   | { readonly outcome: 'installed', readonly ids: readonly string[], readonly notAdded?: string }
-  | { readonly outcome: 'cancelled' }
+  /** `declined`: the person turned the extension's question away. */
+  | { readonly outcome: 'cancelled', readonly declined?: true }
   | { readonly outcome: 'refused', readonly refusals: readonly (Refusal | RunRefusal)[] }
 
 /** The hash an extension's declaration pins. */
@@ -141,7 +142,7 @@ export async function installCarried (deps: CarriedInstallDeps, plan: InstallPla
       const movesFrom = plan.package?.replaces
       const added = await extensions.install({ ...read.file, ...(publisher === undefined ? {} : { publisher }), ...(movesFrom === undefined ? {} : { movesFrom }) }, request.caller)
       if (added.installed) ids.push(item.id)
-      else return ended(added.declined ? { outcome: 'cancelled' } : { outcome: 'refused', refusals: [extensionNotAdded(added.reason)] })
+      else return ended(added.declined ? { outcome: 'cancelled', declined: true } : { outcome: 'refused', refusals: [extensionNotAdded(added.reason)] })
     }
     return { outcome: 'installed', ids }
   } finally {

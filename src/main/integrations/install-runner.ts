@@ -409,7 +409,7 @@ async function installPlanned (deps: InstallRunDeps, request: InstallRunRequest,
   if ('refusal' in fetched && fetched.refusal.code === 'other-bundle' && deps.updates !== undefined) {
     const first = await deps.updates.beforeInstall(request.hintedUrl, request.caller, request.signal, updated)
     if (typeof first === 'object') return done(refused(first.refused))
-    if (first === 'cancelled') return done({ outcome: 'cancelled' })
+    if (first === 'cancelled') return done({ outcome: 'cancelled', declined: true })
     if (first === 'updated') fetched = await fetchFiles(deps, plan, items, request)
   }
   if ('refusal' in fetched) return done(refused(fetched.refusal))
