@@ -12,14 +12,17 @@ const NOTICES = [
   { file: join(import.meta.dirname, '../../../docs/privacy/notice.it.md'), heading: 'Cosa invia la telemetria' }
 ]
 
+/** Fields the released browser sends that the code here does not: the packages report, sent from 0.2.0 on. The notice covers both. */
+const SENT_FROM_0_2_0 = ['packages']
+
 describe('the privacy notice and the payloads', () => {
   const state = { ...fold([]), perSite: { '2026-10': { 'web3:a.eth': 10 } }, perApp: { shell: { '2026-10': { activeSec: 10, backgroundSec: 1 } } } }
   const usage = buildUsagePayload(state, { installId: 'ab'.repeat(16), stream: 'cd'.repeat(16), country: 'IT', flavour: null, version: '0.1.0', period: '2026-10' })
   const sites = buildSitesPayload(state, { installId: 'ab'.repeat(16), stream: 'cd'.repeat(16), version: '0.1.0', period: '2026-10' })
   const erase = buildErasePayload('ab'.repeat(16))
 
-  it.each(NOTICES)('lists exactly the fields of the three payloads in $file', ({ file, heading }) => {
-    const sent = new Set([usage, sites, erase].flatMap((payload) => fieldPaths(payload)))
+  it.each(NOTICES)('lists exactly the fields of the three payloads, and of the one 0.2.0 adds, in $file', ({ file, heading }) => {
+    const sent = new Set([...[usage, sites, erase].flatMap((payload) => fieldPaths(payload)), ...SENT_FROM_0_2_0])
     const listed = new Set(noticeFields(readFileSync(file, 'utf8'), heading))
     expect([...listed].filter((field) => !sent.has(field))).toEqual([])
     expect([...sent].filter((field) => !listed.has(field))).toEqual([])
