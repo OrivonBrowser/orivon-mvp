@@ -52,3 +52,7 @@ take the association by sending first; a request that declares port 0 is refused
 ## An internet name under a resolver placed above the engine
 
 `path-answer.ts` says what such a name (under `*`, or `.com`) is for a connection Orivon dials itself: a read of a site, a socket of an integration or of an unrouted app. The name chain is asked, as a front asks it: the addresses it gives are judged like any other, a name it leaves to the engine is looked up as any other, and content, no answer and a name outside the internet's own are refused. A routed app is still refused, since its route's far end would look the name up past the resolver.
+
+## Whether a held window has a proxy
+
+A private window held to a tunnel follows no setting of this computer, so its mirror never reads them. `systemUsesProxy` still has to say whether the computer has a proxy, so there it has the settings read for each question (`ProxyMirror.look`) and judges them with Chromium's answers. Nothing read is kept or applied, and the guards on names go on treating the window's settings as unknown.
