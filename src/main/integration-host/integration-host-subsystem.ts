@@ -2,7 +2,7 @@
 // Hosts are started on demand and by nothing at launch. Must be listed after integrationsSubsystem and routeSubsystem, and
 // before integrationInstallSubsystem, which ends a host before it removes the integration.
 import { additionalProtectedRoots } from '../../broker/transport/picker-guard-wiring.js'
-import { systemDownloadsFolder } from '../downloads/folder-runner.js'
+import { downloadFolders } from '../downloads/folder-runner.js'
 import { MessageChannelMain, app } from 'electron'
 import type { MessagePortMain, WebContents } from 'electron'
 import { join } from 'node:path'
@@ -168,7 +168,7 @@ export function createIntegrationHostSubsystem (): Subsystem {
         const adapter = made.adapterOf(principal, route)
         return adapter !== undefined && (bridges.get(adapter)?.size() ?? 0) > 0
       }
-      natives = createNativeHosts({ integrations, broker: () => ctx.broker, limiter, privateSession: ctx.privateSession, home: app.getPath('home'), webFolders: [userData, ...additionalProtectedRoots(app), systemDownloadsFolder()], workRoot: join(userData, 'native-work'), log: warn })
+      natives = createNativeHosts({ integrations, broker: () => ctx.broker, limiter, privateSession: ctx.privateSession, home: app.getPath('home'), webFolders: () => [userData, ...additionalProtectedRoots(app), ...downloadFolders(app.getPath('home'))], workRoot: join(userData, 'native-work'), log: warn })
       const programs = natives
       integrations.onChange(() => { programs.recheck() })
       integrations.grants.onChange(() => { programs.recheck() })

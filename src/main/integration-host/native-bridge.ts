@@ -31,8 +31,8 @@ export interface NativeHostsDeps {
   readonly limiter: ControlLimiter | undefined
   readonly privateSession: boolean
   readonly home: string
-  /** The folders a website can put a file into; no program is started from inside one. */
-  readonly webFolders: readonly string[]
+  /** The folders a website can put a file into, asked at each look for a program; no program is started from inside one. */
+  readonly webFolders: () => readonly string[]
   readonly workRoot: string
   readonly log: (line: string) => void
 }
@@ -52,7 +52,7 @@ export function nativeDoorOf (deps: NativeHostsDeps, spec: Pick<HostSpec, 'princ
     },
     // A host that tests an install, or one a site brings for itself, runs no program; a private window runs one only where the row says it may.
     runs: () => spec.kind === 'installed' && integrationRuns(deps.integrations.entries(), spec.principal, agentsOn()) && (!deps.privateSession || rows().every(allowedInPrivateWindows)),
-    finder: { platform: process.platform, env: process.env, home: deps.home, webFolders: deps.webFolders },
+    finder: { platform: process.platform, env: process.env, home: deps.home, get webFolders () { return deps.webFolders() } },
     workRoot: deps.workRoot,
     log: deps.log
   })
