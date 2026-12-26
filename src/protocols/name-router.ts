@@ -3,6 +3,7 @@
 // computed from the ordered groups of name resolvers, and the per-host decision a front records before TLS. Pure: the
 // registry feeds it (`src/main/verifier/name-router-feed.ts`) and every reader asks it. Rationale: README.md.
 
+import { askedRows, asksWithEngine } from './name-rows.js'
 import { ADDRESS_SUFFIX } from './protocol.js'
 import { RESERVED_TOP_LEVEL_DOMAINS } from './reserved-names.js'
 import { isDnsLabel } from './resolution/dns-name.js'
@@ -182,18 +183,6 @@ const sameSet = (a: ReadonlySet<string>, b: ReadonlySet<string>): boolean => a.s
 /** The rows of every group as text, in a fixed order of groups, so two tables hold the same rows exactly when their texts are equal. */
 const rowsKey = (rows: ReadonlyMap<string, readonly NameRow[]>): string => JSON.stringify([...rows].sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0))
 
-/** The integration rows of a group that are on and asked before the chain ends: those above the engine row, up to a row that is stopped or revoked, which ends it. */
-function askedRows (rows: readonly NameRow[]): NameRow[] {
-  const asked: NameRow[] = []
-  for (const row of rows) {
-    if (row.state === 'off') continue
-    if (row.kind === 'engine') break
-    if (row.state !== 'on') break
-    asked.push(row)
-  }
-  return asked
-}
-
 export class NameRouter {
   readonly #now: () => number
   readonly #log: (message: string) => void
@@ -343,11 +332,10 @@ export class NameRouter {
     return domain !== undefined && !RESERVED_TOP_LEVEL_DOMAINS.has(domain) && askedRows(this.#rows.get(domain) ?? this.#rows.get('*') ?? []).length > 0
   }
 
-  /** Whether the row `id` is one of those asked for `host`, in a group whose engine row is on: a row left out of its own question may then leave the name to the engine. */
+  /** Whether the row `id` is asked for `host` in a group that then leaves the name to the engine (`asksWithEngine`). */
   asksWithEngine (host: string, id: string): boolean {
     const domain = topLevelDomainOf(host)
-    const rows = domain === undefined ? [] : this.#rows.get(domain) ?? this.#rows.get('*') ?? []
-    return askedRows(rows).some((row) => row.id === id) && !rows.some((row) => row.kind === 'engine' && row.state === 'off')
+    return domain !== undefined && asksWithEngine(this.#rows.get(domain) ?? this.#rows.get('*') ?? [], id)
   }
 
   /** The path of a host, by its last label in any spelling. A single label and an address are the engine's. A trailing dot or an empty label is read as the domain it hides, so that a front can refuse the spelling instead of letting it through. */
