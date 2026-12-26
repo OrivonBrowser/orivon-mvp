@@ -2,13 +2,21 @@
 // a built-in keeps of its own. Each takes a second press. A built-in is turned off, never removed.
 import { h } from '../../../shared/dom.js'
 import { pathFor } from '../../router.js'
-import type { EntrySection, PageContext } from '../../types.js'
+import { FOLDER_REMAINS_WORDS } from '../../model.js'
+import type { EntrySection, PageContext, Reply } from '../../types.js'
 import { command } from '../command.js'
 import { armedWords, confirmLabel, removeKey } from '../row.js'
 import { isArmed, press } from '../two-press.js'
 import { frame } from './frame.js'
 
 const TITLE = 'Actions'
+
+/** Moves to the list after a removal. The move hides the page's notice, so what is left on the computer is said again there. */
+export function afterRemoval (ctx: PageContext, reply: Reply, list: string): void {
+  if (!reply.ok) return
+  ctx.navigate(list)
+  if (reply.folderRemains === true) ctx.say(FOLDER_REMAINS_WORDS)
+}
 
 const backKey = (id: string): string => `use-built-in:${id}`
 const clearKey = (id: string): string => `clear-data:${id}`
@@ -59,7 +67,7 @@ export const actionsSection: EntrySection = {
         onclick: () => {
           press(removeKey({ id: entry.id }), () => {
             command(ctx, 'remove', { id: entry.id }, (reply) => {
-              if (reply.ok && first !== undefined) ctx.navigate(pathFor({ view: 'type', type: first.type }))
+              if (first !== undefined) afterRemoval(ctx, reply, pathFor({ view: 'type', type: first.type }))
             })
           })
         }
