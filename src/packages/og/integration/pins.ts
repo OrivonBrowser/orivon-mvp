@@ -19,6 +19,20 @@ export const PROXY: Address = '0x6023E55814DC00F094386d4eb7e17Ce49ab1A190'
 /** The one implementation of `PROXY` the resolver answers from. It cannot change its own code (EIP-6780); the proxy can be pointed elsewhere. */
 export const IMPLEMENTATION: Address = '0xdb50876f0924F67916C9891c9f369c8103dA1506'
 
+/** The OG.LIMO wrapper (ERC-1155): holds the registry entry of a name that joins it and gives its holder a token; it has sub-names. No upgrade function. */
+export const LIMO_WRAPPER: Address = '0xba2bDaC52EFe7706cC7979e2728E957A0E392bde'
+
+/** The OG Resolver: the text records of names in the OG.LIMO wrapper, written by their holder and by the delegates the holder names. No upgrade function. */
+export const LIMO_RESOLVER: Address = '0x0cF28f6720878D7eDb8Ab7021aC41A5F007e431e'
+
+/**
+ * The code of a child registrar this build reads: a minimal proxy to one implementation (45 bytes, compared whole), or a standalone
+ * contract known by the keccak-256 of its code. The holder of a name in the 2022 wrapper attaches one to its registry entry; any other
+ * code there is a registrar that says whatever it likes, so it is not read.
+ */
+export const CHILD_CLONE_CODE: Hex = '0x363d3d373d3d3d363d73b07bbc4c05c62879c10df7caf655621493931d645af43d82803e903d91602b57fd5bf3'
+export const CHILD_STANDALONE_CODE_HASH: Hex = '0x3233a093a7aea1186a8a9c9c2595a2559d2fe29552b0733275a8b11ebc8ae5bf'
+
 /** Multicall3, at the same address on every chain it is deployed to. Only its `aggregate3` is used, and only to read. */
 export const MULTICALL3: Address = '0xcA11bde05977b3631167028862bE2a173976CA11'
 
@@ -47,20 +61,43 @@ export const TOPICS = Object.freeze({
   /** `NewController(bytes32 indexed name, address indexed controller)` on the proxy. */
   newController: '0xe5108446a6097aab57fd36f346a515a78fddefa87d81662d44e0d7a463f92095',
   /** `Upgraded(address indexed implementation)` on the proxy. */
-  upgraded: '0xbc7cd75a20ee27fd9adebab32041f755214dbc6bffa90cc0225b39da2e5c2d3b'
+  upgraded: '0xbc7cd75a20ee27fd9adebab32041f755214dbc6bffa90cc0225b39da2e5c2d3b',
+  /** `OwnershipGeneration(bytes32 indexed node, uint256 generation)` on the OG.LIMO wrapper: a wrap, transfer or unwrap of a name. */
+  ownershipGeneration: '0xf74c16cb9a4a93714b78cee627a84fd0b6c3886f3d0626c3965641b8f94e458a',
+  /** `LegacyContentChanged(bytes32 indexed node, bytes32 content)` on the OG.LIMO wrapper: the holder wrote the registry's content slot through it. */
+  legacyContentChanged: '0xddf9507c4f14f3df8deb8ac10db31f7c63671768b62655280e9787bcd3b9c921',
+  /** `TextChanged(bytes32 indexed node, string key, string value)` on the OG Resolver. */
+  textChanged: '0xd8c9334b1a9c2f9da342a0a2b32629c1a229b6445dad78947f674b44444a7550',
+  /** `RecordChanged(bytes32 indexed label, address destination, bytes32 contentHash)` on a child registrar. */
+  recordChanged: '0x80f8ad7a3cd9c7a19c94ed3f57b1d8787f734ac7b4479ac06c0aa2aa29b5a600'
 } as const)
 
 /** The block each contract was created in: no log of it is older. */
-export const DEPLOY_BLOCKS = Object.freeze({ registry: 51807, wrapper: 15663114, proxy: 15829140 })
+export const DEPLOY_BLOCKS = Object.freeze({ registry: 51807, wrapper: 15663114, proxy: 15829140, limo: 26561619 })
 
 /** The text key each record type is read from, in the order the answer lists them. */
 export const TEXT_KEYS: readonly (readonly [string, string])[] = Object.freeze([
   ['content.ipfs', 'ipfs'], ['content.bzz', 'bzz'], ['content.arw', 'arw'], ['content.magnet', 'magnet'],
-  ['content.ethfs', 'ethfs'], ['content.https', 'https'], ['content.http', 'http'], ['content.ddoc', 'ddoc']
+  ['content.ethfs', 'ethfs'], ['content.https', 'https'], ['website.forward', 'https'], ['content.http', 'http'], ['content.ddoc', 'ddoc']
 ] as const)
 
 /** The key a site published by `web3://` uses. Written by other Linagee interfaces; the census keeps it for names that have one. */
 export const CONTRACT_KEY = 'contentcontract'
+
+/** The key of a name's site in the OG Resolver, the one its holder writes through the OG.LIMO wrapper's interfaces. */
+export const OG_CONTENT_KEY = 'contentHash'
+
+/** The key of an HTTPS forward, in the OG Resolver and in the 2022 resolver. */
+export const FORWARD_KEY = 'website.forward'
+
+/**
+ * The name under which the OG Resolver's forward stands among the records that count. It is not `FORWARD_KEY`, which stands for the 2022
+ * resolver's, so the answer can put each in its place.
+ */
+export const OG_FORWARD = 'og.website.forward'
+
+/** The name under which a child registrar's content of a sub-name stands among the records that count. */
+export const CHILD_CONTENT = 'registrar.content'
 
 /** Every key a census entry is cut for. */
 export const CENSUS_KEYS: readonly string[] = Object.freeze([...TEXT_KEYS.map(([key]) => key), CONTRACT_KEY])
