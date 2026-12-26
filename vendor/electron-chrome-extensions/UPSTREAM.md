@@ -970,7 +970,7 @@ and `api/common.ts`/`impl.ts` sit on the same import path and needed no patch of
     `resize` and `move`. Reason: a cached window kept the empty tab list it was first seen with.
 83. **`webNavigation` listeners keep their url filters.** `src/renderer/index.ts`: `addListener(callback, {
     url })` on the eight events that take filters calls back only for an address one `UrlFilter` matches, in the
-    page; a filter it does not know (`cidrBlocks` among them) throws, and filters that name
+    page (`cidrBlocks` against an address written as an IP); a filter it does not know throws, and filters that name
     no address (`{}`, an empty list) deliver everything, as in Chrome. Reason: the second argument was dropped, so
     a listener meant for one site ran for every site.
 84. **`chrome.windows.create` may answer no window.** `src/browser/impl.ts`: `createWindow` may resolve

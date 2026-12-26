@@ -191,6 +191,30 @@ export const injectExtensionAPIs = (extras: ReadonlyArray<() => void> = []) => {
       const query = (value: string) => (value === '' || value.startsWith('?') ? value : `?${value}`)
       const ports: Record<string, number> = { 'http:': 80, 'https:': 443, 'ws:': 80, 'wss:': 443, 'ftp:': 21 }
       type Part = (value: any) => (url: URL) => boolean
+      // The number an IP address in a URL's canonical form stands for; undefined for a name.
+      const address = (hostname: string): { bits: number; value: bigint } | undefined => {
+        const groups = (text: string) => (text === '' ? [] : text.split(':'))
+        if (hostname.startsWith('[')) {
+          const [head, tail] = hostname.slice(1, -1).split('::')
+          const before = groups(head!)
+          const after = groups(tail ?? '')
+          const all = [...before, ...Array(8 - before.length - after.length).fill('0'), ...after]
+          return { bits: 128, value: all.reduce((n, one) => (n << BigInt(16)) | BigInt(`0x${one}`), BigInt(0)) }
+        }
+        if (!/^\d+(\.\d+){3}$/.test(hostname)) return undefined
+        return { bits: 32, value: hostname.split('.').reduce((n, one) => (n << BigInt(8)) | BigInt(one), BigInt(0)) }
+      }
+      const block = (text: unknown) => {
+        const [literal, length, more] = String(text).split('/')
+        const spelled = literal!.includes(':') ? `[${literal}]` : literal
+        const start = address(new URL(`http://${spelled}/`).hostname)
+        const prefix = Number(length)
+        if (!start || more !== undefined || !/^\d+$/.test(length ?? '') || prefix > start.bits) {
+          throw new TypeError(`Invalid CIDR block '${String(text)}'`)
+        }
+        const shift = BigInt(start.bits - prefix)
+        return { bits: start.bits, shift, network: start.value >> shift }
+      }
       const without = (url: URL, search: boolean) => (search ? url.href.split('#')[0]! : url.href.split(/[?#]/)[0]!)
       const host = (url: URL) => `.${url.hostname}`
       const parts: Record<string, Part> = {
@@ -212,6 +236,13 @@ export const injectExtensionAPIs = (extras: ReadonlyArray<() => void> = []) => {
         urlSuffix: (v) => (u) => without(u, true).endsWith(v),
         urlMatches: (v) => { const re = new RegExp(v); return (u) => re.test(without(u, true)) },
         originAndPathMatches: (v) => { const re = new RegExp(v); return (u) => re.test(without(u, false)) },
+        cidrBlocks: (v: unknown[]) => {
+          const blocks = v.map(block)
+          return (u) => {
+            const ip = address(u.hostname)
+            return !!ip && blocks.some((one) => one.bits === ip.bits && ip.value >> one.shift === one.network)
+          }
+        },
         schemes: (v: string[]) => (u) => v.includes(u.protocol.slice(0, -1)),
         ports: (v: Array<number | [number, number]>) => (u) => {
           const port = u.port === '' ? ports[u.protocol] : Number(u.port)

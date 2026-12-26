@@ -150,7 +150,11 @@ describe('a webNavigation listener\'s url filters', () => {
     [{ originAndPathMatches: '/p$' }, 'https://x.test/p?q'],
     [{ schemes: ['https'] }, 'https://x.test/'],
     [{ ports: [80, [3000, 3010]] }, 'http://x.test:3005/'],
-    [{ ports: [443] }, 'https://x.test/']
+    [{ ports: [443] }, 'https://x.test/'],
+    [{ cidrBlocks: ['10.0.0.0/8'] }, 'http://10.200.3.4/'],
+    [{ cidrBlocks: ['192.168.1.7/32', '127.0.0.0/8'] }, 'http://127.1/'],
+    [{ cidrBlocks: ['fd00::/8'] }, 'http://[fd12::1]/'],
+    [{ cidrBlocks: ['::1/128'] }, 'http://[::1]:8080/']
   ])('delivers %j for %s', async (filter, url) => {
     expect(await heard(filter, url)).toBe(true)
   })
@@ -160,7 +164,11 @@ describe('a webNavigation listener\'s url filters', () => {
     [{ hostEquals: 'example.com' }, 'https://a.example.com/'],
     [{ hostSuffix: 'example.com', schemes: ['https'] }, 'http://example.com/'],
     [{ pathPrefix: '/a' }, 'https://x.test/b'],
-    [{ ports: [80] }, 'https://x.test/']
+    [{ ports: [80] }, 'https://x.test/'],
+    [{ cidrBlocks: ['10.0.0.0/8'] }, 'http://11.0.0.1/'],
+    [{ cidrBlocks: ['10.0.0.0/8'] }, 'http://10.example.com/'],
+    [{ cidrBlocks: ['0.0.0.0/0'] }, 'http://[fd12::1]/'],
+    [{ cidrBlocks: [] }, 'http://10.0.0.1/']
   ])('does not deliver %j for %s', async (filter, url) => {
     expect(await heard(filter, url)).toBe(false)
   })
@@ -194,7 +202,7 @@ describe('a webNavigation listener\'s url filters', () => {
     expect(listener).toHaveBeenCalledTimes(1)
   })
 
-  it.each([{ url: 'x.test' }, { url: [{ hostname: 'x' }] }, { url: [{ cidrBlocks: [] }] }, { url: [{ urlMatches: '(' }] }])('refuses the filter %j', async (filters) => {
+  it.each([{ url: 'x.test' }, { url: [{ hostname: 'x' }] }, { url: [{ cidrBlocks: ['10.0.0.0'] }] }, { url: [{ cidrBlocks: ['10.0.0.0/33'] }] }, { url: [{ urlMatches: '(' }] }])('refuses the filter %j', async (filters) => {
     const event = await navigation()
     expect(() => event.addListener(vi.fn(), filters)).toThrow()
     expect(event.hasListeners()).toBe(false)
