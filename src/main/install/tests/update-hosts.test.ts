@@ -22,10 +22,19 @@ describe('the hosts an update stops', () => {
       await pool.acquire(principalOf(id), () => specOf(id, 'nym'), 'nym')
     }
 
-    await updateHostsOf(() => pool).sleep(principalOf('node'))
+    await updateHostsOf(() => ({ ...pool, refuseStarts: () => {}, allowStarts: () => {} })).sleep(principalOf('node'))
 
     expect(pool.adapterOf(principalOf('node'))).toBeUndefined()
     expect(pool.adapterOf(principalOf('node'), 'nym')).toBeUndefined()
     expect(pool.adapterOf(principalOf('other'), 'nym')).toBeDefined()
+  })
+
+  it('are refused new starts from the hold until it is let go', () => {
+    const said: string[] = []
+    const host = { sleep: async () => {}, sleepRoutes: async () => {}, end: async () => {}, refuseStarts: (who: string) => { said.push(`refuse ${who}`) }, allowStarts: (who: string) => { said.push(`allow ${who}`) } }
+    const release = updateHostsOf(() => host).hold?.(principalOf('node') as never)
+    expect(said).toEqual([`refuse ${principalOf('node')}`])
+    release?.()
+    expect(said).toEqual([`refuse ${principalOf('node')}`, `allow ${principalOf('node')}`])
   })
 })
