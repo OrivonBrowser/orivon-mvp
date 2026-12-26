@@ -6,7 +6,8 @@ import { notYetInABlock } from './light-client/helios-errors.js'
 import { sendRefusalOf } from './light-client/send-refusal.js'
 import type { EthRpcReply } from './eth-rpc.js'
 import { NOT_YET_WORDS, SEND_REFUSAL_WORDS, logRefusalWords } from '../../../main/standards/page-words.js'
-import { array, bytes, hexOf, integer, log, orNull, quantity, record, text, transactionHash, transactionParam } from './eth-values.js'
+import { blockShape, logShape, receiptShape, transactionShape } from './eth-shapes.js'
+import { array, bytes, hexOf, integer, orNull, quantity, record, text, transactionParam } from './eth-values.js'
 
 /** The functions the light client cannot prove for history older than it follows, which the execution servers answer to a caller that asked for proof, marked unproven. */
 export const UNPROVEN_HISTORY: ReadonlySet<string> = new Set(['getLogs', 'getTransaction', 'getTransactionReceipt'])
@@ -42,7 +43,8 @@ export const NET_FUNCTIONS: Readonly<Record<string, EthFunction>> = {
   gasPrice: { request: () => ({ method: 'eth_gasPrice', params: [] }), answer: asIs },
   maxPriorityFeePerGas: { request: () => ({ method: 'eth_maxPriorityFeePerGas', params: [] }), answer: asIs },
   feeHistory: {
-    request: ([count, newest, percentiles]) => ({ method: 'eth_feeHistory', params: [quantity(count as number), newest, ...(percentiles === undefined ? [] : [percentiles])] }),
+    // The percentiles are sent even when there are none: a server refuses the request without them.
+    request: ([count, newest, percentiles]) => ({ method: 'eth_feeHistory', params: [quantity(count as number), newest, percentiles ?? []] }),
     answer: (result) => {
       const history = record(result)
       return {
@@ -54,62 +56,23 @@ export const NET_FUNCTIONS: Readonly<Record<string, EthFunction>> = {
     }
   },
   getBlock: {
-    request: ([block]) => typeof block === 'string' && BLOCK_HASH.test(block) ? { method: 'eth_getBlockByHash', params: [block, false] } : { method: 'eth_getBlockByNumber', params: [block, false] },
-    answer: (result) => orNull(result, (found) => {
-      const block = record(found)
-      return {
-        number: integer(block['number']),
-        hash: text(block['hash']),
-        parentHash: text(block['parentHash']),
-        timestamp: integer(block['timestamp']),
-        gasLimit: integer(block['gasLimit']),
-        gasUsed: integer(block['gasUsed']),
-        baseFeePerGas: orNull(block['baseFeePerGas'], text),
-        miner: text(block['miner']),
-        transactions: array(block['transactions'], transactionHash)
-      }
-    })
+    request: ([block, options]) => {
+      const full = (options as { full?: boolean } | undefined)?.full === true
+      return { method: typeof block === 'string' && BLOCK_HASH.test(block) ? 'eth_getBlockByHash' : 'eth_getBlockByNumber', params: [block, full] }
+    },
+    answer: (result) => orNull(result, blockShape)
   },
   getTransaction: {
     request: ([hash]) => ({ method: 'eth_getTransactionByHash', params: [hash] }),
-    answer: (result) => orNull(result, (found) => {
-      const tx = record(found)
-      return {
-        hash: text(tx['hash']),
-        blockHash: orNull(tx['blockHash'], text),
-        blockNumber: orNull(tx['blockNumber'], integer),
-        from: text(tx['from']),
-        to: orNull(tx['to'], text),
-        nonce: integer(tx['nonce']),
-        value: text(tx['value']),
-        gas: integer(tx['gas']),
-        gasPrice: orNull(tx['gasPrice'], text),
-        maxFeePerGas: orNull(tx['maxFeePerGas'], text),
-        maxPriorityFeePerGas: orNull(tx['maxPriorityFeePerGas'], text),
-        input: bytes(tx['input'] ?? '0x'),
-        type: integer(tx['type'] ?? '0x0')
-      }
-    })
+    answer: (result) => orNull(result, transactionShape)
   },
   getTransactionReceipt: {
     request: ([hash]) => ({ method: 'eth_getTransactionReceipt', params: [hash] }),
-    answer: (result) => orNull(result, (found) => {
-      const receipt = record(found)
-      return {
-        transactionHash: text(receipt['transactionHash']),
-        blockHash: text(receipt['blockHash']),
-        blockNumber: integer(receipt['blockNumber']),
-        status: orNull(receipt['status'], integer),
-        gasUsed: integer(receipt['gasUsed']),
-        effectiveGasPrice: text(receipt['effectiveGasPrice'] ?? '0x0'),
-        contractAddress: orNull(receipt['contractAddress'], text),
-        logs: array(receipt['logs'], log)
-      }
-    })
+    answer: (result) => orNull(result, receiptShape)
   },
   getLogs: {
     request: ([filter]) => ({ method: 'eth_getLogs', params: [Object.fromEntries(Object.entries(record(filter)).filter(([, field]) => field !== undefined))] }),
-    answer: (result) => array(result, log)
+    answer: (result) => array(result, logShape)
   },
   sendRawTransaction: { request: ([transaction]) => ({ method: 'eth_sendRawTransaction', params: [hexOf(transaction as Uint8Array)] }), answer: asIs },
   getProof: {

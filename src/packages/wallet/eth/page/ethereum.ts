@@ -4,8 +4,9 @@
 import type { IntegrationCallContext, OrivonUse } from '../../../../contracts/index.js'
 import { NOT_YET_WORDS, pageInvalidWords, pageLimitWords } from '../../../../main/standards/page-words.js'
 import type { PlainValue } from '../../../../wallet/crypto.js'
+import { encodePlain } from '../../../../wallet/plain-wire.js'
 import { ETH_CODE } from '../../../coin-lib/eth/eth-code.js'
-import { PageFailure, isStepFailed, runPage } from '../../integration/page-steps.js'
+import { MAX_PAGE_TEXT, PageFailure, isStepFailed, runPage } from '../../integration/page-steps.js'
 import type { Ending, PageError, PageRequest, PageStart, PageStep, Row, Steps } from '../../integration/page-steps.js'
 import { createChain } from './chain.js'
 import {
@@ -67,6 +68,11 @@ function isNotYet (error: unknown, plan: Extract<EthereumPlan, { kind: 'read' }>
   return (plan.fn === 'getTransactionReceipt' || plan.fn === 'getTransaction') && isStepFailed(error) && error.code === 'unavailable' && error.message === NOT_YET_WORDS
 }
 
+const isWholeBlock = (plan: Extract<EthereumPlan, { kind: 'read' }>): boolean => plan.fn === 'getBlock' && plan.args.length > 1
+
+/** A block with its transactions whole may be more than one answer carries: it is refused whole, never cut. */
+const tooLarge = (): ProviderRpcError => new ProviderRpcError(-32005, 'Limit exceeded: a block with its transactions in full may be larger than one answer carries. Ask for the block with transaction hashes.')
+
 /** A refusal of a read: the connection was taken back under it (4100), or a log query is over what can be answered, which the page narrows (-32005, with the words that say so). */
 function readFailure (error: unknown, plan: Extract<EthereumPlan, { kind: 'read' }>): unknown {
   if (!isStepFailed(error)) return error
@@ -76,7 +82,7 @@ function readFailure (error: unknown, plan: Extract<EthereumPlan, { kind: 'read'
     if (words !== undefined) return new ProviderRpcError(-32005, `Limit exceeded: ${words}`)
     if (spansTooMany(plan.args)) return new ProviderRpcError(-32005, 'Limit exceeded: a log query may span at most 1024 blocks.')
   }
-  if (error.code === 'limit') return errorOfOrivon('limit')
+  if (error.code === 'limit') return isWholeBlock(plan) ? tooLarge() : errorOfOrivon('limit')
   return error
 }
 
@@ -168,7 +174,10 @@ export function createEthPage (deps: EthPageDeps = {}): (context: IntegrationCal
       // A transaction object that names a chain is held against the wallet's only now: a page that holds no connection makes the node no read.
       if (plan.chainId !== undefined && plan.chainId !== await chainOf(steps)) throw invalidParams('chainId is not the chain of this provider.')
       try {
-        return readResult(plan.shape, await steps.call(READS, plan.fn, plan.args))
+        const result = readResult(plan.shape, await steps.call(READS, plan.fn, plan.args))
+        // Its hexadecimal form is longer than the module's, so one that reached here may still be more than the answer carries.
+        if (isWholeBlock(plan) && encodePlain(result, MAX_PAGE_TEXT) === null) throw tooLarge()
+        return result
       } catch (error) {
         if (isNotYet(error, plan)) return readResult(plan.shape, null)
         throw readFailure(error, plan)

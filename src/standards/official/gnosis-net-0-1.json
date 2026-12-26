@@ -305,8 +305,27 @@
             },
             "removed": {
               "kind": "boolean"
+            },
+            "blockHash": {
+              "kind": "string",
+              "maxLength": 66
+            },
+            "transactionIndex": {
+              "kind": "integer",
+              "min": 0,
+              "max": 9007199254740991
+            },
+            "blockTimestamp": {
+              "kind": "integer",
+              "min": 0,
+              "max": 9007199254740991
             }
-          }
+          },
+          "optional": [
+            "blockHash",
+            "transactionIndex",
+            "blockTimestamp"
+          ]
         },
         "maxItems": 10000
       },
@@ -404,12 +423,81 @@
                   },
                   "removed": {
                     "kind": "boolean"
+                  },
+                  "blockHash": {
+                    "kind": "string",
+                    "maxLength": 66
+                  },
+                  "transactionIndex": {
+                    "kind": "integer",
+                    "min": 0,
+                    "max": 9007199254740991
+                  },
+                  "blockTimestamp": {
+                    "kind": "integer",
+                    "min": 0,
+                    "max": 9007199254740991
                   }
-                }
+                },
+                "optional": [
+                  "blockHash",
+                  "transactionIndex",
+                  "blockTimestamp"
+                ]
               },
               "maxItems": 1024
+            },
+            "from": {
+              "kind": "string",
+              "maxLength": 42
+            },
+            "to": {
+              "kind": "nullable",
+              "of": {
+                "kind": "string",
+                "maxLength": 42
+              }
+            },
+            "transactionIndex": {
+              "kind": "integer",
+              "min": 0,
+              "max": 9007199254740991
+            },
+            "cumulativeGasUsed": {
+              "kind": "integer",
+              "min": 0,
+              "max": 9007199254740991
+            },
+            "logsBloom": {
+              "kind": "bytes",
+              "maxBytes": 256
+            },
+            "type": {
+              "kind": "integer",
+              "min": 0,
+              "max": 9007199254740991
+            },
+            "blobGasUsed": {
+              "kind": "integer",
+              "min": 0,
+              "max": 9007199254740991
+            },
+            "blobGasPrice": {
+              "kind": "string",
+              "maxLength": 66,
+              "format": "quantity"
             }
-          }
+          },
+          "optional": [
+            "from",
+            "to",
+            "transactionIndex",
+            "cumulativeGasUsed",
+            "logsBloom",
+            "type",
+            "blobGasUsed",
+            "blobGasPrice"
+          ]
         }
       },
       "deadlineMs": 15000,
@@ -435,7 +523,7 @@
     }
   },
   "behaviour": {
-    "text": "Amounts of xDAI, in wei (balances, values, gas prices, fees), are hexadecimal quantities, one xDAI being 10^18 wei: 0x, then digits with no leading zero (0x0 for zero), at most 64 of them. An amount in any other form (a decimal string, 0x, 0x00, 0x01) is invalid, in an argument and in an answer alike, and an answer in another form is refused and never given to the page; counts, block numbers, gas, nonces and timestamps are integers; addresses and hashes are 0x followed by hexadecimal, and a block is a tag (latest, finalized, safe), a hexadecimal number or a block hash; left out, a block means latest. chainId answers 100, the id of Gnosis Chain. call takes a transaction object and answers exactly one of data (the return value) and revert (the data of a revert); it follows no CCIP-Read, so a revert that asks for an offchain lookup is answered in revert like any other. getLogs refuses a range over 1024 blocks with limit. A READONLY profile keeps the read group. With a verified node, an answer is proven against a block header; the Web3 Score provider's connection level says whether it is. Such a node proves each log getLogs returns against a receipt of its block, not that the list is complete, so a balance that matters is read with call (balanceOf), not summed from logs; and a block older than 8191 blocks (about 11.4 hours at 5-second slots) cannot be proven, so a read at such a block may answer unavailable.",
+    "text": "Amounts of xDAI, in wei (balances, values, gas prices, fees), are hexadecimal quantities, one xDAI being 10^18 wei: 0x, then digits with no leading zero (0x0 for zero), at most 64 of them. An amount in any other form (a decimal string, 0x, 0x00, 0x01) is invalid, in an argument and in an answer alike, and an answer in another form is refused and never given to the page; counts, block numbers, gas, nonces and timestamps are integers; addresses and hashes are 0x followed by hexadecimal, and a block is a tag (latest, finalized, safe), a hexadecimal number or a block hash; left out, a block means latest. chainId answers 100, the id of Gnosis Chain. call takes a transaction object and answers exactly one of data (the return value) and revert (the data of a revert); it follows no CCIP-Read, so a revert that asks for an offchain lookup is answered in revert like any other. getLogs refuses a range over 1024 blocks with limit. A READONLY profile keeps the read group. With a verified node, an answer is proven against a block header; the Web3 Score provider's connection level says whether it is. Such a node proves each log getLogs returns against a receipt of its block, not that the list is complete, so a balance that matters is read with call (balanceOf), not summed from logs; and a block older than 8191 blocks (about 11.4 hours at 5-second slots) cannot be proven, so a read at such a block may answer unavailable. Beside the members a block, a transaction, a receipt and a log always have, a node may answer the optional ones of the JSON-RPC it was given; one it was not given is left out, never made up.",
     "vectors": [
       {
         "fn": "chainId",
