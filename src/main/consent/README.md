@@ -15,7 +15,7 @@ Web3 Score provider's Level 4, no provider warning, or a developer override), an
 softened site's summary loses its warning (`ADR-TBD-four-risk-levels-and-softening-by-web3-score`). `local-file-consent.ts` is the question for a file on this computer: warning style, the file's path, what Orivon cannot
 check, the capability rows, and a button that needs a double press. `grant-changed-capabilities.ts` is the one place accepted capabilities
 become `broker.grant()` calls, and `held-kinds.ts` says which rows of an update's question the person already allows in full. `request-grant-subsystem.ts` wires `request-grant.ts` into the
-running app. ``ask-connect.ts` and `ask-connect-prompt.ts` are the question about one address an integration did not declare (DESIGN.md). `shared-question.ts` is the one question identical requests wait on together: it is withdrawn only once every one of them has given up. `update-offer-prompts.ts` and `update-available-render.ts` are the update offer's
+running app. ``ask-connect.ts` and `ask-connect-prompt.ts` are the question about one address an integration did not declare (DESIGN.md). `update-offer-prompts.ts` and `update-available-render.ts` are the update offer's
 questions (switch, notice, confirm Trust & Force, a failed apply) and their words (`ADR-0056`). `broad-grants.ts` says which grants
 a site is asked about again when it loads from a server Orivon cannot check, and names each; `unchecked-source-prompt.ts` is that
 question.

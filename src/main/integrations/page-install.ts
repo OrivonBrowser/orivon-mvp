@@ -9,6 +9,7 @@ import type { IntegrationGrant } from '../../integrations/grant-record.js'
 import { amountAllows } from '../shell/question/question-rows.js'
 import type { QuestionResult } from '../shell/question/question-spec.js'
 import type { InstallPlan, InstallPlanDeps } from './install-plan.js'
+import type { InstallRunDeps, InstallRunRequest, InstallRunResult } from './install-runner.js'
 import { ADD_TO_BROWSER, describeInstall, readInstallAnswer } from './install-prompt.js'
 import type { PromptAnswer, PromptContent, PromptItem, PromptRow } from './install-prompt.js'
 import type { IntegrationsService } from './integrations-service.js'
@@ -29,7 +30,13 @@ const SAYS_WHAT_IS_HELD: ReadonlySet<string> = new Set([
   'already-added', 'declared-differently', 'page-version-lower', 'package-name-held', 'other-bundle', 'kept-bundle', 'unreadable-entry', 'entry-past-cap', 'too-many-rows'
 ])
 
-export const saysWhatIsHeld = (refusals: readonly { readonly code: string }[]): boolean => refusals.some((refusal) => SAYS_WHAT_IS_HELD.has(refusal.code))
+/** How an install ends for whoever asked. A page's call for what is held ends only once the person has closed a notice, as it does for a sheet: an answer with nothing shown would tell the page what is held. */
+export async function answerForPage (deps: Pick<InstallRunDeps, 'ask'>, request: Pick<InstallRunRequest, 'page' | 'caller' | 'signal'>, result: InstallRunResult): Promise<InstallRunResult> {
+  if (request.page === undefined || result.outcome !== 'refused' || !result.refusals.some((refusal) => SAYS_WHAT_IS_HELD.has(refusal.code))) return result
+  const message = result.refusals.map((refusal) => refusal.words).join(' ')
+  await deps.ask(request.caller, { kind: 'notice', title: 'Not added', message, buttons: ['OK'], cancelId: 0 }, request.signal).catch(() => undefined)
+  return { outcome: 'cancelled', declined: true, refusals: result.refusals }
+}
 
 /** What the sheet is told of the version a page's install replaces. */
 export interface PageUpdate {
