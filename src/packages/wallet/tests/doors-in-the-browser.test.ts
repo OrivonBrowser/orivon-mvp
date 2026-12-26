@@ -74,9 +74,14 @@ const PERMISSION = [{ eth_accounts: {} }]
 /** Each method of `window.ethereum` the program reads, with parameters it takes. */
 const ETHEREUM: Readonly<Record<string, readonly unknown[]>> = {
   eth_chainId: [], net_version: [], eth_blockNumber: [], eth_gasPrice: [], eth_maxPriorityFeePerGas: [], eth_getBalance: [eth.MINE], eth_getTransactionCount: [eth.MINE], eth_getCode: [eth.OTHER], eth_call: [CALL], eth_estimateGas: [CALL],
-  eth_getTransactionReceipt: [HASH], eth_getTransactionByHash: [HASH], eth_getLogs: [{ address: eth.OTHER }], eth_getBlockByNumber: ['latest'], eth_feeHistory: [4, 'latest'], eth_accounts: [], eth_requestAccounts: [],
-  wallet_getPermissions: [], wallet_requestPermissions: PERMISSION, wallet_revokePermissions: PERMISSION, wallet_switchEthereumChain: [{ chainId: '0x1' }], personal_sign: ['0x6869', eth.MINE],
+  eth_getTransactionReceipt: [HASH], eth_getTransactionByHash: [HASH], eth_getLogs: [{ address: eth.OTHER }], eth_getBlockByNumber: ['latest'], eth_feeHistory: [4, 'latest'], eth_accounts: [],
+  eth_getBlockByHash: [HASH], eth_getStorageAt: [eth.OTHER, '0x0'], eth_getProof: [eth.OTHER, []], eth_getBlockTransactionCountByNumber: ['latest'], eth_getBlockTransactionCountByHash: [HASH], eth_getUncleCountByBlockNumber: ['latest'],
+  eth_getUncleCountByBlockHash: [HASH], eth_getTransactionByBlockNumberAndIndex: ['latest', '0x0'], eth_getTransactionByBlockHashAndIndex: [HASH, '0x0'], eth_createAccessList: [CALL], eth_syncing: [], eth_mining: [], eth_hashrate: [], net_listening: [],
+  web3_clientVersion: [], eth_coinbase: [], web3_sha3: ['0x68'], personal_ecRecover: ['0x68', `0x${'11'.repeat(65)}`], eth_sendRawTransaction: ['0x02'], eth_newFilter: [{}], eth_newBlockFilter: [], eth_newPendingTransactionFilter: [], eth_getFilterChanges: ['0x1'],
+  eth_getFilterLogs: ['0x1'], eth_uninstallFilter: ['0x1'], eth_requestAccounts: [],
+  wallet_getPermissions: [], wallet_requestPermissions: PERMISSION, wallet_revokePermissions: PERMISSION, wallet_switchEthereumChain: [{ chainId: '0x1' }], wallet_addEthereumChain: [{ chainId: '0x1' }], personal_sign: ['0x6869', eth.MINE],
   eth_signTypedData_v4: [eth.MINE, { types: { EIP712Domain: [], A: [{ name: 'b', type: 'uint256' }] }, primaryType: 'A', domain: {}, message: { b: 1 } }], eth_sendTransaction: [{ from: eth.MINE, to: eth.OTHER, value: '0x1' }],
+  eth_signTypedData: [eth.MINE, { types: { EIP712Domain: [], A: [{ name: 'b', type: 'uint256' }] }, primaryType: 'A', domain: {}, message: { b: 1 } }], eth_signTypedData_v3: [eth.MINE, { types: { EIP712Domain: [], A: [{ name: 'b', type: 'uint256' }] }, primaryType: 'A', domain: {}, message: { b: 1 } }],
   wallet_getCapabilities: [eth.MINE], wallet_sendCalls: [{ version: '2.0.0', from: eth.MINE, chainId: '0x1', atomicRequired: false, calls: [CALL] }], wallet_getCallsStatus: ['0x12'], wallet_showCallsStatus: ['0x12']
 }
 const BITCOIN: Readonly<Record<string, unknown>> = {
@@ -103,8 +108,8 @@ const worldFor = (declaration: CryptoIntegration, held: readonly string[]): Worl
 
 describe('the requests below', () => {
   it('are every one the doors\' programs read', () => {
-    const plan = readFileSync(new URL('../eth/page/eip1193.ts', import.meta.url), 'utf8')
-    const read = [...plan.matchAll(/^ {4}case '([a-z]+_[A-Za-z0-9_]+)'/gm)].map((match) => match[1])
+    const plan = ['eip1193.ts', 'eip1193-node.ts'].map((file) => readFileSync(new URL(`../eth/page/${file}`, import.meta.url), 'utf8')).join('\n')
+    const read = [...plan.matchAll(/^ {4}case '([a-z0-9]+_[A-Za-z0-9_]+)'/gm)].map((match) => match[1])
     expect(read.length).toBeGreaterThan(20)
     expect(Object.keys(ETHEREUM).sort()).toEqual([...read].sort())
     expect(Object.keys(BITCOIN).sort()).toEqual([...SERVED_METHODS].sort())

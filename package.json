@@ -99,6 +99,8 @@
     "electron-builder": "^26.15.3",
     "electron-vite": "^5.0.0",
     "esbuild-wasm": "0.28.2",
+    "ethers": "^6.18.0",
+    "ethers5": "npm:ethers@^5.8.0",
     "events": "^3.3.0",
     "express": "^4.22.3",
     "fake-indexeddb": "6.2.5",

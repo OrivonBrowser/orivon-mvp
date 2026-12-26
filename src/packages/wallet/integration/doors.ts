@@ -34,11 +34,21 @@ export const ETHEREUM_DOOR: PageDoor = {
       eth_chainId: { read: CHAIN, told: 'chain' },
       net_version: { read: { ...CHAIN, as: 'decimal' }, told: 'chain' },
       wallet_switchEthereumChain: { read: CHAIN, named: 'chainId', value: null, error: { code: 4902, message: 'Unrecognized chain ID. Try adding the chain using wallet_addEthereumChain first.' } },
-      ...ending({ code: 4200, message: 'The Provider does not support the requested method.' }, 'eth_sign', 'eth_signTransaction', 'wallet_addEthereumChain', 'wallet_watchAsset', 'eth_subscribe'),
+      eth_syncing: { value: false },
+      eth_mining: { value: false },
+      eth_hashrate: { value: '0x0' },
+      net_listening: { value: true },
+      web3_clientVersion: { value: 'Orivon' },
+      eth_coinbase: { value: null },
+      ...ending({ code: 4200, message: 'The Provider does not support the requested method.' }, 'eth_sign', 'eth_signTransaction', 'eth_getEncryptionPublicKey', 'eth_decrypt', 'eth_getBlockReceipts', 'eth_blobBaseFee', 'wallet_watchAsset', 'eth_subscribe'),
+      wallet_addEthereumChain: { read: CHAIN, named: 'chainId', value: null, error: { code: 4200, message: 'The Provider does not support the requested method.' } },
       ...ending(
         { code: 4100, message: 'The requested method and/or account has not been authorized by the user.' },
-        'personal_sign', 'eth_signTypedData_v4', 'eth_sendTransaction', 'wallet_getCapabilities', 'wallet_sendCalls', 'eth_blockNumber', 'eth_gasPrice', 'eth_maxPriorityFeePerGas', 'eth_getBalance',
-        'eth_getTransactionCount', 'eth_getCode', 'eth_call', 'eth_estimateGas', 'eth_getTransactionReceipt', 'eth_getTransactionByHash', 'eth_getLogs', 'eth_getBlockByNumber', 'eth_feeHistory'
+        'personal_sign', 'eth_signTypedData_v4', 'eth_signTypedData', 'eth_signTypedData_v3', 'eth_sendTransaction', 'wallet_getCapabilities', 'wallet_sendCalls', 'eth_blockNumber', 'eth_gasPrice', 'eth_maxPriorityFeePerGas', 'eth_getBalance',
+        'eth_getTransactionCount', 'eth_getCode', 'eth_call', 'eth_estimateGas', 'eth_getTransactionReceipt', 'eth_getTransactionByHash', 'eth_getLogs', 'eth_getBlockByNumber', 'eth_feeHistory',
+        'eth_getBlockByHash', 'eth_getStorageAt', 'eth_getProof', 'eth_getBlockTransactionCountByNumber', 'eth_getBlockTransactionCountByHash', 'eth_getUncleCountByBlockNumber', 'eth_getUncleCountByBlockHash',
+        'eth_getTransactionByBlockNumberAndIndex', 'eth_getTransactionByBlockHashAndIndex', 'web3_sha3', 'personal_ecRecover', 'eth_sendRawTransaction', 'eth_newFilter', 'eth_newBlockFilter',
+        'eth_newPendingTransactionFilter', 'eth_createAccessList', 'eth_getFilterChanges', 'eth_getFilterLogs', 'eth_uninstallFilter'
       ),
       ...ending({ code: 5730, message: 'This batch id is not known.' }, 'wallet_getCallsStatus', 'wallet_showCallsStatus'),
       ...ending({ code: -32602, message: 'Expected a single, non-array, object argument.' }, 'request')

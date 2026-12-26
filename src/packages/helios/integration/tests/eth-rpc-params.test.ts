@@ -8,7 +8,7 @@ describe('the Ethereum reads a page may ask', () => {
   it('lists every read and no method that changes state', () => {
     expect(ETH_READ_METHODS).toEqual([
       'eth_chainId', 'eth_blockNumber', 'eth_gasPrice', 'eth_maxPriorityFeePerGas', 'eth_getBlockByNumber', 'eth_getBlockByHash', 'eth_getBalance',
-      'eth_getTransactionCount', 'eth_getCode', 'eth_getStorageAt', 'eth_call', 'eth_estimateGas', 'eth_feeHistory', 'eth_getTransactionByHash',
+      'eth_getTransactionCount', 'eth_getCode', 'eth_getStorageAt', 'eth_call', 'eth_estimateGas', 'eth_createAccessList', 'eth_feeHistory', 'eth_getTransactionByHash',
       'eth_getTransactionReceipt', 'eth_getLogs', 'eth_getProof'
     ])
   })

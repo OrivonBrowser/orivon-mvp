@@ -6,7 +6,7 @@ import { notYetInABlock } from './light-client/helios-errors.js'
 import { sendRefusalOf } from './light-client/send-refusal.js'
 import type { EthRpcReply } from './eth-rpc.js'
 import { NOT_YET_WORDS, SEND_REFUSAL_WORDS, logRefusalWords } from '../../../main/standards/page-words.js'
-import { blockShape, logShape, receiptShape, transactionShape } from './eth-shapes.js'
+import { accessList, blockShape, logShape, receiptShape, transactionShape } from './eth-shapes.js'
 import { array, bytes, hexOf, integer, orNull, quantity, record, text, transactionParam } from './eth-values.js'
 
 /** The functions the light client cannot prove for history older than it follows, which the execution servers answer to a caller that asked for proof, marked unproven. */
@@ -18,6 +18,16 @@ type Args = readonly unknown[]
 export interface EthFunction {
   readonly request: (args: Args) => { readonly method: string, readonly params: readonly unknown[], readonly ccipRead?: false }
   readonly answer: (result: unknown) => unknown
+}
+
+/** The module's filter as the JSON-RPC writes it: a position of `topics` that `topicChoices` gives several topics takes them all. */
+function logFilter (filter: unknown): Record<string, unknown> {
+  const { topicChoices, ...rest } = record(filter)
+  const given = Object.fromEntries(Object.entries(rest).filter(([, field]) => field !== undefined))
+  if (topicChoices === undefined) return given
+  const single = Array.isArray(rest['topics']) ? rest['topics'] as unknown[] : []
+  const choices = array(topicChoices, (position) => array(position, text))
+  return { ...given, topics: Array.from({ length: Math.max(single.length, choices.length) }, (_, at) => (choices[at]?.length ?? 0) > 0 ? choices[at] : single[at] ?? null) }
 }
 
 const latest = (block: unknown): unknown => block ?? 'latest'
@@ -32,12 +42,20 @@ export const NET_FUNCTIONS: Readonly<Record<string, EthFunction>> = {
   getCode: { request: ([address, block]) => ({ method: 'eth_getCode', params: [address, latest(block)] }), answer: bytes },
   getStorageAt: { request: ([address, slot, block]) => ({ method: 'eth_getStorageAt', params: [address, slot, latest(block)] }), answer: bytes },
   call: {
-    request: ([transaction, block, options]) => ({
-      method: 'eth_call',
-      params: [transactionParam(transaction), latest(block)],
-      ...((options as { ccipRead?: boolean } | undefined)?.ccipRead === false && { ccipRead: false as const })
-    }),
-    answer: (result) => ({ data: bytes(result), revert: null, offchainLookup: null })
+    request: ([transaction, block, options]) => {
+      const { ccipRead, accessList: listing } = (options ?? {}) as { ccipRead?: boolean, accessList?: boolean }
+      return {
+        method: listing === true ? 'eth_createAccessList' : 'eth_call',
+        params: [transactionParam(transaction), latest(block)],
+        ...(ccipRead === false && { ccipRead: false as const })
+      }
+    },
+    answer: (result) => {
+      // A call returns bytes; the list of what it reads comes as an object, and returns no data of its own.
+      if (typeof result === 'string') return { data: bytes(result), revert: null, offchainLookup: null }
+      const listed = record(result)
+      return { data: new Uint8Array(), revert: null, offchainLookup: null, accessList: accessList(listed['accessList']), gasUsed: integer(listed['gasUsed']) }
+    }
   },
   estimateGas: { request: ([transaction, block]) => ({ method: 'eth_estimateGas', params: [transactionParam(transaction), latest(block)] }), answer: integer },
   gasPrice: { request: () => ({ method: 'eth_gasPrice', params: [] }), answer: asIs },
@@ -71,7 +89,7 @@ export const NET_FUNCTIONS: Readonly<Record<string, EthFunction>> = {
     answer: (result) => orNull(result, receiptShape)
   },
   getLogs: {
-    request: ([filter]) => ({ method: 'eth_getLogs', params: [Object.fromEntries(Object.entries(record(filter)).filter(([, field]) => field !== undefined))] }),
+    request: ([filter]) => ({ method: 'eth_getLogs', params: [logFilter(filter)] }),
     answer: (result) => array(result, logShape)
   },
   sendRawTransaction: { request: ([transaction]) => ({ method: 'eth_sendRawTransaction', params: [hexOf(transaction as Uint8Array)] }), answer: asIs },

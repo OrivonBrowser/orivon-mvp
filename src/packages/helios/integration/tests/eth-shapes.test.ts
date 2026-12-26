@@ -28,6 +28,8 @@ const BLOCK = {
 const answerOf = (fn: string, result: unknown): unknown => NET_FUNCTIONS[fn]?.answer(result)
 const MODULES = ['ETH_NET_0_1', 'SEPOLIA_NET_0_1', 'HOODI_NET_0_1']
 
+const ADDRESS_OF_LIST = `0x${'22'.repeat(20)}`
+
 describe('the answers of a node, as the module declares them', () => {
   it.each([['getBlock', BLOCK], ['getTransaction', TX], ['getTransactionReceipt', RECEIPT], ['getLogs', [LOG]]])('%s keeps every member a node gave, in a shape each Ethereum module accepts', (fn, given) => {
     const answer = answerOf(fn, given)
@@ -56,5 +58,14 @@ describe('the answers of a node, as the module declares them', () => {
     expect(NET_FUNCTIONS['getBlock']?.request(['0x1'])).toEqual({ method: 'eth_getBlockByNumber', params: ['0x1', false] })
     expect(NET_FUNCTIONS['getBlock']?.request([HASH, { full: true }])).toEqual({ method: 'eth_getBlockByHash', params: [HASH, true] })
     expect(NET_FUNCTIONS['feeHistory']?.request([2, 'latest'])).toEqual({ method: 'eth_feeHistory', params: ['0x2', 'latest', []] })
+  })
+})
+
+describe('the list of what a call reads', () => {
+  it('is asked with its own method, and answered beside an empty return', () => {
+    const request = NET_FUNCTIONS['call']?.request([{ to: ADDRESS_OF_LIST }, 'latest', { accessList: true }])
+    expect(request?.method).toBe('eth_createAccessList')
+    const answer = NET_FUNCTIONS['call']?.answer({ accessList: [{ address: ADDRESS_OF_LIST, storageKeys: [`0x${'01'.repeat(32)}`] }], gasUsed: '0x5208' })
+    expect(answer).toEqual({ data: new Uint8Array(), revert: null, offchainLookup: null, accessList: [{ address: ADDRESS_OF_LIST, storageKeys: new Uint8Array(32).fill(1) }], gasUsed: 21_000 })
   })
 })

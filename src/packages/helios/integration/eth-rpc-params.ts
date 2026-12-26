@@ -90,6 +90,7 @@ const READ_SPECS: Readonly<Record<string, ParamSpec>> = {
   eth_getStorageAt: { required: [['address', isAddress], ['slot', (v) => isHash(v) || isQuantity(v)]], optional: [['block', isBlockTag]] },
   eth_call: { required: [['transaction', isTransaction]], optional: [['block', isBlockTag]] },
   eth_estimateGas: { required: [['transaction', isTransaction]], optional: [['block', isBlockTag]] },
+  eth_createAccessList: { required: [['transaction', isTransaction]], optional: [['block', isBlockTag]] },
   eth_feeHistory: { required: [['block count', isFeeHistoryCount], ['newest block', isBlockTag]], optional: [['percentiles', isPercentiles]] },
   eth_getTransactionByHash: { required: [['hash', isHash]] },
   eth_getTransactionReceipt: { required: [['hash', isHash]] },
