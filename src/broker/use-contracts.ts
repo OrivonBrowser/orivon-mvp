@@ -398,9 +398,9 @@ export interface BrokerUseMethods {
    * Every row any site, integration or extension holds on `code`, on a profile of it or on a lower minor it serves, for a
    * standard whose definition is removed: a grant remembered on it would otherwise meet whatever module later defines the same
    * code. Main's alone, no transport calls it. Every principal is tried; throws `internal`, after the last, when the disk
-   * refused one or could not list the stored ones, and a second call finishes the rest.
+   * refused one or could not list the stored ones, and a second call finishes the rest. `givenBack` is filled with how to give each website its rows again.
    */
-  forgetCodeEverywhere (code: string): void
+  forgetCodeEverywhere (code: string, givenBack?: Array<() => void>): void
   /** The sites that hold a grant of `code` or of a profile of it, remembered or this-time. Main's alone, for finding what an Account's removal reaches; no transport calls it. */
   holders (code: string): readonly string[]
   /**

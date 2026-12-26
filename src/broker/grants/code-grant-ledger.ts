@@ -1,14 +1,13 @@
-// The standard-code grants of every principal: which groups of which codes a site, or an integration
-// offered by a site, may use. Kept apart from GrantLedger, which holds a site's capability grants.
-// A grant is never read from a manifest; it is what a person agreed to.
+// The standard-code grants of every principal: which groups of which codes a site, or an integration offered by a site, may use. Kept apart from
+// GrantLedger, which holds a site's capability grants. A grant is never read from a manifest; it is what a person agreed to.
 
 import { fail, errnoOf } from '../errors.js'
 import { isPersistableOrigin } from '../policy/origin.js'
 import { parsePrincipal } from '../policy/principal.js'
 import type { ParsedPrincipal, Principal } from '../policy/principal.js'
-import { isGroupId, moduleCodeOf, parseStandardCode, satisfiesCode } from '../policy/standard-code.js'
+import { isGroupId, moduleCodeOf, parseStandardCode } from '../policy/standard-code.js'
 import { originHash } from './origin-hash.js'
-import { isBudgetSetting, isThroughBudget, MAX_CODE_GRANTS_PER_PRINCIPAL, withThroughBudget } from './code-grant-storage.js'
+import { isBudgetSetting, isServedBy, isThroughBudget, MAX_CODE_GRANTS_PER_PRINCIPAL, withThroughBudget } from './code-grant-storage.js'
 import type { CodeGrant, CodeGrantDuration, CodeGrantStorage, DailyBudget, GivenUnder, PersistedCodeGrant, ThroughBudget } from './code-grant-storage.js'
 
 export interface GrantOptions {
@@ -48,12 +47,6 @@ interface PrincipalState {
 }
 
 const rowKey = (code: string, group: string): string => `${code}\n${group}`
-
-/** Whether a row on `held` was given against the definition of `defined`: that code, any profile of it, and the lower minors it serves. */
-function isServedBy (defined: string, held: string): boolean {
-  const module = moduleCodeOf(held)
-  return held === defined || (module !== undefined && module === moduleCodeOf(defined)) || satisfiesCode(defined, held)
-}
 
 /** The kinds that hold grants: a site, an integration it offers, and an installed extension. An internal principal holds none. */
 const isHolder = (kind: ParsedPrincipal['kind'] | undefined): boolean => kind === 'site' || kind === 'integration' || kind === 'extension'
@@ -190,15 +183,15 @@ export class CodeGrantLedger {
    * code. A row on a lower minor goes with it though that minor may be defined on its own: the person is asked again, which is
    * the safe way to be wrong. Every principal is tried, and a principal whose file the disk refuses keeps its rows in memory
    * and on disk, so a second call finishes the work; this throws `internal` after the last, also when the stored principals
-   * could not be listed. Returns the principals that lost rows.
+   * could not be listed. Returns the principals that lost rows; `givenBack` is filled with how to give each website its rows again.
    */
-  forgetCode (code: string): readonly Principal[] {
+  forgetCode (code: string, givenBack?: Array<() => void>): readonly Principal[] {
     const listing = this.#listing()
     let failure = listing.failure
     const changed: Principal[] = []
     for (const principal of new Set<Principal>([...this.#principals.keys(), ...listing.stored])) {
       try {
-        if (this.#forgetServedBy(principal, code) > 0) changed.push(principal)
+        if (this.#forgetServedBy(principal, code, givenBack) > 0) changed.push(principal)
       } catch (error) {
         failure ??= error
       }
@@ -439,7 +432,7 @@ export class CodeGrantLedger {
   }
 
   /** Removes the rows the definition of `code` served, the file first: when the disk refuses, the rows stay in memory too and this throws `internal`. The number removed. */
-  #forgetServedBy (principal: Principal, code: string): number {
+  #forgetServedBy (principal: Principal, code: string, givenBack?: Array<() => void>): number {
     const state = this.#existing(principal)
     if (state === undefined) return 0
     if (state.unreadable === true) {
@@ -457,7 +450,14 @@ export class CodeGrantLedger {
       throw fail('internal', 'the code grants could not be removed', undefined, errnoOf(error))
     }
     this.#tell(principal)
+    if (parsePrincipal(principal)?.kind === 'site') givenBack?.push(() => { this.#giveBack(principal, gone) }) // where nothing was granted in their place since
     return gone.length
+  }
+
+  #giveBack (principal: Principal, rows: ReadonlyArray<[string, CodeGrant]>): void {
+    const state = this.#state(principal)
+    for (const [key, row] of rows) if (!state.rows.has(key)) state.rows.set(key, row)
+    this.#changed(principal, state)
   }
 
   /** Writes the remembered rows and tells the listeners; a refused write throws only after both. */

@@ -116,6 +116,20 @@ describe('an update that fails after the standards were replaced', () => {
   })
 })
 
+describe('a website that was granted a code an update changes', () => {
+  const SITE = 'https://shop.example'
+  const rowsOfSite = (made: Rig): string[] => made.ledger.granted(SITE).map((row) => `${row.code}.${row.group} ${row.duration} ${String(row.dailyBudget)}`)
+
+  it('holds its grant as it was once the update fails and is undone', async () => {
+    const { made, update, deps } = await setUp(true, false)
+    made.use.grant(SITE, made.use.plan(SITE, [METERED]), { decision: 'remembered', groups: [{ code: METERED, groups: ['spend'], budgets: { spend: 40 } }] })
+    const held = rowsOfSite(made)
+    expect(held).toHaveLength(1)
+    expect(await applyUpdate({ ...deps, use: failingFor(deps.use, user) }, update, yes(update), ORIGIN)).toMatchObject({ ok: false })
+    expect(rowsOfSite(made)).toEqual(held)
+  })
+})
+
 describe('an update that fails after the rules were held to the standards again', () => {
   const price = nodeDeclaration('price', ['ETH_PRICE_0_1'])
   const other = { ...withUses(price, { code: METERED, optional: true }), capabilities: {} }

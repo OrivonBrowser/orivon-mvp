@@ -2,7 +2,7 @@
 // content: a row survives only if its code parses, its group is a group name and every field has
 // the type it should.
 
-import { isGroupId, parseStandardCode } from '../policy/standard-code.js'
+import { isGroupId, parseStandardCode, moduleCodeOf, satisfiesCode } from '../policy/standard-code.js'
 import { parsePrincipal } from '../policy/principal.js'
 import type { Principal } from '../policy/principal.js'
 
@@ -206,4 +206,10 @@ export function parsePersistedCodeGrants (value: unknown): readonly PersistedCod
     if (rows.length === MAX_CODE_GRANTS_PER_PRINCIPAL) break
   }
   return rows
+}
+
+/** Whether a row on `held` was given against the definition of `defined`: that code, any profile of it, and the lower minors it serves. */
+export function isServedBy (defined: string, held: string): boolean {
+  const module = moduleCodeOf(held)
+  return held === defined || (module !== undefined && module === moduleCodeOf(defined)) || satisfiesCode(defined, held)
 }

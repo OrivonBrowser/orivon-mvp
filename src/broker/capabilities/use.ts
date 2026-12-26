@@ -391,7 +391,7 @@ export function createUseCapability ({ ledger, standards, standardSwitch, now, c
     restorePrincipal: (principal, code, groups, budgets) => { const own = integrationOnly(principal); const absent = groups.filter((group) => !ledger.has(own, code, group)); if (absent.length > 0) ledger.grant(own, code, absent, { duration: 'remembered', askedAtInstall: true, budgets: Object.fromEntries(Object.entries(budgets).filter(([group]) => absent.includes(group))) }) },
     endIntegrationVisit: (principal) => { ledger.dropPrincipal(integrationOnly(principal)) },
 
-    forgetCodeEverywhere: (code) => { ledger.forgetCode(code) },
+    forgetCodeEverywhere: (code, givenBack) => { ledger.forgetCode(code, givenBack) },
 
     holders: (code) => ledger.holders(code, true),
 

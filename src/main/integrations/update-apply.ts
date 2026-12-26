@@ -228,6 +228,8 @@ interface Touched {
   limits: ReadonlyMap<Principal, readonly BudgetHolding[] | undefined>
   /** Why the registry could not keep the rows as they were, when it could not. */
   rowsStayed: string | undefined
+  /** How each website that lost rows on a code the update changes is given them again. */
+  readonly sites: Array<() => void>
 }
 
 /** What the ledger and the record of one item's principal come to when `listed` is what the record lists: judged as the install of the declaration being put back would be now. Undefined when the ledger cannot be read. */
@@ -272,7 +274,7 @@ async function write (deps: ApplyDeps, update: UpdatePlan, answers: ReadonlyMap<
   const installer = { official: false, host: origin }
   const retired = items.flatMap((item) => retiredCode(item) ?? [])
   const held = heldStandards(deps, [...retired, ...[...checked.modules.values()].map((module) => module.code)])
-  const touched: Touched = { before: undefined, written: [], limits: new Map(), rowsStayed: undefined }
+  const touched: Touched = { before: undefined, written: [], limits: new Map(), rowsStayed: undefined, sites: [] }
   // Once: the put-back of the code grants needs the standards as they were, and a second call must not install them again.
   let standardsBack = false
   const putStandardsBack = (): void => {
@@ -315,6 +317,13 @@ async function write (deps: ApplyDeps, update: UpdatePlan, answers: ReadonlyMap<
     }
     // Whichever records the store holds now, the broker holds what they list and no more: the record, the entry and the broker agree.
     const told = putCodeGrantsBack(deps, touched.written, touched.limits, said)
+    for (const giveBack of touched.sites) {
+      try {
+        giveBack()
+      } catch (error) {
+        console.warn(`[integrations] the grants a website held before an update of ${origin} were not saved again: ${String(error)}`)
+      }
+    }
     const notPutBack = [...new Set([...told.left, ...[...plans.values()].flatMap((plan) => plan?.left ?? [])])]
     const refusedLeft = new Map<string, number>()
     for (const plan of plans.values()) for (const [code, count] of plan?.refusedLeft ?? []) refusedLeft.set(code, (refusedLeft.get(code) ?? 0) + count)
@@ -422,7 +431,7 @@ async function commit (deps: ApplyDeps, update: UpdatePlan, answers: ReadonlyMap
     // Everyone who holds a code that is lost is noted first, so an undone update gives it back.
     written.push(...items.filter((item) => before.some((record) => record.principal === item.principal && record.uses.some((use) => forgotten.has(use.code)))), ...others)
     // A lost code's grants go before the answers are written, so a yes in this question holds.
-    for (const code of forgotten) deps.use.forgetCodeEverywhere(code)
+    for (const code of forgotten) deps.use.forgetCodeEverywhere(code, touched.sites)
     for (const item of items) {
       const given = answers.get(item.id)
       const record = after.find((candidate) => candidate.principal === item.principal)
