@@ -50,6 +50,7 @@ that is tied to the running browser: which origins (apps and websites) the perso
 | `tunnel-targets.ts`, `tunnel-gone.ts` | Pure: each installed tunnel's route target; the words for one that cannot be used |
 | `third-party-tunnels.ts` | What the routes ask of the tunnel integrations and no more: which ones are on, where the server of each listens, and when that may have changed. The registry reaches the routes only through the adapter handed to `followThirdPartyTunnels` |
 | `socks-server.ts` | `startSocksServer`: the password-only loopback SOCKS5 server, CONNECT and UDP ASSOCIATE ([`DESIGN.md`](DESIGN.md)) |
+| `socket-flush.ts` | What a relay does with a client slower than the far end: the wait for room, and the close that lets what is queued out first |
 | `integration-tunnel-server.ts` | The `socks-server.ts` a tunnel integration is reached through, and the route provider that signs in to it: a secret made for each start, isolation tokens keyed per integration, a held port (`startOnHeldPort`), `udp` refused for a tunnel that declares none, `unreachable` for one that cannot run. One server per integration (`createIntegrationTunnels`) |
 | `integration-test-seam.ts` | Test only: `ORIVON_TEST_INTEGRATION_SERVERS` maps a declared name to a port, after its pattern check |
 | `route-domain.ts` | What the Settings page may ask: whether the proxy answers (never from a window held to a tunnel), and the tunnel integration under the shared installed key while it is on (offered as the default tunnel's third choice) |
