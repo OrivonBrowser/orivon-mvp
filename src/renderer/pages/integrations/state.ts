@@ -48,8 +48,9 @@ export class PageState {
     this.canFindOne = context?.canFindOne === true
     this.canFindSource = context?.canFindSource === true
     this.canReportProblem = context?.canReportProblem === true
-    await this.fetch()
+    // Listened to before the first read, so a change made while it is answered is not missed.
     this.stopEvents = this.bridge.onEvent((topic) => { if (topic === 'integrations.changed') this.notify() })
+    await this.fetch()
   }
 
   /** Stops listening to main and forgets the views that listened. */

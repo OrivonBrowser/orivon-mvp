@@ -245,6 +245,10 @@ export function mountIntegrations (root: HTMLElement, host: Host): () => void {
   }
 
   async function start (): Promise<void> {
+    // A change announced before the first draw is read once the page stands.
+    let standing = false
+    let missed = false
+    state.onChange(() => { if (standing) void reload(); else missed = true })
     await state.load()
     if (ended) { state.dispose(); return }
     const resolved = placeFor(...addressParts())
@@ -255,7 +259,8 @@ export function mountIntegrations (root: HTMLElement, host: Host): () => void {
     if (ended) { state.dispose(); return }
     onArmChange(() => { rebuildRows = true; gate.request(() => { redrawKeepingFocus(root, draw) }) })
     draw()
-    state.onChange(() => { void reload() })
+    standing = true
+    if (missed) void reload()
   }
 
   // Back and forward, and a link elsewhere in Settings, move the address without the UI doing it.
