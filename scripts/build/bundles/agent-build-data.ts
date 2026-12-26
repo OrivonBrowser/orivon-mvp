@@ -8,6 +8,7 @@ import { gzipSync } from 'node:zlib'
 import type { Plugin } from 'vite'
 import { CURATED_SET } from '../../../src/packages/agent/integration/build/curated-set.js'
 import { ESBUILD_LIBRARY } from '../../../src/packages/agent/integration/build/esbuild-module.js'
+import { noteEmbeddedPackage } from './licence-notices-plugin.js'
 
 export const BUILD_DATA_MODULE = 'virtual:orivon-agent-build-data'
 export const BUNDLER_SOURCE = 'esbuild-wasm/esm/browser.js'
@@ -70,6 +71,7 @@ export function buildDataPlugin (root: string): Plugin {
     resolveId: (id) => id === BUILD_DATA_MODULE ? resolved : null,
     load (id) {
       if (id !== resolved) return null
+      for (const each of CURATED_SET) noteEmbeddedPackage(resolve(root, 'node_modules', each.package))
       return `export const ESBUILD_WASM_GZ_BASE64 = ${JSON.stringify(esbuildWasmPacked(root))}\nexport const CURATED_SOURCES = ${JSON.stringify(curatedTexts(root))}\n`
     },
     transform (code, id) {
