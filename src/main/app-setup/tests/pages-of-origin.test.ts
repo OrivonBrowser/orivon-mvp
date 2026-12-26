@@ -22,6 +22,7 @@ const { blankPagesOf, pagesInProcesses, pagesOfOrigin, processOf } = await impor
 const { partitionFor } = await import('../../../broker/grants/origin-hash.js')
 const { setSiteRoutes } = await import('../../route/site-routes.js')
 const { session } = await import('electron')
+const { forgetOpenedByPage, noteOpenedByPage } = await import('../../shell/opened-by-page.js')
 
 const KEPT = 'https://kept.eth'
 const PLAIN = 'https://app.example'
@@ -104,6 +105,12 @@ describe('the pages that show no address of their own', () => {
     at(4, `${KEPT}/a`, KEPT)
     at(6, 'about:blank', KEPT, null)
     page(5, DEFAULT_SESSION, 'about:blank')
+    expect(blankPagesOf(KEPT).map((found) => (found as unknown as { id: number }).id)).toEqual([1, 2])
+    // One that cut its link to the page that opened it is still a popup, until a tab parks the view.
+    const cut = contents[4] as never
+    noteOpenedByPage(cut)
+    expect(blankPagesOf(KEPT).map((found) => (found as unknown as { id: number }).id)).toEqual([1, 2, 6])
+    forgetOpenedByPage(cut)
     expect(blankPagesOf(KEPT).map((found) => (found as unknown as { id: number }).id)).toEqual([1, 2])
   })
 })

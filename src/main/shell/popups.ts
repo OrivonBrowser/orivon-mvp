@@ -14,6 +14,7 @@ import type { Leave } from '../route/leave-decision.js'
 import { sessionRoutesLike } from '../route/site-routes.js'
 import { isTemporaryRoutePartition } from '../route/temporary-routes.js'
 import type { LeaveChoice } from './leaving-route.js'
+import { noteOpenedByPage } from './opened-by-page.js'
 import { MAX_TABS } from './tab-limits.js'
 import type { GateRequest } from './page-window/gate.js'
 
@@ -446,6 +447,7 @@ export function windowOpenHandler (
         // then has no orivon surface at all.
         const webPreferences = options.webPreferences !== undefined ? { webPreferences: options.webPreferences } : {}
         const view = new WebContentsView({ webContents: guest, ...webPreferences })
+        noteOpenedByPage(view.webContents)
         // A link opened into a window (a shift-click) carries no window features, as a page's own popup does:
         // it gets a window of its own, within the same bounds as one opened without a guest.
         if (details.disposition === 'new-window' && !hasWindowFeatures(details) && host.adoptWindow !== undefined && processWindowBudget.allow() && limiter.allow()) {

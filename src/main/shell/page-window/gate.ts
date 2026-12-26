@@ -7,6 +7,7 @@ import type { AskQuestion } from '../question/ask-question.js'
 import type { QuestionSpec } from '../question/question-spec.js'
 import { guardHeldPage, type HeldGuard } from './held-guard.js'
 import { QuestionLine } from './line.js'
+import { noteOpenedByPage } from '../opened-by-page.js'
 
 export const NEW_WINDOW_QUESTION: QuestionSpec = {
   kind: 'confirm',
@@ -110,6 +111,7 @@ export function createAppWindowGate (deps: GateDeps): (request: GateRequest) => 
       createWindow: (options) => {
         const view = deps.makeView(options)
         const guest = view.webContents
+        noteOpenedByPage(guest)
         const held: HeldGuard = guardHeldPage(guest, fits)
         const loading = holdLoad(guest, details.url)
         /** Gives the page back, wired by `place`, then loads what it was sent to. */

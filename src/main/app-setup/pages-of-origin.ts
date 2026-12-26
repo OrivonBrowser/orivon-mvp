@@ -4,6 +4,7 @@ import { session, webContents } from 'electron'
 import type { WebContents } from 'electron'
 import { isIntegrationHost } from '../integration-host/host-view.js'
 import { appSessionPartition } from '../shell/app-session.js'
+import { wasOpenedByPage } from '../shell/opened-by-page.js'
 
 /**
  * A page at the origin is the app's in whichever session it is: an app that runs where websites run has its popups
@@ -18,8 +19,9 @@ export function pagesOfOrigin (origin: string): readonly WebContents[] {
   return webContents.getAllWebContents().filter((contents) => !contents.isDestroyed() && !isIntegrationHost(contents) && (contents.session === own || originOfAddress(contents.getURL()) === origin))
 }
 
-/** Whether `contents` is a popup still linked to the page that opened it. A view the shell parks on a blank page has no opener, and a failed read counts as none. */
+/** Whether `contents` is a popup: a view a page opened, whether or not its `opener` link was cut since. A view the shell parks on a blank page is none, and a failed read of the link counts as none. */
 export function isPopup (contents: WebContents): boolean {
+  if (wasOpenedByPage(contents)) return true
   try {
     return contents.opener !== null && contents.opener !== undefined
   } catch {
