@@ -1,6 +1,7 @@
 // Where an address goes when a tab is told to open it: in the view the tab has, or in a view of
 // the session the address needs. Shared by the address bar and a link followed inside a tab.
 import { repartitionView } from './tab-parking.js'
+import { loadForPage } from './page-started-load.js'
 import { gatewayRedirectFor } from '../eth-gateway/eth-gateway-rule.js'
 import { startNavigation } from './leave-page-prompt.js'
 import { listOf } from './tab-history.js'
@@ -11,12 +12,14 @@ import type { TabRecord } from './tab-types.js'
 
 /** Moves the tab to a view of `target`'s session when the tab's own is not it, or its app-tab flag differs
  * (repartitionView's doc). False when the tab's view fits and the caller loads `target` in it. */
-export function repartitionForTarget (id: string, record: TabRecord, target: string, step = false): boolean {
+export function repartitionForTarget (id: string, record: TabRecord, target: string, step = false, startedBy?: string): boolean {
   const swap = partitionChanged(target, record.partition, record.tunnelChoice)
   if (swap === undefined && !appTabFlagChanged(target, record.view, record.host.broker)) return false
   // swap.to can itself be undefined (PartitionSwap's own doc) -- ??
   // would wrongly read that as "no swap" and keep the old partition.
+  const left = record.view
   repartitionView(id, record, target, swap !== undefined ? stepTarget(record, swap.to, step) : record.partition, step)
+  if (startedBy !== undefined && record.view !== left) loadForPage(record.view.webContents, startedBy, target)
   return true
 }
 
@@ -67,9 +70,11 @@ export function stepOutOfView (id: string, record: TabRecord, direction: 'back' 
   return true
 }
 
-/** Opens `target` in the tab: a view of its session, or the tab's own. */
-export function loadInTab (id: string, record: TabRecord, target: string): void {
-  if (!repartitionForTarget(id, record, target)) void record.view.webContents.loadURL(target)
+/** Opens `target` in the tab: a view of its session, or the tab's own. `startedBy` is the page whose navigation this load stands in for, when one was stopped to make it. */
+export function loadInTab (id: string, record: TabRecord, target: string, startedBy?: string): void {
+  if (repartitionForTarget(id, record, target, false, startedBy)) return
+  void record.view.webContents.loadURL(target)
+  if (startedBy !== undefined) loadForPage(record.view.webContents, startedBy, target)
 }
 
 /** The `.eth` address a link to a gateway address is replaced by before the tab loads it, or undefined to leave the link to the web-request redirect (../eth-gateway/eth-gateway-redirect.ts), which keeps a `location.replace`, a form's POST body and the referrer. Only a tab in an app's own session, or one that must move to the mapped address's session or app-tab flag, needs the replacement: an app's own session has no web-request handler, so the gateway request would reach the network. */

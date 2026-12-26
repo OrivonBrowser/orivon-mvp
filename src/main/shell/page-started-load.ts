@@ -7,6 +7,24 @@ import { webRequestOwnerFor } from '../sessions/web-request-owner.js'
 
 const ORDER = 0
 
+/** The page whose navigation is under way in each tab, until it commits or the tab stops loading. */
+const starters = new WeakMap<WebContents, string>()
+
+/** Notes that the page at `from` started the navigation `wc` is making. */
+export function noteStarter (wc: WebContents, from: string): void {
+  starters.set(wc, from)
+}
+
+/** The page whose navigation `wc` is making, which a redirect does not name; undefined for one the browser started. */
+export function starterOf (wc: WebContents): string | undefined {
+  return starters.get(wc)
+}
+
+/** The navigation of `wc` is over, committed, or replaced by one of the browser's: the next one names its own. */
+export function forgetStarter (wc: WebContents): void {
+  starters.delete(wc)
+}
+
 /** `header` without the cookies of `strict`, matched by name and value: a laxer cookie of the same name stays. */
 export function withoutStrictCookies (header: string, strict: ReadonlyArray<{ readonly name: string, readonly value: string }>): string {
   const dropped = new Set(strict.map(({ name, value }) => name === '' ? value : `${name}=${value}`))
@@ -15,7 +33,7 @@ export function withoutStrictCookies (header: string, strict: ReadonlyArray<{ re
 
 /** Whether a page at `from` starting a load of `url` is another site's doing: a web page of another scheme or registrable domain. */
 export function fromAnotherSite (from: string | undefined, url: string): boolean {
-  if (from === undefined || !/^https?:/.test(from)) return false
+  if (from === undefined || !/^https?:/.test(from) || !URL.canParse(url) || url.startsWith('about:')) return false
   return new URL(from).protocol !== new URL(url).protocol || !sameSite(from, url)
 }
 

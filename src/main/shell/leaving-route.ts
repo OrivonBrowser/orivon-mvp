@@ -11,6 +11,7 @@ import { heldBy } from './held-route.js'
 import { submitsForm, topInitiatorUrl } from './initiator-referrer.js'
 import type { InitiatorFrame } from './initiator-referrer.js'
 import { loadInTab } from './load-in-tab.js'
+import { loadForPage, starterOf } from './page-started-load.js'
 import { askToLeaveRoute } from './leaving-route-prompt.js'
 import { holdNavigation, isNavigationHeld } from './navigation-hold.js'
 import { repartitionView } from './tab-parking.js'
@@ -97,7 +98,7 @@ interface NavigationEvent {
  */
 export function askBeforeLeavingRoute (wc: WebContents, id: string, record: TabRecord, shown: () => boolean): void {
   const view = record.view
-  const handle = (event: NavigationEvent): void => {
+  const handle = (event: NavigationEvent, redirect: boolean): void => {
     if (!event.isMainFrame || event.defaultPrevented || !shown() || record.isDashboardTab || record.internalPage !== null) return
     // A question about this page is already open: the hold drops this navigation.
     if (isNavigationHeld(wc)) return
@@ -106,6 +107,8 @@ export function askBeforeLeavingRoute (wc: WebContents, id: string, record: TabR
     if (leave === undefined) return
     const url = loadedAt(record, event.url)
     const posts = submitsForm(wc, topInitiatorUrl(event.initiator), event.url)
+    // The load that follows the answer stands in for the page's own; one the browser was making is no page's when it redirects.
+    const startedBy = redirect ? starterOf(wc) : topInitiatorUrl(event.initiator) ?? from
     event.preventDefault()
     void chooseLeave(wc, leave).then((choice) => {
       // The tab moved, closed or went to another page while the question was open: the answer was about a page that is gone.
@@ -115,11 +118,12 @@ export function askBeforeLeavingRoute (wc: WebContents, id: string, record: TabR
       if (choice.kind === 'website') {
         record.routedAway = choice.partition
         repartitionView(id, record, url, choice.partition)
+        if (record.view !== view) loadForPage(record.view.webContents, startedBy, url)
         return
       }
-      loadInTab(id, record, url)
+      loadInTab(id, record, url, startedBy)
     }).catch((error: unknown) => { console.error('[route] leaving a routed app failed:', error) })
   }
-  wc.on('will-navigate', handle)
-  wc.on('will-redirect', handle)
+  wc.on('will-navigate', (event) => { handle(event, false) })
+  wc.on('will-redirect', (event) => { handle(event, true) })
 }

@@ -98,7 +98,8 @@ vi.mock('electron', () => ({
 
 const { served } = vi.hoisted(() => ({ served: new Set<string>() }))
 // Its fake pages have no session to hold a header handler on.
-vi.mock('../page-started-load.js', () => ({ loadForPage: () => {} }))
+const loadForPage = vi.hoisted(() => vi.fn())
+vi.mock('../page-started-load.js', async (importOriginal) => ({ ...await importOriginal<typeof import('../page-started-load.js')>(), loadForPage }))
 vi.mock('../../../loader/electron/serve.js', () => ({
   isOriginServedFromCacheSync: (origin: string) => served.has(origin)
 }))
@@ -325,6 +326,21 @@ describe('a swap across partitions keeps the list on the tab', () => {
 
     commit(back, ['https://site.example/a', 'https://site.example/c'], 1)
     expect(manager.getState().tabs[0]?.canGoForward).toBe(false)
+  })
+})
+
+describe('a page\'s navigation that committed before the tab moved', () => {
+  it('is loaded again taking the cookies the page\'s own load would', () => {
+    const registered = new Set<string>()
+    const manager = managerWith(registered)
+    manager.createTab('https://news.example/')
+    const oldView = createdViews[0] as RecordedView
+    const event = { url: `${APP}/`, isMainFrame: true, defaultPrevented: false, initiator: { url: 'https://news.example/', parent: null }, preventDefault: vi.fn() }
+    oldView.webContents.emit('will-navigate', event)
+    registered.add(APP)
+    loadForPage.mockClear()
+    oldView.webContents.emit('did-navigate', {}, `${APP}/`)
+    expect(loadForPage).toHaveBeenCalledExactlyOnceWith(createdViews[1]?.webContents, 'https://news.example/', `${APP}/`)
   })
 })
 

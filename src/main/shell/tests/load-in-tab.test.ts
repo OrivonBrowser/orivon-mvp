@@ -6,6 +6,8 @@ const loadURL = vi.fn(async () => {})
 const partitionChanged = vi.fn<(target: string, current: string | undefined) => { to: string | undefined } | undefined>()
 const appTabFlagChanged = vi.fn<() => boolean>()
 vi.mock('../tab-parking.js', () => ({ repartitionView: (...args: unknown[]) => repartitionView(...args) }))
+const loadForPage = vi.hoisted(() => vi.fn())
+vi.mock('../page-started-load.js', () => ({ loadForPage }))
 const dashboardView = { webContents: { loadURL, isDestroyed: () => false } }
 vi.mock('../tab-partition.js', () => ({ partitionChanged: (target: string, current: string | undefined) => partitionChanged(target, current), appTabFlagChanged: () => appTabFlagChanged(), dashboardViews: new Set([dashboardView]) }))
 
@@ -96,6 +98,12 @@ describe('stepOutOfView onto the new-tab page', () => {
 })
 
 describe('loadInTab', () => {
+  it('marks the load as the page\'s it stands in for, in the tab\'s own view', () => {
+    loadForPage.mockClear()
+    loadInTab('t1', record(undefined), 'https://site.eth/', 'https://news.example/a')
+    expect(loadForPage).toHaveBeenCalledExactlyOnceWith({ loadURL }, 'https://news.example/a', 'https://site.eth/')
+  })
+
   it('loads the address in the tab\'s own view when its session fits', () => {
     loadInTab('t1', record(undefined), 'https://site.eth/')
     expect(loadURL).toHaveBeenCalledExactlyOnceWith('https://site.eth/')

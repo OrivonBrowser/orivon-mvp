@@ -8,6 +8,7 @@ import type { QuestionSpec } from '../question/question-spec.js'
 import { guardHeldPage, type HeldGuard } from './held-guard.js'
 import { QuestionLine } from './line.js'
 import { onDocumentReplaced } from '../../../broker/transport/page-lifetime.js'
+import { loadForPage } from '../page-started-load.js'
 
 export const NEW_WINDOW_QUESTION: QuestionSpec = {
   kind: 'confirm',
@@ -20,7 +21,7 @@ export const NEW_WINDOW_QUESTION: QuestionSpec = {
 /** What goes into the new window: the page held for it, or an address it loads once allowed. */
 export type PageWindowContent =
   | { readonly view: WebContentsView, readonly partition: string | undefined, readonly url: string }
-  | { readonly url: string, readonly loadOptions: LoadURLOptions | undefined }
+  | { readonly url: string, readonly loadOptions: LoadURLOptions | undefined, readonly openedBy?: string }
 
 export interface GateRequest {
   readonly details: HandlerDetails
@@ -99,7 +100,7 @@ export function createAppWindowGate (deps: GateDeps): (request: GateRequest) => 
     if (!line.hasRoom() || !request.limit()) return { action: 'deny' }
 
     if (!fits(details.url)) {
-      line.add({ ask, allow: () => { deps.openWindow({ url: details.url, loadOptions: request.loadOptions }, details.features) }, refuse: () => {} })
+      line.add({ ask, allow: () => { deps.openWindow({ url: details.url, loadOptions: request.loadOptions, openedBy: from.url }, details.features) }, refuse: () => {} })
       return { action: 'deny' }
     }
     return {
@@ -119,6 +120,8 @@ export function createAppWindowGate (deps: GateDeps): (request: GateRequest) => 
           place()
           if (wanted === undefined || guest.isDestroyed()) return
           void guest.loadURL(wanted, wanted === details.url ? request.loadOptions : undefined).catch((error: unknown) => { console.error('[shell] loading an allowed window failed:', error) })
+          // The page sent its window there; holding it made the load the browser's.
+          loadForPage(guest, from.url, wanted)
         }
         // Chromium may name the opener only after this call returns.
         setImmediate(() => {
@@ -131,7 +134,7 @@ export function createAppWindowGate (deps: GateDeps): (request: GateRequest) => 
               if (guest.isDestroyed()) return
               const wanted = loading.wanted()
               // The opener may have sent it elsewhere meanwhile: an address that is no popup of this session loads afresh.
-              if (wanted !== undefined && !fits(wanted)) { close(); deps.openWindow({ url: wanted, loadOptions: undefined }, details.features); return }
+              if (wanted !== undefined && !fits(wanted)) { close(); deps.openWindow({ url: wanted, loadOptions: undefined, openedBy: from.url }, details.features); return }
               letGo(() => { deps.openWindow({ view, partition: from.partition, url: wanted ?? details.url }, details.features) })
             },
             refuse: close

@@ -22,7 +22,7 @@ const runsAsWebsite = vi.fn((_origin: string) => true)
 vi.mock('../app-session.js', () => ({ runsAsWebsite }))
 
 const loadForPage = vi.fn()
-vi.mock('../page-started-load.js', () => ({ loadForPage }))
+vi.mock('../page-started-load.js', async (importOriginal) => ({ ...await importOriginal<typeof import('../page-started-load.js')>(), loadForPage }))
 
 const { repartitionBeforeCommit, repartitionOnFileBlock } = await import('../pre-partition.js')
 const { setSiteRoutes } = await import('../../route/site-routes.js')

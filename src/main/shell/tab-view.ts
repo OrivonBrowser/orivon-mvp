@@ -30,6 +30,7 @@ import { isDashboardUrl, sheetBackdropOf } from './sheet-backdrop.js'
 import { isShellSchemeUrl } from './shell-session.js'
 import { recordViewBackground } from './view-background-test-hook.js'
 import { watchBacking } from './tab-backing.js'
+import { forgetStarter, loadForPage, starterOf } from './page-started-load.js'
 import { repartitionView } from './tab-parking.js'
 import { settleOuterHistory } from './tab-history.js'
 import { markFirstDashboardLoad } from '../pages/dashboard-first-load.js'
@@ -213,6 +214,8 @@ export function wireView (id: string, record: TabRecord): void {
     // about:blank load is where a session teardown for the origin just left
     // actually fires.
     trackDocumentOrigin(wc, navigatedUrl, record.host.broker)
+    const startedBy = starterOf(wc)
+    forgetStarter(wc)
     // Ahead of the gate as well: a tab moved to another view in the background still keeps its history straight.
     if (record.view === view) settleOuterHistory(record, wc, navigatedUrl)
     if (!shown()) return
@@ -262,20 +265,25 @@ export function wireView (id: string, record: TabRecord): void {
     if (!record.isDashboardTab) {
       const swap = partitionChangedByPage(navigatedUrl, record.partition, record.tunnelChoice, holdsRoute(record))
       const cutOpener = openerCutNeeded(wc, navigatedUrl, record.host.broker)
+      // The page has committed here: the view that loads it again takes the cookies a load that page started does.
+      const moveTo = (partition: string | undefined): void => {
+        repartitionView(id, record, navigatedUrl, partition)
+        if (record.view !== view) loadForPage(record.view.webContents, startedBy, navigatedUrl)
+      }
       if (swap !== undefined && (cutOpener || !keepsOpenerSession(wc, swap, record.partition, navigatedUrl))) {
-        repartitionView(id, record, navigatedUrl, swap.to)
+        moveTo(swap.to)
         return
       }
       // The partition can stay `undefined` on both sides while the opener still must be cut (README.md's Design notes, `openerCutNeeded`).
       if (swap === undefined && cutOpener) {
-        repartitionView(id, record, navigatedUrl, partitionForTab(navigatedUrl, record.tunnelChoice) ?? (holdsRoute(record) ? record.partition : undefined))
+        moveTo(partitionForTab(navigatedUrl, record.tunnelChoice) ?? (holdsRoute(record) ? record.partition : undefined))
         return
       }
       // No partition swap does not mean no rebuild is needed: the app-tab
       // flag follows isRegisteredSync, not cache-serving, and can flip
       // while the partition -- and so `swap` -- stays undefined.
       if (swap === undefined && appTabFlagChanged(navigatedUrl, view, record.host.broker)) {
-        repartitionView(id, record, navigatedUrl, record.partition)
+        moveTo(record.partition)
         return
       }
       // The view is staying: if it is an app tab, record which origin it
@@ -375,7 +383,7 @@ export function wireView (id: string, record: TabRecord): void {
   loadServedAddresses(wc, () => record.internalPage !== null, {
     target: (url) => gatewayLinkTarget(record, url),
     // The address bar's own test for a load: a link inside a cache-served app's tab lands on the default session.
-    open: (url) => { if (shown()) loadInTab(id, record, url) }
+    open: (url, from) => { if (shown()) loadInTab(id, record, url, from) }
   })
   wc.on('context-menu', (_event, params) => {
     const { window } = record.host

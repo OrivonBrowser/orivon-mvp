@@ -9,7 +9,7 @@ import { sessionRoutesLike } from '../route/site-routes.js'
 import { holdsRoute } from './held-route.js'
 import { referrerOfInitiator, startedWithoutBody, submitsForm, topInitiatorUrl } from './initiator-referrer.js'
 import { runsAsWebsite } from './app-session.js'
-import { loadForPage } from './page-started-load.js'
+import { forgetStarter, loadForPage, noteStarter, starterOf } from './page-started-load.js'
 import { originFromUrl } from '../../broker/policy/origin.js'
 import type { InitiatorFrame } from './initiator-referrer.js'
 import type { TabRecord } from './tab-types.js'
@@ -46,11 +46,10 @@ interface NavigationEvent {
  */
 export function repartitionBeforeCommit (wc: WebContents, id: string, record: TabRecord, shown: () => boolean): void {
   const view = record.view
-  // The page whose navigation is under way: a redirect names no initiator of its own.
-  let startedBy: string | undefined
-  wc.on('did-stop-loading', () => { startedBy = undefined })
+  wc.on('did-stop-loading', () => { forgetStarter(wc) })
   const handle = (event: NavigationEvent, redirect: boolean): void => {
-    if (!redirect && event.isMainFrame) startedBy = topInitiatorUrl(event.initiator) ?? wc.getURL()
+    // A redirect names no initiator of its own, so the navigation's is noted as it starts.
+    if (!redirect && event.isMainFrame && !event.defaultPrevented) noteStarter(wc, topInitiatorUrl(event.initiator) ?? wc.getURL())
     const withReferrer = !redirect
     // A new-tab page moves with its first address, unless the tab has a tunnel choice: then even a link of the page itself is a first request. A redirect always counts as a first request, because the new-tab page itself never redirects: the address typed into it does (`ipfs://<cid>` is served at an endpoint that redirects to the CID's own origin).
     if (!event.isMainFrame || event.defaultPrevented || !shown() || (record.isDashboardTab && record.tunnelChoice === undefined && !redirect) || record.internalPage !== null) return
@@ -74,7 +73,7 @@ export function repartitionBeforeCommit (wc: WebContents, id: string, record: Ta
     const nextPartition = swap === undefined ? record.partition : swap.to
     event.preventDefault()
     const target = event.url
-    const from = startedBy
+    const from = starterOf(wc)
     // Not in the event: a view closed from inside its own navigation event is not safe to close. The page's note of the navigation was sent before it began, so it is here by this turn.
     setImmediate(() => {
       if (record.view !== view || wc.isDestroyed()) return

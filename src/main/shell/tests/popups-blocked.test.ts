@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 
+vi.mock('../page-started-load.js', async (importOriginal) => ({ ...await importOriginal<typeof import('../page-started-load.js')>(), loadForPage: () => {} }))
 vi.mock('electron', () => ({ WebContentsView: vi.fn() }))
 
 const { windowOpenHandler, processWindowBudget } = await import('../popups.js')

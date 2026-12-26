@@ -7,6 +7,7 @@ import type { Broker } from '../../../broker/broker-contracts.js'
 // open handler wireView installs, with and without the guest webContents
 // Electron 44.9 now hands a link-opened window, and check the budgets that
 // stop a page opening windows without end.
+vi.mock('../page-started-load.js', async (importOriginal) => ({ ...await importOriginal<typeof import('../page-started-load.js')>(), loadForPage: () => {} }))
 const { askQuestion, buildFromTemplate, adoptedViews } = vi.hoisted(() => ({
   askQuestion: vi.fn(),
   buildFromTemplate: vi.fn((_template: unknown) => ({ popup: vi.fn() })),

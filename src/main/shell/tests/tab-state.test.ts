@@ -47,6 +47,7 @@ function makeFakeWebContents (): FakeContents {
   return emitter
 }
 
+vi.mock('../page-started-load.js', async (importOriginal) => ({ ...await importOriginal<typeof import('../page-started-load.js')>(), loadForPage: () => {} }))
 vi.mock('electron', () => ({
   nativeTheme: { shouldUseDarkColors: false },
   WebContentsView: vi.fn().mockImplementation(function (this: RecordedView, options?: { webPreferences?: { partition?: string } }) {

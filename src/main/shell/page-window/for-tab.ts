@@ -7,6 +7,7 @@ import { chooseLeave, leaveForOpen } from '../leaving-route.js'
 import type { TabRecord } from '../tab-types.js'
 import { createAppWindowGate, type GateRequest } from './gate.js'
 import { openPageWindow } from './open-page-window.js'
+import { loadForPage } from '../page-started-load.js'
 
 /** `serves` prepares a view Chromium made as an app's tab would be (../tab-view.ts). */
 export function appWindowFor (opener: WebContents, record: TabRecord, serves: (view: WebContentsView, url: string) => void): (request: GateRequest) => ReturnType<ReturnType<typeof createAppWindowGate>> {
@@ -36,7 +37,10 @@ export function appWindowFor (opener: WebContents, record: TabRecord, serves: (v
       const leave = leaveForOpen(record, from, content.url, record.partition)
       if (leave === undefined) { openPageWindow(services, window, content, features, record.tunnelChoice); return }
       void chooseLeave(opener, leave).then((choice) => {
-        if (choice.kind === 'website') record.host.openBlobTab(content.url, choice.partition, true, content.loadOptions, record.tunnelChoice)
+        if (choice.kind === 'website') {
+          const opened = record.host.openBlobTab(content.url, choice.partition, true, content.loadOptions, record.tunnelChoice)
+          if (opened !== undefined) loadForPage(opened, content.openedBy, content.url)
+        }
         else if (choice.kind !== 'cancel') openPageWindow(services, window, content, features, record.tunnelChoice)
       }).catch((error: unknown) => { console.error('[route] opening a window from a routed app failed:', error) })
     },

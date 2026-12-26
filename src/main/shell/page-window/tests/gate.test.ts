@@ -99,7 +99,7 @@ describe('the new window question', () => {
     const { gate, request, openWindow } = setup(0)
     expect(gate(request({ fits: () => false }, 'width=300', 'https://other.example/'))).toEqual({ action: 'deny' })
     await settle()
-    expect(openWindow).toHaveBeenCalledWith({ url: 'https://other.example/', loadOptions: undefined }, 'width=300')
+    expect(openWindow).toHaveBeenCalledWith({ url: 'https://other.example/', loadOptions: undefined, openedBy: expect.any(String) }, 'width=300')
   })
 
   it('treats an open from another frame as an ordinary popup', async () => {

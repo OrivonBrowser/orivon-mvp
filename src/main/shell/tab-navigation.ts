@@ -14,6 +14,7 @@ import { startNavigation } from './leave-page-prompt.js'
 import { repartitionForTarget, stepOutOfView } from './load-in-tab.js'
 import type { TabRecord } from './tab-types.js'
 import { EXIT_FULLSCREEN_WORLD_ID } from './tab-view.js'
+import { forgetStarter } from './page-started-load.js'
 
 export interface NavigationEnv {
   readonly record: (id: string) => TabRecord | undefined
@@ -59,6 +60,8 @@ export function navigateTab (env: NavigationEnv, id: string, rawInput: string): 
   if (repartitionForTarget(id, record, target)) return
 
   const contents = record.view.webContents
+  // This load is the person's: whatever navigation a page had under way is over.
+  forgetStarter(contents)
   // A page that asks "Leave this page?" and is stayed on rejects the load as aborted: that is the answer, not a failure.
   // orivon:floating-ok -- `load` swallows every loadURL rejection
   startNavigation(contents, () => { void load(contents, target) })

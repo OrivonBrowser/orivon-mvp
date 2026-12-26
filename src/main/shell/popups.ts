@@ -15,6 +15,7 @@ import { isTemporaryRoutePartition } from '../route/temporary-routes.js'
 import type { LeaveChoice } from './leaving-route.js'
 import type { HeldRoute } from './held-route.js'
 import type { GateRequest } from './page-window/gate.js'
+import { loadForPage, noteStarter } from './page-started-load.js'
 
 export type PopupRoute = 'adopt' | 'new-tab'
 
@@ -301,18 +302,21 @@ export function windowOpenHandler (
       return { action: 'deny' }
     }
     const loadOptions = loadOptionsFor(details)
+    // The browser loads the address in place of the page, whose load it stays in what cookies it takes.
+    const forPage = <T extends WebContents | undefined>(tab: T): T => {
+      if (tab !== undefined) loadForPage(tab, from.url, details.url)
+      return tab
+    }
     // As a new tab or window: a burst is bounded per tab and per process, and a window falls back to a tab.
     const openOutside = (): void => {
       const canOpenWindow = details.disposition === 'new-window' && limiter.allow() && processWindowBudget.allow()
-      if (!canOpenWindow || host.openWindow(details.url, loadOptions) === undefined) {
-        host.openTab(details.url, active, loadOptions)
-      }
+      forPage((canOpenWindow ? host.openWindow(details.url, loadOptions) : undefined) ?? host.openTab(details.url, active, loadOptions))
     }
     const leave = host.leaveFor?.(details.url, from)
     if (leave !== undefined && !staysInOpenerSession(details, from, host)) {
       // Electron wants the answer to this call now and the person has not given theirs: the open is refused here (so `window.open` returns null) and made, if allowed, after the question.
       void host.chooseLeave?.(leave).then((choice) => {
-        if (choice.kind === 'website') openInTemporary(host, details.url, choice.partition, active, loadOptions)
+        if (choice.kind === 'website') forPage(openInTemporary(host, details.url, choice.partition, active, loadOptions))
         else if (choice.kind !== 'cancel') openOutside()
       }).catch((error: unknown) => { console.error('[route] opening a window from a routed app failed:', error) })
       return { action: 'deny' }
@@ -334,7 +338,7 @@ export function windowOpenHandler (
       // Electron 44: a plain click or window.open() with no sizing features never produces it,
       // only a real sized popup or a genuine shift-click do), so it still deserves a window, not a
       // tab, through the same rate-limited path.
-      if (opensInHeldSession(details.url, from, host)) openInTemporary(host, details.url, from.partition, active, loadOptions)
+      if (opensInHeldSession(details.url, from, host)) forPage(openInTemporary(host, details.url, from.partition, active, loadOptions))
       else openOutside()
       return { action: 'deny' }
     }
@@ -365,13 +369,13 @@ export function windowOpenHandler (
             const opened = host.openBlobTab(details.url, from.partition, active, loadOptions)
             if (opened !== undefined) return opened
           } else if (opensInHeldSession(details.url, from, host)) {
-            const opened = openInTemporary(host, details.url, from.partition, active, loadOptions)
+            const opened = forPage(openInTemporary(host, details.url, from.partition, active, loadOptions))
             if (opened !== undefined) return opened
           } else if (details.disposition === 'new-window' && limiter.allow() && processWindowBudget.allow()) {
-            const opened = host.openWindow(details.url, loadOptions)
+            const opened = forPage(host.openWindow(details.url, loadOptions))
             if (opened !== undefined) return opened
           }
-          const opened = host.openTab(details.url, active, loadOptions)
+          const opened = forPage(host.openTab(details.url, active, loadOptions))
           if (opened !== undefined) return opened
           // Never reached in practice (atCapacity() was already false at this handler's own
           // entry, synchronously before Electron ever calls this callback) -- kept because
@@ -384,6 +388,7 @@ export function windowOpenHandler (
         // then has no orivon surface at all.
         const webPreferences = options.webPreferences !== undefined ? { webPreferences: options.webPreferences } : {}
         const view = new WebContentsView({ webContents: guest, ...webPreferences })
+        noteStarter(view.webContents, from.url)
         // A link opened into a window (a shift-click) carries no window features, as a page's own popup does:
         // it gets a window of its own, within the same bounds as one opened without a guest.
         if (details.disposition === 'new-window' && (!hasWindowFeatures(details) || seversOpener(details.features)) && host.adoptWindow !== undefined && limiter.allow() && processWindowBudget.allow()) {

@@ -1,8 +1,11 @@
 import { describe, expect, it, vi } from 'vitest'
 
-vi.mock('electron', () => ({ WebContentsView: vi.fn() }))
+const loadForPage = vi.hoisted(() => vi.fn())
+vi.mock('../page-started-load.js', async (importOriginal) => ({ ...await importOriginal<typeof import('../page-started-load.js')>(), loadForPage }))
+vi.mock('electron', () => ({ WebContentsView: class { webContents: unknown; constructor (options: { webContents?: unknown }) { this.webContents = options.webContents } } }))
 
 const { windowOpenHandler, processWindowBudget } = await import('../popups.js')
+const { starterOf } = await import('../page-started-load.js')
 
 type Host = Parameters<typeof windowOpenHandler>[0]
 type Details = Parameters<ReturnType<typeof windowOpenHandler>>[0]
@@ -67,5 +70,22 @@ describe('a form body the browser sends again itself', () => {
     const answer = windowOpenHandler(host, () => SITE)(details('https://news.example/upload', { postBody: body('rawData', 'file') }))
     expect(answer.action).toBe('allow')
     expect(openTab).not.toHaveBeenCalled()
+  })
+})
+
+describe('the cookies of an open the browser makes for a page', () => {
+  it('marks the tab it loads itself as the page\'s', () => {
+    loadForPage.mockClear()
+    const { host, openTab } = setup(() => APP_PARTITION)
+    windowOpenHandler(host, () => SITE)(details('https://app.example/x'))
+    expect(loadForPage).toHaveBeenCalledExactlyOnceWith(openTab.mock.results[0]?.value, SITE.url, 'https://app.example/x')
+  })
+
+  it('notes the page as the starter of a popup Chromium loads', () => {
+    const { host } = setup()
+    const answer = windowOpenHandler(host, () => SITE)(details('https://other.example/', { features: 'noopener' }))
+    if (answer.action !== 'allow') throw new Error('not adopted')
+    const view = answer.createWindow?.({ webContents: {} } as never)
+    expect(starterOf(view as never)).toBe(SITE.url)
   })
 })

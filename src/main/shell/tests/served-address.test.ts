@@ -4,7 +4,9 @@ import { holdNavigation, refuseHeldNavigation } from '../navigation-hold.js'
 import { loadServedAddresses } from '../served-address.js'
 
 function tab (internal = false, gateway?: Parameters<typeof loadServedAddresses>[2]): { wc: EventEmitter & { loadURL: ReturnType<typeof vi.fn> }, go: (url: string) => { prevented: boolean } } {
-  const wc = Object.assign(new EventEmitter(), { loadURL: vi.fn(async () => {}) })
+  vi.mock('../page-started-load.js', async (importOriginal) => ({ ...await importOriginal<typeof import('../page-started-load.js')>(), loadForPage: () => {} }))
+
+const wc = Object.assign(new EventEmitter(), { loadURL: vi.fn(async () => {}), getURL: () => 'https://news.example/' })
   // The order tab-view wires them in: the hold first.
   refuseHeldNavigation(wc as never)
   loadServedAddresses(wc as never, () => internal, gateway)
@@ -54,7 +56,7 @@ describe('loadServedAddresses with a gateway', () => {
     const open = vi.fn()
     const { wc, go } = tab(false, { target, open })
     expect(go('https://site.eth.limo/page?q=1#f').prevented).toBe(true)
-    expect(open).toHaveBeenCalledExactlyOnceWith('https://site.eth/page?q=1#f')
+    expect(open).toHaveBeenCalledExactlyOnceWith('https://site.eth/page?q=1#f', 'https://news.example/')
     expect(wc.loadURL).not.toHaveBeenCalled()
   })
 

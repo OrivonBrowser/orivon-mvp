@@ -7,6 +7,7 @@ import { partitionFor } from '../../../broker/grants/origin-hash.js'
 // wireView is where a tab's page-level events meet the shell: fullscreen,
 // beforeunload, window.open and the context menu. These tests drive the same
 // events Electron emits on a real tab's webContents.
+vi.mock('../page-started-load.js', async (importOriginal) => ({ ...await importOriginal<typeof import('../page-started-load.js')>(), loadForPage: () => {} }))
 const { askQuestion, buildFromTemplate, adoptedViews } = vi.hoisted(() => ({
   askQuestion: vi.fn(),
   buildFromTemplate: vi.fn((_template: unknown) => ({ popup: vi.fn() })),

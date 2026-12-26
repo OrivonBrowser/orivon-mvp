@@ -22,7 +22,7 @@ in the old session would reach the site by the wrong route.
 
 **[`page-started-load.ts`](page-started-load.ts): a navigation moved to another session stays the page's in its cookies.**
 The load from main has no initiator, so it would carry `SameSite=Strict` cookies for a page of another site. They are removed
-from that one request and its redirects, by a header handler that is there only while the load is.
+from that one request and its redirects, by a header handler that is there only while the load is. The same holds for a page's navigation that has committed and is loaded again (`did-navigate`), for the load that follows the question about leaving a routed app, and for a link or an open the browser loads in place of the page.
 
 **[`popups.ts`](popups.ts): a load a page starts stays Chromium's own where it can.** A `noopener` or `noreferrer` open
 that stays in the opener's session is adopted like any popup (Chromium has already cut the link), so the address receives it
