@@ -45,6 +45,8 @@ export function installToolbarElements (bridge: ToolbarBridge, config: ToolbarCo
     answered: number
   }
 
+  /** The side of the square an icon is drawn in, in the page's own pixels. */
+  const ICON_SIDE = 18
   const lists = new Set<List>()
   const watchers = new Map<string, number>()
   let asked = 0
@@ -115,7 +117,9 @@ export function installToolbarElements (bridge: ToolbarBridge, config: ToolbarCo
     const drawing = ++button.drawing
     const session = element.getAttribute('partition') ?? config.ownSession
     const stamp = values.iconModified === undefined ? '' : `&t=${encodeURIComponent(values.iconModified)}`
-    const url = `crx://${config.iconHost}/${action.id}/32/2?tabId=${tabOf(element) ?? -1}&partition=${encodeURIComponent(session)}${stamp}`
+    // As many pixels as the screen draws it with, so that it is not stretched.
+    const size = Math.ceil(ICON_SIDE * (devicePixelRatio || 1))
+    const url = `crx://${config.iconHost}/${action.id}/${size}/2?tabId=${tabOf(element) ?? -1}&partition=${encodeURIComponent(session)}${stamp}`
     const current = (): boolean => drawing === button.drawing && element.isConnected
     const image = new Image()
     image.onload = () => {
@@ -144,6 +148,18 @@ export function installToolbarElements (bridge: ToolbarBridge, config: ToolbarCo
     setOrRemove(element, 'aria-label', title || action.letter)
     drawBadge(button, values)
     drawIcon(button, values, title)
+  }
+
+  const schedule = (button: Button): void => {
+    if (button.frame === 0) button.frame = requestAnimationFrame(() => { draw(button) })
+  }
+
+  // A query matches one scale only, so each change asks for the next one.
+  const watchScale = (): void => {
+    matchMedia(`(resolution: ${devicePixelRatio || 1}dppx)`).addEventListener('change', () => {
+      for (const list of lists) for (const button of list.buttons.values()) schedule(button)
+      watchScale()
+    }, { once: true })
   }
 
   const press = (list: List, element: HTMLButtonElement, kind: ToolbarPress['kind']): void => {
@@ -213,10 +229,7 @@ export function installToolbarElements (bridge: ToolbarBridge, config: ToolbarCo
       setOrRemove(element, 'alignment', list.host.getAttribute('alignment'))
       if (previous.nextElementSibling !== element) list.root.insertBefore(element, previous.nextElementSibling)
       previous = element
-      if (button.frame === 0) {
-        const waiting = button
-        button.frame = requestAnimationFrame(() => { draw(waiting) })
-      }
+      schedule(button)
     }
     list.drawn = session
   }
@@ -316,6 +329,7 @@ export function installToolbarElements (bridge: ToolbarBridge, config: ToolbarCo
     }
   }
 
+  watchScale()
   bridge.onChanged(() => { for (const session of watchers.keys()) refresh(session) })
   customElements.define('browser-action-list', BrowserActionList)
 }

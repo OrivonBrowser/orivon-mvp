@@ -116,6 +116,8 @@ export function page (install: typeof installToolbarElements = installToolbarEle
   answer: (state: unknown, at?: number) => Promise<void>
   defined: Map<string, new () => ListElement>
   colours: Map<string, string>
+  /** Moves the page to a screen of another scale. */
+  rescale: (ratio: number) => void
 } {
   const defined = new Map<string, new () => ListElement>()
   const questions: Question[] = []
@@ -127,6 +129,11 @@ export function page (install: typeof installToolbarElements = installToolbarEle
   const colours = new Map<string, string>()
   let frame = 0
   let changed: () => void = () => {}
+  let scales: Array<{ query: string, run: () => void }> = []
+  vi.stubGlobal('devicePixelRatio', 1)
+  vi.stubGlobal('matchMedia', (query: string) => ({
+    addEventListener: (_type: string, run: () => void) => { scales.push({ query, run }) }
+  }))
   vi.stubGlobal('HTMLElement', FakeElement)
   vi.stubGlobal('document', { createElement: (name: string) => new FakeElement(name) })
   vi.stubGlobal('customElements', { define: (name: string, made: new () => ListElement) => { defined.set(name, made) } })
@@ -165,6 +172,14 @@ export function page (install: typeof installToolbarElements = installToolbarEle
       for (const run of waiting) run()
     },
     change: () => { changed() },
+    rescale: (ratio) => {
+      // Only a query that named the old scale sees it change, and it was asked for once.
+      const left = `(resolution: ${devicePixelRatio}dppx)`
+      vi.stubGlobal('devicePixelRatio', ratio)
+      const due = scales.filter((each) => each.query === left)
+      scales = scales.filter((each) => each.query !== left)
+      for (const each of due) each.run()
+    },
     answer: async (state: ToolbarState | unknown, at = questions.length - 1) => {
       questions[at]!.answer(state)
       await settle()

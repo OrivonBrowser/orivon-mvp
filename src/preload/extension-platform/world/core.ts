@@ -7,6 +7,8 @@ import type { PlatformCrx } from './types.js'
  */
 export function coreWorld (): void {
   const g = globalThis as any
+  // A page may close off its globals (LavaMoat does): what a later call needs is taken now, here and in every script after.
+  const { Array, Error, Map, Object, Promise, String, console, document } = globalThis
   // Taken now: the global is removed before the page's own code runs.
   const { call, on, off } = g.__crxBridge as PageBridge
   const chrome = g.chrome
@@ -82,7 +84,7 @@ export function coreWorld (): void {
   }
 
   const withLastError = (message: string, run: () => void): void => {
-    const target = g.chrome?.runtime
+    const target = chrome?.runtime
     let before: PropertyDescriptor | undefined
     let set = false
     try {

@@ -94,6 +94,21 @@ describe('closing a popup', () => {
     expect(pageOf(popup).closed).toBe(1)
   })
 
+  it('takes the view out again when showing it fails part-way, and closes', async () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const calls: string[] = []
+    const host = fakeHost({
+      mount: () => { calls.push('mount'); throw new Error('a panel could not be lifted') },
+      unmount: () => { calls.push('unmount') }
+    })
+    const { popup, page } = await open(host)
+    await turn()
+    expect(popup.isDestroyed()).toBe(true)
+    expect(calls).toEqual(['mount', 'unmount'])
+    expect(page.closed).toBe(1)
+    error.mockRestore()
+  })
+
   it('closes DevTools first, and survives a host that cannot unmount', async () => {
     const error = vi.spyOn(console, 'error').mockImplementation(() => {})
     const { popup, page } = await open(fakeHost({ unmount: () => { throw new Error('window gone') } }))

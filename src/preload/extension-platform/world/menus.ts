@@ -3,6 +3,7 @@ import type { PlatformCrx } from './types.js'
 /** `chrome.contextMenus`, whose `onclick` functions stay in the page, and `chrome.commands`. */
 export function menusWorld (): void {
   const crx = (globalThis as unknown as { __crx: PlatformCrx }).__crx
+  const { String } = globalThis
   const clicks = new Map<unknown, (info: unknown, tab: unknown) => void>()
   const create = crx.loose('contextMenus.create')
   const remove = crx.loose('contextMenus.remove')

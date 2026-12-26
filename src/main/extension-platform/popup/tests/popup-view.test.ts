@@ -96,6 +96,19 @@ describe('the popup view', () => {
     await turn()
     expect(popup.isDestroyed()).toBe(true)
   })
+
+  it('stays, and takes the keyboard, when the next focus is its own window\'s', async () => {
+    const parent = new FakeWindow()
+    parent.focused = false
+    app.windows = [parent, new FakeWindow()]
+    const popup = createPopup(request(parent, fakeHost()), () => {})
+    await settle()
+    parent.focused = true
+    parent.emit('focus')
+    await turn()
+    expect(popup.isDestroyed()).toBe(false)
+    expect(pageOf(popup).focused).toBe(true)
+  })
 })
 
 describe('a popup whose page reports no size', () => {

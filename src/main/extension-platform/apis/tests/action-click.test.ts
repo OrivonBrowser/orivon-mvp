@@ -88,13 +88,18 @@ describe('a click over a tab of the session', () => {
     expect(open(r).popup.extensionId).toBe(B)
   })
 
-  it('does not reopen a popup that the press itself closed', () => {
+  it.each([
+    ['a mouse', ['mouseDown'], []],
+    ['a finger', ['touchStart'], ['gestureTapDown']],
+    ['a finger where only the tap is told', ['gestureTapDown'], []]
+  ])('does not reopen a popup that the press itself closed: %s', (_name, before, after) => {
     const r = make()
     r.tab(10)
     r.toolbarCall('watch')
     r.press()
-    r.toolbar.emit('input-event', {}, { type: 'mouseDown', button: 'left' })
+    for (const type of before) r.toolbar.emit('input-event', {}, { type })
     popups[0]!.destroy()
+    for (const type of after) r.toolbar.emit('input-event', {}, { type })
     r.press()
     expect(popups).toHaveLength(1)
     r.press()
@@ -122,11 +127,14 @@ describe('a click over a tab of the session', () => {
     expect(popups).toHaveLength(4)
   })
 
-  it('closes the popup when its extension is unloaded', () => {
+  it('closes the popup a turn after its extension is unloaded, and reports none meanwhile', async () => {
     const r = make()
     r.tab(10)
     r.press()
     r.sessionEvents.emit('extension-unloaded', {}, extensionOf(A))
+    expect(popups[0]!.isDestroyed()).toBe(false)
+    expect(open(r)).toBeUndefined()
+    await new Promise((resolve) => setImmediate(resolve))
     expect(popups[0]!.isDestroyed()).toBe(true)
   })
 

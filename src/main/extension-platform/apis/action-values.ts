@@ -21,6 +21,8 @@ export interface Values {
 
 export interface Action {
   readonly id: string
+  /** The extension's name, read once: the toolbar is told of the buttons often. */
+  readonly name: string
   readonly defaults: Readonly<Values>
   readonly general: Values
   readonly tabs: Map<number, Values>
@@ -52,7 +54,7 @@ export function actionOf (extension: Extension): Action | undefined {
     popup: textOf(own.default_popup),
     icon: iconSource(own.default_icon) ?? iconSource(manifest.icons)
   }
-  return { id: extension.id, defaults, general: { title: defaults.title, popup: defaults.popup }, tabs: new Map() }
+  return { id: extension.id, name: extension.name, defaults, general: { title: defaults.title, popup: defaults.popup }, tabs: new Map() }
 }
 
 /** The tab's own value when it has one, `''` included; else the general one. */
@@ -152,6 +154,8 @@ export function cssColor (color: ColorValue | undefined): string | undefined {
   return `rgba(${red}, ${green}, ${blue}, ${Math.round(alpha / 255 * 1000) / 1000})`
 }
 
+const CLEAR = [/^transparent$/i, /^#([0-9a-f]{3}0|[0-9a-f]{6}00)$/i, /^(rgb|hsl)a?\(([^,]+,){3}\s*(0*\.)?0+%?\s*\)$/i, /\/\s*(0*\.)?0+%?\s*\)$/]
+
 /** What the toolbar is told of one scope: only what is set. */
 export function toToolbar (values: Values): ActionValues {
   const out: ActionValues = {}
@@ -159,7 +163,8 @@ export function toToolbar (values: Values): ActionValues {
   if (values.popup !== undefined) out.popup = values.popup
   if (values.text !== undefined) out.text = values.text
   const color = cssColor(values.color)
-  if (color !== undefined) out.color = color
+  // White letters on nothing cannot be read: '' draws the default badge, over a general colour too.
+  if (color !== undefined) out.color = CLEAR.some((form) => form.test(color)) ? '' : color
   if (values.iconModified !== undefined) out.iconModified = values.iconModified
   return out
 }

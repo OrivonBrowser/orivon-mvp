@@ -190,14 +190,18 @@ class Popup implements ExtensionPopup {
     else this.#waitForApp()
   }
 
-  /** The person may be in another program. The next focus inside the browser says whether they came back to the popup. */
-  #waitForApp (): void {
+  /**
+   * The next focus inside the browser says whether the person came back to the popup. One that never had the keyboard
+   * is `keptByItsWindow`: turning to that window is how the person gets to it.
+   */
+  #waitForApp ({ keptByItsWindow = false } = {}): void {
     if (this.#stopWaiting !== undefined || this.#parentGone()) return
     this.#stopWaiting = onNextAppFocus(pagesIn(this.#request.parent.contentView, this.webContents), () => {
       this.#stopWaiting = undefined
       setImmediate(() => {
         if (this.#closed || (!this.webContents.isDestroyed() && this.webContents.isFocused())) return
-        this.destroy()
+        if (keptByItsWindow && this.#usable() && this.#request.parent.isFocused()) this.webContents.focus()
+        else this.destroy()
       })
     })
   }
@@ -220,17 +224,22 @@ class Popup implements ExtensionPopup {
 
   #show (): void {
     if (!this.#usable()) return
-    guarded('be shown', () => {
+    // Noted first: a shell that fails part-way may already hold the view, and the close must take it out.
+    this.#mounted = true
+    try {
       this.#host.mount(this.#request.parent, this.#view)
-      this.#mounted = true
-      this.#focus()
-    })
+    } catch (error) {
+      console.error('[extensions] a popup could not be shown:', error)
+      this.#closeSoon()
+      return
+    }
+    guarded('take the keyboard', () => { this.#focus() })
   }
 
   /** A page that never had the keyboard never says it lost it, so it gets it, unless another window of the browser has it. */
   #focus (): void {
     if (!this.#usable()) return
-    if (!this.#request.parent.isFocused() && appFocused()) this.#waitForApp()
+    if (!this.#request.parent.isFocused() && appFocused()) this.#waitForApp({ keptByItsWindow: true })
     else this.webContents.focus()
   }
 

@@ -27,6 +27,7 @@ export interface Clicks {
   readonly closesPopup: (toolbar: WebContents, extensionId: string) => boolean
   readonly openPopup: () => { readonly popup: ExtensionPopup, readonly tabId: number } | undefined
   readonly popupParentOf: (contents: WebContents) => BaseWindow | undefined
+  /** Closes this extension's popup a turn later; it is reported no more from now. */
   readonly closePopupOf: (extensionId: string) => void
 }
 
@@ -129,11 +130,13 @@ export function createClicks (core: PlatformCore, details: TabDetailsSource, act
     toolbar.on('input-event', (_event, input) => {
       try {
         if (input.type === 'keyDown' || input.type === 'rawKeyDown') downOver.delete(toolbar)
-        if (input.type !== 'mouseDown' || ((input as { button?: string }).button ?? 'left') !== 'left') return
+        const pressed = input.type === 'touchStart' || (input.type === 'mouseDown' && ((input as { button?: string }).button ?? 'left') === 'left')
+        // A tap follows the touch that began it, which may have closed the popup by then: it only ever adds.
+        if (!pressed && input.type !== 'gestureTapDown') return
         const shown = openPopup()
         if (shown !== undefined && shown.popup.parent === core.host.windowOf?.(toolbar)) {
           downOver.set(toolbar, { extensionId: shown.popup.extensionId, at: Date.now() })
-        } else {
+        } else if (pressed) {
           downOver.delete(toolbar)
         }
       } catch (error) {
@@ -159,6 +162,12 @@ export function createClicks (core: PlatformCore, details: TabDetailsSource, act
       const parent = parents.get(contents)
       return parent === undefined || parent.isDestroyed() ? undefined : parent
     },
-    closePopupOf: (extensionId) => { if (current?.popup.extensionId === extensionId) closeCurrent() }
+    closePopupOf: (extensionId) => {
+      const open = current
+      if (open?.popup.extensionId !== extensionId) return
+      current = undefined
+      // Asked from inside Electron's own event, where taking a view away ends the process.
+      setImmediate(open.popup.destroy)
+    }
   }
 }

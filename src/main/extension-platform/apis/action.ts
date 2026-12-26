@@ -140,10 +140,9 @@ export function installAction (core: PlatformCore, details: TabDetailsSource, me
     })
   })
 
-  const nameOf = (id: string): string => session.extensions.getExtension(id)?.name ?? ''
-  const sorted = (): Action[] => [...actions.values()]
-    .sort((a, b) => nameOf(a.id).localeCompare(nameOf(b.id), undefined, { sensitivity: 'base' }))
-  const visible = (): Action[] => sorted().filter((action) => extensionPolicy().showsAction(action.id))
+  const sorted = (list: Action[] = [...actions.values()]): Action[] => list
+    .sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base' }))
+  const visible = (): Action[] => sorted([...actions.values()].filter((action) => extensionPolicy().showsAction(action.id)))
   const listed = (action: Action, tabId?: number): ListedAction => ({
     id: action.id,
     title: valueFor(action, 'title', tabId) ?? '',
@@ -163,7 +162,7 @@ export function installAction (core: PlatformCore, details: TabDetailsSource, me
       actions: visible().map((action) => ({
         ...toToolbar(action.general),
         id: action.id,
-        letter: (Array.from(nameOf(action.id).trim())[0] ?? '').toUpperCase(),
+        letter: (Array.from(action.name.trim())[0] ?? '').toUpperCase(),
         tabs: Object.fromEntries([...action.tabs].map(([tabId, values]) => [tabId, toToolbar(values)]))
       }))
     }

@@ -105,7 +105,8 @@ export function installPopupPolicy (host: ExtensionPlatform, deps: PopupPolicyDe
     // the real navigation that should have closed the popup.
     const closePopup = (details: { isMainFrame: boolean, isSameDocument: boolean }): void => {
       if (!details.isMainFrame || details.isSameDocument) return
-      if (!popup.isDestroyed()) popup.destroy()
+      // A turn later: taking a view away from inside Electron's own event ends the process.
+      setImmediate(() => { if (!popup.isDestroyed()) popup.destroy() })
     }
     activeTabWc?.on('did-start-navigation', closePopup)
     // The popup's own end, not its page's: a crashed page is never closed, so it sends no `destroyed`.

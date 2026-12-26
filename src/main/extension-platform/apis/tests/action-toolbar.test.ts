@@ -42,6 +42,15 @@ describe("the toolbar's calls", () => {
     ])
   })
 
+  it('order and letter the buttons from the names read when they were made', () => {
+    const r = rig()
+    const read = vi.spyOn(r.session.extensions, 'getExtension')
+    r.toolbarCall('state')
+    r.actions.list()
+    r.actions.listAll()
+    expect(read).not.toHaveBeenCalled()
+  })
+
   it('leave out an extension the visibility check hides, in the list too but not in listAll', () => {
     const r = rig({ policy: { showsAction: (id) => id === B } })
     r.call('setPopup', { popup: 'p.html' })

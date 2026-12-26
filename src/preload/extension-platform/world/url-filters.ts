@@ -4,6 +4,8 @@ import type { PlatformCrx } from './types.js'
 export function urlFiltersWorld (): void {
   const crx = (globalThis as unknown as { __crx: PlatformCrx }).__crx
   type Test = (url: URL) => boolean
+  // Taken now: filters are compiled and matched after the page may have closed off its globals.
+  const { Array, Error, Number, Object, RegExp, String, TypeError, URL, parseInt } = globalThis
 
   const dotted = (value: string): string => value.startsWith('.') ? value : '.' + value
   const withQuestion = (value: string): string => value === '' || value.startsWith('?') ? value : '?' + value

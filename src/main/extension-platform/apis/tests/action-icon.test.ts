@@ -44,7 +44,7 @@ describe('the icon of a button', () => {
   it('is the manifest\'s, at the size asked for, else the icons list', async () => {
     const r = make()
     expect(await icon(r)).toEqual([200, 'png48'])
-    expect(await icon(r, `${A}/32/2`)).toEqual([200, 'png16'])
+    expect(await icon(r, `${A}/32/2`)).toEqual([200, 'png48'])
     expect(await icon(r, `${A}/16/0`)).toEqual([200, 'png16'])
     expect(await icon(make({ icons: MAP }), `${A}/128/1`)).toEqual([200, 'png128'])
   })
@@ -92,9 +92,10 @@ describe('the icon of a button', () => {
     expect(fileInExtension(root, A, `chrome-extension://${A}/icons/16.png`)).toBeDefined()
   })
 
-  it('tries the sizes from the one that fits best', () => {
-    expect(bySize({ 16: 'a', 32: 'b', 64: 'c' }, 32, 1)).toEqual(['b', 'c', 'a'])
-    expect(bySize({ 16: 'a', 32: 'b', 64: 'c' }, 48, 2)).toEqual(['b', 'a', 'c'])
-    expect(bySize({ 0: 'only' }, 32, 1)).toEqual(['only'])
+  it('tries the nearest size at or above the one asked first, then smaller ones', () => {
+    expect(bySize({ 16: 'a', 32: 'b', 64: 'c' }, 32)).toEqual(['b', 'c', 'a'])
+    expect(bySize({ 16: 'a', 32: 'b', 64: 'c' }, 48)).toEqual(['c', 'b', 'a'])
+    expect(bySize({ 16: 'a', 19: 'b' }, 32)).toEqual(['b', 'a'])
+    expect(bySize({ 0: 'only' }, 32)).toEqual(['only'])
   })
 })

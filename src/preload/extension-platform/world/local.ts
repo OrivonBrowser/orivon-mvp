@@ -4,6 +4,7 @@ import type { PlatformCrx } from './types.js'
 export function localWorld (): void {
   const crx = (globalThis as unknown as { __crx: PlatformCrx }).__crx
   const manifest = crx.manifest as { manifest_version?: number }
+  const { Promise, console } = globalThis
 
   const answer = (args: unknown[], value: unknown): Promise<unknown> | undefined => {
     const callback = args[args.length - 1]

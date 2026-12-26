@@ -5,6 +5,8 @@ export function runtimeWorld (): void {
   const crx = (globalThis as unknown as { __crx: PlatformCrx }).__crx
   const connect = crx.call('runtime.connectNative')
   const disconnect = crx.loose('runtime.disconnectNative')
+  // Taken now: the page may close off its globals before it first calls these.
+  const { Array, Error, Promise, Uint8Array, console, crypto } = globalThis
 
   // Orivon starts no desktop program: main refuses, and the port disconnects with its words, as Chrome's does for a
   // program that is not there.

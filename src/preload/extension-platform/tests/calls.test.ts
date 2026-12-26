@@ -175,6 +175,14 @@ describe('chrome.tabs.executeScript', () => {
     expect(calls()).toEqual([['tabs.query', { active: true, windowId: -2 }]])
   })
 
+  it.each([null, undefined])('takes %s for the tab id as the tab in front, the other arguments in their places', async (none) => {
+    const native = vi.fn()
+    const callback = vi.fn()
+    invoke.mockResolvedValue([{ id: 9 }])
+    await page({ chrome: { tabs: { executeScript: native } } }).chrome.tabs.executeScript(none, { code: 'y' }, callback)
+    expect(native).toHaveBeenLastCalledWith(9, { code: 'y' }, callback)
+  })
+
   it('calls back and runs nothing when no tab is in front', async () => {
     const native = vi.fn()
     const callback = vi.fn()

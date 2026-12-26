@@ -5,17 +5,11 @@ import { nativeImage } from 'electron'
 import { ICON_HOST } from '../messages.js'
 import { valueFor, type Action, type IconSource } from './action-values.js'
 
-/** The `match` that prefers a smaller picture to a larger one; any other prefers a larger one. */
-const SMALLER = 2
-
-/** The sources of an icon, the one that fits `size` best first. */
-export function bySize (icon: IconSource, size: number, match: number): string[] {
+/** The sources of an icon: the nearest size at or above `size` first, then the smaller ones, largest first. */
+export function bySize (icon: IconSource, size: number): string[] {
   const sizes = Object.keys(icon).map(Number).sort((a, b) => a - b)
-  const larger = sizes.filter((each) => each >= size)
-  const smaller = sizes.filter((each) => each < size).reverse()
-  const order = match === SMALLER
-    ? [...sizes.filter((each) => each <= size).reverse(), ...sizes.filter((each) => each > size)]
-    : [...larger, ...smaller]
+  // A picture stretched to more pixels than it has is blurred, so a smaller one is the last resort.
+  const order = [...sizes.filter((each) => each >= size), ...sizes.filter((each) => each < size).reverse()]
   return order.flatMap((each) => icon[each] ?? [])
 }
 
@@ -57,13 +51,13 @@ const none = (): Response => new Response(null, { status: 400 })
 /** `find` answers the button and folder of an extension loaded in this session. */
 export function iconResponse (address: URL, find: (id: string) => { action: Action, root: string } | undefined): Response {
   try {
-    const [, id = '', size, match] = address.pathname.split('/')
+    const [, id = '', size] = address.pathname.split('/')
     const found = address.host === ICON_HOST ? find(id) : undefined
     if (found === undefined) return none()
     const tab = Number(address.searchParams.get('tabId') ?? -1)
     const icon = valueFor(found.action, 'icon', Number.isInteger(tab) && tab > 0 ? tab : undefined) ?? found.action.defaults.icon
     if (icon === undefined) return none()
-    for (const source of bySize(icon, Number(size) || 32, Number(match) || 1)) {
+    for (const source of bySize(icon, Number(size) || 32)) {
       const png = pngOf(found.root, id, source)
       if (png !== undefined) return new Response(new Uint8Array(png), { status: 200, headers: { 'content-type': 'image/png' } })
     }

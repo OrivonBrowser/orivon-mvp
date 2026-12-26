@@ -4,6 +4,7 @@ import type { AnyFunction, PlatformCrx } from './types.js'
 export function tabsWorld (): void {
   const crx = (globalThis as unknown as { __crx: PlatformCrx }).__crx
   const manifest = crx.manifest as { permissions?: unknown }
+  const { Map, console } = globalThis
   const granted = (permission: string): boolean => Array.isArray(manifest.permissions) && manifest.permissions.includes(permission)
   const members = (ns: string, calls: string[], events: string[]): Record<string, unknown> => {
     const built: Record<string, unknown> = {}
@@ -27,14 +28,16 @@ export function tabsWorld (): void {
       if (typeof callback === 'function') callback()
       return undefined
     }
-    // Without a tab id, the script goes to the tab in front, as this browser names it.
+    // Without a tab id (left out, or given as null), the script goes to the tab in front, as this browser names it.
     const executeScript = (a: unknown, b?: unknown, c?: unknown): unknown => {
-      if (typeof a !== 'object') return run(a, b, c)
+      const empty = a === null || a === undefined
+      if (!empty && typeof a !== 'object') return run(a, b, c)
+      const [details, callback] = empty ? [b, c] : [a, b]
       return (query({ active: true, windowId: -2 }) as Promise<any>).then((found) => {
         const id = found?.[0]?.id
-        if (id !== undefined) return run(id, a, b)
+        if (id !== undefined) return run(id, details, callback)
         console.error('tabs.executeScript found no tab in front')
-        if (typeof b === 'function') b()
+        if (typeof callback === 'function') callback()
         return undefined
       })
     }

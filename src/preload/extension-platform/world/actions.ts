@@ -9,6 +9,9 @@ export function actionsWorld (): void {
     : manifest.manifest_version === 2 && manifest.browser_action ? 'browserAction' : undefined
   if (ns === undefined) return
 
+  // Taken now: the page may close off its globals before it first sets an icon.
+  const { Object, OffscreenCanvas, Promise, String, Uint8Array, btoa, console, document } = globalThis
+
   // Image data cannot cross to main: it becomes a PNG data URL here. A page draws it at once, a worker has to wait.
   const toUrl = (image: any): unknown => {
     const canvas: any = typeof document !== 'undefined' && typeof document.createElement === 'function'

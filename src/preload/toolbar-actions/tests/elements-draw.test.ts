@@ -102,10 +102,10 @@ describe('the badge', () => {
 describe('the icon', () => {
   it('is addressed by extension, size, tab, session and the time of its last change', async () => {
     const { p } = await shown({}, { partition: 'persist:work' })
-    expect(p.images.at(-1)!.src).toBe(`crx://extension-icon/${A}/32/2?tabId=7&partition=persist%3Awork`)
+    expect(p.images.at(-1)!.src).toBe(`crx://extension-icon/${A}/18/2?tabId=7&partition=persist%3Awork`)
     vi.unstubAllGlobals()
     const changed = await shown({ iconModified: 5, tabs: { 7: { iconModified: 9 } } })
-    expect(changed.p.images.at(-1)!.src).toBe(`crx://extension-icon/${A}/32/2?tabId=7&partition=_self&t=9`)
+    expect(changed.p.images.at(-1)!.src).toBe(`crx://extension-icon/${A}/18/2?tabId=7&partition=_self&t=9`)
   })
 
   it('is set once loaded, and a failed one leaves the letter tile alone', async () => {
@@ -164,5 +164,30 @@ describe('redraws', () => {
     p.change()
     await p.answer({ actions: [] })
     expect(p.frames.size).toBe(0)
+  })
+})
+
+describe("the icon's size", () => {
+  const asked = (p: ReturnType<typeof page>): string => p.images.at(-1)!.src.split('/')[4]!
+
+  it('is the drawn side times the scale of the screen, rounded up', async () => {
+    for (const [ratio, size] of [[1, '18'], [1.25, '23'], [1.5, '27'], [2, '36']] as const) {
+      const p = page()
+      p.rescale(ratio)
+      p.list()
+      await p.answer({ activeTabId: 7, actions: [{ id: A, letter: 'U', tabs: {} }] })
+      p.draw()
+      expect(asked(p)).toBe(size)
+      vi.unstubAllGlobals()
+    }
+  })
+
+  it('is asked again each time the scale changes', async () => {
+    const { p } = await shown({})
+    for (const [ratio, size] of [[2, '36'], [1, '18']] as const) {
+      p.rescale(ratio)
+      p.draw()
+      expect(asked(p)).toBe(size)
+    }
   })
 })

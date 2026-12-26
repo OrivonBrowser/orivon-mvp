@@ -1,7 +1,7 @@
 // chrome.action's values: per tab and general, what is refused, and what a new document drops.
 import { describe, expect, it, vi } from 'vitest'
 import { A, B, extensionOf, rig } from './action-fixtures.js'
-import { cssColor } from '../action-values.js'
+import { cssColor, toToolbar } from '../action-values.js'
 
 vi.mock('electron', () => ({ Menu: {}, nativeImage: {}, session: {} }))
 vi.mock('../../popup/popup.js', async () => ({ createPopup: (await import('./action-fake-popup.js')).fakeCreatePopup }))
@@ -93,6 +93,19 @@ describe('chrome.action values', () => {
     expect(cssColor('url(https://a.example/x)')).toBeUndefined()
     expect(cssColor('u\\72l(x)')).toBeUndefined()
     expect(cssColor([1, 2])).toBeUndefined()
+  })
+
+  it.each([
+    [[0, 0, 0, 0]], [[255, 0, 0, 0]], ['transparent'], ['#0000'], ['#ff000000'],
+    ['rgba(0, 0, 0, 0)'], ['rgb(1 2 3 / 0%)'], ['hsla(0, 0%, 0%, 0.0)']
+  ])('counts %j as no colour, over the general one too', (color) => {
+    expect(toToolbar({ color }).color).toBe('')
+  })
+
+  it('keeps a colour that shows at all', () => {
+    for (const color of [[0, 0, 0, 1], '#000f', '#00000001', 'rgba(0, 0, 0, 0.5)', 'rgb(0, 0, 0)', 'hsl(0, 0%, 0%)', '#000']) {
+      expect(toToolbar({ color }).color).not.toBe('')
+    }
   })
 })
 
