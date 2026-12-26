@@ -23,6 +23,7 @@ function backLink (ctx: PageContext): HTMLElement {
 
 function head (details: DetailsPayload, ctx: PageContext): HTMLElement {
   const { row } = details
+  const off = ctx.turnedOff(`chrome-extension://${row.id}`, 'extension')
   const icon = row.iconDataUrl === undefined
     ? letterTile(row.name, 'd-icon', 'div')
     : h('img', { className: 'd-icon', src: row.iconDataUrl, alt: '' })
@@ -31,10 +32,12 @@ function head (details: DetailsPayload, ctx: PageContext): HTMLElement {
     h('div', { className: 'd-title' },
       h('h2', { textContent: row.name }),
       h('p', { className: 'd-version', textContent: `Version ${row.version}` }),
-      row.description === '' ? null : h('p', { className: 'd-desc', textContent: row.description })),
+      off !== undefined
+        ? h('p', { className: 'd-desc', textContent: `Turned off by Orivon: ${off}` })
+        : row.description === '' ? null : h('p', { className: 'd-desc', textContent: row.description })),
     h('div', { className: 'd-actions' },
       row.enabled ? null : h('span', { className: 'badge', textContent: 'Off' }),
-      ctx.isPrivate ? null : enabledSwitch(row, ctx),
+      ctx.isPrivate ? null : enabledSwitch(row, ctx, off !== undefined),
       ctx.isPrivate ? null : removeButton(row, ctx, () => { ctx.navigate(pathFor('list')) })))
 }
 
