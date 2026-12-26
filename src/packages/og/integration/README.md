@@ -98,17 +98,9 @@ from logs and transactions, in three stretches, and only the newest is proven:
 The light client holds the hashes of the newest 8,191 blocks (about 27 hours) and can prove nothing older, so
 without `servers` a name changed before them would be unavailable from the day after.
 
-What a server that hides or invents history in the middle stretch can do, and what it cannot:
-
-- It can make a previous holder's record count (an invented record write after the census for a name sold before it, or
-  a hidden transfer), or make a fresh record not count.
-- It can never make a name yield a value its current record does not store: every value is read from proven state, and
-  a log counts only when it carries that value. The worst case is the rule ENS names have, that the current record
-  counts, and never less; that is why a `.og` name keeps the Delivery level a proven `.eth` name gets.
-- An invented `Upgraded` log makes the guard refuse `.og` names for the calls waiting on that read: a window that shows one is
-  not kept, so the next call asks the servers again.
-- History the light client proved earlier in a session is asked of the servers again once it ages out of the newest
-  8,000 blocks. Known, and provisional with the rest.
+A server that hides or invents history in the middle stretch can make a previous holder's record count, or a fresh one not count.
+It can never make a name yield a value its current record does not store, so a `.og` name keeps the Delivery level a proven `.eth`
+name gets ([`DESIGN.md`](DESIGN.md) section Three stretches of history).
 
 *Provisional.* What would settle it: a proof of old block hashes (the beacon chain's `historical_summaries` commit to
 every block root), a census refreshed at runtime from a signed source, the agreement of two servers, and a logs-bloom

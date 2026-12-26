@@ -1,7 +1,7 @@
 // The `.og` package's first resolver in the real shell, on a fresh profile, on a sub-name of a name in the OG.LIMO wrapper. A sub-name that never changed hands opens
 // from its `contentHash` text at its own origin and its page information says the name is proven; a sub-name nobody holds under the same parent opens the "nothing here"
 // page; og.limo, which the package's second resolver would ask about a name, hears of neither. The Ethereum node is the fixture page node, which says its reads are
-// proven and answers from a table of exactly the calls the resolver makes; og.limo is a loopback stand-in (`og-node-support.ts`).
+// proven and answers from a table of exactly the calls the resolver makes; og.limo is a loopback stand-in (`og-node.test-helpers.ts`).
 //
 //   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts src/packages/og/e2e/e2e-og-ways.test.ts
 import { encodeFunctionData, encodeFunctionResult, parseAbi } from 'viem'
@@ -12,8 +12,8 @@ import { startFixtureGateway } from '../../../../test/apps/ipfs-gateway/gateway.
 import { readInstalledEntries } from '../../../main/integrations/registry-store.js'
 import { nodeOf } from '../integration/name.js'
 import { LIMO_RESOLVER, LIMO_WRAPPER, OG_CONTENT_KEY, REGISTRY } from '../integration/pins.js'
-import { batchOf, ownerCall, ownerResult, startLimo } from './og-node-support.js'
-import type { LimoStandIn, NodeCalls } from './og-node-support.js'
+import { batchOf, ownerCall, ownerResult, startLimo } from './og-node.test-helpers.js'
+import type { LimoStandIn, NodeCalls } from './og-node.test-helpers.js'
 import { assertNoElectronSurvivors, closeElectron } from '../../../../test/support/launch-electron.mjs'
 import { ABSENCE_SETTLE_MS, delay, findChrome, findViewShowing, evaluateRetrying, waitFor, waitForTab } from '../../../../test/support/smoke-helpers.mjs'
 import { clickAddressBarRetrying, navigateToFixture, waitForAddressBarStable } from '../../../../test/support/e2e-helpers.js'
