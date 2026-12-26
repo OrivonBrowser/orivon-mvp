@@ -19,7 +19,7 @@ import { noteProblem } from '../diagnostics/problem-hook.js'
 import type { CarriedByBuild } from './carried-checks.js'
 import type { ConformanceDeps } from './conformance-at-install.js'
 import { answerOf, offered, titlesOf } from './code-grant-plan.js'
-import { installCarried, isCarried } from './carried-extensions.js'
+import { extensionsOnlyResult, installCarried, isCarried, type ExtensionsAsked } from './carried-extensions.js'
 import type { SiteExtensions } from './carried-extensions.js'
 import { buildInstallPlan } from './install-plan.js'
 import type { InstallPlan, InstallPlanDeps, InstallPlanRequest, PlanItem } from './install-plan.js'
@@ -127,14 +127,6 @@ export interface InstallRunRequest extends InstallPlanRequest {
   readonly signal?: AbortSignal | undefined
   /** A page asked for this install: the files are held to the hash it named and the page's own sheet asks. */
   readonly page?: PageInstall | undefined
-}
-
-/** A package made only of an extension, asked for by a page: the extension's own question is put in place of the page's sheet, and this is what the page's end of it is told with. */
-export interface ExtensionsAsked {
-  readonly package: string
-  readonly title: string | undefined
-  readonly hasGui: boolean
-  readonly update: boolean
 }
 
 export type InstallRunResult =
@@ -311,7 +303,7 @@ interface Done {
   readonly items: readonly PlanItem[]
   /** The items an update that ran first changed: the replace offer is made for them with the items, once the turn is released. */
   readonly updated: readonly PlanItem[]
-  /** Why an extension of the request was refused while the rest was added: the person is told once the turn is released. */
+  /** Why an extension was refused while the rest was added: the person is told once the turn is released. */
   readonly notAdded?: string
   /** What the person is told once the turn is released, when what was added is held off because its publisher was not proven. */
   readonly held?: QuestionSpec | undefined
@@ -378,9 +370,8 @@ async function installWithCarried (deps: InstallRunDeps, request: InstallRunRequ
   if (first !== undefined && first.result.outcome !== 'installed') return first
   const extensions = await installCarried(deps, plan, carried, request)
   if (first === undefined) {
-    const asked = request.page === undefined ? {} : { extensionsAsked: extensionsAskedOf(plan) }
-    if (extensions.outcome !== 'installed') return { result: extensions.outcome === 'cancelled' ? { ...extensions, ...asked } : extensions, items: [], updated: [] }
-    return { result: { outcome: 'installed', ids: extensions.ids, bundleHash: undefined, ...asked }, items: [], updated: [], ...(extensions.notAdded === undefined ? {} : { notAdded: extensions.notAdded }) }
+    const notAdded = extensions.outcome === 'installed' && extensions.notAdded !== undefined ? { notAdded: extensions.notAdded } : {}
+    return { result: extensionsOnlyResult(plan, extensions, request.page !== undefined), items: [], updated: [], ...notAdded }
   }
   const base = first.result
   if (base.outcome !== 'installed') return first
@@ -389,9 +380,6 @@ async function installWithCarried (deps: InstallRunDeps, request: InstallRunRequ
   }
   return { ...first, result: { ...base, ids: [...base.ids, ...extensions.ids] }, ...(extensions.notAdded === undefined ? {} : { notAdded: extensions.notAdded }) }
 }
-
-const extensionsAskedOf = (plan: InstallPlan): ExtensionsAsked =>
-  ({ package: plan.package?.name ?? '', title: plan.package?.record.title, hasGui: plan.package?.record.info?.gui !== undefined, update: plan.package?.replaces !== undefined })
 
 /** What a page's sheet waits with: the turn it gives up while the person decides, and the plan of the same files made again against what is installed once the turn is back. */
 function waitFor (deps: InstallRunDeps, request: InstallRunRequest, plan: InstallPlan, items: readonly PlanItem[], turn: Turn): PageWait {

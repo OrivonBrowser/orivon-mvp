@@ -14,7 +14,7 @@ import { notRunnable } from './install-refusals.js'
 import type { Refusal } from './install-refusals.js'
 import type { FetchedBundle, IntegrationBundles } from './integration-bundles.js'
 import type { UpdateOutcome } from './integration-updates.js'
-import type { InstallRunDeps } from './install-runner.js'
+import type { InstallRunDeps, InstallRunResult } from './install-runner.js'
 import type { PublisherReader } from './publisher-reader.js'
 import { alreadyAdded, bundleUnavailable, extensionNotAdded, fileMissing } from './run-refusals.js'
 import type { RunRefusal } from './run-refusals.js'
@@ -76,6 +76,21 @@ export interface SiteExtensions {
   readonly update: (file: CarriedFile, caller?: DialogCaller) => Promise<CarriedUpdate>
   /** Notes that the site was looked at, and what the look found when there was something to say. */
   readonly checked: (id: string, result?: string, outcome?: { readonly refusedHash?: string, readonly current?: true }) => Promise<void>
+}
+
+/** A package made only of an extension, asked for by a page: the extension's own question is put in place of the page's sheet, and this is what the page's end of it is told with. */
+export interface ExtensionsAsked {
+  readonly package: string
+  readonly title: string | undefined
+  readonly hasGui: boolean
+  readonly update: boolean
+}
+
+/** What a plan of extensions alone ends in; for a page's request (`page`), an Add or a Cancel says the extension's question was put. */
+export function extensionsOnlyResult (plan: InstallPlan, extensions: CarriedResult, page: boolean): InstallRunResult {
+  const asked = !page ? {} : { extensionsAsked: { package: plan.package?.name ?? '', title: plan.package?.record.title, hasGui: plan.package?.record.info?.gui !== undefined, update: plan.package?.replaces !== undefined } }
+  if (extensions.outcome === 'installed') return { outcome: 'installed', ids: extensions.ids, bundleHash: undefined, ...asked }
+  return extensions.outcome === 'cancelled' ? { outcome: 'cancelled', ...asked } : extensions
 }
 
 export type CarriedResult =

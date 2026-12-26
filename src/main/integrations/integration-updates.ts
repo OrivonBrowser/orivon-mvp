@@ -2,9 +2,10 @@
 // can change hands. A new version that asks for more (or is another type) is asked about once for the whole site, and the person's
 // answer moves every integration of the site together or leaves them all as they are. A version whose declarations are the ones accepted
 // and whose files are others moves at the look as it does at a reload, with no question. A change of the name's publisher stops the
-// site's integrations until the person accepts it. Both are looked at from the origins the integrations came from, never from an open
-// tab, and compared with what was accepted at the add, never with the site's own pin.
+// site's integrations until the person accepts it. Both are looked at from the integrations' own origins, never from an open tab, and
+// compared with what was accepted at the add, never with the site's own pin.
 import { judgePublisher, publisherWords } from '../../integrations/publisher.js'
+import { recordToStop } from './held-principal.js'
 import { BoundedNotes, noteProblem } from '../diagnostics/problem-hook.js'
 import type { Publisher, StopReason } from '../../integrations/publisher.js'
 import type { IntegrationGrant } from '../../integrations/grant-record.js'
@@ -14,11 +15,10 @@ import type { DialogCaller } from '../consent/request-grant.js'
 import type { ApplyDeps } from './update-apply.js'
 import { applyUpdate } from './update-apply.js'
 import { buildInstallPlan } from './install-plan.js'
-import type { InstallPlan } from './install-plan.js'
+import type { InstallPlan, PlanItem, Refusal } from './install-plan.js'
 import type { InstallRunDeps } from './install-runner.js'
 import type { ItemAnswer } from './install-prompt.js'
 import type { PublisherReader } from './publisher-reader.js'
-import type { PlanItem, Refusal } from './install-plan.js'
 import { nameNotProven } from './install-refusals.js'
 import { keptBundleOf } from './kept-bundle.js'
 import { createKeyFiles } from './key-files.js'
@@ -33,7 +33,7 @@ import { nameUnproven, unprovenFiles } from './unproven-update.js'
 import type { Turns } from './turns.js'
 import type { UpdateKept } from './update-kept.js'
 import { filesNeededBy, installedOf, planUpdate, protocolRowsAddedBy } from './update-plan.js'
-import { CHANGED_WHILE_ASKED, HELD_BACK, NOTHING_LOADED, NOT_APPLIED, UNCHANGED, UPDATE_UNDONE } from './update-words.js'
+import { CHANGED_WHILE_ASKED, HELD_BACK, NOTHING_LOADED, NOT_APPLIED, UNCHANGED, UPDATE_UNDONE, NOT_PROVEN } from './update-words.js'
 import type { InstalledRow, UpdatePlan } from './update-plan.js'
 import { describeUpdate, keptOld, promptItemsOf, readUpdateAnswer, updateFits } from './update-prompt.js'
 import type { RunRefusal } from './run-refusals.js'
@@ -108,9 +108,6 @@ export interface IntegrationUpdatesDeps extends Omit<InstallRunDeps, 'publisher'
 const BOUND_MS = 30_000
 const ROUNDS = 2
 
-/** What the person is told when an update they pressed could not go on because the name behind the site was not proven. */
-const NOT_PROVEN = 'Who publishes this site could not be proven just now, so nothing was updated. Try again when the Ethereum node has synced.'
-
 /** The refusals that say nothing of the files: the site did not answer, or the write failed. The next look tries the same files again. */
 const TRANSIENT: ReadonlySet<string> = new Set(['bundle-unavailable', 'not-saved', 'files-changed', 'list-moved'])
 
@@ -171,9 +168,8 @@ export function createIntegrationUpdates (deps: IntegrationUpdatesDeps, turns: T
     } catch (error) {
       say(`[integrations] the host of ${grant.principal} did not stop when it was stopped: ${String(error)}`)
     }
-    // The look runs outside the installs' turn, so the record is read again here, with nothing awaited before the write: one removed, or installed anew from another publisher, gets no stop.
-    const held = deps.integrations.grants.get(grant.principal)
-    if (held === undefined || !deps.integrations.entries().some((row) => row.principal === grant.principal) || JSON.stringify(held.publisher) !== JSON.stringify(grant.publisher)) return
+    const held = recordToStop(deps.integrations, grant)
+    if (held === undefined) return
     try {
       deps.integrations.grants.put({ ...held, stopped: { reason, at: deps.now(), ...(seen === undefined ? {} : { seen }) } })
     } catch (error) {
