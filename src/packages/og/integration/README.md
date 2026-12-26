@@ -5,15 +5,16 @@ names, [`resolver.ts`](resolver.ts), and what it is made of:
 
 | File | What it does |
 |---|---|
-| [`name.ts`](name.ts) | A `.og` host to its label, and the label to the key the registry files it under; what is refused as `invalid-name` |
-| [`pins.ts`](pins.ts) | The three contracts, the one resolver implementation vouched for, its upgrade list, the event topics, the text keys read |
+| [`name.ts`](name.ts) | A `.og` host to its name (the registry label and the labels before it), the key and the node it is filed under; what is refused as `invalid-name` |
+| [`pins.ts`](pins.ts) | The contracts, the one 2022 resolver implementation vouched for and its upgrade list, the child registrar codes read, the event topics, the text keys |
 | [`chain.ts`](chain.ts) | The reads over an EIP-1193 provider: the newest verified block, `eth_call`, `eth_getLogs`, `eth_getStorageAt`, a transaction by hash |
 | [`use-chain.ts`](use-chain.ts) | The same reads as one call's `use` makes them: state and the newest blocks' transactions asked `proof: 'only'`, the newest blocks' logs listed `'with'` and each held to a receipt asked `'only'`, older history `'with'` and a node's word |
 | [`declaration.ts`](declaration.ts), [`host.ts`](host.ts), [`pages.ts`](pages.ts) | The `name-resolution` declaration (`.og`, `NAMES_0_1`, `uses` the Ethereum read code), the script that provides the code, and the icon |
-| [`state.ts`](state.ts) | A name's registry, wrapper and resolver state at one block, in one `aggregate3` of Multicall3 |
+| [`state.ts`](state.ts) | A name's registry, wrappers, resolvers and registrar state at one block, in `aggregate3` rounds of Multicall3 |
+| [`og-logs.ts`](og-logs.ts) | The logs of the OG.LIMO wrapper, the OG Resolver and a child registrar, decoded for the freshness rule |
 | [`freshness.ts`](freshness.ts) | The rule that decides which records count: pure, no network, no clock |
 | [`registry-calls.ts`](registry-calls.ts) | What a transaction did to a name in the registry, read by selector |
-| [`census.ts`](census.ts), [`census.json`](census.json) | What every name with a content record looked like at a checkpoint block, and how an entry stands for the logs behind it |
+| [`census.ts`](census.ts), [`census.json`](census.json) | What every name with a content record looked like at a checkpoint block (`names`, `wrapped`, `children`), and how an entry stands for the logs behind it |
 | [`launcher.ts`](launcher.ts) | The turns the windows of one resolver take at its node, shared out between the calls that want them |
 | [`tail.ts`](tail.ts) | The log scans between the checkpoint and the pinned block: the newest 8,000 blocks from the light client in windows of 1024, the older stretch from the servers in windows of 9,000, kept in memory, within the time the call has |
 | [`guard.ts`](guard.ts) | Whether the resolver contract still runs the implementation this build was written against |
@@ -39,8 +40,26 @@ for older history that nothing proves (section What is proven and what is not).
 
 ## What it answers
 
-`resolve('alice.og')` returns one `contenthash` record per counted text record, in this order, then the registry's
-own `content` slot, each read at the one block every read was made at (`provenance.via: 'chain'`, never offchain):
+`resolve('alice.og')` returns one record per counted record, each read at the one block every read was made at
+(`provenance.via: 'chain'`, never offchain), in this order: the 2022 resolver's text keys, the registry's `content` slot (or a sub-name's
+registrar content), the OG Resolver's `contentHash`, its forward. A record that says what an earlier one says is left out.
+
+### Which name is held by whom
+
+The registry's owner of the last label before `.og` (the registry key) says which way applies:
+
+| Owner of the key | Names | Holder | Records |
+|---|---|---|---|
+| An account | the name; no sub-names | the account | the 2022 resolver's keys, the slot |
+| The 2022 ERC-721 wrapper | the name | its token's holder | the 2022 resolver's keys, the slot |
+| The 2022 wrapper | one label before the name (`shop.alice.og`) | the parent's token holder | the content of the label in the child registrar the registry's `register` slot names |
+| The OG.LIMO wrapper | the name and up to seven labels before it | `ownerOf(node)` of the full name | the OG Resolver's `contentHash` and `website.forward`, and for the name itself the slot |
+| Nobody | none | none | none |
+
+A child registrar is read only when its code is one this build knows (a minimal proxy to one implementation, or a standalone contract by
+the hash of its code) and its `parent()` is the parent's key. The registry's `register(bytes32)` is what reads the slot.
+
+### Records
 
 | Record | Becomes |
 |---|---|
@@ -49,7 +68,9 @@ own `content` slot, each read at the one block every read was made at (`provenan
 | `content.ipfs`: `ipns://<dns name>` | `dnslink`, of the record type `ipfs` |
 | `content.bzz`: 64 hexadecimal digits | content of the record type `bzz` |
 | `content.bzz`: 128 hexadecimal digits (encrypted) | `unsupported`, named `bzz-encrypted` |
-| the registry's `content` slot, read as a sha2-256 digest of a dag-pb node | content of the record type `ipfs` |
+| the registry's `content` slot and a registrar's content, read as a sha2-256 digest of a dag-pb node | content of the record type `ipfs` |
+| `contentHash`: `ipfs://<cid>`, `ipfs://ipfs/<cid>`, `/ipfs/<cid>`, a bare CID, `https://<cid>.ipfs.<host>/`, `https://<host>/ipfs/<cid>` (the CID is kept, never the host), or `ipns://`; a path after the CID gives no record | content or a key of the record type `ipfs` |
+| `website.forward` (either resolver) | `unsupported`, named `https`, as `content.https`: opened from its server |
 | `content.arw`, `content.magnet`, `content.ethfs`, `content.https`, `content.http`, `content.ddoc`, `contentcontract` | `unsupported`, named `arweave`, `magnet`, `ethfs`, `https`, `http`, `ddoc`, `web3` |
 
 A value that is not a well-formed address of its kind is no record. The IPFS gatherer opens the first record it can
@@ -57,13 +78,14 @@ load, so a name with an IPFS record and an Arweave one opens the IPFS one; a nam
 fails as `unsupported`, saying which protocol. A name nobody holds, or whose records do not count, resolves to no
 record (`not-found`).
 
-A host that is not one label under `.og` is `invalid-name`, before any request: not ENSIP-15 normal, over 32 bytes,
-punycode (`xn--`), or with a label before the name (`www.alice.og`: Linagee has no sub-names, so there is no name to
-look up and nothing to fall back to).
+A host is `invalid-name`, before any request, when it is no name: a single label that is not ENSIP-15 normal, over 32 bytes or
+punycode (`xn--`); or, with labels before the name, any label outside `[a-z0-9]` and inner hyphens, over 63 bytes (the last, the registry
+key, over 32), punycode, more than eight labels or 255 bytes in all.
 
 **What is proven and what is not.** Proven, through the light client at the pinned block: every value a record counts
-with (who holds the name, the wrapper's token, the controller, each text record's value, the registry's `content` slot)
-and which contract code answers (the implementation slot). A log the light client returns from the newest 8,000 blocks
+with (who holds the name, the wrappers' tokens and counters, the controller, each text record's value, the registry's `content` slot, the
+registrar's content) and which contract code answers (the implementation slot, the registrar's code). An OG Resolver text of a name that
+never changed hands (`generation(node)` equals `recordVersion(node)`) is its holder's by that state alone, with no log read. A log the light client returns from the newest 8,000 blocks
 is checked against the receipts of its block. What decides which of the writes behind those values came last is read
 from logs and transactions, in three stretches, and only the newest is proven:
 
@@ -102,8 +124,8 @@ life, so a reload continues from the windows already read. The light client's ow
 
 ## Design notes
 
-**A record counts only when its holder could have written it, and the answer fails closed.** The resolver contract
-cannot say who wrote a text record, so [`freshness.ts`](freshness.ts) reads the logs. Why, what the census is, what the
+**A record counts only when its holder could have written it, and the answer fails closed.** No contract here
+says who wrote a record, so [`freshness.ts`](freshness.ts) reads the logs. Why, what the census is, what the
 guard and the tail cost, and what is left out: [`DESIGN.md`](DESIGN.md). The decision:
 [`ADR-0116`](../../../../docs/decisions/ADR-0116-a-og-name-opens-from-the-linagee-registry-with-only-records-its-holder-wrote.md).
 

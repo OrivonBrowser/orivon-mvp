@@ -6,18 +6,19 @@ Why [`resolver.ts`](resolver.ts) answers as it does. What it does and where each
 
 ## The problem: nothing says who wrote a record
 
-A `.og` name is a key in the Linagee registry (2015, immutable), optionally wrapped as an ERC-721 token, and its
-records live in an upgradeable resolver contract. The resolver stores a text record per key and keeps no record of
-who wrote it: the controller of a name (whom the holder may name, and who may then write text records) and the holder
-are different powers, and a name changes hands with its records still on it. Reading `getTextRecord` therefore gives
-a value that may have been written by a seller, a previous controller or a holder who no longer holds the name.
-Opening that value as the name's site would hand a visitor to whoever wrote last, not to whoever holds the name.
+A `.og` name is a key in the Linagee registry (2015, immutable), optionally held for its owner by a wrapper: the 2022
+ERC-721 one, or the OG.LIMO ERC-1155 one, which also has sub-names. Its records live in the registry itself (the `content`
+slot), in an upgradeable resolver (text keys), in the OG Resolver (texts of names in the OG.LIMO wrapper) or, for a sub-name
+of a 2022-wrapped name, in a child registrar the name's owner attached. None keeps a record of who wrote a value, and a name
+changes hands with its records still on it. Reading a value therefore gives one that may have been written by a seller, a
+previous controller or a holder who no longer holds the name. Opening it as the name's site would hand a visitor to whoever
+wrote last, not to whoever holds the name.
 
 So a record is read as an event, never as state alone: the answer is what the holder, and only the holder, put there.
 
 ## C1: when a record counts, and why it fails closed
 
-A text key counts only when all of these hold at the pinned block:
+**A text key of the 2022 resolver** counts only when all of these hold at the pinned block:
 
 1. the name has a holder who can write: the wrapper's token owner for a wrapped name, the registry's owner otherwise. A name
    the wrapper holds with no token behind it has the wrapper for its holder, which never writes, so no text key of it counts;
@@ -25,15 +26,28 @@ A text key counts only when all of these hold at the pinned block:
 3. the latest `SetTextRecord` log of that key carries the value stored now;
 4. that log comes after the latest change of holder, and after the latest `NewController`.
 
-The registry's own `content` slot counts only when a direct `setContent` of the value now stored came after the latest
-change of holder, on a name that is not wrapped: a transfer leaves the slot to the next holder, so a slot that no one
-has written since the transfer is the seller's.
+A name of the OG.LIMO wrapper never counts one: its holder cannot write there.
 
-A change of holder is any registry `Changed` log, except one whose transaction is read and is a direct call of
-`setContent`, `setAddress` or `setSubRegistrar` on the name (by selector, exact input length, same key: those change
-the name's content, not its owner), and a wrapper `Transfer` to the holder the name has now for a wrapped name. A
-`Changed` log whose transaction could not be read, or was read and is anything else (a call through a contract, an
-unknown selector, input that does not decode), counts as a change of holder.
+**The registry's `content` slot** counts when the latest direct `setContent` of the value now stored either came after the
+latest change of holder, or was sent by the account that holds the name now: an account that writes and then wraps its own
+name has sold nothing. A transfer leaves the slot to the next holder, so a value written by the account before them does not
+count. In the OG.LIMO wrapper the holder also writes the slot through `setLegacyContent`, so the latest
+`LegacyContentChanged` counts when it carries the stored value and came after the latest `OwnershipGeneration`.
+
+A change of holder is the wrapper's `Transfer` to the holder for a 2022-wrapped name, the wrapper's `OwnershipGeneration`
+(a wrap, a transfer or an unwrap) for an OG.LIMO name, and otherwise any registry `Changed` log, except one whose transaction
+is read and is a direct call of `setContent`, `setAddress` or `setSubRegistrar` on the name (by selector, exact input length,
+same key). A `Changed` log whose transaction could not be read, or was read and is anything else (a call through a contract,
+an unknown selector, input that does not decode), counts as a change of holder.
+
+**A text of the OG Resolver** counts when `generation(node)` equals `recordVersion(node)`: the name never changed hands, so
+every text it has is its holder's or a delegate's the holder named. Otherwise the latest `TextChanged` of that key must carry
+the stored value and come after the latest `OwnershipGeneration`; a delegation ends with the generation it was made in.
+
+**A sub-name's registrar content** counts when the latest `RecordChanged` of the label, logged by that registrar, carries the
+stored value and came after the latest transfer of the parent's token to its holder. The registrar is read only when its code
+is one pinned here and its `parent()` is the parent's key: the slot that names it can hold any contract, a previous holder's
+included.
 
 The direction of every doubt is the same: **a record that cannot be shown to be the holder's is no record**. The rule
 errs toward a name that opens nothing (`not-found`) rather than a name that opens a stranger's site, because the
@@ -56,11 +70,13 @@ written against. The pinned implementation is changed by a new build, after some
 
 ## The census: trusted up to a checkpoint
 
-Walking a name's whole history is a scan of every log of the registry and the resolver since 2015, which is far past
+Walking a name's whole history is a scan of every log of the registry and the resolvers since 2015, which is far past
 what a visitor would wait for. [`census.json`](census.json) is the shortcut: for every name that has ever had a content
-record, what its logs said at a checkpoint block T (the latest text log of each key, the controller and holder changes,
-and for each registry change whether it was a direct content write), cut by the census tool, `scripts/data/og-census/`, by
-reading the same logs and applying the same rule. [`census.ts`](census.ts) stands those entries in for the logs before
+record, what its logs said at a checkpoint block T, cut by the census tool, `scripts/data/og-census/`, by reading the same
+logs and applying the same rule: `names` (registry names: the latest text log of each key, the controller and holder changes,
+the latest direct write of the slot and who sent it), `wrapped` (OG.LIMO names: the latest generation, the latest write of
+the slot through the wrapper, each text key) and `children` (sub-names of 2022-wrapped names: the registrar, the parent's
+holder, the latest transfer and the latest record). [`census.ts`](census.ts) stands those entries in for the logs before
 T, so the resolver reads only what came after.
 
 The census is **trusted up to T and no further**: a reader of this repository must believe it as it believes the
@@ -143,9 +159,13 @@ on that read and no later one.
   written to refuse (a transfer in a window not yet read would leave the seller's record counting), so a partial scan
   is no answer. A reload continues from the kept windows, so a slow route that cannot finish in one call finishes in
   a few.
-- Transactions behind registry `Changed` logs are read newest first, four at a time, until one is a holder change:
-  the newest holder change settles every older log, so a name with one transfer and many content writes after it
-  reads only what came after the transfer. A transaction is read from the servers when its block lies in the old stretch,
+- Only the history a rule needs is read: an OG Resolver text of a name that never changed hands reads no log, the 2022
+  resolver's upgrades are scanned only when one of its keys is in play, and the registry is scanned for an OG.LIMO name only
+  when the wrapper's write does not already stand for the slot. Each question has its own scan id, so kept windows of one
+  never answer another.
+- Transactions behind registry `Changed` logs are read newest first, four at a time, until both the newest change of holder
+  and the slot's latest direct write are known (the change is not needed when the holder sent that write, nor for a wrapped
+  name, whose wrapper says when it moved). A transaction is read from the servers when its block lies in the old stretch,
   and kept only when its block is at or below `final` and is the block its log claims. The light client's transactions
   and the servers' are kept apart: an answer from the servers never stands for a transaction the light client is asked
   for, so a log a server invents cannot lend its forged transaction to a real log with the same hash.
@@ -166,8 +186,10 @@ tail keeps nothing it read above `final`.
 ## What is left out
 
 - Everything that writes (setting a record, registering, transferring): the resolver only reads.
-- A `.og` name's sub-names: Linagee has none, so a host with a label before the name (`www.alice.og`) is
-  `invalid-name`, never looked up as its parent.
+- A sub-name is only what one of the wrappers holds: a host with a label before the name of a name in neither (`www.alice.og`)
+  resolves to nothing, and is never looked up as its parent.
+- Other services' records for a `.og` name (a gateway's managed address, another chain's registry, an index's off-chain
+  content): this resolver reads only the contracts above.
 - Records of a kind this build cannot load (Arweave, `web3://`, HTTP and HTTPS, magnet links, EthStorage, DDoc, encrypted Swarm references) are
   returned as `unsupported` records naming the protocol, so a name with only those says what it holds and a name with
   an IPFS or Swarm record next to them opens that one.
