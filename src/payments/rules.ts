@@ -27,6 +27,8 @@ export interface RuleContext {
   readonly unit: PaymentAsk['unit']
   /** A fee's value in the ask's unit as base units, or `undefined` when it cannot be priced there. */
   readonly priceFee: (fee: LegFee) => bigint | undefined
+  /** What a leg between two coins loses against their prices, in the ask's unit; `undefined` when it cannot be told, and nothing while it is within what the prices themselves may be off. */
+  readonly rateLoss?: (leg: Pick<Leg, 'from' | 'to' | 'input' | 'output'>) => bigint | undefined
   /** A limit written in dollars as base units of the ask's unit, or `undefined` when the unit cannot be priced. */
   readonly fromDollars?: (dollars: string) => bigint | undefined
 }
@@ -43,17 +45,34 @@ export function rulesOf(rules: PaymentRules, paymentType: PaymentType): readonly
   return PAYMENT_TYPES.includes(paymentType) ? (rules[paymentType] ?? []) : []
 }
 
-/** Everything a leg costs the person beside what it pays: the facilitator's own fee, and the network's where that fee does not hold it. */
-export const feesOf = (leg: Pick<Leg, 'fee' | 'networkFee'>): readonly LegFee[] => leg.networkFee === undefined ? [leg.fee] : [leg.fee, leg.networkFee]
+type CostedLeg = Pick<Leg, 'fee' | 'networkFee' | 'from' | 'to' | 'input' | 'output'>
 
-/** The route's fees summed in the ask's unit, or `undefined` when any non-zero fee cannot be priced. */
-export function totalFee(route: Route, priceFee: RuleContext['priceFee']): bigint | undefined {
+/** What the facilitator keeps of a leg: the fee it states, or, where the coin that goes in is the one that comes out, all that does not come out when that is more. */
+function keptOf(leg: CostedLeg): LegFee {
+  const lost = leg.from.asset === leg.to.asset ? leg.input - leg.output : 0n
+  return lost <= 0n || (leg.fee.asset.asset === leg.from.asset && leg.fee.amount >= lost) ? leg.fee : { asset: leg.from, amount: lost }
+}
+
+/** Everything a leg costs the person beside what it pays: what the facilitator keeps, and the network's fee where that does not hold it. */
+export const feesOf = (leg: CostedLeg): readonly LegFee[] => leg.networkFee === undefined ? [keptOf(leg)] : [keptOf(leg), leg.networkFee]
+
+/**
+ * The route's fees summed in the ask's unit, or `undefined` when any non-zero fee cannot be priced. A fee is the facilitator's word, so a leg whose rate
+ * loses more than it states counts for what it loses.
+ */
+export function totalFee(route: Route, context: Pick<RuleContext, 'priceFee' | 'rateLoss'>): bigint | undefined {
   let total = 0n
-  for (const fee of route.legs.flatMap(feesOf)) {
-    if (fee.amount === 0n) continue
-    const priced = priceFee(fee)
-    if (typeof priced !== 'bigint' || priced < 0n) return undefined
-    total += priced
+  for (const leg of route.legs) {
+    let stated = 0n
+    for (const [at, fee] of feesOf(leg).entries()) {
+      if (fee.amount === 0n) continue
+      const priced = context.priceFee(fee)
+      if (typeof priced !== 'bigint' || priced < 0n) return undefined
+      if (at === 0) stated = priced
+      else total += priced
+    }
+    const lost = context.rateLoss?.(leg) ?? 0n
+    total += lost > stated ? lost : stated
   }
   return total
 }
@@ -75,7 +94,7 @@ function breaks(rule: Rule, route: Route, context: RuleContext): boolean {
       return route.legs.some((leg) => leg.custody === 'custodial' || leg.custody === 'network')
     case 'max-fee': {
       const limit = feeLimit(rule, context)
-      const fee = totalFee(route, context.priceFee)
+      const fee = totalFee(route, context)
       return limit === undefined || fee === undefined || fee > limit
     }
     case 'only-facilitators':
