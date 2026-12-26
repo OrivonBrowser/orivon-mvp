@@ -1,4 +1,5 @@
 import { appendFileSync, lstatSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, truncateSync, writeFileSync } from 'node:fs'
+import type { BigIntStats } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
@@ -164,16 +165,16 @@ describe('a folder that is refused', () => {
 })
 
 describe('a file that changed between the look at the folder and the read', () => {
-  const seen = (path: string): ReturnType<typeof lstatSync<{ bigint: true }>> => lstatSync(path, { bigint: true })
+  const seen = (path: string): BigIntStats => lstatSync(path, { bigint: true })
 
   it('is read when it is the same file at the same size', async () => {
     const root = folderOf({ 'a.txt': 'one' })
-    await expect(readUnchanged(join(root, 'a.txt'), seen(join(root, 'a.txt'))!)).resolves.toEqual(new TextEncoder().encode('one'))
+    await expect(readUnchanged(join(root, 'a.txt'), seen(join(root, 'a.txt')))).resolves.toEqual(new TextEncoder().encode('one'))
   })
 
   it('is refused when it grew, or another file stands in its place', async () => {
     const root = folderOf({ 'a.txt': 'one', 'b.txt': 'two' })
-    const before = seen(join(root, 'a.txt'))!
+    const before = seen(join(root, 'a.txt'))
     appendFileSync(join(root, 'a.txt'), ' more')
     await expect(readUnchanged(join(root, 'a.txt'), before)).rejects.toThrow()
     await expect(readUnchanged(join(root, 'b.txt'), before)).rejects.toThrow()
@@ -181,7 +182,7 @@ describe('a file that changed between the look at the folder and the read', () =
 
   onPosix('is refused when a link stands where it was', async () => {
     const root = folderOf({ 'a.txt': 'one', 'b.txt': 'two' })
-    const before = seen(join(root, 'a.txt'))!
+    const before = seen(join(root, 'a.txt'))
     rmSync(join(root, 'a.txt'))
     symlinkSync(join(root, 'b.txt'), join(root, 'a.txt'))
     await expect(readUnchanged(join(root, 'a.txt'), before)).rejects.toThrow()
