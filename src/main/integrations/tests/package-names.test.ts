@@ -40,6 +40,18 @@ describe('the names of the packages a profile holds', () => {
     expect(createPackageNames({ userData, log: () => {} }).of(PRICES.origin)?.version).toBe(version)
   })
 
+  it('undoes only the record of its own origin, so one kept since stays', () => {
+    const names = createPackageNames({ userData: undefined })
+    const b = { origin: 'https://b.example', name: 'com.b.tool', title: 'B' }
+    const undoFirst = names.keep(PRICES, LIVE)
+    names.keep(b, LIVE)
+    undoFirst?.()
+    expect(names.list()).toEqual([b])
+    const undoRenamed = names.keep({ ...b, title: 'B two' }, LIVE)
+    undoRenamed?.()
+    expect(names.list()).toEqual([b])
+  })
+
   it('holds a name in memory only when it has no folder to write to', () => {
     const names = createPackageNames({ userData: undefined })
     expect(names.keep(PRICES, LIVE)).toBeDefined()

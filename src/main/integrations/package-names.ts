@@ -75,7 +75,7 @@ export interface PackageNames {
   /**
    * Keeps `record` as the one of its origin, in place of the name the origin had, and drops the records of origins `live` says hold nothing. An origin that holds
    * something keeps the page that asked for its version (`askedBy`) and the version it was then: whoever asks for the same address later takes neither over.
-   * Returns what puts the list back as it was, or undefined when nothing was kept: the file cannot be used or written, this is a private session, the record is
+   * Returns what undoes this origin's change, or undefined when nothing was kept: the file cannot be used or written, this is a private session, the record is
    * not one a package may have, or another origin that holds something has its name.
    */
   readonly keep: (record: PackageRecord, live: (origin: string) => boolean) => (() => void) | undefined
@@ -215,9 +215,14 @@ export function createPackageNames (options: PackageNamesOptions): PackageNames 
       if (!usable || !writable) return undefined
       const checked = readRecord(asHeld(record, live(record.origin) ? held.find((other) => other.origin === record.origin) : undefined), paired)
       if (checked === undefined || held.some((other) => other.origin !== checked.origin && other.name === checked.name && live(other.origin))) return undefined
-      const before = held
+      const prior = held.find((other) => other.origin === checked.origin)
       if (!save([...held.filter((other) => other.origin !== checked.origin && live(other.origin)), checked])) return undefined
-      return () => { save(before) }
+      // The undo may run after others have kept records of their own, so it puts back or drops this origin's record alone.
+      return () => {
+        if (held.find((other) => other.origin === checked.origin) !== checked) return
+        const others = held.filter((other) => other !== checked)
+        save(prior === undefined || others.some((other) => other.name === prior.name) ? others : [...others, prior])
+      }
     },
     complete: (origin, block) => {
       const record = held.find((other) => other.origin === origin)
