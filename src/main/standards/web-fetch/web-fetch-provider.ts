@@ -85,7 +85,7 @@ export function createWebFetch ({ env, host, storage }: WebFetchOptions): WebFet
   const answers = createOriginAnswers(storage, env.now)
   const record = createFetchRecord()
   /** The questions open now, by caller and website: a second read of a website being asked about waits for the same answer. */
-  const asking = new Map<string, Promise<PersonsAnswer>>()
+  const asking = new Map<string, { readonly answer: Promise<PersonsAnswer>, readonly by: AbortSignal }>()
   /** What ends the questions open now, by caller: a Refuse all ends the others the site has waiting. */
   const endings = new Map<Principal, Set<AbortController>>()
 
@@ -114,14 +114,17 @@ export function createWebFetch ({ env, host, storage }: WebFetchOptions): WebFet
       const mine = endings.get(caller) ?? new Set<AbortController>()
       mine.add(ending)
       endings.set(caller, mine)
-      open = host.ask(question, AbortSignal.any([signal, ending.signal])).finally(() => {
+      const answered = host.ask(question, AbortSignal.any([signal, ending.signal])).finally(() => {
         asking.delete(key)
         mine.delete(ending)
         if (mine.size === 0) endings.delete(caller)
       })
+      open = { answer: answered, by: signal }
       asking.set(key, open)
     }
-    const answer = await open
+    const answer = await open.answer
+    // The question went with the read that asked it, which says nothing for a read still waiting: that one asks again.
+    if (answer === 'dismissed' && open.by !== signal && open.by.aborted && !signal.aborted) return await allowed(question, signal, byMode)
     // Every read that waited on the answer learns it, but only the first is the one that keeps it.
     if (answer === 'allow') answers.allow(caller, url.origin)
     else if (answer === 'refuse') answers.deny(caller, url.origin)

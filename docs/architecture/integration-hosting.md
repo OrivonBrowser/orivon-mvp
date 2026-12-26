@@ -76,7 +76,8 @@ Which hosts run, and when:
   the standard defines, a stop the supervisor had to undo) make an integration failing, and a clean answer clears them. The router
   leaves a failing integration out of the order for a minute after its last strike and then lets one call through, leaving it out for
   every other call until that one ends. Calls that were in flight when a node stalled count as one missed deadline, and a refusal that
-  came well before the deadline counts for nothing. A call that has no deadline, which a function of an Account may, never counts as a
+  came well before the deadline counts for nothing. Missed deadlines that one caller alone saw (a site can ask
+  what cannot be answered in time) leave the integration out for that caller only, until another caller or the browser misses one too. A call that has no deadline, which a function of an Account may, never counts as a
   missed one, whatever code it ends in. A host that struck out is started again when its strikes age out if its
   integration has Background execution, and a background host that did not start is tried again each minute. Switching Background
   execution off ends the host that ran under it. In an ordered

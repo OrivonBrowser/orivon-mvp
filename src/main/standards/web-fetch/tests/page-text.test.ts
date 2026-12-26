@@ -213,3 +213,13 @@ describe('a page with a very long run of blanks', () => {
     expect(pageText('a \t \nb', 'plain', BASE).text).toBe('a\nb')
   })
 })
+
+describe('a page of very many links', () => {
+  it('stops writing their addresses past a bound, keeps their words and says it was cut', () => {
+    const base = `https://pages.example/${'d/'.repeat(900)}`
+    const result = pageText(html(`<p>${'<a href="x">w</a> '.repeat(5000)}</p><p>Last words.</p>`), 'html', base)
+    expect(result.cut).toBe(true)
+    expect(result.text.split(base).length - 1).toBeLessThan(150)
+    expect(cutDeep(html('<a href="x">w</a>')).cut).toBe(false)
+  })
+})

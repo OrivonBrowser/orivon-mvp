@@ -29,7 +29,7 @@ in `known`, the public id and name its maker gives it, and a site is offered tha
 least any of them allows (context, output, tools and images alike), so moving a connection first changes which one answers and never what the site was told it could ask. Where providers word a name differently, the site reads the one that
 sorts first, so the order does not change it either. A provider's `known` is believed as the rest of its list is: it is an integration the person installed.
 
-**A model no provider says it knows has an id of this site's own.** A local model or a new one has no maker's id, and its own would say where it runs. It is offered under `m-` and 24 hex digits, an HMAC of the site, the
+**A model no provider says it knows has an id of this site's own.** A Delete of the site, and a clear of site data, end it: the site's next list has another. A local model or a new one has no maker's id, and its own would say where it runs. It is offered under `m-` and 24 hex digits, an HMAC of the site, the
 connection and the connection's own id for it, under a key the browser keeps in the credential vault. The same site reads the same id every time; two sites cannot match their lists by it, and a site cannot work backwards from
 it. The same tag on two connections is two entries, since nothing says they are one model. Where the vault cannot keep the key (no system keyring, a private session) the key lasts the run, and ids saved by a site stop matching at
 the next start. The name of such a model says only what it can do ("Chat model with tools"): a connection's own name for such a model says that it runs on this computer, or which provider the person uses, so a site is not

@@ -1,8 +1,9 @@
+import { NAMES_CODES } from '../../../protocols/verifier-host/name-resolver-protocol.js'
 // The functions whose call is answered by one provider alone: the first resolver of the namespace decides where a name is paid and who controls it, and its failure
 // is the answer, never a reason to ask the next one.
 
 import { describe, expect, it } from 'vitest'
-import { answersAlone, hasAloneFunction } from '../call-rules.js'
+import { answersAlone, hasAloneFunction, startLookupCount } from '../call-rules.js'
 
 describe('the functions answered by one provider alone', () => {
   it('are where a name is paid and who controls a name', () => {
@@ -26,5 +27,15 @@ describe('the functions answered by one provider alone', () => {
     expect(hasAloneFunction('NAMES_OWNER_0_1')).toBe(true)
     expect(hasAloneFunction('NAMES_PAY_0_1')).toBe(true)
     expect(hasAloneFunction('NAMES_0_1')).toBe(false)
+  })
+})
+
+describe('the count of lookups for the report', () => {
+  it.each(NAMES_CODES)('counts a lookup asked over %s', (code) => {
+    const noted: string[] = []
+    const count = startLookupCount(code, 'resolve', false, (ending) => { noted.push(ending) })
+    count.reached(0)
+    count.answered()
+    expect(noted).toEqual(['answered'])
   })
 })

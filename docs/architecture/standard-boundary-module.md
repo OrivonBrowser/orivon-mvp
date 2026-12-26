@@ -27,7 +27,9 @@ optional `@definer`.
 **Which code serves which.** A provided code serves a requested one when name, definer and MAJOR are
 the same and: at MAJOR 0 the MINOR is equal (MAJOR 0 is provisional, any change may break), above it the
 provided MINOR is at least the requested one. A code with no profile serves the codes that name one of
-its profiles; a profile serves only itself.
+its profiles; a profile serves only itself. Where several installed modules serve a code, the one with
+the nearest MINOR defines it, so a newer one added beside it changes nothing that was granted; the
+providers of the newer ones answer it too, after its own.
 
 **Who may define a code.** A bare code only from Orivon's own registry. `CODE@definer` only from an
 installer whose https origin is the definer: `TRADE_0_1@bisq.eth` from `https://bisq.eth`, never from

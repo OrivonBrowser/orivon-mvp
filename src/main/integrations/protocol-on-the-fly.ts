@@ -149,14 +149,15 @@ export interface ProtocolOffer<T> {
   /** A page of `from.origin` followed a link to `url`, an address of `scheme` no row serves: true when the site's own integration took it (and so did the person's answer), false when the site offers none. */
   offer: (scheme: string, url: string, from: OfferFrom<T>) => Promise<boolean>
   /** A page of `from.origin` followed a link to `url` while its site's scope serves the scheme: opened beside, in the scope, so the site's own tab never leaves it. False when no scope of the site serves it. */
-  openScoped: (url: string, from: OfferFrom<T>) => boolean
+  openScoped: (url: string, from: OfferFrom<T> & { readonly admit?: () => ((opened: unknown) => void) | undefined }) => boolean
 }
 
 export function createProtocolOffer<T extends { readonly id: number }> (deps: ProtocolOfferDeps<T>): ProtocolOffer<T> {
   /** Opens the served address of `url` beside `from.tab`, in the scope `token` names; the scope ends if no tab opened. */
-  function openIn (token: string, url: string, from: OfferFrom<T>): boolean {
+  function openIn (token: string, url: string, from: OfferFrom<T>, made: (opened: unknown) => void = () => {}): boolean {
     const opened = deps.open(deps.servedUrl(url) ?? url, from.tab)
     // The tab joins in the turn it was made in, before it asks its first address.
+    if (opened !== undefined) made(opened)
     if (opened === undefined || !deps.scopes.join(token, opened.id)) return false
     return true
   }
@@ -165,7 +166,9 @@ export function createProtocolOffer<T extends { readonly id: number }> (deps: Pr
     openScoped (url, from) {
       const scope = deps.scopes.forAddress(from.origin, url)
       if (scope === undefined || deps.scopes.scopeOfTab(from.tab.id) !== undefined) return false
-      openIn(scope.token, url, from)
+      const made = from.admit === undefined ? () => {} : from.admit()
+      // Refused, the address is still the scope's: the site's own tab never loads it.
+      if (made !== undefined) openIn(scope.token, url, from, made)
       return true
     },
 

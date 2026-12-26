@@ -286,3 +286,24 @@ describe('what an integration reports of itself', () => {
     expect(strikes.failing('p#vaults')).toMatchObject({ strikes: 100, words: 'n999' })
   })
 })
+
+describe('deadlines one caller alone saw missed', () => {
+  const miss = (strikes: ReturnType<typeof createStrikes>, by: string, times = 3): void => { for (let i = 0; i < times; i++) strikes.record('p', 'deadline', undefined, by) }
+
+  it('leave it out for that caller only', () => {
+    const strikes = createStrikes({ now: () => 0 })
+    miss(strikes, 'https://a.eth')
+    expect(strikes.asked('p', 'https://a.eth')).toBe(false)
+    expect(strikes.asked('p', 'https://b.eth')).toBe(true)
+    expect(strikes.asked('p')).toBe(true)
+    expect(strikes.failing('p')).toBeUndefined()
+  })
+
+  it('make it failing for everyone once a second caller misses one too', () => {
+    const strikes = createStrikes({ now: () => 0 })
+    miss(strikes, 'https://a.eth', 2)
+    miss(strikes, 'https://b.eth', 1)
+    expect(strikes.failing('p')).toBeDefined()
+    expect(strikes.asked('p', 'https://c.eth')).toBe(false)
+  })
+})

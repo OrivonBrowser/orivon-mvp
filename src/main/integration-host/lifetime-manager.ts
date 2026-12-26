@@ -423,9 +423,9 @@ export function createLifetimeManager (deps: LifetimeDeps): LifetimeManager {
       }
     },
     outcomes: {
-      asked: (id) => !isIntegration(id) || strikes.asked(id),
+      asked: (id, caller) => !isIntegration(id) || strikes.asked(id, caller),
       answered: (id) => { if (isIntegration(id)) strikes.clean(id) },
-      missed: (id, askedAt) => { if (isIntegration(id)) strikes.record(id, 'deadline', askedAt) }
+      missed: (id, askedAt, caller) => { if (isIntegration(id)) strikes.record(id, 'deadline', askedAt, caller) }
     },
     states: () => new Map([...lives].map(([principal, life]) => [principal, strikes.failing(principal) === undefined ? life.state : 'failed'])),
     onChange (listener) {

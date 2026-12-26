@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { parseModels } from '../detect.js'
 import type { Detection } from '../detect.js'
 import { CLAUDE_MODELS, DEFAULT_MODEL_ID, DETECTED_CONTEXT_TOKENS, DETECTED_OUTPUT_TOKENS, DETECT_RETRY_MS } from '../limits.js'
-import { chosenFrom, createModelDetector, defaultIdOf, effortFor, fallbackList, listedEntry, listFrom, runsFrom } from '../model-list.js'
+import { chosenFrom, createModelDetector, defaultIdOf, effortFor, fallbackList, listedEntry, listFrom, makerName, runsFrom } from '../model-list.js'
 import type { ClaudeModel, ClaudeModelList } from '../model-list.js'
 import { createSettings } from '../settings.js'
 import { RECORDED_MODELS } from './recorded.js'
@@ -27,8 +27,14 @@ describe('the listing of the detected models', () => {
     const model = listFrom(recorded).models[0] as ClaudeModel
     expect(model).toMatchObject({ description: 'Opus 5.5 · Best for everyday, complex tasks', resolvedModel: 'claude-opus-5-5', effortLevels: ['low', 'medium', 'high', 'xhigh', 'max'] })
     expect(Object.keys(model.entry).sort()).toEqual(['contextTokens', 'id', 'images', 'name', 'outputTokens', 'tools'])
-    expect(listedEntry(model)).toEqual({ ...model.entry, known: { id: 'claude-opus-5-5', name: model.entry.name } })
+    expect(listedEntry(model)).toEqual({ ...model.entry, known: { id: 'claude-opus-5-5', name: 'Claude Opus 5.5' } })
     expect(listedEntry(fallbackList('timeout').models[0] as ClaudeModel)).not.toHaveProperty('known')
+  })
+})
+
+describe('the name a model is known by', () => {
+  it('is read from the maker\'s id, never from the program\'s menu', () => {
+    for (const [id, name] of [['claude-opus-5-5', 'Claude Opus 5.5'], ['claude-sonnet-5', 'Claude Sonnet 5'], ['claude-haiku-4-5-20251001', 'Claude Haiku 4.5'], ['claude-opus-5-5[1m]', 'Claude Opus 5.5'], ['something-else', 'something-else']] as const) expect(makerName(id)).toBe(name)
   })
 })
 

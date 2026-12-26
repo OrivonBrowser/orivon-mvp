@@ -62,3 +62,28 @@ describe('the key of the ids a site is offered', () => {
     expect(await reader.get()).toHaveLength(32)
   })
 })
+
+describe('ending the ids a site was given', () => {
+  const same = async (a: Promise<Uint8Array>, b: Uint8Array): Promise<boolean> => Buffer.from(await a).equals(Buffer.from(b))
+
+  it('changes the key of a deleted site alone, and keeps it changed after a restart', async () => {
+    const vault = memoryVault()
+    const keys = createSiteKey(vault)
+    const before = await keys.get('https://a.eth')
+    const other = await keys.get('https://b.eth')
+    await keys.forget('https://a.eth')
+    expect(await same(keys.get('https://a.eth'), before)).toBe(false)
+    expect(await same(keys.get('https://b.eth'), other)).toBe(true)
+    expect(await same(createSiteKey(vault).get('https://a.eth'), await keys.get('https://a.eth'))).toBe(true)
+    expect([...vault.held.values()].join()).not.toContain('a.eth')
+  })
+
+  it('changes every site\'s at a clear of site data, but for the apps whose data is kept', async () => {
+    const keys = createSiteKey(memoryVault())
+    const site = await keys.get('https://a.eth')
+    const app = await keys.get('https://app.eth')
+    await keys.forgetAll(['https://app.eth'])
+    expect(await same(keys.get('https://a.eth'), site)).toBe(false)
+    expect(await same(keys.get('https://app.eth'), app)).toBe(true)
+  })
+})

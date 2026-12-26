@@ -1,6 +1,7 @@
 // What counts against an integration that answers badly, and what clears it. Three strikes inside ten minutes make it failing; a call
 // answered in the shape the standard defines clears them. A failing integration is skipped for a while, then one call is let through to
-// find out, so one that has recovered is used again without the person doing anything. Pure: the clock comes in, nothing is stored.
+// find out, so one that has recovered is used again without the person doing anything. Deadlines that one caller alone saw missed (a site can ask what
+// cannot be answered in time) leave it out for that caller only, until a second caller or the browser sees one. Pure: the clock comes in, nothing is stored.
 
 /** Strikes inside the window that make an integration failing. */
 export const STRIKE_LIMIT = 3
@@ -32,11 +33,11 @@ export interface Failing {
 /** What the router saw of each call, by the id of the provider that was asked. */
 export interface ProviderOutcomes {
   /** About to ask the provider. False when it is failing and another call is already finding out whether it recovered, or it was tried too recently: leave it out. */
-  asked (providerId: string): boolean
+  asked (providerId: string, caller?: string): boolean
   /** The provider answered in the shape the standard defines. */
   answered (providerId: string): void
-  /** The provider did not answer by the call's deadline; `askedAt` is when the call was made. Calls that were in flight together count as one miss. */
-  missed (providerId: string, askedAt?: number): void
+  /** The provider did not answer by the call's deadline; `askedAt` is when the call was made. Calls that were in flight together count as one miss. `caller` is who the call served; left out, the browser itself. */
+  missed (providerId: string, askedAt?: number, caller?: string): void
 }
 
 export interface Strikes {
@@ -44,7 +45,7 @@ export interface Strikes {
    * Counts a strike against `id`. Returns the integration's failing state when this strike left it failing. A deadline strike for a call made at
    * `askedAt` is not counted when the last deadline strike came after that moment: the calls were in flight together, and one stall is one strike.
    */
-  record (id: string, kind: StrikeKind, askedAt?: number): Failing | undefined
+  record (id: string, kind: StrikeKind, askedAt?: number, by?: string): Failing | undefined
   /** Counts a strike of kind `reported` against `id`, with the words the integration gave: what a person reads when it makes `id` failing. As `record` otherwise. */
   report (id: string, words: string): Failing | undefined
   /** How many strikes `id` holds inside the window now, failing or not. */
@@ -56,7 +57,7 @@ export interface Strikes {
   /** Whether the router leaves `id` out of the order now: failing, and either struck or tried too recently to try again. A pure read. */
   skipped (id: string): boolean
   /** About to ask `id`. Leaves it out (false) when `skipped`; otherwise, for a failing integration, stamps the trial that finds out whether it recovered, so no other call is let through until it ends. */
-  asked (id: string): boolean
+  asked (id: string, by?: string): boolean
   /** The moment `id` stops failing if nothing else goes wrong, or undefined when it is not failing. */
   lapseAt (id: string): number | undefined
   /** The integration is gone: nothing about it is kept. */
@@ -70,7 +71,7 @@ export interface StrikesOptions {
 }
 
 interface Tally {
-  strikes: Array<{ readonly at: number, readonly kind: StrikeKind, readonly words?: string }>
+  strikes: Array<{ readonly at: number, readonly kind: StrikeKind, readonly words?: string, readonly by?: string }>
   since: number | undefined
   /** When the call that is finding out whether a failing integration recovered was made. */
   trial: number | undefined
@@ -136,7 +137,16 @@ export function createStrikes (options: StrikesOptions = {}): Strikes {
     return record.trial !== undefined && now() - record.trial < RETRY_AFTER_MS
   }
 
-  function count (id: string, kind: StrikeKind, askedAt: number | undefined, words: string | undefined): Failing | undefined {
+  /** Whether the strikes are more than one caller's word: any of no caller, or of two. */
+  const shared = (record: Tally): boolean => record.strikes.some((strike) => strike.by === undefined) || new Set(record.strikes.map((strike) => strike.by)).size > 1
+
+  /** Whether the strikes `by` alone caused hold it off the integration for now. */
+  function holdsOffCaller (record: Tally, by: string): boolean {
+    const own = record.strikes.filter((strike) => strike.by === by)
+    return own.length >= STRIKE_LIMIT && now() - (own[own.length - 1]?.at ?? 0) < RETRY_AFTER_MS
+  }
+
+  function count (id: string, kind: StrikeKind, askedAt: number | undefined, words: string | undefined, by?: string): Failing | undefined {
     const time = now()
     const record = fresh(id) ?? { strikes: [], since: undefined, trial: undefined, lastDeadline: undefined }
     if (kind === 'deadline') {
@@ -144,18 +154,18 @@ export function createStrikes (options: StrikesOptions = {}): Strikes {
       record.lastDeadline = time
     }
     record.trial = undefined
-    record.strikes.push(words === undefined ? { at: time, kind } : { at: time, kind, words })
+    record.strikes.push({ at: time, kind, ...(words === undefined ? {} : { words }), ...(by === undefined ? {} : { by }) })
     if (record.strikes.length > MOST_KEPT) record.strikes.splice(0, record.strikes.length - MOST_KEPT)
     records.set(id, record)
     const was = record.since !== undefined
-    if (record.strikes.length >= STRIKE_LIMIT && record.since === undefined) record.since = time
+    if (record.strikes.length >= STRIKE_LIMIT && record.since === undefined && shared(record)) record.since = time
     const state = stateOf(record)
     if (!was && state !== undefined) announce(id)
     return state
   }
 
   return {
-    record: (id, kind, askedAt) => count(id, kind, askedAt, undefined),
+    record: (id, kind, askedAt, by) => count(id, kind, askedAt, undefined, by),
     report: (id, words) => count(id, 'reported', undefined, words),
     count: (id) => fresh(id)?.strikes.length ?? 0,
     clean (id) {
@@ -174,9 +184,10 @@ export function createStrikes (options: StrikesOptions = {}): Strikes {
       const record = fresh(id)
       return record !== undefined && holdsOff(record)
     },
-    asked (id) {
+    asked (id, by) {
       const record = fresh(id)
-      if (record === undefined || record.since === undefined) return true
+      if (record === undefined) return true
+      if (record.since === undefined) return by === undefined || !holdsOffCaller(record, by)
       if (holdsOff(record)) return false
       record.trial = now()
       return true

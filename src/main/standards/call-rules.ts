@@ -35,6 +35,7 @@ const accountOfCoin: AnswerCheck = (args, value) => {
 const RULES: ReadonlyMap<string, CallRules> = new Map([
   ['NAMES_0_1.resolve', { lookup: true }],
   ['NAMES_0_2.resolve', { lookup: true }],
+  ['NAMES_0_3.resolve', { lookup: true }],
   ['NAMES_PAY_0_1.payTo', { gate: payableCoin, alone: true, check: accountOfCoin, lookup: true }],
   ['NAMES_OWNER_0_1.owner', { alone: true, lookup: true }],
   // A package names those of its functions whose answer says where money goes (`PacketListing.answeredAlone`): the first provider in the person's order answers or none does,

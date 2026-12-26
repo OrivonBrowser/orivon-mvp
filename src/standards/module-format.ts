@@ -167,6 +167,8 @@ export interface SendsSpec {
   readonly path?: string
   /** The scheme the address is shown under, as content addresses have one. Left out, the address is a web address, read as it is written. */
   readonly scheme?: string
+  /** Instead of `scheme`, for a function that reads more than one kind of address: the argument, one of a set of words, that names it. */
+  readonly schemeArg?: string
   /** Who receives the address, in words, as the person reads it. */
   readonly to: string
 }
