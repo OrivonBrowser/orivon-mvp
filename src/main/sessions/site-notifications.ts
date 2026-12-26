@@ -5,8 +5,10 @@
 // notification the page tries to show, from that remembered answer alone.
 // An app (a site with a manifest) is asked like any website: a notification is
 // no grant of its manifest (ADR-0028).
+import type { WebContents } from 'electron'
 import { originFromUrl } from '../../broker/policy/origin.js'
 import type { NotificationDecision } from './notification-decisions.js'
+import { committedPageOrigin } from './top-frame-origin.js'
 import { tabPromptState, type PromptingTab } from './tab-prompts.js'
 
 /** What a page reads as `Notification.permission`: `default` while the person would still be asked. */
@@ -28,7 +30,7 @@ export interface SiteNotificationDeps<W, T extends PromptingTab = PromptingTab> 
 }
 
 export interface SiteNotifications<T extends PromptingTab = PromptingTab> {
-  request: (tab: T & { getURL: () => string }, details: { requestingUrl?: string | undefined, isMainFrame?: boolean | undefined }) => Promise<boolean>
+  request: (tab: T & Pick<WebContents, 'isDestroyed' | 'mainFrame'>, details: { requestingUrl?: string | undefined, isMainFrame?: boolean | undefined }) => Promise<boolean>
   check: (requestingOrigin: string, embeddingOrigin: string | undefined) => boolean
   /** For the page's own reading, which Electron's boolean check cannot give. Asks nothing and stores nothing. */
   state: (origin: string) => NotificationState
@@ -43,15 +45,15 @@ export function createSiteNotifications<W, T extends PromptingTab = PromptingTab
       if (origin === null) return false
       // A frame never asks: the question names the page's own site, and a
       // frame from anywhere else would borrow it.
-      if (details.isMainFrame !== true) return origin === originFromUrl(tab.getURL()) && allowed(origin)
+      if (details.isMainFrame !== true) return origin === committedPageOrigin(tab) && allowed(origin)
 
       const decided = deps.decisions.get(origin)
       if (decided !== undefined) return decided === 'allow'
 
       if (deps.blockedByDefault?.() === true) return false
 
-      // The question names the address the tab shows, so it is asked only while that is the page asking.
-      if (originFromUrl(tab.getURL()) !== origin) return false
+      // The question names the site of the page in the tab, so it is asked only while that is the page asking.
+      if (committedPageOrigin(tab) !== origin) return false
 
       const state = tabPromptState(tab)
       if (state.prompting || state.notificationsDismissed) return false

@@ -24,6 +24,15 @@ function setup (answer: NotificationAnswer = 'allow', initial: Record<string, No
 }
 
 describe('site notifications: the request (Notification.requestPermission)', () => {
+  it('judges by the page that is there, not by an address still loading', async () => {
+    const { notifications, ask } = setup()
+    const tab = fakeTab(PAGE)
+    tab.loading = 'https://elsewhere.example/'
+    expect(await notifications.request(tab, { requestingUrl: PAGE, isMainFrame: true })).toBe(true)
+    expect(ask).toHaveBeenCalledOnce()
+    expect(await notifications.request(tab, { requestingUrl: PAGE, isMainFrame: false })).toBe(true)
+  })
+
   it('asks the person in the window showing the tab, naming the site, and remembers an allow', async () => {
     const { notifications, decisions, ask } = setup('allow')
     expect(await notifications.request(fakeTab(PAGE), { requestingUrl: PAGE, isMainFrame: true })).toBe(true)

@@ -166,6 +166,18 @@ describe('offering a restart', () => {
     expect(pendingAsk(payload.id)).toBeUndefined()
   })
 
+  it('is for the site of the page that is there, not of an address still loading', () => {
+    const { offer, tab, shows, contents, closes } = offerRig()
+    tab.loading = 'https://elsewhere.example/'
+    offer(contents, { reopens: 'site', run: () => {} })
+    expect(shows).toHaveLength(1)
+    // That load is given up, and a page of the same site commits: the offer stays.
+    tab.loading = undefined
+    tab.emit('did-navigate')
+    expect(closes).toEqual([])
+    expect(restartOfferOpen(contents)).toBe(true)
+  })
+
   it.each(['session', 'site', 'none'] as const)('holds what the start brings back (%s), for the view and the restart to agree', (reopens) => {
     const { offer, shows, contents } = offerRig()
     offer(contents, { reopens, run: () => {} })

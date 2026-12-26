@@ -4,7 +4,6 @@
 // device or a screen. The answer is the person's and is not stored here.
 import { randomBytes } from 'node:crypto'
 import type { WebContents } from 'electron'
-import { originFromUrl } from '../../broker/policy/origin.js'
 import { committedPageOrigin } from '../sessions/top-frame-origin.js'
 import { requestSlot } from '../overlays/tab-slots.js'
 import { crossingAnchor } from '../shell/actions/prompt-anchor.js'
@@ -139,7 +138,7 @@ export function restartOfferOpen (tab: WebContents): boolean {
 export function createOfferRestart (deps: AskSiteDeps): OfferRestart {
   return (tab, { reopens, run }) => {
     const found = deps.windows.findTab(tab)
-    const origin = originFromUrl(tab.getURL())
+    const origin = committedPageOrigin(tab)
     // One offer is the one to answer: a second for the same tab is not made while it is up.
     if (found === null || origin === null || offered.has(tab)) return
     holdPrompt(tab, found, 'restart', {
@@ -149,7 +148,7 @@ export function createOfferRestart (deps: AskSiteDeps): OfferRestart {
       },
       // The grant is for the site, and the offer outlives the page that was asked: a game may move to its own page for a
       // computer without WebGPU, and the allow it stored would never offer again. What the restart opens is read when it is pressed.
-      endsOnNavigate: () => originFromUrl(tab.getURL()) !== origin,
+      endsOnNavigate: () => committedPageOrigin(tab) !== origin,
       release: (id) => {
         restarts.delete(id)
         offered.delete(tab)
