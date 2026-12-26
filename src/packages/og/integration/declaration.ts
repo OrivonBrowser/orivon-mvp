@@ -5,7 +5,7 @@ import type { NameResolutionIntegration } from '../../../contracts/index.js'
 
 /** The package, as its manifest names it. */
 export const OG_PACKAGE = 'orivon.og'
-export const OG_VERSION = '1.0.0'
+export const OG_VERSION = '1.1.0'
 export const OG_TITLE = '.og names'
 export const OG_SUMMARY = 'Turns .og names, from the Linagee registry, into the records that say where a site is.'
 
@@ -36,8 +36,8 @@ export const OG_DECLARATION: NameResolutionIntegration = {
   ]
 }
 
-/** The manifest of the site: `assets` lists every file but the entry and the manifest, as a site's does. */
-export function ogManifest (paths: readonly string[]): string {
+/** The manifest of the site: `assets` lists every file but the entry and the manifest, as a site's does. `after`: the package's other declarations, which the person's order holds below this one. */
+export function ogManifest (paths: readonly string[], after: readonly NameResolutionIntegration[] = []): string {
   return JSON.stringify({
     orivonApiVersion: 0,
     id: OG_PACKAGE,
@@ -47,6 +47,6 @@ export function ogManifest (paths: readonly string[]): string {
     assets: paths.filter((path) => path !== OG_ENTRY),
     capabilities: {},
     package: { summary: OG_SUMMARY },
-    integrations: [OG_DECLARATION]
+    integrations: [OG_DECLARATION, ...after]
   }, null, 2)
 }
