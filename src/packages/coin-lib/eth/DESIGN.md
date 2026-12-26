@@ -41,9 +41,9 @@ wallet could compute differently.
 typed-data signature leaves as r, s and 27 or 28, the form every wallet library reads; a transaction leaves serialised and
 signed. `finish` checks that the signature recovers to the address the request was prepared for.
 
-**An unlimited approval is one at or above 2^128.** No ordinary token's supply reaches that many units, and an allowance that large
-is the same as none for the person, so a site cannot dodge the flag by asking for `2^256 - 1` less one: `type(int256).max` and
-`2^200` read as "no limit". A false positive errs toward the warning. Permit2's amounts are 160 bits and use the same threshold.
+**An unlimited approval is one at or above 2^96 - 1**, the largest amount a token of 96-bit balances holds, and for a pinned token at or above a trillion whole
+tokens where that is lower: an allowance that large is the same as none for the person, so a site cannot dodge the flag by asking for `2^256 - 1` less one, or for a
+number far above any supply. A false positive errs toward the warning. Permit2's amounts are 160 bits and use the same threshold.
 A Permit2 allowance also has its own end date (`expiration`), shown apart from the date the signature stops being good.
 
 **The sheet is built from the reading, row by row.** `packages/wallet/eth/facts.ts` takes the headline, rows and cautions of the reading itself, never the one-line form, so no row is dropped to fit a length. A list a request can make long is shown whole up to a bound the sheet's 80 rows hold (30 tokens of a permit), and past it the sheet says how many are not shown and the request is rated Severe.

@@ -6,13 +6,20 @@ import { keccak_256 } from '@noble/hashes/sha3.js'
 import { bytesToHex } from '@noble/hashes/utils.js'
 import { toChecksumAddress } from '../sign-payloads/eth-address.js'
 import { chainName, knownToken, PERMIT2 } from './eth-known.js'
-import { formatUnits, shortAddress, utcTime } from './eth-facts.js'
+import { allowedUntil, formatUnits, LAST_DATE, noEndDate, shortAddress, utcTime } from './eth-facts.js'
 import type { EthReading, FactRow } from './eth-facts.js'
 
-/** An allowance at or above this is read as having no limit: no ordinary token's supply reaches 2^128 units, and a false positive errs toward the warning. */
-export const UNLIMITED_AMOUNT = 1n << 128n
-/** The same threshold for the 160-bit amounts Permit2 uses. */
-export const UNLIMITED_PERMIT2_AMOUNT = UNLIMITED_AMOUNT
+/** An allowance at or above this is read as having no limit, whatever the token: it is the largest a 96-bit token holds, and a false positive errs toward the warning. */
+export const UNLIMITED_AMOUNT = (1n << 96n) - 1n
+/** No pinned token has a supply of a trillion whole tokens, so an allowance of that many is no limit either. */
+const PINNED_UNLIMITED_DIGITS = 12
+
+/** The amount from which an allowance of the token at `contract` is read as having no limit. */
+export function unlimitedFrom (chainId: bigint, contract: string): bigint {
+  const token = knownToken(chainId, contract)
+  const pinned = token === undefined ? UNLIMITED_AMOUNT : 10n ** BigInt(token.decimals + PINNED_UNLIMITED_DIGITS)
+  return pinned < UNLIMITED_AMOUNT ? pinned : UNLIMITED_AMOUNT
+}
 
 const WORD = 32
 
@@ -85,7 +92,7 @@ function approvalReading (context: CallContext, mode: ApprovalMode, spender: Wor
     }
   }
   const further = mode === 'add' ? 'a further ' : 'up to '
-  if (amount >= UNLIMITED_AMOUNT) {
+  if (amount >= unlimitedFrom(context.chainId, context.contract)) {
     return {
       kind: 'approval', unlimited: true, spender: who, contract: context.contract, rows: [...rows, { label: 'Limit', value: 'none' }],
       headline: `Let ${shortAddress(who)} spend all your ${tokenName(context)}, with no limit`,
@@ -115,12 +122,12 @@ function permit2Reading (context: CallContext, [token, spender, amount, expiry]:
   const subject = address(token)
   const rows: FactRow[] = [
     { label: 'Network', value: chainName(context.chainId) }, { label: 'Token', value: subject }, { label: 'Spender', value: who },
-    { label: 'Allowed until', value: utcTime(expiry) }
+    { label: 'Allowed until', value: allowedUntil(expiry) }
   ]
   const made = (kind: 'approval' | 'revoke', headline: string, warnings: string[], unlimited?: true): EthReading => ({ kind, headline, rows, warnings, spender: who, contract: subject, ...(unlimited === undefined ? {} : { unlimited }) })
   if (amount === 0n) return made('revoke', `Stop ${shortAddress(who)} from spending ${shortAddress(subject)} through Permit2`, [])
-  if (amount >= UNLIMITED_PERMIT2_AMOUNT) return made('approval', `Let ${shortAddress(who)} spend all your ${shortAddress(subject)} through Permit2, with no limit`, [`Unlimited approval: ${shortAddress(who)} can take every token of ${shortAddress(subject)} you hold`], true)
-  return made('approval', `Let ${shortAddress(who)} spend up to ${amount.toString()} (smallest units) of ${shortAddress(subject)} through Permit2`, [])
+  if (amount >= unlimitedFrom(context.chainId, subject)) return made('approval', `Let ${shortAddress(who)} spend all your ${shortAddress(subject)} through Permit2, with no limit`, [`Unlimited approval: ${shortAddress(who)} can take every token of ${shortAddress(subject)} you hold`], true)
+  return made('approval', `Let ${shortAddress(who)} spend up to ${amount.toString()} (smallest units) of ${shortAddress(subject)} through Permit2`, expiry > LAST_DATE ? [noEndDate(who)] : [])
 }
 
 /** `flag` is the word that is a yes or no. `strict` contracts refuse a stray bit, so one is never read past. */

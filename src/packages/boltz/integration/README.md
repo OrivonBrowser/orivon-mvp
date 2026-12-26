@@ -7,7 +7,7 @@ makes its requests with its own `fetch`, which the broker holds to the one serve
 
 The payment page answers the facilitator code: `quote`, `check`, `prepare`, `status` and `next`. It holds no key and sends nothing. `prepare` refuses a swap that is not exactly the one rebuilt from the invoice's hash, the leg's
 key and Boltz's key, or whose height or amount is out of bounds, and answers one Bitcoin deposit with the time after which it is never sent. `status` reads the lock on the person's Bitcoin nodes: `sent` with the preimage once
-a claim shows it, `step` when a block holds the lockup unspent at its height, `returned` when a refund is in a block, `failed` when a block holds another spend. `next` builds the refund as a PSBT for the address it is given.
+a claim shows it, `step` when a block holds the lockup unspent at its height, `returned` when a refund the person signed is in a block, `failed` when a block holds a spend by the output's own key. A spend that neither shows the preimage nor carries a signature of the lockup's keys is not believed. `next` builds the refund as a PSBT for the address it is given.
 Anything it cannot read leaves the leg waiting, never ended.
 
 | File | Job |

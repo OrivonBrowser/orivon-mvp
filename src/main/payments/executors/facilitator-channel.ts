@@ -3,7 +3,7 @@
 // person reads Orivon's own decoding of it. A leg is Ethereum calls, or a Bitcoin deposit to an address the page gave. Every call but the
 // last is signed, sent and waited for here (an allowance the last one needs); the last, or the deposit, is held unsent for the runner, as
 // every executor does. The leg is over when its payout is shown: a token by a Transfer the person's own node proves, Ether or Bitcoin by
-// the transaction the facilitator names being in a block, an invoice by the proof the facilitator gives, which the browser keeps unread.
+// the transaction the facilitator names being in a block, an invoice by the preimage of its payment hash, which the browser checks.
 // The facilitator's word that it is returned, that it failed, or that the person must sign a later step is taken.
 
 import { bytesToHex } from '@noble/hashes/utils.js'

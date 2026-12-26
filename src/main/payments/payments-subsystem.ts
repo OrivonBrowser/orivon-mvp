@@ -338,9 +338,14 @@ export function resumePayments (): void {
   runner?.resume()
 }
 
-const realDelay = async (ms: number, signal: AbortSignal): Promise<void> => await new Promise<void>((resolve) => {
-  const timer = setTimeout(resolve, ms)
-  signal.addEventListener('abort', () => { clearTimeout(timer); resolve() }, { once: true })
+export const realDelay = async (ms: number, signal: AbortSignal): Promise<void> => await new Promise<void>((resolve) => {
+  const done = (): void => {
+    clearTimeout(timer)
+    signal.removeEventListener('abort', done)
+    resolve()
+  }
+  const timer = setTimeout(done, ms)
+  signal.addEventListener('abort', done, { once: true })
 })
 
 /** Told once the shell exists. Until then the person has test networks off and no receipt is read through the light client. */

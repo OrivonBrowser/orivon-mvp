@@ -164,7 +164,7 @@ function cipherFacts (payload: Uint8Array): string | null {
   }
   let text: string
   try {
-    text = new TextDecoder('utf-8', { fatal: true }).decode(rest)
+    text = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(rest)
   } catch {
     return null
   }

@@ -4,8 +4,8 @@
 import { parseAddress, toChecksumAddress } from '../sign-payloads/eth-address.js'
 import { integerValue } from '../sign-payloads/eth-typed-data.js'
 import type { JsonObject, JsonValue, TypedData, TypedField } from '../sign-payloads/eth-typed-data.js'
-import { UNLIMITED_AMOUNT, UNLIMITED_PERMIT2_AMOUNT } from './eth-calldata.js'
-import { clip, formatUnits, quoted, shortAddress, utcTime } from './eth-facts.js'
+import { UNLIMITED_AMOUNT, unlimitedFrom } from './eth-calldata.js'
+import { allowedUntil, clip, formatUnits, LAST_DATE, noEndDate, quoted, shortAddress, utcTime } from './eth-facts.js'
 import type { EthReading, FactRow } from './eth-facts.js'
 import { chainName, knownToken, PERMIT2 } from './eth-known.js'
 
@@ -64,6 +64,8 @@ function describe (data: TypedData, type: string, value: JsonValue | undefined, 
   const array = /^(.+)\[[0-9]*\]$/.exec(type)
   if (array !== null) {
     const items = Array.isArray(value) ? (value as readonly JsonValue[]) : []
+    // Nothing in a list is a fact of the request too: what is received for what is given may be none.
+    if (items.length === 0) addRow(out, { label: path, value: 'empty list' })
     items.slice(0, MAX_ITEMS_SHOWN).forEach((item, index) => { describe(data, array[1] as string, item, `${path}[${index.toString()}]`, depth, out) })
     if (items.length > MAX_ITEMS_SHOWN) {
       out.skipped += items.length - MAX_ITEMS_SHOWN
@@ -73,6 +75,7 @@ function describe (data: TypedData, type: string, value: JsonValue | undefined, 
   }
   if (data.types.has(type)) {
     if (depth >= MAX_DEPTH || !isObject(value)) { if (addRow(out, { label: path, value: '(nested)' })) out.skipped += 1; return }
+    if (fieldsOf(data, type).length === 0) addRow(out, { label: path, value: 'empty' })
     for (const field of fieldsOf(data, type)) describe(data, field.type, value[field.name], `${path}.${field.name}`, depth + 1, out)
     return
   }
@@ -89,12 +92,9 @@ function domainRows (data: TypedData): { rows: FactRow[], chainId: bigint | null
 }
 
 /** `expiration` is how long a Permit2 allowance lasts, which is not the same as how long the signature is good. */
-interface Grant { readonly token: string, readonly amount: bigint, readonly limit: bigint, readonly expiration?: bigint }
+interface Grant { readonly token: string, readonly amount: bigint, readonly expiration?: bigint }
 
 type Network = ReturnType<typeof domainRows>
-
-const LAST_DATE = 8_640_000_000_000n
-const allowedUntil = (expiration: bigint): string => expiration === 0n ? 'this block only' : expiration > LAST_DATE ? 'no end date' : utcTime(expiration)
 
 function permitReading (grants: readonly Grant[], spender: string, deadline: string, viaPermit2: boolean, network: Network): EthReading {
   const chain = network.chainId ?? 0n
@@ -102,11 +102,12 @@ function permitReading (grants: readonly Grant[], spender: string, deadline: str
     const known = knownToken(chain, grant.token)
     return known === undefined ? `${grant.amount.toString()} (smallest units)` : `${formatUnits(grant.amount, known.decimals)} ${known.symbol}`
   }
-  const unlimited = grants.some((grant) => grant.amount >= grant.limit)
+  const noLimit = (grant: Grant): boolean => grant.amount >= unlimitedFrom(chain, grant.token)
+  const unlimited = grants.some(noLimit)
   const revoking = grants.every((grant) => grant.amount === 0n)
   const rows: FactRow[] = [...network.rows, { label: 'Spender', value: spender }]
   const shown = grants.slice(0, MAX_GRANTS_SHOWN)
-  for (const grant of shown) rows.push({ label: `Allows (${shortAddress(grant.token)})`, value: grant.amount >= grant.limit ? 'no limit' : amountOf(grant) })
+  for (const grant of shown) rows.push({ label: `Allows (${shortAddress(grant.token)})`, value: noLimit(grant) ? 'no limit' : amountOf(grant) })
   for (const grant of shown) {
     if (grant.expiration !== undefined) rows.push({ label: grants.length > 1 ? `Allowed until (${shortAddress(grant.token)})` : 'Allowed until', value: allowedUntil(grant.expiration) })
   }
@@ -114,7 +115,7 @@ function permitReading (grants: readonly Grant[], spender: string, deadline: str
   const warnings = [...network.warnings]
   const hidden = grants.length - shown.length
   if (hidden > 0) warnings.push(`${hidden.toString()} more tokens are not shown`)
-  if (grants.some((grant) => grant.amount > 0n && grant.expiration !== undefined && grant.expiration > LAST_DATE)) warnings.push(`${shortAddress(spender)} keeps this allowance with no end date`)
+  if (grants.some((grant) => grant.amount > 0n && grant.expiration !== undefined && grant.expiration > LAST_DATE)) warnings.push(noEndDate(spender))
   if (viaPermit2 && network.contract !== PERMIT2) warnings.push(`It names ${network.contract ?? 'no contract'}, which is not the Permit2 contract`)
   const first = grants[0] as Grant
   const what = grants.length > 1 ? `${grants.length.toString()} kinds of token` : knownToken(chain, first.token)?.symbol ?? shortAddress(first.token)
@@ -132,14 +133,14 @@ function permitReading (grants: readonly Grant[], spender: string, deadline: str
 }
 
 /** The grants a list of `{ token, amount }` objects holds, or null when one is not that. */
-function grantsOf (list: readonly JsonValue[], amountType: string, limit: bigint, withExpiration = false): Grant[] | null {
+function grantsOf (list: readonly JsonValue[], amountType: string, withExpiration = false): Grant[] | null {
   const grants: Grant[] = []
   for (const item of list) {
     const token = isObject(item) ? addressOf(item.token) : null
     const amount = isObject(item) ? integerValue(amountType, item.amount) : null
     const expiration = withExpiration && isObject(item) ? integerValue('uint48', item.expiration) : undefined
     if (token === null || amount === null || expiration === null) return null
-    grants.push({ token, amount, limit, ...(expiration === undefined ? {} : { expiration }) })
+    grants.push({ token, amount, ...(expiration === undefined ? {} : { expiration }) })
   }
   return grants.length === 0 ? null : grants
 }
@@ -154,26 +155,26 @@ function readPermit (data: TypedData, network: Network): EthReading | null {
     const spender = addressOf(message.spender)
     const value = integerValue('uint256', message.value)
     const deadline = integerValue('uint256', message.deadline)
-    return spender === null || value === null || deadline === null ? null : permitReading([{ token, amount: value, limit: UNLIMITED_AMOUNT }], spender, utcTime(deadline), false, network)
+    return spender === null || value === null || deadline === null ? null : permitReading([{ token, amount: value }], spender, utcTime(deadline), false, network)
   }
   if (primaryType === 'Permit' && token !== null && hasShape(data, 'Permit', [...address('holder'), ...address('spender'), ['nonce', 'uint'], ['expiry', 'uint'], ['allowed', 'bool']])) {
     const spender = addressOf(message.spender)
     const expiry = integerValue('uint256', message.expiry)
     if (spender === null || expiry === null || typeof message.allowed !== 'boolean') return null
-    return permitReading([{ token, amount: message.allowed ? UNLIMITED_AMOUNT : 0n, limit: UNLIMITED_AMOUNT }], spender, expiry === 0n ? 'no deadline' : utcTime(expiry), false, network)
+    return permitReading([{ token, amount: message.allowed ? UNLIMITED_AMOUNT : 0n }], spender, expiry === 0n ? 'no deadline' : utcTime(expiry), false, network)
   }
   const allowance: ReadonlyArray<readonly [string, string]> = [['token', 'address'], ['amount', 'uint'], ['expiration', 'uint'], ['nonce', 'uint']]
   const take: ReadonlyArray<readonly [string, string]> = [['token', 'address'], ['amount', 'uint']]
   for (const [name, single] of [['PermitSingle', true], ['PermitBatch', false]] as const) {
     if (primaryType !== name || !hasShape(data, 'PermitDetails', allowance) || !hasShape(data, name, [['details', single ? 'PermitDetails' : 'PermitDetails[]'], ...address('spender'), ['sigDeadline', 'uint']])) continue
-    const grants = grantsOf(asList(message.details, single), 'uint160', UNLIMITED_PERMIT2_AMOUNT, true)
+    const grants = grantsOf(asList(message.details, single), 'uint160', true)
     const spender = addressOf(message.spender)
     const deadline = integerValue('uint256', message.sigDeadline)
     return grants === null || spender === null || deadline === null ? null : permitReading(grants, spender, utcTime(deadline), true, network)
   }
   for (const [name, single] of [['PermitTransferFrom', true], ['PermitBatchTransferFrom', false]] as const) {
     if (primaryType !== name || !hasShape(data, 'TokenPermissions', take) || !hasShape(data, name, [['permitted', single ? 'TokenPermissions' : 'TokenPermissions[]'], ...address('spender'), ['nonce', 'uint'], ['deadline', 'uint']])) continue
-    const grants = grantsOf(asList(message.permitted, single), 'uint256', UNLIMITED_AMOUNT)
+    const grants = grantsOf(asList(message.permitted, single), 'uint256')
     const spender = addressOf(message.spender)
     const deadline = integerValue('uint256', message.deadline)
     return grants === null || spender === null || deadline === null ? null : permitReading(grants, spender, utcTime(deadline), true, network)
@@ -182,7 +183,7 @@ function readPermit (data: TypedData, network: Network): EthReading | null {
   for (const [name, single] of [['PermitWitnessTransferFrom', true], ['PermitBatchWitnessTransferFrom', false]] as const) {
     const base: ReadonlyArray<readonly [string, string]> = [['permitted', single ? 'TokenPermissions' : 'TokenPermissions[]'], ...address('spender'), ['nonce', 'uint'], ['deadline', 'uint']]
     if (primaryType !== name || !hasShape(data, 'TokenPermissions', take) || !hasShapePlusOne(data, name, base)) continue
-    const grants = grantsOf(asList(message.permitted, single), 'uint256', UNLIMITED_AMOUNT)
+    const grants = grantsOf(asList(message.permitted, single), 'uint256')
     const spender = addressOf(message.spender)
     const deadline = integerValue('uint256', message.deadline)
     if (grants === null || spender === null || deadline === null) return null

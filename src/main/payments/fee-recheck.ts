@@ -29,10 +29,13 @@ export async function laterFeeRise (facilitators: readonly Facilitator[], route:
     let answers: readonly unknown[]
     // A facilitator that ignores its signal cannot hold Pay past the page leaving.
     try { answers = await untilAborted(facilitator.quote(request, signal), signal) } catch { return 'unread' }
-    const fresh = answers.map((raw) => checkQuotedLeg(raw, request, facilitator, now, DEFAULT_LIMITS)).find((checked) => 'leg' in checked)
-    if (fresh === undefined || !('leg' in fresh)) return 'unread'
-    if (leg.contracts !== undefined && !sameContracts(leg.contracts, fresh.leg.contracts ?? [])) return 'changed'
-    if (risenPast(leg, fresh.leg)) return at
+    const offers = answers.flatMap((raw) => { const checked = checkQuotedLeg(raw, request, facilitator, now, DEFAULT_LIMITS); return 'leg' in checked ? [checked.leg] : [] })
+    if (offers.length === 0) return 'unread'
+    // An answer may offer several ways: the step is held to the one that was planned, wherever it is listed.
+    const same = offers.filter((offer) => offer.mechanism === leg.mechanism && (leg.contracts === undefined || sameContracts(leg.contracts, offer.contracts ?? [])))
+    const fresh = same.find((offer) => offer.input === leg.input) ?? same[0]
+    if (fresh === undefined) return 'changed'
+    if (risenPast(leg, fresh)) return at
   }
   return undefined
 }

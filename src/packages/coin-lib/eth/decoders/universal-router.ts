@@ -1,7 +1,7 @@
 // What a call to Uniswap's Universal Router does, said from every command of it: the swap, the wrap and unwrap that surround it and each
 // payout, with who gets it. It names the router "Uniswap" only at an address the table pins for the chain, because the calldata of any
 // contract can claim to be a swap. Pure, noble only (the decoder the main process loads reaches this file), and bounded by the parser.
-import { UNLIMITED_PERMIT2_AMOUNT } from '../eth-calldata.js'
+import { unlimitedFrom } from '../eth-calldata.js'
 import { formatUnits, shortAddress, utcTime } from '../eth-facts.js'
 import type { EthReading, FactRow } from '../eth-facts.js'
 import { chainName, knownToken } from '../eth-known.js'
@@ -118,7 +118,7 @@ function otherClause (reader: Reader, commands: readonly Command[], index: numbe
     case 'permit': {
       const ours = sameAddress(step.spender, reader.router) || isUniswapRouter(reader.chainId, step.spender)
       const until = utcTime(step.expiration)
-      if (step.amount >= UNLIMITED_PERMIT2_AMOUNT) {
+      if (step.amount >= unlimitedFrom(reader.chainId, step.token)) {
         draft.severe = true
         draft.warnings.push(`Unlimited allowance: ${shortAddress(step.spender)} could take every ${symbolOf(reader, step.token)} you hold`)
         return `let ${ours ? 'the router' : shortAddress(step.spender)} spend all your ${symbolOf(reader, step.token)}, with no limit${tail}`

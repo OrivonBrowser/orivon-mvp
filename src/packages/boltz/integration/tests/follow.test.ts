@@ -1,9 +1,12 @@
 import { bytesToHex } from '@noble/hashes/utils.js'
+import { schnorr } from '@noble/curves/secp256k1'
+import { Transaction } from '@scure/btc-signer'
 import { describe, expect, it } from 'vitest'
 import { readPsbt } from '../../../coin-lib/btc/psbt-inspect.js'
 import { readSpendingTransaction } from '../../../coin-lib/btc/swap-spend.js'
 import { FALLBACK_REFUND_RATE, follow, PAID_WORDS, refundOf, SPENT_ELSEWHERE_WORDS, STATUS_BACKOFF_MS } from '../follow.js'
 import { MAX_REFUND_FEE_RATE, REFUND_SEQUENCE } from '../refund.js'
+import { spendIsSigned } from '../spend.js'
 import { PREIMAGE } from './swap-builder.js'
 import { chainOf, claim, depsOf, HEIGHT, lock, mine, node, OWN_ADDRESS, ownScript, sign, spend, TXID } from './lock-rig.js'
 import type { Node } from './lock-rig.js'
@@ -42,13 +45,11 @@ describe('following a lock', () => {
     expect((await read(n)).state).toBe('step')
   })
 
-  it('fails, with words, once a block has a spend that is neither the claim nor the refund', async () => {
+  it('does not end on a spend that shows no preimage and no signature of the lockup, whatever block the node gives it', async () => {
     const n = dueNode()
     n.confirmations.set(claim(n, new Uint8Array(32).fill(3)), 1)
     n.unmined = []
-    expect(await read(n)).toEqual({ state: 'failed', words: SPENT_ELSEWHERE_WORDS })
-    expect(SPENT_ELSEWHERE_WORDS.length).toBeLessThanOrEqual(160)
-    expect(SPENT_ELSEWHERE_WORDS).toMatch(/your wallet.*ask Boltz/)
+    expect((await read(n)).state).toBe('step')
   })
 
   it('reads the chain when Boltz cannot answer, backs off asking it, and never fails for it', async () => {
@@ -203,9 +204,40 @@ describe('the refund', () => {
     expect(await read(n)).toEqual({ state: 'returned' })
   })
 
+  it('does not read as returned a refund the person\'s key did not sign', async () => {
+    const n = dueNode()
+    const signed = sign(await refund(n))
+    const signature = readSpendingTransaction(signed)?.inputs[0]?.witness[0] as Uint8Array
+    const at = Buffer.from(signed).indexOf(signature)
+    const altered = Uint8Array.from(signed)
+    altered[at] = (altered[at] as number) ^ 1
+    spend(n, altered)
+    n.unmined = []
+    expect((await read(n)).state).toBe('step')
+  })
+
   it('refuses an address of another network and one that cannot be read', async () => {
     const n = dueNode()
     await expect(refundOf(chainOf(n), lock, TXID, 'bcrt1qw508d6qejxtdg4y5r3zarvary0c5xw7kygt080', 12)).rejects.toThrow()
     await expect(refundOf(chainOf(n), lock, TXID, 'nonsense', 12)).rejects.toThrow()
+  })
+})
+
+describe('a spend of the lockup by the output\'s own key', () => {
+  const KEY = new Uint8Array(32).fill(7)
+  const outputKey = schnorr.getPublicKey(KEY)
+  const held = { ...lock, outputKey, outputScript: Uint8Array.from([0x51, 0x20, ...outputKey]) }
+  const spent = (signer: Uint8Array): Uint8Array => {
+    const tx = new Transaction({ allowUnknownOutputs: true })
+    tx.addInput({ txid: TXID, index: 1, witnessUtxo: { script: held.outputScript, amount: 100_000n } })
+    tx.addOutput({ script: ownScript as Uint8Array, amount: 90_000n })
+    const digest = tx.preimageWitnessV1(0, [held.outputScript], 0, [100_000n])
+    tx.updateInput(0, { finalScriptWitness: [schnorr.sign(digest, signer)] }, true)
+    return tx.extract()
+  }
+
+  it('is believed only when that key signed it', () => {
+    expect(spendIsSigned(spent(KEY), 'other', 100_000n, held)).toBe(true)
+    expect(spendIsSigned(spent(new Uint8Array(32).fill(8)), 'other', 100_000n, held)).toBe(false)
   })
 })

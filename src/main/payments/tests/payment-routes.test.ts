@@ -75,13 +75,14 @@ describe('the words of a row', () => {
 
   it('describes a step: who holds the funds, who can stop it, and what the provider says apart', () => {
     const view = legView(leg({ custody: 'custodial', inputs: { custody: 'custodial', timelockBlocks: 24, whoCanStop: ['provider', 'network'] } }), words())
-    expect(view).toMatchObject({ amounts: '0.001 ETH (Ethereum) in, 25 USDC (Ethereum) out', what: 'swap via Uniswap', score: 'L4', custody: 'The provider holds your funds while it runs', lock: 'Time lock: 24 blocks', stoppers: 'Can be stopped by the provider, the network', providerSays: 'the provider returns your funds' })
+    expect(view).toMatchObject({ amounts: '0.001 ETH (Ethereum) in, 25 USDC (Ethereum) out', what: 'swap via Uniswap', score: 'L4', custody: 'The provider holds your funds while it runs, as the provider states', lock: 'Time lock: 24 blocks, as the provider states', stoppers: 'Can be stopped by the provider, the network, as the provider states', providerSays: 'the provider returns your funds' })
     expect(view.ifItStops).toContain('24 blocks')
     expect(legView(leg({ ifItFails: '' }), words()).providerSays).toBeUndefined()
   })
 
   it('says nobody can stop a step that nobody can stop', () => {
-    expect(legView(leg({ inputs: { custody: 'none', timelockBlocks: null, whoCanStop: ['nobody'] } }), words()).stoppers).toBe('Nobody can stop it once it is sent')
+    expect(legView(leg({ inputs: { custody: 'none', timelockBlocks: null, whoCanStop: ['nobody'] } }), words()).stoppers).toBe('Nobody can stop it once it is sent, as the provider states')
+    expect(legView(leg({ mechanism: 'transfer' }), words()).custody).toBe('Nobody holds your funds while it runs')
   })
 })
 

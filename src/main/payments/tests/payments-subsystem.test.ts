@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { getEventListeners } from 'node:events'
 import { fail } from '../../../broker/errors.js'
 import type { IntegrationEntry } from '../../../integrations/registry-model.js'
 import { TRANSFER_ENTRY_ROW, TRANSFER_ID } from '../../../packages/wallet/transfer/tests/transfer-facilitator.js'
@@ -20,7 +21,7 @@ import { rigMoney } from '../executors/tests/rig-money.js'
 import { publishWalletReaders } from '../../wallet/wallet-readers.js'
 import { describeBuiltins } from '../../integrations/builtins/index.js'
 import { PAYMENT_KEY } from '../facilitator-registry.js'
-import { createPaymentsServices, refundAddressOf, storedRules } from '../payments-subsystem.js'
+import { createPaymentsServices, realDelay, refundAddressOf, storedRules } from '../payments-subsystem.js'
 import { UNCONFIRMED_HOLD_MS } from '../site-nonces.js'
 import type { PaymentsOptions, PaymentsServices } from '../payments-subsystem.js'
 import { MULTICALL3 } from '../../../trust/payment-pins.js'
@@ -477,5 +478,17 @@ describe('what the person holds in Ether for a payment', () => {
   it('holds no Ether when the wallet\'s Ethereum reads are on another chain than the network, since the balance read would be that chain\'s', async () => {
     expect(await held({ chain: 11155111, ether: { [PAYING]: 10n ** 18n } })).toEqual([])
     expect(await held({ chain: 11155111, ether: { [PAYING]: 10n ** 18n } }, { testNetworks: () => true })).toEqual([{ asset: { code: 'ETH_0_1', asset: 'ETH@sepolia' }, balance: 10n ** 18n }])
+  })
+})
+
+describe('the wait between two looks at a payment', () => {
+  it('leaves no listener on the payment\'s signal once it is over, however it ended', async () => {
+    const payment = new AbortController()
+    for (let look = 0; look < 3; look++) await realDelay(1, payment.signal)
+    const waiting = realDelay(60_000, payment.signal)
+    expect(getEventListeners(payment.signal, 'abort')).toHaveLength(1)
+    payment.abort()
+    await waiting
+    expect(getEventListeners(payment.signal, 'abort')).toHaveLength(0)
   })
 })

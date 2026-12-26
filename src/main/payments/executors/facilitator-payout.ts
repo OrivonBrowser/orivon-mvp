@@ -7,6 +7,7 @@
 import { BITCOIN_CODE } from '../../../payments/assets.js'
 import { readText } from '../../../payments/check-quote.js'
 import { settledAt } from '../../../standards/coins/index.js'
+import { sha256 } from '@noble/hashes/sha2.js'
 import { bytesToHex, hexToBytes } from '@noble/hashes/utils.js'
 import { TRANSFER_TOPIC } from '../../../trust/payment-pins.js'
 import { failed, undelivered } from './executor.js'
@@ -149,9 +150,17 @@ async function tokenPayout (eth: EthPort, claims: Set<string>, state: LegState, 
   const named = await inBlock(eth, chainId, transaction, signal)
   if (named === undefined || named.blockNumber < ownBlock) return WAITING
   const found = transfersTo(named.logs, token, to, senders).find((candidate) => candidate.amount >= BigInt(amount) && !claims.has(`${transaction}:${String(candidate.at)}`))
-  if (found === undefined || !await carriesDeposit(eth, chainId, named, senders ?? [], state.txid, signal)) return WAITING
+  if (found === undefined) return WAITING
+  // Claimed before the input is read, so that another leg judged meanwhile does not take the same Transfer, and let go when this leg does not.
   const ref = `${transaction}:${String(found.at)}`
   claims.add(ref)
+  let carried = false
+  try {
+    carried = await carriesDeposit(eth, chainId, named, senders ?? [], state.txid, signal)
+  } finally {
+    if (!carried) claims.delete(ref)
+  }
+  if (!carried) return WAITING
   return { outcome: 'paid', amount: found.amount, ref, transaction }
 }
 
@@ -159,7 +168,8 @@ async function tokenPayout (eth: EthPort, claims: Set<string>, state: LegState, 
 async function sentPayout (ports: PaymentPorts, claims: ReadonlySet<string>, state: LegState, said: StatusAnswer, ownBlock: number, signal: AbortSignal): Promise<Payout> {
   const { to, amount, kind } = state.expected
   const least = BigInt(amount)
-  if (kind === 'bitcoin' && PAYMENT_HASH.test(to)) return said.proof === undefined ? WAITING : { outcome: 'paid', amount: least, preimage: said.proof }
+  // An invoice's proof is checked here: only the preimage of its payment hash says it was paid.
+  if (kind === 'bitcoin' && PAYMENT_HASH.test(to)) return said.proof === undefined || bytesToHex(sha256(hexToBytes(said.proof))) !== to ? WAITING : { outcome: 'paid', amount: least, preimage: said.proof }
   const { transaction, delivered } = said
   if (transaction === undefined || delivered === undefined || delivered < least) return WAITING
   if (kind === 'ether') {

@@ -48,6 +48,10 @@ const CUSTODY_WORDS: Readonly<Record<Custody, string>> = {
   custodial: 'The provider holds your funds while it runs'
 }
 
+/** Added to what a step's provider declares of it. A send is the browser's own, so it states its facts plainly; of any other step the browser cannot check them. */
+const AS_STATED = ', as the provider states'
+const stated = (leg: Leg, words: string): string => leg.mechanism === 'transfer' ? words : `${words}${AS_STATED}`
+
 const STOPPER_WORDS: Readonly<Record<Stopper, string>> = { nobody: 'nobody', you: 'you', provider: 'the provider', network: 'the network' }
 
 /** `USDC (Ethereum)`: the coin, and the network it is on. A test network's coin carries its network (`USDC@sepolia`). */
@@ -215,9 +219,9 @@ export function legView (leg: Leg, words: RouteWords): PaymentLegView {
   return {
     what: `${MECHANISM_WORDS[leg.mechanism]} via ${words.facilitatorName(leg.facilitator)}`,
     score: scoreWords(leg.score),
-    custody: CUSTODY_WORDS[leg.custody],
-    lock: blocks !== null && blocks > 0 ? `Time lock: ${String(blocks)} blocks` : undefined,
-    stoppers: stopperWords(leg),
+    custody: stated(leg, CUSTODY_WORDS[leg.custody]),
+    lock: blocks !== null && blocks > 0 ? stated(leg, `Time lock: ${String(blocks)} blocks`) : undefined,
+    stoppers: stated(leg, stopperWords(leg)),
     ifItStops: ifItStops(leg),
     providerSays: leg.ifItFails === '' ? undefined : leg.ifItFails,
     amounts: `${coinWords(leg.input, leg.from, words)} in, ${coinWords(leg.output, leg.to, words)} out`

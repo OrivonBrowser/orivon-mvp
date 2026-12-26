@@ -51,7 +51,7 @@ export const isTestAsset = (asset: AssetRef): boolean => {
 
 /**
  * A transfer as the person is shown it: what the browser will do, priced by the Crypto of its coin, which is the whole of its fee. Custody and who can stop it are facts of
- * the browser's own send, so none of them is the answer's. Undefined for an asset no transfer moves.
+ * the browser's own send, so none of them is the answer's: a send has no time limit, no protocol and no rate either. Undefined for an asset no transfer moves.
  */
 export function transferLeg (leg: QuotedLeg, priced: Priced): QuotedLeg | undefined {
   const asset = readDirectAsset(leg.from)
@@ -59,7 +59,8 @@ export function transferLeg (leg: QuotedLeg, priced: Priced): QuotedLeg | undefi
   const paidIn = transferFeeAsset(asset)
   // A payee that is a contract can cost more than an account when it is paid the chain's own coin.
   const network: NetworkCost = asset.kind === 'bitcoin' ? { kind: 'coins', amount: priced.fee } : { kind: 'gas', asset: paidIn, amount: priced.reserve, ...(asset.kind === 'ether' ? { byPayee: true } : {}) }
-  return { ...leg, fee: { asset: paidIn, amount: priced.fee }, network, custody: 'none', whoCanStop: ['nobody'], ...(asset.kind === 'token' ? { target: asset.token.contract } : {}) }
+  const { timelockBlocks: _lock, protocol: _protocol, rate: _rate, ...sent } = leg
+  return { ...sent, fee: { asset: paidIn, amount: priced.fee }, network, custody: 'none', whoCanStop: ['nobody'], ...(asset.kind === 'token' ? { target: asset.token.contract } : {}) }
 }
 
 /** `transferTarget` for a leg's asset; refused for an asset no transfer moves. */

@@ -382,11 +382,13 @@ describe('how a leg of an installed facilitator ends', () => {
     expect(await executor.advance(mined, r.signal)).toMatchObject({ phase: 'done', delivered: OUTPUT.toString() })
   })
 
-  it('pays an invoice: kept by its payment hash, done only with a proof, which is kept unread, and needs no light client', async () => {
+  it('pays an invoice: kept by its payment hash, done only with a proof that is the preimage of that hash, and needs no light client', async () => {
     const r = channelRig({ receiptsProvable: false })
     const s = await sent(r, { to: LIGHTNING, destination: INVOICE })
     expect(s.signed.expected).toEqual({ kind: 'bitcoin', to: bytesToHex(HASH), amount: OUTPUT.toString() })
     r.world.status = () => ({ state: 'sent' })
+    expect((await s.step()).phase).toBe('confirming')
+    r.world.status = () => ({ state: 'sent', proof: 'ab'.repeat(32) })
     expect((await s.step()).phase).toBe('confirming')
     r.world.status = () => ({ state: 'sent', proof: PROOF })
     expect(await s.step()).toMatchObject({ phase: 'done', preimage: PROOF, delivered: OUTPUT.toString() })

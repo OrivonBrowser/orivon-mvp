@@ -95,7 +95,7 @@ export function parseCreateFile (calldata: Uint8Array): FileCall | null {
   if (at !== data.length) return null
   let filename: string
   try {
-    filename = new TextDecoder('utf-8', { fatal: true }).decode(nameEnd.name)
+    filename = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(nameEnd.name)
   } catch {
     return null
   }

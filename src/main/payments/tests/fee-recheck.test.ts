@@ -66,6 +66,20 @@ describe('the fee of a later step, asked again at Pay', () => {
     expect(await laterFeeRise(facilitators, shown, NOW, stop)).toBe('changed')
   })
 
+  it('holds the step to the offer that was planned when the answer lists another one first', async () => {
+    const base = stating('hop-b', () => gas(GAS))
+    const two: Facilitator = {
+      ...base,
+      quote: async (request) => {
+        const [quoted] = await base.quote(request) as unknown as readonly Record<string, unknown>[]
+        return [{ ...quoted, contracts: ['0xother'], network: gas(withLaterLegMargin(GAS) + 1n) }, { ...quoted, contracts: ['0xaa'], network: gas(GAS) }] as never
+      }
+    }
+    const planned = route(gas(GAS))
+    const shown: Route = { ...planned, legs: planned.legs.map((leg, at) => at === 1 ? { ...leg, contracts: ['0xaa'] } : leg) }
+    expect(await laterFeeRise([hop('hop-a', 'ETH', 'DAI', DURATION), two], shown, NOW, stop)).toBeUndefined()
+  })
+
   it('names the step whose Bitcoin fee is past the margin the plan reserved, and not the one at it', async () => {
     const now = { rate: 15 }
     const facilitators = [hop('hop-a', 'ETH', 'DAI', DURATION), stating('hop-b', () => coinsAt(now.rate))]

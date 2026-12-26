@@ -102,7 +102,7 @@ function messageReading (message: Uint8Array): EthReading | null {
   if (message.length > MAX_MESSAGE_BYTES) return null
   let text: string | null = null
   try {
-    text = new TextDecoder('utf-8', { fatal: true }).decode(message)
+    text = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(message)
   } catch {
     text = null
   }

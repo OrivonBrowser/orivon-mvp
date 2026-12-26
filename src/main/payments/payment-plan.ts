@@ -96,12 +96,18 @@ export async function planRoutes (services: PlanServices, origin: string, ask: P
 export const rankPlanned = (services: PlanServices, origin: string, ask: PaymentAsk, routes: readonly Route[], ignoreOnce: readonly RuleKind[]): readonly RankedRoute[] =>
   rankRoutes(routes, rankContextOf(services, origin, ask, ignoreOnce))
 
-/** What the person read of a route and would pay: if any of it differs in a later quote, the sheet is shown again. */
-function priceOf (route: Route): string {
-  return route.legs.map((leg) => [leg.facilitator, leg.input, leg.output, ...feesOf(leg).flatMap((fee) => [fee.amount, fee.asset.code, fee.asset.asset]), leg.target ?? '', ...[...leg.contracts ?? []].sort()].join('|')).join('>')
+/** Whether a step's score is lower than the one shown. A score that could not be read again is no lower one: a provider that did not answer in time must not redraw the sheet. */
+function scoresLower (shown: Route, fresh: Route): boolean {
+  return shown.legs.some((leg, at) => { const now = fresh.legs[at]?.score; return typeof leg.score === 'number' && typeof now === 'number' && now < leg.score })
 }
 
-/** Whether a quote taken at Pay is the sheet the person pressed Pay on: the same routes in the same order, each at the same amounts, fees and contracts. */
+/** What the person read of a route and would pay: if any of it differs in a later quote, the sheet is shown again. */
+function priceOf (route: Route): string {
+  return route.legs.map((leg) => [leg.facilitator, leg.input, leg.output, ...feesOf(leg).flatMap((fee) => [fee.amount, fee.asset.code, fee.asset.asset]), leg.target ?? '', ...[...leg.contracts ?? []].sort(),
+    leg.mechanism, leg.custody, String(leg.inputs.timelockBlocks), ...[...leg.inputs.whoCanStop].sort(), leg.ifItFails].join('|')).join('>')
+}
+
+/** Whether a quote taken at Pay is the sheet the person pressed Pay on: the same routes in the same order, each at the same amounts, fees, contracts and terms, and no lower score. */
 export function sameSheet (shown: readonly RankedRoute[], fresh: readonly RankedRoute[]): boolean {
-  return shown.length === fresh.length && shown.every((entry, at) => entry.route.id === fresh[at]?.route.id && priceOf(entry.route) === priceOf((fresh[at] as RankedRoute).route) && entry.verdict.broken.join() === fresh[at]?.verdict.broken.join())
+  return shown.length === fresh.length && shown.every((entry, at) => entry.route.id === fresh[at]?.route.id && priceOf(entry.route) === priceOf((fresh[at] as RankedRoute).route) && !scoresLower(entry.route, (fresh[at] as RankedRoute).route) && entry.verdict.broken.join() === fresh[at]?.verdict.broken.join())
 }

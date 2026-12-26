@@ -83,7 +83,8 @@ export function parseMemo (text: string): MemoReading {
   const fields = text.split(':')
   const action = fields[0] ?? ''
   const other: OtherMemo = { kind: 'other', action, text }
-  if (!SWAP_ACTIONS.has(action.toLowerCase()) || fields.length < 3 || fields.length > 6) return other
+  // THORChain reads a memo only up to a bar.
+  if (text.includes('|') || !SWAP_ACTIONS.has(action.toLowerCase()) || fields.length < 3 || fields.length > 6) return other
   const asset = normalAsset(fields[1] ?? '')
   const limit = limitOf(fields[3])
   const bps = fields[5]

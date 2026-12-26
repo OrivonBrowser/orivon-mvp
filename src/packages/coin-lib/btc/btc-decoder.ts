@@ -89,7 +89,7 @@ function noteOf (script: Uint8Array): string {
   if (opcode > 0x4c || script.length !== start + length) return `${String(Math.max(script.length - 1, 0))} bytes of data`
   const data = script.subarray(start)
   try {
-    const text = new TextDecoder('utf-8', { fatal: true }).decode(data)
+    const text = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(data)
     if (text.length > 0 && !CONTROL.test(text)) return `the note ${quotedText(text, MAX_NOTE).quoted}`
   } catch { /* not text */ }
   return `${String(data.length)} bytes of data`
@@ -202,7 +202,7 @@ export function readBtcMessage (payload: Uint8Array): BtcMessageFacts | null {
   if (frame === null || (kind !== 'p2wpkh' && kind !== 'p2tr')) return null
   let shown: string
   try {
-    const text = new TextDecoder('utf-8', { fatal: true }).decode(frame.message)
+    const text = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(frame.message)
     shown = CONTROL.test(text.replace(/[\n\r\t]/g, '')) ? '' : text
   } catch {
     shown = ''
