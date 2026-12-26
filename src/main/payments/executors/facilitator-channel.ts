@@ -75,7 +75,7 @@ export interface ChannelExecutorDeps {
   readonly sleep?: (ms: number, signal: AbortSignal) => Promise<void>
   /** What the facilitator answered at `prepare` for this leg and destination, or undefined once it is forgotten. */
   readonly stepsOf: (facilitator: string, leg: Leg, destination: string) => StepsMemo | undefined
-  /** Payouts a facilitator named that already ended a leg (`<txid>:<position>`), shared by every facilitator's executor so one payout ends one leg. */
+  /** Payouts a facilitator named that already ended a leg (`<txid>:<position>`), and the person's own transactions of every leg (`<txid>`), which are nobody's payout; shared by every facilitator's executor so one payout ends one leg. */
   readonly claims?: Set<string>
   readonly statusOf: PayoutDeps['statusOf']
 }
@@ -162,6 +162,7 @@ async function sendAndWait (run: Run, turn: Turn, step: PlannedStep, follows: bo
   if (!run.report.announce('step', pending)) return unsent('the payment could not be saved before a transaction it needs was sent', 'refused')
   const sent = followedStep(pending, run.payer.origin)
   holdStep(run.nonces, lineReads(run.port, sent), run.graces, pending, true)
+  run.deps.claims?.add(pending.txid)
   const answer = await run.deps.send({ code: run.leg.from.code, raw: bytesToHex(signed.raw), payer: run.payer.origin }, run.signal)
   // A send whose outcome is not known may still be mined: the receipt decides. One the network refused, or that reached nobody, ends the payment.
   if (answer === 'refused' || answer === 'unsent') {
@@ -428,7 +429,9 @@ export function createChannelExecutor (deps: ChannelExecutorDeps, facilitator: s
     id: CHANNEL_EXECUTOR_ID,
     async start (input, signal) {
       try {
-        return await begin(deps, port, signer, graces, facilitator, input, signal)
+        const state = await begin({ ...deps, claims }, port, signer, graces, facilitator, input, signal)
+        claims.add(state.txid)
+        return state
       } catch (error) {
         throw asLegError(error)
       }
@@ -458,8 +461,12 @@ export function createChannelExecutor (deps: ChannelExecutorDeps, facilitator: s
       settleHold(nonces, state, deps.now())
       if (state.executor === CHANNEL_EXECUTOR_ID) tracked(state)
       if (state.payout !== undefined) claims.add(state.payout)
+      claims.add(state.txid)
     },
-    adoptStep: (step, payer) => { adoptStep(nonces, lineReads(port, followedStep(step, payer)), graces, step) },
+    adoptStep: (step, payer) => {
+      claims.add(step.txid)
+      adoptStep(nonces, lineReads(port, followedStep(step, payer)), graces, step)
+    },
     // A deposit that may have reached the network keeps holding its coins unless the person dismissed it.
     release: (state, dismissed) => {
       if (state.executor !== CHANNEL_EXECUTOR_ID) return
