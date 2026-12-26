@@ -85,6 +85,8 @@ export interface ProxyMirror {
   start: () => Promise<void>
   /** Reads, checks and applies once; resolves when that ended. */
   refresh: () => Promise<void>
+  /** The settings read now, for a window held to a tunnel, whose mirror reads and applies none; undefined in any other window. Nothing is kept or applied. */
+  look: () => Promise<MirrorStatus | undefined>
   /** Resolves when the read or question that may say something has ended, starting one where none is under way (`mirror-status.ts`). */
   nextFinding: () => Promise<void>
   /** Calls `listener` whenever the mirror has just looked and can tell. Returns the call that removes it. */

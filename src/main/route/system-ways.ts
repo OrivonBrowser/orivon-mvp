@@ -73,6 +73,8 @@ const SCRIPT = 'script'
 /** The mirror's own count of the changes of the settings, as of its last pass. */
 let revision = 0
 let refresh: (() => Promise<void>) | undefined
+/** How a window held to a tunnel, whose mirror keeps no reading, has the settings read for one question. */
+let look: (() => Promise<MirrorStatus | undefined>) | undefined
 /** The way of the ordinary addresses when a move was told with the settings still to be read. */
 let unread: string | undefined
 /** `settled`: the read after a move that was told before it has come in, and ordinary addresses go as they were told to then. */
@@ -106,16 +108,19 @@ function mayHideScript (status: MirrorStatus): boolean {
 
 /** Whether the system may send a connection through a proxy. What cannot be told, or not in time, counts as one. */
 export async function systemUsesProxy (ask: Ask = systemProxyFor): Promise<boolean> {
-  if (mayHideScript(mirrorStatus())) return true
+  const held = mirrorStatus().reason === 'held'
+  let settings = mirrorStatus()
   try {
+    if (held && look !== undefined) settings = await within(look(), PROXY_ASK_MS, 'the system\'s proxy settings took too long to read') ?? settings
+    if (mayHideScript(settings)) return true
     const answers = await within(Promise.all(BASE_CANARIES.map(async (url) => (await ask(url)).trim())), PROXY_ASK_MS, 'the system did not say whether it has a proxy')
-    note(answers, mirrorStatus().mode)
+    note(answers, held ? settings.mode : mirrorStatus().mode)
   } catch {
     return true
   }
   if (known !== NONE) return true
-  // The settings are read every thirty seconds, and a script that leaves ordinary addresses alone shows nowhere else: they are read now, and whoever hears of a move acts on it.
-  refresh?.().catch(() => {})
+  // The settings are read every thirty seconds, and a script that leaves ordinary addresses alone shows nowhere else: they are read now, and whoever hears of a move acts on it. A held window reads them at each question, and applies none.
+  if (!held) refresh?.().catch(() => {})
   return false
 }
 
@@ -135,12 +140,18 @@ export function setSystemRefresh (next: (() => Promise<void>) | undefined): void
   refresh = next
 }
 
+/** How a held window's mirror is asked what the settings are. Called once at start by whoever runs it. */
+export function setSystemLook (next: (() => Promise<MirrorStatus | undefined>) | undefined): void {
+  look = next
+}
+
 /** Forgets what was known, for a test. */
 export function forgetSystemProxy (): void {
   known = undefined
   unread = undefined
   revision = 0
   refresh = undefined
+  look = undefined
 }
 
 /** Called when the system's proxy came, went or moved. Returns the unsubscribe. */

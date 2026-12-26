@@ -14,6 +14,7 @@ import { appRootDirectoryName } from '../../loader/index.js'
 import { appsDirectoryOf, nodeLoaderStorage } from '../../loader/cache/node-storage.js'
 import { whenPinFormatSettled } from '../../loader/cache/pin-format.js'
 import { forgetServingFor, holdsFsGrant, isOriginServedFromCacheSync } from '../../loader/electron/serve.js'
+import { closeAndWait } from '../sessions/end-pages.js'
 import { codeFactsOf, connectionsRefresherOf } from '../consent/code-grant-facts.js'
 import { isIntegrationHost } from '../integration-host/host-view.js'
 import { extensionsCarriedFrom } from '../integrations/carried-extensions.js'
@@ -52,7 +53,7 @@ import type { OwedPrincipals } from './integration-steps.js'
 import { readSiteArchive } from './site-archive-reader.js'
 import { createImporter } from './import-site.js'
 import type { PermissionRow } from './import-site.js'
-import { createBusy } from './site-busy.js'
+import { createBusy, blankPagesRunningAs } from './site-busy.js'
 import { tellSiteDeleted } from './site-deleted-hook.js'
 import { forgetSiteModelIds } from '../standards/site-models/site-key.js'
 import type { IgnoredView } from './site-busy.js'
@@ -134,7 +135,12 @@ export function web3siteDataDomainFor (services: ShellServices, ctx: SubsystemCo
     return deleteStepsOf({
       integration,
       offlineDownload: { name: 'offline download', run: async (origin) => { await firstVisitNow()?.forget(origin) } },
-      offlineServing: { name: 'offline serving', run: async (origin) => { if (isOriginServedFromCacheSync(origin)) partitions.served(origin); await forgetServingFor(origin) } },
+      offlineServing: { name: 'offline serving', run: async (origin) => {
+        if (isOriginServedFromCacheSync(origin)) partitions.served(origin)
+        // A popup at about:blank outlives the tabs a Delete waits for, so it is ended with the serving.
+        await Promise.all(blankPagesRunningAs(origin, webContents.getAllWebContents(), ignoredViews).map(closeAndWait))
+        await forgetServingFor(origin)
+      } },
       permissions: permissionsStep(async (origin) => { await ctx.broker?.forgetOrigin(origin); await forgetSiteModelIds(origin) }, permissionsFailed),
       sharedLibraries,
       choices: choicesStep({

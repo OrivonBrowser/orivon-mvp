@@ -44,6 +44,9 @@ export function registerAppOrigin (appSession: Session, origin: string, answer: 
   if (added || wasPinned !== pinnedPartitions.has(partitionFor(origin))) notifyServingChange()
 }
 
+/** A document of a stopped app loads nothing, is framed by nobody and runs no script: a handler sees no WebSocket, so the policy is what refuses one. */
+const STOPPED_HEADERS = { 'content-type': 'text/plain; charset=utf-8', 'content-security-policy': "default-src 'none'; frame-ancestors 'none'; sandbox", 'x-content-type-options': 'nosniff' }
+
 /**
  * An origin that turned out bad is no app of this process any more: its next tab is built on the shared session
  * and its next visit is a first visit. What stays on its partition is a handler that refuses everything, so a page,
@@ -53,7 +56,7 @@ export function retireAppOrigin (appSession: Session, origin: string): void {
   for (const listener of [...retireListeners]) listener(origin)
   const scheme = new URL(origin).protocol.replace(':', '')
   if (appSession.protocol.isProtocolHandled(scheme)) appSession.protocol.unhandle(scheme)
-  appSession.protocol.handle(scheme, async () => new Response('Orivon: this app was stopped', { status: 404, headers: { 'content-type': 'text/plain; charset=utf-8' } }))
+  appSession.protocol.handle(scheme, async () => new Response('Orivon: this app was stopped', { status: 404, headers: STOPPED_HEADERS }))
   servedPartitions.delete(partitionFor(origin))
   pinnedPartitions.delete(partitionFor(origin))
   const key = originKey(origin)

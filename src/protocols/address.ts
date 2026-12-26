@@ -222,9 +222,12 @@ export class ProtocolAddresses {
     return label === undefined ? undefined : `https://${label}.${scheme}.${ADDRESS_SUFFIX}`
   }
 
-  /** `vitalik.eth` is a top-level-domain name's own origin; undefined for any other name. */
+  /**
+   * `vitalik.eth` is a top-level-domain name's own origin; undefined for any other name. A name with a colon (`name.eth:1`, an integration's
+   * chain number) is none: written into a URL, the number would be a port.
+   */
   nameOrigin (name: string): string | undefined {
-    const served = this.servedName(name)
+    const served = name.includes(':') ? undefined : this.servedName(name)
     return served?.namespace.startsWith('.') === true ? `https://${served.name}` : undefined
   }
 

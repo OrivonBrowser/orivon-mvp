@@ -11,13 +11,14 @@ import type { WindowForms } from './window-forms.js'
 
 const forms = new WeakMap<ShellWindow, WindowForms>()
 
-export type FormsServices = Pick<ShellServices, 'passwords' | 'settings' | 'isPrivate'>
+export type FormsServices = Pick<ShellServices, 'passwords' | 'savedPasswords' | 'settings' | 'isPrivate'>
 
 export function formsFor (window: ShellWindow, services: FormsServices): WindowForms {
   let existing = forms.get(window)
   if (existing === undefined) {
     existing = createWindowForms(window, {
       vault: services.passwords,
+      vaultOn: services.savedPasswords.on,
       settings: services.settings,
       isPrivate: services.isPrivate,
       isAppTab: (tabId) => window.tabs.partitionOf(tabId) !== undefined,

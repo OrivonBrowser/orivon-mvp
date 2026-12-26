@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { MAX_NODE_NAME, RESOLVER_TITLES, ResolutionError, SourceOffered, carriedResolverName, followedVersion, installedNodeName, installedResolverTitle, integrationSourceName, isBuiltinSourceName, pinnedRootId, provenResolverOf, rootId, unprovenSourceOf } from '../records.js'
+import { MAX_NODE_NAME, RESOLVER_TITLES, ResolutionError, SourceOffered, carriedResolverName, followedVersion, installedNodeName, installedResolverTitle, integrationSourceName, isBuiltinSourceName, pinnedRootId, readsAsTheBrowser, provenResolverOf, rootId, unprovenSourceOf } from '../records.js'
 import { MAX_STEP_BY } from '../progress.js'
 
 /** A resolver title spelled with letters of another script or width, which a person reads as the built-in's. */
@@ -114,6 +114,19 @@ describe('integrationSourceName', () => {
     expect(shown).toMatch(/ \(installed resolver\)$/)
     expect(shown.length).toBeLessThanOrEqual(MAX_NODE_NAME)
     expect(isBuiltinSourceName(shown)).toBe(false)
+  })
+
+  it.each(['Helios\u2122', 'Helios \u2120', 'Helios\u00b9', 'Orivon\u2122'])('qualifies %j: a mark beside a name makes no second name', (name) => {
+    expect(isBuiltinSourceName(name)).toBe(true)
+    expect(integrationSourceName(name)).toMatch(/ \(installed resolver\)$/)
+  })
+
+  it.each(['Orivon\u2122', 'Orivon \u2120', 'Orivon\u00b2', '\u00a9 Orivon'])('reads %j as the browser\'s own name', (name) => {
+    expect(readsAsTheBrowser(name)).toBe(true)
+  })
+
+  it.each(['Orivon Plus', 'Orivon Plus\u2122', 'Orivon 2', 'Orivon TM'])('leaves %j, which only contains the browser\'s name, as another name', (name) => {
+    expect(readsAsTheBrowser(name)).toBe(false)
   })
 
   it('leaves a name that only contains one alone', () => {

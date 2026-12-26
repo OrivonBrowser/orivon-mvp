@@ -25,6 +25,8 @@ export const BLUR_GRACE_MS = 50
 
 export interface FormsDeps {
   readonly vault: PasswordVault
+  /** Whether the built-in Account's switch is on. */
+  readonly vaultOn: () => boolean
   readonly settings: { get: (key: 'passwords.offerToSave' | 'passwords.autofill') => boolean }
   /** This process is a private session: nothing is offered and nothing is kept. */
   readonly isPrivate: boolean
@@ -219,7 +221,7 @@ export function createWindowForms (window: ShellWindow, deps: FormsDeps): Window
   function wantsSuggest (tabId: string, tab: TabForms): boolean {
     if (!ready() || tab.origin === null || tab.chooserDismissed) return false
     if (!deps.settings.get('passwords.autofill') || deps.isAppTab(tabId) || !deps.isActive(tabId)) return false
-    return tab.signUp || deps.vault.list(tab.origin).length > 0
+    return tab.signUp || (deps.vaultOn() && deps.vault.list(tab.origin).length > 0)
   }
 
   function broadcast (): void {
@@ -371,7 +373,7 @@ export function createWindowForms (window: ShellWindow, deps: FormsDeps): Window
       const offer = tab.pending?.kind != null && deps.settings.get('passwords.offerToSave')
       const fill = tab.hasPassword && tab.origin !== null && deps.settings.get('passwords.autofill') && !deps.isAppTab(tabId)
       return {
-        count: fill ? deps.vault.list(tab.origin as string).length : 0,
+        count: fill && deps.vaultOn() ? deps.vault.list(tab.origin as string).length : 0,
         offer,
         signUp: fill && tab.signUp
       }

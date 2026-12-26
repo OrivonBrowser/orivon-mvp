@@ -23,6 +23,14 @@ export function openViewsOf<V extends ViewLike> (origin: string, views: readonly
   return views.filter((view) => !view.isDestroyed() && !ignored.some((skip) => skip(view)) && isolationKeyFromUrl(view.getURL()) === origin).length
 }
 
+/**
+ * The pages of `views` that run as `origin` and show no web address of their own (a popup at `about:blank`): no count of addresses finds them, and
+ * what they can reach outlasts the site's handler. A view the shell parked on a blank page runs as no origin, so it is none of them.
+ */
+export function blankPagesRunningAs<V extends ViewLike & { readonly mainFrame: { readonly origin: string } }> (origin: string, views: readonly V[], ignored: readonly IgnoredView<V>[]): V[] {
+  return views.filter((view) => !view.isDestroyed() && !ignored.some((skip) => skip(view)) && !/^https?:/iu.test(view.getURL()) && view.mainFrame.origin === origin)
+}
+
 /** How many of the running workers `running` (a session's `serviceWorkers.getAllRunning()`) belong to `origin`. */
 export function runningWorkersOf (origin: string, running: Readonly<Record<number, WorkerLike>>): number {
   return Object.values(running).filter((worker) => originFromUrl(worker.scope) === origin).length

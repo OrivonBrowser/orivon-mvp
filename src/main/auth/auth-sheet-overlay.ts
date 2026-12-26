@@ -79,7 +79,7 @@ function createAuthSheet (deps: AuthSheetDeps): (win: OverlayWindow) => OverlayH
     /** The newest login saved for this server, when the sheet may offer it: a first ask, from the page itself. */
     const savedFor = (challenge: Challenge, origin: string | undefined): { id: string, username: string } | undefined => {
       if (origin === undefined || !challenge.first || challenge.mismatch) return undefined
-      if (services.passwords.state() !== 'ready' || !services.settings.get('passwords.autofill')) return undefined
+      if (services.passwords.state() !== 'ready' || !services.savedPasswords.on() || !services.settings.get('passwords.autofill')) return undefined
       const newest = [...services.passwords.list(origin)].sort((a, b) => b.used - a.used || b.created - a.created)[0]
       return newest === undefined ? undefined : { id: newest.id, username: newest.username }
     }

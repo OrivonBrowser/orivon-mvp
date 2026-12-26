@@ -5,6 +5,7 @@
 import type { SubsystemContext } from '../registry.js'
 import type { BuiltinEnvironment } from '../standards/builtin-providers/environment.js'
 import { VAULT_ACCOUNT_NAME, VAULT_ENTRY_ID } from '../integrations/builtins/passwords.js'
+import { savedPasswordsSwitch } from './saved-passwords-switch.js'
 import { createPasswordsProvider } from './passwords-provider.js'
 import type { VaultAccountRef } from './passwords-provider.js'
 import { installedAccountsOf } from '../wallet/installed-accounts.js'
@@ -18,8 +19,8 @@ export function installPasswordsCode (ctx: SubsystemContext, vault: PasswordVaul
   const env: BuiltinEnvironment = { now, partiesOf: (context) => standards.router.partiesOf(context), routedApp: () => false }
   const account = createVaultAccount(vault)
   const builtIn: VaultAccountRef = { entryId: VAULT_ENTRY_ID, accountId: VAULT_ACCOUNT_ID, name: VAULT_ACCOUNT_NAME, scheme: VAULT_SCHEME, provider: account }
-  const switchedOn = (): boolean => ctx.integrations?.entries().some((row) => row.id === VAULT_ENTRY_ID && row.state === 'on') === true
+  const { on } = savedPasswordsSwitch(() => ctx.integrations)
   // The built-in vault first, then the installed Accounts that hold logins, in the person's order; each is asked alone for what it holds.
   const installed = installedAccountsOf(ctx)
-  standards.providers.add(createPasswordsProvider({ env, accounts: async () => await Promise.resolve(switchedOn() ? [builtIn] : []), installed: installed.vaults }))
+  standards.providers.add(createPasswordsProvider({ env, accounts: async () => await Promise.resolve(on() ? [builtIn] : []), installed: installed.vaults }))
 }

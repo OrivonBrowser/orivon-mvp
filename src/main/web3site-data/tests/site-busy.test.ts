@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { createBusy, openViewsOf, runningWorkersOf } from '../site-busy.js'
+import { blankPagesRunningAs, createBusy, openViewsOf, runningWorkersOf } from '../site-busy.js'
 import type { ViewLike } from '../site-busy.js'
 
 const ORIGIN = 'https://site.example'
@@ -68,5 +68,16 @@ describe('busy', () => {
   it('does not call a site open for a view an added predicate skips', async () => {
     const hidden = view(`${ORIGIN}/`)
     expect(await createBusy({ ...idle, views: () => [hidden], ignoredViews: [(contents) => contents === hidden] })(ORIGIN)).toBeNull()
+  })
+})
+
+describe('blankPagesRunningAs', () => {
+  const page = (url: string, origin: string, destroyed = false) => ({ isDestroyed: () => destroyed, getURL: () => url, mainFrame: { origin } })
+
+  it('is the pages with no web address of their own that run as the origin, the ignored ones left out', () => {
+    const popup = page('about:blank', ORIGIN)
+    const hidden = page('', ORIGIN)
+    const views = [popup, hidden, page('about:blank', 'null'), page('about:blank', 'https://other.example'), page(`${ORIGIN}/a`, ORIGIN), page('about:blank', ORIGIN, true)]
+    expect(blankPagesRunningAs(ORIGIN, views, [(view) => view === hidden])).toEqual([popup])
   })
 })

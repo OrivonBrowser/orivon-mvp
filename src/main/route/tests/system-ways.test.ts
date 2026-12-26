@@ -5,7 +5,7 @@ import { setNameOutcomeAsker } from '../../verifier/name-outcome-asker.js'
 import type { MirrorStatus } from '../proxy-mirror/mirror-status.js'
 import { setMirrorStatusSource } from '../proxy-mirror/mirror-status.js'
 import type { MirrorPass } from '../proxy-mirror/proxy-mirror.js'
-import { forgetSystemProxy, noteSystemPass, onSystemProxyMoved, setSystemRefresh, systemProxyKnown, systemUsesProxy, systemWayTo } from '../system-ways.js'
+import { forgetSystemProxy, noteSystemPass, onSystemProxyMoved, setSystemLook, setSystemRefresh, systemProxyKnown, systemUsesProxy, systemWayTo } from '../system-ways.js'
 
 const status = (mode: MirrorStatus['mode']): MirrorStatus => ({ source: 'gnome', mode, state: 'system', reason: 'no-proxy' })
 const pass = (mode: MirrorStatus['mode'], answers: readonly string[], revision = 1): MirrorPass => ({ status: status(mode), answers, revision })
@@ -168,6 +168,31 @@ describe('whether the system has a proxy', () => {
   it('counts as one when it cannot be told, and says nothing of what is known', async () => {
     expect(await systemUsesProxy(async () => { throw new Error('no session') })).toBe(true)
     expect(systemProxyKnown()).toBe(false)
+  })
+})
+
+describe('a window held to a tunnel, whose mirror keeps no reading', () => {
+  const held: MirrorStatus = { source: 'gnome', mode: 'unknown', state: 'system', reason: 'held' }
+  beforeEach(() => { setMirrorStatusSource(() => held) })
+  const read = (mode: MirrorStatus['mode']): void => { setSystemLook(async () => ({ ...held, mode })) }
+
+  it('has no proxy where the settings read for the question name none, and applies nothing', async () => {
+    let refreshed = 0
+    setSystemRefresh(async () => { refreshed += 1 })
+    read('none')
+    expect(await systemUsesProxy(system({}).ask)).toBe(false)
+    expect(refreshed).toBe(0)
+  })
+
+  it.each(['manual', 'script', 'unreadable'] as const)('counts as one under a %s setting', async (mode) => {
+    read(mode)
+    expect(await systemUsesProxy(system({}).ask)).toBe(true)
+  })
+
+  it('counts as one while nothing can read them', async () => {
+    expect(await systemUsesProxy(system({}).ask)).toBe(true)
+    setSystemLook(async () => { throw new Error('no settings') })
+    expect(await systemUsesProxy(system({}).ask)).toBe(true)
   })
 })
 

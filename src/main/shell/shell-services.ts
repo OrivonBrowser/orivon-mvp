@@ -45,6 +45,8 @@ import { preferenceFilesOf } from '../install/integration-install-subsystem.js'
 import { devPasswordStorage } from '../passwords/dev-password-storage.js'
 import { openVault } from '../passwords/open-vault.js'
 import { createPasswordCode } from '../passwords/password-code.js'
+import { savedPasswordsSwitch } from '../passwords/saved-passwords-switch.js'
+import type { SavedPasswordsSwitch } from '../passwords/saved-passwords-switch.js'
 import type { PasswordCode } from '../passwords/password-code.js'
 import type { PasswordVault } from '../passwords/vault.js'
 import { SiteSettingsStore } from '../site-settings/site-settings-store.js'
@@ -120,6 +122,8 @@ export interface ShellServices {
   readonly passwords: PasswordVault
   /** The browser's door to `PASSWORD_0_1`: the logins every vault Account holds for a page, and a password read to fill one. */
   readonly passwordCode: PasswordCode
+  /** Whether the built-in saved-passwords Account is switched on: off, its logins are neither offered nor filled. */
+  readonly savedPasswords: SavedPasswordsSwitch
   readonly profiles: ProfilesService
   /** The open windows, kept in `session.json`; a private session writes nothing. */
   /** The engines a keyword searches: the built-in ones and the person's own; a private session reads the list and never changes it. */
@@ -237,6 +241,7 @@ export function createShellServices (userDataPath: string, runtime: Runtime, ctx
     kiosk,
     passwords: openVault({ path: join(userDataPath, 'passwords.json'), isPrivate: runtime.isPrivate, storage: devPasswordStorage() ?? safeStorage }),
     passwordCode: createPasswordCode(() => ctx.standards?.router),
+    savedPasswords: savedPasswordsSwitch(() => ctx.integrations),
     profiles: new ProfilesService(runtime, undefined, kiosk, preferenceFilesOf, { defaultKind: () => String(settings.get('network.route.kind')), say: (message) => { void askQuestion({}, { kind: 'notice', title: 'No private window was opened', message, buttons: ['OK'], cancelId: 0 }).catch((error: unknown) => { console.error('[private] saying why no window opened failed:', error) }) } }),
     searchEngines: new SearchEngineStore(join(userDataPath, 'search-engines.json'), { readOnly: runtime.isPrivate, seedsFile: join(currentDefaultProfileDir(), 'site-engines.json') }),
     session: runtime.isPrivate || kiosk ? new NullSessionStore() : new SessionStore(join(userDataPath, 'session.json')),
