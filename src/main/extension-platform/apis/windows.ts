@@ -78,7 +78,7 @@ export function installWindows (core: PlatformCore, details: TabDetailsSource, c
   })
 
   router.handle('windows.get', (call, windowId, options) => {
-    const window = windowId === WINDOW_ID_CURRENT ? named(call, windowId) : known(windowId)
+    const window = named(call, windowId)
     return window === undefined ? { id: -1 } : answer(call, window, fields(options))
   })
 
