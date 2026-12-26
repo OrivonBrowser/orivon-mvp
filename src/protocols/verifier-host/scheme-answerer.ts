@@ -2,6 +2,7 @@
 // answerer in the host and no row it takes a shortcut to: a row the browser ships and one a site offered are asked alike (`protocol-asker.ts`).
 // A refusal or a problem the row words is carried on the error as the row's own words, which the error pages show as the integration's.
 
+import { MountEnded } from './mount-ended.js'
 import { randomBytes } from 'node:crypto'
 import { CHECK_WORDS } from '../resolution/load-order.js'
 import { MAX_STEP_BY, openStep } from '../resolution/progress.js'
@@ -50,12 +51,6 @@ const unavailable = (message: string, said?: string): ResolutionError => new Res
 const fault = (message: string): ResolutionError => new ResolutionError('unverifiable', clipMessage(message), true)
 
 /** The browser refused a read for a mount it does not hold: it let go of the mounts made in a space it retired (a Delete of the site, a Clear), and the mount can be made again. `refusal` is what the read is refused with when it cannot. */
-class MountEnded extends Error {
-  constructor (readonly refusal: Error) {
-    super(refusal.message)
-  }
-}
-
 /**
  * Runs `call`, one the host makes to a row that main carries to the integration, as the load that is running asking the tunnel the load leaves by (`TunnelLatch.carrying`),
  * and gives its answer back. The answer is the row's word and proves nothing came back through the tunnel.

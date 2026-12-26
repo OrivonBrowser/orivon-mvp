@@ -129,6 +129,34 @@ describe('the value a source is mounted with', () => {
   })
 })
 
+describe('a source that lost the mounts it had', () => {
+  /** Refuses the first `lost` reads of the first mount, as main does once the source's host started again, and hands a new id for each mount. */
+  const forgetful = (files: Record<string, Uint8Array>, again: Record<string, unknown> = {}): { behaviour: Behaviour, mounts: () => number } => {
+    let mounts = 0
+    const behaviour = holding({ files }, (ask) => {
+      if (ask.call.fn === 'mount') return { mountId: `m${String(++mounts)}`, identity: `arw:${ARW}`, pointers: [], ddoc: { status: 'met', refusals: [] }, ...(mounts > 1 ? again : {}) }
+      if (ask.call.fn === 'read' && ask.call.mountId === 'm1') return new GatherCallFailed('denied', 'no such mount')
+      return undefined
+    })
+    return { behaviour, mounts: () => mounts }
+  }
+
+  it('is mounted again, once, and the read goes on', async () => {
+    const source = forgetful({ '/index.html': TEXT.encode('<h1>hi</h1>'), '/more.html': TEXT.encode('more') })
+    const test = rig(source.behaviour)
+    const site = await createIntegrationSource({ source: SOURCE, asker: test.asker, salt: SALT }).mount('site.eth', [arweave()], undefined, 'https://site.eth')
+    const both = await Promise.all([site.open('/'), site.open('/more.html')])
+    expect(await Promise.all(both.map(async (file) => new TextDecoder().decode(await bytesOf(file))))).toEqual(['<h1>hi</h1>', 'more'])
+    expect(source.mounts()).toBe(2)
+  })
+
+  it('serves nothing from a new mount that reads another content', async () => {
+    const test = rig(forgetful({ '/index.html': TEXT.encode('other') }, { identity: `arw:${'b'.repeat(43)}` }).behaviour)
+    const site = await createIntegrationSource({ source: SOURCE, asker: test.asker, salt: SALT }).mount('site.eth', [arweave()], undefined, 'https://site.eth')
+    expect((await failure(site.open('/'))).message).toContain('another content')
+  })
+})
+
 describe('mounting', () => {
   it('asks for the record\'s value under a key for the profile space, never the space itself', async () => {
     const { test } = await mounted({ files: {} })

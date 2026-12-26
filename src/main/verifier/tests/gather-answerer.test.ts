@@ -213,3 +213,23 @@ describe('answering the verifier host about a source that runs as a page', () =>
     })
   })
 })
+
+describe('a read of a mount whose source started again since', () => {
+  it('is one of a mount nobody holds, so the verifier host mounts again, and a failure of the same host stays what it was', async () => {
+    let host: object = {}
+    let failing = false
+    const answerer = createGatherAnswerer({
+      call: async (_principal, _code, _fn, _args, options) => {
+        await options.hostAsked?.(undefined, host)
+        if (failing) throw failure('invalid')
+        return { mountId: 'm1' }
+      },
+      sourceOf: (row) => row === ROW ? SOURCE : undefined
+    })
+    await answerer.answer(mount(), 1)
+    failing = true
+    expect(await answerer.answer(read(), 1)).toEqual({ ok: false, code: 'invalid' })
+    host = {}
+    expect(await answerer.answer(read({ id: 3 }), 1)).toEqual({ ok: false, code: 'denied' })
+  })
+})

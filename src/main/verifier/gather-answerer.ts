@@ -57,6 +57,8 @@ interface Bound {
   readonly partition: string
   /** The route the mount was stamped for: a read of it is answered on that route alone. */
   readonly route: FetchRoute
+  /** The start of the source's host that answered the mount, when it says: one started afresh holds none of the mounts of the one before. */
+  readonly host: object | undefined
 }
 
 const codeOf = (error: unknown): GatherFailure => {
@@ -90,17 +92,24 @@ export function createGatherAnswerer ({ call, sourceOf, spaceOf, keyOf, inFlight
       const { call: asked } = message
       let args: readonly unknown[]
       let hostAsked: InternalCallOptions['hostAsked']
+      /** The start of the host that answers, said by a provider that runs as one. */
+      let answeredBy: object | undefined
+      /** The mount a read is for, once it is found. */
+      let reading: { readonly key: string, readonly held: Bound } | undefined
       if (asked.fn === 'mount') {
         if (asked.recordType !== source.record || asked.partition !== message.partition) return { ok: false, code: 'denied' }
         // A page's space is the browser's stamp of its origin, with the generation a Delete raised; the host's key is only how this mount is held to the space it was made in.
         const stamp = checkMount({ ...(message.origin === undefined ? {} : { origin: message.origin }), ...(message.route === undefined ? {} : { route: message.route }), partition: message.partition, unspaced: message.unspaced === true })
         if (!stamp.ok) return { ok: false, code: stamp.code }
         const { space, site } = stamp
-        if (stamp.keeps) hostAsked = handRecorder(handed, source.provider, space, site)
+        const record = stamp.keeps ? handRecorder(handed, source.provider, space, site) : undefined
+        hostAsked = async (route, host) => { answeredBy = host; await record?.(route) }
         args = [asked.recordType, asked.value, space]
       } else {
         const held = bound.get(keyFor(source.provider, message.route, asked.mountId))
         if (held === undefined || held.generation !== generation || held.partition !== message.partition || held.route !== (message.route ?? 'direct')) return { ok: false, code: 'denied' }
+        hostAsked = (_route, host) => { answeredBy = host }
+        if (asked.fn === 'read') reading = { key: keyFor(source.provider, message.route, asked.mountId), held }
         args = asked.fn === 'read' ? [asked.mountId, asked.path, asked.offset, asked.length] : [asked.mountId]
       }
       const controller = new AbortController()
@@ -116,10 +125,15 @@ export function createGatherAnswerer ({ call, sourceOf, spaceOf, keyOf, inFlight
         if (asked.fn === 'mount') {
           const mountId = typeof value === 'object' && value !== null ? (value as { mountId?: unknown }).mountId : undefined
           if (typeof mountId !== 'string') return { ok: false, code: 'invalid' }
-          bind(keyFor(source.provider, message.route, mountId), { generation, partition: message.partition, route: message.route ?? 'direct' })
+          bind(keyFor(source.provider, message.route, mountId), { generation, partition: message.partition, route: message.route ?? 'direct', host: answeredBy })
         }
         return { ok: true, value }
       } catch (error) {
+        // A read that failed on a host started since the mount (asleep for memory, ended by a moved tunnel, crashed) is one of a mount nobody holds: the verifier host mounts again.
+        if (reading?.held.host !== undefined && answeredBy !== undefined && answeredBy !== reading.held.host) {
+          if (bound.get(reading.key) === reading.held) bound.delete(reading.key)
+          return { ok: false, code: 'denied' }
+        }
         return { ok: false, code: codeOf(error) }
       } finally {
         open.delete(message.id)
