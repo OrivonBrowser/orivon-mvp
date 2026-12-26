@@ -6,7 +6,7 @@ import { fail, isOrivonErrorLike } from '../../broker/errors.js'
 import { isInternalPrincipal, parsePrincipal, type Principal } from '../../broker/policy/principal.js'
 import { answerRuleBroken } from '../../broker/transport/use-validation.js'
 import { USE_LIMITS, type OrivonErrorCode } from '../../contracts/index.js'
-import { MAX_CALL_DEPTH, NO_DEADLINE, armDeadline, hasDeadline, nested, topLevel, type CallContext, OVERDUE } from '../../standards/call-context.js'
+import { MAX_CALL_DEPTH, NO_DEADLINE, armDeadline, hasDeadline, nested, oncePermitted, topLevel, type CallContext, OVERDUE } from '../../standards/call-context.js'
 import { streamChecker } from '../../standards/call-shape.js'
 import { type StandardModule } from '../../standards/module-format.js'
 import type { ProvedAnswer, RoutedStream, UseCall } from '../../broker/use-contracts.js'
@@ -191,13 +191,18 @@ export function createStandardRouter ({ registry, providers, now, tracker, outco
     }
   }
 
-  async function routeWalk (principal: Principal, code: string, fn: string, args: readonly unknown[], context: CallContext, abandoned: AbortSignal, internal: boolean, only?: string, proof?: ProofAsk): Promise<unknown> {
+  async function routeWalk (principal: Principal, code: string, fn: string, args: readonly unknown[], made: CallContext, abandoned: AbortSignal, internal: boolean, only?: string, proof?: ProofAsk): Promise<unknown> {
+    let context = made
     const admitNow = (): Admitted => admit(principal, code, fn, args, context, abandoned, internal, false, only, proof)
     let admitted: Admitted
     try { admitted = admitNow() } catch (error) { admitted = await admittedAfter(error, admitNow, context, abandoned, internal) }
     const { module, found, list, heldKey, heldLimit, metered } = admitted
     const asked = internal ? undefined : confirmedCall(registry, confirmEach?.(), code, fn, args, found.group, context, (work, controller) => settle(work, context, controller, abandoned), () => { metered?.failed() })
-    if (asked !== undefined) { const refusal = await asked; if (refusal !== undefined) return answeredRefusal(registry, code, fn, refusal, proof) }
+    if (asked !== undefined) {
+      const refusal = await asked
+      if (refusal !== undefined) return answeredRefusal(registry, code, fn, refusal, proof)
+      context = oncePermitted(made, now(), found.deadlineMs)
+    }
     const ticket = tracker?.start({
       caller: context.caller,
       ...(context.onBehalfOf === undefined ? {} : { onBehalfOf: context.onBehalfOf }),

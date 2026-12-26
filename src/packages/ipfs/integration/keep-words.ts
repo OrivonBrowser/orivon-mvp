@@ -1,7 +1,7 @@
 // What a page is told when the node that keeps and announces its folders cannot do what it asked, in a closed set of sentences. The router gives every
 // `unavailable` one wording so that a page never reads which provider failed or why; these are the few the node's page says (`../../../main/standards/failure-words.ts`),
 // because a site can act on them: show the person the setting to turn on, offer the bytes instead of a content id, or ask again when the node is free. The
-// node's page passes a reason of its own keep on only when it is exactly one of these (seven of the nine), or begins with `NODE_DOWN_WORDS`, whose tail is the node's
+// node's page passes a reason of its own keep on only when it is exactly one of these (eight of the ten), or begins with `NODE_DOWN_WORDS`, whose tail is the node's
 // own detail and goes no further; it says the other two of its own switches. Nothing here names a content id, a key, a name, an address or a path.
 
 /** Visitors have no way to reach this computer: the router's port is switched off and no relay is named. */
@@ -15,6 +15,9 @@ export const NO_NODE_WORDS = 'IPFS is read from public gateways, which keep noth
 
 /** The node is on but did not start, or did not answer its health check: Settings, under Web3, says why. */
 export const NODE_DOWN_WORDS = 'the IPFS node Orivon runs on this computer is not running and could not be started now: Settings, under Web3, says why'
+
+/** Another program had the node's port first, so what answers there is not this browser's node: nothing is kept in it, announced by it or named by it. */
+export const PORT_TAKEN_WORDS = 'another Orivon or program has the IPFS node\'s port: close it and restart Orivon'
 
 /** The space every site's pins and files share is used up. */
 export const SPACE_FULL_WORDS = 'the space this computer keeps for sites is full'
@@ -46,10 +49,10 @@ export const NODE_BUSY_WORDS = 'the IPFS node Orivon runs on this computer is ke
 /** A block of the content is hashed or encoded in a way the node does not read, so it can neither check the block nor follow the content: asking again changes nothing. */
 export const CANNOT_KEEP_WORDS = 'the IPFS node Orivon runs on this computer cannot keep that content: a block of it is hashed or encoded in a way the node cannot check or read'
 
-const PAGE_WORDS: ReadonlySet<string> = new Set([NO_NODE_WORDS, SPACE_FULL_WORDS, NOT_ON_NETWORK_WORDS, NODE_FAULT_WORDS, NODE_BUSY_WORDS, CANNOT_KEEP_WORDS])
+const PAGE_WORDS: ReadonlySet<string> = new Set([NO_NODE_WORDS, PORT_TAKEN_WORDS, SPACE_FULL_WORDS, NOT_ON_NETWORK_WORDS, NODE_FAULT_WORDS, NODE_BUSY_WORDS, CANNOT_KEEP_WORDS])
 
 /** Every sentence the node's page says to a page in this set. */
-export const KEEP_PAGE_WORDS: readonly string[] = [NO_WAY_WORDS, PAUSED_WORDS, NO_NODE_WORDS, NODE_DOWN_WORDS, SPACE_FULL_WORDS, NOT_ON_NETWORK_WORDS, NODE_FAULT_WORDS, NODE_BUSY_WORDS, CANNOT_KEEP_WORDS]
+export const KEEP_PAGE_WORDS: readonly string[] = [NO_WAY_WORDS, PAUSED_WORDS, NO_NODE_WORDS, PORT_TAKEN_WORDS, NODE_DOWN_WORDS, SPACE_FULL_WORDS, NOT_ON_NETWORK_WORDS, NODE_FAULT_WORDS, NODE_BUSY_WORDS, CANNOT_KEEP_WORDS]
 
 /** The words a page may be told for a reason of the node's page: the reason itself when it is one of the set, `NODE_DOWN_WORDS` for one that begins with it, else none. */
 export function keepWordsOf (reason: string): string | undefined {

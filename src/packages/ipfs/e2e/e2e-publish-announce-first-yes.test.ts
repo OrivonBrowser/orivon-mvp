@@ -59,7 +59,9 @@ beforeAll(async () => {
       ORIVON_TEST_IPFS_NODE: node.url,
       ORIVON_TEST_IPFS_NODE_RETRY_WAIT_MS: '500',
       ORIVON_TEST_ROUTER_MAPPING: 'none',
-      ORIVON_TEST_IPFS_SETTLE_MS: '0'
+      ORIVON_TEST_IPFS_SETTLE_MS: '0',
+      // The node's page starts the stand-in as it starts the real node, so the report says how it was started.
+      ORIVON_TEST_IPFS_STARTS: '1'
     }
   })
   app = launched.app
@@ -174,6 +176,7 @@ it('[app:ipfs-code-published-lists-before-the-first-yes] lists what the site kee
   const before = await publishSectionWhere(app, chrome, (section) => (section.lists['ok'] ?? 0) - (start.lists['ok'] ?? 0) >= 2)
   expect(listed(start, before, 'ok')).toBeGreaterThanOrEqual(2)
   expect(listed(start, before, 'unavailable')).toBe(0)
+  expect(before.way.via, 'the node was not started to publish').toBe('none')
 
   // The announce is where the person is asked. The node is started to publish by that yes: the fixture advertises it from then on.
   const asking = callOnce(site, view, 'provide', [cid])
@@ -185,8 +188,10 @@ it('[app:ipfs-code-published-lists-before-the-first-yes] lists what the site kee
   expect(await asking).toMatchObject({ ok: true, value: { verdict: 'ok' } })
   expect(await peerHas(cid)).toBe(true)
   expect(await callOnce(site, view, 'published')).toMatchObject({ ok: true, value: { reachable: true, sites: [{ cid, held: 'this-computer', announced: 'yes' }] } })
-  const after = await publishSectionWhere(app, chrome, (section) => (section.announces['ok'] ?? 0) - (before.announces['ok'] ?? 0) >= 1)
+  const after = await publishSectionWhere(app, chrome, (section) => (section.announces['ok'] ?? 0) - (before.announces['ok'] ?? 0) >= 1 && listed(before, section, 'ok') >= 1)
   expect((after.announces['ok'] ?? 0) - (before.announces['ok'] ?? 0)).toBe(1)
+  // The stand-in advertises what it is told to; the report says that the yes had the page start its node again with a way to be reached.
+  expect((await publishSectionWhere(app, chrome, (section) => section.way.via !== 'none')).way.via).not.toBe('none')
   expect(listed(before, after, 'ok')).toBeGreaterThanOrEqual(1)
   expect(await noNativeDialogs(app)).toEqual([])
 }, QA_TEST_TIMEOUT_MS)

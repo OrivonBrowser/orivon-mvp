@@ -8,7 +8,7 @@ import { PARTITION_HEADER } from '../protocol.js'
 import { carOfDag } from '../../library/tests/car.test-helpers.js'
 import { buildDag } from '../../library/tests/dag.test-helpers.js'
 import { MAX_ADD_BYTES, MAX_PINS } from '../../integration/keep-protocol.js'
-import { CANNOT_KEEP_WORDS, NODE_BUSY_WORDS, NODE_DOWN_WORDS, NODE_FAULT_WORDS, NOT_ON_NETWORK_WORDS, SPACE_FULL_WORDS, keepWordsOf, lacksWords } from '../../integration/keep-words.js'
+import { CANNOT_KEEP_WORDS, NODE_BUSY_WORDS, NODE_DOWN_WORDS, NODE_FAULT_WORDS, NOT_ON_NETWORK_WORDS, PORT_TAKEN_WORDS, SPACE_FULL_WORDS, keepWordsOf, lacksWords } from '../../integration/keep-words.js'
 import type { CodeReply } from '../../../../protocols/verifier-host/protocol.js'
 import { LIST_FULL_WORDS, PinTurns, createKeeps, unsentOf } from '../keep.js'
 import type { Keeps, Send } from '../keep.js'
@@ -26,7 +26,7 @@ afterEach(async () => { for (const node of nodes.splice(0)) await node.close() }
 type Intercept = (url: URL, init: RequestInit) => Promise<Response | undefined>
 type Node = Awaited<ReturnType<typeof startFixtureGateway>>
 
-async function started (options: { features?: string, intercept?: Intercept, outside?: string[], hangOn?: string, kept?: (space: string) => Promise<boolean>, storeless?: () => boolean } = {}): Promise<{ keeps: Keeps, node: Node, hung: AbortSignal[] }> {
+async function started (options: { features?: string, intercept?: Intercept, outside?: string[], hangOn?: string, kept?: (space: string) => Promise<boolean>, storeless?: () => boolean, portTaken?: () => boolean } = {}): Promise<{ keeps: Keeps, node: Node, hung: AbortSignal[] }> {
   const node = await startFixtureGateway({ other: 'some other content' }, options.features === undefined ? {} : { features: options.features })
   nodes.push(node)
   const hung: AbortSignal[] = []
@@ -43,7 +43,7 @@ async function started (options: { features?: string, intercept?: Intercept, out
     return await fetch(url, init)
   }
   const readBack = createNodeReader(async (url, init) => await send(url, { headers: init.headers, signal: init.signal }), node.url, FAST)
-  return { keeps: createKeeps({ endpoint: node.url, send, readBack, ...(options.kept === undefined ? {} : { kept: options.kept }), ...(options.storeless === undefined ? {} : { storeless: options.storeless }) }), node, hung }
+  return { keeps: createKeeps({ endpoint: node.url, send, readBack, ...(options.kept === undefined ? {} : { kept: options.kept }), ...(options.storeless === undefined ? {} : { storeless: options.storeless }), ...(options.portTaken === undefined ? {} : { portTaken: options.portTaken }) }), node, hung }
 }
 
 const bytes = (text: string): Uint8Array => new TextEncoder().encode(text)
@@ -208,6 +208,13 @@ describe('pinning on the node', () => {
     const refused = failure(await keeps.pin(SPACE, await added(keeps), true))
     expect(refused).toMatchObject({ failure: 'unavailable', reason: expect.stringContaining('500') })
     expect(keepWordsOf(refused.reason)).toBeUndefined()
+  })
+
+  it('keeps nothing in a node that is not this page\'s own: with the port taken by another program nothing is sent to it', async () => {
+    const { keeps, node } = await started({ features: 'add,pin,car', portTaken: () => true })
+    for (const reply of [await keeps.add(SPACE, bytes('mine')), await keeps.pins(SPACE)]) expect(failure(reply)).toMatchObject({ failure: 'unavailable', reason: PORT_TAKEN_WORDS, unsent: true })
+    expect(node.requests).toEqual([])
+    expect(PORT_TAKEN_WORDS.length).toBeLessThanOrEqual(80)
   })
 
   it('refuses a CID that is not base32 CIDv1 and a space that is no stamp, and says a node without the pin feature cannot list', async () => {

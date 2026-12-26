@@ -14,6 +14,8 @@ import { NODE_ID } from '../integration/tests/ipfs-rows.test-helpers.js'
 export interface PublishSectionReading {
   readonly reach: string
   readonly reason: string
+  /** The way to reach this computer: `via` is how the node was last started to be reached, `none` for a node not started to publish. */
+  readonly way: { readonly via: 'port' | 'punch' | 'none' }
   readonly kept: number
   readonly announces: Readonly<Partial<Record<PublishOutcome, number>>>
   readonly withdrawals: Readonly<Partial<Record<PublishOutcome, number>>>

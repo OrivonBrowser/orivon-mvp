@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { MappingState } from '../reach.js'
 import type { PortMapper } from '../../../../main/network/port-mapper.js'
 import { YES_GRACE_MS, createPublishPort } from '../publish-port.js'
@@ -69,6 +69,30 @@ function world (over: Partial<PublishPortDeps> = {}, withCheck = true): World {
 }
 
 const PORT = 49_152 + 8000
+
+describe('the first yes in a page', () => {
+  afterEach(() => { vi.unstubAllGlobals() })
+
+  it('starts the node again with its port on the timers a page has, which are numbers', async () => {
+    const pending = new Set<ReturnType<typeof setTimeout>>()
+    const real = globalThis.setTimeout
+    const end = globalThis.clearTimeout
+    vi.stubGlobal('setTimeout', (run: () => void, ms: number) => { const timer = real(run, ms); pending.add(timer); return pending.size })
+    vi.stubGlobal('clearTimeout', () => {})
+    try {
+      const w = world()
+      const { setTimer: _setTimer, clearTimer: _clearTimer, ...deps } = w.deps
+      const port = createPublishPort(deps)
+      w.node.state = 'ready'
+      await port.recheck()
+      await port.yes()
+      expect(w.node.restarts).toBe(1)
+      expect(port.options()).toMatchObject({ publishPort: String(PORT) })
+    } finally {
+      for (const timer of pending) end(timer)
+    }
+  })
+})
 
 describe('the port a publishing node listens on', () => {
   it('hands the node no port, and asks the router for none, before the person has said yes', () => {

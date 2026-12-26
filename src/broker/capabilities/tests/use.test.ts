@@ -3,7 +3,7 @@ import { USE_LIMITS } from '../../../contracts/index.js'
 import { NO_DEADLINE } from '../../../standards/call-context.js'
 import { OFFICIAL_MODULES } from '../../../standards/official/index.js'
 import { createStandardRegistry } from '../../../standards/registry.js'
-import { keyedModuleJson, moduleJson, streamModuleJson } from '../../../standards/tests/module-fixture.js'
+import { confirmedModuleJson, keyedModuleJson, moduleJson, streamModuleJson } from '../../../standards/tests/module-fixture.js'
 import type { StandardModule } from '../../../standards/module-format.js'
 import { CodeGrantLedger } from '../../grants/code-grant-ledger.js'
 import { integrationPrincipal } from '../../policy/principal.js'
@@ -446,6 +446,16 @@ describe('use.handleFor', () => {
     expect(built.use.handleFor(SITE, NET, { provided: true })).toEqual({ code: NET, functions: ['getBlockHeight', 'getUTXOs'], noDeadline: ['getBlockHeight'] })
     built.use.grant(SITE, built.use.plan(SITE, [NET]), allow('remembered', [NET, ['broadcast']]))
     expect(built.use.handleFor(SITE, NET, { provided: true, groups: ['broadcast'] })).toEqual({ code: NET, functions: ['broadcastTransaction'] })
+  })
+
+  it('names the functions that ask the person before each call, and gives a call of one no deadline: its time starts at their yes', () => {
+    const PUBLISH = 'FIXTURE_PUBLISH_0_1'
+    const built = build()
+    built.registry.install(confirmedModuleJson() as StandardModule)
+    built.use.grant(SITE, built.use.plan(SITE, [PUBLISH]), allow('remembered', [PUBLISH, ['publish']]))
+    expect(built.use.handleFor(SITE, PUBLISH, { provided: true })).toMatchObject({ noDeadline: ['announce'] })
+    expect(built.use.authorize(SITE, PUBLISH, 'announce', ['bafy-one']).deadlineAt).toBe(Infinity)
+    expect(built.use.authorize(SITE, PUBLISH, 'listed', []).deadlineAt).not.toBe(Infinity)
   })
 
   it('narrows to the groups the page asked for', () => {

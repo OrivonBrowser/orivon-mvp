@@ -101,7 +101,10 @@ export function createAnnounced (deps: AnnounceDeps): Announced {
     const space = context.partition
     if (space === undefined) throw refusal('a node keeps content only in the space of a site that asks')
     const reply = await deps.node.run({ space, siteId, op, deadlineMs: msOf(context), cancelled: context.signal })
-    return reply.ok ? reply.published : fails(reply.failure, reply.reason, mayBeUnsent && unsentOf(reply))
+    if (reply.ok) return reply.published
+    // A page reads only a closed set of words, so what the node said is told here.
+    console.error(`[ipfs-announce] ${op.op} failed: ${reply.failure}: ${reply.reason}`)
+    return fails(reply.failure, reply.reason, mayBeUnsent && unsentOf(reply))
   }
   /** A call that serves no site, or one the browser gave no id: it has no name or key of its own. */
   const noId = (context: IntegrationCallContext): boolean => context.partition === undefined || context.siteId === undefined
