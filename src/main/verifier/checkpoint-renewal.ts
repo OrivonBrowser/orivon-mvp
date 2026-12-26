@@ -326,6 +326,12 @@ export class CheckpointRenewal {
     return this.choose().ok ? outcome : { ok: false, problem: 'no-bootstrap', ...(outcome.silent !== undefined && { silent: outcome.silent }) }
   }
 
+  /** The light client failed: with no bootstrap for its checkpoint that one is given up; otherwise a host left running long enough for it to age out has one fetched. */
+  hostFailed (bootstrapMissing: boolean): void {
+    if (bootstrapMissing) this.recoverUnserved()
+    else void this.renewForHost() // orivon:floating-ok -- it catches its own failure
+  }
+
   /**
    * The light client reported that the beacon server has no bootstrap for the checkpoint it started from: that root is not
    * chosen again and a fresh checkpoint is fetched at once (within the wait after a failed attempt, that failure stands).

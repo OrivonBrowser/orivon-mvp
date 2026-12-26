@@ -436,14 +436,11 @@ export const verifierSubsystem: Subsystem = {
           ethReport.status(value)
           const line = logLightClient(value)
           if (line !== undefined) console[line.level](`[verifier] ${line.text}`)
-          if (value.state === 'failed' && value.bootstrapMissing === true) renewal.recoverUnserved()
-          // A host left running for weeks can outlive its checkpoint: it is fetched only when it has, as for a start.
-          else if (value.state === 'failed') void renewal.renewForHost() // orivon:floating-ok -- it catches its own failure
+          if (value.state === 'failed') renewal.hostFailed(value.bootstrapMissing === true)
           changed()
         },
-        checkpointAged: () => { void renewal.renewForHost() }, // orivon:floating-ok -- it catches its own failure
         ethServers: (counts) => { ethReport.servers(counts) }, beaconReach: (silent, cut) => { verifierStore().saveBeaconFound(ethServers.current().consensusRpc, silent, cut) },
-        ethPage: (load) => { ethReport.page(load) },
+        ethPage: (load) => { ethReport.page(load) }, checkpointAged: () => { void renewal.renewForHost() }, // orivon:floating-ok -- it catches its own failure
         checkpoint: (root, timestamp) => {
           try {
             verifierStore().saveCheckpoint({ root, timestamp }, renewal.nowSeconds())
