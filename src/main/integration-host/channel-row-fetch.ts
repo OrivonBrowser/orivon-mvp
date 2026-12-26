@@ -96,7 +96,10 @@ export function createRowFetches (deps: RowFetchDeps): RowFetches {
     const signal = AbortSignal.any([held.ended, deps.closing, ...limit])
     try {
       const response = await untilAborted(held.endpoint.fetch(message.path, { method: message.method ?? 'GET', ...(message.headers === undefined ? {} : { headers: message.headers }) }), signal)
-      const body = message.method === 'HEAD' ? new Uint8Array(0) : await bodyOf(response, signal)
+      const head = message.method === 'HEAD'
+      // A HEAD's answer is its headers: whatever body came is let go of, so it holds no connection.
+      if (head) await response.body?.cancel().catch(() => undefined)
+      const body = head ? new Uint8Array(0) : await bodyOf(response, signal)
       const headers: Array<[string, string]> = []
       for (const name of ANSWERED_HEADERS) {
         const value = response.headers.get(name)

@@ -60,6 +60,15 @@ describe('a call that serves a row with a server of another integration', () => 
     expect(fetched(r)[0]).toMatchObject({ ok: true, body: new Uint8Array(0) })
   })
 
+  it('lets go of whatever body answers a HEAD', async () => {
+    const r = rig()
+    const cancelled = vi.fn()
+    const { id } = await serving(r, async () => new Response(new ReadableStream({ cancel: cancelled })))
+    r.channel.receive({ type: 'row-fetch', id: 95, serving: id, path: '/x', method: 'HEAD' })
+    await settle()
+    expect(cancelled).toHaveBeenCalled()
+  })
+
   it('refuses a read inside a call that carries no server, or none in flight, without asking any server', async () => {
     const r = rig()
     const asked = vi.fn(okFetch())
