@@ -35,7 +35,7 @@ export function watchTouch (contents: WebContents): void {
     if ((input.control || input.meta) && !['v', 'x'].includes(input.key.toLowerCase())) return
     touched.add(contents)
   })
-  // Not `did-navigate`, which a tab has as many listeners for as its ceiling allows (`TAB_LISTENER_ROOM`).
+  // Not `did-navigate`, which a tab already has many listeners for (`TAB_LISTENER_ROOM`).
   contents.on('did-frame-navigate', (_event, _url, _code, _status, isMainFrame) => { if (isMainFrame) touched.delete(contents) })
 }
 

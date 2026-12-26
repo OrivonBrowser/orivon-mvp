@@ -39,7 +39,7 @@ export const marksSignal: TabSignal = {
     redraws.set(wc, () => { if (shown()) record.host.emitState() })
     const forget = (): void => { surface?.forget(wc) }
     // A new document in the top frame, which a reload is too; a move within the page is not one. Not `did-navigate`,
-    // which a tab has as many listeners for as its ceiling allows (`TAB_LISTENER_ROOM`).
+    // which a tab already has many listeners for (`TAB_LISTENER_ROOM`).
     wc.on('did-frame-navigate', (_event, _url, _code, _status, isMainFrame) => { if (isMainFrame) forget() })
     wc.on('render-process-gone', forget)
     wc.once('destroyed', forget)
