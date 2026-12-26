@@ -204,6 +204,9 @@ function contentLevel (content: CidEvidence | TreeEvidence | IdentityEvidence): 
     const target = 'tree' in content ? "the hash tree its name's DDOC record names" : 'the content this name points to'
     return { level: 2, because: `${checked} against ${target}, as ${node} said it. ${node} cannot prove its answers, which the Delivery level below shows unproven.` }
   }
+  if ('keyedBy' in content && content.keyedBy !== undefined) {
+    return { level: 2, because: `${checked} against the content ${content.keyedBy} said the key this name points to names. Nothing here checked that key's own record, which the Delivery level below shows unproven.` }
+  }
   if (content.provenBy !== undefined) {
     const resolver = content.provenBy
     const target = 'tree' in content ? "the hash tree its name's DDOC record names" : 'the content this name points to'
@@ -213,9 +216,6 @@ function contentLevel (content: CidEvidence | TreeEvidence | IdentityEvidence): 
     return content.pointersVerified
       ? { level: 2, because: `${checked} against the hash tree its name's DDOC record names on Ethereum.` }
       : { level: 2, because: `${checked} against the hash tree its name's DDOC record names. That record is ordinary DNS, which the Delivery level below shows unproven.` }
-  }
-  if ('keyedBy' in content && content.keyedBy !== undefined) {
-    return { level: 2, because: `${checked} against the content ${content.keyedBy} said the key this name points to names. Nothing here checked that key's own record, which the Delivery level below shows unproven.` }
   }
   return content.pointersVerified
     ? { level: 2, because: `${checked} against the content this name points to on Ethereum.` }

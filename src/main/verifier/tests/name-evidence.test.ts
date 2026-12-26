@@ -227,7 +227,7 @@ describe('liveNameEvidence', () => {
 
     it('words a key as a key, whatever version the reader named, and the address of content only a source checks as followed too', () => {
       const key = liveNameEvidence(feed({ version: UPDATE, pointers: [{ step: 'contenthash', name: KEY, pointer: ipnsKey(KEY), provenance: { via: 'address' } }] }), NOW)
-      expect(key.line).toBe('Address verified: it names a key whose signed record was checked, 3 minutes ago')
+      expect(key.line).toBe('Address not verified: Reader says what its key names, and Orivon did not check')
       const other = liveNameEvidence(provenance({ root: { identity: 'arw:abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQ' }, version: 'update-2', pointers: [{ step: 'contenthash', name: 'x', pointer: arweaveContent('abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQ'), provenance: { via: 'address' } }] }), NOW)
       expect(other.line).toBe(`Address verified: it ${FOLLOWED}, 3 minutes ago`)
     })
@@ -284,8 +284,8 @@ describe('liveNameEvidence', () => {
         { step: 'contenthash', name: KEY, pointer: ipnsKey(KEY), provenance: { via: 'address' } }
       ]
     }), NOW)
-    expect(byKey.nameProven).toBe(true)
-    expect(byKey.line).toBe('Address verified: it names a key whose signed record was checked, 3 minutes ago')
+    expect(byKey.nameProven).toBe(false)
+    expect(byKey.line).toBe('Address not verified: its source says what its key names, and Orivon did not check')
     expect(byKey.rows[0]).toEqual({ term: 'Address', value: 'The address is a key; the content is whatever its signed record names' })
     const byDnslink = liveNameEvidence(provenance({
       pointers: [
@@ -747,6 +747,26 @@ describe('liveNameEvidence, for a CID an installed reader reported', () => {
     const { keyedBy: _unnamed, ...unnamed } = keyedServed
     expect(assessed(read(ipnsKey(KEY), `cid:${CID}`, unnamed))).toBeUndefined()
     expect(assessed(read(ipnsKey(KEY), `cid:${CID}`, verified))).toBeUndefined()
+  })
+
+  it('never calls a name that leads to a key proven, live or kept offline, however its own record was proven', () => {
+    const keyedServed = { source: 'ipfs', record: 'ipfs' as const, checks: 'unchecked' as const, keyedBy: { id: 'ipfs', name: 'IPFS' } }
+    const read1 = read(ipnsKey(KEY), `cid:${CID}`, keyedServed)
+    for (const provenance of [read1, withoutReadersCheck(read1)]) {
+      const live = liveNameEvidence(provenance, NOW)
+      expect(live.nameProven).toBe(false)
+      expect(live.line).toBe('Name not verified: IPFS says what its key names, and Orivon did not check')
+    }
+    expect(pinnedNameEvidence({ identity: `cid:${CID}` as const, type: 'ipfs', via: 'key', pointersVerified: false, reader: { row: 'ipfs' } }, false).nameProven).toBe(false)
+  })
+
+  it('words the level of a kept key\'s content as the reader\'s word, never as a DNSLink record\'s', () => {
+    for (const reader of [undefined, { row: 'ipfs' }]) {
+      const pinned = pinnedNameEvidence({ identity: `cid:${CID}` as const, type: 'ipfs', via: 'key', pointersVerified: false, ...(reader === undefined ? {} : { reader }) }, false)
+      const level = websiteLevel(pinned.content, { status: 'not-published' } as DdocVerdict, undefined, true)
+      expect(level.because).toContain('said the key this name points to names')
+      expect(level.because).not.toContain('DNSLink')
+    }
   })
 
   it('keeps the reader named, and no longer as the one whose CID a provider is asked about, when the person\'s providers rate it Level 1', () => {
