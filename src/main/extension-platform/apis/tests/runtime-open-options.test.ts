@@ -52,6 +52,10 @@ describe('chrome.runtime.openOptionsPage', () => {
 })
 
 describe('native messaging', () => {
+  it('leaves every other call of chrome.runtime to the browser', () => {
+    expect([...setup({}).handlers.keys()].sort()).toEqual(['connectNative', 'disconnectNative', 'getContexts', 'openOptionsPage', 'sendNativeMessage'].map((name) => `runtime.${name}`))
+  })
+
   it.each(['connectNative', 'disconnectNative', 'sendNativeMessage'])('%s needs the permission and then fails', async (name) => {
     const s = setup({})
     expect(s.handlers.get(`runtime.${name}`)?.permission).toBe('nativeMessaging')

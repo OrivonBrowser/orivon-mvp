@@ -52,6 +52,16 @@ describe('chrome.notifications: permission', () => {
   })
 })
 
+describe('each session', () => {
+  it('has a list of its own', async () => {
+    const first = setup()
+    const second = setup()
+    await first.call('create', 'n1', OPTS)
+    expect(await second.call('getAll')).toEqual({})
+    expect(await second.call('clear', 'n1')).toBe(false)
+  })
+})
+
 describe('chrome.notifications.create', () => {
   it('answers the id it is given, and a fresh one for each call without', async () => {
     const { call } = setup()
