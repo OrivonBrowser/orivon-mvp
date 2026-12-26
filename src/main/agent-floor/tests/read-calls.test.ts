@@ -68,6 +68,10 @@ describe('the address a call of an AI agent sends out, read by the shape of the 
     for (const fn of ['get', 'feedGet']) expect(addressReadOf(view, 'SWARM_0_4', fn, [HEX, 'a']), fn).toEqual({ kind: 'bzz', key: readKey(HEX, 'a'), shown: `bzz://${HEX}/a`, target: 'the Swarm network' })
   })
 
+  it.each(['ipfs', 'bzz', 'arw', 'magnet'])('reads what DATA_GATHERING_0_1 fetch sends out under the %s scheme its record type names', (type) => {
+    expect(addressReadOf(view, 'DATA_GATHERING_0_1', 'fetch', [type, CID, 'a'])).toMatchObject({ kind: type, key: readKey(CID, 'a'), shown: `${type}://${CID}/a` })
+  })
+
   it('reads a code no official module defines by what its own module says it sends, and nothing of one that says nothing', () => {
     const own = (sends: unknown): ReadShapes => ({ lookup: () => ({ code: 'OWN_0_1', functions: { load: { args: [{ name: 'at', type: { kind: 'string' } }], ...(sends === undefined ? {} : { sends }) } } }) }) as unknown as ReadShapes
     expect(addressReadOf(own({ address: 'at', scheme: 'own', to: 'the Own network' }), 'OWN_0_1', 'load', ['abc'])).toEqual({ kind: 'own', key: readKey('abc'), shown: 'own://abc', target: 'the Own network' })

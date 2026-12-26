@@ -42,6 +42,7 @@ describe('a function\'s sends', () => {
       for (const [name, fn] of Object.entries(module.functions)) if (fn.sends !== undefined) stated.push(`${module.code}.${name}`)
     }
     expect(stated.sort()).toEqual([
+      'DATA_GATHERING_0_1.fetch',
       'IPFS_0_1.get', 'IPFS_0_1.stat', 'IPFS_0_2.get', 'IPFS_0_2.stat', 'IPFS_0_3.block', 'IPFS_0_3.get', 'IPFS_0_3.nameGet', 'IPFS_0_3.nameRecord', 'IPFS_0_3.providers', 'IPFS_0_3.resolve', 'IPFS_0_3.stat',
       'NAMES_0_1.resolve', 'NAMES_0_2.resolve', 'NAMES_0_3.resolve', 'NAMES_OWNER_0_1.owner', 'NAMES_PAY_0_1.payTo',
       'SWARM_0_1.get', 'SWARM_0_2.get', 'SWARM_0_3.feedGet', 'SWARM_0_3.get', 'SWARM_0_4.feedGet', 'SWARM_0_4.get', 'WEB_FETCH_0_1.fetchText'

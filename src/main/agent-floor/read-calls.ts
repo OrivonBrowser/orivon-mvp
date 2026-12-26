@@ -51,7 +51,8 @@ export function addressReadOf (view: ReadShapes, code: string, fn: string, args:
   }
   const address = field(sends.address)
   if (typeof address !== 'string') return undefined
-  const { scheme } = sends
+  const scheme = sends.schemeArg === undefined ? sends.scheme : field(sends.schemeArg)
+  if (scheme !== undefined && typeof scheme !== 'string') return undefined
   if (scheme === undefined) {
     const key = normalAddress(address)
     return key === undefined ? { kind: PAGE, malformed: true } : { kind: PAGE, key, shown: key, target: new URL(key).origin }
