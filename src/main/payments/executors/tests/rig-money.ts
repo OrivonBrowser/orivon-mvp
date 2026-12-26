@@ -61,10 +61,12 @@ async function ethereum (eth: EthNode, code: string, fn: string, args: readonly 
     case 'blockNumber': return await plain(Promise.resolve((eth as { readonly head?: number }).head ?? 1))
     case 'getTransactionReceipt': {
       const found = await eth.receipt(first as string, await chain(), signal)
+      if (found === null && eth.answersNoReceipt === true) return { value: null, proven: false }
       if (found === null) throw new Error(NO_RECEIPT_WORDS)
       return { value: found.receipt, proven: found.verified }
     }
-    case 'getTransaction': return await plain(eth.isKnown(first as string, signal).then((known) => known ? {} : null))
+    // As a real node: nothing it could check says that a transaction does not exist.
+    case 'getTransaction': return await eth.isKnown(first as string, signal).then((known) => known ? { value: {}, proven: true } : { value: null, proven: false })
     default: throw new Error(`the rig's Ethereum node does not answer ${fn}`)
   }
 }

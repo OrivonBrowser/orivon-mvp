@@ -22,6 +22,8 @@ export interface EthNode extends EthPort {
   transactionCount: (address: string, signal: AbortSignal) => Promise<number>
   estimateGas: (call: { readonly from: string, readonly to: string, readonly data?: Uint8Array, readonly value?: bigint }, signal: AbortSignal) => Promise<number>
   isKnown: (txid: string, signal: AbortSignal) => Promise<boolean>
+  /** Set for a node that answers a receipt it does not have with nothing, as a third party's does; the light client gives an error. */
+  answersNoReceipt?: boolean
 }
 
 export interface BtcNode extends BtcPort {

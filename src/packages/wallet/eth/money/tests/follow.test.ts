@@ -79,6 +79,14 @@ describe('what became of a transaction', () => {
     expect(await look(unmined(), id, raw)).toEqual({ state: 'none', proven: false })
   })
 
+  it('takes no node\'s word that the absence of a transaction was proven', async () => {
+    const { raw, id } = await signed()
+    const sure = (world: Chain): Chain => { world.provesAbsence = true; return world }
+    expect(await look(sure(unmined()), id, raw)).toEqual({ state: 'none', proven: false })
+    // With no receipt read and the nonce taken, such a node's word is not that the transaction is gone.
+    await expect(look(sure(unmined({ getTransactionCount: () => 6 })), id, raw)).rejects.toThrow()
+  })
+
   it('is replaced once the count passed its nonce, only when a node answered that there is no receipt', async () => {
     const { raw, id } = await signed()
     const world = unmined({ getTransactionReceipt: nullReceipt, getTransactionCount: () => 6 })

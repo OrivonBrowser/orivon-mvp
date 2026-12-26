@@ -141,8 +141,9 @@ export async function lookUp (use: OrivonUse, nodes: ChainPicker, id: unknown, r
   }
   const known = await provedRead(use, code, 'getTransaction', [read.txid])
   if (known.value !== null) return { state: 'known', proven: known.proven }
-  // A node that checks nothing may keep no old transactions: while the nonce may be taken, its word is not that this one is gone, unless the block that took it proves it.
-  if (receipt === undefined && !known.proven) {
+  // Nothing can prove an absence, whatever the node says of its answer. A node may also keep no old transactions: while the nonce may be taken, its word is
+  // not that this one is gone, unless the block that took it proves it.
+  if (receipt === undefined) {
     const over = await passed()
     if (over?.yes !== false) {
       const sender = shownOnly || over?.proven !== true ? undefined : await senderOf()
@@ -150,5 +151,5 @@ export async function lookUp (use: OrivonUse, nodes: ChainPicker, id: unknown, r
       unavailable()
     }
   }
-  return { state: 'none', proven: known.proven }
+  return { state: 'none', proven: false }
 }
