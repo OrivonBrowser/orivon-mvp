@@ -23,6 +23,7 @@ import { keptSetAsideDeps } from '../integrations/kept-set-aside-deps.js'
 import { librariesOf, providedBy } from '../integrations/install-entry-points.js'
 import { siteExtensionsOf } from '../install/site-extensions.js'
 import { formatOriginForDisplay } from '../consent/grant-prompt-origin.js'
+import { shownGrantRisk } from '../consent/grant-level.js'
 import { firstVisitNow } from '../app-setup/tab-setup-ref.js'
 import type { InternalCaller, InternalDomain } from '../pages/internal-ipc.js'
 import type { SubsystemContext } from '../registry.js'
@@ -218,7 +219,7 @@ export function web3siteDataDomainFor (services: ShellServices, ctx: SubsystemCo
     replaceFiles: async (origin, write, options) => await replaceFilesFolder({ files }, origin, write, options),
     permissionRows: async (origin) => {
       if (ctx.broker?.app.isRegisteredSync(origin) !== true || await manifestOf(origin) === undefined) return undefined
-      return (await switches.rowsFor(origin)).map((row): PermissionRow => ({ capability: row.capability, on: row.on, canTurnOn: row.canTurnOn, warning: row.warning, message: row.message, patterns: row.patterns }))
+      return (await switches.rowsFor(origin)).map((row): PermissionRow => ({ capability: row.capability, on: row.on, canTurnOn: row.canTurnOn, warning: row.warning, message: row.message, risk: shownGrantRisk(row.capability, row.patterns, undefined).risk, ...(row.detail === undefined ? {} : { detail: row.detail }), patterns: row.patterns }))
     },
     givePermission: async (origin, row) => await switches.set(origin, row.capability, true, row.patterns) === 'ok',
     recordDeclined: async (origin, capabilities) => { for (const capability of capabilities) if (ctx.broker !== undefined) await addDeclinedCapability(ctx.broker, origin, capability) },
