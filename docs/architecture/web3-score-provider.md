@@ -379,6 +379,11 @@ The 40 digits are the address in the contract's own ERC-1967 implementation slot
 `0x360894a13ba1a3210667c828492db98dca3e2076cc3735a920a3ca505d382bbc`. They are left out when the slot holds zero. A slot whose
 word has any of its upper 12 bytes set does not hold an address, and a contract with such a slot has no `evmcode` identifier.
 
+A contract whose ERC-1967 beacon slot,
+`0xa3f0ad74e5423aebfd80d3ef4346578335a9a72aeaee59ff6cb3582b35133d50`, is not zero has no `evmcode` identifier: what runs is
+the beacon's choice, not the code's. A provider files none for any other proxy that keeps its target in another slot either:
+the identifier names the code of the proxy, not what it runs, and a client cannot tell such a proxy apart.
+
 For the clone of `0x8e77da0dab32efcc1c75e0bd0e17680ebe0b1414` whose slot holds
 `0x000000000000000000000000faa23592aca10a6d8875b18ea86954e8eb6d8d72`, the identifier is
 `evmcode:eip155:1:0xff57f28f656c69868fdeb4be6c6384dcab4ca2063756ff519b823536d862b82b:0xfaa23592aca10a6d8875b18ea86954e8eb6d8d72`
@@ -876,9 +881,9 @@ or "Operation not rated", the Web3 Score of the contract the operation calls.
 - **By address, then by code.** For each provider, an entry under the contract's `caip10:` identifier wins. Only a provider with no entry
   for the address is asked for the `evmcode:` identifier ([Code identifiers](#code-identifiers)) of the contract's code, and an entry
   found there counts as any judged entry does: in the mix, in the words and in the risk label. The identifier is read once for a
-  confirmation and only from proven answers: the Ethereum light client (the Helios package) checks the contract's code, then the implementation in its
-  ERC-1967 slot at the block the code was read at, and an answer from any other node, an unproven one, an account without code, a slot
-  that does not hold an address, or a read that has not finished after 1.2 seconds, gives no identifier and no lookup. That is never an
+  confirmation and only from proven answers: the Ethereum light client (the Helios package) checks the contract's code, then the implementation and beacon
+  in its ERC-1967 slots at the block the code was read at, and an answer from any other node, an unproven one, an account without code, a slot
+  that does not hold an address, a beacon slot that is not zero, or a read that has not finished after 1.2 seconds, gives no identifier and no lookup. That is never an
   error the person sees: the contract reads as it did without the code. The read starts with the lookups by address, and the whole
   confirmation still waits 1.5 seconds at most; a provider whose second lookup has not answered by then is passed over like any other.
   The main log says `by code` when a level or the words came from an `evmcode` entry, and, when a provider had no entry for the address

@@ -438,8 +438,9 @@ export const confirmSheetPage: OverlayPage = {
         if (isConfirmView(view) && view.id === showing.id) draw(view)
       }
       if (type === 'phase') {
-        const { phase, failure, failureKind, note, cancellable } = event as { phase?: unknown, failure?: unknown, failureKind?: unknown, note?: unknown, cancellable?: unknown }
-        if ((phase === 'waiting' || phase === 'failed') && (failure === undefined || typeof failure === 'string') && isFailureKind(failureKind) && (note === undefined || typeof note === 'string') && (cancellable === undefined || cancellable === true)) draw({ ...showing, phase, failure, failureKind, note, cancellable })
+        const { id, phase, failure, failureKind, note, cancellable } = event as { id?: unknown, phase?: unknown, failure?: unknown, failureKind?: unknown, note?: unknown, cancellable?: unknown }
+        // Another tab's sheet may be the one on screen: main keeps the phase and draws it when its own is shown again.
+        if (id === showing.id && (phase === 'waiting' || phase === 'failed') && (failure === undefined || typeof failure === 'string') && isFailureKind(failureKind) && (note === undefined || typeof note === 'string') && (cancellable === undefined || cancellable === true)) draw({ ...showing, phase, failure, failureKind, note, cancellable })
       }
     })
 

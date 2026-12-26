@@ -8,9 +8,9 @@ import type { NamePath } from '../../../protocols/name-router.js'
 import { FOUND_NAME_REFUSED, isFoundName } from '../found-names.js'
 import type { IsFoundName } from '../found-names.js'
 import { FrontRefusal } from '../front.js'
-import type { ForwardJudge, FrontTarget } from '../front.js'
+import type { FrontTarget } from '../front.js'
 import { asChromiumReads } from '../name-relay/relay-opener.js'
-import { answersPerConnection } from '../../../broker/route/proxy-authorization.js'
+import type { ProxySignIn } from '../name-relay/relay-opener.js'
 import { RelayRefusal } from '../name-relay/relay-failures.js'
 import type { RefusalWord } from '../name-relay/relay-failures.js'
 
@@ -33,8 +33,8 @@ export interface BridgeOpenerDeps {
   readonly pathOf: (host: string) => NamePath
   /** The name chain's opener for a host on the integration path. */
   readonly integration: (target: FrontTarget) => Promise<Socket>
-  /** The road the computer's own setting gives any other host. `forwarded` is what a plain http request sent to an HTTP proxy as it is has its answer judged by. */
-  readonly ordinary: (target: FrontTarget, forwarded: ForwardJudge) => Promise<Socket>
+  /** The road the computer's own setting gives any other host. `forwarded` is what a sign-in comes to that the proxy asks of a plain http request sent to it as it is. */
+  readonly ordinary: (target: FrontTarget, forwarded: ProxySignIn) => Promise<Socket>
   /** The computer's proxy asked for a sign-in; `connectionBased` says its challenge is one only a connection can answer (NTLM, Negotiate). May be called more than once. */
   readonly onSignIn: (connectionBased: boolean) => void
   readonly counts: BridgeCounting
@@ -56,9 +56,6 @@ export function createBridgeOpener (deps: BridgeOpenerDeps): (target: FrontTarge
     deps.counts.refused('sign-in')
     return new RelayRefusal('sign-in', 502, BRIDGE_SIGN_IN)
   }
-
-  /** What a plain http request sent to an HTTP proxy as it is, which answers 407 where a `CONNECT` would have been refused with it, comes to. */
-  const answered: ForwardJudge = (status, challenges) => status === 407 ? signedOut(answersPerConnection(challenges)) : undefined
 
   /** `road`'s socket; the sign-in is told, and every other refusal passes as it is, a failure with no reason as one that did not reach the site. */
   async function through (road: () => Promise<Socket>): Promise<Socket> {
@@ -82,7 +79,7 @@ export function createBridgeOpener (deps: BridgeOpenerDeps): (target: FrontTarge
     // A name under a found domain is no name to ask a chain about or the computer's proxy to carry: its carrier alone looks it up.
     if (found(host)) return refuse(FOUND_NAME_REFUSED, 'refused')
     if (deps.pathOf(host) === 'integration') return await through(async () => await deps.integration(target))
-    const socket = await through(async () => await deps.ordinary(target, answered))
+    const socket = await through(async () => await deps.ordinary(target, signedOut))
     deps.counts.ordinary()
     return socket
   }

@@ -27,6 +27,10 @@ describe('the tone of a signature', () => {
     for (const kind of [1, 6, 7]) expect(nostrTone({ kind, tags: [] }), String(kind)).toBe('low')
   })
 
+  it('is high for a request to vanish and for a file server authorisation', () => {
+    for (const kind of [62, 24_242]) expect(nostrTone({ kind, tags: [] }), String(kind)).toBe('high')
+  })
+
   it('is at least medium for a kind it does not know', () => {
     for (const kind of [2, 8, 9735, 30_023, 65_535]) expect(nostrTone({ kind, tags: [] }), String(kind)).toBe('medium')
   })
@@ -106,6 +110,25 @@ describe('the facts of an event', () => {
 
   it('name a kind they do not know by its number', () => {
     expect(facts(event(30_023, 'long'))).toBe('Sign an event (kind 30023). Text: "long".')
+  })
+
+  it('say that a request to vanish erases everything, and name its relays or that it is all of them', () => {
+    const said = 'Sign a request to vanish (kind 62). It asks relays to delete everything this key has published.'
+    expect(facts(event(62, '', [['relay', 'wss://a.example'], ['relay', 'wss://b.example']]))).toBe(`${said} Relays: "wss://a.example", "wss://b.example". Tags: relay x2.`)
+    expect(facts(event(62, '', [['relay', 'ALL_RELAYS']]))).toBe(`${said} Relays: all of them (ALL_RELAYS). Tags: relay x1.`)
+    expect(facts(event(62, '', [1, 2, 3, 4, 5].map((n) => ['relay', `wss://${n}.example`])))).toContain('"wss://3.example" and 2 more.')
+    expect(facts(event(62, ''))).toBe(said)
+  })
+
+  it('say what a file server authorisation lets its holder do, and on which server', () => {
+    const line = facts(event(24_242, 'Delete', [['t', 'delete'], ['server', 'https://files.example'], ['x', 'ab'.repeat(32)]]))
+    expect(line).toContain('Sign a file server authorisation (kind 24242). It lets whoever receives it upload or delete files as this key.')
+    expect(line).toContain('Action: "delete". Server: "https://files.example".')
+  })
+
+  it('warn of both as the browser\'s own cautions', () => {
+    expect(nostrReadingWarnings(event(62), 1_700_000_000_000)).toEqual(['It asks relays to delete everything this key has published'])
+    expect(nostrReadingWarnings(event(24_242), 1_700_000_000_000)).toEqual(['It lets whoever receives it upload or delete files as this key'])
   })
 
   it('warn about a delegation, on any kind', () => {

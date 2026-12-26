@@ -27,11 +27,15 @@ const KINDS: ReadonlyMap<number, KindInfo> = new Map([
   [6, { name: 'a repost', tone: 'low' }],
   [7, { name: 'a reaction', tone: 'low' }],
   [14, { name: 'a private chat message', tone: 'medium' }],
+  [62, { name: 'a request to vanish', tone: 'high', effect: 'It asks relays to delete everything this key has published.' }],
   [10_002, { name: 'a relay list', tone: 'high', effect: 'It replaces the relays others use to reach this key.' }],
   [22_242, { name: 'a relay login', tone: 'high', effect: 'It proves to a relay that this key is yours.' }],
+  [24_242, { name: 'a file server authorisation', tone: 'high', effect: 'It lets whoever receives it upload or delete files as this key.' }],
   [27_235, { name: 'an HTTP login', tone: 'high', effect: 'It lets whoever receives it act as this key for the web request named next.' }]
 ])
 
+const VANISH = 62
+const FILE_AUTHORISATION = 24_242
 const RELAY_LOGIN = 22_242
 const HTTP_LOGIN = 27_235
 
@@ -41,8 +45,11 @@ const PREVIEW_CHARS = 80
 export const SHEET_TEXT_CHARS = 1500
 const PART_NOT_SHOWN = 'Part of the text is not shown'
 const METHOD_CHARS = 12
+const TARGET_CHARS = 40
 const TAG_NAMES_SHOWN = 6
 const TAG_NAME_CHARS = 8
+const TARGETS_SHOWN = 3
+const ALL_RELAYS = 'ALL_RELAYS'
 const NIP04_PAYLOAD = /^[A-Za-z0-9+/]+={0,2}\?iv=[A-Za-z0-9+/]{22}==$/
 
 /** How loudly the kind and tags speak: a delegation and the kinds that change who the key is are high, a kind not listed is at least medium. */
@@ -62,18 +69,18 @@ export function nostrTonePayload (payload: Uint8Array): NostrTone | null {
 }
 
 /**
- * What the browser's own reading warns of, as the sentences a caution chip carries: a delegation, what a login lets whoever receives it do, a date that is not now, and a text too long
- * to be drawn whole. They are fixed words written for what the bytes name, with nothing the page wrote in them (where a login logs in stays a row of the reading, which is the page's text).
- * The sheet draws them as the browser's cautions, whatever an installed Crypto says of the same request.
+ * What the browser's own reading warns of, as the sentences a caution chip carries: a delegation, what a login or a file authorisation lets whoever receives it do, what a request to vanish
+ * erases, a date that is not now, and a text too long to be drawn whole. They are fixed words written for what the bytes name, with nothing the page wrote in them (where a login logs in
+ * stays a row of the reading, which is the page's text). The sheet draws them as the browser's cautions, whatever an installed Crypto says of the same request.
  */
 export function nostrReadingWarnings (payload: Uint8Array, now = Date.now()): readonly string[] {
   if (payload[0] === ENCRYPT) return drawn(new TextDecoder().decode(payload.subarray(33)), SHEET_TEXT_CHARS).cut ? [PART_NOT_SHOWN] : []
   const event = readNostrEvent(payload)
   if (event === null) return []
-  const login = event.kind === RELAY_LOGIN || event.kind === HTTP_LOGIN ? KINDS.get(event.kind)?.effect : undefined
+  const warned = [VANISH, FILE_AUTHORISATION, RELAY_LOGIN, HTTP_LOGIN].includes(event.kind) ? KINDS.get(event.kind)?.effect : undefined
   const sealed = KINDS.get(event.kind)?.sealed === true && NIP04_PAYLOAD.test(event.content)
   const sentences = [
-    login, event.tags.some((tag) => tag[0] === 'delegation') ? DELEGATION : undefined, dateSentence(event.created_at, now),
+    warned, event.tags.some((tag) => tag[0] === 'delegation') ? DELEGATION : undefined, dateSentence(event.created_at, now),
     !sealed && drawn(event.content, SHEET_TEXT_CHARS).cut ? PART_NOT_SHOWN : undefined
   ]
   return sentences.filter((sentence): sentence is string => sentence !== undefined).map((sentence) => sentence.replace(/\.$/, ''))
@@ -150,6 +157,24 @@ function loginTarget (event: NostrEventFields): string | null {
   return ''
 }
 
+/** The values of the tags named `name`, quoted, the first few and a count of the rest. */
+function valuesOf (tags: NostrEventFields['tags'], name: string): string {
+  const values = tags.flatMap((tag) => tag[0] === name && tag[1] !== undefined ? [tag[1]] : [])
+  const shown = values.slice(0, TARGETS_SHOWN).map((value) => preview(value, TARGET_CHARS)).join(', ')
+  return values.length > TARGETS_SHOWN ? `${shown} and ${values.length - TARGETS_SHOWN} more` : shown
+}
+
+/** What a request to vanish or a file authorisation reaches, as sentences; none for another kind. */
+function reaches (event: NostrEventFields): string[] {
+  if (event.kind === VANISH) {
+    if (event.tags.some((tag) => tag[0] === 'relay' && tag[1] === ALL_RELAYS)) return [`Relays: all of them (${ALL_RELAYS}).`]
+    const relays = valuesOf(event.tags, 'relay')
+    return relays === '' ? [] : [`Relays: ${relays}.`]
+  }
+  if (event.kind !== FILE_AUTHORISATION) return []
+  return [['Action', valuesOf(event.tags, 't')], ['Server', valuesOf(event.tags, 'server')]].flatMap(([label, values]) => values === '' ? [] : [`${label}: ${values}.`])
+}
+
 function eventFacts (event: NostrEventFields, textChars: number, now: number | undefined): string | null {
   const info = KINDS.get(event.kind)
   const target = loginTarget(event)
@@ -159,6 +184,7 @@ function eventFacts (event: NostrEventFields, textChars: number, now: number | u
   const date = now === undefined ? undefined : dateSentence(event.created_at, now)
   if (date !== undefined) parts.push(date)
   if (target !== '') parts.push(target)
+  parts.push(...reaches(event))
   if (event.tags.some((tag) => tag[0] === 'delegation')) parts.push(DELEGATION)
   if (info?.sealed === true && NIP04_PAYLOAD.test(event.content)) parts.push('Its text is encrypted.')
   else if (event.content.length > 0) parts.push(`Text: ${preview(event.content, textChars, true)}.`)

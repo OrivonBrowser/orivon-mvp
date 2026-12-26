@@ -343,3 +343,38 @@ describe('the code of a proxy and its implementation', () => {
     expect(checkCode(entry(), reads({ code: DISPATCHER, implementationCode: DISPATCHER }))).toBe('mismatch: code-hash')
   })
 })
+
+/** Forwards every call to the address in `from`, which is one PUSH and SLOAD or more. */
+const forwarder = (from: string, before = ''): Uint8Array => bytes(`${before} 6000 6000 6000 6000 ${from} 5a f4 00`)
+const FROM_SLOT = `7f ${ERC1967_IMPLEMENTATION_SLOT.slice(2)} 54`
+
+describe('the outer code of a declared proxy', () => {
+  const behind = DISPATCHER
+  const judged = (proxy: Uint8Array, over: Partial<NameCallContract> = {}): string => checkCode(plainEntry(proxy, { implementation: { address: IMPLEMENTATION, codeHash: hashOf(behind) }, ...over }),
+    { code: proxy, implementationSlot: wordOf(IMPLEMENTATION), beaconSlot: ZERO_WORD, implementationCode: behind })
+  const claim = selectorOf('claim(bytes32)').slice(2)
+
+  it('matches when a declared call is handed to the address in the implementation slot', () => {
+    expect(judged(forwarder(FROM_SLOT))).toBe('match')
+    expect(judged(forwarder(`${FROM_SLOT} 73 ${'ff'.repeat(20)} 16`))).toBe('match')
+  })
+
+  it.each([
+    ['takes the target from another slot', forwarder('6001 54')],
+    ['names its target itself', forwarder(`73 ${'44'.repeat(20)}`)],
+    ['writes storage before it hands the call on', forwarder(FROM_SLOT, `6001 7f ${ERC1967_IMPLEMENTATION_SLOT.slice(2)} 55`)],
+    ['answers a declared function itself', forwarder(FROM_SLOT, `63 ${claim} 50`)],
+    ['hands nothing on', bytes('00')]
+  ])('does not match when the outer code %s', (_why, proxy) => {
+    expect(judged(proxy)).toBe('mismatch: delegation')
+  })
+
+  it('follows only the branch a declared call takes, when the code reads the selector as a masked word', () => {
+    // if (calldataload(0) & (0xffffffff << 224)) == claim: hand on to the slot; else: hand on to a target in slot 1
+    const head = `6000 35 7f ffffffff ${'00'.repeat(28)} 16 7f ${claim} ${'00'.repeat(28)} 14`
+    const other = '6000 6000 6000 6000 6001 54 5a f4 00'
+    const jumpAt = bytes(head).length + 3 + bytes(other).length
+    const proxy = bytes(head, `60 ${jumpAt.toString(16).padStart(2, '0')} 57`, other, '5b', `6000 6000 6000 6000 ${FROM_SLOT} 5a f4 00`)
+    expect(judged(proxy, { functions: [signed('claim(bytes32)')] })).toBe('match')
+  })
+})

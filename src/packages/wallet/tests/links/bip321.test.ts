@@ -78,6 +78,9 @@ describe('parseBitcoinUri: what it accepts', () => {
     expect(parseBitcoinUri(`bitcoin:?bc=${BECH32_V0}&bc=${TAPROOT}`)).toMatchObject({ ok: true, value: { segwit: [BECH32_V0, TAPROOT], network: 'mainnet' } })
     expect(parseBitcoinUri(`BITCOIN:?BC=${BECH32_V0.toUpperCase()}&BC=${TAPROOT.toUpperCase()}`)).toMatchObject({ ok: true, value: { segwit: [BECH32_V0, TAPROOT] } })
     expect(parseBitcoinUri(`bitcoin:${P2PKH}?x=1&x=2`)).toMatchObject({ ok: true, value: { other: { x: ['1', '2'] } } })
+    // A name every object already carries is a parameter it does not know, like any other.
+    expect(parseBitcoinUri(`bitcoin:${P2PKH}?constructor=1&constructor=2`)).toMatchObject({ ok: true, value: { other: { constructor: ['1', '2'] } } })
+    expect(isPlainBitcoinUri(`bitcoin:${P2PKH}?constructor=1`)).toBe(true)
   })
 
   it('reads a pay= private payment address as the only payment instruction', () => {

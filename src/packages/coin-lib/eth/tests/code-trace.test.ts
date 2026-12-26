@@ -6,7 +6,7 @@ import { describe, expect, it } from 'vitest'
 import type { NameCallContract, NameCallFunction } from '../../../../contracts/index.js'
 import { selectorOf } from '../abi-read.js'
 import { traceDelegations } from '../code-trace.js'
-import { callReachesNoDelegation, checkCode, delegatesOnlyToItself, dispatches } from '../code-walk.js'
+import { ERC1967_IMPLEMENTATION_SLOT, callReachesNoDelegation, checkCode, delegatesOnlyToItself, dispatches } from '../code-walk.js'
 
 const bytes = (...parts: string[]): Uint8Array => Uint8Array.from(Buffer.from(parts.join('').replace(/\s/g, ''), 'hex'))
 const hashOf = (code: Uint8Array): string => `0x${bytesToHex(keccak_256(code))}`
@@ -286,7 +286,8 @@ describe('a call to a selector', () => {
 describe('the code that runs behind a proxy', () => {
   const IMPLEMENTATION = `0x${'33'.repeat(20)}`
   const wordOf = (address: string): string => `0x${'00'.repeat(12)}${address.slice(2)}`
-  const proxy = recorded(USDC_PROXY)
+  // Hands every call to the address in the ERC-1967 implementation slot.
+  const proxy = bytes(`6000 6000 6000 6000 7f ${ERC1967_IMPLEMENTATION_SLOT.slice(2)} 54 5a f4 00`)
   const A = selectorOf('claim(bytes32)')
   const B = selectorOf('batch(bytes[])')
   const behind = dispatcher([[A, CLEAN], [B, DELEGATING]])
@@ -305,5 +306,11 @@ describe('the code that runs behind a proxy', () => {
   it('is not held to the rule of a plain contract: the proxy and its implementation delegate to what they like', () => {
     expect(delegatesOnlyToItself(proxy)).toBe(false)
     expect(checkCode(entry('claim(bytes32)'), reads)).toBe('match')
+  })
+
+  it('is refused when the proxy takes its target from another slot, as the USDC proxy does', () => {
+    const usdc = recorded(USDC_PROXY)
+    const declared = { ...entry('claim(bytes32)'), codeHash: hashOf(usdc) }
+    expect(checkCode(declared, { ...reads, code: usdc })).toBe('mismatch: delegation')
   })
 })

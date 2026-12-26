@@ -155,7 +155,7 @@ export function connectUrls (host: string, port: number): readonly string[] | un
 }
 
 /** What a road to an HTTP proxy that is sent a plain request as it is makes of the status of the proxy's answer and the values of its `Proxy-Authenticate` headers: a refusal replaces the answer, undefined lets it through. */
-export type ForwardJudge = (status: number, challenges: readonly string[]) => FrontRefusal | undefined
+export type ForwardJudge = (status: number, challenges: readonly string[]) => FrontRefusal | undefined | Promise<FrontRefusal | undefined>
 
 const forwarding = new WeakMap<Socket, ForwardJudge>()
 
@@ -377,8 +377,8 @@ export async function startRouteFront (options: RouteFrontOptions): Promise<Rout
     // A proxy that is sent the request as it is takes the address, not the path; a site, or a tunnel to one, takes the path.
     const upstream = httpRequest({ createConnection: () => carrier, host: target.host, port: target.port, method: req.method, path: judge === undefined ? target.path : `http://${target.authority}${target.path}`, headers })
     const answered = noteAnswered(target.host, carrier)
-    upstream.on('response', (answer) => {
-      const refusal = judge?.(answer.statusCode ?? 502, answer.headersDistinct['proxy-authenticate'] ?? [])
+    const judged = async (answer: IncomingMessage): Promise<void> => {
+      const refusal = await judge?.(answer.statusCode ?? 502, answer.headersDistinct['proxy-authenticate'] ?? [])
       if (refusal !== undefined) {
         answer.destroy()
         carrier.destroy()
@@ -396,6 +396,9 @@ export async function startRouteFront (options: RouteFrontOptions): Promise<Rout
       // A body cut short must not leave the client waiting for the rest.
       answer.on('error', () => { res.destroy() })
       answer.on('aborted', () => { res.destroy() })
+    }
+    upstream.on('response', (answer) => {
+      judged(answer).catch(() => { res.destroy(); carrier.destroy() })
     })
     upstream.on('error', () => {
       if (res.headersSent) res.destroy()

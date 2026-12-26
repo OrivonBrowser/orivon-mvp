@@ -37,6 +37,8 @@ interface World {
   routeAsked: string[]
   /** The names Node's resolver was asked for. */
   lookups: string[]
+  /** Where an integration's own host leaves, when the hub puts it elsewhere than its site: a network node's. */
+  hostKind?: { readonly on: TunnelKind | undefined }
   /** What the system's proxy answers. */
   proxy: string
 }
@@ -52,14 +54,14 @@ async function start (...found: object[]): Promise<void> {
   const dir = mkdtempSync(join(tmpdir(), 'found-reach-'))
   writeFileSync(join(dir, 'found-domains.json'), JSON.stringify({ version: 1, found }))
   await foundDomainsSubsystem.afterReady?.({ app: { getPath: () => dir }, privateSession: false, integrations: undefined } as never)
-  Object.assign(world, { kind: undefined, tab: undefined, principal: PRINCIPAL, proxyAsked: [], routeAsked: [], lookups: [], proxy: 'DIRECT' })
+  Object.assign(world, { kind: undefined, tab: undefined, principal: PRINCIPAL, proxyAsked: [], routeAsked: [], lookups: [], proxy: 'DIRECT', hostKind: undefined })
   const original = dns.lookup
   vi.spyOn(dns, 'lookup').mockImplementation(((host: string, ...rest: unknown[]) => { world.lookups.push(host); return (original as (...args: unknown[]) => unknown)(host, ...rest) }) as typeof dns.lookup)
   const provider: RouteProvider = { connect: async (host, port) => { world.routeAsked.push(`${host}:${String(port)}`); throw new Error('the route had nothing to answer') } }
   const route = (): { provider: RouteProvider } | undefined => world.kind === undefined ? undefined : { provider }
   setReachRoute(route)
   setSystemProxyProbe(async (url) => { world.proxyAsked.push(new URL(url).hostname); return world.proxy })
-  const routes = { hub: { kindOf: () => world.kind, socketKindOf: () => world.tab ?? world.kind }, tunnelSupplier: (kind: TunnelKind) => kind === 'integration' ? world.principal : undefined } as unknown as Pick<RouteService, 'hub' | 'tunnelSupplier'>
+  const routes = { hub: { kindOf: () => world.kind, socketKindOf: () => world.tab ?? world.kind, hostKindOf: () => world.hostKind === undefined ? world.kind : world.hostKind.on }, tunnelSupplier: (kind: TunnelKind) => kind === 'integration' ? world.principal : undefined } as unknown as Pick<RouteService, 'hub' | 'tunnelSupplier'>
   names = foundNameJudge(routes, { log: () => {} })
   setReachFoundNames(names)
   proxyCheck = createReachProxyCheck({ routeFor: route, proxyConfigured: async (url) => (await systemProxyForApp(url)) !== 'DIRECT' })
@@ -190,7 +192,7 @@ describe('an app\'s reach to a name under no found domain', () => {
 })
 
 describe('a name the script of a website opens while a tab with a tunnel shows it', () => {
-  it('is judged by the tunnel of the tab, not by the website\'s own, and an integration\'s by the website\'s own', async () => {
+  it('is judged by the tunnel of the tab, not by the website\'s own, and an integration\'s by where its host leaves', async () => {
     await start(viaProxy('.tunnelled'))
     world.tab = 'socks5'
     expect(names.refuses(APP, 'shop.tunnelled')).toBe(false)
@@ -200,5 +202,21 @@ describe('a name the script of a website opens while a tab with a tunnel shows i
     world.tab = 'integration'
     expect(names.refuses(APP, 'shop.tunnelled')).toBe(true)
     expect(names.refuses(`integration:${APP}#reader`, 'shop.tunnelled')).toBe(false)
+  })
+})
+
+describe('a name a network node opens under a found domain', () => {
+  const NODE = `integration:${APP}#node`
+
+  it('is judged by the tunnel the node really leaves by, not by its site\'s own', async () => {
+    await start(viaProxy('.tunnelled'), viaTunnel('.hidden'))
+    world.kind = 'socks5'
+    world.hostKind = { on: 'integration' }
+    expect(names.refuses(NODE, 'shop.tunnelled'), 'the node is not on the person\'s proxy').toBe(true)
+    expect(names.refuses(NODE, 'shop.hidden')).toBe(false)
+
+    world.hostKind = { on: undefined }
+    expect(names.refuses(NODE, 'shop.tunnelled'), 'the node goes directly').toBe(true)
+    expect(names.refuses(NODE, 'shop.example')).toBe(false)
   })
 })

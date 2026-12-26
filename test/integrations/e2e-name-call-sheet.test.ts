@@ -34,6 +34,7 @@ import { CHANGED, claimData, CONTENT_HELD_ADDRESS, contenthashOf, declaredChain,
 import type { CallSheet, Held, SheetRig } from './name-call-support.js'
 import { providerRows, startProvider } from './score-providers-support.js'
 import type { Provider } from './score-providers-support.js'
+import { ERC1967_IMPLEMENTATION_SLOT } from '../../src/packages/wallet/eth/told/code-walk.js'
 
 const FIRST = 'Fixture provider'
 const SECOND = 'Second fixture provider'
@@ -61,8 +62,8 @@ const IPFS = { code: 'IPFS_0_2', groups: ['read', 'store', 'preview', 'publish',
 
 const honest = dispatcher(SIGNATURES)
 const rewritten = dispatcher(SIGNATURES, [0x60, 0x01])
-/** What a proxy's own code does: hand the call on. It names no selector, and the implementation holds them. */
-const forwarding = dispatcher([], [0x5a, 0xf4])
+/** What a proxy's own code does: hand every call to the address in its ERC-1967 implementation slot. It names no selector, and the implementation holds them. */
+const forwarding = Uint8Array.from([...[0, 0, 0, 0].flatMap(() => [0x60, 0x00]), 0x7f, ...Buffer.from(ERC1967_IMPLEMENTATION_SLOT.slice(2), 'hex'), 0x54, 0x5a, 0xf4, 0x00])
 const pointing = dispatcher(SIGNATURES_WITH_CONTENT)
 const deployed = new Map<string, Held>([
   [REGISTRY, { code: honest }], [UNLISTED, { code: honest }], [SPLIT, { code: honest }], [MOVED, { code: rewritten }],

@@ -13,28 +13,37 @@ export const TRACE_LIMITS = {
   call: { states: 20_000, steps: 100_000 }
 } as const
 
-/** A DELEGATECALL or CALLCODE a path reaches: where it is, and whether its target was the contract's own address on every path that reached it. */
+/** `keccak-256("eip1967.proxy.implementation") - 1`: where an ERC-1967 proxy keeps its implementation. */
+export const ERC1967_IMPLEMENTATION_SLOT = '0x360894a13ba1a3210667c828492db98dca3e2076cc3735a920a3ca505d382bbc'
+
+/** A DELEGATECALL or CALLCODE a path reaches: where it is, and whether on every path that reached it its target was the contract's own address, or (for a DELEGATECALL) the word of the implementation slot. */
 export interface Delegation {
   readonly at: number
   readonly toSelf: boolean
+  readonly toImplementation: boolean
 }
 
 /** A trace that followed every path to its end, or one that stopped and so proves nothing: a jump it cannot resolve, a stack that ran dry, an instruction it does not know, or a limit. */
 export type Trace =
-  | { readonly complete: true, readonly delegations: readonly Delegation[], readonly states: number, readonly steps: number }
+  | { readonly complete: true, readonly delegations: readonly Delegation[], readonly writes: boolean, readonly states: number, readonly steps: number }
   | { readonly complete: false, readonly why: 'jump' | 'stack' | 'instruction' | 'limit' }
 
 const MASK20 = (1n << 160n) - 1n
 const WORD = (1n << 256n) - 1n
-/** What the walk can say of a word on the stack: nothing, the address of the running contract, the first word of the calldata (its top four bytes known), or one of the constants numbered from `CONSTANT`. */
+/** The top four bytes of a word: the selector, as `msg.sig` keeps it. */
+const MASK_HEAD = 0xffffffffn << 224n
+/** What the walk can say of a word on the stack: nothing, the address of the running contract, the first word of the calldata (its top four bytes known), what the implementation slot holds, or one of the constants numbered from `CONSTANT`. */
 const UNKNOWN = 0
 const SELF = 1
 const CALL_HEAD = 2
-const CONSTANT = 3
+const IMPLEMENTATION = 3
+const CONSTANT = 4
 
 const JUMP = 0x56
 const JUMPI = 0x57
 const JUMPDEST = 0x5b
+const SLOAD = 0x54
+const SSTORE = 0x55
 const CALLCODE = 0xf2
 const DELEGATECALL = 0xf4
 const MAX_STACK = 1024
@@ -61,7 +70,7 @@ for (let topics = 0; topics <= 4; topics++) effect(2 + topics, 0, 0xa0 + topics)
  * Follows every path of `code` from its first instruction. With a `selector` (`0x` and eight hexadecimal digits) the first word of the
  * calldata carries it in its top four bytes, so the branches of a dispatcher on it resolve; without one, the calldata is unknown and
  * every branch is followed. A jump condition is followed one way only when it is a constant, which the walk computes through SHL, SHR,
- * SUB, AND, OR, EQ, LT, GT and ISZERO and nothing else (ADD and the rest give an unknown, so a counter never makes a loop unending).
+ * SUB, AND, OR, EQ, LT, GT and ISZERO (an ADD of zero, a DIV by one and an EXP to zero keep their word; the rest give an unknown, so a counter never makes a loop unending).
  * The address given to a DELEGATECALL is the contract's own only when it is the ADDRESS instruction's word, kept through an AND with
  * a mask of 20 bytes, however it was copied on the stack.
  */
@@ -89,7 +98,14 @@ export function traceDelegations (code: Uint8Array, selector?: string, limits: {
     const y = valueOf(b)
     if (op === 0x35) return x === 0n && head !== undefined ? CALL_HEAD : UNKNOWN
     if (op === 0x1c && x !== undefined && b === CALL_HEAD && head !== undefined) return x >= 256n ? intern(0n) : x >= 224n ? intern(head >> (x - 224n)) : UNKNOWN
+    // What an unoptimised build does to a word it loads from a slot: the slot plus nothing, and the word divided by 256 to the power of its offset, 0.
+    if (op === 0x01 && (x === 0n || y === 0n)) return x === 0n ? b : a
+    if (op === 0x0a && y === 0n) return intern(1n)
+    if (op === 0x04 && y === 1n) return a
+    if (op === SLOAD) return x === BigInt(ERC1967_IMPLEMENTATION_SLOT) ? IMPLEMENTATION : UNKNOWN
     if (op === 0x16 && ((a === SELF && y === MASK20) || (b === SELF && x === MASK20))) return SELF
+    if (op === 0x16 && ((a === IMPLEMENTATION && y === MASK20) || (b === IMPLEMENTATION && x === MASK20))) return IMPLEMENTATION
+    if (op === 0x16 && head !== undefined && ((a === CALL_HEAD && y === MASK_HEAD) || (b === CALL_HEAD && x === MASK_HEAD))) return intern(head << 224n)
     if (x === undefined || (y === undefined && op !== 0x15)) return UNKNOWN
     switch (op) {
       case 0x15: return bit(x === 0n)
@@ -115,7 +131,8 @@ export function traceDelegations (code: Uint8Array, selector?: string, limits: {
     work.push({ pc, stack })
     return true
   }
-  const reached = new Map<number, boolean>()
+  const reached = new Map<number, Delegation>()
+  let writes = false
   let steps = 0
   enqueue(0, [])
   while (work.length > 0) {
@@ -166,7 +183,15 @@ export function traceDelegations (code: Uint8Array, selector?: string, limits: {
       const taken = stack.splice(stack.length - wanted[0], wanted[0]).reverse()
       const first = taken[0] ?? UNKNOWN
       const second = taken[1] ?? UNKNOWN
-      if (op === DELEGATECALL || op === CALLCODE) reached.set(pc, (reached.get(pc) ?? true) && op === DELEGATECALL && second === SELF)
+      if (op === SSTORE) writes = true
+      if (op === DELEGATECALL || op === CALLCODE) {
+        const before = reached.get(pc)
+        reached.set(pc, {
+          at: pc,
+          toSelf: (before?.toSelf ?? true) && op === DELEGATECALL && second === SELF,
+          toImplementation: (before?.toImplementation ?? true) && op === DELEGATECALL && second === IMPLEMENTATION
+        })
+      }
       if (op === JUMP || op === JUMPI) {
         // A jump goes only where its condition can send it: a constant condition picks one way, an unknown one both.
         const condition = op === JUMPI ? valueOf(second) : 1n
@@ -183,7 +208,7 @@ export function traceDelegations (code: Uint8Array, selector?: string, limits: {
       pc += 1
     }
   }
-  return { complete: true, delegations: [...reached].map(([at, toSelf]) => ({ at, toSelf })), states: seen.size, steps }
+  return { complete: true, delegations: [...reached.values()], writes, states: seen.size, steps }
 }
 
 /** The bytes of data a PUSH takes after it. */
