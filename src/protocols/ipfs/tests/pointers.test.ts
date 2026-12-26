@@ -164,7 +164,7 @@ describe('resolveIpnsKey', () => {
     expect(record.sequence).toBe(5n)
   })
 
-  it('refuses a record signed by another key, drops that gateway, and uses the next', async () => {
+  it('refuses a record signed by another key, uses the next gateway, and drops none over a record', async () => {
     const { key, name } = await ipnsKey()
     const { key: forger } = await ipnsKey()
     const gw = fakeGateways(new Map())
@@ -175,7 +175,7 @@ describe('resolveIpnsKey', () => {
     const record = await resolveIpnsKey(name, gw.fetch, { pool, nameServices: [] }, memorySequenceStore(), LIMITS, signal, (r) => { refused.push(r) })
     expect(record.sequence).toBe(5n)
     expect(refused).toEqual([{ source: A, resource: `/ipns/${name}` }])
-    expect(pool.usable()).toEqual([B])
+    expect(pool.usable()).toEqual([A, B])
   })
 
   it('refuses a rollback to a lower sequence than seen before', async () => {

@@ -154,8 +154,7 @@ export async function resolveIpnsKey (
       const name = (error as { name?: unknown }).name
       if (typeof name === 'string' && FORGED.has(name)) {
         onRefusal({ source, resource: `/ipns/${key}` })
-        // A name service is never one of the pool's gateways, so there is nothing to drop.
-        if (!nameServices.has(source)) sources.pool.refuse(source)
+        // The source is not dropped: whoever holds the name chooses the record's bytes, and an honest source passes them on.
         return { kind: 'lied', reason: `${source}: ${(error as Error).message}` }
       }
       return { kind: 'failed', retryable: false, reason: `${source}: ${(error as Error).message}` }
