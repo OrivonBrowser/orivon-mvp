@@ -71,7 +71,7 @@ describe('ogNameFromHost, a sub-name', () => {
   })
 
   it('refuses a name over 255 bytes in all, and takes one of 255', () => {
-    const labels = ['a'.repeat(63), 'b'.repeat(63), 'c'.repeat(63), 'd'.repeat(55), 'e'.repeat(3)]
+    const labels = ['a'.repeat(63), 'b'.repeat(63), 'c'.repeat(63), 'd'.repeat(56), 'e'.repeat(3)]
     const name = `${labels.join('.')}.og`
     expect(name).toHaveLength(255)
     expect(ogNameFromHost(name).subs).toHaveLength(4)

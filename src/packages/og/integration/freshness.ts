@@ -28,15 +28,16 @@ export interface LogLike {
 }
 
 /** A log carrying a 32-byte value: the wrapper's write of the slot, or a child registrar's record. */
-export interface ValueLog extends Position32 { readonly value: string }
+export interface ValueLog extends LogPlace { readonly value: string }
 /** A write of one OG Resolver text key, with the hash of the value it carries. */
-export interface TextLog extends Position32 { readonly key: string, readonly valueHash: string }
-interface Position32 { readonly blockNumber: number, readonly logIndex: number }
+export interface TextLog extends LogPlace { readonly key: string, readonly valueHash: string }
+/** A log's place as a log gives it. */
+export interface LogPlace { readonly blockNumber: number, readonly logIndex: number }
 
 /** The logs of a name in the OG.LIMO wrapper. */
 export interface LimoLogs {
   /** Each `OwnershipGeneration` of the node: a wrap, a transfer or an unwrap. */
-  readonly generations: readonly Position32[]
+  readonly generations: readonly LogPlace[]
   readonly legacyContent: readonly ValueLog[]
   readonly texts: readonly TextLog[]
 }
@@ -144,8 +145,9 @@ export const addressTopic = (address: string): Hex => `0x${'0'.repeat(24)}${addr
 /** A log's place as one number: block numbers stay under 2^27 and log indexes under a million, so it orders exactly in a double. */
 const place = (log: { blockNumber: number, logIndex: number }): number => log.blockNumber * 1e6 + log.logIndex
 
-function latest (logs: readonly LogLike[]): LogLike | null {
-  return logs.reduce<LogLike | null>((best, log) => best === null || place(log) > place(best) ? log : best, null)
+/** The last of the logs in chain order, or null when there is none. */
+export function latest<T extends LogPlace> (logs: readonly T[]): T | null {
+  return logs.reduce<T | null>((best, log) => best === null || place(log) > place(best) ? log : best, null)
 }
 
 const is = (topic: string, wanted: string): boolean => topic.toLowerCase() === wanted
@@ -186,11 +188,7 @@ const changesHolder = (log: LogLike): boolean => is(log.topics[0] ?? '', TOPICS.
 
 const ZERO_SLOT = `0x${'0'.repeat(64)}`
 
-const at = (log: Position32 | null): Position | null => log === null ? null : { block: log.blockNumber, logIndex: log.logIndex }
-
-function latestOf<T extends Position32> (logs: readonly T[]): T | null {
-  return logs.reduce<T | null>((best, log) => best === null || place(log) > place(best) ? log : best, null)
-}
+const at = (log: LogPlace | null): Position | null => log === null ? null : { block: log.blockNumber, logIndex: log.logIndex }
 
 /** The latest direct `setContent` of `value`, or null. */
 export const latestContentWrite = (logs: NameLogs, value: string): LogLike | null =>
@@ -198,9 +196,9 @@ export const latestContentWrite = (logs: NameLogs, value: string): LogLike | nul
 
 /** Why the wrapper's own write of the slot does not stand for it, or null when there is none, and `passes` when it does. */
 function legacyVerdict (value: string, logs: NameLogs): { reason: RegistryReason | 'passes', log: ValueLog } | null {
-  const written = latestOf(logs.limo?.legacyContent ?? [])
+  const written = latest(logs.limo?.legacyContent ?? [])
   if (written === null) return null
-  const taken = latestOf(logs.limo?.generations ?? [])
+  const taken = latest(logs.limo?.generations ?? [])
   if (written.value.toLowerCase() !== value) return { reason: 'latest-LegacyContentChanged-carries-another-value', log: written }
   if (taken === null) return { reason: 'no-OwnershipGeneration-log', log: written }
   return { reason: place(written) > place(taken) ? 'passes' : 'legacy-content-set-before-the-last-ownership-generation', log: written }
@@ -213,7 +211,7 @@ function legacyVerdict (value: string, logs: NameLogs): { reason: RegistryReason
  * when the wrapper's write of that value came after the latest change of holder. A write made through any other contract has no such log.
  * @param holderChange the latest change of holder: the wrapper's transfer, the OG.LIMO wrapper's generation or the registry's own change
  */
-function registryVerdict (reads: NameReads, held: Holder, logs: NameLogs, holderChange: Position32 | null): KeyVerdict {
+function registryVerdict (reads: NameReads, held: Holder, logs: NameLogs, holderChange: LogPlace | null): KeyVerdict {
   const value = reads.registryContent?.toLowerCase() ?? null
   if (value === null || value === ZERO_SLOT || (reads.subLabels ?? 0) > 0) return { counts: false, reason: 'empty', writtenAt: null }
   if (held.holder === null) return { counts: false, reason: 'registry-content-no-holder', value, writtenAt: null }
@@ -243,8 +241,8 @@ function ogVerdict (name: string, value: string | null, limo: LimoReads, logs: N
   const { generation, recordVersion } = limo
   if (generation === null || recordVersion === null || recordVersion === 0n) return { counts: false, reason: 'og-wrapper-state-unreadable', value, writtenAt: null }
   if (generation === recordVersion) return { counts: true, reason: 'passes', value, writtenAt: null }
-  const written = latestOf((logs.limo?.texts ?? []).filter((log) => log.key === name))
-  const taken = latestOf(logs.limo?.generations ?? [])
+  const written = latest((logs.limo?.texts ?? []).filter((log) => log.key === name))
+  const taken = latest(logs.limo?.generations ?? [])
   let reason: OgReason | 'passes' = 'passes'
   if (written === null) reason = 'no-TextChanged-log'
   else if (!is(written.valueHash, hashOf(value))) reason = 'latest-TextChanged-carries-another-value'
@@ -254,14 +252,14 @@ function ogVerdict (name: string, value: string | null, limo: LimoReads, logs: N
 }
 
 /** A sub-name's registrar content. */
-function childVerdict (key: string, child: ChildReads | undefined, logs: NameLogs, holderChange: Position32 | null): KeyVerdict {
+function childVerdict (key: string, child: ChildReads | undefined, logs: NameLogs, holderChange: LogPlace | null): KeyVerdict {
   const refused = (reason: KeyVerdict['reason'], value?: string, written: Position | null = null): KeyVerdict => ({ counts: false, reason, ...(value === undefined ? {} : { value }), writtenAt: written })
   if (child === undefined || sameAddress(child.registrar, ZERO_ADDRESS)) return refused('no-child-registrar')
   if (!child.codeOk) return refused('child-registrar-code-not-pinned')
   if (child.parent === null || child.parent.toLowerCase() !== key.toLowerCase()) return refused('child-registrar-of-another-parent')
   const value = child.content?.toLowerCase() ?? null
   if (value === null || value === ZERO_SLOT) return refused('empty')
-  const written = latestOf(logs.childRecords ?? [])
+  const written = latest(logs.childRecords ?? [])
   if (written === null) return refused('no-RecordChanged-log', value)
   if (written.value.toLowerCase() !== value) return refused('latest-RecordChanged-carries-another-value', value, at(written))
   if (holderChange === null) return refused('no-parent-transfer-log', value, at(written))
@@ -292,7 +290,7 @@ export function evaluateFreshness (key: string, reads: NameReads, logs: NameLogs
       keys[name] = { counts: false, reason: 'held-in-the-og-limo-wrapper', value, writtenAt: at(written) }
     }
     const state = reads.limo as LimoReads
-    const change = latestOf(logs.limo?.generations ?? [])
+    const change = latest(logs.limo?.generations ?? [])
     const registry = registryVerdict(reads, held, logs, change)
     if (registry.counts) records.push(REGISTRY_CONTENT)
     for (const [name, record] of [[OG_CONTENT_KEY, OG_CONTENT_KEY], [FORWARD_KEY, OG_FORWARD]] as const) {

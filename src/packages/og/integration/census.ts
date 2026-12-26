@@ -1,9 +1,9 @@
 import type { Hex } from 'viem'
-import { sameAddress, hashOf } from './hex.js'
+import { ZERO_ADDRESS, sameAddress, hashOf } from './hex.js'
 import { CENSUS_KEYS, TOPICS } from './pins.js'
 import type { Position } from './pins.js'
-import { addressTopic, evaluateFreshness, holderOf, idTopic, latestContentWrite, latestWrite } from './freshness.js'
-import type { LimoLogs, NameLogs, NameReads } from './freshness.js'
+import { addressTopic, evaluateFreshness, holderOf, idTopic, latest, latestContentWrite, latestWrite } from './freshness.js'
+import type { LimoLogs, LogPlace, NameLogs, NameReads } from './freshness.js'
 
 // The census: what a name's records and history looked like at the block the bundle was cut at (its checkpoint). Scanning a
 // name's logs from 2015 costs tens of thousands of node calls, so the bundle carries the answer up to the checkpoint and
@@ -214,10 +214,7 @@ export function censusEntryOf (key: Hex, reads: NameReads, logs: NameLogs): Name
   }
 }
 
-const latestAt = <T extends { blockNumber: number, logIndex: number }>(logs: readonly T[]): T | null =>
-  logs.reduce<T | null>((best, log) => best === null || log.blockNumber > best.blockNumber || (log.blockNumber === best.blockNumber && log.logIndex > best.logIndex) ? log : best, null)
-
-const position = (log: { blockNumber: number, logIndex: number }): Position => ({ block: log.blockNumber, logIndex: log.logIndex })
+const position = (log: LogPlace): Position => ({ block: log.blockNumber, logIndex: log.logIndex })
 
 /**
  * The entry of a name of the OG.LIMO wrapper at a block, from its state then and every log of its node.
@@ -225,15 +222,15 @@ const position = (log: { blockNumber: number, logIndex: number }): Position => (
  */
 export function censusWrappedEntryOf (reads: NameReads, logs: NameLogs): WrappedEntry | null {
   const holder = reads.limo?.owner ?? null
-  if (reads.limo === undefined || holder === null || /^0x0{40}$/.test(holder)) return null
+  if (reads.limo === undefined || holder === null || sameAddress(holder, ZERO_ADDRESS)) return null
   const texts: WrappedEntry['texts'] = Object.fromEntries(Object.entries(reads.limo.texts).flatMap(([name, value]) => {
     if (value === null || value === '') return []
-    const written = latestAt((logs.limo?.texts ?? []).filter((log) => log.key === name))
+    const written = latest((logs.limo?.texts ?? []).filter((log) => log.key === name))
     return [[name, { valueHash: hashOf(value), log: written === null ? null : { ...position(written), valueHash: written.valueHash } }]]
   }))
-  const legacy = latestAt(logs.limo?.legacyContent ?? [])
+  const legacy = latest(logs.limo?.legacyContent ?? [])
   if (Object.keys(texts).length === 0 && legacy === null) return null
-  const generation = latestAt(logs.limo?.generations ?? [])
+  const generation = latest(logs.limo?.generations ?? [])
   return {
     holder,
     generation: generation === null ? null : position(generation),
@@ -250,7 +247,7 @@ export function censusChildEntryOf (key: Hex, reads: NameReads, logs: NameLogs):
   const verdict = evaluateFreshness(key, reads, logs)
   const child = reads.child
   if (!verdict.child || verdict.holder === null || child === undefined || !child.codeOk) return null
-  const record = latestAt(logs.childRecords ?? [])
+  const record = latest(logs.childRecords ?? [])
   if (record === null) return null
   return {
     registrar: child.registrar,

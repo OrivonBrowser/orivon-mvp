@@ -91,7 +91,7 @@ describe('the census is cut over a node as the resolver reads the chain', () => 
     const text = censusText(census)
     expect(text.endsWith('}\n')).toBe(true)
     expect(text).toBe(`${JSON.stringify(JSON.parse(text), null, 2)}\n`)
-    expect(Object.keys(JSON.parse(text))).toEqual(['format', 'block', 'blockHash', 'implementation', 'upgrades', 'names'])
+    expect(Object.keys(JSON.parse(text))).toEqual(['format', 'block', 'blockHash', 'implementation', 'upgrades', 'names', 'wrapped', 'children'])
   })
 
   it('has no names, and reads no history, when no name has a content record', async () => {

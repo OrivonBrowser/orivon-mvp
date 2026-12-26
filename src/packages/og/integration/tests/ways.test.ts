@@ -1,7 +1,11 @@
 import { concat, encodeAbiParameters, encodeFunctionData, keccak256, parseAbi, toBytes } from 'viem'
 import type { Hex } from 'viem'
 import { describe, expect, it } from 'vitest'
+import { censusChildEntryOf, censusEntryOf, censusWrappedEntryOf, readCensus } from '../census.js'
 import type { Census } from '../census.js'
+import type { NameLogs, ValueLog } from '../freshness.js'
+import { childRecordsOf, limoLogsOf } from '../og-logs.js'
+import { readName } from '../state.js'
 import { hashOf } from '../hex.js'
 import { inspectOg, readOg } from '../lookup.js'
 import { keyOf, nodeOf } from '../name.js'
@@ -262,5 +266,54 @@ describe('the content of a sub-name of a name in the 2022 wrapper', () => {
 
   it('pins the standalone registrar by the hash of its code', () => {
     expect(keccak256(toBytes(CHILD_CLONE_CODE))).toBe('0xae40c75ea2881a740198cdc372f7f54ff530b4fe9a921b23b231b6682dad1439')
+  })
+})
+
+describe('the census stands for the history of the other ways', () => {
+  const asLogs = (logs: WorldLog[]) => logs.map((log) => ({ address: log.address, topics: log.topics, data: (log.data ?? '0x') as Hex, blockNumber: log.blockNumber, logIndex: log.logIndex, transactionHash: '0x', removed: false }))
+  const none: NameLogs = { setText: [], newController: [], registryChanged: [], wrapperTransfers: [] }
+  const REGISTRAR = '0x5493B56282d2adfae137038c92Af3EA491c3d47B'
+
+  /** A census cut at HEAD over the world, and the name read against it with no log after it. */
+  async function cutAndLook (world: World, name: string, parts: Partial<Census>): Promise<string[]> {
+    const census = { ...censusAt(HEAD), ...parts }
+    readCensus(census)
+    const { records, asked } = await look(world, name, census)
+    expect(asked.transactions).toEqual([])
+    return records
+  }
+
+  it('keeps a text of a name that changed hands, and counts it from the entry alone', async () => {
+    const logs = [generation('me.jblay', 26_600_000), text('me.jblay', 26_600_001, 'contentHash', ME_CONTENT), legacy('me.jblay', 26_600_002, OTHER)]
+    const world = worldOf({ jblay: inLimo() }, [], { limo: { 'me.jblay': token(JBLAY, 2, 1, { contentHash: ME_CONTENT }) } })
+    const reads = await readName(fakeChain(world).chain, keyOf('jblay'), HEAD, [], ['me'])
+    const entry = censusWrappedEntryOf(reads, { ...none, limo: limoLogsOf(asLogs(logs)) })
+    expect(entry).toMatchObject({ holder: JBLAY, generation: { block: 26_600_000, logIndex: 0 }, legacyContent: { block: 26_600_002, value: OTHER }, texts: { contentHash: { log: { block: 26_600_001 } } } })
+    expect(await cutAndLook(world, 'me.jblay', { wrapped: { 'me.jblay': entry! } })).toEqual(['contentHash'])
+  })
+
+  it('has no entry for a name with no text and no write through the wrapper', async () => {
+    const world = worldOf({ jblay: inLimo() }, [], { limo: { jblay: token(JBLAY) } })
+    expect(censusWrappedEntryOf(await readName(fakeChain(world).chain, keyOf('jblay'), HEAD, []), none)).toBeNull()
+  })
+
+  it('keeps a registrar content, and drops it for another registrar', async () => {
+    const world = worldOf({ ubee: wrapped2022('ubee', HOLDER, 70127n, ZERO, REGISTRAR) }, [], { registrars: { [REGISTRAR]: { code: CHILD_CLONE_CODE, parent: keyOf('ubee'), content: { shop: OTHER } } } })
+    const reads = await readName(fakeChain(world).chain, keyOf('ubee'), HEAD, [], ['shop'])
+    const written: ValueLog[] = childRecordsOf(asLogs([record(REGISTRAR, 'shop', 26_668_000, OTHER)]))
+    const moves = asLogs([transfer(70127n, HOLDER, 26_667_898, 310)])
+    const entry = censusChildEntryOf(keyOf('ubee'), reads, { ...none, wrapperTransfers: moves, childRecords: written })
+    expect(entry).toMatchObject({ registrar: REGISTRAR, holder: HOLDER, transfer: { block: 26_667_898 }, record: { block: 26_668_000, value: OTHER } })
+    expect(await cutAndLook(world, 'shop.ubee', { children: { 'shop.ubee': entry! } })).toEqual(['registrar.content'])
+    expect(await cutAndLook(world, 'shop.ubee', { children: { 'shop.ubee': { ...entry!, registrar: UBNET } } })).toEqual([])
+  })
+
+  it('keeps who sent the write of the slot, so a holder who wrapped keeps the record from the entry alone', async () => {
+    const world = worldOf({ ubee: wrapped2022('ubee', HOLDER, 70127n, UBEE_SLOT) }, [])
+    const reads = await readName(fakeChain(world).chain, keyOf('ubee'), HEAD)
+    const logs: NameLogs = { ...none, wrapperTransfers: asLogs([transfer(70127n, HOLDER, 26_667_898, 310)]), registryChanged: [{ blockNumber: 26_629_241, logIndex: 248, topics: [TOPICS.changed, keyOf('ubee')], call: { fn: 'setContent', value: UBEE_SLOT, by: HOLDER } }] }
+    const entry = censusEntryOf(keyOf('ubee'), reads, logs)
+    expect(entry?.registry).toMatchObject({ set: { block: 26_629_241, logIndex: 248, by: HOLDER }, counts: true })
+    expect(await cutAndLook(world, 'ubee', { names: { ubee: entry! } })).toEqual(['registry.content'])
   })
 })
