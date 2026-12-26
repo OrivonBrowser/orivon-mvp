@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { A, B, extensionOf, fakeContents, rig } from './action-fixtures.js'
 
 vi.mock('electron', () => ({ Menu: {}, nativeImage: {}, session: {} }))
-vi.mock('../../popup/popup.js', async () => ({ createPopup: (await import('./action-fixtures.js')).fakeCreatePopup }))
+vi.mock('../../popup/popup.js', async () => ({ createPopup: (await import('./action-fake-popup.js')).fakeCreatePopup }))
 
 const told = async (): Promise<void> => { await Promise.resolve() }
 
@@ -32,13 +32,13 @@ describe("the toolbar's calls", () => {
   })
 
   it('order by name whatever was made first, carry its first letter, and only what is set', () => {
-    const r = rig({ extensions: [extensionOf(A, {}, ' zeta tools'), extensionOf(B, {}, 'alpha tools')] })
+    const r = rig({ extensions: [extensionOf(A, {}, 'zeta tools'), extensionOf(B, {}, ' alpha tools')] })
     r.call('setBadgeText', { tabId: 7, text: '' })
     r.call('setBadgeBackgroundColor', { color: [0, 0, 255, 255] })
     expect(r.actions.list().map((entry: { id: string }) => entry.id)).toEqual([B, A])
     expect(r.toolbarCall('state').actions).toEqual([
-      { id: B, letter: 'A', title: 'alpha tools', tabs: {} },
-      { id: A, letter: 'Z', title: ' zeta tools', color: 'rgba(0, 0, 255, 1)', tabs: { 7: { text: '' } } }
+      { id: B, letter: 'A', title: ' alpha tools', tabs: {} },
+      { id: A, letter: 'Z', title: 'zeta tools', color: 'rgba(0, 0, 255, 1)', tabs: { 7: { text: '' } } }
     ])
   })
 
@@ -49,9 +49,7 @@ describe("the toolbar's calls", () => {
     r.call('setBadgeText', { tabId: 5, text: 'tab' }, B)
     r.call('setTitle', { tabId: 5, title: 'Beta here' }, B)
     r.call('setPopup', { tabId: 5, popup: 'p.html' }, B)
-    expect(r.actions.list()).toEqual([])
-    r.toolbarCall('state')
-    expect(r.toolbarCall('state').actions).toEqual([])
+    expect(r.toolbarCall('state').actions.map((entry: { id: string }) => entry.id)).toEqual([B])
     r.call('setTitle', {}, B)
     expect(r.actions.list()).toEqual([{ id: B, title: 'Beta', hasPopup: false }])
     expect(r.actions.listAll()).toEqual([{ id: A, title: 'Alpha', hasPopup: true, badge: '7' }, { id: B, title: 'Beta', hasPopup: false, badge: '' }])
@@ -90,6 +88,7 @@ describe('telling the toolbars', () => {
     ['an extension unloaded', (r: any) => { r.actions.list(); r.call('getTitle'); r.sessionEvents.emit('extension-unloaded', {}, extensionOf(A)) }]
   ])('happens after %s', async (_what, change) => {
     const r = rig()
+    await told()
     r.toolbarCall('watch')
     change(r)
     await told()
@@ -99,6 +98,7 @@ describe('telling the toolbars', () => {
   it("happens when a new document drops a tab's values, and not when there were none", async () => {
     const r = rig()
     const tab = r.tab(7)
+    await told()
     r.toolbarCall('watch')
     tab.emit('did-navigate')
     await told()

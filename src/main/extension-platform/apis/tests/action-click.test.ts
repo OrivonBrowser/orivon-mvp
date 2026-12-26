@@ -5,7 +5,7 @@ import { popupUrl } from '../action-click.js'
 import { readPress } from '../action.js'
 
 vi.mock('electron', () => ({ Menu: {}, nativeImage: {}, session: {} }))
-vi.mock('../../popup/popup.js', async () => ({ createPopup: (await import('./action-fixtures.js')).fakeCreatePopup }))
+vi.mock('../../popup/popup.js', async () => ({ createPopup: (await import('./action-fake-popup.js')).fakeCreatePopup }))
 
 const recorder = vi.fn()
 const interceptor = vi.fn(() => false)

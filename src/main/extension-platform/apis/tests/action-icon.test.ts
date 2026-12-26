@@ -18,7 +18,7 @@ vi.mock('electron', async () => {
     }
   }
 })
-vi.mock('../../popup/popup.js', async () => ({ createPopup: (await import('./action-fixtures.js')).fakeCreatePopup }))
+vi.mock('../../popup/popup.js', async () => ({ createPopup: (await import('./action-fake-popup.js')).fakeCreatePopup }))
 
 const base = mkdtempSync(join(tmpdir(), 'action-icon-'))
 const root = join(base, 'extension')

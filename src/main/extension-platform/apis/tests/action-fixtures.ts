@@ -1,39 +1,14 @@
 // A session, a tab record and a router that exist only in memory, around the real `installAction`.
 import { vi } from 'vitest'
 import { resetExtensionPolicy, setExtensionPolicy, type ExtensionPolicy } from '../../policy.js'
-import type { ContextMenus, ExtensionPopup, PlatformCore, PopupRequest, TabDetailsSource, ToolbarActions } from '../../types.js'
+import type { ContextMenus, PlatformCore, TabDetailsSource, ToolbarActions } from '../../types.js'
 import { installAction } from '../action.js'
+import { popups } from './action-fake-popup.js'
 
 export const A = 'a'.repeat(32)
 export const B = 'b'.repeat(32)
 export const ANCHOR = { x: 1, y: 2, width: 3, height: 4 }
-
-export interface FakePopup extends ExtensionPopup { readonly request: PopupRequest }
-
-/** Every popup made since the last rig, newest last. */
-export const popups: FakePopup[] = []
-
-/** Stands for `popup/popup.ts`. */
-export function fakeCreatePopup (request: PopupRequest, created: (popup: ExtensionPopup) => void): ExtensionPopup {
-  let destroyed = false
-  const closed: Array<() => void> = []
-  const popup: FakePopup = {
-    request,
-    extensionId: request.extensionId,
-    webContents: { isDestroyed: () => destroyed } as never,
-    get parent () { return destroyed ? undefined : request.parent },
-    isDestroyed: () => destroyed,
-    destroy: () => {
-      if (destroyed) return
-      destroyed = true
-      for (const listener of closed) listener()
-    },
-    onClosed: (listener) => { closed.push(listener) }
-  }
-  popups.push(popup)
-  created(popup)
-  return popup
-}
+export { popups }
 
 type Listener = (...args: any[]) => void
 export function emitter (): { on: (name: string, run: Listener) => void, once: (name: string, run: Listener) => void, emit: (name: string, ...args: unknown[]) => void, count: (name: string) => number } {
@@ -96,6 +71,8 @@ export function rig (options: { extensions?: any[], policy?: Partial<ExtensionPo
   const popupCreated = vi.fn()
   if (options.policy !== undefined) setExtensionPolicy(options.policy)
   const actions: ToolbarActions = installAction(core, details, menus, popupCreated)
+
+  for (const extension of extensions.values()) sessionEvents.emit('extension-loaded', {}, extension)
 
   const window = (id: number): any => {
     const made = fakeWindow(id)
