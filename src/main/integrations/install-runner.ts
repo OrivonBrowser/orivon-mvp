@@ -339,10 +339,10 @@ async function installPlan (deps: InstallRunDeps, request: InstallRunRequest, st
   if (wrong !== undefined) return { result: refused(wrong), items: [], updated: [] }
   const carried = plan.items.filter(isCarried)
   if (carried.length === 0) return await installPlanned(deps, request, plan, step)
-  // A version that takes another's place keeps the name only once that one is gone, so a second look at the plan still finds it.
+  // A version that takes another's place keeps the name only once that one is gone, which one of extensions alone sees to here.
   if (plan.package?.replaces !== undefined) {
     const moved = await installWithCarried(deps, request, plan, carried, step)
-    if (moved.result.outcome === 'installed' && plan.items.every(isCarried)) keepPackage(deps, plan)
+    if (moved.result.outcome === 'installed' && plan.items.every(isCarried) && nameCanMove(deps, plan) && await replaceHeld(deps, plan)) keepPackage(deps, plan)
     return moved
   }
   // An extension is added by the extension subsystem, which keeps no name of its own, so the site's package is kept first. It is put back

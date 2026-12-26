@@ -6,7 +6,7 @@ import type { CarriedFile, CarriedInstall, HeldCarried, SiteExtensions } from '.
 import type { Integration } from '../../../contracts/index.js'
 import { ORIGIN, createRig, scoreDeclaration, sha256 } from './install-rig.js'
 import type { Rig } from './install-rig.js'
-import { PACKAGE, PAGE_CONTENT, pageOf, rootOf } from './page-install-rig.js'
+import { OTHER, PACKAGE, PAGE_CONTENT, STORE, heldVersion, pageOf, rootOf } from './page-install-rig.js'
 
 const rigs: Rig[] = []
 afterEach(() => { for (const made of rigs.splice(0)) made.dispose() })
@@ -177,5 +177,21 @@ describe('a page that asks for a package made only of an extension', () => {
     expect(added.result).toMatchObject({ outcome: 'installed', extensionsAsked: { package: PACKAGE, update: false } })
     const declined = await ask({ installed: false, declined: true, reason: 'declined' })
     expect(declined.result).toMatchObject({ outcome: 'cancelled', extensionsAsked: { package: PACKAGE } })
+  })
+})
+
+describe('a new version of a package that holds only an extension', () => {
+  it('takes the place of the version held: the earlier integrations go once the extension is added, and stay when it is not', async () => {
+    for (const added of [false, true]) {
+      const made = createRig({ site: { manifest: { id: PACKAGE, name: 'Example package' }, integrations: [extensionDeclaration()], files: { 'blocker.crx': CRX } } })
+      rigs.push(made)
+      heldVersion(made, [scoreDeclaration()])
+      const extensions = fakeExtensions()
+      if (!added) extensions.answer = { installed: false, declined: true, reason: 'declined by the person' }
+      const runner = createInstallRunner({ ...made.deps, publisher: async () => ({ ok: true, publisher: { kind: 'unobservable' } }), siteExtensions: extensions, replace: async (origin) => made.integrations.change((rows) => ({ ok: true, entries: rows.filter((row) => row.origin !== origin) })).ok })
+      await runner.install({ hintedUrl: ORIGIN, askedBy: STORE })
+      expect(made.integrations.entries().some((entry) => entry.origin === OTHER)).toBe(!added)
+      expect(made.packageNames.of(added ? ORIGIN : OTHER)?.name).toBe(PACKAGE)
+    }
   })
 })
