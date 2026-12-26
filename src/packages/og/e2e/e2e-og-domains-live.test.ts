@@ -1,7 +1,7 @@
 // `.og` names on mainnet, live and opt-in (ORIVON_OG_LIVE=1; CI never sets it): the real light client, the default Ethereum
 // servers and the real IPFS network, no fixtures. One cold launch opens each name in a tab and records what the tab shows and
 // how long it took: names with a record open from IPFS under `ipfs://<name>`, a name whose record is a contract is said to be
-// unsupported, a name nobody holds or that holds nothing is "Nothing here", and a name that is not one label under `.og` is
+// unsupported, a name nobody holds or that holds nothing is "Nothing here", and a host that is no name under `.og` is
 // refused before anything is looked up. The light client's sync is timed on its own, before the first name is asked, so each
 // name's seconds run from the moment the client followed the chain. A content name opened twice in one run must be faster
 // the second time: the log windows read for it are kept. Needs the e2e build first and the network.
@@ -27,8 +27,8 @@ const CONTRACT_NAME = 'chaosroadsmint.og'
 /** Names held by someone, with nothing to open; and one nobody registered. */
 const EMPTY_NAMES = ['ecdn.og', 'orivon.og']
 const UNREGISTERED = `${Array.from(randomBytes(20), (byte) => String.fromCharCode(97 + (byte % 26))).join('')}.og`
-/** Not one label under `.og`: a label before the name, and a punycode label. */
-const REFUSED_NAMES = ['a.b.og', 'xn--nxasmq6b.og']
+/** No name under `.og`: more labels than a name holds, and a punycode label. */
+const REFUSED_NAMES = ['a.b.c.d.e.f.g.h.i.og', 'xn--nxasmq6b.og']
 
 /** The most a content name may take from the moment the light client follows the chain. */
 const CONTENT_WITHIN_MS = 30_000
