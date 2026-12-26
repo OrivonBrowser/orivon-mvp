@@ -221,6 +221,17 @@ describe('the tab the anchor is asked on', () => {
     expect(rig.calls).toEqual(['activate activity'])
   })
 
+  it('is a wallet tab that is at another place, asked where it stands: loading the activity page would lose what the person typed and end what they were confirming', async () => {
+    const rig = tabsRig([{ id: 'other', url: 'https://a.example/' }, { id: 'send', url: 'orivon://wallet/send' }])
+    await expect(openAnchorTab(rig.window)).resolves.toBe('send')
+    expect(rig.calls).toEqual(['activate send'])
+  })
+
+  it('is the activity tab before any other wallet tab', async () => {
+    const rig = tabsRig([{ id: 'send', url: 'orivon://wallet/send' }, { id: 'activity', url: ANCHOR_URL }])
+    await expect(openAnchorTab(rig.window)).resolves.toBe('activity')
+  })
+
   it('is the shell\'s own page opened for the purpose, never an orivon address given to createTab, and is waited for until it has loaded', async () => {
     const rig = tabsRig([{ id: 'other', url: 'https://a.example/' }])
     let tab: string | undefined
