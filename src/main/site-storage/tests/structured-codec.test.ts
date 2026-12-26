@@ -242,3 +242,25 @@ describe.each(IMPLEMENTATIONS)('the structured codec, %s', (_name, make) => {
     expect(() => codec.decode({ $t: 'typed', k: 'Uint8Array', buf: { $t: 'ref', id: 0 }, o: 0, n: 0 })).toThrow()
   })
 })
+
+describe('an array that declares a length far past what it lists', () => {
+  it('is decoded without setting memory aside for the places it does not fill', () => {
+    const declared = 32 * 1024 * 1024
+    const before = process.memoryUsage().heapUsed
+    const out = structuredCodec().decode(Array.from({ length: 4 }, () => ({ $t: 'arr', n: declared, i: [[7, 'x']], p: [] }))) as unknown[][]
+    expect(process.memoryUsage().heapUsed - before).toBeLessThan(100 * 1024 * 1024)
+    for (const each of out) {
+      expect(each.length).toBe(declared)
+      expect(Object.keys(each)).toEqual(['7'])
+    }
+  })
+
+  it('keeps its holes and its length, whether it lists nothing, one item or its last one', () => {
+    const decode = (n: number, i: ReadonlyArray<readonly [number, string]>): unknown[] => structuredCodec().decode({ $t: 'arr', n, i, p: [] }) as unknown[]
+    expect(decode(3, [])).toEqual(new Array(3))
+    const far = decode(5000, [[4999, 'z']])
+    expect([far.length, Object.keys(far), far[4999]]).toEqual([5000, ['4999'], 'z'])
+    const none = decode(5000, [])
+    expect([none.length, Object.keys(none)]).toEqual([5000, []])
+  })
+})
