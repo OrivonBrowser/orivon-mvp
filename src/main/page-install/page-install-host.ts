@@ -17,6 +17,10 @@ import type { InstallRules } from './install-rules.js'
 import type { SheetAnswer } from './install-sheet-overlay.js'
 import { buildSheetView } from './sheet-view.js'
 import type { SheetView } from './sheet-view.js'
+import { drawnLine } from '../../standards/decoders/hidden-characters.js'
+
+/** The longest name the bubble draws, as the sheet's own. */
+const MAX_NAME = 120
 
 export interface PageInstallDeps {
   /** A private window adds no integration, so a request there is refused before anything is read. */
@@ -65,7 +69,7 @@ export function createPageInstallHost (deps: PageInstallDeps): InstallHost {
     call.abandoned.addEventListener('abort', onAbandoned, { once: true })
     const unwatch = deps.watch(sender, onAbandoned)
     // Written by the sheet's callback and read after the install: held in an object so the reads are not narrowed to what they were before it ran.
-    const seen: { answer?: SheetAnswer, shown?: { readonly view: SheetView, readonly update: boolean, readonly package: string, readonly hasGui: boolean } } = {}
+    const seen: { answer?: SheetAnswer, shown?: { readonly view: Pick<SheetView, 'name' | 'picture'>, readonly update: boolean, readonly package: string, readonly hasGui: boolean } } = {}
     try {
       const result = await install.install({
         hintedUrl: `${at.origin}/`,
@@ -86,8 +90,10 @@ export function createPageInstallHost (deps: PageInstallDeps): InstallHost {
           }
         }
       })
-      const { shown } = seen
-      const dismissed = turnedAway(seen.answer)
+      const extensions = result.outcome === 'refused' ? undefined : result.extensionsAsked
+      const shown = seen.shown ?? (extensions === undefined ? undefined : { view: { name: drawnLine(extensions.title ?? extensions.package, MAX_NAME, '…'), picture: undefined }, update: extensions.update, package: extensions.package, hasGui: extensions.hasGui })
+      // A question of the extension's own that ends without an Add counts as a sheet turned away does, unless the page or its tab ended it.
+      const dismissed = turnedAway(seen.answer) || (extensions !== undefined && result.outcome === 'cancelled' && !stop.signal.aborted)
       if (result.outcome === 'refused') log(`[page-install] ${origin}'s request was refused: ${result.refusals.map((refusal) => `${refusal.code}: ${refusal.words}`).join('; ')}`)
       if (result.outcome !== 'installed' || shown === undefined) return { outcome: result.outcome === 'cancelled' ? 'cancelled' : 'refused', dismissed, sheeted: shown !== undefined }
       try {

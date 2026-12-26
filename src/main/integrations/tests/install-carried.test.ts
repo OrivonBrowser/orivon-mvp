@@ -6,6 +6,7 @@ import type { CarriedFile, CarriedInstall, HeldCarried, SiteExtensions } from '.
 import type { Integration } from '../../../contracts/index.js'
 import { ORIGIN, createRig, scoreDeclaration, sha256 } from './install-rig.js'
 import type { Rig } from './install-rig.js'
+import { PACKAGE, PAGE_CONTENT, pageOf, rootOf } from './page-install-rig.js'
 
 const rigs: Rig[] = []
 afterEach(() => { for (const made of rigs.splice(0)) made.dispose() })
@@ -156,5 +157,25 @@ describe('adding an extension a site carries', () => {
     made.script.press = CANCEL
     expect(await install({ hintedUrl: `${ORIGIN}/` })).toEqual({ outcome: 'cancelled' })
     expect(extensions.installs).toEqual([])
+  })
+})
+
+describe('a page that asks for a package made only of an extension', () => {
+  async function ask (answer: CarriedInstall): Promise<{ readonly result: unknown, readonly sheeted: number }> {
+    const extensions = fakeExtensions()
+    extensions.answer = answer
+    const made = createRig({ content: PAGE_CONTENT, site: { manifest: { id: PACKAGE, name: 'Example package' }, integrations: [extensionDeclaration()], files: { 'blocker.crx': CRX } } })
+    rigs.push(made)
+    const runner = createInstallRunner({ ...made.deps, publisher: async () => ({ ok: true, publisher: { kind: 'unobservable' } }), siteExtensions: extensions })
+    const page = pageOf(await rootOf(made))
+    return { result: await runner.install({ hintedUrl: ORIGIN, askedBy: page.askedBy, page }), sheeted: page.sheet.mock.calls.length }
+  }
+
+  it('says the extension\'s question was put, for an Add and for a Cancel', async () => {
+    const added = await ask({ installed: true })
+    expect(added.sheeted).toBe(0)
+    expect(added.result).toMatchObject({ outcome: 'installed', extensionsAsked: { package: PACKAGE, update: false } })
+    const declined = await ask({ installed: false, declined: true, reason: 'declined' })
+    expect(declined.result).toMatchObject({ outcome: 'cancelled', extensionsAsked: { package: PACKAGE } })
   })
 })

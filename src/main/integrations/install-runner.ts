@@ -129,11 +129,19 @@ export interface InstallRunRequest extends InstallPlanRequest {
   readonly page?: PageInstall | undefined
 }
 
+/** A package made only of an extension, asked for by a page: the extension's own question is put in place of the page's sheet, and this is what the page's end of it is told with. */
+export interface ExtensionsAsked {
+  readonly package: string
+  readonly title: string | undefined
+  readonly hasGui: boolean
+  readonly update: boolean
+}
+
 export type InstallRunResult =
   /** Every integration asked about is added, except an extension that was refused (the person is told so). `bundleHash` is set when the site's files were pinned for them. */
-  | { readonly outcome: 'installed', readonly ids: readonly string[], readonly bundleHash: string | undefined }
+  | { readonly outcome: 'installed', readonly ids: readonly string[], readonly bundleHash: string | undefined, readonly extensionsAsked?: ExtensionsAsked }
   /** The person did not press 'Add to browser'. Nothing was written. */
-  | { readonly outcome: 'cancelled' }
+  | { readonly outcome: 'cancelled', readonly extensionsAsked?: ExtensionsAsked }
   /** Nothing was asked or written, for these reasons. */
   | { readonly outcome: 'refused', readonly refusals: readonly (Refusal | RunRefusal)[] }
 
@@ -370,8 +378,9 @@ async function installWithCarried (deps: InstallRunDeps, request: InstallRunRequ
   if (first !== undefined && first.result.outcome !== 'installed') return first
   const extensions = await installCarried(deps, plan, carried, request)
   if (first === undefined) {
-    if (extensions.outcome !== 'installed') return { result: extensions, items: [], updated: [] }
-    return { result: { outcome: 'installed', ids: extensions.ids, bundleHash: undefined }, items: [], updated: [], ...(extensions.notAdded === undefined ? {} : { notAdded: extensions.notAdded }) }
+    const asked = request.page === undefined ? {} : { extensionsAsked: extensionsAskedOf(plan) }
+    if (extensions.outcome !== 'installed') return { result: extensions.outcome === 'cancelled' ? { ...extensions, ...asked } : extensions, items: [], updated: [] }
+    return { result: { outcome: 'installed', ids: extensions.ids, bundleHash: undefined, ...asked }, items: [], updated: [], ...(extensions.notAdded === undefined ? {} : { notAdded: extensions.notAdded }) }
   }
   const base = first.result
   if (base.outcome !== 'installed') return first
@@ -380,6 +389,9 @@ async function installWithCarried (deps: InstallRunDeps, request: InstallRunRequ
   }
   return { ...first, result: { ...base, ids: [...base.ids, ...extensions.ids] }, ...(extensions.notAdded === undefined ? {} : { notAdded: extensions.notAdded }) }
 }
+
+const extensionsAskedOf = (plan: InstallPlan): ExtensionsAsked =>
+  ({ package: plan.package?.name ?? '', title: plan.package?.record.title, hasGui: plan.package?.record.info?.gui !== undefined, update: plan.package?.replaces !== undefined })
 
 /** What a page's sheet waits with: the turn it gives up while the person decides, and the plan of the same files made again against what is installed once the turn is back. */
 function waitFor (deps: InstallRunDeps, request: InstallRunRequest, plan: InstallPlan, items: readonly PlanItem[], turn: Turn): PageWait {
