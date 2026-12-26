@@ -314,7 +314,11 @@ export function installPageDoors (bridge: DoorBridge, doors: readonly DrawnDoor[
     }
 
     for (const method of door.methods) {
-      const call = function (...args: unknown[]): Promise<unknown> { return ask(call, method, args) }
+      // An async function, since web3.js tells a provider that answers a promise from one that takes a callback by that. A callback given beside the arguments has nowhere to go.
+      const call = async function (...args: unknown[]): Promise<unknown> {
+        while (args.length > 1 && typeof args[args.length - 1] === 'function') args.pop()
+        return await ask(call, method, args)
+      }
       member(method, call)
     }
     for (const [name, value] of Object.entries(door.constants ?? {})) member(name, () => value)

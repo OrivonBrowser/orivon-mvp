@@ -14,8 +14,8 @@
 import type { PlainValue } from '../../../wallet/crypto.js'
 import { decodePlain, encodePlain } from '../../../wallet/plain-wire.js'
 
-/** The longest event, state or value the rules allow. */
-export const MAX_PAGE_TEXT = 524_288
+/** The longest event, state or value the rules allow: under the bytes one call may carry (`USE_LIMITS.callPayloadBytes`), and over a full Ethereum block. */
+export const MAX_PAGE_TEXT = 1_000_000
 
 export interface KeyAsk { readonly scheme: string, readonly path: string }
 

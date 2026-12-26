@@ -13,7 +13,7 @@ const answered = async (program: Program) => await runPage(request, null, progra
 const internal = { do: 'fail', error: JSON.stringify({ code: -32603, message: 'Internal error' }) }
 const never: Ending = { do: 'answer' }
 // Each quote mark is written as two characters in the arguments and as four in the target that holds them.
-const quotes = '"'.repeat(140_000)
+const quotes = '"'.repeat(Math.ceil(MAX_PAGE_TEXT / 4))
 
 describe('a step of a page\'s request', () => {
   it.each<[string, (steps: Steps) => Promise<Ending>]>([

@@ -1613,7 +1613,7 @@
           "name": "event",
           "type": {
             "kind": "string",
-            "maxLength": 524288
+            "maxLength": 1000000
           }
         },
         {
@@ -1622,7 +1622,7 @@
             "kind": "nullable",
             "of": {
               "kind": "string",
-              "maxLength": 524288
+              "maxLength": 1000000
             }
           }
         }
@@ -1645,19 +1645,19 @@
           },
           "state": {
             "kind": "string",
-            "maxLength": 524288
+            "maxLength": 1000000
           },
           "value": {
             "kind": "string",
-            "maxLength": 524288
+            "maxLength": 1000000
           },
           "error": {
             "kind": "string",
-            "maxLength": 524288
+            "maxLength": 1000000
           },
           "rows": {
             "kind": "string",
-            "maxLength": 524288
+            "maxLength": 1000000
           },
           "also": {
             "kind": "array",
@@ -1678,7 +1678,7 @@
           },
           "target": {
             "kind": "string",
-            "maxLength": 524288
+            "maxLength": 1000000
           },
           "keys": {
             "kind": "array",

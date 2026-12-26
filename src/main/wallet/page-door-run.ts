@@ -15,7 +15,7 @@ import type { SiteNonces } from './site-nonces.js'
 
 /** The most steps one request takes, and the longest event, state or value the rules allow. */
 export const MAX_STEPS = 64
-export const MAX_TEXT = 524_288
+export const MAX_TEXT = 1_000_000
 const MAX_ROWS = 64
 const MAX_CODE = 96
 const MAX_ALSO = 32

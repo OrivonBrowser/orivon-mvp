@@ -249,6 +249,14 @@ describe('the event emitter', () => {
   })
 })
 
+describe('what web3.js asks of a provider', () => {
+  it('is an async request, and a callback beside the payload does not stop the call', async () => {
+    const { provider } = rig()
+    expect(provider.request.constructor.name).toBe('AsyncFunction')
+    await expect(provider.request({ method: 'x_w' }, () => {})).resolves.toBe('x_w!')
+  })
+})
+
 describe('what a page may do to the provider', () => {
   it('adds a member of its own, and calls request through a Proxy of it, but cannot swap request', async () => {
     const { provider } = rig()
