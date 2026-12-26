@@ -309,6 +309,18 @@ describe('a call that holds nested calls, and names it shows', () => {
     expect(applyWords(FACTS, words).chips.map((chip) => chip.kind)).toContain('caution')
   })
 
+  it('finds a call Orivon reads itself behind any other, and asks at the risk of the gravest', () => {
+    const abi = parseAbi(['function setApprovalForAll(address operator, bool approved)', 'function owner()', 'function approve(address spender, uint256 amount)'])
+    const call = (functionName: string, args: readonly unknown[]): Uint8Array => bytes(encodeFunctionData({ abi, functionName, args } as never))
+    const forAll = call('setApprovalForAll', [RESOLVER, true])
+    for (const before of [call('owner', []), call('approve', [RESOLVER, 5n]), Uint8Array.of(1, 2, 3), bytes('0x12345678'), setAddress('alice.eth')]) {
+      const { words, risk } = judged([both], multicall(before, forAll))
+      expect(risk).toEqual({ risk: 'severe', row: 'own-call' })
+      expect(words.kind === 'plain' && words.why === 'own' && words.chips[0]).toContain('move ALL your tokens')
+    }
+    expect(judged([both], multicall(call('owner', []))).risk).toEqual({ risk: 'high', row: 'own-call' })
+  })
+
   it('is Low when every call it makes is explained and nothing is flagged, at level 3', () => {
     expect(judged([both]).risk).toEqual({ risk: 'low', row: 'agreed' })
   })

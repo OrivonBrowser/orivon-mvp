@@ -393,6 +393,8 @@ export const paymentsSubsystem: Subsystem = {
       facilitatorFor: (facilitatorId, origin) => services.facilitators(origin).find((facilitator) => facilitator.id === facilitatorId) ?? dev?.facilitatorFor(facilitatorId),
       rules: () => rulesSource.rules(),
       ruleContext: (unit) => rulesSource.ruleContext(unit),
+      // The prices come with what the person holds.
+      readPrices: async (origin) => { await services.holdings(origin) },
       ...services.holds === undefined ? {} : { holds: services.holds },
       tabIsLive: (sender, origin) => environment?.tabIsLive(sender, origin) ?? false,
       heldSends: services.heldSends,

@@ -337,6 +337,21 @@ describe('what a call leaves in the router', () => {
     emptied(execute([COMMAND.V3_SWAP_EXACT_IN, ROUTER_COMMAND.UNWRAP_WETH], [exactIn(THIS, 10n ** 18n, DAI, WETH, true), inputs.unwrapWeth(SENDER, 0n)]))
   })
 
+  it('counts what a step that may be skipped would leave there, and not what it would take out', () => {
+    stays(execute([COMMAND.PERMIT2_TRANSFER_FROM | 0x80], [addr(DAI, THIS, 10n ** 18n)]), 'DAI stays in the router, where anyone can take it')
+    stays(execute([COMMAND.V3_SWAP_EXACT_IN | 0x80], [exactIn(THIS, 10n ** 18n, DAI, USDC, true)]), 'The result stays in the router')
+    emptied(execute([COMMAND.V3_SWAP_EXACT_IN | 0x80, COMMAND.SWEEP], [exactIn(THIS, 10n ** 18n, DAI, USDC, true), addr(USDC, SENDER, 0n)]))
+    // Skipped, the unwrap leaves WETH, which is swept; run, it leaves Ether, which is not.
+    stays(execute([COMMAND.WRAP_ETH, ROUTER_COMMAND.UNWRAP_WETH | 0x80, COMMAND.SWEEP], [inputs.wrapEth(THIS, FIVE), inputs.unwrapWeth(THIS, 0n), addr(WETH, SENDER, 0n)], FIVE), 'ETH stays in the router')
+    stays(execute([COMMAND.WRAP_ETH | 0x80, COMMAND.SWEEP], [inputs.wrapEth(THIS, FIVE), addr('0x0000000000000000000000000000000000000000', SENDER, 0n)], FIVE), 'WETH stays in the router')
+  })
+
+  it('takes one amount out once when the coin sent and a token pulled are both there', () => {
+    const pulled = addr(WETH, THIS, FIVE)
+    stays(execute([COMMAND.WRAP_ETH, COMMAND.PERMIT2_TRANSFER_FROM, COMMAND.V3_SWAP_EXACT_IN], [inputs.wrapEth(THIS, FIVE), pulled, exactIn(SENDER, FIVE, WETH, USDC, false)], FIVE), 'WETH stays in the router')
+    emptied(execute([COMMAND.WRAP_ETH, COMMAND.PERMIT2_TRANSFER_FROM, COMMAND.V3_SWAP_EXACT_IN], [inputs.wrapEth(THIS, FIVE), pulled, exactIn(SENDER, 2n * FIVE, WETH, USDC, false)], FIVE))
+  })
+
   it('does not say the router pays when the person does and the amount is the router\'s whole balance', () => {
     const data = execute([COMMAND.V3_SWAP_EXACT_IN], [exactIn(SENDER, 1n << 255n, DAI, USDC, true)])
     const reading = readEthPayload(data)

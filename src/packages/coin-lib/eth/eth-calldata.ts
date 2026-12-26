@@ -1,7 +1,7 @@
 // Reads the call a transaction makes to a contract, for the few functions that move or hand over tokens. Every one of
 // them takes only fixed-size arguments, so the data is the selector and one 32-byte word per argument. A contract runs a
-// call that has more, or whose address or flag words carry stray bits, so those are read as the contract reads them and
-// said; data too short reads as an unknown call. Selectors are computed from the signatures below.
+// call that has more, or whose address or flag words carry stray bits, and an older one reads words the data leaves out as
+// zeros, so those are read as the contract reads them and said. Selectors are computed from the signatures below.
 import { keccak_256 } from '@noble/hashes/sha3.js'
 import { bytesToHex } from '@noble/hashes/utils.js'
 import { toChecksumAddress } from '../sign-payloads/eth-address.js'
@@ -167,15 +167,18 @@ function cleaned (signature: Signature, words: readonly Word[]): { words: readon
   return { words: read, stray: read.some((word, at) => word !== words[at]) }
 }
 
-/** What a call to a function this file knows says, or null for any other call, or for data too short for its function. */
+/** What a call to a function this file knows says, or null for any other call, or for a selector with no argument at all. */
 export function readKnownCall (contract: string, chainId: bigint, data: Uint8Array): EthReading | null {
   const selector = selectorOf(data)
   if (selector === null) return null
   for (const signature of BY_SELECTOR.get(selector.slice(2)) ?? []) {
     const extra = data.length - 4 - WORD * signature.words
-    if (extra < 0 || (signature.onlyAt !== undefined && signature.onlyAt !== contract)) continue
-    const sent = Array.from({ length: signature.words }, (_, index) => BigInt(`0x${bytesToHex(data.subarray(4 + WORD * index, 4 + WORD * (index + 1)))}`))
-    const { words, stray } = cleaned(signature, sent)
+    // A contract that checks the length refuses short data; one that does not reads zeros for what is missing.
+    const short = extra < 0
+    if ((short && (data.length <= 4 || signature.strict === true)) || (signature.onlyAt !== undefined && signature.onlyAt !== contract)) continue
+    const sent = Array.from({ length: signature.words }, (_, index) => BigInt(`0x${bytesToHex(data.subarray(4 + WORD * index, 4 + WORD * (index + 1))).padEnd(2 * WORD, '0')}`))
+    const { words, stray: bits } = cleaned(signature, sent)
+    const stray = bits || short
     const reading = signature.read(words, { contract, chainId })
     if (reading === null) continue
     const added = [...stray ? [STRAY_BITS] : [], ...extra > 0 ? [`It carries ${extra.toString()} ${extra === 1 ? 'byte' : 'bytes'} after the call that the browser cannot read`] : []]

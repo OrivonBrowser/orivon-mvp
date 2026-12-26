@@ -80,12 +80,24 @@ interface NestedWords {
   readonly hidden: boolean
 }
 
-/** What Orivon's own reading says of a call made inside another, when it is one of the functions it reads or keeps for itself. */
-function ownCall (input: WordsInput, data: Uint8Array): NoWords {
-  const read = input.chainId === undefined ? null : readKnownCall(input.contract, BigInt(input.chainId), data)
-  const risk = read?.severe === true || read?.unlimited === true || read?.kind === 'approval-for-all' ? 'severe' : 'high'
-  const said = read === null ? ['A call inside it is one Orivon reads itself'] : [`A call inside it: ${read.headline}`, ...read.warnings]
-  return { kind: 'plain', why: 'own', risk, chips: said }
+/** Whether a call made inside another is one Orivon reads or keeps for itself. One a provider says makes calls is not: it is refused as such. */
+function isOwn (input: WordsInput, data: Uint8Array): boolean {
+  if (data.length < SELECTOR_BYTES || !isClaimedSelector(selectorOf(data))) return false
+  const picked = pickWords(input.functions, selectorOf(data))
+  return picked.kind !== 'words' || picked.fn.calls === undefined
+}
+
+/** What Orivon's own reading says of the calls made inside another that it reads or keeps for itself: all of them, the gravest first, at the risk of the gravest. */
+function ownCalls (input: WordsInput, items: readonly Uint8Array[]): NoWords {
+  const read = items.map((data) => {
+    const reading = input.chainId === undefined ? null : readKnownCall(input.contract, BigInt(input.chainId), data)
+    return {
+      severe: reading?.severe === true || reading?.unlimited === true || reading?.kind === 'approval-for-all',
+      said: reading === null ? ['A call inside it is one Orivon reads itself'] : [`A call inside it: ${reading.headline}`, ...reading.warnings]
+    }
+  })
+  const gravestFirst = [...read.filter((each) => each.severe), ...read.filter((each) => !each.severe)]
+  return { kind: 'plain', why: 'own', risk: gravestFirst[0]?.severe === true ? 'severe' : 'high', chips: [...new Set(gravestFirst.flatMap((each) => each.said))] }
 }
 
 /**
@@ -95,20 +107,21 @@ function ownCall (input: WordsInput, data: Uint8Array): NoWords {
  * they agree on, the flags and how many of them explain it.
  */
 function nestedWords (input: WordsInput, by: string, items: readonly Uint8Array[]): NestedWords | NoWords {
+  // Looked for in every item before any is explained: where the page put one, and what stands before it, changes nothing.
+  const own = items.filter((data) => isOwn(input, data))
+  if (own.length > 0) return ownCalls(input, own)
   const sentences: DrawnPart[][] = []
   const total = { explainers: Number.POSITIVE_INFINITY, movesValue: false, grantsPower: false, unknownKey: false, hidden: items.length > MAX_EXPLAINED_ITEMS }
   for (const data of items) {
     if (data.length < SELECTOR_BYTES) return noFit(by, 'item-short')
     const selector = selectorOf(data)
     const picked = pickWords(input.functions, selector)
-    // A call that makes calls is refused below as such; any other that Orivon reads itself is said in Orivon's words.
-    if (isClaimedSelector(selector) && !(picked.kind === 'words' && picked.fn.calls !== undefined)) return ownCall(input, data)
     if (picked.kind === 'disagree') return { kind: 'plain', why: 'disagree', chip: DISAGREE_CHIP }
     if (picked.kind !== 'words') return noFit(by, 'item-unexplained')
-    const own = pickWords(input.functions.filter((provider) => provider.by === by), selector)
-    if (own.kind !== 'words') return noFit(by, 'item-unexplained')
-    if (picked.fn.calls !== undefined || own.fn.calls !== undefined) return noFit(by, 'item-nested')
-    const explanation = explainCall({ ...own.fn, movesValue: picked.fn.movesValue, grantsPower: picked.fn.grantsPower }, data)
+    const mine = pickWords(input.functions.filter((provider) => provider.by === by), selector)
+    if (mine.kind !== 'words') return noFit(by, 'item-unexplained')
+    if (picked.fn.calls !== undefined || mine.fn.calls !== undefined) return noFit(by, 'item-nested')
+    const explanation = explainCall({ ...mine.fn, movesValue: picked.fn.movesValue, grantsPower: picked.fn.grantsPower }, data)
     if (!explanation.ok) return noFit(by, explanation.reason)
     sentences.push([...drawCall(explanation.call, input.signer, true).sentence])
     // Only the sentence is drawn of a call made, so an argument it does not name is shown nowhere.

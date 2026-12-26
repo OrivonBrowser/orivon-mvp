@@ -117,7 +117,7 @@ function amountOf (units: bigint, decimals: number): string {
 export const priceWords = (value: string, unit: string): string => `${value} ${unit}`
 
 function feeWords (route: Route, words: RouteWords): string {
-  const priced = totalFee(route, words.rule.priceFee)
+  const priced = totalFee(route, words.rule)
   if (priced !== undefined) return priced === 0n ? 'fee none' : `fee ${amountOf(priced, words.rule.unit.decimals)} ${words.rule.unit.symbol}`
   const owed = new Map<string, { readonly fee: LegFee, total: bigint }>()
   for (const fee of route.legs.flatMap(feesOf)) {

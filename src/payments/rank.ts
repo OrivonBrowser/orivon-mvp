@@ -43,7 +43,7 @@ function position(priority: readonly string[], facilitator: string): number {
 
 function keyOf(route: Route, context: RankContext, verdict: RuleVerdict): RankKey {
   const score = ratingOf(route.score)
-  const fee = totalFee(route, context.rule.priceFee)
+  const fee = totalFee(route, context.rule)
   const wantsLightning = prefersLightning(context.rules, route.paymentType, context.ignoreOnce)
   return {
     blocked: verdict.broken.length,

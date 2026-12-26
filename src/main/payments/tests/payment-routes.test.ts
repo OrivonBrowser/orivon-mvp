@@ -59,7 +59,7 @@ describe('the words of a row', () => {
 
   it('drops a transfer in the same asset from the steps, and writes a fee the browser cannot price in the coin it is paid in', () => {
     const swap = leg()
-    const transfer = leg({ from: USDC, mechanism: 'transfer', facilitator: 'dex-b', fee: { asset: ETH, amount: 21_000_000_000_000n } })
+    const transfer = leg({ from: USDC, mechanism: 'transfer', facilitator: 'dex-b', input: swap.output, fee: { asset: ETH, amount: 21_000_000_000_000n } })
     const view = routeView(route([swap, transfer]), { broken: [], waived: [] }, 0, 'r1', { address: '0x2222222222222222222222222222222222222222' }, NO_RULES, words({ rule: { unit: { symbol: 'USD', decimals: 2 }, priceFee: () => undefined } }))
     expect(view.path).toBe('0.001 ETH (Ethereum) -> USDC (Uniswap)')
     expect(view.fee).toBe('fee 0.000421 ETH')

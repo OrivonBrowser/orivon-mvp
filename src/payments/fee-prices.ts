@@ -8,6 +8,9 @@ import type { AssetRef, LegFee } from './types.js'
 /** A price older than this says too little about what a fee costs now. */
 export const FEE_PRICE_TTL_MS = 60 * 60_000
 
+/** How far a rate may stand from the kept prices before the difference counts as a cost, in percent: a price moves this much inside the hour one is kept. */
+export const RATE_MARGIN_PERCENT = 5n
+
 const SCALE = 18
 /** The decimals of the coins a fee is paid in. A dollar stablecoin and the dollar are one dollar. */
 const COIN_DECIMALS: Readonly<Record<string, number>> = { ETH: 18, BTC: 8, USDC: 6 }
@@ -37,6 +40,17 @@ export function createFeePrices (now: () => number): FeePrices {
     return price === undefined || price === 0n ? undefined : (usd * 10n ** BigInt(unit.decimals) + price - 1n) / price
   }
 
+  const priceOf = ({ asset, amount }: LegFee, unit: RuleContext['unit']): bigint | undefined => {
+    if (amount === 0n) return 0n
+    const symbol = symbolOf(asset)
+    const decimals = COIN_DECIMALS[symbol]
+    const price = dollarsOf(symbol)
+    if (decimals === undefined || price === undefined) return undefined
+    // Rounded up: a limit must not be passed by a fraction dropped.
+    const scale = 10n ** BigInt(decimals)
+    return inUnit((amount * price + scale - 1n) / scale, unit)
+  }
+
   return {
     note (asset, usd) {
       const parsed = parseUnits(usd, SCALE)
@@ -44,15 +58,14 @@ export function createFeePrices (now: () => number): FeePrices {
     },
     context: (unit) => ({
       unit,
-      priceFee: (fee: LegFee) => {
-        if (fee.amount === 0n) return 0n
-        const symbol = symbolOf(fee.asset)
-        const decimals = COIN_DECIMALS[symbol]
-        const price = dollarsOf(symbol)
-        if (decimals === undefined || price === undefined) return undefined
-        // Rounded up: a limit must not be passed by a fraction dropped.
-        const scale = 10n ** BigInt(decimals)
-        return inUnit((fee.amount * price + scale - 1n) / scale, unit)
+      priceFee: (fee: LegFee) => priceOf(fee, unit),
+      rateLoss: ({ from, to, input, output }) => {
+        // The coins of a test network are worth nothing, whatever a pool there says.
+        if (from.asset === to.asset || [from, to].some(({ asset }) => asset.includes('@'))) return undefined
+        const paid = priceOf({ asset: from, amount: input }, unit)
+        const got = priceOf({ asset: to, amount: output }, unit)
+        if (paid === undefined || got === undefined) return undefined
+        return (paid - got) * 100n > paid * RATE_MARGIN_PERCENT ? paid - got : 0n
       },
       fromDollars: (dollars) => {
         const parsed = parseUnits(dollars, SCALE)

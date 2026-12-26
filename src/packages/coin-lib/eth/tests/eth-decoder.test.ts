@@ -214,9 +214,12 @@ describe('the facts of a transaction', () => {
     expect(readEthPayload(call('0x6666666666666666666666666666666666666666', '87517c45', ...words))).toMatchObject({ kind: 'contract-call' })
   })
 
-  it('reads a call whose data is too short for its function as an unknown call, never as a guess', () => {
-    const shorter = transaction({ to: USDC, data: `0x095ea7b3${addressWord(SPENDER)}` })
-    expect(readEthPayload(shorter)?.kind).toBe('contract-call')
+  it('reads the words a call leaves out as zeros, as a contract that does not check its length would, and asks at the top', () => {
+    const cut = readEthPayload(transaction({ to: USDC, data: `0x095ea7b3${addressWord(SPENDER)}80` }))
+    expect(cut).toMatchObject({ kind: 'approval', unlimited: true, spender: SPENDER, severe: true })
+    expect(cut?.warnings).toContain('Its arguments are not written as this function writes them')
+    expect(readEthPayload(transaction({ to: USDC, data: '0x095ea7b3' }))?.kind).toBe('contract-call')
+    expect(readEthPayload(transaction({ to: PERMIT2, data: `0x87517c45${addressWord(USDC)}` }))?.kind).toBe('contract-call')
   })
 
   it('names what a contract would do with bytes past the arguments, and says they are there', () => {
