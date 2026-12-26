@@ -56,4 +56,21 @@ describe('installAuth', () => {
     contents.emit('did-navigate', {}, 'http://b.test/')
     expect(answered).toHaveBeenCalledWith(null)
   })
+
+  it('watches a view once, however often it comes back to its tab', () => {
+    const listeners: Array<{ tabCreated?: (contents: unknown, window: undefined) => void, viewReplaced?: (old: unknown, contents: unknown) => void }> = []
+    const first = Object.assign(new EventEmitter(), { id: 8 })
+    const second = Object.assign(new EventEmitter(), { id: 9 })
+    const services = {
+      windows: { findTab: () => null, all: () => [] },
+      tabLifecycle: { subscribe: (listener: (typeof listeners)[number]) => { listeners.push(listener); return () => undefined } }
+    } as unknown as ShellServices
+    installAuth.install(new EventEmitter() as never, services, {} as never, {} as never)
+    listeners[0]?.tabCreated?.(first, undefined)
+    for (let step = 0; step < 3; step++) {
+      listeners[0]?.viewReplaced?.(first, second)
+      listeners[0]?.viewReplaced?.(second, first)
+    }
+    expect([first.listenerCount('did-navigate'), second.listenerCount('did-navigate')]).toEqual([1, 1])
+  })
 })
