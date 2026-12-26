@@ -2,6 +2,7 @@
 // which loader answers first and the count over the list. `load-order-view.ts` draws them; Settings reads `loadOrderSummary` for
 // its one line. Pure.
 import type { IntegrationMark } from '../../../trust/integration-mark.js'
+import { quotedWords } from '../../../trust/quoted-words.js'
 import { BUILTIN_ROW_IDS, loadSlotsOf, rowWordsOf } from '../../../protocols/resolution/load-order.js'
 import type { LoadRow, TableSource } from '../../../protocols/resolution/load-order.js'
 import { recordTypeName } from '../../../protocols/resolution/record-type-words.js'
@@ -77,7 +78,7 @@ const NOTES: Readonly<Record<typeof BUILTIN_ROW_IDS[number], string>> = {
 export function installedNote (row: LoadOrderRow): string {
   const brought = row.site === undefined ? 'An integration you added' : `Brought by ${row.site}`
   const server = row.endpoint !== undefined && URL.canParse(row.endpoint) ? new URL(row.endpoint).host : undefined
-  const says = row.note === undefined ? brought : `${brought}, which says: "${row.note}"`
+  const says = row.note === undefined ? brought : `${brought}, which says: ${quotedWords(row.note)}`
   return server !== undefined && recordTypeDefinition(row.kind ?? '')?.readerChecks === true ? `Verified. ${says}; ${server} sees which content you open` : says
 }
 
