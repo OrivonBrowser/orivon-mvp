@@ -61,7 +61,7 @@ import type { UsesBrowser, UsesSource } from './uses-facts.js'
 export type DomainRefusal = ChangeRefusal | RemoveRefusal | 'invalid-request' | 'unavailable' | 'turned-off' | 'in-step' | 'failed' | 'declined' | 'half-set-aside'
 
 export type DomainReply =
-  | { readonly ok: true, readonly copy?: string, readonly records?: number, readonly release?: string, readonly leftover?: string, readonly folderRemains?: true }
+  | { readonly ok: true, readonly copy?: string, readonly records?: number, readonly release?: string, readonly leftover?: string, readonly folderRemains?: true, readonly keptFilesRemain?: true }
   | { readonly ok: false, readonly reason: DomainRefusal, readonly detail?: string }
 
 export interface IntegrationsDomainDeps extends KeptCommandDeps, UnpackedCommandDeps, PackageCommandDeps, LinkChoiceDeps {
@@ -356,8 +356,8 @@ export function integrationsDomain (deps: IntegrationsDomainDeps): InternalDomai
           }
           if (deps.remove === undefined) return { ok: false, reason: 'unavailable' }
           const result = await deps.remove(request.id)
-          // Removed all the same: the page says its files folder is still there, since nothing else will.
-          if (result.ok) return result.folderRemains === true ? { ok: true, folderRemains: true } : { ok: true }
+          // Removed all the same: the page says what is still there, since nothing else will.
+          if (result.ok) return { ok: true, ...(result.folderRemains === true ? { folderRemains: true as const } : {}), ...(result.keptFilesRemain === true ? { keptFilesRemain: true as const } : {}) }
           if (result.reason === 'unavailable') return { ok: false, reason: 'unavailable' }
           // `words` are set for a refusal a blocked file caused: they say which file and, for a row held for this run only, when it goes.
           return result.reason === 'unknown' ? reply('unknown-entry') : { ok: false, reason: result.reason, ...('words' in result && result.words !== undefined ? { detail: result.words } : {}) }
