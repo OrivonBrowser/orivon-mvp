@@ -2,7 +2,7 @@
  * Fails the build if code in src/ opens a native message box or error box
  * (`dialog.showMessageBox`, `showMessageBoxSync`, `showErrorBox`) anywhere
  * but the files that may, or raises an operating-system notification
- * (Electron's `Notification`) anywhere at all.
+ * (Electron's `Notification`) anywhere but where an extension asks for one.
  *
  * Every question the browser puts to the person is drawn in a panel of the
  * tab's own window (src/main/shell/question/): a native box is a separate OS
@@ -10,8 +10,8 @@
  * browser in one. The exceptions are the question panel's own fallback for a
  * question asked before any window exists, and the start-up failure box. The
  * OS file and folder pickers are not message boxes and are not matched. A
- * notification is the same break in another form, so it has no exceptions:
- * what the browser has to say it says in the window in use (`askQuestion`).
+ * notification is the same break: the browser raises none of its own, and says
+ * what it has to say in the window in use (`askQuestion`).
  *
  * SCOPE: git-tracked source under src/, tests excluded. Regex over the code
  * with comments blanked, not an AST (scripts/README.md limits a guard to
@@ -32,6 +32,11 @@ export const ALLOWED_FILES = new Map([
   ['src/main/shell/question/ask-question.ts', 'the question panel\'s fallback, for a question asked when no shell window exists'],
   ['src/main/startup/failed-start.ts', 'the start-up failure box: it runs before any window exists'],
   ['src/main/launch/unwritable-profile.ts', 'the start-up failure box for a profile nothing can be written in: it runs before any window exists']
+])
+
+/** The files that may raise an operating-system notification, each with why. */
+export const NOTIFICATION_FILES = new Map([
+  ['src/main/extension-platform/apis/notifications.ts', '`chrome.notifications`: an extension\'s own, under the permission the person gave it']
 ])
 
 const SOURCE = /^src\/.*\.(ts|tsx|mts|cts|js|mjs|cjs)$/
@@ -101,10 +106,11 @@ export function blankComments (text) {
 /**
  * @param {string} root Directory to check, typically the repo root.
  * @param {Map<string, string>} [allowed] Files that may open a native box.
+ * @param {Map<string, string>} [notifying] Files that may raise a notification.
  * @returns {{ ok: boolean, offenders: Array<{file: string, line: number, text: string}>,
  *   unreadable: Array<{file: string, error: string}>, error?: string }}
  */
-export function checkNativeDialogs (root, allowed = ALLOWED_FILES) {
+export function checkNativeDialogs (root, allowed = ALLOWED_FILES, notifying = NOTIFICATION_FILES) {
   const offenders = []
   const unreadable = []
   let files
@@ -132,7 +138,7 @@ export function checkNativeDialogs (root, allowed = ALLOWED_FILES) {
         if (BOXES.test(line) || COMPUTED.test(line)) offenders.push({ file, line: index + 1, text: line.trim() })
       })
     }
-    for (const line of notificationLines(blanked)) {
+    for (const line of notifying.has(file) ? [] : notificationLines(blanked)) {
       if (!offenders.some((offender) => offender.file === file && offender.line === line)) offenders.push({ file, line, text: (lines[line - 1] ?? '').trim() })
     }
   }
@@ -164,5 +170,5 @@ if (isInvokedDirectly(import.meta.url)) {
     }
     process.exit(1)
   }
-  console.log(`No native message box outside ${[...ALLOWED_FILES.keys()].length} allowed files, and no operating-system notification.`)
+  console.log(`No native message box outside ${[...ALLOWED_FILES.keys()].length} allowed files, and no operating-system notification but an extension\'s.`)
 }

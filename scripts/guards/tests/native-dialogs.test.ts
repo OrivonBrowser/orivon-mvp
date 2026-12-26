@@ -7,7 +7,7 @@ import { execFileSync } from 'node:child_process'
 import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { ALLOWED_FILES, blankComments, checkNativeDialogs } from '../native-dialogs.mjs'
+import { ALLOWED_FILES, blankComments, checkNativeDialogs, NOTIFICATION_FILES } from '../native-dialogs.mjs'
 
 /** A git repo whose tracked files are exactly those given. */
 const repo = (files: Record<string, string>): string => {
@@ -113,8 +113,17 @@ describe('operating-system notifications', () => {
     expect(offenders({ 'src/main/a.ts': 'const a = 1\nimport {\n  Notification\n} from \'electron\'\n' })).toEqual(['src/main/a.ts:3'])
   })
 
-  it('has no allow-list: the question panel\'s own file may not raise one either', () => {
+  it('gives the question panel\'s own file no exception', () => {
     expect(offenders({ 'src/main/shell/question/ask-question.ts': 'new Notification({})\n' })).toEqual(['src/main/shell/question/ask-question.ts:1'])
+  })
+
+  it('lets only the file that answers `chrome.notifications` raise one, and no native box there', () => {
+    expect([...NOTIFICATION_FILES.keys()]).toEqual(['src/main/extension-platform/apis/notifications.ts'])
+    const [file] = NOTIFICATION_FILES.keys()
+    const raises = "import { Notification } from 'electron'\nnew Notification({}).show()\n"
+    expect(checkNativeDialogs(repo({ [file as string]: raises })).ok).toBe(true)
+    expect(checkNativeDialogs(repo({ 'src/main/extension-platform/apis/runtime.ts': raises })).ok).toBe(false)
+    expect(checkNativeDialogs(repo({ [file as string]: 'dialog.showErrorBox()\n' })).ok).toBe(false)
   })
 
   it('does not match words that merely contain the name, a comment, or a page\'s permission code', () => {

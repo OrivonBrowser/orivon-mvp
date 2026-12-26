@@ -247,7 +247,7 @@ class Popup implements ExtensionPopup {
     this.#measureTimer = setTimeout(() => {
       if (this.#sized || !this.#usable()) return
       if (attempt < MEASURE_ATTEMPTS) this.#measureLater(attempt + 1)
-      void this.#measure(attempt === 1)
+      this.#measure(attempt === 1).catch((error: unknown) => { console.error('[extensions] could not size a popup:', error) })
     }, MEASURE_DELAY_MS)
   }
 

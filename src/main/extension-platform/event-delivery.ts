@@ -34,6 +34,7 @@ export function createEventDelivery (session: Session): Deliver {
       console.error(`[extensions] could not send ${channel} to the worker of ${extensionId}:`, error)
     })
     queues.set(extensionId, sent)
+    // orivon:floating-ok -- `sent` ends in a catch, so it never rejects
     void sent.then(() => { if (queues.get(extensionId) === sent) queues.delete(extensionId) })
   }
 
