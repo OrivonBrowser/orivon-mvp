@@ -14,6 +14,7 @@ import { connect as tlsConnect } from 'node:tls'
 import type { Duplex } from 'node:stream'
 import { collectHeaders, sendNodeRequest } from './direct-fetch.js'
 import { createSlots } from './slots.js'
+import { TUNNEL_PROFILE, ceilingWait } from '../route-pace.js'
 import type { WebFetch } from './egress.js'
 
 /** A tunnel profile's front, as main hands it over (`HostConfig.profileFronts`). */
@@ -40,7 +41,13 @@ export interface RoutedFetchOptions {
   readonly maxSockets?: number
 }
 
-const DEFAULT_IDLE_TIMEOUT_MS = 30_000
+/** How long a stream no request is using stays open. */
+const KEPT_STREAM_MS = 30_000
+/**
+ * How long a request under way may carry no bytes. The caller's signal holds it to the patience of its route, which over a
+ * tunnel is far longer than a direct connection's, so this only ends one nobody else would: the longest that patience gets.
+ */
+export const DEFAULT_IDLE_TIMEOUT_MS = ceilingWait(TUNNEL_PROFILE, 30_000)
 /** The tunnel may be starting: Nym takes seconds to bring a first stream up. */
 const DEFAULT_CONNECT_TIMEOUT_MS = 40_000
 const DEFAULT_MAX_SOCKETS = 8
@@ -131,8 +138,8 @@ function agentFor (secure: boolean, options: AgentSettings): HttpAgent {
     )
     return undefined
   }
-  // A pooled stream is a stream through the tunnel: bounded in total, and one idle for the request timeout is closed.
-  const settings = { keepAlive: true, maxSockets: options.maxSockets, maxTotalSockets: TOTAL_SOCKETS, timeout: options.idleTimeoutMs }
+  // A pooled stream is a stream through the tunnel: bounded in total, and one left unused is closed.
+  const settings = { keepAlive: true, maxSockets: options.maxSockets, maxTotalSockets: TOTAL_SOCKETS, timeout: KEPT_STREAM_MS }
   if (secure) {
     class FrontHttpsAgent extends HttpsAgent {
       override createConnection (args: ClientRequestArgs, callback?: (error: Error | null, stream: Duplex) => void): Duplex | null | undefined { return dial(args, callback) }
