@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { EXTENSION_MAIN_WORLD_APIS } from '../apis.js'
 
-// The library runs an entry in the page with only the function's source text,
+// The preload runs an entry in the page with only the function's source text,
 // so each entry is rebuilt here from `toString()` in a scope that sees nothing
 // of this module, against a fake `__crx`.
 interface FakeCrx {
