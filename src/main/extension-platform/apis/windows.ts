@@ -111,9 +111,9 @@ export function installWindows (core: PlatformCore, details: TabDetailsSource, c
     refuseStateMix(request)
     const { state } = request
     if ((state === 'normal' || state === 'maximized' || state === 'minimized') && window.isFullScreen()) window.setFullScreen(false)
+    // `fullscreen` does nothing: a window without its address bar can pass for any site, so only the person enters it.
     if (state === 'maximized') window.maximize()
     else if (state === 'minimized') window.minimize()
-    else if (state === 'fullscreen') window.setFullScreen(true)
     else if (state === 'normal' && (window.isMinimized() || window.isMaximized())) window.restore()
     core.host.updateWindow?.(window, updateDetails(request))
     return window.isDestroyed() ? undefined : describeWindow(core, window)

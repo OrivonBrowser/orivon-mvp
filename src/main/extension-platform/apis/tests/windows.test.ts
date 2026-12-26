@@ -208,7 +208,7 @@ describe('chrome.windows.update', () => {
     s.call('windows.update', s.a.id, { state: 'minimized' })
     expect(s.a.minimize).toHaveBeenCalled()
     s.call('windows.update', s.a.id, { state: 'fullscreen' })
-    expect(s.a.setFullScreen).toHaveBeenLastCalledWith(true)
+    expect(s.a.setFullScreen).not.toHaveBeenCalled()
     s.a.state.fullscreen = true
     s.call('windows.update', s.a.id, { state: 'normal' })
     expect(s.a.setFullScreen).toHaveBeenLastCalledWith(false)
