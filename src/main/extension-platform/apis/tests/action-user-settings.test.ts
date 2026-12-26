@@ -1,33 +1,37 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Session } from 'electron'
-import type { ShellServices } from '../../shell/shell-services.js'
-import type { ExtensionApiContext, ApiEvent } from '../api/api-types.js'
-import { createExtensionPrefsStore } from '../extension-prefs-runner.js'
-import { extensionsMenuDeps, setExtensionsMenuDeps } from '../extensions-menu-deps.js'
-import { openWebContent } from '../../startup/web-ready.js'
+import type { ShellServices } from '../../../shell/shell-services.js'
+import type { ExtensionApiContext, ApiEvent } from '../../../extensions/api/api-types.js'
+import { createExtensionPrefsStore } from '../../../extensions/extension-prefs-runner.js'
+import { extensionsMenuDeps, setExtensionsMenuDeps } from '../../../extensions/extensions-menu-deps.js'
+import { openWebContent } from '../../../startup/web-ready.js'
 
 // Web pages may load: the web-ready tests are the ones that hold the gate shut.
 openWebContent()
 
-// The vendored router, driven for real: a second `handle` of one name replaces the first, which is how
-// this module answers `chrome.action.getUserSettings` over the library's own answer.
-const onHandlers = new Map<string, (...args: any[]) => unknown>()
-vi.mock('electron', () => ({ app: { on: vi.fn() }, ipcMain: { handle: vi.fn(), on: vi.fn((channel: string, fn: (...args: any[]) => unknown) => { onHandlers.set(channel, fn) }) } }))
+vi.mock('electron', () => ({ app: { on: vi.fn() }, ipcMain: { handle: vi.fn(), on: vi.fn() }, Menu: {}, nativeImage: {}, session: {} }))
+vi.mock('../../popup/popup.js', () => ({ createPopup: vi.fn() }))
 
-let visibility: ((id: string) => boolean) | undefined
-let menuBuilder: ((id: string, items: unknown[]) => Array<Record<string, unknown>>) | undefined
-vi.mock('orivon:crx-extensions-browser-action', () => ({
-  setActionVisibilityCheck: (check: (id: string) => boolean) => { visibility = check },
-  setActionMenuBuilder: (builder: typeof menuBuilder) => { menuBuilder = builder }
-}))
+// The browser's two answers, however the pins hand them over, end up in the platform's policy.
+const visibility = (id: string): boolean => extensionPolicy().showsAction(id)
+const menuBuilder = (id: string): Array<Record<string, unknown>> =>
+  (extensionPolicy().buildActionMenu?.(id, [], {} as Session) ?? []) as unknown as Array<Record<string, unknown>>
+vi.mock('orivon:crx-extensions-browser-action', async () => {
+  const policy = await import('../../policy.js')
+  return {
+    setActionVisibilityCheck: (check: (id: string) => boolean) => { policy.setExtensionPolicy({ showsAction: check }) },
+    setActionMenuBuilder: (builder: never) => { policy.setExtensionPolicy({ buildActionMenu: builder }) }
+  }
+})
 let sidePanelAction: (() => void) | undefined
-vi.mock('../side-panel-runner.js', () => ({ sidePanelMenuAction: () => sidePanelAction }))
-vi.mock('../extensions-view-runner.js', () => ({
+vi.mock('../../../extensions/side-panel-runner.js', () => ({ sidePanelMenuAction: () => sidePanelAction }))
+vi.mock('../../../extensions/extensions-view-runner.js', () => ({
   readExtensionFacts: async (entry: { name: string }) => ({ resolvedName: entry.name, resolvedDescription: undefined, iconDataUrl: undefined, manifestFacts: undefined })
 }))
 
-const { ExtensionRouter } = await import('../../../../vendor/electron-chrome-extensions/src/browser/router.js')
-const { actionUserSettingsApi, profileActionSettingsApi, watchPinSetting } = await import('../action-pins-runner.js')
+const { extensionPolicy, resetExtensionPolicy } = await import('../../policy.js')
+const { rig: platform } = await import('./action-fixtures.js')
+const { actionUserSettingsApi, profileActionSettingsApi, watchPinSetting } = await import('../../../extensions/action-pins-runner.js')
 
 const A = 'a'.repeat(32)
 const B = 'b'.repeat(32)
@@ -46,7 +50,7 @@ interface Rig {
   baseWindow: { isDestroyed: () => boolean }
 }
 
-function rig (): Rig {
+function rig (also?: (name: string, run: (event: ApiEvent) => unknown) => void): Rig {
   const prefs = createExtensionPrefsStore(null)
   const handlers = new Map<string, (event: ApiEvent) => unknown>()
   const sendEvent = vi.fn()
@@ -65,7 +69,7 @@ function rig (): Rig {
     windows: { focused: () => ({ tabs }), all: () => [], findTab: () => ({ window: { window: baseWindow, tabs } }) }
   } as unknown as ShellServices
   const ctx = {
-    handle: (name: string, run: (event: ApiEvent) => unknown) => { handlers.set(name, run) },
+    handle: (name: string, run: (event: ApiEvent) => unknown) => { handlers.set(name, run); also?.(name, run) },
     sendEvent,
     host: {
       notifyActionsChanged: notify,
@@ -89,7 +93,7 @@ function rig (): Rig {
 
 const event = (id: string): ApiEvent => ({ type: 'frame', sender: undefined, extension: { id, manifest: {} } })
 
-afterEach(() => { setExtensionsMenuDeps(undefined); visibility = undefined; menuBuilder = undefined; sidePanelAction = undefined })
+afterEach(() => { setExtensionsMenuDeps(undefined); resetExtensionPolicy(); sidePanelAction = undefined })
 
 describe('chrome.action.getUserSettings', () => {
   it('answers the real pin state, following the setting until the person chooses', () => {
@@ -105,19 +109,12 @@ describe('chrome.action.getUserSettings', () => {
     expect(answer?.(event(B))).toEqual({ isOnToolbar: false })
   })
 
-  it('replaces the library\'s own answer on the real router', async () => {
-    const r = rig()
-    const session = { extensions: { on: vi.fn(), getExtension: () => ({ id: A, manifest: {} }) }, serviceWorkers: { on: vi.fn() } } as unknown as Session
-    const router = new ExtensionRouter(session)
-    const handle = router.apiHandler()
-    handle('browserAction.getUserSettings', () => ({ isOnToolbar: true }))
-    // The module registers the same way ctx.handle does, so it lands as the later entry of the same name.
-    const mine = r.handlers.get('browserAction.getUserSettings')
-    expect(mine).toBeDefined()
-    handle('browserAction.getUserSettings', (e: ApiEvent) => mine?.(e))
+  it("takes the place of the platform's own answer", () => {
+    const action = platform()
+    const r = rig((name, run) => { action.router.handle(name, run) })
+    expect(action.call('getUserSettings')).toEqual({ isOnToolbar: true })
     r.prefs.update(A, { pinned: false })
-    const frame: any = { type: 'frame', sender: { session, id: 1 } }
-    await expect(router.onExtensionMessage(frame, A, 'browserAction.getUserSettings')).resolves.toEqual({ isOnToolbar: false })
+    expect(action.call('getUserSettings')).toEqual({ isOnToolbar: false })
   })
 })
 
@@ -125,15 +122,15 @@ describe('the toolbar list', () => {
   it('shows only the pinned extensions', () => {
     const r = rig()
     r.prefs.update(B, { pinned: false })
-    expect(visibility?.(A)).toBe(true)
-    expect(visibility?.(B)).toBe(false)
+    expect(visibility(A)).toBe(true)
+    expect(visibility(B)).toBe(false)
   })
 })
 
 describe('onUserSettingsChanged', () => {
   it('tells an extension its pin changed, and refreshes the toolbar, once per real change', () => {
     const r = rig()
-    visibility?.(A)
+    visibility(A)
     r.notify.mockClear()
     r.prefs.update(A, { pinned: false })
     expect(r.sendEvent).toHaveBeenCalledWith(A, 'action.onUserSettingsChanged', { isOnToolbar: false })
@@ -147,8 +144,8 @@ describe('onUserSettingsChanged', () => {
 
   it('moves every extension that follows the setting when the setting changes, and no other', () => {
     const r = rig()
-    visibility?.(A)
-    visibility?.(B)
+    visibility(A)
+    visibility(B)
     r.prefs.update(B, { pinned: true })
     r.sendEvent.mockClear()
     r.pinNew.value = false
@@ -162,17 +159,17 @@ describe('onUserSettingsChanged', () => {
 describe('the right-click menu of an action', () => {
   it('is Orivon\'s, naming the extension, with Options only when it has a page', () => {
     rig()
-    const template = menuBuilder?.(A, []) ?? []
+    const template = menuBuilder(A)
     expect(template.map((item) => item['label'] ?? item['type'])).toEqual(['Alpha', 'separator', 'Options', 'Unpin from Toolbar', 'Manage Extension', 'Remove from Orivon…'])
     expect(template[2]).toMatchObject({ enabled: true })
-    expect(menuBuilder?.(B, [])[2]).toMatchObject({ label: 'Options', enabled: false })
+    expect(menuBuilder(B)[2]).toMatchObject({ label: 'Options', enabled: false })
   })
 
   it('adds Open Side Panel when the side panel runner has an opener for the extension', () => {
     rig()
     const open = vi.fn()
     sidePanelAction = open
-    const template = menuBuilder?.(A, []) ?? []
+    const template = menuBuilder(A)
     expect(template.map((item) => item['label'] ?? item['type'])).toContain('Open Side Panel')
     ;(template[2]?.['click'] as () => void)()
     expect(open).toHaveBeenCalledTimes(1)
@@ -180,12 +177,12 @@ describe('the right-click menu of an action', () => {
 
   it('pins, opens and manages through the focused window', () => {
     const r = rig()
-    const template = menuBuilder?.(A, []) ?? []
+    const template = menuBuilder(A)
     ;(template[2]?.['click'] as () => void)()
     expect(r.tabs.openTrusted).toHaveBeenCalledWith(`chrome-extension://${A}/o.html`)
     ;(template[3]?.['click'] as () => void)()
     expect(r.prefs.get(A).pinned).toBe(false)
-    expect(menuBuilder?.(A, [])[3]).toMatchObject({ label: 'Pin to Toolbar' })
+    expect(menuBuilder(A)[3]).toMatchObject({ label: 'Pin to Toolbar' })
     ;(template[4]?.['click'] as () => void)()
     expect(r.tabs.openInternal).toHaveBeenLastCalledWith('settings', `/integrations/type/extension/details?id=${A}`)
     ;(template[5]?.['click'] as () => void)()
@@ -210,7 +207,7 @@ describe('the dependencies of the Extensions menu', () => {
   })
 })
 
-describe('a library instance of a profile session', () => {
+describe('the platform of a profile session', () => {
   it('answers getUserSettings and hears the pin setting like the default one, and takes over none of the process-wide parts', () => {
     const r = rig()
     const before = extensionsMenuDeps()
