@@ -77,6 +77,7 @@ export async function runBuild (bundler: Bundler, input: { readonly entry: strin
           namespace: entry ? null : args.namespace === CURATED ? CURATED : SITE
         }, { files: new Set(texts.keys()), curated })
         if (resolved.kind === 'refused') return refuse(resolved.problem)
+        if (resolved.kind === 'external') return { path: args.path, external: true }
         return resolved.kind === 'file' ? { path: resolved.path, namespace: SITE } : { path: resolved.specifier, namespace: CURATED }
       })
       build.onLoad({ filter: /.*/, namespace: SITE }, (args) => {

@@ -114,6 +114,13 @@ describe('the transcript of a task, made to fit one request', () => {
     expect(problemWith(bound)).toBeNull()
   })
 
+  it('leaves out only the results of the step it leaves out, when every step names its call the same', () => {
+    const steps = Array.from({ length: MAX_INPUT_MESSAGES }, () => [asking(['same']), answered('same', 'text')]).flat()
+    const bound = boundContext([system(), user('start'), ...steps], 0)
+    expect(bound.length).toBeLessThan(steps.length)
+    expect(problemWith(bound)).toBeNull()
+  })
+
   it('brings the largest transcript a task can hold under the bound, and under the one MiB a call may carry, with the newest step and the person\'s words whole', () => {
     const { messages, history, person } = worstCase()
     expect(total(messages)).toBeGreaterThan(LONG_TASK_STEPS * MAX_CALLS_PER_STEP * MAX_RESULT_BYTES)

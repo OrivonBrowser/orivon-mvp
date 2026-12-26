@@ -51,7 +51,7 @@ only from itself or `blob:`. (3) The worker's script names no way out: the bundl
 its module) and stops the build when a new version of the bundler names another. (4) The worker reads nothing beside itself: the
 bundler's module and the packages of the set are text inside its script, and the bundler is run in the worker's own thread. (5) The
 resolver answers every import from the files the page handed over, so a path that leaves the folder, an address and a package outside
-the set are refused before any file is read. The first two are the browser's, tested by the specs of the sealed agent; the last
+the set are refused before any file is read. A `data:` or `#` reference in the `url()` of a style sheet is left as written: neither is fetched. The first two are the browser's, tested by the specs of the sealed agent; the last
 three are tested here (`tests/resolve.test.ts`, `tests/run.test.ts`, `src/packages/agent/tests/bundle.test.ts` and
 `build-worker.test.ts`) and in the real shell (`src/packages/agent/e2e/e2e-builtin-ai-agent-build.test.ts`, where a worker the page starts
 is refused every way out and the loopback server it tries sees nothing).

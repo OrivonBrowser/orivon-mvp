@@ -1,10 +1,10 @@
 // The text of `search_files`: a plain string, or a regular expression held to a shape whose cost cannot run away, searched across the files with
 // bounds on the pattern, on what is read of a line, on the text and time spent, and on the matches shown.
-import { MAX_HIT_CHARS, MAX_PATTERN_CHARS, MAX_PATTERN_OPEN_REPEATS, MAX_PATTERN_REPEATS, MAX_REPEAT_COUNT, MAX_SEARCH_CHARS, MAX_SEARCH_LINE_CHARS, MAX_SEARCH_MS, MAX_SEARCH_RESULTS } from './bounds.js'
+import { MAX_HIT_CHARS, MAX_PATTERN_CHARS, MAX_PATTERN_OPEN_REPEATS, MAX_PATTERN_REPEATS, MAX_PATTERN_SPREAD, MAX_PATTERN_SPREAD_OPEN, MAX_REPEAT_COUNT, MAX_SEARCH_CHARS, MAX_SEARCH_LINE_CHARS, MAX_SEARCH_MS, MAX_SEARCH_RESULTS } from './bounds.js'
 import type { Words } from './read.js'
 
 export type PatternRefusal =
-  | 'empty' | 'too-long' | 'backreference' | 'lookaround' | 'named-group' | 'nested-repeat' | 'too-many-repeats' | 'too-many-open-repeats' | 'big-repeat' | 'invalid'
+  | 'empty' | 'too-long' | 'backreference' | 'lookaround' | 'named-group' | 'nested-repeat' | 'too-many-repeats' | 'too-many-open-repeats' | 'big-repeat' | 'too-many-ways' | 'invalid'
 
 export type PatternCheck =
   | { readonly ok: true, readonly regex: RegExp }
@@ -20,6 +20,7 @@ const WORDS: Readonly<Record<PatternRefusal, string>> = {
   'too-many-repeats': `A pattern may repeat at most ${String(MAX_PATTERN_REPEATS)} times in all (* + ? and {n,m} each count).`,
   'too-many-open-repeats': `A pattern may use * + or {n,} at most ${String(MAX_PATTERN_OPEN_REPEATS)} times.`,
   'big-repeat': `A count in {n,m} may be at most ${String(MAX_REPEAT_COUNT)}.`,
+  'too-many-ways': `The counts and choices of a pattern may multiply to at most ${String(MAX_PATTERN_SPREAD)} ways, and to ${String(MAX_PATTERN_SPREAD_OPEN)} with ${String(MAX_PATTERN_OPEN_REPEATS)} of * + or {n,}: use smaller counts, such as {0,20}, or fewer of them.`,
   invalid: 'The pattern is not a regular expression this search can read.'
 }
 
@@ -28,6 +29,8 @@ const refuse = (reason: PatternRefusal): PatternCheck => ({ ok: false, reason, w
 interface Frame {
   repeats: boolean
   chooses: boolean
+  /** The alternatives of the group after its first. */
+  bars: number
 }
 
 const COUNT = /^\{(\d+)(,(\d*))?\}/
@@ -55,15 +58,16 @@ function groupKind (source: string, at: number): 'plain' | 'lookaround' | 'named
 
 /**
  * A pattern is read here before the engine sees it, because the engine has no time limit: no backreference, no look-around, no group that
- * repeats or chooses inside a repeat, and a small number of repeats, so what is left costs at most a few powers of the length of a line, and
- * lines are cut short (`MAX_SEARCH_LINE_CHARS`).
+ * repeats or chooses inside a repeat, a small number of repeats and a bound on the ways they and the choices multiply to, so what is left
+ * costs a few powers of the length of a line at most, and lines are cut short (`MAX_SEARCH_LINE_CHARS`).
  */
 export function compilePattern (source: string, ignoreCase: boolean): PatternCheck {
   if (source === '') return refuse('empty')
   if (source.length > MAX_PATTERN_CHARS) return refuse('too-long')
-  const stack: Frame[] = [{ repeats: false, chooses: false }]
+  const stack: Frame[] = [{ repeats: false, chooses: false, bars: 0 }]
   let repeats = 0
   let open = 0
+  let spread = 1
   let closed: Frame | undefined
   let at = 0
   while (at < source.length) {
@@ -87,22 +91,25 @@ export function compilePattern (source: string, ignoreCase: boolean): PatternChe
       } else {
         at += 1
       }
-      stack.push({ repeats: false, chooses: false })
+      stack.push({ repeats: false, chooses: false, bars: 0 })
     } else if (char === ')') {
       const frame = stack.pop()
       const parent = stack[stack.length - 1]
       if (frame === undefined || parent === undefined) return refuse('invalid')
       parent.repeats ||= frame.repeats
       parent.chooses ||= frame.chooses
+      spread *= frame.bars + 1
       closed = frame
       at += 1
     } else if (char === '|') {
       const frame = stack[stack.length - 1]
-      if (frame !== undefined) frame.chooses = true
+      if (frame !== undefined) { frame.chooses = true; frame.bars += 1 }
       at += 1
     } else if (char === '*' || char === '+' || char === '?' || char === '{') {
       let unbounded = char === '*' || char === '+'
       let length = 1
+      // `?` takes what it follows or does not.
+      let ways = char === '?' ? 2 : 1
       if (char === '{') {
         const counted = COUNT.exec(source.slice(at))
         if (counted === null) { at += 1; continue }
@@ -110,10 +117,12 @@ export function compilePattern (source: string, ignoreCase: boolean): PatternChe
         length = text.length
         unbounded = comma !== undefined && high === ''
         if (Number(low) > MAX_REPEAT_COUNT || (high !== undefined && high !== '' && Number(high) > MAX_REPEAT_COUNT)) return refuse('big-repeat')
+        if (!unbounded && high !== undefined) ways = Math.max(1, Number(high) - Number(low) + 1)
       }
       if (before !== undefined && (before.repeats || before.chooses) && (unbounded || char === '{')) return refuse('nested-repeat')
       repeats += 1
       if (unbounded) open += 1
+      spread *= ways
       const frame = stack[stack.length - 1]
       if (frame !== undefined) frame.repeats = true
       at += length
@@ -125,6 +134,7 @@ export function compilePattern (source: string, ignoreCase: boolean): PatternChe
   if (stack.length !== 1) return refuse('invalid')
   if (repeats > MAX_PATTERN_REPEATS) return refuse('too-many-repeats')
   if (open > MAX_PATTERN_OPEN_REPEATS) return refuse('too-many-open-repeats')
+  if (spread > (open < MAX_PATTERN_OPEN_REPEATS ? MAX_PATTERN_SPREAD : MAX_PATTERN_SPREAD_OPEN)) return refuse('too-many-ways')
   try {
     return { ok: true, regex: new RegExp(source, ignoreCase ? 'i' : '') }
   } catch {
@@ -177,11 +187,14 @@ export function searchFiles (files: readonly SearchFile[], options: SearchOption
   let searched = 0
   let cutLines = false
   let more = false
+  const late = (): boolean => options.now() - began >= MAX_SEARCH_MS
   files: for (const file of ordered) {
-    if (scanned >= MAX_SEARCH_CHARS || options.now() - began >= MAX_SEARCH_MS) break
+    if (scanned >= MAX_SEARCH_CHARS || late()) break
     searched += 1
     const lines = file.text.split('\n')
     for (let index = 0; index < lines.length; index += 1) {
+      // Looked at between lines as well: one large file of slow lines would otherwise run on.
+      if (index > 0 && late()) { searched -= 1; break files }
       const line = lines[index] as string
       const part = line.length > MAX_SEARCH_LINE_CHARS ? line.slice(0, MAX_SEARCH_LINE_CHARS) : line
       if (part.length < line.length) cutLines = true

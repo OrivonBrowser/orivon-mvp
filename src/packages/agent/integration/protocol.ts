@@ -45,9 +45,12 @@ export type HostMessage =
   | { readonly type: 'list', readonly conversations: readonly ConversationSummary[], readonly usage: Usage }
   /** `for` names the panel whose `open` or `send` this answers; a change to a conversation carries none. */
   | { readonly type: 'conversation', readonly conversation: StoredConversation, readonly streaming: string, readonly for?: string }
+  /** A task took the one place there is, or gave it up without ending: every panel shows its Stop, or stops showing it. */
+  | { readonly type: 'busy', readonly id: string | null }
   | { readonly type: 'delta', readonly id: string, readonly text: string }
   | { readonly type: 'done', readonly id: string, readonly stopReason: string }
-  | { readonly type: 'failed', readonly id: string | null, readonly code: FailureCode, readonly message: string }
+  /** `for` names the panel whose `send` was not carried out. */
+  | { readonly type: 'failed', readonly id: string | null, readonly code: FailureCode, readonly message: string, readonly for?: string }
   | { readonly type: 'notice', readonly text: string }
   | { readonly type: 'workspace', readonly files: readonly FileInfo[], readonly checkpoints: readonly CheckpointInfo[] }
   /** Every file with its text, sent to the panels after one of them asked to save them as a folder. */
@@ -146,6 +149,7 @@ export function parseHostMessage (data: unknown): HostMessage | null {
   switch (data.type) {
     case 'up': return { type: 'up' }
     case 'ready': return { type: 'ready', busy: typeof data.busy === 'string' ? data.busy : null }
+    case 'busy': return { type: 'busy', id: typeof data.id === 'string' ? data.id : null }
     case 'list': {
       const usage = data.usage
       if (!Array.isArray(data.conversations) || !data.conversations.every(isSummary) || !isRecord(usage)) return null
@@ -159,7 +163,7 @@ export function parseHostMessage (data: unknown): HostMessage | null {
     case 'done': return typeof data.id === 'string' && typeof data.stopReason === 'string' ? { type: 'done', id: data.id, stopReason: data.stopReason } : null
     case 'failed':
       if (typeof data.code !== 'string' || !FAILURES.includes(data.code) || typeof data.message !== 'string') return null
-      return { type: 'failed', id: typeof data.id === 'string' ? data.id : null, code: data.code as FailureCode, message: data.message }
+      return { type: 'failed', id: typeof data.id === 'string' ? data.id : null, code: data.code as FailureCode, message: data.message, ...(isId(data.for) ? { for: data.for } : {}) }
     case 'notice': return typeof data.text === 'string' ? { type: 'notice', text: data.text } : null
     case 'workspace':
       return Array.isArray(data.files) && data.files.every(isFile) && Array.isArray(data.checkpoints) && data.checkpoints.every(isCheckpoint) ? { type: 'workspace', files: data.files, checkpoints: data.checkpoints } : null

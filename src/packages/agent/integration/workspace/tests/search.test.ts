@@ -66,6 +66,11 @@ describe('search_files: the pattern a regular expression may be', () => {
     expect(refusal('a*?b*?')).toBeUndefined()
   })
 
+  it('refuses counts and choices that multiply to too many ways to take a line, and accepts the common ones', () => {
+    for (const source of ['a{0,100}a{0,100}b', 'a{0,9}a{0,9}a{0,9}a{0,9}b', '(a|a)(a|a)(a|a)(a|a)(a|a)(a|a)(a|a)(a|a)(a|a)(a|a)b', 'a*a*a{0,100}b']) expect(refusal(source), source).toBe('too-many-ways')
+    for (const source of ['\\d{1,3}\\.\\d{1,3}\\.\\d{1,3}\\.\\d{1,3}', '.{0,100}needle', '\\d{4}-\\d{2}-\\d{2}', 'https?://.*\\.(png|jpe?g)', '#[0-9a-f]{3,8}\\b']) expect(refusal(source), source).toBeUndefined()
+  })
+
   it('refuses a count past what a repeat may count', () => {
     expect(refusal('a{100}')).toBeUndefined()
     expect(refusal('a{101}')).toBe('big-repeat')
@@ -159,6 +164,13 @@ describe('search_files: across the files, bounded', () => {
     let clock = 0
     const slow = () => { clock += MAX_SEARCH_MS / 2; return clock }
     const result = find('zebra', { now: slow })
+    expect(result.words).toContain('the rest were not searched')
+  })
+
+  it('looks at its time between the lines of one file too', () => {
+    let clock = 0
+    const slow = () => { clock += MAX_SEARCH_MS / 4; return clock }
+    const result = find('needle', { files: [{ path: 'a.txt', text: `${'x\n'.repeat(100)}needle` }], now: slow })
     expect(result.words).toContain('the rest were not searched')
   })
 
