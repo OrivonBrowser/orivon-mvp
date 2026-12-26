@@ -7,7 +7,7 @@ import { tunnelOfChoice } from '../route/tab-tunnel.js'
 import type { TabTunnelChoice } from '../route/tab-tunnel.js'
 import { isSafeFaviconUrl } from '../browsing/favicon-fetch.js'
 import type { Resolver } from '../../broker/policy/connect.js'
-import { electronResolveHost } from '../../loader/electron/resolve.js'
+import { electronResolveSite } from '../../loader/electron/resolve.js'
 import { testSuggestEndpoint } from './suggest-test-seam.js'
 
 const hostOf = (address: string): string | undefined => {
@@ -36,8 +36,8 @@ export function suggestFetchFor (choice: TabTunnelChoice | undefined): FetchImpl
   const send = ownFetchForTab(async (url, init) => await net.fetch(url, init), tunnelOfChoice(choice))
   return async (url, init) => {
     const origin = new URL(url).origin
-    const routed = tunnelled || electronResolveHost.atFarEnd?.(origin) === true
-    if (!await mayReachSuggestAddress(url, electronResolveHost, routed)) throw new Error('suggestion address is not public')
+    const routed = tunnelled || electronResolveSite.atFarEnd?.(origin) === true
+    if (!await mayReachSuggestAddress(url, electronResolveSite, routed)) throw new Error('suggestion address is not public')
     return await send(url, init)
   }
 }

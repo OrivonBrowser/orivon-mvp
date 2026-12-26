@@ -4,7 +4,7 @@ import type { TabTunnelChoice } from '../../route/tab-tunnel.js'
 const { netFetch } = vi.hoisted(() => ({ netFetch: vi.fn(async () => new Response('net')) }))
 const { lookup } = vi.hoisted(() => ({ lookup: vi.fn(async () => ['93.184.216.34']) }))
 vi.mock('electron', () => ({ net: { fetch: netFetch } }))
-vi.mock('../../../loader/electron/resolve.js', () => ({ electronResolveHost: lookup }))
+vi.mock('../../../loader/electron/resolve.js', () => ({ electronResolveSite: lookup }))
 
 const { mayReachSuggestAddress, suggestFetchFor } = await import('../suggest-net.js')
 const { setOwnRequests } = await import('../../route/own-requests.js')

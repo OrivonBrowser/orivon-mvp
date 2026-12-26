@@ -19,8 +19,13 @@ vi.mock('electron', () => ({
   }
 }))
 
+// What the session's proxy would do with such a name is the guard's own question (its tests); here it is the name front, which lets it by.
+vi.mock('../../route/verifier-name-guard.js', async (original) => ({ ...await original<object>(), refuseWhenProxySees: async () => {} }))
+
 const { net } = await import('electron')
 const { fetchFaviconDataUrlCached } = await import('../favicon-fetch.js')
+const { NAME_ROUTER } = await import('../../../protocols/name-router.js')
+const { setNameOutcomeAsker } = await import('../../verifier/name-outcome-asker.js')
 const { mockRequestOnce, PNG_BYTES, PUBLIC_PAGE, requests, respondOk } = await import('./favicon.test-helpers.js')
 
 const PUBLIC_A = '93.184.216.34'
@@ -181,5 +186,21 @@ describe('while the name relay runs', () => {
     await startRelay({})
     await expect(fetchFaviconDataUrlCached('http://127.0.0.1:8080/icon.png', PUBLIC_PAGE, () => false)).resolves.toBeNull()
     expect(net.request).not.toHaveBeenCalled()
+  })
+})
+
+describe('an icon on a host a name resolver above the engine answers', () => {
+  afterEach(() => { NAME_ROUTER.setGroups([]); setNameOutcomeAsker(undefined) })
+
+  it('is judged on what the name chain answers and read by the ordinary road, the relay never asked about the name', async () => {
+    const relay = await startRelay({})
+    NAME_ROUTER.setGroups([{ key: '*', rows: [{ kind: 'integration', id: 'resolver', state: 'on' }] }])
+    setNameOutcomeAsker(async () => ({ kind: 'address', addresses: [PUBLIC_A] }))
+    mockRequestOnce((request) => { request.emit('response', respondOk(200, [PNG_BYTES])) })
+    expect(await fetchFaviconDataUrlCached('https://icons.example.com/a.png', PUBLIC_PAGE, () => false)).not.toBeNull()
+    expect(relay.lookups).toEqual([])
+    expect(sessionsUsed()).toEqual([undefined])
+    setNameOutcomeAsker(async () => ({ kind: 'address', addresses: [PRIVATE] }))
+    expect(await fetchFaviconDataUrlCached('https://icons.example.com/b.png', PUBLIC_PAGE, () => false)).toBeNull()
   })
 })
