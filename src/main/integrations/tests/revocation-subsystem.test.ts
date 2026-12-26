@@ -93,6 +93,26 @@ describe('who may vouch for a fetched list', () => {
     expect(provenByShipped(evidence({ loadedFrom: { checkedBy: by(strange) } }), rows, own)).toBe(false)
   })
 
+  describe('of a name that holds a key', () => {
+    const byKey = (more: Record<string, unknown> = {}): Parameters<typeof provenByShipped>[0] => evidence({ nameProven: false, keyProven: true, loadedFrom: {}, readBy: by(reader), ...more })
+
+    it('is what came with the browser, for the name, the node and the reader that checked the signature of the key', () => {
+      expect(provenByShipped(byKey(), rows, own)).toBe(true)
+    })
+
+    it('is no added reader, node or resolver, and no key whose reader is not named', () => {
+      expect(provenByShipped(byKey({ readBy: by(strange) }), rows, own)).toBe(false)
+      expect(provenByShipped(byKey({ readBy: { row: '', name: 'a reader no longer held' } }), rows, own)).toBe(false)
+      expect(provenByShipped(byKey({ readBy: undefined }), rows, own)).toBe(false)
+      expect(provenByShipped(byKey({ provedBy: [by(strange)] }), rows, own)).toBe(false)
+      expect(provenByShipped(byKey({ resolvedBy: by(strange) }), rows, own)).toBe(false)
+    })
+
+    it('is not a key a name nobody proved holds', () => {
+      expect(provenByShipped(byKey({ keyProven: undefined }), rows, own)).toBe(false)
+    })
+  })
+
   it('is no resolver that names no node, while an added node answers the code it reads through', () => {
     const cached = evidence({ provedBy: undefined, readersUnnamed: true })
     expect(provenByShipped(cached, rows, own)).toBe(false)

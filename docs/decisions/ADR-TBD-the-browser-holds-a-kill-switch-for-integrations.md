@@ -18,7 +18,8 @@ owns to every integration.
   parse, is dated more than a day ahead or has more entries is refused whole.
 - **Where it comes from.** The browser carries a list (empty at first) and asks for a newer one at an Orivon `.eth` name,
   about once a day. The name is proved by the light client and the file is read from IPFS and checked against its hash, so a
-  gateway cannot alter it. The newer `issued` wins, and a list is never replaced by an older one, so an old list cannot
+  gateway cannot alter it. The name may hold an IPNS key in place of the content id: the key signs which list is the newest, so a
+  new list needs no transaction, and the signature is taken on the word of the reader that came with the browser. The newer `issued` wins, and a list is never replaced by an older one, so an old list cannot
   lift a revocation. The fetch takes the route of Orivon's own requests (`ownFetch`), as the update check and the Web3 Score
   provider do.
 - **What it does.** An installed row the list names is turned off, with the health "Turned off by Orivon: <reason>", and
