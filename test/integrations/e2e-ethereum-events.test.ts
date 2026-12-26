@@ -97,10 +97,10 @@ it('[app:ethereum-reads-after-connect] answers 4100 to a read before the connect
 
   // A revert reaches the dApp as the error a node gives, with the data its library decodes the reason from.
   expect(await request(where, 'eth_call', [{ to: ACCOUNT, data: REVERTING_CALL }, 'latest'])).toEqual({ ok: false, code: 3, message: 'execution reverted', data: REVERT_DATA })
-  // A range past the module's limit is -32005, a malformed request -32602, a method the module has no function for -32601.
+  // A range past the module's limit is -32005, a malformed request -32602, a method with no read behind it -32601.
   expect(await request(where, 'eth_getLogs', [{ fromBlock: '0x0', toBlock: '0x1000' }])).toEqual(refused(-32005))
   expect(await request(where, 'eth_getBalance', ['not an address'])).toEqual(refused(-32602))
-  expect(await request(where, 'eth_getStorageAt', [ACCOUNT, '0x0'])).toEqual(refused(-32601))
+  expect(await request(where, 'eth_protocolVersion', [])).toEqual(refused(-32601))
 
   const methods = rpc.calls.slice(before).map((call) => call.method)
   for (const method of ['eth_blockNumber', 'eth_getBalance', 'eth_getTransactionCount', 'eth_getCode', 'eth_call', 'eth_estimateGas', 'eth_gasPrice', 'eth_getLogs']) expect(methods, method).toContain(method)

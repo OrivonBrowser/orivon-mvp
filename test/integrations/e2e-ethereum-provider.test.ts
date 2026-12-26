@@ -158,9 +158,11 @@ it('[app:ethereum-request-accounts-asks-to-connect] answers no account until the
 
 it('[app:ethereum-eth-sign-refused] answers 4200 to the methods it will not serve, and -32601 to one it does not know, without a question', async () => {
   const where = await dapp()
-  for (const method of ['eth_sign', 'eth_signTransaction', 'wallet_addEthereumChain', 'wallet_watchAsset', 'eth_subscribe']) {
+  for (const method of ['eth_sign', 'eth_signTransaction', 'wallet_watchAsset', 'eth_subscribe']) {
     expect(await request(where, method, []), method).toEqual(refused(4200))
   }
+  // A chain the wallet is not on cannot be added to it.
+  expect(await request(where, 'wallet_addEthereumChain', [{ chainId: '0x89' }])).toEqual(refused(4200))
   expect(await request(where, 'eth_somethingElse', [])).toEqual(refused(-32601))
   expect(await questionGone(app)).toBe(true)
   expect(await confirmGone(app)).toBe(true)
