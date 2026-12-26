@@ -153,8 +153,8 @@ export const DOUBLE_PRESS_MS = 1500
 export const MAX_BUTTONS = 4
 /** The most rows a question's switches may hold: more than a manifest can declare capabilities. */
 export const MAX_CHOICES = 30
-/** The most short lines a question may carry under its message. */
-export const MAX_FACTS = 4
+/** The most short lines a question may carry under its message: an install says its ratings and a line for each use it is added without. */
+export const MAX_FACTS = 10
 /** The most entries a pick-one list may hold. */
 export const MAX_OPTIONS = 8
 /** The longest text a question's box holds: what a page's own request may carry, so a page's default comes back whole. */
