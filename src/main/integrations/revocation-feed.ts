@@ -11,7 +11,8 @@ import type { Log } from './stored-file.js'
 
 /**
  * The Orivon name the list is published at. The verifier proves the name and checks the file against its content hash, so a
- * gateway cannot alter it. Provisional: the name is set up with the first published list; until it answers, the list the build
+ * gateway cannot alter it. The name holds the content id of the list, or a key, whose record is signed by that key: a new
+ * list is then published with no change of the name. Provisional: the name is set up with the first published list; until it answers, the list the build
  * carries stands.
  */
 export const REVOCATION_ADDRESS = 'https://revocations.orivonstack.eth/revocations.json'

@@ -762,6 +762,11 @@ describe('liveNameEvidence, for a CID an installed reader reported', () => {
       expect(live.nameProven).toBe(false)
       expect(live.line).toBe('Name not verified: IPFS says what its key names, and Orivon did not check')
     }
+    // Who may take the key's value as signed is told apart from a name nobody proved, and from one that names its content outright.
+    expect(liveNameEvidence(read1, NOW)).toMatchObject({ keyProven: true, readBy: { row: 'ipfs' } })
+    expect(liveNameEvidence(withoutReadersCheck(read1), NOW)).not.toHaveProperty('readBy')
+    expect(liveNameEvidence({ ...read1, pointers: [{ step: 'contenthash', name: 'site.eth', pointer: ipnsKey(KEY), provenance: { ...helios, answeredBy: { ...helios.answeredBy, proven: false } } }] }, NOW)).not.toHaveProperty('keyProven')
+    expect(liveNameEvidence(read(ipfsContent(CID), `cid:${CID}`), NOW)).not.toHaveProperty('keyProven')
     expect(pinnedNameEvidence({ identity: `cid:${CID}` as const, type: 'ipfs', via: 'key', pointersVerified: false, reader: { row: 'ipfs' } }, false).nameProven).toBe(false)
   })
 

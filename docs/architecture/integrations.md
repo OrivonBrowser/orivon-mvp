@@ -1114,7 +1114,8 @@ not added again) or a `code` (a standard code), each with a reason of at most
 100 characters. The build carries a list in `resources/integrations/revocations.json`, and a browser asks for a newer one at an
 Orivon `.eth` name about once a day, through the verifier and the route of Orivon's own requests. The list carries no signature, so a
 fetched one is taken only while the verifier holds the name as proven, on the word of nothing but the integrations that came with the browser (the name resolver,
-the node it read through and the reader of the content); any other answer changes nothing and is asked again. The list with the newer
+the node it read through and the reader of the content); any other answer changes nothing and is asked again. The name may hold an IPNS key in place of
+the content id: the key signs the record that says which list is the newest, and the reader that checks the signature is held to the same rule. A DNS name in that place is not proven, so a list behind one is never taken. The list with the newer
 `issued` date is the one in force, and a profile keeps the newest it fetched in `integrations/revocations.json`.
 
 What a list does, with no question to the person:

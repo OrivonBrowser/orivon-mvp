@@ -104,6 +104,8 @@ export interface NameEvidence {
   readonly plainHttp?: boolean
   /** Whether every hop from the name to the content was verified: the Delivery level's D2, when the content is also content-addressed. */
   readonly nameProven: boolean
+  /** Present when the name's own record was proven and names a key: what the key holds now is the word of `readBy`, which checks the signature of the key's record. `nameProven` stays false, since nothing here saw that check. */
+  readonly keyProven?: true
   /** The popover's one line about the name. */
   readonly line: string
   readonly rows: readonly EvidenceRow[]
@@ -351,7 +353,8 @@ export function liveNameEvidence (verified: SiteProvenance, now: number, endpoin
     const sources = [...new Set(refused.map((r) => sourceName(r.source, endpointNames)))].join(', ')
     rows.push({ term: 'Refused', value: `${String(refused.length)} response(s) from ${sources} failed their check and were not used` })
   }
-  const nameProven = !namesKey(provenance) && pointerChainVerdict(provenance.pointers).verified
+  const chainProven = pointerChainVerdict(provenance.pointers).verified
+  const nameProven = !namesKey(provenance) && chainProven
   const provedBy = nodeRowsOf(nodeHandlesOf(provenance.pointers), nodeRowOf)
   return {
     content: contentOf(provenance, nameProven),
@@ -364,6 +367,7 @@ export function liveNameEvidence (verified: SiteProvenance, now: number, endpoin
     candidates: provenance.rows ?? [],
     ...(provenance.recordTypes !== undefined && { recordTypes: provenance.recordTypes }),
     nameProven,
+    ...(chainProven && !nameProven ? { keyProven: true as const } : {}),
     line: liveLine(provenance, now),
     rows
   }

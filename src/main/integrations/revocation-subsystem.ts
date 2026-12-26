@@ -15,12 +15,13 @@ import { uninstallRevokedStandards } from './revoked-standards.js'
 /**
  * Whether where the name points was proven, and its content checked, by nothing but what came with the browser. "Proven" and "checked" are the word of the integration that
  * answered, and an installed one could vouch for a list that lifts its own entry. A resolver that names no node it read through answered from its own cache, so every running node of the
- * codes it reads through is held to the same.
+ * codes it reads through is held to the same. A name may hold a key in place of the content: the key's record is signed by that key, and the reader that checks the signature is held to the same too.
  */
-export function provenByShipped (evidence: Pick<NameEvidence, 'nameProven' | 'resolvedBy' | 'provedBy' | 'readersUnnamed' | 'loadedFrom'> | undefined, entries: readonly IntegrationEntry[], own: IsOwn): boolean {
-  if (evidence?.nameProven !== true) return false
-  const { resolvedBy, provedBy = [], loadedFrom } = evidence
-  const vouching = [resolvedBy, ...provedBy, loadedFrom?.checkedBy].flatMap((who) => who === undefined ? [] : [who.row])
+export function provenByShipped (evidence: Pick<NameEvidence, 'nameProven' | 'keyProven' | 'resolvedBy' | 'provedBy' | 'readBy' | 'readersUnnamed' | 'loadedFrom'> | undefined, entries: readonly IntegrationEntry[], own: IsOwn): boolean {
+  if (evidence === undefined) return false
+  const { resolvedBy, provedBy = [], loadedFrom, readBy } = evidence
+  if (!evidence.nameProven && (evidence.keyProven !== true || readBy === undefined)) return false
+  const vouching = [resolvedBy, ...provedBy, loadedFrom?.checkedBy, readBy].flatMap((who) => who === undefined ? [] : [who.row])
   if (!vouching.every((row) => entries.some((entry) => entry.id === row && own(entry)))) return false
   if (evidence.readersUnnamed !== true) return true
   const read = new Set(entries.find((entry) => entry.id === resolvedBy?.row)?.declaration?.uses?.map((use) => use.code))
@@ -38,8 +39,9 @@ async function provenByVerifier (url: string, integrations: Pick<IntegrationsSer
   if (url !== REVOCATION_ADDRESS) return true
   const { verifierContentAddress, verifierNameEvidence } = await import('../verifier/verifier-subsystem.js')
   const { origin } = new URL(url)
-  // The first call has the name mounted, and says no for a chain with an unproven hop; the evidence then says who vouched for it.
-  if ((await verifierContentAddress(origin))?.pointersVerified !== true) return false
+  // The first call has the name mounted, and says no for a chain with an unproven hop; the evidence then says who vouched for it. A key is unproven there for resting on its reader's word, which the evidence names.
+  const address = await verifierContentAddress(origin)
+  if (address === undefined || (!address.pointersVerified && address.via !== 'key')) return false
   return provenByShipped(await verifierNameEvidence(origin, null, false), integrations.entries(), integrations.own)
 }
 
