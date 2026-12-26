@@ -21,7 +21,7 @@ import { protocolScopes } from './protocol-scopes-store.js'
 import { ethTestSeam } from './test-seam.js'
 import type { ServingIntegration } from './document-loads.js'
 import { chooseNameEvidence, withoutReadersCheck } from './name-evidence.js'
-import type { HeldRowOf, NameEvidence, NodeRowOf, ResolverRowOf } from './name-evidence.js'
+import type { Carried, HeldRowOf, NameEvidence, NodeRowOf, ResolverRowOf } from './name-evidence.js'
 import { lentEndpointNames } from './local-nodes.js'
 import { protocolNameEvidence, provenanceOfDocument } from './protocol-evidence.js'
 import { checkerWordCounts } from './reader-word.js'
@@ -44,8 +44,8 @@ export interface SiteEvidenceInputs {
   readonly nameRowOf?: ResolverRowOf
   /** The registry row of the provider a handle of a resolver's reply stands for (`provider-handles.ts`); without it no handle is a row main holds, and a name read through a provider is held to one nobody rated. */
   readonly nodeRowOf?: NodeRowOf
-  /** Whether the name resolver behind a handle of the list (`name-resolvers.ts`) is of a package the build itself carries; without it none is, and a resolver's word is shown as an installed one's. */
-  readonly carriedRowOf?: (handle: string) => boolean
+  /** What the build carries of the name resolver behind a handle of the list (`name-resolvers.ts`); without it none is, and a resolver's word is shown as an installed one's. */
+  readonly carriedRowOf?: (handle: string) => Carried
   /** The row of the person's name resolvers a pin records as the one that said its name, as they hold it now (`name-resolvers.ts`'s `heldRow`); without it no row is one main holds, and a page kept offline from a resolver's answer is held as one nobody could check. */
   readonly heldRowOf?: HeldRowOf
   /** The integration that served the document the tab `webContentsId` shows at `origin` (`document-loads.ts`), which is not the mount the site holds when the scheme is served by another row by now. Absent: the mount's. */

@@ -34,6 +34,8 @@ import { ethNodeOrigin, installEthNode } from '../../../../test/integrations/eth
 
 const ORIGIN = 'https://og.orivon.eth'
 const HEAD = 19_000_000
+/** The name the fixture node's row is shown under. */
+const NODE_NAME = 'Chain node'
 const WRAPPED = 'circus'
 const UNWRAPPED = 'mine'
 const PERSON = `0x${'11'.repeat(20)}` as const
@@ -129,10 +131,9 @@ it('[app:og-name-with-no-site-on-ethereum] a wrapped .og name with no record on 
   expect([...new Set(asked.map((each) => each.url))]).toEqual([`/api/ipfs-site?name=${WRAPPED}.og`])
   expect(asked.filter((each) => each.headers.cookie !== undefined || each.headers.referer !== undefined)).toEqual([])
 
-  // The site's score names the resolver that chose the record, and nothing on it says the name was proven. The name's own line is worded after the node the resolver read
-  // the owner from, as for every resolver the build carries whose answer is unproven.
+  // The name's line says the address is the resolver's own word: the node it read the owner from is not credited with it, since the resolver opens a connection of its own.
   const lines = (await readNameLines(running, chrome)).text.replace(/\s+/g, ' ')
-  expect(lines).toContain("This site's name was resolved by OG.LIMO websites")
-  expect(lines).toContain('not proven')
+  expect(lines).toContain('As OG.LIMO websites said, not proven')
+  expect(lines).not.toContain(`As ${NODE_NAME} said`)
   expect(lines).not.toMatch(/said, proven|Proven by|Name verified/)
 }, QA_TEST_TIMEOUT_MS * 3)
