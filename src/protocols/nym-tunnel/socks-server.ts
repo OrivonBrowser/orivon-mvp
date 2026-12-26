@@ -12,6 +12,7 @@ import { SocksClient } from 'socks'
 import { AcquireError, StallError } from './instances.js'
 import type { Lease, TcpStream, UdpChannel } from './instances.js'
 import { USER_NAME } from './protocol.js'
+import { destroyAfterFlush, drained } from './socket-flush.js'
 
 const CLIENT_ADDRESS = '127.0.0.1'
 const VERSION = 0x05
@@ -191,6 +192,8 @@ async function handshake (socket: Socket, reader: Reader, secret: string): Promi
 export const CONNECT_TIMEOUT_MS = 45_000
 /** Quiet time after a client's end before its stream is closed: a client that closed for good and one waiting for its answer look the same. */
 export const HALF_CLOSE_GRACE_MS = 10_000
+/** The longest a client is given to take what is queued for it: a slow disk or app must not lose the end of a file, and one that takes nothing must not be held. */
+const FLUSH_WAIT_MS = 60_000
 
 /** The stream, or a refusal after `ms`; a stream that arrives after that is closed, not left open. */
 async function openStream (lease: Lease, destination: Destination, ms: number): Promise<TcpStream> {
@@ -231,14 +234,15 @@ async function connect (socket: Socket, request: Request, lease: Lease, abandone
 
   let closed = false
   let grace: ReturnType<typeof setTimeout> | undefined
-  const finish = (): void => {
-    if (closed) return
+  const release = (): boolean => {
+    if (closed) return false
     closed = true
     clearTimeout(grace)
     lease.release()
-    socket.destroy()
     stream.close().catch(() => {})
+    return true
   }
+  const finish = (): void => { if (release()) socket.destroy() }
   socket.on('close', finish)
   socket.on('error', finish)
 
@@ -256,9 +260,11 @@ async function connect (socket: Socket, request: Request, lease: Lease, abandone
   // Closing the write side of a Nym stream ends its reading too (measured), so the client's end is not passed on: the
   // answer it is waiting for is still read, and the stream is closed once the far end ends or the grace is over.
   let clientEnded = false
+  // While bytes wait for the client, the quiet is the client's and not the far end's: it has the time of a slow reader.
+  let waiting = false
   const arm = (): void => {
     clearTimeout(grace)
-    grace = setTimeout(finish, limits.halfCloseGraceMs)
+    grace = setTimeout(finish, waiting ? Math.max(FLUSH_WAIT_MS, limits.halfCloseGraceMs) : limits.halfCloseGraceMs)
     grace.unref()
   }
   socket.on('end', () => { clientEnded = true; arm() })
@@ -269,12 +275,23 @@ async function connect (socket: Socket, request: Request, lease: Lease, abandone
       const chunk = await stream.read()
       if (chunk === null || closed) break
       if (clientEnded) arm()
-      if (!socket.write(chunk)) await new Promise<void>((resolve) => { socket.once('drain', resolve); socket.once('close', resolve) })
+      if (socket.write(chunk)) continue
+      waiting = true
+      if (clientEnded) arm()
+      await drained(socket)
+      waiting = false
+      if (clientEnded && !closed) arm()
     }
   } catch {
     // The stream ended in error: the client sees a closed connection.
+    finish()
+    return
   }
-  finish()
+  // The far end closed: what is queued for the client still goes out. What the client sends now has nowhere to go, and is read so that the close is a clean one.
+  if (!release()) return
+  socket.removeAllListeners('data')
+  socket.resume()
+  destroyAfterFlush(socket, FLUSH_WAIT_MS)
 }
 
 /**
