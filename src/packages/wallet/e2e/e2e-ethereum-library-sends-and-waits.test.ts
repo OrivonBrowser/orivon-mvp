@@ -18,6 +18,7 @@ import { launchShell, QA_TEST_TIMEOUT_MS, visit } from '../../../../test/support
 import { allowOnThisSite } from '../../../../test/integrations/ethereum-support.js'
 import { startAppServer } from '../../../../test/integrations/use-support.js'
 import type { AppServer } from '../../../../test/integrations/use-support.js'
+import { waitFor } from '../../../../test/support/smoke-helpers.mjs'
 
 const ADDRESS = '0x9858EfFD232B4033E47d90003D41EC34EcaEda94'
 const TO = '0x1111111111111111111111111111111111111111'
@@ -34,10 +35,15 @@ const PAGE = `<!doctype html><title>ethers dapp</title><body>dapp<script src="/e
     const receipt = await sent.wait()
     return { sent: sent.hash, mined: receipt.hash, status: receipt.status, block: receipt.blockNumber }
   }
+  window.heard = []
+  window.ethereum.on('message', (message) => { window.heard.push(message) })
+  window.follow = async () => window.followed = await window.ethereum.request({ method: 'eth_subscribe', params: ['newHeads'] })
+  window.unfollow = async () => await window.ethereum.request({ method: 'eth_unsubscribe', params: [window.followed] })
 </script></body>`
 
 let app: ElectronApplication
 let chrome: Page
+let view: Page
 let rpc: RunningEthRpcFixture
 let site: AppServer
 let head = 0x100
@@ -52,7 +58,7 @@ function chain (call: RpcCall): Reply | undefined {
   }
   if (call.method === 'eth_getBlockByNumber') {
     const block = ethRpcHandler(call)
-    return 'result' in block ? { result: { ...block.result as object, number: `0x${head.toString(16)}`, baseFeePerGas: '0x1', difficulty: '0x0', extraData: '0x', nonce: '0x0000000000000000' } } : block
+    return 'result' in block ? { result: { ...block.result as object, number: String(call.params[0]).startsWith('0x') ? call.params[0] : `0x${head.toString(16)}`, baseFeePerGas: '0x1', difficulty: '0x0', extraData: '0x', nonce: '0x0000000000000000' } } : block
   }
   if (call.method === 'eth_getTransactionReceipt' && sent !== undefined && call.params[0] === hashOfRaw(sent)) {
     asked += 1
@@ -78,9 +84,11 @@ afterAll(async () => {
   expect(await assertNoElectronSurvivors()).toEqual([])
 })
 
+/** A function the page's own script made, run by the page. */
+const run = async <T>(name: string): Promise<T> => await view.evaluate(async (fn) => await (window as unknown as Record<string, () => Promise<unknown>>)[fn]?.(), name) as T
+
 it('[app:ethereum-a-library-reads-a-block-sends-and-waits] ethers 6 connects through window.ethereum, reads the newest block, sends a transaction and its wait() returns the receipt', async () => {
-  const view = await visit(app, chrome, `${site.origin}/`)
-  const run = async <T>(name: string): Promise<T> => await view.evaluate(async (fn) => await (window as unknown as Record<string, () => Promise<unknown>>)[fn]?.(), name) as T
+  view = await visit(app, chrome, `${site.origin}/`)
 
   const connecting = run<string>('connect')
   await allowOnThisSite(app)
@@ -99,3 +107,20 @@ it('[app:ethereum-a-library-reads-a-block-sends-and-waits] ethers 6 connects thr
   expect(await confirmGone(app)).toBe(true)
   expect(await noNativeDialogs(app)).toEqual([])
 }, QA_TEST_TIMEOUT_MS * 3)
+
+it('[app:ethereum-subscriptions-are-told-while-a-page-waits] a connected page that called eth_subscribe hears each new block once as a message event, and ends it with eth_unsubscribe', async () => {
+  const heard = async (): Promise<Array<{ type: string, data: { subscription: string, result: Record<string, unknown> } }>> => await view.evaluate(() => (window as unknown as { heard: never[] }).heard)
+
+  // The page is the one of the test before: connected, and its transaction set the head of the chain moving.
+  const id = await run<string>('follow')
+  expect(id).toMatch(/^0x[0-9a-f]{32}$/)
+  expect(await waitFor(async () => (await heard()).length >= 2, 40_000), 'two blocks were told').toBe(true)
+  const blocks = await heard()
+  expect(blocks.every(({ type, data }) => type === 'eth_subscription' && data.subscription === id && data.result['transactions'] === undefined)).toBe(true)
+  const numbers = blocks.map(({ data }) => Number(data.result['number']))
+  expect(numbers, 'in order, each once').toEqual([...new Set(numbers)].sort((a, b) => a - b))
+  expect(numbers[0]).toBeGreaterThan(0x100)
+
+  expect(await run('unfollow')).toBe(true)
+  expect(await noNativeDialogs(app)).toEqual([])
+}, QA_TEST_TIMEOUT_MS * 2)
