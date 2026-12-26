@@ -63,11 +63,13 @@ export const installContentSettings: ShellInstaller = {
     const canBlock = (kind: 'javascript' | 'images'): boolean => settings.get(`sites.${kind}`) === 'block' || siteSettings.hasBlock(kind)
     // A page a site's service worker answers from its own cache never reaches the script block below, so a site
     // whose JavaScript is blocked has its workers taken off: its next page comes from the network, where the block applies.
+    // By origin it is `clearData` that is asked: it takes the workers of third parties framed in the site too, which
+    // are stored under the site and which `clearStorageData` keeps.
     const dropWorkersIn = (target: Session, origin?: string): void => {
-      for (const one of origin === undefined ? [undefined] : workerOrigins(origin)) {
-        void target.clearStorageData({ ...(one === undefined ? {} : { origin: one }), storages: ['serviceworkers'] })
-          .catch((error: unknown) => { console.error('[content-settings] a site\'s service workers could not be taken off:', error) })
-      }
+      const dropped = origin === undefined
+        ? target.clearStorageData({ storages: ['serviceworkers'] })
+        : target.clearData({ dataTypes: ['serviceWorkers'], origins: workerOrigins(origin) })
+      void dropped.catch((error: unknown) => { console.error('[content-settings] a site\'s service workers could not be taken off:', error) })
     }
     /** What a session first seen now may still hold from before the block: the blocked sites' workers, or, while blocking is the default, those of every site not allowed. */
     const dropStoredWorkers = (target: Session): void => {

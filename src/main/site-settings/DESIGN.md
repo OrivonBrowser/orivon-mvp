@@ -28,6 +28,8 @@ the header, so a site's service workers are taken off when its JavaScript is blo
 becomes the default): its next page comes from the network. A page open from before the block can still register
 one, so a registration at a blocked site is taken off as it completes, and a session first seen later has the blocked
 sites' workers taken off then, or, while blocking is the default, those of every site not allowed. Both spellings of a host name, with and without the trailing dot, are cleared.
+A site's workers are cleared with `clearData`, which also takes those of third parties framed in the site (stored
+under it, and kept by `clearStorageData`).
 Images are cancelled at the request. Both settings are the top-level site's and take effect on the
 next load, in the default, tunnel and app sessions.
 
