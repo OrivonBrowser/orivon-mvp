@@ -9,7 +9,8 @@ import type { Session } from 'electron'
 import { forEachAppSession } from '../../loader/electron/serve.js'
 import { createCancelLog } from '../diagnostics/cancel-log.js'
 import type { Subsystem } from '../registry.js'
-import { interfaceAddresses, onOwnNodePlaceChanged, ownNodePlace, reachesOwnNode, requestsNodePort } from './own-node-place.js'
+import { answerReachesOwnNode, interfaceAddresses, nameAsked, onOwnNodePlaceChanged, ownNodePlace, reachesOwnNode, requestsNodePort } from './own-node-place.js'
+import type { OwnNodePlace } from './own-node-place.js'
 import { webRequestOwnerFor } from './web-request-owner.js'
 import type { WebRequestHandlerHandle } from './web-request-owner.js'
 
@@ -31,6 +32,18 @@ function addressesHere (): readonly string[] | undefined {
   }
 }
 
+/**
+ * Whether the name `url` asks for leads to the node, by `target`'s own resolver. A request a proxy or a tunnel carries is not looked up: the name is resolved at the other end, and asking here
+ * would tell this computer's resolver what was asked for. A name that does not resolve connects to nothing.
+ */
+async function nameLeadsToNode (target: Session, url: string, place: OwnNodePlace): Promise<boolean> {
+  const name = nameAsked(url)
+  if (name === undefined || !(await target.resolveProxy(url)).startsWith('DIRECT')) return false
+  const answers = await target.resolveHost(name).then((found) => found.endpoints, () => [])
+  const here = addressesHere()
+  return answers.some(({ address }) => answerReachesOwnNode(address, place, here))
+}
+
 function apply (target: Session): void {
   handles.get(target)?.remove()
   handles.delete(target)
@@ -39,7 +52,8 @@ function apply (target: Session): void {
   const cancelled = createCancelLog('[own-node-gate] a request could not be judged, so it was cancelled')
   handles.set(target, webRequestOwnerFor(target).onBeforeRequest(0, { urls: ['<all_urls>'] }, (url) => requestsNodePort(url, place), async (details, current) => {
     try {
-      return reachesOwnNode(details.url, place, addressesHere()) ? { ...current, cancel: true } : current
+      const reaches = reachesOwnNode(details.url, place, addressesHere()) || await nameLeadsToNode(target, details.url, place)
+      return reaches ? { ...current, cancel: true } : current
     } catch (error) {
       // The composer takes a failing handler for "no opinion", which is a pass: a gate that cannot tell cancels.
       cancelled(error)

@@ -241,6 +241,9 @@ describe('the place of the node', () => {
 })
 
 /** The gate and the place it reads, as modules loaded afresh, so the sessions another test covered are not covered again. */
+/** A session that resolves no name. */
+const quiet = (): never => ({ resolveProxy: async () => 'DIRECT', resolveHost: async () => ({ endpoints: [] }) }) as never
+
 async function fresh (): Promise<{ install: (target: never) => void, place: typeof setOwnNodePlace }> {
   vi.resetModules()
   const gate = await import('../own-node-gate.js')
@@ -254,7 +257,7 @@ const interfacesOf = (...addresses: string[]): Record<string, Array<{ address: s
 describe('the own node gate', () => {
   it('registers nothing while no node is named, and cancels a request to the node once one is', async () => {
     const { install, place } = await fresh()
-    install({} as never)
+    install(quiet())
     expect(registered.all).toHaveLength(0)
     place(LAN)
     expect(registered.all).toHaveLength(1)
@@ -266,7 +269,7 @@ describe('the own node gate', () => {
   it('is looked at for every address, on the node\'s port alone: the filter takes every URL and the predicate takes the port first', async () => {
     const { install, place } = await fresh()
     place(LOOPBACK)
-    install({} as never)
+    install(quiet())
     const { filter, matches } = registered.all[0]!
     expect(filter.urls).toEqual(['<all_urls>'])
     expect(matches('http://127.0.0.2:1633/')).toBe(true)
@@ -282,7 +285,7 @@ describe('the own node gate', () => {
     const { install, place } = await fresh()
     computer.read.mockReturnValue(interfacesOf('127.0.0.1', '192.168.1.20'))
     place(LOOPBACK)
-    install({} as never)
+    install(quiet())
     const { run } = registered.all[0]!
     for (const url of ['http://127.0.0.2:1633/bzz/x', 'http://127.1.2.3:1633/', 'http://[::]:1633/', 'http://[::ffff:7f00:2]:1633/', 'http://localhost.:1633/', 'http://sub.localhost:1633/', 'http://192.168.1.20:1633/', 'http://[::ffff:c0a8:114]:1633/', 'http://127.0.0.1:1633/']) {
       expect(await run({ url }, { marker: 1 }), url).toEqual({ marker: 1, cancel: true })
@@ -296,7 +299,7 @@ describe('the own node gate', () => {
     const { install, place } = await fresh()
     computer.read.mockReturnValue(interfacesOf('127.0.0.1', '192.168.1.20'))
     place(LAN)
-    install({} as never)
+    install(quiet())
     const { run } = registered.all[0]!
     for (const url of ['http://192.168.1.20:1633/', 'http://127.0.0.1:1633/', 'http://127.0.0.2:1633/', 'http://[::]:1633/', 'http://[::1]:1633/']) {
       expect(await run({ url }, {}), url).toEqual({ cancel: true })
@@ -307,7 +310,7 @@ describe('the own node gate', () => {
     const { install, place } = await fresh()
     computer.read.mockReturnValue(interfacesOf('127.0.0.1', '10.0.0.7'))
     place(LAN)
-    install({} as never)
+    install(quiet())
     const { run } = registered.all[0]!
     expect(await run({ url: 'http://192.168.1.20:1633/' }, {})).toEqual({ cancel: true })
     for (const url of ['http://127.0.0.1:1633/', 'http://127.0.0.2:1633/', 'http://[::]:1633/', 'http://10.0.0.7:1633/']) {
@@ -319,7 +322,7 @@ describe('the own node gate', () => {
     const { install, place } = await fresh()
     computer.read.mockReturnValue(interfacesOf('127.0.0.1', '10.0.0.7'))
     place(LAN)
-    install({} as never)
+    install(quiet())
     const { run } = registered.all[0]!
     expect(await run({ url: 'http://127.0.0.2:1633/' }, { marker: 1 })).toEqual({ marker: 1 })
     computer.read.mockReturnValue(interfacesOf('127.0.0.1', '192.168.1.20'))
@@ -333,7 +336,7 @@ describe('the own node gate', () => {
     const said = vi.spyOn(console, 'error').mockImplementation(() => {})
     computer.read.mockImplementation(() => { throw new Error('uv_interface_addresses returned an error') })
     place(LAN)
-    install({} as never)
+    install(quiet())
     const { run } = registered.all[0]!
     expect(await run({ url: 'http://127.0.0.2:1633/' }, {})).toEqual({ cancel: true })
     expect(await run({ url: 'http://192.168.1.20:1633/' }, {})).toEqual({ cancel: true })
@@ -346,7 +349,7 @@ describe('the own node gate', () => {
   it('takes the old registration back out and registers the new place, and takes it out when the node is forgotten', async () => {
     const { install, place } = await fresh()
     place(LAN)
-    install({} as never)
+    install(quiet())
     expect(registered.all).toHaveLength(1)
     place(LOOPBACK)
     expect(registered.all[0]!.remove).toHaveBeenCalledTimes(1)
@@ -360,14 +363,47 @@ describe('the own node gate', () => {
   it('covers a session once, however often it is installed, and every session when the place changes', async () => {
     const { install, place } = await fresh()
     place(LAN)
-    const target = {} as never
+    const target = quiet()
     install(target)
     install(target)
     expect(registered.all).toHaveLength(1)
-    install({} as never)
+    install(quiet())
     expect(registered.all).toHaveLength(2)
     place(LOOPBACK)
     expect(registered.all).toHaveLength(4)
+  })
+})
+
+describe('a request for the node\'s port on a name', () => {
+  /** A session whose resolver answers `names`, over `proxy`. */
+  const sessionOf = (names: Record<string, string[]>, proxy = 'DIRECT') => ({
+    resolveProxy: vi.fn(async () => proxy),
+    resolveHost: vi.fn(async (name: string) => {
+      const answers = names[name]
+      if (answers === undefined) throw new Error('not found')
+      return { endpoints: answers.map((address) => ({ address })) }
+    })
+  })
+
+  it('is cancelled when the name leads to the node, to this computer or to one of its addresses, and passed when it leads elsewhere', async () => {
+    const { install, place } = await fresh()
+    computer.read.mockReturnValue(interfacesOf('127.0.0.1', '192.168.1.20'))
+    place(LOOPBACK)
+    const target = sessionOf({ 'here.example': ['127.0.0.1'], 'lan.example': ['192.168.1.20'], 'mixed.example': ['93.184.216.34', '::1'], 'far.example': ['93.184.216.34'] })
+    install(target as never)
+    const { run } = registered.all[0]!
+    for (const name of ['here.example', 'lan.example', 'mixed.example']) expect(await run({ url: `http://${name}:1633/health` }, {}), name).toEqual({ cancel: true })
+    for (const name of ['far.example', 'nowhere.example']) expect(await run({ url: `http://${name}:1633/health` }, { marker: 1 }), name).toEqual({ marker: 1 })
+  })
+
+  it('is not looked up here when a proxy or a tunnel carries it, and an address is never looked up', async () => {
+    const { install, place } = await fresh()
+    place(LAN)
+    const tunnelled = sessionOf({ 'here.example': ['192.168.1.20'] }, 'SOCKS5 127.0.0.1:9050')
+    install(tunnelled as never)
+    expect(await registered.all[0]!.run({ url: 'http://here.example:1633/' }, { marker: 1 })).toEqual({ marker: 1 })
+    expect(await registered.all[0]!.run({ url: 'http://93.184.216.34:1633/' }, { marker: 1 })).toEqual({ marker: 1 })
+    expect(tunnelled.resolveHost).not.toHaveBeenCalled()
   })
 })
 
@@ -376,7 +412,7 @@ describe('a request the own node gate cannot judge', () => {
     const { install, place } = await fresh()
     const said = vi.spyOn(console, 'error').mockImplementation(() => {})
     place(LAN)
-    install({} as never)
+    install(quiet())
     const { run } = registered.all[0]!
     const unreadable = { get url (): string { throw new Error('url unreadable') } }
     expect(await run(unreadable, { marker: 1 })).toEqual({ marker: 1, cancel: true })
