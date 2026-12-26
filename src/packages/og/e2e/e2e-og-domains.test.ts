@@ -44,6 +44,8 @@ it('opens a .og name from verified IPFS content, shows it as its name, fails an 
         },
         env: {
           ORIVON_TEST_ETH_FIXTURES: JSON.stringify({ 'fixture.og': `ipfs://${gateway.roots['site']!}` }),
+          // The fixtures stand in for the first of the package's two rows, which the second is asked after.
+          ORIVON_TEST_NAMES_IN_PLACE_OF: 'https://og.orivon.eth#og',
           ...ipfsGatewayEnv(gateway)
         }
       })

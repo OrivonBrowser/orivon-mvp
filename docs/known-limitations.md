@@ -194,6 +194,10 @@ servers for data. None of them is trusted to be right; each of them sees what it
   `ipfs.filebase.io`, `trustless-gateway.link`) learn the content you fetch, and for some names
   `name.web3.storage`, a DNS-over-HTTPS resolver (`cloudflare-dns.com`, `dns.google`) or a server
   the name's own resolver chooses learns the name. Settings > Web3 lists them all.
+- **A `.og` name may open here differently from og.limo.** A record counts only when the name's present holder could have
+  written it, so a name sold since its last write opens nothing here until its new holder writes it. A wrapped name with no
+  record on Ethereum is asked of og.limo (`OG.LIMO websites`): og.limo then sees the name and your address, its answer is not
+  proven, and it is not asked from a tunnel's tab. A sub-name is never asked of og.limo.
 - **Orivon's own reads of those servers follow your name resolvers.** The gateways, Ethereum servers and DNS-over-HTTPS servers named
   above are found by name, so a name resolver you placed above Orivon (the built-in engine) for the top-level domain of one (`.dev`, `.io`, `.link`, or every
   other name) decides it for the verifier as it does for a page: the resolver's address is used, and a name it does not answer goes

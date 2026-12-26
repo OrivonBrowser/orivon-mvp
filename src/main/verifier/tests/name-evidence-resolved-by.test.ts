@@ -106,9 +106,27 @@ describe('a name resolver of a package the build carries', () => {
     expect(liveNameEvidence(said({ proven: true, provedBy: ['nabc'] }), NOW, {}, false, {}, rowOf, nodeRowOf, carriedRow).rows.find((row) => row.term === 'Name')?.value).toBe('Names said, proven')
   })
 
+  it('is the resolver by the name the build gives it, and no node, when it opens a connection of its own and did not prove the name, the page still held to the nodes it read through', () => {
+    const evidence = liveNameEvidence(said({ provedBy: ['nabc'] }), NOW, {}, false, {}, rowOf, nodeRowOf, () => 'own-word')
+    expect(evidence.rows.find((row) => row.term === 'Name')?.value).toBe('As Names said, not proven')
+    expect(evidence.line).toMatch(/^Name not verified: Names said so/)
+    expect(evidence.content).toMatchObject({ unprovenBy: 'Names' })
+    expect(evidence.provedBy).toEqual([{ row: 'node-row', name: 'Chain node' }])
+  })
+
   it('is worded as an installed resolver when the row is not one the build carries', () => {
     const evidence = liveNameEvidence(said({ provedBy: ['nabc'] }), NOW, {}, false, {}, rowOf, nodeRowOf, () => false)
     expect(evidence.rows.find((row) => row.term === 'Name')?.value).toBe('As Names (installed resolver) said, not proven')
+  })
+
+  it('is the resolver in a pin too, and in what a pin or an offer records it by, when the row it records opens a connection of its own', () => {
+    const resolver = { row: CARRIED.row, provider: 'Names (installed resolver)', proven: false, provedBy: ['nabc'] }
+    const own: HeldRowOf = () => ({ ...CARRIED, carried: 'own-word' })
+    const pinned = pinnedNameEvidence({ identity: `cid:${CID}` as const, type: 'ipfs', via: 'content', block: 7, pointersVerified: false, resolver }, false, nodeRowOf, own)
+    expect(pinned.rows[1]).toEqual({ term: 'Name', value: 'As Names said at block 7, not proven when it was kept offline' })
+    expect(pinned.content).toMatchObject({ source: 'pinned', unprovenBy: 'Names' })
+    expect(recordedResolverName(resolver, own, nodeRowOf)).toBe('Names')
+    expect(recordedResolverName(resolver, heldRowOf, nodeRowOf)).toBe('Chain node')
   })
 
   it('is worded as the nodes in a pin too, when the pin records a row of a package the build carries', () => {

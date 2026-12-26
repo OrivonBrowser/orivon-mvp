@@ -26,7 +26,7 @@ fixture gateway is the list of addresses in the table, so no lookup leaves the p
 `test/integrations/eth-node-support.ts` installs the site on a rig from its own address (never from a `.eth` name: a node of Ethereum served from one is turned away as a cycle) and puts the node first among the providers of its code, for a spec that needs a provider of `ETH_NET_0_1_READONLY` that is not the build's own.
 
 Answers and proof: a site built with `proves: true` makes the page call `context.prove` at the head of its chain for every balance it
-reads, and `setProves(false)` turns that off on a running page; `nodeState().read` lists the addresses the page answered. Three more
+reads, and `setProves(false)` turns that off on a running page (a site that sets `window.provesReads` also proves its `call` and `getBlock`, for a resolver that asks for proven reads); `nodeState().read` lists the addresses the page answered. Three more
 addresses make it ask the browser for the balance of `known` inside the call (`askWith`, `askOnly`, `askPlain`: with proof asked as
 `with`, as `only`, or not asked) and record the mark, value or failure in `nodeState().asked`; two make it fail the reading with
 `unavailable` in words (`saySentence`: the text the site's `sentence` option names, `sayOther`: a text of the page's own).
