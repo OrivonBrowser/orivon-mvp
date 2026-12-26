@@ -5,7 +5,7 @@ import { problemReportPath } from '../diagnostics/problem-hook.js'
 import { CLOSE_LIKE_BAR } from '../overlays/overlay-types.js'
 import type { OverlayDef } from '../overlays/overlay-types.js'
 import { isFailureToast, isToastCode, toastAction, toastView, TOAST_ACTION_MS, TOAST_MS } from './toast.js'
-import type { ToastCode } from './toast.js'
+import type { ToastCode, ToastView } from './toast.js'
 
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null
 
@@ -50,7 +50,7 @@ export function toastOverlayFor (reveal: (path: string) => void): OverlayDef {
           const full = toastView(code, name, revealPath !== undefined)
           // A kiosk opens no page of Orivon's own, so a failure there carries no Report link.
           const { action: _report, ...bare } = full
-          const view = services.kiosk && offersReport(code) ? bare : full
+          const view: ToastView = services.kiosk && offersReport(code) ? bare : full
           lifetime = view.sticky ? undefined : view.action === undefined ? TOAST_MS : TOAST_ACTION_MS
           start()
           return view

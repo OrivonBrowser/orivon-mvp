@@ -142,7 +142,7 @@ describe('the app-setup sheet in a kiosk', () => {
   it('offers no report, and opens no page of Orivon\'s own', () => {
     setProblemNoter(() => NOTE)
     const { handler, openInternal } = rig(true)
-    expect(handler.show?.({ ...FAILED, problem: sheetProblem(FAILED_SHEET) })).toMatchObject({ canReport: false })
+    expect(handler.show?.({ ...FAILED, problem: sheetProblem(FAILED_SHEET, 'https://abc.example') })).toMatchObject({ canReport: false })
     handler.request({ type: 'report', token: 'tok-f' })
     expect(openInternal).not.toHaveBeenCalled()
   })

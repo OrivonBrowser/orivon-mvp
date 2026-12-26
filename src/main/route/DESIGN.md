@@ -52,3 +52,8 @@ take the association by sending first; a request that declares port 0 is refused
 ## An internet name under a resolver placed above the engine
 
 `path-answer.ts` says what such a name (under `*`, or `.com`) is for a connection Orivon dials itself: a read of a site, a socket of an integration or of an unrouted app. The name chain is asked, as a front asks it: the addresses it gives are judged like any other, a name it leaves to the engine is looked up as any other, and content, no answer and a name outside the internet's own are refused. A routed app is still refused, since its route's far end would look the name up past the resolver.
+
+## A host that stops being the verifier's
+
+The partition stamp marks a request before its connection exists, from the decision that stands for the host on its route. So the opener refuses (`502`, once) a connection asked for while that decision was
+`content` and then answered with an address or the engine: the answer is recorded first, and the next connection's requests are stamped under it. Carrying the refused one would hand a third party's server what only the verifier is to read.

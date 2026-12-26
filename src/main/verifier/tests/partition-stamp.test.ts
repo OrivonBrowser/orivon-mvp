@@ -768,31 +768,19 @@ describe('a read the shell makes for a page, which is filed under that page\'s p
 })
 
 describe('a mark from a server this session\'s own route reaches by an address or the engine', () => {
-  const contents = {}
-  const NYM = (): { readonly route: 'nym' } => ({ route: 'nym' })
-  const marked = { [SHELL_ANSWERED_HEADER]: ['1'] }
-  const response: Started = { resourceType: 'mainFrame', url: 'https://moved.eth/', webContents: contents, fromCache: false, responseHeaders: marked }
+  const contents = {}, NYM = (): { readonly route: 'nym' } => ({ route: 'nym' })
+  const marked = { [SHELL_ANSWERED_HEADER]: ['1'] }, response: Started = { resourceType: 'mainFrame', url: 'https://moved.eth/', webContents: contents, fromCache: false, responseHeaders: marked }
   afterEach(() => { forgetShellAnswered(contents); releaseWorkerScripts('https://moved.eth'); NAME_ROUTER.setGroups([]) })
-  const answeredBy = (decision: 'content' | 'address' | 'engine'): void => {
-    NAME_ROUTER.setGroups([{ key: '.eth', rows: [{ kind: 'integration', id: 'resolver', state: 'on' }] }])
-    NAME_ROUTER.record('moved.eth', decision, 'nym')
-  }
 
-  it.each(['content', 'address', 'engine'] as const)('is the shell\'s only where that route answered content: %s', (decision) => {
-    answeredBy(decision)
+  it.each(['content', 'address', 'engine'] as const)('is the shell\'s, and its worker script is let through, only where that route answered content: %s', async (decision) => {
+    NAME_ROUTER.setGroups([{ key: '.eth', rows: [{ kind: 'integration', id: 'resolver', state: 'on' }] }]); NAME_ROUTER.record('moved.eth', decision, 'nym')
     installShellAnswerWatch({} as Session, NYM)
-    captured.received?.({ ...response, id: 9001 } as Started, { responseHeaders: marked })
-    captured.started?.({ ...response, id: 9001 })
+    captured.received?.({ ...response, id: 9001 } as Started, { responseHeaders: marked }); captured.started?.({ ...response, id: 9001 })
     expect(takeMainFrameAnswer(contents, response.url)).toBe(decision === 'content' ? 'shell' : 'other')
-  })
-
-  it('does not let its service worker script through', async () => {
-    answeredBy('address')
+    if (decision === 'content') return
     guardWorkerScripts('https://moved.eth')
     installWorkerScriptGuard({} as Session, NYM, 150)
-    const current = { responseHeaders: marked }
-    const answer = await captured.received?.({ resourceType: 'script', url: 'https://moved.eth/sw.js', responseHeaders: marked } as Started, current)
-    expect(answer?.cancel).toBe(true)
+    expect((await captured.received?.({ resourceType: 'script', url: 'https://moved.eth/sw.js', responseHeaders: marked } as Started, { responseHeaders: marked }))?.cancel).toBe(true)
   })
 })
 
