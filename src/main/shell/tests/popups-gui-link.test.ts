@@ -100,7 +100,7 @@ describe('windowOpenHandler and an orvint link from a page with frames', () => {
 
   /** The door as the shell wires it for a window open (`openGuiLink` of `../../sessions/permission-gate.ts`), over a page with the frames given and a press that is or is not there. */
   function wired (frames: readonly string[], pressed: boolean) {
-    const page: FramedPage = { getURL: () => OPENER.url, mainFrame: { framesInSubtree: [{ url: OPENER.url }, ...frames.map((url) => ({ url }))] } }
+    const page: FramedPage = { getURL: () => OPENER.url, mainFrame: { framesInSubtree: [OPENER.url, ...frames].map((url) => ({ url, origin: new URL(url).origin })) } }
     const open = vi.fn<(name: string, tab: object) => void>()
     const log = vi.fn<(line: string) => void>()
     const spend = vi.fn(() => () => {})
