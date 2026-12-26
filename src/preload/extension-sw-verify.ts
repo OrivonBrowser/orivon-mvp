@@ -1,14 +1,13 @@
 import { contextBridge, ipcRenderer } from 'electron'
 import { EXTENSION_SW_HEALTH_CHECK_CHANNEL, EXTENSION_SW_HEALTH_REPLY_CHANNEL } from '../main/channels.js'
 
-// Called from src/preload/extension-api.ts, right after
-// `chrome.*` has been set up (or would have been -- docs/open-questions.md A289: under --no-sandbox
-// this preload script itself never runs for a worker at all, so this
-// function never runs either there). Installs a plain `ipcRenderer.on`
-// listener, never a fire-and-forget report: main asks
-// (extension-sw-preload-recovery.ts, once the worker reaches 'running')
-// and this answers, so there is no window where either side's message can
-// arrive before the other is listening.
+// Called from src/preload/extension-api.ts, right after `chrome.*` has been set
+// up (or would have been -- docs/open-questions.md A289: under --no-sandbox this
+// preload script itself never runs for a worker at all, so this function never
+// runs either there). Installs a plain `ipcRenderer.on` listener, never a
+// fire-and-forget report: main asks (extension-sw-preload-recovery.ts, once the
+// worker reaches 'running') and this answers, so there is no window where either
+// side's message can arrive before the other is listening.
 //
 // A 'service-worker' session preload also runs in an ordinary website's own
 // worker (measured, docs/planning/spike-results/extension-real-probe.json)
