@@ -268,9 +268,9 @@ export function stepWords (legs: readonly (Pick<Leg, 'mechanism'> & Partial<Pick
   return `Step ${String(at + 1)} of ${String(legs.length)}: sign the ${what}${unchecked(legs[at - 1]) ? ` (arrival of step ${String(at)} not checked)` : ''}`
 }
 
-/** A payout in Ether or Bitcoin is taken on a transaction being in a block: nothing reads that it reached the person's address, so the next signature says so. */
+/** A payout in a chain's own coin is taken on a transaction being in a block: nothing reads that it reached the person's address, so the next signature says so. */
 function unchecked (before: Pick<Leg, 'mechanism'> & Partial<Pick<Leg, 'to'>> | undefined): boolean {
   if (before?.to === undefined || before.mechanism === 'transfer') return false
   const kind = readDirectAsset(before.to)?.kind
-  return kind === 'ether' || kind === 'bitcoin'
+  return kind !== undefined && kind !== 'token'
 }
