@@ -13,10 +13,10 @@ function fakeDeps (over: Partial<ExtensionApiDeps> = {}) {
   const handlers = new Map<string, { run: (...a: any[]) => unknown, opts: Record<string, unknown> }>()
   const sendEvent = vi.fn()
   const host = {
-    getRouter: () => ({
-      apiHandler: () => (name: string, run: (...a: any[]) => unknown, opts: Record<string, unknown>) => { handlers.set(name, { run, opts }) },
-      sendEvent
-    })
+    router: {
+      handle: (name: string, run: (...a: any[]) => unknown, opts: Record<string, unknown>) => { handlers.set(name, { run, opts }) },
+      send: sendEvent
+    }
   }
   const deps: ExtensionApiDeps = {
     host: host as never,

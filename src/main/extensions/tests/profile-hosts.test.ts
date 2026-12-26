@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { Extension, Session } from 'electron'
-import type { ElectronChromeExtensions } from 'orivon:crx-extensions'
+import type { ExtensionPlatform } from '../../extension-platform/platform.js'
 
 vi.mock('../dnr-api.js', () => ({ registerDnrApiHandlers: () => ({ onRuleMatched: () => {}, onTabNavigated: () => {} }) }))
 vi.mock('../dnr-webrequest.js', () => ({ installDnrWebRequestHandlers: () => {} }))
@@ -38,7 +38,7 @@ describe.each(['persist:tunnel-profile', 'persist:direct-profile'])('the extensi
     const created: Session[] = []
     const attacher = createProfileAttacher({
       defaultSession: source.session,
-      createHost: (session) => { created.push(session); return { getRouter: () => ({}), setBadgeText: () => {} } as unknown as ElectronChromeExtensions },
+      createHost: (session) => { created.push(session); return { router: {}, setBadgeText: () => {} } as unknown as ExtensionPlatform },
       installApis: () => {},
       userDataPath: '/unused',
       engine: () => undefined,

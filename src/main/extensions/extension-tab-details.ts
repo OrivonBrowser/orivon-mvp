@@ -3,10 +3,10 @@
 // README.md's suffix rule for "the decision".
 export interface OrivonTabDetails {
   pinned: boolean
-  favIconUrl?: string
-  discarded?: boolean
-  url?: string
-  title?: string
+  favIconUrl?: string | undefined
+  discarded?: boolean | undefined
+  url?: string | undefined
+  title?: string | undefined
 }
 
 /** What a sleeping tab kept: its blank view has no address, title or icon of its own. */

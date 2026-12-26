@@ -13,7 +13,7 @@ function workerEvent (scope: string): MessageEvent {
 }
 
 describe('senderMatchesClaimedExtensionId', () => {
-  it('refuses a message that names no extension id -- crx-msg-remote (a separate channel, gRemoteMessageSenderCheck) is where a legitimate no-id call goes', () => {
+  it('refuses a message that names no extension id -- the toolbar channel is where a legitimate no-id call goes', () => {
     expect(senderMatchesClaimedExtensionId(frameEvent(`chrome-extension://${REAL_ID}/popup.html`), undefined)).toBe(false)
   })
 

@@ -253,8 +253,7 @@ export function registerDnrApiHandlers(
           timeStamp: entry.timestamp,
         })),
       }
-    },
-    { extensionContext: true }
+    }
   )
 
   handle(
