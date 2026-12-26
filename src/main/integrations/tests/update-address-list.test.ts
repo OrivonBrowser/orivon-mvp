@@ -76,4 +76,25 @@ describe('an update of an Address list', () => {
     expect(made.asked).toEqual([])
     expect(pin()).not.toBe(first)
   })
+
+  it('still asks its second question when the site moved while the first one was open', async () => {
+    const renamed = { ...list, name: 'My other accounts' } as Integration
+    const made = createRig({ site: { integrations: [list], files: files('one') } })
+    rigs.push(made)
+    let described = FIRST
+    let questions = 0
+    const ask: typeof made.deps.ask = async (...args) => {
+      const result = await made.deps.ask(...args)
+      if ((questions += 1) === 1) made.serve({ version: '3.0.0', integrations: [{ ...renamed, name: 'My third name' } as Integration], files: files('three') })
+      return result
+    }
+    const up = updatesRig(made, { ask, nodes: recordedHosting((): ConformanceInvoke => async () => ({ kind: 'derivation', pathTemplate: described })) })
+    expect(await up.runner.install({ hintedUrl: ORIGIN })).toMatchObject({ outcome: 'installed' })
+    described = SECOND
+    made.serve({ version: '2.0.0', integrations: [renamed], files: files('two') })
+    questions = 0
+    made.asked.length = 0
+    expect(await up.updates.check(ORIGIN)).toMatchObject({ outcome: 'updated' })
+    expect(JSON.stringify(made.asked.at(-1))).toContain('other addresses for ETH_0_1')
+  })
 })

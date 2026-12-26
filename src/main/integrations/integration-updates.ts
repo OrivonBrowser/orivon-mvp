@@ -313,8 +313,8 @@ export function createIntegrationUpdates (deps: IntegrationUpdatesDeps, turns: T
         if (looked === 'unproven' || (fresh !== undefined && nameUnproven(fresh, publisherOf))) return await notProven(origin, callerOf(origin, caller), signal)
         return fresh === undefined || !sameBasis(shown, fresh) ? undefined : await moveTo(shown, asked.answers, origin, callerOf(origin, caller), signal)
       })
-      // The checks found that a list gives other addresses, which the question did not say: it is asked again, saying so.
-      if (done !== undefined && moved === undefined && (moved = addressesMovedBy(done)) !== undefined) continue
+      // The checks found that a list gives other addresses, which the question did not say: it is asked again, saying so, in a round of its own.
+      if (done !== undefined && moved === undefined && (moved = addressesMovedBy(done)) !== undefined) { round -= 1; continue }
       if (done !== undefined) return done.outcome === 'updated' ? await withReplaceOffer(update, done, callerOf(origin, caller), signal) : done
     }
     return { outcome: 'none' }
