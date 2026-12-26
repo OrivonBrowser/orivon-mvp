@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { fail } from '../../../../../broker/errors.js'
 import type { OrivonUse } from '../../../../../contracts/index.js'
 import { CHAIN_LOST_AFTER, createChain } from '../chain.js'
-import { MAX_BLOCKS, MAX_SUBSCRIPTIONS, createSubscriptions } from '../subscriptions.js'
+import { LIVE_MS, MAX_BLOCKS, MAX_LOG_BLOCKS, MAX_SUBSCRIPTIONS, createSubscriptions } from '../subscriptions.js'
 import { CONNECTED, ORIGIN, handlerOf, refused, worldOf } from './support.js'
 
 const hex = (value: number): string => `0x${value.toString(16)}`
@@ -49,6 +49,39 @@ describe('subscriptions', () => {
     expect((await subscriptions.look(told, at.read)).events).toEqual([])
     at.state.failing = false
     expect((await subscriptions.look(told, at.read)).events).toHaveLength(MAX_BLOCKS)
+  })
+
+  it('asks for no more logs than a query may span after a long sleep, and lets go of a range that cannot be answered', async () => {
+    const at = node()
+    const subscriptions = createSubscriptions(() => 'b')
+    let told = subscribed(await subscriptions.start(ORIGIN, ['logs'], at.read))
+    at.state.head = 5_000
+    const range = async (): Promise<unknown> => {
+      const looked = await subscriptions.look(told, at.read)
+      told = { ...told, ...looked.told }
+      return (looked.events[0]?.value as { data: { result: unknown } } | undefined)?.data.result
+    }
+    expect(await range()).toEqual({ fromBlock: hex(5_000 - MAX_LOG_BLOCKS + 1), toBlock: hex(5_000) })
+    at.state.head = 5_100
+    const refusing = async (method: string, params: readonly unknown[]): Promise<unknown> => { if (method === 'eth_getLogs') throw new Error('too many'); return await at.read(method, params) }
+    told = { ...told, ...(await subscriptions.look(told, refusing)).told }
+    expect(await range()).toEqual({ fromBlock: hex(5_100 - MAX_BLOCKS + 1), toBlock: hex(5_100) })
+  })
+
+  it('wants the head only while a page that waits holds one', async () => {
+    const at = node()
+    let now = 0
+    const subscriptions = createSubscriptions(undefined, () => now)
+    expect(subscriptions.any()).toBe(false)
+    const told = subscribed(await subscriptions.start(ORIGIN, ['newHeads'], at.read))
+    now = LIVE_MS - 1
+    expect(subscriptions.any()).toBe(true)
+    await subscriptions.look(told, at.read)
+    now += LIVE_MS - 1
+    expect(subscriptions.any()).toBe(true)
+    // The page is gone: nothing looks for it any more.
+    now += 1
+    expect(subscriptions.any()).toBe(false)
   })
 
   it('reads the logs of the new blocks with the filter the page gave', async () => {

@@ -8,6 +8,10 @@ import { invalidParams, unsupportedMethod } from './eip1193.js'
 export const MAX_SUBSCRIPTIONS = 8
 /** The blocks one look tells: a page that fell further behind hears the newest of them. */
 export const MAX_BLOCKS = 4
+/** The blocks one look for logs asks about, the most a log query may span: a page that fell further behind misses the oldest, and hears the rest. */
+export const MAX_LOG_BLOCKS = 1024
+/** How long after a page was last looked for the head is worth reading: a document that is gone waits for nothing and never ends its own subscriptions. */
+export const LIVE_MS = 120_000
 const KEY = 'sub:'
 
 /** One read of the page's own, answered as a node answers it. */
@@ -28,7 +32,7 @@ export interface Subscriptions {
   /** Starts one from the head there is now. `params` are those of `eth_subscribe`; a kind that is not carried is 4200. */
   readonly start: (origin: string, params: unknown, read: Read) => Promise<Subscribed>
   readonly end: (origin: string, params: unknown) => Subscribed
-  /** Whether any site holds one, so the head is worth reading. */
+  /** Whether a page that waits holds one, so the head is worth reading. */
   readonly any: () => boolean
   /** What the subscriptions in `told` are owed up to the head, and how far each was told. A read that fails is tried again at the next look. */
   readonly look: (told: Readonly<Record<string, unknown>>, read: Read) => Promise<{ readonly events: readonly Heard[], readonly told: Fields }>
@@ -39,8 +43,9 @@ function heldOf (value: unknown): Held | undefined {
   return held !== undefined && (held['kind'] === 'newHeads' || held['kind'] === 'logs') && typeof held['last'] === 'number' ? held as unknown as Held : undefined
 }
 
-export function createSubscriptions (random: () => string = () => Array.from(crypto.getRandomValues(new Uint8Array(16)), (byte) => byte.toString(16).padStart(2, '0')).join('')): Subscriptions {
+export function createSubscriptions (random: () => string = () => Array.from(crypto.getRandomValues(new Uint8Array(16)), (byte) => byte.toString(16).padStart(2, '0')).join(''), now: () => number = Date.now): Subscriptions {
   const sites = new Map<string, Set<string>>()
+  let seenAt = Number.NEGATIVE_INFINITY
 
   return {
     async start (origin, params, read) {
@@ -51,6 +56,7 @@ export function createSubscriptions (random: () => string = () => Array.from(cry
       const { address, topics } = fields(filter) ?? {}
       const last = numberOf(await read('eth_blockNumber', []))
       const id = `0x${random()}`
+      seenAt = now()
       const mine = sites.get(origin) ?? new Set<string>()
       sites.set(origin, mine.add(id))
       // The oldest of a site is let go: a document that is gone never ends its own.
@@ -71,7 +77,7 @@ export function createSubscriptions (random: () => string = () => Array.from(cry
       return { value: was, told: was ? { [`${KEY}${id}`]: null } : {} }
     },
 
-    any: () => sites.size > 0,
+    any: () => sites.size > 0 && now() - seenAt < LIVE_MS,
 
     async look (told, read) {
       const events: Heard[] = []
@@ -81,6 +87,7 @@ export function createSubscriptions (random: () => string = () => Array.from(cry
         return held === undefined ? [] : [{ key, id: key.slice(KEY.length), held }]
       }).slice(-MAX_SUBSCRIPTIONS)
       if (active.length === 0) return { events, told: next }
+      seenAt = now()
       let head: number
       try { head = numberOf(await read('eth_blockNumber', [])) } catch { return { events, told: next } }
       const blocks = new Map<number, unknown>()
@@ -89,7 +96,7 @@ export function createSubscriptions (random: () => string = () => Array.from(cry
         const tell = (result: unknown): void => { events.push({ name: 'message', value: { type: 'eth_subscription', data: { subscription: id, result: result as PlainValue } } }) }
         try {
           if (held.kind === 'logs') {
-            const logs = await read('eth_getLogs', [{ ...held.filter, fromBlock: hex(held.last + 1), toBlock: hex(head) }])
+            const logs = await read('eth_getLogs', [{ ...held.filter, fromBlock: hex(Math.max(held.last + 1, head - MAX_LOG_BLOCKS + 1)), toBlock: hex(head) }])
             for (const log of Array.isArray(logs) ? logs : []) tell(log)
             next[key] = { ...held, last: head } as unknown as PlainValue
             continue
@@ -107,7 +114,8 @@ export function createSubscriptions (random: () => string = () => Array.from(cry
           }
           next[key] = { ...held, last } as unknown as PlainValue
         } catch {
-          // Kept as far as it was told.
+          // Kept as far as it was told, and asked again; a long range of logs that cannot be answered is not asked for ever, and the next look asks for the newest blocks alone.
+          if (held.kind === 'logs' && head - held.last > MAX_BLOCKS * 8) next[key] = { ...held, last: head - MAX_BLOCKS } as unknown as PlainValue
         }
       }
       return { events, told: next }

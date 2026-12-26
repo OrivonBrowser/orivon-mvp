@@ -52,8 +52,8 @@ describe('a door drawn', () => {
     await expect(sign('a', 1)).resolves.toBe('r')
     await target.fixture.bit.send('b')
     expect(b.calls).toEqual([['fixture', 'sign', ['a', 1]], ['fixture', 'bit.send', ['b']]])
-    expect(Object.getOwnPropertyDescriptor(target.fixture, 'request')).toMatchObject({ writable: false, configurable: false })
-    expect(Object.getOwnPropertyDescriptor(target.fixture, 'on')).toMatchObject({ writable: false, configurable: false })
+    expect(Object.getOwnPropertyDescriptor(target.fixture, 'request')).toMatchObject({ set: undefined, configurable: false })
+    expect(Object.getOwnPropertyDescriptor(target.fixture, 'on')).toMatchObject({ set: undefined, configurable: false })
   })
 
   it('never takes a name the window already has, and puts two doors of one object side by side', () => {

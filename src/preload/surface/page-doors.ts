@@ -41,14 +41,17 @@ export function installPageDoors (bridge: DoorBridge, doors: readonly DrawnDoor[
   // A plain assignment: writable, configurable and enumerable, the descriptor a platform global carries. Every caller has seen that the name is absent, so no setter runs.
   const put = (object: object, name: string, value: unknown): void => { (object as Record<string, unknown>)[name] = value }
 
-  /** The three members a provider of this kind locks, so no later script swaps what the page's own calls and listeners go through. */
+  /**
+   * The three members a provider of this kind locks, so no later script swaps what the page's own calls and listeners go through. A getter with no setter, and not a fixed value: a
+   * wallet kit's Proxy of the provider may then answer a `request` of its own, which a Proxy may not do for a fixed value.
+   */
   function lock (provider: object, name: 'request' | 'on' | 'removeListener', value: unknown): void {
     // orivon:locked-global -- a member of a door's provider, not a global of the page: a script must not swap the request another script of the page calls
-    if (name === 'request') Object.defineProperty(provider, 'request', { value, writable: false, configurable: false, enumerable: true })
+    if (name === 'request') Object.defineProperty(provider, 'request', { get: () => value, configurable: false, enumerable: true })
     // orivon:locked-global -- the same, for the listener registration
-    else if (name === 'on') Object.defineProperty(provider, 'on', { value, writable: false, configurable: false, enumerable: true })
+    else if (name === 'on') Object.defineProperty(provider, 'on', { get: () => value, configurable: false, enumerable: true })
     // orivon:locked-global -- the same, for the listener removal
-    else Object.defineProperty(provider, 'removeListener', { value, writable: false, configurable: false, enumerable: true })
+    else Object.defineProperty(provider, 'removeListener', { get: () => value, configurable: false, enumerable: true })
   }
 
   function allowed (entry: (...args: never[]) => unknown): boolean {

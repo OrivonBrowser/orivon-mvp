@@ -263,6 +263,10 @@ describe('what a page may do to the provider', () => {
     expect(provider.request).not.toBe(wrapped)
     const outer = new Proxy(provider, { get: (target, name) => Reflect.get(target, name) })
     await expect(outer.request({ method: 'x_q' })).resolves.toBe('x_q!')
+    // A wallet kit answers a request of its own through a Proxy of the whole provider.
+    const kit = new Proxy(provider, { get: (target, name) => name === 'request' ? wrapped : Reflect.get(target, name) })
+    await expect(kit.request({ method: 'x_k' })).resolves.toBe('x_k!')
+    expect(seen.at(-1)).toEqual({ method: 'x_k' })
   })
 })
 
