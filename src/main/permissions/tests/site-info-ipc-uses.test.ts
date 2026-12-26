@@ -35,6 +35,7 @@ function controllerHolding (rows: CodeUseRow[], outcome: 'ok' | 'refused' = 'ok'
     inSession: vi.fn((info: SiteInfo) => info),
     withBrowserTunnel: vi.fn((info: SiteInfo) => info),
     usesFor: vi.fn(() => [...held]),
+    useFigures: vi.fn(() => undefined as { dailyBudget: number } | undefined),
     useSwitch: vi.fn((_origin: string, code: string, group: string, on: boolean) => {
       if (outcome === 'refused') return 'refused' as const
       const at = held.findIndex((entry) => entry.code === code && entry.group === group)
@@ -74,6 +75,15 @@ describe('registerSiteInfoIpc -- useSwitch', () => {
     const reply = await dispatch({ type: 'useSwitch', code: 'ETH_NET_0_1', group: 'read', on: true })
     expect(controller.useSwitch).toHaveBeenLastCalledWith(ORIGIN, 'ETH_NET_0_1', 'read', true)
     expect(states(reply)).toEqual(['ETH_NET_0_1 read on'])
+  })
+
+  it('gives back the figures the row had when it was switched off', async () => {
+    const controller = controllerHolding([READ])
+    vi.mocked(controller.useFigures).mockReturnValueOnce({ dailyBudget: 10_000 })
+    open(controller)
+    await dispatch({ type: 'useSwitch', code: 'ETH_NET_0_1', group: 'read', on: false })
+    await dispatch({ type: 'useSwitch', code: 'ETH_NET_0_1', group: 'read', on: true })
+    expect(controller.useSwitch).toHaveBeenLastCalledWith(ORIGIN, 'ETH_NET_0_1', 'read', true, { dailyBudget: 10_000 })
   })
 
   it('does not switch on a row that was not switched off in this popup, so no code can be granted from here by name', async () => {
@@ -141,6 +151,7 @@ describe('registerSiteInfoIpc -- useSwitch on a row that stands for several grou
       inSession: vi.fn((info: SiteInfo) => info),
       withBrowserTunnel: vi.fn((info: SiteInfo) => info),
       usesFor: vi.fn(() => [...held]),
+    useFigures: vi.fn(() => undefined as { dailyBudget: number } | undefined),
       useSwitch: vi.fn((_origin: string, code: string, group: string, on: boolean) => {
         if (refuse.has(code)) return 'refused' as const
         const at = held.findIndex((entry) => entry.code === code && entry.group === group)
@@ -210,6 +221,7 @@ describe('registerSiteInfoIpc -- useBudget', () => {
       inSession: vi.fn((info: SiteInfo) => info),
       withBrowserTunnel: vi.fn((info: SiteInfo) => info),
       usesFor: vi.fn(() => granted ? [held] : []),
+      useFigures: vi.fn(() => undefined),
       useSwitch: vi.fn((_origin: string, _code: string, _group: string, on: boolean) => { granted = on; return 'ok' as const }),
       useBudget: vi.fn((_origin: string, request: { dailyBudget?: unknown }) => {
         if (outcome === 'refused' || held.budget === undefined || typeof request.dailyBudget !== 'number') return 'refused' as const

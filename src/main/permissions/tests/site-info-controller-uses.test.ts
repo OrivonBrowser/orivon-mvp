@@ -204,6 +204,16 @@ describe('createSiteInfoController -- the day\'s use of a metered group', () => 
 })
 
 describe('createSiteInfoController -- the budget set from the Uses page', () => {
+  it('keeps the limit the person set when the switch goes off and back on', async () => {
+    const { broker, controller } = world()
+    allow(broker, LLM, 'respond')
+    expect(controller.useBudget(SITE, ask)).toBe('ok')
+    const figures = controller.useFigures(SITE, LLM, 'respond')
+    expect(controller.useSwitch(SITE, LLM, 'respond', false)).toBe('ok')
+    expect(controller.useSwitch(SITE, LLM, 'respond', true, figures)).toBe('ok')
+    expect(dailyBudgetOf(broker)).toBe(50_000)
+  })
+
   it('sets the budget of the group the site holds for good, through the broker, and the next row says it', async () => {
     const { broker, controller } = world()
     allow(broker, LLM, 'respond')

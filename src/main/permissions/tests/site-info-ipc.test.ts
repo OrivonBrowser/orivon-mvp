@@ -78,6 +78,7 @@ function fakeController (overrides: Partial<SiteInfoController> = {}): SiteInfoC
     setCrossCheck: vi.fn(() => true),
     afterLoadChoice: vi.fn(async () => {}),
     usesFor: vi.fn(() => []),
+    useFigures: vi.fn(() => undefined),
     useSwitch: vi.fn(() => 'ok' as const),
     useBudget: vi.fn(() => 'ok' as const),
     revokeAccountSpecific: vi.fn(() => true),
