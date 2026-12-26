@@ -24,6 +24,7 @@ import type { ModelRun } from '../../../../test/integrations/model-support.js'
 import { API_HOST, AUTH_HOST, CALLBACK_PORT, startPlanServer } from '../../../../test/integrations/plan-server.js'
 import type { PlanServer } from '../../../../test/integrations/plan-server.js'
 import { PLAN_MODELS } from '../plan/plan-connection.js'
+import { PLAN_HIDDEN_TOKENS } from '../plan/plan-output.js'
 import { REJECTED_FIELDS } from '../plan/plan-request.js'
 import { FIXTURE_KEY, KEYRING_ENV, addConnection, allStored, askModels, connectionsPage, modelsState, openModelsPage, orderFirst, outcomesOf, placePackageFirst, removeConnection, reportText, rowById, rows, stored } from './models-package-support.js'
 
@@ -141,7 +142,7 @@ it('[app:model-plan-answers-through-the-responses-route] the plan answers an int
   const cut = await run.chat(asker, 'script:plain', { maxOutputTokens: 2 })
   expect(cut.error).toBeNull()
   expect(cut.items.filter((item) => item.type === 'text').map((item) => item.text).join('')).toBe('Hello,')
-  expect(cut.final, 'the route sent "Hello" and ", ": 7 bytes, and a token can be one byte').toMatchObject({ stopReason: 'length', usage: { outputTokens: 7 } })
+  expect(cut.final, 'the route sent "Hello" and ", ": 7 bytes, a token can be one byte, and reasoning is never streamed').toMatchObject({ stopReason: 'length', usage: { outputTokens: 7 + PLAN_HIDDEN_TOKENS } })
   expect(plan.responses.seen[0]!.body, 'max_output_tokens is not sent').not.toHaveProperty('max_output_tokens')
   expect((await outcomesOf(page, connection))['length']).toBe(1)
 }, QA_TEST_TIMEOUT_MS)
