@@ -210,7 +210,8 @@ function fetchedFromGateway (url) {
  * nothing; told to follow, the node fetches each address the lookup names (a batch names many, and at most four are followed in one
  * call) and answers the result the lookup comes to.
  */
-function call (_context, transaction, _block, options) {
+function call (context, transaction, _block, options) {
+  if (window.provesReads === true) context.prove(TABLE.head)
   const data = hexOf(transaction?.data ?? new Uint8Array())
   const follow = options?.ccipRead === true
   state.calls.push({ data, ccipRead: follow })
@@ -226,7 +227,8 @@ function call (_context, transaction, _block, options) {
 }
 
 /** The newest block the table's chain has. */
-function block (_context, tag) {
+function block (context, tag) {
+  if (window.provesReads === true) context.prove(TABLE.head)
   state.blocks.push(tag)
   return {
     number: TABLE.head,
