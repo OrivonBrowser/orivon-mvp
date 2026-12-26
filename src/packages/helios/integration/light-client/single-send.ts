@@ -7,6 +7,7 @@ import type { Hex } from 'viem'
 import { ResolutionError } from '../../../../protocols/resolution/records.js'
 import type { WebFetch } from '../../../../protocols/verifier-host/egress.js'
 import { problemOf } from './rpc-failover.js'
+import { maskText } from '../../../../protocols/servers/endpoint-mask.js'
 import { classifySendRefusal, isServerPolicy, sendRefusalWords } from './send-refusal.js'
 import type { SendRefusalReason } from './send-refusal.js'
 
@@ -125,7 +126,8 @@ export function createSingleSend (endpoints: () => readonly string[], fetch: Web
       throw new SendFailure('undetermined', 'the server could not say whether the transaction was mined')
     }
     const reason = classifySendRefusal(sent.error.code, sent.error.message)
-    throw refusal(reason, sent.error.code, sent.error.message)
+    // Masked before anything of it is kept: the failure's message reaches the log, and a server may quote its own key.
+    throw refusal(reason, sent.error.code, maskText(sent.error.message, [endpoint, ...endpoints()]))
   }
 
   return {

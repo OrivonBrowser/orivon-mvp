@@ -22,9 +22,9 @@ export const ROUTE_VALUE = 'orivon-route'
  * code reads (a setting the person made on the package's page, where the node stands). It is the way back of `OFFER_VALUES`, and like it never ends. Answered 204; a body that is not such an object is refused 400.
  */
 export const OFFER_REPORT = `${OFFER_PATH}report`
-/** The most keys a report holds, and the longest text of one value. */
+/** The most keys a report holds, and the longest text of one value: long enough for the longest setting a page reports, a relay address. */
 export const MAX_REPORT_KEYS = 32
-export const MAX_REPORT_TEXT = 200
+export const MAX_REPORT_TEXT = 300
 
 /**
  * The closed word of a door that has an offer it cannot fill yet: the list is answered `OFFER_NOT_READY_STATUS` with `{ state: OFFER_NOT_READY }`, and the page asks again.

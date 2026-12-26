@@ -34,7 +34,7 @@ export const MAX_MOUNTS = 2048
 /** The most words of a refusal or a detail: the contract's bound. */
 const MAX_WORDS = 140
 const NODE_NAME = "Orivon's IPFS node"
-/** The sizes remembered for the paths of one mount, so a read past the end of a file answers without asking the content. */
+/** The files remembered for the paths of one mount (`Remembered`), so a read past the end of a file answers without asking the content. */
 const MAX_SIZES = 256
 const MAX_WHOLE_BYTES = 16 * 1024 * 1024
 /** The multicodec of an IPNS name, which is a CID of a public key. */
@@ -132,11 +132,17 @@ const lied = (error: ResolutionError): unknown => ({ ...bare(502), problem: 'unv
 const entryOfFolder = (found: FolderEntries): unknown => ({ kind: found.kind, entries: found.entries.map(({ name, kind, size }) => ({ name, kind, size })), more: found.more })
 const entryOfStat = (found: EntryStat): unknown => ({ kind: found.kind === 'directory' ? 'folder' : 'file', size: found.size })
 
+/** A file as a mount's first read of it answered. */
+interface Remembered {
+  readonly size: number
+  readonly type: string
+}
+
 interface Mounted {
   readonly site: PatientSite
   /** The node's own mount: it keeps the waits its gatherer was sized with, whatever time the call was given. */
   readonly node: boolean
-  readonly sizes: Map<string, number>
+  readonly sizes: Map<string, Remembered>
   /** The space the browser keeps for the site this load serves, when it named one. */
   readonly partition: string | undefined
   /** How the mount reaches the server of its row, when the row is one another integration brought. */
@@ -276,7 +282,7 @@ export function createIpfsRow (options: RowOptions = {}): IpfsRow {
     const where = String(path)
     const key = `${where}?${String(query)}`
     const known = held.sizes.get(key)
-    if (form === undefined && known !== undefined && from >= known) return { status: 200, headers: [{ name: 'content-type', value: contentTypeFor(where) }], size: known, bytes: new Uint8Array(), end: true }
+    if (form === undefined && known !== undefined && from >= known.size) return { status: 200, headers: [{ name: 'content-type', value: known.type }], size: known.size, bytes: new Uint8Array(), end: true }
     // A read waits for each block as long as the call has time left (`callPatienceMs`), except through the node, whose waits are its own.
     const site = held.node ? held.site : held.site.within(callPatienceMs(context))
     const answer = async (): Promise<unknown> => {
@@ -417,7 +423,7 @@ function siteFilePage (error: SiteFileError, offset: number, count: number): unk
 }
 
 /** One read's answer from a gathered file: a slice of a sized file; a listing, a redirect or any other status whole. */
-async function answerOf (file: GatheredFile, path: string, query: string, offset: number, count: number, sizes: Map<string, number>, key: string): Promise<unknown> {
+async function answerOf (file: GatheredFile, path: string, query: string, offset: number, count: number, sizes: Map<string, Remembered>, key: string): Promise<unknown> {
   const status = file.status ?? 200
   if (file.location !== undefined) return { status, headers: [{ name: 'location', value: redirectTarget(file.location, query) }], size: 0, bytes: new Uint8Array(), end: true }
   const type = file.headers?.['content-type'] ?? file.contentType ?? (file.listing === true ? 'text/html; charset=utf-8' : contentTypeFor(file.servedPath))
@@ -436,6 +442,6 @@ async function answerOf (file: GatheredFile, path: string, query: string, offset
   }
   const bytes = await collect(file.body, count)
   if (sizes.size >= MAX_SIZES) sizes.delete(sizes.keys().next().value as string)
-  sizes.set(key, file.size)
+  sizes.set(key, { size: file.size, type })
   return { status, headers, size: file.size, bytes, end: offset + bytes.length >= file.size }
 }

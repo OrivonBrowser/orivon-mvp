@@ -58,7 +58,8 @@ export async function * readFileRange (node: PBNode, get: (cid: CID) => Promise<
   const children: Array<{ cid: CID, at: number, size: number }> = []
   node.Links.forEach((link, i) => {
     const size = Number(unixfs.blockSizes[i])
-    if (position <= end && position + size - 1 >= start) children.push({ cid: link.Hash, at: position, size })
+    // A child of no bytes has nothing to give and is not read: a file may list one any number of times.
+    if (size > 0 && position <= end && position + size - 1 >= start) children.push({ cid: link.Hash, at: position, size })
     position += size
   })
 

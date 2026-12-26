@@ -1,5 +1,15 @@
 import { describe, expect, it } from 'vitest'
 import { CANNOT_KEEP_WORDS, KEEP_PAGE_WORDS, NODE_BUSY_WORDS, NODE_DOWN_WORDS, NODE_FAULT_WORDS, NOT_ON_NETWORK_WORDS, NO_NODE_WORDS, NO_WAY_WORDS, PAUSED_WORDS, SPACE_FULL_WORDS, keepWordsOf, lacksWords } from '../keep-words.js'
+import { MAX_CONDITION_WORDS } from '../../../../integrations/condition-report.js'
+
+describe('the sentences that send a person to a control', () => {
+  it('fit a condition\'s words, and name Integrations, where the controls are', () => {
+    for (const words of [NO_WAY_WORDS, PAUSED_WORDS, NODE_DOWN_WORDS]) {
+      expect(words.length).toBeLessThanOrEqual(MAX_CONDITION_WORDS)
+      expect(words).toContain('Integrations')
+    }
+  })
+})
 
 describe('the words a page may be told of the node that keeps its folders', () => {
   it('are the nine of the set, and the node page tells seven of them as its reason', () => {

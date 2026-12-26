@@ -4,6 +4,8 @@ import { createNodeSettings } from '../../node-settings/node-settings.js'
 import { reachOfReport, reportOf, WITHDRAW_ROUTER_KEY } from '../../../node-report.js'
 import type { PageReach } from '../../../node-report.js'
 import { NODE_DEFAULTS } from '../../../node-values.js'
+import { MAX_RELAY_ADDRESS } from '../../../node/relay.js'
+import { MAX_REPORT_TEXT } from '../../../../../integrations/host-offer-wire.js'
 import { installNodeReport } from '../take-node-report.js'
 
 const REACH: PageReach = { mapping: { state: 'mapped', port: 51234 }, via: 'port', fellBack: 'none', punchable: true, port: 51234, settled: true }
@@ -18,6 +20,10 @@ function world () {
 }
 
 describe('what the node page says of the settings', () => {
+  it('crosses the browser\'s door with the longest relay address a setting holds', () => {
+    expect(MAX_REPORT_TEXT).toBeGreaterThanOrEqual(MAX_RELAY_ADDRESS)
+  })
+
   it('reaches the settings core reads, so keep announced off and a relay hold', () => {
     const { settings, taker } = world()
     taker.take(reportOf({ ...NODE_DEFAULTS, keepAnnounced: false, publishRelay: '/dns4/relay.example.org/tcp/443/p2p/12D3KooWGzxzKZYveHXtpG6AsrUJBcWxHBFS2HsEoGTxrMLvKXtf' }, REACH))

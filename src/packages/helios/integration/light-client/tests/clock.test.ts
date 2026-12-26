@@ -1,6 +1,6 @@
 import { runInThisContext } from 'node:vm'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { CLOCK_GRACE_MS, HELIOS_FRAME, MAX_BROAD_LEAD_MS, MAX_LEAD_MS, clockJump, clockLead, correctedNow, heliosClockLead, installHeliosClock, judgeClock, measureClockLead, operatorOf, pinGnosisClock, readClocks, resetHeliosClock, setHeliosClockLead } from '../clock.js'
+import { CLOCK_GRACE_MS, HELIOS_FRAME, MAX_BROAD_LEAD_MS, MAX_LEAD_MS, clockLead, correctedNow, heliosClockLead, installHeliosClock, judgeClock, measureClockLead, operatorOf, pinGnosisClock, readClocks, resetHeliosClock, setHeliosClockLead, watchClockJumps } from '../clock.js'
 import type { ClockReading } from '../clock.js'
 
 afterEach(() => { resetHeliosClock() })
@@ -315,14 +315,16 @@ describe('HELIOS_FRAME', () => {
   })
 })
 
-describe('clockJump', () => {
+describe('watchClockJumps', () => {
   it('is 0 on the first call and while the clocks move together', () => {
+    const clockJump = watchClockJumps()
     expect(clockJump()).toBe(0)
     expect(clockJump()).toBe(0)
   })
 
   it('is positive when the system clock is set forward by more than a few seconds, once', () => {
     installHeliosClock()
+    const clockJump = watchClockJumps()
     expect(clockJump()).toBe(0)
     const real = Date.now
     try {
@@ -336,8 +338,26 @@ describe('clockJump', () => {
     }
   })
 
+  it('tells each watch of a jump, however many there are', () => {
+    installHeliosClock()
+    const first = watchClockJumps()
+    const second = watchClockJumps()
+    const real = Date.now
+    try {
+      Date.now = () => real() - 60_000
+      installHeliosClock()
+      expect(first()).toBeLessThan(-55_000)
+      expect(second()).toBeLessThan(-55_000)
+      expect(first()).toBe(0)
+    } finally {
+      resetHeliosClock()
+      Date.now = real
+    }
+  })
+
   it('is negative when the system clock is set back', () => {
     installHeliosClock()
+    const clockJump = watchClockJumps()
     expect(clockJump()).toBe(0)
     const real = Date.now
     try {

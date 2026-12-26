@@ -282,24 +282,24 @@ export function installHeliosClock (): void {
   Date.now = wrapper
 }
 
-/** The wall clock and the monotonic one, as `clockJump` last saw them. */
-let seenWall = 0
-let seenMonotonic = 0
 const JUMP_MS = 5_000
 
 /**
- * How far the system clock was set since the last call, in ms: the wall clock
- * moved by more than the monotonic one did. Negative when it was set back,
- * positive when it was set forward or the computer woke up (the monotonic
- * clock stops while it sleeps). 0 on the first call and within a few seconds.
+ * A watch on the system clock, one for each caller that must hear of it: each call answers how far the clock was set since the one before (since the
+ * watch was made, for the first), in ms. The wall clock moved by more than the monotonic one did. Negative when it was set back, positive when it was
+ * set forward or the computer woke up (the monotonic clock stops while it sleeps). 0 within a few seconds.
  */
-export function clockJump (): number {
-  const wall = trueNow()
-  const monotonic = performance.now()
-  const jump = seenWall === 0 ? 0 : (wall - seenWall) - (monotonic - seenMonotonic)
-  seenWall = wall
-  seenMonotonic = monotonic
-  return Math.abs(jump) > JUMP_MS ? Math.round(jump) : 0
+export function watchClockJumps (): () => number {
+  let seenWall = trueNow()
+  let seenMonotonic = performance.now()
+  return () => {
+    const wall = trueNow()
+    const monotonic = performance.now()
+    const jump = (wall - seenWall) - (monotonic - seenMonotonic)
+    seenWall = wall
+    seenMonotonic = monotonic
+    return Math.abs(jump) > JUMP_MS ? Math.round(jump) : 0
+  }
 }
 
 /** Test seam: back to a process nothing has touched. */
@@ -312,5 +312,4 @@ export function resetHeliosClock (): void {
   pinned = undefined
   hold = undefined
   claims.clear()
-  seenWall = 0
 }

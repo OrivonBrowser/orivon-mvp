@@ -70,6 +70,17 @@ describe('the IPFS row of PROTOCOL_0_1', () => {
     expect(seen.some((each) => each[PARTITION_HEADER] === 'partition-a')).toBe(true)
   })
 
+  it('types an empty index page the same on every read', async () => {
+    const empty = await buildDag({ 'index.html': '' })
+    const { row } = rowOver(empty.blocks)
+    const mounted = await row.mount(contextOf(AS_NODE), 'ipfs', empty.root.toString(), 'partition-a') as { mountId: string }
+    for (let read = 0; read < 2; read++) {
+      const answered = await row.read(contextOf(), mounted.mountId, '/', '', 0, 100) as { headers: Array<{ name: string, value: string }>, size: number }
+      expect(answered.size).toBe(0)
+      expect(answered.headers).toContainEqual({ name: 'content-type', value: 'text/html; charset=utf-8' })
+    }
+  })
+
   it('reads nothing for a call that names no row, from the node or a gateway: a typed address is walked by the browser through the person\'s rows, each asked as that row', async () => {
     const { row, gw } = rowOver()
     gw.missing.delete(GATEWAY)
