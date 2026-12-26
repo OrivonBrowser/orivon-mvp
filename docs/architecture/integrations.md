@@ -319,8 +319,8 @@ pattern covers, and a quota, socket count or list of curves that grew each ask a
 answer. A narrower declaration applies without a question and bounds the kind to the new patterns; a kind or a use the declaration drops is revoked. Another icon moves with it. A declaration that changes something else and asks for nothing more (a name, the entry file, a list of codes) is asked about, with what changed;
 a change of type forgets the old kinds and grants what the answer accepts. An update also asks when a name resolver newly
 answers a code (a list left out reads as `NAMES_0_1`), when a link scheme newly opens payments, and when a protocol or data gatherer gains
-say in how sites load: a row of the load order, a content identity, others' servers, or names that opened in the browser before. A contract a resolver newly reads calls to is listed in the question when the
-update asks anyway; contracts alone move nothing. The update of an Account or a Crypto, the two types that hold keys,
+say in how sites load: a row of the load order, a content identity, others' servers, or names that opened in the browser before. A contract a resolver newly reads calls to is no new permission by itself; whatever
+question moves such a version lists it. The update of an Account or a Crypto, the two types that hold keys,
 asks first in one plain row ("Replaces the code that holds your keys") even when its capabilities are the ones accepted, and first among the rows when it asks for more too.
 
 An install is refused when the codes the integration provides and uses close a cycle with those of
