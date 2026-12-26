@@ -118,6 +118,16 @@ describe('the payment that is built', () => {
     expect(await money(world())['place']!('BTC_0_1', '{}', FROM)).toBeNull()
   })
 
+  it('says the Account gave no key, and asks no more, when it is called again with one still missing', async () => {
+    for (const given of [[], PAIR.slice(0, 1)]) expect(await build(world(), transfer(), [], given)).toMatchObject({ ok: false, words: 'the Account gave no key for this address' })
+  })
+
+  it('refuses an amount below what the network carries, whether or not an earlier payment is still held', async () => {
+    const w = world([coin(1_000_000)])
+    const spentFirst = made(await build(w)).inputs.map(String)
+    for (const spent of [[], spentFirst]) expect(await build(w, transfer(100), spent)).toMatchObject({ ok: false, words: 'the amount is below what the Bitcoin network carries' })
+  })
+
   it('asks for the keys of the paying address and its change address first', async () => {
     expect(await build(world(), transfer(), [], null)).toEqual({ ok: true, kind: 'keys', keys: PAIR.map(({ scheme, path }) => ({ scheme, path })) })
   })
@@ -159,7 +169,7 @@ describe('the payment that is built', () => {
     ['a payee of another network', transfer(AMOUNT, ownAddress(BIP84(0), 'p2wpkh', 'testnet')), /payee is not/],
     ['nothing to pay', transfer(0), /cannot be paid/],
     ['more than any payment can be', transfer(Number.MAX_SAFE_INTEGER + 2), /cannot be paid/],
-    ['dust', transfer(100), /could not build/],
+    ['dust', transfer(100), /below what the Bitcoin network carries/],
     ['more than the address holds', transfer(2_000_000), /does not hold enough/],
     ['a memo that does not fit', { kind: 'deposit', to: PAYEE, amount: '1000', memo: 'x'.repeat(81) }, /memo does not fit/],
     ['a facilitator rate above the bound', { kind: 'deposit', to: PAYEE, amount: '1000', feeRate: '501' }, /facilitator asks/],

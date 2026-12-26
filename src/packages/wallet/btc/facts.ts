@@ -8,6 +8,7 @@ import type { BtcNetwork } from '../../coin-lib/btc/btc-address.js'
 import { createBtcDecoder, readBtcMessage } from '../../coin-lib/btc/btc-decoder.js'
 import { hasPsbtMagic } from '../../coin-lib/btc/psbt-inspect.js'
 import { TORN_SPELLING } from '../../../standards/decoders/hidden-characters.js'
+import { collectibleSpends } from './collectibles.js'
 import { ownedScripts } from './own.js'
 
 const WARNING = 'Warning: '
@@ -46,6 +47,14 @@ export function btcFacts (payload: Uint8Array, network: string | undefined, keys
   if (line === null) return null
   const chips: { kind: 'caution', text: string }[] = []
   const rows: { label: string, value: string }[] = []
+  // First, so that no other line of the reading takes its place.
+  const moved = collectibleSpends(payload, network !== undefined && NETWORKS.includes(network) ? network as BtcNetwork : undefined, keys)
+  const [spent] = moved
+  if (spent !== undefined) {
+    chips.push({ kind: 'caution', text: 'A collectible on your Taproot address may move too' })
+    const more = moved.length > 1 ? ` and ${String(moved.length - 1)} more` : ''
+    rows.push({ label: 'Warning', value: cut(`Spends coin ${spent.outpoint.slice(0, 12)}...${spent.outpoint.slice(64)}${more} from ${spent.address}. A collectible kept on it moves with it.`, MAX_ROW) })
+  }
   const said = new Set<string>()
   let rest = line
   while (rest.startsWith(WARNING)) {

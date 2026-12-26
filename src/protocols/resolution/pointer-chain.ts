@@ -12,7 +12,8 @@ export function provenVia (provenance: Provenance): boolean {
 
 function stepVerified (step: PointerStep): boolean {
   switch (step.step) {
-    case 'contenthash': return provenVia(step.provenance)
+    // A record that already holds what a DNS name published was read from DNS, whoever is said to have named it.
+    case 'contenthash': return provenVia(step.provenance) && !(step.pointer.kind === 'dnslink' && step.pointer.target !== undefined)
     // A TXT record anyone on the DNS path can forge; the bytes are still
     // checked against the CID it names, which is why this is not a failure.
     case 'dnslink': return false

@@ -1,11 +1,10 @@
-// The one answer to "which path does this host take": the integration path (the name resolvers the person put above the
-// built-in engine, asked in their order) or the engine path (the built-in engine, Chromium's own networking, by the site's route). A table of top-level domains
-// computed from the ordered groups of name resolvers, and the per-host decision a front records before TLS. Pure: the
-// registry feeds it (`src/main/verifier/name-router-feed.ts`) and every reader asks it. Rationale: README.md.
+// The one answer to "which path does this host take": the integration path (the name resolvers the person put above the built-in engine, asked in their order) or the
+// engine path (Chromium's own networking, by the site's route). A table of top-level domains computed from the ordered groups of name resolvers, and the per-host
+// decision a front records before TLS. Pure: the registry feeds it (`src/main/verifier/name-router-feed.ts`) and every reader asks it. Rationale: README.md.
 
 import { askedRows, asksWithEngine } from './name-rows.js'
 import { ADDRESS_SUFFIX } from './protocol.js'
-import { RESERVED_TOP_LEVEL_DOMAINS } from './reserved-names.js'
+import { LOCAL_NETWORK_TOP_LEVELS, RESERVED_TOP_LEVEL_DOMAINS } from './reserved-names.js'
 import { isDnsLabel } from './resolution/dns-name.js'
 import type { TunnelRoute } from './verifier-host/protocol.js'
 
@@ -177,7 +176,6 @@ export function foundDomainIn (found: readonly string[], host: string): string |
 
 /** A decision is held under the host and the route it was made on; a host's key holds no line break, so the two never run together. */
 const decisionKey = (spelling: Extract<Spelling, { readonly key: string }>, route: DecisionRoute): string => `${route ?? ''}\n${spelling.key}`
-
 const sameSet = (a: ReadonlySet<string>, b: ReadonlySet<string>): boolean => a.size === b.size && [...a].every((item) => b.has(item))
 
 /** The rows of every group as text, in a fixed order of groups, so two tables hold the same rows exactly when their texts are equal. */
@@ -255,6 +253,8 @@ export class NameRouter {
       else (path === 'integration' ? integration : engine).add(domain)
       for (const row of rows) if (row.state === 'revoked') revoked.add(`${domain}\n${row.id}`)
     }
+    // `*` is asked about no home or office network name. Its engine row off, the closed table among them, still keeps those from DNS.
+    if (other === 'integration' && !(rowsOf.get('*') ?? []).some((row) => row.kind === 'engine' && row.state === 'off')) for (const domain of LOCAL_NETWORK_TOP_LEVELS) engine.add(domain)
     const revokedNow = [...revoked].filter((key) => !this.#revoked.has(key)).map((key) => key.slice(0, key.indexOf('\n')))
     this.#revoked = revoked
     this.#found = []

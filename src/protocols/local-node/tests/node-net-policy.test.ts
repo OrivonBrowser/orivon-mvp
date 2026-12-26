@@ -124,6 +124,18 @@ describe('limitNet', () => {
     void waiting
   })
 
+  it('keeps a place for each listener: a listener that is full takes none of another\'s', async () => {
+    const peers = Array.from({ length: MAX_ACCEPTED }, () => socket())
+    const api = [socket()]
+    const queued = [peers, api]
+    const { net } = rig({ listen: () => server(queued.shift() ?? []) })
+    const published = (await net.listen({ port: 0 })).connections.getReader()
+    const own = (await net.listen({ port: 0 })).connections.getReader()
+    for (let index = 0; index < MAX_ACCEPTED; index++) await published.read()
+    expect((await own.read()).done).toBe(false)
+    expect(api[0]?.closes()).toBe(0)
+  })
+
   it('counts accepted connections apart from the sockets the node opens', async () => {
     const incoming = Array.from({ length: MAX_ACCEPTED }, () => socket())
     const { net } = rig({ listen: () => server(incoming) })

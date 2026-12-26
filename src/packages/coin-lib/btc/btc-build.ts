@@ -28,7 +28,8 @@ export const MAX_FEE_RATE = 5000
 export const MAX_DATA_BYTES = 80
 /** Most previous transactions one build reads, so a build costs a bounded number of network calls. */
 export const MAX_PROOF_READS = 25
-const MAX_COINS = 1000
+/** The most coins one build takes. */
+export const MAX_COINS = 1000
 const MAX_SATS = 2_100_000_000_000_000
 const BASE_VBYTES = 11
 const SEQUENCE_REPLACEABLE = 0xfffffffd

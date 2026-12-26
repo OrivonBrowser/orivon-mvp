@@ -29,12 +29,22 @@ const settled = async <T>(request: IDBRequest<T>): Promise<T> => await new Promi
 /** The store in `factory`'s database `wallet-account`, made on first use. */
 export function indexedDbStore (factory: IDBFactory = globalThis.indexedDB): AccountStore {
   let opened: Promise<IDBDatabase> | undefined
+  // One connection, kept while it is good: a failed open, and a connection the browser closed or asks back, are forgotten so that the next call opens again.
   const database = async (): Promise<IDBDatabase> => {
-    opened ??= new Promise((resolve, reject) => {
+    opened ??= new Promise<IDBDatabase>((resolve, reject) => {
       const request = factory.open(DATABASE, 1)
       request.onupgradeneeded = () => { request.result.createObjectStore(STORE, { keyPath: 'id' }) }
-      request.onsuccess = () => { resolve(request.result) }
+      request.onsuccess = () => {
+        const connection = request.result
+        const forget = (): void => { opened = undefined; connection.close() }
+        connection.onclose = forget
+        connection.onversionchange = forget
+        resolve(connection)
+      }
       request.onerror = () => { reject(request.error ?? new Error('storage failed')) }
+    }).catch((error: unknown) => {
+      opened = undefined
+      throw error
     })
     return await opened
   }
@@ -42,7 +52,16 @@ export function indexedDbStore (factory: IDBFactory = globalThis.indexedDB): Acc
   return {
     list: async () => ((await settled((await objects('readonly')).getAll())) as StoredAccount[]).sort((a, b) => a.createdAt - b.createdAt || a.id.localeCompare(b.id)),
     get: async (id) => (await settled((await objects('readonly')).get(id))) as StoredAccount | undefined,
-    put: async (account) => { await settled((await objects('readwrite')).put(account)) }
+    // A write is kept only once its transaction completes: a full disk aborts it after the request has succeeded. These records hold the only copy of a phrase, so the commit is durable.
+    put: async (account) => {
+      const transaction = (await database()).transaction(STORE, 'readwrite', { durability: 'strict' })
+      const committed = new Promise<void>((resolve, reject) => {
+        transaction.oncomplete = () => { resolve() }
+        transaction.onabort = () => { reject(transaction.error ?? new Error('storage failed')) }
+      })
+      transaction.objectStore(STORE).put(account)
+      await committed
+    }
   }
 }
 

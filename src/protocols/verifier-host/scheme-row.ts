@@ -7,7 +7,7 @@
 import type { InstalledRow } from '../resolution/load-order.js'
 import { firstStep } from '../resolution/pointer-chain.js'
 import type { DataGatherer, MountedSite } from '../resolution/providers.js'
-import { dnsNameOf, recordAddressOf } from '../resolution/record-address.js'
+import { dnsNameOf, publishedPointerOf, recordAddressOf } from '../resolution/record-address.js'
 import { shortDnslinkValue } from '../resolution/pointer-text.js'
 import { recordTypeOf } from '../resolution/walk.js'
 import type { RecordAddress } from '../resolution/record-address.js'
@@ -96,20 +96,35 @@ function mountPassedOver (error: unknown, record: NameRecord, fallback: boolean 
   return passedOverWords(value, error as ResolutionError)
 }
 
+/** The DNSLink values one record is followed through, a value naming another DNS name leading to the next: the limit a cycle of records ends at. */
+const MAX_DNSLINK_HOPS = 4
+
 /**
  * The record and address a row asks about: a record that names a DNS name is read by the browser, which gives the integration the value the name publishes and nothing of the name.
- * `hop` is that read as a step of the chain, so the name's evidence and the chain's verdict name the DNS the value came through.
+ * A value that names another DNS name is read in the same way, up to `MAX_DNSLINK_HOPS`, and the address is that of the last value. `hops` are those reads as steps of the chain,
+ * so the name's evidence and the chain's verdict name the DNS the value came through.
  */
-async function addressOfNamed (named: Addressed, dns: DnsValueOf, signal: AbortSignal | undefined, report: ((line: string) => void) | undefined): Promise<{ readonly record: NameRecord, readonly address: RecordAddress, readonly hop?: PointerStep }> {
-  if (named.address !== undefined) return { record: named.record, address: named.address }
-  const domain = named.dns as string
-  report?.(`Reading what ${domain} publishes`)
-  const value = await dns(domain, signal)
-  const was = named.record.pointer
-  const record: NameRecord = { ...named.record, pointer: was.kind === 'dnslink' ? { ...was, target: value } : was }
-  const address = recordAddressOf(record)
-  if (address === undefined) throw new ResolutionError('unsupported', `${domain} publishes no value an integration can read`)
-  return { record, address, hop: { step: 'dnslink', domain, target: value } }
+async function addressOfNamed (named: Addressed, dns: DnsValueOf, signal: AbortSignal | undefined, report: ((line: string) => void) | undefined): Promise<{ readonly record: NameRecord, readonly address: RecordAddress, readonly hops: readonly PointerStep[] }> {
+  const hops: PointerStep[] = []
+  const read = async (domain: string): Promise<string> => {
+    if (hops.length >= MAX_DNSLINK_HOPS) throw new ResolutionError('unsupported', `${domain} is more than ${String(MAX_DNSLINK_HOPS)} DNSLink records away`)
+    report?.(`Reading what ${domain} publishes`)
+    const value = await dns(domain, signal)
+    hops.push({ step: 'dnslink', domain, target: value })
+    return value
+  }
+  let { record } = named
+  if (named.address === undefined && record.pointer.kind === 'dnslink') record = { ...record, pointer: { ...record.pointer, target: await read(named.dns as string) } }
+  const type = recordTypeOf(record) ?? record.type as RecordType
+  let pointer = record.pointer
+  for (let next = publishedPointerOf(type, pointer); next?.kind === 'dnslink'; next = publishedPointerOf(type, pointer)) {
+    // A value the record already held was read from its domain too, so it is the first step.
+    if (hops.length === 0 && pointer.kind === 'dnslink') hops.push({ step: 'dnslink', domain: pointer.domain, target: pointer.target as string })
+    pointer = { ...next, target: await read(next.domain) }
+  }
+  const address = pointer === record.pointer ? named.address ?? recordAddressOf(record) : recordAddressOf({ type: record.type, pointer })
+  if (address === undefined) throw new ResolutionError('unsupported', `${named.dns ?? 'the name'} publishes no value an integration can read`)
+  return { record, address, hops }
 }
 
 /** Whom a call made for `source`'s row asks: the integration that reads it, by the handle main maps back to the row, so the call is told the row it serves. */
@@ -127,7 +142,7 @@ export function createSchemeGatherer (source: SchemeRowSource, reads: () => Sche
       // Before the name's DNS value is looked up: a load this integration may not serve reads nothing.
       const asked = reads()
       asked.admit?.(via)
-      const { record, address, hop } = await addressOfNamed(named, dns, signal, hints?.report)
+      const { record, address, hops } = await addressOfNamed(named, dns, signal, hints?.report)
       const label = integrationLabel(via.by)
       hints?.report?.(`Asking ${label} to read the ${address.noun}`)
       // The address goes as the record wrote it: the integration says which it reads, and its refusal is what the person is told, under its name.
@@ -138,7 +153,7 @@ export function createSchemeGatherer (source: SchemeRowSource, reads: () => Sche
       if (identity === undefined) throw new ResolutionError('unverifiable', `${label} did not say which ${address.noun} it read`, true)
       if (!address.identifies(identity)) throw new ResolutionError('unverifiable', `${label} read a ${address.noun} other than the one ${name} names`, true)
       if (hints?.fallback === true) await servedOrPassedOver(site, record, signal)
-      return { ...site, pointers: [firstStep(name, record), ...(hop === undefined ? [] : [hop])], servedFrom: { via: { ...schemeSourceOf(via.by), scheme: source.scheme, spelling: spelled } } }
+      return { ...site, pointers: [firstStep(name, record), ...hops], servedFrom: { via: { ...schemeSourceOf(via.by), scheme: source.scheme, spelling: spelled } } }
     }
   }
 }

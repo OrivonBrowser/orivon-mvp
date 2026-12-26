@@ -8,6 +8,7 @@
 // them by handle, so the page the name serves is held to what they are rated at; the host learns no provider's id from it.
 
 import { ADDRESS_SUFFIX } from '../../protocols/protocol.js'
+import { LOCAL_NETWORK_TOP_LEVELS } from '../../protocols/reserved-names.js'
 import { spellHost } from '../../protocols/verifier-host/host-spelling.js'
 import { CODE_CALL_FAILURES, MAX_NAMES_CALL_MS, MAX_PROVIDER_HANDLES, NAMES_CODES, NAMES_RESOLVE_FN, UNNAMED_READER } from '../../protocols/verifier-host/protocol.js'
 import type { CallProgressMessage, CodeCallFailure, FromHost, ToHost } from '../../protocols/verifier-host/protocol.js'
@@ -80,7 +81,7 @@ function providerOfResolver (route: NamesRoute | undefined, name: string, code: 
   if (route === undefined || route.code !== code) return undefined
   if (route.namespace === '*') {
     const spelled = spellHost(name)
-    return spelled.kind === 'name' && spelled.namespace !== `.${ADDRESS_SUFFIX}` && !hasGroup(spelled.namespace) ? route.provider : undefined
+    return spelled.kind === 'name' && spelled.namespace !== `.${ADDRESS_SUFFIX}` && !LOCAL_NETWORK_TOP_LEVELS.has(spelled.namespace.slice(1)) && !hasGroup(spelled.namespace) ? route.provider : undefined
   }
   return name.endsWith(route.namespace) && name.length > route.namespace.length ? route.provider : undefined
 }

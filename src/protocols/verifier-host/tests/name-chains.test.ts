@@ -470,6 +470,12 @@ describe('the host as a front spells it', () => {
     const star = chainsOver([row('.sol', 'r1'), row('*', 'r2')], { r2: FOUND })
     expect(await star.chains.outcome('example.com')).toEqual({ kind: 'content' })
   })
+
+  it('asks no row of `*` about a name of the home or office network', async () => {
+    const { chains, asked } = chainsOver([row('*', 'r2')], { r2: FOUND })
+    for (const host of ['printer.local', 'wiki.corp', 'nas.home.arpa']) await chains.outcome(host)
+    expect(asked).toEqual([])
+  })
 })
 
 describe('what the host forgets of the walks it keeps', () => {

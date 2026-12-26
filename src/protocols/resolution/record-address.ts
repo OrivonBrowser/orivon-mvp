@@ -50,15 +50,22 @@ export function publishedPointerOf (type: RecordType, pointer: ContentPointer): 
 }
 
 /**
- * A record's pointer as a report of what a source loaded for it is judged: a DNS name whose value the browser read itself (the `dnslink` hop of the load, which no source
- * followed) names the content that value names outright, as a record of that content does, and the hop is then no choice of the source's. `followed` comes back without that
- * hop, so the one rule judges both (`standards/record-identity.ts`). Any other pointer, and any hop a source reported it followed, is judged as it was.
+ * A record's pointer as a report of what a source loaded for it is judged: a DNS name whose value the browser read itself (the `dnslink` hops of the load, which no source
+ * followed) names the content the last value names outright, as a record of that content does, and those hops are then no choice of the source's. `followed` comes back without
+ * them, so the one rule judges both (`standards/record-identity.ts`). Any other pointer, and any hop a source reported it followed, is judged as it was.
  */
 export function readPointerOf (type: RecordType, pointer: ContentPointer, followed: readonly PointerStep[]): { readonly pointer: ContentPointer, readonly followed: readonly PointerStep[] } {
-  if (pointer.kind !== 'dnslink') return { pointer, followed }
-  const read = followed.find((step): step is DnslinkStep => step.step === 'dnslink' && step.viaSource === undefined && step.domain === pointer.domain)
-  const named = read === undefined ? undefined : publishedPointerOf(type, { kind: 'dnslink', type: pointer.type, domain: read.domain, target: read.target })
-  return named === undefined ? { pointer, followed } : { pointer: named, followed: followed.filter((step) => step !== read) }
+  let at = pointer
+  let rest = followed
+  while (at.kind === 'dnslink') {
+    const domain = at.domain
+    const read = rest.find((step): step is DnslinkStep => step.step === 'dnslink' && step.viaSource === undefined && step.domain === domain)
+    const named = read === undefined ? undefined : publishedPointerOf(type, { kind: 'dnslink', type: at.type, domain, target: read.target })
+    if (named === undefined) break
+    rest = rest.filter((step) => step !== read)
+    at = named
+  }
+  return { pointer: at, followed: rest }
 }
 
 /**

@@ -296,6 +296,11 @@ describe('liveNameEvidence', () => {
     expect(byDnslink.nameProven).toBe(false)
     expect(byDnslink.line).toBe('Address not verified: it points through DNS (docs.ipfs.tech)')
     expect(byDnslink.rows[0]).toEqual({ term: 'Address', value: 'The address is a DNS name, followed through DNSLink' })
+    const byValue = liveNameEvidence(provenance({
+      pointers: [{ step: 'contenthash', name: 'docs.ipfs.tech', pointer: dnslinkName('docs.ipfs.tech', `/ipfs/${CID}`), provenance: { via: 'address' } }]
+    }), NOW)
+    expect(byValue.nameProven).toBe(false)
+    expect(byValue.line).toBe('Address not verified: it points through DNS (docs.ipfs.tech)')
   })
 
   it('words an address of content only a source can check by the record type it is of, and the content a reader hashes block by block as its own hash', () => {

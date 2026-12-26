@@ -302,7 +302,9 @@ function liveLine (provenance: SiteProvenance, now: number): string {
   const followed = followedVersion(provenance.root, provenance.version) !== undefined
   const sourced = sourceOfHop(provenance.pointers)
   if (sourced !== undefined) return `${term} not verified: ${sourced} says where it leads, and Orivon did not check`
-  if (viaDns !== undefined) return `${term} not verified: it points through DNS (${viaDns.domain})`
+  // A record that already holds the value its DNS name published has no hop of its own for that read.
+  const dns = viaDns?.domain ?? (named?.step === 'contenthash' && named.pointer.kind === 'dnslink' && named.pointer.target !== undefined ? named.pointer.domain : undefined)
+  if (dns !== undefined) return `${term} not verified: it points through DNS (${dns})`
   if (named?.step === 'contenthash' && named.provenance.via === 'address') {
     const how = named.pointer.kind === 'key' ? 'names a key whose signed record was checked' : addressWords(named.pointer, followed)
     return `Address verified: it ${how}, ${ago(now - provenance.mountedAt)}`

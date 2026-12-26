@@ -81,7 +81,7 @@ export function createBtcMoney (): IntegrationImplementation {
       // Every entry must be a coin that can be read: one passed over would let two payments of the same money be mined.
       if (!strings(spent) || !spent.every((outpoint) => OUTPOINT.test(outpoint))) return BAD
       const signing = { accountId: 'host', path: source['path'], scheme: source['scheme'], address: source['address'] }
-      const built = await btcBuild(createBtcNode(context.use), sent, signing, spent, given)
+      const built = await btcBuild(createBtcNode(context.use), sent, signing, spent, given, keys !== null)
       return built.ok && 'kind' in built ? { ...built, keys: [...built.keys] } : built
     },
 

@@ -337,8 +337,8 @@ describe('onIntegrationPath', () => {
 
   it('is true for every name with a dot while a resolver of every other name is above the engine, and for no address or single label', () => {
     const { mine } = live([integrationGroup('*')])
-    for (const host of ['example.com', 'example.com.', 'a.b.lan']) expect(mine.onIntegrationPath(host), host).toBe(true)
-    for (const host of ['localhost', '10.0.0.1', '[::1]']) expect(mine.onIntegrationPath(host), host).toBe(false)
+    for (const host of ['example.com', 'example.com.', 'a.b.nobody']) expect(mine.onIntegrationPath(host), host).toBe(true)
+    for (const host of ['a.b.lan', 'printer.local', 'localhost', '10.0.0.1', '[::1]']) expect(mine.onIntegrationPath(host), host).toBe(false)
   })
 })
 
@@ -393,7 +393,8 @@ describe('namesOfTheVerifier', () => {
   it('is false for a name the internet\'s own system delegates, whatever group of its domain or of every other name is above the engine', () => {
     const { mine } = live([integrationGroup('.com'), integrationGroup('*')])
     for (const host of ['shop.com', 'example.org', 'a.b.co.uk', 'x.github.io']) expect(mine.namesOfTheVerifier(host), host).toBe(false)
-    expect(mine.namesOfTheVerifier('site.lan')).toBe(true)
+    expect(mine.namesOfTheVerifier('site.nobody')).toBe(true)
+    expect(mine.namesOfTheVerifier('site.lan')).toBe(false)
   })
 
   it('is false for the engine path, an address and a single label', () => {

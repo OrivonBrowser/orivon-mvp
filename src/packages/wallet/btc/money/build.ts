@@ -2,7 +2,7 @@
 // sheet will read it: the fee is what the inputs leave over, proven by the transactions they spend, between the rate asked and the most Orivon pays. Every coin of a send that may still be mined
 // (`spent`) is spent by it, or it is not made: two payments of the same money could otherwise both be mined.
 import type { AnsweredKey, CryptoOperation, MoneyRefusal, PlainValue, SigningSource } from '../../../../wallet/crypto.js'
-import { decodeAddress, encodeAddress, networkAccepts, scriptOfKey } from '../../../coin-lib/btc/btc-address.js'
+import { decodeAddress, dustLimit, encodeAddress, networkAccepts, scriptOfKey } from '../../../coin-lib/btc/btc-address.js'
 import type { BtcNetwork } from '../../../coin-lib/btc/btc-address.js'
 import { buildTransaction, dataScriptOf, MAX_DATA_BYTES, selectSpend } from '../../../coin-lib/btc/btc-build.js'
 import { networkOfSource } from '../../../coin-lib/btc/btc-code.js'
@@ -30,6 +30,7 @@ const SIGNED_TEXT_PER_INPUT = 600
 /** The share of the rate a deposit must pay, in percent: the size of a transaction is estimated before it is signed, so a hair under the rate is not a refusal. */
 const RATE_FLOOR_PERCENT = 95n
 
+export const NO_KEY_WORDS = 'the Account gave no key for this address'
 export const NOT_COVERED_WORDS = 'the paying address does not hold enough for this payment and its network fee'
 export const UNLISTED_WORDS = 'An earlier payment was sent and its coins are no longer listed, so this one could be mined beside it. It was not made.'
 export const TOO_LARGE_WORDS = 'the transactions that paid these coins are too large to sign here; try a smaller amount'
@@ -37,7 +38,7 @@ export const HELD_SHORT_WORDS = 'The coins of an earlier payment that may still 
 
 const no = (words: string, reason: MoneyRefusal = 'other'): BuildReply => ({ ok: false, words, reason })
 
-export async function btcBuild (node: BtcNode, move: BtcMove, from: SigningSource, spent: readonly string[], keys: readonly AnsweredKey[]): Promise<BuildReply> {
+export async function btcBuild (node: BtcNode, move: BtcMove, from: SigningSource, spent: readonly string[], keys: readonly AnsweredKey[], again = false): Promise<BuildReply> {
   const parts = parseBtcPath(from.path)
   const network = networkOfSource(from)
   if (parts === null || network === null) return no('the paying address cannot be read')
@@ -50,7 +51,11 @@ export async function btcBuild (node: BtcNode, move: BtcMove, from: SigningSourc
   const scheme = schemeOfPurpose(parts.purpose)
   const kind = KIND_OF_PURPOSE[parts.purpose]
   const pair: KeyAsk[] = ([0, 1] as const).map((chain) => ({ scheme, path: btcPath({ ...parts, chain }) }))
-  if (pair.some((ask) => keyOf(keys, ask) === undefined)) return { ok: true, kind: 'keys', keys: pair }
+  // Called again with keys, a pair key still missing is one the Account gives none of: asking once more would end in a strike against this Crypto.
+  if (pair.some((ask) => keyOf(keys, ask) === undefined)) return again ? no(NO_KEY_WORDS) : { ok: true, kind: 'keys', keys: pair }
+
+  // Before either way of building, and after the keys are asked for: `payingKeys` learns them from the smallest payment there is.
+  if (move.amount < BigInt(dustLimit(payee.script))) return no('the amount is below what the Bitcoin network carries')
 
   // The paying address and its change address, then the receive address of each other key of this account the browser handed: the ones it took for the person's own receiving.
   const byAddress = new Map<string, CoinKey>()
