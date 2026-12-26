@@ -23,6 +23,7 @@ A router is a device on a network of other devices, and any of them can answer a
 - **Only a private IPv4 address is a router.** A gateway elsewhere is not asked, and a UPnP description whose control URL is not plain HTTP at the gateway's own
   host and port (another host, a loopback service, the internet, credentials in the URL) is refused before any request is posted to it. The library keeps the
   description in a private member; a library whose members are not as read here is refused, never trusted (`controlStaysOnGateway`, tested against the real library).
+- **No redirect is followed**, so a router's answer cannot send a request on to another host or service, and the description checked when the router was found is the one used for as long as its mapping is held.
 - **The router's own address must be public.** A private one, the carrier-grade range 100.64.0.0/10 or any reserved one would forward a port to nobody; the
   state is `not-public` and the site is told so.
 - **The external port is the one asked for.** The node announces the port it listens on and has no way to announce another, so a router that hands out a
@@ -30,9 +31,8 @@ A router is a device on a network of other devices, and any of them can answer a
 - **No subscription.** Neither protocol is asked to send events.
 - **A datagram never ends the process.** The library reads replies inside socket events and throws on one it does not expect, so its search is not run and
   its NAT-PMP client hears only the router's own answers, whole.
-- **Residual.** A device on the local network can answer the search with a description address on the local network, which is fetched once,
-  and a router can redirect the library's request to a host of its choosing. Both need a hostile device on the person's own network, which the same device
-  could already use against the computer.
+- **Residual.** A device on the local network can answer the search with a description address on the local network, which is fetched once.
+  It needs a hostile device on the person's own network, which the same device could already use against the computer.
 
 ## What it opens
 
