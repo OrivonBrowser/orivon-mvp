@@ -352,8 +352,9 @@ export function createStandardRouter ({ registry, providers, now, tracker, outco
         }
         outcomes?.()?.answered(provider.id)
         handedOver = true
-        const endTicket = (): void => { ticket?.end(); tracked.release(); metered?.release() }
-        session.ended.then(endTicket, endTicket)
+        // A stream cut off may never be read again (its time ran out, or its asker left): what it could have used is counted here.
+        const endTicket = (cutOff: boolean): void => { ticket?.end(); tracked.release(); if (cutOff) metered?.failed(); metered?.release() }
+        session.ended.then(endTicket, () => { endTicket(true) })
         const stream = replayFirst(session.stream, head)
         return metered === null ? stream : metered.stream(stream, head)
       }

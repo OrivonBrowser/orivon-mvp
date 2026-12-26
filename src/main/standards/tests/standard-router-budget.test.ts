@@ -414,6 +414,18 @@ describe('a stream of a metered function', () => {
     expect(built.usedBy(SITE)).toBe(500)
   })
 
+  it('counts the bound when the stream ends by its time or its asker leaves, with nobody reading it', async () => {
+    for (const end of ['time', 'asker'] as const) {
+      const built = build([provider('p', { respond: streaming(['a'], { stopReason: 'end', usage: used(5) }, gate().opened) })], { budget: 100_000 })
+      const leaving = new AbortController()
+      const stream = await built.router.forBroker.stream(call('respond', [REQUEST]), leaving.signal)
+      await stream.next()
+      if (end === 'asker') leaving.abort()
+      await vi.advanceTimersByTimeAsync(16 * 60_000)
+      expect(built.usedBy(SITE), end).toBe(500)
+    }
+  })
+
   it('counts the bound when the provider cuts the stream off by failing after an item', async () => {
     const built = build([provider('p', { respond: () => (async function * () { yield 'a'; throw fail('unavailable', 'lost the source') })() })], { budget: 100_000 })
     const stream = await built.router.forBroker.stream(call('respond', [REQUEST]), never)
