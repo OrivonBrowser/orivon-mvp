@@ -622,6 +622,7 @@ fixture called it in the running browser.
 | Install: `.zip` | ✅ | Symlink entries and path-traversal entries refused |
 | Install: `.crx` (CRX3) | ✅ | Needs the developer's own signature; Orivon's own verifier, not the library's |
 | Install and update from the Chrome Web Store | ✅ | The store's own "Add to Chrome" button, driven from the store page; developer signature and the store's publisher proof both checked before any bytes are kept (`ADR-0043`). The page keeps its own store API through every extension load beside it, and a private window's store page refuses installs |
+| Install and update from a Web3site that carries the extension | ✅ | The site's manifest names a CRX3 file among its own files and that file's SHA-256; it is installed only when the verified bytes match and carry the developer's proof, and follows the versions the site declares. One that asks for more asks again, and none is taken once another account controls the site's name (`install-site-runner.ts`) |
 | A held-back update that would widen host access or add a warned permission | ✅ | Shown as pending, not installed silently (T19 subset rule) |
 | Stable id across updates | ✅ | Every loaded copy carries a `key` |
 | Enable / disable | ✅ | Registry entry toggle |
@@ -632,6 +633,8 @@ fixture called it in the running browser.
 | An extension's own errors/crash log page | ❌ | No error log; the extensions page has no errors view |
 | Load warning for a permission this build actually provides (`bookmarks`, `contextMenus`, `cookies`, `history`, `notifications`, `search`, `topSites`, `webNavigation`, others in 7c) | ✅ | Loads without the "Permission '\<name\>' is unknown" line; a permission this build does not provide still logs it (`extension-known-permissions.ts`) |
 | Install prompt: what an extension may later ask for | ✅ | Lists up to six optional permissions and sites under "It may later ask for" (`src/broker/policy/extension-manifest.ts`) |
+| Install prompt: how far the extension reaches | ✅ | One question for every way in, with a row for its sites and one for each standard it uses in the colour of its risk, and the Web3 Score of a copy a site carries; a high risk needs two presses (`extension-install-question.ts`) |
+| Turned off by the revocation list | ✅ | Only an extension a Web3site carries, named by its file's hash or its site: switched off, not loaded, and not switched on again while the list names it; one from the store, a file or a folder is named by nothing (`revoked-extensions.ts`) |
 | Install in a private window | ❌ | Every install route refuses there (`install-private.ts`); only the extensions allowed in private windows run, as copies |
 | Install a theme (a manifest with a `theme` key) | ❌ | Loads as an extension that does nothing: no colour or image of the browser changes (measured) |
 
@@ -680,7 +683,7 @@ fixture called it in the running browser.
 | `tts_engine` | ❌ | No `chrome.tts`/`chrome.ttsEngine` (Table 7c) |
 | `cross_origin_embedder_policy` / `cross_origin_opener_policy` | ⚠️ | Chromium's own enforcement; not separately measured |
 | `mime_types_handler`, `chrome_settings_overrides`, `requirements` | ❌ | Not read |
-| A top-level `orivon` key | 🚫 | Refused outright: the whole manifest is rejected rather than partly honoured |
+| A top-level `orivon` key | ✅ | `{ "codes": [...] }`, at most 16 official standard codes, each a row of the install question; anything else under the key refuses the whole manifest (`src/broker/policy/extension-orivon-key.ts`) |
 | `permissions` | ✅ | Each name gives the API of the same name (Table 7c); the names with no API of their own are listed next |
 | An unknown key or permission | ✅ | Loads; an unknown permission only logs a console warning, never fails the load |
 
@@ -820,6 +823,7 @@ Chrome's reference, so there is nothing to call.
 | Extension pages: camera and microphone | ✅ | Orivon asks over the window that shows the page, once per extension and device, and the answer can be changed on the details page; a page no window shows, such as an offscreen document, gets only an answer already given, and a private window asks again (`extension-media.ts`, `test/extensions/e2e-extensions-media.test.ts`) |
 | Extension pages: WebHID, WebUSB, Web Serial | ❌ | No chooser opens for an extension's page: `navigator.hid.requestDevice()` gives an empty list and `navigator.usb.requestDevice()` finds no device (measured), and Web Serial has no path for any page (`ADR-0068`), so an extension cannot reach a hardware wallet by cable |
 | Extension pages: the web's own `Notification` | ❌ | Always `denied` (measured); `chrome.notifications` is the way (Table 7c) |
+| Extension pages: standard codes through `window.orivon.use` | ✅ | An extension's own page gets `window.orivon` with `use` alone: a code agreed to at install answers with a handle, any other with `null`, and no question is drawn there; a script the extension runs on a website gets nothing (`extension-code-grants.ts`, `test/extensions/e2e-extension-codes.test.ts`) |
 | A request a page starts in its extension (a wallet's approval) | ✅ | Opens the extension's side panel beside the page when it uses one, else one popup window that the next request brings back to the front (`test/extensions/e2e-extensions-dapp-requests.test.ts`) |
 | Extension popup: closes on focus loss elsewhere in Orivon, on tab switch and navigation | ✅ | |
 | Extension popup: paints its theme colour before first paint | ✅ | |
