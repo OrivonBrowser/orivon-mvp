@@ -124,7 +124,7 @@ describe('what a node answers is read as the chain it speaks of', () => {
 
 describe('two nodes are one chain only while they say the same', () => {
   const log = (blockNumber: number, logIndex: number, address = '0xAbC') => ({ address, topics: ['0xAA', '0x01'], data: '0x' as const, blockNumber, transactionHash: '0xFF', logIndex, removed: false })
-  const node = (over: Partial<CutChain>): CutChain => ({ latest: () => Promise.reject(new Error('unused')), call: () => Promise.reject(new Error('unused')), getLogs: () => Promise.resolve([]), getStorageAt: () => Promise.resolve('0x'), getTransaction: () => Promise.resolve(null), getBlock: () => Promise.resolve(null), ...over })
+  const node = (over: Partial<CutChain>): CutChain => ({ latest: () => Promise.reject(new Error('unused')), call: () => Promise.reject(new Error('unused')), getLogs: () => Promise.resolve([]), getCode: () => Promise.resolve('0x'), getStorageAt: () => Promise.resolve('0x'), getTransaction: () => Promise.resolve(null), getBlock: () => Promise.resolve(null), ...over })
 
   it('answers what the first node answered when the second says the same in other order and case', async () => {
     const first = [log(5, 1), log(5, 2)]

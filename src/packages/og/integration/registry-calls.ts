@@ -11,8 +11,8 @@ import { REGISTRY } from './pins.js'
 
 export type RegistryFn = 'setContent' | 'setAddress' | 'setSubRegistrar' | 'reserve' | 'transfer' | 'disown'
 
-/** A direct call of the registry about one name: `value` is the bytes32 a `setContent` wrote, as 0x and 64 lower-case hexadecimal digits. */
-export type RegistryCall = { readonly fn: 'setContent', readonly value: string } | { readonly fn: Exclude<RegistryFn, 'setContent'> }
+/** A direct call of the registry about one name: `value` is the bytes32 a `setContent` wrote, as 0x and 64 lower-case hexadecimal digits, and `by` the account that sent it. */
+export type RegistryCall = { readonly fn: 'setContent', readonly value: string, readonly by: string } | { readonly fn: Exclude<RegistryFn, 'setContent'> }
 
 /**
  * The registry's calls that take a name as their first argument, with the signature each is selected by: the owner's setters of the three
@@ -42,12 +42,12 @@ const BY_SELECTOR: ReadonlyMap<string, { fn: RegistryFn, words: number }> = new 
  * resembles), or a first argument that is another name.
  * @param key the name's registry key, 0x and 64 hexadecimal digits
  */
-export function decodeRegistryCall (tx: Pick<Transaction, 'to' | 'input'>, key: Hex): RegistryCall | null {
+export function decodeRegistryCall (tx: Pick<Transaction, 'to' | 'input' | 'from'>, key: Hex): RegistryCall | null {
   if (tx.to === null || !sameAddress(tx.to, REGISTRY)) return null
   const input = tx.input.toLowerCase()
   const bytes = (input.length - 2) / 2
   const known = bytes < 4 ? undefined : BY_SELECTOR.get(input.slice(0, 10))
   if (known === undefined || bytes !== 4 + 32 * known.words) return null
   if (`0x${input.slice(10, 74)}` !== key.toLowerCase()) return null
-  return known.fn === 'setContent' ? { fn: 'setContent', value: `0x${input.slice(74, 138)}` } : { fn: known.fn }
+  return known.fn === 'setContent' ? { fn: 'setContent', value: `0x${input.slice(74, 138)}`, by: tx.from } : { fn: known.fn }
 }

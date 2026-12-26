@@ -8,8 +8,8 @@ import type { Chain, LogFilter, Transaction } from '../chain.js'
 import { idTopic, nameLogsOf } from '../freshness.js'
 import type { NameLogs } from '../freshness.js'
 import { ZERO_ADDRESS, ZERO_WORD, sameAddress } from '../hex.js'
-import { keyOf } from '../name.js'
-import { IMPLEMENTATION, IMPLEMENTATION_SLOT, MULTICALL3, PROXY, REGISTRY, TOPICS, UPGRADES, WRAPPER } from '../pins.js'
+import { keyOf, nodeOf } from '../name.js'
+import { IMPLEMENTATION, IMPLEMENTATION_SLOT, LIMO_RESOLVER, LIMO_WRAPPER, MULTICALL3, PROXY, REGISTRY, TOPICS, UPGRADES, WRAPPER } from '../pins.js'
 import { decodeRegistryCall } from '../registry-calls.js'
 import type { Place, Vector } from './vectors.js'
 
@@ -31,16 +31,25 @@ export interface NameState {
   /** The registry's `content` slot; all zeros (the default) for none. */
   registryContent?: string
   values: Record<string, string>
+  /** The registry's `register` slot: the child registrar the owner attached, none by default. */
+  register?: string
 }
+
+/** A name of the OG.LIMO wrapper, by its name without `.og`. */
+export interface LimoState { owner: string, generation: string, recordVersion: string, texts?: Record<string, string> }
+/** A contract attached as a child registrar: its code, the key it says it serves and its content by label. */
+export interface RegistrarState { code: string, parent: string, content: Record<string, string> }
 
 /** The transaction behind a log, as a node would give it: `to` is the registry unless said, `input` is hexadecimal. */
 export interface WorldCall { to?: string, from?: string, input: string }
-export interface WorldLog { address: string, blockNumber: number, logIndex: number, topics: string[], call?: WorldCall }
+export interface WorldLog { address: string, blockNumber: number, logIndex: number, topics: string[], data?: string, call?: WorldCall }
 export interface World {
   head: number
   names: Record<string, NameState>
   logs: WorldLog[]
   implementation: string
+  limo?: Record<string, LimoState>
+  registrars?: Record<string, RegistrarState>
 }
 export interface Faults {
   /** An error for a `getLogs` the node should fail, or undefined to answer it. */
@@ -65,6 +74,10 @@ const multicallAbi = parseAbi(['function aggregate3((address target, bool allowF
 const registryAbi = parseAbi(['function owner(bytes32) view returns (address)', 'function content(bytes32) view returns (bytes32)', 'function transfer(bytes32,address)'])
 const wrapperAbi = parseAbi(['function nameToId(bytes32) view returns (uint256)', 'function idToName(uint256) view returns (bytes32)', 'function ownerOf(uint256) view returns (address)'])
 const proxyAbi = parseAbi(['function controller(bytes32) view returns (address)', 'function getTextRecord(bytes32, string) view returns (string)'])
+const registerAbi = parseAbi(['function register(bytes32) view returns (address)'])
+const limoAbi = parseAbi(['function ownerOf(bytes32) view returns (address)', 'function generation(bytes32) view returns (uint256)'])
+const ogResolverAbi = parseAbi(['function recordVersion(bytes32) view returns (uint256)', 'function text(bytes32, string) view returns (string)'])
+const registrarAbi = parseAbi(['function parent() view returns (bytes32)', 'function content(bytes32) view returns (bytes32)'])
 
 /** The hash of the transaction behind a log: one transaction for each place in a block, as the world makes them. */
 export const transactionHashOf = (log: { blockNumber: number, logIndex: number }): string => `0x${log.blockNumber.toString(16).padStart(48, '0')}${log.logIndex.toString(16).padStart(16, '0')}`
@@ -109,12 +122,26 @@ export function fakeProvider (world: World, options: { maxSpan?: number, faults?
     const found = Object.entries(world.names).find(([label]) => keyOf(label) === key.toLowerCase())
     return found?.[1] ?? FREE
   }
+  const limoOf = (node: string): LimoState | undefined => Object.entries(world.limo ?? {}).find(([path]) => nodeOf(path) === node.toLowerCase())?.[1]
+  const registrarAt = (address: string): RegistrarState | undefined => Object.entries(world.registrars ?? {}).find(([one]) => sameAddress(one, address))?.[1]
   const stateOfId = (id: bigint): NameState | undefined => Object.values(world.names).find((state) => BigInt(state.nameToId) === id && id !== 0n)
 
   function answer (to: string, data: Hex): Hex | null {
     const selector = data.slice(0, 10)
     const word = (index: number): Hex => `0x${data.slice(10 + index * 64, 74 + index * 64)}`
     const is = (target: string, abi: ReturnType<typeof parseAbi>, name: string): boolean => sameAddress(to, target) && selector === toFunctionSelector((abi.find((item) => item.type === 'function' && item.name === name) as Parameters<typeof toFunctionSelector>[0]))
+    if (is(REGISTRY, registerAbi, 'register')) return encodeAbiParameters([{ type: 'address' }], [(stateOf(word(0)).register ?? ZERO_ADDRESS) as Address])
+    if (is(LIMO_WRAPPER, limoAbi, 'ownerOf')) return encodeAbiParameters([{ type: 'address' }], [(limoOf(word(0))?.owner ?? ZERO_ADDRESS) as Address])
+    if (is(LIMO_WRAPPER, limoAbi, 'generation')) return encodeAbiParameters([{ type: 'uint256' }], [BigInt(limoOf(word(0))?.generation ?? 0)])
+    if (is(LIMO_RESOLVER, ogResolverAbi, 'recordVersion')) return encodeAbiParameters([{ type: 'uint256' }], [BigInt(limoOf(word(0))?.recordVersion ?? 0)])
+    if (is(LIMO_RESOLVER, ogResolverAbi, 'text')) {
+      const { args } = decodeFunctionData({ abi: ogResolverAbi, data })
+      const [node, name] = args as [Hex, string]
+      return encodeAbiParameters([{ type: 'string' }], [limoOf(node)?.texts?.[name] ?? ''])
+    }
+    const registrar = registrarAt(to)
+    if (registrar !== undefined && is(to, registrarAbi, 'parent')) return registrar.parent as Hex
+    if (registrar !== undefined && is(to, registrarAbi, 'content')) return (Object.entries(registrar.content).find(([label]) => keyOf(label) === word(0))?.[1] ?? ZERO_WORD) as Hex
     if (is(REGISTRY, registryAbi, 'owner')) return encodeAbiParameters([{ type: 'address' }], [stateOf(word(0)).registryOwner as Address])
     if (is(WRAPPER, wrapperAbi, 'nameToId')) return encodeAbiParameters([{ type: 'uint256' }], [BigInt(stateOf(word(0)).nameToId)])
     if (is(PROXY, proxyAbi, 'controller')) {
@@ -173,7 +200,7 @@ export function fakeProvider (world: World, options: { maxSpan?: number, faults?
             .filter((log) => log.blockNumber >= filter.fromBlock && log.blockNumber <= filter.toBlock && (addresses.length === 0 || addresses.some((address) => sameAddress(address, log.address))))
             .filter((log) => (filter.topics ?? []).every((topic, index) => topic === null || topic.toLowerCase() === (log.topics[index] ?? '').toLowerCase()))
             .sort((a, b) => a.blockNumber - b.blockNumber || a.logIndex - b.logIndex)
-            .map((log) => ({ address: getAddress(log.address), topics: log.topics, data: '0x', blockNumber: hex(log.blockNumber), transactionHash: transactionHashOf(log), logIndex: hex(log.logIndex), removed: false }))
+            .map((log) => ({ address: getAddress(log.address), topics: log.topics, data: log.data ?? '0x', blockNumber: hex(log.blockNumber), transactionHash: transactionHashOf(log), logIndex: hex(log.logIndex), removed: false }))
         }
         case 'eth_getTransactionByHash': {
           const hash = String(p[0])
@@ -188,6 +215,7 @@ export function fakeProvider (world: World, options: { maxSpan?: number, faults?
           const log = world.logs.find((one) => transactionHashOf(one) === hash.toLowerCase())
           return log === undefined ? null : rawTransaction(log, hash)
         }
+        case 'eth_getCode': return registrarAt(String(p[0]))?.code ?? '0x'
         case 'eth_getStorageAt': {
           const [address, slot, block] = p as [string, string, string]
           asked.storage.push({ address, block: Number(BigInt(block)) })
@@ -201,7 +229,7 @@ export function fakeProvider (world: World, options: { maxSpan?: number, faults?
           if (faults.receipt !== undefined) return faults.receipt(hash)
           const held = world.logs.filter((one) => transactionHashOf(one) === hash)
           if (held.length === 0) return null
-          return { blockNumber: hex(held[0]!.blockNumber), logs: held.map((log) => ({ address: getAddress(log.address), topics: log.topics, data: '0x', blockNumber: hex(log.blockNumber), logIndex: hex(log.logIndex) })) }
+          return { blockNumber: hex(held[0]!.blockNumber), logs: held.map((log) => ({ address: getAddress(log.address), topics: log.topics, data: log.data ?? '0x', blockNumber: hex(log.blockNumber), logIndex: hex(log.logIndex) })) }
         }
         default: throw new Error(`unexpected ${method}`)
       }
@@ -229,7 +257,7 @@ export function nameLogs (world: World, label: string): NameLogs {
   const key = keyOf(label)
   const callOf = (log: WorldLog): { call?: ReturnType<typeof decodeRegistryCall> } => {
     if (!sameAddress(log.address, REGISTRY) || log.topics[0] !== TOPICS.changed) return {}
-    const tx = rawTransaction(log, transactionHashOf(log)) as { to: string, input: Hex }
+    const tx = rawTransaction(log, transactionHashOf(log)) as { to: string, from: string, input: Hex }
     return { call: decodeRegistryCall(tx, key) }
   }
   const named = world.logs
@@ -241,4 +269,4 @@ export function nameLogs (world: World, label: string): NameLogs {
 }
 
 /** A census cut at `block`, listing the pinned upgrades and the names given. */
-export const censusAt = (block: number, names: Record<string, NameEntry> = {}): Census => ({ format: CENSUS_FORMAT, block, blockHash: ZERO_WORD, implementation: IMPLEMENTATION, upgrades: [...UPGRADES], names })
+export const censusAt = (block: number, names: Record<string, NameEntry> = {}): Census => ({ format: CENSUS_FORMAT, block, blockHash: ZERO_WORD, implementation: IMPLEMENTATION, upgrades: [...UPGRADES], names, wrapped: {}, children: {} })

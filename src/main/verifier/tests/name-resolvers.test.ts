@@ -487,6 +487,20 @@ describe('whether the row a handle stands for is of a package the build carries'
   })
 })
 
+describe('a resolver the build carries that opens a connection of its own', () => {
+  it('is told apart from one that opens none, by its handle and by its registry id, and is never so for an installed one', () => {
+    const reaching = { capabilities: { net: { https: { connect: ['names.example:443'] } } } }
+    const entries = seeded(ensPacketRow(), resolver('a', '.eth', 'https://one.example', reaching), resolver('b', '.eth', 'https://two.example', reaching))
+    const { resolvers } = service({ entries }, { carried: (entry) => entry.id === ENS_PACKET_ROW_ID || entry.origin === 'https://one.example' })
+    const own = rowNamed(entries, 'A')
+    const installedRow = rowNamed(entries, 'B')
+    const carried = resolverRows(resolvers.entries()).map((row) => [resolvers.rowOf(row.handle)?.row, resolvers.carried(row.handle)])
+    expect(Object.fromEntries(carried)).toEqual({ [ENS_PACKET_ROW_ID]: true, [own.id]: 'own-word', [installedRow.id]: false })
+    expect(resolvers.heldRow(own.id)).toMatchObject({ carried: 'own-word' })
+    expect(resolvers.heldRow(installedRow.id)).toMatchObject({ carried: false })
+  })
+})
+
 describe('the row a pin records as the resolver that said a name', () => {
   it('is found by the registry id, with whether the build carries its package, for a resolver the build carries and for an installed one alike', () => {
     const entries = seeded(ensPacketRow(), resolver('a', '.eth', 'https://one.example'))
