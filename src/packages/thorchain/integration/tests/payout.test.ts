@@ -122,7 +122,7 @@ describe('a swap paid out on Ethereum', () => {
 
   it('came back when Bitcoin shows a refund to the address the deposit was paid from', async () => {
     const w = world([outTx('BTC', OUT_ID, 'refund')])
-    w.bitcoin.set(OUT_ID, bitcoinOut({ to: OWN_BTC, amount: 3n, memos: [`REFUND:${MEMO_ID}`] }))
+    w.bitcoin.set(OUT_ID, bitcoinOut({ to: OWN_BTC, amount: 8n, memos: [`REFUND:${MEMO_ID}`] }))
     expect(await w.follow(fromBitcoin(ETHER))).toEqual({ state: 'returned', transaction: OUT_ID })
   })
 
@@ -179,10 +179,23 @@ describe('a swap paid out on Bitcoin', () => {
     expect(await w.follow(fromEther)).toEqual({ state: 'waiting' })
   })
 
+  it.each([[4n, 'waiting'], [9n, 'returned']] as const)('takes a Bitcoin refund of %s of a deposit of 9 as %s', async (amount, state) => {
+    const w = world([outTx('BTC', OUT_ID, 'refund')])
+    w.bitcoin.set(OUT_ID, bitcoinOut({ to: OWN_BTC, amount, memos: [`REFUND:${MEMO_ID}`] }))
+    const keep = fromBitcoin(ETHER)
+    expect((await w.follow({ ...keep, sent: '10' })).state).toBe(state)
+  })
+
+  it('does not take a refund of dust from the router for the deposit coming back', async () => {
+    const w = world([outTx('ETH', OUT_ID, 'refund')])
+    w.receipts.set(`0x${OUT_ID}`, receiptOf([log(ROUTER, transferOutLog(payout({ to: OWN_ETH, amount: 1n, memo: `REFUND:${MEMO_ID}` })))]))
+    expect((await w.follow(fromEther)).state).toBe('waiting')
+  })
+
   it('came back when the router refunds the deposit to the address that sent it, and not when it pays someone else', async () => {
     for (const [to, state] of [[OWN_ETH, 'returned'], [STRANGER, 'waiting']] as const) {
       const w = world([outTx('ETH', OUT_ID, 'refund')])
-      w.receipts.set(`0x${OUT_ID}`, receiptOf([log(ROUTER, transferOutLog(payout({ to, amount: 1n, memo: `REFUND:${MEMO_ID}` })))]))
+      w.receipts.set(`0x${OUT_ID}`, receiptOf([log(ROUTER, transferOutLog(payout({ to, amount: 4n, memo: `REFUND:${MEMO_ID}` })))]))
       expect((await w.follow(fromEther)).state).toBe(state)
     }
   })

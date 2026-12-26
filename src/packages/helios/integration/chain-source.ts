@@ -174,10 +174,12 @@ export function createChainSource (deps: ChainSourceDeps): ChainSource {
       const toServers = (send: WebFetch): WebFetch => allowlisted(serversNamedBy(config), send, 'the light client')
       return start(config, toServers(fetch), (message) => { report(message, using.consensusRpc, servers) }, 'direct', paceNow(), network === 'mainnet' ? async () => await checkpoints.retry() : async () => await checkpoints.renew(), deps.factory, toServers(oneConnection(fetch)))
     })()
+    const mine = running
     try {
-      return await running
+      return await mine
     } catch (error) {
-      running = undefined
+      // A start given back meanwhile has had its place taken: only its own entry is cleared.
+      if (running === mine) running = undefined
       throw error
     }
   }

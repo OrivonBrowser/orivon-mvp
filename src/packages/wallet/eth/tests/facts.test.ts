@@ -156,4 +156,19 @@ describe('a signed field too long for its row', () => {
     expect(values.find((value) => value.startsWith('"aaa'))).toContain(`(${note.length.toString()} characters in all)`)
     expect(values).toContain('"hello"')
   })
+
+  it('warns that part of the signed text is not shown, and not for a hash or a short text', () => {
+    const typed = (message: Record<string, string>): string[] => {
+      const facts = ethFacts(ethPayload('eth-typed-data', new TextEncoder().encode(JSON.stringify({
+        types: { EIP712Domain: [{ name: 'name', type: 'string' }], Note: [{ name: 'text', type: 'string' }, { name: 'ref', type: 'bytes32' }] },
+        primaryType: 'Note', domain: { name: 'Example' }, message
+      }))))
+      return JSON.stringify(facts).includes('Part of the signed text') ? ['warned', JSON.stringify(facts)] : ['', JSON.stringify(facts)]
+    }
+    const ref = `0x${'ab'.repeat(32)}`
+    expect(typed({ text: 'a'.repeat(60), ref })[0]).toBe('warned')
+    const [warned, drawn] = typed({ text: 'hello', ref })
+    expect(warned).toBe('')
+    expect(drawn).toContain(ref)
+  })
 })

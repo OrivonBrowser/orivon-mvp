@@ -32,6 +32,8 @@ export interface Keep {
   /** The chain the deposit is made on. */
   readonly source: ThorChain
   readonly payout: KeptPayout
+  /** The satoshis of a Bitcoin deposit, which a refund is held to; absent from a note written without it. */
+  readonly sent?: string
   /** Present for an Ethereum deposit. */
   readonly deposit?: KeptDeposit
 }
@@ -65,10 +67,13 @@ export function readKeep (text: unknown): Keep | null {
   if (typeof text !== 'string' || text.length > MAX_KEEP || !text.startsWith(`${KEEP_VERSION}:`)) return null
   let parsed: unknown
   try { parsed = JSON.parse(text.slice(KEEP_VERSION.length + 1)) } catch { return null }
-  const { source, payout, deposit } = object(parsed) ?? {}
+  const { source, payout, deposit, sent } = object(parsed) ?? {}
   const paid = payoutOf(payout)
   if (!isChain(source) || paid === undefined || paid.chain === source) return null
-  if (source === 'BTC') return deposit === undefined ? { source, payout: paid } : null
+  if (source === 'BTC') {
+    if (deposit !== undefined || (sent !== undefined && !isText(sent, DIGITS))) return null
+    return { source, payout: paid, ...(sent === undefined ? {} : { sent }) }
+  }
   const taken = depositOf(deposit)
   return taken === undefined ? null : { source, payout: paid, deposit: taken }
 }

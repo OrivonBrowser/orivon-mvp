@@ -12,7 +12,7 @@ it with the node's, and refuses a pause, a vault or router it cannot use, an amo
 the browser builds a Bitcoin deposit from their coins. A deposit is never sent after ten minutes (`DEPOSIT_VALID_MS`) or past the quote's expiry.
 
 **A leg is done when the destination chain shows the payout.** THORNode names the outbound transactions it believes were made; each is read from its chain and counts only with the memo tying it to this deposit (`OUT:` or `REFUND:` and the deposit's
-id), paying the address the person gave (for a refund, where the deposit came from) and, for a payout, at least the least amount confirmed. On Ethereum the evidence is a receipt the light client checked, with the pinned router's own `TransferOut` log;
+id), paying the address the person gave (for a refund, where the deposit came from) and, for a payout, at least the least amount confirmed (for a refund, at least half the deposit: the memo and the addresses are public, so a small one proves nothing). On Ethereum the evidence is a receipt the light client checked, with the pinned router's own `TransferOut` log;
 on Bitcoin, a transaction the person's node reports in a block. A leg whose payout is not seen stays waiting: nothing gives a time after which it is called failed, because the funds may still be in flight.
 
 **An Ether payout to an address that holds code is refused.** The router sends Ether with a 2300-gas stipend and, when a contract refuses it, hands it back to the vault and still writes the payout. A payout whose receipt shows the router's

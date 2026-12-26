@@ -70,6 +70,22 @@ describe('the source of one network in the page', () => {
     }
   })
 
+  it('keeps the client of a newer start when an older one that was given back fails late', async () => {
+    const { start, started } = standIn()
+    let refuse: ((error: Error) => void) | undefined
+    let asked = 0
+    const servers = async (): Promise<never> => { if (asked++ === 0) await new Promise((_resolve, reject) => { refuse = reject }); return undefined as never }
+    const source = createChainSource({ network: 'mainnet', fetch: never, store: storedCheckpoints(memory()), now: () => NOW, start, servers })
+    const first = source.provider.request({ method: 'eth_blockNumber' }).catch(() => 'failed')
+    await vi.advanceTimersByTimeAsync(0)
+    source.release()
+    await source.provider.request({ method: 'eth_blockNumber' })
+    refuse?.(new Error('the first start failed'))
+    expect(await first).toBe('failed')
+    await source.provider.request({ method: 'eth_chainId' })
+    expect(started).toHaveLength(1)
+  })
+
   it('gives the client a fetch that reaches its servers alone and follows no redirect of theirs', async () => {
     const { start, started } = standIn()
     const answered: string[] = []
@@ -507,6 +523,16 @@ describe('renewing a checkpoint the consensus server will not bootstrap', () => 
     servers.serve(ROOT, clock.at, 7300)
     expect(await started[0]?.renewal?.()).toBe(ROOT)
     expect(store.read('mainnet')).toMatchObject({ root: ROOT })
+  })
+
+  it('stays on the renewed root after a try from it fails for another reason, and never goes back to the refused one', async () => {
+    const { started, servers, clock, source } = launch()
+    await source.provider.request({ method: 'eth_blockNumber' })
+    servers.serve(ROOT, clock.at, 600)
+    started[0]?.report(missing(clock.at))
+    expect(await started[0]?.renewal?.()).toBe(ROOT)
+    started[0]?.report({ type: 'status', status: { state: 'failed', reason: 'error sending request', retryAt: clock.at + 5000 } })
+    expect(await started[0]?.renewal?.()).toBe(ROOT)
   })
 
   it('treats a failed bootstrap that is not a missing one as the client\'s own retry, and renews nothing', async () => {

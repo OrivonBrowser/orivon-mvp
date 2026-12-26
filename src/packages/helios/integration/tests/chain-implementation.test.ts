@@ -24,7 +24,8 @@ function rig (answer: (request: Request) => unknown, options: { servers?: (reque
   const askedServers: Request[] = []
   const lookups: string[] = []
   const source: EthSource = {
-    provider: { request: async (args) => { asked.push(args); return await answer(args) } },
+    // The head a read at `latest` is pinned to is asked first; it is not one of the reads a test looks at.
+    provider: { request: async (args) => { if (args.method === 'eth_getBlockByNumber') return { number: '0x65' }; asked.push(args); return await answer(args) } },
     servers: { request: async (args) => { askedServers.push(args); return await (options.servers ?? (() => { throw new Error('no servers') }))(args) } },
     status: () => ({ state: 'synced', block: 100, at: 0 }),
     ccipRequest: async ({ urls }) => { lookups.push(...urls); return '0x1234' },
@@ -67,12 +68,12 @@ describe('the functions of ETH_NET_0_1 in the page', () => {
     }
   })
 
-  it('reads a balance as the quantity the client gave, and says the answer is proven at the block the client was synced to', async () => {
+  it('reads a balance as the quantity the client gave, and says the answer is proven at the block the client read it at', async () => {
     const { source, asked } = rig(() => '0xde0b6b3a7640000')
     const { value, ran } = await call(createChainImplementation({ host, source }), 'getBalance', [ADDRESS, null])
     expect(value).toBe('0xde0b6b3a7640000')
-    expect(asked.map(({ method, params }) => ({ method, params }))).toEqual([{ method: 'eth_getBalance', params: [ADDRESS, 'latest'] }])
-    expect(ran.proved).toEqual([100])
+    expect(asked.map(({ method, params }) => ({ method, params }))).toEqual([{ method: 'eth_getBalance', params: [ADDRESS, '0x65'] }])
+    expect(ran.proved).toEqual([101])
   })
 
   it('says a log answer is proven: present, never complete', async () => {

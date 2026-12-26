@@ -59,7 +59,7 @@ of the path's purpose (84 is ECDSA, 86 is Schnorr), and the handler accepts eith
 **The decoder reads the payload alone, and the wallet tells it who the person is.** `decodeBtc` takes bytes and nothing else, as
 a built-in decoder must. Which outputs are the person's own, so that change is not shown as a payment, and which network the
 addresses are written for are what only the wallet knows; it installs them with `setBtcDecoderContext({ owns, network })`. With no
-context every output is a payment on mainnet. Up to three payments are listed in full and the rest are totalled. A fee above a
+context every output is a payment on mainnet. Up to three payments are listed in full and the rest are totalled, and data outputs that would push them off the line are counted. A fee above a
 tenth of what is sent or above 500 sat/vB is called out; an OP_RETURN output and a message are shown as text only when they hold no control character (a note must also be one line), with every character that draws as nothing or as a blank spelled `\u{...}` and counted as its spelling, so padding shows as what it is; a long message is drawn whole and rated High; an
 output that burns coins is named as such; replaceability and a locktime are stated. A message request ends "This moves no coins."
 

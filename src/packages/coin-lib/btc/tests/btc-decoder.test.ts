@@ -65,6 +65,16 @@ describe('the networks', () => {
   })
 })
 
+describe('a payment with many data outputs', () => {
+  it('still says who is paid, how much and the fee, and counts the notes it does not draw', () => {
+    const note = Uint8Array.from([0x6a, 60, ...new TextEncoder().encode('n'.repeat(60))])
+    const facts = decode([spend(1_000_000n)], [{ script: stranger(1), amount: 300_000n }, ...Array.from({ length: 12 }, () => ({ script: note, amount: 0n })), { script: change, amount: 699_000n }]) ?? ''
+    expect(facts).toContain(`Send 0.003 BTC to ${strangerAddress(1)}. 0.00699 BTC comes back to you.`)
+    expect(facts).toContain(' and 11 more data outputs. Fee 1,000 sats')
+    expect(facts.length).toBeLessThanOrEqual(500)
+  })
+})
+
 describe('what is called out', () => {
   it('calls out a fee above a tenth of what is sent', () => {
     const outputs = [{ script: stranger(1), amount: 80_000n }, { script: change, amount: 10_000n }]

@@ -166,20 +166,30 @@ function warningsOf (found: Analysis): string[] {
   return warnings
 }
 
+/** The data outputs in words, the first `shown` of them said and the rest counted. */
+function notesText (notes: readonly string[], shown: number): string {
+  const rest = notes.length - shown
+  const counted = rest === 0 ? [] : [`${String(rest)}${shown > 0 ? ' more' : ''} data ${rest === 1 ? 'output' : 'outputs'}`]
+  return `Includes ${[...notes.slice(0, shown), ...counted].join(' and ')}`
+}
+
 function factsOf (found: Analysis): string | null {
   const warnings = warningsOf(found).map((text) => `Warning: ${text}`)
-  for (let shown = MAX_SHOWN_PAYMENTS; shown >= 1; shown -= 1) {
-    const parts = [
-      ...warnings,
-      found.payments.length > 0 ? paymentText(found.payments, shown) : found.toYou > 0n && found.scriptPath ? `Take back ${formatBtc(found.toYou)} BTC that a swap holds for you, through its time lock` : found.toYou > 0n ? 'Move coins between your own addresses' : 'Nothing is sent and nothing comes back to you, so the coins go to the fee',
-      ...(found.toYou > 0n && found.payments.length > 0 ? [`${formatBtc(found.toYou)} BTC comes back to you`] : []),
-      ...(found.notes.length > 0 ? [`Includes ${found.notes.join(' and ')}`] : []),
-      feeText(found),
-      ...(found.replaceable ? ['Can be replaced by a higher fee'] : []),
-      ...(found.lockTime > 0 ? [lockText(found.lockTime)] : [])
-    ]
-    const facts = `${parts.join('. ')}.`
-    if (facts.length <= MAX_FACTS) return facts
+  // Data outputs are whatever the page put there, as many as it likes: they give way before the payments, the total and the fee do.
+  for (const notesShown of [found.notes.length, 1, 0]) {
+    for (let shown = MAX_SHOWN_PAYMENTS; shown >= 1; shown -= 1) {
+      const parts = [
+        ...warnings,
+        found.payments.length > 0 ? paymentText(found.payments, shown) : found.toYou > 0n && found.scriptPath ? `Take back ${formatBtc(found.toYou)} BTC that a swap holds for you, through its time lock` : found.toYou > 0n ? 'Move coins between your own addresses' : 'Nothing is sent and nothing comes back to you, so the coins go to the fee',
+        ...(found.toYou > 0n && found.payments.length > 0 ? [`${formatBtc(found.toYou)} BTC comes back to you`] : []),
+        ...(found.notes.length > 0 ? [notesText(found.notes, Math.min(notesShown, found.notes.length))] : []),
+        feeText(found),
+        ...(found.replaceable ? ['Can be replaced by a higher fee'] : []),
+        ...(found.lockTime > 0 ? [lockText(found.lockTime)] : [])
+      ]
+      const facts = `${parts.join('. ')}.`
+      if (facts.length <= MAX_FACTS) return facts
+    }
   }
   return null
 }

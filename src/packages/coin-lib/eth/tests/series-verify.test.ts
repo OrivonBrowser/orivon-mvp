@@ -45,6 +45,11 @@ describe('signed bytes against the payload they were made from', () => {
     expect(await signedMatches(await rawOf(FIELDS), payloadOf(FIELDS), main.address)).toBe(true)
   })
 
+  it.each([['tip', { maxPriorityFeePerGas: 0n }], ['nonce', { nonce: 0 }], ['fees', { maxFeePerGas: 0n, maxPriorityFeePerGas: 0n }]])('are that payload when its %s is zero', async (_name, patch) => {
+    const fields = { ...FIELDS, ...patch }
+    expect(await signedMatches(await rawOf(fields), payloadOf(fields), main.address)).toBe(true)
+  })
+
   it('are a legacy payload signed as one', async () => {
     const legacy = { type: 'legacy', chainId: 1, nonce: 3, to: TO, gas: 100_000n, gasPrice: 3_000_000_000n, value: 5n, data: '0x12345678' } as const
     const raw = hexToBytes((await main.signTransaction(legacy)).slice(2))

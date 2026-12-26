@@ -2,7 +2,7 @@
 // decoder's line, so the same words reach the person, now quoted as an installed Crypto's. Each event here is read both ways and the two must agree word for word.
 import { describe, expect, it } from 'vitest'
 import { nostrFacts } from '../nostr/facts.js'
-import { decodeNostr } from '../../coin-lib/nostr/nostr-decoder.js'
+import { nostrLine, SHEET_TEXT_CHARS } from '../../coin-lib/nostr/nostr-decoder.js'
 import { encodeNostrEvent, NOSTR_EVENT } from '../../coin-lib/sign-payloads/nostr.js'
 import type { NostrEventFields } from '../../coin-lib/sign-payloads/nostr.js'
 import { factsFromLine } from '../../../main/wallet/confirm-facts.js'
@@ -34,7 +34,7 @@ describe('what the wallet package\'s Nostr Crypto says of an event', () => {
     it(`is what the sheet drew when the browser read it: ${name}`, async () => {
       const payload = encodeNostrEvent(fields)
       expect(payload, 'the event is one the wallet can sign').not.toBeNull()
-      const line = decodeNostr(payload ?? new Uint8Array())
+      const line = nostrLine(payload ?? new Uint8Array(), SHEET_TEXT_CHARS, Date.now())
       const browser = line === null ? null : factsFromLine(line, 'sentences')
       const facts = nostrFacts(payload ?? new Uint8Array())
       if (browser === null) {

@@ -60,7 +60,7 @@ nothing or as a blank (the default-ignorable ones, among them the variation sele
 and unassigned code points; the one list is `../../../standards/decoders/hidden-characters.ts`, which the Nostr and Bitcoin decoders and the confirmation sheet's cleaning read too), a quote and a bar are spelled out or escaped (`\u{a}`, `\u{202e}`, `\u{3164}`, `\"`, `\|`), and every value of a call or a permit is
 cut to a length, so none can fake a row, a warning or the browser's own line, or pad another out of sight. A message is the other way round: it is what is signed, so it is drawn whole, spelled out and scrolling, and past
 `LONG_TEXT` (500) drawn characters the sheet names its length and the request is rated High. White space is not spelled: the sheet
-draws a run of it as one space. The registry refuses a line over 500 characters or with such a character, and the decoder keeps
+draws a run of it as one space. A typed-data string or `bytes` value past its row says how long it is, and the sheet warns that part of the signed text is not shown; a fixed `bytesN` value is drawn whole. The registry refuses a line over 500 characters or with such a character, and the decoder keeps
 to both, except for a sign-in and a long message.
 
 **A message that opens as a sign-in is treated as one even when it is not.** A site's verifier reads more forms than `parseSignIn` accepts, so a first line of the form `<domain> wants you to sign in with your Ethereum account:` makes the message show the domain, say that it does not follow the format, be rated High and be compared with the asking site. The parser takes any fraction of a second and any nonce of eight characters or more.
