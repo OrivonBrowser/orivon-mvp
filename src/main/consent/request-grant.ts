@@ -22,6 +22,8 @@ import { patternSetFromGrants, widensAuthority } from '../../broker/policy/updat
 import { isUnrecordedLocalFile } from '../local-files/local-file-apps.js'
 import type { Broker } from '../../broker/broker-contracts.js'
 import type { CapabilityRequest, Pattern, CapabilityKind } from '../../contracts/index.js'
+import { askShared } from './shared-question.js'
+import type { SharedQuestion } from './shared-question.js'
 
 /**
  * Asks a person whether `origin` may hold `capability` over `patterns` --
@@ -104,7 +106,7 @@ export interface DialogCaller {
  * settles, so nothing here outlives the request it was made for; an empty
  * inner map is removed too, so a tab that stops calling leaves no trace.
  */
-export type PendingGrantRequests = Map<unknown, Map<string, Promise<boolean>>>
+export type PendingGrantRequests = Map<unknown, Map<string, SharedQuestion>>
 
 function pendingKey (origin: string, capability: CapabilityKind, patterns: readonly Pattern[] | undefined): string {
   // Sorted: two calls requesting the same set of patterns in a different
@@ -361,21 +363,12 @@ export async function requestGrant (
   }
 
   const key = pendingKey(origin, request.capability, request.patterns)
-  const inFlight = byCaller.get(key)
-  if (inFlight !== undefined) return await inFlight
-
-  // Claimed SYNCHRONOUSLY, in the same tick as the `byCaller.get` check just
-  // above, with no `await` in between: calling an async function runs it
-  // synchronously up to its own first `await`, so a concurrent call arriving
-  // before this one yields control anywhere will still find this promise
-  // already in `byCaller` -- see PendingGrantRequests's own doc.
-  const ask = requestGrantOnce(broker, consent, origin, { ...request, capability: request.capability }, caller, prompts, abandoned)
-  byCaller.set(key, ask)
+  const capability = request.capability
   try {
-    return await ask
+    // Claimed in the same tick as the look for one already open, with no `await` between, so two calls never open two.
+    return await askShared(byCaller, key, abandoned, async (withdrawn) => await requestGrantOnce(broker, consent, origin, { ...request, capability }, caller, prompts, withdrawn))
   } finally {
-    byCaller.delete(key)
-    if (byCaller.size === 0) pending.delete(callerId)
+    if (byCaller.size === 0 && pending.get(callerId) === byCaller) pending.delete(callerId)
   }
 }
 

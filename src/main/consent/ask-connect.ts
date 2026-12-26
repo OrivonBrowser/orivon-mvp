@@ -12,6 +12,8 @@ import { MAX_ASKED_CONNECT_PATTERNS, addedConnectPatterns, askedConnectPattern, 
 import type { Principal } from '../../broker/policy/principal.js'
 import type { Pattern } from '../../contracts/index.js'
 import { withOriginTurn } from './request-grant.js'
+import { askShared } from './shared-question.js'
+import type { SharedQuestion } from './shared-question.js'
 import type { ConsentAnswer, PendingGrantPrompts } from './request-grant.js'
 
 /** The most questions one integration may put in a run of the browser, answered or not (provisional: what settles it is how many addresses a person adds in practice). */
@@ -54,7 +56,7 @@ export interface ConnectAsker {
 export function createConnectAsker ({ broker, consent, turns = new Map(), log }: ConnectAskerDeps): ConnectAsker {
   const refused = new Map<Principal, Set<Pattern>>()
   const questions = new Map<Principal, number>()
-  const pending = new Map<string, Promise<boolean>>()
+  const pending = new Map<string, SharedQuestion>()
 
   const heldFor = async (principal: Principal): Promise<readonly Pattern[] | undefined> =>
     (await broker.app.grants(principal)).find((grant) => grant.capability === 'tcp.connect')?.patterns
@@ -116,20 +118,12 @@ export function createConnectAsker ({ broker, consent, turns = new Map(), log }:
       if (refused.get(principal)?.has(pattern) === true) return false
       if (addedConnectPatterns(first.declared, first.held).length >= MAX_ASKED_CONNECT_PATTERNS) return false
 
-      const key = `${principal}\u0000${pattern}`
-      const inFlight = pending.get(key)
-      if (inFlight !== undefined) return await inFlight
-      const run = withOriginTurn(principal, turns, async () => await answer(principal, host, port, pattern, abandoned), abandoned)
-        .catch((error: unknown) => {
-          log?.(`[integration-host] a question about an address was not answered for ${principal}: ${String(error)}`)
-          return false
-        })
-      pending.set(key, run)
-      try {
-        return await run
-      } finally {
-        pending.delete(key)
-      }
+      return await askShared(pending, `${principal}\u0000${pattern}`, abandoned, async (withdrawn) =>
+        await withOriginTurn(principal, turns, async () => await answer(principal, host, port, pattern, withdrawn), withdrawn)
+          .catch((error: unknown) => {
+            log?.(`[integration-host] a question about an address was not answered for ${principal}: ${String(error)}`)
+            return false
+          }))
     } catch (error) {
       log?.(`[integration-host] an address was not asked about for ${principal}: ${String(error)}`)
       return false
