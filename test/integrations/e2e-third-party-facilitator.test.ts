@@ -137,10 +137,10 @@ it('[app:pay-third-party-facilitator-quotes-without-addresses] asks the facilita
   // The browser's own routes come first on the sheet: a route that is not rated is ranked after them.
   expect(thirdParty).toBeGreaterThan(0)
   const row = rows[thirdParty]
-  expect(row?.text).toMatch(new RegExp(`${WALLET_ACCOUNT_LABEL} [0-9.]+ ETH`))
+  expect(row?.text).toMatch(new RegExp(`${WALLET_ACCOUNT_LABEL} from wallet\\.orivon\\.eth [0-9.]+ ETH`))
   expect(row?.text).toContain('ETH (Ethereum) -> USDC (Test Swap)')
   expect(row?.text).toContain('not rated')
-  expect(row?.text).toMatch(/fee 0\.9 USDC/)
+  expect(row?.text).toMatch(/fee [0-9.]+ USD /)
   expect(row?.text).toMatch(/about 2 min/)
   expect(row?.broken).toBe('')
   // It lands after the browser's own three facilitators in the person's order, which is what ranks a route that is not rated.

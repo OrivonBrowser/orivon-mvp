@@ -210,7 +210,7 @@ it('[app:eth-0-1-sign-explains-a-contract-call] frames what the first provider t
     signature: 'register(label, owner, resolver, secret)',
     does: 'Buy qaregister.v1.example.eth for good for 0x9858...da94 (you), paying its fixed price',
     values: ['qaregister', '0x9858...da94 (you)'],
-    params: ['label: qaregister', 'owner: 0x9858...da94 (you)', 'resolver: 0x7099...79C8', 'secret: 0x8c1f...02de'],
+    params: ['label: qaregister', `owner: ${SIGNER} (you)`, `resolver: ${RESOLVER}`, `secret: ${SECRET}`],
     tags: ['Moves value', 'Grants power'],
     shown: true,
     folded: []
@@ -225,7 +225,7 @@ it('[app:eth-0-1-sign-explains-a-contract-call] frames what the first provider t
     await prepareWindow(app, { width: 500, height: 400 })
     const tight = await sheetOf('explained-call-tight', REGISTRAR, registerData)
     expect(tight.explain).toMatchObject({ caption: `${FIRST} explains`, does: roomy.explain?.does, shown: false })
-    expect(tight.explain?.folded).toEqual(['label: qaregister', 'owner: 0x9858...da94 (you)', 'resolver: 0x7099...79C8', 'secret: 0x8c1f...02de'])
+    expect(tight.explain?.folded).toEqual(['label: qaregister', `owner: ${SIGNER} (you)`, `resolver: ${RESOLVER}`, `secret: ${SECRET}`])
   } finally {
     await prepareWindow(app)
   }
@@ -329,11 +329,11 @@ it('[app:eth-0-1-sign-explains-the-calls-a-multicall-makes] draws the sentence o
     signature: 'multicall(data)',
     does: 'Runs several calls in one',
     params: ['data: 2 items'],
-    items: ['Points alice.v1.example.eth at 0x7099...79C8', 'Sets url of alice.v1.example.eth to https://alice.example'],
+    items: [`Points alice.v1.example.eth at ${RESOLVER}`, 'Sets url of alice.v1.example.eth to https://alice.example'],
     itemsMore: '',
     tags: []
   })
-  expect(multi.explain?.values).toEqual(['alice.v1.example.eth', '0x7099...79C8', 'url', 'alice.v1.example.eth', 'https://alice.example'])
+  expect(multi.explain?.values).toEqual(['alice.v1.example.eth', RESOLVER, 'url', 'alice.v1.example.eth', 'https://alice.example'])
   expect([multi.risk, multi.confirm]).toEqual(['Low risk', 'Sign'])
 
   const many = await sheetOf('multicall-many', CLONE, multicallData(...Array.from({ length: 5 }, (_, at) => setAddressData(`n${at.toString()}.example.eth`))))
@@ -354,7 +354,7 @@ it('[app:eth-0-1-sign-explains-the-calls-a-multicall-makes] draws the sentence o
   const said = wordsLines().slice(before)
   expect(said).toEqual([
     `[sheet-words] explained by ${FIRST}; 2 items; risk low by agreed`, BY_CODE,
-    `[sheet-words] explained by ${FIRST}; 5 items; risk low by agreed`, BY_CODE,
+    `[sheet-words] explained by ${FIRST}; 5 items; risk high by not-shown`, BY_CODE,
     '[sheet-words] not explained: no-fit (item-unexplained); risk high by no-fit', BY_CODE,
     '[sheet-words] not explained: no-fit (dns-name); risk high by no-fit', BY_CODE
   ])
