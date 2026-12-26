@@ -96,6 +96,28 @@ describe('the Swarm gatherer', () => {
     await Promise.all(hung)
   }, 10_000)
 
+  it('asks the node for as many chunks at once as it has slots while one site loads alone', async () => {
+    const store = new Map<string, Uint8Array>()
+    const root = buildSite({ 'big.bin': new Uint8Array(64 * 4096).map((_, index) => index / 4096) }, store)
+    const swarm = fakeSwarm(store)
+    swarm.bytesRoute = false
+    let running = 0
+    let peak = 0
+    const fetch: SwarmGathererOptions['fetch'] = async (url, init) => {
+      peak = Math.max(peak, ++running)
+      await new Promise((resolve) => setImmediate(resolve))
+      try {
+        return await swarm.fetch(url, init)
+      } finally {
+        running--
+      }
+    }
+    const gatherer = createSwarmGatherer({ fetch, endpoints: [A], feedIndexes: memoryFeeds(), limits: { perEndpointConcurrency: 6 } })
+    const site = await gatherer.mount('x', [recordFor(root)], undefined, 'one')
+    for await (const part of (await site.open('/big.bin')).body) expect(part.length).toBeGreaterThan(0)
+    expect(peak).toBe(6)
+  }, 10_000)
+
   it('mounts a reference, serves its files, and meets DDOC', async () => {
     const store = new Map<string, Uint8Array>()
     const root = buildSite(SITE, store)

@@ -10,9 +10,19 @@ export interface SlotClaim {
 /** How many freed slots in a row go to the front while somebody behind waits, before one goes behind. */
 export const FRONT_TURNS = 3
 
+/**
+ * Whose a task is, where the slots are shared out: a free slot goes to the waiting line that holds fewest, and never to
+ * one that is full. `held` is counted here.
+ */
+export interface SlotLine {
+  held: number
+  full: () => boolean
+}
+
 interface Waiter {
   readonly grant: () => void
   readonly claim: SlotClaim | undefined
+  readonly line: SlotLine | undefined
 }
 
 /**
@@ -44,40 +54,60 @@ export class Slots {
 
   constructor (private readonly limit: number) {}
 
-  /** True if `run` would start its task immediately right now, with no
+  /** True if a task of no line would start immediately right now, with no
    * queueing -- a scheduler choosing between several pools (gateways.ts's
    * `candidates()`) reads this to prefer one with room over one that is
    * merely usable. */
   get free (): boolean {
-    return this.active < this.limit && this.waiting.length === 0
+    // A free slot is never left beside a waiter that may take it, so whoever still waits belongs to a full line.
+    return this.active < this.limit
   }
 
   private take (): Waiter | undefined {
-    const behind = this.waiting.findIndex((waiter) => waiter.claim?.behind === true)
-    const front = this.waiting.findIndex((waiter) => waiter.claim?.behind !== true)
-    if (behind === -1 || front === -1) {
-      this.passed = 0
-      return this.waiting.shift()
+    let behind: Waiter | undefined
+    let front: Waiter | undefined
+    const fewer = (next: Waiter, best: Waiter | undefined): boolean => best === undefined || (next.line?.held ?? 0) < (best.line?.held ?? 0)
+    for (const waiter of this.waiting) {
+      if (waiter.line?.full() === true) continue
+      if (waiter.claim?.behind === true) {
+        if (fewer(waiter, behind)) behind = waiter
+      } else if (fewer(waiter, front)) front = waiter
     }
-    const turnBehind = this.passed === FRONT_TURNS
-    this.passed = turnBehind ? 0 : this.passed + 1
-    return this.waiting.splice(turnBehind ? behind : front, 1)[0]
+    let next = front ?? behind
+    if (behind === undefined || front === undefined) this.passed = 0
+    else {
+      const turnBehind = this.passed === FRONT_TURNS
+      this.passed = turnBehind ? 0 : this.passed + 1
+      if (turnBehind) next = behind
+    }
+    if (next !== undefined) this.waiting.splice(this.waiting.indexOf(next), 1)
+    return next
   }
 
-  private release (): void {
-    const next = this.take()
-    if (next === undefined) {
-      this.active--
-      return
-    }
-    // The count is unchanged: one task's slot becomes the very next task's,
-    // in the same step, with no window where it is merely "free".
-    next.grant()
+  private hold (line: SlotLine | undefined): void {
+    this.active++
+    if (line !== undefined) line.held++
   }
 
-  async run<T> (task: () => Promise<T>, signal?: AbortSignal, claim?: SlotClaim): Promise<T> {
+  /** Hands every free slot to a waiter that may take it, counted in the same step, so no window shows it as merely free. */
+  private fill (): void {
+    while (this.active < this.limit) {
+      const next = this.take()
+      if (next === undefined) return
+      this.hold(next.line)
+      next.grant()
+    }
+  }
+
+  private release (line: SlotLine | undefined): void {
+    this.active--
+    if (line !== undefined) line.held--
+    this.fill()
+  }
+
+  async run<T> (task: () => Promise<T>, signal?: AbortSignal, claim?: SlotClaim, line?: SlotLine): Promise<T> {
     if (signal?.aborted === true) throw signal.reason
-    if (this.active >= this.limit) {
+    if (this.active >= this.limit || line?.full() === true) {
       await new Promise<void>((resolve, reject) => {
         const onAbort = (): void => {
           const index = this.waiting.indexOf(waiter)
@@ -86,6 +116,7 @@ export class Slots {
         }
         const waiter: Waiter = {
           claim,
+          line,
           grant: () => {
             signal?.removeEventListener('abort', onAbort)
             resolve()
@@ -95,12 +126,12 @@ export class Slots {
         this.waiting.push(waiter)
       })
     } else {
-      this.active++
+      this.hold(line)
     }
     try {
       return await task()
     } finally {
-      this.release()
+      this.release(line)
     }
   }
 }

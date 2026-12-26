@@ -129,7 +129,7 @@ function rootOf (record: NameRecord): string {
   return reference
 }
 
-/** The slots of an endpoint one partition may hold at once: two in three, so requests that get no answer in one leave the rest of the sites a third. */
+/** The slots of an endpoint one partition may hold while none of its reads is answered: two in three, so reads that get no answer in one leave the rest of the sites a third. */
 const shareOf = (slots: number): number => Math.max(1, slots - Math.ceil(slots / 3))
 
 export function createSwarmGatherer (options: SwarmGathererOptions): DataGatherer {
