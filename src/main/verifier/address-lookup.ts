@@ -4,7 +4,7 @@
 // address is logged.
 
 import { MAX_ANSWERED_ADDRESSES } from '../../protocols/verifier-host/protocol.js'
-import type { AddressAnswer } from '../../protocols/verifier-host/protocol.js'
+import type { AddressAnswer, ProxyAnswer } from '../../protocols/verifier-host/protocol.js'
 import type { RelayHostLookup } from '../route/name-relay/relay-lookup.js'
 
 /** The answer to `address-lookup` `id` for `host`, naming it. A CCIP-Read request is `https:` on port 443 only, so that is the URL the system is asked about. */
@@ -16,4 +16,9 @@ export async function answerAddressLookup (lookup: RelayHostLookup | undefined, 
   } catch {
     return { type: 'address-answer', id, host, kind: 'refused' }
   }
+}
+
+/** The answer to `proxy-lookup` `id` for `origin`. `noProxy` asks the system about one URL; a question it cannot answer says a proxy applies. */
+export async function answerProxyLookup (noProxy: (url: string) => Promise<boolean>, id: number, origin: string): Promise<ProxyAnswer> {
+  return { type: 'proxy-answer', id, origin, direct: await noProxy(`${origin}/`).catch(() => false) }
 }

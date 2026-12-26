@@ -45,6 +45,8 @@ export interface SupervisorEvents extends ProcessEvents {
   relay?: (message: RelayFromHost) => void
   /** The host asks for the addresses of a name as the name relay finds them, and waits for `address-answer`. */
   addressLookup?: (id: number, host: string) => void
+  /** The host asks whether no proxy applies to a server it is about to dial, and waits for `proxy-answer`. */
+  proxyLookup?: (id: number, origin: string) => void
   /** The host asks whether the word of the installed reader behind row `row` counts as the check of what it serves, and waits for `reader-word-answer`. */
   readerWord?: (id: number, row: string) => void
   /** The host has put the set of origins in the shell's announcement number `seq` in force. */
@@ -198,6 +200,7 @@ export class HostSupervisor extends ProcessSupervisor<HostConfig, FromHost, Supe
       case 'protocol-call': events.protocolCall?.(message); break
       case 'protocol-cancel': events.protocolCancel?.(message.id); break
       case 'address-lookup': events.addressLookup?.(message.id, message.host); break
+      case 'proxy-lookup': events.proxyLookup?.(message.id, message.origin); break
       case 'reader-word': events.readerWord?.(message.id, message.row); break
       case 'relay-request':
       case 'relay-abort':

@@ -27,7 +27,8 @@ import type { PendingPacket } from './pending-resolvers.js'
 import type { NameRouterSource } from './name-router-feed.js'
 import type { CallKey, ChosenRow } from './chosen-for-call.js'
 import { createProtocolAnswerer } from './protocol-answerer.js'
-import { answerAddressLookup } from './address-lookup.js'
+import { answerAddressLookup, answerProxyLookup } from './address-lookup.js'
+import { ccipDirectFor } from './host-proxy.js'
 import type { RowCall } from './row-endpoints.js'
 import { retiredSpaces } from './retired-spaces.js'
 import type { HandedTo } from './retired-spaces.js'
@@ -78,6 +79,7 @@ export interface HostAsks {
     protocolCancel: (id: number) => void
     readerWord: (id: number, row: string) => void
     addressLookup: (id: number, host: string) => void
+    proxyLookup: (id: number, origin: string) => void
   }
   /** The handles the host knows the providers by that a name resolver's reads went through, and the registry row behind each. */
   readonly providerHandles: ProviderHandles
@@ -190,6 +192,12 @@ export function createHostAsks (options: HostAsksOptions = {}): HostAsks {
         }).catch(() => { console.error('[verifier] a reader answer could not be sent to the host') })
       },
       // The addresses of a name as the name relay finds them. A host makes its asks' ids from 1, so an answer that comes after the host was replaced would settle an ask of the next one for another name: it is dropped.
+      proxyLookup: (id, origin) => {
+        const asked = generation
+        answerProxyLookup(async (url) => await ccipDirectFor(ethTestSeam() !== undefined, url), id, origin).then((answer) => {
+          if (asked === generation) reply(answer)
+        }).catch(() => { console.error('[verifier] a proxy answer could not be sent to the host') })
+      },
       addressLookup: (id, host) => {
         const asked = generation
         answerAddressLookup(options.relayLookup?.(), id, host).then((answer) => {

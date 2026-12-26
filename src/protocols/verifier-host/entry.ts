@@ -8,6 +8,9 @@
 
 import { net } from 'electron'
 import { createDirectFetch } from './direct-fetch.js'
+import type { DirectFetch } from './direct-fetch.js'
+import { createProxyAsker, unlessProxied } from './proxy-asker.js'
+import type { ProxyAsker } from './proxy-asker.js'
 import { guardHostFetch, guardHostResolvers } from './integration-guard.js'
 import { createLiveNamePaths } from './live-name-paths.js'
 import type { LiveNamePaths } from './live-name-paths.js'
@@ -45,6 +48,7 @@ function main (): void {
   const requests = new RequestsInFlight()
   let relayed: RelayedAddresses | undefined
   let readers: ReaderWordAsker | undefined
+  let proxies: ProxyAsker | undefined
   // The paths main sent, read by the host's own lookups, which never take a name on the integration path.
   let paths: LiveNamePaths | undefined
   // Whether main points this process's requests at a front that decides a name on the integration path, which the host's fetch reads before it sends one.
@@ -66,6 +70,11 @@ function main (): void {
       const forCheck = front !== undefined || message.config.ccipDirect ? own : addressesBehindProxy(own, message.config.dnsOverHttps, async (url, init) => await net.fetch(url, { ...init, cache: 'no-store', credentials: 'omit' }))
       relayed = createRelayedAddresses({ post, own: guardHostResolvers(paths, { own: forCheck }).resolveHost })
       readers = createReaderWordAsker({ post })
+      const asker = createProxyAsker(post)
+      proxies = asker
+      // Every pinned dial below goes by name instead while a proxy applies to the server it would reach: what `direct` in the start says is not about that server.
+      const named = async (url: string, init?: RequestInit): Promise<Response> => await net.fetch(url, { ...init, cache: 'no-store', credentials: 'omit' })
+      const pinnedUnlessProxied = (pinned: DirectFetch): DirectFetch => unlessProxied(pinned, named, asker.direct)
       host = startHost(message.config, {
         // No HTTP cache: one would answer a block another site's pages fetched faster, and so tell a page where the person has been (A256).
         // No credentials: this process's fetches are gateways, RPCs and DNS-over-HTTPS endpoints, never a page's own request, so nothing here should carry a cookie or a client certificate a session might hold.
@@ -80,9 +89,9 @@ function main (): void {
         readerCountsNow: readers.countsNow,
         post,
         fixturesAllowed: FIXTURES_ALLOWED,
-        directFetch: createDirectFetch(),
-        ccipFetch: createDirectFetch({ allowPost: true, allowRedirect: true }),
-        recordFetch: createDirectFetch(RECORD_FETCH_OPTIONS),
+        directFetch: pinnedUnlessProxied(createDirectFetch()),
+        ccipFetch: pinnedUnlessProxied(createDirectFetch({ allowPost: true, allowRedirect: true })),
+        recordFetch: pinnedUnlessProxied(createDirectFetch(RECORD_FETCH_OPTIONS)),
         // A tunnel profile's website's only way to the network: Node sockets to that profile's front, never `net`. A test build's fixture gateways are plain HTTP.
         routedFetch: (tunnel) => createRoutedFetch({ front: () => message.config.profileFronts?.[tunnel], allowHttp: FIXTURES_ALLOWED }),
         // A server the person runs on this computer or their home network, at an address they typed in: Node sockets straight to it, never `net`, which a proxy or the tunnel's front would carry elsewhere.
@@ -167,6 +176,10 @@ function main (): void {
     }
     if (message.type === 'address-answer') {
       relayed?.receive(message)
+      return
+    }
+    if (message.type === 'proxy-answer') {
+      proxies?.receive(message)
       return
     }
     if (message.type === 'reader-word-answer') {
