@@ -75,8 +75,9 @@ const PERMISSION = [{ eth_accounts: {} }]
 const ETHEREUM: Readonly<Record<string, readonly unknown[]>> = {
   eth_chainId: [], net_version: [], eth_blockNumber: [], eth_gasPrice: [], eth_maxPriorityFeePerGas: [], eth_getBalance: [eth.MINE], eth_getTransactionCount: [eth.MINE], eth_getCode: [eth.OTHER], eth_call: [CALL], eth_estimateGas: [CALL],
   eth_getTransactionReceipt: [HASH], eth_getTransactionByHash: [HASH], eth_getLogs: [{ address: eth.OTHER }], eth_getBlockByNumber: ['latest'], eth_feeHistory: [4, 'latest'], eth_accounts: [], eth_requestAccounts: [],
-  wallet_getPermissions: [], wallet_requestPermissions: PERMISSION, wallet_revokePermissions: PERMISSION, wallet_switchEthereumChain: [{ chainId: '0x1' }], personal_sign: ['0x6869', eth.MINE],
+  wallet_getPermissions: [], wallet_requestPermissions: PERMISSION, wallet_revokePermissions: PERMISSION, wallet_switchEthereumChain: [{ chainId: '0x1' }], wallet_addEthereumChain: [{ chainId: '0x1' }], personal_sign: ['0x6869', eth.MINE],
   eth_signTypedData_v4: [eth.MINE, { types: { EIP712Domain: [], A: [{ name: 'b', type: 'uint256' }] }, primaryType: 'A', domain: {}, message: { b: 1 } }], eth_sendTransaction: [{ from: eth.MINE, to: eth.OTHER, value: '0x1' }],
+  eth_signTypedData: [eth.MINE, { types: { EIP712Domain: [], A: [{ name: 'b', type: 'uint256' }] }, primaryType: 'A', domain: {}, message: { b: 1 } }], eth_signTypedData_v3: [eth.MINE, { types: { EIP712Domain: [], A: [{ name: 'b', type: 'uint256' }] }, primaryType: 'A', domain: {}, message: { b: 1 } }],
   wallet_getCapabilities: [eth.MINE], wallet_sendCalls: [{ version: '2.0.0', from: eth.MINE, chainId: '0x1', atomicRequired: false, calls: [CALL] }], wallet_getCallsStatus: ['0x12'], wallet_showCallsStatus: ['0x12']
 }
 const BITCOIN: Readonly<Record<string, unknown>> = {

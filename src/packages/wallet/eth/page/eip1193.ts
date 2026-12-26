@@ -59,7 +59,7 @@ export const chainIdHex = (chain: number): string => `0x${chain.toString(16)}`
  * (`eth_call`, `eth_estimateGas`) is held against it by the handler, once the origin is connected, from the `chainId` the plan carries: a page that holds
  * no connection makes no read.
  */
-const CHAIN_METHODS: ReadonlySet<string> = new Set(['eth_chainId', 'net_version', 'wallet_switchEthereumChain', 'wallet_getCapabilities', 'wallet_sendCalls'])
+const CHAIN_METHODS: ReadonlySet<string> = new Set(['eth_chainId', 'net_version', 'wallet_switchEthereumChain', 'wallet_addEthereumChain', 'wallet_getCapabilities', 'wallet_sendCalls'])
 
 export const asksChain = (method: string): boolean => CHAIN_METHODS.has(method)
 
@@ -100,7 +100,7 @@ export interface EthereumRequest {
 }
 
 /** Methods the door names and refuses, so a dApp reads that it is not supported rather than that it does not exist. */
-const REFUSED_4200: ReadonlySet<string> = new Set(['eth_sign', 'eth_signTransaction', 'wallet_addEthereumChain', 'wallet_watchAsset', 'eth_subscribe'])
+const REFUSED_4200: ReadonlySet<string> = new Set(['eth_sign', 'eth_signTransaction', 'eth_getEncryptionPublicKey', 'eth_decrypt', 'wallet_watchAsset', 'eth_subscribe'])
 
 export const MAX_MESSAGE_BYTES = 65_536
 export const MAX_TYPED_DATA_CHARS = 65_536
@@ -153,6 +153,34 @@ function typedDataParam (value: unknown): string {
   return text
 }
 
+/**
+ * Whether the typed data hashes the same as version 3 and as version 4: no list in any type or value, and every field each struct declares given. Only then is data
+ * asked for as version 3, or in the older two-parameter form, signed by the one signer there is.
+ */
+function sameInBothVersions (typedData: string): boolean {
+  let data: unknown
+  try { data = JSON.parse(typedData) } catch { return false }
+  if (!isRecord(data) || !isRecord(data['types']) || typeof data['primaryType'] !== 'string') return false
+  const types = data['types']
+  if (!Object.values(types).every((fields) => Array.isArray(fields) && fields.every((field) => isRecord(field) && typeof field['type'] === 'string' && !field['type'].includes('[')))) return false
+  const whole = (type: string, value: unknown, depth: number): boolean => {
+    if (value === undefined || value === null || Array.isArray(value) || depth > 16) return false
+    if (!Object.hasOwn(types, type)) return true
+    return isRecord(value) && (types[type] as ReadonlyArray<{ name?: unknown, type: string }>).every((field) => typeof field.name === 'string' && whole(field.type, value[field.name], depth + 1))
+  }
+  return whole('EIP712Domain', data['domain'] ?? {}, 0) && (data['primaryType'] === 'EIP712Domain' || whole(data['primaryType'], data['message'], 0))
+}
+
+/** `eth_signTypedData_v3` and `eth_signTypedData` as `[address, data]`. The first form of all, a list of named values, is another hash. */
+function olderTypedPlan (params: unknown): EthereumPlan {
+  const [address, typedData] = paramList(params, 2)
+  if (Array.isArray(address) || Array.isArray(typedData)) throw unsupportedMethod()
+  const text = typedDataParam(typedData)
+  const signer = addressParam(address, 'The account')
+  if (!sameInBothVersions(text)) throw unsupportedMethod()
+  return { kind: 'sign-typed', address: signer, typedData: text }
+}
+
 function whole (value: unknown, name: string): number {
   if (typeof value !== 'string' || !QUANTITY.test(value)) throw invalidParams(`${name} must be a hexadecimal quantity.`)
   const number = BigInt(value)
@@ -165,15 +193,29 @@ function quantity (value: unknown, name: string): string {
   return value
 }
 
-const TRANSACTION_TYPES: ReadonlySet<string> = new Set(['0x0', '0x00', '0x2', '0x02'])
+const TRANSACTION_TYPES: ReadonlySet<string> = new Set(['0x0', '0x00', '0x1', '0x01', '0x2', '0x02'])
+/** The fields of the kinds of transaction no wallet key of this browser signs. */
+const UNSIGNED_KINDS: Readonly<Record<string, string>> = {
+  blobs: 'A blob transaction is not supported.',
+  blobVersionedHashes: 'A blob transaction is not supported.',
+  maxFeePerBlobGas: 'A blob transaction is not supported.',
+  authorizationList: 'A set-code transaction is not supported.'
+}
 const NO_VALUE = (value: unknown): boolean => value === undefined || value === null
+
+/** Whether an access list names anything, refusing what is not one. */
+function listsReads (value: unknown): boolean {
+  const entries: unknown[] | undefined = Array.isArray(value) ? value : undefined
+  if (entries === undefined || !entries.every((entry) => isRecord(entry) && isAddress(entry['address']) && Array.isArray(entry['storageKeys']) && entry['storageKeys'].every((key) => typeof key === 'string' && BLOCK_HASH.test(key)))) throw invalidParams('The access list must name addresses and their storage keys.')
+  return entries.length > 0
+}
 
 /** The argument of `signTransaction` from a dApp's transaction object. The Crypto fills nonce, gas and fees it was not given, and checks the chain. */
 function transactionParam (value: unknown): { transaction: Record<string, unknown>, from: string | undefined } {
   if (typeof value !== 'object' || value === null || Array.isArray(value)) throw invalidParams('The transaction must be an object.')
   const given = value as Record<string, unknown>
   const known = ['from', 'to', 'gas', 'gasLimit', 'gasPrice', 'maxFeePerGas', 'maxPriorityFeePerGas', 'value', 'data', 'input', 'nonce', 'chainId', 'type', 'accessList']
-  for (const key of Object.keys(given)) if (!known.includes(key)) throw invalidParams(`The transaction field ${key.slice(0, 40)} is not supported.`)
+  for (const key of Object.keys(given)) if (!known.includes(key) && !NO_VALUE(given[key])) throw invalidParams(Object.hasOwn(UNSIGNED_KINDS, key) ? UNSIGNED_KINDS[key] as string : `The transaction field ${key.slice(0, 40)} is not supported.`)
   const out: Record<string, unknown> = {}
   const from = NO_VALUE(given['from']) ? undefined : addressParam(given['from'], 'from')
   if (!NO_VALUE(given['to'])) out['to'] = addressParam(given['to'], 'to')
@@ -183,10 +225,11 @@ function transactionParam (value: unknown): { transaction: Record<string, unknow
   for (const key of ['gasPrice', 'maxFeePerGas', 'maxPriorityFeePerGas', 'value']) if (!NO_VALUE(given[key])) out[key] = quantity(given[key], key)
   if (!NO_VALUE(given['nonce'])) out['nonce'] = whole(given['nonce'], 'nonce')
   if (!NO_VALUE(given['chainId'])) out['chainId'] = whole(given['chainId'], 'chainId')
-  if (!NO_VALUE(given['type']) && !(typeof given['type'] === 'string' && TRANSACTION_TYPES.has(given['type']))) throw invalidParams('Only legacy and fee-market transactions are supported.')
-  if (!NO_VALUE(given['accessList']) && !(Array.isArray(given['accessList']) && given['accessList'].length === 0)) throw invalidParams('An access list is not supported.')
+  if (!NO_VALUE(given['type']) && !(typeof given['type'] === 'string' && TRANSACTION_TYPES.has(given['type']))) throw invalidParams('Only legacy, access list and fee-market transactions are supported.')
+  // An access list only pays ahead for reads, so the transaction is signed without it. The gas the page counted was for it, and is estimated again.
+  if (!NO_VALUE(given['accessList']) && listsReads(given['accessList'])) delete out['gas']
   const data = NO_VALUE(given['data']) ? given['input'] : given['data']
-  if (!NO_VALUE(given['data']) && !NO_VALUE(given['input']) && given['data'] !== given['input']) throw invalidParams('data and input differ.')
+  if (!NO_VALUE(given['data']) && !NO_VALUE(given['input']) && String(given['data']).toLowerCase() !== String(given['input']).toLowerCase()) throw invalidParams('data and input differ.')
   if (!NO_VALUE(data)) {
     if (typeof data !== 'string' || !HEX_BYTES.test(data)) throw invalidParams('The data must be hexadecimal bytes.')
     const bytes = bytesOfHex(data)
@@ -196,13 +239,13 @@ function transactionParam (value: unknown): { transaction: Record<string, unknow
   return { transaction: out, from }
 }
 
-/** `[{ eth_accounts: {} }]`, the one permission this door has. Another permission is a well-formed request it does not serve. */
-function permissionParam (params: unknown): void {
+/** `[{ eth_accounts: {} }]`, the one permission this door has. A request for it beside others is granted it; one for others alone, or a revoke naming another, is not served. */
+function permissionParam (params: unknown, others: 'left-out' | 'refused'): void {
   const [entry] = paramList(params, 1)
   if (typeof entry !== 'object' || entry === null || Array.isArray(entry)) throw invalidParams('Expected a permission request object.')
   const names = Object.keys(entry)
   if (names.length === 0) throw invalidParams('Name a permission.')
-  if (names.some((name) => name !== 'eth_accounts')) throw unsupportedMethod()
+  if (others === 'left-out' ? !names.includes('eth_accounts') : names.some((name) => name !== 'eth_accounts')) throw unsupportedMethod()
 }
 
 /** A chain id as EIP-3326 and EIP-5792 write it: hexadecimal with no leading zeros. */
@@ -256,6 +299,14 @@ function blockParam (value: unknown): string {
 
 const optionalBlock = (value: unknown): readonly string[] => value === undefined ? [] : [blockParam(value)]
 
+/** `[transaction, block, overrides]`: an empty object in the third place changes nothing, and state overrides are not served. */
+function callParams (params: unknown): readonly unknown[] {
+  const list = paramRange(params, 1, 3)
+  const overrides = list[2]
+  if (!NO_VALUE(overrides) && !(isRecord(overrides) && Object.keys(overrides).length === 0)) throw invalidParams('State overrides are not supported.')
+  return list
+}
+
 /** The transaction object of `eth_call` and `eth_estimateGas`: the fields the module reads, from the one a dApp builds. */
 function callParam (value: unknown): { readonly call: Record<string, unknown>, readonly chainId: number | undefined } {
   const { transaction, from } = transactionParam(value)
@@ -270,25 +321,45 @@ function hashParam (value: unknown, name: string): string {
   return value
 }
 
-/** `eth_getLogs`: one filter object. An address may be one or a list; a position of `topics` may name one topic or none, not a choice of several, and a `blockHash` filter is not served. */
-function logFilterParam (value: unknown): Record<string, unknown> {
+const MAX_TOPIC_CHOICES = 32
+
+/** One position of `topics`: a topic, null for any, or a choice of topics. A choice of one is that topic, and an empty one is any. */
+function topicParam (value: unknown): string | null | readonly string[] {
+  if (value === null) return null
+  if (Array.isArray(value)) {
+    if (value.length > MAX_TOPIC_CHOICES) throw invalidParams(`A position of topics takes at most ${String(MAX_TOPIC_CHOICES)} topics.`)
+    const choices = value.map((topic: unknown) => hashParam(topic, 'A topic'))
+    return choices.length > 1 ? choices : choices[0] ?? null
+  }
+  return hashParam(value, 'A topic')
+}
+
+/**
+ * `eth_getLogs` and a filter of logs: one filter object, over a range or one block named by its hash. An address may be one or a list. The module keeps a position's
+ * single topic in `topics` and a choice of several in `topicChoices`.
+ */
+export function logFilterParam (value: unknown): Record<string, unknown> {
   if (typeof value !== 'object' || value === null || Array.isArray(value)) throw invalidParams('The filter must be an object.')
   const given = value as Record<string, unknown>
-  for (const key of Object.keys(given)) if (!['fromBlock', 'toBlock', 'address', 'topics'].includes(key)) throw invalidParams(`The filter field ${key.slice(0, 40)} is not supported.`)
-  const out: Record<string, unknown> = { fromBlock: given['fromBlock'] === undefined ? 'latest' : blockParam(given['fromBlock']), toBlock: given['toBlock'] === undefined ? 'latest' : blockParam(given['toBlock']) }
-  if (given['address'] !== undefined && given['address'] !== null) {
+  for (const key of Object.keys(given)) if (!['fromBlock', 'toBlock', 'blockHash', 'address', 'topics'].includes(key)) throw invalidParams(`The filter field ${key.slice(0, 40)} is not supported.`)
+  const out: Record<string, unknown> = {}
+  if (NO_VALUE(given['blockHash'])) {
+    for (const end of ['fromBlock', 'toBlock']) out[end] = NO_VALUE(given[end]) ? 'latest' : blockParam(given[end])
+  } else {
+    if (!NO_VALUE(given['fromBlock']) || !NO_VALUE(given['toBlock'])) throw invalidParams('A filter names a blockHash or a range of blocks, not both.')
+    out['blockHash'] = hashParam(given['blockHash'], 'The blockHash')
+  }
+  if (!NO_VALUE(given['address'])) {
     const addresses = Array.isArray(given['address']) ? given['address'] as unknown[] : [given['address']]
     if (addresses.length > 32) throw invalidParams('A filter names at most 32 addresses.')
     out['address'] = addresses.map((address) => addressParam(address, 'An address'))
   }
-  if (given['topics'] !== undefined && given['topics'] !== null) {
+  if (!NO_VALUE(given['topics'])) {
     const topics = given['topics']
     if (!Array.isArray(topics) || topics.length > 4) throw invalidParams('A filter names at most 4 topics.')
-    out['topics'] = topics.map((topic: unknown) => {
-      if (topic === null) return null
-      if (typeof topic !== 'string' || !BLOCK_HASH.test(topic)) throw invalidParams('A topic is a 32-byte hash or null; a choice of topics is not supported.')
-      return topic
-    })
+    const positions = topics.map(topicParam)
+    out['topics'] = positions.map((position) => typeof position === 'string' ? position : null)
+    if (positions.some((position) => Array.isArray(position))) out['topicChoices'] = positions.map((position) => Array.isArray(position) ? position : [])
   }
   return out
 }
@@ -402,12 +473,12 @@ export function planRequest (request: EthereumRequest, chain: number = MAINNET):
       return read('getCode', [addressParam(address, 'The address'), ...optionalBlock(block)], 'bytes')
     }
     case 'eth_call': {
-      const [transaction, block] = paramRange(params, 1, 2)
+      const [transaction, block] = callParams(params)
       const { call, chainId } = callParam(transaction)
       return read('call', [call, ...optionalBlock(block)], 'call', chainId)
     }
     case 'eth_estimateGas': {
-      const [transaction, block] = paramRange(params, 1, 2)
+      const [transaction, block] = callParams(params)
       const { call, chainId } = callParam(transaction)
       return read('estimateGas', [call, ...optionalBlock(block)], 'quantity', chainId)
     }
@@ -429,20 +500,29 @@ export function planRequest (request: EthereumRequest, chain: number = MAINNET):
     case 'eth_accounts': return { kind: 'accounts' }
     case 'eth_requestAccounts': return { kind: 'connect', answer: 'accounts' }
     case 'wallet_getPermissions': return { kind: 'permissions' }
-    case 'wallet_requestPermissions': permissionParam(params); return { kind: 'connect', answer: 'permissions' }
-    case 'wallet_revokePermissions': permissionParam(params); return { kind: 'revoke' }
+    case 'wallet_requestPermissions': permissionParam(params, 'left-out'); return { kind: 'connect', answer: 'permissions' }
+    case 'wallet_revokePermissions': permissionParam(params, 'refused'); return { kind: 'revoke' }
     case 'wallet_switchEthereumChain': {
       if (chainParam(params) !== chain) throw unrecognizedChain()
       return { kind: 'value', value: null }
     }
+    case 'wallet_addEthereumChain': {
+      // The network the wallet is on is one it has already. It takes no other.
+      if (chainParam(params) !== chain) throw unsupportedMethod()
+      return { kind: 'value', value: null }
+    }
     case 'personal_sign': {
-      const [message, address] = paramList(params, 2)
+      // A password as a third parameter is not asked for and not read. The first two are swapped by some libraries: an address first, and a second that is none, is that.
+      const [first, second] = paramRange(params, 2, 3)
+      const [message, address] = isAddress(first) && !isAddress(second) ? [second, first] : [first, second]
       return { kind: 'sign-message', address: addressParam(address, 'The account'), message: messageParam(message) }
     }
     case 'eth_signTypedData_v4': {
       const [address, typedData] = paramList(params, 2)
       return { kind: 'sign-typed', address: addressParam(address, 'The account'), typedData: typedDataParam(typedData) }
     }
+    case 'eth_signTypedData':
+    case 'eth_signTypedData_v3': return olderTypedPlan(params)
     case 'eth_sendTransaction': {
       const [transaction] = paramList(params, 1)
       return { kind: 'send', ...transactionParam(transaction) }

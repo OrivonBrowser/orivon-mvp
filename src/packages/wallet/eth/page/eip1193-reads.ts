@@ -147,6 +147,21 @@ function receiptOf (value: unknown): Fields {
 }
 
 /**
+ * The logs of `logs` that `filter` asks for, by the parts of it a node may not read: its `blockHash` and its choices of topics. A node that does read them
+ * answers nothing this leaves out.
+ */
+export function matchingLogs (filter: unknown, logs: unknown): unknown {
+  const { blockHash, topicChoices } = asFields(filter)
+  const choices = topicChoices === undefined ? [] : asList(topicChoices).map((position) => asList(position).map((topic) => asText(topic).toLowerCase()))
+  return asList(logs).filter((item) => {
+    const log = asFields(item)
+    if (typeof blockHash === 'string' && typeof log['blockHash'] === 'string' && log['blockHash'].toLowerCase() !== blockHash.toLowerCase()) return false
+    const topics = texts(log['topics'])
+    return choices.every((position, at) => position.length === 0 || position.includes(topics[at]?.toLowerCase() ?? ''))
+  })
+}
+
+/**
  * The module's answer to a read, as a JSON-RPC node answers it: counts, numbers and bytes as hexadecimal, amounts as the module already spells them.
  * What the node did not give is absent, not made up. A revert is the error a node gives for it, with the return data a library decodes the reason from.
  */

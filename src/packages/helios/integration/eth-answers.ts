@@ -20,6 +20,16 @@ export interface EthFunction {
   readonly answer: (result: unknown) => unknown
 }
 
+/** The module's filter as the JSON-RPC writes it: a position of `topics` that `topicChoices` gives several topics takes them all. */
+function logFilter (filter: unknown): Record<string, unknown> {
+  const { topicChoices, ...rest } = record(filter)
+  const given = Object.fromEntries(Object.entries(rest).filter(([, field]) => field !== undefined))
+  if (topicChoices === undefined) return given
+  const single = Array.isArray(rest['topics']) ? rest['topics'] as unknown[] : []
+  const choices = array(topicChoices, (position) => array(position, text))
+  return { ...given, topics: Array.from({ length: Math.max(single.length, choices.length) }, (_, at) => (choices[at]?.length ?? 0) > 0 ? choices[at] : single[at] ?? null) }
+}
+
 const latest = (block: unknown): unknown => block ?? 'latest'
 const asIs = (result: unknown): unknown => text(result)
 const BLOCK_HASH = /^0x[0-9a-f]{64}$/i
@@ -71,7 +81,7 @@ export const NET_FUNCTIONS: Readonly<Record<string, EthFunction>> = {
     answer: (result) => orNull(result, receiptShape)
   },
   getLogs: {
-    request: ([filter]) => ({ method: 'eth_getLogs', params: [Object.fromEntries(Object.entries(record(filter)).filter(([, field]) => field !== undefined))] }),
+    request: ([filter]) => ({ method: 'eth_getLogs', params: [logFilter(filter)] }),
     answer: (result) => array(result, logShape)
   },
   sendRawTransaction: { request: ([transaction]) => ({ method: 'eth_sendRawTransaction', params: [hexOf(transaction as Uint8Array)] }), answer: asIs },

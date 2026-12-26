@@ -21,6 +21,8 @@ const PARAMS: Readonly<Record<string, unknown>> = {
   wallet_revokePermissions: [{ eth_accounts: {} }],
   personal_sign: ['0x68656c6c6f', ADDRESS],
   eth_signTypedData_v4: [ADDRESS, '{}'],
+  eth_signTypedData: [ADDRESS, { types: { EIP712Domain: [], A: [{ name: 'b', type: 'uint256' }] }, primaryType: 'A', domain: {}, message: { b: 1 } }],
+  eth_signTypedData_v3: [ADDRESS, { types: { EIP712Domain: [], A: [{ name: 'b', type: 'uint256' }] }, primaryType: 'A', domain: {}, message: { b: 1 } }],
   eth_sendTransaction: [SEND],
   wallet_getCapabilities: [ADDRESS],
   wallet_sendCalls: [{ version: '2.0.0', chainId: '0xaa36a7', atomicRequired: false, calls: [SEND] }],
@@ -74,7 +76,7 @@ describe.each(DOORS)('$name', (door, page, coin) => {
     return answer
   }
 
-  it.each(Object.keys(door.quiet?.answers ?? {}).filter((name) => name !== 'wallet_switchEthereumChain'))('answers %s to a site that holds nothing as its Crypto does', async (name) => {
+  it.each(Object.keys(door.quiet?.answers ?? {}).filter((name) => name !== 'wallet_switchEthereumChain' && name !== 'wallet_addEthereumChain'))('answers %s to a site that holds nothing as its Crypto does', async (name) => {
     expect(await quietly(name, PARAMS[name])).toEqual(await programs(page, coin, door, name, PARAMS[name]))
   })
 
@@ -89,6 +91,15 @@ describe('a site that holds nothing and names a chain', () => {
   it.each([['0xaa36a7', { ok: true, result: null }], ['0xAA36A7', { ok: true, result: null }], ['0x1', { ok: false, code: 4902 }], ['one', { ok: false, code: -32602 }], ['0x0aa36a7', { ok: false, code: -32602 }]] as const)('is answered for %s as its Crypto does', async (chainId, reply) => {
     const params = [{ chainId }]
     const name = 'wallet_switchEthereumChain'
+    expect(await quietAnswer(ETHEREUM_DOOR, name, callOf(ETHEREUM_DOOR, name, params), async () => CHAIN)).toMatchObject({ reply })
+    expect(await programs(DOORS[0]?.[1] as Page, 'ETH_0_1', ETHEREUM_DOOR, name, params)).toMatchObject({ reply })
+  })
+})
+
+describe('a site that holds nothing and offers a chain', () => {
+  it.each([['0xaa36a7', { ok: true, result: null }], ['0x1', { ok: false, code: 4200 }], ['one', { ok: false, code: -32602 }]] as const)('is answered for %s as its Crypto does', async (chainId, reply) => {
+    const params = [{ chainId }]
+    const name = 'wallet_addEthereumChain'
     expect(await quietAnswer(ETHEREUM_DOOR, name, callOf(ETHEREUM_DOOR, name, params), async () => CHAIN)).toMatchObject({ reply })
     expect(await programs(DOORS[0]?.[1] as Page, 'ETH_0_1', ETHEREUM_DOOR, name, params)).toMatchObject({ reply })
   })

@@ -34,10 +34,11 @@ export const ETHEREUM_DOOR: PageDoor = {
       eth_chainId: { read: CHAIN, told: 'chain' },
       net_version: { read: { ...CHAIN, as: 'decimal' }, told: 'chain' },
       wallet_switchEthereumChain: { read: CHAIN, named: 'chainId', value: null, error: { code: 4902, message: 'Unrecognized chain ID. Try adding the chain using wallet_addEthereumChain first.' } },
-      ...ending({ code: 4200, message: 'The Provider does not support the requested method.' }, 'eth_sign', 'eth_signTransaction', 'wallet_addEthereumChain', 'wallet_watchAsset', 'eth_subscribe'),
+      ...ending({ code: 4200, message: 'The Provider does not support the requested method.' }, 'eth_sign', 'eth_signTransaction', 'eth_getEncryptionPublicKey', 'eth_decrypt', 'wallet_watchAsset', 'eth_subscribe'),
+      wallet_addEthereumChain: { read: CHAIN, named: 'chainId', value: null, error: { code: 4200, message: 'The Provider does not support the requested method.' } },
       ...ending(
         { code: 4100, message: 'The requested method and/or account has not been authorized by the user.' },
-        'personal_sign', 'eth_signTypedData_v4', 'eth_sendTransaction', 'wallet_getCapabilities', 'wallet_sendCalls', 'eth_blockNumber', 'eth_gasPrice', 'eth_maxPriorityFeePerGas', 'eth_getBalance',
+        'personal_sign', 'eth_signTypedData_v4', 'eth_signTypedData', 'eth_signTypedData_v3', 'eth_sendTransaction', 'wallet_getCapabilities', 'wallet_sendCalls', 'eth_blockNumber', 'eth_gasPrice', 'eth_maxPriorityFeePerGas', 'eth_getBalance',
         'eth_getTransactionCount', 'eth_getCode', 'eth_call', 'eth_estimateGas', 'eth_getTransactionReceipt', 'eth_getTransactionByHash', 'eth_getLogs', 'eth_getBlockByNumber', 'eth_feeHistory'
       ),
       ...ending({ code: 5730, message: 'This batch id is not known.' }, 'wallet_getCallsStatus', 'wallet_showCallsStatus'),

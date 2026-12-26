@@ -13,7 +13,7 @@ import {
   MAINNET, ProviderRpcError, asksChain, chainIdHex, duplicateCallsId, errorOfOrivon, hexOfBytes, internalError, invalidParams, isAddress, permissionsOf, planRequest, sameAccounts, sameAddress, transactionRejected, unauthorized, unknownCallsId, unsupportedMethod, userRejected
 } from './eip1193.js'
 import type { EthereumPlan } from './eip1193.js'
-import { readResult } from './eip1193-reads.js'
+import { matchingLogs, readResult } from './eip1193-reads.js'
 import { callsIdOf, callsStatusOf, includedSteps, seriesIdOf } from './eip5792.js'
 
 const ACCOUNTS = ETH_CODE
@@ -174,7 +174,8 @@ export function createEthPage (deps: EthPageDeps = {}): (context: IntegrationCal
       // A transaction object that names a chain is held against the wallet's only now: a page that holds no connection makes the node no read.
       if (plan.chainId !== undefined && plan.chainId !== await chainOf(steps)) throw invalidParams('chainId is not the chain of this provider.')
       try {
-        const result = readResult(plan.shape, await steps.call(READS, plan.fn, plan.args))
+        const answered = await steps.call(READS, plan.fn, plan.args)
+        const result = readResult(plan.shape, plan.fn === 'getLogs' ? matchingLogs(plan.args[0], answered) : answered)
         // Its hexadecimal form is longer than the module's, so one that reached here may still be more than the answer carries.
         if (isWholeBlock(plan) && encodePlain(result, MAX_PAGE_TEXT) === null) throw tooLarge()
         return result

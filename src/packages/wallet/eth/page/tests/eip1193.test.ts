@@ -59,7 +59,8 @@ describe('connecting', () => {
   })
 
   it('answers 4200 for a permission other than eth_accounts and -32602 for a malformed request', () => {
-    expect(refusal('wallet_requestPermissions', [{ eth_accounts: {}, snap_dialog: {} }]).code).toBe(4200)
+    expect(plan('wallet_requestPermissions', [{ eth_accounts: {}, snap_dialog: {} }]), 'eth_accounts beside another is granted').toEqual({ kind: 'connect', answer: 'permissions' })
+    expect(refusal('wallet_requestPermissions', [{ snap_dialog: {} }]).code).toBe(4200)
     expect(refusal('wallet_revokePermissions', [{ wallet_snap: {} }]).code).toBe(4200)
     for (const params of [undefined, [], [{}], ['eth_accounts'], [null], [[]], [{ eth_accounts: {} }, {}]]) {
       expect(refusal('wallet_requestPermissions', params).code).toBe(-32602)
@@ -73,14 +74,14 @@ describe('connecting', () => {
 })
 
 describe('the methods the door names and will not serve', () => {
-  it('answers 4200 for eth_sign, eth_signTransaction, wallet_addEthereumChain, wallet_watchAsset and eth_subscribe', () => {
-    for (const method of ['eth_sign', 'eth_signTransaction', 'wallet_addEthereumChain', 'wallet_watchAsset', 'eth_subscribe']) {
+  it('answers 4200 for eth_sign, eth_signTransaction, the encryption methods, wallet_watchAsset and eth_subscribe', () => {
+    for (const method of ['eth_sign', 'eth_signTransaction', 'eth_getEncryptionPublicKey', 'eth_decrypt', 'wallet_watchAsset', 'eth_subscribe']) {
       expect(refusal(method, []).code, method).toBe(4200)
     }
   })
 
   it('answers -32601 for a method it does not know, among them the reads the module has no function for', () => {
-    for (const method of ['eth_getBlockByHash', 'eth_getStorageAt', 'eth_getProof', 'web3_clientVersion', 'eth_signTypedData_v3', 'nonsense', '']) expect(refusal(method).code, method).toBe(-32601)
+    for (const method of ['eth_getBlockByHash', 'eth_getStorageAt', 'eth_getProof', 'web3_clientVersion', 'nonsense', '']) expect(refusal(method).code, method).toBe(-32601)
   })
 })
 
@@ -98,7 +99,7 @@ describe('personal_sign', () => {
   })
 
   it('refuses the wrong count, a non-string message, a message over the signer\'s bound and a bad address with -32602', () => {
-    for (const params of [undefined, [], ['hi'], ['hi', ADDRESS, 'x'], [7, ADDRESS], [null, ADDRESS], ['hi', 'not an address'], ['hi', ADDRESS.slice(0, 41)], ['x'.repeat(65_537), ADDRESS], { 0: 'hi' }]) {
+    for (const params of [undefined, [], ['hi'], ['hi', ADDRESS, 'x', 'y'], [7, ADDRESS], [null, ADDRESS], ['hi', 'not an address'], ['hi', ADDRESS.slice(0, 41)], ['x'.repeat(65_537), ADDRESS], { 0: 'hi' }]) {
       expect(refusal('personal_sign', params).code).toBe(-32602)
     }
     expect(plan('personal_sign', ['x'.repeat(65_536), ADDRESS])).toMatchObject({ kind: 'sign-message' })
@@ -152,7 +153,7 @@ describe('eth_sendTransaction', () => {
       [{ to: 'vitalik.eth' }], [{ from: 'x' }], [{ to: OTHER, value: '1' }], [{ to: OTHER, value: '0x' }], [{ to: OTHER, value: 1 }],
       [{ to: OTHER, gas: 21000 }], [{ to: OTHER, gas: '0x' + 'f'.repeat(20) }], [{ to: OTHER, gas: '0x1', gasLimit: '0x1' }],
       [{ to: OTHER, nonce: '-1' }], [{ to: OTHER, data: '0xabc' }], [{ to: OTHER, data: 'abcd' }], [{ to: OTHER, data: '0x01', input: '0x02' }],
-      [{ to: OTHER, data: '0x' + '00'.repeat(65_537) }], [{ to: OTHER, type: '0x1' }], [{ to: OTHER, accessList: [{ address: OTHER, storageKeys: [] }] }],
+      [{ to: OTHER, data: '0x' + '00'.repeat(65_537) }], [{ to: OTHER, type: '0x3' }], [{ to: OTHER, accessList: [{ address: OTHER }] }], [{ to: OTHER, authorizationList: [] }],
       [{ to: OTHER, surprise: true }], [{ to: OTHER, '__proto__x': 1 }]
     ]
     for (const params of bad) expect(refusal('eth_sendTransaction', params).code, JSON.stringify(params)?.slice(0, 80)).toBe(-32602)
@@ -236,8 +237,9 @@ describe('the reads a connected page makes', () => {
   it('maps a log filter to the module\'s: an address or a list, topics that are one hash or null, latest for a missing end', () => {
     expect(plan('eth_getLogs', [{ address: OTHER, topics: [HASH, null] }])).toEqual({ kind: 'read', fn: 'getLogs', args: [{ fromBlock: 'latest', toBlock: 'latest', address: [OTHER], topics: [HASH, null] }], shape: 'logs' })
     expect(plan('eth_getLogs', [{ fromBlock: '0x1', toBlock: '0x2', address: [OTHER, ADDRESS] }])).toMatchObject({ args: [{ fromBlock: '0x1', toBlock: '0x2', address: [OTHER, ADDRESS] }] })
-    expect(refusal('eth_getLogs', [{ topics: [[HASH, HASH]] }]).code, 'a choice of topics').toBe(-32602)
-    expect(refusal('eth_getLogs', [{ blockHash: HASH }]).code, 'a blockHash filter').toBe(-32602)
+    expect(plan('eth_getLogs', [{ topics: [[HASH, HASH], [HASH], []] }])).toMatchObject({ args: [{ topics: [null, HASH, null], topicChoices: [[HASH, HASH], [], []] }] })
+    expect(plan('eth_getLogs', [{ blockHash: HASH }])).toEqual({ kind: 'read', fn: 'getLogs', args: [{ blockHash: HASH }], shape: 'logs' })
+    expect(refusal('eth_getLogs', [{ blockHash: HASH, fromBlock: '0x1' }]).code).toBe(-32602)
     expect(refusal('eth_getLogs', [{ address: Array(33).fill(OTHER) }]).code).toBe(-32602)
     expect(refusal('eth_getLogs', [{ topics: [null, null, null, null, null] }]).code).toBe(-32602)
     expect(refusal('eth_getLogs', []).code).toBe(-32602)
