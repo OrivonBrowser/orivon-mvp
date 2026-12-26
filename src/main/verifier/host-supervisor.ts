@@ -18,6 +18,8 @@ export interface SupervisorEvents extends ProcessEvents {
   beaconReach?: (silent: boolean, cut: boolean) => void
   ethPage?: (load: EthPageLoad) => void
   checkpoint: (root: string, timestamp: number) => void
+  /** The light client's checkpoint is too old to start it again from. */
+  checkpointAged?: () => void
   ipnsSequence: (key: string, sequence: string) => void
   swarmFeedIndex: (feed: string, index: string) => void
   /** A mount needs the local node of a kind, by its name. */
@@ -94,6 +96,7 @@ export class HostSupervisor extends ProcessSupervisor<HostConfig, FromHost, Supe
       case 'beacon-reach': events.beaconReach?.(message.silent, message.cut === true); break
       case 'eth-page': events.ethPage?.(message); break
       case 'checkpoint': events.checkpoint(message.root, message.timestamp); break
+      case 'checkpoint-aged': events.checkpointAged?.(); break
       case 'ipns-sequence': events.ipnsSequence(message.key, message.sequence); break
       case 'node-wanted': events.nodeWanted?.(message.node); break
       case 'node-traffic': events.nodeTraffic?.(message.node, message.active, message.bytes); break

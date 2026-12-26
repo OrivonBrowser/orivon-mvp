@@ -191,6 +191,24 @@ describe('the verifier subsystem', () => {
       expect(starts(1)[0]?.config?.lightClient?.checkpoint).toBe(ROOT)
     })
 
+    it('fetches a fresh checkpoint for a running client that has none young enough to start again from', async () => {
+      const { request } = await launch(SHIPPED_AT_MS + DAY_MS)
+      void request()
+      await vi.advanceTimersByTimeAsync(0)
+      forks()[0]?.listens()
+      forks()[0]?.emit('message', { type: 'checkpoint-aged' })
+      await settle()
+      expect(beacon.asked).toEqual([])
+      const awake = SHIPPED_AT_MS + 40 * DAY_MS
+      vi.setSystemTime(awake)
+      serve(ROOT, awake, 3600)
+      forks()[0]?.emit('message', { type: 'checkpoint-aged' })
+      await settle()
+      forks()[0]?.emit('exit', 0)
+      await settle()
+      expect(starts(1)[0]?.config?.lightClient?.checkpoint).toBe(ROOT)
+    })
+
     it('holds a page of a name until the checkpoint asked for it is answered, and no address', async () => {
       const { gate } = await launch(OLD_RELEASE)
       void gate({ url: 'https://vitalik.eth/', resourceType: 'mainFrame' }, {})

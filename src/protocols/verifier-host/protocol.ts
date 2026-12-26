@@ -293,6 +293,8 @@ export type FromHost =
   | { readonly type: 'shell-serves-applied', readonly seq: number }
   /** A newer finalized checkpoint the light client verified, for the shell to store. */
   | { readonly type: 'checkpoint', readonly root: string, readonly timestamp: number }
+  /** A client that stopped following the chain has no checkpoint young enough to start again from: the shell fetches one as a start does. Repeated while that lasts. */
+  | { readonly type: 'checkpoint-aged' }
   | { readonly type: 'ipns-sequence', readonly key: string, readonly sequence: string }
   | { readonly type: 'swarm-feed-index', readonly feed: string, readonly index: string }
   | NodeWanted

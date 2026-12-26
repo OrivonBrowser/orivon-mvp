@@ -358,10 +358,13 @@ export function startHeliosLightClient (config: LightClientConfig, plainFetch: W
     if (recheckDue && performance.now() - lastMeasuredAt >= REFRESH_MS) await measureLead()
   }
 
-  /** Destroys a client that stopped following the chain and starts another. Not from a checkpoint past the age a start accepts: the client is then kept. */
+  /** Destroys a client that stopped following the chain and starts another. Not from a checkpoint past the age a start accepts: the client is then kept, and the shell is asked for a newer one. */
   const replace = (client: Helios): boolean => {
     const next = lastCheckpoint === undefined ? from : { root: lastCheckpoint, at: lastCheckpointAt }
-    if (next.at !== undefined && Date.now() / 1000 - next.at > MAX_CHECKPOINT_AGE_SECONDS) return false
+    if (next.at !== undefined && Date.now() / 1000 - next.at > MAX_CHECKPOINT_AGE_SECONDS) {
+      report({ type: 'checkpoint-aged' })
+      return false
+    }
     console.error('[verifier] the light client has not followed the chain for a while; it is started again')
     from = next
     helios = undefined

@@ -166,6 +166,7 @@ export function isFromHost (message: unknown): message is FromHost {
     case 'beacon-reach': return typeof message['silent'] === 'boolean' && (message['cut'] === undefined || message['cut'] === true)
     case 'eth-page': return (message['result'] === 'opened' || message['result'] === 'name' || message['result'] === 'content') && isCount(message['ms']) && (message['failure'] === undefined || (typeof message['failure'] === 'string' && Object.hasOwn(PAGE_FAILURES, message['failure'])))
     case 'checkpoint': return typeof message['root'] === 'string' && BLOCK_ROOT_PATTERN.test(message['root']) && typeof message['timestamp'] === 'number'
+    case 'checkpoint-aged': return true
     case 'ipns-sequence': return typeof message['key'] === 'string' && isDecimal(message['sequence'])
     case 'node-wanted': return typeof message['node'] === 'string'
     case 'shell-serves-applied': return isCount(message['seq'])
