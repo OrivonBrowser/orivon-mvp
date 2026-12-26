@@ -59,6 +59,9 @@ interface Admitted {
   readonly metered: MeteredCall | null
 }
 
+/** Whose call a missed deadline is counted against: the site it serves, else whoever asks; undefined for the browser's own work. */
+const partyOf = (principal: Principal, context: CallContext, internal: boolean): string | undefined => context.onBehalfOf ?? (internal ? undefined : principal)
+
 export function createStandardRouter ({ registry, providers, now, tracker, outcomes, budgets, askSpent, confirmEach, followsNoOffchain, noteLookup, say }: StandardRouterOptions): StandardRouter {
   const { take } = createRateBuckets(now)
   /** What a call refused for a figure a site spent needs to put it to the person. */
@@ -154,14 +157,14 @@ export function createStandardRouter ({ registry, providers, now, tracker, outco
    * and the walk goes on only for `unavailable`. Returns to go on, with the words the provider said for it (`failure-words.ts`) if the walk ends
    * unavailable; throws to end the call.
    */
-  function afterMiss (error: unknown, provider: CodeProvider, asked: number, deadlineAt: number, abandoned: AbortSignal, streaming: boolean): string | undefined {
+  function afterMiss (error: unknown, provider: CodeProvider, asked: number, deadlineAt: number, abandoned: AbortSignal, streaming: boolean, party: string | undefined): string | undefined {
     const overdue = abandoned.aborted && abandoned.reason === OVERDUE // the caller gave up on a silent provider early: it missed its deadline, nobody left
     if (abandoned.aborted && !overdue) throw streaming ? abandonedAs(abandoned) : fail('closed', wordsFor('closed'))
     const kind = unreachable(error)
     // An adapter that gave up at the deadline answers `unavailable` as often as the router's own timer wins the race to `timeout`: both are a miss.
     // A refusal that came well before the deadline is not: a node that refuses a bad request is answering well, whatever code the refusal wears. A call with no deadline has none to miss: its provider may take as long as the person at the Account's device does, and is never counted as failing for it.
     const late = hasDeadline(deadlineAt) && (kind === 'timeout' || kind === 'unavailable') && (overdue || now() + CLOCK_SLACK_MS >= deadlineAt)
-    if (late && (overdue ? now() : deadlineAt) - asked >= MIN_BUDGET_TO_STRIKE_MS) outcomes?.()?.missed(provider.id, asked)
+    if (late && (overdue ? now() : deadlineAt) - asked >= MIN_BUDGET_TO_STRIKE_MS) outcomes?.()?.missed(provider.id, asked, party)
     if (late && kind === 'unavailable') throw fail('timeout', wordsFor('timeout'))
     // A provider that said why it ended the call (`failedSaying`) is told as it said it. A page may also be told how to narrow a log query that cannot be answered, or why a server refused its transaction, in the few words of `page-words.ts`; any other `limit` or `invalid` reads as every one does.
     if (kind !== 'unavailable') {
@@ -205,6 +208,7 @@ export function createStandardRouter ({ registry, providers, now, tracker, outco
       waitWords: module.waitWords
     })
     const alone = answersAlone(found.moduleCode, fn)
+    const party = partyOf(principal, context, internal)
     const judge = followsNoOffchain?.()
     const given = handedArguments(found.moduleCode, fn, args, judge !== undefined && [context.caller, context.onBehalfOf].some((party) => party !== undefined && judge(party)))
     const lookup = startLookupCount(found.moduleCode, fn, context.background === true, noteLookup?.())
@@ -217,7 +221,7 @@ export function createStandardRouter ({ registry, providers, now, tracker, outco
         if (context.deadlineAt <= now()) throw fail('timeout', wordsFor('timeout'))
         if (running(heldKey) >= heldLimit) throw fail('limit', wordsFor('limit'))
         if (only === undefined && provider.belowSetAside === true) passedOver = true
-        if (outcomes?.()?.asked(provider.id) === false) { passedOver = true; if (alone) break; continue }
+        if (outcomes?.()?.asked(provider.id, party) === false) { passedOver = true; if (alone) break; continue }
         const asked = lookup.reached(now())
         metered?.begin(provider.meterOverhead)
         // What this provider says of its answer is heard only for a caller that asked, and only until the router stops waiting for it.
@@ -237,7 +241,7 @@ export function createStandardRouter ({ registry, providers, now, tracker, outco
           if (!isOrivonErrorLike(error)) crashed = true
           if (!isAnsweredByRow(error)) passedOver = true
           unspentIfRefused(metered, unreachable(error))
-          words = afterMiss(error, provider, asked, context.deadlineAt, abandoned, false)
+          words = afterMiss(error, provider, asked, context.deadlineAt, abandoned, false, party)
           metered?.unspent()
           if (alone || isEndedUnsent(error)) break // an integration's write that sent nothing ends here as `alone` does: the asker is told its words
           continue
@@ -316,6 +320,7 @@ export function createStandardRouter ({ registry, providers, now, tracker, outco
       code,
       waitWords: module.waitWords
     })
+    const party = partyOf(principal, context, internal)
     let handedOver = false
     let passedOver = false
     try {
@@ -323,7 +328,7 @@ export function createStandardRouter ({ registry, providers, now, tracker, outco
         if (endAt <= now()) throw fail('timeout', wordsFor('timeout'))
         if (running(heldKey) >= heldLimit) throw fail('limit', wordsFor('limit'))
         if (only === undefined && provider.belowSetAside === true) passedOver = true
-        if (outcomes?.()?.asked(provider.id) === false) { passedOver = true; continue }
+        if (outcomes?.()?.asked(provider.id, party) === false) { passedOver = true; continue }
         const asked = now()
         metered?.begin(provider.meterOverhead)
         const { handed, controller } = handOut(context, endAt, internal, provider, undefined, undefined, passedOver)
@@ -345,7 +350,7 @@ export function createStandardRouter ({ registry, providers, now, tracker, outco
         try {
           head = await session.stream.next()
         } catch (error) {
-          afterMiss(error, provider, asked, Math.min(endAt, asked + idleMs), abandoned, true)
+          afterMiss(error, provider, asked, Math.min(endAt, asked + idleMs), abandoned, true, party)
           if (!answeredItself) passedOver = true
           metered?.unspent()
           continue
