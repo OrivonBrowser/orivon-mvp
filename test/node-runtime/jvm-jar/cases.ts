@@ -8,11 +8,12 @@ import { readFileSync } from 'node:fs'
 import { connect, createServer, type AddressInfo } from 'node:net'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { inflateRawSync } from 'node:zlib'
+import { gzipSync, inflateRawSync } from 'node:zlib'
 import { assertNoElectronSurvivors, launchElectron } from '../../support/launch-electron.mjs'
 import { HERMETIC_RESOLVER, findChrome, tabIds, waitFor } from '../../support/smoke-helpers.mjs'
 import { closeElectronApp, navigateToFixture, waitForPageGlobal } from '../../support/e2e-helpers.js'
 import { activeId, newTab, openSite } from '../../app-behaviours/tab-tunnel-support.js'
+import { MAX_ASSET_BYTES } from '../../../src/broker/policy/bundle-hash.js'
 import type { CapabilityKind, Manifest } from '../../../src/contracts/index.js'
 import { bundleForApp, serveApp } from '../pinned-app.js'
 import type { JavaState, JvmJarApi } from './page-entry.js'
@@ -48,9 +49,16 @@ export function standIn (): Program {
 
 /** A built Java in `folder`, as a site ships it, with the jar at `path`; `options` are more options of Java. */
 export function realJava (folder: string, path: string, options: readonly string[]): Program {
-  const jdk = JSON.parse(readFileSync(join(folder, 'jdk.json'), 'utf8')) as { program: { url: string }, files: Array<{ url: string }> }
-  const files: Record<string, Uint8Array> = { [`${DIST}jdk.json`]: readFileSync(join(folder, 'jdk.json')) }
-  for (const { url } of [jdk.program, ...jdk.files]) files[`${DIST}${url}`] = readFileSync(join(folder, url))
+  const jdk = JSON.parse(readFileSync(join(folder, 'jdk.json'), 'utf8')) as { program: { url: string }, files: Array<{ url: string, gzip?: true }> }
+  const files: Record<string, Uint8Array> = {}
+  for (const file of [jdk.program, ...jdk.files]) {
+    const bytes = readFileSync(join(folder, file.url))
+    if (bytes.length <= MAX_ASSET_BYTES) { files[`${DIST}${file.url}`] = bytes; continue }
+    // `lib/modules`: a site's file may not be this large, so it is shipped packed and the page unpacks it.
+    Object.assign(file, { url: `${file.url}.gz`, gzip: true })
+    files[`${DIST}${file.url}`] = gzipSync(bytes, { level: 6 })
+  }
+  files[`${DIST}jdk.json`] = new TextEncoder().encode(JSON.stringify(jdk))
   const jar = readFileSync(path)
   return { files: { ...files, '/app.jar': jar }, jar: { url: '/app.jar', sha256: sha256(jar) }, options, ms: JAVA_TIMEOUT }
 }

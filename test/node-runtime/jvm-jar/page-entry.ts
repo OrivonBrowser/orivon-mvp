@@ -11,8 +11,8 @@ const APP_FILES = '/orivon/app'
 const DIST = '/orivon-plugins/orivon-jvm-wasm/'
 
 interface ServedFile { readonly path: string, readonly url: string, readonly sha256: string }
-/** `jdk.json` of a built Java: urls are relative to the folder it is in, and paths are a program's. */
-interface Jdk { readonly home: string, readonly program: { readonly url: string, readonly sha256: string }, readonly files: readonly ServedFile[] }
+/** `jdk.json` of a built Java: urls are relative to the folder it is in, and paths are a program's. A file marked `gzip` is packed, and its hash is of what it unpacks to. */
+interface Jdk { readonly home: string, readonly program: { readonly url: string, readonly sha256: string }, readonly files: ReadonlyArray<ServedFile & { readonly gzip?: true }> }
 
 export interface JavaState { readonly out: string, readonly err: string, readonly ended: boolean, readonly code: number | null, readonly signal: string | null, readonly error?: string }
 
@@ -22,6 +22,21 @@ async function jdkOf (): Promise<Jdk> {
   const answer = await fetch(`${DIST}jdk.json`)
   if (!answer.ok) throw new Error(`jdk.json: ${String(answer.status)}`)
   return await answer.json() as Jdk
+}
+
+const unpacked = new Map<string, Promise<string>>()
+
+/** The address of a file of the build: its own, or for a packed one that of what it holds, kept by the page. */
+async function addressOf (file: { readonly url: string, readonly gzip?: true }): Promise<string> {
+  const url = `${DIST}${file.url}`
+  if (file.gzip !== true) return url
+  const found = unpacked.get(url) ?? (async () => {
+    const answer = await fetch(url)
+    if (!answer.ok || answer.body === null) throw new Error(`${url}: ${String(answer.status)}`)
+    return URL.createObjectURL(await new Response(answer.body.pipeThrough(new DecompressionStream('gzip'))).blob())
+  })()
+  unpacked.set(url, found)
+  return await found
 }
 
 /**
@@ -42,7 +57,7 @@ async function start (name: string, jar: { url: string, sha256: string }, args: 
   const jdk = await jdkOf()
   const files: ServedFile[] = [
     { path: `${APP_FILES}${jdk.home}/bin/java`, url: `${DIST}${jdk.program.url}`, sha256: jdk.program.sha256 },
-    ...jdk.files.map((file) => ({ path: `${APP_FILES}${file.path}`, url: `${DIST}${file.url}`, sha256: file.sha256 })),
+    ...await Promise.all(jdk.files.map(async (file) => ({ path: `${APP_FILES}${file.path}`, url: await addressOf(file), sha256: file.sha256 }))),
     { path: `${APP_FILES}/app.jar`, ...jar }
   ]
   await markPrograms(files.map(({ path }) => path).filter((path) => /\/(bin\/java|lib\/jspawnhelper)$/.test(path)))
