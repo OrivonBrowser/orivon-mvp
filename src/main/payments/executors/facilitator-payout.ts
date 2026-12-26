@@ -139,9 +139,17 @@ async function tokenPayout (eth: EthPort, claims: Set<string>, state: LegState, 
   const named = await inBlock(eth, chainId, transaction, signal)
   if (named === undefined || named.blockNumber < ownBlock) return WAITING
   const found = transfersTo(named.logs, token, to, senders).find((candidate) => candidate.amount >= BigInt(amount) && !claims.has(`${transaction}:${String(candidate.at)}`))
-  if (found === undefined || !await carriesDeposit(eth, chainId, named, senders ?? [], state.txid, signal)) return WAITING
+  if (found === undefined) return WAITING
+  // Claimed before the input is read, so that another leg judged meanwhile does not take the same Transfer, and let go when this leg does not.
   const ref = `${transaction}:${String(found.at)}`
   claims.add(ref)
+  let carried = false
+  try {
+    carried = await carriesDeposit(eth, chainId, named, senders ?? [], state.txid, signal)
+  } finally {
+    if (!carried) claims.delete(ref)
+  }
+  if (!carried) return WAITING
   return { outcome: 'paid', amount: found.amount, ref, transaction }
 }
 

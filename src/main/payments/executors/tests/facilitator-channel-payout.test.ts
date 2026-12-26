@@ -59,6 +59,15 @@ describe('a payout the facilitator names for a leg', () => {
     expect((await second.executor.advance(second.state, again.signal)).phase).toBe('done')
   })
 
+  it('ends one leg with one Transfer, however close together two legs are judged', async () => {
+    const r = channelRig()
+    const { executor, state } = await waiting(r)
+    r.eth.world.receipts.set(PAYOUT, paying(PAYOUT, OUTPUT, 101))
+    r.eth.world.inputs.set(PAYOUT, { input: bytes(`a1b2c3d4${state.txid.slice(2)}`), verified: true })
+    const both = await Promise.all([executor.advance(state, r.signal), executor.advance(state, r.signal)])
+    expect(both.map((leg) => leg.phase).sort()).toEqual(['confirming', 'done'])
+  })
+
   it('ends the leg when the payout\'s own input carries the person\'s deposit and the light client checked it', async () => {
     const r = channelRig()
     const { executor, state } = await waiting(r)
