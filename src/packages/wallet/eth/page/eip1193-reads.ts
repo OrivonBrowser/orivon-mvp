@@ -27,15 +27,128 @@ const asList = (value: unknown): readonly unknown[] => {
 /** A field a node leaves null (a pending transaction has no block yet) is answered null; one the module always sets is read as it is. */
 const orNull = (value: unknown, read: (inner: unknown) => string): string | null => value === null ? null : read(value)
 
+type Read = (value: unknown) => unknown
+
+/** The optional members the module's answer has, each written as a node writes it. One the node did not give is not written. */
+function given (value: Fields, readers: Readonly<Record<string, Read>>): Fields {
+  const out: Record<string, unknown> = {}
+  for (const [name, read] of Object.entries(readers)) if (value[name] !== undefined) out[name] = value[name] === null ? null : read(value[name])
+  return out
+}
+
+const texts = (value: unknown): readonly string[] => asList(value).map(asText)
+
+/** The storage keys of an account, which the module joins into one byte string. */
+function keysOf (value: unknown): readonly string[] {
+  const bytes = asBytes(value)
+  return Array.from({ length: (bytes.length - 2) / 64 }, (_, index) => `0x${bytes.slice(2 + index * 64, 66 + index * 64)}`)
+}
+
+const accessList = (value: unknown): readonly Fields[] => asList(value).map((item) => {
+  const entry = asFields(item)
+  return { address: asText(entry['address']), storageKeys: keysOf(entry['storageKeys']) }
+})
+
+const authorizations = (value: unknown): readonly Fields[] => asList(value).map((item) => {
+  const entry = asFields(item)
+  return { chainId: asText(entry['chainId']), address: asText(entry['address']), nonce: asText(entry['nonce']), yParity: asNumber(entry['yParity']), r: asText(entry['r']), s: asText(entry['s']) }
+})
+
+const withdrawals = (value: unknown): readonly Fields[] => asList(value).map((item) => {
+  const entry = asFields(item)
+  return { index: asNumber(entry['index']), validatorIndex: asNumber(entry['validatorIndex']), address: asText(entry['address']), amount: asText(entry['amount']) }
+})
+
 function logOf (value: unknown): Fields {
   const log = asFields(value)
-  return { address: asText(log['address']), topics: asList(log['topics']).map(asText), data: asBytes(log['data']), blockNumber: asNumber(log['blockNumber']), transactionHash: asText(log['transactionHash']), logIndex: asNumber(log['logIndex']), removed: log['removed'] === true }
+  return {
+    address: asText(log['address']),
+    topics: texts(log['topics']),
+    data: asBytes(log['data']),
+    blockNumber: asNumber(log['blockNumber']),
+    transactionHash: asText(log['transactionHash']),
+    logIndex: asNumber(log['logIndex']),
+    removed: log['removed'] === true,
+    ...given(log, { blockHash: asText, transactionIndex: asNumber, blockTimestamp: asNumber })
+  }
+}
+
+function transactionOf (value: unknown): Fields {
+  const tx = asFields(value)
+  const optional = (name: string): Fields => tx[name] === null ? {} : { [name]: asText(tx[name]) }
+  return {
+    hash: asText(tx['hash']),
+    blockHash: orNull(tx['blockHash'], asText),
+    blockNumber: orNull(tx['blockNumber'], asNumber),
+    // A transaction no block holds has no place in one.
+    ...(tx['blockNumber'] === null && { transactionIndex: null }),
+    from: asText(tx['from']),
+    to: orNull(tx['to'], asText),
+    nonce: asNumber(tx['nonce']),
+    value: asText(tx['value']),
+    gas: asNumber(tx['gas']),
+    ...optional('gasPrice'),
+    ...optional('maxFeePerGas'),
+    ...optional('maxPriorityFeePerGas'),
+    input: asBytes(tx['input']),
+    type: asNumber(tx['type']),
+    ...given(tx, { transactionIndex: asNumber, chainId: asNumber, v: asText, r: asText, s: asText, yParity: asNumber, accessList, maxFeePerBlobGas: asText, blobVersionedHashes: texts, authorizationList: authorizations })
+  }
+}
+
+function blockOf (value: unknown): Fields {
+  const block = asFields(value)
+  return {
+    number: asNumber(block['number']),
+    hash: asText(block['hash']),
+    parentHash: asText(block['parentHash']),
+    timestamp: asNumber(block['timestamp']),
+    gasLimit: asNumber(block['gasLimit']),
+    gasUsed: asNumber(block['gasUsed']),
+    ...(block['baseFeePerGas'] === null ? {} : { baseFeePerGas: asText(block['baseFeePerGas']) }),
+    miner: asText(block['miner']),
+    transactions: block['fullTransactions'] === undefined ? texts(block['transactions']) : asList(block['fullTransactions']).map(transactionOf),
+    ...given(block, {
+      difficulty: asText,
+      totalDifficulty: asText,
+      extraData: asBytes,
+      logsBloom: asBytes,
+      mixHash: asText,
+      nonce: asText,
+      receiptsRoot: asText,
+      sha3Uncles: asText,
+      size: asNumber,
+      stateRoot: asText,
+      transactionsRoot: asText,
+      withdrawalsRoot: asText,
+      withdrawals,
+      uncles: texts,
+      blobGasUsed: asNumber,
+      excessBlobGas: asNumber,
+      parentBeaconBlockRoot: asText,
+      requestsHash: asText
+    })
+  }
+}
+
+function receiptOf (value: unknown): Fields {
+  const receipt = asFields(value)
+  return {
+    transactionHash: asText(receipt['transactionHash']),
+    blockHash: asText(receipt['blockHash']),
+    blockNumber: asNumber(receipt['blockNumber']),
+    status: orNull(receipt['status'], asNumber),
+    gasUsed: asNumber(receipt['gasUsed']),
+    effectiveGasPrice: asText(receipt['effectiveGasPrice']),
+    contractAddress: orNull(receipt['contractAddress'], asText),
+    logs: asList(receipt['logs']).map(logOf),
+    ...given(receipt, { from: asText, to: asText, transactionIndex: asNumber, cumulativeGasUsed: asNumber, logsBloom: asBytes, type: asNumber, blobGasUsed: asNumber, blobGasPrice: asText })
+  }
 }
 
 /**
  * The module's answer to a read, as a JSON-RPC node answers it: counts, numbers and bytes as hexadecimal, amounts as the module already spells them.
- * What the module does not carry (a block's difficulty and logs bloom, a receipt's index and sender) is absent, not made up. A revert is the error a node
- * gives for it, with the return data a library decodes the reason from.
+ * What the node did not give is absent, not made up. A revert is the error a node gives for it, with the return data a library decodes the reason from.
  */
 export function readResult (shape: ReadShape, value: unknown): unknown {
   switch (shape) {
@@ -49,55 +162,9 @@ export function readResult (shape: ReadShape, value: unknown): unknown {
       // An offchain lookup is followed by the node itself unless asked not to, and this mapping never asks.
       throw internalError()
     }
-    case 'block': {
-      if (value === null) return null
-      const block = asFields(value)
-      return {
-        number: asNumber(block['number']),
-        hash: asText(block['hash']),
-        parentHash: asText(block['parentHash']),
-        timestamp: asNumber(block['timestamp']),
-        gasLimit: asNumber(block['gasLimit']),
-        gasUsed: asNumber(block['gasUsed']),
-        ...(block['baseFeePerGas'] === null ? {} : { baseFeePerGas: asText(block['baseFeePerGas']) }),
-        miner: asText(block['miner']),
-        transactions: asList(block['transactions']).map(asText)
-      }
-    }
-    case 'transaction': {
-      if (value === null) return null
-      const tx = asFields(value)
-      const optional = (name: string): Fields => tx[name] === null ? {} : { [name]: asText(tx[name]) }
-      return {
-        hash: asText(tx['hash']),
-        blockHash: orNull(tx['blockHash'], asText),
-        blockNumber: orNull(tx['blockNumber'], asNumber),
-        from: asText(tx['from']),
-        to: orNull(tx['to'], asText),
-        nonce: asNumber(tx['nonce']),
-        value: asText(tx['value']),
-        gas: asNumber(tx['gas']),
-        ...optional('gasPrice'),
-        ...optional('maxFeePerGas'),
-        ...optional('maxPriorityFeePerGas'),
-        input: asBytes(tx['input']),
-        type: asNumber(tx['type'])
-      }
-    }
-    case 'receipt': {
-      if (value === null) return null
-      const receipt = asFields(value)
-      return {
-        transactionHash: asText(receipt['transactionHash']),
-        blockHash: asText(receipt['blockHash']),
-        blockNumber: asNumber(receipt['blockNumber']),
-        status: orNull(receipt['status'], asNumber),
-        gasUsed: asNumber(receipt['gasUsed']),
-        effectiveGasPrice: asText(receipt['effectiveGasPrice']),
-        contractAddress: orNull(receipt['contractAddress'], asText),
-        logs: asList(receipt['logs']).map(logOf)
-      }
-    }
+    case 'block': return value === null ? null : blockOf(value)
+    case 'transaction': return value === null ? null : transactionOf(value)
+    case 'receipt': return value === null ? null : receiptOf(value)
     case 'logs': return asList(value).map(logOf)
     case 'fee-history': {
       const history = asFields(value)

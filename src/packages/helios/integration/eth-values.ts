@@ -47,19 +47,6 @@ export const array = <T>(value: unknown, read: (item: unknown) => T): T[] => lis
 /** A block lists its transactions by hash; a node may answer the whole transaction. */
 export const transactionHash = (value: unknown): string => typeof value === 'string' ? value : text(record(value)['hash'])
 
-export function log (value: unknown): Record<string, unknown> {
-  const entry = record(value)
-  return {
-    address: text(entry['address']),
-    topics: array(entry['topics'], text),
-    data: bytes(entry['data']),
-    blockNumber: integer(entry['blockNumber']),
-    transactionHash: text(entry['transactionHash']),
-    logIndex: integer(entry['logIndex']),
-    removed: entry['removed'] === true
-  }
-}
-
 /** A transaction a page passes, in the spelling the host checks: amounts of gas and the nonce as quantities, the data as hexadecimal. */
 export function transactionParam (value: unknown): Record<string, unknown> {
   const out: Record<string, unknown> = {}

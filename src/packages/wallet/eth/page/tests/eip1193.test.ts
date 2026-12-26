@@ -243,11 +243,12 @@ describe('the reads a connected page makes', () => {
     expect(refusal('eth_getLogs', []).code).toBe(-32602)
   })
 
-  it('maps eth_feeHistory within the module\'s bounds, and answers eth_getBlockByNumber with hashes whether or not the page asks for full transactions', () => {
+  it('maps eth_feeHistory within the module\'s bounds, and asks eth_getBlockByNumber for whole transactions only when the page does', () => {
     expect(plan('eth_feeHistory', ['0x4', 'latest', [25, 75]])).toEqual({ kind: 'read', fn: 'feeHistory', args: [4, 'latest', [25, 75]], shape: 'fee-history' })
     expect(plan('eth_feeHistory', [4, 'latest'])).toMatchObject({ args: [4, 'latest'] })
     for (const bad of [['0x0', 'latest'], ['0x401', 'latest'], ['0x4', 'latest', [101]], ['0x4', 'latest', Array(17).fill(1)], ['0x4']]) expect(refusal('eth_feeHistory', bad).code, JSON.stringify(bad)).toBe(-32602)
-    expect(plan('eth_getBlockByNumber', ['latest', true])).toEqual({ kind: 'read', fn: 'getBlock', args: ['latest'], shape: 'block' })
+    expect(plan('eth_getBlockByNumber', ['latest', true])).toEqual({ kind: 'read', fn: 'getBlock', args: ['latest', { full: true }], shape: 'block' })
+    expect(plan('eth_getBlockByNumber', ['latest', false])).toEqual({ kind: 'read', fn: 'getBlock', args: ['latest'], shape: 'block' })
     expect(refusal('eth_getBlockByNumber', ['latest', 'yes']).code).toBe(-32602)
     expect(refusal('eth_getBlockByNumber', ['latest', 1]).code).toBe(-32602)
   })
@@ -280,7 +281,7 @@ describe('what a read answers', () => {
     expect(() => readResult('call', { data: null, revert: null, offchainLookup: new Uint8Array([1]) })).toThrow(ProviderRpcError)
   })
 
-  it('writes a block with what the module proves and nothing it does not, a transaction with its null block while pending, and a missing one as null', () => {
+  it('writes a block with what the node gave and nothing else, a transaction with its null block while pending, and a missing one as null', () => {
     const block = readResult('block', { number: 256, hash: HASH, parentHash: HASH, timestamp: 1700000000, gasLimit: 30000000, gasUsed: 21000, baseFeePerGas: null, miner: OTHER, transactions: [HASH] })
     expect(block).toEqual({ number: '0x100', hash: HASH, parentHash: HASH, timestamp: '0x6553f100', gasLimit: '0x1c9c380', gasUsed: '0x5208', miner: OTHER, transactions: [HASH] })
     expect(readResult('block', { number: 1, hash: HASH, parentHash: HASH, timestamp: 1, gasLimit: 1, gasUsed: 1, baseFeePerGas: '0x7', miner: OTHER, transactions: [] })).toMatchObject({ baseFeePerGas: '0x7' })
@@ -288,7 +289,7 @@ describe('what a read answers', () => {
     expect(readResult('transaction', null)).toBeNull()
     expect(readResult('receipt', null)).toBeNull()
     const pending = readResult('transaction', { hash: HASH, blockHash: null, blockNumber: null, from: ADDRESS, to: null, nonce: 3, value: '0x1', gas: 21000, gasPrice: null, maxFeePerGas: '0x9', maxPriorityFeePerGas: '0x1', input: new Uint8Array(), type: 2 })
-    expect(pending).toEqual({ hash: HASH, blockHash: null, blockNumber: null, from: ADDRESS, to: null, nonce: '0x3', value: '0x1', gas: '0x5208', maxFeePerGas: '0x9', maxPriorityFeePerGas: '0x1', input: '0x', type: '0x2' })
+    expect(pending).toEqual({ hash: HASH, blockHash: null, blockNumber: null, transactionIndex: null, from: ADDRESS, to: null, nonce: '0x3', value: '0x1', gas: '0x5208', maxFeePerGas: '0x9', maxPriorityFeePerGas: '0x1', input: '0x', type: '0x2' })
   })
 
   it('writes a receipt and its logs, a fee history, and refuses an answer that is not the shape the module defines', () => {
