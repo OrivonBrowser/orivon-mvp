@@ -15,7 +15,6 @@
     "noEmit": true
   },
   "include": [
-    "electron-chrome-extensions/src/**/*.ts",
     "electron-chrome-web-store/src/**/*.ts",
     "firefox-dnr/src/**/*.mjs",
     "firefox-dnr/adapters/**/*.mjs"

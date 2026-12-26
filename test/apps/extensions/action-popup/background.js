@@ -3,7 +3,7 @@
 // the result -- the MV3 shape test/extensions/e2e-extensions-toolbar.test.ts's own
 // header describes. Not the e2e test's primary path (its own header notes
 // why); kept as a realistic MV3 worker a future investigation can drive
-// once electron-chrome-extensions' 'service-worker'-type preload injection
+// once the platform's 'service-worker'-type preload injection
 // is confirmed working end to end here.
 chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
   (async () => {

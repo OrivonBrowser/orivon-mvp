@@ -194,22 +194,6 @@ export default defineConfig({
   main: {
     plugins: [shimTypeScript(), heliosChunk(), licenceNotices(root), ...builtinBundles(), asciiOutput()],
     esbuild: shimEsbuild,
-    // Maps the virtual specifiers electron-chrome-extensions-lib.d.ts
-    // declares to the real vendored files, for BUNDLING only -- tsc never
-    // sees this file, so it resolves those specifiers through the .d.ts's
-    // ambient declarations instead of opening the real, more loosely typed
-    // vendor source (that file's own header has the full reasoning).
-    resolve: {
-      alias: {
-        'orivon:crx-extensions': resolve(root, 'vendor/electron-chrome-extensions/src/browser/index.ts'),
-        'orivon:crx-extensions-partition': resolve(root, 'vendor/electron-chrome-extensions/src/browser/partition.ts'),
-        'orivon:crx-extensions-router': resolve(root, 'vendor/electron-chrome-extensions/src/browser/router.ts'),
-        'orivon:crx-extensions-cookies': resolve(root, 'vendor/electron-chrome-extensions/src/browser/api/cookies.ts'),
-        'orivon:crx-extensions-tabs': resolve(root, 'vendor/electron-chrome-extensions/src/browser/api/tabs.ts'),
-        'orivon:crx-extensions-browser-action': resolve(root, 'vendor/electron-chrome-extensions/src/browser/api/browser-action.ts'),
-        'orivon:crx-extensions-tab-capture': resolve(root, 'vendor/electron-chrome-extensions/src/browser/api/tab-capture.ts')
-      }
-    },
     // Folds src/main/dev-grant.ts's compiled-in flag to a literal boolean --
     // `false` unless ORIVON_ENABLE_DEV_GRANT=1 was set (scripts/build/build-e2e.mjs
     // is the only caller that sets it) -- so the production minifier can

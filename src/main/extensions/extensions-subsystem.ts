@@ -1,10 +1,10 @@
-// Registers extensions. `afterReady` constructs the electron-chrome-
-// extensions library (ADR-0043) on session.defaultSession and publishes
+// Registers extensions. `afterReady` builds the extension platform
+// (../extension-platform/) on session.defaultSession and publishes
 // install/uninstall/enable/list to `ctx.extensions`; `afterWindow` then loads
 // every enabled registry entry into it and starts the Web
 // Store. What `afterReady` published waits for that tail before it acts.
 // Listed after `verifierSubsystem` in `../subsystems.ts` -- README.md's Design
-// notes say why. The library must exist BEFORE the first loadExtension() call,
+// notes say why. The platform must exist BEFORE the first loadExtension() call,
 // so its own 'extension-loaded' listener sees every extension
 // (extension-host.ts's own header).
 
@@ -198,7 +198,7 @@ export const extensionsSubsystem: Subsystem = {
     // router/webRequest wiring may as well go right alongside it: nothing
     // reaches either before the first extension loads regardless.
     attachExtensionsDnr(session.defaultSession, userDataPath)
-    const { onRuleMatched, onTabNavigated } = registerDnrApiHandlers(hostExtensions.getRouter(), hostExtensions, userDataPath, {
+    const { onRuleMatched, onTabNavigated } = registerDnrApiHandlers(hostExtensions.router, hostExtensions, userDataPath, {
       exists: (tabId) => { const tab = webContents.fromId(tabId); return tab != null && !tab.isDestroyed() },
       whenClosed: (tabId, run) => { webContents.fromId(tabId)?.once('destroyed', run) }
     })

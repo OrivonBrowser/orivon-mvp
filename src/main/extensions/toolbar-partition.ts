@@ -1,4 +1,4 @@
-// Which library instance the toolbar's extension buttons speak to. The list in a window's chrome page is addressed by the
+// Which platform the toolbar's extension buttons speak to. The list in a window's chrome page is addressed by the
 // name of a session (`partition`); the buttons of an extension act on the active tab, so while a tab of a profile session is
 // in front the list is moved to that session, and back to the default one for any other tab.
 import type { WebContents } from 'electron'

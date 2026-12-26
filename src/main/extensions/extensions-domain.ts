@@ -6,7 +6,7 @@
 // registry entry is refused exactly like a malformed request (ADR-0041).
 import type { WebContents } from 'electron'
 import type { InternalDomain } from '../pages/internal-ipc.js'
-import type { ElectronChromeExtensions } from 'orivon:crx-extensions'
+import type { ExtensionPlatform } from '../extension-platform/platform.js'
 import type { ShellServices } from '../shell/shell-services.js'
 import { buildExtensionDetails, buildExtensionRow, findExtension } from './extensions-view.js'
 import type { ExtensionFacts } from './extensions-view.js'
@@ -21,7 +21,7 @@ export interface ExtensionsDomainDeps {
   readonly extensions: ExtensionsApi
   readonly prefs: ExtensionPrefsStore
   /** The extension library's host; undefined until the subsystem has built it. */
-  readonly host: () => ElectronChromeExtensions | undefined
+  readonly host: () => ExtensionPlatform | undefined
   readonly shell: ShellServices
   /** A private runtime: the page offers no install, removal or switch, and says why. */
   readonly isPrivate: boolean

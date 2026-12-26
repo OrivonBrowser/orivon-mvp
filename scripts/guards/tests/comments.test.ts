@@ -173,7 +173,7 @@ describe('checkComments', () => {
 
     it('exempts vendor/, third-party source not held to Orivon\'s own style', () => {
       expect(
-        checkComments(repo({ 'vendor/electron-chrome-extensions/src/index.ts': preamble(80) })).ok
+        checkComments(repo({ 'vendor/a-library/src/index.ts': preamble(80) })).ok
       ).toBe(true)
     })
 
