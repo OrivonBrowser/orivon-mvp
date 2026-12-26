@@ -1,6 +1,6 @@
 // A dApp that waits for a transaction with viem's own `waitForTransactionReceipt`, over the page's `window.ethereum` in the real shell, while the light client has not proved the
 // transaction yet: it is pending, or in the newest block, which the client proves one block later, so the client says the words it says for a transaction no followed block holds.
-// The page is answered what a node answers for a transaction it has not seen (null) and polls again, never the provider being disconnected (4900), which ended the wait with an
+// The page is answered what a node answers for a pending transaction (no receipt, and the transaction it sent with no block) and polls again at each block, never the provider being disconnected (4900), which ended the wait with an
 // error while the transaction was mined. The transaction reverts, so the wait ends with a receipt whose status is `reverted`, and a reload of the page finds the same receipt. The chain
 // is a JSON-RPC fixture whose errors are Helios's own words (`light-client/helios-errors.ts`, checked against the real servers by `tests/live-receipt.test.ts`).
 //
@@ -115,18 +115,18 @@ it('[app:ethereum-wait-for-receipt-polls-while-unproven] polls through a transac
   expect(sent).toMatchObject({ ok: true })
   const hash = (sent as { result: Hex }).result
 
-  // The wait starts while the transaction is pending: the page is told null for it, and keeps asking.
+  // The head moves on a block a second, as a chain's does, and the wait asks again at each. It starts while the transaction is pending: there is no receipt, and the transaction has no block.
+  const ticker = setInterval(() => { chain.takeNonce(chain.nonceOf(TARGET), TARGET) }, 700)
   const waiting = viem.waitForTransactionReceipt({ hash, pollingInterval: 400, timeout: 60_000 })
   const settled = waiting.then((receipt) => ({ receipt }), (error: unknown) => ({ error }))
   expect(await waitFor(() => reads().length >= 4, 30_000), 'the page asked for the pending transaction at least four times').toBe(true)
   expect(await request(where, 'eth_getTransactionReceipt', [hash])).toEqual({ ok: true, result: null })
-  expect(await request(where, 'eth_getTransactionByHash', [hash])).toEqual({ ok: true, result: null })
+  expect(await request(where, 'eth_getTransactionByHash', [hash])).toMatchObject({ ok: true, result: { hash, blockNumber: null, blockHash: null } })
 
-  // It is mined, and reverts. The light client has not followed its block for two reads, and the receipt alone is missing for one more; the head moves on a block a second, as a chain's does.
+  // It is mined, and reverts. The light client has not followed its block for two reads, and the receipt alone is missing for one more.
   behind.set(hash, { newest: NEWEST_BLOCK_READS, receiptOnly: RECEIPT_ONLY_READS })
   chain.release()
   expect(chain.mined.find((entry) => entry.tx.hash === hash)?.status).toBe(0)
-  const ticker = setInterval(() => { chain.takeNonce(chain.nonceOf(TARGET), TARGET) }, 700)
   try {
     const ended = await Promise.race([settled, new Promise<{ late: true }>((resolve) => { setTimeout(() => { resolve({ late: true }) }, 45_000) })])
     expect(ended, 'the wait ended with a receipt, not with an error and not too late').toEqual({ receipt: expect.objectContaining({ status: 'reverted', transactionHash: hash }) as unknown })
