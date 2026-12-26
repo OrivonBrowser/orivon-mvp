@@ -376,16 +376,24 @@ export function createBroker (deps: CreateBrokerOptions): Broker {
    * cascade -- the same ordering `revokePersisted` documents: a
    * `pickedPaths()`/`userSelected()` call racing the teardown must never
    * observe a pick whose handle is already going away. UNCONDITIONAL,
-   * exactly as `revokePersisted`: there is no persistence failure mode to
-   * defer here -- `PickedPathLedger.revoke` never throws (its own doc: a
-   * lost write costs a stale settings row at worst, never a live handle
-   * staying open past a revoke the person just clicked).
+   * exactly as `revokePersisted`: a write the disk refuses must never leave
+   * the pick's handles open, so its error is thrown only after them.
    */
   async function revokeUserSelectedPath (origin: string, pickId: string): Promise<boolean> {
     const key = canonical(origin)
-    const removed = pickedPaths.revoke(key, pickId)
+    let persistError: unknown
+    let removed = false
+    try {
+      removed = pickedPaths.revoke(key, pickId)
+    } catch (error) {
+      persistError = error
+    }
     await handleTable.revokeUserSelected(key, pickId)
-    if (removed) grantsChanged.emit(key)
+    // The pick is gone from memory either way, which is what a settings page reads.
+    if (removed || persistError !== undefined) grantsChanged.emit(key)
+    if (persistError !== undefined) {
+      throw fail('internal', 'the revocation could not be persisted', undefined, errnoOf(persistError))
+    }
     return removed
   }
 

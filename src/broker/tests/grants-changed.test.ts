@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { createBroker } from '../index.js'
-import { APP, baseDeps, manifestWith, stubFs } from './index.test-helpers.js'
+import { APP, baseDeps, manifestWith, memoryLedgerStorage, stubFs } from './index.test-helpers.js'
 import type { PickPathResult } from '../broker-contracts.js'
 
 // `onGrantsChanged` (grant-events.ts) is the Settings Apps list's live-update
@@ -102,6 +102,29 @@ describe('Broker.onGrantsChanged', () => {
 
     await broker.revokeUserSelectedPath(APP, pick!.id)
 
+    expect(seen).toEqual([APP])
+  })
+
+  it('closes what a pick opened and says so even when the revocation cannot be saved, then throws', async () => {
+    const storage = memoryLedgerStorage()
+    let full = false
+    const writePickedPaths = storage.writePickedPaths.bind(storage)
+    storage.writePickedPaths = (...args) => {
+      if (full) throw Object.assign(new Error('no space left on device'), { code: 'ENOSPC' })
+      writePickedPaths(...args)
+    }
+    const broker = createBroker(baseDeps({ ledgerStorage: storage, pickPath: pickedFiles(['/home/user/a.txt']), fs: stubFs({ files: new Map([['/home/user/a.txt', new Uint8Array([1])]]) }) }))
+    broker.registerApp(APP, manifestWith({}))
+    const handles = await broker.fs.userSelected(APP, {})
+    const handle = (handles as ReadonlyArray<{ stat: () => Promise<unknown> }>)[0]!
+    const [pick] = await broker.app.pickedPaths(APP)
+    const seen: string[] = []
+    broker.onGrantsChanged((origin) => { seen.push(origin) })
+    full = true
+
+    await expect(broker.revokeUserSelectedPath(APP, pick!.id)).rejects.toMatchObject({ code: 'internal' })
+
+    await expect(handle.stat()).rejects.toThrow()
     expect(seen).toEqual([APP])
   })
 
