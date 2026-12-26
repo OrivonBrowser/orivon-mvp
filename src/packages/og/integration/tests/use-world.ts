@@ -54,6 +54,7 @@ export function fakeUse (provider: Eip1193Provider, options: { proves?: boolean 
       }
     },
     getStorageAt: async (args) => bytesOf(await ask('eth_getStorageAt', args)),
+    getCode: async (args) => bytesOf(await ask('eth_getCode', args)),
     getTransaction: async ([hash]) => {
       const raw = await ask('eth_getTransactionByHash', [hash]) as Record<string, unknown> | null
       return raw === null ? null : { hash: raw['hash'], blockNumber: raw['blockNumber'] === null ? null : numberOf(raw['blockNumber']), from: raw['from'], to: raw['to'], input: bytesOf(raw['input']) }

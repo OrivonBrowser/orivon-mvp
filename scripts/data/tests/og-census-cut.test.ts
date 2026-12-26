@@ -36,7 +36,7 @@ async function reference (world: World, block: number): Promise<Census> {
     const entry = censusEntryOf(key, await readName(chain, key, block, CENSUS_KEYS), nameLogs(world, label))
     if (entry !== null) names[label] = entry
   }
-  return { format: CENSUS_FORMAT, block, blockHash: `0x${block.toString(16).padStart(64, '0')}`, implementation: IMPLEMENTATION, upgrades: UPGRADES.map((upgrade) => ({ block: upgrade.block, logIndex: upgrade.logIndex, implementation: upgrade.implementation.toLowerCase() })), names }
+  return { format: CENSUS_FORMAT, block, blockHash: `0x${block.toString(16).padStart(64, '0')}`, implementation: IMPLEMENTATION, upgrades: UPGRADES.map((upgrade) => ({ block: upgrade.block, logIndex: upgrade.logIndex, implementation: upgrade.implementation.toLowerCase() })), names, wrapped: {}, children: {} }
 }
 
 describe('the label a registry key stands for', () => {
@@ -91,7 +91,7 @@ describe('the census is cut over a node as the resolver reads the chain', () => 
     const text = censusText(census)
     expect(text.endsWith('}\n')).toBe(true)
     expect(text).toBe(`${JSON.stringify(JSON.parse(text), null, 2)}\n`)
-    expect(Object.keys(JSON.parse(text))).toEqual(['format', 'block', 'blockHash', 'implementation', 'upgrades', 'names'])
+    expect(Object.keys(JSON.parse(text))).toEqual(['format', 'block', 'blockHash', 'implementation', 'upgrades', 'names', 'wrapped', 'children'])
   })
 
   it('has no names, and reads no history, when no name has a content record', async () => {

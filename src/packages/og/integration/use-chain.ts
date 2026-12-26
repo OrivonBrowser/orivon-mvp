@@ -177,6 +177,7 @@ export function useChain (reads: ProofReads, options: { readonly signal?: AbortS
       }
     },
     getLogs: checkedLogs,
+    getCode: async (address: Address, block: number): Promise<Hex> => bytesOfValue(await provenValue('getCode', [address, quantity(block)])),
     getStorageAt: async (address: Address, slot: Hex, block: number): Promise<Hex> => bytesOfValue(await provenValue('getStorageAt', [address, slot, quantity(block)])),
     getTransaction: async (hash) => {
       const found = transactionOf(await provenValue('getTransaction', [hash]))

@@ -58,9 +58,14 @@ describe('createOgNames', () => {
   it('refuses what is no host, and answers nothing for a host that is no name under .og, before asking the node anything', async () => {
     const { resolve, provider, used } = namesOver(worldOf(PASSES, { spread: 300 }))
     for (const host of ['Alice.og', 'a b.og', '', 42]) expect((await told(resolve(host))).kind, String(host)).toBe('refusal')
-    for (const host of ['alice.eth', 'www.alice.og', 'xn--vitlik-6qa.og', `${'a'.repeat(33)}.og`, '.og']) expect(await resolve(host), host).toEqual({ ownerDefault: null, records: [], provenance: { by: 'Linagee', proven: false } })
+    for (const host of ['alice.eth', 'www..alice.og', 'xn--vitlik-6qa.og', `${'a'.repeat(33)}.og`, '.og']) expect(await resolve(host), host).toEqual({ ownerDefault: null, records: [], provenance: { by: 'Linagee', proven: false } })
     expect(provider.asked.blocks).toEqual([])
     expect(used.asked).toEqual([])
+  })
+
+  it('answers nothing, proven, for a sub-name of a name that is in no wrapper', async () => {
+    const { resolve } = namesOver(worldOf(PASSES, { spread: 300 }))
+    expect(await resolve(`www.${PASSES.label}.og`)).toMatchObject({ ownerDefault: null, records: [], provenance: { proven: true } })
   })
 
   it('lists the IPFS record of a name that also has an Arweave one, then the Arweave record', async () => {

@@ -6,7 +6,7 @@ import type { Census } from './census.js'
 import bundled from './census.json'
 import { ETHEREUM_CODE } from './declaration.js'
 import { readOg } from './lookup.js'
-import { ogLabelFromHost } from './name.js'
+import { ogNameFromHost } from './name.js'
 import { textAnswerOf } from './answer.js'
 import type { TextAnswer } from './answer.js'
 import { createSession, OgRefusal } from './tail.js'
@@ -64,11 +64,11 @@ export function createOgNames (options: OgNamesOptions): { readonly resolve: (co
   return {
     async resolve (context, name) {
       if (typeof name !== 'string' || !HOST_NAME.test(name)) throw options.refusal('not a name')
-      let label: string
+      let path: string
       try {
-        label = ogLabelFromHost(name)
+        path = ogNameFromHost(name).path
       } catch (error) {
-        // A host that is not one label under `.og` is no name Linagee holds: nothing, as any name that does not exist.
+        // A host that is no name under `.og` is nothing, as any name that does not exist.
         if (error instanceof ResolutionError) return { ...NOTHING, provenance: { by: SOURCE, proven: false } }
         throw error
       }
@@ -80,7 +80,7 @@ export function createOgNames (options: OgNamesOptions): { readonly resolve: (co
         if (proven === null || reported === null) throw new ChainError('unavailable', 'no Ethereum node is set to answer')
         const chain = useChain({ proven: proven as Handle, reported: reported as Handle }, { signal })
         census ??= readCensus(bundled)
-        const found = await readOg(chain, label, { session, census, signal, deadlineAt: Math.min(context.deadlineAt, now() + budgetMs) })
+        const found = await readOg(chain, path, { session, census, signal, deadlineAt: Math.min(context.deadlineAt, now() + budgetMs) })
         return { ...textAnswerOf(found.counted), provenance: { by: SOURCE, proven: true, block: found.block } }
       } catch (error) {
         throw options.unavailable(wordsOf(error, name, signal))
