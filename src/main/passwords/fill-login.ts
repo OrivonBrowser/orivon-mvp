@@ -3,7 +3,7 @@
 // at the origin the login belongs to when the message is sent: the password is read from its vault Account
 // asynchronously, and a page that navigated meanwhile receives nothing.
 import type { WebContents } from 'electron'
-import { originFromUrl } from '../../broker/policy/origin.js'
+import { originFromSenderFrame } from '../../broker/policy/origin.js'
 import { fillFrame } from './form-watch-ipc.js'
 import type { PasswordCode } from './password-code.js'
 
@@ -16,7 +16,7 @@ type Send = typeof fillFrame
  */
 export async function fillLogin (contents: WebContents, code: Pick<PasswordCode, 'reveal'>, accountId: string, id: string, send: Send = fillFrame): Promise<boolean> {
   if (contents.isDestroyed()) return false
-  const origin = originFromUrl(contents.mainFrame.url)
+  const origin = originFromSenderFrame(contents.mainFrame)
   if (origin === null) return false
   const login = await code.reveal(accountId, origin, id)
   if (login === null) return false
