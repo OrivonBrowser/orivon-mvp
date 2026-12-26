@@ -12,7 +12,7 @@ import { NO_DAILY_LIMIT, budgetOfGrant, defaultBudgetOf, isBudgetSetting, isChos
 import type { DailyBudget, ThroughBudget } from '../grants/code-grant-storage.js'
 import { MeterLedger } from '../grants/meter-ledger.js'
 import { originHash } from '../grants/origin-hash.js'
-import { parseStandardCode } from '../policy/standard-code.js'
+import { moduleCodeOf, parseStandardCode } from '../policy/standard-code.js'
 import { parsePrincipal } from '../policy/principal.js'
 import type { Principal } from '../policy/principal.js'
 import type { BrokerUseMethods, BudgetChangeCount, BudgetHolding, BudgetReading, BudgetThrough, BudgetTicket, CodeGrantAnswer, CodeGrantPlan, CodeHandleSpec, GrantContext, PlanCode, PlanGroup, SpentBudget, StandardRegistryView, StandardSwitch, UseAuthorization, UseBudgets } from '../use-contracts.js'
@@ -393,7 +393,7 @@ export function createUseCapability ({ ledger, standards, standardSwitch, now, c
 
     forgetCodeEverywhere: (code) => { ledger.forgetCode(code) },
 
-    holders: (code) => ledger.holders(code),
+    holders: (code) => ledger.holders(code, true),
 
     setDailyBudget (holder, code, group, dailyBudget) {
       return ledger.setDailyBudget(holderOf(holder), code, group, dailyBudget)
@@ -404,7 +404,10 @@ export function createUseCapability ({ ledger, standards, standardSwitch, now, c
 
     revoke (origin, code, group) {
       const principal = canonical(origin)
-      return group === undefined ? ledger.revokeCode(principal, code) > 0 : ledger.revoke(principal, code, group)
+      if (group !== undefined) return ledger.revoke(principal, code, group)
+      // All of a code takes its profiles with it: a holder was allowed the code however it asked.
+      const profiles = ledger.granted(principal).map((row) => row.code).filter((held) => moduleCodeOf(held) === code)
+      return [...new Set([code, ...profiles])].reduce((removed, each) => removed + ledger.revokeCode(principal, each), 0) > 0
     },
 
     confirmGivenUnder: (origin, code, group, under) => ledger.setGivenUnder(canonical(origin), code, group, under),

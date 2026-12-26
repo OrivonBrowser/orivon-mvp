@@ -21,7 +21,7 @@ export function codesServedBy (sources: TriageSources, ref: AccountRef): WalletC
   return WALLET_CODES.filter((code) => compatibleAccounts(sources, code).some((found) => found.offer.entryId === ref.entryId && found.offer.summary.id === ref.accountId))
 }
 
-/** `null` for a code the account does not serve, a path the list cannot fill, a key the Account will not give and a key no Crypto spells. */
+/** `null` where there is no address to read: a code the account does not serve, a path the list cannot fill. Rejects where there is one and it was not read (the Account gave no key, no Crypto spelled it), so that no sum leaves it out unsaid. */
 export function createDeriver (sources: TriageSources, ref: AccountRef, provider: AccountProvider, speller: WalletService['speller']): (code: WalletCode, index: number) => Promise<HoldingSource | null> {
   return async (code, index) => {
     const account = compatibleAccounts(sources, code).find((found) => found.offer.entryId === ref.entryId && found.offer.summary.id === ref.accountId)
@@ -31,14 +31,11 @@ export function createDeriver (sources: TriageSources, ref: AccountRef, provider
     const path = pathForIndex(list.template, index)
     if (path === null) return null
     const scheme = (list.descriptor ?? account.descriptor).algorithm.scheme
-    try {
-      const key = await provider.accountGetKey(ref.accountId, { scheme, path })
-      if (!key.ok) return null
-      const format = list.list.format === undefined ? {} : { format: list.list.format }
-      const address = await speller(code)?.addressFromKey(key.publicKey, { path, ...format }) ?? null
-      return address === null ? null : { path, address, ...format }
-    } catch {
-      return null
-    }
+    const key = await provider.accountGetKey(ref.accountId, { scheme, path })
+    if (!key.ok) throw new Error('the account gave no key')
+    const format = list.list.format === undefined ? {} : { format: list.list.format }
+    const address = await speller(code)?.addressFromKey(key.publicKey, { path, ...format }) ?? null
+    if (address === null) throw new Error('the key was not spelled')
+    return { path, address, ...format }
   }
 }

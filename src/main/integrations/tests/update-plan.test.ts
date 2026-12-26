@@ -356,3 +356,19 @@ describe('a resolver that newly says which account a name is paid to', () => {
     expect(update.asks).toBe(true)
   })
 })
+
+describe('a resolver that newly reads calls to contracts', () => {
+  it('is shown that row and said so, with no question of its own', () => {
+    const resolver = (contracts?: unknown[]): Integration => ({ type: 'name-resolution', id: 'sol', name: 'Sol', namespaces: ['.sol'], entry: 'resolver.html', ...(contracts === undefined ? {} : { contracts }) } as unknown as Integration)
+    const id = `${ORIGIN}#sol`
+    const held = [{ id, principal: `integration:${id}` as never, declaration: resolver(), declarationHash: declarationHashOf(resolver()) }]
+    const next = resolver([{ chainId: 1, namespace: '.sol', address: '0x1', functions: [{ signature: 'a()' }] }])
+    const row = { id: 'name-calls', risk: 6, words: 'Reads calls to its contracts', optional: false }
+    const offered = { origin: ORIGIN, root: undefined, items: [{ id, declaration: next, declarationHash: declarationHashOf(next), grants: [row], uses: [], entries: [{ key: '.sol' }], files: [], refusals: [] }] }
+    const update = planUpdate({ integrations: { roomForRows: () => 9, holdsUnreadableId: () => false } as never }, held, offered as never)
+    expect(update.items[0]?.kind).toBe('moved')
+    expect(update.items[0]?.grants).toEqual([row])
+    expect(update.items[0]?.facts).toContain('It now reads contract calls it did not read before')
+    expect(update.asks).toBe(false)
+  })
+})

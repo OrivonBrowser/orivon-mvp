@@ -15,6 +15,7 @@ const ROW = { id: `${ORIGIN}#test-nostr`, key: 'NOSTR_0_1' }
 const NOSTR_CRYPTO_ID = 'builtin:test-own-nostr'
 const OWN_NOSTR: NewBuiltIn = { builtIn: true, id: NOSTR_CRYPTO_ID, type: 'crypto', key: 'NOSTR_0_1', name: 'Orivon Nostr', provides: ['NOSTR_0_1'], installedAt: 0 }
 const BUILT_IN = { id: NOSTR_CRYPTO_ID, key: 'NOSTR_0_1' }
+const SITE_HOST = new URL(ORIGIN).host
 const pressed = (response: number): QuestionResult => ({ response, checkboxChecked: false, clicked: true })
 
 function setup (extra: Partial<CryptoReplaceDeps> = {}, answer: QuestionResult = pressed(1), privateSession = false, refusal: 'list-unreadable' | undefined = undefined) {
@@ -23,6 +24,7 @@ function setup (extra: Partial<CryptoReplaceDeps> = {}, answer: QuestionResult =
   const service: CryptoReplaceDeps['service'] = {
     entries: () => entries,
     privateSession,
+    own: (row: IntegrationEntry) => row.builtIn,
     wouldRefuse: () => refusal,
     change: (edit: (rows: readonly IntegrationEntry[]) => RegistryEdit | RegistryReplacement) => {
       const result = edit(entries)
@@ -48,17 +50,28 @@ describe('replacing the Crypto of a coin while a file of the registry cannot be 
 })
 
 describe('replacing the Crypto of a coin', () => {
+  it('tells apart two Cryptos of one name by where each came from, and marks one that calls itself the browser\'s', () => {
+    const current = { key: 'ETH_0_1', name: 'Orivon Ethereum', builtIn: false, origin: 'https://own.example' } as IntegrationEntry
+    const next = { key: 'ETH_0_1', name: 'Orivon Ethereum', builtIn: false, origin: 'https://other.example' } as IntegrationEntry
+    const question = replaceQuestion(next, current, (row) => row === current)
+    expect(question.title).toBe('Replace your Ethereum support from Orivon Ethereum with Orivon Ethereum (as it names itself) from other.example?')
+    expect(question.detail).toContain('Orivon Ethereum (as it names itself) would decide')
+    expect(question.buttons?.[0]).toBe('Keep Orivon Ethereum')
+  })
+
   it('asks in the words of the coin, with the one that stays and a second press to replace', async () => {
     const { asked, replace, ask } = setup()
     void replace.use(ROW, ask)
     return Promise.resolve().then(() => {
       const [question] = asked
-      expect(question?.title).toBe('Replace your Nostr support from Orivon Nostr (built in) with Test Nostr?')
+      expect(question?.title).toBe(`Replace your Nostr support from Orivon Nostr (built in) with Test Nostr from ${SITE_HOST}?`)
       expect(question?.message).toBe('Orivon Nostr stays installed but idle, so you can go back in one click (Integrations > Crypto).')
       expect(question?.buttons).toEqual(['Keep Orivon Nostr', 'Replace'])
       expect(question?.doublePress).toEqual([1])
       expect(question?.doublePressNote).toBe('Press Replace twice: Test Nostr would decide what your account is asked to sign.')
       expect(question?.cancelId).toBe(0)
+      expect(question?.detail).toContain('Orivon does not check those words')
+      expect(question?.detail).not.toContain('You still read')
     })
   })
 
@@ -161,13 +174,13 @@ describe('replacing the Crypto of a coin', () => {
 
     const refused = setup({ changesAddressOf: async () => ({ site: 'bisq.eth', kind: 'moved' }) })
     await refused.replace.offer([ROW], refused.ask)
-    expect(refused.asked.map((spec) => [spec.kind, spec.title])).toEqual([['consent', 'Replace your Nostr support from Orivon Nostr (built in) with Test Nostr?'], ['notice', 'Not replaced']])
+    expect(refused.asked.map((spec) => [spec.kind, spec.title])).toEqual([['consent', `Replace your Nostr support from Orivon Nostr (built in) with Test Nostr from ${SITE_HOST}?`], ['notice', 'Not replaced']])
   })
 
   it('writes the question with a name that is not the coin\'s as the code', () => {
     const entries = seeded(...cryptoSource(), OWN_NOSTR, installed({ ...nostr, codes: ['XMR_0_1'] }, 'XMR_0_1'))
     const next = entries.find((row) => row.key === 'XMR_0_1') as IntegrationEntry
     const current = entries.find((row) => row.id === NOSTR_CRYPTO_ID) as IntegrationEntry
-    expect(replaceQuestion(next, current).title).toContain('Replace your XMR_0_1 support')
+    expect(replaceQuestion(next, current, (row) => row.builtIn).title).toContain('Replace your XMR_0_1 support')
   })
 })

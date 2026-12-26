@@ -11,6 +11,7 @@ function tab (): { contents: EventEmitter, loads: ReturnType<typeof createPageLo
   notePageLoadsOf(contents, loads)
   return { contents, loads }
 }
+const frame = (url: string, origin: string, top: string = origin): { url: string, origin: string, top: { origin: string } } => ({ url, origin, top: { origin: top } })
 const details = (over: Record<string, unknown> = {}): { url: string, isMainFrame: boolean, isSameDocument: boolean } => ({ url: 'https://site.eth/', isMainFrame: true, isSameDocument: false, ...over })
 
 describe('notePageLoadsOf', () => {
@@ -41,14 +42,29 @@ describe('notePageLoadsOf', () => {
 
   it('notes no load the page started from its own origin: Electron reports the start of one that is then stopped', () => {
     const { contents, loads } = tab()
-    contents.emit('did-start-navigation', details({ initiator: { url: 'https://site.eth/app/' } }))
-    contents.emit('did-redirect-navigation', details({ initiator: { url: 'https://site.eth/app/' } }))
+    contents.emit('did-start-navigation', details({ initiator: frame('https://site.eth/app/', 'https://site.eth') }))
+    contents.emit('did-redirect-navigation', details({ initiator: frame('https://site.eth/app/', 'https://site.eth') }))
+    expect(loads.take('https://site.eth/')).toBe(false)
+  })
+
+  it('notes no load a blank or srcdoc frame of the page started', () => {
+    for (const url of ['about:blank', 'about:srcdoc', '']) {
+      const { contents, loads } = tab()
+      contents.emit('did-start-navigation', details({ initiator: frame(url, 'https://site.eth', 'https://site.eth') }))
+      expect(loads.take('https://site.eth/')).toBe(false)
+    }
+  })
+
+  it('notes no load a frame the page holds started, whatever its own origin', () => {
+    const { contents, loads } = tab()
+    contents.emit('did-start-navigation', details({ initiator: frame('about:srcdoc', 'null', 'https://site.eth') }))
+    contents.emit('did-start-navigation', details({ initiator: frame('https://other.example/', 'https://other.example', 'https://site.eth') }))
     expect(loads.take('https://site.eth/')).toBe(false)
   })
 
   it('notes a load another origin started, and one with no initiator (a typed address, a reload, Back)', () => {
     const { contents, loads } = tab()
-    contents.emit('did-start-navigation', details({ initiator: { url: 'https://other.example/' } }))
+    contents.emit('did-start-navigation', details({ initiator: frame('https://other.example/', 'https://other.example') }))
     expect(loads.take('https://site.eth/')).toBe(true)
     contents.emit('did-start-navigation', details({ initiator: null }))
     expect(loads.take('https://site.eth/')).toBe(true)

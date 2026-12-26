@@ -131,6 +131,8 @@ export function movesUnasked (installed: Integration, next: Integration): boolea
   return isDeepStrictEqual(rest(installed), rest(next)) && (next.uses ?? []).every((use) => installed.uses?.some((was) => was.code === use.code && was.why === use.why) === true)
 }
 
+const NEW_CALLS_FACT = 'It now reads contract calls it did not read before'
+
 /** The lines for a declaration that changed and asks for nothing more. */
 function changeFacts (installed: Integration, next: Integration): readonly string[] {
   if (movesUnasked(installed, next)) return []
@@ -148,7 +150,7 @@ function factsOf (installed: Integration, next: Integration, widening: Integrati
     ...(widening.hosting === true ? ['It now runs another way'] : []),
     ...(provides.length === 0 ? [] : [`It now supplies ${provides.slice(0, MOST_LISTED).join(', ')}${provides.length > MOST_LISTED ? ' and more' : ''}`]),
     ...(widening.reach === true ? ['It now reaches an address it did not reach before'] : []),
-    ...(newCalls(installed, next) ? ['It now reads contract calls it did not read before'] : []),
+    ...(newCalls(installed, next) ? [NEW_CALLS_FACT] : []),
     ...(widening.loading ?? []).map((change) => LOADING_WORDS[change]),
     ...(widening.keys === true ? ['It now holds keys it did not hold before'] : []),
     ...(widening.capabilities?.includes('devices.hid') === true ? ['It now lists a device filter it did not list before'] : []),
@@ -220,7 +222,9 @@ function itemOf (held: InstalledRow, offered: InstallPlan, files: OfferedFiles |
     : []
   if (widening === null || widening === 'removed') {
     if (replaced.length > 0) return { ...base, kind: 'widened', widening: undefined, grants: replaced, uses: [], facts: [] }
-    return { ...base, kind: same ? 'same' : 'moved', widening: undefined, grants: [], uses: [], facts: same ? [] : changeFacts(held.declaration, next.declaration) }
+    // Calls it newly reads are no widening, so they ask nothing by themselves, but a version that moves with them names them: they are words on the signing sheet.
+    const reads = newCalls(held.declaration, next.declaration)
+    return { ...base, kind: same ? 'same' : 'moved', widening: undefined, grants: reads ? next.grants.filter((grant) => grant.id === NAME_CALLS_GRANT_ID) : [], uses: [], facts: same ? [] : [...changeFacts(held.declaration, next.declaration), ...(reads ? [NEW_CALLS_FACT] : [])] }
   }
   return {
     ...base,

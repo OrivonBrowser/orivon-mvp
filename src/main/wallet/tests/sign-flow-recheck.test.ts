@@ -124,6 +124,14 @@ describe('a signature with no recheck', () => {
     expect(await codeOf(confirmed(setup.deps, setup.work()))).toBe('unavailable')
     for (const test of [rejected, changed, setup]) expect(test.operate).not.toHaveBeenCalled()
   })
+
+  it('tells the person and the signing log that nothing was signed when the confirmed key is not given again', async () => {
+    const test = rig('changed')
+    test.settle('confirm')
+    expect(await codeOf(confirmed(test.deps, test.work()))).toBe('unavailable')
+    expect(test.failed).toHaveBeenCalledTimes(1)
+    expect(test.logged).toEqual(['failed'])
+  })
 })
 
 describe('the sheet told a failure', () => {

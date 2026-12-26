@@ -156,6 +156,19 @@ const wireOf = (operation: CryptoOperation): { readonly name: string, readonly a
 /** The operation as the standard carries it, or null when it is too long for one call. */
 export const operationText = (operation: CryptoOperation): string | null => encodePlain(wireOf(operation), MAX_RULES_TEXT)
 
+/** The longest byte string one item of the standard's `parts` holds. */
+const MAX_PART_BYTES = 65_536
+const TOO_LONG = 'this transaction is too large to be handed to the coin support: at most about 130,000 bytes'
+
+/** How `prepare` hands an operation over: its text, or its text with the bytes beside it; 'too-long' for a byte string no call can carry, null for what is no plain data. */
+export function handed (operation: CryptoOperation): { readonly text: string, readonly parts?: readonly Uint8Array[] } | 'too-long' | null {
+  const whole = operationText(operation)
+  if (whole !== null) return { text: whole }
+  const split = encodePlainParts(wireOf(operation), MAX_RULES_TEXT, MAX_PARTS)
+  if (split === null) return null
+  return split.parts.some((part) => part.byteLength > MAX_PART_BYTES) ? 'too-long' : split
+}
+
 /** A request of an answer: the fields the standard names, a payload type of the code and bytes of its own. The key and scheme are judged by the caller. */
 function requestOf (value: unknown, payloadFits: (payloadType: string) => boolean): SignRequest | undefined {
   const request = record(value)
@@ -407,13 +420,11 @@ export function createCryptoClient (deps: CryptoClientDeps): CryptoClient {
     },
 
     async prepare (operation, from, keys, about, under) {
-      // An operation whose bytes do not fit one text is handed over with the bytes beside it.
-      const whole = operationText(operation)
-      const split = whole === null ? encodePlainParts(wireOf(operation), MAX_RULES_TEXT, MAX_PARTS) : null
-      const sent = whole ?? split?.text
-      if (sent === undefined) return failed('bad-arguments')
+      const carried = handed(operation)
+      if (carried === null) return failed('bad-arguments')
+      if (carried === 'too-long') return { ok: false, reason: 'bad-arguments', words: TOO_LONG }
       const source = { path: from.path, scheme: from.scheme, address: from.address, ...optional('format', from.format) }
-      const reply = await ask(deps.call, 'prepare', [code, sent, source, keys === null ? null : keysWire(keys), about, ...(split === null ? [] : [split.parts])])
+      const reply = await ask(deps.call, 'prepare', [code, carried.text, source, keys === null ? null : keysWire(keys), about, ...(carried.parts === undefined ? [] : [carried.parts])])
       if (reply === undefined) return failed('unavailable')
       if (reply['ok'] !== true) {
         const reason = reply['reason']

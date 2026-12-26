@@ -13,8 +13,9 @@ A Crypto or an Address list a site offers is installed like any integration. The
 - **The Crypto reads and checks its coin, and the address is its word** ([ADR-TBD](ADR-TBD-the-installed-crypto-reads-and-checks-a-request-and-core-does-not.md)). The browser draws what it read under its name,
   holds its request to the coin's key lists and payload types, and hands the Account the very bytes `read` was handed.
 - **Exactly one answers a coin, and the person says which.** A Crypto added beside the active one is installed idle. Making it the default asks "Replace your
-  Nostr support from Orivon Nostr (built in) with Test Nostr?", answered by a second press, and is refused before the question when the Crypto would spell the
-  address of any site already connected to the coin differently (`src/main/wallet/crypto-address-check.ts`). The old Crypto stays installed and idle: it gets no calls, and
+  Nostr support from Orivon Nostr with Test Nostr from <site>?", naming the site an added one came from, saying that it also writes what the signing sheet says and that
+  Orivon does not check those words, and answered by a second press. After the press the change is refused when the Crypto would spell the address of any site already
+  connected to the coin differently, or when a site's address cannot be compared (`src/main/wallet/crypto-address-check.ts`). The old Crypto stays installed and idle: it gets no calls, and
   routing for a coin reads the registry's active row, never an override naming a row since made idle. Going back to a Crypto the build installs asks nothing. The question is
   put after an install adds the item, and by Make default on an idle one; both go through `src/main/wallet/crypto-replace.ts`.
 - **An install tests the Crypto before anything is written, with nobody's keys.** The published address vectors of the coin run through `addressFromKey`, with the host

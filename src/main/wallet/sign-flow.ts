@@ -130,6 +130,9 @@ const RECHECK_FAILED = 'Orivon could not check this send again, so nothing was s
 const RECHECK_THREW = 'wallet: the check that reads a send\'s name again failed, so the send was not signed'
 const SEND_ENDED = 'This send ended before it was signed, so nothing was sent. Start it again.'
 const SEND_ENDED_LINE = 'wallet: a send the person confirmed had ended before its signature, so it was not signed'
+const KEY_CHANGED = 'Your account now answers with another key than the one you confirmed, so nothing was signed.'
+const KEY_UNREAD = 'Your account did not give the key you confirmed, so nothing was signed. Check that it is connected and unlocked.'
+const KEY_NOT_HELD_LINE = 'wallet: the key of a confirmed request was not given again, so nothing was signed'
 /** What the sheet says by default while a send's name is read again, which can take as long as a lookup. */
 export const READING_AGAIN = 'Reading the name again...'
 
@@ -252,7 +255,12 @@ export async function confirmed<T> (deps: SignFlowDeps, work: Work<T>): Promise<
         await sheet.failed(refusalWords('needs-setup'))
         throw fail('unavailable', 'no provider can answer this call now')
       }
-      if (held !== 'same') throw fail('unavailable', 'no provider can answer this call now')
+      if (held !== 'same') {
+        saying(deps)(`${KEY_NOT_HELD_LINE} (${held})`)
+        record('failed')
+        await sheet.failed(held === 'changed' ? KEY_CHANGED : KEY_UNREAD, 'browser')
+        throw fail('unavailable', 'no provider can answer this call now')
+      }
       let words: string | undefined
       if (work.recheck !== undefined) {
         sheet.note?.(work.rechecking ?? READING_AGAIN)

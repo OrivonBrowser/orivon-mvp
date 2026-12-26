@@ -433,6 +433,13 @@ describe('CodeGrantLedger forgetting', () => {
     expect(ledger.granted(SITE).map((row) => row.code).sort()).toEqual(['FOO_1_0@x.eth', 'FOO_1_2_READ@x.eth'])
   })
 
+  it('holders, asked for profiles too, takes those of the code and no other minor', () => {
+    const ledger = ledgerWith()
+    for (const code of ['FOO_1_2_READ@x.eth', 'FOO_1_0@x.eth']) ledger.grant(SITE, code, ['read'], { duration: 'remembered' })
+    expect(ledger.holders('FOO_1_2@x.eth')).toEqual([])
+    expect(ledger.holders('FOO_1_2@x.eth', true)).toEqual([SITE])
+  })
+
   it('forgetCode tries every principal when the disk refuses one, throws internal after the last, and a retry finishes', () => {
     const storage = memoryStorage()
     let refusing = false

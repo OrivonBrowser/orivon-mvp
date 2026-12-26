@@ -26,7 +26,7 @@ export const ACCOUNT_DETAIL = 'Orivon cannot stop an Account from signing withou
 export const keywordDetail = (name: string, keyword: string): string => `Type "${keyword}" before a search to use ${name}, while no other engine holds that word. A keyword you gave an engine of your own is never taken.`
 
 /** The row of a Crypto's grant: what it decides for every site the person uses the coin on. */
-export const CRYPTO_WORDS = (coins: string): string => `Answers ${coins} for every site: builds what your account signs`
+export const CRYPTO_WORDS = (coins: string): string => `Answers ${coins} for every site: builds what your account signs, and writes what you read about it`
 
 /** A grant the install prompt lists for the integration itself, with its risk from the one table. */
 export interface PlannedGrant {
