@@ -15,6 +15,8 @@ export const ANSWER_MS = 1000
 export const REMOVAL_TRIES = 3
 /** How long after a renewal that failed the next one is tried: a computer that slept or was offline gets its mapping back. */
 export const RENEW_RETRY_MS = 60_000
+/** The shortest lease a renewal is timed by, so a router that grants next to nothing is not asked without pause. */
+const SHORTEST_LEASE_MS = 2000
 
 interface Held {
   readonly port: number
@@ -33,9 +35,9 @@ export function createPmpRouter (address: string): Gateway {
   let renewal: AbortController | undefined
 
   /** One request on a client of its own. */
-  async function once<T> (work: (client: Gateway) => Promise<T>): Promise<T> {
+  async function once<T> (work: (client: Gateway) => Promise<T>, onLease?: (seconds: number) => void): Promise<T> {
     const client = pmpNat(address, { autoRefresh: false })
-    if (!guardPmpGateway(client)) {
+    if (!guardPmpGateway(client, onLease)) {
       dropPmpGateway(client)
       throw new Error('the NAT-PMP client is not the one this guards')
     }
@@ -50,9 +52,13 @@ export function createPmpRouter (address: string): Gateway {
 
   const leaseOf = (options: MapPortOptions): number => options.ttl ?? DEFAULT_LEASE_MS
 
-  /** The library writes `ttl` into the request as it is, and the protocol reads it as seconds. */
-  const ask = async (entry: Held, signal: AbortSignal | undefined): Promise<PortMapping> =>
-    await once(async (client) => await client.map(entry.port, entry.host, { ...entry.options, ttl: Math.ceil(leaseOf(entry.options) / 1000), autoRefresh: false, ...(signal === undefined ? {} : { signal }) }))
+  /** The library writes `ttl` into the request as it is, and the protocol reads it as seconds. `leaseMs` is the lease the router gave, never longer than the one asked for. */
+  const ask = async (entry: Held, signal: AbortSignal | undefined): Promise<{ readonly mapping: PortMapping, readonly leaseMs: number }> => {
+    const asked = leaseOf(entry.options)
+    let leaseMs = asked
+    const mapping = await once(async (client) => await client.map(entry.port, entry.host, { ...entry.options, ttl: Math.ceil(asked / 1000), autoRefresh: false, ...(signal === undefined ? {} : { signal }) }), (seconds) => { leaseMs = Math.min(asked, Math.max(SHORTEST_LEASE_MS, seconds * 1000)) })
+    return { mapping, leaseMs }
+  }
 
   function schedule (entry: Held, after: number): void {
     clearTimeout(timer)
@@ -64,14 +70,16 @@ export function createPmpRouter (address: string): Gateway {
     const controller = new AbortController()
     renewal = controller
     let renewed = false
+    let leaseMs = leaseOf(entry.options)
     try {
-      const mapping = await ask(entry, AbortSignal.any([controller.signal, AbortSignal.timeout(ANSWER_MS)]))
+      const { mapping, leaseMs: given } = await ask(entry, AbortSignal.any([controller.signal, AbortSignal.timeout(ANSWER_MS)]))
+      leaseMs = given
       renewed = mapping.externalPort === (entry.options.externalPort ?? entry.port)
     } catch {
       // Tried again below.
     }
     if (held !== entry) return
-    schedule(entry, renewalDelay(renewed, leaseOf(entry.options)))
+    schedule(entry, renewalDelay(renewed, leaseMs))
   }
 
   function forget (): Held | undefined {
@@ -107,8 +115,8 @@ export function createPmpRouter (address: string): Gateway {
       const entry: Held = { port, host, options: kept }
       // Held before the router answers: a request that was sent may have opened the port even when the answer is lost.
       held = entry
-      const mapping = await ask(entry, signal)
-      if (held === entry) schedule(entry, renewalDelay(true, leaseOf(kept)))
+      const { mapping, leaseMs } = await ask(entry, signal)
+      if (held === entry) schedule(entry, renewalDelay(true, leaseMs))
       return mapping
     },
     mapAll: async function * () { throw new Error('not used: a port is mapped for one address') },

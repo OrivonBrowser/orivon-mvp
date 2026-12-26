@@ -27,8 +27,12 @@ export function readable (message: Buffer): boolean {
   return message.length >= (op === 128 ? ADDRESS_BYTES : MAPPING_BYTES)
 }
 
-/** Makes `gateway` hear only its router's whole answers, and a socket error only mean that nothing was mapped. False: nothing was guarded. */
-export function guardPmpGateway (gateway: Gateway): boolean {
+/** A mapping's answer, when `message` is one: the lifetime the router gave in seconds, which may be shorter than the one asked for and which the library keeps to itself. */
+const grantedLifetime = (message: Buffer): number | undefined =>
+  message.length >= MAPPING_BYTES && message.readUInt8(1) > 128 && message.readUInt16BE(2) === 0 ? message.readUInt32BE(12) : undefined
+
+/** Makes `gateway` hear only its router's whole answers, and a socket error only mean that nothing was mapped; `onLease` is told the lifetime of each mapping it answers. False: nothing was guarded. */
+export function guardPmpGateway (gateway: Gateway, onLease?: (seconds: number) => void): boolean {
   const members = gateway as unknown as PmpMembers & { readonly on?: (event: string, listener: () => void) => void }
   const { socket, onMessage } = members
   if (socket === undefined || typeof onMessage !== 'function' || typeof members.on !== 'function') return false
@@ -36,6 +40,8 @@ export function guardPmpGateway (gateway: Gateway): boolean {
   socket.removeAllListeners('message')
   socket.on('message', (message: Buffer, from: { address: string, port: number }) => {
     if (from.address !== gateway.host || from.port !== PMP_PORT || !readable(message)) return
+    const lifetime = grantedLifetime(message)
+    if (lifetime !== undefined) onLease?.(lifetime)
     try {
       onMessage.call(gateway, message, from)
     } catch {

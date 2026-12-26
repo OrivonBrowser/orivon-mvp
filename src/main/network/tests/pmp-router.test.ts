@@ -12,10 +12,13 @@ interface Request { readonly op: number, readonly port: number, readonly lifetim
 let router: Socket
 let requests: Request[]
 let silent = false
+/** The lifetime the router grants in seconds, when it is not the one asked for. */
+let grants: number | undefined
 
 beforeEach(async () => {
   requests = []
   silent = false
+  grants = undefined
   router = createSocket({ type: 'udp4', reuseAddr: true })
   router.on('message', (message, from) => {
     const op = message.readUInt8(1)
@@ -29,7 +32,7 @@ beforeEach(async () => {
       if (silent) return
       reply.writeUInt16BE(request.port, 8)
       reply.writeUInt16BE(request.port, 10)
-      reply.writeUInt32BE(request.lifetime, 12)
+      reply.writeUInt32BE(request.lifetime === 0 ? 0 : grants ?? request.lifetime, 12)
     }
     router.send(reply, from.port, from.address)
   })
@@ -85,5 +88,13 @@ describe('a NAT-PMP router, through the library', () => {
     const after = requests.length
     await new Promise((resolve) => setTimeout(resolve, 200))
     expect(requests).toHaveLength(after)
+  })
+
+  it('is asked again before the end of a lease it gave shorter than the one asked for', async () => {
+    grants = 1
+    const gateway = createPmpRouter('127.0.0.1')
+    await gateway.map(PORT, '192.168.1.17', { ttl: LEASE_MS, signal: AbortSignal.timeout(2000) })
+    await expect.poll(() => requests.filter((request) => request.lifetime > 0).length, { timeout: 4000 }).toBeGreaterThanOrEqual(2)
+    await gateway.stop()
   })
 })
