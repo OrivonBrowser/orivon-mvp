@@ -234,8 +234,18 @@ function answeredBy (request: EthRpcRequest, source: EthSource): EthAnsweredBy {
   const index = BLOCK_PARAMETER[request.method]
   const tag = index === undefined ? undefined : request.params[index]
   if (typeof tag === 'string' && HEX_BLOCK_NUMBER.test(tag)) return { provider: 'helios', proven, block: Number(BigInt(tag)), ...network }
-  const state = source.status()
-  return { provider: 'helios', proven, ...(index !== undefined && (tag === undefined || tag === 'latest') && state.state === 'synced' && { block: state.block }), ...network }
+  return { provider: 'helios', proven, ...network }
+}
+
+/** The methods whose `latest` is named by number before the read, so the block said is the block read. The estimate does so itself, and a block read answers its own number. */
+const PINNED_AT_LATEST: ReadonlySet<string> = new Set(['eth_getBalance', 'eth_getTransactionCount', 'eth_getCode', 'eth_getStorageAt', 'eth_call', 'eth_getProof'])
+
+/** `params` with a `latest` of a light client's read named by number. The head its status holds is up to a refresh old, and the client answers `latest` from a newer one. */
+async function atNumber (method: string, params: readonly unknown[], source: EthSource): Promise<readonly unknown[]> {
+  const index = BLOCK_PARAMETER[method]
+  if (source.by !== 'helios' || index === undefined || !PINNED_AT_LATEST.has(method) || params[index] !== 'latest') return params
+  const block = `0x${(await blockNumber('latest', source.provider)).toString(16)}`
+  return params.map((param, at) => at === index ? block : param)
 }
 
 /** `eth_call`, following an offchain lookup (`lookup-following.ts`), every call of it pinned to one block. */
@@ -399,8 +409,8 @@ async function answerProven (request: EthRpcRequest, source: EthSource, cancelle
     const refusal = ethRpcRefusal(request.method, request.params)
     if (refusal !== undefined) return refused(refusal)
     const { method } = request
-    const params = withBlock(method, request.params)
-    by = answeredBy(request, source)
+    const params = await atNumber(method, withBlock(method, request.params), source)
+    by = answeredBy({ ...request, params }, source)
     if (method === 'eth_getLogs') {
       const filter = params[0] as Record<string, unknown>
       const span = await logSpan(filter, source.provider)
@@ -432,6 +442,8 @@ async function answerProven (request: EthRpcRequest, source: EthSource, cancelle
     return reply
   }
   if (isUnprovenAbsence(request.method, result)) by = { ...by, proven: false }
+  const read = request.method === 'eth_getBlockByNumber' ? (result as { number?: unknown } | null)?.number : undefined
+  if (source.by === 'helios' && by.block === undefined && typeof read === 'string' && HEX_BLOCK_NUMBER.test(read)) by = { ...by, block: Number(BigInt(read)) }
   try {
     return { ok: true, result: toJson(result, { nodes: 0 }), answeredBy: by }
   } catch (error) {
