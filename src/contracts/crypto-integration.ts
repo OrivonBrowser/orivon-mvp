@@ -46,8 +46,22 @@ export interface PageDoor {
   readonly methods: readonly string[]
   /** Functions that answer the same plain value at once (`isConnected`: true). At most 16. */
   readonly constants?: Readonly<Record<string, string | number | boolean>>
-  /** Events a page may listen for; gives the object `on`, `off`, `addListener`, `removeListener`, `removeAllListeners`. At most 16. */
+  /**
+   * Events a page may listen for; gives the object an event emitter's members: `on`, `once`, `addListener`, `prependListener`, `prependOnceListener`, `off`, `removeListener`,
+   * `removeAllListeners`, `emit`, `listeners`, `rawListeners`, `listenerCount`, `eventNames`, `setMaxListeners`, `getMaxListeners`. At most 16.
+   */
   readonly events?: readonly string[]
+  /**
+   * Members a page reads at once, null until first known. Nothing is read for a page that never touches the object: each is read on the first read of one of them, the first
+   * listener or the first call. They follow the door's events only once the page has read one or listens. The door's `methods` must list `request`. At most 8.
+   */
+  readonly values?: Readonly<Record<string, PageDoorValue>>
+  /** Says whether the door reaches its chain, by a function and by two events of `events`. */
+  readonly connection?: PageDoorConnection
+  /** The older ways to ask a JSON-RPC provider, each over `request({ method, params })`; the door's `methods` must list `request`. */
+  readonly older?: PageDoorOlder
+  /** The window hears an event `<name>#initialized` once the name is in place. */
+  readonly initialized?: true
   /** How a failure reaches the page: an error with `code` and `data`, or a JSON-RPC response. */
   readonly failure: 'throws' | 'json-rpc'
   /**
@@ -76,6 +90,43 @@ export interface PageDoor {
    */
   readonly quiet?: PageDoorQuiet
 }
+
+/** One member a page reads at once. Its requests are named as a page names them in `request({ method })`. */
+export interface PageDoorValue {
+  /** The request that reads it, with no parameters. It may not be one of `asks`. */
+  readonly read: string
+  /** Other requests whose answer is it too. At most 8. */
+  readonly also?: readonly string[]
+  /** Requests after whose success there is nothing: null, or an empty list for `first`. At most 8. */
+  readonly clears?: readonly string[]
+  /** The event of `events` that carries it when it changes, which a page also hears when an answer changes it. */
+  readonly event?: string
+  /** The requests and the event carry a list, and the page reads its first entry, or null. */
+  readonly first?: true
+}
+
+export interface PageDoorConnection {
+  /** The function that answers whether the chain is reached: true until `down` was said, and true again after `up`. */
+  readonly says: string
+  /** The name of `values` whose first being known says `up`, with `{ [value]: ... }`. */
+  readonly value: string
+  readonly up: string
+  readonly down: string
+}
+
+export interface PageDoorOlder {
+  /** `enable()` resolves with what this request answers. */
+  readonly enable?: string
+  /** `send(method, params)`, `send(payload, callback)`, `send(payload)` and `sendAsync(payload or list, callback)`, as JSON-RPC responses. */
+  readonly send?: true
+  /** What `send(payload)` answers at once, by the payload's method. Any other method throws. At most 8. */
+  readonly now?: Readonly<Record<string, PageDoorNow>>
+  /** Functions, by dotted name, that resolve with the same plain value. At most 8. */
+  readonly resolves?: Readonly<Record<string, string | number | boolean>>
+}
+
+/** A name of `values` as it is, or as the list holding it (empty for null); or a fixed value, with `sends` also making the request. */
+export type PageDoorNow = { readonly value: string } | { readonly list: string } | { readonly answer: string | number | boolean, readonly sends?: true }
 
 export interface PageDoorQuiet {
   /** The answers to requests that ask the person nothing, by the name of the request. At most 64. */
