@@ -1,30 +1,18 @@
-// Orivon's own entry point for the extension-page/service-worker preload,
-// wrapping vendor/electron-chrome-extensions/src/preload.ts (unmodified)
-// with one addition that runs immediately after it, in the SAME preload
-// script: a health check for the service-worker injection
-// extension-sw-preload-recovery.ts's own header describes
-// (docs/open-questions.md A289). A second, SEPARATE
-// session.registerPreloadScript({ type: 'service-worker' }) registration on
-// one session never runs at all for the same worker start (not "sometimes
-// doesn't", never), so the check rides inside this one file instead of a
-// second registration -- true regardless of A289's own finding, and would
-// still matter once that one is resolved.
+// Orivon's entry point for the preload of extension pages and service workers: `chrome.*`, then what has to run right
+// after it in the SAME script. A second `session.registerPreloadScript({ type: 'service-worker' })` on one session never
+// runs for a worker start, so the worker health check (extension-sw-preload-recovery.ts) rides in this file.
 //
-// A second addition, for the page and not the worker: an extension's own page gets `window.orivon.use`, called as the extension
+// For the page only: the permission query wrapper, and `window.orivon.use`, called as the extension
 // (surface/extension-orivon.ts).
 //
-// electron.vite.config.ts's preload build points its 'extension-api' entry
-// here, not at the vendor file directly; extension-host.ts registers the
-// single bundled output (out/preload/extension-api.js) for both 'frame'
-// and 'service-worker' preload types, exactly as
-// vendor/.../src/browser/index.ts's own prependPreload would have pointed
-// at its own file.
-import './extension-apis/register.js'
-import '../../vendor/electron-chrome-extensions/src/preload.js'
+// extension-host.ts registers the bundled output (out/preload/extension-api.js) for both 'frame' and 'service-worker'.
+import { EXTENSION_MAIN_WORLD_APIS } from './extension-apis/apis.js'
+import { installExtensionApis } from './extension-platform/install.js'
 import { installServiceWorkerPreloadHealthCheck } from './extension-sw-verify.js'
 import { installPermissionQueryInExtensionPage } from './permission-query.js'
 import { exposeExtensionOrivon } from './surface/extension-orivon.js'
 
+installExtensionApis(EXTENSION_MAIN_WORLD_APIS)
 installServiceWorkerPreloadHealthCheck()
 installPermissionQueryInExtensionPage()
 exposeExtensionOrivon()

@@ -1,37 +1,21 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import type { Session } from 'electron'
 
-// Driven against the real router, as router-permission-check.test.ts does: a
-// handler this module registers replaces the library's own `commands.getAll`.
-vi.mock('electron', () => ({
-  app: { on: vi.fn() },
-  ipcMain: { handle: vi.fn(), on: vi.fn() }
-}))
-
-const { ExtensionRouter } = await import('../../../../vendor/electron-chrome-extensions/src/browser/router.js')
 const { commandsApi, createCommandsApi, provideCommandKeys, resetCommandKeys } = await import('../api/commands-api.js')
 
-function fakeSession (extension: unknown): Session {
-  return { extensions: { on: vi.fn(), getExtension: vi.fn(() => extension) }, serviceWorkers: { on: vi.fn() } } as unknown as Session
-}
-
-const frame = (session: Session): never => ({ type: 'frame', sender: { session, id: 1 } }) as never
-
+// A router's registry: a later registration of a name takes the place of the earlier one.
 function router (extensionId: string, api = commandsApi) {
-  const session = fakeSession({ id: extensionId, manifest: { permissions: [] } })
-  const r = new ExtensionRouter(session)
-  const old = vi.fn(() => 'library')
-  r.apiHandler()('commands.getAll', old)
-  api.install({
-    handle: (name: string, run: never) => { r.apiHandler()(name, run, {}) }
-  } as never)
-  return { call: async () => await r.onExtensionMessage(frame(session), extensionId, 'commands.getAll'), old }
+  const handlers = new Map<string, (call: unknown) => unknown>()
+  const handle = (name: string, run: (call: unknown) => unknown): void => { handlers.set(name, run) }
+  const old = vi.fn(() => 'platform')
+  handle('commands.getAll', old)
+  api.install({ handle } as never)
+  return { call: async () => await handlers.get('commands.getAll')?.({ extension: { id: extensionId } }), old }
 }
 
 describe('commands.getAll', () => {
   beforeEach(() => { resetCommandKeys() })
 
-  it('answers from the command keys, not from the library', async () => {
+  it('answers from the command keys, not from an earlier handler', async () => {
     const { call, old } = router('ext-1')
     provideCommandKeys({ whenReady: async () => {}, getAll: (id) => [{ name: 'go', description: id, shortcut: 'Ctrl+Shift+Y' }] })
     expect(await call()).toEqual([{ name: 'go', description: 'ext-1', shortcut: 'Ctrl+Shift+Y' }])

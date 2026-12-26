@@ -1,6 +1,6 @@
 // The one answer to "does this extension hold this permission right now",
-// installed as the router's permission check (`api/install-apis.ts` makes
-// the one setPermissionCheck call, so this file stays free of the library). Three sources, in order: the original record of a permission
+// installed as the policy's `holds` (`api/install-apis.ts` makes
+// that one call, so this file stays free of the platform). Three sources, in order: the original record of a permission
 // `loadableManifest` strips from the loaded copy; the manifest's own
 // `permissions` as installed (the base manifest, not the loaded copy a grant
 // is merged into only at the next reload, so a grant taken back stops
@@ -48,8 +48,7 @@ export function createPermissionHeld (deps: PermissionCheckDeps): PermissionHeld
 
 let installed: PermissionHeld | undefined
 
-/** Builds the check, registers it with `register` (the router's
- * `setPermissionCheck`) and returns it; `permissionHeld` answers from it
+/** Builds the check, registers it with `register` (which makes it the policy's `holds`) and returns it; `permissionHeld` answers from it
  * afterwards. */
 export function installPermissionCheck (deps: PermissionCheckDeps, register: (check: PermissionHeld) => void): PermissionHeld {
   const held = createPermissionHeld(deps)

@@ -8,6 +8,7 @@
 
 import type { CallbackResponse, OnBeforeRequestListenerDetails, OnBeforeSendHeadersListenerDetails, OnHeadersReceivedListenerDetails, ServiceWorkerMain, WebContents, WebRequestFilter } from 'electron'
 import type { RequestHeadersResult, ResponseHeadersResult, WebRequestHandlerHandle, WebRequestOwner } from '../sessions/web-request-owner.js'
+import { eventChannel } from '../extension-platform/messages.js'
 import { baseDetails, detailsFor, type ElectronRequestDetails, type RequestPayload, type WebRequestDetails } from './web-request/details.js'
 import {
   BLOCKING_EVENTS, filterMatches, isWebRequestEvent, parseExtraInfoSpec, parseRequestFilter,
@@ -27,8 +28,8 @@ export const WEB_REQUEST_ORDER = 1100
  * that has not answered by then is taken to have no opinion. */
 export const BLOCKING_REPLY_TIMEOUT_MS = 10_000
 
-/** The channel the preload's `webRequest.dispatch` event listens on. */
-const DISPATCH_CHANNEL = 'crx-webRequest.dispatch'
+/** The channel an extension's page or worker hears `webRequest.dispatch` on. */
+const DISPATCH_CHANNEL = eventChannel('webRequest.dispatch')
 
 const OWN_PAGES_ONLY = 'webRequest listeners can be added only from the extension\'s own pages'
 

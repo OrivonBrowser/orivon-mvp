@@ -18,7 +18,6 @@ const engine = {
   testMatch: vi.fn(() => []),
 }
 
-vi.mock('orivon:crx-extensions-router', () => ({ setPermissionCheck: vi.fn() }))
 let registryEntries: InstalledExtension[] = []
 vi.mock('../extensions-dnr.js', () => ({
   getDnrEngine: vi.fn(() => engine),
@@ -62,16 +61,16 @@ function extensionEntry(id: string, permissions: readonly string[]): InstalledEx
 
 interface FakeRouter {
   handlers: Map<string, { callback: (event: any, ...args: any[]) => any, opts?: any }>
-  apiHandler: () => (name: string, callback: any, opts?: any) => void
-  sendEvent: ReturnType<typeof vi.fn>
+  handle: (name: string, callback: any, opts?: any) => void
+  send: ReturnType<typeof vi.fn>
 }
 
 function fakeRouter(): FakeRouter {
   const handlers = new Map<string, { callback: any, opts?: any }>()
   return {
     handlers,
-    apiHandler: () => (name: string, callback: any, opts?: any) => { handlers.set(name, { callback, opts }) },
-    sendEvent: vi.fn(),
+    handle: (name: string, callback: any, opts?: any) => { handlers.set(name, { callback, opts }) },
+    send: vi.fn(),
   }
 }
 
@@ -160,10 +159,10 @@ describe('registerDnrApiHandlers', () => {
     const { onRuleMatched } = registerDnrApiHandlers(router as any, fakeBadgeHost(), '/userdata')
 
     onRuleMatched(7, { extensionId: 'no-feedback', rulesetId: '_session', ruleId: 1, actionType: 'block' })
-    expect(router.sendEvent).not.toHaveBeenCalled()
+    expect(router.send).not.toHaveBeenCalled()
 
     onRuleMatched(7, { extensionId: 'has-feedback', rulesetId: '_session', ruleId: 1, actionType: 'block' })
-    expect(router.sendEvent).toHaveBeenCalledWith(
+    expect(router.send).toHaveBeenCalledWith(
       'has-feedback',
       'declarativeNetRequest.onRuleMatchedDebug',
       expect.objectContaining({ rule: { ruleId: 1, rulesetId: '_session' } })

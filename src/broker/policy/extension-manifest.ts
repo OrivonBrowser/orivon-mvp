@@ -54,9 +54,9 @@ export type ExtensionManifestResult =
   | { readonly ok: false, readonly reason: string }
 
 /** `sandbox.pages` beyond this many entries is refused outright, never
- * silently truncated: `isSandboxPageUrl` (vendor/electron-chrome-
- * extensions/src/browser/router.ts, UPSTREAM.md patch 39) runs
- * synchronously on the main thread for every page load and `crx-msg`, so an
+ * silently truncated: `isSandboxPageUrl` (extension-platform/
+ * sandbox-pages.ts) runs
+ * synchronously on the main thread for every page load and extension call, so an
  * unbounded list is a real DoS surface; but truncating which declared pages
  * it recognises -- as an earlier version of that matcher did -- would leave
  * a page past the cut still declared sandboxed by the manifest, still

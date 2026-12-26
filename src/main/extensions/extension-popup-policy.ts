@@ -3,7 +3,7 @@
 // Electron's default for `window.open()`, a raw, unpoliced BrowserWindow.
 import { app } from 'electron'
 import type { BaseWindow, Session, WebContents } from 'electron'
-import type { ElectronChromeExtensions } from 'orivon:crx-extensions'
+import type { ExtensionPlatform } from '../extension-platform/platform.js'
 import type { ShellServices } from '../shell/shell-services.js'
 import { extensionOpenedUrl, type IsLoadedExtension } from './extension-url-policy.js'
 import { keepOnOwnExtension, mayOpenExtensionPage } from './extension-popup-navigation.js'
@@ -17,14 +17,14 @@ export interface PopupPolicyDeps {
   readonly isLoaded: IsLoadedExtension
 }
 
-/** The one open browserAction popup, if any -- browser-action.ts's own
- * activateClick destroys a previous popup before ever creating a second
- * one, so there is never more than one to track. */
+/** The one open browserAction popup, if any: the platform destroys a previous
+ * popup before it creates another, so there is never more than one to track. */
 let currentPopup: {
   isDestroyed: () => boolean
   destroy: () => void
   readonly parent?: BaseWindow | undefined
   readonly webContents: WebContents
+  readonly onClosed: (listener: () => void) => void
 } | undefined
 
 /** The shell window the open popup was opened over, when `contents` is that popup's page. */
@@ -74,18 +74,16 @@ function lockNavigation (contents: WebContents, deps: PopupPolicyDeps): void {
 
 /** Gives every popup and MV2 background page the window-open policy above
  * the moment Electron creates it, and closes a popup when the tab it was
- * opened over navigates away. 'browser-action-popup-created' fires
- * synchronously right after the popup's own view is constructed
- * (browser-action.ts's own activateClick), before its page has had a chance
- * to load and call window.open() itself. */
-export function installPopupPolicy (host: ElectronChromeExtensions, deps: PopupPolicyDeps): void {
-  host.on('browser-action-popup-created', (popup) => {
+ * opened over navigates away. `onPopupCreated` runs synchronously right after
+ * the popup's own view is constructed, before its page has had a chance to
+ * load and call window.open() itself. */
+export function installPopupPolicy (host: ExtensionPlatform, deps: PopupPolicyDeps): void {
+  host.onPopupCreated((popup) => {
     setupWindowOpenPolicy(popup.webContents, deps)
     lockNavigation(popup.webContents, deps)
 
     // Chrome closes a popup the moment the tab it was opened over switches
-    // or navigates away -- neither is something popup.ts (generic vendored
-    // code, ADR-0043) can know about on its own, so it is wired here from
+    // or navigates away -- neither is something the platform knows about, so it is wired here from
     // the shell's own events instead. `closeCurrentPopup` is the tab-switch
     // half; the active tab's navigation is watched directly, since
     // tabLifecycle has no per-navigation event of its own (tab-lifecycle.ts's
@@ -107,10 +105,12 @@ export function installPopupPolicy (host: ElectronChromeExtensions, deps: PopupP
     // the real navigation that should have closed the popup.
     const closePopup = (details: { isMainFrame: boolean, isSameDocument: boolean }): void => {
       if (!details.isMainFrame || details.isSameDocument) return
-      if (!popup.isDestroyed()) popup.destroy()
+      // A turn later: taking a view away from inside Electron's own event ends the process.
+      setImmediate(() => { if (!popup.isDestroyed()) popup.destroy() })
     }
     activeTabWc?.on('did-start-navigation', closePopup)
-    popup.webContents.once('destroyed', () => {
+    // The popup's own end, not its page's: a crashed page is never closed, so it sends no `destroyed`.
+    popup.onClosed(() => {
       if (currentPopup === popup) currentPopup = undefined
       activeTabWc?.removeListener('did-start-navigation', closePopup)
     })

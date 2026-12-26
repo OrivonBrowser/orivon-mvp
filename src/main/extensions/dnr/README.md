@@ -165,8 +165,7 @@ whose only literal segments are under 3 characters).
 **`redirect.extensionPath` resolves against `chrome-extension://<extensionId>/`.** Chrome/Firefox
 resolve it against the calling extension's own origin. This engine has no origin registry of its
 own, so it assumes Orivon serves each extension's resources at `chrome-extension://<extensionId>/`,
-matching `vendor/electron-chrome-extensions`'s own convention of using the extension id as the
-host. If extensions ever get a different origin scheme, `dnr-engine.ts`'s `computeRedirectUrl`
+with the extension id as the host, as Chromium does. If extensions ever get a different origin scheme, `dnr-engine.ts`'s `computeRedirectUrl`
 is the one place to change. Unlike `redirect.url`/`redirect.transform`, it needs no scheme check
 of its own: the `chrome-extension://${extensionId}` prefix is a literal string this function
 builds, not a value any rule field controls, so it can never resolve to another scheme or another

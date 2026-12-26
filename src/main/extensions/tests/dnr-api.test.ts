@@ -1,9 +1,4 @@
-import { describe, expect, it, vi } from 'vitest'
-
-// dnr-api.ts imports the 'orivon:crx-extensions-router' virtual specifier at
-// module scope for setPermissionCheck (electron-chrome-extensions-lib.d.ts's
-// own header, and extension-host.test.ts's own doc on this same pattern).
-vi.mock('orivon:crx-extensions-router', () => ({ setPermissionCheck: vi.fn() }))
+import { describe, expect, it } from 'vitest'
 
 const { isStrippedPermissionName, toDnrRequest, toUpdateRuleOptions, toUpdateRulesetOptions } = await import('../dnr-api.js')
 

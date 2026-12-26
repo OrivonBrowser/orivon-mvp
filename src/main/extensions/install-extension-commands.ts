@@ -72,7 +72,7 @@ export function installExtensionCommands (options: InstallCommandKeysOptions): E
       }
     },
     host: extensionHost,
-    keyChanged: (extensionId, change) => { extensionHost()?.getRouter().sendEvent(extensionId, 'commands.onChanged', change) },
+    keyChanged: (extensionId, change) => { extensionHost()?.router.send(extensionId, 'commands.onChanged', change) },
     recordInvocation: recordExtensionInvocation,
     openSidePanel: (extensionId, tab, window) => openSidePanelFor(extensionId, tab, window),
     isHiddenTab: (tab) => !isVisibleExtensionTab(tab),

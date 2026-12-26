@@ -1,10 +1,8 @@
 // What an extension may put in an Orivon tab: a `chrome.tabs.create`,
-// `chrome.windows.create` or `chrome.tabs.update` URL, after the library's
-// own `validateExtensionUrl` (vendor/electron-chrome-extensions/src/browser/
-// api/common.ts) has already resolved it relative to the extension's origin
-// and refused `chrome:`/`javascript:`. That check is not enough on its own:
-// it still lets `file:`, `data:`, `orivon:` and `devtools:` through, every
-// one of them a route this shell already treats as chrome-privileged input
+// `chrome.windows.create` or `chrome.tabs.update` URL, after the platform has
+// resolved it against the extension's origin. Electron alone would let `file:`,
+// `data:`, `orivon:` and `devtools:` through, every one of them a route this
+// shell already treats as chrome-privileged input
 // everywhere else (src/main/browsing/omnibox.ts's own header makes the same
 // argument for the address bar). Pure function: no Electron import, so it is
 // unit-tested under plain vitest, matching src/main/extensions/README.md's
@@ -31,7 +29,7 @@ export type IsLoadedExtension = (id: string) => boolean
  *
  * Returns the exact string to load, or `undefined` for a refusal --
  * `rawUrl` is already close to absolute (an extension URL, or one the
- * library resolved against it), so this never falls back to a search the
+ * platform resolved against it), so this never falls back to a search the
  * way `parseOmniboxInput` does for typed address-bar text.
  */
 export function extensionOpenedUrl (rawUrl: string, isLoadedExtension: IsLoadedExtension): string | undefined {

@@ -220,7 +220,7 @@ describe('observer events', () => {
     fake.runs.get('onCompleted')?.(electronRequest({ statusCode: 200, statusLine: 'HTTP/1.1 200 OK', fromCache: false }))
     expect(host.send).toHaveBeenCalledTimes(1)
     const [channel, listenerId, dispatchId, eventName, details] = host.send.mock.calls[0] as [string, number, number, string, Record<string, unknown>]
-    expect([channel, listenerId, dispatchId, eventName]).toEqual(['crx-webRequest.dispatch', 4, 0, 'onCompleted'])
+    expect([channel, listenerId, dispatchId, eventName]).toEqual(['orivon-extensions:event:webRequest.dispatch', 4, 0, 'onCompleted'])
     expect(details).toMatchObject({ requestId: '1', url: 'https://cdn.example/a.js', type: 'script', tabId: 5, statusCode: 200, initiator: 'https://site.example' })
   })
 
@@ -556,7 +556,7 @@ describe('a page that no longer holds its listeners', () => {
     const host = fakeHost()
     dispatcher.addListener(apiEvent(host), 'onResponseStarted', 3, FILTER, [])
     fake.runs.get('onResponseStarted')?.(electronRequest())
-    expect((host.send.mock.calls[0] as unknown[]).slice(0, 4)).toEqual(['crx-webRequest.dispatch', 3, 0, 'onResponseStarted'])
+    expect((host.send.mock.calls[0] as unknown[]).slice(0, 4)).toEqual(['orivon-extensions:event:webRequest.dispatch', 3, 0, 'onResponseStarted'])
   })
 })
 

@@ -6,7 +6,7 @@
 //
 // Launched sandboxed (`launchElectron`'s `sandbox: true`, docs/open-
 // questions.md A289), so the 'service-worker'-type preload runs and
-// chrome.tabs is electron-chrome-extensions' own implementation, not
+// chrome.tabs is the extension platform's implementation, not
 // Electron's native partial one. Driven from the POPUP's own script
 // regardless: this file still seeds a real MV3 service worker
 // (background.js) as a ready fixture, but its own assertions never depend

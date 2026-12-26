@@ -3,7 +3,7 @@
 // own input to the gesture ledger. The decisions are side-panel-driver.ts's, the argument rules side-panel-api.ts's.
 import { app, WebContentsView } from 'electron'
 import type { WebContents } from 'electron'
-import { setActionClickInterceptor } from 'orivon:crx-extensions-browser-action'
+import { setExtensionPolicy } from '../extension-platform/policy.js'
 import { showContextMenu } from '../shell/context-menu.js'
 import { PANEL_POPOVER_BACKGROUND, resolveThemeColor } from '../shell/theme-colors.js'
 import type { ShellWindow } from '../shell/window-registry.js'
@@ -192,10 +192,12 @@ function makeRunner (ctx: ExtensionApiContext): SidePanelDriver {
     return () => { driver.openFromMenu(extensionId, window, tabId) }
   }
 
-  setActionClickInterceptor((extensionId, tab, base) => {
-    const window = ctx.shell()?.windows.all().find((candidate) => candidate.window === base)
-    if (window == null) return false
-    return driver.actionClick(extensionId, window, tab !== undefined && ctx.visibleTab(tab) ? tab.id : undefined)
+  setExtensionPolicy({
+    takesClick: (extensionId, tab, base) => {
+      const window = ctx.shell()?.windows.all().find((candidate) => candidate.window === base)
+      if (window == null) return false
+      return driver.actionClick(extensionId, window, tab !== undefined && ctx.visibleTab(tab) ? tab.id : undefined)
+    }
   })
 
   return {

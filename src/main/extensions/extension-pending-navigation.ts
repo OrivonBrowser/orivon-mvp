@@ -1,6 +1,6 @@
 // Whether a page has a main-frame navigation that started and has not yet committed or failed. An
 // extension's popup opened over such a page must outlive the commit, which takes the keyboard from it
-// (the library's popup.ts, UPSTREAM.md patch 68). Tied to Electron only through the events it listens to.
+// (the platform's popup). Tied to Electron only through the events it listens to.
 import type { WebContents } from 'electron'
 
 /** The part of a WebContents this needs. */

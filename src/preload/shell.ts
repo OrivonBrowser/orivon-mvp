@@ -8,7 +8,7 @@ import type { Web3Score } from '../main/browsing/site-trust.js'
 import type { PanelAnchor } from '../main/networks/networks-panel.js'
 import type { SiteInfoPage } from '../main/permissions/site-info-panel.js'
 import type { PressButton } from '../main/shell/press-stamps.js'
-import { injectBrowserAction } from '../../vendor/electron-chrome-extensions/src/browser-action.js'
+import { defineToolbarActions } from './toolbar-actions/define.js'
 
 // Loaded ONLY by the chrome view (src/main/shell/window.ts) -- the tab strip
 // and toolbar UI. Privileged: this is the one preload that may issue tab
@@ -210,12 +210,9 @@ const api: OrivonShell = {
 
 if (expectedUrl !== undefined && location.href === expectedUrl) {
   contextBridge.exposeInMainWorld('orivonShell', api)
-  // Defines `<browser-action>`/`<browser-action-list>` (ADR-0043) -- only
-  // once the gate above has passed, same as orivonShell itself. The
-  // element's own `partition` attribute (index.html) says which session's
-  // extensions it shows; extension-host.ts's partition.ts resolver is what
-  // makes that string reach session.defaultSession.
-  injectBrowserAction()
+  // Defines `<browser-action-list>` (ADR-0043), only once the gate above has passed, as orivonShell itself. The
+  // element's `partition` attribute (index.html) names the session whose extensions it shows.
+  defineToolbarActions()
 } else {
   // Neither string is a secret in the chrome's own process, and a chrome
   // that silently lost its bridge would otherwise show nothing at all.

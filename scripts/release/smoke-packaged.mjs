@@ -20,7 +20,8 @@ import { isInvokedDirectly } from '../lib/cli.mjs'
 export const STARTUP_TIMEOUT_MS = 300_000
 const PROBE_TIMEOUT_MS = 5_000
 // The bundled extension installs after the shell renders, while the window is already in use.
-export const BUNDLED_EXTENSION_MS = 60_000
+/** ORIVON_SMOKE_EXTENSION_MS sets it for a package this machine can only run translated. */
+export const BUNDLED_EXTENSION_MS = Number(process.env.ORIVON_SMOKE_EXTENSION_MS) || 60_000
 const SHELL_PAGE = /^orivon-shell:\/\/renderer\/index\.html(?:[?#].*)?$/
 const RENDERED = "document.readyState === 'complete' && document.body !== null && document.body.childElementCount > 0"
 

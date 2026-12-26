@@ -130,3 +130,18 @@ describe('mayDefine(code, installer)', () => {
     })
   }
 })
+
+describe('answers that are kept', () => {
+  it('gives the same answer again, which nobody can change', () => {
+    const first = parseStandardCode('KEPT_1_2_READONLY@a.eth')
+    expect(parseStandardCode('KEPT_1_2_READONLY@a.eth')).toBe(first)
+    expect(Object.isFrozen(first)).toBe(true)
+    expect(parseStandardCode('not a code')).toBeNull()
+    expect(parseStandardCode('not a code')).toBeNull()
+  })
+
+  it('stays right past the number it keeps', () => {
+    for (let i = 0; i < 5000; i++) expect(parseStandardCode(`MANY_1_${i % 1000}@d${i}.eth`)?.definer).toBe(`d${i}.eth`)
+    expect(parseStandardCode('KEPT_1_2')).toEqual({ name: 'KEPT', major: 1, minor: 2 })
+  })
+})

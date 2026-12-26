@@ -7,12 +7,11 @@ import { openWebContent } from '../../startup/web-ready.js'
 // Web pages may load: the web-ready tests are the ones that hold the gate shut.
 openWebContent()
 
-// Same mocking shape as extension-host.test.ts's own header: every module
-// extension-host.ts imports at module scope is mocked, and the mocked
-// 'orivon:crx-extensions' class exposes spies for every method
+// Same mocking shape as extension-host.test.ts's own header: the platform
+// extension-host.ts builds is mocked, and the mocked class exposes spies for every method
 // attachExtensionShell's own tabLifecycle callbacks call, so this suite can
-// drive those callbacks directly and assert what the (fake) library was
-// told, without a real ElectronChromeExtensions or a real BrowserWindow.
+// drive those callbacks directly and assert what the (fake) platform was
+// told, without a real platform or a real BrowserWindow.
 
 let capturedOptions: any
 let lastInstance: any
@@ -34,11 +33,11 @@ vi.mock('electron', () => ({
   }
 }))
 
-vi.mock('orivon:crx-extensions', () => ({
-  ElectronChromeExtensions: class {
-    static handleCRXProtocol = vi.fn()
-    static fromSession (target: any) { return target?.isDefault === true ? lastInstance : undefined }
-    on = vi.fn()
+vi.mock('../../extension-platform/platform.js', () => ({
+  ExtensionPlatform: class {
+    static serveIcons = vi.fn()
+    static of (target: any) { return target?.isDefault === true ? lastInstance : undefined }
+    onPopupCreated = vi.fn()
     addTab = vi.fn()
     removeTab = vi.fn()
     moveTab = vi.fn()
@@ -51,24 +50,8 @@ vi.mock('orivon:crx-extensions', () => ({
     }
   }
 }))
-
-vi.mock('orivon:crx-extensions-partition', () => ({ setSessionPartitionResolver: vi.fn() }))
-vi.mock('orivon:crx-extensions-router', () => ({
-  callingExtensionId: vi.fn(),
-  setRemoteMessageSenderCheck: vi.fn(),
-  setMessageSenderIdCheck: vi.fn(),
-  setEventListenerFilter: vi.fn(),
-  isSandboxPageUrl: vi.fn()
-}))
-vi.mock('orivon:crx-extensions-cookies', () => ({ setCookieHostAccessCheck: vi.fn() }))
-vi.mock('orivon:crx-extensions-tabs', () => ({ setUrlPatternMatcher: vi.fn(), setTabUrlAccessCheck: vi.fn(), setTabHostAccessCheck: vi.fn() }))
-vi.mock('orivon:crx-extensions-browser-action', () => ({ setTabCaptureInvocationRecorder: vi.fn(), setPopupHost: vi.fn(), setOpenPopupAnchor: vi.fn() }))
-vi.mock('orivon:crx-extensions-tab-capture', () => ({
-  setTabCaptureInvocationCheck: vi.fn(),
-  setTabCaptureGrantRecorder: vi.fn(),
-  setTabCaptureConsumedCheck: vi.fn(),
-  setTabCaptureStateListener: vi.fn()
-}))
+vi.mock('../../extension-platform/calling-extension.js', () => ({ callingExtensionId: vi.fn() }))
+vi.mock('../../extension-platform/sandbox-pages.js', () => ({ isSandboxPageUrl: vi.fn() }))
 
 const { createExtensionHost, attachExtensionShell } = await import('../extension-host.js')
 const { session: mockedSession } = await import('electron')
@@ -110,7 +93,7 @@ describe('extension-host: tabActivated on an untracked tab (an orivon: page or a
     getExtension.mockReset()
   })
 
-  it('clears the library\'s active tab for that window instead of leaving it stale', () => {
+  it('clears the platform\'s front tab for that window instead of leaving it stale', () => {
     getExtension.mockReturnValue(null)
     createExtensionHost('preload.js')
     const { subscribed, findTab, shellWindow } = buildShell()
@@ -148,7 +131,7 @@ describe('extension-host: tabActivated for a tab whose window was destroyed', ()
     getExtension.mockReset()
   })
 
-  it('tells the library nothing: no tab is in front of a window that ended', () => {
+  it('tells the platform nothing: no tab is in front of a window that ended', () => {
     getExtension.mockReturnValue(null)
     createExtensionHost('preload.js')
     const { subscribed, findTab, shellWindow } = buildShell()
@@ -209,7 +192,7 @@ describe('extension-host: a tab opened behind the page in front', () => {
     expect(lastInstance.clearActiveTab).toHaveBeenCalledWith(shellWindow.window)
   })
 
-  it('leaves the library\'s front tab alone behind a page it tracks', () => {
+  it('leaves the platform\'s front tab alone behind a page it tracks', () => {
     getExtension.mockReturnValue(null)
     createExtensionHost('preload.js')
     const { subscribed, shellWindow } = buildShell()
@@ -230,7 +213,7 @@ describe('extension-host: viewReplaced adds the new tab before removing the old 
     getExtension.mockReset()
   })
 
-  it('so a one-tab window is never seen as empty in between (store.ts\'s own "clear window if it has no remaining tabs" cleanup, which would otherwise delete and re-add the window)', () => {
+  it('so a one-tab window is never seen as empty in between (the record\'s "forget a window with no tab left" cleanup, which would otherwise delete and re-add the window)', () => {
     getExtension.mockReturnValue(null)
     createExtensionHost('preload.js')
     const { subscribed } = buildShell()
@@ -258,7 +241,7 @@ describe('extension-host: viewReplaced for a tab behind the one in front (a tab 
     getExtension.mockReset()
   })
 
-  it('does not bring the replaced tab to the front, and tells the library which tab still is', () => {
+  it('does not bring the replaced tab to the front, and tells the platform which tab still is', () => {
     getExtension.mockReturnValue(null)
     createExtensionHost('preload.js')
     const { subscribed, findTab } = buildShell()
@@ -272,7 +255,7 @@ describe('extension-host: viewReplaced for a tab behind the one in front (a tab 
     const win = { id: 1 } as unknown as BaseWindow
     subscribed.tabCreated(front, win)
     subscribed.tabCreated(oldWc, win)
-    // The library calls the shell back as it takes the tab in, as it does when a tab is added.
+    // The platform calls the shell back as it takes the tab in, as it does when a tab is added.
     lastInstance.addTab.mockImplementation((added: WebContents) => { capturedOptions.selectTab(added) })
 
     subscribed.viewReplaced(oldWc, newWc, win)
@@ -295,23 +278,37 @@ describe('extension-host: window-open policy for popups and MV2 background pages
     createExtensionHost('preload.js')
     buildShell()
 
-    const onPopupCreated = lastInstance.on.mock.calls.find((call: any[]) => call[0] === 'browser-action-popup-created')?.[1]
+    const onPopupCreated = lastInstance.onPopupCreated.mock.calls[0]?.[0]
     expect(onPopupCreated).toBeInstanceOf(Function)
 
     const setWindowOpenHandler = vi.fn()
-    const once = vi.fn()
     const isDestroyed = vi.fn(() => false)
     const destroy = vi.fn()
-    onPopupCreated({ webContents: { setWindowOpenHandler, once, on: vi.fn() }, isDestroyed, destroy })
+    onPopupCreated({ webContents: { setWindowOpenHandler, on: vi.fn() }, isDestroyed, destroy, onClosed: vi.fn() })
 
     expect(setWindowOpenHandler).toHaveBeenCalledTimes(1)
     const handler = setWindowOpenHandler.mock.calls[0]?.[0]
     expect(handler({ url: 'https://example.com/', referrer: { url: '' } })).toEqual({ action: 'deny' })
-    // The popup-lifecycle wiring (tab switch/navigation closing it) also
-    // registers a one-shot cleanup on the popup's own webContents
-    // 'destroyed' -- this fake models enough of a real WebContents for
-    // that registration to succeed, the same as setWindowOpenHandler above.
-    expect(once).toHaveBeenCalledWith('destroyed', expect.any(Function))
+  })
+
+  it('leaves the tab under a popup when the popup closes, though a crashed page never ends', () => {
+    getExtension.mockReturnValue(null)
+    createExtensionHost('preload.js')
+    const under = { on: vi.fn(), removeListener: vi.fn() }
+    const shell = { window: { id: 1 }, tabs: { activeWebContents: () => under } }
+    const services = {
+      windows: { all: () => [shell], focused: () => shell, findTab: vi.fn() },
+      tabLifecycle: { subscribe: vi.fn() },
+      settings: { onChange: () => () => {} }
+    } as unknown as ShellServices
+    attachExtensionShell({} as unknown as SubsystemContext, services, {} as any)
+
+    const onClosed = vi.fn()
+    const page = { setWindowOpenHandler: vi.fn(), once: vi.fn(), on: vi.fn() }
+    lastInstance.onPopupCreated.mock.calls[0]?.[0]({ webContents: page, parent: shell.window, isDestroyed: () => false, destroy: vi.fn(), onClosed })
+    expect(under.on).toHaveBeenCalledWith('did-start-navigation', expect.any(Function))
+    onClosed.mock.calls[0]?.[0]()
+    expect(under.removeListener).toHaveBeenCalledWith('did-start-navigation', under.on.mock.calls[0]?.[1])
   })
 
   it('opens what a popup\'s page opens in the window the popup hangs under, not the newest or the focused one', () => {
@@ -327,10 +324,10 @@ describe('extension-host: window-open policy for popups and MV2 background pages
     attachExtensionShell({} as unknown as SubsystemContext, services, {} as any)
     getExtension.mockImplementation((id: string) => (id === 'abcdefghijklmnopabcdefghijklmnop' ? {} : null))
 
-    const onPopupCreated = lastInstance.on.mock.calls.find((call: any[]) => call[0] === 'browser-action-popup-created')?.[1]
+    const onPopupCreated = lastInstance.onPopupCreated.mock.calls[0]?.[0]
     const setWindowOpenHandler = vi.fn()
     const popupPage = { setWindowOpenHandler, once: vi.fn(), on: vi.fn(), getURL: () => 'chrome-extension://abcdefghijklmnopabcdefghijklmnop/popup.html' }
-    onPopupCreated({ webContents: popupPage, parent: older.window, isDestroyed: () => false, destroy: vi.fn() })
+    onPopupCreated({ webContents: popupPage, parent: older.window, isDestroyed: () => false, destroy: vi.fn(), onClosed: vi.fn() })
     setWindowOpenHandler.mock.calls[0]?.[0]({ url: 'chrome-extension://abcdefghijklmnopabcdefghijklmnop/help.html', referrer: { url: '' } })
 
     expect(older.tabs.openTrusted).toHaveBeenCalledTimes(1)
@@ -373,7 +370,7 @@ describe('extension-host: a tab handed to another window', () => {
     getExtension.mockReset()
   })
 
-  it('is moved in the library, never removed and added again', () => {
+  it('is moved in the platform, never removed and added again', () => {
     getExtension.mockReturnValue(null)
     createExtensionHost('preload.js')
     const { subscribed } = buildShell()
@@ -412,7 +409,7 @@ describe('extension-host: what extensions add to a page\'s right-click menu', ()
     getExtension.mockReset()
   })
 
-  it('comes from the library for an ordinary tab, and from nowhere for a tab it does not track', async () => {
+  it('comes from the platform for an ordinary tab, and from nowhere for a tab it does not track', async () => {
     getExtension.mockReturnValue(null)
     createExtensionHost('preload.js')
     const { subscribed } = buildShell()
@@ -427,7 +424,7 @@ describe('extension-host: what extensions add to a page\'s right-click menu', ()
     expect(pageMenuItems(untracked, params)).toEqual([])
   })
 
-  it('comes from the library for a tab whose site holds Orivon permissions, as for any other', async () => {
+  it('comes from the platform for a tab whose site holds Orivon permissions, as for any other', async () => {
     getExtension.mockReturnValue(null)
     createExtensionHost('preload.js')
     const granted = { broker: { app: { hasGrantsSync: () => true } } } as unknown as SubsystemContext
@@ -448,11 +445,11 @@ describe('extension-host: isVisibleExtensionTab, the one rule for a tab an exten
     internalPageOf.mockReset().mockReturnValue(undefined)
   })
 
-  // The origin of every tab below holds Orivon grants: the rule asks the library's own store and the internal pages, nothing else.
+  // The origin of every tab below holds Orivon grants: the rule asks the platform's own record and the internal pages, nothing else.
   const granted = { broker: { app: { hasGrantsSync: () => true } } } as unknown as SubsystemContext
   const tabIn = (session: unknown): WebContents => ({ session, isDestroyed: () => false, getURL: () => 'https://granted.example/' }) as unknown as WebContents
 
-  it('is true for a tab the library tracks, a granted site\'s included', async () => {
+  it('is true for a tab the platform tracks, a granted site\'s included', async () => {
     getExtension.mockReturnValue(null)
     createExtensionHost('preload.js')
     const { subscribed } = buildShell(granted)
@@ -462,7 +459,7 @@ describe('extension-host: isVisibleExtensionTab, the one rule for a tab an exten
     expect(isVisibleExtensionTab(tab)).toBe(true)
   })
 
-  it('is false for a tab in a session with no extensions, which the library never learns of', async () => {
+  it('is false for a tab in a session with no extensions, which the platform never learns of', async () => {
     getExtension.mockReturnValue(null)
     createExtensionHost('preload.js')
     const { subscribed } = buildShell(granted)

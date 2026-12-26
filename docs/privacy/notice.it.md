@@ -1,6 +1,6 @@
 # Informativa sulla privacy
 
-Versione dell'informativa: 5
+Versione dell'informativa: 6
 
 Orivon Browser tiene la cronologia della tua navigazione sul tuo computer. Questa pagina dice che cosa ne esce,
 perché, e che cosa puoi fare. È scritta per chi usa il browser; l'elenco tecnico che la sostiene

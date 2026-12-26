@@ -1,6 +1,6 @@
 # Privacy notice
 
-Notice version: 5
+Notice version: 6
 
 Orivon Browser keeps your browsing history on your computer. This page says what leaves it, why, and
 what you can do about it. It is written for the person using the browser; the engineering list

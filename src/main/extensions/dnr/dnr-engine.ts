@@ -95,7 +95,7 @@ function computeRedirectUrl(matchedRule: VendorMatchedRule, requestURI: URL): st
   }
   if (redirect.extensionPath) {
     // Orivon serves an extension's own resources at chrome-extension://<id>/,
-    // matching electron-chrome-extensions's convention (extensionId is the
+    // the extension's own origin (extensionId is the
     // host). See this directory's README section Design notes.
     return `chrome-extension://${extensionId}${redirect.extensionPath}`
   }

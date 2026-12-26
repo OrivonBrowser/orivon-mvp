@@ -27,9 +27,23 @@ const ALL_DIGITS = /^[0-9]+$/
 const DNS_LABEL = /^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$/
 const GROUP_ID = /^[a-z][a-z0-9-]{0,31}$/
 
-/** Splits `NAME_MAJOR_MINOR[_PROFILE][@definer]`; null for anything else. */
+/** How many codes are kept read. A profile meets a few hundred; past this the record starts again, so nothing a site sends can grow it. */
+const KEPT_CODES = 2000
+const kept = new Map<string, ParsedStandardCode | null>()
+
+/** Splits `NAME_MAJOR_MINOR[_PROFILE][@definer]`; null for anything else. A start asks about the same few codes thousands of times, so an answer is kept. */
 export function parseStandardCode (text: string): ParsedStandardCode | null {
   if (typeof text !== 'string' || text.length === 0 || text.length > MAX_CODE_LENGTH) return null
+  const known = kept.get(text)
+  if (known !== undefined) return known
+  const parsed = readCode(text)
+  if (parsed !== null) Object.freeze(parsed)
+  if (kept.size >= KEPT_CODES) kept.clear()
+  kept.set(text, parsed)
+  return parsed
+}
+
+function readCode (text: string): ParsedStandardCode | null {
   const at = text.indexOf('@')
   const base = at === -1 ? text : text.slice(0, at)
   const definer = at === -1 ? undefined : text.slice(at + 1)

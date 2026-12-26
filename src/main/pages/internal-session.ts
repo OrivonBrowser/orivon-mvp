@@ -36,12 +36,10 @@ export function internalSession (): Session | undefined {
  * session is in memory. It changes what is stored, never what a page may do; Electron honours it only with
  * `standard`. `orivon-file` serves images and media, no script.
  *
- * `crx` is the extensions library's own scheme (ADR-0043), for the
+ * `crx` is the extension toolbar's scheme, for the
  * `<browser-action-list>` toolbar element's icon requests
- * (`vendor/electron-chrome-extensions/src/browser/api/browser-action.ts`'s
- * `handleCRXRequest`) -- `bypassCSP` is the same privilege upstream's own,
- * now-removed module-level call used, so an icon loads under the chrome
- * view's `img-src` list regardless of what else that CSP allows.
+ * (`ExtensionPlatform.serveIcons`) -- `bypassCSP` lets an icon load under the
+ * chrome view's `img-src` list regardless of what else that CSP allows.
  *
  * `orivon-file` carries an app's own files to its page (sessions/app-files-by-url.ts): `stream` for a
  * media element's `Range` requests, `corsEnabled` for an `<img crossorigin>`. */

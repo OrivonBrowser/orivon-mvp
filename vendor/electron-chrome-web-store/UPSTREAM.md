@@ -26,8 +26,8 @@
    previous state (nothing written, or the prior version still loaded) untouched. Reason: Orivon
    verifies CRX3 signatures itself rather than trusting the Chrome Web Store's transport.
 2. **Explicit preload path.** `src/browser/index.ts`: added `preloadPath?: string` to
-   `ElectronChromeWebStoreOptions`; used instead of `resolvePreloadPath()` when given. Same
-   reason as `electron-chrome-extensions`.
+   `ElectronChromeWebStoreOptions`; used instead of `resolvePreloadPath()` when given. Orivon
+   passes its own preload bundle.
 3. **Observable update checks.** `src/browser/types.ts`: added `UpdateCheckResult` and
    `WebStoreState.onUpdateCheck?`. `src/browser/updater.ts`'s `checkForUpdates` now calls
    `onUpdateCheck` once per checked extension (from `installChromeWebStoreOptions.onUpdateCheck`),
