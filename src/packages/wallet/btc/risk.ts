@@ -8,6 +8,7 @@ import { btcPayloadRiskWith } from '../../coin-lib/btc/btc-decoder.js'
 import type { BtcRisk } from '../../coin-lib/btc/btc-decoder.js'
 import { hasPsbtMagic } from '../../coin-lib/btc/psbt-inspect.js'
 import { BTC_BIP137, BTC_BIP322, BTC_PSBT, BTC_SWAP_REFUND } from '../../coin-lib/btc/payload-types.js'
+import { collectibleSpends } from './collectibles.js'
 import { ownedScripts } from './own.js'
 
 const RISK: Readonly<Record<BtcRisk, number>> = { low: 3, medium: 5, high: 8, severe: 10 }
@@ -18,5 +19,7 @@ export function btcRisk (payloadType: string, payload: Uint8Array, network: BtcN
   if (!isMessage && payloadType !== BTC_PSBT && payloadType !== BTC_SWAP_REFUND) return null
   if (hasPsbtMagic(payload) === isMessage) return null
   const owned = ownedScripts(keys)
-  return RISK[btcPayloadRiskWith(payload, { ...(network === undefined ? {} : { network }), owns: (script) => owned.has(hex.encode(script)) })]
+  const read = RISK[btcPayloadRiskWith(payload, { ...(network === undefined ? {} : { network }), owns: (script) => owned.has(hex.encode(script)) })]
+  // A coin that may carry a collectible is never a small matter, wherever its satoshis go.
+  return collectibleSpends(payload, network, keys).length > 0 ? Math.max(read, RISK.high) : read
 }

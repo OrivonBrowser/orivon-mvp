@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest'
 import { ECDSA_SCHEME } from '../../../coin-lib/btc/btc-paths.js'
 import { messagePayload } from '../../../coin-lib/btc/message-frame.js'
-import { BIP84, buildPsbt, MASTER_FINGERPRINT, ownAddress, ownScript, publicKeyAt } from '../../../coin-lib/btc/tests/psbt-fixtures.js'
+import { BIP84, BIP86, buildPsbt, MASTER_FINGERPRINT, ownAddress, ownScript, publicKeyAt } from '../../../coin-lib/btc/tests/psbt-fixtures.js'
 import type { SpendInput } from '../../../coin-lib/btc/tests/psbt-fixtures.js'
 import { createBtcRules } from '../provider.js'
 import { btcRisk } from '../risk.js'
@@ -54,5 +54,22 @@ describe('the cautions of a Bitcoin reading', () => {
     expect(await cautions(paying())).toEqual([])
     expect(await cautions(paying(), 'btc-swap-refund')).toEqual([])
     expect(await cautions(proof(), 'btc-bip322')).toEqual([])
+  })
+})
+
+describe('a spend of a coin at the Taproot receive address', () => {
+  const taproot = { scheme: 'bip340', path: BIP86(0), publicKey: publicKeyAt(BIP86(0)) }
+  const own = [...keys, taproot]
+  const toSelf = (): Uint8Array => psbt([spend(1_000_000n, { script: ownScript(BIP86(0), 'p2tr'), path: BIP86(0), kind: 'p2tr' })], [{ script: change, amount: 999_000n }])
+
+  it('is High even between the person\'s own addresses, and is cautioned of with the coin and the address', async () => {
+    expect(btcRisk('btc-psbt', toSelf(), 'mainnet', own)).toBeGreaterThanOrEqual(8)
+    const reply = await rules['read']!({ use: async () => null }, 'BTC_0_1', { scheme: ECDSA_SCHEME, path: BIP86(0), payloadType: 'btc-psbt', payload: toSelf(), context: { network: 'mainnet' } }, own, {}, null)
+    expect(reply.facts.chips[0]).toEqual({ kind: 'caution', text: 'A collectible on your Taproot address may move too' })
+    expect(reply.facts.rows[0].value).toContain(ownAddress(BIP86(0), 'p2tr'))
+  })
+
+  it('says nothing of it for a coin at another address', async () => {
+    expect(await cautions(paying())).toEqual([])
   })
 })
