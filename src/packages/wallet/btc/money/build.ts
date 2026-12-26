@@ -27,6 +27,12 @@ export type BuildReply =
 const MAX_TEXT = 262_144
 /** Room the signed answer needs beside the request, for each input: the signature and key in the PSBT and the witness again in the transaction, in hex. */
 const SIGNED_TEXT_PER_INPUT = 600
+/** The bytes of an output beside its script: its amount and the script's length. */
+const OUTPUT_BYTES_BESIDE_SCRIPT = 9
+
+/** The room a request of `inputs` and `outputs` leaves for its signed answer, which holds each output again, in the transaction, in hex. */
+export const signedRoom = (inputs: number, outputs: ReadonlyArray<{ readonly script: Uint8Array }>): number =>
+  outputs.reduce((room, { script }) => room + 2 * (script.length + OUTPUT_BYTES_BESIDE_SCRIPT), inputs * SIGNED_TEXT_PER_INPUT)
 /** The share of the rate a deposit must pay, in percent: the size of a transaction is estimated before it is signed, so a hair under the rate is not a refusal. */
 const RATE_FLOOR_PERCENT = 95n
 
@@ -134,7 +140,7 @@ export async function btcBuild (node: BtcNode, move: BtcMove, from: SigningSourc
     if (fee < 0n || fee > BigInt(MAX_BTC_FEE_RATE) * size) return no('the fee of the payment is above what Orivon pays')
     if (move.feeRate !== undefined && fee * 100n < BigInt(Math.ceil(move.feeRate)) * size * RATE_FLOOR_PERCENT) return no('the fee of the payment is below the rate asked for this deposit')
     const operation: CryptoOperation = { name: 'signTransaction', args: [made] }
-    const text = encodePlain(operation as unknown as PlainValue, MAX_TEXT - views.length * SIGNED_TEXT_PER_INPUT)
+    const text = encodePlain(operation as unknown as PlainValue, MAX_TEXT - signedRoom(views.length, viewOutputs(tx)))
     return text === null ? 'too-large' : { ok: true, operation: text, fee: fee.toString() }
   }
 }
