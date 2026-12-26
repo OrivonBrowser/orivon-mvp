@@ -58,7 +58,7 @@ export function installToolbarElements (bridge: ToolbarBridge, config: ToolbarCo
     else element.setAttribute(name, value)
   }
 
-  const valuesFor = (action: ToolbarAction, tab: number): ActionValues => {
+  const valuesFor = (action: ToolbarAction, tab: number): { [K in Exclude<keyof ActionValues, 'popup'>]: ActionValues[K] | undefined } => {
     const own: ActionValues = (tab >= 0 ? action.tabs?.[tab] : undefined) ?? {}
     return {
       title: own.title ?? action.title,

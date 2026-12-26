@@ -16,13 +16,6 @@ vi.mock('../../popup/popup.js', () => ({ createPopup: vi.fn() }))
 const visibility = (id: string): boolean => extensionPolicy().showsAction(id)
 const menuBuilder = (id: string): Array<Record<string, unknown>> =>
   (extensionPolicy().buildActionMenu?.(id, [], {} as Session) ?? []) as unknown as Array<Record<string, unknown>>
-vi.mock('orivon:crx-extensions-browser-action', async () => {
-  const policy = await import('../../policy.js')
-  return {
-    setActionVisibilityCheck: (check: (id: string) => boolean) => { policy.setExtensionPolicy({ showsAction: check }) },
-    setActionMenuBuilder: (builder: never) => { policy.setExtensionPolicy({ buildActionMenu: builder }) }
-  }
-})
 let sidePanelAction: (() => void) | undefined
 vi.mock('../../../extensions/side-panel-runner.js', () => ({ sidePanelMenuAction: () => sidePanelAction }))
 vi.mock('../../../extensions/extensions-view-runner.js', () => ({
