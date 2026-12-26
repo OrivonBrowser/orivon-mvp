@@ -18,7 +18,7 @@ export const MEMPOOL_GIVE_UP_MS = 72 * 3_600_000
 export const SEEN_STEP_MS = 600_000
 
 /** Why a deposit is given up once the time its facilitator gave for it has passed with nothing sent: it is never sent after it. */
-export const DEPOSIT_LATE_FAILURE = 'the deposit was not sent in time, so it is never sent'
+export const DEPOSIT_LATE_FAILURE = 'it was not sent in time, so it is never sent'
 
 const DROPPED_FAILURE = 'the network dropped the payment'
 
@@ -150,8 +150,8 @@ export async function advanceTransfer (deps: TransferDeps, state: LegState, sign
     const again = await deps.port.send(current, signal)
     return again === 'sent' || again === 'unknown' ? stampSend(deps.graces, current) : current
   }
-  // One that may not be sent again is given the grace from the last time a node showed it too: no send of it will follow a node that did not list it for a moment.
-  if (isShown(seen) && options.send === false && hasPlace(current)) deps.graces.sends.set(current.txid, deps.graces.monotonic())
+  // The grace counts from the last time a node showed the transaction too: one that a block has just taken is refused like one another took the place of, before its receipt is served.
+  if (isShown(seen) && hasPlace(current)) deps.graces.sends.set(current.txid, deps.graces.monotonic())
   if (isShown(seen)) return shown(deps, options.send === false && hasPlace(current) && current.phase === 'signed' ? { ...current, phase: 'broadcast' } : current, seen)
   if (options.send === false && current.phase === 'signed' && !sendRecorded(current, deps.graces) && !sentLately(current, deps.graces)) {
     return hasPlace(current) ? dropped(deps.places, current, DEPOSIT_LATE_FAILURE) : failed(current, DEPOSIT_LATE_FAILURE)

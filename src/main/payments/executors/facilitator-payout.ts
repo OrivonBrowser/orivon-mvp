@@ -5,6 +5,7 @@
 // input of the payout, since any contract can write a log. What `status` answers is read here too, and only as far as these shapes allow.
 
 import { BITCOIN_CODE } from '../../../payments/assets.js'
+import { readText } from '../../../payments/check-quote.js'
 import { settledAt } from '../../../standards/coins/index.js'
 import { bytesToHex, hexToBytes } from '@noble/hashes/utils.js'
 import { TRANSFER_TOPIC } from '../../../trust/payment-pins.js'
@@ -75,7 +76,15 @@ const PROOF = /^[0-9a-f]{64}$/
 /** An invoice is kept by its payment hash, which is how a leg that pays one is told from a leg that pays an address: no address of a coin is 64 hexadecimal digits. */
 const PAYMENT_HASH = /^[0-9a-f]{64}$/
 const DELIVERED = /^\d{1,40}$/
-const WORDS = /^[^\u0000-\u001f\u007f-\u009f\u2028-\u202e\u2066-\u2069]{1,160}$/
+const MAX_WORDS = 160
+/** The marks that set a direction, ordinary in Hebrew and Arabic text; the record refuses them, so they are taken out. */
+const DIRECTION_MARKS = /[\u200e\u200f]/g
+
+/** The words as the stored record reads them (`readText`): words it could not read back would keep the whole state from being saved. */
+function wordsOf (value: unknown): string | undefined {
+  const words = typeof value === 'string' ? readText(value.replace(DIRECTION_MARKS, ''), MAX_WORDS) : undefined
+  return words === '' ? undefined : words
+}
 
 export function readAnswer (raw: unknown): StatusAnswer {
   const fields = typeof raw === 'object' && raw !== null && !Array.isArray(raw) ? raw as Record<string, unknown> : {}
@@ -83,13 +92,14 @@ export function readAnswer (raw: unknown): StatusAnswer {
   const lower = (value: unknown): string | undefined => typeof value === 'string' ? value.toLowerCase() : undefined
   const transaction = lower(fields['transaction'])
   const proof = lower(fields['proof'])
-  const { delivered, words } = fields
+  const { delivered } = fields
+  const words = wordsOf(fields['words'])
   return {
     state,
     ...(transaction !== undefined && TRANSACTION.test(transaction) ? { transaction } : {}),
     ...(typeof delivered === 'string' && DELIVERED.test(delivered) ? { delivered: BigInt(delivered) } : {}),
     ...(proof !== undefined && PROOF.test(proof) ? { proof } : {}),
-    ...(typeof words === 'string' && WORDS.test(words) ? { words } : {})
+    ...(words === undefined ? {} : { words })
   }
 }
 
@@ -132,7 +142,8 @@ async function inBlock (eth: EthPort, chainId: number, transaction: string, sign
 async function tokenPayout (eth: EthPort, claims: Set<string>, state: LegState, said: StatusAnswer, ownBlock: number, signal: AbortSignal): Promise<Payout> {
   const { token, to, amount, senders } = state.expected
   const transaction = said.transaction
-  if (token === undefined || transaction === undefined || transaction === state.txid) return WAITING
+  // A transaction the person signed for a leg is nobody's payout: what it moved is already counted as that leg's.
+  if (token === undefined || transaction === undefined || transaction === state.txid || claims.has(transaction)) return WAITING
   // A busy payee receives other payers' payments of the same token, so one Transfer is not enough. A leg paid in Bitcoin has its payout on Ethereum mainnet.
   const chainId = state.chainId ?? 1
   const named = await inBlock(eth, chainId, transaction, signal)
@@ -145,13 +156,15 @@ async function tokenPayout (eth: EthPort, claims: Set<string>, state: LegState, 
 }
 
 /** What the facilitator's `sent` means for an Ether, Bitcoin or invoice payout. */
-async function sentPayout (ports: PaymentPorts, state: LegState, said: StatusAnswer, ownBlock: number, signal: AbortSignal): Promise<Payout> {
+async function sentPayout (ports: PaymentPorts, claims: ReadonlySet<string>, state: LegState, said: StatusAnswer, ownBlock: number, signal: AbortSignal): Promise<Payout> {
   const { to, amount, kind } = state.expected
   const least = BigInt(amount)
   if (kind === 'bitcoin' && PAYMENT_HASH.test(to)) return said.proof === undefined ? WAITING : { outcome: 'paid', amount: least, preimage: said.proof }
   const { transaction, delivered } = said
   if (transaction === undefined || delivered === undefined || delivered < least) return WAITING
   if (kind === 'ether') {
+    // A swap may pay in the leg's own transaction; another leg's pays nobody here.
+    if (transaction !== state.txid && claims.has(transaction)) return WAITING
     const named = await inBlock(ports.eth, state.chainId ?? 1, transaction, signal)
     return named === undefined || named.blockNumber < ownBlock ? WAITING : { outcome: 'paid', amount: delivered, transaction }
   }
@@ -169,7 +182,7 @@ export async function payout (deps: PayoutDeps, claims: Set<string>, facilitator
   // A step is taken with the leg's key and from its note: a leg that lacks either can take none, so it goes on being followed as one that waits.
   if (said.state === 'step') return { outcome: state.key === undefined || state.keep === undefined ? 'waiting' : 'step', ...words }
   if (said.state === 'waiting') return { outcome: 'waiting', ...words }
-  const paid = state.expected.kind === 'token' ? await tokenPayout(ports.eth, claims, state, said, ownBlock, signal) : await sentPayout(ports, state, said, ownBlock, signal)
+  const paid = state.expected.kind === 'token' ? await tokenPayout(ports.eth, claims, state, said, ownBlock, signal) : await sentPayout(ports, claims, state, said, ownBlock, signal)
   return paid.outcome === 'waiting' ? { outcome: 'waiting', ...words } : paid
 }
 

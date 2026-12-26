@@ -78,8 +78,12 @@ function memory (held: Record<string, EntryKind> = { '/pick': 'directory' }, opt
     realpath: async (path) => options.realpaths?.[path] ?? path,
     makeDirectory: async (path) => { entries.set(path, 'directory') },
     writeNew: async (path, text) => {
-      if (entries.has(path)) throw new Error('exists')
-      if (path === options.failWrite) throw new Error('disk full')
+      if (entries.has(path)) throw Object.assign(new Error('exists'), { code: 'EEXIST' })
+      // A disk that fills up has created the file before it fails.
+      if (path === options.failWrite) {
+        entries.set(path, 'file')
+        throw Object.assign(new Error('disk full'), { code: 'ENOSPC' })
+      }
       entries.set(path, 'file')
       texts.set(path, text)
     },
@@ -155,6 +159,22 @@ describe('writing the files into the folder', () => {
     expect(fs.entries.get(at('old'))).toBe('directory')
     expect(fs.entries.has(at('new'))).toBe(false)
     expect(fs.entries.has(at('b.txt'))).toBe(false)
+  })
+
+  it('removes the half-written file of the write that failed', async () => {
+    const fs = memory({ '/pick': 'directory' }, { failWrite: at('new', 'z.txt') })
+    expect(await saveToFolder('/pick', files('new/z.txt'), fs)).toMatchObject({ ok: false, outcome: 'failed' })
+    expect(fs.entries.has(at('new', 'z.txt'))).toBe(false)
+    expect(fs.entries.has(at('new'))).toBe(false)
+  })
+
+  it('leaves a file that someone else put there while it was saving', async () => {
+    const fs = memory()
+    const write = fs.writeNew
+    const late: FolderFs = { ...fs, writeNew: async (path, text) => { fs.entries.set(at('b.txt'), 'file'); await write(path, text) } }
+    expect(await saveToFolder('/pick', files('a.txt', 'b.txt'), late)).toMatchObject({ ok: false, outcome: 'failed' })
+    expect(fs.entries.get(at('b.txt'))).toBe('file')
+    expect(fs.entries.has(at('a.txt'))).toBe(false)
   })
 
   it('stops, and removes what it made, when a folder it made turns out to lead outside the folder', async () => {

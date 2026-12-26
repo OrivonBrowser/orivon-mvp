@@ -225,7 +225,7 @@ tells the node the answer.
 
 ## Decoders
 
-A decoder turns a payload into the plain facts the confirmation shows ("25 USDC to 0x12..ab, fee 0.40").
+A decoder turns a payload into the plain facts a confirmation can show ("25 USDC to 0x12..ab, fee 0.40").
 It is either:
 
 - **builtin**: `{ "kind": "builtin", "id": "..." }`, one of the decoders that ship in the browser; or
@@ -237,7 +237,10 @@ A decoder has no network, no storage and a time limit, and a third party's never
 process. A WebAssembly decoder runs in the decoder host (`src/main/standards/decoder-host/`), a utility
 process of its own, in a worker thread per decode; `decodeFacts` in
 `src/main/standards/builtin-decoders.ts` answers `unavailable` for one, and `createDecoderRunner`
-(`src/main/standards/decoder-runner.ts`) is what runs it. The WebAssembly ABI:
+(`src/main/standards/decoder-runner.ts`) is what runs it. In this build a WebAssembly decoder is run
+against its vectors when the integration is installed or updated, and no confirmation shows its facts:
+no rule says which bytes of a call it is given, so a third party's call is shown as its arguments.
+The WebAssembly ABI:
 
 - it imports nothing, and has no table whose maximum is missing or above 10,000 elements;
 - it exports `memory`, declared with a maximum of at most 256 pages, `alloc(length)` returning a

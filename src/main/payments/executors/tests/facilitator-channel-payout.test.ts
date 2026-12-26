@@ -1,3 +1,4 @@
+import { readAnswer } from '../facilitator-payout.js'
 import { describe, expect, it } from 'vitest'
 import { ATTACKER, channelRig, CONTRACT, OUTPUT, paidFor, PAYOUT, paying, quoteFor, USDC, word } from './channel-rig.js'
 import type { ChannelRig } from './channel-rig.js'
@@ -59,6 +60,20 @@ describe('a payout the facilitator names for a leg', () => {
     expect((await second.executor.advance(second.state, again.signal)).phase).toBe('done')
   })
 
+  it('is never the transaction of another leg of the person\'s own, which a later leg of this run or a restored record holds', async () => {
+    for (const restored of [false, true]) {
+      const r = channelRig()
+      const executor = r.executor()
+      const { state } = await waiting(r, executor)
+      const later = await executor.start(await r.confirm(), r.signal)
+      const judging = restored ? r.executor() : executor
+      if (restored) judging.adopt(later)
+      r.world.status = () => ({ state: 'sent', transaction: later.txid })
+      r.eth.world.receipts.set(later.txid, paying(later.txid, OUTPUT, 101, PAYEE, USDC, CONTRACT, state.txid))
+      expect((await judging.advance(state, r.signal)).phase, restored ? 'restored' : 'this run').toBe('confirming')
+    }
+  })
+
   it('ends the leg when the payout\'s own input carries the person\'s deposit and the light client checked it', async () => {
     const r = channelRig()
     const { executor, state } = await waiting(r)
@@ -106,5 +121,12 @@ describe('a payout the facilitator names for a leg', () => {
     const leg = await r.confirm()
     const state = await executor.start(leg, r.signal)
     expect(state.expected.senders).toEqual([CONTRACT])
+  })
+})
+
+describe('the words a facilitator says of a leg', () => {
+  it('are kept only as the record reads them: a direction mark is taken out, and other controls drop the words', () => {
+    expect(readAnswer({ state: 'waiting', words: 'sent\u200f to you\u200e' }).words).toBe('sent to you')
+    for (const words of ['a\nb', 'a\u202eb', '', '\u200f', 'x'.repeat(161)]) expect(readAnswer({ state: 'waiting', words }).words, JSON.stringify(words)).toBeUndefined()
   })
 })

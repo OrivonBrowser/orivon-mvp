@@ -18,6 +18,8 @@ export const CHANGED_TITLE_END = 'wants to do something outside its plan'
 const MAX_NAME = 50
 const MAX_WORDS = 90
 const MAX_DETAIL = 3600
+/** What "... and N more" may take, with its line breaks. */
+const COUNT_LINE_ROOM = 30
 
 /** One step as the card says it. */
 export interface CardStep {
@@ -60,20 +62,25 @@ function stepLines (step: CardStep, index: number): string {
   return `${head}\n    ${why === '' ? NO_REASON : `${AGENT_SAYS}"${why}"`}`
 }
 
-/** The lines of the card, cut to the room a question has, with a count of the steps left out. */
+/** The lines of the card, cut to the room a question has, with a count of the steps left out. The step a call added is what the card asks about, so room is kept for it. */
 function detailOf (steps: readonly CardStep[]): string {
-  const lines: string[] = []
+  const lines = steps.map(stepLines)
+  const added = steps.findIndex((step) => step.added === true)
+  const kept = added === -1 ? undefined : lines.splice(added, 1)[0]
+  // Room for the added step and for the count line that may stand above it.
+  const room = MAX_DETAIL - (kept === undefined ? 0 : kept.length + COUNT_LINE_ROOM)
+  const shown: string[] = []
   let used = 0
-  for (const [index, step] of steps.entries()) {
-    const line = stepLines(step, index)
-    if (used + line.length > MAX_DETAIL) {
-      lines.push(`... and ${String(steps.length - index)} more`)
+  for (const [index, line] of lines.entries()) {
+    if (used + line.length > room) {
+      shown.push(`... and ${String(lines.length - index)} more`)
       break
     }
-    lines.push(line)
+    shown.push(line)
     used += line.length + 1
   }
-  return lines.join('\n')
+  if (kept !== undefined) shown.push(kept)
+  return shown.join('\n')
 }
 
 /** The facts line that counts the steps: how many there are, and in words how many of them ask each time. */

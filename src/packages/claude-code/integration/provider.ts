@@ -215,8 +215,9 @@ export function createClaudeProvider (deps: ProviderDeps): ClaudeProvider {
       bump(counts.efforts, effort ?? 'none')
       if (wanted !== undefined && effort === undefined) counts.effortsDropped += 1
       const caller = context.siteId ?? context.partition ?? 'unknown'
-      const key = request.conversationId === undefined ? undefined : await keyOf(caller, request.conversationId)
-      const leasing = manager.lease(request, chosen.entry.id, effort, key)
+      // A conversation is kept in the site's space, which a Clear of its data replaces; the site id outlives a Clear.
+      const key = request.conversationId === undefined ? undefined : await keyOf(context.partition ?? caller, request.conversationId)
+      const leasing = manager.lease(request, chosen.entry.id, effort, key, { caller, ...(context.partition === undefined ? {} : { partition: context.partition }), ...(context.siteId === undefined ? {} : { siteId: context.siteId }) })
       try {
         lease = await whileWanted(leasing)
       } catch (error) {

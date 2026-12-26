@@ -16,6 +16,8 @@ export const MAX_ITEM_TEXT = 16_384
 
 /** Sessions open at once, and how long one may sit with no call before it is ended. */
 export const MAX_SESSIONS = 4
+/** The most sessions one caller may be answered in at once: one is always left for another caller. */
+export const MAX_BUSY_PER_CALLER = MAX_SESSIONS - 1
 export const SESSION_IDLE_MS = 10 * 60 * 1000
 /** How often idle sessions are looked for. */
 export const SWEEP_MS = 30 * 1000

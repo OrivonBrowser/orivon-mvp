@@ -35,6 +35,15 @@ describe('the order a `pay` step builds', () => {
     expect(orderOf(order({ accepts: [{ ...accept, amount: '0.000000001' }] }), CODES), 'finer than its own unit').toBeUndefined()
   })
 
+  it('states the unit of a test network\'s asset without its network, as the stored payment reads it, and keeps the asset paid', () => {
+    const asset = { code: 'ETH_0_1', asset: 'USDC@sepolia' }
+    const test = (decimals: number) => orderOf(order({ unit: { symbol: 'USDC@sepolia', decimals }, accepts: [{ ...accept, asset }] }), ['ETH_0_1'])
+    expect(test(6)?.offer.amount.unit).toBe('USDC')
+    expect(test(6)?.ask.unit).toEqual({ symbol: 'USDC', decimals: 6 })
+    expect(test(6)?.ask.accepts).toEqual([{ asset, amount: '0.5', until: 5 }])
+    expect(test(2), 'the browser\'s own decimals of the unit').toBeUndefined()
+  })
+
   it('counts a unit the browser lists in the browser\'s own decimals, which the person\'s limits are read in', () => {
     const codes = ['ETH_0_1']
     const ether = (decimals: number) => order({ unit: { symbol: 'ETH', decimals }, accepts: [{ ...accept, asset: { code: 'ETH_0_1', asset: 'ETH' } }] })

@@ -123,7 +123,7 @@ function acceptOf (route: Route, offer: PayOffer): OfferAccept | undefined {
 const finishesBefore = (route: Route, deadlineAt: number | undefined, now: number): boolean =>
   deadlineAt === undefined || now + (route.legs.length > 1 ? route.duration.worst : route.duration.expected) * 1000 < deadlineAt
 
-const destinationOf = (accept: OfferAccept, route: Route): string => route.legs[route.legs.length - 1]?.to.code === 'LN_0_1' ? accept.lightning ?? accept.to : accept.to
+const destinationOf = (accept: OfferAccept, route: Route): string => route.legs[route.legs.length - 1]?.to.code === 'LN_0_1' ? (accept.lightning ?? accept.to).toLowerCase() : accept.to // A QR code's capitals: prepared, remembered and stored in one spelling.
 
 /** What the sheet is drawn from. `selected` and `chosen` are planner ids; the page only ever sees `ids`. */
 interface Session {
