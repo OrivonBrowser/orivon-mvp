@@ -4,6 +4,7 @@
 // with no size; it does not decide who may define the code (mayDefine) or
 // whether an integration implements it (conformance).
 
+import { spellHidden } from './decoders/hidden-characters.js'
 import { USE_LIMITS } from '../contracts/index.js'
 import { isGroupId, parseStandardCode } from '../broker/policy/standard-code.js'
 import { SECTIONS, SHARE_GROUP } from './floors.js'
@@ -31,11 +32,11 @@ const MAX_ARGS = 8
 const TOP_REQUIRED = ['format', 'code', 'kind', 'title', 'waitWords', 'description', 'groups', 'functions', 'behaviour']
 const TOP_OPTIONAL = ['browserOnly', 'openToIntegrations', 'coreAnswered', 'keyedBy', 'profiles', 'decoder', 'nodeKind']
 
-/** Checks `input` (parsed JSON) as a module; every problem found is named, with its path. */
+/** Checks `input` (parsed JSON) as a module; every problem found is named, with its path. The names are the declaration's own, so their hidden characters are spelled. */
 export function validateModule (input: unknown): ModuleValidation {
   const errors: string[] = []
   const module = strictObject(input, 'module', TOP_REQUIRED, TOP_OPTIONAL, errors)
-  if (module === null) return { ok: false, errors }
+  if (module === null) return { ok: false, errors: errors.map(spellHidden) }
 
   if (module.format !== MODULE_FORMAT) errors.push(`format: must be ${JSON.stringify(MODULE_FORMAT)}`)
   const code = typeof module.code === 'string' ? parseStandardCode(module.code) : null
@@ -61,7 +62,7 @@ export function validateModule (input: unknown): ModuleValidation {
   }
   checkBehaviour(module.behaviour, argCounts, errors)
 
-  return errors.length === 0 ? { ok: true, module: input as StandardModule } : { ok: false, errors }
+  return errors.length === 0 ? { ok: true, module: input as StandardModule } : { ok: false, errors: errors.map(spellHidden) }
 }
 
 /** `nodeKind` is one of `NODE_KINDS` and only a network node has one. */
