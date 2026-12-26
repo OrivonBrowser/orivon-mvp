@@ -7,10 +7,11 @@ import { MASK } from '../../protocols/verifier-host/light-client/endpoint-mask.j
 /** What an address is called by: at most 32 characters, so a long run of letters and dots cannot make a search quadratic. */
 const SCHEME = '[A-Za-z][A-Za-z0-9+.-]{0,31}'
 /**
- * What follows `scheme://`, up to a space or a quote. An apostrophe is legal in a path, so it ends the address only when
- * nothing but punctuation follows it, as a closing quote's does.
+ * What follows `scheme://`, up to a space or a quote. An apostrophe is legal in a path and in credentials, so there it ends the
+ * address only when nothing but punctuation follows it, as a closing quote's does; a host has none, so one after it always does (`https://a.example's page`).
  */
-const BODY = '(?:[^\\s\'"<>`]|\'(?!(?:[,;:.!)\\]}]{0,8}(?:[\\s"<>`]|$)|,\')))+'
+const LEGAL = '(?:[^\\s\'"<>`]|\'(?!(?:[,;:.!)\\]}]{0,8}(?:[\\s"<>`]|$)|,\')))'
+const BODY = `(?=[^\\s'"<>\`])(?:[^\\s"<>\`/?#]*@)?[^\\s'"<>\`/?#]*(?:[/?#]${LEGAL}*)?`
 const ADDRESS = new RegExp(`(?<![A-Za-z0-9+.-])(${SCHEME})://(${BODY})`, 'g')
 
 const CLOSER_OF: Readonly<Record<string, string>> = { ')': '(', ']': '[', '}': '{' }
