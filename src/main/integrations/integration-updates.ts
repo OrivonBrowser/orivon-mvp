@@ -4,7 +4,7 @@
 // and whose files are others moves at the look as it does at a reload, with no question. A change of the name's publisher stops the
 // site's integrations until the person accepts it. Both are looked at from the integrations' own origins, never from an open tab, and
 // compared with what was accepted at the add, never with the site's own pin.
-import { judgePublisher, publisherWords } from '../../integrations/publisher.js'
+import { comparable, judgePublisher, publisherWords } from '../../integrations/publisher.js'
 import { recordToStop } from './held-principal.js'
 import { BoundedNotes, noteProblem } from '../diagnostics/problem-hook.js'
 import type { Publisher, StopReason } from '../../integrations/publisher.js'
@@ -33,7 +33,7 @@ import { nameUnproven, unprovenFiles } from './unproven-update.js'
 import type { Turns } from './turns.js'
 import type { UpdateKept } from './update-kept.js'
 import { filesNeededBy, installedOf, planUpdate, protocolRowsAddedBy } from './update-plan.js'
-import { CHANGED_WHILE_ASKED, HELD_BACK, NOTHING_LOADED, NOT_APPLIED, UNCHANGED, UPDATE_UNDONE, NOT_PROVEN } from './update-words.js'
+import { CHANGED_WHILE_ASKED, HELD_BACK, NOTHING_LOADED, NOT_APPLIED, UNCHANGED, UPDATE_UNDONE } from './update-words.js'
 import type { InstalledRow, UpdatePlan } from './update-plan.js'
 import { describeUpdate, keptOld, promptItemsOf, readUpdateAnswer, updateFits } from './update-prompt.js'
 import type { RunRefusal } from './run-refusals.js'
@@ -111,8 +111,8 @@ const ROUNDS = 2
 /** The refusals that say nothing of the files: the site did not answer, or the write failed. The next look tries the same files again. */
 const TRANSIENT: ReadonlySet<string> = new Set(['bundle-unavailable', 'not-saved', 'files-changed', 'list-moved'])
 
-/** Whether a baseline is of a kind a read that was not proven could have contradicted: an account that owns a name, or the key a DNS name names. */
-const comparable = (baseline: Publisher | undefined): boolean => baseline?.kind === 'owner' || baseline?.kind === 'dnslink'
+/** What the person is told when an update they pressed could not go on because the name behind the site was not proven. */
+const NOT_PROVEN = 'Who publishes this site could not be proven just now, so nothing was updated. Try again when the Ethereum node has synced.'
 
 type Asked =
   | { readonly outcome: 'update', readonly answers: ReadonlyMap<string, ItemAnswer> }

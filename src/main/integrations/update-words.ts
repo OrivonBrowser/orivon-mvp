@@ -17,6 +17,3 @@ export const HELD_BACK = 'An integration this version of Orivon cannot read runs
 
 /** What a report says of a version whose files did not pass their checks at a look, so the earlier files keep running: fixed, since a report names no site. */
 export const NOT_APPLIED = 'An update of an integration was not applied because its new files did not pass their checks, so the earlier files keep running.'
-
-/** What the person is told when an update they pressed could not go on because the name behind the site was not proven. */
-export const NOT_PROVEN = 'Who publishes this site could not be proven just now, so nothing was updated. Try again when the Ethereum node has synced.'

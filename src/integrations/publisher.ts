@@ -117,3 +117,6 @@ export function publisherWords (publisher: Publisher): string {
   const above = publisher.above === undefined ? '' : `, the names above it held by ${publisher.above.map((owner) => owner === null ? 'nobody' : shortOf(owner)).join(' and ')}`
   return `the account ${shortOf(publisher.owner)}${publisher.key === undefined ? '' : ` with the key ${shortOf(publisher.key)}`}${above}`
 }
+
+/** Whether a baseline is of a kind a read that was not proven could have contradicted: an account that owns a name, or the key a DNS name names. */
+export const comparable = (baseline: Publisher | undefined): boolean => baseline?.kind === 'owner' || baseline?.kind === 'dnslink'
