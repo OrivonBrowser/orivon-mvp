@@ -120,11 +120,18 @@ function personsWords (request: unknown): { readonly conversation: string, reado
 
 const everyKey = (named: Named): string[] => [...named.addresses, ...named.references]
 
-/** Whether the call stores what its caller hands it: it takes arguments, changes something and reads no address out, so what its answer names is the caller's own. */
-function stores (view: ReadShapes, code: string, fn: string): boolean {
+/**
+ * Whether what the call's answer names is the caller's own: it stores what its caller hands it (it takes arguments, changes something and reads no address out), or it takes nothing
+ * and lists what the caller keeps, in a code that both stores content and reads it.
+ */
+function namesOwn (view: ReadShapes, code: string, fn: string): boolean {
   const module = view.lookup(code)
   const spec = module !== null && Object.hasOwn(module.functions, fn) ? module.functions[fn] : undefined
-  return spec !== undefined && spec.sends === undefined && spec.args.length > 0 && (spec.effect === 'local' || spec.effect === 'network')
+  if (module === null || spec === undefined || spec.sends !== undefined) return false
+  const stores = (each: typeof spec): boolean => each.sends === undefined && each.args.length > 0 && (each.effect === 'local' || each.effect === 'network')
+  if (spec.args.length > 0) return stores(spec)
+  const all = Object.values(module.functions)
+  return all.some(stores) && all.some((each) => each.sends !== undefined)
 }
 
 /** The keys a read of `source` could be compared by: a reference in every spelling, and the name as it stands. */
@@ -204,7 +211,7 @@ export function createAgentReads (deps: AgentReadsDeps): AgentReads {
       if (source !== undefined && sourceKeys(source).some((key) => record.wrote(agent, key))) return value
       const texts = textsOf(value)
       const keys = texts.flatMap((text) => everyKey(keysIn(text)))
-      if (stores(deps.view, call.code, call.fn)) record.author(agent, [...keys, ...texts.filter((text) => text.length <= MAX_AUTHORED_CHARS).map((text) => readKey(text))])
+      if (namesOwn(deps.view, call.code, call.fn)) record.author(agent, [...keys, ...texts.filter((text) => text.length <= MAX_AUTHORED_CHARS).map((text) => readKey(text))])
       if (keys.length > 0) record.show(agent, keys)
       return value
     },

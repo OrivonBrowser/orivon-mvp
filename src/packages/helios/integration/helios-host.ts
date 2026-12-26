@@ -76,9 +76,8 @@ const serverNotes = createServerReporters({ ownFetch: async (url, init) => await
 const factsOf = (chain: ServerChain, reading: () => ReturnType<ReturnType<typeof createChainSource>['checkpointReading']>): ChainFactsNotes => createFactsReporter({ chain, reading, ownFetch: async (url, init) => await routed(url, init) })
 const ethereumFacts = factsOf('ethereum', () => ethereum.checkpointReading())
 const gnosisFacts = factsOf('gnosis', () => gnosis.checkpointReading())
-// A page is on one route for its whole life, so it is asked once.
-const onRoute = routePaceOf(async (path) => await routed(path))
-const route = async () => await onRoute
+// Asked as each client starts: the person's setting for nodes moves the page's own host to a tunnel and back.
+const route = async () => await routePaceOf(async (path) => await routed(path))
 // Ethereum's WebAssembly is a file of this package, compiled when a first client of any of its three networks starts.
 const ethereumBuild = pageEthereumFactory(routed, initSync)
 const ethereum = createChainSource({ network: 'mainnet', route, factory: ethereumBuild('mainnet'), fetch, store, asked: askedSince(async (path) => await routed(path)), signedIn: askedSince(async (path) => await routed(path), SIGNED_IN_VALUE), onState: clientOf('mainnet'), ...(test === undefined ? {} : { test }), servers: serversOf('ethereum', { ...ETHEREUM_ENDPOINTS, ...test?.lightClient }), notes: serverNotes.ethereum, facts: ethereumFacts })

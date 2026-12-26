@@ -181,6 +181,19 @@ describe('importing what the browser offers', () => {
     expect([...await store.keys()].sort()).toEqual(['keys/swarm.key', 'postage/b.bin', 'vault/feed'])
   })
 
+  it('runs on its copy when the next start is offered none, and never takes it for an interrupted copy after that', async () => {
+    const { store, deps } = page()
+    const lent = await lentWithKey()
+    lent.answers = 500
+    expect(await importOffered(deps(lent))).toBe('failed')
+    expect(await importOffered(deps({ offered: 404, files: {}, words: [] }))).toBe('none')
+    expect([...await store.keys()].sort()).toEqual(['keys/swarm.key', 'postage/b.bin'])
+    delete lent.answers
+    await store.put('postage/b.bin', text('newer'))
+    expect(await importOffered(deps(lent))).toBe('failed')
+    expect(new TextDecoder().decode(await store.get('postage/b.bin'))).toBe('newer')
+  })
+
   it('carries into a store that holds only what the page keeps in its vault', async () => {
     const { store, deps } = page()
     await store.put('vault/own-node-token', text('kept'))

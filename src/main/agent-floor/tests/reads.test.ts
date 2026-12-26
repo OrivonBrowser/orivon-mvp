@@ -153,6 +153,16 @@ describe('what an AI agent is shown, and what it may read unasked', () => {
     expect(await reads.admit(read('https://inside-a-file.example/x')), 'content it did not store shows what it names').toBe(true)
   })
 
+  it('takes nothing as shown from content the browser lists as kept by the agent, in a conversation later than the one that stored it', async () => {
+    const { reads, asked, read } = setup('refuse')
+    reads.asked(AGENT, { code: 'LLM_0_1', fn: 'respond', args: [request('later')] })
+    reads.heard(AGENT, { code: 'IPFS_0_2', fn: 'pins', args: [] }, [{ cid: CID }])
+    await reads.admitCall(AGENT, { caller: AGENT, code: 'IPFS_0_2', fn: 'get', args: [CID], signal: new AbortController().signal })
+    expect(asked, 'what is listed is its to read').toEqual([])
+    reads.heard(AGENT, { code: 'IPFS_0_2', fn: 'get', args: [CID] }, new TextEncoder().encode('<a href="https://inside-a-file.example/x">x</a>'))
+    expect(await reads.admit(read('https://inside-a-file.example/x'))).toBe(false)
+  })
+
   it('hands the answer on as it was and reads a value of any shape, to a bound', () => {
     const { reads } = setup()
     const answer = pageAnswer('text')
