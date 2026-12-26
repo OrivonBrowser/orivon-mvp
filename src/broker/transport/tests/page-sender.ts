@@ -35,7 +35,7 @@ export interface LeavingPage {
 export function leavingPage (origin: string): LeavingPage {
   const frame: PortDeliveryFrame = { url: `${origin}/index.html`, origin, postMessage: vi.fn() }
   const tab = new FakeTab(frame)
-  tab.url = frame.url
+  tab.url = `${origin}/index.html`
   return {
     event: { senderFrame: frame, sender: tab },
     tab,
