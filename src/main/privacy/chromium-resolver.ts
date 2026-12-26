@@ -6,6 +6,7 @@
 // direct dial has no session of its own. Tied to Electron only through the `resolveHost` it is given.
 import { isIP } from 'node:net'
 import { fail } from '../../broker/errors.js'
+import { NAME_NOT_FOUND } from '../../broker/capabilities/name-not-found.js'
 import { isOnionHost, ONION_NEEDS_TOR } from '../../broker/route/onion.js'
 import type { Resolver } from '../../broker/policy/connect.js'
 import type { LookupAddress } from '../../contracts/index.js'
@@ -43,7 +44,7 @@ export function chromiumResolvers (resolveHost: ChromiumResolveHost): ChromiumRe
     } catch (error) {
       throw fail('unreachable', `could not resolve ${host}`, undefined, error instanceof Error ? error.message : undefined)
     }
-    if (answers.length === 0) throw fail('unreachable', `could not resolve ${host}`)
+    if (answers.length === 0) throw fail('unreachable', `could not resolve ${host}`, undefined, NAME_NOT_FOUND)
     return answers
   }
   return {

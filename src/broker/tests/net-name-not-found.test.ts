@@ -79,3 +79,10 @@ describe('a secure connection bound by the name alone', () => {
     expect((await rejection(broker.net.connectSecure(APP, { host: 'public.example.com', port: 443 }))).platformCode).toBe('ECONNREFUSED')
   })
 })
+
+describe('a name the resolver answers with no address', () => {
+  it('a connection bound by the name answers it with the code of a missing name', async () => {
+    const broker = await granted({ resolve: async () => [] }, ['gone.example.com:443'])
+    expect(await shape(broker.net.connectSecure(APP, { host: 'gone.example.com', port: 443 }), 'gone.example.com')).toEqual(['unreachable', 'could not resolve HOST', 'net::ERR_NAME_NOT_RESOLVED'])
+  })
+})

@@ -52,8 +52,8 @@ describe('chromiumResolvers: the broker\'s names resolved by Chromium', () => {
 
   it('answers "unreachable" when Chromium finds no address, for the dial and the lookup alike', async () => {
     const { resolveHost, resolveLookup } = chromiumResolvers(answering([]))
-    await expect(resolveHost('gone.example')).rejects.toMatchObject({ code: 'unreachable', message: 'could not resolve gone.example' })
-    await expect(resolveLookup('gone.example')).rejects.toMatchObject({ code: 'unreachable', message: 'could not resolve gone.example' })
+    await expect(resolveHost('gone.example')).rejects.toMatchObject({ code: 'unreachable', message: 'could not resolve gone.example', platformCode: 'net::ERR_NAME_NOT_RESOLVED' })
+    await expect(resolveLookup('gone.example')).rejects.toMatchObject({ code: 'unreachable', message: 'could not resolve gone.example', platformCode: 'net::ERR_NAME_NOT_RESOLVED' })
   })
 
   it('answers "unreachable" when Chromium fails, and carries its error as the platform code', async () => {

@@ -89,7 +89,7 @@ export function createConnectSecure ({ deps, handleTable, ledger, canonical, soc
   async function nameBoundTarget (host: string, port: number): Promise<SecureDialTarget> {
     if (isLiteral(host)) return { host, port }
     const addresses = await deps.resolve(host)
-    if (addresses.length === 0) throw fail('unreachable', `could not resolve ${host}`)
+    if (addresses.length === 0) throw nameNotFound(host)
     return { host, port, addresses }
   }
 
