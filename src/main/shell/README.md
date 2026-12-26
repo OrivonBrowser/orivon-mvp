@@ -335,9 +335,7 @@ document starts out visible. The page's preload turns it into `document.visibili
 [decision log](../../../docs/decisions/decision-log.md). Limits: subframes are not told, and Chromium's
 own throttling is not what slows a hidden page, only the page backing off when it reads `hidden`.
 
-**A link of a scope's site to its scheme opens a tab beside, so the site's own page is never the one that loads the scheme.** [`scoped-links.ts`](scoped-links.ts) hands a followed link
-or a popup of a page of a site that serves a scheme on the fly to the offer of that site ([`../integrations/protocol-on-the-fly.ts`](../integrations/protocol-on-the-fly.ts)), which opens
-the served address beside the page and puts the new tab in the scope in the turn it was made in. `loadServedAddresses` in [`served-address.ts`](served-address.ts) asks it first (the
-fourth argument), and a popup asks it through the `openTab` wrapper of [`tab-view.ts`](tab-view.ts); both leave a link that no scope of the page's site serves to the ordinary path. The scope
-holds tabs by their page's number, and a tab that commits a page that is not of the scheme leaves it.
-A followed link opens under the rules of a window the page opens: the pop-up blocker, and, with no press of the person behind it, the share of open tabs of `popups.ts`.
+**A link of a scope's site to its scheme opens a tab beside, so the site's own page never loads the scheme.** [`scoped-links.ts`](scoped-links.ts) hands a followed link to the site's offer
+([`../integrations/protocol-on-the-fly.ts`](../integrations/protocol-on-the-fly.ts)), which puts the new tab in the scope as it is made, under the rules of a window the page opens
+(the pop-up blocker, and the share of `popups.ts` for an open no press led to). `loadServedAddresses` ([`served-address.ts`](served-address.ts)) asks it first; a popup asks through
+the `openTab` wrapper of [`tab-view.ts`](tab-view.ts). A link no scope serves takes the ordinary path.
