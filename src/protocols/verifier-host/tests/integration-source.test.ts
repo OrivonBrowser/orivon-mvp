@@ -9,6 +9,7 @@ import { ResolutionError } from '../../resolution/records.js'
 import type { NameRecord } from '../../resolution/records.js'
 import { GatherCallFailed } from '../gather-asker.js'
 import type { GatherAsk, GatherAsker } from '../gather-asker.js'
+import { SPACE_CALLS_AT_ONCE, SPACE_CALLS_QUEUED } from '../call-turns.js'
 import { INTEGRATION_NOT_TUNNELLED, acceptedGatherSources, createIntegrationSource, gatherRows, gatherValueOf } from '../integration-source.js'
 import { partitionStoreKey } from '../partition-key.js'
 import { MAX_GATHER_READ_BYTES } from '../protocol.js'
@@ -392,7 +393,7 @@ describe('reading a file', () => {
     })
   })
 
-  it('has at most eight calls to the source outstanding, the rest waiting their turn', async () => {
+  it('has at most a profile space\'s share of calls to the source outstanding, the rest waiting their turn', async () => {
     const files = Object.fromEntries(Array.from({ length: 30 }, (_, index) => [`/f${String(index)}.txt`, TEXT.encode(`file ${String(index)}`)]))
     const test = rig(async (ask, signal) => {
       await new Promise((resolve) => setTimeout(resolve, 5))
@@ -402,7 +403,7 @@ describe('reading a file', () => {
     const site = await source.mount('site.eth', [arweave()], undefined, 'p')
     const bodies = await Promise.all(Object.keys(files).map(async (path) => new TextDecoder().decode(await bytesOf(await site.open(path)))))
     expect(bodies).toEqual(Object.keys(files).map((_path, index) => `file ${String(index)}`))
-    expect(test.widest()).toBeLessThanOrEqual(8)
+    expect(test.widest()).toBeLessThanOrEqual(SPACE_CALLS_AT_ONCE)
   })
 })
 
@@ -622,5 +623,29 @@ describe('a mount the browser no longer holds', () => {
     live.from = 100
     expect(await failure(site.open('/'))).toMatchObject({ failure: 'unavailable' })
     expect(test.calls.filter(({ ask }) => ask.call.fn === 'mount')).toHaveLength(2)
+  })
+})
+
+describe('the calls of one source', () => {
+  it('are shared out by profile space: a space that asks for a great deal holds its share, what it asks past its queue is refused, and another space is still served', async () => {
+    const release: Array<() => void> = []
+    const test = rig(async (ask) => {
+      if (ask.call.fn !== 'mount') return await holding({ files: {} })(ask, undefined)
+      await new Promise<void>((resolve) => { release.push(resolve) })
+      return { mountId: 'm1', identity: null, pointers: [], ddoc: { status: 'met', refusals: [] } }
+    })
+    const source = createIntegrationSource({ source: SOURCE, asker: test.asker, salt: SALT })
+    const busy = Array.from({ length: SPACE_CALLS_QUEUED }, async () => await source.mount('site.eth', [arweave()], undefined, 'https://busy.example'))
+    await expect(source.mount('site.eth', [arweave()], undefined, 'https://busy.example')).rejects.toMatchObject({ failure: 'unavailable' })
+    const other = source.mount('site.eth', [arweave()], undefined, 'https://other.example')
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    expect(test.calls).toHaveLength(SPACE_CALLS_AT_ONCE + 1)
+    let done = false
+    const settled = Promise.all([...busy, other]).then(() => { done = true })
+    while (!done) {
+      release.splice(0).forEach((go) => { go() })
+      await new Promise((resolve) => setTimeout(resolve, 0))
+    }
+    await settled
   })
 })

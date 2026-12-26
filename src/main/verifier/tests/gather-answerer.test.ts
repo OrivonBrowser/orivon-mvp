@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { FromHost } from '../../../protocols/verifier-host/protocol.js'
 import { OVERDUE } from '../../../standards/call-context.js'
-import { createGatherAnswerer, MAX_BOUND_MOUNTS } from '../gather-answerer.js'
+import { createGatherAnswerer, MAX_BOUND_MOUNTS, MAX_PARTITION_GATHER_CALLS } from '../gather-answerer.js'
 import type { GatherSourceFacts } from '../gather-answerer.js'
 
 type Message = Extract<FromHost, { type: 'gather-call' }>
@@ -214,6 +214,16 @@ describe('answering the verifier host about a source that runs as a page', () =>
       answerer.retired(['space-a'])
       expect(await answerer.answer(read({}, 'm0'), 1)).toEqual({ ok: false, code: 'denied' })
       expect(await answerer.answer(read({ partition: 'space-b' }, 'm1'), 1)).toMatchObject({ ok: true })
+    })
+  })
+
+  describe('the calls of one profile space to a source', () => {
+    it('are at most as many as the host has open for it, and another space is still served', async () => {
+      const { answerer, seen } = harness(async () => await new Promise(() => {}))
+      for (let index = 0; index < MAX_PARTITION_GATHER_CALLS; index++) void answerer.answer(mount({ id: 10 + index }), 1)
+      expect(await answerer.answer(mount({ id: 50 }), 1)).toEqual({ ok: false, code: 'limit' })
+      void answerer.answer({ ...mount({ id: 51, partition: 'space-b' }), call: { fn: 'mount', recordType: 'arw', value: 'A'.repeat(43), partition: 'space-b' } }, 1)
+      expect(seen).toHaveLength(MAX_PARTITION_GATHER_CALLS + 1)
     })
   })
 

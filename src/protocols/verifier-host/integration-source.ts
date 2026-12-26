@@ -16,6 +16,7 @@ import { firstStep } from '../resolution/pointer-chain.js'
 import type { StepReport } from '../resolution/progress.js'
 import { recordTypeOf } from '../resolution/walk.js'
 import type { DataGatherer, DdocReport, GatherRange, GatheredFile, MountedSite, Refusal } from '../resolution/providers.js'
+import { CallTurns, RowBusy } from './call-turns.js'
 import { GatherCallFailed } from './gather-asker.js'
 import { askedWhileArriving } from './moving-call.js'
 import type { GatherAsker } from './gather-asker.js'
@@ -36,8 +37,6 @@ import type { FetchRoute, GatherCall, GatherSource, HostConfig, PageSourceRecord
 /** The most one file may weigh, whichever way it is read: 512 MiB is 512 chunks, which one load's bucket of internal calls (1024) holds with room for the calls around it. */
 export const MAX_GATHER_FILE_BYTES = 512 * 1024 * 1024
 
-/** How many calls one row has outstanding at once, so a page loading many files at once cannot fill the calls in flight main allows one provider of the code. */
-const CALLS_AT_ONCE = 8
 /** The chunks one mount keeps for the request that follows the one that read them (a size query, then a range), and for how long. */
 const KEPT_CHUNKS = 4
 const KEPT_MS = 10_000
@@ -136,42 +135,6 @@ class MountEnded extends Error {
 
 const hasExtension = (path: string): boolean => (path.split('/').pop() ?? '').includes('.')
 
-/** At most `max` jobs run at once; the rest wait their turn, and one that stops waiting leaves the line. */
-function limiter (max: number): <T>(job: () => Promise<T>, signal: AbortSignal | undefined) => Promise<T> {
-  let running = 0
-  const waiting: (() => void)[] = []
-  const next = (): void => {
-    const waiter = waiting.shift()
-    if (waiter === undefined) running--
-    else waiter()
-  }
-  return async (job, signal) => {
-    signal?.throwIfAborted()
-    if (running >= max) {
-      await new Promise<void>((resolve, reject) => {
-        const turn = (): void => {
-          signal?.removeEventListener('abort', leave)
-          resolve()
-        }
-        const leave = (): void => {
-          const at = waiting.indexOf(turn)
-          if (at >= 0) waiting.splice(at, 1)
-          reject(signal?.reason)
-        }
-        waiting.push(turn)
-        signal?.addEventListener('abort', leave, { once: true })
-      })
-    } else {
-      running++
-    }
-    try {
-      return await job()
-    } finally {
-      next()
-    }
-  }
-}
-
 export interface IntegrationSourceOptions {
   readonly source: GatherSource
   readonly asker: GatherAsker
@@ -191,7 +154,8 @@ export function createIntegrationSource (options: IntegrationSourceOptions): Dat
   const mountMs = callDeadlineMs(pace, MOUNT_DEADLINE_MS, true)
   const budget = options.budget ?? new BufferBudget()
   const wholeMax = MAX_BUFFERED_BYTES
-  const turn = limiter(CALLS_AT_ONCE)
+  // Shared out by profile space, as an address scheme's calls are: a page that asks for a great deal holds a share of them and a bounded queue, never all of them.
+  const turns = new CallTurns()
 
   const record = (records: readonly NameRecord[]): NameRecord | undefined =>
     records.find((candidate) => recordTypeOf(candidate) === source.record && gatherValueOf(source.record, candidate.pointer) !== undefined)
@@ -201,7 +165,7 @@ export function createIntegrationSource (options: IntegrationSourceOptions): Dat
    * Every call names the tunnel the source's profile uses, so main asks the source on that tunnel and no call leaves by another.
    */
   const ask = async (call: GatherCall, onBehalfOf: string, partition: string, deadlineMs: number, signal: AbortSignal | undefined, report?: StepReport, origin?: string, unspaced = false, longestMs?: number): Promise<unknown> => {
-    return await turn(async () => {
+    return await turns.run(source.row, partition, async () => {
       try {
         return await asker.ask({ row: source.row, call, onBehalfOf, partition, deadlineMs, ...(origin === undefined ? {} : { origin }), ...(unspaced ? { unspaced: true as const } : {}), ...(route === 'direct' ? {} : { route }), ...(report === undefined ? {} : { report }), ...(longestMs === undefined ? {} : { longestMs }) }, signal)
       } catch (error) {
@@ -213,7 +177,10 @@ export function createIntegrationSource (options: IntegrationSourceOptions): Dat
         }
         throw error
       }
-    }, signal)
+    }, signal).catch((error: unknown) => {
+      if (error instanceof RowBusy) throw unavailable(`${source.name} is answering as many calls for this page as it can`)
+      throw error
+    })
   }
 
   return {

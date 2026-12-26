@@ -16,6 +16,9 @@ import type { MountCheckDeps } from './mount-check.js'
 /** The most mounts of one source remembered at once: past it that source's mount read or minted least recently is forgotten, and no other source's. */
 export const MAX_BOUND_MOUNTS = 2048
 
+/** The calls of one profile space to one row that are open at once: what the verifier host has for it (`SPACE_CALLS_AT_ONCE`), which main does not take its word for. */
+export const MAX_PARTITION_GATHER_CALLS = 6
+
 const FETCH_PARTY_PREFIX = 'fetch for '
 
 type Message = Extract<FromHost, { type: 'gather-call' }>
@@ -74,6 +77,9 @@ export function createGatherAnswerer ({ call, sourceOf, spaceOf, keyOf, inFlight
   /** The mounts of each provider, by id, the one read or minted least recently first. */
   const bound = new Map<string, Map<string, Bound>>()
 
+  /** The calls of each profile space to each row that are open, by row and space. */
+  const counted = new Map<string, number>()
+
   const tableOf = (provider: string): Map<string, Bound> => {
     const table = bound.get(provider) ?? new Map<string, Bound>()
     bound.set(provider, table)
@@ -120,6 +126,10 @@ export function createGatherAnswerer ({ call, sourceOf, spaceOf, keyOf, inFlight
         bind(source.provider, key, held)
         args = asked.fn === 'read' ? [asked.mountId, asked.path, asked.offset, asked.length] : [asked.mountId]
       }
+      const share = `${message.row}\n${message.partition}`
+      const busy = counted.get(share) ?? 0
+      if (busy >= MAX_PARTITION_GATHER_CALLS) return { ok: false, code: 'limit' }
+      counted.set(share, busy + 1)
       const controller = new AbortController()
       open.set(message.id, controller)
       // Only while the call is open: a line that comes after the reply, or after the host stopped waiting, is not told.
@@ -140,6 +150,9 @@ export function createGatherAnswerer ({ call, sourceOf, spaceOf, keyOf, inFlight
         return { ok: false, code: codeOf(error) }
       } finally {
         open.delete(message.id)
+        const left = (counted.get(share) ?? 1) - 1
+        if (left > 0) counted.set(share, left)
+        else counted.delete(share)
       }
     },
     cancel (id, overdue) {
