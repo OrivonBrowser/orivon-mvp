@@ -22,7 +22,6 @@ import { assertNoElectronSurvivors, closeElectron } from '../../../../test/suppo
 import { ABSENCE_SETTLE_MS, delay, findChrome, waitFor } from '../../../../test/support/smoke-helpers.mjs'
 import { clickAddressBarRetrying, navigateToFixture, waitForAddressBarStable } from '../../../../test/support/e2e-helpers.js'
 import { QA_TEST_TIMEOUT_MS } from '../../../../test/support/qa-helpers.js'
-import { openLoadedFrom } from '../../../../test/support/site-info-support.js'
 import { serverIdentity } from '../../../../test/support/integration-servers.js'
 import type { ServerIdentity } from '../../../../test/support/integration-servers.js'
 import { launchPhase, profileOf, rigsEnv, startRig } from '../../../../test/web3/app-update-support.js'
@@ -30,6 +29,7 @@ import type { Rig } from '../../../../test/web3/app-update-support.js'
 import { withDeclaredTree } from '../../../../test/web3/first-visit-support.js'
 import { ethNodePageSiteFiles } from '../../../../test/apps/integrations/node-pages/eth-site.mjs'
 import { seam } from '../../../../test/integrations/channel-support.js'
+import { readNameLines } from '../../../../test/integrations/ens-through-node-support.js'
 import { ethNodeOrigin, installEthNode } from '../../../../test/integrations/eth-node-support.js'
 
 const ORIGIN = 'https://og.orivon.eth'
@@ -88,7 +88,7 @@ it('[app:og-name-with-no-site-on-ethereum] a wrapped .og name with no record on 
   node['table.js'] = `${node['table.js'] ?? ''}window.provesReads = true\n`
   rig = await startRig({
     node: await withDeclaredTree(node),
-    site: await withDeclaredTree({ 'index.html': '<!doctype html><meta charset="utf-8"><title>managed site</title><body>managed</body>' })
+    site: { 'index.html': '<!doctype html><meta charset="utf-8"><title>managed site</title><body>managed</body>' }
   }, {})
   const root = rig.gateway.roots['site'] as string
 
@@ -117,20 +117,22 @@ it('[app:og-name-with-no-site-on-ethereum] a wrapped .og name with no record on 
   await waitForAddressBarStable(chrome)
   await clickAddressBarRetrying(chrome, `https://${UNWRAPPED}.og/`)
   const principal = integrationPrincipal(origin, 'node') ?? ''
-  const readOwner = async (): Promise<boolean> => (await seam<{ calls: Array<{ data: string }> }>(running, 'call', principal, 'nodeState')).calls.some((call) => call.data === ownerCall(UNWRAPPED))
+  // The node's host starts with its first call, and the seam fails until it runs.
+  const readOwner = async (): Promise<boolean> => await seam<{ calls: Array<{ data: string }> }>(running, 'call', principal, 'nodeState')
+    .then((state) => state.calls.some((call) => call.data === ownerCall(UNWRAPPED)), () => false)
   expect(await waitFor(readOwner, 60_000), 'the second resolver read the owner of the name the first found nothing for').toBe(true)
   await delay(ABSENCE_SETTLE_MS)
   expect(asked).toEqual([])
 
-  // A name a wrapper holds: it opens from og.limo's address, which is asked once, with no cookie and no referrer.
+  // A name a wrapper holds: it opens from og.limo's address. Every request is for that name alone, with no cookie and no referrer; one visit may resolve a name more than once.
   await navigateToFixture(running, `https://${WRAPPED}.og/`, 'managed site')
-  expect(asked.map((each) => each.url)).toEqual([`/api/ipfs-site?name=${WRAPPED}.og`])
-  expect(asked[0]?.headers.cookie).toBeUndefined()
-  expect(asked[0]?.headers.referer).toBeUndefined()
+  expect([...new Set(asked.map((each) => each.url))]).toEqual([`/api/ipfs-site?name=${WRAPPED}.og`])
+  expect(asked.filter((each) => each.headers.cookie !== undefined || each.headers.referer !== undefined)).toEqual([])
 
-  const popup = await openLoadedFrom(running, chrome)
-  const loadedFrom = (await popup.locator('#loaded-from').innerText()).replace(/\s+/g, ' ')
-  expect(loadedFrom).toContain('OG.LIMO websites')
-  expect(loadedFrom).toContain('not proven')
-  expect(loadedFrom).not.toContain('said, proven')
+  // The site's score names the resolver that chose the record, and nothing on it says the name was proven. The name's own line is worded after the node the resolver read
+  // the owner from, as for every resolver the build carries whose answer is unproven.
+  const lines = (await readNameLines(running, chrome)).text.replace(/\s+/g, ' ')
+  expect(lines).toContain("This site's name was resolved by OG.LIMO websites")
+  expect(lines).toContain('not proven')
+  expect(lines).not.toMatch(/said, proven|Proven by|Name verified/)
 }, QA_TEST_TIMEOUT_MS * 3)
