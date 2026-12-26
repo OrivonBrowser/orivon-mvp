@@ -80,6 +80,22 @@ describe('the Swarm gatherer', () => {
     expect(swarm.requests).toEqual([])
   })
 
+  it('leaves slots of the node for other partitions while one partition\'s reads get no answer', async () => {
+    const store = new Map<string, Uint8Array>()
+    const root = buildSite(SITE, store)
+    const swarm = fakeSwarm(store)
+    const unanswered = new AbortController()
+    const fetch: SwarmGathererOptions['fetch'] = async (url, init) => store.has(url.slice(url.lastIndexOf('/') + 1))
+      ? await swarm.fetch(url, init)
+      : await new Promise<Response>((_resolve, reject) => { init.signal.addEventListener('abort', () => { reject(new Error('aborted')) }) })
+    const gatherer = createSwarmGatherer({ fetch, endpoints: [A], feedIndexes: memoryFeeds(), limits: { perEndpointConcurrency: 6 } })
+    const hung = Array.from({ length: 8 }, (_, index) => gatherer.mount('x', [recordFor(String(index).repeat(64))], unanswered.signal, 'one').catch(() => undefined))
+    const site = await gatherer.mount('x', [recordFor(root)], undefined, 'other')
+    expect(await read(site, '/')).toBe('<h1>home</h1>')
+    unanswered.abort()
+    await Promise.all(hung)
+  }, 10_000)
+
   it('mounts a reference, serves its files, and meets DDOC', async () => {
     const store = new Map<string, Uint8Array>()
     const root = buildSite(SITE, store)

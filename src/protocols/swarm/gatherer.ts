@@ -129,12 +129,15 @@ function rootOf (record: NameRecord): string {
   return reference
 }
 
+/** The slots of an endpoint one partition may hold at once: two in three, so requests that get no answer in one leave the rest of the sites a third. */
+const shareOf = (slots: number): number => Math.max(1, slots - Math.ceil(slots / 3))
+
 export function createSwarmGatherer (options: SwarmGathererOptions): DataGatherer {
   const limits: SwarmLimits = { ...DEFAULT_LIMITS, ...options.limits }
   /** No pool without an endpoint: the host starts with none configured, and each mount then says why nothing loads. */
   const deps: ChunkDeps | undefined = options.endpoints.length === 0
     ? undefined
-    : { fetch: options.fetch, pool: new GatewayPool(options.endpoints, limits.perEndpointConcurrency, Date.now, options.route === undefined ? {} : { route: options.route }), limits, ...(options.log !== undefined && { log: options.log }) }
+    : { fetch: options.fetch, pool: new GatewayPool(options.endpoints, limits.perEndpointConcurrency, Date.now, { partitionShare: shareOf(limits.perEndpointConcurrency), ...(options.route !== undefined && { route: options.route }) }), limits, ...(options.log !== undefined && { log: options.log }) }
   const memory: BlockMemory = options.memory ?? new BlockCache()
   const keeping = deps === undefined || options.keptUpdates === undefined ? undefined : new KeptFeeds(deps, options.feedIndexes, options.keptUpdates, () => options.route?.firstWait(limits.feedCheckTimeoutMs) ?? limits.feedCheckTimeoutMs, options.log)
 
@@ -149,9 +152,11 @@ export function createSwarmGatherer (options: SwarmGathererOptions): DataGathere
       const node = startNode(options.beforeMount, signal)
       const fromDisk = newTally()
       if (options.holdMounts === true) await node.ready(signal, fromDisk)
+      /** The requests of this mount, held to its partition's share of the slots. */
+      const of: ChunkDeps = partition === undefined ? deps : { ...deps, partition }
       const sourceOf = (tally: Tally, waitingOn: NodeStart): ChunkSource => {
         const ready = async (reader: AbortSignal): Promise<void> => { await waitingOn.ready(reader, tally) }
-        const checking: ChunkDeps = { ...deps, checker: tallied(options.checker ?? CHECK_HERE, tally.checks) }
+        const checking: ChunkDeps = { ...of, checker: tallied(options.checker ?? CHECK_HERE, tally.checks) }
         return partition === undefined ? new ChunkSource(checking, NO_BLOCK_MEMORY, '', ready) : new ChunkSource(checking, counted(memory, tally), partition, ready)
       }
       const source = sourceOf(fromDisk, node)
@@ -183,7 +188,7 @@ export function createSwarmGatherer (options: SwarmGathererOptions): DataGathere
         }
         // Nothing usable is kept, so the answer is the network's, and the node has to be there to give it.
         await node.ready(signal, fromDisk)
-        const resolved = await resolveFeed(feed, deps, options.feedIndexes, signal, onRefusal)
+        const resolved = await resolveFeed(feed, of, options.feedIndexes, signal, onRefusal)
         if (keeping !== undefined && partition !== undefined) keeping.keep(feed, partition, resolved)
         return resolved
       }
