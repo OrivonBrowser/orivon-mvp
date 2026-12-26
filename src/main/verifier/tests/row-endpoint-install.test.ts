@@ -21,7 +21,8 @@ vi.mock('electron', () => ({
 vi.mock('../../route/own-requests.js', () => ({
   // The sender is the route's own requests, whose `choice` is the tunnel the call is on: it signs in to that tunnel's front and never falls back to another way.
   ownFetchForTab: (ordinary: (url: string, init?: RequestInit) => Promise<Response>, choice: unknown) => async (url: string, init?: RequestInit) => { seen.routes.push(choice); return await ordinary(url, init) },
-  ownRequestsTunnelled: () => false
+  ownRequestsTunnelled: () => false,
+  fetchSigningInToNames: (ordinary: (url: string, init?: RequestInit) => Promise<Response>) => ordinary
 }))
 vi.mock('../../../loader/electron/resolve.js', () => ({ electronResolveHost: async () => ['93.184.216.34'] }))
 vi.mock('../host-proxy.js', () => ({ ccipDirectFor: async () => false }))
