@@ -2,7 +2,7 @@
 // sheet will read it: the fee is what the inputs leave over, proven by the transactions they spend, between the rate asked and the most Orivon pays. Every coin of a send that may still be mined
 // (`spent`) is spent by it, or it is not made: two payments of the same money could otherwise both be mined.
 import type { AnsweredKey, CryptoOperation, MoneyRefusal, PlainValue, SigningSource } from '../../../../wallet/crypto.js'
-import { decodeAddress, encodeAddress, networkAccepts, scriptOfKey } from '../../../coin-lib/btc/btc-address.js'
+import { decodeAddress, dustLimit, encodeAddress, networkAccepts, scriptOfKey } from '../../../coin-lib/btc/btc-address.js'
 import type { BtcNetwork } from '../../../coin-lib/btc/btc-address.js'
 import { buildTransaction, dataScriptOf, MAX_DATA_BYTES, selectSpend } from '../../../coin-lib/btc/btc-build.js'
 import { networkOfSource } from '../../../coin-lib/btc/btc-code.js'
@@ -45,6 +45,7 @@ export async function btcBuild (node: BtcNode, move: BtcMove, from: SigningSourc
   const payee = decodeAddress(move.to)
   if (payee === null || !networkAccepts(network, payee)) return no(move.kind === 'deposit' ? 'the deposit address is not a Bitcoin address' : 'the payee is not a Bitcoin address')
   if (move.amount <= 0n || move.amount > BigInt(Number.MAX_SAFE_INTEGER)) return no('the amount cannot be paid')
+  if (move.amount < BigInt(dustLimit(payee.script))) return no('the amount is below what the Bitcoin network carries', 'other')
   const data = move.memo === undefined ? null : new TextEncoder().encode(move.memo)
   if (data !== null && data.length > MAX_DATA_BYTES) return no('the memo does not fit in a Bitcoin data output')
 
