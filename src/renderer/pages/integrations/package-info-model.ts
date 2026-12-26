@@ -96,17 +96,21 @@ export interface GrantLine {
   readonly state: GrantState
 }
 
-/** The grants of the package's integrations as one list, one line for each grant, in the order they first appear. */
+/**
+ * The grants of the package's integrations as one list, in the order they first appear. A grant's id names its kind alone, so two share a line only
+ * when their words and detail are the same: a wider one is never drawn as the first one's words.
+ */
 export function grantsOf (details: readonly EntryDetail[]): GrantLine[] {
   const seen = new Map<string, { first: DetailGrant, required: boolean, gone: boolean, on: number, off: number }>()
   for (const detail of details) {
     for (const grant of detail.grants) {
-      const held = seen.get(grant.id) ?? { first: grant, required: false, gone: false, on: 0, off: 0 }
+      const key = JSON.stringify([grant.id, grant.words, grant.detail])
+      const held = seen.get(key) ?? { first: grant, required: false, gone: false, on: 0, off: 0 }
       held.required ||= !grant.optional
       held.gone ||= grant.allow === true
       if (grant.on) held.on += 1
       else held.off += 1
-      seen.set(grant.id, held)
+      seen.set(key, held)
     }
   }
   return [...seen.values()].map(({ first, required, gone, on, off }) => ({
