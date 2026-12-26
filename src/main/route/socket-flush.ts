@@ -2,6 +2,9 @@
 
 import type { Duplex } from 'node:stream'
 
+/** The longest a client is given to take what is queued for it: a slow disk or app must not lose the end of a file, and one that takes nothing must not be held. */
+export const FLUSH_WAIT_MS = 60_000
+
 /** Resolves once `socket` has taken what was written to it, or has closed. */
 export async function drained (socket: Duplex): Promise<void> {
   if (socket.destroyed) return

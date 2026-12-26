@@ -9,7 +9,7 @@ import type { Socket as DgramSocket } from 'node:dgram'
 import { createServer, isIPv6 } from 'node:net'
 import type { AddressInfo, Server, Socket } from 'node:net'
 import { SocksClient } from 'socks'
-import { destroyAfterFlush, drained } from './socket-flush.js'
+import { destroyAfterFlush, drained, FLUSH_WAIT_MS } from './socket-flush.js'
 
 /** A raw TCP stream through a tunnel. */
 export interface TcpStream {
@@ -230,8 +230,6 @@ async function handshake (socket: Socket, reader: Reader, secret: string): Promi
 export const CONNECT_TIMEOUT_MS = 45_000
 /** Quiet time after a client's end before its stream is closed: a client that closed for good and one waiting for its answer look the same. */
 export const HALF_CLOSE_GRACE_MS = 10_000
-/** The longest a client is given to take what is queued for it: a slow disk or app must not lose the end of a file, and one that takes nothing must not be held. */
-const FLUSH_WAIT_MS = 60_000
 
 /** An open the server stopped waiting for. */
 class OpenExpired extends Error {}
@@ -307,11 +305,10 @@ async function connect (socket: Socket, request: Request, lease: Lease, abandone
   // Closing the write side of some tunnels' streams ends their reading too, so the client's end is not passed on: the
   // answer it is waiting for is still read, and the stream is closed once the far end ends or the grace is over.
   let clientEnded = false
-  // While bytes wait for the client, the quiet is the client's and not the far end's: it has the time of a slow reader.
   let waiting = false
   const arm = (): void => {
     clearTimeout(grace)
-    grace = setTimeout(finish, waiting ? Math.max(FLUSH_WAIT_MS, limits.halfCloseGraceMs) : limits.halfCloseGraceMs)
+    grace = setTimeout(finish, waiting ? Math.max(FLUSH_WAIT_MS, limits.halfCloseGraceMs) : limits.halfCloseGraceMs) // bytes that wait for the client give it a slow reader's time
     grace.unref()
   }
   socket.on('end', () => { clientEnded = true; arm() })
@@ -331,8 +328,7 @@ async function connect (socket: Socket, request: Request, lease: Lease, abandone
     }
   } catch {
     // The stream ended in error: the client sees a closed connection.
-    finish()
-    return
+    return finish()
   }
   // The far end closed: what is queued for the client still goes out. What the client sends now has nowhere to go, and is read so that the close is a clean one.
   if (!release()) return
