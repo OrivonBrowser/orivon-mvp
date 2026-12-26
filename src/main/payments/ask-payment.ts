@@ -74,8 +74,7 @@ export interface AskPaymentDeps {
   /** The Web3 Score of the page that asked, for the sheet's frame. */
   readonly siteScore: (tab: unknown, origin: string) => Promise<{ readonly level: ScoreLevel | null, readonly provider?: string }>
   readonly facilitatorName: (facilitatorId: string) => string
-  /** The Account that pays, named as the person sees it. */
-  /** The Account that pays from a route's first coin. */
+  /** The Account that pays from a route's first coin, named as the person sees it. */
   readonly account: (code: string) => Promise<string | undefined>
   /** The earlier payments whose Bitcoin transaction the network has not shown, which the sheet names when one is to the same payee or for the same site, or is what the new payment is built on. */
   readonly pending: () => readonly PendingPayment[]
