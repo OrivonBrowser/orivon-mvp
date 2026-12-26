@@ -213,6 +213,16 @@ describe('content and every way the chain ends without something to dial', () =>
 })
 
 describe('an address answer', () => {
+  it.each(['address', 'engine'] as const)('fails once the connection of a host that stood as content and is now answered %s, so no stamped request is carried there', async (kind) => {
+    const { open, route, router, dials, counts } = rig({ outcome: kind === 'engine' ? { kind } : { kind, addresses: [PUBLIC_A] } })
+    router.record('shop.orv', 'content', undefined)
+    await expect(open(targetOf('shop.orv'), route)).rejects.toBeInstanceOf(FrontRefusal)
+    expect(router.decisionOf('shop.orv', undefined)).toBe(kind)
+    expect(counts.reading()).toMatchObject({ refused: 1, lastRefusal: 'answer-moved' })
+    await open(targetOf('shop.orv'), route)
+    expect(counts.reading()).toMatchObject({ [kind]: 1, refused: 1 })
+  })
+
   it('dials the address through the route and records address', async () => {
     const { open, route, router, dials, counts } = rig({ outcome: { kind: 'address', addresses: [PUBLIC_A] } })
     const socket = await open(targetOf('shop.orv', 80), route)
@@ -455,7 +465,6 @@ describe('a connection kept open for a host when the host is answered another wa
 
   it.each<[string, NameOutcome, NameOutcome]>([
     ['an address then content', { kind: 'address', addresses: [PUBLIC_A] }, { kind: 'content' }],
-    ['content then an address', { kind: 'content' }, { kind: 'address', addresses: [PUBLIC_A] }],
     ['an address then the engine', { kind: 'address', addresses: [PUBLIC_A] }, { kind: 'engine' }]
   ])('ends the connection opened under the first answer when %s answers it, and keeps the new one', async (_how, first, second) => {
     const { open, route, answer } = answered()
@@ -465,6 +474,16 @@ describe('a connection kept open for a host when the host is answered another wa
     const fresh = await open(targetOf('shop.orv'), route)
     expect(old.destroyed).toBe(true)
     expect(fresh.destroyed).toBe(false)
+  })
+
+  it('ends the connection to the verifier when an address answers a host that stood as content, and keeps the one opened after the refused one', async () => {
+    const { open, route, answer } = answered()
+    answer.now = { kind: 'content' }
+    const old = await open(targetOf('shop.orv'), route)
+    answer.now = { kind: 'address', addresses: [PUBLIC_A] }
+    await expect(open(targetOf('shop.orv'), route)).rejects.toBeInstanceOf(FrontRefusal)
+    expect(old.destroyed).toBe(true)
+    expect((await open(targetOf('shop.orv'), route)).destroyed).toBe(false)
   })
 
   it('keeps it for an answer of the same kind, for another host and for another route', async () => {

@@ -36,7 +36,7 @@ export { NAME_BUSY, NAME_NEEDS_HTTPS, NAME_NOT_REACHED, NAME_NO_PUBLIC_ADDRESS, 
 
 /** What every front shares: the table that says which path a host takes and keeps the decision, the chain's answer, and the verifier's listener. */
 export interface IntegrationShared {
-  readonly router: Pick<NameRouter, 'pathOf' | 'record'>
+  readonly router: Pick<NameRouter, 'pathOf' | 'record' | 'decisionOf'>
   /**
    * What the name chain answers for `host` on `route`, the tunnel profile the asking front travels in (undefined for a front on none): the verifier host's question, which waits as long
    * as its own bound for a name on that route. `signal` ends when the connection that asks closes or its wait runs out, and the host stops the walk once no one waits for it.
@@ -154,6 +154,8 @@ export function createIntegrationOpener (shared: IntegrationShared): Integration
     const budgetMs = paceOn(route.pace).mountTimeoutMs + OUTCOME_SLACK_MS
     const leave = route.asks.enter()
     if (leave === undefined) return refuse(503, NAME_BUSY, 'busy')
+    // What stands for the host as this connection is asked for: the requests waiting on it were stamped under this.
+    const standing = shared.router.decisionOf(host, route.tunnel)
     let outcome: NameOutcome | undefined
     try {
       outcome = readOutcome(await untilAnswered(async (asking) => await shared.askOutcome(host, route.tunnel, asking), route.clientWaitMs === undefined ? budgetMs : Math.min(budgetMs, route.clientWaitMs - ASK_MARGIN_MS), target.signal))
@@ -189,8 +191,16 @@ export function createIntegrationOpener (shared: IntegrationShared): Integration
         socket.destroy()
         return refuse(502, NAME_NOT_REACHED, 'abandoned')
       }
+      // A request stamped for the verifier must not be carried to another server: the connection fails once, and the next one is stamped under the new answer.
+      const moved = standing === 'content' && how !== 'content'
+      if (moved) socket.destroy()
       connections.opened(host, route.tunnel, how, socket)
       shared.router.record(host, how, route.tunnel, ...(provedBy === undefined ? [] : [provedBy]))
+      if (moved) {
+        route.counts.refused('answer-moved')
+        shared.refused?.(host, target.port, 'answer-moved')
+        throw new FrontRefusal(502, NAME_NOT_REACHED)
+      }
       route.counts.carried(how)
       return socket
     }

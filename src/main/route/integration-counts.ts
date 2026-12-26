@@ -21,6 +21,7 @@ export type RefusalReason =
   | 'busy'
   | 'no-public-address'
   | 'dial-failed'
+  | 'answer-moved'
   | 'abandoned'
 
 export interface FrontReading {

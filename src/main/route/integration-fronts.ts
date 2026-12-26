@@ -121,7 +121,7 @@ export function createIntegrationFronts (deps: IntegrationFrontsDeps): Integrati
   keepers.bridge = bridged
   // An app's reach is HTTPS to an address or a name: the verifier's listener is no road for it, whose certificate Node does not trust, so content is not carried.
   // Its TLS is Node's, which reads no decision of the table, so it records none: a decision belongs to the connection Chromium's certificate check reads it for.
-  const reachOpen = createIntegrationOpener({ ...shared, verifierPort: () => undefined, connections: { opened: () => {} }, router: { pathOf: (host) => NAME_ROUTER.pathOf(host), record: () => {} } })
+  const reachOpen = createIntegrationOpener({ ...shared, verifierPort: () => undefined, connections: { opened: () => {} }, router: { pathOf: (host) => NAME_ROUTER.pathOf(host), record: () => {}, decisionOf: () => undefined } })
   const direct = async (host: string, port: number, signal: AbortSignal): Promise<Socket> => {
     for (const address of dialledAddresses(await deps.lookupDirect(host, signal)).slice(0, MAX_ADDRESSES_TRIED)) {
       try {

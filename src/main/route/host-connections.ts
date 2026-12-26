@@ -1,7 +1,8 @@
 // The connections an opener handed out for a host on the integration path, kept so that a host answered another way does not go on being served by the old answer's connections. The partition stamp reads a
 // host's decision for every request, so a connection kept open under `address` carries the verifier's marks to that address's server once the host is `content`, and one kept open under `content` loses them when
 // it is `address`. Chromium keeps connections for as long as it likes and Electron cannot close one host's, so the opener ends them itself: a connection handed out under another kind of answer ends when
-// the next is handed out, and the one that triggered it is untouched. Electron-free.
+// the next is handed out, and the one that triggered it is untouched (the opener refuses that one itself where
+// requests waiting on it were stamped for the verifier). Electron-free.
 
 import type { Socket } from 'node:net'
 import type { NameDecision } from '../../protocols/name-router.js'
