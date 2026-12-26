@@ -18,6 +18,7 @@ import { connectProxySignIns, noteTabShown, proxySignIns, transportOf } from './
 import { setProxySignInSource } from '../route/lookup-session.js'
 import { upgradeTracker } from '../privacy/https-fallback.js'
 import { setPendingAddress } from '../shell/signals/pending-address.js'
+import { onDocumentReplaced } from '../../broker/transport/page-lifetime.js'
 
 const formatDate = (ms: number): string => new Date(ms).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' })
 
@@ -40,7 +41,7 @@ export const installAuth: ShellInstaller = {
     const endOnCommit = (contents: WebContents): void => {
       if (ending.has(contents)) return
       ending.add(contents)
-      contents.on('did-navigate', () => {
+      onDocumentReplaced(contents, () => {
         const found = findTab(contents)
         if (found !== null) challenges.leave(found.window, found.tabId)
       })

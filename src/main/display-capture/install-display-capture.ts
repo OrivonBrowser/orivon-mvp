@@ -24,16 +24,7 @@ import { mainFrameKey } from './frame-key.js'
 import { committedPageOrigin } from '../sessions/top-frame-origin.js'
 import { createShareRegistry } from './share-registry.js'
 import type { DisplayChoice } from './types.js'
-
-/** Calls `ended` once when the page in `contents` is replaced, its renderer is lost or the tab is destroyed. */
-function watchPage (contents: WebContents, ended: () => void): () => void {
-  const events = ['did-navigate', 'render-process-gone', 'destroyed'] as const
-  const listener = (): void => { ended() }
-  for (const event of events) contents.on(event as 'destroyed', listener)
-  return () => {
-    for (const event of events) contents.removeListener(event as 'destroyed', listener)
-  }
-}
+import { onDocumentReplaced } from '../../broker/transport/page-lifetime.js'
 
 /** Calls `ended` once when the tab is destroyed or its renderer is lost: Chromium keeps capturing a tab across its navigations. */
 function watchTab (contents: WebContents, ended: () => void): () => void {
@@ -43,6 +34,13 @@ function watchTab (contents: WebContents, ended: () => void): () => void {
   return () => {
     for (const event of events) contents.removeListener(event as 'destroyed', listener)
   }
+}
+
+/** Calls `ended` when the page in `contents` is replaced, its renderer is lost or the tab is destroyed. */
+export function watchPage (contents: WebContents, ended: () => void): () => void {
+  const stopTab = watchTab(contents, ended)
+  const stopReplaced = onDocumentReplaced(contents, ended)
+  return () => { stopReplaced(); stopTab() }
 }
 
 export const installDisplayCapture: ShellInstaller = {

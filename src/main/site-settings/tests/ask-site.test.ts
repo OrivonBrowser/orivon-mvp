@@ -94,6 +94,15 @@ describe('askSite', () => {
     expect(tab.listenerCount('did-navigate')).toBe(0)
   })
 
+  it('answers dismiss when an error page takes the page\'s place', async () => {
+    const { ask, tab, contents } = rig()
+    const answer = ask(['location'], contents)
+    Object.assign(tab, { getURL: () => 'https://gone.example/' })
+    tab.emit('did-fail-provisional-load', {}, -105, 'ERR_NAME_NOT_RESOLVED', 'https://gone.example/', true)
+    expect(await answer).toBe('dismiss')
+    expect(tab.listenerCount('did-fail-provisional-load')).toBe(0)
+  })
+
   it('answers dismiss when the tab closes', async () => {
     const { ask, window, contents } = rig()
     const answer = ask(['camera'], contents)

@@ -15,6 +15,7 @@ import type { ShellWindow, WindowRegistry } from '../window-registry.js'
 import { isHeldPage } from '../page-window/held-pages.js'
 import { QUESTION_OVERLAY, QUESTION_SHEET_OVERLAY, holdQuestion, releaseQuestion } from './question-overlay.js'
 import { isPageKind, needsToolbar, normaliseSpec, type QuestionResult, type QuestionSpec } from './question-spec.js'
+import { onDocumentReplaced, type ReplaceablePage } from '../../../broker/transport/page-lifetime.js'
 
 /** Where a question goes. A tab's contents resolves to its tab, and a child host's to a tab of its site; a tab's own window and id say so directly; neither means the tab in front in the window the person is using. */
 export interface QuestionTarget {
@@ -67,8 +68,10 @@ async function nativeBox (spec: QuestionSpec): Promise<QuestionResult> {
 
 const isDestroyed = (contents: object): boolean => typeof (contents as { isDestroyed?: unknown }).isDestroyed === 'function' && (contents as { isDestroyed: () => boolean }).isDestroyed()
 
-type EndEvent = 'did-navigate' | 'destroyed'
-type NavigableContents = { once: (event: EndEvent, listener: () => void) => unknown, removeListener: (event: EndEvent, listener: () => void) => unknown }
+type NavigableContents = ReplaceablePage & {
+  once: (event: 'destroyed', listener: () => void) => unknown
+  removeListener: (event: 'destroyed', listener: () => void) => unknown
+}
 
 export function createAskQuestion (deps: AskQuestionDeps): AskQuestion {
   const nativeAnswer = deps.native ?? nativeBox
@@ -131,12 +134,10 @@ export function createAskQuestion (deps: AskQuestionDeps): AskQuestion {
         settled = true
         if (id !== undefined) releaseQuestion(id)
         options.signal?.removeEventListener('abort', onEnd)
-        if (watching) {
-          contents.removeListener('did-navigate', onEnd)
-          contents.removeListener('destroyed', onEnd)
-        }
+        stopWatching?.()
         resolve(result)
       }
+      let stopWatching: (() => void) | undefined
       function onEnd (): void {
         handle?.cancel()
         settle(cancel)
@@ -144,8 +145,9 @@ export function createAskQuestion (deps: AskQuestionDeps): AskQuestion {
       options.signal?.addEventListener('abort', onEnd, { once: true })
       // A new page ends it, and so does the contents going away: a typed address that needs another session replaces the view without a navigation.
       if (watching) {
-        contents.once('did-navigate', onEnd)
+        const stopReplaced = onDocumentReplaced(contents, onEnd)
         contents.once('destroyed', onEnd)
+        stopWatching = () => { stopReplaced(); contents.removeListener('destroyed', onEnd) }
       }
 
       const kiosk = deps.kiosk

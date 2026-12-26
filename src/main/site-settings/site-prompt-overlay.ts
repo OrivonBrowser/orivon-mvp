@@ -13,6 +13,7 @@ import { pendingAsk, pendingRestart, SITE_PROMPT_OVERLAY } from './ask-site.js'
 import { kindRemembers, siteKindById, type SiteKind, type SiteValue } from './kinds.js'
 import { pageAccess, type PageAccess } from './page-access.js'
 import { askView, restartView, reviewView, type AskView, type RestartView, type ReviewRow, type ReviewView } from './site-prompt-text.js'
+import { onDocumentReplaced } from '../../broker/transport/page-lifetime.js'
 
 const PROMPT_WIDTH = 360
 
@@ -68,9 +69,7 @@ export function createSitePrompt ({ window, services, close, send }: OverlayWind
 
   /** A new document ends the review; a page that only rewrites its own address does not. */
   function closeOnNewDocument (wc: Electron.WebContents): void {
-    const onNavigate = (): void => { close() }
-    wc.once('did-navigate', onNavigate)
-    stopWatching = () => { wc.removeListener('did-navigate', onNavigate) }
+    stopWatching = onDocumentReplaced(wc, () => { close() })
   }
 
   /** The tab the bubble is about, while it is still the one in front and on the page the record describes. */

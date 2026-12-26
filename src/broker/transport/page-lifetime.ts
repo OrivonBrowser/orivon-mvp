@@ -5,16 +5,27 @@ import type { ControlSender } from './relay/port-transport.js'
 
 const ERR_ABORTED = -3
 
+/** What says its document was replaced: a `WebContents`, or a test's stand-in for one. */
+export type ReplaceablePage = Pick<ControlSender, 'on' | 'getURL'> & {
+  removeListener?: (event: any, listener: (...args: any[]) => void) => unknown
+}
+
 /**
  * Calls `replaced` each time the page's main frame commits another document (a reload too, never a hash change or a history push).
  * `did-navigate` is not sent for the runtime's own error page: a failed load that committed one reads its address back from the tab,
- * where a stopped load, or one that left the page in place, does not.
+ * where a stopped load, or one that left the page in place, does not. Returns what stops the watch.
  */
-export function onDocumentReplaced (page: ControlSender, replaced: () => void): void {
-  page.on?.('did-navigate', replaced)
-  page.on?.('did-fail-provisional-load', (_event, code, _description, url, isMainFrame) => {
+export function onDocumentReplaced (page: ReplaceablePage, replaced: () => void): () => void {
+  const committed = (): void => { replaced() }
+  const failed = (_event: unknown, code: number, _description: string, url: string, isMainFrame: boolean): void => {
     if (isMainFrame && code !== ERR_ABORTED && page.getURL?.() === url) replaced()
-  })
+  }
+  page.on?.('did-navigate', committed)
+  page.on?.('did-fail-provisional-load', failed)
+  return () => {
+    page.removeListener?.('did-navigate', committed)
+    page.removeListener?.('did-fail-provisional-load', failed)
+  }
 }
 
 /** What waits for each page to go. */

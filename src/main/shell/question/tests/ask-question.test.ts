@@ -312,6 +312,21 @@ describe('askQuestion', () => {
     expect(settled).toBe(false)
   })
 
+  it('ends when an error page takes the page\'s place, not when a load fails that leaves it there', async () => {
+    const r = rig()
+    const page = Object.assign(r.contents, { getURL: () => 'https://gone.example/' })
+    let settled = false
+    const ends = r.ask({ contents: page }, CONSENT, { endOnNavigation: true })
+    void ends.then(() => { settled = true })
+    await vi.advanceTimersByTimeAsync(0)
+    page.emit('did-fail-provisional-load', {}, -105, 'ERR_NAME_NOT_RESOLVED', 'https://elsewhere.example/', true)
+    await vi.advanceTimersByTimeAsync(0)
+    expect(settled).toBe(false)
+    page.emit('did-fail-provisional-load', {}, -105, 'ERR_NAME_NOT_RESOLVED', 'https://gone.example/', true)
+    expect(await ends).toEqual({ response: 1, checkboxChecked: false })
+    expect(page.listenerCount('did-fail-provisional-load')).toBe(0)
+  })
+
   it('ends when the contents it was asked about are destroyed, as a typed address that needs a new session does, with no navigation event', async () => {
     const r = rig()
     const ends = r.ask({ contents: r.contents }, CONSENT, { endOnNavigation: true })

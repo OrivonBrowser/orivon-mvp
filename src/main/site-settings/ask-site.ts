@@ -11,6 +11,7 @@ import type { ShellWindow, WindowRegistry } from '../shell/window-registry.js'
 import type { SiteKind } from './kinds.js'
 import type { SiteAnswer } from './site-asks-engine.js'
 import type { RestartReopens } from './site-prompt-text.js'
+import { onDocumentReplaced } from '../../broker/transport/page-lifetime.js'
 
 export const SITE_PROMPT_OVERLAY = 'site-prompt'
 
@@ -78,7 +79,7 @@ function holdPrompt (tab: WebContents, found: { readonly window: ShellWindow, re
   function end (): void {
     if (ended) return
     ended = true
-    tab.removeListener('did-navigate', onNavigate)
+    stopWatching()
     options.release(id)
   }
   function onNavigate (): void {
@@ -86,7 +87,7 @@ function holdPrompt (tab: WebContents, found: { readonly window: ShellWindow, re
     handle?.cancel()
     end()
   }
-  tab.on('did-navigate', onNavigate)
+  const stopWatching = onDocumentReplaced(tab, onNavigate)
   options.keep(id)
   handle = requestSlot({
     window: found.window,

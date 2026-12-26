@@ -7,6 +7,7 @@ import type { AskQuestion } from '../question/ask-question.js'
 import type { QuestionSpec } from '../question/question-spec.js'
 import { guardHeldPage, type HeldGuard } from './held-guard.js'
 import { QuestionLine } from './line.js'
+import { onDocumentReplaced } from '../../../broker/transport/page-lifetime.js'
 
 export const NEW_WINDOW_QUESTION: QuestionSpec = {
   kind: 'confirm',
@@ -84,7 +85,7 @@ export function createAppWindowGate (deps: GateDeps): (request: GateRequest) => 
   const watch = (): void => {
     if (watching) return
     watching = true
-    deps.opener.on('did-navigate', () => { line.end() })
+    onDocumentReplaced(deps.opener, () => { line.end() })
     deps.opener.once('destroyed', () => { line.end() })
   }
   const ask = async (signal: AbortSignal): Promise<boolean> =>

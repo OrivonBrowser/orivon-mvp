@@ -417,6 +417,13 @@ describe('the site-prompt overlay', () => {
       expect(r.store.get(SITE, 'screenShare')).toBe('block')
     })
 
+    it('closes the review when an error page takes the page\'s place', () => {
+      const r = reviewRig()
+      review(r)
+      r.tab.emit('did-fail-provisional-load', {}, -105, 'ERR_NAME_NOT_RESOLVED', r.tab.url, true)
+      expect(r.close).toHaveBeenCalled()
+    })
+
     it('forgets the answer for Ask', () => {
       const r = reviewRig()
       r.store.set(SITE, 'camera', 'block')

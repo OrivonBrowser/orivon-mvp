@@ -12,7 +12,7 @@ import { siteAsks } from '../sessions/site-asks.js'
 import type { ShellInstaller } from '../shell/shell-installers.js'
 import { askQuestion } from '../shell/question/ask-question.js'
 import { declaresCapability } from '../site-settings/app-origin.js'
-import { createHidAsker, NO_ANSWER } from './hid-asker.js'
+import { askWhilePageStays, createHidAsker } from './hid-asker.js'
 import { createHidGate } from './hid-gate.js'
 import { deviceKey, hidInfoOf } from './hid-policy.js'
 import { handleSelectHidDevice } from './hid-select.js'
@@ -43,14 +43,7 @@ export const installChoosers: ShellInstaller = {
       },
       isAlive: (tab, origin) => committedPageOrigin(tab) === origin,
       question: async (tab, spec) => {
-        // The question ends as a cancel when the page navigates or closes, which is no answer from the person.
-        let ended = false
-        const end = (): void => { ended = true }
-        tab.once('did-navigate', end)
-        tab.once('destroyed', end)
-        const result = await askQuestion({ contents: tab }, spec, { endOnNavigation: true })
-        if (!tab.isDestroyed()) { tab.removeListener('did-navigate', end); tab.removeListener('destroyed', end) }
-        return ended ? { ...result, response: NO_ANSWER } : result
+        return await askWhilePageStays(tab, async () => await askQuestion({ contents: tab }, spec, { endOnNavigation: true }))
       },
       approve: (origin, device) => approvals.approve(origin, device),
       decline: (origin, device) => { gate.decline(origin, device) },
