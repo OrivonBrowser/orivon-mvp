@@ -26,6 +26,7 @@ import { confirmGone, pressConfirm, pressReject, readConfirm, waitConfirm } from
 import { clickAddressBarRetrying, runPhase, shellTabViews } from '../support/e2e-helpers.js'
 import { startEthRpcFixture } from '../support/eth-rpc-fixture.js'
 import { allowOnThisSite, request, refused, waitForEthereumProvider, waitForProviderOf } from '../integrations/ethereum-support.js'
+import type { Dapp } from '../integrations/ethereum-support.js'
 import { nostr, OWN_KEY, refused as nostrRefused, DECLINED, EVENT } from '../integrations/nostr-support.js'
 import { allowOnThisSite as allowBitcoin, request as bitcoinRequest, refused as bitcoinRefused } from '../integrations/bitcoin-support.js'
 import { startEsploraNames } from '../support/esplora-fixture.js'
@@ -417,6 +418,11 @@ describe('window.nostr: a page speaks for its own origin and a frame has nothing
 
 describe('window.ethereum events: a page hears only what is owed to it', () => {
   const ADDRESS = '0x9858EfFD232B4033E47d90003D41EC34EcaEda94'
+  /** Every document is told once that its own provider is connected, and to which chain: that alone, or nothing when it began to listen after it. */
+  const itsOwnConnectAtMost = async (where: Dapp): Promise<void> => {
+    const events = await heard(where)
+    expect(events).toEqual(events.length === 0 ? [] : [{ name: 'connect', value: { chainId: '0x1' } }])
+  }
 
   it('[app:ethereum-events-follow-revoke] keeps one tab\'s revoke from another tab on another origin, and an origin a tab has left from the origin it moved to', async () => {
     const rpc = await startEthRpcFixture()
@@ -436,11 +442,11 @@ describe('window.ethereum events: a page hears only what is owed to it', () => {
       await listen(second)
       expect(await request(second, 'eth_accounts')).toEqual({ ok: true, result: [] })
 
-      // The first tab, now in the background, takes its connection back: it hears accountsChanged([]), the second tab hears nothing at all.
+      // The first tab, now in the background, takes its connection back: it hears accountsChanged([]), the second tab hears nothing of it.
       expect(await request(first, 'wallet_revokePermissions', [{ eth_accounts: {} }])).toEqual({ ok: true, result: null })
       await heardAccounts(first, [])
       await delay(ABSENCE_SETTLE_MS)
-      expect(await heard(second)).toEqual([])
+      await itsOwnConnectAtMost(second)
 
       // The second tab connects and revokes, and moves to a third origin before it asks again: the third origin is owed none of it.
       await connectDapp(app, second, ADDRESS)
@@ -449,7 +455,7 @@ describe('window.ethereum events: a page hears only what is owed to it', () => {
       await listen(moved)
       expect(await request(moved, 'eth_accounts')).toEqual({ ok: true, result: [] })
       await delay(ABSENCE_SETTLE_MS)
-      expect(await heard(moved)).toEqual([])
+      await itsOwnConnectAtMost(moved)
       expect(await questionGone(app)).toBe(true)
     } finally {
       await closeElectron(app).catch(() => {})
