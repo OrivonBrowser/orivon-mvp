@@ -367,17 +367,9 @@ export function createBroker (deps: CreateBrokerOptions): Broker {
   }
 
   /**
-   * `revokePersisted`'s own picked-path counterpart -- see this method's
-   * doc on `Broker.revokeUserSelectedPath` for why it goes through
-   * `handleTable.revokeUserSelected` rather than `handleTable.revoke`: a
-   * pick holds no GrantId for the ordinary cascade to find.
-   *
-   * `pickedPaths.revoke` first, synchronously, then the handle-table
-   * cascade -- the same ordering `revokePersisted` documents: a
-   * `pickedPaths()`/`userSelected()` call racing the teardown must never
-   * observe a pick whose handle is already going away. UNCONDITIONAL,
-   * exactly as `revokePersisted`: a write the disk refuses must never leave
-   * the pick's handles open, so its error is thrown only after them.
+   * `revokePersisted`'s picked-path counterpart, through `handleTable.revokeUserSelected` since a pick holds no GrantId
+   * (`Broker.revokeUserSelectedPath`). Ledger first, so no racing read sees a pick whose handle is going away, and the
+   * handles close even when the disk refuses the write, whose error is thrown after them.
    */
   async function revokeUserSelectedPath (origin: string, pickId: string): Promise<boolean> {
     const key = canonical(origin)
@@ -391,9 +383,7 @@ export function createBroker (deps: CreateBrokerOptions): Broker {
     await handleTable.revokeUserSelected(key, pickId)
     // The pick is gone from memory either way, which is what a settings page reads.
     if (removed || persistError !== undefined) grantsChanged.emit(key)
-    if (persistError !== undefined) {
-      throw fail('internal', 'the revocation could not be persisted', undefined, errnoOf(persistError))
-    }
+    if (persistError !== undefined) throw fail('internal', 'the revocation could not be persisted', undefined, errnoOf(persistError))
     return removed
   }
 

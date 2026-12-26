@@ -12,7 +12,7 @@ is Nym's `smolmix` client with raw TCP and UDP added (`vendor/nym-smolmix/`), pu
 | [`entry.ts`](entry.ts) | The process: takes `start{ config }` on its parent port, hands it to `service.ts`, and posts what happens |
 | [`service.ts`](service.ts) | The work apart from the process: the globals the module needs, the module loaded from its pinned files, the tunnels per user name, and the SOCKS5 server in front of them |
 | [`socks-server.ts`](socks-server.ts) | SOCKS5 on `127.0.0.1:<port>`: username/password only, the password being the secret (compared in constant time); CONNECT by name or address; UDP ASSOCIATE with the relay on loopback, for the port the client declares; no BIND, no other method |
-| [`socket-flush.ts`](socket-flush.ts) | What a relay does with a client slower than the far end: the wait for room, and the close that lets what is queued out first |
+| [`socket-flush.ts`](socket-flush.ts) | Waiting on a slow client, and closing after what is queued |
 | [`instances.ts`](instances.ts) | One tunnel per SOCKS5 user name; starts at the first request, which waits for it; closes after ten minutes unused (a name made for one short use, the Settings test, after five seconds); replaces a tunnel whose streams stall; at most `maxInstances` alive, and past that a new app is refused, never given another app's tunnel |
 | [`module-loader.ts`](module-loader.ts) | Reads the glue and the `.wasm` once and hashes them against the pins, compiles the `.wasm` once, and brings a tunnel up in a fresh instance of the glue, trying again under a new identity when a gateway fails; hands the module addresses, never names |
 | [`dns.ts`](dns.ts) | The lookups of one tunnel: A, then AAAA, queries sent as datagrams through the tunnel to a public resolver, any number at once, each retried, with a cache that follows the answers' lifetimes |
@@ -37,8 +37,8 @@ profile.
 **The server is written here because no maintained one does UDP ASSOCIATE.** Rule 6 asks for a mature component first. The
 pure-JavaScript SOCKS5 servers on npm (`socksv5`, `socks5-server`, `@pondwader/socks5-server`, and `simple-socks`, the
 one still maintained) take CONNECT with a password, and none carries UDP ASSOCIATE. The tunnel for apps carries UDP, and a routed app that cannot send a datagram would break the contract of the route.
-The server here is about 300 lines over `node:net` and `node:dgram`, and uses the `socks` package (already the route's
-client) for the UDP frame format, so both ends read one implementation of it. Every rule is proved against that
+The server here is small, over `node:net` and `node:dgram`, and uses the `socks` package (already the route's
+client) for the UDP frame format, so both ends share it. Every rule is proved against that
 client in [`tests/socks-server.test.ts`](tests/socks-server.test.ts).
 
 **The relay accepts datagrams from the port the client declared.** The route's client binds its datagram socket first and
@@ -57,8 +57,7 @@ the refusal is closed.
 **A client's end is not passed on at once.** The module cannot half-close: closing the write side of a Nym stream ends its
 reading too (measured: the request was sent, the stream closed, and nothing came back). So the
 server accepts half-open connections (`allowHalfOpen`) and, when a client has sent all it will send, keeps reading the
-answer; the stream is closed once the far end ends, or after ten quiet seconds. A client that closed for good and one
-waiting for its answer look the same, which is why a connection is released ten seconds after its client went.
+answer; the stream is closed once the far end ends, or after ten quiet seconds.
 
 **Each tunnel is a fresh instance of the module.** The glue keeps its state in the module instance and allows one tunnel
 per instance; after `disconnectMixTunnel` the same instance refuses a new one (measured). So each tunnel imports the glue
