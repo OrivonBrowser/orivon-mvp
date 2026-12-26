@@ -5,7 +5,7 @@ import { FakeContents, SPEC, fakeSlots, fakeWindow } from './confirm-support.js'
 const slots = fakeSlots()
 vi.mock('../../../overlays/tab-slots.js', () => ({ requestSlot: (ask: SlotAsk) => slots.request(ask), slotClosed: vi.fn() }))
 
-const { askConfirmation, holdTabForPayment, openConfirmation } = await import('../ask-confirmation.js')
+const { askConfirmation, holdTabForPayment, moveTabHold, openConfirmation } = await import('../ask-confirmation.js')
 const { heldConfirmation } = await import('../confirm-sheet-overlay.js')
 
 const covers = (): typeof slots.asks => slots.asks.filter((recorded) => recorded.ask.slot === 'cover')
@@ -446,6 +446,25 @@ describe('holdTabForPayment: a tab kept for one payment', () => {
     heldConfirmation(idOf(sheets()[1]))?.settle('reject')
     await expect(later.answer).resolves.toBe('reject')
     expect(holdTabForPayment(fake.window, 'a', { stepWords })).toBeDefined()
+  })
+
+  it('follows the tab when its view is replaced, as a move to another session does: the page\'s next request is held back and the payment\'s own is let through', async () => {
+    const fake = fakeWindow()
+    const hold = holdTabForPayment(fake.window, 'a', { stepWords })
+    const before = openConfirmation(fake.window, 'a', SPEC)
+    const old = fake.contents.get('a') as FakeContents
+    const next = new FakeContents()
+    fake.contents.set('a', next)
+    moveTabHold(old as never, next as never)
+    old.emit('destroyed')
+    await expect(before.answer).resolves.toBe('cancelled')
+    expect(hold?.navigated()).toBe(true)
+    void openConfirmation(fake.window, 'a', SPEC)
+    expect(sheets()).toHaveLength(0)
+    void openConfirmation(fake.window, 'a', SPEC, { ofPayment: true })
+    expect(heldConfirmation(idOf(sheets()[0]))?.spec.step).toBe('Step 1 of 2: sign the swap')
+    hold?.release()
+    expect(sheets()).toHaveLength(2)
   })
 
   it('is the tab\'s contents that are held, so a tab moved to another window stays held', () => {
