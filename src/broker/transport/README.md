@@ -176,7 +176,7 @@ registered and `use.request` hands out no handle for it.
 know: the window holding the tab, whether the tab is still on the origin that asked, the contents the question is drawn in
 and the `document` that asked, which keys what a page may join. `app.requestGrant` and `use.request` take it; `use.request`
 records an answer only while `stillOn` holds when it arrives. `documentOf(sender)` is one signal per document of a tab,
-ended by a commit of another document (a failed load's error page too, never a hash change), `render-process-gone` and `destroyed`; every control request is
+ended by a commit of another document (an error page too, never a hash change), `render-process-gone` and `destroyed`; every control request is
 held to it in `ipc.ts`, so a page that leaves ends what it asked.
 
 ### [`picker-dialog.ts`](picker-dialog.ts): the OS picker's wording
