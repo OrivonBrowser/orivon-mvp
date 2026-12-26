@@ -7,7 +7,7 @@ import type { Facilitator, PreparedLeg } from '../../payments/facilitator.js'
 import { changesOnPrepare, legAsPrepared, PayeeRefused, QuoteForgotten } from '../../payments/facilitator.js'
 import { withLaterLegMargin } from '../../payments/fees.js'
 import type { PaymentRules, RuleContext, RuleKind } from '../../payments/rules.js'
-import { judgeRoute } from '../../payments/rules.js'
+import { judgeRoute, rulesOf, totalFee } from '../../payments/rules.js'
 import type { Leg, Route } from '../../payments/types.js'
 import { paymentTypeOf, sameContracts } from '../../payments/types.js'
 import type { StopReason, StoredLeg, StoredPayment } from './in-progress-model.js'
@@ -16,6 +16,8 @@ export interface PrepareDeps {
   readonly facilitatorFor: (facilitatorId: string, origin: string) => Facilitator | undefined
   readonly rules: () => PaymentRules
   readonly ruleContext: (unit: StoredPayment['unit']) => RuleContext
+  /** Reads the prices of the coins the person holds again, for the site that is paid; left out, the ones read last are all there are. */
+  readonly readPrices?: (payer: string) => Promise<void>
   readonly now: () => number
   readonly log?: (message: string) => void
 }
@@ -40,6 +42,20 @@ function routeOf (payment: StoredPayment, index: number, leg: Leg): Route | unde
 const broken = (deps: PrepareDeps, payment: StoredPayment, index: number, leg: Leg): boolean => {
   const route = routeOf(payment, index, leg)
   return route === undefined || judgeRoute(route, deps.rules(), deps.ruleContext(payment.unit), payment.waived as readonly RuleKind[]).broken.length > 0
+}
+
+/**
+ * Whether a rule about fees holds for the payment and the leg cannot be priced, once the prices have been read again: a leg may come up hours after its sheet, or after
+ * a relaunch, when no price is kept any more. That says nothing of the fee, and the legs before have moved the funds, so it is a reason to look again and not yet a broken rule.
+ */
+export async function unpricedLeg (deps: PrepareDeps, payment: StoredPayment, index: number): Promise<boolean> {
+  const stored = payment.legs[index]
+  const route = stored === undefined ? undefined : routeOf(payment, index, stored.leg)
+  if (route === undefined || payment.waived.includes('max-fee')) return false
+  const unpriced = (): boolean => rulesOf(deps.rules(), route.paymentType).some((rule) => rule.kind === 'max-fee') && totalFee(route, deps.ruleContext(payment.unit)) === undefined
+  if (!unpriced()) return false
+  await deps.readPrices?.(payment.payer).catch(() => {})
+  return unpriced()
 }
 
 /** Why a leg that was prepared and then waited for its signature may no longer be asked: its facilitator is off, or a rule the person has now is broken. */

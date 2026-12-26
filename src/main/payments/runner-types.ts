@@ -38,6 +38,8 @@ export interface RunnerDeps {
   readonly readBack?: ReadBack
   readonly rules: () => PaymentRules
   readonly ruleContext: (unit: StoredPayment['unit']) => RuleContext
+  /** Reads the prices a fee is worked out with again, before a later leg is judged (`unpricedLeg`). */
+  readonly readPrices?: (payer: string) => Promise<void>
   /** Whether the tab with this web contents id is alive and its page is still on `origin`. */
   readonly tabIsLive: (sender: number, origin: string) => boolean
   readonly now: () => number
