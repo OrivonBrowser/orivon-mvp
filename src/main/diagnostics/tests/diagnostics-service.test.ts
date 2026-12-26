@@ -380,6 +380,14 @@ describe('the address of a page that failed to load', () => {
     expect(written(service)).not.toMatch(/site\.example|bafyexample/)
   })
 
+  it('is cut whole when its path holds an apostrophe', () => {
+    const service = new DiagnosticsService(env())
+    service.log('error', "electron: Failed to load URL: https://site.example/wiki/Alzheimer's_disease with error: ERR_FAILED\n  url: 'https://site.example/it's/private'")
+    expect(written(service)).not.toMatch(/Alzheimer|disease|private/)
+    expect(written(service)).toContain('Failed to load URL: https://site.example with error')
+    expect(written(service)).toContain("url: 'https://site.example'")
+  })
+
   it('leaves the addresses of other lines whole', () => {
     const service = new DiagnosticsService(env())
     service.log('warn', '[verifier] https://gateway.example/ipfs/bafy answered 502')

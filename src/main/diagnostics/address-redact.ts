@@ -4,12 +4,14 @@ import { INTERNAL_SCHEME } from '../pages/internal-pages.js'
 import { SHELL_SCHEME } from '../shell/shell-session.js'
 import { MASK } from '../../protocols/verifier-host/light-client/endpoint-mask.js'
 
+/** What an address is called by: at most 32 characters, so a long run of letters and dots cannot make a search quadratic. */
+const SCHEME = '[A-Za-z][A-Za-z0-9+.-]{0,31}'
 /**
- * `scheme://` and what follows it up to a space or a quote. An apostrophe is legal in a path, so it ends the address only when
- * nothing but punctuation follows it, as a closing quote's does. The scheme is at most 32 characters, so a long run of letters
- * and dots cannot make the search quadratic.
+ * What follows `scheme://`, up to a space or a quote. An apostrophe is legal in a path, so it ends the address only when
+ * nothing but punctuation follows it, as a closing quote's does.
  */
-const ADDRESS = /(?<![A-Za-z0-9+.-])([A-Za-z][A-Za-z0-9+.-]{0,31}):\/\/((?:[^\s'"<>`]|'(?!(?:[,;:.!)\]}]{0,8}(?:[\s"<>`]|$)|,')))+)/g
+const BODY = '(?:[^\\s\'"<>`]|\'(?!(?:[,;:.!)\\]}]{0,8}(?:[\\s"<>`]|$)|,\')))+'
+const ADDRESS = new RegExp(`(?<![A-Za-z0-9+.-])(${SCHEME})://(${BODY})`, 'g')
 
 const CLOSER_OF: Readonly<Record<string, string>> = { ')': '(', ']': '[', '}': '{' }
 
@@ -78,7 +80,7 @@ export function redactAddresses (text: string): string {
 }
 
 /** Where a load's failure names its address: Electron's own line, a rejected load's message, and that error object's `url`. */
-const FAILED_LOAD = /(Failed to load URL: |loading '|\burl: ')([A-Za-z][A-Za-z0-9+.-]{0,31}:\/\/[^\s']+)/g
+const FAILED_LOAD = new RegExp(`(Failed to load URL: |loading '|\\burl: ')(${SCHEME}://${BODY})`, 'g')
 
 /** `scheme://host[:port]` of an address: never a path, query, fragment or user name. */
 function siteOnly (address: string): string {
