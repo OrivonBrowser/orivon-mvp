@@ -104,6 +104,7 @@ published site, nearly all of it the hourly refresh of the routing table. Announ
 [`relay.ts`](relay.ts)), present as `0` only when the person turned it off: `publishPlanOf` then answers no plan, so the node is started without `--publish`, `--p2p-port`, `--relay` and a key
 argument, and the page does not ask the keyring. Nothing is deleted by it: `keys.db`, the pins and the announce records stay, and the next start with the option absent
 announces and renews them again.
+A component that ends by itself while the node is to stay up, or while connections wait, is run again with no new connection, after a pause that doubles up to ten minutes while it keeps ending or failing to start.
 
 **A publishing node may dial from one port the browser chose.** The option `punchPort` (`punchPortOptions` in [`protocol.ts`](protocol.ts)) carries it, set by main for a
 publishing session beside `publishPort` and read through `punchSourcePort` in [`config.ts`](config.ts) only for a start that punches (`publishPunch`, a build that declares `punch`): a start that
