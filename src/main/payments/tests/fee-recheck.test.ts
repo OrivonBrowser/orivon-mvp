@@ -71,7 +71,7 @@ describe('the fee of a later step, asked again at Pay', () => {
     const two: Facilitator = {
       ...base,
       quote: async (request) => {
-        const [quoted] = await base.quote(request) as readonly Record<string, unknown>[]
+        const [quoted] = await base.quote(request) as unknown as readonly Record<string, unknown>[]
         return [{ ...quoted, contracts: ['0xother'], network: gas(withLaterLegMargin(GAS) + 1n) }, { ...quoted, contracts: ['0xaa'], network: gas(GAS) }] as never
       }
     }
