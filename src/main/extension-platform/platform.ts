@@ -121,7 +121,7 @@ export class ExtensionPlatform {
 
   /** What extensions add to the menu of a right-click in `tab`; nothing for a tab of another session. */
   getContextMenuItems (tab: WebContents, params: ContextMenuParams): MenuItem[] {
-    return tab.session === this.#session ? this.#menus.pageItems(tab, params) : []
+    return !tab.isDestroyed() && tab.session === this.#session ? this.#menus.pageItems(tab, params) : []
   }
 
   /** Puts a badge on the extension's button for one tab, as the browser's own doing. */
@@ -150,7 +150,8 @@ export class ExtensionPlatform {
     this.#commands.send(extensionId, name, tab)
   }
 
+  // A destroyed tab cannot be asked its session; the record drops or ignores it by itself.
   #own (tab: WebContents): void {
-    if (tab.session !== this.#session) throw new TypeError('the tab belongs to another session than this extension platform')
+    if (!tab.isDestroyed() && tab.session !== this.#session) throw new TypeError('the tab belongs to another session than this extension platform')
   }
 }
