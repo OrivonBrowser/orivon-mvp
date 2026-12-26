@@ -1,4 +1,5 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import { taggedRootOf } from '../answer-headers.js'
 import { request } from 'node:https'
 import type { AddressInfo } from 'node:net'
 import type { Server } from 'node:https'
@@ -89,6 +90,8 @@ async function get (host: string, headers: Record<string, string> = {}, path = '
 
 const DOCUMENT = { 'sec-fetch-site': 'none', 'sec-fetch-mode': 'navigate', 'sec-fetch-dest': 'document' }
 
+const readerTag = `"${taggedRootOf(ROOT, undefined, { servedFrom: { source: READER, checks: 'unchecked', failed: [] } }, { [READER]: true })}"`
+
 describe('how the files of a tab\'s page were served, said on the answers the verifier gives', () => {
   it('names the document\'s load by what checked it: its node, a plain HTTP server, another server', async () => {
     expect((await get('checked.eth', DOCUMENT)).headers[LOADED_UNDER_HEADER]).toBe('checked')
@@ -144,7 +147,7 @@ describe('how the files of a tab\'s page were served, said on the answers the ve
     expect(whole.headers[LOADED_UNDER_HEADER]).toBe('checked')
     expect(whole.headers[CHECKED_BY_HEADER]).toBe(encodeURIComponent(READER))
     expect((await get('reader.eth', { ...file, range: 'bytes=0-3' }, '/app.js')).headers[CHECKED_BY_HEADER]).toBe(encodeURIComponent(READER))
-    const current = await get('reader.eth', { ...file, 'if-none-match': `"${READER}/${ROOT}"` }, '/app.js')
+    const current = await get('reader.eth', { ...file, 'if-none-match': readerTag }, '/app.js')
     expect(current.status).toBe(304)
     expect(current.headers[CHECKED_BY_HEADER]).toBe(encodeURIComponent(READER))
     expect((await get('reader.eth', file, '/app.js', 'HEAD')).headers[CHECKED_BY_HEADER]).toBe(encodeURIComponent(READER))
@@ -158,7 +161,7 @@ describe('how the files of a tab\'s page were served, said on the answers the ve
     expect(whole.headers[LOADED_UNDER_HEADER]).toBe('checked')
     expect(whole.headers[CHECKED_BY_HEADER]).toBeUndefined()
     expect((await get('reader.eth', file, '/app.js')).headers[CHECKED_BY_HEADER]).toBeUndefined()
-    const current = await get('reader.eth', { ...file, 'if-none-match': `"${READER}/${ROOT}"` }, '/app.js')
+    const current = await get('reader.eth', { ...file, 'if-none-match': readerTag }, '/app.js')
     expect(current.status).toBe(304)
     expect(current.headers[CHECKED_BY_HEADER]).toBeUndefined()
     expect((await get('reader.eth', file, '/app.js', 'HEAD')).headers[CHECKED_BY_HEADER]).toBeUndefined()
@@ -170,7 +173,7 @@ describe('how the files of a tab\'s page were served, said on the answers the ve
     expect(whole.headers[LOADED_UNDER_HEADER]).toBe('unchecked-https')
     expect(whole.headers[CHECKED_BY_HEADER]).toBeUndefined()
     const file = { 'sec-fetch-site': 'same-origin', 'sec-fetch-mode': 'no-cors', 'sec-fetch-dest': 'script', [FETCH_READ_HEADER]: '1' }
-    const current = await get('reader.eth', { ...file, 'if-none-match': `"${READER}/${ROOT}"` }, '/app.js')
+    const current = await get('reader.eth', { ...file, 'if-none-match': readerTag }, '/app.js')
     expect(current.status).toBe(304)
     expect(current.headers[LOADED_UNDER_HEADER]).toBe('unchecked-https')
     expect(current.headers[CHECKED_BY_HEADER]).toBeUndefined()
@@ -229,7 +232,9 @@ describe('how the files of a tab\'s page were served, said on the answers the ve
     const [reader, mirror, plain] = await Promise.all(['reader.eth', 'mirror.eth', 'checked.eth'].map(async (host) => (await get(host, DOCUMENT)).headers.etag))
     expect(plain).toBe(`"${ROOT}"`)
     expect(reader).not.toBe(plain)
-    expect(reader).toContain(READER)
+    expect(reader).toMatch(new RegExp(`^"[0-9a-f]{12}/${ROOT}"$`))
+    // The page reads its own tag, which does not say which integration the person has.
+    expect(reader).not.toContain(READER)
     expect(mirror).not.toBe(reader)
     expect((await get('mirror.eth', { ...DOCUMENT, 'if-none-match': reader as string })).status).toBe(200)
     expect((await get('reader.eth', { ...DOCUMENT, 'if-none-match': reader as string })).status).toBe(304)

@@ -24,7 +24,7 @@ A cancelled file is counted apart (`PageFiles.cancelled`) rather than taken out 
 
 [`answer-headers.ts`](answer-headers.ts)'s `entityTagOf` makes the tag a row's page is kept under: `<row handle>/<identity>@<version>`, or `<row handle>/<identity>#<token>` for a row that names no version. A `304` is answered from the tag alone, before the row is asked, so everything that decides whether a kept page is still the page has to be in it.
 
-A name's page whose bytes rest on an installed source's word (a reader's check, or none) and that no claim or integration tagged is `<row handle>/<root>`: its root is what the name says, and two sources of one record report the same, so without the handle the bytes one sent would be validated under the other.
+A name's page whose bytes rest on an installed source's word (a reader's check, or none) and that no claim or integration tagged is `<hash>/<root>`, the hash made of the source's row and the root: its root is what the name says, and two sources of one record report the same, so without it the bytes one sent would be validated under the other. A page can read its own tag, so the row's id, which names the integration's site, is never in it.
 
 - **The row handle**, the handle of the row whose mount served the page. An identity is only text a row chose, so two rows (a copy of a row, or one that took another's identity on purpose) can give one, and a tag made from the identity alone would validate the first row's bytes under the second row after the person changed the scheme's row.
 - **The identity** is what the tag names the address by, so it stays the same while a name's content moves (a Swarm feed). It is no hash of content, so a score is never filed under it for content that moves.
