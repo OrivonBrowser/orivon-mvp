@@ -56,6 +56,26 @@ describe('Broker.onGrantsChanged', () => {
     expect(seen).toEqual([APP])
   })
 
+  it('fires after revokePersisted() of a live grant even when the revocation cannot be saved', async () => {
+    const storage = memoryLedgerStorage()
+    let full = false
+    const writeGrants = storage.writeGrants.bind(storage)
+    storage.writeGrants = (...args) => {
+      if (full) throw Object.assign(new Error('no space left on device'), { code: 'ENOSPC' })
+      writeGrants(...args)
+    }
+    const broker = createBroker(baseDeps({ ledgerStorage: storage }))
+    broker.registerApp(APP, manifestWith({ net: { tcp: { connect: ['*:*'] } } }))
+    await broker.grant(APP, 'tcp.connect', ['a.example:443'])
+    const seen: string[] = []
+    broker.onGrantsChanged((origin) => { seen.push(origin) })
+    full = true
+
+    await expect(broker.revokePersisted(APP, 'tcp.connect')).rejects.toMatchObject({ code: 'internal' })
+
+    expect(seen).toEqual([APP])
+  })
+
   it('fires when a folder is picked (a fresh pick is as much a change as a grant)', async () => {
     const broker = createBroker(baseDeps({ pickPath: pickedDirectory('/home/user/Downloads') }))
     broker.registerApp(APP, manifestWith({}))

@@ -359,7 +359,7 @@ export function createBroker (deps: CreateBrokerOptions): Broker {
     // Before the throw below, same reasoning as the cascade above: a live
     // Settings page reads `app.grants()`, which is the in-memory ledger, so
     // it must hear about an in-memory change even when persisting it failed.
-    if (removed) grantsChanged.emit(key)
+    if (removed || live !== undefined) grantsChanged.emit(key)
     if (persistError !== undefined) {
       throw fail('internal', 'the revocation could not be persisted', undefined, errnoOf(persistError))
     }
