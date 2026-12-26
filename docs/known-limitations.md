@@ -151,6 +151,9 @@ boundary of Orivon today, written down so you meet it here rather than in use. N
   transaction asked about), and the Ethereum reads to your Ethereum node, through the tunnel only while
   "Use tunnel to run network nodes" is on. A Lightning-only link cannot be paid, and `window.ethereum`
   serves only the one chain the wallet's Ethereum reads are on: a site cannot switch it (error 4902).
+- **`window.ethereum` answers less than a full node does.** `eth_getBlockReceipts` and `eth_blobBaseFee` are refused (error 4200). A block asked for with its transactions in full is refused
+  (error -32005) when it is larger than one answer carries, as many busy mainnet blocks are; the hashes are always answered. A block has no `size` or `totalDifficulty`. The light client sees no
+  mempool, so a pending transaction is answered only to the site it was sent for. A filter of pending transactions stays empty, and a filter not read for five minutes is forgotten.
 - **Automatic port forwarding is only for a site you publish.** The browser asks your router (UPnP or
   NAT-PMP) for one port, after you say yes to publishing a site from this computer, and no app can ask
   for one: behind NAT an app listening for peers is reachable only through a port you forward yourself.
