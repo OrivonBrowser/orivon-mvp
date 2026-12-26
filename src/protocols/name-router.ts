@@ -25,6 +25,8 @@ export interface NameRow {
   readonly waits?: true
   /** The row cannot answer with an address (it provides no names code that lets a resolver do so, or the host's own resolvers answer for it), so an address answer is never put to it. Absent: it may have. */
   readonly noAddress?: true
+  /** The ids of the rows the row reads through to answer: what they dial is left to the engine as the row's own is, or the chain would wait on itself. */
+  readonly reads?: readonly string[]
 }
 
 /** The rows of a namespace (`.orv`) or of `*`, every other name, in the person's order. */

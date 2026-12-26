@@ -14,7 +14,7 @@ export function askedRows (rows: readonly NameRow[]): NameRow[] {
   return asked
 }
 
-/** Whether the row `id` is one of those asked, in a group whose engine row is on: a name that row must not be asked for may then be left to the engine. */
+/** Whether the row `id` is one of those asked, or one they read through, in a group whose engine row is on: a name that row must not be asked for may then be left to the engine. */
 export function asksWithEngine (rows: readonly NameRow[], id: string): boolean {
-  return askedRows(rows).some((row) => row.id === id) && !rows.some((row) => row.kind === 'engine' && row.state === 'off')
+  return askedRows(rows).some((row) => row.id === id || row.reads?.includes(id) === true) && !rows.some((row) => row.kind === 'engine' && row.state === 'off')
 }

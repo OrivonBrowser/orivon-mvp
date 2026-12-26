@@ -14,8 +14,8 @@ const INTEGRATION = 'integration:'
 
 /**
  * The addresses the chain answers for an internet name on the integration path; undefined when this computer looks `host` up as any other (it is off the path, or the chain
- * ends at the built-in engine, which dials it by name). `asker` is the principal the connection is for: a name resolver's own connection is the engine's, never put to the chain
- * it is a row of, since the chain would ask that resolver for the name of the server it needs to answer. Throws for a name the chain answers any other way (the verifier's content, no answer) and for a name outside the internet's own.
+ * ends at the built-in engine, which dials it by name). `asker` is the principal the connection is for: the connection of a name resolver, or of an integration it reads through, is the
+ * engine's, never put to the chain, since the chain would ask that resolver for the name of the server it needs to answer. Throws for a name the chain answers any other way (the verifier's content, no answer) and for a name outside the internet's own.
  */
 export async function pathAnswer (host: string, asker?: string): Promise<readonly string[] | undefined> {
   if (!isIntegrationHost(host)) return undefined

@@ -60,6 +60,16 @@ describe('the groups of the name router', () => {
     expect(rowsOf(nameGroupsOf(source(reversed), new Set(), () => {}), '.orv').map(([id]) => id.split('#')[1] ?? id)).toEqual(['b', 'a', 'builtin:chromium-orv'])
   })
 
+  it('leave to the engine what an integration a resolver reads through must dial to answer it, however many steps away', () => {
+    const node = builtIn('node', 'network-node', 'ETH_NET_0_1_READONLY', { provides: ['ETH_NET_0_1_READONLY'], uses: [{ code: 'BTC_NET_0_1' }] })
+    const behind = builtIn('behind', 'network-node', 'BTC_NET_0_1', { provides: ['BTC_NET_0_1'] })
+    const apart = builtIn('apart', 'network-node', 'SOL_NET_0_1', { provides: ['SOL_NET_0_1'] })
+    const every = builtIn('every', 'name-resolution', '*', { provides: ['NAMES_0_1'], uses: [{ code: 'ETH_NET_0_1_READONLY' }] })
+    const router = new NameRouter()
+    router.setGroups(nameGroupsOf(source(seeded(every, node, behind, apart, engineRowOf('*'))), new Set(), () => {}))
+    expect(['every', 'node', 'behind', 'apart'].map((name) => router.asksWithEngine('rpc.example.com', `builtin:${name}`))).toEqual([true, true, true, false])
+  })
+
   it('leave out every row that is not a name resolver', () => {
     const entries = seeded(ENS, builtIn('node', 'network-node', 'ETH_NET_0_1_READONLY'))
     expect(nameGroupsOf(source(entries), new Set(), () => {}).map((group) => group.key)).toEqual(['.eth'])
