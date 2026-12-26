@@ -1,5 +1,9 @@
+import { concat, encodeAbiParameters, encodeFunctionData, parseAbi } from 'viem'
+import type { Hex } from 'viem'
+import { keyOf, nodeOf } from '../../../src/packages/og/integration/name.js'
+import { LIMO_RESOLVER, LIMO_WRAPPER, REGISTRY, TOPICS, WRAPPER } from '../../../src/packages/og/integration/pins.js'
 import { fakeProvider } from '../../../src/packages/og/integration/tests/world.js'
-import type { World } from '../../../src/packages/og/integration/tests/world.js'
+import type { NameState, World, WorldLog } from '../../../src/packages/og/integration/tests/world.js'
 import { agreeingChain } from '../og-census/agree.js'
 import { chunkedChain } from '../og-census/logs.js'
 import { nodeChain } from '../og-census/rpc.js'
@@ -51,9 +55,33 @@ export function fakeNode (world: World, tamper: (method: string, result: unknown
   }
 }
 
-/** The chain the tool cuts through, over two fake nodes: each of the worlds given, or both the first. */
-export function fakeCutChain (first: World, second: World = first, tamperSecond?: (method: string, result: unknown) => unknown): CutChain {
+/** Two fake nodes that must agree, a log query of any width asked whole: for a cut at a late block, whose ranges would take seconds. */
+export function wideCutChain (first: World, second: World = first, tamperSecond?: (method: string, result: unknown) => unknown): CutChain {
   const clock = instantClock()
   const nodes = [nodeChain('http://first.invalid', { fetch: fakeNode(first), clock, gapMs: 0 }), nodeChain('http://second.invalid', { fetch: fakeNode(second, tamperSecond), clock, gapMs: 0 })] as const
-  return chunkedChain(agreeingChain(nodes[0], nodes[1], ['the first node', 'the second node']))
+  return agreeingChain(nodes[0], nodes[1], ['the first node', 'the second node'])
 }
+
+/** The chain the tool cuts through, over two fake nodes: each of the worlds given, or both the first. */
+export const fakeCutChain = (first: World, second: World = first, tamperSecond?: (method: string, result: unknown) => unknown): CutChain => chunkedChain(wideCutChain(first, second, tamperSecond))
+
+// The logs and states of the other ways a name is resolved, as a world holds them.
+
+const registryAbi = parseAbi(['function setContent(bytes32,bytes32)'])
+const addressWord = (address: string): Hex => `0x${'0'.repeat(24)}${address.slice(2).toLowerCase()}`
+export const ZERO_BYTES32: Hex = `0x${'0'.repeat(64)}`
+export const ZERO_ACCOUNT = `0x${'0'.repeat(40)}`
+
+export const account = (owner: string, content: string = ZERO_BYTES32): NameState => ({ registryOwner: owner, nameToId: '0', idToName: ZERO_BYTES32, ownerOf: null, controller: ZERO_ACCOUNT, registryContent: content, values: {} })
+export const wrapped2022 = (label: string, holder: string, id: bigint, content: string = ZERO_BYTES32, register?: string): NameState => ({ registryOwner: WRAPPER, nameToId: String(id), idToName: keyOf(label), ownerOf: holder, controller: ZERO_ACCOUNT, registryContent: content, values: {}, ...(register === undefined ? {} : { register }) })
+
+/** A direct `setContent` of the registry by `from`, or one a contract made (`to`). */
+export const setContent = (label: string, blockNumber: number, value: Hex, from: string, to: string = REGISTRY): WorldLog => ({
+  address: REGISTRY, blockNumber, logIndex: 0, topics: [TOPICS.changed, keyOf(label)], call: { from, to, input: encodeFunctionData({ abi: registryAbi, functionName: 'setContent', args: [keyOf(label), value] }) }
+})
+export const nameWrapped = (name: string, blockNumber: number, node: Hex = nodeOf(name.slice(0, -'.og'.length)), logIndex = 0): WorldLog => ({ address: LIMO_WRAPPER, blockNumber, logIndex, topics: [TOPICS.nameWrapped, node, addressWord(ZERO_ACCOUNT)], data: encodeAbiParameters([{ type: 'string' }], [name]) })
+export const generationLog = (path: string, blockNumber: number, logIndex = 1): WorldLog => ({ address: LIMO_WRAPPER, blockNumber, logIndex, topics: [TOPICS.ownershipGeneration, nodeOf(path)], data: encodeAbiParameters([{ type: 'uint256' }], [1n]) })
+export const legacyLog = (path: string, blockNumber: number, value: Hex, logIndex = 2): WorldLog => ({ address: LIMO_WRAPPER, blockNumber, logIndex, topics: [TOPICS.legacyContentChanged, nodeOf(path)], data: value })
+export const textLog = (path: string, blockNumber: number, key: string, value: string, logIndex = 3): WorldLog => ({ address: LIMO_RESOLVER, blockNumber, logIndex, topics: [TOPICS.textChanged, nodeOf(path)], data: encodeAbiParameters([{ type: 'string' }, { type: 'string' }], [key, value]) })
+export const transferLog = (id: bigint, to: string, blockNumber: number, logIndex = 0): WorldLog => ({ address: WRAPPER, blockNumber, logIndex, topics: [TOPICS.transfer, ZERO_BYTES32, addressWord(to), `0x${id.toString(16).padStart(64, '0')}`] })
+export const recordLog = (registrar: string, label: string, blockNumber: number, value: Hex, logIndex = 0): WorldLog => ({ address: registrar, blockNumber, logIndex, topics: [TOPICS.recordChanged, keyOf(label)], data: concat([addressWord(ZERO_ACCOUNT), value]) })
