@@ -5,6 +5,7 @@
 // input of the payout, since any contract can write a log. What `status` answers is read here too, and only as far as these shapes allow.
 
 import { BITCOIN_CODE } from '../../../payments/assets.js'
+import { readText } from '../../../payments/check-quote.js'
 import { settledAt } from '../../../standards/coins/index.js'
 import { bytesToHex, hexToBytes } from '@noble/hashes/utils.js'
 import { TRANSFER_TOPIC } from '../../../trust/payment-pins.js'
@@ -75,7 +76,15 @@ const PROOF = /^[0-9a-f]{64}$/
 /** An invoice is kept by its payment hash, which is how a leg that pays one is told from a leg that pays an address: no address of a coin is 64 hexadecimal digits. */
 const PAYMENT_HASH = /^[0-9a-f]{64}$/
 const DELIVERED = /^\d{1,40}$/
-const WORDS = /^[^\u0000-\u001f\u007f-\u009f\u2028-\u202e\u2066-\u2069]{1,160}$/
+const MAX_WORDS = 160
+/** The marks that set a direction, ordinary in Hebrew and Arabic text; the record refuses them, so they are taken out. */
+const DIRECTION_MARKS = /[\u200e\u200f]/g
+
+/** The words as the stored record reads them (`readText`): words it could not read back would keep the whole state from being saved. */
+function wordsOf (value: unknown): string | undefined {
+  const words = typeof value === 'string' ? readText(value.replace(DIRECTION_MARKS, ''), MAX_WORDS) : undefined
+  return words === '' ? undefined : words
+}
 
 export function readAnswer (raw: unknown): StatusAnswer {
   const fields = typeof raw === 'object' && raw !== null && !Array.isArray(raw) ? raw as Record<string, unknown> : {}
@@ -83,13 +92,14 @@ export function readAnswer (raw: unknown): StatusAnswer {
   const lower = (value: unknown): string | undefined => typeof value === 'string' ? value.toLowerCase() : undefined
   const transaction = lower(fields['transaction'])
   const proof = lower(fields['proof'])
-  const { delivered, words } = fields
+  const { delivered } = fields
+  const words = wordsOf(fields['words'])
   return {
     state,
     ...(transaction !== undefined && TRANSACTION.test(transaction) ? { transaction } : {}),
     ...(typeof delivered === 'string' && DELIVERED.test(delivered) ? { delivered: BigInt(delivered) } : {}),
     ...(proof !== undefined && PROOF.test(proof) ? { proof } : {}),
-    ...(typeof words === 'string' && WORDS.test(words) ? { words } : {})
+    ...(words === undefined ? {} : { words })
   }
 }
 

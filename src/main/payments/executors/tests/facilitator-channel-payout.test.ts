@@ -1,3 +1,4 @@
+import { readAnswer } from '../facilitator-payout.js'
 import { describe, expect, it } from 'vitest'
 import { ATTACKER, channelRig, CONTRACT, OUTPUT, paidFor, PAYOUT, paying, quoteFor, USDC, word } from './channel-rig.js'
 import type { ChannelRig } from './channel-rig.js'
@@ -120,5 +121,12 @@ describe('a payout the facilitator names for a leg', () => {
     const leg = await r.confirm()
     const state = await executor.start(leg, r.signal)
     expect(state.expected.senders).toEqual([CONTRACT])
+  })
+})
+
+describe('the words a facilitator says of a leg', () => {
+  it('are kept only as the record reads them: a direction mark is taken out, and other controls drop the words', () => {
+    expect(readAnswer({ state: 'waiting', words: 'sent\u200f to you\u200e' }).words).toBe('sent to you')
+    for (const words of ['a\nb', 'a\u202eb', '', '\u200f', 'x'.repeat(161)]) expect(readAnswer({ state: 'waiting', words }).words, JSON.stringify(words)).toBeUndefined()
   })
 })
