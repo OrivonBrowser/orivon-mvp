@@ -19,6 +19,7 @@ import type { GivenUnder } from '../../broker/grants/code-grant-storage.js'
 import { UNREPLIED_ROW } from '../../protocols/verifier-host/protocol.js'
 import type { CrossCheckReport, SiteProvenance } from '../../protocols/verifier-host/protocol.js'
 import { contentOf, refusedReport, serverOf } from './content-evidence.js'
+import { namesKey } from './content-address.js'
 import { ago } from './status-view.js'
 import { FORGOTTEN_RESOLVER, UNCHECKED_RESOLVER, carriedWords, nameOfRecorded, nodeRowsOf, pinnedReaderRow, pinnedResolverRow } from './resolver-rows.js'
 import type { HeldRowOf, NodeRowOf, ResolverRow, ResolverRowOf } from './resolver-rows.js'
@@ -305,9 +306,13 @@ function liveLine (provenance: SiteProvenance, now: number): string {
   // A record that already holds the value its DNS name published has no hop of its own for that read.
   const dns = viaDns?.domain ?? (named?.step === 'contenthash' && named.pointer.kind === 'dnslink' && named.pointer.target !== undefined ? named.pointer.domain : undefined)
   if (dns !== undefined) return `${term} not verified: it points through DNS (${dns})`
+  // A key's latest value is what a reader said: however well the name's own record was proven, that hop was not.
+  if (namesKey(provenance) && pointerChainVerdict(provenance.pointers).verified) {
+    const reader = (provenance.servedFrom?.keyedBy ?? provenance.servedFrom?.checkedBy)?.name ?? 'its source'
+    return `${term} not verified: ${reader} says what its key names, and Orivon did not check`
+  }
   if (named?.step === 'contenthash' && named.provenance.via === 'address') {
-    const how = named.pointer.kind === 'key' ? 'names a key whose signed record was checked' : addressWords(named.pointer, followed)
-    return `Address verified: it ${how}, ${ago(now - provenance.mountedAt)}`
+    return `Address verified: it ${addressWords(named.pointer, followed)}, ${ago(now - provenance.mountedAt)}`
   }
   if (named?.step === 'contenthash' && named.provenance.via === 'integration') {
     const { provider, proven, block } = named.provenance
@@ -345,7 +350,7 @@ export function liveNameEvidence (verified: SiteProvenance, now: number, endpoin
     const sources = [...new Set(refused.map((r) => sourceName(r.source, endpointNames)))].join(', ')
     rows.push({ term: 'Refused', value: `${String(refused.length)} response(s) from ${sources} failed their check and were not used` })
   }
-  const nameProven = pointerChainVerdict(provenance.pointers).verified
+  const nameProven = !namesKey(provenance) && pointerChainVerdict(provenance.pointers).verified
   const provedBy = nodeRowsOf(nodeHandlesOf(provenance.pointers), nodeRowOf)
   return {
     content: contentOf(provenance, nameProven),
@@ -376,6 +381,8 @@ export function pinnedNameEvidence (content: ContentAddress, address: boolean, n
   const resolver = content.resolver === undefined ? undefined : { ...content.resolver, provider: nameOfRecorded(content.resolver, held, nodeRowOf) }
   const provedBy = nodeRowsOf(resolver !== undefined ? resolver.provedBy ?? [] : content.answeredBy === undefined ? [] : [content.answeredBy.id], nodeRowOf)
   const unprovenBy = resolver !== undefined ? (resolver.proven ? undefined : resolver.provider) : node === undefined || node.proven ? undefined : node.provider
+  // A kept key's value is the word of the reader that read it, which the Website level says in place of a DNSLink's.
+  const keyedBy = content.via === 'key' && !content.pointersVerified ? (content.reader === undefined ? 'a reader' : pinnedReaderRow(content.reader, installed).name) : undefined
   const kept = ' when it was kept offline'
   const said = resolver === undefined ? nodeWords(node, content.block, kept) : `${resolverWords({ provider: resolver.provider, proven: resolver.proven, block: content.block })}${kept}`
   const name = unprovenBy !== undefined
@@ -386,7 +393,7 @@ export function pinnedNameEvidence (content: ContentAddress, address: boolean, n
         ? content.via === 'key' ? 'A key whose signed record named the content when it was kept offline' : content.followed === true ? `The address ${FOLLOWED_WORDS} when it was kept offline` : "The address is the content's own hash"
         : content.block === undefined && resolver === undefined ? 'A test fixture when it was kept offline, not proven' : said
   return {
-    content: { source: 'pinned', cid: contentCid(content), pointersVerified: content.pointersVerified, ...(unprovenBy === undefined ? {} : { unprovenBy }), ...(content.followed === true ? { followed: true as const } : {}) },
+    content: { source: 'pinned', cid: contentCid(content), pointersVerified: content.pointersVerified, ...(unprovenBy === undefined ? {} : { unprovenBy }), ...(content.followed === true ? { followed: true as const } : {}), ...(keyedBy === undefined ? {} : { keyedBy }) },
     loadedFrom: undefined,
     ...(content.resolver === undefined ? {} : { resolvedBy: pinnedResolverRow(content.resolver, held) }),
     ...(content.reader === undefined ? {} : { readBy: pinnedReaderRow(content.reader, installed) }),

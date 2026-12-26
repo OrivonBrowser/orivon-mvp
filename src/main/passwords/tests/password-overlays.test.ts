@@ -43,7 +43,7 @@ function rig (): Rig {
   const contents = {
     id: 5,
     isDestroyed: () => false,
-    mainFrame: { get url () { return frame.url }, send: (channel: string, command: unknown) => { expect(channel).toBe(FORM_FILL_CHANNEL); sends.push(command) } }
+    mainFrame: { get url () { return frame.url }, get origin () { return new URL(frame.url).origin }, send: (channel: string, command: unknown) => { expect(channel).toBe(FORM_FILL_CHANNEL); sends.push(command) } }
   } as unknown as WebContents
   const window = {
     tabs: {
@@ -76,7 +76,7 @@ function attach (def: typeof passwordSaveOverlay, r: Rig): { handler: OverlayHan
 
 const sender = (r: Rig): Parameters<ReturnType<typeof formsFor>['hello']>[0] => ({
   window: r.window, tabId: 't1', origin: ORIGIN,
-  contents: { isDestroyed: () => false, mainFrame: { get url () { return r.frame.url }, send: () => {} } } as unknown as WebContents
+  contents: { isDestroyed: () => false, mainFrame: { get url () { return r.frame.url }, get origin () { return new URL(r.frame.url).origin }, send: () => {} } } as unknown as WebContents
 })
 
 /** The page submits a sign-in and then shows a page with no password field. */
@@ -487,7 +487,7 @@ describe('the chooser', () => {
       r.frame.url = 'about:blank'
       expect(await handler.request({ type: 'generate' })).toEqual({ ok: false })
       let reads = 0
-      Object.defineProperty(r.frame, 'url', { get: () => (reads += 1) <= 1 ? `${ORIGIN}/signup` : 'https://evil.example/' })
+      Object.defineProperty(r.frame, 'url', { get: () => (reads += 1) <= 2 ? `${ORIGIN}/signup` : 'https://evil.example/' })
       expect(await handler.request({ type: 'generate' })).toEqual({ ok: false })
       expect(warn.mock.calls.map((call) => String(call[0]))).toEqual([
         '[passwords] a choice in the sign-in list filled nothing: the page is not at a web address',

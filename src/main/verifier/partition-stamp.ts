@@ -181,17 +181,26 @@ function carriesShellMark (headers: Record<string, string[]> | undefined): boole
 }
 
 /**
+ * Whether the front on `target`'s own route answered the host of `url` with an address or for the engine. A third party's server is what a request reaches there, and it can write any mark, so none of
+ * its responses is the shell's, whatever the host's own road decided for the name (`targetsShellServedHost` reads that road alone).
+ */
+function answeredElsewhere (target: Session, askRouteOf: AskRouteOf<Session>, url: string): boolean {
+  const decision = answerOnSession(NAME_ROUTER, askRouteOf, target, new URL(url).hostname)?.decision
+  return decision === 'address' || decision === 'engine'
+}
+
+/**
  * Notes, for each page of the session, whether the shell answered the main-frame response of its document
  * (`../sessions/shell-answered.ts`): the verifier's server puts the mark on every answer it relays and on none it gives
  * itself, and a response read from the HTTP cache is none of the shell's.
  */
-export function installShellAnswerWatch (target: Session): void {
+export function installShellAnswerWatch (target: Session, askRouteOf: AskRouteOf<Session>): void {
   // The mark is read where the network's headers arrive, before any extension's rule or listener can change them: an extension
   // may rewrite a response, but what the host said stays what decides whether the shell answered it.
   const given = new Map<number, boolean>()
   webRequestOwnerFor(target).onHeadersReceived(0, verifiedHostFilter(), targetsShellServedHost, (details, current) => {
     if (details.resourceType === 'mainFrame' && details.webContents !== undefined && details.webContents !== null) {
-      given.set(details.id, carriesShellMark(details.responseHeaders))
+      given.set(details.id, carriesShellMark(details.responseHeaders) && !answeredElsewhere(target, askRouteOf, details.url))
       // A request that never reaches a response started leaves its entry; the oldest go first.
       if (given.size > MAIN_FRAME_MARKS_KEPT) given.delete(given.keys().next().value as number)
     }
@@ -218,11 +227,11 @@ const MAIN_FRAME_MARKS_KEPT = 256
  * the shell did answer waits until the origin has settled (`../sessions/worker-settle.ts`), so the registration it starts
  * comes after the removal of what a website left; one that settles never is cancelled.
  */
-export function installWorkerScriptGuard (target: Session, holdMs: number = SCRIPT_HOLD_MS): void {
+export function installWorkerScriptGuard (target: Session, askRouteOf: AskRouteOf<Session>, holdMs: number = SCRIPT_HOLD_MS): void {
   const guardFailed = createCancelLog('[verifier] a service worker script could not be judged, so it was cancelled')
   webRequestOwnerFor(target).onHeadersReceived(RUN_LAST, verifiedHostFilter(), targetsShellServedHost, async (details, current) => {
     try {
-      const response = { url: details.url, resourceType: details.resourceType, hasPage: details.webContents !== undefined && details.webContents !== null, answeredByShell: carriesShellMark(details.responseHeaders), ...(details.initiatorOrigin === undefined ? {} : { initiatorOrigin: details.initiatorOrigin }) }
+      const response = { url: details.url, resourceType: details.resourceType, hasPage: details.webContents !== undefined && details.webContents !== null, answeredByShell: carriesShellMark(details.responseHeaders) && !answeredElsewhere(target, askRouteOf, details.url), ...(details.initiatorOrigin === undefined ? {} : { initiatorOrigin: details.initiatorOrigin }) }
       if (refusesWorkerScript(response)) {
         console.warn('[verifier] refused a service worker script the shell did not serve:', details.url)
         return { ...current, cancel: true }

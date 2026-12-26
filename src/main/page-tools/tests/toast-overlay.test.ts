@@ -6,11 +6,11 @@ const reveal = vi.fn()
 const NOTE = '0123456789abcdef'
 const toastOverlay = toastOverlayFor(reveal)
 
-function attached (): { handler: OverlayHandler, close: ReturnType<typeof vi.fn>, run: ReturnType<typeof vi.fn>, openInternal: ReturnType<typeof vi.fn> } {
+function attached (kiosk = false): { handler: OverlayHandler, close: ReturnType<typeof vi.fn>, run: ReturnType<typeof vi.fn>, openInternal: ReturnType<typeof vi.fn> } {
   const close = vi.fn()
   const run = vi.fn()
   const openInternal = vi.fn()
-  const win = { window: { id: 'w', tabs: { openInternal } }, services: { commands: { run } }, send: vi.fn(), close } as unknown as OverlayWindow
+  const win = { window: { id: 'w', tabs: { openInternal } }, services: { kiosk, commands: { run } }, send: vi.fn(), close } as unknown as OverlayWindow
   return { handler: toastOverlay.attach(win), close, run, openInternal }
 }
 
@@ -123,6 +123,13 @@ describe('the toast overlay', () => {
     vi.advanceTimersByTime(10_000)
     expect(run).not.toHaveBeenCalled()
     expect(close).not.toHaveBeenCalled()
+  })
+
+  it('carries no Report link in a kiosk, which opens no page of Orivon\'s own', () => {
+    const { handler, openInternal } = attached(true)
+    expect(handler.show?.({ code: 'pdfFailed', problemId: NOTE })).not.toHaveProperty('action')
+    handler.request({ type: 'action' })
+    expect(openInternal).not.toHaveBeenCalled()
   })
 
   it('offers a report on a failure of Orivon\'s own, and opens it at the note main made, never one the page names', () => {

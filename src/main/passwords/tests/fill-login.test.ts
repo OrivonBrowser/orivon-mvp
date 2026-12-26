@@ -8,12 +8,22 @@ import { builtInRef, vaultCodeRig } from './vault-code-rig.js'
 const ORIGIN = 'https://site.example'
 const BUILT_IN = accountHandle(builtInRef(vaultCodeRig().vault))
 
+/** A frame as Electron gives it: its address, and the origin of the document that committed there. */
+const framed = <T extends { url: string }>(frame: T): T & { readonly origin: string } => Object.defineProperty(frame, 'origin', { get: () => URL.canParse(frame.url) ? new URL(frame.url).origin : 'null' }) as T & { readonly origin: string }
+
 function page (url = `${ORIGIN}/login`, destroyed = false): { wc: WebContents, frame: { url: string } } {
-  const frame = { url }
+  const frame = framed({ url })
   return { wc: { isDestroyed: () => destroyed, mainFrame: frame } as unknown as WebContents, frame }
 }
 
 describe('fillLogin', () => {
+  it('fills nothing into a sandboxed document at the site\'s address, which has no origin of its own', async () => {
+    const reveal = vi.fn()
+    const wc = { isDestroyed: () => false, mainFrame: { url: `${ORIGIN}/upload`, origin: 'null' } } as unknown as WebContents
+    expect(await fillLogin(wc, { reveal }, BUILT_IN, 'login')).toBe(false)
+    expect(reveal).not.toHaveBeenCalled()
+  })
+
   it('reads the password through PASSWORD_0_1 and sends it with the username to the page, which marks the login used', async () => {
     const { vault, code } = vaultCodeRig()
     const login = await vault.save({ origin: ORIGIN, username: 'ada', password: 'pw' })

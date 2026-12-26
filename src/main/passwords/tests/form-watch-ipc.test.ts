@@ -12,9 +12,12 @@ interface Rig {
   registered: () => number
 }
 
+/** A frame as Electron gives it: its address, and the origin of the document that committed there. */
+const framed = <T extends { url: string }>(frame: T): T & { readonly origin: string } => Object.defineProperty(frame, 'origin', { get: () => URL.canParse(frame.url) ? new URL(frame.url).origin : 'null' }) as T & { readonly origin: string }
+
 function rig (allow?: (key: number) => boolean): Rig {
   const window = { name: 'window' } as unknown as ShellWindow
-  const mainFrame = { url: 'https://site.example/login?next=1' }
+  const mainFrame = framed({ url: 'https://site.example/login?next=1' })
   const sender = { id: 7, mainFrame }
   const listeners = new Set<(event: IpcMainEvent, payload: unknown) => void>()
   const ipc = {
@@ -49,7 +52,7 @@ describe('installFormWatchIpc', () => {
 
   it('ignores a sender that is not a tab of a shell window', () => {
     const { send, seen } = rig()
-    const other = { id: 9, mainFrame: { url: 'https://site.example/' } }
+    const other = { id: 9, mainFrame: framed({ url: 'https://site.example/' }) }
     send({ type: 'hello' }, { sender: other, frame: other.mainFrame })
     expect(seen).toEqual([])
   })
@@ -61,10 +64,17 @@ describe('installFormWatchIpc', () => {
     expect(seen).toEqual([])
   })
 
+  it('ignores a sandboxed top frame, whose address is the site\'s and whose origin is not', () => {
+    const { send, seen } = rig()
+    const frame = { url: 'https://site.example/upload', origin: 'null' }
+    send({ type: 'hello' }, { sender: { id: 7, mainFrame: frame }, frame })
+    expect(seen).toEqual([])
+  })
+
   it('ignores a top frame that is not http or https', () => {
     for (const url of ['file:///etc/passwd', 'orivon://settings/', 'chrome-extension://abc/page.html', 'about:blank', 'data:text/html,x', '']) {
       const window = {} as unknown as ShellWindow
-      const frame = { url }
+      const frame = framed({ url })
       const sender = { id: 1, mainFrame: frame }
       let listener: ((event: IpcMainEvent, payload: unknown) => void) | undefined
       const watch = createFormWatch()
@@ -143,7 +153,7 @@ describe('createFormWatch', () => {
 describe('fillFrame', () => {
   const contents = (url: string, extra: Partial<{ destroyed: boolean, send: () => void }> = {}): { wc: WebContents, send: ReturnType<typeof vi.fn> } => {
     const send = vi.fn(extra.send)
-    return { wc: { isDestroyed: () => extra.destroyed === true, mainFrame: { url, send } } as unknown as WebContents, send }
+    return { wc: { isDestroyed: () => extra.destroyed === true, mainFrame: framed({ url, send }) } as unknown as WebContents, send }
   }
   const command = { type: 'fill', username: 'ada', password: 'pw', both: false } as const
 

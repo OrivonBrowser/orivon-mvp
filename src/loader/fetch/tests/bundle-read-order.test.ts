@@ -244,17 +244,16 @@ describe('fetchBundle: a library module the computer holds is staged from the he
     expect(result.ok && result.entries.find((entry) => entry.path === `/${MODULE_FILE}`)?.byteLength).toBe(MODULE.byteLength)
   })
 
-  it('draws nothing from the download budget, because nothing is downloaded', async () => {
+  it('counts against the size of the bundle as a downloaded one does', async () => {
     const { files, routes, manifest } = libraryApp()
     const others = utf8(manifest).byteLength + Object.values(files).reduce((total, content) => total + utf8(content).byteLength, 0)
-    const limits = { ...LIMITS, bundleBytes: others + 100 }
     const held = holding()
 
-    const linked = await fetchBundle(stubFetch(routes), ORIGIN, PUBLIC_RESOLVER, held.storage, limits, undefined, held.libraries)
-    const downloaded = await fetchBundle(stubFetch(routes), ORIGIN, PUBLIC_RESOLVER, memoryStorage(), limits)
+    const roomy = await fetchBundle(stubFetch(routes), ORIGIN, PUBLIC_RESOLVER, held.storage, { ...LIMITS, bundleBytes: others + MODULE.byteLength }, undefined, held.libraries)
+    const short = await fetchBundle(stubFetch(routes), ORIGIN, PUBLIC_RESOLVER, holding().storage, { ...LIMITS, bundleBytes: others + 100 }, undefined, held.libraries)
 
-    expect(linked.ok).toBe(true)
-    expect(downloaded.ok).toBe(false)
+    expect(roomy.ok).toBe(true)
+    expect(short).toMatchObject({ ok: false, tooLarge: true })
   })
 
   it('stages nothing from the held copy when the entry fails, which is read alone before any other file', async () => {

@@ -27,6 +27,7 @@ const BY_REASON: Readonly<Partial<Record<RefusalReason, NameRefusalWord>>> = {
   'outcome-timeout': 'slow',
   'no-public-address': 'address',
   'dial-failed': 'unreached',
+  'answer-moved': 'unreached',
   'no-listener': 'secure'
 }
 

@@ -4,7 +4,7 @@
 // No `electron` import: the watcher's messages, the vault, settings and the overlay slot come in as
 // dependencies, so the rules are tested with fakes.
 import type { WebContents } from 'electron'
-import { originFromUrl } from '../../broker/policy/origin.js'
+import { originFromSenderFrame } from '../../broker/policy/origin.js'
 import type { OverlayAnchor } from '../overlays/overlay-types.js'
 import type { SlotAsk } from '../overlays/tab-slots.js'
 import type { ShellWindow } from '../shell/window-registry.js'
@@ -227,7 +227,7 @@ export function createWindowForms (window: ShellWindow, deps: FormsDeps): Window
   function broadcast (): void {
     for (const [tabId, tab] of tabs) {
       const contents = deps.liveContents(tabId)
-      const origin = contents === undefined ? null : originFromUrl(contents.mainFrame.url)
+      const origin = contents === undefined ? null : originFromSenderFrame(contents.mainFrame)
       if (contents !== undefined && origin !== null) sendConfig(tabId, contents, origin)
       // With the feature off nothing is kept waiting.
       if (!ready() || !deps.settings.get('passwords.offerToSave')) clearPending(tab)

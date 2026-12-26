@@ -7,7 +7,7 @@ import { createHash } from 'node:crypto'
 import type { Hash } from 'node:crypto'
 import { canonicalAssetPath } from '../../broker/policy/canonical-path.js'
 import { originFromUrl } from '../../broker/policy/origin.js'
-import { fetchWithBudget, rejected } from './budget.js'
+import { fetchWithBudget, rejected, tooLargeRejected } from './budget.js'
 import type { ByteBudget, Fetch, FetchBundleRejected } from './budget.js'
 import { inputOrder, mapBounded } from './bounded.js'
 import type { WiderLanes } from './bounded.js'
@@ -175,22 +175,30 @@ async function * hashing (chunks: AsyncIterable<Uint8Array>, hash: Hash): AsyncG
 
 /**
  * A declared library module the computer holds, staged as a link to the held copy instead of being asked of the site.
+ * It counts against the bundle's size as a downloaded file does, and nothing is staged once the fetch has ended.
  * Its bytes are read back from the staged file and must hash to the hash the manifest declares, in the one pass that
  * also gives its leaf; anything else (no copy, a copy that is not those bytes, a storage that cannot link) is
  * `undefined`, and the module is fetched as any other file.
  */
-async function stageHeldModule (ctx: AssetFetchContext, canonicalPath: string): Promise<StagedAsset | undefined> {
+async function stageHeldModule (ctx: AssetFetchContext, canonicalPath: string): Promise<StagedAsset | FetchBundleRejected | undefined> {
   const declared = ctx.shared?.hashes.get(canonicalPath)
   const from = declared === undefined ? undefined : ctx.shared?.pathOf(declared)
-  if (declared === undefined || from === undefined || ctx.storage.stageCopy === undefined) return undefined
+  if (declared === undefined || from === undefined || ctx.storage.stageCopy === undefined || ctx.bundleSignal.aborted) return undefined
+  let taken = 0
   try {
     const copy = await ctx.storage.stageCopy(ctx.canonicalOrigin, ctx.area, from)
     const stream = await ctx.storage.readStaged(ctx.canonicalOrigin, copy.id)
     if (stream === undefined || stream.byteLength > ctx.assetCap) return undefined
+    // Before it is read: a bundle with no room left for it reads nothing of it.
+    if (!ctx.budget.take(stream.byteLength)) return tooLargeRejected(`asset ${canonicalPath} does not fit in the bundle's remaining byte budget (MAX_BUNDLE_BYTES)`)
+    taken = stream.byteLength
     const digest = createHash('sha256')
     const leaf = await leafOf(canonicalPath, stream.byteLength, hashing(stream.chunks, digest))
-    return digest.digest('hex') === declared ? { path: canonicalPath, byteLength: stream.byteLength, leaf, staged: copy.id } : undefined
+    if (digest.digest('hex') === declared) return { path: canonicalPath, byteLength: stream.byteLength, leaf, staged: copy.id }
+    ctx.budget.give(taken)
+    return undefined
   } catch (error) {
+    ctx.budget.give(taken)
     console.warn('[loader] a held library module could not be staged; it is fetched instead', ctx.canonicalOrigin, error)
     return undefined
   }

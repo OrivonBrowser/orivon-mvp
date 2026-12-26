@@ -9,6 +9,7 @@ import { OWN_READ_HEADER } from '../../loader/fetch/content-root.js'
 import { isOwnSiteRequest, requestHeader } from '../../loader/fetch/own-site-request.js'
 import type { RequestHeaders } from '../../loader/fetch/own-site-request.js'
 import type { AppRequestHandler } from '../../loader/serve/serve.js'
+import { NAME_ROUTER } from '../../protocols/name-router.js'
 import type { HostConfig, ShellServes, ToHost } from '../../protocols/verifier-host/protocol.js'
 import { ShellResponder } from './shell-responder.js'
 import { exposeServedHold, servedAnnouncementHeld } from './test-seam.js'
@@ -61,13 +62,17 @@ export function hostShell (): NonNullable<HostConfig['shell']> {
 let asked = 0
 let acknowledged = 0
 let waiting: Array<{ readonly needs: number, readonly resolve: () => void }> = []
+/** The set the last announcement to a host held, to tell a change of the name table that moves it from one that does not. */
+const announced = new WeakMap<object, string>()
 
 /** Tells the host the whole set it is to hand to the shell: at the host's report that it listens too, before the held requests are let go, so an origin served since its configuration was built is in its set. */
 export function announceServed (host: { send: (message: ShellServes) => unknown }): void {
   asked += 1
   if (servedAnnouncementHeld()) return
   // A host that is not running takes the set from its configuration when it starts, so there is nobody to wait for.
-  if (host.send({ type: 'shell-serves', origins: relayableOrigins(), seq: asked }) === false) noteServesApplied(asked)
+  const origins = relayableOrigins()
+  announced.set(host, origins.join('\n'))
+  if (host.send({ type: 'shell-serves', origins, seq: asked }) === false) noteServesApplied(asked)
 }
 
 /** The host says the set of announcement `seq` is in force. */
@@ -98,6 +103,8 @@ export async function servedKnownToHostWithin (ms: number): Promise<boolean> {
 /** Answers the host's relayed requests with the handlers the shell serves from, and tells it of every change in what the shell serves. */
 export function serveShell (host: { send: (message: ToHost) => boolean }): ShellResponder {
   onServingChange(() => { announceServed(host) })
+  // Which origins the host answers follows the name table too: a resolver added or moved changes it with nothing newly served.
+  NAME_ROUTER.onChange(() => { if (relayableOrigins().join('\n') !== announced.get(host)) announceServed(host) })
   exposeServedHold(() => { announceServed(host) })
   return new ShellResponder({ send: (message) => host.send(message), handlerFor: relayHandlerFor })
 }

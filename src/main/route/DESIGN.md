@@ -56,3 +56,8 @@ take the association by sending first; a request that declares port 0 is refused
 ## Whether a held window has a proxy
 
 A private window held to a tunnel follows no setting of this computer, so its mirror never reads them. `systemUsesProxy` still has to say whether the computer has a proxy, so there it has the settings read for each question (`ProxyMirror.look`) and judges them with Chromium's answers. Nothing read is kept or applied, and the guards on names go on treating the window's settings as unknown.
+
+## A host that stops being the verifier's
+
+The partition stamp marks a request before its connection exists, from the decision that stands for the host on its route. So the opener refuses (`502`, once) a connection asked for while that decision was
+`content` and then answered with an address or the engine: the answer is recorded first, and the next connection's requests are stamped under it. Carrying the refused one would hand a third party's server what only the verifier is to read.

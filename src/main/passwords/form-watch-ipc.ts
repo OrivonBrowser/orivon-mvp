@@ -3,7 +3,7 @@
 // What a feature does with a message is its own `formWatch.on(type, handler)`; what reaches the page goes
 // through `fillFrame`, which checks the page is still where the choice was made.
 import type { IpcMainEvent, WebContents } from 'electron'
-import { originFromUrl } from '../../broker/policy/origin.js'
+import { originFromSenderFrame } from '../../broker/policy/origin.js'
 import { FORM_FILL_CHANNEL, FORM_WATCH_CHANNEL } from '../channels.js'
 import type { ShellWindow, WindowRegistry } from '../shell/window-registry.js'
 import { createRateLimiter, parseFormMessage } from './form-message.js'
@@ -68,7 +68,8 @@ export function installFormWatchIpc (
     const frame = event.senderFrame
     // A subframe has no watcher; a message from one is not from this shell's preload.
     if (frame === null || frame !== event.sender.mainFrame) return
-    const origin = originFromUrl(frame.url)
+    // A sandboxed document has its site's address and no origin of its own: it is given nothing of the site's.
+    const origin = originFromSenderFrame(frame)
     if (origin === null) return
     const tab = windows.findTab(event.sender)
     if (tab === null) return
@@ -91,7 +92,7 @@ export function fillFrame (contents: WebContents, origin: string, command: FormC
   try {
     if (contents.isDestroyed()) return false
     const frame = contents.mainFrame
-    if (originFromUrl(frame.url) !== origin) return false
+    if (originFromSenderFrame(frame) !== origin) return false
     frame.send(FORM_FILL_CHANNEL, command)
     return true
   } catch {

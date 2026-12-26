@@ -23,8 +23,8 @@ const nameWords = (domains: readonly string[]): string => domains.length === 0 ?
 /** What the Cached files option says it removes, and what it leaves: a site published from this computer goes offline, and the addresses made for it stay. */
 export const cachedFilesHelp = (domains: readonly string[] = []): string => `Pages and images kept to load sites faster, the files of sites you kept on this computer (a site you published goes offline until you publish it again), and which network each ${nameWords(domains)} was last found on. The addresses you made for published sites are not removed. What an integration kept for the sites you visited is dropped by the integration itself, when it next runs if it is off. Always for all time.`
 
-/** What the Browsing history option says beyond history: clearing all time also forgets where each name was found. */
-export const historyHelp = (domains: readonly string[] = []): string => `Clearing all time also forgets which network each ${nameWords(domains)} was last found on.`
+/** What the Browsing history option says beyond history: clearing all time also forgets where each name was found, and the choices kept per site. */
+export const historyHelp = (domains: readonly string[] = []): string => `Clearing all time also forgets which network each ${nameWords(domains)} was last found on. It also forgets, for each site, where you chose to load it from, the integrations you let it run for itself and which new versions of them you turned down.`
 
 const RANGES: ReadonlyArray<readonly [HistoryRange, string]> = [
   ['hour', 'The last hour'],
