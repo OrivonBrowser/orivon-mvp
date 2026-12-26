@@ -14,15 +14,21 @@ type Entries = Map<MenuId, Entry>
 /** A click on `entry`, one of `extensionId`'s. */
 type Click = (extensionId: string, entry: Entry) => void
 
+/** What a right-click can be on, and how the click says so. */
+const PAGE_CONTEXTS: ReadonlyArray<readonly [string, (params: ContextMenuParams) => boolean]> = [
+  ['all', () => true],
+  ['page', (params) => params.pageURL !== ''],
+  ['frame', (params) => params.frameURL !== ''],
+  ['link', (params) => params.linkURL !== ''],
+  ['selection', (params) => params.selectionText !== ''],
+  ['editable', (params) => params.isEditable],
+  ['image', (params) => params.mediaType === 'image'],
+  ['video', (params) => params.mediaType === 'video'],
+  ['audio', (params) => params.mediaType === 'audio']
+]
+
 function contextsOf (params: ContextMenuParams): Set<string> {
-  const contexts = new Set(['all'])
-  if (params.mediaType === 'audio' || params.mediaType === 'video' || params.mediaType === 'image') contexts.add(params.mediaType)
-  if (params.pageURL) contexts.add('page')
-  if (params.linkURL) contexts.add('link')
-  if (params.frameURL) contexts.add('frame')
-  if (params.selectionText) contexts.add('selection')
-  if (params.isEditable) contexts.add('editable')
-  return contexts
+  return new Set(PAGE_CONTEXTS.filter(([, holds]) => holds(params)).map(([name]) => name))
 }
 
 function showsOnPage (entry: Entry, contexts: ReadonlySet<string>, params: ContextMenuParams): boolean {

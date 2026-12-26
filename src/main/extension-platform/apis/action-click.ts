@@ -81,6 +81,9 @@ export function createClicks (core: PlatformCore, details: TabDetailsSource, act
   }
 
   const open = (press: Press, url: string, window: BaseWindow, tab: WebContents | undefined): void => {
+    const { popupHost } = extensionPolicy()
+    // No shell to put it in a window yet.
+    if (popupHost === undefined) return
     const tabId = tab?.id ?? -1
     createPopup({
       session: core.session,
@@ -89,7 +92,7 @@ export function createClicks (core: PlatformCore, details: TabDetailsSource, act
       parent: window,
       anchorRect: press.anchorRect,
       alignment: press.alignment,
-      popupHost: extensionPolicy().popupHost
+      popupHost
     }, (popup) => {
       current = { popup, tabId }
       parents.set(popup.webContents, window)

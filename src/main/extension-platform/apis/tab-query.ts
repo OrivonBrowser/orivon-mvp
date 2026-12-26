@@ -1,6 +1,7 @@
 // The filters of `tabs.query`. They read the copy the asking extension may see, so a hidden field never matches.
 import type { TabDetails } from '../types.js'
-import { globMatches, urlPatternMatches } from './url-match.js'
+import { wildcardMatches } from '../wildcard.js'
+import { urlPatternMatches } from './url-match.js'
 
 const EQUAL = ['active', 'pinned', 'audible', 'highlighted', 'discarded', 'autoDiscardable', 'frozen', 'groupId', 'status'] as const
 
@@ -21,7 +22,7 @@ export function matchesQuery (seen: TabDetails, query: Readonly<Record<string, u
   const windowId = given('windowId')
   if (windowId !== undefined && seen.windowId !== (windowId === -2 ? scope.currentWindowId : windowId)) return false
   const title = given('title')
-  if (title !== undefined && (typeof title !== 'string' || seen.title === undefined || !globMatches(title, seen.title))) return false
+  if (title !== undefined && (typeof title !== 'string' || seen.title === undefined || !wildcardMatches(title, seen.title))) return false
   const url = given('url')
   if (url === undefined) return true
   const patterns = (Array.isArray(url) ? url : [url]).filter((pattern): pattern is string => typeof pattern === 'string')

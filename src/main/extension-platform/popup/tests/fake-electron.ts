@@ -88,7 +88,7 @@ export function fakeHost (extra: Partial<PopupHost> = {}): PopupHost & { calls: 
   }
 }
 
-export function request (parent: FakeWindow, popupHost: PopupHost | undefined, alignment?: string): PopupRequest {
+export function request (parent: FakeWindow, popupHost: PopupHost, alignment?: string): PopupRequest {
   return {
     session: {} as PopupRequest['session'],
     extensionId: 'a'.repeat(32),

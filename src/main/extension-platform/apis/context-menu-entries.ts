@@ -1,4 +1,5 @@
 // What an extension's menu entries are, which of them a click offers, and how they nest. Pure.
+import { wildcardMatches } from '../wildcard.js'
 
 export type MenuId = string | number
 
@@ -56,26 +57,10 @@ export function readEntry (props: unknown): Entry | undefined {
   }
 }
 
-/** `*` is the one wildcard. Found piece by piece, never by a regular expression a pattern could make crawl. */
-function matchesGlob (pattern: string, text: string): boolean {
-  const pieces = pattern.split('*')
-  if (pieces.length === 1) return pattern === text
-  const first = pieces[0] ?? ''
-  const last = pieces[pieces.length - 1] ?? ''
-  if (!text.startsWith(first) || !text.endsWith(last) || text.length < first.length + last.length) return false
-  let at = first.length
-  for (const piece of pieces.slice(1, -1)) {
-    const found = text.indexOf(piece, at)
-    if (found < 0) return false
-    at = found + piece.length
-  }
-  return at <= text.length - last.length
-}
-
 export type PatternMatcher = (pattern: string, url: string) => boolean | undefined
 
 export function matchesAny (list: readonly string[], url: string, matcher: PatternMatcher): boolean {
-  return list.some((pattern) => pattern === '<all_urls>' || (matcher(pattern, url) ?? matchesGlob(pattern, url)))
+  return list.some((pattern) => pattern === '<all_urls>' || (matcher(pattern, url) ?? wildcardMatches(pattern, url)))
 }
 
 /** The entries of one extension as a tree of those `shows` accepts: a child only inside a parent that shows. */

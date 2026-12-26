@@ -41,6 +41,7 @@ export interface ExtensionPolicy {
   takesClick: (extensionId: string, tab: WebContents | undefined, window: BaseWindow) => boolean
   /** The menu of a right-click on a button; undefined for the platform's own small one. */
   buildActionMenu: ((extensionId: string, items: MenuItem[], session: Session) => Array<MenuItemConstructorOptions | MenuItem>) | undefined
+  /** Puts a popup into its window. No popup opens before there is one. */
   popupHost: PopupHost | undefined
   /** Where `chrome.action.openPopup()` puts the popup; undefined for the window's top right corner. */
   popupAnchor: ((extensionId: string, window: BaseWindow) => Promise<Rectangle | undefined>) | undefined

@@ -20,6 +20,9 @@ export interface ToolbarConfig {
   style: string
 }
 
+/** What a button shows now: the tab's own values over the general ones. */
+type Shown = { [K in Exclude<keyof ActionValues, 'popup'>]: ActionValues[K] | undefined }
+
 export function installToolbarElements (bridge: ToolbarBridge, config: ToolbarConfig): void {
   interface Button {
     element: HTMLButtonElement
@@ -58,7 +61,7 @@ export function installToolbarElements (bridge: ToolbarBridge, config: ToolbarCo
     else element.setAttribute(name, value)
   }
 
-  const valuesFor = (action: ToolbarAction, tab: number): { [K in Exclude<keyof ActionValues, 'popup'>]: ActionValues[K] | undefined } => {
+  const valuesFor = (action: ToolbarAction, tab: number): Shown => {
     const own: ActionValues = (tab >= 0 ? action.tabs?.[tab] : undefined) ?? {}
     return {
       title: own.title ?? action.title,
@@ -87,7 +90,7 @@ export function installToolbarElements (bridge: ToolbarBridge, config: ToolbarCo
     return 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.3 ? '#000' : '#fff'
   }
 
-  const drawBadge = (button: Button, { text, color }: ActionValues): void => {
+  const drawBadge = (button: Button, { text, color }: Shown): void => {
     if (typeof text !== 'string' || text === '') {
       button.badge?.remove()
       button.badge = null
@@ -107,7 +110,7 @@ export function installToolbarElements (bridge: ToolbarBridge, config: ToolbarCo
   }
 
   // Loaded aside first, so that the picture on the button does not blink.
-  const drawIcon = (button: Button, values: ActionValues, title: string): void => {
+  const drawIcon = (button: Button, values: Shown, title: string): void => {
     const { element, action } = button
     const drawing = ++button.drawing
     const session = element.getAttribute('partition') ?? config.ownSession

@@ -5,7 +5,6 @@ import type { WebContents } from 'electron'
 import type { ExtensionPopup, PopupHost, PopupRequest } from '../types.js'
 import { appFocused, judgeBlur, judgeReclaim, onNextAppFocus, pagesIn } from './popup-focus.js'
 import { guardNavigation, type NavigationGuard } from './popup-navigation-guard.js'
-import { plainPopupHost } from './popup-place.js'
 import { clampSize, MEASURE_ATTEMPTS, MEASURE_DELAY_MS, MEASURE_SCRIPT, measuredSize, POPUP_SMALLEST, POPUP_UNMEASURED, type PopupSize } from './popup-size.js'
 
 const HANDOVER_MS = 500
@@ -41,7 +40,7 @@ class Popup implements ExtensionPopup {
 
   constructor (request: PopupRequest) {
     this.#request = request
-    this.#host = request.popupHost ?? plainPopupHost
+    this.#host = request.popupHost
     this.extensionId = request.extensionId
     this.#view = new WebContentsView({
       webPreferences: {

@@ -203,8 +203,7 @@ export interface PopupRequest {
   readonly parent: BaseWindow
   readonly anchorRect: Rectangle
   readonly alignment?: string | undefined
-  /** Undefined: the popup goes on top of its window by itself. */
-  readonly popupHost: PopupHost | undefined
+  readonly popupHost: PopupHost
 }
 
 export interface ExtensionPopup {

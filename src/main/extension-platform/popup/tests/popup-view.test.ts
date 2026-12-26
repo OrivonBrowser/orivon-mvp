@@ -96,21 +96,6 @@ describe('the popup view', () => {
     await turn()
     expect(popup.isDestroyed()).toBe(true)
   })
-
-  it('goes on top of its window by itself when the shell supplies no host', async () => {
-    const parent = new FakeWindow()
-    createPopup(request(parent, undefined), () => {})
-    await settle()
-    const view = FakeView.made[0] as FakeView
-    expect(parent.contentView.children).toEqual([view])
-    expect(view.bounds).toEqual({ x: 105, y: 55, width: 25, height: 25 })
-  })
-
-  it.each([['right', { x: 100, y: 55 }], ['top', { x: 105, y: -10 }]])('places itself by the alignment %s', async (alignment, at) => {
-    createPopup(request(new FakeWindow(), undefined, alignment), () => {})
-    await settle()
-    expect(FakeView.made[0]?.bounds).toMatchObject(at)
-  })
 })
 
 describe('a popup whose page reports no size', () => {

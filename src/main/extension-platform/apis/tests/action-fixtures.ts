@@ -69,7 +69,7 @@ export function rig (options: { extensions?: any[], policy?: Partial<ExtensionPo
   const details: TabDetailsSource = { asInvoked: vi.fn((_extension: unknown, tab: any) => ({ id: tab.id })) } as never
   const menus: Pick<ContextMenus, 'actionItems'> = { actionItems: vi.fn(() => []) }
   const popupCreated = vi.fn()
-  if (options.policy !== undefined) setExtensionPolicy(options.policy)
+  setExtensionPolicy({ popupHost: { mount: () => {}, unmount: () => {}, place: () => {} }, ...options.policy })
   const actions: ToolbarActions = installAction(core, details, menus, popupCreated)
 
   for (const extension of extensions.values()) sessionEvents.emit('extension-loaded', {}, extension)
