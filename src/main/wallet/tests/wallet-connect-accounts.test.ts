@@ -182,6 +182,16 @@ describe('a site whose chosen Account is not installed any more', () => {
     expect(offer?.silent).toBe(false)
   })
 
+  it('keeps that choice while the question is open or refused, and lets go of it once the person allows', async () => {
+    const { connect, triage } = await twoAccounts()
+    expect(triage.edit((state) => setSiteChoice(state, { principal: SITE, code: 'ETH_0_1', groupId: 'main', accountEntryId: 'https://gone.example#acct', accountId: 'one' })).ok).toBe(true)
+    const offer = await connect.offer(SITE, 'shop.example', ROWS, ASKED)
+    await offer?.settle('asked', { codes: [], separate: false })
+    expect(choiceFor(triage.state(), SITE, 'ETH_0_1')?.accountEntryId).toBe('https://gone.example#acct')
+    await offer?.settle('asked', { codes: ['ETH_0_1'], separate: false })
+    expect(choiceFor(triage.state(), SITE, 'ETH_0_1')?.accountEntryId).not.toBe('https://gone.example#acct')
+  })
+
   it('keeps the choice of an Account that is installed', async () => {
     const { connect, triage } = await twoAccounts()
     expect(triage.edit((state) => setSiteChoice(state, { principal: SITE, code: 'ETH_0_1', groupId: 'main', accountEntryId: ENTRY, accountId: 'one' })).ok).toBe(true)

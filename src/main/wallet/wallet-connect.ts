@@ -7,6 +7,8 @@ import type { CodeGrantAnswer } from '../../broker/use-contracts.js'
 import { connectDecision, isWalletConnectCode, onlyWalletRows } from '../../wallet/policy/connect-policy.js'
 import type { AskedRow } from '../../wallet/policy/connect-policy.js'
 import { accountViewsFor, CODE_TITLES, shortAddress, viewFor } from './address-views.js'
+import type { AddressDeps } from './address-views.js'
+import type { TriageState } from '../../wallet/address-groups.js'
 import type { AccountView, AddressView } from './address-views.js'
 import { applyChoices, groupLabel } from './site-choice.js'
 import type { AddressPick, ChoiceDeps } from './site-choice.js'
@@ -104,23 +106,34 @@ function lineOf (view: AddressView, alone: boolean): string {
   return `${label}: ${shortAddress(view.text)} (${view.accountLabel})`
 }
 
-async function dropGoneAccounts (deps: ChoiceDeps, principal: string, codes: readonly string[]): Promise<boolean> {
+/** The codes of `codes` whose chosen Account is not installed any more while another could answer. */
+async function goneChoices (deps: ChoiceDeps, principal: string, codes: readonly string[]): Promise<ReadonlySet<string>> {
   const held = deps.triage.state().choices.filter((choice) => choice.principal === principal && codes.includes(choice.code) && choice.accountEntryId !== undefined)
-  if (held.length === 0) return false
+  if (held.length === 0) return new Set()
   const read = await deps.service.sources()
-  const gone = new Set(held.filter((choice) => !read.entries.some((entry) => entry.id === choice.accountEntryId) && compatibleAccounts(read, choice.code).length > 0).map((choice) => choice.code))
-  if (gone.size === 0) return false
-  return deps.triage.edit((state) => ({
-    ok: true,
-    state: {
-      ...state,
-      choices: state.choices.map((choice) => {
-        if (choice.principal !== principal || !gone.has(choice.code)) return choice
-        const { accountEntryId: _entry, accountId: _account, ...rest } = choice
-        return rest
-      })
-    }
-  })).ok
+  return new Set(held.filter((choice) => !read.entries.some((entry) => entry.id === choice.accountEntryId) && compatibleAccounts(read, choice.code).length > 0).map((choice) => choice.code))
+}
+
+/** `state` with no account chosen by `principal` for the codes in `gone`. */
+function withoutAccounts (state: TriageState, principal: string, gone: ReadonlySet<string>): TriageState {
+  return {
+    ...state,
+    choices: state.choices.map((choice) => {
+      if (choice.principal !== principal || !gone.has(choice.code)) return choice
+      const { accountEntryId: _entry, accountId: _account, ...rest } = choice
+      return rest
+    })
+  }
+}
+
+/** What the question is drawn from: the choices as they will read if the person allows it. Nothing is stored, so a question closed or refused keeps them. */
+function asOffered (deps: ChoiceDeps, principal: string, gone: ReadonlySet<string>): AddressDeps {
+  if (gone.size === 0) return deps
+  const { service, triage } = deps
+  return {
+    service: { sources: service.sources, accountOf: service.accountOf, speller: service.speller, siteAddress: async (asker, code) => await service.siteAddress(asker, code, gone.has(code) ? { anyAccount: true as const } : {}) },
+    triage: { state: () => withoutAccounts(triage.state(), principal, gone) }
+  }
 }
 
 export function createWalletConnect (deps: WalletConnectDeps): WalletConnect {
@@ -133,17 +146,18 @@ export function createWalletConnect (deps: WalletConnectDeps): WalletConnect {
       const codes = [...new Set(rows.filter((row) => isWalletConnectCode(row.code)).map((row) => row.code))]
       if (codes.length === 0) return undefined
       // A choice of an Account that is not installed any more answers for nothing: the question offers the Accounts that are there.
-      const dropped = await dropGoneAccounts(deps, principal, codes)
+      const gone = await goneChoices(deps, principal, codes)
+      const shown = asOffered(deps, principal, gone)
       const views: AddressView[] = []
       for (const code of codes) {
-        const view = await viewFor(deps, principal, code)
+        const view = await viewFor(shown, principal, code)
         if (view === undefined) return undefined
         views.push(view)
       }
       const switchedOff = rows.some((row) => row.group !== undefined && deps.connections.isSwitchedOff(principal, row.code, row.group))
-      const silent = !dropped && onlyWalletRows(rows, deps.readOnlyNetworks?.()) && connectDecision({ ...facts, existing: { switchedOff, unknown: deps.connections.marksUnknown(principal) } }) === 'silent'
+      const silent = gone.size === 0 && onlyWalletRows(rows, deps.readOnlyNetworks?.()) && connectDecision({ ...facts, existing: { switchedOff, unknown: deps.connections.marksUnknown(principal) } }) === 'silent'
       const [only] = views
-      const accountViews = views.length === 1 && only !== undefined ? await accountViewsFor(deps, principal, only.code) : []
+      const accountViews = views.length === 1 && only !== undefined ? await accountViewsFor(shown, principal, only.code) : []
       const selectedView = accountViews.find((view) => view.selected) ?? accountViews[0]
       const accounts = only !== undefined && selectedView !== undefined && accountViews.length > 1
         ? {
@@ -170,6 +184,9 @@ export function createWalletConnect (deps: WalletConnectDeps): WalletConnect {
         async settle (how, answer) {
           const allowed = answer.codes.filter((code) => codes.includes(code))
           if (allowed.length === 0) return
+          // A choice of an Account that is gone is let go only now that the person allowed the site with the Accounts that are there.
+          const lost = new Set(allowed.filter((code) => gone.has(code)))
+          if (lost.size > 0 && !deps.triage.edit((state) => ({ ok: true, state: withoutAccounts(state, principal, lost) })).ok) throw new Error('the address choice could not be kept')
           // The account the person was shown is kept as the one that answers, so a later change of the order of Accounts never moves the site's address.
           const view = accounts === undefined || answer.account === undefined ? undefined : accountViews[accounts.offers.findIndex((offer) => offer.id === answer.account)]
           if (answer.account !== undefined && view === undefined) throw new Error('the account is not one that was offered')

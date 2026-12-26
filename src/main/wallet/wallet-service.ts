@@ -8,7 +8,7 @@ import type { AccountProvider } from '../../wallet/account.js'
 import { choiceFor, counterOf, ensureIndex, MAIN_GROUP_ID, spendableOwnIndexesOf, takeUnusedIndex } from '../../wallet/address-groups.js'
 import type { AddressListInfo } from '../../wallet/address-list.js'
 import { pathForIndex } from '../../wallet/key-list.js'
-import { compatibleAccounts, listsFor, listVerdicts, siteAddressFor, type AccountOffer, type CryptoOffer, type SiteAddress, type SiteAddressRefusal, type SiteAddressResult, type TriageSources } from '../../wallet/triage.js'
+import { compatibleAccounts, listsFor, listVerdicts, siteAddressFor, type AccountOffer, type CryptoOffer, type SiteAddress, type SiteAddressRefusal, type SiteAddressOptions, type SiteAddressResult, type TriageSources } from '../../wallet/triage.js'
 import type { ModuleKind } from '../../standards/module-format.js'
 import type { CryptoClient } from './crypto-client.js'
 import type { ListsWanted } from './installed-cryptos.js'
@@ -68,7 +68,7 @@ export interface WalletService {
   /** Whether an Account can answer for the active Crypto of `code` now. */
   available: (code: string) => Promise<boolean>
   /** Where `principal`'s address for `code` is. A caller with no index yet is given the next one, kept before it is returned. */
-  siteAddress: (principal: string, code: string) => Promise<SiteAddressResult>
+  siteAddress: (principal: string, code: string, options?: Pick<SiteAddressOptions, 'anyAccount'>) => Promise<SiteAddressResult>
   /**
    * An address of `code` that no caller or group holds, on the Account and the list `principal` is given: the code's next unused index,
    * kept before it is returned, so it is never handed to anyone else, and listed among the state's own indexes, so the balance reads it wherever it lies.
@@ -125,19 +125,19 @@ export function createWalletService (deps: WalletServiceDeps): WalletService {
    * Where the caller's address for `code` is. Only the lists of `code` are read. A call refused for what has not been read yet waits for the first reads that are on their way (the Accounts', and the lists of this code),
    * each until its own deadline, and asks again once: a host that is starting is not an Account or a list that is not there.
    */
-  async function siteAddress (principal: string, code: string): Promise<SiteAddressResult> {
+  async function siteAddress (principal: string, code: string, options: Pick<SiteAddressOptions, 'anyAccount'> = {}): Promise<SiteAddressResult> {
     let read = await sources({ code })
-    let first = siteAddressFor(read, deps.triage.state(), principal, code)
+    let first = siteAddressFor(read, deps.triage.state(), principal, code, options)
     if (!first.ok && MAY_BE_UNREAD.has(first.reason)) {
       await deps.firstReadsEnd?.()
       read = await sources({ code, settled: true })
-      first = siteAddressFor(read, deps.triage.state(), principal, code)
+      first = siteAddressFor(read, deps.triage.state(), principal, code, options)
     }
     if (first.ok || first.reason !== 'no-index') return first
     const groupId = choiceFor(deps.triage.state(), principal, code)?.groupId ?? MAIN_GROUP_ID
     // Kept before it is used: a restart must never hand the same index to a second caller.
     if (!deps.triage.edit((state) => ensureIndex(state, groupId, code)).ok) return first
-    return siteAddressFor(read, deps.triage.state(), principal, code)
+    return siteAddressFor(read, deps.triage.state(), principal, code, options)
   }
 
   return {

@@ -178,6 +178,8 @@ export function placesOfCaller (sources: TriageSources, state: TriageState, prin
 }
 
 export interface SiteAddressOptions {
+  /** Reads as if the caller had chosen no account, for a question about one whose chosen Account is gone. */
+  readonly anyAccount?: true
   /** Reads the index on this list instead of the choice's, for a purpose that uses another list at the same index (a Taproot address beside a SegWit one). Nothing is stored. */
   readonly listId?: string
 }
@@ -191,7 +193,8 @@ export interface SiteAddressOptions {
 export function siteAddressFor (sources: TriageSources, state: TriageState, principal: string, code: string, options: SiteAddressOptions = {}): SiteAddressResult {
   const refuse = (reason: SiteAddressRefusal): SiteAddressResult => ({ ok: false, reason })
   if (requiresFor(sources, code) === undefined) return refuse('no-crypto')
-  const choice = choiceFor(state, principal, code)
+  const held = choiceFor(state, principal, code)
+  const choice = held !== undefined && options.anyAccount === true ? { ...held, accountId: undefined, accountEntryId: undefined } : held
   const accounts = compatibleAccounts(sources, code)
   const account = choice?.accountId === undefined
     ? accounts[0]
