@@ -69,7 +69,7 @@ tells a scheme a package carries from one a site offers. Once its row is active 
 
 ## The name router
 
-[`name-router.ts`](name-router.ts) (with [`name-rows.ts`](name-rows.ts), the rows a group asks) is the one source of "which path does this host take": the **integration path** (the name
+[`name-router.ts`](name-router.ts) (with [`name-rows.ts`](name-rows.ts)) is the one source of "which path does this host take": the **integration path** (the name
 resolvers the person put above the built-in engine, asked in their order) or the **engine path** (the built-in engine, Chromium's own networking, by the site's route).
 Nothing else decides it.
 
@@ -81,8 +81,8 @@ Nothing else decides it.
 - **Path of a group.** The integration path when an integration row of any state is above the engine row, or when the engine
   row is off, the engine path otherwise. A row that is off, stopped or revoked still holds the group on the integration path: a
   name never falls through to DNS behind a resolver the person has not taken out, and a group whose engine row is off keeps its
-  names off DNS. `*` is never asked about
-  a home or office network name (`LOCAL_NETWORK_TOP_LEVELS`).
+  names off DNS. `*` skips home and office
+  names (`LOCAL_NETWORK_TOP_LEVELS`).
 - **Questions.** `integrationDomains()`, `engineDomains()`, `otherPath()` and `pathOf(host)`. `pathOf` reads a host by its last
   label in any spelling: a trailing dot or an empty label (`a..orv`) is the domain it hides, so a front can refuse it; a single label and an address literal are always the engine's.
 - **Per-host decision.** A front records what it answered for a host (`content`, `address` or `engine`) once its dial has resolved, before TLS, and the
