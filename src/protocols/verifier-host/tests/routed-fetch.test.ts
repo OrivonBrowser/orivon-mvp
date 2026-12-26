@@ -3,7 +3,8 @@
 import { createServer } from 'node:net'
 import type { Server, Socket } from 'node:net'
 import { afterEach, describe, expect, it } from 'vitest'
-import { createRoutedFetch } from '../routed-fetch.js'
+import { DEFAULT_IDLE_TIMEOUT_MS, createRoutedFetch } from '../routed-fetch.js'
+import { TUNNEL_PROFILE, ceilingWait } from '../../route-pace.js'
 
 interface Front {
   readonly server: Server
@@ -59,6 +60,12 @@ describe('a routed fetch whose far end stops after the headers', () => {
     const response = await createRoutedFetch({ ...through(port), idleTimeoutMs: 400 })('http://site.example/file', undefined)
     expect(await response.text()).toBe('xxx')
   }, 5_000)
+})
+
+describe('how long a routed fetch waits by itself', () => {
+  it('is never shorter than a tunnel may be given for a block, which the caller\'s own signal holds it to', () => {
+    expect(DEFAULT_IDLE_TIMEOUT_MS).toBeGreaterThanOrEqual(ceilingWait(TUNNEL_PROFILE, 30_000))
+  })
 })
 
 describe('a burst of routed fetches before the tunnel has answered the first', () => {
