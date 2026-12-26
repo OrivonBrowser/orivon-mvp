@@ -99,7 +99,8 @@ describe('typing a gateway address', () => {
 })
 
 describe('reload while a page is loading', () => {
-  function loading (opts: { loadingMain: boolean, inflightUrl?: string, inflightTarget?: string, active?: string, visible?: string, goingTo?: string }): { reload: () => void, wcReload: ReturnType<typeof vi.fn>, loadURL: ReturnType<typeof vi.fn>, inPage: ReturnType<typeof vi.fn> } {
+  function loading (opts: { loadingMain: boolean, inflightUrl?: string, inflightTarget?: string, active?: string, visible?: string, goingTo?: string }): { reload: () => void, wcReload: ReturnType<typeof vi.fn>, loadURL: ReturnType<typeof vi.fn>, inPage: ReturnType<typeof vi.fn>, stop: ReturnType<typeof vi.fn> } {
+    const stop = vi.fn()
     const inPage = vi.fn(async () => {})
     const wcReload = vi.fn()
     const loadURL = vi.fn(async () => {})
@@ -107,6 +108,7 @@ describe('reload while a page is loading', () => {
       isDestroyed: () => false,
       isLoadingMainFrame: () => opts.loadingMain,
       reload: wcReload,
+      stop,
       loadURL,
       // `active` is the document there; the history entry is already the one a step back is on its way to.
       mainFrame: { url: opts.active ?? '', executeJavaScript: inPage },
@@ -121,7 +123,7 @@ describe('reload while a page is loading', () => {
       viewSource: vi.fn(),
       searchUrl: undefined
     } as unknown as Env
-    return { reload: () => { reloadTab(env, 'tab-1') }, wcReload, loadURL, inPage }
+    return { reload: () => { reloadTab(env, 'tab-1') }, wcReload, loadURL, inPage, stop }
   }
 
   it.each([
@@ -132,6 +134,14 @@ describe('reload while a page is loading', () => {
     reload()
     expect(loadURL).not.toHaveBeenCalled()
     expect(inPage).toHaveBeenCalledExactlyOnceWith('location.assign("https://slow.example/next")')
+  })
+
+  // Chromium drops a navigation that repeats the pending one, so the page's own call alone would send nothing.
+  it('stops the pending load before the page starts it again', () => {
+    const { reload, stop, inPage } = loading({ loadingMain: true, inflightUrl: 'https://slow.example/next', active: 'https://old.example/', visible: 'https://old.example/' })
+    reload()
+    expect(stop).toHaveBeenCalledTimes(1)
+    expect(stop.mock.invocationCallOrder[0]).toBeLessThan(inPage.mock.invocationCallOrder[0] as number)
   })
 
   it('restarts a typed load that a redirect has moved, as the browser\'s', () => {

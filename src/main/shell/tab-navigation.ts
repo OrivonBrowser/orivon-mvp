@@ -111,7 +111,11 @@ export function reloadTab (env: NavigationEnv, id: string): void {
     if (shown !== committed && (shown === pending || shown === record?.inflightTarget)) navigateTab(env, id, pending)
     else {
       // The frame's own call, which runs while the page is loading (the contents' one waits for it to stop). A page cannot replace `location.assign`.
-      startNavigation(wc, () => { void wc.mainFrame.executeJavaScript(`location.assign(${JSON.stringify(pending)})`).catch(() => {}) })
+      // Stopped first: Chromium drops a navigation that repeats the one still pending.
+      startNavigation(wc, () => {
+        wc.stop()
+        void wc.mainFrame.executeJavaScript(`location.assign(${JSON.stringify(pending)})`).catch(() => {})
+      })
     }
     return
   }
