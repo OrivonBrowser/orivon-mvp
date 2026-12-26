@@ -23,7 +23,7 @@ vi.mock('../../route/own-requests.js', () => ({
   ownFetchForTab: (ordinary: (url: string, init?: RequestInit) => Promise<Response>, choice: unknown) => async (url: string, init?: RequestInit) => { seen.routes.push(choice); return await ordinary(url, init) },
   ownRequestsTunnelled: () => false
 }))
-vi.mock('../../../loader/electron/resolve.js', () => ({ electronResolveHost: async () => ['93.184.216.34'] }))
+vi.mock('../../../loader/electron/resolve.js', () => ({ electronResolveSite: async () => ['93.184.216.34'] }))
 vi.mock('../host-proxy.js', () => ({ ccipDirectFor: async () => false }))
 vi.mock('../../../broker/transport/control-limiter.js', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../../broker/transport/control-limiter.js')>()
