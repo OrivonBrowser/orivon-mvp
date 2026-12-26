@@ -68,7 +68,7 @@ describe('a name the wrapper holds with no token behind it', () => {
       ],
       implementation: IMPLEMENTATION
     }
-    const census = { format: CENSUS_FORMAT, block: 26_498_000, blockHash: ZERO_WORD, implementation: IMPLEMENTATION, upgrades: [...UPGRADES], names: {} }
+    const census = { format: CENSUS_FORMAT, block: 26_498_000, blockHash: ZERO_WORD, implementation: IMPLEMENTATION, upgrades: [...UPGRADES], names: {}, wrapped: {}, children: {} }
     const { chain, asked } = fakeChain(world)
     const found = await inspectOg(chain, 'strandedname', { session: createSession(), census })
     expect(found.refusal).toBeNull()

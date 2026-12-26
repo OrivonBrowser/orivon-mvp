@@ -21,9 +21,9 @@ import type { CrossCheckReport, SiteProvenance } from '../../protocols/verifier-
 import { contentOf, refusedReport, serverOf } from './content-evidence.js'
 import { ago } from './status-view.js'
 import { FORGOTTEN_RESOLVER, UNCHECKED_RESOLVER, carriedWords, nameOfRecorded, nodeRowsOf, pinnedReaderRow, pinnedResolverRow } from './resolver-rows.js'
-import type { HeldRowOf, NodeRowOf, ResolverRow, ResolverRowOf } from './resolver-rows.js'
+import type { Carried, HeldRowOf, NodeRowOf, ResolverRow, ResolverRowOf } from './resolver-rows.js'
 export { FORGOTTEN_NODE, FORGOTTEN_RESOLVER, UNCHECKED_RESOLVER, carriedWords, nodeRowsOf, recordedResolverName } from './resolver-rows.js'
-export type { HeldRowOf, NodeRowOf, ResolverRow, ResolverRowOf } from './resolver-rows.js'
+export type { Carried, HeldRowOf, NodeRowOf, ResolverRow, ResolverRowOf } from './resolver-rows.js'
 
 /** Source addresses that have a name of their own, by address: the nodes Orivon runs, whose endpoints are known to main alone. */
 export type EndpointNames = Readonly<Record<string, string>>
@@ -319,13 +319,14 @@ function liveLine (provenance: SiteProvenance, now: number): string {
 }
 
 /** `provenance` with a carried resolver's first hop worded by `carriedWords`; the same object for any other. */
-function wordedAsCarried (provenance: SiteProvenance, carriedRow: (handle: string) => boolean, nodeRowOf: NodeRowOf): SiteProvenance {
-  if (provenance.nameRow === undefined || !carriedRow(provenance.nameRow)) return provenance
-  return { ...provenance, pointers: provenance.pointers.map((step) => step.step === 'contenthash' && step.provenance.via === 'integration' ? { ...step, provenance: { ...step.provenance, provider: carriedWords(step.provenance, nodeRowOf).name } } : step) }
+function wordedAsCarried (provenance: SiteProvenance, carriedRow: (handle: string) => Carried, nodeRowOf: NodeRowOf): SiteProvenance {
+  const carried = provenance.nameRow === undefined ? false : carriedRow(provenance.nameRow)
+  if (carried === false) return provenance
+  return { ...provenance, pointers: provenance.pointers.map((step) => step.step === 'contenthash' && step.provenance.via === 'integration' ? { ...step, provenance: { ...step.provenance, provider: carriedWords(step.provenance, carried, nodeRowOf).name } } : step) }
 }
 
 /** `kept`: the verifier could not be asked now, so `provenance` is the last time it was. `carriedRow`: whether the name resolver behind a handle is of a package the build itself carries. */
-export function liveNameEvidence (verified: SiteProvenance, now: number, endpointNames: EndpointNames = {}, kept = false, installed: InstalledRows = {}, rowOf: ResolverRowOf = () => undefined, nodeRowOf: NodeRowOf = () => undefined, carriedRow: (handle: string) => boolean = () => false): NameEvidence {
+export function liveNameEvidence (verified: SiteProvenance, now: number, endpointNames: EndpointNames = {}, kept = false, installed: InstalledRows = {}, rowOf: ResolverRowOf = () => undefined, nodeRowOf: NodeRowOf = () => undefined, carriedRow: (handle: string) => Carried = () => false): NameEvidence {
   const provenance = wordedAsCarried(verified, carriedRow, nodeRowOf)
   const loaded = loadedFromOf(provenance, installed)
   const followed = followedVersion(provenance.root, provenance.version) !== undefined
@@ -412,7 +413,7 @@ export function chooseNameEvidence (
   installed: InstalledRows = {},
   rowOf: ResolverRowOf = () => undefined,
   nodeRowOf: NodeRowOf = () => undefined,
-  carriedRow: (handle: string) => boolean = () => false,
+  carriedRow: (handle: string) => Carried = () => false,
   heldRowOf: HeldRowOf = () => undefined
 ): NameEvidence {
   if (pinned !== undefined && (servedFromCache || live === null)) return pinnedNameEvidence(pinned, address, nodeRowOf, heldRowOf, installed)

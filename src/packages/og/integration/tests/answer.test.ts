@@ -5,7 +5,7 @@ import { base36 } from 'multiformats/bases/base36'
 import { base58btc } from 'multiformats/bases/base58'
 import * as Digest from 'multiformats/hashes/digest'
 import { ANSWERING_NODE, MAX_VALUE, pointerOf, recordsOf, slotPointer, textAnswerOf } from '../answer.js'
-import { CONTRACT_KEY, REGISTRY_CONTENT, TEXT_KEYS } from '../pins.js'
+import { CHILD_CONTENT, CONTRACT_KEY, OG_CONTENT_KEY, OG_FORWARD, REGISTRY_CONTENT, TEXT_KEYS } from '../pins.js'
 import { cidOf, dnslinkName, ipfsContent, ipnsKey, swarmContent, wordOf } from '../../../../protocols/resolution/tests/content-pointers.test-helpers.js'
 
 const CID_V1 = 'bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi'
@@ -172,7 +172,7 @@ describe('recordsOf', () => {
 
   it('has a record for every key a name can have and the slot after them', () => {
     const byType: Record<string, string> = { ipfs: `ipfs://${CID_V1}`, bzz: `bzz://${REFERENCE}`, arw: `ar://${ARWEAVE}`, magnet: MAGNET, ethfs: `eth://0x${'ab'.repeat(20)}`, https: 'https://example.com/', http: 'http://example.com/', ddoc: `sha256:${'cd'.repeat(32)}` }
-    const every = { ...Object.fromEntries(TEXT_KEYS.map(([key, type]) => [key, byType[type]])), [CONTRACT_KEY]: `web3://0x${'ab'.repeat(20)}`, [REGISTRY_CONTENT]: SLOT }
+    const every = { ...Object.fromEntries(TEXT_KEYS.map(([key, type]) => [key, byType[type]])), 'website.forward': 'https://forward.example.com/', [CONTRACT_KEY]: `web3://0x${'ab'.repeat(20)}`, [REGISTRY_CONTENT]: SLOT }
     const records = recordsOf(every, 1)
     expect(records).toHaveLength(TEXT_KEYS.length + 2)
     expect(records.at(-1)?.pointer).toEqual(FROM_SLOT)
@@ -203,5 +203,36 @@ describe('textAnswerOf', () => {
   it('answers the registry slot as one ipfs record, once when a text record names the same file', () => {
     expect(textAnswerOf({ [REGISTRY_CONTENT]: SLOT }).records).toEqual([{ type: 'ipfs', value: `ipfs://${CID_V1}` }])
     expect(textAnswerOf({ 'content.ipfs': `ipfs://${CID_V1}`, [REGISTRY_CONTENT]: SLOT }).records).toHaveLength(1)
+  })
+})
+
+describe("the OG Resolver's contentHash and the forwards", () => {
+  const ipfs = [{ type: 'ipfs', value: `ipfs://${CID_V1}` }]
+
+  it('reads a CID in every spelling, keeping the CID and never the gateway', () => {
+    for (const value of [`ipfs://${CID_V1}`, `ipfs://ipfs/${CID_V1}`, `/ipfs/${CID_V1}`, CID_V1, `https://${CID_V1}.ipfs.dweb.link/`, `https://ipfs.io/ipfs/${CID_V1}`]) {
+      expect(textAnswerOf({ [OG_CONTENT_KEY]: value }).records, value).toEqual(ipfs)
+    }
+    expect(textAnswerOf({ [OG_CONTENT_KEY]: `ipns://${IPNS_KEY}` }).records).toEqual([{ type: 'ipfs', value: `ipns://${IPNS_KEY}` }])
+  })
+
+  it('gives no record for a path after the CID, another URL or a value that is no CID', () => {
+    for (const value of [`ipfs://${CID_V1}/index.html`, `https://ipfs.io/ipfs/${CID_V1}/a`, `https://${CID_V1}.ipfs.dweb.link/a`, `https://example.com/`, `http://ipfs.io/ipfs/${CID_V1}`, `/ipns/${IPNS_KEY}`, 'example.com', '']) {
+      expect(textAnswerOf({ [OG_CONTENT_KEY]: value }).records, value).toEqual([])
+    }
+  })
+
+  it('reads either forward by the rule of content.https, and lists no record twice', () => {
+    expect(textAnswerOf({ [OG_FORWARD]: 'https://example.com/' }).records).toEqual([{ type: 'https', value: 'https://example.com/' }])
+    expect(textAnswerOf({ 'website.forward': 'https://example.com/', [OG_FORWARD]: 'https://example.com/' }).records).toHaveLength(1)
+    expect(textAnswerOf({ [OG_FORWARD]: 'http://example.com/' }).records).toEqual([])
+    expect(textAnswerOf({ 'content.ipfs': `ipfs://${CID_V1}`, [OG_CONTENT_KEY]: CID_V1 }).records).toEqual(ipfs)
+  })
+
+  it('lists the 2022 keys, then the slot, then the contentHash, then the forward', () => {
+    const digest = `0x${'12'.repeat(32)}`
+    const records = textAnswerOf({ [OG_FORWARD]: 'https://example.com/', [OG_CONTENT_KEY]: CID_V1, [CHILD_CONTENT]: digest, 'content.https': 'https://first.example/' }).records
+    expect(records.map((record) => record.type)).toEqual(['https', 'ipfs', 'ipfs', 'https'])
+    expect(records[2]?.value).toBe(`ipfs://${CID_V1}`)
   })
 })

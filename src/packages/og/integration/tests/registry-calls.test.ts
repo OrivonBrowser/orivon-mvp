@@ -14,7 +14,7 @@ const abi = parseAbi([
   'function setContent(bytes32,bytes32)', 'function setAddress(bytes32,address,bool)', 'function setSubRegistrar(bytes32,address)',
   'function reserve(bytes32)', 'function transfer(bytes32,address)', 'function disown(bytes32)', 'function owner(bytes32)', 'function disown(bytes32,address)'
 ])
-const direct = (input: Hex): { to: string, input: Hex } => ({ to: REGISTRY, input })
+const direct = (input: Hex): { from: string, to: string, input: Hex } => ({ from: SENDER, to: REGISTRY, input })
 const encode = (name: string, args: unknown[]): Hex => encodeFunctionData({ abi, functionName: name, args } as never)
 
 /** What a call to each of the six looks like on chain, by the arguments each takes. */
@@ -26,6 +26,8 @@ const CALLS: [string, unknown[]][] = [
   ['transfer', [KEY, PEER]],
   ['disown', [KEY]]
 ]
+
+const SENDER = `0x${'5e'.repeat(20)}`
 
 describe("the registry's selectors", () => {
   it("are the four bytes of each call's signature, as the contract's own code dispatches them", () => {
@@ -41,22 +43,22 @@ describe("the registry's selectors", () => {
 
 describe('decodeRegistryCall', () => {
   it.each(CALLS)('reads a direct call of %s about the name', (fn, args) => {
-    expect(decodeRegistryCall(direct(encode(fn, args)), KEY)).toEqual(fn === 'setContent' ? { fn, value: VALUE } : { fn })
+    expect(decodeRegistryCall(direct(encode(fn, args)), KEY)).toEqual(fn === 'setContent' ? { fn, value: VALUE, by: SENDER } : { fn })
   })
 
   it('gives the value a setContent wrote as lower-case hexadecimal, and takes the key in either case', () => {
     const upper = `0x${VALUE.slice(2).toUpperCase()}` as Hex
     const input = encode('setContent', [KEY, upper])
-    expect(decodeRegistryCall(direct(input), `0x${KEY.slice(2).toUpperCase()}` as Hex)).toEqual({ fn: 'setContent', value: VALUE })
+    expect(decodeRegistryCall(direct(input), `0x${KEY.slice(2).toUpperCase()}` as Hex)).toEqual({ fn: 'setContent', value: VALUE, by: SENDER })
   })
 
   it("takes the registry's address in either case", () => {
-    expect(decodeRegistryCall({ to: REGISTRY.toLowerCase(), input: encode('reserve', [KEY]) }, KEY)).toEqual({ fn: 'reserve' })
+    expect(decodeRegistryCall({ from: SENDER, to: REGISTRY.toLowerCase(), input: encode('reserve', [KEY]) }, KEY)).toEqual({ fn: 'reserve' })
   })
 
   it('reads nothing of a transaction that is not to the registry: a contract call can do anything with the same input, a creation has no recipient', () => {
     const input = encode('setContent', [KEY, VALUE])
-    for (const to of [WRAPPER, PROXY, PEER, null]) expect(decodeRegistryCall({ to, input }, KEY), String(to)).toBeNull()
+    for (const to of [WRAPPER, PROXY, PEER, null]) expect(decodeRegistryCall({ from: SENDER, to, input }, KEY), String(to)).toBeNull()
   })
 
   it('reads nothing of a call about another name', () => {

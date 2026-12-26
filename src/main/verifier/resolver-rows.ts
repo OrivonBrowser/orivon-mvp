@@ -41,20 +41,26 @@ export function nodeRowsOf (handles: readonly string[], nodeRowOf: NodeRowOf): r
   return rows.size === 0 ? undefined : [...rows.values()]
 }
 
-/** What a carried resolver's word is said by, as a held question, a name line, a pin and an offered update all say it: the nodes its reads went through for a word it did not prove (the rows main holds for them, once each), else the resolver by the build's name, never an installed one's. */
-export function carriedWords (said: { readonly provider: string, readonly proven: boolean, readonly provedBy?: readonly string[] | undefined }, nodeRowOf: NodeRowOf): { readonly name: string, readonly throughNodes: boolean } {
+/** Whether a resolver's row is of a package the build itself carries, and `own-word` for one whose row may open a connection of its own (`opensConnection`): what it did not prove may have come over that connection, not through any node. */
+export type Carried = boolean | 'own-word'
+
+/**
+ * What a carried resolver's word is said by, as a held question, a name line, a pin and an offered update all say it: the nodes its reads went through for a word it did not prove (the rows main holds for them, once each),
+ * else the resolver by the build's name, never an installed one's. A resolver that is `own-word` is always said by its name.
+ */
+export function carriedWords (said: { readonly provider: string, readonly proven: boolean, readonly provedBy?: readonly string[] | undefined }, carried: Carried, nodeRowOf: NodeRowOf): { readonly name: string, readonly throughNodes: boolean } {
   const nodes = new Set<string>()
-  if (!said.proven) for (const handle of said.provedBy ?? []) { const found = nodeRowOf(handle); if (found !== undefined) nodes.add(found.name) }
+  if (!said.proven && carried !== 'own-word') for (const handle of said.provedBy ?? []) { const found = nodeRowOf(handle); if (found !== undefined) nodes.add(found.name) }
   return nodes.size > 0 ? { name: [...nodes].join(' and '), throughNodes: true } : { name: carriedResolverName(said.provider), throughNodes: false }
 }
 
 /** A name resolver as a pin or an offered update records it (`ContentAddress.resolver`). */
 type RecordedResolver = NonNullable<ContentAddress['resolver']>
 
-/** The row of the registry whose id a pin records, as the person's name resolvers hold it now, and whether it is of a package the build itself carries; undefined for a row the browser no longer holds. */
-export type HeldRowOf = (row: string) => (ResolverRow & { readonly carried: boolean }) | undefined
+/** The row of the registry whose id a pin records, as the person's name resolvers hold it now, and what the build carries of it (`Carried`); undefined for a row the browser no longer holds. */
+export type HeldRowOf = (row: string) => (ResolverRow & { readonly carried: Carried }) | undefined
 
-export const nameOfRecorded = (said: RecordedResolver, held: ReturnType<HeldRowOf>, nodeRowOf: NodeRowOf): string => held?.carried === true ? carriedWords(said, nodeRowOf).name : said.provider
+export const nameOfRecorded = (said: RecordedResolver, held: ReturnType<HeldRowOf>, nodeRowOf: NodeRowOf): string => held === undefined || held.carried === false ? said.provider : carriedWords(said, held.carried, nodeRowOf).name
 
 /**
  * What a name resolver a pin or an offer records is said by: as `carriedWords` says it when the row it records is of a package the build itself carries, and as it was recorded for any other, an installed

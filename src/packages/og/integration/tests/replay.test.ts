@@ -21,7 +21,7 @@ const SPREAD = 300
 const CUT_BLOCK = 26_401_000
 
 /** A census cut before the first log of any name: nothing is known, so the tail is the name's whole history. */
-const before = (vector: Vector): Census => ({ format: CENSUS_FORMAT, block: (vector.first ?? FIRST_BLOCK) - 1_000, blockHash: ZERO_WORD, implementation: IMPLEMENTATION, upgrades: [...UPGRADES], names: {} })
+const before = (vector: Vector): Census => ({ format: CENSUS_FORMAT, block: (vector.first ?? FIRST_BLOCK) - 1_000, blockHash: ZERO_WORD, implementation: IMPLEMENTATION, upgrades: [...UPGRADES], names: {}, wrapped: {}, children: {} })
 
 /** A vector's world: a name whose logs lie past the registry slot's floor keeps them there, close together. */
 const worldFor = (vector: Vector, head?: number): ReturnType<typeof worldOf> => worldOf(vector, { spread: vector.spread ?? SPREAD, ...(vector.first === undefined ? {} : { first: vector.first }), ...(head === undefined ? {} : { head }) })
@@ -38,7 +38,7 @@ async function cut (world: ReturnType<typeof worldOf>): Promise<Census> {
     const entry = censusEntryOf(key, await readName(chain, key, world.head, CENSUS_KEYS), nameLogs(world, label))
     if (entry !== null) names[label] = entry
   }
-  return { format: CENSUS_FORMAT, block: world.head, blockHash: ZERO_WORD, implementation: IMPLEMENTATION, upgrades: [...UPGRADES], names }
+  return { format: CENSUS_FORMAT, block: world.head, blockHash: ZERO_WORD, implementation: IMPLEMENTATION, upgrades: [...UPGRADES], names, wrapped: {}, children: {} }
 }
 
 describe('every vector answers as the freshness rule keeps it, whichever of the history is in the bundle', () => {

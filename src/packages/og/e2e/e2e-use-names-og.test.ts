@@ -15,12 +15,15 @@ const FIXTURES = {
   'shop.og': { 'content.https': 'https://example.net/shop' }
 }
 
+/** The row the fixtures stand in for: the first of the package's two, which the second is asked after. */
+const OG_ROW = 'https://og.orivon.eth#og'
+
 let app: ElectronApplication
 let chrome: Page
 const servers: AppServer[] = []
 
 beforeAll(async () => {
-  const launched = await launchShell({ env: { ORIVON_TEST_ETH_FIXTURES: JSON.stringify(FIXTURES) } })
+  const launched = await launchShell({ env: { ORIVON_TEST_ETH_FIXTURES: JSON.stringify(FIXTURES), ORIVON_TEST_NAMES_IN_PLACE_OF: OG_ROW } })
   app = launched.app
   chrome = launched.chrome
   await stubNativeDialogs(app)

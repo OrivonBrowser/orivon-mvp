@@ -23,7 +23,7 @@ The rating of the row that said a name is what a page's trust rests on, and it i
 ## Consequences
 - `ContentAddress.resolver` gains an optional `row` (the registry id). A pin never holds both `answeredBy` and `resolver`. A resolver that did not prove its answer cannot sit under a verified name, as a node cannot.
 - A `.eth` site installs from its manifest hint whichever resolver answers, and a name moved by an installed resolver is offered to the person as an update, with the resolver worded by its own name and mark (`unprovenBy`), never as one of the build's. The offer is still a question: nothing installs unasked, and the evaluation of the offered content by a Web3 Score provider is still what makes an offer verified.
-- A resolver of a package the build carries is worded by the nodes its reads went through; an installed one by its own name with its mark, whether its row is still held or not.
+- A resolver of a package the build carries is worded by the nodes its unproven reads went through, or by its own name when its row opens a connection of its own, since what it did not prove may have come over that connection; an installed one by its own name with its mark, whether its row is still held or not.
 - An installed resolver's lie about its proof (`proven: true`) is recorded as its word and shown as its word; the page's level is held to the row's rating, which is what stands between the lie and the page.
 - The Web3 Score of a `.eth` page is looked up by the CID the resolver names, as it is for any name.
 

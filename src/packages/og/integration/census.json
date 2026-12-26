@@ -1,7 +1,7 @@
 {
-  "format": 2,
-  "block": 26701368,
-  "blockHash": "0xad583b2cfaa3dbfacecf516446a92474fa2dd3848b110bf5adbe90288ab23d27",
+  "format": 3,
+  "block": 26711142,
+  "blockHash": "0x939c91f9e1d84d214bf77dde703be3a901e0d829bc11db992a795d74b7720734",
   "implementation": "0xdb50876f0924F67916C9891c9f369c8103dA1506",
   "upgrades": [
     {
@@ -39,7 +39,8 @@
         "value": "0xd6fb45e5e72c2b02d7e754de812614729414816d7c5582010747d0086d1ba8be",
         "set": {
           "block": 26587014,
-          "logIndex": 296
+          "logIndex": 296,
+          "by": "0xd715af50ba0df24bf649c2c4f751f9643b2ddf38"
         },
         "counts": true,
         "reason": "passes"
@@ -59,7 +60,8 @@
         "value": "0x2cc4c15bede8b5428f0a112f7d30a7b270173372d49ecca3bf43586ed23e7752",
         "set": {
           "block": 26593421,
-          "logIndex": 180
+          "logIndex": 180,
+          "by": "0x1f44684ef0458c56bf6cd7fe0b0b8a34dd8f9d06"
         },
         "counts": true,
         "reason": "passes"
@@ -79,7 +81,8 @@
         "value": "0x37d7ea676fea90fe31546658facfde22ce9f406ff947831a5fc765d0afe48c2b",
         "set": {
           "block": 26624711,
-          "logIndex": 283
+          "logIndex": 283,
+          "by": "0x1f44684ef0458c56bf6cd7fe0b0b8a34dd8f9d06"
         },
         "counts": true,
         "reason": "passes"
@@ -99,7 +102,8 @@
         "value": "0xa9371ce170978fc44da89c13c76cadbd9d37c1fa550015a0c4a7e0bfd1326c0d",
         "set": {
           "block": 26409171,
-          "logIndex": 776
+          "logIndex": 776,
+          "by": "0x1f44684ef0458c56bf6cd7fe0b0b8a34dd8f9d06"
         },
         "counts": true,
         "reason": "passes"
@@ -119,7 +123,8 @@
         "value": "0xc452c1d588b1e9f01a272fee57ff9d29b22d163fbbb4fd8733f6e25a7dcbef34",
         "set": {
           "block": 26508858,
-          "logIndex": 199
+          "logIndex": 199,
+          "by": "0x6067c4cc2ccb17baa515b1b54903744b03d16c58"
         },
         "counts": true,
         "reason": "passes"
@@ -139,7 +144,8 @@
         "value": "0x3a2b67dfaec1042a46b64f71836f37332cf4a22395df4d64bb9b874354c33027",
         "set": {
           "block": 26617819,
-          "logIndex": 258
+          "logIndex": 258,
+          "by": "0x60f4a367d868204aaeedacec0ff7e45b962b036f"
         },
         "counts": true,
         "reason": "passes"
@@ -159,7 +165,8 @@
         "value": "0x8b2db2bebd1d21bfc4a3e4f0c56ca43e32f9abb96c0885fabee184048f309d27",
         "set": {
           "block": 26544508,
-          "logIndex": 268
+          "logIndex": 268,
+          "by": "0xeb9cac66a9334f26b7ba4488a3e725b9f7d394c9"
         },
         "counts": true,
         "reason": "passes"
@@ -179,7 +186,8 @@
         "value": "0xab29dad6bf1ac68d9f4534f689b714c4c08dbb4f222a03976a6a76b2b389e7d0",
         "set": {
           "block": 26550181,
-          "logIndex": 482
+          "logIndex": 482,
+          "by": "0x1f44684ef0458c56bf6cd7fe0b0b8a34dd8f9d06"
         },
         "counts": true,
         "reason": "passes"
@@ -222,7 +230,8 @@
         "value": "0x05041a21447988eeac81b0390e6da794ad4cb8081fcd6af884358e86138592b3",
         "set": {
           "block": 26622005,
-          "logIndex": 447
+          "logIndex": 447,
+          "by": "0x1f44684ef0458c56bf6cd7fe0b0b8a34dd8f9d06"
         },
         "counts": true,
         "reason": "passes"
@@ -265,7 +274,8 @@
         "value": "0xf344ad1db78c8e5dc8eaed035728bc3d09e1b6f56710a102787ca876718b3529",
         "set": {
           "block": 26531865,
-          "logIndex": 1221
+          "logIndex": 1221,
+          "by": "0xeb9cac66a9334f26b7ba4488a3e725b9f7d394c9"
         },
         "counts": true,
         "reason": "passes"
@@ -273,39 +283,40 @@
       "keys": {}
     },
     "jblay": {
-      "holder": "0xba2bDaC52EFe7706cC7979e2728E957A0E392bde",
+      "holder": "0xe52a79aE52fa02CC9AEF77B38ed0A074B294088C",
       "wrapped": false,
       "id": null,
       "holderChange": {
-        "block": 26589969,
-        "logIndex": 421
+        "block": 26587624,
+        "logIndex": 69
       },
       "newController": null,
       "registry": {
         "value": "0xb9819afd673fc41a108c9aab25e7bdc0012cf40eb1a45fad7adda93ecc4f7d07",
         "set": {
           "block": 26552022,
-          "logIndex": 177
+          "logIndex": 177,
+          "by": "0xeb9cac66a9334f26b7ba4488a3e725b9f7d394c9"
         },
-        "counts": false,
-        "reason": "registry-content-set-before-the-last-holder-change"
+        "counts": true,
+        "reason": "passes"
       },
       "keys": {}
     },
     "jblaze": {
-      "holder": "0xba2bDaC52EFe7706cC7979e2728E957A0E392bde",
+      "holder": "0xd715AF50Ba0dF24BF649c2c4F751f9643B2DDf38",
       "wrapped": false,
       "id": null,
       "holderChange": {
-        "block": 26672446,
-        "logIndex": 61
+        "block": 26581370,
+        "logIndex": 378
       },
       "newController": null,
       "registry": {
         "value": "0xb9819afd673fc41a108c9aab25e7bdc0012cf40eb1a45fad7adda93ecc4f7d07",
         "set": null,
-        "counts": false,
-        "reason": "registry-content-no-setContent-log"
+        "counts": true,
+        "reason": "passes"
       },
       "keys": {}
     },
@@ -322,7 +333,8 @@
         "value": "0xd6fb45e5e72c2b02d7e754de812614729414816d7c5582010747d0086d1ba8be",
         "set": {
           "block": 26585516,
-          "logIndex": 227
+          "logIndex": 227,
+          "by": "0xeb9cac66a9334f26b7ba4488a3e725b9f7d394c9"
         },
         "counts": true,
         "reason": "passes"
@@ -342,7 +354,8 @@
         "value": "0xc452c1d588b1e9f01a272fee57ff9d29b22d163fbbb4fd8733f6e25a7dcbef34",
         "set": {
           "block": 26420824,
-          "logIndex": 471
+          "logIndex": 471,
+          "by": "0x1f44684ef0458c56bf6cd7fe0b0b8a34dd8f9d06"
         },
         "counts": true,
         "reason": "passes"
@@ -350,19 +363,19 @@
       "keys": {}
     },
     "justforjoes": {
-      "holder": "0xba2bDaC52EFe7706cC7979e2728E957A0E392bde",
+      "holder": "0x1F44684Ef0458c56bf6cD7fE0b0b8a34Dd8F9d06",
       "wrapped": false,
       "id": null,
       "holderChange": {
-        "block": 26580647,
-        "logIndex": 74
+        "block": 26579909,
+        "logIndex": 213
       },
       "newController": null,
       "registry": {
         "value": "0x80dcf6509a93744c5e8723380e3e1806823bf724944cb18783fbc6a949074865",
         "set": null,
-        "counts": false,
-        "reason": "registry-content-no-setContent-log"
+        "counts": true,
+        "reason": "passes"
       },
       "keys": {}
     },
@@ -379,7 +392,8 @@
         "value": "0x20c1d2c586db242d1bb861202998de4480c744b536b3c790cc35c1a3b44cd048",
         "set": {
           "block": 26610164,
-          "logIndex": 794
+          "logIndex": 794,
+          "by": "0xbc0d4b5b8850e4bb9645d26f44e7bd6d2783508f"
         },
         "counts": true,
         "reason": "passes"
@@ -399,7 +413,8 @@
         "value": "0x690715921f6f6d37434cd9566805fdd3f787d6d6135e803b531f62eb9bee52ff",
         "set": {
           "block": 26574127,
-          "logIndex": 124
+          "logIndex": 124,
+          "by": "0xeb9cac66a9334f26b7ba4488a3e725b9f7d394c9"
         },
         "counts": true,
         "reason": "passes"
@@ -419,7 +434,8 @@
         "value": "0x274d04944b5219eec841113fe02a8db6a4dc564b03f207477716af923e29cba3",
         "set": {
           "block": 26542884,
-          "logIndex": 58
+          "logIndex": 58,
+          "by": "0x553846592f14f403627e2780def41b3d1dec73ac"
         },
         "counts": true,
         "reason": "passes"
@@ -439,7 +455,8 @@
         "value": "0x178447f85e77d5e97260cc1729e78a5672032e42f36778e57dd48c38c5d77d7c",
         "set": {
           "block": 26515946,
-          "logIndex": 1424
+          "logIndex": 1424,
+          "by": "0x1f44684ef0458c56bf6cd7fe0b0b8a34dd8f9d06"
         },
         "counts": true,
         "reason": "passes"
@@ -459,7 +476,8 @@
         "value": "0x46c4cc2be1eba99cfc49bffbfb4dcd8a47bf0ea17bb21a2b361b84e26e662436",
         "set": {
           "block": 26531748,
-          "logIndex": 123
+          "logIndex": 123,
+          "by": "0x553846592f14f403627e2780def41b3d1dec73ac"
         },
         "counts": true,
         "reason": "passes"
@@ -479,7 +497,8 @@
         "value": "0xc2e38d9f78278f2962bffaac391717733f2517ebf946e05634cda45d82a96d05",
         "set": {
           "block": 26532018,
-          "logIndex": 451
+          "logIndex": 451,
+          "by": "0xeb9cac66a9334f26b7ba4488a3e725b9f7d394c9"
         },
         "counts": true,
         "reason": "passes"
@@ -499,7 +518,8 @@
         "value": "0x965ca9ac07a5dff51a9cfcbce50ad028b08f0d17f3efcaaac4463fa24a8bc3ef",
         "set": {
           "block": 26599965,
-          "logIndex": 503
+          "logIndex": 503,
+          "by": "0xbc0d4b5b8850e4bb9645d26f44e7bd6d2783508f"
         },
         "counts": true,
         "reason": "passes"
@@ -519,7 +539,8 @@
         "value": "0x1d37673097fee883723c520ecfd905bc1b7bc21b79e85f97f5d8c5ccc8bf149e",
         "set": {
           "block": 26580882,
-          "logIndex": 268
+          "logIndex": 268,
+          "by": "0x1f44684ef0458c56bf6cd7fe0b0b8a34dd8f9d06"
         },
         "counts": true,
         "reason": "passes"
@@ -539,7 +560,8 @@
         "value": "0xd5f09a17e6170fda788d02091d7a975652b511c4bf8d1a1171293debfef3d2a8",
         "set": {
           "block": 26525714,
-          "logIndex": 1676
+          "logIndex": 1676,
+          "by": "0x1f44684ef0458c56bf6cd7fe0b0b8a34dd8f9d06"
         },
         "counts": true,
         "reason": "passes"
@@ -557,26 +579,31 @@
       "newController": null,
       "registry": {
         "value": "0x6eff92e6abf24d1845a0eeb5e6634d7423496ceb3ee27406365cded368b187f9",
-        "set": null,
-        "counts": false,
-        "reason": "registry-content-on-a-wrapped-name"
+        "set": {
+          "block": 26629241,
+          "logIndex": 248,
+          "by": "0x1f44684ef0458c56bf6cd7fe0b0b8a34dd8f9d06"
+        },
+        "counts": true,
+        "reason": "passes"
       },
       "keys": {}
     },
     "ubnet": {
-      "holder": "0xba2bDaC52EFe7706cC7979e2728E957A0E392bde",
+      "holder": "0xb0cAA22f64b917DFf7bA574A3936A6e837d81bE2",
       "wrapped": false,
       "id": null,
       "holderChange": {
         "block": 26642541,
-        "logIndex": 186
+        "logIndex": 187
       },
       "newController": null,
       "registry": {
         "value": "0x80d6b45a86b0c7226825d56edcaef06ef30ee76b5f636f6a71db27ddbba98368",
         "set": {
           "block": 26580922,
-          "logIndex": 151
+          "logIndex": 151,
+          "by": "0x1f44684ef0458c56bf6cd7fe0b0b8a34dd8f9d06"
         },
         "counts": false,
         "reason": "registry-content-set-before-the-last-holder-change"
@@ -584,36 +611,36 @@
       "keys": {}
     },
     "unblocked": {
-      "holder": "0xba2bDaC52EFe7706cC7979e2728E957A0E392bde",
+      "holder": "0x1F44684Ef0458c56bf6cD7fE0b0b8a34Dd8F9d06",
       "wrapped": false,
       "id": null,
       "holderChange": {
-        "block": 26622676,
-        "logIndex": 418
+        "block": 26593981,
+        "logIndex": 184
       },
       "newController": null,
       "registry": {
         "value": "0xd1a4996ae7a28b4f91bd83703d2b4c8357afea15eb5b4608834d86b7d560af40",
         "set": null,
-        "counts": false,
-        "reason": "registry-content-no-setContent-log"
+        "counts": true,
+        "reason": "passes"
       },
       "keys": {}
     },
     "unblockedprofile": {
-      "holder": "0xba2bDaC52EFe7706cC7979e2728E957A0E392bde",
+      "holder": "0x1F44684Ef0458c56bf6cD7fE0b0b8a34Dd8F9d06",
       "wrapped": false,
       "id": null,
       "holderChange": {
-        "block": 26611725,
-        "logIndex": 736
+        "block": 26594123,
+        "logIndex": 107
       },
       "newController": null,
       "registry": {
         "value": "0x815a8ab67acb5c26353bda0d3721f6bcffa56680a7cf6c832d9009f17b56a390",
         "set": null,
-        "counts": false,
-        "reason": "registry-content-no-setContent-log"
+        "counts": true,
+        "reason": "passes"
       },
       "keys": {}
     },
@@ -630,7 +657,8 @@
         "value": "0x7a2cbd863c3b3f0e0f043581f50fa7f2d74ace8a954d5b50b1ad5cb32828b280",
         "set": {
           "block": 26595927,
-          "logIndex": 348
+          "logIndex": 348,
+          "by": "0x1f44684ef0458c56bf6cd7fe0b0b8a34dd8f9d06"
         },
         "counts": true,
         "reason": "passes"
@@ -650,12 +678,117 @@
         "value": "0xb9819afd673fc41a108c9aab25e7bdc0012cf40eb1a45fad7adda93ecc4f7d07",
         "set": {
           "block": 26566344,
-          "logIndex": 465
+          "logIndex": 465,
+          "by": "0xeb9cac66a9334f26b7ba4488a3e725b9f7d394c9"
         },
         "counts": true,
         "reason": "passes"
       },
       "keys": {}
     }
-  }
+  },
+  "wrapped": {
+    "endless.unblocked": {
+      "holder": "0x1F44684Ef0458c56bf6cD7fE0b0b8a34Dd8F9d06",
+      "generation": {
+        "block": 26596957,
+        "logIndex": 97
+      },
+      "legacyContent": null,
+      "texts": {
+        "contentHash": {
+          "valueHash": "0xfea6db7e8295de42fca634fb01d0647df6d6c145a95cc1ebb41ace5489a3ca17",
+          "log": {
+            "block": 26596964,
+            "logIndex": 438,
+            "valueHash": "0xfea6db7e8295de42fca634fb01d0647df6d6c145a95cc1ebb41ace5489a3ca17"
+          }
+        }
+      }
+    },
+    "jblay": {
+      "holder": "0xe52a79aE52fa02CC9AEF77B38ed0A074B294088C",
+      "generation": {
+        "block": 26587624,
+        "logIndex": 69
+      },
+      "legacyContent": {
+        "block": 26589969,
+        "logIndex": 422,
+        "value": "0xb9819afd673fc41a108c9aab25e7bdc0012cf40eb1a45fad7adda93ecc4f7d07"
+      },
+      "texts": {}
+    },
+    "jblaze": {
+      "holder": "0xd715AF50Ba0dF24BF649c2c4F751f9643B2DDf38",
+      "generation": {
+        "block": 26581370,
+        "logIndex": 378
+      },
+      "legacyContent": {
+        "block": 26672446,
+        "logIndex": 62,
+        "value": "0xb9819afd673fc41a108c9aab25e7bdc0012cf40eb1a45fad7adda93ecc4f7d07"
+      },
+      "texts": {}
+    },
+    "justforjoes": {
+      "holder": "0x1F44684Ef0458c56bf6cD7fE0b0b8a34Dd8F9d06",
+      "generation": {
+        "block": 26579909,
+        "logIndex": 213
+      },
+      "legacyContent": {
+        "block": 26580647,
+        "logIndex": 75,
+        "value": "0x80dcf6509a93744c5e8723380e3e1806823bf724944cb18783fbc6a949074865"
+      },
+      "texts": {}
+    },
+    "me.jblay": {
+      "holder": "0xeb9cAC66a9334f26B7bA4488A3e725B9F7d394c9",
+      "generation": {
+        "block": 26561996,
+        "logIndex": 101
+      },
+      "legacyContent": null,
+      "texts": {
+        "contentHash": {
+          "valueHash": "0xeb12c0efeef03bcbe153208345cdd41395bc4bf2cb773b0ced05d7a7c11ff037",
+          "log": {
+            "block": 26585278,
+            "logIndex": 321,
+            "valueHash": "0xeb12c0efeef03bcbe153208345cdd41395bc4bf2cb773b0ced05d7a7c11ff037"
+          }
+        }
+      }
+    },
+    "unblocked": {
+      "holder": "0x1F44684Ef0458c56bf6cD7fE0b0b8a34Dd8F9d06",
+      "generation": {
+        "block": 26593981,
+        "logIndex": 184
+      },
+      "legacyContent": {
+        "block": 26622676,
+        "logIndex": 419,
+        "value": "0xd1a4996ae7a28b4f91bd83703d2b4c8357afea15eb5b4608834d86b7d560af40"
+      },
+      "texts": {}
+    },
+    "unblockedprofile": {
+      "holder": "0x1F44684Ef0458c56bf6cD7fE0b0b8a34Dd8F9d06",
+      "generation": {
+        "block": 26594123,
+        "logIndex": 107
+      },
+      "legacyContent": {
+        "block": 26611725,
+        "logIndex": 737,
+        "value": "0x815a8ab67acb5c26353bda0d3721f6bcffa56680a7cf6c832d9009f17b56a390"
+      },
+      "texts": {}
+    }
+  },
+  "children": {}
 }

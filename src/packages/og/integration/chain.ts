@@ -70,6 +70,8 @@ export interface Chain {
   /** A read-only call at `block`: the answer, or the revert's data. */
   call: (to: Address, data: Hex, block: number) => Promise<{ readonly data: Hex | null, readonly revert: Hex | null }>
   getLogs: (filter: LogFilter) => Promise<Log[]>
+  /** The code at an address, `0x` for an account. */
+  getCode: (address: Address, block: number) => Promise<Hex>
   /** The slot's value, at most 32 bytes. */
   getStorageAt: (address: Address, slot: Hex, block: number) => Promise<Hex>
   /** Null for a hash the node does not know. */
@@ -191,6 +193,7 @@ export function eip1193Chain (provider: Eip1193Provider, options: { maxSpan?: nu
       if (!Array.isArray(logs)) throw new ChainError('badAnswer', 'logs are not a list')
       return logs.map(logOf)
     },
+    getCode: async (address, block) => toBytes(await ask('eth_getCode', [address, quantityHex(block)], 'getCode')),
     getStorageAt: async (address, slot, block) => toBytes(await ask('eth_getStorageAt', [address, slot, quantityHex(block)], 'getStorageAt')),
     getTransaction: async (hash) => {
       const found = transactionOf(await ask('eth_getTransactionByHash', [hash], 'getTransaction'))

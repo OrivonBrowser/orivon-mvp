@@ -9,6 +9,7 @@ import { moduleCodeOf } from '../../broker/policy/standard-code.js'
 import { entryUses } from '../../integrations/dependency-graph.js'
 import { neededUses } from '../../integrations/needed-uses.js'
 import { opensConnection } from '../integrations/reach-tables.js'
+import type { Carried } from './resolver-rows.js'
 import type { IntegrationEntry } from '../../integrations/registry-model.js'
 import type { NameGroup } from '../../protocols/name-router.js'
 import type { NameOutcome } from '../../protocols/name-outcome.js'
@@ -57,10 +58,10 @@ export interface NameResolvers {
   readonly routeOf: (handle: string) => NamesRoute | undefined
   /** The row behind a handle of the list last handed out, whatever its state: the row a mount says chose its records. Undefined for a handle that list does not hold. */
   readonly rowOf: (handle: string) => NameRow | undefined
-  /** Whether the row behind a handle of the list last handed out is of a package the build itself carries: false for a handle that list does not hold, and for any installed resolver. */
-  readonly carried: (handle: string) => boolean
-  /** The row of the registry, as the person's groups hold it now, whose id is `id` (what a pin records of the resolver that said a name), with whether it is of a package the build itself carries; undefined when none does: read from the registry at each call, so it answers before the host has been handed a list. */
-  readonly heldRow: (id: string) => (NameRow & { readonly carried: boolean }) | undefined
+  /** What the build carries of the row behind a handle of the list last handed out (`Carried`): false for a handle that list does not hold, and for any installed resolver. */
+  readonly carried: (handle: string) => Carried
+  /** The row of the registry, as the person's groups hold it now, whose id is `id` (what a pin records of the resolver that said a name), with what the build carries of it (`Carried`); undefined when none does: read from the registry at each call, so it answers before the host has been handed a list. */
+  readonly heldRow: (id: string) => (NameRow & { readonly carried: Carried }) | undefined
   /** The names the resolvers of the list last handed out are shown under: the only ones a record may be credited to. */
   readonly names: () => ReadonlySet<string>
   /** Whether a namespace has a group of its own in the list last handed out: a name of one is never the row of `*`'s to answer. */
@@ -173,7 +174,8 @@ export function createNameResolvers (deps: NameResolversDeps): NameResolvers {
   }
 
   // Read at each call, never kept: the build's list of packages may be filled after the row was handed out.
-  const carried = (handle: string): boolean => { const entry = entriesOf.get(handle); return entry !== undefined && deps.carried?.(entry) === true }
+  const carriedAs = (entry: IntegrationEntry | undefined): Carried => entry === undefined || deps.carried?.(entry) !== true ? false : opensConnection(entry) ? 'own-word' : true
+  const carried = (handle: string): Carried => carriedAs(entriesOf.get(handle))
 
   /** The row of the list, as the groups hold it now, that stands for `name`: see `NameResolvers.serves`. */
   function standingFor (name: string): IntegrationEntry | undefined {
@@ -209,8 +211,7 @@ export function createNameResolvers (deps: NameResolversDeps): NameResolvers {
       const now = read()
       for (const [handle, row] of now.rows) {
         if (row.row !== id) continue
-        const entry = now.entries.get(handle)
-        return { ...row, carried: entry !== undefined && deps.carried?.(entry) === true }
+        return { ...row, carried: carriedAs(now.entries.get(handle)) }
       }
       return undefined
     },

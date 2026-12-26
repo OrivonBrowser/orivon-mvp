@@ -3,7 +3,7 @@ import { heldWordsOf } from '../held-words.js'
 
 // A load held for the word of a name resolver is asked about in the words of whoever said it: the nodes a carried resolver read through, else the resolver.
 const nodes = new Map([['nabc', { row: 'https://node.example#node', name: 'Chain node' }], ['ndef', { row: 'https://other.example#node', name: 'Other node' }]])
-const deps = { carried: (handle: string) => handle === 'rcarried', nodeRowOf: (handle: string) => nodes.get(handle) }
+const deps = { carried: (handle: string) => handle === 'rown' ? 'own-word' as const : handle === 'rcarried', nodeRowOf: (handle: string) => nodes.get(handle) }
 const said = { node: "Orivon's ENS resolver (installed resolver)", resolver: true as const }
 
 describe('heldWordsOf', () => {
@@ -20,6 +20,10 @@ describe('heldWordsOf', () => {
   it('names the nodes a carried resolver read through, once each, and not the resolver', () => {
     expect(heldWordsOf({ ...said, resolverRow: 'rcarried', readThrough: ['nabc'] }, deps)).toEqual({ node: 'Chain node' })
     expect(heldWordsOf({ ...said, resolverRow: 'rcarried', readThrough: ['nabc', 'ndef', 'nabc', 'ngone'] }, deps)).toEqual({ node: 'Chain node and Other node' })
+  })
+
+  it('names a carried resolver that opens a connection of its own, whatever nodes it read through: the word it did not prove is its own', () => {
+    expect(heldWordsOf({ ...said, resolverRow: 'rown', readThrough: ['nabc', 'ndef'] }, deps)).toEqual({ node: "Orivon's ENS resolver", resolver: true, carried: true })
   })
 
   it('names the carried resolver, without the mark of an installed one, when no node it read through is known', () => {
