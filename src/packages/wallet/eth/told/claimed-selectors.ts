@@ -77,7 +77,7 @@ export interface PinnedContract {
   readonly what: string
 }
 
-/** The Chainlink feeds, Multicall3, ENS's contracts, Linagee's and Swarm's are pinned in files that import viem or sit outside the wallet, so their addresses are written here and a test holds them to the source. */
+/** The Chainlink feeds, Multicall3, ENS's contracts, Linagee's, OG.LIMO's and Swarm's are pinned in files that import viem or sit outside the wallet, so their addresses are written here and a test holds them to the source. */
 const ELSEWHERE: readonly PinnedContract[] = [
   { address: '0x5f4ec3df9cbd43714fe2740f5e3616155c5b8419', what: 'Chainlink ETH / USD price feed' },
   { address: '0xf4030086522a5beea4988f8ca5b36dbc97bee88c', what: 'Chainlink BTC / USD price feed' },
@@ -94,6 +94,9 @@ const ELSEWHERE: readonly PinnedContract[] = [
   { address: '0xb2683af58e92c63199f22b5788cfe52c26868620', what: "Linagee's past .og records implementation" },
   { address: '0x2f2ee062e0386ba9f5e0b5ee0a3a1de6a1d63279', what: "Linagee's past .og records implementation" },
   { address: '0xeab077ee281e4c2b6f9c94e7497eacaf804dd472', what: "Linagee's past .og records implementation" },
+  { address: '0xba2bdac52efe7706cc7979e2728e957a0e392bde', what: "OG.LIMO's .og wrapper" },
+  { address: '0x0cf28f6720878d7edb8ab7021ac41a5f007e431e', what: "OG.LIMO's .og records contract" },
+  { address: '0xb07bbc4c05c62879c10df7caf655621493931d64', what: "the implementation of Linagee's registrars of .og sub-names" },
   { address: '0x45a1502382541cd610cc9068e88727426b696293', what: "Swarm's postage stamp contract" },
   { address: '0xdbf3ea6f5bee45c02255b2c26a16f300502f68da', what: 'the xBZZ token' },
   { address: '0x0000000000000000000000000000000000000000', what: 'the zero address' }
