@@ -7,4 +7,6 @@ import { createUploadKeep } from './uploads.js'
 
 const surface = (window as unknown as { orivonIntegration?: OrivonIntegrationHost }).orivonIntegration
 if (surface === undefined) throw new Error('this page is run by the browser as an integration')
-surface.provide(ETHFS_CODE, createEthfsNode(surface, { keep: createUploadKeep(window.localStorage), log: (line) => { console.warn(line) } }))
+const keep = createUploadKeep(window.localStorage)
+surface.provide(ETHFS_CODE, createEthfsNode(surface, { keep, log: (line) => { console.warn(line) } }))
+surface.onForget((partitions, cleared) => { keep.retired(partitions, cleared) })

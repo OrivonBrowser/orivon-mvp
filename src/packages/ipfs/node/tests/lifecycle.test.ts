@@ -229,6 +229,61 @@ describe('when the node runs', () => {
   })
 })
 
+describe('a node that stopped with no connection to ask for it again', () => {
+  it('is read from the port and started again after a failed start, however many connections waited', async () => {
+    const world = rig()
+    let attempts = 0
+    let now = 0
+    let fail: () => void = () => {}
+    const first = new Promise<never>((_resolve, reject) => { fail = () => { reject(new Error('no memory')) } })
+    const lifecycle = createNodeLifecycle({ net: world.net, apiPort: API_PORT, idleMs: 60_000, now: () => now, condition: () => {}, start: async () => { attempts += 1; return attempts === 1 ? await first : node() } })
+    await lifecycle.hold()
+    for (let index = 0; index < 20; index++) { world.arrive(socket()); await settle() }
+    now = 10_000
+    fail()
+    await vi.advanceTimersByTimeAsync(10_000)
+    expect(attempts).toBe(2)
+    expect(lifecycle.running()).toBe(true)
+    await lifecycle.close()
+  })
+
+  it('is run again while it is to stay up, after a pause that grows while it keeps ending, and not otherwise', async () => {
+    const world = rig()
+    const runs: Array<ReturnType<typeof node>> = []
+    let held = true
+    const lifecycle = createNodeLifecycle({ net: world.net, apiPort: API_PORT, idleMs: 60_000, now: () => Date.now(), keepAwake: () => held, condition: () => {}, start: async () => { const run = node(); runs.push(run); return run } })
+    await lifecycle.hold()
+    await lifecycle.start()
+    runs[0]?.end(1)
+    await vi.advanceTimersByTimeAsync(5_000)
+    expect(runs).toHaveLength(2)
+    runs[1]?.end(1)
+    await vi.advanceTimersByTimeAsync(9_000)
+    expect(runs).toHaveLength(2)
+    await vi.advanceTimersByTimeAsync(1_000)
+    expect(runs).toHaveLength(3)
+    held = false
+    runs[2]?.end(1)
+    await vi.advanceTimersByTimeAsync(60_000)
+    expect(runs).toHaveLength(3)
+    await lifecycle.close()
+  })
+
+  it('is tried again when the start that was to bring it back fails', async () => {
+    const world = rig()
+    const runs: Array<ReturnType<typeof node>> = []
+    let attempts = 0
+    const lifecycle = createNodeLifecycle({ net: world.net, apiPort: API_PORT, idleMs: 60_000, keepAwake: () => true, condition: () => {}, start: async () => { attempts += 1; if (attempts === 2) throw new Error('compile failed'); const run = node(); runs.push(run); return run } })
+    await lifecycle.hold()
+    await lifecycle.start()
+    runs[0]?.end(1)
+    await vi.advanceTimersByTimeAsync(30_000)
+    expect(attempts).toBe(3)
+    expect(lifecycle.running()).toBe(true)
+    await lifecycle.close()
+  })
+})
+
 describe('stopping the node while its store is worked on', () => {
   it('stops a running node, starts none while the work runs, and runs the node again afterwards', async () => {
     const world = rig()
