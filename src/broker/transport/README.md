@@ -58,7 +58,8 @@ sending frame and the origin derived for it; a frame cancels only what it began.
 broker, which answers the request `'closed'`. A `signal` in the payload of either call is never read.
 
 **A web context ends with the page that opened it** ([`page-lifetime.ts`](page-lifetime.ts)). It is addressed by id, so no port
-dies with the page; left to the idle timer it would go on sending by that page's way while another tab shows the website.
+dies with the page; left to the idle timer it would go on sending by that page's way while another tab shows the website. A page goes when its main frame commits another document, a failed load's error page
+included (`onDocumentReplaced`, which the folder watches end by too), or when it closes or loses its process.
 
 ### [`picker-dialog.ts`](picker-dialog.ts): the OS picker's wording
 

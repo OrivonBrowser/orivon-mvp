@@ -5,6 +5,7 @@ import type { BrokerFolderWatch, WatchNews } from '../../capabilities/folder-wat
 import type { FailableDirectoryHandle } from '../../handles/handle-contracts.js'
 import { createPortRegistry } from '../relay/port-registry.js'
 import type { PortRegistry } from '../relay/port-registry.js'
+import { onDocumentReplaced } from '../page-lifetime.js'
 import type { ControlEvent, ControlSender } from '../relay/port-transport.js'
 import type { FsDirWatchParams, FsWatchNextParams } from '../fs-dir-validation.js'
 
@@ -18,17 +19,17 @@ export function createWatchTransport (): WatchTransport {
   return { registry: createPortRegistry(), pages: new WeakMap() }
 }
 
-/** `did-navigate` is a new document in the top frame, the only one these calls are answered for (a reload too). */
-const PAGE_ENDS = ['did-navigate', 'render-process-gone', 'destroyed'] as const
-
 function watchesOfPage (transport: WatchTransport, sender: ControlSender): Set<() => void> {
   let closers = transport.pages.get(sender)
   if (closers !== undefined) return closers
   closers = new Set()
   transport.pages.set(sender, closers)
   const set = closers
-  const emitter = sender as unknown as { on?: (event: string, listener: () => void) => void }
-  for (const event of PAGE_ENDS) emitter.on?.(event, () => { for (const close of [...set]) close() })
+  const closeAll = (): void => { for (const close of [...set]) close() }
+  // A new document in the top frame, the only one these calls are answered for, or no page left at all.
+  onDocumentReplaced(sender, closeAll)
+  sender.on?.('render-process-gone', closeAll)
+  sender.on?.('destroyed', closeAll)
   return set
 }
 

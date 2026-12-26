@@ -22,7 +22,7 @@ import type { ChildProcess } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 import { join } from 'node:path'
 import { assertNoElectronSurvivors, launchElectron } from '../support/launch-electron.mjs'
-import { evaluateRetrying, HERMETIC_RESOLVER } from '../support/smoke-helpers.mjs'
+import { evaluateRetrying, HERMETIC_RESOLVER, waitFor } from '../support/smoke-helpers.mjs'
 import { asPage, closeElectronApp, forwardOutput, killChild, navigateToFixture, runPhase, waitForTcpReady } from '../support/e2e-helpers.js'
 import { AS_PAGE_SCRIPT_URL, clearFixtureAsPageScript, setFixtureAsPageScript } from './fixture-as-page.js'
 import { HOST, STATIC_PORT } from '../apps/fixture/config.mjs'
@@ -251,3 +251,30 @@ it(
   },
   TEST_TIMEOUT_MS
 )
+
+it('[app:web-context-open-evaluate-close] ends a context when the page that opened it leaves to a load that fails', async () => {
+  await runPhase('web.context failed-leave e2e', async (check) => {
+    const app = await launchElectron({ appPath: '.', args: [HERMETIC_RESOLVER] })
+    try {
+      await app.evaluate(async (_electron, request: DevGrantRequest) => {
+        await (globalThis as unknown as { __orivonDevGrant: (r: DevGrantRequest) => Promise<Grant> }).__orivonDevGrant(request)
+      }, { origin: FIXTURE_ORIGIN, manifest: testManifest(), capability: 'web.context', patterns: [CONTEXT_ORIGIN] } satisfies DevGrantRequest)
+      const view = await navigateToFixture(app, FIXTURE_URL, 'Orivon fixture app')
+      // A context's page is the one document built from a data: address: the browser's own error sheet is another WebContents, so a count of all would not do.
+      const contexts = async (): Promise<number> => await app.evaluate(({ webContents }) => webContents.getAllWebContents().filter((each) => each.getURL().startsWith('data:text/html')).length)
+
+      await asPage(view, setFixtureAsPageScript, AS_PAGE_URL, async () => {
+        const { web } = (window as unknown as { orivon: { web: { openContext: (origin: string) => Promise<unknown> } } }).orivon
+        await web.openContext('https://example.com')
+      })
+      check('the context is open while its page is', await contexts() === 1)
+
+      await view.evaluate(() => { location.href = 'https://not-there.invalid/' })
+      const ended = await waitFor(async () => await contexts() === 0, 10_000)
+      check('the context ended with the page that opened it', ended)
+    } finally {
+      clearFixtureAsPageScript()
+      await closeElectronApp(app)
+    }
+  })
+}, TEST_TIMEOUT_MS)

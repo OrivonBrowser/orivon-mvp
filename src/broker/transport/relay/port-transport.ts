@@ -177,11 +177,14 @@ export interface ControlSender {
   readonly session: unknown
   reload: () => void
   isDestroyed: () => boolean
+  /** The address the tab's main frame shows. */
+  getURL?: () => string
   /** What `../page-lifetime.ts` listens to. Optional for a test's stand-in, whose page never goes; a real `WebContents` always has it. */
   on?: {
     (event: 'did-navigate', listener: () => void): unknown
     (event: 'destroyed', listener: () => void): unknown
     (event: 'render-process-gone', listener: () => void): unknown
+    (event: 'did-fail-provisional-load', listener: (event: unknown, code: number, description: string, url: string, isMainFrame: boolean) => void): unknown
   }
 }
 

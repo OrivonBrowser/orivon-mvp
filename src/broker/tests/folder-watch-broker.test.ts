@@ -8,7 +8,7 @@ import { createFolderWatcher } from '../adapters/folder-watcher.js'
 import { nodeFs } from '../adapters/node-fs-adapter.js'
 import { closeWatch, createWatchTransport, openWatch, readWatch } from '../transport/dispatch/fs-watch.js'
 import type { FsWatchNextParams } from '../transport/fs-dir-validation.js'
-import type { ControlEvent } from '../transport/relay/port-transport.js'
+import type { ControlEvent, ControlSender } from '../transport/relay/port-transport.js'
 import type { FailableDirectoryHandle } from '../handles/handle-contracts.js'
 import type { FolderWatcher } from '../fs-contracts.js'
 import { APP, baseDeps, manifestWith } from './index.test-helpers.js'
@@ -47,16 +47,17 @@ async function picked (): Promise<{ broker: Broker, dir: FailableDirectoryHandle
 }
 
 /** A WebContents as far as the watch cares about one: its end events. */
-function page (): { event: ControlEvent, emit: (name: string) => void } {
-  const listeners = new Map<string, Array<() => void>>()
+function page (): { event: ControlEvent, emit: (name: string, ...args: unknown[]) => void } {
+  const listeners = new Map<string, Array<(...args: unknown[]) => void>>()
   const sender = {
     mainFrame: null,
     session: undefined,
     reload: () => {},
     isDestroyed: () => false,
-    on: (name: string, listener: () => void) => { listeners.set(name, [...listeners.get(name) ?? [], listener]) }
+    getURL: () => 'https://gone.example/',
+    on: ((name: string, listener: (...args: unknown[]) => void) => { listeners.set(name, [...listeners.get(name) ?? [], listener]) }) as NonNullable<ControlSender['on']>
   }
-  return { event: { sender, senderFrame: null }, emit: (name) => { for (const listener of listeners.get(name) ?? []) listener() } }
+  return { event: { sender, senderFrame: null }, emit: (name, ...args) => { for (const listener of listeners.get(name) ?? []) listener(...args) } }
 }
 
 describe('a watch ends with what it belongs to', () => {
@@ -108,6 +109,17 @@ describe('a watch ends with what it belongs to', () => {
     emit(ends)
     expect(live).toBe(0)
     expect(transport.registry.get(APP, made!.id)).toBeUndefined()
+  })
+
+  it('a load that fails and puts an error page in the place of the page closes it too', async () => {
+    const { dir } = await picked()
+    const { event, emit } = page()
+    const transport = createWatchTransport()
+    await openWatch(transport, APP, dir, { id: dir.id }, event, undefined)
+    emit('did-fail-provisional-load', {}, -105, '', 'https://elsewhere.example/', true)
+    expect(live).toBe(1)
+    emit('did-fail-provisional-load', {}, -105, '', 'https://gone.example/', true)
+    expect(live).toBe(0)
   })
 
   it('another origin can neither read nor close it, and the app closing it frees it', async () => {
