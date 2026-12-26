@@ -216,7 +216,7 @@ export function createIntegrationSource (options: IntegrationSourceOptions): Dat
         const id = `${path}\n${String(offset)}\n${String(length)}`
         const held = kept.get(id)
         if (held !== undefined) return held
-        const carried = async (): Promise<unknown> => await ask({ fn: 'read', mountId, path, offset, length }, party, key, callDeadlineMs(pace, READ_DEADLINE_MS), signal, report)
+        const carried = async (): Promise<unknown> => await ask({ fn: 'read', value, mountId, path, offset, length }, party, key, callDeadlineMs(pace, READ_DEADLINE_MS), signal, report)
         const used = mountId
         const reply = await carried().catch(async (error: unknown) => {
           if (!(error instanceof MountEnded)) throw error

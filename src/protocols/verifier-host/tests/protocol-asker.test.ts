@@ -19,10 +19,10 @@ describe('the host\'s asker of the active row of a scheme', () => {
   it('posts a call with an id of its own, the row, the scheme, whom it serves, the space and the deadline', () => {
     const { asker, posted } = setup()
     void asker.ask(ask).catch(() => {})
-    void asker.ask({ ...ask, call: { fn: 'read', mountId: 'm1', path: '/a', query: 'x=1', offset: 0, length: 10 } }).catch(() => {})
+    void asker.ask({ ...ask, call: { fn: 'read', name: 'hello', mountId: 'm1', path: '/a', query: 'x=1', offset: 0, length: 10 } }).catch(() => {})
     expect(posted).toEqual([
       { type: 'protocol-call', id: 1, row: 'p0123456789ab', scheme: 'fixproto', onBehalfOf: 'load of fixproto://hello', partition: 'k', deadlineMs: 5_000, call: { fn: 'canonical', name: 'Hello' } },
-      { type: 'protocol-call', id: 2, row: 'p0123456789ab', scheme: 'fixproto', onBehalfOf: 'load of fixproto://hello', partition: 'k', deadlineMs: 5_000, call: { fn: 'read', mountId: 'm1', path: '/a', query: 'x=1', offset: 0, length: 10 } }
+      { type: 'protocol-call', id: 2, row: 'p0123456789ab', scheme: 'fixproto', onBehalfOf: 'load of fixproto://hello', partition: 'k', deadlineMs: 5_000, call: { fn: 'read', name: 'hello', mountId: 'm1', path: '/a', query: 'x=1', offset: 0, length: 10 } }
     ])
   })
 

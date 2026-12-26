@@ -8,7 +8,7 @@ const call = (over: Record<string, unknown> = {}): Record<string, unknown> => ({
   ...over
 })
 const mount = (name = 'hello', partition = 'abcDEF_-123'): Record<string, unknown> => ({ fn: 'mount', name, partition })
-const read = (over: Record<string, unknown> = {}): Record<string, unknown> => ({ fn: 'read', mountId: 'm1', path: '/a/b', query: 'x=1&y=2', offset: 0, length: 1024, ...over })
+const read = (over: Record<string, unknown> = {}): Record<string, unknown> => ({ fn: 'read', name: 'hello', mountId: 'm1', path: '/a/b', query: 'x=1&y=2', offset: 0, length: 1024, ...over })
 
 describe('a protocol-call from the verifier host', () => {
   it('is taken in the shape of each of the three calls, with or without the wish for the row\'s lines', () => {

@@ -35,7 +35,7 @@ const mount = (over: Partial<Message> = {}, recordType: 'arw' | 'magnet' = 'arw'
 })
 const read = (over: Partial<Message> = {}, mountId = 'm1'): Message => ({
   type: 'gather-call', id: 2, row: ROW, onBehalfOf: 'load of bisq.eth', partition: 'space-a', deadlineMs: 1000,
-  call: { fn: 'read', mountId, path: '/', offset: 0, length: 1024 },
+  call: { fn: 'read', value: 'A'.repeat(43), mountId, path: '/', offset: 0, length: 1024 },
   ...over
 })
 const report = (over: Partial<Message> = {}): Message => ({ ...read(over), call: { fn: 'report', mountId: 'm1' } })
@@ -144,7 +144,7 @@ describe('answering the verifier host about a source that runs as a page', () =>
       await answerer.answer(mount(), 1)
       expect(await answerer.answer(mount({ id: 3, partition: 'space-b', call: { fn: 'mount', recordType: 'arw', value: 'B'.repeat(43), partition: 'space-b' } }), 1)).toMatchObject({ ok: true })
       expect(await answerer.answer(read(), 1)).toEqual({ ok: false, code: 'denied' })
-      expect(await answerer.answer(read({ partition: 'space-b' }), 1)).toMatchObject({ ok: true })
+      expect(await answerer.answer(read({ partition: 'space-b', call: { fn: 'read', value: 'B'.repeat(43), mountId: 'm1', path: '/', offset: 0, length: 1024 } }), 1)).toMatchObject({ ok: true })
     })
 
     it('is read only on the route it was stamped for', async () => {

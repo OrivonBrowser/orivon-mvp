@@ -253,7 +253,7 @@ function isGatherCall (value: unknown): boolean {
   switch (value.fn) {
     case 'mount': return (PAGE_SOURCE_RECORD_TYPES as readonly unknown[]).includes(value['recordType']) && isShortString(value['value'], MAX_GATHER_VALUE) &&
       isShortString(value['partition'], MAX_GATHER_PARTITION) && PARTITION_KEY.test(value['partition'])
-    case 'read': return mountId() && isShortString(value['path'], MAX_GATHER_PATH) && value['path'].startsWith('/') && isCount(value['offset']) &&
+    case 'read': return mountId() && isShortString(value['value'], MAX_GATHER_VALUE) && isShortString(value['path'], MAX_GATHER_PATH) && value['path'].startsWith('/') && isCount(value['offset']) &&
       isCount(value['length']) && value['length'] >= 1 && value['length'] <= MAX_GATHER_READ_BYTES
     case 'report': return mountId()
     default: return false

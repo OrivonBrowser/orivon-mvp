@@ -118,7 +118,7 @@ describe('a protocol row asked for a load, through the real answerer and router'
     expect(mounting).toHaveLength(1)
     r.rows.nym.deliver({ type: 'reply', id: mounting[0]?.id, ok: true, value: { mountId: 'm1', identity: 'x:shop', problem: null, detail: null } })
     expect(await mount).toMatchObject({ ok: true })
-    const read = r.answerer.answer(canonical('nym', { id: 3, call: { fn: 'read', mountId: 'm1', path: '/', query: '', offset: 0, length: 16 } }), 1)
+    const read = r.answerer.answer(canonical('nym', { id: 3, call: { fn: 'read', name: 'shop', mountId: 'm1', path: '/', query: '', offset: 0, length: 16 } }), 1)
     await r.settle()
     const reading = r.calls(r.rows.nym)
     expect(reading).toHaveLength(2)

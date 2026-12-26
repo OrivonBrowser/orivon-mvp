@@ -13,6 +13,7 @@ import type { CallKey } from './chosen-for-call.js'
 import type { RowCall } from './row-endpoints.js'
 import { handRecorder } from './hand-recorder.js'
 import type { SpaceHanded } from './hand-recorder.js'
+import { addressesOf } from './mount-addresses.js'
 import { createMountCheck } from './mount-check.js'
 import type { MountCheckDeps } from './mount-check.js'
 
@@ -71,6 +72,8 @@ interface Bound {
   readonly space: string
   readonly partition: string
   readonly scheme: string
+  /** The addresses the id was handed out for (`mount-addresses.ts`). */
+  readonly names: ReadonlySet<string>
   /** The scope the mount was made for: a read of it is answered for that scope alone, so a mount a scope made is never read once its token is another's. */
   readonly scope: string | undefined
   /** The route the mount was stamped for: a read of it is answered on that route alone, so a mount made on one tunnel is never read on another or directly. */
@@ -117,7 +120,8 @@ export function createProtocolAnswerer ({ call, providerOf, rowOf, spaceOf, keyO
       if (held.row !== value.row && held.scope === value.scope) return false
       // Another scope of the row's own space: the one the id was made for has ended, and a read under its token is refused before it gets here.
       table.delete(key)
-      table.set(key, held.scope !== value.scope ? value : { ...held, host: value.host })
+      const names = addressesOf(held.names, held.host === value.host && held.scope === value.scope, [...value.names][0] ?? '')
+      table.set(key, held.scope !== value.scope ? { ...value, names } : { ...held, names, host: value.host })
       return true
     }
     table.delete(key)
@@ -169,7 +173,7 @@ export function createProtocolAnswerer ({ call, providerOf, rowOf, spaceOf, keyO
         args = [scheme, asked.name, space]
       } else {
         const held = bound.get(provider)?.get(keyFor(message.route ?? 'direct', asked.mountId))
-        if (held === undefined || held.generation !== generation || held.partition !== message.partition || held.scheme !== scheme || held.row !== message.row || held.scope !== message.scope || held.route !== (message.route ?? 'direct')) return { ok: false, code: 'denied' }
+        if (held === undefined || held.generation !== generation || held.partition !== message.partition || held.scheme !== scheme || held.row !== message.row || held.scope !== message.scope || held.route !== (message.route ?? 'direct') || !held.names.has(asked.name)) return { ok: false, code: 'denied' }
         touch(provider, keyFor(held.route, asked.mountId), held)
         reading = held
         hostAsked = (_route, host) => { answeredBy = host }
@@ -198,7 +202,7 @@ export function createProtocolAnswerer ({ call, providerOf, rowOf, spaceOf, keyO
         if (asked.fn === 'mount') {
           const mountId = typeof value === 'object' && value !== null ? (value as { mountId?: unknown }).mountId : undefined
           // A mount that answers with a problem minted no id, so there is nothing to bind.
-          if (mountId !== undefined && mountId !== null && (typeof mountId !== 'string' || !bind(provider, mountId, { generation, row: message.row, server: row?.endpoint !== undefined, space: mountedIn, partition: message.partition, scheme, scope: message.scope, route: message.route ?? 'direct', host: answeredBy }))) return { ok: false, code: 'invalid' }
+          if (mountId !== undefined && mountId !== null && (typeof mountId !== 'string' || !bind(provider, mountId, { generation, row: message.row, server: row?.endpoint !== undefined, names: new Set([asked.name]), space: mountedIn, partition: message.partition, scheme, scope: message.scope, route: message.route ?? 'direct', host: answeredBy }))) return { ok: false, code: 'invalid' }
         }
         return { ok: true, value }
       } catch (error) {

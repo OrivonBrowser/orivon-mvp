@@ -25,11 +25,11 @@ export const MAX_PROTOCOL_OFFSET = 512 * 1024 * 1024
 export const PROTOCOL_FORMS = ['list', 'stat'] as const
 export type ProtocolForm = typeof PROTOCOL_FORMS[number]
 
-/** One call to a row, in the shapes of `PROTOCOL_0_1`: the scheme is the message's, and a read names the mount it reads, and the form it asks for when it asks for no bytes. */
+/** One call to a row, in the shapes of `PROTOCOL_0_1`: the scheme is the message's, and a read names the mount it reads and the address it was made for, and the form it asks for when it asks for no bytes. */
 export type ProtocolCall =
   | { readonly fn: 'canonical', readonly name: string }
   | { readonly fn: 'mount', readonly name: string, readonly partition: string }
-  | { readonly fn: 'read', readonly mountId: string, readonly path: string, readonly query: string, readonly offset: number, readonly length: number, readonly form?: ProtocolForm }
+  | { readonly fn: 'read', readonly name: string, readonly mountId: string, readonly path: string, readonly query: string, readonly offset: number, readonly length: number, readonly form?: ProtocolForm }
 
 /**
  * The host asks the active row of `scheme`, which `row` stands for (the handle `protocol-schemes` gave), for one step of a load `onBehalfOf` names

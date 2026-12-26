@@ -19,8 +19,8 @@ function isProtocolCall (value: unknown, partition: string): boolean {
     case 'canonical': return typeof value['name'] === 'string' && PROTOCOL_WRITTEN_NAME.test(value['name'])
     case 'mount': return typeof value['name'] === 'string' && PROTOCOL_CANONICAL_NAME.test(value['name']) && value['partition'] === partition
     case 'read': {
-      const { mountId, path, query, offset, length, form } = value
-      return isShortString(mountId, MAX_MOUNT_ID) && MOUNT_ID.test(mountId) && typeof path === 'string' && PROTOCOL_PATH.test(path) &&
+      const { name, mountId, path, query, offset, length, form } = value
+      return typeof name === 'string' && PROTOCOL_CANONICAL_NAME.test(name) && isShortString(mountId, MAX_MOUNT_ID) && MOUNT_ID.test(mountId) && typeof path === 'string' && PROTOCOL_PATH.test(path) &&
         typeof query === 'string' && query.length <= MAX_PROTOCOL_QUERY && PROTOCOL_QUERY.test(query) &&
         isCount(offset) && offset <= MAX_PROTOCOL_OFFSET && isCount(length) && length <= MAX_GATHER_READ_BYTES &&
         (form === undefined || (PROTOCOL_FORMS as readonly unknown[]).includes(form))

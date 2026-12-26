@@ -13,7 +13,7 @@ const PRINCIPAL = 'integration:https://arweave.example#arw-source'
 const KEY = 'k'.repeat(43)
 
 const mount: Message['call'] = { fn: 'mount', recordType: 'arw', value: 'A'.repeat(43), partition: KEY }
-const read: Message['call'] = { fn: 'read', mountId: 'm1', path: '/index.html', offset: 0, length: 1024 }
+const read: Message['call'] = { fn: 'read', value: 'A'.repeat(43), mountId: 'm1', path: '/index.html', offset: 0, length: 1024 }
 const report: Message['call'] = { fn: 'report', mountId: 'm1' }
 const ask = (call: Message['call'], over: Record<string, unknown> = {}): Record<string, unknown> =>
   ({ type: 'gather-call', id: 4, row: ROW, onBehalfOf: 'load of bisq.eth', partition: KEY, deadlineMs: 5_000, call, ...over })

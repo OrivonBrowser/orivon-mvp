@@ -41,7 +41,7 @@ const mount = (handle: string, partition = 'space-a', route?: Exclude<FetchRoute
 
 const readOf = (handle: string): Message => ({
   type: 'protocol-call', id: 2, row: handle, scheme: 'mynet', onBehalfOf: 'load of mynet://hello', partition: 'space-a', deadlineMs: 1000,
-  call: { fn: 'read', mountId: 'm1', path: '/a', query: '', offset: 0, length: 16 }
+  call: { fn: 'read', name: 'hello', mountId: 'm1', path: '/a', query: '', offset: 0, length: 16 }
 })
 
 /** The host's view of the rows, taken while the row was On, and the registry the answerer then reads, with the row's state as the person has it now. */

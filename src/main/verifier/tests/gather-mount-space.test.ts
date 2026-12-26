@@ -178,7 +178,7 @@ describe('a gather mount that names a page\'s origin', () => {
   it('reads a mount by the host\'s key, which is what holds it to the space it was made in, whatever space the source was handed', async () => {
     const { answerer } = answering((origin) => ({ space: `stamp(${origin})` }), () => {})
     expect(await answerer.answer(mount(), 1)).toMatchObject({ ok: true })
-    const read: Message = { type: 'gather-call', id: 2, row: ROW, onBehalfOf: 'load of bisq.eth', partition: HOST_KEY, deadlineMs: 1000, call: { fn: 'read', mountId: 'm1', path: '/', offset: 0, length: 1 } }
+    const read: Message = { type: 'gather-call', id: 2, row: ROW, onBehalfOf: 'load of bisq.eth', partition: HOST_KEY, deadlineMs: 1000, call: { fn: 'read', value: 'A'.repeat(43), mountId: 'm1', path: '/', offset: 0, length: 1 } }
     expect(await answerer.answer(read, 1)).toMatchObject({ ok: true })
     expect(await answerer.answer({ ...read, partition: 'j'.repeat(43) }, 1)).toEqual({ ok: false, code: 'denied' })
   })

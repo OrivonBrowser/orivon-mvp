@@ -10,6 +10,7 @@ import { OVERDUE } from '../../standards/call-context.js'
 import type { InternalCallOptions } from '../standards/standard-router.js'
 import { handRecorder } from './hand-recorder.js'
 import type { SpaceHanded } from './hand-recorder.js'
+import { addressesOf } from './mount-addresses.js'
 import { createMountCheck } from './mount-check.js'
 import type { MountCheckDeps } from './mount-check.js'
 
@@ -55,6 +56,8 @@ export interface GatherAnswerer {
 interface Bound {
   readonly generation: number
   readonly partition: string
+  /** The values the id was handed out for (`mount-addresses.ts`). */
+  readonly values: ReadonlySet<string>
   /** The route the mount was stamped for: a read of it is answered on that route alone. */
   readonly route: FetchRoute
   /** The start of the source's host that answered the mount, when it says: one started afresh holds none of the mounts of the one before. */
@@ -76,8 +79,10 @@ export function createGatherAnswerer ({ call, sourceOf, spaceOf, keyOf, inFlight
    * out its ids again.
    */
   const bind = (key: string, value: Bound): void => {
-    if (!bound.has(key) && bound.size >= MAX_BOUND_MOUNTS) bound.delete(bound.keys().next().value as string)
-    bound.set(key, value)
+    const held = bound.get(key)
+    if (held === undefined && bound.size >= MAX_BOUND_MOUNTS) bound.delete(bound.keys().next().value as string)
+    const sameStart = held !== undefined && held.generation === value.generation && held.partition === value.partition && held.route === value.route && held.host === value.host
+    bound.set(key, { ...value, values: addressesOf(held?.values, sameStart, [...value.values][0] ?? '') })
   }
 
   /** The page on each route is a page of its own, with ids of its own. */
@@ -107,7 +112,7 @@ export function createGatherAnswerer ({ call, sourceOf, spaceOf, keyOf, inFlight
         args = [asked.recordType, asked.value, space]
       } else {
         const held = bound.get(keyFor(source.provider, message.route, asked.mountId))
-        if (held === undefined || held.generation !== generation || held.partition !== message.partition || held.route !== (message.route ?? 'direct')) return { ok: false, code: 'denied' }
+        if (held === undefined || held.generation !== generation || held.partition !== message.partition || held.route !== (message.route ?? 'direct') || (asked.fn === 'read' && !held.values.has(asked.value))) return { ok: false, code: 'denied' }
         hostAsked = (_route, host) => { answeredBy = host }
         if (asked.fn === 'read') reading = { key: keyFor(source.provider, message.route, asked.mountId), held }
         args = asked.fn === 'read' ? [asked.mountId, asked.path, asked.offset, asked.length] : [asked.mountId]
@@ -125,7 +130,7 @@ export function createGatherAnswerer ({ call, sourceOf, spaceOf, keyOf, inFlight
         if (asked.fn === 'mount') {
           const mountId = typeof value === 'object' && value !== null ? (value as { mountId?: unknown }).mountId : undefined
           if (typeof mountId !== 'string') return { ok: false, code: 'invalid' }
-          bind(keyFor(source.provider, message.route, mountId), { generation, partition: message.partition, route: message.route ?? 'direct', host: answeredBy })
+          bind(keyFor(source.provider, message.route, mountId), { generation, partition: message.partition, route: message.route ?? 'direct', host: answeredBy, values: new Set([asked.value]) })
         }
         return { ok: true, value }
       } catch (error) {

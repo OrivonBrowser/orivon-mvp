@@ -232,7 +232,7 @@ export function createSchemeAnswerer ({ asker, claimOf, salt: given, served, bud
           partition,
           ...(signal === undefined ? {} : { signal }),
           read: async (call: ProtocolRead, readSignal, readReport, waits) => {
-            const read = async (): Promise<unknown> => await askedWhileArriving({ call: async (report) => await ask(claim, { fn: 'read', mountId: held, ...call }, load, party, readMs(route), readSignal, report, waits), callMs: readMs(route), signal: readSignal, report: readReport ?? NO_STEP, limitMs: mountCeilingMs(load.route !== 'direct') })
+            const read = async (): Promise<unknown> => await askedWhileArriving({ call: async (report) => await ask(claim, { fn: 'read', name, mountId: held, ...call }, load, party, readMs(route), readSignal, report, waits), callMs: readMs(route), signal: readSignal, report: readReport ?? NO_STEP, limitMs: mountCeilingMs(load.route !== 'direct') })
             const carried = async (): Promise<unknown> => carrier === undefined ? await read() : await carrier(read)
             const used = held
             try {
