@@ -17,8 +17,11 @@ const isShared = (fn: string, args: readonly unknown[]): boolean => SHARED.has(f
 export function createChainReader (now: () => number = Date.now, code: StandardCode = ETH_READ_CODE): (use: OrivonUse) => EthNetCall {
   const kept = new Map<string, { readonly at: number, readonly value: Promise<unknown> }>()
   let lastChain: unknown
+  // By the call's own `use`, so that the readers one call makes share the read.
+  const chains = new WeakMap<OrivonUse, typeof kept>()
   return (use) => {
-    const ofThisCall: typeof kept = new Map()
+    const ofThisCall: typeof kept = chains.get(use) ?? new Map()
+    chains.set(use, ofThisCall)
     let opened: Promise<CodeHandle> | undefined
     const handle = async (): Promise<CodeHandle> => {
       opened ??= (async () => {
