@@ -57,6 +57,8 @@ interface Holding {
   readonly identity?: (asked: string) => string | null
   /** A source that never answers a read made in the space of the page's principal. */
   readonly hangs?: boolean
+  /** Values whose mount the source never answers. */
+  readonly silent?: readonly string[]
 }
 
 const isHolding = (held: Holding | Readonly<Record<string, Holding>>): held is Holding => 'files' in held
@@ -140,6 +142,7 @@ async function started (over: Partial<HostConfig> = {}, held: Holding | Readonly
       posted.push(message)
       if (message.type !== 'gather-call') return
       calls.push(message)
+      if (message.call.fn === 'mount' && byRow[message.row]?.silent?.includes(message.call.value) === true) return
       if (message.call.fn === 'read' && byRow[message.row]?.hangs === true && message.partition === partitionStoreKey(SALT, PARTITION)) return
       queueMicrotask(() => { host?.gatherReply({ type: 'gather-reply', id: message.id, ok: true, value: answer(message) }) })
     }),
@@ -417,6 +420,21 @@ describe('a page that holds many reads', () => {
     expect(site).toMatchObject({ source: { id: ROW } })
     hang.abort()
     await Promise.all(held)
+  })
+})
+
+describe('a read the page gave up on while its content was being found', () => {
+  it('frees its place at once, so the next read starts', { timeout: 5000 }, async () => {
+    const third = 'C'.repeat(43)
+    const silent = [TXID, OTHER]
+    const { host, calls } = await started({}, { files: { [third]: { '/doc.txt': 'served' } }, silent })
+    const gone = new AbortController()
+    const held = silent.map(async (value) => await host.answer({ kind: 'record-fetch', recordType: 'arw', value, path: '/doc.txt', partition: PARTITION, party: PARTY, maxBytes: 1024 }, gone.signal).catch(() => undefined))
+    await vi.waitFor(() => { expect(calls.filter((call) => call.call.fn === 'mount')).toHaveLength(2) })
+    gone.abort()
+    await Promise.all(held)
+    const reply = await fetchOf(host, { value: third, path: '/doc.txt' })
+    expect(reply.ok && text(reply.bytes)).toBe('served')
   })
 })
 

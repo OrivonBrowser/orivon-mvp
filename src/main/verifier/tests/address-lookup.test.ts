@@ -3,7 +3,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import { MAX_ANSWERED_ADDRESSES } from '../../../protocols/verifier-host/protocol.js'
 import { RelayRefusal } from '../../route/name-relay/relay-failures.js'
-import { answerAddressLookup } from '../address-lookup.js'
+import { answerAddressLookup, answerProxyLookup } from '../address-lookup.js'
 
 describe('answerAddressLookup', () => {
   it('says there is no relay while none runs, and looks nothing up', async () => {
@@ -28,5 +28,14 @@ describe('answerAddressLookup', () => {
     expect(await answerAddressLookup(async () => many, 8, 'b.example')).toMatchObject({ kind: 'refused' })
     const exact = many.slice(0, MAX_ANSWERED_ADDRESSES)
     expect(await answerAddressLookup(async () => exact, 9, 'c.example')).toMatchObject({ kind: 'addresses', addresses: exact })
+  })
+})
+
+describe('whether a proxy applies to a server the host is about to dial', () => {
+  it('is asked about that server, and a question the system cannot answer says one applies', async () => {
+    const asked: string[] = []
+    expect(await answerProxyLookup(async (url) => { asked.push(url); return true }, 3, 'https://files.example')).toEqual({ type: 'proxy-answer', id: 3, origin: 'https://files.example', direct: true })
+    expect(asked).toEqual(['https://files.example/'])
+    expect(await answerProxyLookup(async () => { throw new Error('no answer') }, 4, 'https://files.example')).toMatchObject({ direct: false })
   })
 })

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { FromHost } from '../../../protocols/verifier-host/protocol.js'
 import { OVERDUE } from '../../../standards/call-context.js'
-import { createGatherAnswerer, MAX_BOUND_MOUNTS } from '../gather-answerer.js'
+import { createGatherAnswerer, MAX_BOUND_MOUNTS, MAX_PARTITION_GATHER_CALLS } from '../gather-answerer.js'
 import type { GatherSourceFacts } from '../gather-answerer.js'
 
 type Message = Extract<FromHost, { type: 'gather-call' }>
@@ -171,12 +171,59 @@ describe('answering the verifier host about a source that runs as a page', () =>
       expect(await answerer.answer(read(), 1)).toEqual({ ok: false, code: 'denied' })
     })
 
-    it('is remembered for a bounded number of mounts, the oldest forgotten first', async () => {
+    it('is remembered for a bounded number of mounts of a source, the one read or minted least recently forgotten first', async () => {
       let next = 0
-      const { answerer } = harness(() => ({ mountId: `m${String(next++)}` }))
-      for (let index = 0; index <= MAX_BOUND_MOUNTS; index++) await answerer.answer(mount({ id: index + 10 }), 1)
-      expect(await answerer.answer(read({}, 'm0'), 1)).toEqual({ ok: false, code: 'denied' })
+      const { answerer } = harness((seen) => seen.fn === 'mount' ? { mountId: `m${String(next++)}` } : { found: true })
+      for (let index = 0; index < MAX_BOUND_MOUNTS; index++) await answerer.answer(mount({ id: index + 10 }), 1)
+      expect(await answerer.answer(read({}, 'm0'), 1)).toMatchObject({ ok: true })
+      await answerer.answer(mount({ id: 5000 }), 1)
+      expect(await answerer.answer(read({}, 'm1'), 1)).toEqual({ ok: false, code: 'denied' })
+      expect(await answerer.answer(read({}, 'm0'), 1)).toMatchObject({ ok: true })
       expect(await answerer.answer(read({}, `m${String(MAX_BOUND_MOUNTS)}`), 1)).toMatchObject({ ok: true })
+    })
+
+    it('counts a mount id answered again as minted now', async () => {
+      let next = 0
+      let again = false
+      const { answerer } = harness((seen) => seen.fn === 'mount' ? { mountId: again ? 'm0' : `m${String(next++)}` } : { found: true })
+      for (let index = 0; index < MAX_BOUND_MOUNTS; index++) await answerer.answer(mount({ id: index + 10 }), 1)
+      again = true
+      await answerer.answer(mount({ id: 5000 }), 1)
+      again = false
+      await answerer.answer(mount({ id: 5001 }), 1)
+      expect(await answerer.answer(read({}, 'm0'), 1)).toMatchObject({ ok: true })
+    })
+
+    it('is forgotten for no other source\'s mounts', async () => {
+      let next = 0
+      const { answerer, sources } = harness(() => ({ mountId: `m${String(next++)}` }))
+      const other = 'https://torrent.example#other-source'
+      sources.set(other, { provider: 'integration:https://torrent.example#other-source', record: 'arw', state: 'on' })
+      await answerer.answer(mount(), 1)
+      for (let index = 0; index <= MAX_BOUND_MOUNTS; index++) await answerer.answer(mount({ id: index + 10, row: other }), 1)
+      expect(await answerer.answer(read({}, 'm0'), 1)).toMatchObject({ ok: true })
+    })
+  })
+
+  describe('a space the browser retired', () => {
+    it('ends the mounts made in it, and no other', async () => {
+      let next = 0
+      const { answerer } = harness((seen) => seen.fn === 'mount' ? { mountId: `m${String(next++)}` } : { found: true })
+      await answerer.answer(mount(), 1)
+      await answerer.answer({ ...mount({ id: 3, partition: 'space-b' }), call: { fn: 'mount', recordType: 'arw', value: 'A'.repeat(43), partition: 'space-b' } }, 1)
+      answerer.retired(['space-a'])
+      expect(await answerer.answer(read({}, 'm0'), 1)).toEqual({ ok: false, code: 'denied' })
+      expect(await answerer.answer(read({ partition: 'space-b' }, 'm1'), 1)).toMatchObject({ ok: true })
+    })
+  })
+
+  describe('the calls of one profile space to a source', () => {
+    it('are at most as many as the host has open for it, and another space is still served', async () => {
+      const { answerer, seen } = harness(async () => await new Promise(() => {}))
+      for (let index = 0; index < MAX_PARTITION_GATHER_CALLS; index++) void answerer.answer(mount({ id: 10 + index }), 1)
+      expect(await answerer.answer(mount({ id: 50 }), 1)).toEqual({ ok: false, code: 'limit' })
+      void answerer.answer({ ...mount({ id: 51, partition: 'space-b' }), call: { fn: 'mount', recordType: 'arw', value: 'A'.repeat(43), partition: 'space-b' } }, 1)
+      expect(seen).toHaveLength(MAX_PARTITION_GATHER_CALLS + 1)
     })
   })
 

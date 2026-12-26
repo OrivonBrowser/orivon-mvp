@@ -19,7 +19,7 @@ import type { ProtocolCallMessage, ProtocolCancelMessage, ProtocolReplyMessage }
 import type { RelayFromHost, RelayToHost } from './relay-protocol.js'
 import type { LoadProgressNotice, SourceHeldNotice } from './load-notices-protocol.js'
 import type { CallProgressMessage } from './call-progress-protocol.js'
-import type { AddressAnswer, AddressLookupAsk } from './address-lookup-protocol.js'
+import type { AddressAnswer, AddressLookupAsk, ProxyAnswer, ProxyLookupAsk } from './address-lookup-protocol.js'
 import type { ReaderWordAnswer, ReaderWordAsk } from './reader-word-protocol.js'
 
 export * from './gather-protocol.js'
@@ -361,6 +361,7 @@ export type ToHost =
   | ShellServes
   | RelayToHost
   | AddressAnswer
+  | ProxyAnswer
   | ReaderWordAnswer
 
 export type FromHost =
@@ -400,4 +401,5 @@ export type FromHost =
   | ProtocolCancelMessage
   | RelayFromHost
   | AddressLookupAsk
+  | ProxyLookupAsk
   | ReaderWordAsk

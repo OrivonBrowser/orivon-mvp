@@ -68,7 +68,6 @@ export async function buildHostConfig (inputs: HostConfigInputs): Promise<HostCo
   const front = await tunnelFront(routesOf())
   inputs.throughTunnel(front !== undefined)
   const stored = inputs.store()
-  const loadOrder = effectiveLoadOrder(inputs.loadOrder(), seam)
   const ccipDirect = front === undefined && await ccipDirectFor(seam !== undefined)
   const recordHttpDirect = front === undefined && await recordHttpDirectFor(seam !== undefined)
   const profileFronts = await tunnelProfileFronts(routesOf())
@@ -77,6 +76,7 @@ export async function buildHostConfig (inputs: HostConfigInputs): Promise<HostCo
   const gatherSources = inputs.installedSources.gatherForHost()
   const protocolRows = inputs.installedSources.rowsForHost()
   // Read last, with nothing awaited after them: the host is told of a change from the moment it is forked, and a list read before an await could miss one that arrives before 'start'.
+  const loadOrder = effectiveLoadOrder(inputs.loadOrder(), seam)
   const nameResolvers = inputs.nameResolvers()
   const namePaths = inputs.namePaths()
   const requestsCarried = inputs.requestsCarried()

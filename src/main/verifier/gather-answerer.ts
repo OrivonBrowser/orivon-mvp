@@ -13,8 +13,11 @@ import type { SpaceHanded } from './hand-recorder.js'
 import { createMountCheck } from './mount-check.js'
 import type { MountCheckDeps } from './mount-check.js'
 
-/** The most mounts remembered at once: a source that mints more than this without the host ever reading them is not read from afterwards. */
+/** The most mounts of one source remembered at once: past it that source's mount read or minted least recently is forgotten, and no other source's. */
 export const MAX_BOUND_MOUNTS = 2048
+
+/** The calls of one profile space to one row that are open at once: what the verifier host has for it (`SPACE_CALLS_AT_ONCE`), which main does not take its word for. */
+export const MAX_PARTITION_GATHER_CALLS = 6
 
 const FETCH_PARTY_PREFIX = 'fetch for '
 
@@ -48,12 +51,16 @@ export interface GatherAnswerer {
   answer: (message: Message, generation: number, line?: (message: CallProgressMessage) => void) => Promise<GatherAnswer>
   /** The host no longer waits for the call `id`; `overdue` when it gave up on a source that stayed silent. */
   cancel: (id: number, overdue?: true) => void
+  /** The browser retired these spaces (a Delete of their site, a Clear): a mount made in one is held no longer, so a read of it is `denied` and the verifier host mounts again. */
+  retired: (spaces: readonly string[]) => void
   /** The host is gone: its calls are stopped and its mounts forgotten. */
   forget: () => void
 }
 
 interface Bound {
   readonly generation: number
+  /** The space the source was handed for the mount, which the browser retires as a whole. */
+  readonly space: string
   readonly partition: string
   /** The route the mount was stamped for: a read of it is answered on that route alone. */
   readonly route: FetchRoute
@@ -67,19 +74,30 @@ const codeOf = (error: unknown): GatherFailure => {
 export function createGatherAnswerer ({ call, sourceOf, spaceOf, keyOf, inFlight, log, handed }: GatherAnswererDeps): GatherAnswerer {
   const checkMount = createMountCheck({ ...(spaceOf === undefined ? {} : { spaceOf }), ...(keyOf === undefined ? {} : { keyOf }), ...(inFlight === undefined ? {} : { inFlight }), ...(log === undefined ? {} : { log }) }, 'a source')
   const open = new Map<number, AbortController>()
-  const bound = new Map<string, Bound>()
+  /** The mounts of each provider, by id, the one read or minted least recently first. */
+  const bound = new Map<string, Map<string, Bound>>()
+
+  /** The calls of each profile space to each row that are open, by row and space. */
+  const counted = new Map<string, number>()
+
+  const tableOf = (provider: string): Map<string, Bound> => {
+    const table = bound.get(provider) ?? new Map<string, Bound>()
+    bound.set(provider, table)
+    return table
+  }
 
   /**
    * The newer mount of an id takes it over, so a read under the earlier space is `denied` and never reaches the newer one's files. A source's page starts again with an empty table after a sleep, and hands
    * out its ids again.
    */
-  const bind = (key: string, value: Bound): void => {
-    if (!bound.has(key) && bound.size >= MAX_BOUND_MOUNTS) bound.delete(bound.keys().next().value as string)
-    bound.set(key, value)
+  const bind = (provider: string, key: string, value: Bound): void => {
+    const table = tableOf(provider)
+    if (!table.delete(key) && table.size >= MAX_BOUND_MOUNTS) table.delete(table.keys().next().value as string)
+    table.set(key, value)
   }
 
   /** The page on each route is a page of its own, with ids of its own. */
-  const keyFor = (provider: string, route: FetchRoute | undefined, mountId: unknown): string => `${provider}\n${route ?? 'direct'}\n${String(mountId)}`
+  const keyFor = (route: FetchRoute | undefined, mountId: unknown): string => `${route ?? 'direct'}\n${String(mountId)}`
 
   return {
     async answer (message, generation, line) {
@@ -90,19 +108,28 @@ export function createGatherAnswerer ({ call, sourceOf, spaceOf, keyOf, inFlight
       const { call: asked } = message
       let args: readonly unknown[]
       let hostAsked: InternalCallOptions['hostAsked']
+      /** The space a mount is made in. */
+      let mountedIn = message.partition
       if (asked.fn === 'mount') {
         if (asked.recordType !== source.record || asked.partition !== message.partition) return { ok: false, code: 'denied' }
         // A page's space is the browser's stamp of its origin, with the generation a Delete raised; the host's key is only how this mount is held to the space it was made in.
         const stamp = checkMount({ ...(message.origin === undefined ? {} : { origin: message.origin }), ...(message.route === undefined ? {} : { route: message.route }), partition: message.partition, unspaced: message.unspaced === true })
         if (!stamp.ok) return { ok: false, code: stamp.code }
         const { space, site } = stamp
+        mountedIn = space
         if (stamp.keeps) hostAsked = handRecorder(handed, source.provider, space, site)
         args = [asked.recordType, asked.value, space]
       } else {
-        const held = bound.get(keyFor(source.provider, message.route, asked.mountId))
+        const key = keyFor(message.route, asked.mountId)
+        const held = bound.get(source.provider)?.get(key)
         if (held === undefined || held.generation !== generation || held.partition !== message.partition || held.route !== (message.route ?? 'direct')) return { ok: false, code: 'denied' }
+        bind(source.provider, key, held)
         args = asked.fn === 'read' ? [asked.mountId, asked.path, asked.offset, asked.length] : [asked.mountId]
       }
+      const share = `${message.row}\n${message.partition}`
+      const busy = counted.get(share) ?? 0
+      if (busy >= MAX_PARTITION_GATHER_CALLS) return { ok: false, code: 'limit' }
+      counted.set(share, busy + 1)
       const controller = new AbortController()
       open.set(message.id, controller)
       // Only while the call is open: a line that comes after the reply, or after the host stopped waiting, is not told.
@@ -116,17 +143,24 @@ export function createGatherAnswerer ({ call, sourceOf, spaceOf, keyOf, inFlight
         if (asked.fn === 'mount') {
           const mountId = typeof value === 'object' && value !== null ? (value as { mountId?: unknown }).mountId : undefined
           if (typeof mountId !== 'string') return { ok: false, code: 'invalid' }
-          bind(keyFor(source.provider, message.route, mountId), { generation, partition: message.partition, route: message.route ?? 'direct' })
+          bind(source.provider, keyFor(message.route, mountId), { generation, space: mountedIn, partition: message.partition, route: message.route ?? 'direct' })
         }
         return { ok: true, value }
       } catch (error) {
         return { ok: false, code: codeOf(error) }
       } finally {
         open.delete(message.id)
+        const left = (counted.get(share) ?? 1) - 1
+        if (left > 0) counted.set(share, left)
+        else counted.delete(share)
       }
     },
     cancel (id, overdue) {
       open.get(id)?.abort(overdue === true ? OVERDUE : undefined)
+    },
+    retired (spaces) {
+      const gone = new Set(spaces)
+      for (const table of bound.values()) for (const [id, held] of table) if (gone.has(held.space)) table.delete(id)
     },
     forget () {
       for (const controller of open.values()) controller.abort()

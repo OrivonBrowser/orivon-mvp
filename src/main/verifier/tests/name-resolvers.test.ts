@@ -77,7 +77,8 @@ describe('the rows of the groups handed to the verifier host', () => {
     const { resolvers } = service({ entries })
     const [entry] = resolverRows(resolvers.entries())
     expect(JSON.stringify(entry)).not.toContain('https://one.example')
-    expect(entry?.handle).toMatch(/^[a-z0-9]{1,32}$/)
+    // At least 120 bits of the digest: no other row's handle can be made to equal one.
+    expect(entry?.handle).toMatch(/^r[0-9a-f]{30,31}$/)
     expect(resolvers.routeOf(entry?.handle ?? '')).toEqual({ provider: rowNamed(entries, 'A').principal, namespace: '.orv', code: 'NAMES_0_1' })
     expect(resolvers.routeOf('r000000000000')).toBeUndefined()
   })

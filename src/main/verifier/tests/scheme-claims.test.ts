@@ -92,7 +92,8 @@ describe('the schemes protocol integrations claim while the browser runs', () =>
   it('give each row an opaque handle that says nothing of its id, and map it back to the row only while that row claims', () => {
     const { addresses, sources, following } = rig(rows('mynet', ['mynet']))
     const handle = addresses.claimedSchemes()[0]?.by.row as string
-    expect(handle).toMatch(/^[a-z0-9]{1,32}$/)
+    // At least 120 bits of the digest: no other row's handle can be made to equal one.
+    expect(handle).toMatch(/^p[0-9a-f]{30,31}$/)
     expect(handle).not.toContain('mynet')
     expect(following.rowOf(handle)).toEqual({ row: installedId('mynet'), scheme: 'mynet' })
     expect(following.rowOf('unknown')).toBeUndefined()

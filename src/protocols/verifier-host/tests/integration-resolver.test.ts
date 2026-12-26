@@ -343,9 +343,9 @@ describe('the row of an installed resolver', () => {
     expect(ask).toHaveBeenCalledTimes(2)
   })
 
-  it('refuses a host that could not be the name of a load, without asking', async () => {
+  it('finds nothing for a host the names standard cannot be asked about, without asking, so the walk goes on to the next row', async () => {
     const ask = vi.fn<Ask>()
-    await expect(askOf(rowOver(ask), 'under_score.fixturens')).rejects.toMatchObject({ failure: 'invalid-name' })
+    expect(await askOf(rowOver(ask), 'under_score.fixturens')).toEqual({ kind: 'nothing' })
     expect(ask).not.toHaveBeenCalled()
   })
 

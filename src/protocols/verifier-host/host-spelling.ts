@@ -4,7 +4,8 @@
 import { canonicalAddress } from '../../broker/policy/address.js'
 import type { Namespace } from '../resolution/providers.js'
 
-const HOST_NAME = /^[a-z0-9.-]{1,253}$/
+/** An underscore is in hosts the engine opens, so it spells a name here too. */
+const HOST_NAME = /^[a-z0-9._-]{1,253}$/
 const OTHER_STOPS = /[。．｡]/g
 const NUMERIC_LAST_LABEL = /^(?:\d+|0x[0-9a-f]*)$/
 const PORT = /^\d{1,5}$/

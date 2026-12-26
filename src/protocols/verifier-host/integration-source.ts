@@ -16,6 +16,7 @@ import { firstStep } from '../resolution/pointer-chain.js'
 import type { StepReport } from '../resolution/progress.js'
 import { recordTypeOf } from '../resolution/walk.js'
 import type { DataGatherer, DdocReport, GatherRange, GatheredFile, MountedSite, Refusal } from '../resolution/providers.js'
+import { CallTurns, RowBusy } from './call-turns.js'
 import { GatherCallFailed } from './gather-asker.js'
 import { askedWhileArriving } from './moving-call.js'
 import type { GatherAsker } from './gather-asker.js'
@@ -36,8 +37,6 @@ import type { FetchRoute, GatherCall, GatherSource, HostConfig, PageSourceRecord
 /** The most one file may weigh, whichever way it is read: 512 MiB is 512 chunks, which one load's bucket of internal calls (1024) holds with room for the calls around it. */
 export const MAX_GATHER_FILE_BYTES = 512 * 1024 * 1024
 
-/** How many calls one row has outstanding at once, so a page loading many files at once cannot fill the calls in flight main allows one provider of the code. */
-const CALLS_AT_ONCE = 8
 /** The chunks one mount keeps for the request that follows the one that read them (a size query, then a range), and for how long. */
 const KEPT_CHUNKS = 4
 const KEPT_MS = 10_000
@@ -129,43 +128,12 @@ function chunkOf (value: unknown, asked: { readonly offset: number, readonly len
   return { found: true, servedPath, size, contentType, bytes }
 }
 
-const hasExtension = (path: string): boolean => (path.split('/').pop() ?? '').includes('.')
-
-/** At most `max` jobs run at once; the rest wait their turn, and one that stops waiting leaves the line. */
-function limiter (max: number): <T>(job: () => Promise<T>, signal: AbortSignal | undefined) => Promise<T> {
-  let running = 0
-  const waiting: (() => void)[] = []
-  const next = (): void => {
-    const waiter = waiting.shift()
-    if (waiter === undefined) running--
-    else waiter()
-  }
-  return async (job, signal) => {
-    signal?.throwIfAborted()
-    if (running >= max) {
-      await new Promise<void>((resolve, reject) => {
-        const turn = (): void => {
-          signal?.removeEventListener('abort', leave)
-          resolve()
-        }
-        const leave = (): void => {
-          const at = waiting.indexOf(turn)
-          if (at >= 0) waiting.splice(at, 1)
-          reject(signal?.reason)
-        }
-        waiting.push(turn)
-        signal?.addEventListener('abort', leave, { once: true })
-      })
-    } else {
-      running++
-    }
-    try {
-      return await job()
-    } finally {
-      next()
-    }
-  }
+/** A read main refused: it holds the mount no longer (the browser retired its space), or the source is off. `refusal` is what the load is told when a new mount does not answer the read either. */
+class MountEnded extends Error {
+  constructor (readonly refusal: ResolutionError) { super(refusal.message) }
 }
+
+const hasExtension = (path: string): boolean => (path.split('/').pop() ?? '').includes('.')
 
 export interface IntegrationSourceOptions {
   readonly source: GatherSource
@@ -186,7 +154,8 @@ export function createIntegrationSource (options: IntegrationSourceOptions): Dat
   const mountMs = callDeadlineMs(pace, MOUNT_DEADLINE_MS, true)
   const budget = options.budget ?? new BufferBudget()
   const wholeMax = MAX_BUFFERED_BYTES
-  const turn = limiter(CALLS_AT_ONCE)
+  // Shared out by profile space, as an address scheme's calls are: a page that asks for a great deal holds a share of them and a bounded queue, never all of them.
+  const turns = new CallTurns()
 
   const record = (records: readonly NameRecord[]): NameRecord | undefined =>
     records.find((candidate) => recordTypeOf(candidate) === source.record && gatherValueOf(source.record, candidate.pointer) !== undefined)
@@ -196,7 +165,7 @@ export function createIntegrationSource (options: IntegrationSourceOptions): Dat
    * Every call names the tunnel the source's profile uses, so main asks the source on that tunnel and no call leaves by another.
    */
   const ask = async (call: GatherCall, onBehalfOf: string, partition: string, deadlineMs: number, signal: AbortSignal | undefined, report?: StepReport, origin?: string, unspaced = false, longestMs?: number): Promise<unknown> => {
-    return await turn(async () => {
+    return await turns.run(source.row, partition, async () => {
       try {
         return await asker.ask({ row: source.row, call, onBehalfOf, partition, deadlineMs, ...(origin === undefined ? {} : { origin }), ...(unspaced ? { unspaced: true as const } : {}), ...(route === 'direct' ? {} : { route }), ...(report === undefined ? {} : { report }), ...(longestMs === undefined ? {} : { longestMs }) }, signal)
       } catch (error) {
@@ -204,11 +173,14 @@ export function createIntegrationSource (options: IntegrationSourceOptions): Dat
           const failed = unavailable(`${source.name}: ${error.code === 'timeout' ? 'did not answer in time' : `could not answer (${error.code})`}`)
           // A mount that is refused is a source switched off or gone: no reload of the page would be answered differently.
           if (error.code === 'denied' && call.fn === 'mount') failed.lasting = true
-          throw failed
+          throw error.code === 'denied' && call.fn === 'read' ? new MountEnded(failed) : failed
         }
         throw error
       }
-    }, signal)
+    }, signal).catch((error: unknown) => {
+      if (error instanceof RowBusy) throw unavailable(`${source.name} is answering as many calls for this page as it can`)
+      throw error
+    })
   }
 
   return {
@@ -227,8 +199,9 @@ export function createIntegrationSource (options: IntegrationSourceOptions): Dat
 
       // A mount somebody waits on may go on while the source says what it is doing (`moving-call.ts`): a call is then given the longest one takes, and silence still ends it at `mountMs`.
       const moves = currentMount() !== undefined && hints?.report !== undefined
+      const mount = async (signal: AbortSignal | undefined, lines?: StepReport, longestMs?: number): Promise<unknown> => await ask({ fn: 'mount', recordType: source.record, value, partition: key }, party, key, mountMs, signal, lines, pageOriginOf(partition), partition === undefined, longestMs)
       const mounted = mountedOf(await askedWhileArriving({
-        call: async (lines) => await ask({ fn: 'mount', recordType: source.record, value, partition: key }, party, key, mountMs, mountSignal, lines, pageOriginOf(partition), partition === undefined, moves ? MAX_GATHER_MS : undefined),
+        call: async (lines) => await mount(mountSignal, lines, moves ? MAX_GATHER_MS : undefined),
         callMs: moves ? MAX_GATHER_MS : mountMs,
         signal: mountSignal,
         report: hints?.report
@@ -239,10 +212,22 @@ export function createIntegrationSource (options: IntegrationSourceOptions): Dat
       /** What the source says of its checks, lowered only: the host's own checks are the floor it never raises. */
       let account = mounted.account
       let reporting: Promise<void> | undefined
+      // The id the calls name: a new one when the mount is made again, which holds only while the source says the same content of it.
+      let held = mounted.mountId
+      let remaking: Promise<void> | undefined
+      const remake = async (gone: string, signal: AbortSignal | undefined): Promise<void> => {
+        if (held !== gone) return
+        remaking ??= (async () => {
+          const again = mountedOf(await mount(signal))
+          if (again.identity !== mounted.identity) throw unavailable(`${source.name} reads other content than it did`)
+          held = again.mountId
+        })().finally(() => { remaking = undefined })
+        await remaking
+      }
       const refresh = (): void => {
         reporting ??= (async () => {
           try {
-            account = accountOf(await ask({ fn: 'report', mountId: mounted.mountId }, party, key, REPORT_DEADLINE_MS, undefined))
+            account = accountOf(await ask({ fn: 'report', mountId: held }, party, key, REPORT_DEADLINE_MS, undefined))
           } catch {
             // A source that cannot be asked has said nothing new.
           } finally {
@@ -263,9 +248,16 @@ export function createIntegrationSource (options: IntegrationSourceOptions): Dat
 
       const read = async (path: string, offset: number, length: number, signal: AbortSignal | undefined, report?: StepReport): Promise<Chunk> => {
         const id = `${path}\n${String(offset)}\n${String(length)}`
-        const held = kept.get(id)
-        if (held !== undefined) return held
-        const chunk = chunkOf(await ask({ fn: 'read', mountId: mounted.mountId, path, offset, length }, party, key, callDeadlineMs(pace, READ_DEADLINE_MS), signal, report), { offset, length })
+        const before = kept.get(id)
+        if (before !== undefined) return before
+        const asked = async (): Promise<unknown> => await ask({ fn: 'read', mountId: held, path, offset, length }, party, key, callDeadlineMs(pace, READ_DEADLINE_MS), signal, report)
+        const used = held
+        const answer = await asked().catch(async (error: unknown) => {
+          if (!(error instanceof MountEnded)) throw error
+          await remake(used, signal).catch(() => { signal?.throwIfAborted(); throw error.refusal })
+          return await asked().catch((again: unknown) => { throw again instanceof MountEnded ? again.refusal : again })
+        })
+        const chunk = chunkOf(answer, { offset, length })
         if (chunk.found) remember(id, chunk)
         return chunk
       }

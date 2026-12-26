@@ -22,7 +22,7 @@ export interface SiteSource {
 
 /** What a page's fetch of a record reads: the records it names, mounted in the partition of the code that asked. */
 export interface FixedSites {
-  getRecords: (label: string, load: FixedLoad, partition: string, route?: FetchRoute) => Promise<SiteRecord>
+  getRecords: (label: string, load: FixedLoad, partition: string, route?: FetchRoute, signal?: AbortSignal) => Promise<SiteRecord>
 }
 
 /** What the server reads: also `latest`, for a request that names the root it reads (an install's), which asks where the name points now. */

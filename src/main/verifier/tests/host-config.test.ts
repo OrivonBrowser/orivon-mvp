@@ -163,6 +163,12 @@ describe('buildHostConfig', () => {
     expect(recordHttpDirectFor, 'a test build asks with its seam').toHaveBeenLastCalledWith(true)
   })
 
+  it('loads by the order as it stands after the proxy checks: a change made while they run is in it', async () => {
+    let source: 'node' | 'gateways' = 'node'
+    vi.mocked(recordHttpDirectFor).mockImplementationOnce(async () => { source = 'gateways'; return false })
+    expect((await buildHostConfig({ ...inputs('node'), loadOrder: () => orderReading(source) })).loadOrder).toEqual(orderReading('gateways'))
+  })
+
   it('holds no server list but the DNS-over-HTTPS ones: what an integration asks is its own, and a proxy check is made for the hosts the host dials, not for a gateway', async () => {
     const config = await buildHostConfig(inputs('node'))
     expect(Object.keys(config).filter((key) => /gateway|nameservice|sequence/i.test(key))).toEqual([])

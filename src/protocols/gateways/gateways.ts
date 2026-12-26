@@ -13,7 +13,7 @@ import type { RoutePace } from '../route-pace.js'
 import { StallClock } from './stall.js'
 import type { StallReason } from './stall.js'
 
-export type Fetch = (url: string, init: { readonly headers: Readonly<Record<string, string>>, readonly signal: AbortSignal }) => Promise<Response>
+export type Fetch = (url: string, init: { readonly method?: 'GET' | 'HEAD', readonly headers: Readonly<Record<string, string>>, readonly signal: AbortSignal }) => Promise<Response>
 
 let received: () => void = () => {}
 

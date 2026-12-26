@@ -9,11 +9,11 @@ const DECLARED = { name: 'Gateway Co', origin: 'https://gateway.example' }
 const PUBLIC = '93.184.216.34'
 
 function rig (dns: Record<string, string[]> = { 'gateway.example': [PUBLIC] }) {
-  const sent: Array<{ url: string, headers: Record<string, string> }> = []
+  const sent: Array<{ url: string, method?: string, headers: Record<string, string> }> = []
   const resolved: string[] = []
   const transport: EndpointTransport = {
     resolveHost: async (name) => { resolved.push(name); return dns[name] ?? [] },
-    fetch: async (url, init) => { sent.push({ url, headers: { ...(init?.headers as Record<string, string> | undefined) } }); return new Response('block', { status: 200 }) },
+    fetch: async (url, init) => { sent.push({ url, ...(init?.method === 'HEAD' ? { method: init.method } : {}), headers: { ...(init?.headers as Record<string, string> | undefined) } }); return new Response('block', { status: 200 }) },
     directFetch: async () => { throw new Error('no direct fetch in this test') },
     direct: false
   }
@@ -60,6 +60,8 @@ describe('the endpoint a reader is given for a row another integration brought',
     await endpoint.fetch('/x', { method: 'HEAD', headers: { Cookie: 'a=b', Authorization: 'Bearer x', Range: 'bytes=0-9', 'X-Orivon-Partition': 'k', Accept: '*/*' } })
     expect(world.sent).toHaveLength(1)
     expect(world.sent[0]?.headers).toEqual({ range: 'bytes=0-9', accept: '*/*' })
+    // Asked as HEAD, so the server sends no file.
+    expect(world.sent[0]?.method).toBe('HEAD')
   })
 
   it('sends no validator: an if-none-match could only be answered by a 304, which is refused as the redirect it reads as', async () => {

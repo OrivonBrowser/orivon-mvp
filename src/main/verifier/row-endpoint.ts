@@ -56,7 +56,7 @@ export function rowEndpointOf (declared: { readonly name: string, readonly origi
       if (!owner.runs()) throw fail('unavailable', `${declared.name} is not on, so its server is not asked`)
       if (!owner.meter()) throw fail('limit', `${declared.name} is asked too often`)
       const reach = fencedEndpoint(origin, typeof transport === 'function' ? await transport() : transport, { allowLoopback: options.allowLoopback, label: `the installed source ${declared.name}` })
-      return await reach(`${origin}${path}`, { headers, signal: options.signal ?? new AbortController().signal })
+      return await reach(`${origin}${path}`, { method, headers, signal: options.signal ?? new AbortController().signal })
     }
   }
 }
