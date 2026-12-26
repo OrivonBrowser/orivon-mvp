@@ -222,6 +222,28 @@ describe('updateFromSite: a new version arrives only under a new pinned hash, an
     })
   })
 
+  it('moves the copy the replaced version carried to the site that takes its place, with that site\'s publisher and no question for the same access', async () => {
+    await withTempDir(async (root) => {
+      const dev = makeRsaKeyPair()
+      const { session } = fakeSession()
+      const ctx: InstallContext = { userDataPath: join(root, 'userData'), session, prompt: ALWAYS_ALLOW }
+      const before = { kind: 'owner', owner: `0x${'a1'.repeat(20)}` } as const
+      const after = { kind: 'owner', owner: `0x${'b2'.repeat(20)}` } as const
+      const held = carriedCrx(MANIFEST, dev)
+      expect((await installFromSite(ctx, declared(held, { publisher: before }))).installed).toBe(true)
+      const next = 'https://next.eth'
+      for (const file of [held, carriedCrx({ ...MANIFEST, version: '1.1.0' }, dev)]) {
+        const from = readRegistry(ctx.userDataPath)[0]?.source
+        const moved = await installFromSite({ ...ctx, prompt: ALWAYS_DENY }, declared(file, { origin: next, publisher: after, ...(from?.kind === 'site' ? { movesFrom: from.origin } : {}) }))
+        expect(moved.installed).toBe(true)
+      }
+      const rows = readRegistry(ctx.userDataPath)
+      expect(rows).toHaveLength(1)
+      expect(rows[0]).toMatchObject({ id: held.id, version: '1.1.0', source: { origin: next }, updater: { publisher: after } })
+      expect((await installFromSite(ctx, declared(held, { origin: 'https://other.eth', movesFrom: ORIGIN }))).installed).toBe(false)
+    })
+  })
+
   it('installs a version that asks for nothing more without a question, and the entry follows the new pin', async () => {
     await withTempDir(async (root) => {
       const dev = makeRsaKeyPair()
