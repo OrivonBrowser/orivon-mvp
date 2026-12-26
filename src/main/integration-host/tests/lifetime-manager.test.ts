@@ -588,3 +588,17 @@ describe('the lifetime over the real pool, under memory pressure', () => {
     expect(manager.stateOf(principalOf('a'))).toBe('running')
   })
 })
+
+describe('the lines a strike writes', () => {
+  it('are a page\'s allowance in a minute, however often one is earned, and every strike still counts', () => {
+    const { manager, logs, time } = rig({ installed: ['a'] })
+    const id = principalOf('a')
+    for (let at = 0; at < 200; at++) manager.strike(id, 'malformed', 'a message the browser cannot read')
+    expect(logs.filter((line) => line.includes('cannot read')).length).toBe(20)
+    expect(logs.filter((line) => line.includes('left out')).length).toBe(1)
+    expect(manager.failing(id)).toMatchObject({ kind: 'malformed' })
+    time.at += 60_000
+    manager.strike(id, 'malformed', 'a message the browser cannot read')
+    expect(logs.filter((line) => line.includes('cannot read')).length).toBe(21)
+  })
+})

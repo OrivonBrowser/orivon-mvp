@@ -1,11 +1,12 @@
-import { mkdirSync, mkdtempSync, rmSync, symlinkSync, truncateSync, writeFileSync } from 'node:fs'
+import { appendFileSync, lstatSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, truncateSync, writeFileSync } from 'node:fs'
+import type { BigIntStats } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { MAX_ASSET_BYTES, MAX_BUNDLE_BYTES } from '../../../broker/policy/bundle-hash.js'
 import { MAX_BUNDLE_ENTRIES } from '../../../broker/policy/canonical-path.js'
 import { listedFiles } from '../../shipped-bundle/listed-files.js'
-import { readFolderFiles } from '../folder-files.js'
+import { readFolderFiles, readUnchanged } from '../folder-files.js'
 
 const folders: string[] = []
 afterEach(() => { for (const made of folders.splice(0)) rmSync(made, { recursive: true, force: true }) })
@@ -160,5 +161,30 @@ describe('a folder that is refused', () => {
       truncateSync(join(root, `part${String(i)}.bin`), each)
     }
     expect(await refusal(root)).toBe('the files of the folder are larger than 512 MiB together')
+  })
+})
+
+describe('a file that changed between the look at the folder and the read', () => {
+  const seen = (path: string): BigIntStats => lstatSync(path, { bigint: true })
+
+  it('is read when it is the same file at the same size', async () => {
+    const root = folderOf({ 'a.txt': 'one' })
+    await expect(readUnchanged(join(root, 'a.txt'), seen(join(root, 'a.txt')))).resolves.toEqual(new TextEncoder().encode('one'))
+  })
+
+  it('is refused when it grew, or another file stands in its place', async () => {
+    const root = folderOf({ 'a.txt': 'one', 'b.txt': 'two' })
+    const before = seen(join(root, 'a.txt'))
+    appendFileSync(join(root, 'a.txt'), ' more')
+    await expect(readUnchanged(join(root, 'a.txt'), before)).rejects.toThrow()
+    await expect(readUnchanged(join(root, 'b.txt'), before)).rejects.toThrow()
+  })
+
+  onPosix('is refused when a link stands where it was', async () => {
+    const root = folderOf({ 'a.txt': 'one', 'b.txt': 'two' })
+    const before = seen(join(root, 'a.txt'))
+    rmSync(join(root, 'a.txt'))
+    symlinkSync(join(root, 'b.txt'), join(root, 'a.txt'))
+    await expect(readUnchanged(join(root, 'a.txt'), before)).rejects.toThrow()
   })
 })

@@ -3,6 +3,7 @@
 // is short of memory). No host is refused for room. A host that stops is started again by its supervisor on a backoff; one that stops three times in ten minutes, answers badly three times or misses its deadline three times is
 // failing, and the router leaves it out of the order until a call is let through to find out. No Electron: the pool, the clock and the
 // registry's view of the hosts come in, so the rules run under plain vitest.
+import { createHostConsoleLimit } from './host-console.js'
 import { integrationOfHost } from '../../broker/policy/principal.js'
 import type { Principal } from '../../broker/policy/principal.js'
 import { IDLE_MS, dueToSleep, lifetimeStep, wakesAtLaunch } from '../../integrations/lifetime.js'
@@ -147,6 +148,8 @@ export function createLifetimeManager (deps: LifetimeDeps): LifetimeManager {
   let launched = false
   const listeners = new Set<(principal: Principal) => void>()
   const strikes = deps.strikes ?? createStrikes({ now })
+  /** A page can earn a strike as often as it likes: each integration gets a page's allowance of lines about them. */
+  const strikeLines = new Map<Principal, (line: string) => void>()
   /** What each integration says of itself, counted apart from the strikes against its host. */
   const reports = createConditionReports({ now, nameOf: deps.nameOf ?? (() => undefined), setTimer, log })
   /** What each integration last said a bug report states of it. */
@@ -406,7 +409,9 @@ export function createLifetimeManager (deps: LifetimeDeps): LifetimeManager {
     lacksOf: (principal) => [...lacks.get(principal) ?? []].map(([code, missing]) => ({ code, missing })),
     strike (principal, kind, reason) {
       if (!isIntegration(principal)) return
-      log(`[integration-host] ${principal}: ${reason}`)
+      let say = strikeLines.get(principal)
+      if (say === undefined) strikeLines.set(principal, say = createHostConsoleLimit(log, now, { leftOut: `more lines about the strikes of ${principal} are left out until the minute ends` }))
+      say(`[integration-host] ${principal}: ${reason}`)
       strikes.record(principal, kind)
     },
     backgroundEnded (principal, failure) {

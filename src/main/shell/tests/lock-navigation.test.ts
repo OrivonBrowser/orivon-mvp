@@ -117,3 +117,15 @@ describe('lockNavigation', () => {
     })
   })
 })
+
+describe('a refused navigation', () => {
+  it('is told to the caller\'s own report in place of the log', () => {
+    const wc = fakeWebContents()
+    const said: string[] = []
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    lockNavigation(wc as unknown as Parameters<typeof lockNavigation>[0], undefined, (url) => { said.push(url) })
+    for (const listener of wc.listeners['will-navigate'] ?? []) listener({ url: 'https://elsewhere.example/', preventDefault: () => {} })
+    expect(said).toEqual(['https://elsewhere.example/'])
+    expect(warn).not.toHaveBeenCalled()
+  })
+})

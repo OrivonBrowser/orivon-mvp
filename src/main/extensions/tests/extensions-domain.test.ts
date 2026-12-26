@@ -313,3 +313,27 @@ describe('extensionsDomain', () => {
     expect(deps.notify).toHaveBeenCalledTimes(1)
   })
 })
+
+describe('a pick that cannot be installed', () => {
+  async function reasonFor (command: 'loadUnpacked' | 'installFromFile', thrown: Error): Promise<unknown> {
+    const { deps } = buildDeps({ developerModeEnabled: () => true, pickFolder: vi.fn(async () => '/picked'), pickFile: vi.fn(async () => '/picked.crx') })
+    vi.mocked(deps.extensions.installFromFolder).mockRejectedValue(thrown)
+    vi.mocked(deps.extensions.installFromFile).mockRejectedValue(thrown)
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const reply = await extensionsDomain(deps).handle({ type: command }, caller) as { installed: boolean, reason: string }
+    expect(reply.installed).toBe(false)
+    expect(warn).toHaveBeenCalled()
+    expect(deps.notify).not.toHaveBeenCalled()
+    warn.mockRestore()
+    return reply.reason
+  }
+
+  it('says why, in words, instead of failing the request', async () => {
+    const noManifest = Object.assign(new Error("ENOENT: no such file or directory, open '/picked/manifest.json'"), { code: 'ENOENT', path: '/picked/manifest.json' })
+    expect(await reasonFor('loadUnpacked', noManifest)).toBe('There is no manifest.json in that folder.')
+    expect(await reasonFor('installFromFile', new Error('archive has no manifest.json'))).toBe('That file has no manifest.json, so it is not an extension.')
+    expect(await reasonFor('installFromFile', new Error('CRX2 is not supported -- only CRX3'))).toBe('That file is not a .crx this browser accepts: CRX2 is not supported -- only CRX3')
+    expect(await reasonFor('loadUnpacked', new SyntaxError('Unexpected token'))).toBe('Its manifest.json could not be read: Unexpected token')
+    expect(await reasonFor('loadUnpacked', new Error('a link'))).toBe('That could not be installed: a link')
+  })
+})

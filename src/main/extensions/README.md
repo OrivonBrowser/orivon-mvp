@@ -144,8 +144,8 @@ extension allowed there, and keeps every change in memory.
 `extension` (all sites is 9, high and red; a list of sites is 5, medium and amber), then the API permissions, then one row for each
 standard the extension uses from the browser at the risk its group has, and, above them under the message, the Web3 Score of the copy as a line
 ("not judged" unless a site carried the copy and the judgement was given for the very bytes being installed). The button that adds
-the extension needs two presses while a high or severe row is on. More than eight standards collapse into an "and N more" row that
-keeps the highest risk among them, so a row that does not fit can still make the press a double one. The same question is asked for
+the extension needs two presses while a high or severe row is on. Riskiest listed first, standards past eight become
+one "and N more" row that names them and keeps their highest risk, so the press can still be a double one. The same question is asked for
 a folder, a file and the Web Store (`beforeInstall` and the store test hook), and an update shows what is new in the same words.
 `installFromFile` takes the judgement a site carries for its copy together with the SHA-256 of the file it was given for, and the
 line shows it only when the bytes installed hash to that value. The judgement the site's provider gave the copy is kept with the extension, whether or not a question showed it (an update from a site that does not widen access asks none): `finishInstall` writes

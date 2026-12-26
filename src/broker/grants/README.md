@@ -83,7 +83,7 @@ stay.
   an app calls it while the page stays open. Answering Only this time on a group already
   remembered keeps it remembered.
 - **Principals.** `endVisit` and `forgetOrigin` act on the site principal only; an integration's rows go
-  with `forgetPrincipal`, when the integration is removed; the rows of a removed standard's code, on any principal, go with `forgetCode`: the code itself, every profile of it and the lower minors its definition served, each principal tried even when the disk refuses one (it throws `internal` after the last, and a second call finishes). Its visit-only rows and Not now answers end with
+  with `forgetPrincipal`, when the integration is removed; the rows of a removed standard's code, on any principal, go with `forgetCode`: the code itself, every profile of it and the lower minors its definition served, each tried even if the disk refuses or cannot read one (it throws `internal` after the last; a second call finishes). Its visit-only rows and Not now answers end with
   `dropPrincipal`, which `use.ts` calls through `endIntegrationVisit` when an on-the-fly integration's visit ends
   (`src/main/integrations/on-the-fly-subsystem.ts`); an integration that is not on the fly keeps them until it is removed or
   the browser restarts. One group of an integration goes with `revoke` (`revokePrincipal` through `use.ts`) when the person turns it off in the

@@ -150,7 +150,8 @@ export interface CodeGrantStorage {
   readonly write: (principal: Principal, grants: readonly PersistedCodeGrant[]) => void
   /** A no-op for a principal with nothing stored. */
   readonly delete: (principal: Principal) => void
-  readonly listPrincipals: () => readonly Principal[]
+  /** Every principal with a stored file. `unread` is called for each file that is there and could not be read, whose principal is therefore missing from the answer. */
+  readonly listPrincipals: (unread?: (error: unknown) => void) => readonly Principal[]
 }
 
 /** A stored `unchecked`, from before the transport was recorded, is read as HTTPS: the stricter of the two. */

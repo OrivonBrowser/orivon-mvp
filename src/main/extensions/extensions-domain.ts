@@ -43,11 +43,24 @@ interface ExtensionsRequest {
 
 const CANCELLED: InstallOutcome = { installed: false, reason: 'cancelled' }
 
+/** What the page is told when an install throws rather than answering with a refusal. */
+function thrownReason (error: unknown): string {
+  const { code, path, message = String(error) } = error as { code?: string, path?: string, message?: string }
+  if (code === 'ENOENT' && path?.endsWith('manifest.json') === true) return 'There is no manifest.json in that folder.'
+  if (message === 'archive has no manifest.json') return 'That file has no manifest.json, so it is not an extension.'
+  if (error instanceof SyntaxError) return `Its manifest.json could not be read: ${message}`
+  if (/\bCRX/u.test(message)) return `That file is not a .crx this browser accepts: ${message}`
+  return `That could not be installed: ${message}`
+}
+
 export function extensionsDomain (deps: ExtensionsDomainDeps): InternalDomain {
   const entries = (): readonly InstalledExtension[] => deps.extensions.list()
 
   async function install (outcome: Promise<InstallOutcome>): Promise<InstallOutcome> {
-    const result = await outcome
+    const result = await outcome.catch((error: unknown): InstallOutcome => {
+      console.warn('[extensions] an install failed:', error)
+      return { installed: false, reason: thrownReason(error) }
+    })
     if (result.installed) deps.notify()
     return result
   }
