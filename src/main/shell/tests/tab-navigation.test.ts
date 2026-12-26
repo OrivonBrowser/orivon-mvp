@@ -99,7 +99,7 @@ describe('typing a gateway address', () => {
 })
 
 describe('reload while a page is loading', () => {
-  function loading (opts: { loadingMain: boolean, inflightUrl?: string, inflightTarget?: string, active?: string, visible?: string }): { reload: () => void, wcReload: ReturnType<typeof vi.fn>, loadURL: ReturnType<typeof vi.fn>, inPage: ReturnType<typeof vi.fn> } {
+  function loading (opts: { loadingMain: boolean, inflightUrl?: string, inflightTarget?: string, active?: string, visible?: string, goingTo?: string }): { reload: () => void, wcReload: ReturnType<typeof vi.fn>, loadURL: ReturnType<typeof vi.fn>, inPage: ReturnType<typeof vi.fn> } {
     const inPage = vi.fn(async () => {})
     const wcReload = vi.fn()
     const loadURL = vi.fn(async () => {})
@@ -108,10 +108,11 @@ describe('reload while a page is loading', () => {
       isLoadingMainFrame: () => opts.loadingMain,
       reload: wcReload,
       loadURL,
-      mainFrame: { executeJavaScript: inPage },
+      // `active` is the document there; the history entry is already the one a step back is on its way to.
+      mainFrame: { url: opts.active ?? '', executeJavaScript: inPage },
       // A load the browser started shows its address before it commits; a page's shows the committed one.
       getURL: () => opts.visible ?? opts.inflightUrl ?? opts.active ?? '',
-      navigationHistory: { getActiveIndex: () => (opts.active === undefined ? -1 : 0), getEntryAtIndex: (index: number) => (index === 0 ? { url: opts.active } : null) }
+      navigationHistory: { getActiveIndex: () => (opts.active === undefined ? -1 : 0), getEntryAtIndex: (index: number) => (index === 0 ? { url: opts.goingTo ?? opts.active } : null) }
     }
     const env = {
       record: () => ({ view: { webContents: wc }, partition: undefined, inflightUrl: opts.inflightUrl, inflightTarget: opts.inflightTarget }),
@@ -144,6 +145,13 @@ describe('reload while a page is loading', () => {
     reload()
     expect(loadURL).toHaveBeenCalledWith('https://slow.example/next')
     expect(wcReload).not.toHaveBeenCalled()
+  })
+
+  it('judges by the document that is there during a step back, not by the history entry it is going to', () => {
+    const { reload, wcReload, inPage } = loading({ loadingMain: true, inflightUrl: 'https://old.example/back', active: 'https://old.example/', goingTo: 'https://old.example/back', visible: 'https://old.example/' })
+    reload()
+    expect(wcReload).not.toHaveBeenCalled()
+    expect(inPage).toHaveBeenCalledExactlyOnceWith('location.assign("https://old.example/back")')
   })
 
   it('reloads a committed page that is still loading its subresources', () => {

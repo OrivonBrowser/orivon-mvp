@@ -6,6 +6,7 @@ import { parseOmniboxInput } from '../browsing/omnibox.js'
 import { isDevEthName } from '../dev/eth-resolver.js'
 import { aliasToInternal, viewSourceTarget } from '../pages/internal-aliases.js'
 import { parseInternalUrl } from '../pages/internal-pages.js'
+import { committedPageUrl } from '../sessions/top-frame-origin.js'
 import type { InternalPageId } from '../pages/internal-pages.js'
 import { deferUntilWebReady } from '../startup/web-ready.js'
 import { BLANK_URL } from './tab-factory.js'
@@ -92,12 +93,6 @@ export function goForward (env: NavigationEnv, id: string): void {
   }
 }
 
-/** The address of the last committed entry: `getURL()` can already read a navigation that is still in flight. */
-function committedUrl (wc: WebContents): string | undefined {
-  const entry = wc.navigationHistory.getEntryAtIndex(wc.navigationHistory.getActiveIndex()) as { url: string } | null
-  return entry?.url
-}
-
 /** Reload, or while a navigation has started and not committed, a restart of that navigation: `wc.reload()` would
  * drop it and reload the page before it. Only a web address restarts. One the browser started, whose address the
  * tab already shows, goes through the address bar's own path. One the page started is started from the page again:
@@ -108,7 +103,9 @@ export function reloadTab (env: NavigationEnv, id: string): void {
   if (wc === undefined) return
   const record = env.record(id)
   const pending = record?.inflightUrl
-  const committed = committedUrl(wc)
+  // The document that is there: `getURL()` can read a load still in flight, and the active history entry is already
+  // the one a step back or forward is on its way to.
+  const committed = committedPageUrl(wc) || undefined
   if (pending !== undefined && wc.isLoadingMainFrame() && /^https?:\/\//i.test(pending) && pending !== committed) {
     const shown = wc.getURL()
     if (shown !== committed && (shown === pending || shown === record?.inflightTarget)) navigateTab(env, id, pending)
