@@ -88,7 +88,7 @@ describe('adding an extension a site carries', () => {
     const extensions = fakeExtensions()
     extensions.answer = { installed: false, declined: true, reason: 'declined by the person' }
     const { install } = rigWith([extensionDeclaration()], extensions)
-    expect(await install({ hintedUrl: `${ORIGIN}/` })).toEqual({ outcome: 'cancelled' })
+    expect(await install({ hintedUrl: `${ORIGIN}/` })).toEqual({ outcome: 'cancelled', declined: true })
   })
 
   it('does not add one the browser holds from the same declaration', async () => {

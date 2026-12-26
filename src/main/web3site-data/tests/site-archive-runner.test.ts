@@ -1,5 +1,5 @@
 import AdmZip from 'adm-zip'
-import { mkdirSync, mkdtempSync, readdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readdirSync, statSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
@@ -60,6 +60,15 @@ describe('readSiteFiles', () => {
 })
 
 describe('writeArchive', () => {
+  it.skipIf(process.platform === 'win32')('makes a file only its owner can read, also over a wider one, since it can hold sign-ins', async () => {
+    const dir = tempDir()
+    const target = join(dir, 'site.orivon-site.zip')
+    writeFileSync(target, 'old', { mode: 0o644 })
+    writeFileSync(join(dir, '.site.orivon-site.zip.partial'), 'left over', { mode: 0o644 })
+    await writeArchive(target, [{ name: 'orivon-export.json', data: Buffer.from('{}') }])
+    expect(statSync(target).mode & 0o777).toBe(0o600)
+  })
+
   it('writes a zip that reads back whole, through a hidden file that is gone afterwards', async () => {
     const dir = tempDir()
     const target = join(dir, 'site.orivon-site.zip')

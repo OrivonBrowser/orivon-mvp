@@ -71,3 +71,19 @@ describe('references to other servers', () => {
     expect(referenceFileOf('notes.txt')).toBeUndefined()
   })
 })
+
+describe('a large page of signs that close nothing', () => {
+  const SIZE = 512 * 1024
+  const filled = (unit: string): string => unit.repeat(Math.ceil(SIZE / unit.length))
+
+  it.each(['if a <b then c\n', '<script>x\n', '<style>x\n', '<script x\n'])('is read in time that grows with its size: %j', (unit) => {
+    const started = performance.now()
+    expect(origins(filled(unit), 'log.html')).toEqual([])
+    expect(performance.now() - started).toBeLessThan(2000)
+  }, 120_000)
+
+  it('still reads the tags and blocks that are closed', () => {
+    const page = '<p>a <b then c</p><img alt="x<3" src="https://img.example/a.png"><SCRIPT type=module>load("https://js.example/x")</SCRIPT><style>a{}</style><script>fetch("https://late.example/")</script><script>unclosed "https://not.example/"'
+    expect(origins(page, 'a.html')).toEqual(['https://img.example', 'https://js.example', 'https://late.example'])
+  })
+})

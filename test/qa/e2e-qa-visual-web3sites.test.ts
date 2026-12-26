@@ -279,7 +279,7 @@ for (const scheme of SCHEMES) {
         const permissionsSaid = await readQuestion(permissions)
         check('the permissions question asks to give back what the site had, one switch for its files permission', permissionsSaid.message.startsWith('Give ') && permissionsSaid.choices.length === 1 && permissionsSaid.buttons.join('|') === 'Not now|Give', JSON.stringify(permissionsSaid))
         await state(check, app, `web3sites-import-permissions-${scheme}`, {
-          expected: 'The Settings page of Web3sites with one row open behind a question panel under the address pill: the site named at the top, the message "Give ... what it had?", one row with a files icon, words about keeping files and a switch that is on, and two buttons, Not now and Give (the filled one). The row, its switch and both buttons are whole inside the panel and nothing overlaps.',
+          expected: 'The Settings page of Web3sites with one row open behind a question panel under the address pill: the site named at the top, the message "Give ... the permissions this export lists?", one row with a files icon, words about keeping files, its risk level and a switch that is on, and two buttons, Not now and Give (the filled one). The row, its switch and both buttons are whole inside the panel and nothing overlaps.',
           action: 'Answered Replace to the export question of the import.'
         }, settings)
         await answerQuestion(app, 'Give')

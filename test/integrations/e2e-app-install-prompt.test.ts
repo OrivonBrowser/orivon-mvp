@@ -2,7 +2,7 @@
 // package is published to the fixture gateway in versions; the page names an `ipfs://` address and the hash of the files, from a button whose real
 // click is the press the browser demands. Add installs it, Cancel installs nothing, a run of clicks made as fast as a person can from before the
 // sheet drew installs nothing, a hash that is not the files' own, a call with no press (or only an Escape, a modifier or a shortcut), a private window,
-// a name another page holds and a page the person has turned away three times are all `refused` with no sheet shown, and a newer
+// and a page the person has turned away three times are all `refused` with no sheet shown, a name another page holds is told to the person and answered `cancelled`, and a newer
 // version of a package the same page asked for is an update that lists only what it adds. The bubble that follows says so and goes by itself.
 //
 //   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-app-install-prompt.test.ts
@@ -12,7 +12,7 @@ import { shortened } from '../../src/main/page-install/sheet-view.js'
 import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, runPhase } from '../support/e2e-helpers.js'
 import { overlayShown } from '../support/auth-support.js'
 import { assertNoElectronSurvivors, closeElectron, DEFAULT_ACTION_TIMEOUT_MS } from '../support/launch-electron.mjs'
-import { noNativeDialogs, stubNativeDialogs } from '../support/question-support.js'
+import { answerAndRead, answerQuestion, noNativeDialogs, stubNativeDialogs } from '../support/question-support.js'
 import { delay, waitFor } from '../support/smoke-helpers.mjs'
 import { visit } from '../support/qa-helpers.js'
 import { profileOf } from '../web3/app-update-support.js'
@@ -149,12 +149,14 @@ it('[app:install-asks-the-person] [app:install-needs-a-press] [app:install-check
       toClose.push(squatter.site.close)
       await armInstall(squatter.site, squatter.view, request(shelf.squat))
       await pressInstall(squatter.view)
+      const why = await answerAndRead(running, 'OK')
       const held = await outcomeOf(squatter.site, squatter.view, 1)
-      check(`[app:install-keeps-a-package-name] another page's package of the same name is refused (${JSON.stringify(held)})`, held.outcome === 'refused')
+      check(`[app:install-keeps-a-package-name] another page's package of the same name is answered as a Cancel is, once the person has read why (${JSON.stringify(held)})`, held.outcome === 'cancelled' && why.title === 'Not added')
       await armInstall(squatter.site, squatter.view, request(shelf.v2))
       await pressInstall(squatter.view)
+      await answerQuestion(running, 'OK')
       const heldUpdate = await outcomeOf(squatter.site, squatter.view, 2)
-      check(`[app:install-keeps-a-package-name] and so is the next version of it, which only the page that added it may ask for (${JSON.stringify(heldUpdate)})`, heldUpdate.outcome === 'refused')
+      check(`[app:install-keeps-a-package-name] and so is the next version of it, which only the page that added it may ask for (${JSON.stringify(heldUpdate)})`, heldUpdate.outcome === 'cancelled')
       check('[app:install-keeps-a-package-name] with no sheet, and nothing added', await noSheet(running) && rowsOf(running, shelf.squat).length === 0 && rowsOf(running, shelf.v2).length === 0)
 
       // ---- 6. the page that added it asks for the next version: an update that lists only what is new ----

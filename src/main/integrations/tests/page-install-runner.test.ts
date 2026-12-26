@@ -9,7 +9,7 @@ import { setState } from '../../../integrations/registry-edit.js'
 import { ORIGIN, createRig, scoreDeclaration, searchDeclaration, sha256 } from './install-rig.js'
 import { grantFor } from './support.js'
 import type { Rig } from './install-rig.js'
-import { NO_HASH, OTHER, PACKAGE, PAGE_CONTENT, STORE, askOf, heldVersion, pageOf, replacing, rootOf, site } from './page-install-rig.js'
+import { NO_HASH, OTHER, PACKAGE, PAGE_CONTENT, STORE, askOf, heldBack, heldVersion, pageOf, replacing, rootOf, site } from './page-install-rig.js'
 
 const rigs: Rig[] = []
 const rig = (...args: Parameters<typeof createRig>): Rig => { const made = createRig(...args); rigs.push(made); return made }
@@ -95,13 +95,44 @@ describe('an install a page asked for', () => {
   })
 })
 
+describe('a package this browser holds already', () => {
+  it('is answered as a Cancel is, and only once the person has closed the notice that says it is added', async () => {
+    const made = rig(site())
+    const root = await rootOf(made)
+    expect((await made.runner.install({ hintedUrl: ORIGIN, askedBy: STORE, page: pageOf(root) })).outcome).toBe('installed')
+    let close: () => void = () => {}
+    vi.mocked(made.deps.ask).mockImplementationOnce(async (_caller, spec) => {
+      made.asked.push(spec)
+      await new Promise<void>((resolve) => { close = resolve })
+      return { response: 0, checkboxChecked: false, clicked: true }
+    })
+    let ended = false
+    const again = pageOf(root)
+    const asking = made.runner.install({ hintedUrl: ORIGIN, askedBy: STORE, page: again }).finally(() => { ended = true })
+    await vi.waitFor(() => { expect(made.asked).toHaveLength(1) })
+    expect(ended).toBe(false)
+    expect(made.asked[0]).toMatchObject({ kind: 'notice', title: 'Not added' })
+    close()
+    expect(heldBack(made, await asking)).toEqual(['already-added'])
+    expect(again.sheet).not.toHaveBeenCalled()
+  })
+
+  it('puts no notice to the person for an add they started themselves', async () => {
+    const made = rig(site())
+    expect((await made.runner.install({ hintedUrl: ORIGIN, ids: ['score'] })).outcome).toBe('installed')
+    const notices = (): number => made.asked.filter((spec) => spec.kind === 'notice').length
+    expect(refusalCodes(await made.runner.install({ hintedUrl: ORIGIN, ids: ['score'] }))).toEqual(['already-added'])
+    expect(notices()).toBe(0)
+  })
+})
+
 describe('the name of a package a page asked for', () => {
   it('stays with the origin that holds it: a page that did not ask for the version held cannot replace it', async () => {
     const made = rig(site())
     heldVersion(made, [scoreDeclaration()], null)
     const page = pageOf(await rootOf(made))
     const result = await replacing(made).install({ hintedUrl: ORIGIN, askedBy: STORE, page })
-    expect(refusalCodes(result)).toEqual(['package-name-held'])
+    expect(heldBack(made, result)).toEqual(['package-name-held'])
     expect(page.sheet).not.toHaveBeenCalled()
     expect(made.integrations.entries().some((entry) => entry.origin === OTHER)).toBe(true)
   })
@@ -110,7 +141,7 @@ describe('the name of a package a page asked for', () => {
     const made = rig(site())
     heldVersion(made, [scoreDeclaration()], 'https://someone-else.example')
     const page = pageOf(await rootOf(made))
-    expect(refusalCodes(await replacing(made).install({ hintedUrl: ORIGIN, askedBy: STORE, page }))).toEqual(['package-name-held'])
+    expect(heldBack(made, await replacing(made).install({ hintedUrl: ORIGIN, askedBy: STORE, page }))).toEqual(['package-name-held'])
     expect(page.sheet).not.toHaveBeenCalled()
   })
 

@@ -29,3 +29,8 @@ The site-info popup lists what is held the same way (`../permissions/site-uses.t
 
 **A question that knows the tab that asked has the shield read for that tab, unless another tab on the site is stricter; a tab that does not show the site yet gives its badge and nothing more.** The first-visit question hands the softening lookup the web contents id of the tab whose hint raised it (`tabIdOf` in `ask-caller.ts`), because looking a tab up by the site it shows finds none while the tab's document has not committed yet, and a question drawn then showed no badge. `questionTabOn` (`../shell/shell-softening.ts`) still lets a tab that shows the site from a server nothing checked decide first, since the grant belongs to the site and any such tab can use it; with none, the asking tab decides when it shows the site too, and otherwise the first tab that shows it. When no tab shows the site, the asking tab is read for the badge alone (`badgeOnly`): its document has not committed, so what the bar will mark it is not known, and a row is neither softened nor a connection unlocked on the mount's word. With no asker known the tabs alone decide.
 
+
+## One question for identical requests
+
+`shared-question.ts` is the question identical requests wait on together (an address asked about, a capability a page requests). It is withdrawn only
+once every one of them has given up, and each stops waiting when its own signal says so: one caller's deadline says nothing of another's.

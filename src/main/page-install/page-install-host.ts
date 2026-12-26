@@ -87,9 +87,12 @@ export function createPageInstallHost (deps: PageInstallDeps): InstallHost {
         }
       })
       const { shown } = seen
-      const dismissed = turnedAway(seen.answer)
-      if (result.outcome === 'refused') log(`[page-install] ${origin}'s request was refused: ${result.refusals.map((refusal) => `${refusal.code}: ${refusal.words}`).join('; ')}`)
-      if (result.outcome !== 'installed' || shown === undefined) return { outcome: result.outcome === 'cancelled' ? 'cancelled' : 'refused', dismissed, sheeted: shown !== undefined }
+      // A question or notice of the browser's own, closed with nothing added, is turned away as a sheet is; not when the tab or the page ended it.
+      const declined = result.outcome === 'cancelled' && result.declined === true
+      const dismissed = turnedAway(seen.answer) || (declined && seen.answer === undefined && !stop.signal.aborted)
+      const refusals = result.outcome === 'installed' ? undefined : result.refusals
+      if (refusals !== undefined) log(`[page-install] ${origin}'s request was refused: ${refusals.map((refusal) => `${refusal.code}: ${refusal.words}`).join('; ')}`)
+      if (result.outcome !== 'installed' || shown === undefined) return { outcome: result.outcome === 'cancelled' ? 'cancelled' : 'refused', dismissed, sheeted: shown !== undefined || declined }
       try {
         deps.tell(tab.window, { name: shown.view.name, picture: shown.view.picture, did: shown.update ? 'updated' : 'added', package: shown.package, hasGui: shown.hasGui })
       } catch (error) {

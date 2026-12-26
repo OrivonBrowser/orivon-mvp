@@ -204,6 +204,28 @@ describe('what is refused with nothing shown', () => {
   })
 })
 
+describe('a question or notice of the browser\'s closed with nothing added', () => {
+  const declined = async (): Promise<InstallRunResult> => ({ outcome: 'cancelled', declined: true })
+
+  it('uses the press, and counts as a dismissal of the site\'s', async () => {
+    const s = setup({ result: declined })
+    for (let i = 0; i < 3; i++) expect(await s.host.begin(call())).toBe('cancelled')
+    expect(s.gaveBack).not.toHaveBeenCalled()
+    expect(await s.host.begin(call())).toBe('refused')
+    expect(s.installs).toHaveLength(3)
+  })
+
+  it('does not count when the page or its tab ended the call', async () => {
+    let abandoned = new AbortController()
+    const s = setup({ result: async () => { abandoned.abort(); return await declined() } })
+    for (let i = 0; i < 4; i++) {
+      abandoned = new AbortController()
+      expect(await s.host.begin(call({ abandoned: abandoned.signal }))).toBe('cancelled')
+    }
+    expect(s.installs).toHaveLength(4)
+  })
+})
+
 describe('one sheet per tab', () => {
   it('turns a second call from the same tab away while the first sheet is open, and the first still ends well', async () => {
     let press: (answer: SheetAnswer) => void = () => {}

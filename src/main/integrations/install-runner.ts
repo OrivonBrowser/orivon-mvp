@@ -36,7 +36,7 @@ import type { ApplyDeps } from './update-apply.js'
 import { takePlaces } from '../../integrations/registry-replace.js'
 import { checksBeside, heldVersion, keepPackage, listsMovedBeside, nameCanMove, newToThePerson } from './replaced-version.js'
 import type { HeldVersion } from './replaced-version.js'
-import { askPage, pagePackageRefusal, replaceHeld } from './page-install.js'
+import { answerForPage, askPage, pagePackageRefusal, replaceHeld } from './page-install.js'
 import type { PageInstall, PageWait } from './page-install.js'
 import { fetchFiles } from './fetch-files.js'
 import { stageForPage } from './page-stage.js'
@@ -130,10 +130,10 @@ export interface InstallRunRequest extends InstallPlanRequest {
 }
 
 export type InstallRunResult =
-  /** Every integration asked about is added, except an extension that was refused (the person is told so). `bundleHash` is set when the site's files were pinned for them. */
+  /** Every integration asked about is added, except an extension that was refused (the person is told so). `bundleHash` is set when the site's files were pinned for them. `declined`: a question or notice was closed with nothing added. */
   | { readonly outcome: 'installed', readonly ids: readonly string[], readonly bundleHash: string | undefined }
   /** The person did not press 'Add to browser'. Nothing was written. */
-  | { readonly outcome: 'cancelled' }
+  | { readonly outcome: 'cancelled', readonly declined?: true, readonly refusals?: readonly (Refusal | RunRefusal)[] }
   /** Nothing was asked or written, for these reasons. */
   | { readonly outcome: 'refused', readonly refusals: readonly (Refusal | RunRefusal)[] }
 
@@ -408,7 +408,7 @@ async function installPlanned (deps: InstallRunDeps, request: InstallRunRequest,
   if ('refusal' in fetched && fetched.refusal.code === 'other-bundle' && deps.updates !== undefined) {
     const first = await deps.updates.beforeInstall(request.hintedUrl, request.caller, request.signal, updated)
     if (typeof first === 'object') return done(refused(first.refused))
-    if (first === 'cancelled') return done({ outcome: 'cancelled' })
+    if (first === 'cancelled') return done({ outcome: 'cancelled', declined: true })
     if (first === 'updated') fetched = await fetchFiles(deps, plan, items, request)
   }
   if ('refusal' in fetched) return done(refused(fetched.refusal))
@@ -494,7 +494,7 @@ export function createInstallRunner (deps: InstallRunDeps, turns: Turns = create
         return finished.result
       }
       if (finished.updated.length > 0) await offerReplace(deps.replaceOffer, request.caller, request.signal, finished.updated)
-      return finished.result
+      return await answerForPage(deps, request, finished.result)
     }
   }
 }

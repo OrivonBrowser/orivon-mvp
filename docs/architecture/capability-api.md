@@ -557,7 +557,9 @@ orivon.web.setEmbedScript(source)    // => Promise<void>  the script that runs f
 > key press in that tab is recent and unspent, the window is not private, the tab has no sheet open, the
 > origin has not been turned away three times this session, the address is `ipfs://` or `bzz://` with a
 > bare content address, and the files at it hash to `sha256` (and, when `package` is given, make that
-> package). The files are fetched and checked exactly as for "Add from a site...". A package name belongs
+> package). The files are fetched and checked exactly as for "Add from a site...". When what the browser
+> holds stands in the way (the package is added already, its name is another's, the version is older),
+> the person gets a notice and the call answers `cancelled` when they close it. A package name belongs
 > to the origin that added it first, and a newer version of what a page asked for before is an update
 > that only that page may ask for, which the sheet lists as what the new version can now also do.
 

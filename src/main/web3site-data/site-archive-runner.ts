@@ -83,14 +83,16 @@ export async function readSiteFiles (root: string, maxBytes: number, exclude?: s
   return { ok: true, entries, bytes, skipped }
 }
 
-/** Writes the archive of `entries` to `target`: to a hidden file beside it first, renamed over `target` once whole. */
+/** Writes the archive of `entries` to `target`, readable by its owner alone as it can hold sign-ins: to a hidden file beside it first, renamed over `target` once whole. */
 export async function writeArchive (target: string, entries: readonly ArchiveEntry[]): Promise<void> {
   const zip = new AdmZip()
   for (const entry of entries) zip.addFile(entry.name, entry.data)
   const bytes = await zip.toBufferPromise()
   const partial = join(dirname(target), `.${basename(target)}.partial`)
   try {
-    await writeFile(partial, bytes)
+    // A file left from before keeps its mode, so it goes first.
+    await rm(partial, { force: true })
+    await writeFile(partial, bytes, { mode: 0o600, flag: 'wx' })
     await rename(partial, target)
   } catch (error) {
     await rm(partial, { force: true })

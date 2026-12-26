@@ -9,8 +9,8 @@ import type { SiteBusy } from '../site-busy.js'
 
 const ORIGIN = 'https://site.example'
 const FOLDER = { files: [{ relative: 'a.txt', size: 4 }], folders: [], bytes: 4 }
-const FS_ROW: PermissionRow = { capability: 'fs', on: false, canTurnOn: true, warning: false, message: 'Keep files', patterns: [] }
-const NET_ROW: PermissionRow = { capability: 'tcp.connect', on: false, canTurnOn: true, warning: true, message: 'Connect', patterns: ['a:1'] }
+const FS_ROW: PermissionRow = { capability: 'fs', on: false, canTurnOn: true, warning: false, risk: 'medium', message: 'Keep files', patterns: [] }
+const NET_ROW: PermissionRow = { capability: 'tcp.connect', on: false, canTurnOn: true, warning: true, risk: 'low', message: 'Connect', patterns: ['a:1'] }
 
 function archive (over: Partial<SiteArchive['manifest']> = {}, parts: Partial<SiteArchive> = {}): SiteArchive {
   return {

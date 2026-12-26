@@ -213,6 +213,24 @@ describe('a UPnP router, through the library', () => {
     expect(liar.actions).toEqual([])
   })
 
+  it('follows no redirect of the router\'s: nothing is posted to the address it names', async () => {
+    const elsewhere = await started()
+    const router = await started({ redirect: `${elsewhere.origin}/control` })
+    const mapper = await mapperAt(router)
+    expect(await mapper.open(PORT)).toEqual({ state: 'none' })
+    expect(router.actions.length).toBeGreaterThan(0)
+    expect(elsewhere.actions).toEqual([])
+  })
+
+  it('removes the mapping at the description it checked, after the library would have searched again', async () => {
+    const router = await started()
+    const gateway = await upnpNat().getGateway(router.descriptor)
+    const mapper = createPortMapper({ tunnel: () => false, isLan: () => true, localAddress: () => '192.168.1.17', routers: routersOf({ kind: 'upnp', gateway }) })
+    await mapper.open(PORT)
+    expect((gateway as unknown as { gateway: { service: { expires: number } } }).gateway.service.expires).toBe(Number.MAX_SAFE_INTEGER)
+    await mapper.close()
+  })
+
   it('accepts a control URL given as a path or as the router\'s own full address', async () => {
     const own = await started({ controlURL: (origin) => `${origin}/control` })
     expect(controlStaysOnGateway(await upnpNat().getGateway(own.descriptor))).toBe(true)

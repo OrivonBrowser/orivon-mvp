@@ -3,7 +3,8 @@
 import type { CodeGrantPlan, PlanCode } from '../../broker/use-contracts.js'
 import { describeCodeGrant } from '../consent/code-grant-words.js'
 import type { CodeGrantRow, FactsOf } from '../consent/code-grant-words.js'
-import type { SofteningFacts } from '../consent/risk-scale.js'
+import { needsDoublePress } from '../consent/risk-scale.js'
+import type { RiskLevel, SofteningFacts } from '../consent/risk-scale.js'
 import type { QuestionChoice, QuestionSpec } from '../shell/question/question-spec.js'
 import type { ArchivedCodeGrant } from './site-archive.js'
 
@@ -96,6 +97,8 @@ export interface OfferedPermission {
   /** The words of the key popup's row for it. */
   readonly message: string
   readonly warning: boolean
+  readonly risk: RiskLevel
+  readonly detail?: string
 }
 
 export interface PermissionsOffer {
@@ -118,7 +121,7 @@ const undescribedLines = (codes: readonly string[]): string[] => [
   ...(codes.length > MAX_UNDESCRIBED_NAMED ? [`${String(codes.length - MAX_UNDESCRIBED_NAMED)} more · not described by this browser`] : [])
 ]
 
-/** The scores of the sites never lower what a restore shows: the person gave these before, and nothing about the site now says they may be lighter. */
+/** The scores of the sites never lower what a restore shows: anyone can write an export, so it is no sign the person gave these before. */
 const NO_SOFTENING: SofteningFacts = { enabled: false, firstPriorityLevel4: false, anyWarning: false }
 
 export interface ArchivedCodeOffer {
@@ -153,6 +156,9 @@ export function archivedCodeOffer (archived: readonly ArchivedCodeGrant[], plan:
   return { choices: described.choices.slice(0, Math.max(0, room)), rows: described.rows.slice(0, Math.max(0, room)), undescribed }
 }
 
+/** A high or severe row is the person's own to switch on: what a file lists is not what the person gave. */
+const startsOn = (choice: QuestionChoice): QuestionChoice => choice.fixed !== true && choice.risk !== undefined && needsDoublePress([choice.risk]) ? { ...choice, on: false } : choice
+
 export function permissionsQuestion (domain: string, offer: PermissionsOffer): QuestionSpec {
   const codeChoices = offer.codeChoices ?? []
   const notes = [
@@ -164,14 +170,14 @@ export function permissionsQuestion (domain: string, offer: PermissionsOffer): Q
     kind: 'consent',
     warning: offer.rows.some((row) => row.warning),
     title: domain,
-    message: `Give ${domain} what it had?`,
+    message: `Give ${domain} the permissions this export lists?`,
     ...(notes.length === 0 ? {} : { detail: notes.join('\n') }),
-    choices: [...offer.rows.map((row) => ({ id: row.capability, icon: row.capability, message: row.message, warning: row.warning, on: true })), ...codeChoices],
+    choices: [...offer.rows.map((row): QuestionChoice => ({ id: row.capability, icon: row.capability, message: row.message, warning: row.warning, risk: row.risk, ...(row.detail === undefined ? {} : { detail: row.detail }), on: true })), ...codeChoices].map(startsOn),
     buttons: ['Give', 'Not now'],
     cancelId: 1,
     guarded: [0, 1],
-    // The code rows carry the table's level; Give waits for a second press while a high or severe one is on.
-    ...(codeChoices.length === 0 ? {} : { doublePressWhenRisky: [0] }),
+    // The rows carry the table's level; Give waits for a second press while a high or severe one is on.
+    doublePressWhenRisky: [0],
     focus: 'dialog'
   }
 }

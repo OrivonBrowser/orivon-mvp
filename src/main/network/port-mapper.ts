@@ -26,6 +26,8 @@ export const PMP_MS = 3000
 export const CLOSE_MS = 4000
 /** The service the library reads the control URL of. */
 const WAN_IP_CONNECTION_2 = 'urn:schemas-upnp-org:service:WANIPConnection:2'
+/** Goes with every call to a gateway: the library posts with `fetch`, which would follow a router's redirect to whatever it names. */
+const NO_REDIRECT = { redirect: 'error' } as const
 
 /** A router found, and how: UPnP's description names a control URL, which is checked; NAT-PMP is asked at one address. */
 export interface FoundRouter {
@@ -66,7 +68,8 @@ async function * libraryRouters (signal: AbortSignal): AsyncGenerator<FoundRoute
     if (!isLanAddress(location.hostname)) continue
     let gateway: Gateway
     try {
-      gateway = await upnp.getGateway(location, { signal })
+      const asked = { ...NO_REDIRECT, signal }
+      gateway = await upnp.getGateway(location, asked)
     } catch {
       continue
     }
@@ -89,6 +92,12 @@ export function controlStaysOnGateway (gateway: Pick<Gateway, 'host' | 'port'>):
   } catch {
     return false
   }
+}
+
+/** Once the library thinks the description old it searches again with its own search, and posts to what that finds, unchecked. Kept for the gateway's life. */
+function keepDescription (gateway: Gateway): void {
+  const device = (gateway as unknown as { gateway?: { service?: { expires?: number } } }).gateway
+  if (device?.service !== undefined) device.service.expires = Number.MAX_SAFE_INTEGER
 }
 
 const within = async (work: Promise<unknown>, ms: number): Promise<void> => {
@@ -115,7 +124,8 @@ export function createPortMapper (deps: PortMapperDeps): PortMapper {
   }
 
   async function release (gateway: Gateway): Promise<void> {
-    await within(gateway.stop(), CLOSE_MS)
+    const asked = { ...NO_REDIRECT, signal: AbortSignal.timeout(CLOSE_MS) }
+    await within(gateway.stop(asked), CLOSE_MS)
   }
 
   /** Tries one router: the mapped port, 'public' false for a router whose own address is private, or undefined for one that did not map. */
@@ -125,11 +135,13 @@ export function createPortMapper (deps: PortMapperDeps): PortMapper {
     if (!isLan(gateway.host) || (found.kind === 'upnp' && !controlStaysOnGateway(gateway))) return none
     const own = localAddress(gateway.host)
     if (own === undefined) return none
-    const external = await gateway.externalIp({ signal })
+    keepDescription(gateway)
+    const asked = { ...NO_REDIRECT, signal }
+    const external = await gateway.externalIp(asked)
     if (!isPublic(external)) return { mapped: false, privateAddress: true }
-    const mapping = await gateway.map(port, own, { protocol: 'tcp', externalPort: port, ttl: LEASE_MS, autoRefresh: true, signal })
+    const mapping = await gateway.map(port, own, { ...asked, protocol: 'tcp', externalPort: port, ttl: LEASE_MS, autoRefresh: true })
     if (mapping.externalPort !== port) {
-      await gateway.unmap(port).catch(() => {})
+      await gateway.unmap(port, asked).catch(() => {})
       return none
     }
     return { mapped: true, privateAddress: false }

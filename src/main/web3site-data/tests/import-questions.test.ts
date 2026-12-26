@@ -55,14 +55,22 @@ describe('archiveReplaceQuestion', () => {
 })
 
 describe('permissionsQuestion', () => {
-  const rows = [{ capability: 'fs', message: 'Keep files', warning: false }, { capability: 'net.connect', message: 'Connect to a.example', warning: true }]
+  const rows = [{ capability: 'fs', message: 'Keep files', warning: false, risk: 'medium' as const }, { capability: 'net.connect', message: 'Connect to a.example', warning: true, risk: 'low' as const }]
 
-  it('has one switch per row, on, and is in the warning style when a row warns', () => {
+  it('shows each row\'s level, starts a high or severe one off, and asks for a second press while one is switched on', () => {
+    const risky = [...rows, { capability: 'run', message: 'Run programs', warning: true, risk: 'severe' as const }, { capability: 'net', message: 'Reach any address', warning: true, risk: 'high' as const, detail: 'Every host.' }]
+    const spec = permissionsQuestion('site.example', { rows: risky, notOffered: 0, linkSchemes: [] })
+    expect(spec.choices?.map((choice) => [choice.id, choice.risk, choice.on])).toEqual([['fs', 'medium', true], ['net.connect', 'low', true], ['run', 'severe', false], ['net', 'high', false]])
+    expect(spec.choices?.at(-1)?.detail).toBe('Every host.')
+    expect(spec.doublePressWhenRisky).toEqual([0])
+  })
+
+  it('has one switch per row and is in the warning style when a row warns', () => {
     const spec = permissionsQuestion('site.example', { rows, notOffered: 0, linkSchemes: [] })
-    expect(spec).toMatchObject({ kind: 'consent', warning: true, title: 'site.example', message: 'Give site.example what it had?', buttons: ['Give', 'Not now'], cancelId: 1 })
+    expect(spec).toMatchObject({ kind: 'consent', warning: true, title: 'site.example', message: 'Give site.example the permissions this export lists?', buttons: ['Give', 'Not now'], cancelId: 1 })
     expect(spec.choices).toEqual([
-      { id: 'fs', icon: 'fs', message: 'Keep files', warning: false, on: true },
-      { id: 'net.connect', icon: 'net.connect', message: 'Connect to a.example', warning: true, on: true }
+      { id: 'fs', icon: 'fs', message: 'Keep files', warning: false, risk: 'medium', on: true },
+      { id: 'net.connect', icon: 'net.connect', message: 'Connect to a.example', warning: true, risk: 'low', on: true }
     ])
     expect(spec.detail).toBeUndefined()
     expect(permissionsQuestion('site.example', { rows: rows.slice(0, 1), notOffered: 0, linkSchemes: [] }).warning).toBe(false)
@@ -132,7 +140,7 @@ describe('archivedCodeOffer', () => {
 })
 
 describe('permissionsQuestion with code grants', () => {
-  const rows = [{ capability: 'fs', message: 'Keep files', warning: false }]
+  const rows = [{ capability: 'fs', message: 'Keep files', warning: false, risk: 'medium' as const }]
   const offer = archivedCodeOffer([{ code: 'ETH_NET_0_1', groups: ['read', 'broadcast'] }], planOf(planCode('ETH_NET_0_1', [group('read', 2), group('broadcast', 8)])), facts, 29)
 
   it('puts the code rows after the capability rows, and makes Give a double press while a red row is on', () => {
@@ -143,9 +151,9 @@ describe('permissionsQuestion with code grants', () => {
     expect(normalised.choices?.[1]).toMatchObject({ risk: 'high', tag: 'ETH_NET_0_1' })
   })
 
-  it('keeps a question with no code row as it was', () => {
-    const spec = permissionsQuestion('site.example', { rows, notOffered: 0, linkSchemes: [] })
-    expect(spec.doublePressWhenRisky).toBeUndefined()
+  it('starts a red code row off as it does a red capability row', () => {
+    const spec = permissionsQuestion('site.example', { rows, notOffered: 0, linkSchemes: [], codeChoices: offer.choices })
+    expect(spec.choices?.filter((choice) => choice.risk === 'high').map((choice) => choice.on)).toEqual([false])
   })
 
   it('lists the codes it cannot describe, dimly, under the message', () => {
