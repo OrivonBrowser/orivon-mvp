@@ -74,7 +74,7 @@ describe('the source of one network in the page', () => {
     const { start, started } = standIn()
     let refuse: ((error: Error) => void) | undefined
     let asked = 0
-    const servers = async (): Promise<undefined> => { if (asked++ === 0) await new Promise((_resolve, reject) => { refuse = reject }); return undefined }
+    const servers = async (): Promise<never> => { if (asked++ === 0) await new Promise((_resolve, reject) => { refuse = reject }); return undefined as never }
     const source = createChainSource({ network: 'mainnet', fetch: never, store: storedCheckpoints(memory()), now: () => NOW, start, servers })
     const first = source.provider.request({ method: 'eth_blockNumber' }).catch(() => 'failed')
     await vi.advanceTimersByTimeAsync(0)
