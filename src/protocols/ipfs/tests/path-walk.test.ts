@@ -70,3 +70,27 @@ describe('a path through a sharded folder', () => {
     expect(new Set(gateways.requests).size).toBeLessThanOrEqual(12)
   })
 })
+
+describe('a path through plain folders', () => {
+  it('opens a file in a folder whose name ends with a backslash', async () => {
+    const blocks = new Map<string, Uint8Array>()
+    const put = async (codec: number, bytes: Uint8Array): Promise<CID> => {
+      const cid = CID.createV1(codec, await sha256.digest(bytes))
+      blocks.set(cid.toString(), bytes)
+      return cid
+    }
+    const folder = async (name: string, child: CID): Promise<CID> => await put(0x70, dagPb.encode(dagPb.createNode(new UnixFS({ type: 'directory' }).marshal(), [dagPb.createLink(name, 1, child)])))
+    const file = await put(0x55, new TextEncoder().encode('inside'))
+    const root = await folder('odd\\', await folder('a.txt', file))
+    expect(await text({ root, blocks }, '/odd%5C/a.txt')).toBe('inside')
+  })
+
+  it('says a path below a file of several blocks is not there, and lets the rules of the site answer it', async () => {
+    const big = 'y'.repeat(700_000)
+    const plain = await buildDag({ 'guide.pdf': big })
+    await expect(text(plain, '/guide.pdf/page')).rejects.toMatchObject({ failure: 'not-found' })
+    const ruled = await buildDag({ 'guide.pdf': big, 'index.html': 'home', _redirects: '/* /index.html 200\n' })
+    expect(await text(ruled, '/guide.pdf/page')).toBe('home')
+    expect(await text(ruled, '/guide.pdf')).toBe(big)
+  })
+})

@@ -69,8 +69,8 @@ export async function entryAt (root: CID, segments: readonly string[], store: St
     } else if (unixfs.type === 'hamt-sharded-directory') {
       cid = await shardChild(store, links, unixfs.fanout ?? 0n, name, signal)
     } else {
-      // One more name after a file answers the file, as the exporter's walk does.
-      if (at < names.length - 1) throw notFound(name)
+      // No name stands below a file.
+      throw notFound(name)
     }
   }
   return await exporter(cid.toString(), store, { signal })
