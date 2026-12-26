@@ -314,6 +314,23 @@ export function extensionsStep (deps: CarriedExtensionsDeps): DeleteStep {
  */
 export const DATA_WITHOUT_COOKIES: NonNullable<Parameters<CopySession['clearData']>[0]['dataTypes']> = ['backgroundFetch', 'cache', 'downloads', 'fileSystems', 'indexedDB', 'localStorage', 'serviceWorkers', 'webSQL']
 
+/** The origins with a partition of their own, each kept from when one is seen until it is cleared: the steps after take the signs of it away. */
+export function ownPartitions (deps: { readonly onDisk: (origin: string) => boolean, readonly pinned: () => Promise<readonly string[]> }): {
+  readonly served: (origin: string) => void
+  readonly has: (origin: string) => Promise<boolean>
+  readonly cleared: (origin: string) => void
+} {
+  const known = new Set<string>()
+  return {
+    served: (origin) => { known.add(origin) },
+    has: async (origin) => {
+      if (!known.has(origin) && (deps.onDisk(origin) || (await deps.pinned()).includes(origin))) known.add(origin)
+      return known.has(origin)
+    },
+    cleared: (origin) => { known.delete(origin) }
+  }
+}
+
 export interface BrowserStorageDeps {
   /** The session that holds only this site, cleared whole; undefined when it has none, because asking for one would make an empty one. */
   readonly ownSession: (origin: string) => Promise<{ readonly clearData: () => Promise<void> } | undefined> | { readonly clearData: () => Promise<void> } | undefined
