@@ -517,10 +517,21 @@ jobs:
               echo "$assessed"
               grep -q 'source=Notarized Developer ID' <<<"$assessed" || { echo "Gatekeeper does not see a notarized app" >&2; exit 1; }
             fi
+            # The Intel build runs translated here, several times slower than on an Intel Mac, which the intel-mac job uses.
+            case "$dmg" in *-x64.dmg) export ORIVON_SMOKE_EXTENSION_MS=300000 ;; *) unset ORIVON_SMOKE_EXTENSION_MS ;; esac
             node scripts/run/run-headless.mjs node scripts/release/smoke-packaged.mjs "$mount/Orivon.app/Contents/MacOS/Orivon"
             # A helper of the Intel build, run under Rosetta, can hold the volume a few seconds longer.
             hdiutil detach "$mount" || { sleep 5; hdiutil detach -force "$mount"; }
           done
+
+      # Kept beside the program, where only the repository's owners can read it, for the intel-mac job to take.
+      - name: Hand the Intel package to the Intel Mac
+        if: matrix.platform == 'mac'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp release/*-x64.dmg "$RUNNER_TEMP/intel-$GITHUB_RUN_ID.dmg"
+          gh release upload program-0.2.0 "$RUNNER_TEMP/intel-$GITHUB_RUN_ID.dmg" --clobber --repo "$GITHUB_REPOSITORY"
 
       # The one-line Terminal install, on the package just built: no quarantine attribute, and it launches.
       - name: Install with the one-line installer and launch it
@@ -636,6 +647,45 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
+  # The Intel package on an Intel Mac, as its owner starts it: the limits of every other system hold, and its start is timed.
+  intel-mac:
+    if: ${{ inputs.tag == '' }}
+    needs: package
+    runs-on: macos-15-intel
+    timeout-minutes: 30
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: '24'
+
+      - name: Take the Intel package
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release download program-0.2.0 --pattern "intel-$GITHUB_RUN_ID.dmg" --dir "$RUNNER_TEMP" --repo "$GITHUB_REPOSITORY"
+
+      - name: Install it and launch it
+        run: |
+          mkdir -p "$RUNNER_TEMP/apps"
+          ORIVON_DMG="$RUNNER_TEMP/intel-$GITHUB_RUN_ID.dmg" ORIVON_INSTALL_DIR="$RUNNER_TEMP/apps" ORIVON_NO_OPEN=1 bash scripts/release/install-macos.sh
+          codesign --verify --deep --strict "$RUNNER_TEMP/apps/Orivon.app"
+          node scripts/run/run-headless.mjs node scripts/release/smoke-packaged.mjs "$RUNNER_TEMP/apps/Orivon.app/Contents/MacOS/Orivon"
+
+      - name: Time its start
+        continue-on-error: true
+        run: node scripts/run/run-headless.mjs node scripts/qa/first-start-probe.mjs "$RUNNER_TEMP/apps/Orivon.app/Contents/MacOS/Orivon" --runs 3 --label intel
+
+      - name: Put the package away
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release delete-asset program-0.2.0 "intel-$GITHUB_RUN_ID.dmg" --yes --repo "$GITHUB_REPOSITORY" || true
+
   # Every entry of resources/flavours.json, the allowlist a package's tag selects from, must open the `domain`
   # its port declares on main; a wrong entry fails the release. Packages tagged for an app are not built here
   # and never join a release: they are copies of the plain ones, made outside the workflow
@@ -663,7 +713,7 @@ jobs:
   # uses to add them, so the node can refuse files that do not add up to it.
   manifest:
     if: github.event_name == 'release'
-    needs: [package, flavours]
+    needs: [package, intel-mac, flavours]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
