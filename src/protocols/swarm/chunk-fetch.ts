@@ -35,6 +35,8 @@ export interface ChunkDeps {
 interface Acceptance<T> {
   readonly maxBytes: number
   readonly verify: (address: string, bytes: Uint8Array) => Promise<T | undefined> | T | undefined
+  /** Whether `bytes` are a chunk of the other kind that is at `address`: what the address names is then not of the kind asked for, and the endpoint that sent it told the truth. */
+  readonly otherKind?: (address: string, bytes: Uint8Array) => Promise<boolean>
 }
 
 const ADDRESS = /^[0-9a-f]{64}$/
@@ -77,6 +79,7 @@ async function attemptEndpoint<T> (endpoint: string, address: string, accept: Ac
   unwell.delete(endpoint)
   const verified = await accept.verify(address, bytes)
   if (verified === undefined) {
+    if (await accept.otherKind?.(address, bytes) === true) return { kind: 'fatal', error: new ResolutionError('unsupported', `${address} names a single-owner chunk, which this read cannot use`) }
     onRefusal({ source: endpoint, resource: address })
     deps.pool.quarantine(endpoint, QUARANTINE_MS)
     noteForgery(deps.pool, address, endpoint)
@@ -102,7 +105,7 @@ async function fetchChunk<T> (address: string, accept: Acceptance<T>, deps: Chun
 
 function cacOf (deps: ChunkDeps): Acceptance<Uint8Array> {
   const checker = deps.checker ?? CHECK_HERE
-  return { maxBytes: MAX_CHUNK_BYTES, verify: async (address, bytes) => await checker.verify(address, bytes) ? bytes : undefined }
+  return { maxBytes: MAX_CHUNK_BYTES, verify: async (address, bytes) => await checker.verify(address, bytes) ? bytes : undefined, otherKind: async (address, bytes) => await verifySoc(address, bytes) !== undefined }
 }
 const SOC: Acceptance<VerifiedSoc> = { maxBytes: MAX_SOC_BYTES, verify: verifySoc }
 

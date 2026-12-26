@@ -56,6 +56,18 @@ describe('ChunkSource.get', () => {
     expect(refusals.map((r) => r.source).sort()).toEqual([A, B])
   })
 
+  it('fails a read of a single-owner chunk alone: the node that answers with it sent nothing forged', async () => {
+    const { deps, one, store, swarm, refusals, onRefusal } = setup([A])
+    const signed = await signFeedUpdate({ privateKey: TEST_KEY, topic: TOPIC, index: 0, wrapped: legacyUpdate(one) })
+    store.set(signed.address, signed.chunk)
+    const source = new ChunkSource(deps)
+    await expect(source.get(signed.address, signal, onRefusal)).rejects.toMatchObject({ failure: 'unsupported' })
+    expect(refusals).toEqual([])
+    swarm.requests.length = 0
+    expect(await source.get(one, signal, onRefusal)).toEqual(store.get(one))
+    expect(swarm.requests).toHaveLength(1)
+  })
+
   it('stays unverifiable while the endpoint that forged the chunk sits out and the rest do not have it', async () => {
     let now = 0
     const { deps: base, one, two, swarm } = setup()
