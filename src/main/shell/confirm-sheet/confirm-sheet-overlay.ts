@@ -71,7 +71,7 @@ export function heldConfirmation (id: unknown): Held | undefined {
   return typeof id === 'string' ? held.get(id) : undefined
 }
 
-/** Moves a held sheet to a later phase and tells the page if it is on screen. */
+/** Moves a held sheet to a later phase and tells the window's sheet page, which draws it only while it shows that sheet. */
 export function setConfirmationPhase (id: string, phase: ConfirmPhase, failure?: string, note?: string, failureKind?: FailureKind): void {
   const entry = held.get(id)
   if (entry === undefined) return
@@ -80,7 +80,7 @@ export function setConfirmationPhase (id: string, phase: ConfirmPhase, failure?:
   entry.failureKind = failureKind
   entry.note = note
   const cancellable = phase === 'waiting' && entry.onCancel !== undefined
-  try { entry.window.overlays.send(CONFIRM_SHEET_OVERLAY, { type: 'phase', phase, failure, failureKind, note, ...(cancellable ? { cancellable: true } : {}) }) } catch (error) { console.error('[confirm-sheet] telling the page of a phase failed:', error) }
+  try { entry.window.overlays.send(CONFIRM_SHEET_OVERLAY, { type: 'phase', id, phase, failure, failureKind, note, ...(cancellable ? { cancellable: true } : {}) }) } catch (error) { console.error('[confirm-sheet] telling the page of a phase failed:', error) }
 }
 
 /** Handlers by window, so the body of an integration can tell the sheet that a key went to it. */
