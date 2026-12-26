@@ -30,7 +30,7 @@ const { NAME_ROUTER } = await import('../../../protocols/name-router.js')
 const { guardWorkerScripts, releaseWorkerScripts } = await import('../../sessions/app-workers.js')
 const { beginSettling, forgetSettling, settleServedOrigin } = await import('../../sessions/worker-settle.js')
 const { takeMainFrameAnswer, forgetShellAnswered } = await import('../../sessions/shell-answered.js')
-const { APP_PAGE_READ_HEADER, BACKGROUND_READ_HEADER, CONTENT_ROOT_HEADER, CONTENT_VERSION_HEADER, CROSS_CHECK_HEADER, EXPECT_LEAF_HEADER, FETCH_PARTITION_HEADER, FETCH_READ_HEADER, FETCH_SECRET, LOAD_FROM_HEADER, NAVIGATION_HEADER, NAVIGATION_SECRET, OWN_READ_HEADER, PARTITION_HEADER, SHELL_ANSWERED_HEADER } = await import('../../../loader/fetch/content-root.js')
+const { APP_PAGE_READ_HEADER, BACKGROUND_READ_HEADER, CONTENT_ROOT_HEADER, CONTENT_VERSION_HEADER, CROSS_CHECK_HEADER, EXPECT_LEAF_HEADER, FETCH_PARTITION_HEADER, FETCH_READ_HEADER, FETCH_SECRET, LOAD_FROM_HEADER, NAVIGATION_HEADER, NAVIGATION_SECRET, OWN_READ_HEADER, PARTITION_HEADER, PRIORITY_HEADER, SHELL_ANSWERED_HEADER } = await import('../../../loader/fetch/content-root.js')
 /** The header a request once named its route with: nothing sets or reads it now. */
 const ROUTE_HEADER = 'x-orivon-route'
 const { ownReadToken } = await import('../../../loader/fetch/own-read.js')
@@ -263,7 +263,7 @@ describe('which document the shell answered', () => {
   let requestId = 0
   /** A response as the session sees it: its headers reach the hooks as the network gave them (`received`), then as the listeners left them (`started`). */
   const watch = (): ((details: Started, received?: Record<string, string[]>) => void) => {
-    installShellAnswerWatch({} as Session)
+    installShellAnswerWatch({} as Session, OWN_ROAD)
     const started = captured.started
     const received = captured.received
     if (started === undefined || received === undefined) throw new Error('nothing was registered for responses')
@@ -331,7 +331,7 @@ describe('which document the shell answered', () => {
 
 describe('the service worker scripts of a served origin', () => {
   const answer = async (over: Partial<Started> = {}, headers: Record<string, string[]> = {}): Promise<{ responseHeaders: Record<string, string[]>, cancel?: boolean }> => {
-    installWorkerScriptGuard({} as Session, 150)
+    installWorkerScriptGuard({} as Session, OWN_ROAD, 150)
     if (captured.received === undefined) throw new Error('nothing was registered for response headers')
     const current = { responseHeaders: headers }
     return await captured.received({ resourceType: 'script', url: `${HOST_ORIGIN}/sw.js`, responseHeaders: headers, ...over }, current)
@@ -381,7 +381,7 @@ describe('the service worker scripts of a served origin', () => {
     guardWorkerScripts(HOST_ORIGIN)
     beginSettling(HOST_ORIGIN)
     const said = vi.spyOn(console, 'error').mockImplementation(() => {})
-    installWorkerScriptGuard({} as Session, 150)
+    installWorkerScriptGuard({} as Session, OWN_ROAD, 150)
     const unreadable = { resourceType: 'script', url: `${HOST_ORIGIN}/sw.js`, get responseHeaders (): never { throw new TypeError(`headers of ${HOST_ORIGIN}/sw.js are unreadable`) } }
     const result = await captured.received?.(unreadable, { responseHeaders: {} })
     expect(result?.cancel).toBe(true)
@@ -498,8 +498,8 @@ describe('the verifier\'s marks on a request, which only a host the verifier ser
   afterEach(() => { NAME_ROUTER.setGroups([]) })
 
   /** Every header the shell reads or sets for the verifier, as a page or the loader could have put it on the request. */
-  const MARKED = { [PARTITION_HEADER]: 'https://evil.example', [NAVIGATION_HEADER]: NAVIGATION_SECRET, [LOAD_FROM_HEADER]: 'row', [CROSS_CHECK_HEADER]: '1', [HOLD_UNCHECKED_HEADER]: 'http', [SITE_DATA_HEADER]: '1', [OWN_READ_HEADER]: 'secret', [BACKGROUND_READ_HEADER]: '1', [CONTENT_ROOT_HEADER]: 'bafy', [CONTENT_VERSION_HEADER]: 'u1', [EXPECT_LEAF_HEADER]: 'sha256:00', [FETCH_PARTITION_HEADER]: `${FETCH_SECRET} https://evil.example`, [FETCH_READ_HEADER]: '1', accept: '*/*' }
-  const MARKS = [PARTITION_HEADER, NAVIGATION_HEADER, LOAD_FROM_HEADER, CROSS_CHECK_HEADER, HOLD_UNCHECKED_HEADER, SITE_DATA_HEADER, OWN_READ_HEADER, BACKGROUND_READ_HEADER, CONTENT_ROOT_HEADER, CONTENT_VERSION_HEADER, EXPECT_LEAF_HEADER, FETCH_PARTITION_HEADER, FETCH_READ_HEADER]
+  const MARKED = { [PARTITION_HEADER]: 'https://evil.example', [NAVIGATION_HEADER]: NAVIGATION_SECRET, [LOAD_FROM_HEADER]: 'row', [CROSS_CHECK_HEADER]: '1', [HOLD_UNCHECKED_HEADER]: 'http', [SITE_DATA_HEADER]: '1', [OWN_READ_HEADER]: 'secret', [BACKGROUND_READ_HEADER]: '1', [CONTENT_ROOT_HEADER]: 'bafy', [CONTENT_VERSION_HEADER]: 'u1', [EXPECT_LEAF_HEADER]: 'sha256:00', [FETCH_PARTITION_HEADER]: `${FETCH_SECRET} https://evil.example`, [FETCH_READ_HEADER]: '1', [PRIORITY_HEADER]: 'background', accept: '*/*' }
+  const MARKS = [PARTITION_HEADER, NAVIGATION_HEADER, LOAD_FROM_HEADER, CROSS_CHECK_HEADER, HOLD_UNCHECKED_HEADER, SITE_DATA_HEADER, OWN_READ_HEADER, BACKGROUND_READ_HEADER, CONTENT_ROOT_HEADER, CONTENT_VERSION_HEADER, EXPECT_LEAF_HEADER, FETCH_PARTITION_HEADER, FETCH_READ_HEADER, PRIORITY_HEADER]
   const everyName = (): void => { NAME_ROUTER.setGroups([{ key: '*', rows: [{ kind: 'integration', id: 'resolver', state: 'on' }, { kind: 'engine', id: 'builtin:engine', state: 'on' }] }]) }
   const choice = { crossCheck: true, from: 'row', holdUnchecked: ['http'], holdsSiteData: true } as const
 
@@ -567,8 +567,8 @@ describe('the verifier\'s marks on a request, which only a host the verifier ser
 })
 
 describe('the first request of a session for a name nobody has decided yet, which waits in the stamp for its front', () => {
-  const MARKED = { [PARTITION_HEADER]: 'https://evil.example', [NAVIGATION_HEADER]: NAVIGATION_SECRET, [LOAD_FROM_HEADER]: 'row', [CROSS_CHECK_HEADER]: '1', [HOLD_UNCHECKED_HEADER]: 'http', [SITE_DATA_HEADER]: '1', [OWN_READ_HEADER]: 'secret', [BACKGROUND_READ_HEADER]: '1', [FETCH_PARTITION_HEADER]: 'guess https://evil.example', [FETCH_READ_HEADER]: '1', accept: '*/*' }
-  const MARKS = [PARTITION_HEADER, NAVIGATION_HEADER, LOAD_FROM_HEADER, CROSS_CHECK_HEADER, HOLD_UNCHECKED_HEADER, SITE_DATA_HEADER, OWN_READ_HEADER, BACKGROUND_READ_HEADER, FETCH_PARTITION_HEADER, FETCH_READ_HEADER]
+  const MARKED = { [PARTITION_HEADER]: 'https://evil.example', [NAVIGATION_HEADER]: NAVIGATION_SECRET, [LOAD_FROM_HEADER]: 'row', [CROSS_CHECK_HEADER]: '1', [HOLD_UNCHECKED_HEADER]: 'http', [SITE_DATA_HEADER]: '1', [OWN_READ_HEADER]: 'secret', [BACKGROUND_READ_HEADER]: '1', [FETCH_PARTITION_HEADER]: 'guess https://evil.example', [FETCH_READ_HEADER]: '1', [PRIORITY_HEADER]: 'background', accept: '*/*' }
+  const MARKS = [PARTITION_HEADER, NAVIGATION_HEADER, LOAD_FROM_HEADER, CROSS_CHECK_HEADER, HOLD_UNCHECKED_HEADER, SITE_DATA_HEADER, OWN_READ_HEADER, BACKGROUND_READ_HEADER, FETCH_PARTITION_HEADER, FETCH_READ_HEADER, PRIORITY_HEADER]
   const everyName = (): void => { NAME_ROUTER.setGroups([{ key: '*', rows: [{ kind: 'integration', id: 'resolver', state: 'on' }, { kind: 'engine', id: 'builtin:engine', state: 'on' }] }]) }
   afterEach(() => { NAME_ROUTER.setGroups([]); setDecisionGate(undefined) })
 
@@ -767,14 +767,43 @@ describe('a read the shell makes for a page, which is filed under that page\'s p
   })
 })
 
+describe('a mark from a server this session\'s own route reaches by an address or the engine', () => {
+  const contents = {}
+  const NYM = (): { readonly route: 'nym' } => ({ route: 'nym' })
+  const marked = { [SHELL_ANSWERED_HEADER]: ['1'] }
+  const response: Started = { resourceType: 'mainFrame', url: 'https://moved.eth/', webContents: contents, fromCache: false, responseHeaders: marked }
+  afterEach(() => { forgetShellAnswered(contents); releaseWorkerScripts('https://moved.eth'); NAME_ROUTER.setGroups([]) })
+  const answeredBy = (decision: 'content' | 'address' | 'engine'): void => {
+    NAME_ROUTER.setGroups([{ key: '.eth', rows: [{ kind: 'integration', id: 'resolver', state: 'on' }] }])
+    NAME_ROUTER.record('moved.eth', decision, 'nym')
+  }
+
+  it.each(['content', 'address', 'engine'] as const)('is the shell\'s only where that route answered content: %s', (decision) => {
+    answeredBy(decision)
+    installShellAnswerWatch({} as Session, NYM)
+    captured.received?.({ ...response, id: 9001 } as Started, { responseHeaders: marked })
+    captured.started?.({ ...response, id: 9001 })
+    expect(takeMainFrameAnswer(contents, response.url)).toBe(decision === 'content' ? 'shell' : 'other')
+  })
+
+  it('does not let its service worker script through', async () => {
+    answeredBy('address')
+    guardWorkerScripts('https://moved.eth')
+    installWorkerScriptGuard({} as Session, NYM, 150)
+    const current = { responseHeaders: marked }
+    const answer = await captured.received?.({ resourceType: 'script', url: 'https://moved.eth/sw.js', responseHeaders: marked } as Started, current)
+    expect(answer?.cancel).toBe(true)
+  })
+})
+
 describe('which responses the shell\'s answer mark and worker script guard read', () => {
   afterEach(() => { NAME_ROUTER.setGroups([]) })
 
   it('are the names of the verifier alone, whatever a resolver above the engine does for an ordinary domain: the shell serves an app at no other, and a server the chain answered with an address could write the mark itself', () => {
     NAME_ROUTER.setGroups([{ key: '*', rows: [{ kind: 'integration', id: 'resolver', state: 'on' }, { kind: 'engine', id: 'builtin:engine', state: 'on' }] }, { key: '.com', rows: [{ kind: 'integration', id: 'resolver', state: 'on' }, { kind: 'engine', id: 'builtin:engine', state: 'on' }] }])
-    installShellAnswerWatch({} as Session)
+    installShellAnswerWatch({} as Session, OWN_ROAD)
     const watched = [captured.receivedMatches, captured.startedMatches]
-    installWorkerScriptGuard({} as Session)
+    installWorkerScriptGuard({} as Session, OWN_ROAD)
     for (const matches of [...watched, captured.receivedMatches]) {
       for (const url of ['https://app.example.com/', 'https://shop.example.org/sw.js', 'http://vitalik.eth/']) expect(matches?.(url), url).toBe(false)
       for (const url of ['https://vitalik.eth/', 'https://sub.vitalik.eth/sw.js', 'https://bafy.ipfs.orivon/']) expect(matches?.(url), url).toBe(true)
