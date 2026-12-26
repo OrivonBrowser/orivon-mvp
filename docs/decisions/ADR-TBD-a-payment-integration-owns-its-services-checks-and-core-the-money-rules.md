@@ -23,8 +23,8 @@ payout by rules that name no service:
 - a token payout ends a leg only by `Transfer` logs the person's node shows.
 
 Core trusts the page's word in the cases it cannot check without naming the service: that Ether or Bitcoin was delivered in
-the transaction it names (core checks only that it is in a block), and that a Lightning invoice was paid (the proof the page
-gives is kept unread). Only `window.webln` checks a preimage against the invoice's hash.
+the transaction it names (core checks only that it is in a block). A Lightning invoice needs no page's word: core holds its
+payment hash and takes only the preimage of it.
 
 Removing the integration leaves its legs stored; adding it again follows them.
 

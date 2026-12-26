@@ -6,7 +6,7 @@ import { rig } from './runner-rig.js'
 
 /** A facilitator that holds what it prepared in memory alone, as an installed one does: a new one, as after a relaunch, holds nothing. */
 function forgetful (deposit?: { readonly to: string, readonly sendBy: number }): ReturnType<typeof fakeFacilitator> {
-  const facilitator = fakeFacilitator()
+  const facilitator = fakeFacilitator({ mechanisms: ['transfer', 'swap', 'lightning'] })
   const prepare = facilitator.prepare
   let holds = false
   return Object.assign(facilitator, {
@@ -18,14 +18,14 @@ function forgetful (deposit?: { readonly to: string, readonly sendBy: number }):
 describe('a later leg that is asked again', () => {
   it('prepares a parked Lightning leg again when its quote ended, as any other', async () => {
     const executor = fakeExecutor('fake', { start: (_input, call) => { if (call === 2 || call === 3) closes() } })
-    const ctx = rig({ executors: [executor] })
+    const ctx = rig({ executors: [executor], facilitator: fakeFacilitator({ mechanisms: ['transfer', 'swap', 'lightning'] }) })
     ctx.runner.begin(planOf([legOf(false), legOf(true, 'fake', { mechanism: 'lightning' })]))
     await ctx.runner.settled()
     expect(ctx.facilitator.prepared).toHaveLength(1)
     executor.script = {}
     ctx.clock.at = NOW + 7_200_000
     const quote = ctx.facilitator.quote
-    ctx.facilitator.quote = async (request) => (await quote(request)).map((leg) => ({ ...leg, expiresAt: ctx.clock.at + 600_000 }))
+    ctx.facilitator.quote = async (request) => (await quote(request)).map((leg) => ({ ...leg, mechanism: 'lightning', expiresAt: ctx.clock.at + 600_000 }))
     expect(ctx.runner.askAgain(ctx.runner.view().items[0]?.id as string)).toBe(true)
     await ctx.runner.settled()
     expect(ctx.facilitator.prepared).toHaveLength(2)
@@ -60,7 +60,7 @@ describe('a later leg that is asked again', () => {
       const second = rig({ dir: first.dir, executors: [executor], facilitator })
       second.clock.at = NOW + after
       const quote = facilitator.quote
-      facilitator.quote = async (request) => (await quote(request)).map((leg) => ({ ...leg, expiresAt: NOW + after + 600_000 }))
+      facilitator.quote = async (request) => (await quote(request)).map((leg) => ({ ...leg, mechanism: 'lightning', expiresAt: NOW + after + 600_000 }))
       second.runner.resume()
       await second.runner.settled()
       expect(facilitator.prepared, String(after)).toHaveLength(prepared)

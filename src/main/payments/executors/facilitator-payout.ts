@@ -6,6 +6,7 @@
 
 import { BITCOIN_CODE } from '../../../payments/assets.js'
 import { settledAt } from '../../../standards/coins/index.js'
+import { sha256 } from '@noble/hashes/sha2.js'
 import { bytesToHex, hexToBytes } from '@noble/hashes/utils.js'
 import { TRANSFER_TOPIC } from '../../../trust/payment-pins.js'
 import { failed, undelivered } from './executor.js'
@@ -148,7 +149,8 @@ async function tokenPayout (eth: EthPort, claims: Set<string>, state: LegState, 
 async function sentPayout (ports: PaymentPorts, state: LegState, said: StatusAnswer, ownBlock: number, signal: AbortSignal): Promise<Payout> {
   const { to, amount, kind } = state.expected
   const least = BigInt(amount)
-  if (kind === 'bitcoin' && PAYMENT_HASH.test(to)) return said.proof === undefined ? WAITING : { outcome: 'paid', amount: least, preimage: said.proof }
+  // An invoice's proof is checked here: only the preimage of its payment hash says it was paid.
+  if (kind === 'bitcoin' && PAYMENT_HASH.test(to)) return said.proof === undefined || bytesToHex(sha256(hexToBytes(said.proof))) !== to ? WAITING : { outcome: 'paid', amount: least, preimage: said.proof }
   const { transaction, delivered } = said
   if (transaction === undefined || delivered === undefined || delivered < least) return WAITING
   if (kind === 'ether') {
