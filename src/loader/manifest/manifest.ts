@@ -86,7 +86,7 @@ export function parseManifest (input: unknown, options: { readonly pinned?: bool
 // real work.
 const MAX_ID_LENGTH = 255
 const MAX_NAME_LENGTH = 200
-const MAX_VERSION_LENGTH = 256
+export const MAX_VERSION_LENGTH = 256
 const MAX_ENTRY_LENGTH = 1024
 
 const MANIFEST_KEYS = ['orivonApiVersion', 'id', 'name', 'version', 'entry', 'assets', 'capabilities', 'consentGranularity', 'crossOriginIsolated', 'domain', 'otherDomains', 'support', 'integrations', 'package', 'standards', 'widgets']

@@ -33,6 +33,25 @@ describe('the names of the packages a profile holds', () => {
     expect(again.of('https://other.example')).toBeUndefined()
   })
 
+  it('keeps a version as long as a manifest may give', () => {
+    const userData = folder()
+    const version = `1.0.0+${'a'.repeat(250)}`
+    expect(createPackageNames({ userData, log: () => {} }).keep({ ...PRICES, version }, LIVE)).toBeDefined()
+    expect(createPackageNames({ userData, log: () => {} }).of(PRICES.origin)?.version).toBe(version)
+  })
+
+  it('undoes only the record of its own origin, so one kept since stays', () => {
+    const names = createPackageNames({ userData: undefined })
+    const b = { origin: 'https://b.example', name: 'com.b.tool', title: 'B' }
+    const undoFirst = names.keep(PRICES, LIVE)
+    names.keep(b, LIVE)
+    undoFirst?.()
+    expect(names.list()).toEqual([b])
+    const undoRenamed = names.keep({ ...b, title: 'B two' }, LIVE)
+    undoRenamed?.()
+    expect(names.list()).toEqual([b])
+  })
+
   it('holds a name in memory only when it has no folder to write to', () => {
     const names = createPackageNames({ userData: undefined })
     expect(names.keep(PRICES, LIVE)).toBeDefined()
@@ -206,7 +225,7 @@ describe('the page that asked for a package', () => {
   })
 
   it('makes a file unusable when the origin is not one, or the version is empty or too long, since the record would be forgotten', () => {
-    for (const bad of [{ askedBy: 'not an origin' }, { askedBy: 'https://store.example/path' }, { askedBy: 4 }, { version: '' }, { version: 'v'.repeat(65) }, { version: 4 }]) {
+    for (const bad of [{ askedBy: 'not an origin' }, { askedBy: 'https://store.example/path' }, { askedBy: 4 }, { version: '' }, { version: 'v'.repeat(257) }, { version: 4 }]) {
       const userData = folder()
       mkdirSync(join(userData, 'integrations'), { recursive: true })
       writeFileSync(fileOf(userData), JSON.stringify({ version: 1, packages: [{ ...PRICES, ...bad }] }))

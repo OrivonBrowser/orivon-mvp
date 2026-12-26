@@ -2,9 +2,10 @@
 // can change hands. A new version that asks for more (or is another type) is asked about once for the whole site, and the person's
 // answer moves every integration of the site together or leaves them all as they are. A version whose declarations are the ones accepted
 // and whose files are others moves at the look as it does at a reload, with no question. A change of the name's publisher stops the
-// site's integrations until the person accepts it. Both are looked at from the origins the integrations came from, never from an open
-// tab, and compared with what was accepted at the add, never with the site's own pin.
-import { judgePublisher, publisherWords } from '../../integrations/publisher.js'
+// site's integrations until the person accepts it. Both are looked at from the integrations' own origins, never from an open tab, and
+// compared with what was accepted at the add, never with the site's own pin.
+import { comparable, judgePublisher, publisherWords } from '../../integrations/publisher.js'
+import { recordToStop } from './held-principal.js'
 import { BoundedNotes, noteProblem } from '../diagnostics/problem-hook.js'
 import type { Publisher, StopReason } from '../../integrations/publisher.js'
 import type { IntegrationGrant } from '../../integrations/grant-record.js'
@@ -14,11 +15,10 @@ import type { DialogCaller } from '../consent/request-grant.js'
 import type { ApplyDeps } from './update-apply.js'
 import { applyUpdate } from './update-apply.js'
 import { buildInstallPlan } from './install-plan.js'
-import type { InstallPlan } from './install-plan.js'
+import type { InstallPlan, PlanItem, Refusal } from './install-plan.js'
 import type { InstallRunDeps } from './install-runner.js'
 import type { ItemAnswer } from './install-prompt.js'
 import type { PublisherReader } from './publisher-reader.js'
-import type { PlanItem, Refusal } from './install-plan.js'
 import { nameNotProven } from './install-refusals.js'
 import { keptBundleOf } from './kept-bundle.js'
 import { createKeyFiles } from './key-files.js'
@@ -108,14 +108,11 @@ export interface IntegrationUpdatesDeps extends Omit<InstallRunDeps, 'publisher'
 const BOUND_MS = 30_000
 const ROUNDS = 2
 
-/** What the person is told when an update they pressed could not go on because the name behind the site was not proven. */
-const NOT_PROVEN = 'Who publishes this site could not be proven just now, so nothing was updated. Try again when the Ethereum node has synced.'
-
 /** The refusals that say nothing of the files: the site did not answer, or the write failed. The next look tries the same files again. */
 const TRANSIENT: ReadonlySet<string> = new Set(['bundle-unavailable', 'not-saved', 'files-changed', 'list-moved'])
 
-/** Whether a baseline is of a kind a read that was not proven could have contradicted: an account that owns a name, or the key a DNS name names. */
-const comparable = (baseline: Publisher | undefined): boolean => baseline?.kind === 'owner' || baseline?.kind === 'dnslink'
+/** What the person is told when an update they pressed could not go on because the name behind the site was not proven. */
+const NOT_PROVEN = 'Who publishes this site could not be proven just now, so nothing was updated. Try again when the Ethereum node has synced.'
 
 type Asked =
   | { readonly outcome: 'update', readonly answers: ReadonlyMap<string, ItemAnswer> }
@@ -171,8 +168,10 @@ export function createIntegrationUpdates (deps: IntegrationUpdatesDeps, turns: T
     } catch (error) {
       say(`[integrations] the host of ${grant.principal} did not stop when it was stopped: ${String(error)}`)
     }
+    const held = recordToStop(deps.integrations, grant)
+    if (held === undefined) return
     try {
-      deps.integrations.grants.put({ ...grant, stopped: { reason, at: deps.now(), ...(seen === undefined ? {} : { seen }) } })
+      deps.integrations.grants.put({ ...held, stopped: { reason, at: deps.now(), ...(seen === undefined ? {} : { seen }) } })
     } catch (error) {
       say(`[integrations] the stop of ${grant.principal} could not be written, so it is held in memory: ${String(error)}`)
       deps.integrations.grants.forceStopped(grant.principal, reason)

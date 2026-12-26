@@ -358,8 +358,9 @@ describe('the rows a question may carry', () => {
   })
 
   it('keeps at most MAX_FACTS facts, cleaned, none empty', () => {
-    const out = normaliseSpec(spec({ facts: ['What it learns: addresses‮', '   ', 'b', 'c', 'd', 'e'] }))
-    expect(out.facts).toEqual(['What it learns: addresses\\u{202e}', 'b', 'c', 'd'])
+    const more = Array.from({ length: MAX_FACTS }, (_unused, at) => `line ${String(at)}`)
+    const out = normaliseSpec(spec({ facts: ['What it learns: addresses‮', '   ', 'b', 'c', 'd', 'e', ...more] }))
+    expect(out.facts).toEqual(['What it learns: addresses\\u{202e}', 'b', 'c', 'd', 'e', ...more].slice(0, MAX_FACTS))
     expect(out.facts).toHaveLength(MAX_FACTS)
     expect(normaliseSpec(spec({ facts: ['  '] })).facts).toBeUndefined()
   })

@@ -19,7 +19,7 @@ import { noteProblem } from '../diagnostics/problem-hook.js'
 import type { CarriedByBuild } from './carried-checks.js'
 import type { ConformanceDeps } from './conformance-at-install.js'
 import { answerOf, offered, titlesOf } from './code-grant-plan.js'
-import { installCarried, isCarried } from './carried-extensions.js'
+import { extensionsOnlyResult, installCarried, isCarried, type ExtensionsAsked } from './carried-extensions.js'
 import type { SiteExtensions } from './carried-extensions.js'
 import { buildInstallPlan } from './install-plan.js'
 import type { InstallPlan, InstallPlanDeps, InstallPlanRequest, PlanItem } from './install-plan.js'
@@ -130,10 +130,10 @@ export interface InstallRunRequest extends InstallPlanRequest {
 }
 
 export type InstallRunResult =
-  /** Every integration asked about is added, except an extension that was refused (the person is told so). `bundleHash` is set when the site's files were pinned for them. `declined`: a question or notice was closed with nothing added. */
-  | { readonly outcome: 'installed', readonly ids: readonly string[], readonly bundleHash: string | undefined }
-  /** The person did not press 'Add to browser'. Nothing was written. */
-  | { readonly outcome: 'cancelled', readonly declined?: true, readonly refusals?: readonly (Refusal | RunRefusal)[] }
+  /** Every integration asked about is added, except an extension that was refused (the person is told so). `bundleHash` is set when the site's files were pinned for them. */
+  | { readonly outcome: 'installed', readonly ids: readonly string[], readonly bundleHash: string | undefined, readonly extensionsAsked?: ExtensionsAsked }
+  /** The person did not press 'Add to browser'. Nothing was written. `declined`: a question or notice was closed with nothing added, and `refusals` is what a notice said. */
+  | { readonly outcome: 'cancelled', readonly declined?: true, readonly refusals?: readonly (Refusal | RunRefusal)[], readonly extensionsAsked?: ExtensionsAsked }
   /** Nothing was asked or written, for these reasons. */
   | { readonly outcome: 'refused', readonly refusals: readonly (Refusal | RunRefusal)[] }
 
@@ -303,7 +303,7 @@ interface Done {
   readonly items: readonly PlanItem[]
   /** The items an update that ran first changed: the replace offer is made for them with the items, once the turn is released. */
   readonly updated: readonly PlanItem[]
-  /** Why an extension of the request was refused while the rest was added: the person is told once the turn is released. */
+  /** Why an extension was refused while the rest was added: the person is told once the turn is released. */
   readonly notAdded?: string
   /** What the person is told once the turn is released, when what was added is held off because its publisher was not proven. */
   readonly held?: QuestionSpec | undefined
@@ -370,8 +370,8 @@ async function installWithCarried (deps: InstallRunDeps, request: InstallRunRequ
   if (first !== undefined && first.result.outcome !== 'installed') return first
   const extensions = await installCarried(deps, plan, carried, request)
   if (first === undefined) {
-    if (extensions.outcome !== 'installed') return { result: extensions, items: [], updated: [] }
-    return { result: { outcome: 'installed', ids: extensions.ids, bundleHash: undefined }, items: [], updated: [], ...(extensions.notAdded === undefined ? {} : { notAdded: extensions.notAdded }) }
+    const notAdded = extensions.outcome === 'installed' && extensions.notAdded !== undefined ? { notAdded: extensions.notAdded } : {}
+    return { result: extensionsOnlyResult(plan, extensions, request.page !== undefined), items: [], updated: [], ...notAdded }
   }
   const base = first.result
   if (base.outcome !== 'installed') return first

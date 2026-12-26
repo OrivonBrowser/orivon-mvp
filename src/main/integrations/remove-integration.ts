@@ -83,6 +83,9 @@ export interface RemoveDeps {
 
 const refused = (reason: RemoveRefusal): RemoveResult => ({ ok: false, reason })
 
+/** The words a report carries when what a removed integration's code kept could not be named anew. */
+export const KEPT_REMAINS_NOTE = 'An integration was removed, but what its code kept could not be made unreachable'
+
 /** The words a report carries when a removed integration's files folder could not be deleted, fixed because a report names no folder. */
 export const FOLDER_REMAINS_NOTE = 'An integration was removed, but its files folder could not be deleted'
 
@@ -175,6 +178,7 @@ async function removeHosted (deps: RemoveDeps, id: string, principal: Principal,
   } catch (error) {
     keptFilesRemain = true
     console.warn(`[integrations] what ${principal} kept may remain: ${String(error)}`)
+    noteProblem({ area: 'integration', summary: KEPT_REMAINS_NOTE, code: 'integration-kept-remains', detail: principal })
   }
   try {
     await deps.forgetFiles(principal)

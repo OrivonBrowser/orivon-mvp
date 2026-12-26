@@ -2,12 +2,17 @@
 import type { IntegrationHost } from '../integration-host/integration-host.js'
 import type { ApplyDeps } from '../integrations/update-apply.js'
 
-export function updateHostsOf (host: () => Pick<IntegrationHost, 'sleep' | 'sleepRoutes' | 'end'> | undefined): ApplyDeps['hosts'] {
+export function updateHostsOf (host: () => Pick<IntegrationHost, 'sleep' | 'sleepRoutes' | 'end' | 'refuseStarts' | 'allowStarts'> | undefined): ApplyDeps['hosts'] {
   return {
     sleep: async (principal) => {
       await host()?.sleep(principal)
       await host()?.sleepRoutes(principal)
     },
-    end: async (principal) => { await host()?.end(principal) }
+    end: async (principal) => { await host()?.end(principal) },
+    hold: (principal) => {
+      const held = host()
+      held?.refuseStarts(principal)
+      return () => { held?.allowStarts(principal) }
+    }
   }
 }

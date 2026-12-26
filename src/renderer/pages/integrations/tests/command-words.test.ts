@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { FOLDER_REMAINS_WORDS, refusalWords } from '../model.js'
+import { FOLDER_REMAINS_WORDS, KEPT_REMAINS_WORDS, refusalWords } from '../model.js'
 import type { PageContext, Reply } from '../types.js'
 import { command } from '../views/command.js'
 
@@ -20,6 +20,12 @@ describe('what the page says after a change', () => {
   it('says the integration was removed but its files folder could not be deleted, and reads the registry again', async () => {
     expect(await asked({ ok: true, folderRemains: true })).toMatchObject({ said: [FOLDER_REMAINS_WORDS], refreshed: 1 })
     expect(FOLDER_REMAINS_WORDS).toBe('The integration was removed, but its files folder on this computer could not be deleted.')
+  })
+
+  it('says the integration was removed but what its code kept may still be there, and how to clear it', async () => {
+    expect(await asked({ ok: true, keptFilesRemain: true })).toMatchObject({ said: [KEPT_REMAINS_WORDS], refreshed: 1 })
+    expect(KEPT_REMAINS_WORDS).toContain('Clearing Cached files under Privacy')
+    expect((await asked({ ok: true, keptFilesRemain: true, folderRemains: true })).said).toEqual([`${KEPT_REMAINS_WORDS} ${FOLDER_REMAINS_WORDS}`])
   })
 
   it('puts a refusal in words', async () => {

@@ -38,6 +38,7 @@ export interface DetailFactsSources {
   readonly approvedDevices?: DetailFacts['approvedDevices']
   /** Whether an installed Account answered another key for an address it gave before. */
   readonly keyChanged?: DetailFacts['keyChanged']
+  readonly keyChangedSince?: DetailFacts['keyChangedSince']
   /** Why the newer version of a site is not applied; read at each ask, since the updates start after the pages. */
   readonly updateHeldBack?: DetailFacts['updateHeldBack']
   /** Whether the site is one of the packages the build carries; read at each ask, so its page says it came with the browser in place of a count of tests. */
@@ -107,6 +108,7 @@ export function detailFactsOf (sources: DetailFactsSources): DetailFacts {
     ...(sources.serves === undefined ? {} : { serves: sources.serves }),
     ...(sources.approvedDevices === undefined ? {} : { approvedDevices: sources.approvedDevices }),
     ...(sources.keyChanged === undefined ? {} : { keyChanged: sources.keyChanged }),
+    ...(sources.keyChangedSince === undefined ? {} : { keyChangedSince: sources.keyChangedSince }),
     ...(sources.updateHeldBack === undefined ? {} : { updateHeldBack: sources.updateHeldBack }),
     ...(sources.carried === undefined ? {} : { carried: sources.carried }),
     ...(sources.keptFiles === undefined ? {} : { keptFiles: sources.keptFiles }),

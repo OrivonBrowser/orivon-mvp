@@ -129,6 +129,26 @@ describe('a request to install, in main', () => {
   })
 })
 
+describe('a package made only of an extension, whose own question is the one put', () => {
+  const extensionsAsked = { title: 'Blocker', package: 'com.example.pkg', hasGui: false, update: false }
+
+  it('is told as added, with the bubble, and keeps the press spent', async () => {
+    const s = setup({ result: async () => ({ outcome: 'installed', ids: [], bundleHash: undefined, extensionsAsked }) })
+    expect(await s.host.begin(call())).toBe('installed')
+    expect(s.tell).toHaveBeenCalledWith(expect.anything(), { name: 'Blocker', picture: undefined, did: 'added', package: 'com.example.pkg', hasGui: false })
+    expect(s.gaveBack).not.toHaveBeenCalled()
+  })
+
+  it('counts each time it is turned away, as a sheet turned away is counted', async () => {
+    const s = setup({ result: async () => ({ outcome: 'cancelled', extensionsAsked }) })
+    const sender = {}
+    const outcomes: string[] = []
+    for (let at = 0; at < 4; at++) outcomes.push(await s.host.begin(call({ sender })))
+    expect(outcomes).toEqual(['cancelled', 'cancelled', 'cancelled', 'refused'])
+    expect(s.installs).toHaveLength(3)
+  })
+})
+
 describe('what is refused with nothing shown', () => {
   const refused = async (s: Setup, over: Parameters<typeof call>[0] = {}): Promise<void> => {
     expect(await s.host.begin(call(over))).toBe('refused')

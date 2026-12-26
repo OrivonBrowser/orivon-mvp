@@ -24,6 +24,7 @@ import type { IntegrationsService } from './integrations-service.js'
 import { noteStore, prefixed } from './kept-stores.js'
 import { INTEGRATIONS_DIR, isRecord, readStoredFile, startsEmpty } from './stored-file.js'
 import type { Log } from './stored-file.js'
+import { MAX_VERSION_LENGTH } from '../../loader/manifest/manifest.js'
 
 export const PACKAGE_NAMES_FILE = 'package-names.json'
 
@@ -31,8 +32,6 @@ const VERSION = 1
 const LIST_KEY = 'packages'
 /** The longest `Manifest.name` the loader reads. */
 const MAX_TITLE = 200
-/** The longest manifest `version` a record keeps. */
-const MAX_VERSION = 64
 const AREA = 'package-names'
 /** The members of a `package` block that `complete` fills: what a card says of the package and the page it opens. The declaration that draws the page (`guiHost`) comes only with the page, below. */
 const COMPLETED = ['summary', 'gui'] as const
@@ -76,7 +75,7 @@ export interface PackageNames {
   /**
    * Keeps `record` as the one of its origin, in place of the name the origin had, and drops the records of origins `live` says hold nothing. An origin that holds
    * something keeps the page that asked for its version (`askedBy`) and the version it was then: whoever asks for the same address later takes neither over.
-   * Returns what puts the list back as it was, or undefined when nothing was kept: the file cannot be used or written, this is a private session, the record is
+   * Returns what undoes this origin's change, or undefined when nothing was kept: the file cannot be used or written, this is a private session, the record is
    * not one a package may have, or another origin that holds something has its name.
    */
   readonly keep: (record: PackageRecord, live: (origin: string) => boolean) => (() => void) | undefined
@@ -127,7 +126,7 @@ function readRecord (value: unknown, paired: PairedNames): PackageRecord | undef
   const { askedBy } = value
   if (askedBy !== undefined && (typeof askedBy !== 'string' || originFromUrl(askedBy) !== askedBy)) return undefined
   const { version } = value
-  if (version !== undefined && (typeof version !== 'string' || version.length === 0 || version.length > MAX_VERSION)) return undefined
+  if (version !== undefined && (typeof version !== 'string' || version.length === 0 || version.length > MAX_VERSION_LENGTH)) return undefined
   return info.ok ? { origin, name, title, ...(info.info === undefined ? {} : { info: info.info }), ...(askedBy === undefined ? {} : { askedBy }), ...(version === undefined ? {} : { version }) } : undefined
 }
 
@@ -216,9 +215,14 @@ export function createPackageNames (options: PackageNamesOptions): PackageNames 
       if (!usable || !writable) return undefined
       const checked = readRecord(asHeld(record, live(record.origin) ? held.find((other) => other.origin === record.origin) : undefined), paired)
       if (checked === undefined || held.some((other) => other.origin !== checked.origin && other.name === checked.name && live(other.origin))) return undefined
-      const before = held
+      const prior = held.find((other) => other.origin === checked.origin)
       if (!save([...held.filter((other) => other.origin !== checked.origin && live(other.origin)), checked])) return undefined
-      return () => { save(before) }
+      // The undo may run after others have kept records of their own, so it puts back or drops this origin's record alone.
+      return () => {
+        if (held.find((other) => other.origin === checked.origin) !== checked) return
+        const others = held.filter((other) => other !== checked)
+        save(prior === undefined || others.some((other) => other.name === prior.name) ? others : [...others, prior])
+      }
     },
     complete: (origin, block) => {
       const record = held.find((other) => other.origin === origin)

@@ -239,9 +239,10 @@ describe('the integrations domain: a row Orivon turned off', () => {
     expect(await bare.handle({ type: 'remove', id: MINE_ID }, caller)).toEqual({ ok: false, reason: 'unavailable' })
   })
 
-  it('says the integration is removed but its files folder remains, and answers a plain removal with nothing more', async () => {
+  it('says what a removal left behind, and answers a plain removal with nothing more', async () => {
     const folder = domainOver(withMine(), { remove: async () => ({ ok: true as const, bundleReleased: false, folderRemains: true as const }) })
     expect(await folder({ type: 'remove', id: MINE_ID })).toEqual({ ok: true, folderRemains: true })
+    expect(await domainOver(withMine(), { remove: async () => ({ ok: true as const, bundleReleased: false, keptFilesRemain: true as const }) })({ type: 'remove', id: MINE_ID })).toEqual({ ok: true, keptFilesRemain: true })
     const plain = domainOver(withMine(), { remove: async () => ({ ok: true as const, bundleReleased: false }) })
     expect(await plain({ type: 'remove', id: MINE_ID })).toEqual({ ok: true })
   })

@@ -60,6 +60,21 @@ function libraryId (raw: Fields, path: string): string {
 const MAX_SEARCH_URL = 2048
 
 /**
+ * Whether the words typed would reach the address's host, port or credentials: judged on what the URL parser makes of the template, filled with two different words, since the parser reads
+ * some spellings (a third slash after `https:`) otherwise than the text does. A template that does not parse is for the caller to refuse.
+ */
+export function queryChoosesServer (template: string): boolean {
+  const authority = template.slice(template.indexOf('://') + 3).split(/[/?#]/, 1)[0] ?? ''
+  if (authority.includes('%s')) return true
+  try {
+    const [one, other] = ['qq', 'zz'].map((words) => new URL(template.split('%s').join(words)))
+    return one?.hostname !== other?.hostname || one?.port !== other?.port || one?.username !== other?.username || one?.password !== other?.password
+  } catch {
+    return false
+  }
+}
+
+/**
  * Why `value` is not an address a search can be made with, or null when it is (the rule `SearchIntegration.url` states): the
  * query where `%s` stands exactly once and never in the authority, no credentials, nothing a person cannot see, and a scheme of
  * `https` or of the address grammar that the browser does not keep for itself.
@@ -72,7 +87,7 @@ export function searchUrlRejection (value: string): string | null {
   if (scheme !== 'https' && (!SCHEME.test(scheme) || isFixedReservedScheme(scheme))) return 'must start with https:// or with the lower-case scheme of an address Orivon opens, which is not one the browser keeps for itself'
   if (value.split('%s').length !== 2) return 'must carry the query exactly once, as %s'
   const authority = value.slice(schemeEnd + 3).split(/[/?#]/, 1)[0] ?? ''
-  if (authority.includes('%s')) return 'must not carry the query in the host: a typed search must never choose which server is contacted'
+  if (queryChoosesServer(value)) return 'must not carry the query in the host: a typed search must never choose which server is contacted'
   if (authority.includes('@')) return 'must not carry a user name or password'
   try {
     if (new URL(value.replace('%s', 'x')).hostname === '') return 'must name a host'

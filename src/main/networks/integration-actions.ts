@@ -24,7 +24,10 @@ export function integrationActionsOf (ctx: SubsystemContext): (id: string, actio
     if (asked.clicked !== true || asked.response !== REMOVE) return
     const removed = await ctx.integrationInstall.remove(id)
     if (!removed.ok) await askCaller(undefined, { kind: 'notice', title: 'Not removed', message: `${row.name} could not be removed (${removed.reason}).`, buttons: ['OK'], cancelId: 0 })
-    else if (removed.folderRemains === true) await askCaller(undefined, { kind: 'notice', title: 'Removed', message: `${row.name} was removed, but its files folder on this computer could not be deleted.`, buttons: ['OK'], cancelId: 0 })
+    else {
+      if (removed.keptFilesRemain === true) await askCaller(undefined, { kind: 'notice', title: 'Removed', message: `${row.name} was removed, but Orivon could not make what its code kept unreachable. Clearing Cached files under Privacy removes it, along with everything else kept for other sites and integrations.`, buttons: ['OK'], cancelId: 0 })
+      if (removed.folderRemains === true) await askCaller(undefined, { kind: 'notice', title: 'Removed', message: `${row.name} was removed, but its files folder on this computer could not be deleted.`, buttons: ['OK'], cancelId: 0 })
+    }
   }
   return (id, action) => {
     if (action === 'review') {

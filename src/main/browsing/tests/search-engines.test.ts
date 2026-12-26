@@ -70,6 +70,8 @@ describe('isValidSearchTemplate', () => {
     ['ftp://search.example/?q=%s', false],
     ['search.example/?q=%s', false],
     ['https:///?q=%s', false],
+    ['https:///%s.example/', false],
+    ['https:////search.%s.example/', false],
     [`https://search.example/?q=%s${'a'.repeat(2100)}`, false]
   ])('%s -> %s', (template, expected) => {
     expect(isValidSearchTemplate(template)).toBe(expected)
