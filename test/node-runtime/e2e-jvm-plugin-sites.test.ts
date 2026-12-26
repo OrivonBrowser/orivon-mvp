@@ -279,12 +279,13 @@ describe.skipIf(MISSING)(`sites the plugin built, with Java itself${MISSING ? ' 
     },
     {
       what: 'a packed file that is damaged',
-      folder: () => altered('console', (folder) => {
+      // Java with its windows is large enough to be packed.
+      folder: () => altered('window', (folder) => {
         const file = join(folder, JAVA, 'jdk/lib/modules.gz')
         const bytes = readFileSync(file)
         writeFileSync(file, bytes.subarray(0, bytes.length >> 1))
       }),
-      says: /^Java could not be started: .*\/lib\/modules could not be unpacked, so it is damaged or did not arrive whole/
+      says: /^Java could not be started: .*\/lib\/modules could not be read: it could not be unpacked, so it is damaged or did not arrive whole/
     },
     {
       what: 'too little memory for the heap it is given',
