@@ -113,6 +113,14 @@ describe('decodeNode', () => {
     expect(() => decodeNode(whole.subarray(0, whole.length - 1))).toThrow(/cut short/)
   })
 
+  it('reads metadata padded with a long run of newlines in time that grows with its length', () => {
+    const metadata = toBytes(`{${'\n'.repeat(60_000)}"a":"b"}\n\n`)
+    const raw = rawNode([0, 1, 2, 3].map((at) => ({ type: 2 | 16, prefix: toBytes(`a${String(at)}`.slice(1)), metadata })))
+    const started = performance.now()
+    expect(decodeNode(raw).forks.get(48)?.metadata).toEqual({ a: 'b' })
+    expect(performance.now() - started).toBeLessThan(2000)
+  })
+
   it('refuses metadata that is not a JSON object, and keeps only its string values', () => {
     expect(() => decodeNode(rawNode([{ type: 2 | 16, prefix: toBytes('a'), metadata: toBytes('not json') }]))).toThrow(/not JSON/)
     expect(() => decodeNode(rawNode([{ type: 2 | 16, prefix: toBytes('a'), metadata: toBytes('["x"]') }]))).toThrow(/not an object/)
