@@ -126,6 +126,14 @@ describe('parseLocalStorage and parsePage', () => {
 })
 
 describe('isIndexedDbKey and hasKeyAtPath', () => {
+  it('checks a key whose arrays are shared in time that does not double at each level, and refuses one too large to be a key', () => {
+    const twice = (levels: number): unknown => { let key: unknown = ['a']; for (let at = 0; at < levels; at++) key = [key, key]; return key }
+    expect(isIndexedDbKey(twice(10))).toBe(true)
+    const started = performance.now()
+    expect(isIndexedDbKey(twice(22))).toBe(false)
+    expect(performance.now() - started).toBeLessThan(1000)
+  }, 10_000)
+
   it('accepts the keys IndexedDB accepts and nothing else', () => {
     const cycle: unknown[] = []
     cycle.push(cycle)
