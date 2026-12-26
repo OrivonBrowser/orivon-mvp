@@ -91,6 +91,8 @@ export interface HandlerDeps {
   readonly chain?: (() => Promise<number>) & { readonly unreachable?: () => boolean }
   /** Told what each answer of accounts or of the chain gave a page, as the browser keeps it for the events. */
   readonly events?: { readonly told: (tab: unknown, origin: string, accounts: readonly string[]) => void, readonly toldChain: (tab: unknown, origin: string, chain: number) => void }
+  /** All an answer left the page told, as the browser keeps it. */
+  readonly told?: (told: Record<string, unknown>) => void
 }
 
 export function handlerOf (overrides: HandlerDeps = {}) {
@@ -103,6 +105,7 @@ export function handlerOf (overrides: HandlerDeps = {}) {
     rows: ETH_ROWS,
     revoked: (origin) => { gone.push(origin) },
     told: (tab, origin, told) => {
+      overrides.told?.(told)
       if (Array.isArray(told['accounts'])) overrides.events?.told(tab, origin, told['accounts'] as string[])
       if (typeof told['chain'] === 'number') overrides.events?.toldChain(tab, origin, told['chain'])
     }

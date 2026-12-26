@@ -4,7 +4,7 @@ import { fail } from '../../../../../broker/errors.js'
 import type { OrivonUse } from '../../../../../contracts/index.js'
 import { CHAIN_LOST_AFTER, createChain } from '../chain.js'
 import { LIVE_MS, MAX_BLOCKS, MAX_LOG_BLOCKS, MAX_SUBSCRIPTIONS, createSubscriptions } from '../subscriptions.js'
-import { CONNECTED, ORIGIN, handlerOf, refused, worldOf } from './support.js'
+import { CONNECTED, HASH, MINE, ORIGIN, OTHER, handlerOf, refused, row, worldOf } from './support.js'
 
 const hex = (value: number): string => `0x${value.toString(16)}`
 
@@ -122,6 +122,34 @@ describe('through the door', () => {
     expect(id).toMatch(/^0x[0-9a-f]{32}$/)
     expect(await door.handle(ORIGIN, { method: 'eth_unsubscribe', params: [id] }, tools())).toEqual({ ok: true, result: true })
     expect(await door.handle(ORIGIN, { method: 'eth_subscribe', params: ['newHeads'] }, worldOf().tools)).toEqual(refused(4200))
+  })
+
+  it('tells a page that waits of the new block and its logs, read under the grants of the page', async () => {
+    let head = 100
+    let kept: Record<string, unknown> = {}
+    const at = worldOf({
+      held: CONNECTED,
+      call: (code, fn, args, world) => {
+        if (fn === 'getAddresses') return [MINE]
+        if (!world.held.has(row(code, 'read'))) throw fail('denied', 'no')
+        if (fn === 'blockNumber') return head
+        if (fn === 'getBlock') return { number: Number(args[0]), hash: HASH, parentHash: HASH, timestamp: 0, gasLimit: 0, gasUsed: 0, baseFeePerGas: null, miner: OTHER, transactions: [HASH] }
+        return fn === 'getLogs' ? [] : null
+      }
+    })
+    const door = handlerOf({ told: (told) => { kept = { ...kept, ...told } } })
+    for (const params of [['newHeads'], ['logs', {}]]) expect(await door.handle(ORIGIN, { method: 'eth_subscribe', params }, at.tools)).toMatchObject({ ok: true })
+    kept = { ...kept, accounts: [MINE], chain: 1 }
+    expect(await door.watch(ORIGIN, kept, at.tools)).toMatchObject({ events: [] })
+    head = 101
+    at.calls.length = 0
+    const looked = await door.watch(ORIGIN, kept, at.tools)
+    expect(looked?.events).toMatchObject([{ name: 'message', value: { type: 'eth_subscription', data: { result: { number: '0x65' } } } }])
+    expect(at.calls.map(({ fn }) => fn)).toEqual(['getAddresses', 'blockNumber', 'getBlock', 'getLogs'])
+    // The grant taken back: the browser refuses the read, and the page is told of no block.
+    at.held.delete(row('ETH_NET_0_1_READONLY', 'read'))
+    head = 102
+    expect(await door.watch(ORIGIN, { ...kept, ...looked?.told as object }, at.tools)).toMatchObject({ events: [] })
   })
 
   it('keeps nothing when the revoked connection reads nothing', async () => {

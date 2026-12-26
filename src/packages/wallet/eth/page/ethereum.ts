@@ -181,6 +181,11 @@ export function createEthPage (deps: EthPageDeps = {}): (context: IntegrationCal
 
     async function reading (steps: Steps, plan: Extract<EthereumPlan, { kind: 'read' }>): Promise<unknown> {
       mayRead(steps)
+      return await readUnderGrants(steps, plan)
+    }
+
+    /** The read itself. The browser refuses it to a page that lacks the grant; a wait is told of no grants, so it cannot be asked first whether the page holds them. */
+    async function readUnderGrants (steps: Steps, plan: Extract<EthereumPlan, { kind: 'read' }>): Promise<unknown> {
       // A transaction object that names a chain is held against the wallet's only now: a page that holds no connection makes the node no read.
       if (plan.chainId !== undefined && plan.chainId !== await chainOf(steps)) throw invalidParams('chainId is not the chain of this provider.')
       try {
@@ -278,10 +283,10 @@ export function createEthPage (deps: EthPageDeps = {}): (context: IntegrationCal
     }
 
     /** A read of the page's own, planned and answered as a request of the page for it is. */
-    const readFor = (steps: Steps, chain: number): Read => async (method, params) => {
+    const readFor = (steps: Steps, chain: number, read: typeof reading): Read => async (method, params) => {
       const plan = planRequest({ method, params }, chain)
       if (plan.kind !== 'read') throw internalError()
-      return await reading(steps, plan)
+      return await read(steps, plan)
     }
 
     const accountsEnd = async (steps: Steps, value: (accounts: readonly string[]) => unknown, accounts: readonly string[]): Promise<Ending> => ({ do: 'answer', value: value(accounts), told: { accounts: [...accounts] } })
@@ -293,7 +298,7 @@ export function createEthPage (deps: EthPageDeps = {}): (context: IntegrationCal
       if (asked.method === 'eth_subscribe' || asked.method === 'eth_unsubscribe') {
         // A site with no connection reads of it what a site that holds nothing is told.
         if (!isConnected(steps)) throw unsupportedMethod()
-        const done = asked.method === 'eth_subscribe' ? await subscriptions.start(origin, asked.params, readFor(steps, chain)) : subscriptions.end(origin, asked.params)
+        const done = asked.method === 'eth_subscribe' ? await subscriptions.start(origin, asked.params, readFor(steps, chain, reading)) : subscriptions.end(origin, asked.params)
         return { do: 'answer', value: done.value, told: done.told }
       }
       const plan = planRequest(asked, chain)
@@ -378,7 +383,7 @@ export function createEthPage (deps: EthPageDeps = {}): (context: IntegrationCal
       const lost = chainRead.unreachable?.() === true
       if (lost !== (before.lost === true)) events.push(lost ? { name: 'disconnect', value: { ...DISCONNECTED } } : { name: 'connect', value: { chainId: chainIdHex(chain ?? MAINNET) } })
       // What is subscribed to is read only while the page is connected and the chain is reached, under the same grant as a request for it.
-      const subscribed = accounts.length === 0 || lost || chain === undefined ? { events: [], told: {} } : await subscriptions.look(before as Readonly<Record<string, unknown>>, readFor(steps, chain))
+      const subscribed = accounts.length === 0 || lost || chain === undefined ? { events: [], told: {} } : await subscriptions.look(before as Readonly<Record<string, unknown>>, readFor(steps, chain, readUnderGrants))
       return { do: 'events', value: [...events, ...subscribed.events], told: { accounts: [...accounts], ...(chain === undefined ? {} : { chain }), ...(lost || before.lost === true ? { lost } : {}), ...subscribed.told } }
     }
 
