@@ -45,7 +45,6 @@ export async function btcBuild (node: BtcNode, move: BtcMove, from: SigningSourc
   const payee = decodeAddress(move.to)
   if (payee === null || !networkAccepts(network, payee)) return no(move.kind === 'deposit' ? 'the deposit address is not a Bitcoin address' : 'the payee is not a Bitcoin address')
   if (move.amount <= 0n || move.amount > BigInt(Number.MAX_SAFE_INTEGER)) return no('the amount cannot be paid')
-  if (move.amount < BigInt(dustLimit(payee.script))) return no('the amount is below what the Bitcoin network carries', 'other')
   const data = move.memo === undefined ? null : new TextEncoder().encode(move.memo)
   if (data !== null && data.length > MAX_DATA_BYTES) return no('the memo does not fit in a Bitcoin data output')
 
@@ -54,6 +53,9 @@ export async function btcBuild (node: BtcNode, move: BtcMove, from: SigningSourc
   const pair: KeyAsk[] = ([0, 1] as const).map((chain) => ({ scheme, path: btcPath({ ...parts, chain }) }))
   // Called again with keys, a pair key still missing is one the Account gives none of: asking once more would end in a strike against this Crypto.
   if (pair.some((ask) => keyOf(keys, ask) === undefined)) return again ? no(NO_KEY_WORDS) : { ok: true, kind: 'keys', keys: pair }
+
+  // Before either way of building, and after the keys are asked for: `payingKeys` learns them from the smallest payment there is.
+  if (move.amount < BigInt(dustLimit(payee.script))) return no('the amount is below what the Bitcoin network carries')
 
   // The paying address and its change address, then the receive address of each other key of this account the browser handed: the ones it took for the person's own receiving.
   const byAddress = new Map<string, CoinKey>()
