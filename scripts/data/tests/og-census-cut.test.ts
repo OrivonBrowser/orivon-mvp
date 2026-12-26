@@ -36,7 +36,7 @@ async function reference (world: World, block: number): Promise<Census> {
     const entry = censusEntryOf(key, await readName(chain, key, block, CENSUS_KEYS), nameLogs(world, label))
     if (entry !== null) names[label] = entry
   }
-  return { format: CENSUS_FORMAT, block, blockHash: `0x${block.toString(16).padStart(64, '0')}`, implementation: IMPLEMENTATION, upgrades: UPGRADES.map((upgrade) => ({ block: upgrade.block, logIndex: upgrade.logIndex, implementation: upgrade.implementation.toLowerCase() })), names }
+  return { format: CENSUS_FORMAT, block, blockHash: `0x${block.toString(16).padStart(64, '0')}`, implementation: IMPLEMENTATION, upgrades: UPGRADES.map((upgrade) => ({ block: upgrade.block, logIndex: upgrade.logIndex, implementation: upgrade.implementation.toLowerCase() })), names, wrapped: {}, children: {} }
 }
 
 describe('the label a registry key stands for', () => {

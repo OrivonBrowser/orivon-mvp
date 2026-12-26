@@ -229,7 +229,7 @@ describe('the content of a sub-name of a name in the 2022 wrapper', () => {
   const registrar = (overrides: Partial<RegistrarState> = {}): RegistrarState => ({ code: CHILD_CLONE_CODE, parent: keyOf('ubee'), content: { shop: OTHER }, ...overrides })
   const world = (logs: WorldLog[], state: RegistrarState = registrar(), register: string = REGISTRAR): World => worldOf({ ubee: wrapped2022('ubee', HOLDER, 70127n, UBEE_SLOT, register) }, logs, { registrars: { [REGISTRAR]: state } })
   const held = [transfer(70127n, HOLDER, 26_667_898, 310), record(REGISTRAR, 'shop', 26_668_000, OTHER)]
-  const reason = async (made: World, name = 'shop.ubee'): Promise<string | undefined> => (await look(made, name)).found.verdict?.child?.reason
+  const reason = async (made: World, name = 'shop.ubee'): Promise<string | undefined> => (await look(made, name)).found.verdict?.childContent?.reason
 
   it('counts what the registrar holds when its write came after the holder took the parent', async () => {
     const { records } = await look(world(held), 'shop.ubee')

@@ -34,7 +34,7 @@ const entry = (overrides: Partial<NameEntry> = {}, value = V1, at = CHECKPOINT -
   keys: { 'content.ipfs': { valueHash: hashOf(value), log: { block: at, logIndex: 0, valueHash: hashOf(value) }, counts: true, reason: 'passes' } },
   ...overrides
 })
-const census = (names: Record<string, NameEntry> = {}): Census => ({ format: CENSUS_FORMAT, block: CHECKPOINT, blockHash: ZERO_WORD, implementation: IMPLEMENTATION, upgrades: [...UPGRADES], names })
+const census = (names: Record<string, NameEntry> = {}): Census => ({ format: CENSUS_FORMAT, block: CHECKPOINT, blockHash: ZERO_WORD, implementation: IMPLEMENTATION, upgrades: [...UPGRADES], names, wrapped: {}, children: {} })
 
 const cidOf = (value: string): ReturnType<typeof ipfsContent> => ipfsContent(value.replace('ipfs://', ''))
 
@@ -103,7 +103,7 @@ describe('a name in the census, read with the history after the checkpoint', () 
 describe("a name whose registry slot is in the census", () => {
   const SLOT = `0x${'12'.repeat(32)}`
   const OTHER = `0x${'34'.repeat(32)}`
-  const SET = { block: CHECKPOINT - 100, logIndex: 4 }
+  const SET = { block: CHECKPOINT - 100, logIndex: 4, by: `0x${'ee'.repeat(20)}` }
   const slot = (overrides: Partial<NonNullable<NameEntry['registry']>> = {}): NonNullable<NameEntry['registry']> => ({ value: SLOT, set: SET, counts: true, reason: 'passes', ...overrides })
   const stored = (registry: NameEntry['registry'] = slot()): Census => census({ sitename: entry({ registry, keys: {} }) })
   const now = { values: {}, registryContent: SLOT }
@@ -173,7 +173,7 @@ describe('mergedLogs', () => {
   describe('and the registry slot', () => {
     const SLOT = `0x${'12'.repeat(32)}`
     const reads = { registryOwner: ALICE, nameToId: 0n, idToName: null, ownerOf: null, controller: ZERO_ADDRESS, registryContent: SLOT, values: {} }
-    const withSlot = entry({ registry: { value: SLOT, set: { block: CHECKPOINT - 100, logIndex: 4 }, counts: true, reason: 'passes' }, keys: {} })
+    const withSlot = entry({ registry: { value: SLOT, set: { block: CHECKPOINT - 100, logIndex: 4, by: `0x${'ee'.repeat(20)}` }, counts: true, reason: 'passes' }, keys: {} })
 
     it('stands for the latest setContent as that call, after the change of holder it stands for', () => {
       const merged = mergedLogs({ key: KEY, reads, entry: withSlot, checkpoint: CHECKPOINT, tail: empty }).registryChanged

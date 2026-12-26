@@ -172,7 +172,7 @@ describe('recordsOf', () => {
 
   it('has a record for every key a name can have and the slot after them', () => {
     const byType: Record<string, string> = { ipfs: `ipfs://${CID_V1}`, bzz: `bzz://${REFERENCE}`, arw: `ar://${ARWEAVE}`, magnet: MAGNET, ethfs: `eth://0x${'ab'.repeat(20)}`, https: 'https://example.com/', http: 'http://example.com/', ddoc: `sha256:${'cd'.repeat(32)}` }
-    const every = { ...Object.fromEntries(TEXT_KEYS.map(([key, type]) => [key, byType[type]])), [CONTRACT_KEY]: `web3://0x${'ab'.repeat(20)}`, [REGISTRY_CONTENT]: SLOT }
+    const every = { ...Object.fromEntries(TEXT_KEYS.map(([key, type]) => [key, byType[type]])), 'website.forward': 'https://forward.example.com/', [CONTRACT_KEY]: `web3://0x${'ab'.repeat(20)}`, [REGISTRY_CONTENT]: SLOT }
     const records = recordsOf(every, 1)
     expect(records).toHaveLength(TEXT_KEYS.length + 2)
     expect(records.at(-1)?.pointer).toEqual(FROM_SLOT)

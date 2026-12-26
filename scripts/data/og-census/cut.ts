@@ -6,7 +6,7 @@ import type { Log, Transaction } from '../../../src/packages/og/integration/chai
 import { holderOf, idTopic, nameLogsOf } from '../../../src/packages/og/integration/freshness.js'
 import { implementationIn, upgradesProblem } from '../../../src/packages/og/integration/guard.js'
 import { sameAddress } from '../../../src/packages/og/integration/hex.js'
-import { keyOf, ogLabelFromHost } from '../../../src/packages/og/integration/name.js'
+import { keyOf, ogNameFromHost } from '../../../src/packages/og/integration/name.js'
 import { CENSUS_KEYS, DEPLOY_BLOCKS, IMPLEMENTATION, IMPLEMENTATION_SLOT, PROXY, REGISTRY, REGISTRY_CONTENT_FLOOR, TOPICS, WRAPPER } from '../../../src/packages/og/integration/pins.js'
 import { decodeRegistryCall } from '../../../src/packages/og/integration/registry-calls.js'
 import { readName, readTogether } from '../../../src/packages/og/integration/state.js'
@@ -32,7 +32,7 @@ const contentAbi = parseAbi(['function content(bytes32) view returns (bytes32)']
 
 /**
  * The label a registry key stands for: its bytes up to the zeros that pad them, as text. Null for a key that is not `keyOf` of a label
- * the resolver answers (`ogLabelFromHost`: one label, ASCII, ENSIP-15 normal, at most 32 bytes).
+ * the resolver answers (`ogNameFromHost`: one label, ASCII, ENSIP-15 normal, at most 32 bytes).
  */
 export function labelOfKey (key: string): string | null {
   const bytes = key.slice(2).replace(/(?:00)+$/, '')
@@ -44,7 +44,7 @@ export function labelOfKey (key: string): string | null {
     return null
   }
   try {
-    if (ogLabelFromHost(`${label}.og`) !== label) return null
+    if (ogNameFromHost(`${label}.og`).path !== label || label.includes('.')) return null
   } catch {
     return null
   }
@@ -158,7 +158,7 @@ export async function cutCensus (chain: CutChain, { block }: { block: number }, 
     if (entry.registry !== null) parts.push(`registry content ${entry.registry.counts ? 'counts' : entry.registry.reason}`)
     say(`${label}: ${parts.join(', ')}`)
   }
-  return { census: { format: CENSUS_FORMAT, block: head.number, blockHash: head.hash, implementation: IMPLEMENTATION, upgrades, names }, shared }
+  return { census: { format: CENSUS_FORMAT, block: head.number, blockHash: head.hash, implementation: IMPLEMENTATION, upgrades, names, wrapped: {}, children: {} }, shared }
 }
 
 /** The file's text for a census: two-space JSON, so a cut at the same block is the same bytes. */

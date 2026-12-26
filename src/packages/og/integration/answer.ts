@@ -3,10 +3,10 @@ import * as Digest from 'multiformats/hashes/digest'
 import { hexToBytes } from 'viem'
 import { contentOf, readText, writtenOf } from '../../../standards/record-reading.js'
 import type { AnsweredBy, ContentPointer, NameRecord } from '../../../protocols/resolution/records.js'
-import { CONTRACT_KEY, REGISTRY_CONTENT, TEXT_KEYS } from './pins.js'
+import { CHILD_CONTENT, CONTRACT_KEY, OG_CONTENT_KEY, OG_FORWARD, REGISTRY_CONTENT, TEXT_KEYS } from './pins.js'
 
-// What a `.og` name's counted records become on this build: one `contenthash` record each, in the fixed order of the keys, then the
-// registry's own `content` slot. A record whose content this build loads (IPFS, IPNS, DNSLink, Swarm) is a pointer; one it does not
+// What a `.og` name's counted records become on this build: one `contenthash` record each, in the fixed order of the 2022 keys, then the
+// registry's own `content` slot (or a sub-name's registrar content), then the OG Resolver's `contentHash` and forward; no record twice. A record whose content this build loads (IPFS, IPNS, DNSLink, Swarm) is a pointer; one it does not
 // (Arweave, a magnet link, EthFS, a web address, a DDOC bundle, a contract's web3:// site) is an `unsupported` pointer naming its
 // protocol, so a name with only such a record says so, and a name with an IPFS record opens that one. A value that is not a
 // well-formed address of its kind is no record. Every value is read again by the gatherer that loads it: nothing here is trusted.
@@ -102,25 +102,76 @@ export function slotPointer (value: string): ContentPointer | null {
   return SLOT.test(value) ? contentOf(IPFS, CID.createV1(DAG_PB, Digest.create(SHA2_256, hexToBytes(value as `0x${string}`))).toString()) ?? null : null
 }
 
+/** A CID in an HTTPS gateway address: `https://<cid>.ipfs.<host>/`, or `https://<host>/ipfs/<cid>`; the host is never kept. */
+const SUBDOMAIN_GATEWAY = /^https:\/\/([A-Za-z0-9]+)\.ipfs\.[^/?#@\\]+\/?$/
+const PATH_GATEWAY = /^https:\/\/[^/?#@\\]+\/ipfs\/([A-Za-z0-9]+)\/?$/
+
+/** The text of the OG Resolver's `contentHash`, in the spellings og.limo takes: an IPFS CID in any of its forms, or an IPNS name. */
+function ogContentPointer (value: string): ContentPointer | null {
+  if (value === '' || value.length > MAX_VALUE || NOT_VISIBLE_ASCII.test(value)) return null
+  if (value.startsWith('ipns://')) return ipfsPointer(value)
+  const cid = SUBDOMAIN_GATEWAY.exec(value)?.[1] ?? PATH_GATEWAY.exec(value)?.[1]
+  if (cid === undefined && (value.startsWith('https:') || value.startsWith('/ipns/'))) return null
+  const pointer = ipfsPointer(cid === undefined ? value.replace(/^ipfs:\/\/ipfs\//, 'ipfs://') : `ipfs://${cid}`)
+  return pointer?.kind === 'content' ? pointer : null
+}
+
 /** Every key an answer is read from, with the type its value is read as: the content keys, then the contract's. */
 const ANSWERED: readonly (readonly [string, string])[] = Object.freeze([...TEXT_KEYS, [CONTRACT_KEY, 'web3'] as const])
 
-/**
- * @param counted the values of the keys that counted, by text key, and the registry's slot under `REGISTRY_CONTENT`
- * @param block the block they were read at
- */
-export function recordsOf (counted: Readonly<Record<string, string | null | undefined>>, block: number): NameRecord[] {
-  const records: NameRecord[] = []
-  const add = (pointer: ContentPointer): void => { records.push({ type: 'contenthash', pointer, provenance: { via: 'chain', block, offchain: false, answeredBy: ANSWERING_NODE } }) }
+/** One counted record: its pointer, the text the standard's answer writes it as, and the type that text is read by. */
+interface Counted { readonly type: string, readonly value: string, readonly pointer: ContentPointer }
+
+/** The value of a record as the text the reader of its type takes: each address in its canonical scheme, a value of another type as it was written. */
+function textOf (type: string, raw: string): string {
+  switch (type) {
+    case 'ipfs': {
+      const pointer = ipfsPointer(raw)
+      const written = pointer === null ? undefined : writtenOf(pointer)
+      return written === undefined ? raw : written.value
+    }
+    case 'bzz': return `bzz://${(rootOf(raw, 'bzz://') ?? '').toLowerCase()}`
+    default: return raw
+  }
+}
+
+/** The records of the counted values, in the answer's order, without any that says what an earlier one says. */
+function countedRecords (counted: Readonly<Record<string, string | null | undefined>>): Counted[] {
+  const records: Counted[] = []
+  const held = new Set<string>()
+  const add = (type: string, value: string, pointer: ContentPointer): void => {
+    const identity = ipfsIdentityOf(pointer) ?? `${type} ${value}`
+    if (held.has(identity)) return
+    held.add(identity)
+    records.push({ type, value, pointer })
+  }
   for (const [key, type] of ANSWERED) {
     const raw = counted[key]
     const pointer = typeof raw === 'string' ? pointerOf(type, raw) : null
-    if (pointer !== null) add(pointer)
+    if (typeof raw === 'string' && pointer !== null) add(type, textOf(type, raw), pointer)
   }
-  const slot = counted[REGISTRY_CONTENT]
-  const fromSlot = typeof slot === 'string' ? slotPointer(slot) : null
-  if (fromSlot !== null && !records.some((one) => ipfsIdentityOf(one.pointer) === ipfsIdentityOf(fromSlot))) add(fromSlot)
+  for (const key of [REGISTRY_CONTENT, CHILD_CONTENT]) {
+    const slot = counted[key]
+    const pointer = typeof slot === 'string' ? slotPointer(slot) : null
+    const written = pointer === null ? undefined : writtenOf(pointer)?.value
+    if (pointer !== null && written !== undefined) add(IPFS, written, pointer)
+  }
+  const content = counted[OG_CONTENT_KEY]
+  const fromContent = typeof content === 'string' ? ogContentPointer(content) : null
+  const contentText = fromContent === null ? undefined : writtenOf(fromContent)?.value
+  if (fromContent !== null && contentText !== undefined) add(IPFS, contentText, fromContent)
+  const forward = counted[OG_FORWARD]
+  const fromForward = typeof forward === 'string' ? pointerOf('https', forward) : null
+  if (typeof forward === 'string' && fromForward !== null) add('https', forward, fromForward)
   return records
+}
+
+/**
+ * @param counted the values of the records that counted, by the names `evaluateFreshness` gives them
+ * @param block the block they were read at
+ */
+export function recordsOf (counted: Readonly<Record<string, string | null | undefined>>, block: number): NameRecord[] {
+  return countedRecords(counted).map(({ pointer }) => ({ type: 'contenthash', pointer, provenance: { via: 'chain', block, offchain: false, answeredBy: ANSWERING_NODE } }))
 }
 
 /** The record types of a `NAMES_0_1` answer that a Linagee key gives. */
@@ -140,45 +191,21 @@ export interface TextAnswer {
 
 const CONTRACT_DIGITS = /[0-9a-fA-F]{40}/
 
-/** The value of a record the keys of `ANSWERED` gave, as the text the reader of its type takes: each address in its canonical scheme, a value of another type as it was written. */
-function textOf (type: string, raw: string): string {
-  switch (type) {
-    case 'ipfs': {
-      const pointer = ipfsPointer(raw)
-      const written = pointer === null ? undefined : writtenOf(pointer)
-      return written === undefined ? raw : written.value
-    }
-    case 'bzz': return `bzz://${(rootOf(raw, 'bzz://') ?? '').toLowerCase()}`
-    default: return raw
-  }
-}
-
 /**
  * What `recordsOf` lists, written as a `NAMES_0_1` answer takes it: each record a type and a text value, the values the same ones `pointerOf` accepts and no
  * others. The reader of each type reads the value again: nothing here is trusted.
- * @param counted the values of the keys that counted, by text key, and the registry's slot under `REGISTRY_CONTENT`
+ * @param counted the values of the records that counted, by the names `evaluateFreshness` gives them
  */
 export function textAnswerOf (counted: Readonly<Record<string, string | null | undefined>>): TextAnswer {
   const records: TextRecord[] = []
-  const held = new Set<string>()
   let ownerDefault: TextAnswer['ownerDefault'] = null
-  for (const [key, type] of ANSWERED) {
-    const raw = counted[key]
-    const pointer = typeof raw === 'string' ? pointerOf(type, raw) : null
-    if (typeof raw !== 'string' || pointer === null) continue
-    if (type === 'web3') {
-      const digits = CONTRACT_DIGITS.exec(raw)?.[0]
-      if (digits !== undefined) ownerDefault = { type: 'web3', value: `web3://0x${digits.toLowerCase()}` }
+  for (const { type, value } of countedRecords(counted)) {
+    if (type !== 'web3') {
+      records.push({ type: type as TextRecordType, value })
       continue
     }
-    const heldIdentity = ipfsIdentityOf(pointer)
-    if (heldIdentity !== undefined) held.add(heldIdentity)
-    records.push({ type: type as TextRecordType, value: textOf(type, raw) })
+    const digits = CONTRACT_DIGITS.exec(value)?.[0]
+    if (digits !== undefined) ownerDefault = { type: 'web3', value: `web3://0x${digits.toLowerCase()}` }
   }
-  const slot = counted[REGISTRY_CONTENT]
-  const fromSlot = typeof slot === 'string' ? slotPointer(slot) : null
-  const slotIdentity = fromSlot === null ? undefined : ipfsIdentityOf(fromSlot)
-  const slotValue = fromSlot === null ? undefined : writtenOf(fromSlot)?.value
-  if (slotIdentity !== undefined && slotValue !== undefined && !held.has(slotIdentity)) records.push({ type: 'ipfs', value: slotValue })
   return { ownerDefault, records }
 }
