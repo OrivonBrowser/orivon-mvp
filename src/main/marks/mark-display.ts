@@ -52,13 +52,16 @@ export function resultOf (page: PageMark): MarkResult {
 /** The label the graded mark reads: the provider's restyle of it when it has one. */
 export const gradedLabel = (page: PageMark): string => page.look?.graded?.label ?? MARK_LABELS[gradedOf(page)]
 
+/** What the browser's own surfaces call the lead provider. */
+const shownProviderOf = (page: PageMark): string | null => page.shownProvider ?? page.provider
+
 /** The tooltip and the accessible name. The provider is named only where it judged, which only a granted page's element reaches. */
 export function wordsOf (page: PageMark): string {
   const warned = warningNote(page.warnings)
   const warning = warned === undefined ? '' : `. ${warned}`
   if (page.level === null || page.provider === null) return `${MARK_LABELS.unscored}: no Web3 Score provider has judged this${warning}. Press for details`
   const added = page.look?.added
-  return `${gradedWords(gradedLabel(page), MARK_LABELS[gradedOf(page)])}: judged Level ${String(page.level)} by ${page.provider}${added === undefined ? '' : `, marked ${added.label}`}${warning}. Press for details`
+  return `${gradedWords(gradedLabel(page), MARK_LABELS[gradedOf(page)])}: judged Level ${String(page.level)} by ${shownProviderOf(page) ?? ''}${added === undefined ? '' : `, marked ${added.label}`}${warning}. Press for details`
 }
 
 /**
@@ -93,7 +96,7 @@ export function cardOf (subject: string, origin: string, granted: boolean, outco
     origin,
     graded: gradedOf(page),
     level: page.level,
-    provider: page.provider,
+    provider: shownProviderOf(page),
     look: page.level === null ? undefined : page.look,
     why,
     warnings: page.warnings.slice(0, CARD_WARNINGS).map((warning) => warningLine([warning], CARD_NAME_CHARS) ?? ''),

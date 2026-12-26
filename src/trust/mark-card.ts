@@ -40,11 +40,30 @@ const isFields = (value: unknown): value is Readonly<Record<string, unknown>> =>
 const UNSAFE = /[\p{Cc}\p{Cf}\p{Cs}\p{Co}\p{Cn}\p{Zl}\p{Zp}\u034f\u115f\u1160\u17b4\u17b5\u3164\uffa0]|(?! )\p{Z}/gu
 
 /**
+ * The host a web address or a bare name is rated by, when its text does not begin with that host (a user name before it, say): the card then
+ * names what was rated, never text that reads as another. Undefined for every other subject.
+ */
+function ratedHost (subject: string): string | undefined {
+  const text = subject.trim()
+  const web = /^https:\/\//i.test(text)
+  // A bare name has no colon before its first slash, so an identifier and another scheme's address are neither.
+  if (!web && !/^[^:/?#\s]+(?:[/?#]|$)/.test(text)) return undefined
+  let host: string
+  try {
+    host = new URL(web ? text : `https://${text}`).hostname
+  } catch {
+    return undefined
+  }
+  const rest = text.slice(web ? 'https://'.length : 0).toLowerCase()
+  return rest.startsWith(host) && /^(?:$|[/?#]|:\d*(?:[/?#]|$))/.test(rest.slice(host.length)) ? undefined : host
+}
+
+/**
  * A subject as the card shows it. The page chose it, so every character a person could not see or that reorders text is
  * replaced, and a long one is cut at a whole character with an ellipsis.
  */
 export function subjectForCard (subject: string): string {
-  const letters = Array.from(subject.normalize('NFC').replace(UNSAFE, '\ufffd'))
+  const letters = Array.from((ratedHost(subject) ?? subject).normalize('NFC').replace(UNSAFE, '\ufffd'))
   return letters.length <= CARD_SUBJECT_CHARS ? letters.join('') : `${letters.slice(0, CARD_SUBJECT_CHARS - 1).join('')}\u2026`
 }
 

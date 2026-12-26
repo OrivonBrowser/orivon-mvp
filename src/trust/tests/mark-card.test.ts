@@ -35,6 +35,15 @@ describe('subjectForCard', () => {
     expect(subjectForCard('ipfs://bafy/a b')).toBe('ipfs://bafy/a b')
   })
 
+  it('shows the host that was rated for a web address or a bare name whose text does not begin with it', () => {
+    for (const asWritten of ['https://scored.eth/page', 'HTTPS://Scored.eth', 'scored.eth/page', 'scored.eth:443', 'sha256:abcd', 'cid:bafy']) {
+      expect(subjectForCard(asWritten)).toBe(asWritten)
+    }
+    expect(subjectForCard('https://other.eth@scored.eth/page')).toBe('scored.eth')
+    expect(subjectForCard('https://other.eth:x@scored.eth')).toBe('scored.eth')
+    expect(subjectForCard('other.eth@scored.eth')).toBe('scored.eth')
+  })
+
   it('replaces the characters a person cannot see or that reorder text, and the separators', () => {
     expect(subjectForCard('a‮b​c\u0007d e fㅤg')).toBe('a�b�c�d�e�f�g')
   })

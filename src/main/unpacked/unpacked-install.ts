@@ -262,6 +262,9 @@ export function createUnpackedInstall (deps: UnpackedInstallDeps): UnpackedInsta
   async function loadFrom (read: FolderRead, path: string, caller: DialogCaller | undefined, signal: AbortSignal | undefined, origin?: string): Promise<FolderOutcome> {
     if (!read.ok) return unread(path, read, origin)
     if (origin !== undefined && read.origin !== origin) return refuse(path, origin, 'moved', 'This folder is not where it was loaded from: its place leads somewhere else now. Remove it and add the folder again.', undefined)
+    // The origin carries only part of the path's hash: what is installed there belongs to the path written down, and to no other.
+    const held = store.get(read.origin)
+    if (held !== undefined && held.path !== read.path) return refuse(path, read.origin, 'taken', 'Another folder is loaded under this folder\'s address. Remove that one first.', held.path)
     return rowsOf(read.origin).length > 0 ? await reloadFrom(read, caller, signal) : await installFrom(read, caller, signal)
   }
 

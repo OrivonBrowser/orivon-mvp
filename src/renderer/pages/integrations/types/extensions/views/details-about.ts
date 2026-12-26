@@ -4,6 +4,7 @@ import { h } from '../../../../shared/dom.js'
 import type { DetailSection } from '../types.js'
 import type { DetailsPayload, InstallReply } from '../state.js'
 import type { PageContext } from '../types.js'
+import { refusalOf } from '../refusal.js'
 
 function detailRow (label: string, value: string, mono = false): HTMLElement {
   return h('div', { className: 'detail-row' },
@@ -12,19 +13,27 @@ function detailRow (label: string, value: string, mono = false): HTMLElement {
 }
 
 function actions (details: DetailsPayload, ctx: PageContext): HTMLElement | null {
-  const done = (outcome: InstallReply): void => { if (outcome.installed) ctx.refresh() }
+  const refusal = h('div', { className: 'banner error', role: 'alert', hidden: true })
+  const done = (outcome: InstallReply): void => {
+    if (outcome.installed) { ctx.refresh(); return }
+    const words = refusalOf(outcome)
+    refusal.hidden = words === null
+    refusal.textContent = words ?? ''
+  }
+  // A download or a signature that fails rejects the request and names no reason.
+  const failed = (): void => { done({ installed: false }) }
   const buttons = [
     ctx.developerMode && details.reloadable
-      ? h('button', { className: 'btn small', type: 'button', textContent: 'Reload', onclick: () => { void ctx.request<InstallReply>('reload', { id: details.id }).then(done) } })
+      ? h('button', { className: 'btn small', type: 'button', textContent: 'Reload', onclick: () => { void ctx.request<InstallReply>('reload', { id: details.id }).then(done, failed) } })
       : null,
     details.isStoreManaged
       ? h('button', { className: 'btn small', type: 'button', textContent: 'Check for updates', onclick: () => { void ctx.request('checkForUpdates').then(ctx.refresh) } })
       : null,
     details.updateAvailable
-      ? h('button', { className: 'btn small primary', type: 'button', textContent: 'Update', onclick: () => { void ctx.request<InstallReply>('updateNow', { id: details.id }).then(done) } })
+      ? h('button', { className: 'btn small primary', type: 'button', textContent: 'Update', onclick: () => { void ctx.request<InstallReply>('updateNow', { id: details.id }).then(done, failed) } })
       : null
   ]
-  return buttons.every((button) => button === null) ? null : h('div', { className: 'detail-actions' }, ...buttons)
+  return buttons.every((button) => button === null) ? null : h('div', null, h('div', { className: 'detail-actions' }, ...buttons), refusal)
 }
 
 export const aboutSection: DetailSection = {

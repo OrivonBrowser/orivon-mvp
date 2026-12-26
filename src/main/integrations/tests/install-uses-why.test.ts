@@ -63,7 +63,7 @@ describe('the install question', () => {
     expect(plan.plan.items[0]?.declaration.uses?.[0]?.why).toBe(markup)
     expect(await made.runner.install({ hintedUrl: ORIGIN })).toMatchObject({ outcome: 'installed' })
     const row = made.asked[0]?.choices?.find((choice) => choice.message.startsWith('Ethereum network'))
-    expect(linesOf(row?.detail).at(-1)).toBe(`Site score says: "${markup}"`)
+    expect(linesOf(row?.detail).at(-1)).toBe(`Site score says: "${markup.replaceAll('"', "'")}"`)
   })
 
   it('draws a row with no reason as it always was', async () => {

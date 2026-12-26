@@ -63,7 +63,8 @@ export interface InstalledIntegration {
  * extension are their one file, which sites share; one with no code is its declaration, even when its site's bundle was
  * pinned, so its identifier does not depend on what else the install held; any other integration whose site's bundle was pinned is that bundle's, so a
  * component that also names its own file is filed by the bundle; one with only its file is filed by the file; and one with
- * neither is its declaration, which is all of it.
+ * neither is its declaration, which is all of it. A link scheme is not: its links go to the site that offers it, which its
+ * declaration does not name, so with no bundle pinned it has no identity.
  */
 export function identityOfInstalled (installed: InstalledIntegration): IntegrationIdentity | undefined {
   const own: IntegrationIdentity | undefined = installed.fileHash === undefined ? undefined : { kind: 'file', hash: installed.fileHash }
@@ -72,7 +73,7 @@ export function identityOfInstalled (installed: InstalledIntegration): Integrati
     installed.codeless && installed.declarationHash !== undefined ? { kind: 'declaration', hash: installed.declarationHash } : undefined,
     installed.bundleHash === undefined ? undefined : { kind: 'pinned', bundleHash: installed.bundleHash, declarationId: installed.declarationId },
     own,
-    installed.declarationHash === undefined ? undefined : { kind: 'declaration', hash: installed.declarationHash }
+    installed.declarationHash === undefined || installed.type === 'link-scheme' ? undefined : { kind: 'declaration', hash: installed.declarationHash }
   ]
   return ordered.find((identity) => identity !== undefined && integrationIdOf(identity) !== undefined)
 }

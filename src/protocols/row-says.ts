@@ -1,6 +1,7 @@
 // What a row an installed integration brought says of itself. Its declaration words the row (`source`, `note`, `offer`, `yes`), and those are the integration's own
 // text: a surface that shows them names the integration as every screen does (`integrationLabel`) and quotes the words, so a row can never read as one of the browser's
 // own. The browser's own rows have their words in `load-order.ts` and are not touched here. Pure.
+import { quotedWords } from '../trust/quoted-words.js'
 import { ROW_WORDS, GENERIC_YES, rowWordsOf } from './resolution/load-order.js'
 import type { InstalledRows } from './resolution/load-order.js'
 import { integrationLabel } from './scheme-claims.js'
@@ -30,5 +31,5 @@ export function yesReasonOf (id: string, installed: InstalledRows | undefined): 
   const own = installed !== undefined && !Object.hasOwn(ROW_WORDS, id) && Object.hasOwn(installed, id) ? installed[id] : undefined
   if (own === undefined) return rowWordsOf(id, installed)?.yes ?? GENERIC_YES
   const said = installedSaysOf(id, installed)
-  return said === undefined || own.yes === undefined ? GENERIC_YES : `${said.integration} says: "${own.yes}"`
+  return said === undefined || own.yes === undefined ? GENERIC_YES : `${said.integration} says: ${quotedWords(own.yes)}`
 }
