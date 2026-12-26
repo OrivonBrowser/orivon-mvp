@@ -1,5 +1,5 @@
 // How the answer of a read is turned back into what a JSON-RPC node answers (EIP-1193 reads). The request side, and the errors a dApp reads, are `eip1193.ts`'s.
-import { hexOfBytes, hexOfNumber, internalError, ProviderRpcError } from './eip1193.js'
+import { hexOfBytes, hexOfNumber, internalError, ProviderRpcError, unsupportedMethod } from './eip1193.js'
 import type { ReadShape } from './eip1193.js'
 
 type Fields = Readonly<Record<string, unknown>>
@@ -146,6 +146,23 @@ function receiptOf (value: unknown): Fields {
   }
 }
 
+function proofOf (value: unknown): Fields {
+  const proof = asFields(value)
+  const nodes = (list: unknown): readonly string[] => asList(list).map(asBytes)
+  return {
+    address: asText(proof['address']),
+    balance: asText(proof['balance']),
+    nonce: asNumber(proof['nonce']),
+    codeHash: asText(proof['codeHash']),
+    storageHash: asText(proof['storageHash']),
+    accountProof: nodes(proof['accountProof']),
+    storageProof: asList(proof['storageProof']).map((item) => {
+      const slot = asFields(item)
+      return { key: asText(slot['key']), value: asText(slot['value']), proof: nodes(slot['proof']) }
+    })
+  }
+}
+
 /**
  * The logs of `logs` that `filter` asks for, by the parts of it a node may not read: its `blockHash` and its choices of topics. A node that does read them
  * answers nothing this leaves out.
@@ -177,9 +194,23 @@ export function readResult (shape: ReadShape, value: unknown): unknown {
       // An offchain lookup is followed by the node itself unless asked not to, and this mapping never asks.
       throw internalError()
     }
+    case 'access-list': {
+      const answer = asFields(value)
+      if (answer['revert'] instanceof Uint8Array) throw new ProviderRpcError(3, 'execution reverted', hexOfBytes(answer['revert']))
+      // A node that only calls answers no list.
+      if (answer['accessList'] === undefined) throw unsupportedMethod()
+      return { accessList: accessList(answer['accessList']), gasUsed: asNumber(answer['gasUsed']) }
+    }
     case 'block': return value === null ? null : blockOf(value)
     case 'transaction': return value === null ? null : transactionOf(value)
     case 'receipt': return value === null ? null : receiptOf(value)
+    case 'block-count': return value === null ? null : hexOfNumber(asList(asFields(value)['transactions']).length)
+    case 'uncle-count': {
+      if (value === null) return null
+      const uncles = asFields(value)['uncles']
+      return hexOfNumber(uncles === undefined ? 0 : asList(uncles).length)
+    }
+    case 'proof': return proofOf(value)
     case 'logs': return asList(value).map(logOf)
     case 'fee-history': {
       const history = asFields(value)

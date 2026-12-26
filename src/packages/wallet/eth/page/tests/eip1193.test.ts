@@ -75,13 +75,13 @@ describe('connecting', () => {
 
 describe('the methods the door names and will not serve', () => {
   it('answers 4200 for eth_sign, eth_signTransaction, the encryption methods, wallet_watchAsset and eth_subscribe', () => {
-    for (const method of ['eth_sign', 'eth_signTransaction', 'eth_getEncryptionPublicKey', 'eth_decrypt', 'wallet_watchAsset', 'eth_subscribe']) {
+    for (const method of ['eth_sign', 'eth_signTransaction', 'eth_getEncryptionPublicKey', 'eth_decrypt', 'wallet_watchAsset', 'eth_subscribe', 'eth_getBlockReceipts', 'eth_blobBaseFee']) {
       expect(refusal(method, []).code, method).toBe(4200)
     }
   })
 
   it('answers -32601 for a method it does not know, among them the reads the module has no function for', () => {
-    for (const method of ['eth_getBlockByHash', 'eth_getStorageAt', 'eth_getProof', 'web3_clientVersion', 'nonsense', '']) expect(refusal(method).code, method).toBe(-32601)
+    for (const method of ['eth_protocolVersion', 'net_peerCount', 'eth_getWork', 'nonsense', '']) expect(refusal(method).code, method).toBe(-32601)
   })
 })
 

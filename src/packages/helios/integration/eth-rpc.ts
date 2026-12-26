@@ -83,7 +83,7 @@ export { CALL_DEADLINE_MS, MAX_CALL_LOOKUPS }
 
 /** Where each method that names a block carries it; a method not listed names none. */
 const BLOCK_PARAMETER: Readonly<Record<string, number>> = {
-  eth_getBlockByNumber: 0, eth_getBalance: 1, eth_getTransactionCount: 1, eth_getCode: 1, eth_getStorageAt: 2, eth_call: 1, eth_estimateGas: 1, eth_getProof: 2
+  eth_getBlockByNumber: 0, eth_getBalance: 1, eth_getTransactionCount: 1, eth_getCode: 1, eth_getStorageAt: 2, eth_call: 1, eth_estimateGas: 1, eth_createAccessList: 1, eth_getProof: 2
 }
 
 /**

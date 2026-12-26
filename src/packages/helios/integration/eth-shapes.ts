@@ -16,7 +16,7 @@ function givenFields (source: Fields, readers: Readonly<Record<string, Read>>): 
 }
 
 /** A list of accounts with the storage each is to read: the keys of one account joined into one byte string, 32 bytes a key. */
-const accessList: Read = (value) => array(value, (item) => {
+export const accessList: Read = (value) => array(value, (item) => {
   const entry = record(item)
   return { address: text(entry['address']), storageKeys: bytes(`0x${array(entry['storageKeys'], (key) => text(key).slice(2)).join('')}`) }
 })

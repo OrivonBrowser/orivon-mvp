@@ -61,7 +61,7 @@ describe('refusals of the mapping', () => {
     for (const method of ['eth_sign', 'eth_signTransaction', 'eth_decrypt', 'wallet_watchAsset', 'eth_subscribe']) {
       expect(await handle(ORIGIN, { method, params: [] }, world.tools), method).toMatchObject({ ok: false, code: 4200 })
     }
-    expect(await handle(ORIGIN, { method: 'eth_getBlockByHash', params: [HASH, false] }, world.tools)).toMatchObject({ ok: false, code: -32601 })
+    expect(await handle(ORIGIN, { method: 'eth_protocolVersion', params: [] }, world.tools)).toMatchObject({ ok: false, code: -32601 })
     expect(await handle(ORIGIN, { method: 'wallet_switchEthereumChain', params: [{ chainId: '0xaa36a7' }] }, world.tools)).toMatchObject({ ok: false, code: 4902 })
     expect(await handle(ORIGIN, { method: 'wallet_switchEthereumChain', params: [{ chainId: '0x1' }] }, world.tools)).toEqual(ok(null))
     expect(world.asks).toEqual([])

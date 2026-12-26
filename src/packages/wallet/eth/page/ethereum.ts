@@ -13,6 +13,9 @@ import {
   MAINNET, ProviderRpcError, asksChain, chainIdHex, duplicateCallsId, errorOfOrivon, hexOfBytes, internalError, invalidParams, isAddress, permissionsOf, planRequest, sameAccounts, sameAddress, transactionRejected, unauthorized, unknownCallsId, unsupportedMethod, userRejected
 } from './eip1193.js'
 import type { EthereumPlan } from './eip1193.js'
+import { createFilters } from './filters.js'
+import { createSentTransactions, pendingTransaction } from './pending.js'
+import { keccak256, recoverMessageAddress } from 'viem'
 import { matchingLogs, readResult } from './eip1193-reads.js'
 import { callsIdOf, callsStatusOf, includedSteps, seriesIdOf } from './eip5792.js'
 
@@ -24,6 +27,8 @@ const READS = 'ETH_NET_0_1_READONLY'
 const CONNECT: readonly Row[] = [[ACCOUNTS, 'addresses'], [READS, 'read']]
 const SIGN: readonly Row[] = [[ACCOUNTS, 'sign']]
 const SEND: readonly Row[] = [[ACCOUNTS, 'sign'], [NETWORK, 'broadcast']]
+/** What a transaction signed elsewhere asks at the call that sends it: the key of the site signs nothing. */
+const SEND_SIGNED: readonly Row[] = [[NETWORK, 'broadcast']]
 /** What a batch of calls (`wallet_sendCalls`) asks at the call that sends it: the browser signs and sends the series itself, so no row of the network is asked. */
 const SERIES: readonly Row[] = [[ACCOUNTS, 'series']]
 /** Every row this door asks for, so a revoke leaves nothing behind. */
@@ -153,6 +158,8 @@ export function createEthPage (deps: EthPageDeps = {}): (context: IntegrationCal
   // The ids a site chose for its batches, by site: each stands for the id the browser gave the series. A site is told only of what it asked for, and a series is read back through
   // `seriesStatus`, which answers its owner alone, so an id of another site names nothing here. Held by this host for as long as it runs.
   const named = new Map<string, Map<string, string>>()
+  const filtering = createFilters()
+  const sent = createSentTransactions()
 
   function run (context: IntegrationCallContext): (steps: Steps, start: PageStart) => Promise<Ending> {
     const chainOf = async (steps: Steps): Promise<number> => {
@@ -169,8 +176,7 @@ export function createEthPage (deps: EthPageDeps = {}): (context: IntegrationCal
     }
 
     async function reading (steps: Steps, plan: Extract<EthereumPlan, { kind: 'read' }>): Promise<unknown> {
-      // Both rows the connect asked for, and neither asked again here: a read never starts a question.
-      if (!isConnected(steps) || !steps.holds(READS, 'read')) throw unauthorized()
+      mayRead(steps)
       // A transaction object that names a chain is held against the wallet's only now: a page that holds no connection makes the node no read.
       if (plan.chainId !== undefined && plan.chainId !== await chainOf(steps)) throw invalidParams('chainId is not the chain of this provider.')
       try {
@@ -183,6 +189,33 @@ export function createEthPage (deps: EthPageDeps = {}): (context: IntegrationCal
         if (isNotYet(error, plan)) return readResult(plan.shape, null)
         throw readFailure(error, plan)
       }
+    }
+
+    /** Both rows the connect asked for, and neither asked again by a read: a read never starts a question. */
+    const mayRead = (steps: Steps): void => {
+      if (!isConnected(steps) || !steps.holds(READS, 'read')) throw unauthorized()
+    }
+
+    /** The answer to a request for one transaction: the one this door sent and no block holds yet, when the node has none. */
+    async function transaction (steps: Steps, origin: string, plan: Extract<EthereumPlan, { kind: 'read' }>): Promise<unknown> {
+      const found = await reading(steps, plan)
+      if (plan.fn === 'getTransaction') return sent.answer(origin, String(plan.args[0]), found)
+      if (plan.fn === 'getTransactionReceipt' && found !== null) sent.mined(origin, String(plan.args[0]))
+      return found
+    }
+
+    /** `eth_getTransactionByBlockNumberAndIndex` and its by-hash twin: the block's list names the transaction, which is then read by its hash. */
+    async function transactionAt (steps: Steps, origin: string, plan: Extract<EthereumPlan, { kind: 'transaction-at' }>): Promise<unknown> {
+      const block = await reading(steps, { kind: 'read', fn: 'getBlock', args: [plan.block], shape: 'block' }) as { readonly transactions: readonly string[] } | null
+      const hash = block?.transactions[plan.index]
+      return hash === undefined ? null : await transaction(steps, origin, { kind: 'read', fn: 'getTransaction', args: [hash], shape: 'transaction' })
+    }
+
+    /** Sends signed bytes and keeps what they say, to answer for the transaction until a block holds it. */
+    async function send (steps: Steps, origin: string, raw: Uint8Array, from: string | undefined): Promise<string> {
+      const hash = await broadcast(steps, raw)
+      sent.keep(origin, await pendingTransaction(raw, from))
+      return hash
     }
 
     const seriesOfId = (origin: string, id: string): string | undefined => named.get(origin)?.get(id) ?? seriesIdOf(id)
@@ -254,7 +287,24 @@ export function createEthPage (deps: EthPageDeps = {}): (context: IntegrationCal
         case 'accounts': return await accountsEnd(steps, (accounts) => [...accounts], await given(steps))
         case 'permissions': return await accountsEnd(steps, (accounts) => permissionsOf(origin, accounts), await given(steps))
         case 'connect': return await accountsEnd(steps, (accounts) => plan.answer === 'accounts' ? [...accounts] : permissionsOf(origin, accounts), await connect(steps))
-        case 'read': return answer(await reading(steps, plan))
+        case 'read': return answer(await transaction(steps, origin, plan))
+        case 'transaction-at': return answer(await transactionAt(steps, origin, plan))
+        case 'coinbase': return answer((await given(steps))[0] ?? null)
+        case 'hash':
+          mayRead(steps)
+          return answer(keccak256(plan.data))
+        case 'recover': {
+          mayRead(steps)
+          const signer = await recoverMessageAddress({ message: { raw: plan.message }, signature: plan.signature }).catch(() => { throw invalidParams('The signature is not of this message.') })
+          return answer(signer)
+        }
+        case 'send-raw': {
+          await addressFor(steps, undefined)
+          await needs(steps, SEND_SIGNED)
+          return answer(await send(steps, origin, plan.raw, undefined))
+        }
+        case 'filter-new': case 'filter-changes': case 'filter-logs': case 'filter-uninstall':
+          return answer(await filtering(steps, origin, plan, async (fn, args, shape) => await reading(steps, { kind: 'read', fn, args, shape }), () => { mayRead(steps) }))
         case 'revoke': await steps.revoke(ALL); return answer(null)
         case 'sign-message': {
           await addressFor(steps, plan.address)
@@ -270,7 +320,7 @@ export function createEthPage (deps: EthPageDeps = {}): (context: IntegrationCal
           const from = await addressFor(steps, plan.from)
           await needs(steps, SEND)
           const raw = await signed(steps, 'signTransaction', [{ ...plan.transaction, from }])
-          return answer(await broadcast(steps, raw))
+          return answer(await send(steps, origin, raw, from))
         }
         case 'capabilities':
           await addressFor(steps, plan.address)
