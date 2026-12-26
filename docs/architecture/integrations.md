@@ -1113,7 +1113,8 @@ standard points at), an `origin` (a site, and so all it offers, a widget include
 not added again) or a `code` (a standard code), each with a reason of at most
 100 characters. The build carries a list in `resources/integrations/revocations.json`, and a browser asks for a newer one at an
 Orivon `.eth` name about once a day, through the verifier and the route of Orivon's own requests. The list carries no signature, so a
-fetched one is taken only while the verifier holds the name as proven; an unproven answer changes nothing and is asked again. The list with the newer
+fetched one is taken only while the verifier holds the name as proven, on the word of nothing but the integrations that came with the browser (the name resolver,
+the node it read through and the reader of the content); any other answer changes nothing and is asked again. The list with the newer
 `issued` date is the one in force, and a profile keeps the newest it fetched in `integrations/revocations.json`.
 
 What a list does, with no question to the person:

@@ -200,7 +200,9 @@ async function applyFile (ctx: InstallContext, entry: InstalledExtension, site: 
   // The kept manifest lacks the permissions removed from the loaded copy, which the person approved too.
   const before = approved?.ok === true ? withRemoved(approved.facts, entry.stripped.permissions) : undefined
   const widens = before === undefined || updateRequiresConsent(before, next.facts)
-  const outcome = await finishInstall(ctx, pendingOf(site, read, !widens, `updated to ${next.facts.version}`, entry.updater.kind === 'site' ? entry.updater.publisher : undefined), where)
+  // A copy that moves to another site is compared with who publishes that site from now on.
+  const publisher = movesOn(entry, site) ? site.publisher : entry.updater.kind === 'site' ? entry.updater.publisher : undefined
+  const outcome = await finishInstall(ctx, pendingOf(site, read, !widens, `updated to ${next.facts.version}`, publisher), where)
   if (outcome.installed) {
     const { resolvedName } = await readExtensionFacts(outcome.entry)
     return { kind: 'updated', entry: outcome.entry, name: resolvedName === '' ? outcome.entry.name : resolvedName, from: entry.version, to: next.facts.version, asked: widens }

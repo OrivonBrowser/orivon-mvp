@@ -12,6 +12,7 @@ import type { RunRefusal } from './run-refusals.js'
 import { addressesBefore } from './update-apply.js'
 import type { ApplyDeps } from './update-apply.js'
 import { installedOf } from './update-plan.js'
+import { relisted } from './update-record.js'
 
 /** The rows of a version of the package, and the providers chosen for each of its integrations, by declaration id. */
 export interface HeldVersion {
@@ -44,6 +45,14 @@ export async function checksBeside<D extends CheckDeps & Pick<ApplyDeps, 'addres
   return 'refusal' in addresses ? addresses : { ...deps, integrations: withoutOrigin(deps.integrations, from), heldAddresses: addresses.held }
 }
 
+/** What the person is told when an Address list of `items` gives the connected sites other addresses than the version it takes the place of did; undefined when none does. */
+export function listsMovedBeside (integrations: Pick<IntegrationsService, 'entries' | 'grants'>, plan: InstallPlan, items: readonly PlanItem[], lists: Parameters<typeof relisted>[2]): string | undefined {
+  const from = plan.package?.replaces
+  if (from === undefined) return undefined
+  const old = installedOf(integrations.entries(), from)
+  return relisted((principal) => integrations.grants.get(principal), items.flatMap((next) => old.filter((row) => row.declaration.id === next.declaration.id).map(({ principal }) => ({ id: next.id, principal, next }))), lists)?.words
+}
+
 /** Keeps the name the plan's site holds for its package, and answers what puts the list back; undefined when it cannot be kept, which refuses the install. */
 export function keepPackage (deps: Pick<InstallPlanDeps, 'packageNames' | 'integrations'>, plan: InstallPlan): (() => void) | undefined {
   if (plan.package === undefined) return undefined
@@ -51,4 +60,12 @@ export function keepPackage (deps: Pick<InstallPlanDeps, 'packageNames' | 'integ
   const { record, replaces } = plan.package
   // The version being replaced holds the name no longer.
   return deps.packageNames.keep(record, replaces === undefined ? live : (origin) => origin !== replaces && live(origin))
+}
+
+/** Whether the package's name can be kept for the version offered. Asked before the version held is taken away, which is not put back: a list of names that cannot be written then leaves that version as it is. */
+export function nameCanMove (deps: Parameters<typeof keepPackage>[0], plan: InstallPlan): boolean {
+  if (plan.package?.replaces === undefined) return true
+  const putBack = keepPackage(deps, plan)
+  putBack?.()
+  return putBack !== undefined
 }

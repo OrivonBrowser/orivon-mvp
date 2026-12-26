@@ -2,20 +2,48 @@
 // fetches nothing: it runs on the newer of the build's list and the copy of the profile's it was given. Must be listed after
 // integrationsSubsystem and standardsSubsystem.
 import { netFetchJson } from '../browsing/score-provider-client.js'
+import type { IsOwn } from '../../integrations/claim-order.js'
+import type { IntegrationEntry } from '../../integrations/registry-model.js'
 import type { Subsystem } from '../registry.js'
+import type { NameEvidence } from '../verifier/name-evidence.js'
+import type { IntegrationsService } from './integrations-service.js'
 import { REVOCATION_ADDRESS, startRevocationFeed } from './revocation-feed.js'
 import type { RevocationFeed } from './revocation-feed.js'
 import { revocationSource } from './revocation-test-seam.js'
 import { uninstallRevokedStandards } from './revoked-standards.js'
 
-/** Whether the verifier proved where the name at `url` points. The address a test build is told of is on this computer and has no name. */
-async function provenByVerifier (url: string): Promise<boolean> {
-  if (url !== REVOCATION_ADDRESS) return true
-  const { verifierContentAddress } = await import('../verifier/verifier-subsystem.js')
-  return (await verifierContentAddress(new URL(url).origin))?.pointersVerified === true
+/**
+ * Whether where the name points was proven, and its content checked, by nothing but what came with the browser. "Proven" and "checked" are the word of the integration that
+ * answered, and an installed one could vouch for a list that lifts its own entry. A resolver that names no node it read through answered from its own cache, so every running node of the
+ * codes it reads through is held to the same.
+ */
+export function provenByShipped (evidence: Pick<NameEvidence, 'nameProven' | 'resolvedBy' | 'provedBy' | 'readersUnnamed' | 'loadedFrom'> | undefined, entries: readonly IntegrationEntry[], own: IsOwn): boolean {
+  if (evidence?.nameProven !== true) return false
+  const { resolvedBy, provedBy = [], loadedFrom } = evidence
+  const vouching = [resolvedBy, ...provedBy, loadedFrom?.checkedBy].flatMap((who) => who === undefined ? [] : [who.row])
+  if (!vouching.every((row) => entries.some((entry) => entry.id === row && own(entry)))) return false
+  if (evidence.readersUnnamed !== true) return true
+  const read = new Set(entries.find((entry) => entry.id === resolvedBy?.row)?.declaration?.uses?.map((use) => use.code))
+  return entries.every((entry) => entry.type !== 'network-node' || entry.state !== 'on' || own(entry) || !servesAny(entry, read))
 }
 
-export function createRevocationSubsystem (start: typeof startRevocationFeed = startRevocationFeed, proven: (url: string) => Promise<boolean> = provenByVerifier): Subsystem {
+/** Whether a node answers one of `codes`, or a code one of them is a profile of (`ETH_NET_0_1_READONLY` of `ETH_NET_0_1`). */
+const servesAny = (entry: IntegrationEntry, codes: ReadonlySet<string>): boolean => {
+  const served = entry.declaration?.type === 'network-node' ? entry.declaration.codes : [entry.key]
+  return [...codes].some((code) => served.some((each) => code === each || code.startsWith(`${each}_`)))
+}
+
+/** `provenByShipped` for the name at `url`, read now. The address a test build is told of is on this computer and has no name. */
+async function provenByVerifier (url: string, integrations: Pick<IntegrationsService, 'entries' | 'own'>): Promise<boolean> {
+  if (url !== REVOCATION_ADDRESS) return true
+  const { verifierContentAddress, verifierNameEvidence } = await import('../verifier/verifier-subsystem.js')
+  const { origin } = new URL(url)
+  // The first call has the name mounted, and says no for a chain with an unproven hop; the evidence then says who vouched for it.
+  if ((await verifierContentAddress(origin))?.pointersVerified !== true) return false
+  return provenByShipped(await verifierNameEvidence(origin, null, false), integrations.entries(), integrations.own)
+}
+
+export function createRevocationSubsystem (start: typeof startRevocationFeed = startRevocationFeed, proven: typeof provenByVerifier = provenByVerifier): Subsystem {
   let feed: RevocationFeed | undefined
   return {
     name: 'revocations',
@@ -27,7 +55,7 @@ export function createRevocationSubsystem (start: typeof startRevocationFeed = s
         userData: ctx.app.getPath('userData'),
         ...source,
         fetchJson: async (url) => await netFetchJson(url),
-        proven,
+        proven: async (url) => await proven(url, integrations),
         integrations,
         // The live registry answers a code at once, so a standard Orivon turned off stops being answerable now, not at the next start.
         onTaken: () => {

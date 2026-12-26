@@ -272,7 +272,7 @@ function runsAnotherWay (installed: Integration, next: Integration): boolean {
 /**
  * What `next` asks for that `installed`, the declaration the person was asked about, did not: a background
  * run, another way of running, a code newly used or made mandatory, a capability kind or a pattern, quota, socket count or curve of one that the accepted
- * declaration did not cover, a web host a name resolver newly lists as a gateway a new say in how sites load, a server newly named by an integration that opens connections or one that drops its list of servers, a code, namespace,
+ * declaration did not cover, a web host a name resolver newly lists as a gateway, a new say in how sites load, a server newly named by an integration that opens connections or one that drops its list of servers, a code, namespace,
  * scheme, tunnel kind, leg, record type or output newly supplied, a new address to reach, new keys, a panel,
  * a standard whose definition changed.
  * `null` when it asks for nothing more, a rename or a narrowing included. `'removed'` and `'type-changed'`

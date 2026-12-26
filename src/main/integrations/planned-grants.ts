@@ -103,6 +103,10 @@ function routeWords (legs: readonly string[]): readonly string[] {
   return read.ok ? read.legs.map(describeDeclaredLeg) : []
 }
 
+/** The line under a protocol's row when it brings rows of the load order: it then supplies the files of websites that are not its own. */
+const loadsSitesDetail = (rows: readonly { readonly record: string }[]): string =>
+  `It is also added to "Load sites from": it can supply the files of any website whose name leads to a record of the type ${[...new Set(rows.map((row) => row.record))].join(', ')}.`
+
 export function grantsOf (declaration: Integration, standards: StandardsRead): readonly PlannedGrant[] {
   // A library has no grants of its own: it runs with its caller's.
   if (declaration.type === 'library') return []
@@ -120,7 +124,7 @@ export function grantsOf (declaration: Integration, standards: StandardsRead): r
   const browserCalls = browserCallsOf(declaration, standards.view)
   return [
     coins === undefined
-      ? { id: declaration.type, risk: own.risk, words: own.words, optional: false, ...(declaration.type === 'account' ? { detail: ACCOUNT_DETAIL } : declaration.type === 'search' && declaration.keyword !== undefined ? { detail: keywordDetail(declaration.name, declaration.keyword) } : {}) }
+      ? { id: declaration.type, risk: own.risk, words: own.words, optional: false, ...(declaration.type === 'account' ? { detail: ACCOUNT_DETAIL } : declaration.type === 'search' && declaration.keyword !== undefined ? { detail: keywordDetail(declaration.name, declaration.keyword) } : declaration.type === 'protocol' && (declaration.loadRows ?? []).length > 0 ? { detail: loadsSitesDetail(declaration.loadRows ?? []) } : {}) }
       : { id: declaration.type, risk: own.risk, words: CRYPTO_WORDS(coins), optional: false, own: true, detail: [...(sends === undefined ? [] : [sends]), ...doors, CRYPTO_SEES].join('\n') },
     ...capabilityRowsOf(declaration),
     ...(declaration.background === true ? [{ id: BACKGROUND_GRANT_ID, risk: BACKGROUND_EXECUTION.risk, words: BACKGROUND_EXECUTION.words, optional: true }] : []),

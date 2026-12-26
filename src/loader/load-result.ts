@@ -9,10 +9,10 @@ import type { PatternSet } from '../broker/policy/update.js'
 import type { DdocDeclaration } from './ddoc-declaration.js'
 import type { StagedAsset } from './fetch/bundle.js'
 
-/** One integration, in both declarations, whose newer one asks for more than the older. */
 /** A new row of the load order, a content identity its pages are judged under, others' servers it reads, or names it is now asked for that the browser opened itself. */
 export type LoadingChange = 'rows' | 'identity' | 'endpoints' | 'names'
 
+/** One integration, in both declarations, whose newer one asks for more than the older. */
 export interface IntegrationWidening {
   readonly id: string
   /** It now asks to keep running with no tab of the site open. */

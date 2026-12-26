@@ -34,7 +34,7 @@ import { withAskEachTime } from './link-scheme-rows.js'
 import { connectionsOf } from './install-connections.js'
 import type { ApplyDeps } from './update-apply.js'
 import { takePlaces } from '../../integrations/registry-replace.js'
-import { checksBeside, heldVersion, keepPackage, newToThePerson } from './replaced-version.js'
+import { checksBeside, heldVersion, keepPackage, listsMovedBeside, nameCanMove, newToThePerson } from './replaced-version.js'
 import type { HeldVersion } from './replaced-version.js'
 import { askPage, pagePackageRefusal, replaceHeld } from './page-install.js'
 import type { PageInstall, PageWait } from './page-install.js'
@@ -445,7 +445,7 @@ async function installPlanned (deps: InstallRunDeps, request: InstallRunRequest,
       return done(refused(alone === undefined ? tooMany(shown.map((item) => item.name)) : tooLarge(alone.name)))
     }
     // What asks nothing is added with the rest, or alone with no question at all.
-    const answer = request.page !== undefined ? await askPage(deps, request.page, plan, shown, bundle, waitFor(deps, request, plan, items, step.turn)) : shown.length === 0 ? { accepted: true as const, items: [] } : await askAbout(deps, request, plan, shown)
+    const answer = request.page !== undefined ? await askPage(deps, request.page, plan, shown, bundle, { ...waitFor(deps, request, plan, items, step.turn), listsMove: listsMovedBeside(deps.integrations, plan, items, checked.lists) }) : shown.length === 0 ? { accepted: true as const, items: [] } : await askAbout(deps, request, plan, shown)
     if ('refused' in answer) return done(refused(answer.refused))
     if (!answer.accepted || request.signal?.aborted === true) return done({ outcome: 'cancelled' })
     const undo: (() => void | Promise<void>)[] = []
@@ -456,7 +456,7 @@ async function installPlanned (deps: InstallRunDeps, request: InstallRunRequest,
       // Only now that everything is checked and the person said yes: the version this one takes the place of goes, and it is not put back.
       const from = plan.package?.replaces
       const previous = from === undefined ? undefined : heldVersion(deps.integrations, from)
-      if (!await replaceHeld(deps, plan)) {
+      if (!nameCanMove(deps, plan) || !await replaceHeld(deps, plan)) {
         handedOver = false
         return done(refused(notSaved()))
       }

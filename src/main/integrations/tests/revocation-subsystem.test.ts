@@ -5,7 +5,8 @@ import type { ExtensionsApi } from '../../extensions/extensions-subsystem.js'
 import { createIntegrationsService } from '../integrations-service.js'
 import { REVOCATION_ADDRESS } from '../revocation-feed.js'
 import type { RevocationFeed, RevocationFeedDeps } from '../revocation-feed.js'
-import { createRevocationSubsystem } from '../revocation-subsystem.js'
+import type { IntegrationEntry } from '../../../integrations/registry-model.js'
+import { createRevocationSubsystem, provenByShipped } from '../revocation-subsystem.js'
 import { revocationSource } from '../revocation-test-seam.js'
 import { createIntegrationsSubsystem } from '../integrations-subsystem.js'
 import { profile } from './support.js'
@@ -66,5 +67,36 @@ describe('where a run asks for the list', () => {
   it('is the fixed name in an ordinary build, whatever the environment holds', () => {
     expect(revocationSource({ ORIVON_TEST_REVOCATIONS_URL: 'http://127.0.0.1:1/revocations.json' })).toEqual({ address: REVOCATION_ADDRESS })
     expect(revocationSource({})).toEqual({ address: REVOCATION_ADDRESS })
+  })
+})
+
+describe('who may vouch for a fetched list', () => {
+  const row = (id: string, more: Record<string, unknown> = {}): IntegrationEntry => ({ id, type: 'network-node', key: 'ETH_NET_0_1', state: 'on', builtIn: false, origin: id.split('#')[0], ...more }) as unknown as IntegrationEntry
+  const resolver = row('https://ships.example#ens', { type: 'name-resolution', key: 'eth', declaration: { type: 'name-resolution', uses: [{ code: 'ETH_NET_0_1_READONLY' }] } })
+  const node = row('https://ships.example#node')
+  const reader = row('https://ships.example#ipfs@ipfs', { type: 'protocol', key: 'ipfs' })
+  const strange = row('https://added.example#node')
+  const own = (entry: IntegrationEntry): boolean => entry.origin === 'https://ships.example'
+  const by = (entry: IntegrationEntry): { row: string, name: string } => ({ row: entry.id, name: 'a name' })
+  const evidence = (more: Record<string, unknown> = {}): Parameters<typeof provenByShipped>[0] => ({ nameProven: true, resolvedBy: by(resolver), provedBy: [by(node)], loadedFrom: { checkedBy: by(reader), via: { row: 'a handle', name: 'a name' } }, ...more }) as unknown as Parameters<typeof provenByShipped>[0]
+  const rows = [resolver, node, reader, strange]
+
+  it('is what came with the browser, for the name, the node it was read through and the content', () => {
+    expect(provenByShipped(evidence(), rows, own)).toBe(true)
+    expect(provenByShipped(evidence({ nameProven: false }), rows, own)).toBe(false)
+    expect(provenByShipped(undefined, rows, own)).toBe(false)
+  })
+
+  it('is no integration that was added, whatever it says of its own proof', () => {
+    expect(provenByShipped(evidence({ resolvedBy: by(strange) }), rows, own)).toBe(false)
+    expect(provenByShipped(evidence({ provedBy: [by(node), by(strange)] }), rows, own)).toBe(false)
+    expect(provenByShipped(evidence({ loadedFrom: { checkedBy: by(strange) } }), rows, own)).toBe(false)
+  })
+
+  it('is no resolver that names no node, while an added node answers the code it reads through', () => {
+    const cached = evidence({ provedBy: undefined, readersUnnamed: true })
+    expect(provenByShipped(cached, rows, own)).toBe(false)
+    expect(provenByShipped(cached, [resolver, node, reader, { ...strange, state: 'off' }], own)).toBe(true)
+    expect(provenByShipped(cached, [resolver, node, reader, { ...strange, key: 'IPFS_0_1' }], own)).toBe(true)
   })
 })
