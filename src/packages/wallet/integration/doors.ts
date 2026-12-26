@@ -18,8 +18,26 @@ export const ETHEREUM_DOOR: PageDoor = {
   name: 'ethereum',
   title: 'Orivon',
   methods: ['request'],
-  constants: { isConnected: true },
-  events: ['accountsChanged', 'chainChanged', 'connect', 'disconnect'],
+  events: ['accountsChanged', 'chainChanged', 'networkChanged', 'connect', 'disconnect', 'message'],
+  values: {
+    chainId: { read: 'eth_chainId', event: 'chainChanged' },
+    networkVersion: { read: 'net_version', event: 'networkChanged' },
+    selectedAddress: { read: 'eth_accounts', also: ['eth_requestAccounts'], clears: ['wallet_revokePermissions'], event: 'accountsChanged', first: true }
+  },
+  connection: { says: 'isConnected', value: 'chainId', up: 'connect', down: 'disconnect' },
+  // What a page written for an injected provider of old calls, each over `request`.
+  older: {
+    enable: 'eth_requestAccounts',
+    send: true,
+    now: {
+      eth_accounts: { list: 'selectedAddress' },
+      eth_coinbase: { value: 'selectedAddress' },
+      net_version: { value: 'networkVersion' },
+      eth_uninstallFilter: { answer: true, sends: true }
+    },
+    resolves: { '_metamask.isUnlocked': true }
+  },
+  initialized: true,
   failure: 'throws',
   announce: { event: 'eip6963:announceProvider', asks: 'eip6963:requestProvider', rdns: 'org.orivon' },
   asks: ['eth_requestAccounts', 'wallet_requestPermissions'],

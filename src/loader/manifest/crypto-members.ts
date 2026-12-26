@@ -2,6 +2,7 @@
 // functions the browser sends its signed transactions through. What each named code and function is, is checked at install (`main/integrations/crypto-nodes.ts`). Same
 // stance as the rest of the manifest: the input is adversarial, and the names of a door are drawn into a page, so every one is held to an exact shape.
 
+import { addedMembers, readConnection, readOlder, readValues } from './door-members.js'
 import { checkStandardCode, compact, optionalText, present, requiredText, skip, stringList } from './integration-values.js'
 import type { Fields } from './integration-values.js'
 import { describeValue, extraKey, isRecord, reject } from './manifest.js'
@@ -24,7 +25,9 @@ const PART = /^[A-Za-z_$][A-Za-z0-9_$]{0,63}$/
 /** What would reach an object's prototype in place of a member of it. */
 const FORBIDDEN: readonly string[] = ['__proto__', 'prototype', 'constructor']
 /** The members a door with events is given by the browser, which its own functions may not be. */
-const LISTENER_MEMBERS: readonly string[] = ['on', 'off', 'addListener', 'removeListener', 'removeAllListeners']
+const LISTENER_MEMBERS: readonly string[] = [
+  'on', 'once', 'off', 'addListener', 'prependListener', 'prependOnceListener', 'removeListener', 'removeAllListeners', 'emit', 'listeners', 'rawListeners', 'listenerCount', 'eventNames', 'setMaxListeners', 'getMaxListeners'
+]
 /** An event name, a method of a request and an entry of a list: `namespace:announce`, `wallet_connect`. */
 const WORD = /^[A-Za-z0-9_$][A-Za-z0-9_$.:-]{0,63}$/
 const RDNS = /^[a-z0-9-]{1,63}(?:\.[a-z0-9-]{1,63}){1,7}$/
@@ -128,7 +131,7 @@ function checkTitle (title: string, at: string, name: unknown): string {
 }
 
 function readPageDoor (value: unknown, path: string, codes: readonly string[], owner: unknown): Fields {
-  const door = objectWith(value, path, ['name', 'title', 'methods', 'constants', 'events', 'failure', 'announce', 'asks', 'accountless', 'codes', 'declined', 'absent', 'quiet'])
+  const door = objectWith(value, path, ['name', 'title', 'methods', 'constants', 'events', 'values', 'connection', 'older', 'initialized', 'failure', 'announce', 'asks', 'accountless', 'codes', 'declined', 'absent', 'quiet'])
   const { accountless } = door
   if (accountless !== undefined && accountless !== true) reject(`${path}.accountless must be true when it is there`)
   const name = requiredText(door, path, 'name', 129)
@@ -136,9 +139,15 @@ function readPageDoor (value: unknown, path: string, codes: readonly string[], o
   const methods = stringList(door, path, 'methods', checkDotted, true, MAX_METHODS) ?? []
   const constants = readConstants(door, path)
   const events = stringList(door, path, 'events', checkWord, false, MAX_EVENTS)
-  checkMembers([...methods, ...Object.keys(constants ?? {}), ...(events === undefined ? [] : LISTENER_MEMBERS)], path)
   const failure = present(door, 'failure')
   const asks = stringList(door, path, 'asks', checkWord, true, MAX_ASKS) ?? []
+  const beside = { methods, asks, events: events ?? [] }
+  const values = readValues(door, path, beside)
+  const connection = readConnection(door, path, beside, values)
+  const older = readOlder(door, path, beside, values)
+  checkMembers([...methods, ...Object.keys(constants ?? {}), ...addedMembers(values, connection, older), ...(events === undefined ? [] : LISTENER_MEMBERS)], path)
+  const { initialized } = door
+  if (initialized !== undefined && initialized !== true) reject(`${path}.initialized must be true when it is there`)
   if (failure !== 'throws' && failure !== 'json-rpc') reject(`${path}.failure must be "throws" or "json-rpc", got ${describeValue(failure)}`)
   return compact({
     name,
@@ -146,6 +155,10 @@ function readPageDoor (value: unknown, path: string, codes: readonly string[], o
     methods,
     constants,
     events,
+    values,
+    connection,
+    older,
+    initialized,
     failure,
     announce: readAnnounce(door, path, codes),
     asks,

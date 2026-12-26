@@ -12,7 +12,9 @@
 
 A Crypto declares, in `page`, the names pages find its coin under (`window.ethereum`, `window.nostr`, `window.webln`, or a member of an object of providers):
 each name's functions, constants, events, how a failure reaches the page, how it is announced, which requests ask the person, and what the browser itself
-answers a page whose site holds nothing (`quiet`). One generic installer draws them in an ordinary tab's top frame. **No code of a Crypto runs in a page.**
+answers a page whose site holds nothing (`quiet`). For pages of an older kind it may also declare what a page reads at once (`values`, filled by requests that
+ask nothing and kept level by events), whether the chain is reached (`connection`), the older ways to ask over `request` (`older`) and an
+`<name>#initialized` window event. A value is null until first known, and nothing is read for a page that never touches the object. One generic installer draws them in an ordinary tab's top frame. **No code of a Crypto runs in a page.**
 A call crosses to main (`door.request`, `door.wait`) and the Crypto's `page` function answers it one step at a time: answer, fail, ask the person, call a
 code, revoke, ask for keys, pay, or report events. Each step runs as the page, under the page's own grants and click, so a door has no authority of its own.
 
@@ -21,7 +23,7 @@ install and Replace questions say each name.
 
 The Ethereum, Bitcoin and Nostr doors of the wallet package: a connect asks for the code's address rows and the read-only network code in one question; a
 signature or a send asks for its own row at first use and still draws the sheet; an address argument must be one the origin was given; `eth_sign`,
-`eth_signTransaction`, `wallet_addEthereumChain`, `wallet_watchAsset` and `eth_subscribe` are refused, and `wallet_switchEthereumChain` answers only for mainnet.
+`eth_signTransaction`, `wallet_addEthereumChain` and `wallet_watchAsset` are refused, `eth_subscribe` carries `newHeads` and `logs` for a connected site, and `wallet_switchEthereumChain` answers only for mainnet.
 
 ## Context
 

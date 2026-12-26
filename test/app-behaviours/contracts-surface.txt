@@ -154,6 +154,10 @@ export interface PageDoor {
   readonly methods: readonly string[]
   readonly constants?: Readonly<Record<string, string | number | boolean>>
   readonly events?: readonly string[]
+  readonly values?: Readonly<Record<string, PageDoorValue>>
+  readonly connection?: PageDoorConnection
+  readonly older?: PageDoorOlder
+  readonly initialized?: true
   readonly failure: 'throws' | 'json-rpc'
   readonly announce?: { readonly event: string, readonly asks: string, readonly rdns: string } | { readonly list: string }
   readonly asks: readonly string[]
@@ -163,6 +167,26 @@ export interface PageDoor {
   readonly absent: PageDoorError
   readonly quiet?: PageDoorQuiet
 }
+export interface PageDoorValue {
+  readonly read: string
+  readonly also?: readonly string[]
+  readonly clears?: readonly string[]
+  readonly event?: string
+  readonly first?: true
+}
+export interface PageDoorConnection {
+  readonly says: string
+  readonly value: string
+  readonly up: string
+  readonly down: string
+}
+export interface PageDoorOlder {
+  readonly enable?: string
+  readonly send?: true
+  readonly now?: Readonly<Record<string, PageDoorNow>>
+  readonly resolves?: Readonly<Record<string, string | number | boolean>>
+}
+export type PageDoorNow = { readonly value: string } | { readonly list: string } | { readonly answer: string | number | boolean, readonly sends?: true }
 export interface PageDoorQuiet {
   readonly answers?: Readonly<Record<string, QuietAnswer>>
   readonly unknown?: PageDoorError
@@ -499,7 +523,7 @@ export type {
   Integration,
   IntegrationWidget
 } from './integrations.js'
-export type { CoinAsset, CryptoIntegration, PageDoor, PageDoorError, PageDoorQuiet, QuietAnswer, QuietRead, SignedSend } from './crypto-integration.js'
+export type { CoinAsset, CryptoIntegration, PageDoor, PageDoorConnection, PageDoorError, PageDoorNow, PageDoorOlder, PageDoorQuiet, PageDoorValue, QuietAnswer, QuietRead, SignedSend } from './crypto-integration.js'
 export { INTEGRATION_TYPES, INTEGRATION_LIMITS, PACKAGE_LIMITS, NETWORK_CAPABILITIES, NETWORK_FREE_TYPES } from './integrations.js'
 export type {
   AccountAlgorithm,

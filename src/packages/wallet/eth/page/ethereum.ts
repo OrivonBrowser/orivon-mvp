@@ -8,7 +8,7 @@ import { encodePlain } from '../../../../wallet/plain-wire.js'
 import { ETH_CODE } from '../../../coin-lib/eth/eth-code.js'
 import { MAX_PAGE_TEXT, PageFailure, isStepFailed, runPage } from '../../integration/page-steps.js'
 import type { Ending, PageError, PageRequest, PageStart, PageStep, Row, Steps } from '../../integration/page-steps.js'
-import { createChain } from './chain.js'
+import { createChain, readHead } from './chain.js'
 import {
   MAINNET, ProviderRpcError, asksChain, chainIdHex, duplicateCallsId, errorOfOrivon, hexOfBytes, internalError, invalidParams, isAddress, permissionsOf, planRequest, sameAccounts, sameAddress, transactionRejected, unauthorized, unknownCallsId, unsupportedMethod, userRejected
 } from './eip1193.js'
@@ -18,6 +18,8 @@ import { createSentTransactions, pendingTransaction } from './pending.js'
 import { keccak256, recoverMessageAddress } from 'viem'
 import { matchingLogs, readResult } from './eip1193-reads.js'
 import { callsIdOf, callsStatusOf, includedSteps, seriesIdOf } from './eip5792.js'
+import { createSubscriptions } from './subscriptions.js'
+import type { Read } from './subscriptions.js'
 
 const ACCOUNTS = ETH_CODE
 const NETWORK = 'ETH_NET_0_1'
@@ -43,7 +45,8 @@ export const ETH_DOOR_NAME = 'ethereum'
 
 export interface EthPageDeps {
   /** The chain the person's reads answer to `chainId`; rejects `unavailable` while none has. A test hands its own. */
-  readonly chain?: (use: OrivonUse) => Promise<number>
+  /** `unreachable` says the reads have failed for some time, though the chain last read is still answered. */
+  readonly chain?: ((use: OrivonUse) => Promise<number>) & { readonly unreachable?: () => boolean }
 }
 
 const toError = (error: ProviderRpcError): PageError => ({ code: error.code, message: error.message, ...(error.data === undefined ? {} : { data: error.data }) })
@@ -160,6 +163,7 @@ export function createEthPage (deps: EthPageDeps = {}): (context: IntegrationCal
   const named = new Map<string, Map<string, string>>()
   const filtering = createFilters()
   const sent = createSentTransactions()
+  const subscriptions = createSubscriptions()
 
   function run (context: IntegrationCallContext): (steps: Steps, start: PageStart) => Promise<Ending> {
     const chainOf = async (steps: Steps): Promise<number> => {
@@ -273,12 +277,25 @@ export function createEthPage (deps: EthPageDeps = {}): (context: IntegrationCal
       return callsStatusOf(id, record, receipts)
     }
 
+    /** A read of the page's own, planned and answered as a request of the page for it is. */
+    const readFor = (steps: Steps, chain: number): Read => async (method, params) => {
+      const plan = planRequest({ method, params }, chain)
+      if (plan.kind !== 'read') throw internalError()
+      return await reading(steps, plan)
+    }
+
     const accountsEnd = async (steps: Steps, value: (accounts: readonly string[]) => unknown, accounts: readonly string[]): Promise<Ending> => ({ do: 'answer', value: value(accounts), told: { accounts: [...accounts] } })
 
     async function carryOut (steps: Steps, request: PageRequest): Promise<Ending> {
       const asked = requestOf(request.args)
       const { origin } = request
       const chain = asksChain(asked.method) ? await chainOf(steps) : MAINNET
+      if (asked.method === 'eth_subscribe' || asked.method === 'eth_unsubscribe') {
+        // A site with no connection reads of it what a site that holds nothing is told.
+        if (!isConnected(steps)) throw unsupportedMethod()
+        const done = asked.method === 'eth_subscribe' ? await subscriptions.start(origin, asked.params, readFor(steps, chain)) : subscriptions.end(origin, asked.params)
+        return { do: 'answer', value: done.value, told: done.told }
+      }
       const plan = planRequest(asked, chain)
       const answer = (value: unknown): Ending => ({ do: 'answer', value })
       switch (plan.kind) {
@@ -335,42 +352,45 @@ export function createEthPage (deps: EthPageDeps = {}): (context: IntegrationCal
     }
 
     /**
-     * What a page that listens is owed, measured against what it was told: the chain first, then the accounts, then `connect` or `disconnect`. A chain that cannot be read owes
-     * nothing; accounts that cannot be read fail the step, so the browser asks again at the next wait.
+     * What a page that listens is owed, measured against what it was told: the chain first (`chainChanged`, `networkChanged`), then the accounts, then `disconnect` when the chain can no
+     * longer be reached and `connect` when it can again, then what it subscribed to. A chain that cannot be read owes nothing; accounts that cannot be read fail the step, so the browser
+     * asks again at the next wait.
      */
     async function watch (steps: Steps, told: PlainValue): Promise<Ending> {
-      const before = typeof told === 'object' && told !== null && !Array.isArray(told) && !(told instanceof Uint8Array) ? told as { readonly accounts?: PlainValue, readonly chain?: PlainValue } : {}
+      const before = typeof told === 'object' && told !== null && !Array.isArray(told) && !(told instanceof Uint8Array) ? told as { readonly accounts?: PlainValue, readonly chain?: PlainValue, readonly lost?: PlainValue } : {}
       const events: Array<{ name: string, value: PlainValue }> = []
       let chain = typeof before.chain === 'number' ? before.chain : undefined
       try {
         const now = await chainOf(steps)
-        if (chain !== undefined && chain !== now) events.push({ name: 'chainChanged', value: chainIdHex(now) })
+        if (chain !== undefined && chain !== now) events.push({ name: 'chainChanged', value: chainIdHex(now) }, { name: 'networkChanged', value: String(now) })
         chain = now
       } catch (error) {
         if (!isStepFailed(error)) throw error
       }
-      let provided = true
       let accounts: readonly string[] = []
       try {
         accounts = await addressesOf(steps)
       } catch (error) {
-        if (isStepFailed(error) && error.code === 'unavailable') provided = false
-        else if (!isRefused(error)) throw error
+        if (!(isStepFailed(error) && error.code === 'unavailable') && !isRefused(error)) throw error
       }
       const held = Array.isArray(before.accounts) ? before.accounts.filter((entry): entry is string => typeof entry === 'string') : undefined
-      if (held !== undefined && !sameAccounts(held, accounts)) {
-        events.push({ name: 'accountsChanged', value: [...accounts] })
-        if (held.length === 0) events.push({ name: 'connect', value: { chainId: chainIdHex(chain ?? MAINNET) } })
-        else if (accounts.length === 0 && !provided) events.push({ name: 'disconnect', value: { ...DISCONNECTED } })
-      }
-      return { do: 'events', value: events, told: { accounts: [...accounts], ...(chain === undefined ? {} : { chain }) } }
+      if (held !== undefined && !sameAccounts(held, accounts)) events.push({ name: 'accountsChanged', value: [...accounts] })
+      const lost = chainRead.unreachable?.() === true
+      if (lost !== (before.lost === true)) events.push(lost ? { name: 'disconnect', value: { ...DISCONNECTED } } : { name: 'connect', value: { chainId: chainIdHex(chain ?? MAINNET) } })
+      // What is subscribed to is read only while the page is connected and the chain is reached, under the same grant as a request for it.
+      const subscribed = accounts.length === 0 || lost || chain === undefined ? { events: [], told: {} } : await subscriptions.look(before as Readonly<Record<string, unknown>>, readFor(steps, chain))
+      return { do: 'events', value: [...events, ...subscribed.events], told: { accounts: [...accounts], ...(chain === undefined ? {} : { chain }), ...(lost || before.lost === true ? { lost } : {}), ...subscribed.told } }
     }
 
     return async (steps, start) => {
       if (start.kind === 'request') return await carryOut(steps, start)
       if (start.kind === 'watch') return await watch(steps, start.told)
-      // One wake for the whole door: the browser compares the chain with the one the last tick said and, when it moved, watches the pages again.
-      return { do: 'events', value: [], told: { chain: await chainOf(steps) } }
+      // One wake for the whole door: the browser compares what this says with what the last tick said and, when it moved, watches the pages again. The head is read only while a site
+      // holds a subscription.
+      const chain = await chainOf(steps)
+      const lost = chainRead.unreachable?.() === true
+      const head = subscriptions.any() ? await steps.read(async () => await readHead(context.use).catch(() => null)) : null
+      return { do: 'events', value: [], told: { chain, ...(lost ? { lost } : {}), ...(head === null ? {} : { head }) } }
     }
   }
 

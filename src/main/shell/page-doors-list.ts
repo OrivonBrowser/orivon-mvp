@@ -3,6 +3,7 @@
 // its shape only. Tied to Electron through the IPC.
 import { ipcMain } from 'electron'
 import type { IpcMainEvent } from 'electron'
+import type { PageDoorConnection, PageDoorOlder, PageDoorValue } from '../../contracts/index.js'
 import { PAGE_DOORS_CHANNEL } from '../channels.js'
 import { topFrameOrigin } from '../sessions/top-frame-origin.js'
 import type { ShellInstaller } from './shell-installers.js'
@@ -15,6 +16,10 @@ export interface DrawnDoor {
   readonly methods: readonly string[]
   readonly constants?: Readonly<Record<string, string | number | boolean>>
   readonly events?: readonly string[]
+  readonly values?: Readonly<Record<string, PageDoorValue>>
+  readonly connection?: PageDoorConnection
+  readonly older?: PageDoorOlder
+  readonly initialized?: true
   readonly failure: 'throws' | 'json-rpc'
   readonly announce?: { readonly event: string, readonly asks: string, readonly rdns: string } | { readonly list: string }
   readonly declined: { readonly code: number | string }

@@ -88,7 +88,7 @@ export function worldOf (options: WorldOptions = {}): World {
 }
 
 export interface HandlerDeps {
-  readonly chain?: () => Promise<number>
+  readonly chain?: (() => Promise<number>) & { readonly unreachable?: () => boolean }
   /** Told what each answer of accounts or of the chain gave a page, as the browser keeps it for the events. */
   readonly events?: { readonly told: (tab: unknown, origin: string, accounts: readonly string[]) => void, readonly toldChain: (tab: unknown, origin: string, chain: number) => void }
 }
@@ -97,7 +97,7 @@ export function handlerOf (overrides: HandlerDeps = {}) {
   const gone: string[] = []
   const chain = overrides.chain ?? (async (): Promise<number> => await Promise.resolve(1))
   const driver = createDoorDriver({
-    page: createEthPage({ chain: async () => await chain() }),
+    page: createEthPage({ chain: Object.assign(async () => await chain(), { unreachable: () => overrides.chain?.unreachable?.() === true }) }),
     coin: 'ETH_0_1',
     door: ETHEREUM_DOOR,
     rows: ETH_ROWS,

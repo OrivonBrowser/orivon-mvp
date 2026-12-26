@@ -53,6 +53,9 @@ afterAll(async () => {
   expect(await assertNoElectronSurvivors()).toEqual([])
 })
 
+/** The reads that reached the node since the call at `from`, the browser's own read of the chain aside: it answers `chainId` for any page that touches the provider. */
+const readsSince = (from: number): string[] => rpc.calls.slice(from).map((call) => call.method).filter((method) => method !== 'eth_chainId')
+
 async function dapp (): Promise<Dapp> {
   const server = await startAppServer({ '/': { type: 'text/html; charset=utf-8', body: '<!doctype html><title>dapp</title><body>dapp</body>' } })
   servers.push(server)
@@ -71,7 +74,7 @@ it('[app:ethereum-reads-after-connect] answers 4100 to a read before the connect
     expect(await request(where, method, params), method).toEqual(refused(4100))
   }
   expect(await questionGone(app)).toBe(true)
-  expect(rpc.calls).toHaveLength(before)
+  expect(readsSince(before)).toEqual([])
 
   await connect(where)
   const answers: Array<[string, unknown[], unknown]> = [
@@ -109,7 +112,7 @@ it('[app:ethereum-reads-after-connect] answers 4100 to a read before the connect
   const after = rpc.calls.length
   expect(await request(where, 'eth_blockNumber')).toEqual(refused(4100))
   expect(await request(where, 'eth_getBalance', [ACCOUNT, 'latest'])).toEqual(refused(4100))
-  expect(rpc.calls, 'a revoked connection reads nothing').toHaveLength(after)
+  expect(readsSince(after), 'a revoked connection reads nothing').toEqual([])
   expect(await noNativeDialogs(app)).toEqual([])
 }, QA_TEST_TIMEOUT_MS * 2)
 
