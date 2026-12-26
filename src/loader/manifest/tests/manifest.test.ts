@@ -735,6 +735,11 @@ describe('a name that is both a file and a folder', () => {
     expect(reason(parseManifest(minimal(extra)))).toMatch(/both as a file and as a folder/)
   })
 
+  it('reads back an installed bundle whose names differ only in case, as this disk holds them', () => {
+    expect(parseManifest(minimal({ assets: ['Docs', 'docs/intro.html'] }), { installed: true }).ok).toBe(true)
+    expect(reason(parseManifest(minimal({ assets: ['docs', 'docs/intro.html'] }), { installed: true }))).toMatch(/both as a file and as a folder/)
+  })
+
   it('accepts names that only begin alike', () => {
     expect(parseManifest(minimal({ assets: ['docs.html', 'docs-old/a.js', 'docs2/intro.html'] })).ok).toBe(true)
   })

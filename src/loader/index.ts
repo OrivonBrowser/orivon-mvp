@@ -257,7 +257,7 @@ async function pinnedManifest (storage: LoaderStorage, origin: string, pin: PinR
   if (leaf === undefined) return undefined
   const bytes = await storage.readAsset(origin, MANIFEST_PATH)
   if (bytes === undefined || await leafOf(MANIFEST_PATH, bytes.length, [bytes]) !== leaf) return undefined
-  const parsed = parseManifest(new TextDecoder().decode(bytes))
+  const parsed = parseManifest(new TextDecoder().decode(bytes), { installed: true })
   return parsed.ok ? parsed.manifest : undefined
 }
 

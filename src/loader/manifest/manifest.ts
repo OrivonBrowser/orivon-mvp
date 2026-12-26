@@ -49,6 +49,9 @@ export interface ManifestRejected {
 
 export type ManifestResult = ManifestOk | ManifestRejected
 
+/** `installed`: the manifest of a bundle already on this computer's disk, read back. */
+export interface ManifestSource { readonly installed?: boolean }
+
 /**
  * Parses and validates a manifest. `input` may be the raw JSON text fetched
  * from /.well-known/orivon.json, or an already-parsed value -- both untrusted
@@ -58,10 +61,10 @@ export type ManifestResult = ManifestOk | ManifestRejected
  * A caller that parses JSON itself and passes the resulting object owns the
  * size bound on that path; nothing in this codebase does that yet.
  */
-export function parseManifest (input: unknown): ManifestResult {
+export function parseManifest (input: unknown, { installed = false }: ManifestSource = {}): ManifestResult {
   try {
     const value = typeof input === 'string' ? parseJsonText(input) : input
-    return { ok: true, ...readManifest(value) }
+    return { ok: true, ...readManifest(value, installed) }
   } catch (error) {
     if (error instanceof ManifestInvalid) return { ok: false, reason: error.message }
     throw error // a bug in this file, not an untrusted-input outcome -- never swallowed
@@ -324,7 +327,7 @@ function readCrossOriginIsolated (value: Record<string, unknown>): true | undefi
 
 // --- top level ---------------------------------------------------------------
 
-function readManifest (value: unknown): Omit<ManifestOk, 'ok'> {
+function readManifest (value: unknown, installed: boolean): Omit<ManifestOk, 'ok'> {
   if (!isRecord(value)) reject(`manifest must be a JSON object, got ${describeValue(value)}`)
 
   const orivonApiVersion = ownProperty(value, 'orivonApiVersion', isAny)
@@ -369,7 +372,8 @@ function readManifest (value: unknown): Omit<ManifestOk, 'ok'> {
   validateRelativePath('entry', entry)
 
   const assets = readAssets(value, entry)
-  const clash = fileThatIsAlsoAFolder([entry, ...(assets ?? []), ...RESERVED_PATHS])
+  // A copy already on this disk holds the names apart here; only a new one has to do so on every system.
+  const clash = fileThatIsAlsoAFolder([entry, ...(assets ?? []), ...RESERVED_PATHS], installed)
   if (clash !== undefined) reject(`assets or entry list ${describeValue(clash)} both as a file and as a folder`)
 
   const capabilitiesRaw = ownProperty(value, 'capabilities', isAny)

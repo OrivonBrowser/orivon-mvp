@@ -277,7 +277,7 @@ const FAILED_VERIFICATION = 'the cached bundle failed re-verification against di
 
 /** The manifest `bytes` parse to, as a resolved bundle of `pin`, or why they do not. */
 function resolvedFrom (pin: PinRecord, bytes: Uint8Array | undefined): VerifiedBundleResult {
-  const manifestResult = bytes === undefined ? null : parseManifest(new TextDecoder().decode(bytes))
+  const manifestResult = bytes === undefined ? null : parseManifest(new TextDecoder().decode(bytes), { installed: true })
   if (manifestResult === null || !manifestResult.ok) {
     return { ok: false, reason: 'the cached manifest could not be read back' }
   }
