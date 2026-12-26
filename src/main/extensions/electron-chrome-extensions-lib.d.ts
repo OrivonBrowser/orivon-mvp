@@ -253,4 +253,6 @@ declare module 'orivon:crx-extensions-tab-capture' {
    * capture actually start for THIS tab" signal the safety net in
    * tab-capture.ts checks once, at the minted id's own validity window. */
   export function setTabCaptureConsumedCheck (check: (extensionId: string, targetTabId: number) => boolean): void
+  /** Told as a tab starts being captured and as the last capture of it ends. */
+  export function setTabCaptureStateListener (listener: (tab: WebContents, captured: boolean) => void): void
 }

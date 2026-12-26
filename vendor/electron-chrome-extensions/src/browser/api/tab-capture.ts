@@ -86,6 +86,14 @@ export function setTabCaptureConsumedCheck (check: ConsumedCheck): void {
   gConsumedCheck = check
 }
 
+/** Orivon patch: told as a tab starts being captured and as the last capture of it ends, so the embedder can show the
+ * person. A destroyed tab is reported too. Set once, before the first call (extension-host.ts). */
+type StateListener = (tab: Electron.WebContents, captured: boolean) => void
+let gStateListener: StateListener | undefined
+export function setTabCaptureStateListener (listener: StateListener): void {
+  gStateListener = listener
+}
+
 interface CapturedTabRecord {
   /** Captured once, the moment the tab is first seen here (still alive at
    * that point), and read from THIS field everywhere after -- never from
@@ -277,6 +285,7 @@ export class TabCaptureAPI {
       // "becoming a different page" the http(s) refusal cares
       // about.
       tab.on('did-navigate', onNavigate)
+      gStateListener?.(tab, true)
     }
     const isNewCapture = !record.capturedBy.has(extensionId)
     record.capturedBy.add(extensionId)
@@ -410,6 +419,7 @@ export class TabCaptureAPI {
         tab.removeListener('did-navigate', record.onNavigate)
         tab.setAudioMuted(record.previousMuted)
       }
+      gStateListener?.(tab, false)
     }
   }
 }

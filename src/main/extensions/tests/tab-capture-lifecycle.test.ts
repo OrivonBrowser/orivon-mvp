@@ -16,6 +16,7 @@ const {
   setTabCaptureInvocationCheck,
   setTabCaptureGrantRecorder,
   setTabCaptureConsumedCheck,
+  setTabCaptureStateListener,
 } = await import('../../../../vendor/electron-chrome-extensions/src/browser/api/tab-capture.js')
 
 /** A minimal stand-in for `Electron.WebContents`: real EventEmitter
@@ -454,5 +455,31 @@ describe('TabCaptureAPI: the actual consumer\'s teardown ends every capture that
     extensionUnloaded(EXT_B)
 
     expect(tab.audioMuted).toBe(true)
+  })
+})
+
+describe('TabCaptureAPI: the person is told while a tab is captured', () => {
+  it('says so once as the capture starts and once as the last one of the tab ends, a closed tab included', async () => {
+    const heard: Array<[unknown, boolean]> = []
+    setTabCaptureStateListener((tab, captured) => { heard.push([tab, captured]) })
+    const { session, extensionUnloaded } = fakeSession()
+    const tab = new FakeWebContents(1, HTTP_URL, session)
+    const closing = new FakeWebContents(3, HTTP_URL, session)
+    const consumer = new FakeWebContents(2, 'chrome-extension://ext-a/offscreen.html', session)
+    const tabs = new Map([[1, tab], [3, closing]])
+    const api = new TabCaptureAPI(fakeCtx(session, tabs), fakeOffscreen(consumer))
+    const capture = async (id: string, targetTabId: number): Promise<unknown> => await (api as any).getMediaStreamId({ extension: { id } }, { targetTabId })
+
+    await capture(EXT_A, 1)
+    await capture(EXT_B, 1)
+    expect(heard).toEqual([[tab, true]])
+    extensionUnloaded(EXT_A)
+    expect(heard).toEqual([[tab, true]])
+    extensionUnloaded(EXT_B)
+    expect(heard).toEqual([[tab, true], [tab, false]])
+
+    await capture(EXT_A, 3)
+    closing.destroy()
+    expect(heard.slice(2)).toEqual([[closing, true], [closing, false]])
   })
 })

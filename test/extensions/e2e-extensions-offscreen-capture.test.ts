@@ -192,6 +192,8 @@ describe('chrome.offscreen / chrome.runtime.getContexts / chrome.tabCapture', ()
         const mutedDuringCapture = await liveApp.evaluate(async ({ webContents }, tabId: number) =>
           webContents.fromId(tabId)?.audioMuted, tabId)
         check('the captured tab is muted locally during capture', mutedDuringCapture === true)
+        const marked = async (): Promise<boolean> => await chrome.evaluate(() => document.querySelector('.tab .tab-share.shared') !== null)
+        check('the captured tab carries the mark of a shared tab', await waitFor(marked, 5000).catch(() => false))
 
         // ---- exactly one document created, and it is this library's own ----
         const extWcCountAfter = await liveApp.evaluate(({ webContents }, id: string) =>
@@ -234,6 +236,7 @@ describe('chrome.offscreen / chrome.runtime.getContexts / chrome.tabCapture', ()
           (await liveApp.evaluate(async ({ webContents }, tabId: number) => webContents.fromId(tabId)?.audioMuted, tabId)) === false
         , 5000).catch(() => false)
         check('the tab is unmuted once the offscreen document closes, even though it is still open', unmutedAfterOffscreenClose)
+        check('and the mark goes with the capture', await waitFor(async () => !await marked(), 5000).catch(() => false))
 
         // ---- unmuted once the tab closes (the other real capture-end signal) ----
         // The captured tab is this window's only tab: closing it closes

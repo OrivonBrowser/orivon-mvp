@@ -22,10 +22,11 @@ import { callingExtensionId, setEventListenerFilter, setMessageSenderIdCheck, se
 import { setCookieHostAccessCheck } from 'orivon:crx-extensions-cookies'
 import { setTabUrlAccessCheck, setTabHostAccessCheck, setUrlPatternMatcher } from 'orivon:crx-extensions-tabs'
 import { setOpenPopupAnchor, setPopupHost, setTabCaptureInvocationRecorder } from 'orivon:crx-extensions-browser-action'
-import { setTabCaptureConsumedCheck, setTabCaptureGrantRecorder, setTabCaptureInvocationCheck } from 'orivon:crx-extensions-tab-capture'
+import { setTabCaptureConsumedCheck, setTabCaptureGrantRecorder, setTabCaptureInvocationCheck, setTabCaptureStateListener } from 'orivon:crx-extensions-tab-capture'
 import type { ShellServices } from '../shell/shell-services.js'
 import { setPageMenuItemsSource } from '../shell/page-menu-items.js'
 import type { SubsystemContext } from '../registry.js'
+import { setCapturedByExtension } from '../shell/signals/sharing.js'
 import { mintTabCaptureGrant, wasTabCaptureGrantConsumed } from '../sessions/tab-capture-grants.js'
 import { RUN_LAST, webRequestOwnerFor } from '../sessions/web-request-owner.js'
 import { matchesExtensionUrlPattern } from './url-pattern.js'
@@ -128,6 +129,8 @@ export function createExtensionHost (preloadPath: string): ElectronChromeExtensi
   setTabCaptureInvocationCheck(hasRecentInvocation)
   setTabCaptureGrantRecorder((extensionId, targetTabId) => { mintTabCaptureGrant(extensionId, targetTabId, Date.now()) })
   setTabCaptureConsumedCheck(wasTabCaptureGrantConsumed)
+  // A captured tab carries the mark a shared one does.
+  setTabCaptureStateListener(setCapturedByExtension)
   // Orivon patch (UPSTREAM.md patch 33): the activeTab-style
   // invocation ledger (extension-tab-invocation.ts) otherwise survives a
   // disable/uninstall/crash -- the same 'extension-unloaded' signal

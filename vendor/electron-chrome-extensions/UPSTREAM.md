@@ -1037,6 +1037,8 @@ and `api/common.ts`/`impl.ts` sit on the same import path and needed no patch of
     on their own, and `create` keeps no entry with a type, title or `enabled` the menu cannot take. Reason: one
     map keyed by the bare id let a later extension's entry replace an earlier one's, and one entry that threw
     removed every extension's.
+102. **A captured tab is reported.** `src/browser/api/tab-capture.ts`: `setTabCaptureStateListener` is told as a tab
+    starts being captured and as its last capture ends. Reason: the embedder marks the tab for the person.
 
 Nothing else changed; upstream code is not reformatted.
 

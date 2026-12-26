@@ -73,7 +73,8 @@ vi.mock('orivon:crx-extensions-browser-action', () => ({
 vi.mock('orivon:crx-extensions-tab-capture', () => ({
   setTabCaptureInvocationCheck: vi.fn(),
   setTabCaptureGrantRecorder: vi.fn(),
-  setTabCaptureConsumedCheck: vi.fn()
+  setTabCaptureConsumedCheck: vi.fn(),
+  setTabCaptureStateListener: vi.fn()
 }))
 
 const { createExtensionHost, attachExtensionShell, EXTENSIONS_LISTENER_ROOM } = await import('../extension-host.js')
