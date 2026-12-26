@@ -161,7 +161,7 @@ app.on('before-quit', (event) => {
 const SWEEP_DELAY_MS = 20_000
 
 /** `web-contents-created` takes a listener from each installer; past Node's default of ten it warns of a leak that is not one. */
-const APP_LISTENER_ROOM = 24
+const APP_LISTENER_ROOM = 32
 
 /** Called by `start.ts` when an error ends the process: the crash record the next start offers a report for. An error of Orivon's own is not the WebGPU-on-X11 switches' doing, so a start it ends does not count against them. */
 export function recordFatal (kind: string, error: unknown): void {
