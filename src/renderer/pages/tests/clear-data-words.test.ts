@@ -35,14 +35,14 @@ describe('the words of the Cached files option of Clear data', () => {
 
 describe('the domains Clear data names', () => {
   it('are the ones the profile\'s name resolvers resolve, joined with "or", in the history option, the cached files option and a failed forget', () => {
-    expect(historyHelp(DOMAINS)).toBe('Clearing all time also forgets which network each .alpha or .beta name was last found on.')
-    expect(historyHelp(['.alpha'])).toBe('Clearing all time also forgets which network each .alpha name was last found on.')
-    expect(historyHelp(['.alpha', '.beta', '.gamma'])).toBe('Clearing all time also forgets which network each .alpha, .beta or .gamma name was last found on.')
+    expect(historyHelp(DOMAINS)).toBe('Clearing all time also forgets which network each .alpha or .beta name was last found on. It also forgets, for each site, where you chose to load it from, the integrations you let it run for itself and which new versions of them you turned down.')
+    expect(historyHelp(['.alpha'])).toBe('Clearing all time also forgets which network each .alpha name was last found on. It also forgets, for each site, where you chose to load it from, the integrations you let it run for itself and which new versions of them you turned down.')
+    expect(historyHelp(['.alpha', '.beta', '.gamma'])).toBe('Clearing all time also forgets which network each .alpha, .beta or .gamma name was last found on. It also forgets, for each site, where you chose to load it from, the integrations you let it run for itself and which new versions of them you turned down.')
     expect(clearWords({ kind: 'failed', names: ['nameSchemes'] }, DOMAINS)).toBe('Could not clear which network each .alpha or .beta name was found on.')
   })
 
   it('are left out, with no domain named, while the profile holds no name resolver', () => {
-    expect(historyHelp([])).toBe('Clearing all time also forgets which network each name was last found on.')
+    expect(historyHelp([])).toBe('Clearing all time also forgets which network each name was last found on. It also forgets, for each site, where you chose to load it from, the integrations you let it run for itself and which new versions of them you turned down.')
     expect(cachedFilesHelp([])).toContain('which network each name was last found on')
     expect(clearWords({ kind: 'failed', names: ['nameSchemes'] })).toBe('Could not clear which network each name was found on.')
   })
