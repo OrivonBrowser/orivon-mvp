@@ -8,10 +8,10 @@ import { sheetProblem, sheetView } from '../setup-text.js'
 const slotClosed = vi.hoisted(() => vi.fn())
 vi.mock('../../overlays/tab-slots.js', () => ({ slotClosed }))
 
-function rig (): { handler: ReturnType<typeof setupSheetOverlay.attach>, window: unknown, openInternal: ReturnType<typeof vi.fn> } {
+function rig (kiosk = false): { handler: ReturnType<typeof setupSheetOverlay.attach>, window: unknown, openInternal: ReturnType<typeof vi.fn> } {
   const openInternal = vi.fn()
   const window = { tabs: { openInternal } }
-  return { handler: setupSheetOverlay.attach({ window, close: vi.fn() } as unknown as OverlayWindow), window, openInternal }
+  return { handler: setupSheetOverlay.attach({ window, services: { kiosk }, close: vi.fn() } as unknown as OverlayWindow), window, openInternal }
 }
 
 const BLOCKED_SHEET = { kind: 'blocked', name: 'L', differing: ['/a.js'], differingCount: 1, rootMatches: true } as const
@@ -135,5 +135,15 @@ describe('reporting the failure a sheet shows', () => {
     handler.closed?.('tab-switch')
     expect(handler.show?.(payload)).toMatchObject({ canReport: true })
     expect(seen).toHaveLength(1)
+  })
+})
+
+describe('the app-setup sheet in a kiosk', () => {
+  it('offers no report, and opens no page of Orivon\'s own', () => {
+    setProblemNoter(() => NOTE)
+    const { handler, openInternal } = rig(true)
+    expect(handler.show?.({ ...FAILED, problem: sheetProblem(FAILED_SHEET) })).toMatchObject({ canReport: false })
+    handler.request({ type: 'report', token: 'tok-f' })
+    expect(openInternal).not.toHaveBeenCalled()
   })
 })
