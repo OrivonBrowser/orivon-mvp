@@ -5,7 +5,7 @@
 //
 //   ORIVON_JVM_DIST=<dist> ORIVON_JVM_JAR=<tab.jar> node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/node-runtime/e2e-jvm-jar-java.test.ts
 import { afterAll, beforeAll, describe, it } from 'vitest'
-import { dialsAServer, doesItAll, isRefused, JAVA_TIMEOUT, keepsItsFiles, runsInTwoTabs, servesThePage, Sites, realJava, startsAnother } from './jvm-jar/cases.js'
+import { dialsAServer, doesItAll, isRefused, JAVA_TIMEOUT, keepsItsFiles, runsInTwoTabs, servesThePage, Sites, speaksTls, realJava, startsAnother } from './jvm-jar/cases.js'
 
 const FOLDER = process.env['ORIVON_JVM_DIST']
 const JAR = process.env['ORIVON_JVM_JAR']
@@ -24,6 +24,7 @@ describe.skipIf(!HAS_JAVA)(`Java itself, in the tab of a site that ships a jar${
 
   it('serves HTTP on loopback, which the page asks and shows in a frame', async () => { await servesThePage(sites) }, JAVA_TIMEOUT)
   it('dials a server by TCP, and sends it a datagram and gets one back', async () => { await dialsAServer(sites) }, JAVA_TIMEOUT)
+  it('speaks TLS as a server with a certificate of its own and as a client, and refuses one it does not trust', async () => { await speaksTls(sites) }, JAVA_TIMEOUT)
   it('starts a second Java', async () => { await startsAnother(sites) }, JAVA_TIMEOUT)
   it('writes a file that is there when its tab was closed and another opened', async () => { await keepsItsFiles(sites) }, JAVA_TIMEOUT)
   it('is refused by TCP and by UDP on a site that asked for no network, and nothing reaches the server', async () => { await isRefused(sites) }, JAVA_TIMEOUT)

@@ -7,6 +7,7 @@ import { createSocket } from 'node:dgram'
 import { readFileSync } from 'node:fs'
 import { connect, createServer, type AddressInfo } from 'node:net'
 import { join } from 'node:path'
+import { connect as connectTls } from 'node:tls'
 import { fileURLToPath } from 'node:url'
 import { gzipSync, inflateRawSync } from 'node:zlib'
 import { assertNoElectronSurvivors, launchElectron } from '../../support/launch-electron.mjs'
@@ -275,4 +276,33 @@ export async function doesItAll (sites: Sites): Promise<void> {
     code: 0
   })
   expect((await sites.ended(view, await sites.run(view, 'read', '/beside.txt'))).out).toEqual(['read written beside a server'])
+}
+
+/** A line sent over TLS to a server whose certificate alone is trusted, and its answer. */
+const askByTls = async (port: number, certificate: string): Promise<string> => await new Promise((resolve, reject) => {
+  const ca = `-----BEGIN CERTIFICATE-----\n${certificate}\n-----END CERTIFICATE-----\n`
+  const socket = connectTls({ host: '127.0.0.1', port, servername: 'localhost', ca }, () => { socket.write('hello from outside\n') })
+  let text = ''
+  socket.setEncoding('utf8').on('data', (chunk: string) => { text += chunk }).on('end', () => { resolve(text) }).on('error', reject)
+})
+
+/** Java alone: the stand-in has no TLS. */
+export async function speaksTls (sites: Sites): Promise<void> {
+  const view = await sites.open()
+  const [port] = sites.ports as [number]
+  const name = await sites.run(view, 'tls', String(port))
+  const { out: before } = await sites.until(view, name, ({ out }) => out.includes('waiting for another\n'))
+  expect(await askByTls(port, /^certificate (\S+)$/m.exec(before)?.[1] ?? '')).toBe('heard hello from outside\n')
+  expect(await sites.ended(view, name)).toEqual({
+    out: [
+      expect.stringMatching(/^certificate \S+$/),
+      'heard TLSv1.3 by TLS_AES_256_GCM_SHA384 from CN=localhost',
+      'heard TLSv1.2 by TLS_ECDHE_ECDSA_WITH_AES_256_GCM_SHA384 from CN=localhost',
+      expect.stringMatching(/^refused: .*unable to find valid certification path to requested target$/),
+      'waiting for another',
+      'done'
+    ],
+    err: '',
+    code: 0
+  })
 }
