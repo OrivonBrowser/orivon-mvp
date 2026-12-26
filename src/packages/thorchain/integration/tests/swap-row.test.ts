@@ -102,7 +102,7 @@ describe('prepare', () => {
     const answer = await prepare(r, leg, ETH_DESTINATION)
     expect(answer).toMatchObject({ input: leg.input, output: leg.output, target: BTC_VAULT })
     expect(answer.steps).toEqual([{ kind: 'deposit', to: BTC_VAULT, amount: leg.input, memo: `=:ETH.ETH:${ETH_DESTINATION}:${String(BigInt(leg.output) / 10n ** 10n)}`, feeRate: 3, sendBy: NOW + 600_000 }])
-    expect(readKeep(answer.keep)).toEqual({ source: 'BTC', payout: { chain: 'ETH', kind: 'ether', to: ETH_DESTINATION, asset: 'ETH.ETH', min: leg.output } })
+    expect(readKeep(answer.keep)).toEqual({ source: 'BTC', payout: { chain: 'ETH', kind: 'ether', to: ETH_DESTINATION, asset: 'ETH.ETH', min: leg.output }, sent: expect.stringMatching(/^\d+$/) as string })
   })
 
   it('answers the exact allowance and the deposit for a token in, to the pinned router, and they pass the browser\'s step rules', async () => {
