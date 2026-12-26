@@ -49,6 +49,7 @@ public surface of `src/contracts/` (named `contracts/<file>`).
 ### Changed
 
 - **uBlock Origin can be removed**, like any other integration.
+- **Chrome extensions run on Orivon's own code.** Toolbar icons are sharper, and notifications and menus answer as Chrome's do. If an extension misbehaves, tell us at `orivon://report`.
 - **Usage statistics are asked about again** if you had turned them on: a new report counts the integration packages you added through a Featured site.
 
 ### Fixed
