@@ -3,10 +3,10 @@ import type { Hex } from 'viem'
 import { describe, expect, it } from 'vitest'
 import type { IntegrationCallContext } from '../../../../contracts/index.js'
 import { keyOf } from '../../integration/name.js'
-import { REGISTRY, WRAPPER } from '../../integration/pins.js'
+import { LIMO_WRAPPER, REGISTRY, WRAPPER } from '../../integration/pins.js'
 import { MAX_BYTES } from '../managed.js'
 import type { LimoFetch } from '../managed.js'
-import { OG_LIMO_WRAPPER, createOgLimoNames } from '../resolver.js'
+import { createOgLimoNames } from '../resolver.js'
 
 const CID = 'bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi'
 const PERSON = `0x${'11'.repeat(20)}` as const
@@ -63,7 +63,7 @@ const told = async (promise: Promise<unknown>): Promise<Told> => {
 const NOTHING = { ownerDefault: null, records: [], provenance: { by: 'og.limo', proven: false } }
 
 describe('createOgLimoNames', () => {
-  it.each([['the 2022 wrapper', WRAPPER], ['the OG.LIMO wrapper', OG_LIMO_WRAPPER]])('answers the address og.limo keeps for a name %s holds, never as proven', async (_which, wrapper) => {
+  it.each([['the 2022 wrapper', WRAPPER], ['the OG.LIMO wrapper', LIMO_WRAPPER]])('answers the address og.limo keeps for a name %s holds, never as proven', async (_which, wrapper) => {
     const { resolve, requests, asked } = namesOver({ circus: wrapper }, managed('circus.og', `ipfs://${CID}`))
     expect(await resolve('circus.og')).toEqual({ ownerDefault: null, records: [{ type: 'ipfs', value: `ipfs://${CID}` }], provenance: { by: 'og.limo', proven: false } })
     expect(requests.map((request) => request.url)).toEqual(['https://og.limo/api/ipfs-site?name=circus.og'])

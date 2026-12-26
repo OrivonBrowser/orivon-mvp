@@ -1,13 +1,12 @@
 import { decodeFunctionResult, encodeFunctionData, parseAbi } from 'viem'
-import type { Address } from 'viem'
 import type { IntegrationCallContext } from '../../../contracts/index.js'
 import { ResolutionError } from '../../../protocols/resolution/records.js'
 import { ChainError } from '../integration/chain.js'
 import type { Chain } from '../integration/chain.js'
 import { ETHEREUM_CODE } from '../integration/declaration.js'
 import { sameAddress } from '../integration/hex.js'
-import { keyOf, ogLabelFromHost } from '../integration/name.js'
-import { REGISTRY, WRAPPER } from '../integration/pins.js'
+import { keyOf, ogNameFromHost } from '../integration/name.js'
+import { LIMO_WRAPPER, REGISTRY, WRAPPER } from '../integration/pins.js'
 import { useChain } from '../integration/use-chain.js'
 import type { Handle } from '../integration/use-chain.js'
 import { LimoFailure, askManaged } from './managed.js'
@@ -16,10 +15,7 @@ import type { LimoFetch } from './managed.js'
 // `NAMES_0_1` for `.og` from og.limo's own address for a name. og.limo is told a name only when the registry says, proven, that one of the two wrappers holds it, which
 // are the names it can serve. What comes back is og.limo's word alone, so it is never proven.
 
-/** The OG.LIMO wrapper, which holds in the registry the names wrapped through og.limo. */
-export const OG_LIMO_WRAPPER: Address = '0xba2bDaC52EFe7706cC7979e2728E957A0E392bde'
-
-const WRAPPERS: readonly Address[] = [WRAPPER, OG_LIMO_WRAPPER]
+const WRAPPERS = [WRAPPER, LIMO_WRAPPER] as const
 
 /** A name og.limo may be asked about: one label under `.og`, letters and digits with hyphens inside, 32 at most. */
 const LABEL = /^[a-z0-9](?:[a-z0-9-]{0,30}[a-z0-9])?$/
@@ -47,11 +43,11 @@ export interface OgLimoAnswer {
 const answerOf = (records: OgLimoAnswer['records']): OgLimoAnswer => ({ ownerDefault: null, records, provenance: { by: SOURCE, proven: false } })
 const nothing = (): OgLimoAnswer => answerOf([])
 
-/** The label of a host og.limo may be asked about, or null. */
+/** The label of a host og.limo may be asked about, or null: a sub-name is none, its root is not what was asked for. */
 function labelOf (host: string): string | null {
   try {
-    const label = ogLabelFromHost(host)
-    return LABEL.test(label) ? label : null
+    const { root, subs } = ogNameFromHost(host)
+    return subs.length === 0 && LABEL.test(root) ? root : null
   } catch (error) {
     if (error instanceof ResolutionError) return null
     throw error
