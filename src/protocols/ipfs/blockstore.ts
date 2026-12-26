@@ -52,6 +52,18 @@ export interface OpenBudget {
   bytes: number
 }
 
+/** How many blocks one open reads before it lets the page's other work run. */
+const BLOCKS_PER_TURN = 64
+
+/** The next turn of the event loop, by a message: a timer of a hidden page is slowed. */
+async function nextTurn (): Promise<void> {
+  await new Promise<void>((resolve) => {
+    const { port1, port2 } = new MessageChannel()
+    port1.onmessage = () => { port1.close(); resolve() }
+    port2.postMessage(null)
+  })
+}
+
 /**
  * The exporter's view for one open: every `get` counts against the
  * open's block and byte limits, cache hits included, since a depth bomb
@@ -60,8 +72,11 @@ export interface OpenBudget {
 export function blockstoreFor (source: BlockSource, budget: OpenBudget, signal: AbortSignal, onRefusal: (refusal: Refusal) => void): { get: (cid: CID) => AsyncGenerator<Uint8Array> } {
   return {
     async * get (cid: CID) {
+      // A block held in memory comes back without a turn of the event loop, so a long walk of them is stopped, and paused, here.
+      signal.throwIfAborted()
       budget.blocks++
       if (budget.blocks > source.limits.maxBlocksPerOpen) throw new ResolutionError('unverifiable', `more than ${String(source.limits.maxBlocksPerOpen)} blocks for one request`)
+      if (budget.blocks % BLOCKS_PER_TURN === 0) await nextTurn()
       const bytes = await source.get(cid, signal, onRefusal)
       budget.bytes += bytes.length
       if (budget.bytes > source.limits.maxBytesPerOpen) throw new ResolutionError('unverifiable', `more than ${String(source.limits.maxBytesPerOpen)} bytes for one request`)
