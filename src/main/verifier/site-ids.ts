@@ -240,12 +240,14 @@ export class SiteIds {
    */
   hand (host: string, { owner, through, profile }: SiteIdSpace): string {
     const state = this.usable()
-    const tag = this.tagOf(owner, profile)
-    const generation = state.generations.get(tag) ?? 0
-    // A pair ends with the owner's Delete and with the removal of `through`, so it is made over both generations and recorded for both tags.
-    const pair = through === undefined ? undefined : { through, tag: this.tagOf(through, profile) }
+    let tag: string
+    let pair: { readonly through: string, readonly tag: string } | undefined
     let id: string
     try {
+      tag = this.tagOf(owner, profile)
+      const generation = state.generations.get(tag) ?? 0
+      // A pair ends with the owner's Delete and with the removal of `through`, so it is made over both generations and recorded for both tags.
+      pair = through === undefined ? undefined : { through, tag: this.tagOf(through, profile) }
       id = pair === undefined ? siteIdOf(this.salt(), owner, generation, profile) : siteIdOf(this.salt(), nestedSpacePrincipal(owner, pair.through, generation, state.generations.get(pair.tag) ?? 0), 0, profile)
     } catch {
       throw fail('unavailable', 'the id of the site this call serves cannot be named')
@@ -283,11 +285,11 @@ export class SiteIds {
 
   /**
    * A Delete retired the principal `owner` in `profile`: the id of the site and the ids of its pairs there end, and the next call made for it is handed a new one. Every host that was handed one is owed it, and its
-   * sender is asked to tell it in the turn after. Only a site's id ends here: an integration's own id ends with its removal (`endOwn`), never with the Delete of a site it was offered by. A file that cannot be used names no id, so there is nothing to end.
+   * sender is asked to tell it in the turn after. Only a site's id ends here: an integration's own id ends with its removal (`endOwn`), never with the Delete of a site it was offered by. A file or a salt that cannot be used names no id, so there is nothing to end.
    */
   end (owner: string, profile?: Profile): void {
     if (parsePrincipal(owner)?.kind !== 'site') return
-    this.ending([this.tagOf(owner, profile)])
+    this.ending(owner, [profile])
   }
 
   /**
@@ -296,15 +298,18 @@ export class SiteIds {
    */
   endOwn (owner: string): void {
     if (parsePrincipal(owner)?.kind === 'site') return
-    this.ending([undefined, ...allProfiles()].map((profile) => this.tagOf(owner, profile)))
+    this.ending(owner, [undefined, ...allProfiles()])
   }
 
-  /** Names the ids of `tags` anew, owes each host the ones it was handed, and writes the file at once: a quit must not lose an ending. */
-  private ending (tags: readonly string[]): void {
+  /** Names the ids of `owner` in `profiles` anew, owes each host the ones it was handed, and writes the file at once: a quit must not lose an ending. */
+  private ending (owner: string, profiles: ReadonlyArray<Profile | undefined>): void {
     let state: State
+    let tags: readonly string[]
     try {
       state = this.loaded()
+      tags = profiles.map((profile) => this.tagOf(owner, profile))
     } catch {
+      // Without the file or the salt no id can be named, and the Delete or removal this is part of goes on.
       return
     }
     for (const tag of tags) {
