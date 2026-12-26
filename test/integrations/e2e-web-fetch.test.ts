@@ -289,7 +289,7 @@ it('[app:web-fetch-0-1-is-offered-to-a-site-and-read-by-it] a Web3site that asks
     expect((await run.record()).at(-1), 'the record names the site, and the website, never an address past it').toMatchObject({ caller: site.origin, origin: originA(), outcome: 'read' })
     expect(JSON.stringify(await run.record())).not.toContain('/plain')
     const kept = JSON.parse(run.answersFile() ?? '{}') as { allowed?: Array<{ caller: string, origin: string }> }
-    expect(kept.allowed?.map(({ caller, origin }) => `${caller} ${origin}`), 'the yes is kept by the site and the website').toContain(`${site.origin} ${originA()}`)
+    expect(kept.allowed?.some(({ caller }) => caller === site.origin), 'a loopback site\'s yes is for the run: another server may hold that address next').toBe(false)
   } finally {
     await site.close()
   }
@@ -321,7 +321,7 @@ it('[app:web-fetch-0-1-asks-a-site-for-itself] a second site that asks for the c
     expect(await other).toMatchObject({ value: { text: 'Landed on the other website.' } })
     const kept = JSON.parse(run.answersFile() ?? '{}') as { allowed?: Array<{ caller: string, origin: string }> }
     const mine = (kept.allowed ?? []).filter(({ caller }) => caller === site.origin).map(({ origin }) => origin)
-    expect(mine, 'the yes is this site\'s and the no was not kept in the file').toEqual([`https://${HOST_B}:${String(run.pages.port)}`])
+    expect(mine, 'nothing of a loopback site is written to the file').toEqual([])
     expect((kept.allowed ?? []).some(({ caller }) => caller === READER), 'the integration\'s yes is still the integration\'s').toBe(true)
   } finally {
     await site.close()
@@ -361,7 +361,7 @@ it('[app:web-fetch-0-1-refuse-all-ends-a-sites-questions-for-the-run] Refuse all
     expect(await callCode(site, view, FETCH_CODE, 'fetchText', [urlA('/plain')]), 'the website the site was allowed is still read, so its grant stands').toMatchObject({ value: { text: 'Plain text page.\nSecond line.' } })
 
     const kept = JSON.parse(run.answersFile() ?? '{}') as { allowed?: Array<{ caller: string, origin: string }> }
-    expect((kept.allowed ?? []).filter(({ caller }) => caller === site.origin).map(({ origin }) => origin), 'the file holds the Allow and nothing of the refusal').toEqual([originA()])
+    expect((kept.allowed ?? []).filter(({ caller }) => caller === site.origin), 'nothing of a loopback site is written to the file').toEqual([])
     expect(run.answersFile()).not.toMatch(/refus|deny|denied/i)
     const counts = await run.answers()
     expect(counts.refusedAll, 'the report counts the refusal').toBe(before + 1)

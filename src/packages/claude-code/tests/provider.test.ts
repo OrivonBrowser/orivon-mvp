@@ -302,8 +302,8 @@ describe('the models and the report', () => {
     const r = rig()
     const models = async (): Promise<unknown> => await (r.provider.implementation['models'] as () => Promise<unknown>)()
     expect(await models()).toEqual([
-      { id: 'default', name: 'Default', contextTokens: 200_000, outputTokens: 32_000, tools: true, images: true, known: { id: 'claude-opus-4-8', name: 'Default' } },
-      { id: 'haiku', name: 'Haiku', contextTokens: 200_000, outputTokens: 32_000, tools: true, images: true, known: { id: 'claude-haiku-4-5', name: 'Haiku' } }
+      { id: 'default', name: 'Default', contextTokens: 200_000, outputTokens: 32_000, tools: true, images: true, known: { id: 'claude-opus-4-8', name: 'Claude Opus 4.8' } },
+      { id: 'haiku', name: 'Haiku', contextTokens: 200_000, outputTokens: 32_000, tools: true, images: true, known: { id: 'claude-haiku-4-5', name: 'Claude Haiku 4.5' } }
     ])
     await models()
     expect(r.fake.records().filter((record) => record['args'] !== undefined && record['servers'] === undefined)).toHaveLength(1)
