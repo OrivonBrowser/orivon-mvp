@@ -610,7 +610,9 @@ Lite, Dark Reader, Bitwarden, MetaMask, and the optional full uBlock Origin) thr
 (Volume Master, opt-in via `ORIVON_VOLUME_MASTER_DIR`) through
 `test/extensions/e2e-extensions-offscreen-capture.test.ts`; plus a full `chrome.*` namespace sweep across a
 service worker, popup, options page, a `side_panel`-declared tab, a sandboxed page and content
-scripts (isolated and MAIN world, MV2 and MV3), run with the Chromium sandbox on.
+scripts (isolated and MAIN world, MV2 and MV3), run with the Chromium sandbox on. Every namespace, member,
+manifest key and permission in Chrome's extension reference has a row or is named in one; "measured" says a
+fixture called it in the running browser.
 
 ### Table 7a: Install, update and lifecycle
 
@@ -620,6 +622,7 @@ scripts (isolated and MAIN world, MV2 and MV3), run with the Chromium sandbox on
 | Install: `.zip` | ✅ | Symlink entries and path-traversal entries refused |
 | Install: `.crx` (CRX3) | ✅ | Needs the developer's own signature; Orivon's own verifier, not the library's |
 | Install and update from the Chrome Web Store | ✅ | The store's own "Add to Chrome" button, driven from the store page; developer signature and the store's publisher proof both checked before any bytes are kept (`ADR-0043`). The page keeps its own store API through every extension load beside it, and a private window's store page refuses installs |
+| Install and update from a Web3site that carries the extension | ✅ | The site's manifest names a CRX3 file among its own files and that file's SHA-256; it is installed only when the verified bytes match and carry the developer's proof, and follows the versions the site declares. One that asks for more asks again, and none is taken once another account controls the site's name (`install-site-runner.ts`) |
 | A held-back update that would widen host access or add a warned permission | ✅ | Shown as pending, not installed silently (T19 subset rule) |
 | Stable id across updates | ✅ | Every loaded copy carries a `key` |
 | Enable / disable | ✅ | Registry entry toggle |
@@ -630,7 +633,10 @@ scripts (isolated and MAIN world, MV2 and MV3), run with the Chromium sandbox on
 | An extension's own errors/crash log page | ❌ | No error log; the extensions page has no errors view |
 | Load warning for a permission this build actually provides (`bookmarks`, `contextMenus`, `cookies`, `history`, `notifications`, `search`, `topSites`, `webNavigation`, others in 7c) | ✅ | Loads without the "Permission '\<name\>' is unknown" line; a permission this build does not provide still logs it (`extension-known-permissions.ts`) |
 | Install prompt: what an extension may later ask for | ✅ | Lists up to six optional permissions and sites under "It may later ask for" (`src/broker/policy/extension-manifest.ts`) |
+| Install prompt: how far the extension reaches | ✅ | One question for every way in, with a row for its sites and one for each standard it uses in the colour of its risk, and the Web3 Score of a copy a site carries; a high risk needs two presses (`extension-install-question.ts`) |
+| Turned off by the revocation list | ✅ | Only an extension a Web3site carries, named by its file's hash or its site: switched off, not loaded, and not switched on again while the list names it; one from the store, a file or a folder is named by nothing (`revoked-extensions.ts`) |
 | Install in a private window | ❌ | Every install route refuses there (`install-private.ts`); only the extensions allowed in private windows run, as copies |
+| Install a theme (a manifest with a `theme` key) | ❌ | Loads as an extension that does nothing: no colour or image of the browser changes (measured) |
 
 ### Table 7b: Manifest keys
 
@@ -643,38 +649,61 @@ scripts (isolated and MAIN world, MV2 and MV3), run with the Chromium sandbox on
 | `content_scripts`: `all_frames` | ✅ | Confirmed in a same-origin `<iframe>`, MV2 and MV3 alike |
 | `content_scripts`: `match_about_blank` | ✅ | Confirmed in an `about:blank` `<iframe>`, MV2 and MV3 alike |
 | `content_scripts`: `run_at` | ✅ | `document_idle` measured |
+| `content_scripts`: `exclude_matches`, `include_globs`, `exclude_globs` | ✅ | Each one measured letting a script run or keeping it out |
+| `content_scripts`: `match_origin_as_fallback` | ✅ | The script runs in `data:`, `blob:` and `about:blank` frames of a matching page (measured) |
 | `background.service_worker`, `"type": "module"` | ✅ | The worker's first start after a fresh load is reloaded once to receive events it raced (Table 7d) |
 | `background.scripts` (MV2 persistent page) | ✅ | Loads (a deprecation warning only, does not block); reachable with the same full extension-page API surface as MV3's service worker |
+| `background.persistent: false` (MV2 event page) | ❌ | The page is not started with the browser and no browser event wakes it: it runs only when another page of the extension calls `runtime.getBackgroundPage`, sleeps again after some seconds, and misses every `tabs` event meanwhile (measured) |
 | `action` (MV3) / `browser_action` (MV2): `default_popup`, `default_icon`, `default_title` | ✅ | Toolbar button when pinned, badge and popup; an unpinned extension runs from the Extensions menu. The popup opens inside the window, under its button (the Extensions button for one run from the menu), at the size of its page |
+| `page_action` (MV2) | ❌ | Not read: no button of its own, and `chrome.pageAction` is absent |
 | `options_page` | ✅ | Opens in a tab |
 | `options_ui` | ⚠️ | Opens in a tab, same as `options_page`; the embedded (`open_in_new_tab: false`) mode is not implemented |
 | `chrome_url_overrides` (`newtab`, `history`, `bookmarks`) | ❌ | Not honoured: a new tab shows Orivon's own dashboard, History and Bookmarks their own pages; an extension's page can still be opened as a tab with `chrome.tabs.create` |
 | `devtools_page` | ✅ | Runs in the DevTools frame and `chrome.devtools.panels.create` calls back (`vendor/electron-chrome-extensions/UPSTREAM.md`, `test/extensions/e2e-extensions-sweep.test.ts`) |
 | `web_accessible_resources` | ✅ | Tracked for the install prompt; Chromium enforces the resource list itself |
 | `externally_connectable` | ✅ | Chromium's own: a page whose address matches gets `chrome.runtime.sendMessage` and `connect`, and the extension's `onMessageExternal` and `onConnectExternal` fire; no Orivon code; the sender's `tab` carries `windowId` 0 |
-| `commands` | ✅ | Suggested keys are bound when free; `_execute_action` activates the extension; rebinding at `orivon://settings/integrations/type/extension/shortcuts`; Orivon's own shortcuts win; macOS key names are not run on a Mac (`extension-commands.ts`, `extension-commands-runner.ts`) |
+| `commands` | ✅ | Suggested keys are bound when free; `_execute_action` activates the extension; rebinding at `orivon://settings/integrations/type/extension/shortcuts`; Orivon's own shortcuts win; macOS key names are not run on a Mac; `"global": true` is not read, so a key works only while an Orivon window has the keyboard (`extension-commands.ts`, `extension-commands-runner.ts`) |
 | `omnibox` | ❌ | Orivon's own address bar is unrelated code |
 | `side_panel` | ✅ | `default_path` is the panel every tab shows until `chrome.sidePanel.setOptions` says otherwise, in the window's side panel (Table 7c, 7d) |
 | `host_permissions` | ✅ | Gates `chrome.cookies`/`chrome.tabs`/`insertCSS`/`webNavigation` API access; an optional site the person allowed counts at once (`granted-host-rule.ts`) |
 | `optional_permissions` / `optional_host_permissions` | ✅ | Asked in an Orivon sheet, only for what the manifest declares (`permissions-api.ts`); kept in `prefs.json` across restarts; `remove` takes it back; Orivon's own checks follow at once, Chromium's own at the extension's next quiet reload (`manifest-stage-granted.ts`) |
-| `incognito` (`spanning`/`split`/`not_allowed`) | ➖ | Moot: no private window runs any extension |
+| `incognito` (`spanning`/`split`/`not_allowed`) | ❌ | Not read: the person's "Run in private windows" switch alone decides, for a `not_allowed` extension too (Table 7d) |
 | `storage.managed_schema` | ❌ | No enterprise policy delivery in this build |
 | `declarative_net_request` (ruleset key) | ✅ | Each `rule_resources` ruleset is read and applied by Orivon, enabled or not as the manifest says (`dnr/dnr-runner.ts`, `extensions-dnr.ts`) |
 | `content_security_policy` | ✅ | Chromium enforces an `extension_pages` policy (measured: inline script, `eval` and remote scripts blocked); a policy with `'unsafe-eval'` makes the load fail |
 | `sandbox` (sandboxed pages) | ⚠️ | No `chrome.*` from the library and Chrome's own CSP `sandbox`, an opaque origin (`d-0208`); a doubled-slash spelling of the page still answers `chrome.tabs.query` (A303) |
-| `file_browser_handlers`, `file_handlers` | ➖ | ChromeOS / native file-handler surfaces with no equivalent here |
+| `file_browser_handlers`, `file_handlers`, `file_system_provider_capabilities`, `input_components` | ➖ | ChromeOS / native file-handler surfaces with no equivalent here |
 | `default_locale`, `_locales/*/messages.json` (`__MSG_...`) | ✅ | The extensions page resolves a name/description/icon reference the same way Chrome does |
 | `oauth2` | ❌ | No `chrome.identity` (Table 7c), so this key drives nothing |
 | `key` | ✅ | Read the way Chromium reads it, used to keep an id stable; refused if it does not parse |
 | `minimum_chrome_version` | ❌ | Not read or enforced |
 | `update_url` | ✅ | Tracked as a manifest fact; a Chrome Web Store install's own updater is Orivon's path, not this key |
-| `homepage_url`, `short_name`, `version_name` | ❌ | Not read |
+| `homepage_url`, `short_name`, `version_name`, `author` | ❌ | Not read |
 | `export` / `import` (shared modules) | ❌ | Not read |
 | `tts_engine` | ❌ | No `chrome.tts`/`chrome.ttsEngine` (Table 7c) |
 | `cross_origin_embedder_policy` / `cross_origin_opener_policy` | ⚠️ | Chromium's own enforcement; not separately measured |
 | `mime_types_handler`, `chrome_settings_overrides`, `requirements` | ❌ | Not read |
-| A top-level `orivon` key | 🚫 | Refused outright: the whole manifest is rejected rather than partly honoured |
+| A top-level `orivon` key | ✅ | `{ "codes": [...] }`, at most 16 official standard codes, each a row of the install question; anything else under the key refuses the whole manifest (`src/broker/policy/extension-orivon-key.ts`) |
+| `permissions` | ✅ | Each name gives the API of the same name (Table 7c); the names with no API of their own are listed next |
 | An unknown key or permission | ✅ | Loads; an unknown permission only logs a console warning, never fails the load |
+
+**Permissions with no API of their own name:**
+
+| Permission | Works | Note |
+|---|---|---|
+| `activeTab` | ❌ | Gives no access to the page (Table 7d) |
+| `background` | ❌ | Not read: Orivon does not stay running for an extension |
+| `clipboardRead` | ❌ | `navigator.clipboard.readText()` is refused in an extension's page, and `document.execCommand('paste')` returns `false` there and in a content script (measured): no rule of the permission gate allows it |
+| `clipboardWrite` | ✅ | `navigator.clipboard.writeText()` and `document.execCommand('copy')` work in an extension's page, with the permission or without it (measured) |
+| `declarativeNetRequestWithHostAccess` | ✅ | Rules apply on the sites the extension has host access to (a block rule measured) |
+| `declarativeNetRequestFeedback` | ✅ | Gives `getMatchedRules` (measured) and `onRuleMatchedDebug`; without it neither tells the extension anything |
+| `downloads.open`, `downloads.ui` | ❌ | `chrome.downloads` does nothing (Table 7c) |
+| `favicon` | ❌ | A request for `/_favicon/?pageUrl=...` is never answered, so an image waits for ever (measured) |
+| `geolocation` | ❌ | `navigator.geolocation` in an extension's page answers "User denied Geolocation" and nobody is asked (measured) |
+| `identity.email` | ❌ | No `chrome.identity` (Table 7c) |
+| `nativeMessaging` | 🚫 | Refused (Table 7c) |
+| `unlimitedStorage` | ✅ | `storage.local` takes a 12 MiB item with it and refuses the same item without it (measured) |
+| `webRequestBlocking` | ✅ | Manifest version 2 only, as in Chrome (Table 7c, `webRequest`) |
 
 ### Table 7c: `chrome.*` API namespaces
 
@@ -692,14 +721,16 @@ is not the same as it doing anything: read the note, not just the symbol.
 | `contextMenus` | ✅ | `create`/`remove`/`removeAll`/`onClicked` work; `update` is a no-op; an extension's items show in the right-click menu of an ordinary tab, a granted site's included (not an Orivon page, the new-tab page or a kiosk) and in its toolbar icon's menu; the items live in memory, so an extension that creates them once, in `onInstalled`, loses them when it is disabled, reloaded or Orivon restarts (`vendor/electron-chrome-extensions/src/renderer/index.ts`, `src/main/shell/page-menu-items.ts`) |
 | `cookies` | ✅ | `get`/`getAll`/`set`/`remove`/`getAllCookieStores`/`onChanged`, gated on the `cookies` permission and per-URL host access |
 | `devtools.inspectedWindow`, `devtools.network`, `devtools.panels` | ✅ | Native to Electron |
+| `devtools.performance`, `devtools.recorder` | ⚠️ | Both exist in a `devtools_page`, with `onProfilingStarted` and `registerRecorderExtensionPlugin` (measured); neither was used |
 | `dns` | ⚠️ | `chrome.dns.resolve` exists as a real function, not exercised in measurement; dev-channel-only in real Chrome too |
+| `dom` | ✅ | `openOrClosedShadowRoot` is there in every context, and gives a content script the closed shadow root of an element (measured) |
 | `downloads` | ⚠️ | Every method and event is a declared no-op stub; nothing downloads, cancels or reports |
-| `extension` | ⚠️ | `isAllowedFileSchemeAccess`/`isAllowedIncognitoAccess` always answer `false`; `getViews` always `[]` |
+| `extension` | ⚠️ | `isAllowedFileSchemeAccess`/`isAllowedIncognitoAccess` always answer `false`, the second even where the person has allowed private windows; `getViews` always `[]` |
 | `history` | ✅ | `search` (24 hours by default), `addUrl`, `deleteUrl`, `deleteRange`, `deleteAll`, `onVisited` and `onVisitRemoved` over Orivon's history; `getVisits` returns one visit per address; `onVisitRemoved` covers the newest 200 pages; every page of the person's one history is listed and deleted, a granted site's and an app run from its pinned copy's included (`api/history-api.ts`) |
 | `i18n` | ✅ | `getMessage` resolves the real `_locales` string; `getUILanguage` and `getAcceptLanguages` answer from the system locale (measured: `en-GB`) |
 | `idle` | ✅ | `queryState()` measured returning `"active"` |
 | `management` | ⚠️ | Only `getPermissionWarningsByManifest` and `getSelf` are real; `uninstallSelf` rejects with "Unknown error." and removes nothing (measured: the extension stays loaded and registered); `getAll` is not a function |
-| `notifications` | ⚠️ | `create` builds an OS notification (measured with a stand-in class: `priority` and `requireInteraction` map to urgency and timeout, `buttons` are ignored); `clear`/`getAll`/`update` and three events present; `onPermissionLevelChanged` and `onShowSettings` are missing |
+| `notifications` | ⚠️ | `create` builds an OS notification (measured with a stand-in class: `priority` and `requireInteraction` map to urgency and timeout, `buttons` are ignored); `clear`/`getAll`/`update` and three events present, of which `onButtonClicked` never fires; `onPermissionLevelChanged` and `onShowSettings` are missing |
 | `offscreen` | ✅ | `createDocument`/`closeDocument`/`hasDocument`; one document per extension, in no window, with no `window.open` and no navigation off the extension |
 | `permissions` | ✅ | `contains`/`getAll`/`request`/`remove`, `addHostAccessRequest`/`removeHostAccessRequest` and `onAdded`/`onRemoved`; a request is asked in a sheet and `remove` takes a grant back (`permissions-api.ts`, `preload/extension-apis/permissions.ts`) |
 | `power` | ✅ | `requestKeepAwake`/`releaseKeepAwake` callable; not independently verified to keep the OS awake |
@@ -719,17 +750,50 @@ is not the same as it doing anything: read the note, not just the symbol.
 | `tabCapture` | ✅ | `getMediaStreamId`/`getCapturedTabs`/`onStatusChanged`; needs the extension invoked on that tab, by its toolbar icon, its row in the Extensions menu or its command key; only an http(s) tab, a granted site's included; the tab is muted locally while captured |
 | `tabs` | ⚠️ | A rich working set, filtered by permission/host access; `pinned` comes from the tab's record; `update({ muted })` mutes the tab and `update({ pinned })` is ignored; `mutedInfo` can lag a mute made from Orivon's own strip; `captureVisibleTab`, `duplicate`, `move`, `highlight`, `discard` and `group` are not functions; a sleeping tab reads `discarded: true` with the address and title it wakes to, and `groupId` is always -1 (`src/main/extensions/extension-tab-details.ts`); with two windows, `query` answers `currentWindow` for the window the caller is in (a popup's own, a background page's last focused) and each toolbar acts on its own window's active tab; a tab dragged to another window keeps its id and fires `onDetached` and `onAttached` |
 | `topSites` | ✅ | The most visited web addresses from history, up to ten, one per site (`api/history-api.ts`) |
-| `userScripts` | ⚠️ | Every method resolves as a no-op; no user-script world runs |
-| `webNavigation` | ✅ | `getFrame`/`getAllFrames` and the full event set work |
+| `userScripts` | ⚠️ | `register`, `update`, `unregister`, `getScripts` and `configureWorld` resolve and do nothing; `execute`, `getWorldConfigurations` and `resetWorldConfiguration` are absent; no user-script world runs |
+| `webNavigation` | ⚠️ | `getFrame`/`getAllFrames` work, and `onBeforeNavigate`, `onCommitted`, `onDOMContentLoaded`, `onCompleted`, `onCreatedNavigationTarget` and `onHistoryStateUpdated` fire; `onErrorOccurred`, `onReferenceFragmentUpdated` and `onTabReplaced` never do: a refused connection tells the extension nothing, and a change of the fragment arrives as `onHistoryStateUpdated` (measured) |
 | `webRequest` | ✅ | All nine events, served by Orivon from the session's own handlers (`ADR-0053`): blocking `onBeforeRequest`/`onBeforeSendHeaders`/`onHeadersReceived` (cancel, redirect, header changes) for a manifest version 2 extension holding `webRequestBlocking`, observing for any holder of `webRequest`; full uBlock Origin blocks with it (measured). An extension sees a page's requests in the default session it has host access to, never Orivon's own, an `orivon:` page's, another extension's or the Chrome Web Store's, and a granted site's like any other's; a blocking answer is waited for 10 seconds at most, and `Host` cannot be changed. `onAuthRequired` never fires, `requestBody` has raw bytes only, a worker's listeners hear events only while it runs, and a page's `fetch()` cannot follow a redirect to the extension's own file (A350) |
 | `declarativeNetRequest` | ✅ | Static, dynamic and session rules, applied by Orivon (`ADR-0051`); `responseHeaders` conditions are refused; websites' worker requests are not matched. Static rules past 30,000 per extension draw on a shared pool of 300,000, and its constants and enums (the `MAX_NUMBER_OF_*` rule limits, `GETMATCHEDRULES_QUOTA_INTERVAL`, `ResourceType`, `UnsupportedRegexReason` and the rest) are present, the quota constants holding Chrome's values while the engine enforces no unsafe-rule quota and no `getMatchedRules` call limit; a `regexFilter` is matched by RE2 (`re2js`) as in Chrome, so one over 2,048 characters, too large once compiled, or with a backreference or lookaround, is refused (`isRegexSupported` answers `syntaxError` or `memoryLimitExceeded`), and the Chrome Web Store is out of every rule's reach; `RuleConditionKeys` lists only the keys the engine evaluates, so it has no `TOP_DOMAINS` |
 | `windows` | ⚠️ | A rich working set, filtered the same as `tabs`; `create({ type: 'popup' })` (and the deprecated `'panel'`) makes a window that reports `type: 'popup'` (every other window is `normal`) and honours `width`, `height`, `left`, `top` (held inside the display the window overlaps most, above the shell window's smallest size) and `focused: false`; `getAll` and `getLastFocused` honour `windowTypes`; `update` honours `left`, `top`, `width`, `height`, `focused: true` and `drawAttention`, restores a maximized, fullscreen or minimized window before it applies bounds (as Chrome does), and refuses the combinations Chrome refuses; a tab opened with no `windowId` goes to the last focused ordinary window, not to a popup; a popup window is an ordinary shell window with its tab strip, not a chromeless one (`extension-host-impl.ts`, `test/extensions/e2e-extensions-dapp-requests.test.ts`) |
+
+**Members the rows above say nothing of:**
+
+| Member | Works | Note |
+|---|---|---|
+| `bookmarks.ROOT_NODE_ID`, `contextMenus.ACTION_MENU_TOP_LEVEL_LIMIT` | ❌ | The constants are absent |
+| `clipboard.setImageData`, `clipboard.onClipboardDataChanged` | ❌ | There with `clipboardWrite`, but the call is an "Unknown Extension API" in the log: its callback runs and nothing is copied (measured) |
+| `cookies.getPartitionKey` | ❌ | Absent |
+| `declarativeNetRequest.updateStaticRules`, `getDisabledRuleIds` | ❌ | Absent: a static rule cannot be turned off alone, only its ruleset |
+| `downloads.setShelfEnabled` | ❌ | Absent |
+| `extension.getBackgroundPage`, `runtime.getBackgroundPage` | ✅ | Give a manifest version 2 extension its background page; `undefined` for a service worker (measured) |
+| `extension.getURL` | ✅ | Manifest version 2 only, as in Chrome |
+| `extension.getExtensionTabs`, `sendRequest`, `onRequest`, `onRequestExternal`, `setUpdateUrlData`, `lastError` | ❌ | Absent in both manifest versions; `runtime.lastError` works |
+| `idle.getAutoLockDelay`, `power.reportActivity` | ➖ | ChromeOS only |
+| `management.get`, `getPermissionWarningsById`, `setEnabled`, `uninstall`, `launchApp`, `createAppShortcut`, `setLaunchType`, `generateAppForLink`, `installReplacementWebApp`, and `onInstalled`, `onUninstalled`, `onEnabled`, `onDisabled` | ❌ | Absent: an extension neither sees nor changes another one |
+| `runtime.getPlatformInfo`, `getVersion`, `getPackageDirectoryEntry` | ✅ | Measured |
+| `runtime.reload` | ✅ | The extension is loaded again and its service worker answers (measured) |
+| `runtime.requestUpdateCheck` | ❌ | Rejects with "Autoupdate is not enabled."; the store's updates are Orivon's own path (Table 7a) |
+| `runtime.onUpdateAvailable`, `onBrowserUpdateAvailable` | ❌ | Never fire: nothing sends them |
+| `runtime.setUninstallURL` | ❌ | Accepted, and the page is never opened when the extension is removed (measured) |
+| `runtime.onStartup` | ❌ | Never fired at a start of the browser, in a service worker or in a manifest version 2 background page (measured) |
+| `runtime.onSuspend`, `onSuspendCanceled` | ⚠️ | `onSuspend` fires in a manifest version 2 event page before it sleeps (measured), and was not seen in a service worker; `onSuspendCanceled` not measured |
+| `runtime.onUserScriptConnect`, `onUserScriptMessage` | ❌ | There, and never fire: no user script runs |
+| `runtime.onEnabled`, `onExtensionLoaded`, `onConnectNative` | ❌ | Absent |
+| `runtime.restart`, `restartAfterDelay`, `onRestartRequired` | ➖ | ChromeOS kiosk only; `restartAfterDelay` rejects saying so |
+| `scripting.insertCSS`, `removeCSS`, `getRegisteredContentScripts`, `updateContentScripts`, `unregisterContentScripts` | ✅ | Measured |
+| `tabCapture.capture` | ❌ | Absent; `getMediaStreamId` is the way to a stream |
+| `tabs.connect`, `goBack`, `goForward`, `reload` | ✅ | Measured |
+| `tabs.executeScript`, `insertCSS` | ✅ | Manifest version 2 as in Chrome, with or without a tab id (measured); both are there for version 3 too, where Chrome has neither |
+| `tabs.getZoom`, `setZoom`, `getZoomSettings`, `setZoomSettings` | ⚠️ | Read and set the page's real zoom, except that `setZoom(id, 0)`, Chrome's way back to the default, gives 0.25 (measured) |
+| `tabs.onZoomChange` | ❌ | Never fires, a change made by the extension included (measured) |
+| `tabs.onHighlighted`, `onHighlightChanged`, `onActiveChanged`, `onSelectionChanged`, `onMoved`, `onReplaced` | ❌ | There, and never fire; a change of tab arrives as `onActivated` alone (measured) |
+| `tabs.detectLanguage`, `ungroup`, `createSplit`, `unsplit`, `removeCSS`, `getSelected`, `sendRequest`, and the constants `TAB_ID_NONE`, `TAB_INDEX_NONE`, `SPLIT_VIEW_ID_NONE`, `MAX_CAPTURE_VISIBLE_TAB_CALLS_PER_SECOND` | ❌ | Absent |
 
 **Not there** (`typeof === 'undefined'` in every context measured, including the most privileged):
 
 | API | Works |
 |---|:--:|
-| `browsingData`, `contentSettings`, `debugger`, `declarativeContent`, `desktopCapture`, `dom`, `fontSettings`, `gcm`, `identity`, `instanceID`, `mimeHandler`, `omnibox`, `pageCapture`, `processes` (dev-channel-only in Chrome itself too), `publicSuffix`, `readingList`, `sessions`, `tabGroups`, `tts`, `ttsEngine`, `types`, `webAuthenticationProxy` | ❌ |
+| `browsingData`, `contentSettings`, `debugger`, `declarativeContent`, `declarativeWebRequest`, `desktopCapture`, `fontSettings`, `gcm`, `identity`, `instanceID`, `mimeHandler`, `omnibox`, `pageAction` (MV2), `pageCapture`, `processes` (dev-channel-only in Chrome itself too), `publicSuffix`, `readingList`, `sessions`, `tabGroups`, `tts`, `ttsEngine`, `types`, `webAuthenticationProxy` | ❌ |
 
 **Excluded by design:**
 
@@ -744,23 +808,30 @@ is not the same as it doing anything: read the note, not just the symbol.
 `enterprise.networkingAttributes`, `enterprise.platformKeys`, `fileBrowserHandler`,
 `fileSystemProvider`, `input.ime`, `loginState`, `platformKeys`, `printing`, `printingMetrics`,
 `systemLog`, `vpnProvider`, `wallpaper` -- all ➖, none apply outside ChromeOS or an enterprise
-policy source this build has no equivalent of.
+policy source this build has no equivalent of. `events` and `extensionTypes` hold only types in
+Chrome's reference, so there is nothing to call.
 
 ### Table 7d: Extension pages and behaviour
 
 | Behaviour | Works | Note |
 |---|---|---|
-| Extension pages: popup | ✅ | A child `BrowserWindow` |
+| Extension pages: popup | ✅ | A view inside the window, under the action's button (`extension-popup-host.ts`) |
 | Extension pages: options tab | ✅ | Both `options_page` and `options_ui` open a tab; the embedded mode of `options_ui` is not implemented |
 | Extension pages: an extension's own full page opened as a tab | ✅ | Same URL policy as any extension-initiated navigation |
 | Extension pages: offscreen documents | ✅ | `chrome.offscreen`; one per extension, never shown (Table 7c) |
 | Extension pages: the side panel | ✅ | The extension's own page in the window's side panel, picked from the panel's list or opened by its toolbar button (when it asks with `openPanelOnActionClick`), its `_execute_side_panel` key or `sidePanel.open()`; a second click or key closes it, and a window below 760 px or a kiosk falls back to the popup; the page follows the tab in front, and its `window.open`, links and `window.close()` open tabs and close the panel (`side-panel-runner.ts`) |
+| Extension pages: camera and microphone | ✅ | Orivon asks over the window that shows the page, once per extension and device, and the answer can be changed on the details page; a page no window shows, such as an offscreen document, gets only an answer already given, and a private window asks again (`extension-media.ts`, `test/extensions/e2e-extensions-media.test.ts`) |
+| Extension pages: WebHID, WebUSB, Web Serial | ❌ | No chooser opens for an extension's page: `navigator.hid.requestDevice()` gives an empty list and `navigator.usb.requestDevice()` finds no device (measured), and Web Serial has no path for any page (`ADR-0068`), so an extension cannot reach a hardware wallet by cable |
+| Extension pages: the web's own `Notification` | ❌ | Always `denied` (measured); `chrome.notifications` is the way (Table 7c) |
+| Extension pages: standard codes through `window.orivon.use` | ✅ | An extension's own page gets `window.orivon` with `use` alone: a code agreed to at install answers with a handle, any other with `null`, and no question is drawn there; a script the extension runs on a website gets nothing (`extension-code-grants.ts`, `test/extensions/e2e-extension-codes.test.ts`) |
+| A request a page starts in its extension (a wallet's approval) | ✅ | Opens the extension's side panel beside the page when it uses one, else one popup window that the next request brings back to the front (`test/extensions/e2e-extensions-dapp-requests.test.ts`) |
 | Extension popup: closes on focus loss elsewhere in Orivon, on tab switch and navigation | ✅ | |
 | Extension popup: paints its theme colour before first paint | ✅ | |
 | Extension popup: a `chrome.*` call on its first line | ✅ | No longer fails with "unknown extension context" |
 | Service worker: starts at boot for every enabled entry | ✅ | Into the default session |
 | Service worker: wakes on `tabs`/`webNavigation`/etc. events | ✅ | Measured with real extensions, sandboxed |
 | Service worker: first-start race | ⚠️ | A fresh load's first worker can miss its own preload registration on the first attempt; Orivon detects the miss and reloads once, which recovers every measured case |
+| Background page that sleeps (MV2 event page) | ❌ | Never started nor woken by the browser (Table 7b) |
 | Messaging: `runtime.sendMessage`/`connect` (same extension) | ✅ | Sender-id checked against the caller's own `chrome-extension://<id>/` origin, so one extension cannot read or trigger another's handlers by claiming its id |
 | Messaging: `tabs.sendMessage` | ✅ | |
 | Messaging: `externally_connectable` (web-page-initiated) | ✅ | Chromium's own (Table 7b) |
@@ -776,6 +847,8 @@ policy source this build has no equivalent of.
 | Site access controls: "on click" / "on specific sites" / "on all sites" picker | ⚠️ | The details page's "Site access" card offers all sites and only the sites the person lists: the extension reloads with its host permissions and content-script matches cut down to the list (`views/details-site-access.ts`, `manifest-stage-site-access.ts`). "On click" is not offered, since the next row has no grant to give; host access otherwise is the manifest's declared patterns plus the sites the person allows an extension to ask for (Table 7b) |
 | Site access controls: `activeTab` (temporary grant on click) | ❌ | Refused: `scripting.executeScript` with only `activeTab` is rejected with "Cannot access contents of the page", before and after a toolbar click, and `tabs.query` keeps hiding the tab's address; only `tabCapture` honours an invocation (Table 7c) |
 | Incognito / private windows | ⚠️ | The person's switch per extension decides, as Chrome's "Allow in Incognito" does; the `incognito` manifest key (`split`, `not_allowed`) drives nothing, and an allowed extension's `localStorage` and cookies do not carry over, its `chrome.storage` and IndexedDB do (`private-extensions.ts`) |
+| Websites set to a tunnel, or to none, of their own | ✅ | One copy of each extension per profile, not one per site, loaded only while a site of that profile is open and with settings of its own; side panels and command keys stay with normal browsing (`profile-extensions.ts`, `profile-demand.ts`) |
+| The first page of a start waits for the content blocker that comes with Orivon | ✅ | The parts of a page wait until it filters, 8 seconds at most; the page's own document never waits (`first-page-hold.ts`) |
 | Updates from the Web Store | ✅ | Table 7a |
 | Install from CRX/zip/unpacked | ✅ | Table 7a |
 | Enabling/disabling/uninstalling | ✅ | Table 7a |
@@ -1144,7 +1217,7 @@ the reference set, and whether this build has it.
 | `userScripts` | ⚠️ | Present as no-ops (Table 7c) |
 | Native messaging | 🚫 | Off by design: it would start desktop programs outside the broker |
 | Extensions inside apps a person has granted permissions to | ✅ | Table 7d |
-| Extensions in private windows | ❌ | Table 7d |
+| Extensions in private windows | ✅ | A switch for each extension, off until turned on (Table 7d) |
 | Extensions without the Chromium sandbox | ❌ | Table 7d (`A289`) |
 | Browser themes | ❌ | No theme-extension or theme-store support; only `appearance.theme` |
 
