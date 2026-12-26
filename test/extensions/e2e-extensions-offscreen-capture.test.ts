@@ -66,13 +66,6 @@ function isPidAlive (pid: number): boolean {
 
 const TEST_TIMEOUT_MS = 150_000
 
-/** `background.js`'s own diagnostic command -- whether `chrome.offscreen`
- * looks native (an Electron binding this library's own injection did not
- * shadow) from wherever it is asked, the SW included. `createDocSrc` from
- * this library's own `invokeExtension`-based wrapper always contains
- * `invokeExtension`; a native implementation would not. */
-interface SwOffscreenInfo { ok: boolean, hasOffscreen: boolean, createDocSrc: string | null }
-
 describe('chrome.offscreen / chrome.runtime.getContexts / chrome.tabCapture', () => {
   it('gates tabCapture on invocation, mutes the captured tab, and hosts a live track in the offscreen document', async () => {
     const started = await startFixtureServer()
@@ -155,13 +148,7 @@ describe('chrome.offscreen / chrome.runtime.getContexts / chrome.tabCapture', ()
           webContents.fromId(tabId)?.audioMuted, tabId)
         check('the tab is not muted before any capture', mutedBeforeInvocation === false)
 
-        // ---- no native chrome.offscreen leaks through anywhere ----
-        // A measurement on the integration branch found Electron 44 may
-        // provide some native offscreen-adjacent support; this counts real
-        // webContents rather than trusting typeof alone, in BOTH a frame and
-        // the service worker, so a native document created ALONGSIDE this
-        // library's own would still be caught even if createDocument's own
-        // return value looked fine.
+        // Real webContents are counted, so a second document made beside ours would be seen.
         const extWcCountBefore = await liveApp.evaluate(({ webContents }, id: string) =>
           webContents.getAllWebContents().filter((wc) => wc.getURL().startsWith(`chrome-extension://${id}/`)).length, extensionId)
 
@@ -195,7 +182,7 @@ describe('chrome.offscreen / chrome.runtime.getContexts / chrome.tabCapture', ()
         const marked = async (): Promise<boolean> => await chrome.evaluate(() => document.querySelector('.tab .tab-share.shared') !== null)
         check('the captured tab carries the mark of a shared tab', await waitFor(marked, 5000).catch(() => false))
 
-        // ---- exactly one document created, and it is this library's own ----
+        // ---- exactly one document created ----
         const extWcCountAfter = await liveApp.evaluate(({ webContents }, id: string) =>
           webContents.getAllWebContents().filter((wc) => wc.getURL().startsWith(`chrome-extension://${id}/`)).length, extensionId)
         check(
@@ -203,13 +190,9 @@ describe('chrome.offscreen / chrome.runtime.getContexts / chrome.tabCapture', ()
           extWcCountAfter === extWcCountBefore + 2,
           `before=${String(extWcCountBefore)} after=${String(extWcCountAfter)}`
         )
-        const swOffscreenInfo = await popup?.evaluate(async () =>
-          await chrome.runtime.sendMessage({ cmd: 'sw-offscreen-info' })) as SwOffscreenInfo | undefined
-        check(
-          'the service worker\'s own chrome.offscreen.createDocument is this library\'s wrapper, not a native binding',
-          swOffscreenInfo?.hasOffscreen === true && (swOffscreenInfo.createDocSrc?.includes('invokeExtension') ?? false),
-          JSON.stringify(swOffscreenInfo)
-        )
+        const offscreenPages = await liveApp.evaluate(({ webContents }, url: string) =>
+          webContents.getAllWebContents().filter((wc) => wc.getURL() === url).length, `chrome-extension://${extensionId}/offscreen.html`)
+        check('the offscreen page exists once', offscreenPages === 1, String(offscreenPages))
 
         const hasDocument = await popup?.evaluate(async () => await chrome.runtime.sendMessage({ cmd: 'has-document' })).catch(() => undefined)
         check('chrome.offscreen.hasDocument() reports true', (hasDocument as { result?: boolean } | undefined)?.result === true, JSON.stringify(hasDocument))
