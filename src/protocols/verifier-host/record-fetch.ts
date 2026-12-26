@@ -66,7 +66,7 @@ export async function recordFetch (request: RecordFetch, sites: FixedSites, slot
 
 async function readRecord (request: RecordFetch, fixed: FixedRecord, sites: FixedSites, installed: InstalledRows, readerCounts: ReaderCounts, signal: AbortSignal): Promise<HostReplies['record-fetch']> {
   try {
-    const { site } = await sites.getRecords(fixed.label, { names: fixed.names, party: request.party, readerCounts }, request.partition, request.route)
+    const { site } = await sites.getRecords(fixed.label, { names: fixed.names, party: request.party, readerCounts }, request.partition, request.route, signal)
     // A hop the source followed means the content is not the one the record names (a reference to a feed, a source that reported a mutable step): the identity the page supplied would not be its.
     if (site.servedFrom?.checks !== 'verified' || site.pointers.some((step) => step.step !== 'contenthash')) {
       return { ok: false, failure: 'unverifiable', reason: 'the content read is not the one the record names' }

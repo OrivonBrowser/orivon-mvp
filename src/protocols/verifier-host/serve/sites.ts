@@ -304,8 +304,8 @@ export class Sites {
   }
 
   /** The load of records the caller fixed (`FixedLoad`), kept in `partition` under `label` as a name's mount is under its host. */
-  async getRecords (label: string, load: FixedLoad, partition: string): Promise<SiteRecord> {
-    return await this.get(label, partition, false, false, NO_CHOICE, load)
+  async getRecords (label: string, load: FixedLoad, partition: string, signal?: AbortSignal): Promise<SiteRecord> {
+    return await this.get(label, partition, false, false, NO_CHOICE, load, undefined, signal)
   }
 
   /**

@@ -37,8 +37,8 @@ export class RoutedSites implements ServedSites, FixedSites {
     return await this.for(route).proveNow(host, partition, choice)
   }
 
-  async getRecords (label: string, load: FixedLoad, partition: string, route?: FetchRoute): Promise<SiteRecord> {
-    return await this.for(route).getRecords(label, load, partition)
+  async getRecords (label: string, load: FixedLoad, partition: string, route?: FetchRoute, signal?: AbortSignal): Promise<SiteRecord> {
+    return await this.for(route).getRecords(label, load, partition, signal)
   }
 
   async current (host: string, partition: string, route?: FetchRoute, choice: LoadChoice = NO_CHOICE): Promise<SiteRecord | undefined> {
