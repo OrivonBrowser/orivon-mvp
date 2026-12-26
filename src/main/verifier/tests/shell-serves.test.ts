@@ -114,6 +114,23 @@ describe('what the host is started and kept informed with', () => {
   })
 })
 
+describe('a move of the name table', () => {
+  it('tells the host the set again when it changes what is in it, and only then', () => {
+    routeNothing()
+    registerAppOrigin(fakeSession(), 'https://moved.eth', async () => new Response('kept'))
+    const { sent, host } = fakeHost()
+    serveShell(host as unknown as Parameters<typeof serveShell>[0])
+    announceServed(host)
+    expect(sent.at(-1)?.origins).not.toContain('https://moved.eth')
+    routeDomains('eth')
+    expect(sent.at(-1)?.origins).toContain('https://moved.eth')
+    const told = sent.length
+    routeDomains('eth', 'sol')
+    expect(sent.length).toBe(told)
+    retireAppOrigin(fakeSession(), 'https://moved.eth')
+  })
+})
+
 function fakeHost (): { sent: ShellServes[], host: { send: (message: ShellServes) => boolean } } {
   const sent: ShellServes[] = []
   return { sent, host: { send: (message) => { sent.push(message); return true } } }
