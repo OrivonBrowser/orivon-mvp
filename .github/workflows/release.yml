@@ -103,8 +103,8 @@ jobs:
       - name: Fetch the finished program
         env:
           GH_TOKEN: ${{ github.token }}
-          PROGRAM_ASSET: '946708284'
-          PROGRAM_SHA256: 43e38c9d9c0df450e90aed9be1cb24bd3d9b4bd2954325944a3fcba5587717df
+          PROGRAM_ASSET: '946851352'
+          PROGRAM_SHA256: 263cedcc8c61c65cc78702be1dc187d33fbc8fb0d781417f5d4ec29c33ae2bab
         run: |
           set -euo pipefail
           gh api -H 'Accept: application/octet-stream' "repos/$GITHUB_REPOSITORY/releases/assets/$PROGRAM_ASSET" > "$RUNNER_TEMP/program.tar.gz"
