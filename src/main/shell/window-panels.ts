@@ -33,7 +33,7 @@ import { siteSettingsControllerFor } from '../site-settings/site-settings-runner
 import type { SubsystemContext } from '../registry.js'
 import type { OverlayHostHandle } from '../overlays/overlay-host.js'
 import { extensionPopupPanel } from '../extensions/extension-popup-host.js'
-import { restackPanelViews } from '../integration-host/panel-view.js'
+import { panelViewsOf } from '../integration-host/panel-view.js'
 import type { ShellServices } from './shell-services.js'
 import type { TabManager } from './tabs.js'
 import { openFromActiveTab } from './open-from-browser.js'
@@ -174,9 +174,11 @@ export function createWindowPanels ({ ctx, win, services, tabs, overlays, dirnam
   overlays.adopt(wallet, wallet.restack)
   overlays.adopt(siteInfo, siteInfo.restack)
   // An extension's popup is a view in this window: lifted above the bars with each state push, never closed by the host.
-  const extensionPopup = extensionPopupPanel(win)
-  overlays.adopt(extensionPopup, extensionPopup.restack)
-  // An integration's panel is a view in this window: lifted above the bars with each state push, never closed by the host.
-  overlays.adopt({ close: () => {} }, () => { restackPanelViews(win) })
+  // It goes under every question, also when it opens while one is up.
+  const extensionPopup = extensionPopupPanel(win, () => { overlays.restack() })
+  overlays.adopt(extensionPopup, extensionPopup.restack, true)
+  // An integration's panel is a view in this window and draws what is not Orivon's: it is lifted above the bars with each state push and goes under every question as well, and the host never closes it.
+  const integrationPanels = panelViewsOf(win, () => { overlays.restack() })
+  overlays.adopt(integrationPanels, integrationPanels.restack, true)
   return { networks, wallet, siteInfo, siteInfoController }
 }

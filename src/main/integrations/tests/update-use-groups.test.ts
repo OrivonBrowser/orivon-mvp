@@ -57,3 +57,17 @@ describe('an update after the person switched a group in the entry', () => {
     expect(functions(made)).not.toContain('sendRawTransaction')
   })
 })
+
+describe('an update whose declaration no longer lists a use', () => {
+  it('takes its groups from the broker and the record, with no question', async () => {
+    const { made, up } = await installed()
+    made.asked.length = 0
+
+    made.serve({ version: '2.0.0', integrations: [scoreDeclaration()] })
+    expect(await up.updates.check(ORIGIN)).toMatchObject({ outcome: 'updated' })
+
+    expect(made.asked).toEqual([])
+    expect(made.integrations.grants.get(PRINCIPAL)?.uses).toEqual([])
+    expect(made.use.handleForPrincipal(PRINCIPAL, CODE, { provided: true })).toBeNull()
+  })
+})

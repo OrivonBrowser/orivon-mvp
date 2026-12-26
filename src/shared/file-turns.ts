@@ -42,6 +42,8 @@ function compact (of: Turns): void {
 
 /** Hands a turn on: straight to the oldest waiter, so that a newcomer cannot take it between the two. */
 function pass (of: Turns): void {
+  // A turn taken past the bound (`enterNow`) is not one to hand on.
+  if (of.running > of.atOnce) { of.running -= 1; return }
   while (of.head < of.queue.length) {
     const next = of.queue[of.head++] as Waiter
     const take = next.take
@@ -81,6 +83,11 @@ export interface FileTurnsOptions {
 export interface FileTurns {
   /** Takes what `method` needs when all of it is free, without waiting: what hands it back, or null. */
   tryEnter: (method: string) => (() => void) | null
+  /**
+   * Takes a large call's large turn at once, past the bound, for a call that cannot wait: what hands it back, and how
+   * many large calls of its line are ahead of it. Null where a call of its line is waiting, which it must not overtake.
+   */
+  enterNow: (method: string) => { leave: () => void, ahead: number } | null
   /** Waits, in the order asked, for what `method` needs; rejects with `gaveUp()` once `abandoned` fires first. */
   enter: (method: string, abandoned?: AbortSignal, gaveUp?: () => Error) => Promise<() => void>
   /** Nothing running or waiting. */
@@ -105,6 +112,13 @@ export function createFileTurns ({ ownAtOnce = OWN_AT_ONCE, pickedAtOnce = PICKE
       if (!needed.every(free)) return null
       for (const turn of needed) turn.running += 1
       return release(needed)
+    },
+    enterNow (method) {
+      const line = method.startsWith('fs.dir') ? picked : own
+      if (!LARGE_METHODS.has(method) || line.all.waiting > 0 || line.large.waiting > 0) return null
+      const ahead = line.large.running
+      line.large.running += 1
+      return { leave: release([line.large]), ahead }
     },
     async enter (method, abandoned, gaveUp = () => new Error('gave up waiting for a turn')) {
       const held: Turns[] = []

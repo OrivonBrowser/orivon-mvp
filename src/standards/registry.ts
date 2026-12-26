@@ -52,6 +52,8 @@ export interface ConfirmedCall {
   readonly address: string | undefined
   /** How the function's result says a refusal, when it does: the words its `verdict` field takes, the fields it has and the words of its `reason`. Absent when the result has no `verdict` choice; a refusal is then an error. */
   readonly refusal?: RefusalForm
+  /** Set for a call the floors confirm and no mark does: asked each time, with no answer kept and none given by a mode. */
+  readonly floor?: true
 }
 
 /** What a function's result lets the browser say of a call it did not let through, so the caller reads a verdict and not an error. */
@@ -115,17 +117,18 @@ export function createStandardRegistry (modules: readonly StandardModule[] = [])
   function resolve (code: string): { module: StandardModule, groups: readonly string[] } | null {
     const requested = parseStandardCode(code)
     if (requested === null) return null
+    // The nearest MINOR that serves the code, so a newer definition added beside it never changes what a held grant means.
     let best: StandardModule | null = null
-    let bestMinor = -1
+    let bestMinor = Number.POSITIVE_INFINITY
     for (const module of installed.values()) {
       if (!satisfiesCode(module.code, code)) continue
-      const minor = parseStandardCode(module.code)?.minor ?? -1
-      if (minor > bestMinor) { best = module; bestMinor = minor }
+      if (requested.profile !== undefined && module.profiles?.[requested.profile] === undefined) continue
+      const minor = parseStandardCode(module.code)?.minor ?? 0
+      if (minor < bestMinor) { best = module; bestMinor = minor }
     }
     if (best === null) return null
     if (requested.profile === undefined) return { module: best, groups: Object.keys(best.groups) }
-    const profile = best.profiles?.[requested.profile]
-    return profile === undefined ? null : { module: best, groups: profile }
+    return { module: best, groups: best.profiles?.[requested.profile] ?? [] }
   }
 
   function functionIn (code: string, name: string): { module: StandardModule, fn: FunctionSpec } | null {
@@ -274,7 +277,7 @@ export function createStandardRegistry (modules: readonly StandardModule[] = [])
 }
 
 /** The refusal form of a result that is an object with a `verdict` choice, as a member to spread into a `ConfirmedCall`; nothing for any other result. */
-function refusalIn (result: FunctionSpec['result']): { readonly refusal: RefusalForm } | Record<string, never> {
+export function refusalIn (result: FunctionSpec['result']): { readonly refusal: RefusalForm } | Record<string, never> {
   if (result.kind !== 'object') return {}
   const verdict = result.fields['verdict'] as TypeSpec | undefined
   if (verdict?.kind !== 'enum') return {}

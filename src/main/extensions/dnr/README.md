@@ -45,10 +45,10 @@ none of them Electron-specific.
 
 ## Design notes
 
-**A `regexFilter` is matched by RE2, in linear time.** Chrome matches it with RE2, and so does this
+**A `regexFilter` is matched by RE2, in linear time, over a URL's first 16 KiB.** Chrome uses RE2, and so does this
 engine (`vendor/firefox-dnr/adapters/dnr-regex.mjs`, patch 18, on `re2js`, a pure JavaScript port),
 because `evaluate()` runs on the main thread for every request and a backtracking `RegExp` could
-stall the browser on one crafted URL. A pattern over 2,048 characters, one that compiles to a program over 256
+stall on one URL. A pattern over 2,048 characters, one that compiles to a program over 256
 instructions, or one RE2 does not accept (a backreference or a lookaround), makes the rule invalid: a static ruleset drops it like any other
 invalid rule, a dynamic or session update throws, and `isRegexSupported` gives the same answer.
 RE2 matching costs several times what `RegExp` does for an ordinary pattern, which is why the number

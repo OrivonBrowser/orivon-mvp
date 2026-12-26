@@ -14,7 +14,7 @@ buttons, "Accept" and "Deny", neither preselected; it is shown only while the ch
 and the country decides nothing in it. An acceptance given under an
 older `NOTICE_VERSION` brings the question back at the next start, with the lines of
 `NOTICE_CHANGES` saying what changed since; a refusal is not asked again for six months. Settings has the switch,
-the literal text of both messages, the history of what was sent, the install ID, **Delete my
+the literal text of both messages, what was sent (the newest message of each report and month), the install ID, **Delete my
 data**, and the notice.
 
 **What runs, and when.** Telemetry starts outside a private window and with `ORIVON_TELEMETRY`
@@ -48,7 +48,8 @@ last inside the quit bound in `main/index.ts`). The country is the time zone's, 
 runtime's ICU region data (`country.ts`), so no zone table is kept here beyond the four US
 rule zones (`EST5EDT` and its kin) that ICU 78 and later list under no region. The
 server counts a site report only when a usage report accounts for it. The erase request carries
-the install ID and removes all three. The client ignores every response body.
+the install ID and removes all three. The client ignores every response body. The time of the erase goes into the shared consent
+record, and each profile forgets what it counted the next time it reads it (`service.ts`'s `followErase`).
 
 **The first-run app (`flavour`).** The usage report carries the id in the profile's `flavour.json`
 ([`../main/flavour/`](../main/flavour/README.md)) when it is an entry of the shipped list, else `null`

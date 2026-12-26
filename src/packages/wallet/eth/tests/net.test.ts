@@ -28,6 +28,22 @@ describe('the Ethereum Crypto\'s reads of the chain', () => {
     expect(reads.filter((fn) => fn === 'chainId')).toHaveLength(2)
   })
 
+  it('reads the chain number again in the next call, and drops what it kept of another chain', async () => {
+    let chain = 1
+    const reads: string[] = []
+    const handle = { chainId: async () => chain, gasPrice: async () => { reads.push('gasPrice'); return chain } } as unknown as CodeHandle
+    const reader = createChainReader(() => 0)
+    const call = (): ReturnType<typeof reader> => reader((async () => handle) as unknown as OrivonUse)
+    const first = call()
+    expect(await first('chainId', [])).toBe(1)
+    await first('gasPrice', [])
+    chain = 11155111
+    const next = call()
+    expect(await next('chainId', [])).toBe(11155111)
+    expect(await next('gasPrice', [])).toBe(11155111)
+    expect(reads).toHaveLength(2)
+  })
+
   it('does not share a block that is not the latest', async () => {
     const { use, reads } = counting()
     const read = createChainReader(() => 0)(use)

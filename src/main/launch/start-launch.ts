@@ -14,10 +14,11 @@ import type { Launch } from './launch-context.js'
 import { launchData, requestFromArgv } from './launch-request.js'
 import { forceSettingsFile, heldSettings } from '../settings/settings-file.js'
 import { copyPrivateIntegrations } from './private-integrations.js'
-import { createPrivateDir, markPrivate, privateDirAt, removePrivateDir } from './private-session.js'
+import { createPrivateDir, markPrivate, privateDirAt, removePrivateDir, takeAddresses } from './private-session.js'
 import { holdsTunnel } from './private-tunnel.js'
 import { canWrite } from './unwritable-profile.js'
 import { ProfileStore } from './profile-store.js'
+import { dropForeignAppImage } from './own-app-image.js'
 import type { PeerSource } from './peer-spawn.js'
 
 /** What this process is. */
@@ -34,6 +35,8 @@ export interface Runtime {
   readonly madeDir?: string
   /** The profile directory whose allowed extensions and package preference files this private process still has to copy into its own, before its subsystems start (`copyPrivateExtensions` and `copyPackagePreferences`, which `index.ts` runs): this file runs before the packages' listings are loaded. Absent when another browser made the directory and already copied them. */
   readonly extensionsFrom?: string
+  /** The addresses the browser that opened this private session left for it, which its first window opens. */
+  readonly addresses?: readonly string[]
   /** The switches of this launch that a process it starts must have too, or it would look for its data somewhere else. */
   readonly inherit: readonly string[]
 }
@@ -61,6 +64,7 @@ export function takeSourceIdentity (app: Pick<LaunchApp, 'isPackaged' | 'setName
 /** Null when this process is not to go on: a launch that could not be understood, or a profile that is already open. */
 export function startLaunch (app: LaunchApp, argv: readonly string[], env: NodeJS.ProcessEnv = process.env, execPath = process.execPath, tmp = tmpdir(), cannotWrite: (dir: string) => void = () => { app.exit(2) }): Runtime | null {
   takeSourceIdentity(app)
+  dropForeignAppImage(env, execPath)
   const home = app.getPath('userData')
   const fail = (problem: string): null => {
     console.error(`[orivon] cannot start: ${problem}`)
@@ -79,6 +83,7 @@ export function startLaunch (app: LaunchApp, argv: readonly string[], env: NodeJ
   let profileId = 'default'
   let madeDir: string | undefined
   let extensionsFrom: string | undefined
+  let addresses: readonly string[] = []
   if (launch.kind === 'profile') {
     // A profile is made in the browser, never by a typo on a command line.
     if (!existsSync(join(launch.dir, 'profile.json'))) return fail(`there is no profile "${launch.id}"`)
@@ -111,6 +116,7 @@ export function startLaunch (app: LaunchApp, argv: readonly string[], env: NodeJ
       if (madeDir !== undefined) removePrivateDir(madeDir, tmp)
       return fail(`the private window was asked to go through the tunnel "${launch.tunnel}", which is not installed here, or is switched off, so nothing was opened`)
     }
+    if (given !== null) addresses = takeAddresses(given)
     profileId = 'private'
     markPrivate(dir, process.pid)
   }
@@ -149,5 +155,5 @@ export function startLaunch (app: LaunchApp, argv: readonly string[], env: NodeJ
   // Chromium's own command line as well: a launcher can take a switch back off argv once it has taken effect, and a
   // peer started with the sandbox where this one runs without it aborts on a machine that has none.
   if (!inherit.includes('--no-sandbox') && app.commandLine.hasSwitch('no-sandbox')) inherit.push('--no-sandbox')
-  return { launch: launched, dir, profiles, source, isPrivate: launched.kind === 'private', profileId, inherit, ...(madeDir === undefined ? {} : { madeDir }), ...(extensionsFrom === undefined ? {} : { extensionsFrom }) }
+  return { launch: launched, dir, profiles, source, isPrivate: launched.kind === 'private', profileId, inherit, ...(madeDir === undefined ? {} : { madeDir }), ...(extensionsFrom === undefined ? {} : { extensionsFrom }), ...(addresses.length === 0 ? {} : { addresses }) }
 }

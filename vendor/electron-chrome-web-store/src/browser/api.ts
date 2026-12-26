@@ -35,6 +35,15 @@ export function isWebStoreFrame(frame: Electron.WebFrameMain | null | undefined)
   return frame.origin === WEBSTORE_URL && frame.top === frame
 }
 
+// Orivon patch 15: the page names the icon and it is read before the person is asked, so only the
+// store's own picture hosts (or the picture itself, as data:) are ever asked.
+const ICON_HOSTS = ['.googleusercontent.com', '.gstatic.com']
+function isStoreIconUrl(url: URL): boolean {
+  if (url.protocol === 'data:') return true
+  if (url.protocol !== 'https:') return false
+  return url.origin === WEBSTORE_URL || ICON_HOSTS.some((host) => url.hostname.endsWith(host))
+}
+
 function getExtensionInfo(ext: Electron.Extension) {
   const manifest: chrome.runtime.Manifest = ext.manifest
   return {
@@ -110,11 +119,16 @@ async function beginInstall(
 ) {
   const extensionId = details.id
 
-  try {
-    if (state.installing.has(extensionId)) {
-      return { result: Result.INSTALL_IN_PROGRESS }
-    }
+  // Orivon patch: a session that takes no install says so here, before the icon is fetched or the person asked.
+  if (state.installRefusal !== undefined) return { result: Result.INSTALL_ERROR, message: state.installRefusal }
 
+  // Orivon patch 19: marked before the person is asked, and unmarked only by the call that marked it.
+  if (state.installing.has(extensionId)) {
+    return { result: Result.INSTALL_IN_PROGRESS }
+  }
+  state.installing.add(extensionId)
+
+  try {
     let manifest: chrome.runtime.Manifest
     try {
       manifest = JSON.parse(details.manifest)
@@ -140,10 +154,11 @@ async function beginInstall(
     } catch {
       return { result: Result.INVALID_ICON_URL }
     }
+    if (!isStoreIconUrl(iconUrl)) return { result: Result.INVALID_ICON_URL }
 
     let icon: NativeImage
     try {
-      const response = await fetch(iconUrl.href)
+      const response = await fetch(iconUrl.href, { redirect: 'error' })
       const imageBuffer = Buffer.from(await response.arrayBuffer())
       icon = nativeImage.createFromBuffer(imageBuffer)
     } catch {
@@ -175,7 +190,6 @@ async function beginInstall(
       }
     }
 
-    state.installing.add(extensionId)
     // Orivon patch 7: the manifest the person approved goes with the install,
     // so the host can refuse a download that asks for more.
     await installExtension(extensionId, { ...state, approvedManifest: details.manifest })
@@ -356,7 +370,8 @@ export function registerWebStoreApi(webStoreState: WebStoreState) {
       }
 
       try {
-        await uninstallExtension(id, webStoreState)
+        // Orivon patch 16: the page is told an extension is gone only when it is.
+        if (!(await uninstallExtension(id, webStoreState))) return Result.UNKNOWN_ERROR
         // Orivon patch 10: the store tab can be gone by the time this runs, and a throw here
         // is uncaught, which exits the main process.
         queueMicrotask(() => {

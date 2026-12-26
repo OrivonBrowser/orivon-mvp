@@ -1,3 +1,5 @@
+import type { Socket } from 'node:dgram'
+import { EventEmitter } from 'node:events'
 import type { NetworkInterfaceInfo } from 'node:os'
 import { describe, expect, it } from 'vitest'
 import { createNat64, hasOwnIpv4, NAT64_KEEP_MS, prefixFrom, ROUTE_KEEP_MS, routesIpv4, translated, untranslated } from '../nat64.js'
@@ -74,5 +76,17 @@ describe('a network with only IPv6', () => {
 
   it('asks this computer\'s own routing table without failing', async () => {
     expect(typeof await routesIpv4()).toBe('boolean')
+  })
+})
+
+describe('asking the routing table', () => {
+  it('counts a socket that cannot be bound as a route, and closes it once', async () => {
+    let closed = 0
+    const socket = Object.assign(new EventEmitter(), {
+      connect (this: EventEmitter) { process.nextTick(() => { this.emit('error', Object.assign(new Error('bind'), { code: 'EMFILE' })) }) },
+      close () { closed += 1 }
+    })
+    await expect(routesIpv4(() => socket as unknown as Socket)).resolves.toBe(true)
+    expect(closed).toBe(1)
   })
 })

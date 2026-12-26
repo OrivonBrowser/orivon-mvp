@@ -178,6 +178,18 @@ describe('the store of a process', () => {
 })
 
 describe('the keys held for an Account and the changes it made', () => {
+  it('keeps the moment a key was first flagged, and gives none for a flag saved without one', () => {
+    const dir = folder()
+    createAccountKeyPins({ dir, log: () => {}, now: () => 5000 }).markChanged(A)
+    const later = createAccountKeyPins({ dir, log: () => {}, now: () => 9000 })
+    later.markChanged(A)
+    expect(later.changedSince(A)).toBe(5000)
+    writeFileSync(join(dir, ACCOUNT_KEYS_FILE), JSON.stringify({ version: 1, pins: {}, changed: [B] }))
+    const untimed = createAccountKeyPins({ dir, log: () => {} })
+    expect(untimed.changed(B)).toBe(true)
+    expect(untimed.changedSince(B)).toBeUndefined()
+  })
+
   it('keeps a changed key flagged across a restart and drops the flag with the Account', () => {
     const dir = folder()
     const pins = createAccountKeyPins({ dir, log: () => {} })

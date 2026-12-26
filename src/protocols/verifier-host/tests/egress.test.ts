@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { EgressRefused, allowlisted, guardedCcipRequest, isInternetHost } from '../egress.js'
+import { unlessProxied } from '../proxy-asker.js'
 import { RedirectRefused } from '../../gateways/gateways.js'
 import type { CcipDeps, WebFetch } from '../egress.js'
 import type { DirectFetch } from '../direct-fetch.js'
@@ -167,6 +168,20 @@ describe('guardedCcipRequest', () => {
     const mixed = guardedCcipRequest({ data: DATA, sender: SENDER, urls: ['https://gateway.example/a', 'http://gateway.example/b'] }, deps(fetch))
     await expect(mixed).rejects.toThrow(/no offchain gateway answered/)
     await expect(mixed).rejects.not.toBeInstanceOf(EgressRefused)
+  })
+})
+
+// A proxy rule can answer for one host and not another.
+describe('guardedCcipRequest, with a proxy for this host alone', () => {
+  it('fetches it over the ordinary path, and dials a host no proxy applies to', async () => {
+    const through = recording(() => json({ data: '0xfeed' }))
+    const direct = async (url: string): Promise<boolean> => new URL(url).hostname !== 'gateway.example'
+    const behind: CcipDeps = { ...deps(NO_DIRECT_FETCH), fetch: through, directFetch: unlessProxied(NO_DIRECT_FETCH, through, direct) }
+    expect(await guardedCcipRequest({ data: DATA, sender: SENDER, urls: ['https://gateway.example/{data}'] }, behind)).toBe('0xfeed')
+    expect(through.calls).toHaveLength(1)
+    const dialled = recordingDirect(() => json({ data: '0xbeef' }))
+    const open: CcipDeps = { ...deps(dialled, { 'other.example': ['93.184.216.34'] }), directFetch: unlessProxied(dialled, through, direct) }
+    expect(await guardedCcipRequest({ data: DATA, sender: SENDER, urls: ['https://other.example/{data}'] }, open)).toBe('0xbeef')
   })
 })
 

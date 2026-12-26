@@ -21,7 +21,7 @@
 import { ipcMain } from 'electron'
 import type { WebContents } from 'electron'
 import { MANIFEST_HINT_CHANNEL } from '../channels.js'
-import { callerKeyFromSenderFrame, isAttributedSession, isLoopbackHost } from '../../broker/policy/origin.js'
+import { callerKeyFromSenderFrame, isAttributedSession, isLoopbackHost, originFromUrl } from '../../broker/policy/origin.js'
 import type { SenderFrameLike } from '../../broker/policy/origin.js'
 import type { LoadResult } from '../../loader/index.js'
 import type { GrantedWithoutInstall } from './grant-without-install.js'
@@ -123,17 +123,20 @@ export function createManifestHintListener (
     const sender = event.sender
     // A page reporting its hint is a first visit when Orivon has never held its origin (ADR-0076): the page stays as
     // it is, an ordinary website, while the person is asked and the app is cached; granting reloads the tab as the app.
+    // The screens follow the tab from the moment of the hint, so that a page leaving while the origin is looked up is seen leaving.
+    const at = sender.getURL?.()
+    const screens = visits?.screensFor(sender, at !== undefined && originFromUrl(at) === origin ? at : `${origin}/`)
+    // Where the tab is now and whether it moved on: a question is only asked over the page it is about.
+    const asker: DialogCaller = screens === undefined ? caller : { ...caller, stillOn: (checked) => !screens.moved() && caller.stillOn(checked) }
     visit.kindOf(origin)
       .then(async (kind) => {
+        if (kind !== 'first') screens?.end()
         if (kind === 'declined') { console.log(`[orivon] ${origin} was refused; it stays a plain website`); return }
         // Dismissed this run: not asked again until the next one.
         if (kind === 'later') return
         // Its files are coming down already, checked: a second install beside that one would race it.
         if (kind === 'settling') return
         if (kind !== 'first') { install(); return }
-        const screens = visits?.screensFor(sender, sender.getURL?.() ?? hintedUrl)
-        // "Still there" is the tab's own account of whether the person moved on.
-        const asker: DialogCaller = screens === undefined ? caller : { ...caller, stillOn: () => !screens.moved() }
         const host = screens === undefined ? headlessHost({ reload: () => { sender.reload() }, isDestroyed: () => sender.isDestroyed() }) : tabHost(screens, () => sender.getURL?.() ?? hintedUrl)
         const result = await visit.run(origin, hintedUrl, asker, host, screens?.signal)
         if (result.outcome === 'duplicate' || result.outcome === 'later') host.end()

@@ -12,6 +12,7 @@
 //
 // NO `electron` IMPORT, like every file here.
 
+import { createPrivateKey, X509Certificate } from 'node:crypto'
 import { MessageChannel, receiveMessageOnPort, Worker } from 'node:worker_threads'
 import type { MessagePort } from 'node:worker_threads'
 import { fail } from '../errors.js'
@@ -33,6 +34,12 @@ export const MAX_CONCURRENT_PROBES = 2
 
 /** A worker that never reports that it is ready: the deadline counts from that report, so this is the other bound. */
 const START_GUARD_MS = 5_000
+/**
+ * The largest RSA key a handshake may sign with: its cost grows with the cube of the size and falls on the broker's thread
+ * at every connection. Above what certificate authorities issue.
+ */
+export const MAX_TLS_KEY_BITS = 8192
+
 const ERROR_CODE = /^[A-Za-z0-9_]{1,64}$/
 
 /** The credential options of a listener or a dial, as `tls.createSecureContext` takes them. */
@@ -57,12 +64,18 @@ export function needsKeyDerivation (credentials: Credentials): boolean {
 const WORKER_SOURCE = `
 const { workerData } = require('node:worker_threads')
 const { createSecureContext } = require('node:tls')
+const { X509Certificate } = require('node:crypto')
 const { options, port } = workerData
 port.postMessage({ ready: true })
 const begun = performance.now()
 try {
-  createSecureContext(options)
-  port.postMessage({ loads: true, ms: performance.now() - begun })
+  const context = createSecureContext(options)
+  const ms = performance.now() - begun
+  let keyBits
+  try {
+    keyBits = new X509Certificate(context.context.getCertificate()).publicKey.asymmetricKeyDetails.modulusLength
+  } catch {}
+  port.postMessage({ loads: true, ms, keyBits })
 } catch (error) {
   port.postMessage({ loads: false, code: error !== null && typeof error === 'object' && typeof error.code === 'string' ? error.code : undefined })
 }
@@ -110,19 +123,36 @@ function derivationMs (message: unknown, deadlineMs: number): number {
   return typeof ms === 'number' && Number.isFinite(ms) && ms >= 0 ? ms : deadlineMs
 }
 
-function probeOf (message: unknown): Probe {
-  const { loads, code } = (typeof message === 'object' && message !== null ? message : {}) as { loads?: unknown, code?: unknown }
-  if (loads === true) return { loads: true }
+function probeOf (message: unknown): Probe & { readonly keyBits?: number | undefined } {
+  const { loads, code, keyBits } = (typeof message === 'object' && message !== null ? message : {}) as { loads?: unknown, code?: unknown, keyBits?: unknown }
+  if (loads === true) return { loads: true, keyBits: typeof keyBits === 'number' ? keyBits : undefined }
   return { loads: false, code: typeof code === 'string' && ERROR_CODE.test(code) ? code : undefined }
+}
+
+/** The size of the key in PEM `cert` or unencrypted `key`; undefined for one with none, or unreadable, which loading reports. */
+function pemKeyBits (credentials: Credentials): number {
+  const bitsOf = (read: () => { asymmetricKeyDetails?: { modulusLength?: number } | undefined }): number => {
+    try { return read().asymmetricKeyDetails?.modulusLength ?? 0 } catch { return 0 }
+  }
+  const { cert, key, passphrase } = credentials
+  return Math.max(
+    cert === undefined ? 0 : bitsOf(() => new X509Certificate(cert).publicKey),
+    key === undefined || passphrase !== undefined ? 0 : bitsOf(() => createPrivateKey(key)))
+}
+
+function refuseLargeKey (bits: number, option: string, max: number): void {
+  if (bits > max) throw fail('invalid', `${option} holds a key over ${String(max)} bits`)
 }
 
 /**
  * Opens `credentials` on a worker thread, once, with `createSecureContext` and the same options the main thread will use.
  * Resolves what the worker found when it finished in time, rejects `'invalid'` naming `pfx` or `key` when it did not, and
  * `'limit'` when `MAX_CONCURRENT_PROBES` workers are already deriving or the main thread's budget is spent. Credentials that
- * need no derivation resolve at once.
+ * need no derivation resolve at once. Either way a key over `MAX_TLS_KEY_BITS` rejects `'invalid'`.
  */
-export async function probeCredentials (credentials: Credentials, tuning: { readonly deadlineMs?: number } = {}): Promise<Probe> {
+export async function probeCredentials (credentials: Credentials, tuning: { readonly deadlineMs?: number, readonly maxKeyBits?: number } = {}): Promise<Probe> {
+  const maxKeyBits = tuning.maxKeyBits ?? MAX_TLS_KEY_BITS
+  refuseLargeKey(pemKeyBits(credentials), credentials.cert === undefined ? 'key' : 'cert', maxKeyBits)
   if (!needsKeyDerivation(credentials)) return { loads: true }
   if (live >= MAX_CONCURRENT_PROBES) throw fail('limit', 'too many TLS credentials are being opened at once; wait and retry')
   if (budgetNow() <= 0) throw fail('limit', 'TLS credentials are being opened too often; wait and retry')
@@ -147,7 +177,7 @@ export async function probeCredentials (credentials: Credentials, tuning: { read
   live += 1
   worker.once('exit', () => { live -= 1 })
 
-  return await new Promise<Probe>((resolve, reject) => {
+  const probed = await new Promise<Probe & { readonly keyBits?: number | undefined }>((resolve, reject) => {
     let finished = false
     let timer: ReturnType<typeof setTimeout> | undefined
     const settle = (outcome: () => void): void => {
@@ -189,4 +219,7 @@ export async function probeCredentials (credentials: Credentials, tuning: { read
       else settle(() => { reject(fail('internal', 'the TLS credential check ended without an answer')) })
     })
   })
+  if (!probed.loads) return probed
+  refuseLargeKey(probed.keyBits ?? 0, option, maxKeyBits)
+  return { loads: true }
 }

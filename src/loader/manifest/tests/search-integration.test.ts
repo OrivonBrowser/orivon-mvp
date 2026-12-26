@@ -102,6 +102,7 @@ describe('manifest.integrations: the address a search declaration goes to', () =
   it.each([
     ['the query in the host', 'https://%s.search.example/', 'must not carry the query in the host'],
     ['the query as the whole host', 'https://%s/', 'must not carry the query in the host'],
+    ['the query in the host after a third slash', 'https:///%s.search.example/', 'must not carry the query in the host'],
     ['the query in the host of an ipfs address', 'ipfs://%s/?q=1', 'must not carry the query in the host'],
     ['the query twice', 'https://search.example/?q=%s&r=%s', 'must carry the query exactly once, as %s'],
     ['no query', 'https://search.example/', 'must carry the query exactly once, as %s'],

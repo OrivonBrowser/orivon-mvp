@@ -84,6 +84,18 @@ describe('the route service', () => {
     expect(moved, 'a setting that moves no address and no kind of tunnel moves nothing here').toHaveBeenCalledTimes(3)
   })
 
+  it('tells whoever holds connections through the proxy when its address changes or goes', () => {
+    const routes = service('127.0.0.1:9050')
+    const settings = settingsWith('127.0.0.1:9050')
+    const moves: string[] = []
+    routes.onTunnelGone((kind) => { moves.push(kind) })
+    routes.followSettings(settings)
+    expect(moves).toEqual([])
+    settings.set('127.0.0.1:9150')
+    settings.set('')
+    expect(moves).toEqual(['socks5', 'socks5'])
+  })
+
   it('starts from the saved browser-wide setting and follows its changes, telling the shared identity and each app that follows the default', () => {
     const store = new RouteStore(null)
     const routes = createRouteService({ store, savedProxy: '127.0.0.1:9050', savedKind: 'socks5', savedEverywhere: false, installed: () => [APP], electron: { broker: () => undefined, isApp: (origin) => origin === APP, sessionFor: () => ({ setProxy: async () => {}, closeAllConnections: async () => {} }), embedPartition: (origin) => `embed:${origin}`, allContents: () => [], onContentsCreated: () => {}, onLogin: () => {} } })

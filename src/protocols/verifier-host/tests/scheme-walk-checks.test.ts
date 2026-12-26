@@ -234,3 +234,25 @@ describe('the record a typed address becomes', () => {
     expect(recordOf({ checks: 'unchecked', checkedBy: CHECKER })).toEqual({ source: 'pclaim000001', checks: 'unchecked' })
   })
 })
+
+describe('a typed address whose load ran out of time while a row was still working', () => {
+  /** A row that never answers, and the load's own signal ending after a moment. */
+  const slow = async (rows: readonly LoadRow[]): Promise<unknown> => {
+    const load = new AbortController()
+    const mounter = throughRows({
+      config: { protocolRows: [source(ROW, true), source(SECOND, true)] },
+      claimOf: () => CLAIM,
+      answerer: { mount: async (_scheme, _name, _partition, signal) => await new Promise<never>((_resolve, reject) => { signal?.addEventListener('abort', () => { reject(signal.reason as Error) }, { once: true }) }) }
+    }, { mount: async () => { throw new Error('never asked') } }, undefined)
+    setTimeout(() => { load.abort() }, 10)
+    return await (mounter.through as NonNullable<SchemeMounter['through']>)('ipfs', CID, undefined, load.signal, undefined, undefined, walkOf(rows)).catch((error: unknown) => error)
+  }
+
+  it('offers the row set to Ask, as a name\'s walk does', async () => {
+    expect(await slow([{ id: ROW, mode: 'on' }, { id: SECOND, mode: 'ask' }])).toMatchObject({ row: SECOND })
+  })
+
+  it('says what was tried when no row is set to Ask', async () => {
+    expect(await slow(order(ROW, SECOND))).toMatchObject({ failure: 'unavailable', message: expect.stringContaining('the time for this load ran out') })
+  })
+})

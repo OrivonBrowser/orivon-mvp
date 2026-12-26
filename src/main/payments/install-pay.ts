@@ -3,6 +3,7 @@
 // another document in the tab from its WebContents, the notice from the question panel. Publishes the host the control channel reads (`ctx.payHost`). The payment sheet is given to it by whatever
 // draws one; until one is, the person is told there is none.
 // Tied to Electron through what it is given.
+import { onDocumentReplaced } from '../../broker/transport/page-leaving.js'
 import { randomBytes } from 'node:crypto'
 import type { WebContents } from 'electron'
 import type { SubsystemContext } from '../registry.js'
@@ -29,14 +30,14 @@ export function installPay (ctx: SubsystemContext, shell: Pick<ShellServices, 'w
     showsWallet: (tab) => showsWalletPage((tab as WebContents)),
     personInput: (tab) => sitePopups.personInput(tab as WebContents),
     holdInput: (tab) => sitePopups.holdInput(tab as WebContents),
-    // `did-navigate` is a main frame's commit of another document (a reload too) and is not sent for a hash change or `pushState`.
+    // A main frame's commit of another document (a reload or an error page too), never a hash change or `pushState`.
     watchDocument: (tab, onChange) => {
       const contents = tab as WebContents
-      contents.on('did-navigate', onChange)
+      const unwatch = onDocumentReplaced(contents, onChange)
       contents.on('destroyed', onChange)
       return () => {
         if (contents.isDestroyed()) return
-        contents.removeListener('did-navigate', onChange)
+        unwatch()
         contents.removeListener('destroyed', onChange)
       }
     },

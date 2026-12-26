@@ -1,3 +1,4 @@
+import { readAnswer } from '../facilitator-payout.js'
 import { describe, expect, it } from 'vitest'
 import { ATTACKER, channelRig, CONTRACT, OUTPUT, paidFor, PAYOUT, paying, quoteFor, USDC, word } from './channel-rig.js'
 import type { ChannelRig } from './channel-rig.js'
@@ -51,12 +52,35 @@ describe('a payout the facilitator names for a leg', () => {
     const r = channelRig()
     const { executor, state } = await waiting(r)
     r.eth.world.receipts.set(PAYOUT, paying(PAYOUT, OUTPUT, 101, PAYEE, USDC, CONTRACT, state.txid))
-    expect(await executor.advance(state, r.signal)).toMatchObject({ phase: 'done', payout: `${PAYOUT}:0` })
+    expect(await executor.advance(state, r.signal)).toMatchObject({ phase: 'done', payout: `${PAYOUT}:0`, paidBy: PAYOUT })
 
     const again = channelRig()
     const second = await waiting(again)
     again.eth.world.receipts.set(PAYOUT, withLog(paying(PAYOUT, OUTPUT, 101), { address: CONTRACT, topics: [word('1')], data: bytes(`${'00'.repeat(32)}${second.state.txid.slice(2)}`) }))
     expect((await second.executor.advance(second.state, again.signal)).phase).toBe('done')
+  })
+
+  it('is never the transaction of another leg of the person\'s own, which a later leg of this run or a restored record holds', async () => {
+    for (const restored of [false, true]) {
+      const r = channelRig()
+      const executor = r.executor()
+      const { state } = await waiting(r, executor)
+      const later = await executor.start(await r.confirm(), r.signal)
+      const judging = restored ? r.executor() : executor
+      if (restored) judging.adopt(later)
+      r.world.status = () => ({ state: 'sent', transaction: later.txid })
+      r.eth.world.receipts.set(later.txid, paying(later.txid, OUTPUT, 101, PAYEE, USDC, CONTRACT, state.txid))
+      expect((await judging.advance(state, r.signal)).phase, restored ? 'restored' : 'this run').toBe('confirming')
+    }
+  })
+
+  it('ends one leg with one Transfer, however close together two legs are judged', async () => {
+    const r = channelRig()
+    const { executor, state } = await waiting(r)
+    r.eth.world.receipts.set(PAYOUT, paying(PAYOUT, OUTPUT, 101))
+    r.eth.world.inputs.set(PAYOUT, { input: bytes(`a1b2c3d4${state.txid.slice(2)}`), verified: true })
+    const both = await Promise.all([executor.advance(state, r.signal), executor.advance(state, r.signal)])
+    expect(both.map((leg) => leg.phase).sort()).toEqual(['confirming', 'done'])
   })
 
   it('ends the leg when the payout\'s own input carries the person\'s deposit and the light client checked it', async () => {
@@ -106,5 +130,12 @@ describe('a payout the facilitator names for a leg', () => {
     const leg = await r.confirm()
     const state = await executor.start(leg, r.signal)
     expect(state.expected.senders).toEqual([CONTRACT])
+  })
+})
+
+describe('the words a facilitator says of a leg', () => {
+  it('are kept only as the record reads them: a direction mark is taken out, and other controls drop the words', () => {
+    expect(readAnswer({ state: 'waiting', words: 'sent\u200f to you\u200e' }).words).toBe('sent to you')
+    for (const words of ['a\nb', 'a\u202eb', '', '\u200f', 'x'.repeat(161)]) expect(readAnswer({ state: 'waiting', words }).words, JSON.stringify(words)).toBeUndefined()
   })
 })

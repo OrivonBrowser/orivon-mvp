@@ -13,6 +13,9 @@ export interface PrivateWords {
   readonly another: string
 }
 
+/** A file still open as the window closes (Windows) is removed by the next start. */
+const LEFTOVERS = 'Anything that cannot be deleted then goes the next time Orivon starts.'
+
 const KEEPS = [
   'Cookies, site data and the cache of the sites you visit.',
   'The permissions you give sites. Each is asked for again, and none carries over from your profile.',
@@ -37,7 +40,7 @@ export function privateWords (tunnel: PrivateTunnel): PrivateWords {
   if (tunnel !== undefined) {
     return {
       title: `You are in a private window with ${tunnel}`,
-      lead: `Every page and everything Orivon sends for itself goes through ${tunnel}, and everything this window kept is deleted when you close its last window. The tunnel cannot be turned off here.`,
+      lead: `Every page and everything Orivon sends for itself goes through ${tunnel}, and everything this window kept is deleted when you close its last window. ${LEFTOVERS} The tunnel cannot be turned off here.`,
       keeps: KEEPS,
       keepsNot: KEEPS_NOT,
       hidesNot: [
@@ -50,7 +53,7 @@ export function privateWords (tunnel: PrivateTunnel): PrivateWords {
   }
   return {
     title: 'You are in a private window',
-    lead: 'It starts empty, and everything it holds is deleted when you close its last window.',
+    lead: `It starts empty, and everything it holds is deleted when you close its last window. ${LEFTOVERS}`,
     keeps: KEEPS,
     keepsNot: KEEPS_NOT,
     hidesNot: HIDES_NOT,

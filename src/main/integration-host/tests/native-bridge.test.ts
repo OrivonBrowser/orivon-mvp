@@ -9,6 +9,7 @@ import { builtIn, installed, nodeDeclaration, profile, ORIGIN } from '../../inte
 import { createIntegrationsService } from '../../integrations/integrations-service.js'
 import { answerNative, createNativeHosts, nativeDoorOf } from '../native-bridge.js'
 import type { NativeHostsDeps } from '../native-bridge.js'
+import type { NativeDoor } from '../../native/native-door.js'
 import { workFolderIn } from '../../native/work-folders.js'
 
 const PRINCIPAL = integrationPrincipal(ORIGIN, 'mine')!
@@ -24,7 +25,7 @@ function deps (over: Partial<NativeHostsDeps> = {}): NativeHostsDeps {
     limiter: undefined,
     privateSession: false,
     home: '/nonexistent',
-    workRoot: '/nonexistent',
+    webFolders: () => [], workRoot: '/nonexistent',
     log: () => {},
     ...over
   }
@@ -64,5 +65,22 @@ describe('the door a host is given', () => {
     // Only the calls that last as long as the program may carry no budget.
     expect(await answerNative(door, { limiter: undefined }, PRINCIPAL, true, envelope('native.connect', NO_BUDGET))).toMatchObject({ ok: false, code: 'invalid' })
     expect(await answerNative(door, { limiter: undefined }, PRINCIPAL, true, envelope('native.read', NO_BUDGET))).toMatchObject({ ok: false, code: 'closed' })
+  })
+})
+
+describe('a start that outlasts the call\'s budget', () => {
+  it('ends the program the page will never hear of', async () => {
+    vi.useFakeTimers()
+    const closed: unknown[] = []
+    let started: (value: { id: string }) => void = () => {}
+    const door = { connect: async () => await new Promise<{ id: string }>((resolve) => { started = resolve }), close: async (id: unknown) => { closed.push(id) } } as unknown as NativeDoor
+    const answered = answerNative(door, { limiter: undefined }, 'integration:held' as never, true, { id: '1', method: 'native.connect', payload: {}, timeoutMs: 100 })
+    await vi.advanceTimersByTimeAsync(100)
+    await expect(answered).resolves.toMatchObject({ ok: false, code: 'timeout' })
+    expect(closed).toEqual([])
+    started({ id: 'native-1' })
+    await vi.advanceTimersByTimeAsync(0)
+    expect(closed).toEqual(['native-1'])
+    vi.useRealTimers()
   })
 })

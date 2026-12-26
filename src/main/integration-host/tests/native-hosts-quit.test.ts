@@ -14,7 +14,7 @@ const contents = (): EventEmitter & NativeContents => Object.assign(new EventEmi
 
 describe('the programs of the live hosts', () => {
   it('are all ended at the quit, in less time than a host that ends by itself gives its own', async () => {
-    const hosts = createNativeHosts({ integrations: { entries: () => [] }, broker: () => undefined, limiter: undefined, privateSession: false, home: '/nonexistent', workRoot: '/nonexistent', log: () => {} })
+    const hosts = createNativeHosts({ integrations: { entries: () => [] }, broker: () => undefined, limiter: undefined, privateSession: false, home: '/nonexistent', webFolders: () => [], workRoot: '/nonexistent', log: () => {} })
     const views = [contents(), contents(), contents()]
     for (const [at, view] of views.entries()) hosts.attach({ principal: integrationPrincipal(ORIGIN, `n${String(at)}`)!, kind: 'installed' }, view)
     views[0]!.emit('destroyed')

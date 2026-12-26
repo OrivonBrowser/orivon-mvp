@@ -3,7 +3,7 @@
 // conversation of its own and reaches nothing else.
 import { MAX_MESSAGE_CHARS } from './bounds.js'
 import { exportWords, parseExportResult } from './export-result.js'
-import { CALL_WORDS, INITIAL, THOUGHT_WORDS, checkpointChanges, checkpointTitle, compactedWords, kib, reduce, restoreQuestion, shownItems, taskControl, thinkingKey, usageLine, waiting, workspaceLine } from './panel-model.js'
+import { CALL_WORDS, INITIAL, THOUGHT_WORDS, checkpointChanges, checkpointTitle, compactedWords, kib, heldWords, reduce, restoreQuestion, shownItems, taskControl, thinkingKey, usageLine, waiting, workspaceLine } from './panel-model.js'
 import type { PanelEvent, PanelState, ShownStep, ShownTask } from './panel-model.js'
 import { emptyLine } from './panel-words.js'
 import { CHANNEL, parseHostMessage } from './protocol.js'
@@ -19,6 +19,9 @@ interface FolderBridge {
 
 const channel = new BroadcastChannel(CHANNEL)
 let state: PanelState = INITIAL
+/** Every window's panel hears the channel: what this one asks for carries its name, so only its answers move it. */
+const PANEL = crypto.randomUUID()
+let greeted = false
 
 const byId = <T extends HTMLElement>(id: string): T => {
   const found = document.getElementById(id)
@@ -151,7 +154,7 @@ function drawList (): void {
     when.className = 'when'
     when.textContent = `${new Date(each.updatedAt).toLocaleString()} - ${String(each.messages)} messages`
     open.append(title, when)
-    open.addEventListener('click', () => { tell({ type: 'open', id: each.id }) })
+    open.addEventListener('click', () => { tell({ type: 'open', id: each.id, panel: PANEL }) })
     const remove = document.createElement('button')
     remove.type = 'button'
     remove.textContent = 'Delete'
@@ -278,6 +281,9 @@ function dispatch (event: PanelEvent): void {
   render()
 }
 
+/** A message sent and not yet taken by the hidden page. */
+let held: string | null = null
+
 function submit (): void {
   const text = view.field.value
   if (text.trim() === '' || text.length > MAX_MESSAGE_CHARS) return
@@ -288,7 +294,8 @@ function submit (): void {
     return
   }
   dispatch({ kind: 'sent' })
-  tell({ type: 'send', id: state.current?.id ?? null, text })
+  held = text
+  tell({ type: 'send', id: state.current?.id ?? null, text, panel: PANEL })
 }
 
 /** Hands the files the hidden page sent to the browser's folder picker. The press that asked for them is still fresh: the browser checks that. */
@@ -309,8 +316,16 @@ channel.onmessage = (event: MessageEvent<unknown>) => {
   const message = parseHostMessage(event.data)
   if (message === null) return
   const asked = state.exporting
-  dispatch({ kind: 'host', message })
+  const words = heldWords(held, message, PANEL)
+  held = words.held
+  if (words.restore !== null && view.field.value === '') view.field.value = words.restore
+  dispatch({ kind: 'host', message, mine: message.type === 'conversation' && message.for === PANEL })
   if (message.type === 'up') tell({ type: 'hello' })
+  // A panel opened while a task runs shows that task, with its Stop and Pause.
+  if (message.type === 'ready' && !greeted) {
+    greeted = true
+    if (message.busy !== null && state.current === null) tell({ type: 'open', id: message.busy, panel: PANEL })
+  }
   if (message.type === 'export-files' && asked) void saveFolder(message.files)
 }
 byId('form').addEventListener('submit', (event) => { event.preventDefault(); submit() })

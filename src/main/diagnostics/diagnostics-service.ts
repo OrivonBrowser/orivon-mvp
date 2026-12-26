@@ -2,6 +2,7 @@
 // the run ended in an orderly quit, and the native dumps. Composed from the pure modules beside it and given its
 // environment (clock, randomness, folders) as arguments, so a start, a fatal error and an unclean exit are all
 // tested without Electron; diagnostics-runner.ts is what connects it to the process.
+import { cutFailedLoads } from './address-redact.js'
 import { errorFacts, idFromBytes, lastRunCrash, stamp, uncleanExitRecord } from './crash-records.js'
 import type { CrashKind, CrashRecord, RunMarker } from './crash-records.js'
 import { CrashStore, RunMarkerFile } from './crash-store.js'
@@ -51,6 +52,16 @@ export interface NewCrash {
   readonly webContentsId?: number
 }
 
+/** The scheme and host of an address; the scheme alone where it names no host. */
+function siteOf (address: string): string {
+  try {
+    const { protocol, host } = new URL(address)
+    return `${protocol}//${host}`
+  } catch {
+    return ''
+  }
+}
+
 export class DiagnosticsService {
   readonly sessionId: string
   private readonly ring = new LogRing()
@@ -66,6 +77,7 @@ export class DiagnosticsService {
   private windowEnd = false
   /** When integration hosts ended with no record to name it (the newest `HOST_ENDS_KEPT`), so a dump written about then is still taken for a host's. The run marker holds them too, for the next start. */
   private readonly hostEnds: number[] = []
+  private historyKept: () => boolean = () => true
 
   constructor (private readonly env: ServiceEnv) {
     this.sessionId = idFromBytes(env.randomBytes(8))
@@ -75,9 +87,9 @@ export class DiagnosticsService {
     this.notes = new ProblemNotes(env.randomBytes)
   }
 
-  /** The line sink for the console wrapper. A key in an Ethereum server's address reaches neither the ring nor the file (secret-scrub.ts). */
+  /** The line sink for the console wrapper. A key in an Ethereum server's address reaches neither the ring nor the file (secret-scrub.ts), and nor does the whole address of a page that failed to load. */
   log (level: LogLevel, text: string): void {
-    this.logFile.append(this.ring.push(level, scrub(text), new Date(this.env.now())))
+    this.logFile.append(this.ring.push(level, cutFailedLoads(scrub(text), this.env.isPrivate), new Date(this.env.now())))
   }
 
   /** Whose log a report about `record` carries. Only the previous run's file is kept beside this run's, and it says which run it is. */
@@ -142,6 +154,16 @@ export class DiagnosticsService {
     this.logFile.flush()
   }
 
+  /** `kept` answers whether History is on; while it is off a record keeps the page's site only. */
+  followHistory (kept: () => boolean): void {
+    this.historyKept = kept
+  }
+
+  /** Clearing history takes the page addresses of that time out of the crash records. */
+  forgetPages (since: number): void {
+    this.store.forgetPages(since)
+  }
+
   /** Writes a crash record now, on disk before it returns. A private session keeps no page address. */
   record (crash: NewCrash): CrashRecord {
     const record: CrashRecord = {
@@ -154,7 +176,7 @@ export class DiagnosticsService {
       exitCode: crash.exitCode,
       message: cut(scrub(crash.message), LIMITS.message),
       stack: cut(scrub(crash.stack), LIMITS.stack),
-      ...(crash.page === undefined || this.env.isPrivate ? {} : { page: cut(scrub(crash.page), LIMITS.page) }),
+      ...(crash.page === undefined || this.env.isPrivate ? {} : { page: cut(scrub(this.historyKept() ? crash.page : siteOf(crash.page)), LIMITS.page) }),
       ...(crash.webContentsId === undefined ? {} : { webContentsId: crash.webContentsId })
     }
     this.store.add(record, this.env.now())
@@ -215,7 +237,7 @@ export class DiagnosticsService {
     const note = this.notes.note({ area: problem.area, summary: scrub(problem.summary), ...(problem.code === undefined ? {} : { code: scrub(problem.code) }) }, now)
     if (note === undefined) return undefined
     if (this.notes.logDue(note.id, now)) {
-      const text = problemLine(note, problem.detail === undefined ? undefined : scrub(problem.detail))
+      const text = problemLine(note, problem.detail === undefined ? undefined : cutFailedLoads(scrub(problem.detail), this.env.isPrivate))
       this.notes.logged(note.id, now, logLines('warn', text, new Date(now))[0] ?? text)
       console.warn(text)
     }

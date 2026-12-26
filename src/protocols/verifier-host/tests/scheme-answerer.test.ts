@@ -153,7 +153,7 @@ describe('mount', () => {
     const file = await site.open('/a', undefined, undefined, undefined, 'x=1')
     expect(file.size).toBe(3)
     const read = asked.find((ask) => ask.call.fn === 'read') as ProtocolAsk
-    expect(read.call).toEqual({ fn: 'read', mountId: 'm1', path: '/a', query: 'x=1', offset: 0, length: 1024 * 1024 })
+    expect(read.call).toEqual({ fn: 'read', name: 'hello', mountId: 'm1', path: '/a', query: 'x=1', offset: 0, length: 1024 * 1024 })
     expect(read.partition).toBe(asked[0]?.partition)
     expect(read.onBehalfOf).toBe('load of fixproto://hello')
   })

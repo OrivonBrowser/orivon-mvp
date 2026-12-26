@@ -6,7 +6,7 @@ import { defaultTunnelOfBuild } from '../route/tunnel-keys.js'
 import { copyPrivateExtensions, hasPrivateExtensions } from './private-extensions.js'
 import { copyPrivateIntegrations } from './private-integrations.js'
 import { copyPrivatePicture, hasPrivatePicture } from './private-picture.js'
-import { removePrivateDir, createPrivateDir } from './private-session.js'
+import { removePrivateDir, createPrivateDir, leaveAddresses } from './private-session.js'
 import { holdsTunnel, tunnelNameOf, tunnelToOpen } from './private-tunnel.js'
 import { join } from 'node:path'
 import { flagsFor, urlsFromArgv, DEFAULT_PROFILE_ID } from './launch-context.js'
@@ -156,10 +156,10 @@ export class ProfilesService {
         this.tunnels.say(`The tunnel ${tunnelNameOf(this.runtime.dir, tunnel) ?? `"${tunnel}"`} is not installed here, or is switched off or not allowed in private windows, so no private window was opened.`)
         return false
       }
-      const address = url === undefined ? [] : urlsFromArgv(typeof url === 'string' ? [url] : url)
+      leaveAddresses(made, url === undefined ? [] : urlsFromArgv(typeof url === 'string' ? [url] : url))
       const start = (): void => {
         const identity = this.identityToLend()
-        const child = this.spawn(this.runtime.source, [...this.runtime.inherit, ...flagsFor({ kind: 'private', dir: made, ...(tunnel === undefined ? {} : { tunnel }), ...(identity === undefined ? {} : { identity }) }), ...address])
+        const child = this.spawn(this.runtime.source, [...this.runtime.inherit, ...flagsFor({ kind: 'private', dir: made, ...(tunnel === undefined ? {} : { tunnel }), ...(identity === undefined ? {} : { identity }) })])
         console.log(`[private] started a private session, process ${String(child.pid)}`)
         child.once('exit', (code, signal) => {
           console.log(`[private] a private session ended (code ${String(code)}, signal ${String(signal)})`)

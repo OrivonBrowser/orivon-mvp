@@ -127,6 +127,7 @@ const WARNED_VIEW: SheetView = {
   rows: [{ kind: 'type', type: 'search', names: ['Shelf finder'] }],
   nothingNew: false,
   note: undefined,
+  losses: [],
   facts: [...warningFacts([{ by: 'Kann', kind: 'malware' }]), 'Web3 Score: L3 by Attila', 'Checked: 12 tests passed', 'Integration: Shelf finder L2 by Attila', 'Shown as Medium because Attila rates https://store.example Level 4.'],
   askedBy: 'Asked by https://store.example',
   hashLine: 'The package matches the hash the page gave: sha256:0123456…abcdef',

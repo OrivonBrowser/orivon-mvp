@@ -1,6 +1,6 @@
 // What one tab shows when an app's first visit needs a sheet (ADR-0076): the question or the warning, over a cover
 // that has stopped moving. The page under it is an ordinary website until then. Follows the tab itself: another
-// navigation or its destruction ends the visit's screens at once.
+// navigation, a document of another origin, or its destruction ends the visit's screens at once.
 import type { WebContents } from 'electron'
 import { originFromUrl } from '../../broker/policy/origin.js'
 import { ADDRESSES } from '../../protocols/address.js'
@@ -92,6 +92,7 @@ export function createTabSetup (deps: TabSetupDeps): TabSetup {
     let moved = false
     /** This visit asked for an empty page and has not yet seen it start loading: a page whose own unload handler objected may let go only when the person confirms, long after the wait. */
     let blankOutstanding = false
+    let blanked = false
     const gone = new AbortController()
     let cover: { cancel: () => void } | undefined
     let sheet: { cancel: () => void } | undefined
@@ -114,6 +115,7 @@ export function createTabSetup (deps: TabSetupDeps): TabSetup {
       if (ended) return
       ended = true
       contents.removeListener('did-start-navigation', onNavigation)
+      contents.removeListener('did-navigate', onCommitted as never)
       contents.removeListener('destroyed', onDestroyed)
       settleSheet?.('leave')
       sheet?.cancel()
@@ -155,6 +157,14 @@ export function createTabSetup (deps: TabSetupDeps): TabSetup {
       end()
       return still
     }
+    // A navigation that started before these screens were built, or that was sent on to another site, is only known by what commits.
+    const onCommitted = (_event: unknown, url: string): void => {
+      if (visitOrigin !== null && originFromUrl(url) === visitOrigin) return
+      if (blanked && url === BLANK_URL) return
+      // The empty page of a retired view, as in `onNavigation`.
+      if (followTab !== undefined && retired()) { followTab(); return }
+      moveOn()
+    }
     /** Set while `watchReady` follows the tab: its contents being destroyed may be a replacement, not the tab closing. */
     let following = false
     const onDestroyed = (): void => { if (!following) moveOn() }
@@ -171,6 +181,7 @@ export function createTabSetup (deps: TabSetupDeps): TabSetup {
       loadWaits.add(finish)
     })
     contents.on('did-start-navigation', onNavigation as never)
+    contents.on('did-navigate', onCommitted as never)
     contents.on('destroyed', onDestroyed)
 
     /**
@@ -257,6 +268,7 @@ export function createTabSetup (deps: TabSetupDeps): TabSetup {
       blank: async () => {
         if (!live()) return
         blankOutstanding = true
+        blanked = true
         await deps.blank(contents)
       },
       end,

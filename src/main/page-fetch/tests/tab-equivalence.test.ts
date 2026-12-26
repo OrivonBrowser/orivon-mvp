@@ -129,7 +129,7 @@ describe.each(CLAIMS)('what a read loads for a redirect\'s address, with %s', (_
   /** What the handlers of a tab load for a link or a redirect to `location`: the address, and the session a redirect moves the tab to. */
   async function tabFollows (location: string, choice: TabTunnelChoice | undefined, gatewayTarget: ((url: string) => string | undefined) | undefined): Promise<{ url: string, partition: string | undefined | 'stays' }> {
     const url = new URL(location, BASE).href
-    const wc = Object.assign(new EventEmitter(), { loadURL: vi.fn(async (_url: string) => {}) })
+    const wc = Object.assign(new EventEmitter(), { loadURL: vi.fn(async (_url: string) => {}), getURL: () => '' })
     const open = vi.fn()
     loadServedAddresses(wc as never, () => false, gatewayTarget === undefined ? undefined : { target: gatewayTarget, open })
     const event = { url, defaultPrevented: false, preventDefault () { this.defaultPrevented = true } }

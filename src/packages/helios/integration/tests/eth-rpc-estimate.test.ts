@@ -129,3 +129,20 @@ describe('a page\'s eth_estimateGas', () => {
     expect(await estimate({ ...source, by: 'fixture' }, [TX])).toMatchObject({ ok: true, result: hex(36_467n), answeredBy: { provider: 'fixture', proven: false } })
   })
 })
+
+describe('the block named beside a read at latest', () => {
+  it('is the block the client was asked at, not the head its status last held', async () => {
+    const asked: Array<readonly unknown[]> = []
+    const source = {
+      by: 'helios',
+      status: () => ({ state: 'synced', block: 0x100, at: 1 }),
+      provider: { request: async ({ method, params }: { method: string, params: readonly unknown[] }) => { if (method === 'eth_getBlockByNumber') return { number: '0x105' }; asked.push(params); return '0x01' } }
+    } as unknown as Parameters<typeof answerEthRpc>[1]
+    const address = `0x${'11'.repeat(20)}`
+    for (const params of [[address], [address, 'latest']]) {
+      expect(await answerEthRpc({ kind: 'eth-rpc', method: 'eth_getCode', params }, source)).toMatchObject({ answeredBy: { proven: true, block: 0x105 } })
+    }
+    expect(asked).toEqual([[address, '0x105'], [address, '0x105']])
+    expect(await answerEthRpc({ kind: 'eth-rpc', method: 'eth_getBlockByNumber', params: ['latest', false] }, source)).toMatchObject({ answeredBy: { block: 0x105 } })
+  })
+})

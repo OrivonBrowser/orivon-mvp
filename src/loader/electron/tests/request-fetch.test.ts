@@ -58,7 +58,13 @@ describe('a fetch made with net.request', () => {
     expect(second.options[0]).not.toHaveProperty('session')
   })
 
-  it('sends the session\'s cookies only when asked to, as the Reader\'s pictures need them', async () => {
+  it('sends and keeps no cookie for a call that says to omit credentials, whatever the fetch was made with', async () => {
+    const { net, options } = fakeNet((request) => { request.emit('response', answer(200, '')) })
+    await createRequestFetch({ net, answer: () => {}, credentials: 'include' })('https://a.example/x', { credentials: 'omit' })
+    expect(options[0]).toMatchObject({ credentials: 'omit', useSessionCookies: false })
+  })
+
+  it('sends the session\'s cookies only when asked to', async () => {
     const { net, options } = fakeNet((request) => { request.emit('response', answer(200, '')) })
     await createRequestFetch({ net, answer: () => {}, credentials: 'include' })('https://a.example/x')
     expect(options[0]).toMatchObject({ credentials: 'include', useSessionCookies: true })

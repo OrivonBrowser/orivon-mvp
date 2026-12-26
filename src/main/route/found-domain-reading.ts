@@ -26,17 +26,14 @@ export function foundDomainReading (routes: Pick<RouteService, 'controller' | 't
 }
 
 /**
- * The judge of the ways out of an app that have no session, over the routes of the running browser: a website's name is judged by the tunnel the page that asks leaves by, and an integration's as
- * the origin that offers it, which is where its route goes.
+ * The judge of the ways out of an app that have no session, over the routes of the running browser: a website's name is judged by the tunnel the page that asks leaves by, and an integration's by the tunnel
+ * its own host leaves by (`RouteHub.hostKindOf`), which for a network node is not always its offering site's.
  */
 export function foundNameJudge (routes: Pick<RouteService, 'hub' | 'tunnelSupplier'>, options: Pick<FoundNameJudgeOptions, 'log' | 'clock'> = {}): FoundNameJudge {
   return createFoundNameJudge({
     ...options,
     found: foundDomains,
-    kindOf: (key, way) => {
-      const offering = integrationOf(key)?.origin
-      return offering === undefined ? routes.hub.socketKindOf(key, way) : routes.hub.kindOf(offering)
-    },
+    kindOf: (key, way) => integrationOf(key) === undefined ? routes.hub.socketKindOf(key, way) : routes.hub.hostKindOf(key),
     principal: routes.tunnelSupplier
   })
 }

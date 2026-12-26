@@ -9,12 +9,10 @@ import { claimIpfsAndSwarm, releaseSchemes } from '../../../protocols/tests/pack
 beforeEach(() => { routeDomains('eth'); claimIpfsAndSwarm() })
 afterEach(() => { routeNothing(); releaseSchemes() })
 
-// The prompt's hard requirement, checked directly: a narrow declaration and
-// an unlimited one are unmistakably different to look at. Every manifest
-// here is a real Manifest value (contracts/manifest.ts), not a mock of
-// this module's own input shape -- a snapshot that would pass with
-// unlimited rendered identically to narrow is exactly what the exit
-// criterion rules out.
+// The prompt's hard requirement, checked directly: a narrow declaration and an unlimited one are unmistakably
+// different to look at. Every manifest here is a real Manifest value (contracts/manifest.ts), not a mock of this
+// module's own input shape -- a snapshot that would pass with unlimited rendered identically to narrow is exactly
+// what the exit criterion rules out.
 
 const ORIGIN = 'https://app.example'
 
@@ -400,11 +398,17 @@ describe('formatOriginForDisplay -- A161: a multi-label PRIVATE hosting suffix n
     expect(displayed).toBe('https://...attacker.s3.amazonaws.com')
   })
 
-  it('the AWS regional compute suffix keeps its region label, which the old fixed cut used to drop', () => {
-    const displayed = formatOriginForDisplay('https://ec2-1-2-3-4.us-east-1.compute.amazonaws.com')
+  it.each([
+    'https://ec2-1-2-3-4.us-east-1.compute.amazonaws.com',
+    'https://attacker.s3.us-east-1.amazonaws.com',
+    'https://attacker.z13.web.core.windows.net',
+    'https://attacker.blob.core.windows.net'
+  ])('keeps the tenant label of %s', (origin) => {
+    expect(formatOriginForDisplay(origin)).toBe(origin)
+  })
 
-    expect(displayed).toContain('us-east-1')
-    expect(displayed).toBe('https://...us-east-1.compute.amazonaws.com')
+  it('keeps the tenant label of a deeper host on a listed hosting suffix', () => {
+    expect(formatOriginForDisplay('https://a.b.attacker.s3.us-east-1.amazonaws.com')).toBe('https://...attacker.s3.us-east-1.amazonaws.com')
   })
 
   it('an ORDINARY host past three labels still elides exactly as before -- this is a narrow escape hatch, not a rule change', () => {
@@ -421,7 +425,7 @@ describe('formatOriginForDisplay -- A161: a multi-label PRIVATE hosting suffix n
 describe('describeGrantRequest -- the confusable is elided everywhere the origin appears (A115)', () => {
   it('renders title and detail with the SAME elided, safe string -- never the raw confusable', () => {
     const confusable = 'https://accounts.google.com.attacker.example'
-    const manifest = manifestWith({ fs: {} })
+    const manifest = manifestWith({ fs: { quotaBytes: 4096 } })
 
     const content = describeGrantRequest(confusable, manifest, 'fs', [])
 
@@ -437,7 +441,7 @@ describe('describeGrantRequest -- the confusable is elided everywhere the origin
   })
 
   it('still renders an ordinary short origin exactly as before (no regression for the common case)', () => {
-    const manifest = manifestWith({ fs: {} })
+    const manifest = manifestWith({ fs: { quotaBytes: 4096 } })
 
     const content = describeGrantRequest(ORIGIN, manifest, 'fs', [])
 
@@ -513,7 +517,7 @@ describe('describeInstallConsent', () => {
 
   it('elides a confusable origin the same way describeGrantRequest does (A115), never the raw string', () => {
     const confusable = 'https://accounts.google.com.attacker.example'
-    const manifest = manifestWith({ fs: {} })
+    const manifest = manifestWith({ fs: { quotaBytes: 4096 } })
 
     const content = describeInstallConsent(confusable, manifest, ['fs'])
 
@@ -692,7 +696,7 @@ describe('describeInstallConsent', () => {
 // not just the install prompt this lane's PR body leads with.
 describe('describeCapabilityPrompt -- shares describeInstallConsent\'s row rendering and address-last order', () => {
   it('renders the claim, then the row, then the address last', () => {
-    const manifest = manifestWith({ fs: {} })
+    const manifest = manifestWith({ fs: { quotaBytes: 4096 } })
 
     const content = describeCapabilityPrompt(ORIGIN, manifest, { fs: [] })
 
@@ -708,7 +712,7 @@ describe('describeCapabilityPrompt -- shares describeInstallConsent\'s row rende
 
 describe('describeReconsent -- the claim and notice come first, the address last', () => {
   it('renders exactly this order (owner decision 2026-09-14)', () => {
-    const manifest = manifestWith({ fs: {} })
+    const manifest = manifestWith({ fs: { quotaBytes: 4096 } })
 
     const content = describeReconsent(ORIGIN, manifest)
 
@@ -724,7 +728,7 @@ describe('describeReconsent -- the claim and notice come first, the address last
 
 describe('describeRollbackChoice -- the claim and both notices come first, the address last', () => {
   it('renders exactly this order (owner decision 2026-09-14)', () => {
-    const manifest = manifestWith({ fs: {} })
+    const manifest = manifestWith({ fs: { quotaBytes: 4096 } })
 
     const content = describeRollbackChoice(ORIGIN, manifest, '2.0.0')
 
@@ -762,7 +766,7 @@ describe('ADR-0037 -- Level 4 carries no warning, on every dialog level threads 
   })
 
   it('describeInstallConsent: strips every warned row\'s ⚠ and explanation, keeps a narrow row\'s wording exactly', () => {
-    const manifest = manifestWith({ net: { https: { connect: ['*:*'] } }, fs: {} })
+    const manifest = manifestWith({ net: { https: { connect: ['*:*'] } }, fs: { quotaBytes: 4096 } })
 
     const content = describeInstallConsent(ORIGIN, manifest, ['https.connect', 'fs'], [], 4)
 

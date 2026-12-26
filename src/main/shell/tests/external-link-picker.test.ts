@@ -41,6 +41,15 @@ describe('chooseLinkApp with one or two apps', () => {
 })
 
 describe('chooseLinkApp with more than two apps', () => {
+  it('says when a page embedded in the tab asks, and nothing more for the tab\'s own page', async () => {
+    await chooseLinkApp(TAB, { ...QUESTION, origin: 'https://ads.example', frame: 'embedded' }, APPS)
+    expect(lastSpec().detail).toBe('An embedded page on https://ads.example wants to open this link.')
+    await chooseLinkApp(TAB, { ...QUESTION, frame: 'either' }, APPS)
+    expect(lastSpec().detail).toBe('https://shop.example, or a page embedded in it, wants to open this link.')
+    await chooseLinkApp(TAB, QUESTION, APPS)
+    expect(lastSpec().detail).toBeUndefined()
+  })
+
   it('draws a list to pick from: each app by its name with its address beneath, then the system\'s app, selected', async () => {
     await chooseLinkApp(TAB, QUESTION, APPS)
     const spec = normaliseSpec(lastSpec())

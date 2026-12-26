@@ -5,7 +5,7 @@ import type { LoadingScreenView } from '../../../main/loading-screen/loading-scr
 import type { LoadSteps } from '../../../protocols/resolution/progress.js'
 import { h } from '../../pages/shared/dom.js'
 import type { OverlayPage } from '../kit.js'
-import { shortenMiddle } from '../sad-tab/address.js'
+import { shortenAddress } from '../sad-tab/address.js'
 import { announcementOf, barOf, currentStepOf, detailOf, elapsedOf, elapsedText, isTicking, markWord, rulerOf, triedBefore } from './steps-view.js'
 import type { RulerMark } from './steps-view.js'
 import './loading-screen.css'
@@ -161,7 +161,7 @@ export const loadingScreenPage: OverlayPage = {
       column.setAttribute('aria-busy', String(view.busy))
       setText(title, view.title)
       setTitle(address, view.address)
-      setText(address, shortenMiddle(view.address, ADDRESS_FIT))
+      setText(address, shortenAddress(view.address, ADDRESS_FIT))
       const current = steps === undefined ? undefined : currentStepOf(steps)
       if (steps === undefined || current === undefined) {
         // Until the verifier host has said how the load goes: the protocol's own line and a bar sliding.

@@ -64,6 +64,34 @@ describe('startHeliosLightClient -- Gnosis Chain', () => {
     expect(createHeliosProvider).not.toHaveBeenCalled()
   })
 
+  it('starts from a fresh root after a gap longer than a checkpoint may be old, at the first read, and goes on with its client after a shorter one', async () => {
+    const factory = plugIn()
+    const client = startHeliosLightClient(GNOSIS, (async () => answerWith('0x64')) as never, () => {}, 'direct', undefined, async () => FRESH)
+    await settled(client, 'synced')
+    const block = async (): Promise<unknown> => await client.provider.request({ method: 'eth_getBlockByNumber', params: ['latest', false] })
+    // A computer asleep: the system clock goes on and no timer runs.
+    vi.setSystemTime(Date.now() + 9 * 60 * 60_000)
+    await expect(block()).resolves.toBeDefined()
+    expect(factory).toHaveBeenCalledTimes(1)
+    vi.setSystemTime(Date.now() + 2 * 60 * 60_000)
+    const read = block()
+    await vi.advanceTimersByTimeAsync(100)
+    await expect(read).resolves.toBeDefined()
+    expect(factory).toHaveBeenCalledTimes(2)
+    await client.stop?.()
+  })
+
+  it('starts from a fresh root at the refresh after such a gap, with no read', async () => {
+    const factory = plugIn()
+    const client = startHeliosLightClient(GNOSIS, (async () => answerWith('0x64')) as never, () => {}, 'direct', undefined, async () => FRESH)
+    await settled(client, 'synced')
+    vi.setSystemTime(Date.now() + 11 * 60 * 60_000)
+    await vi.advanceTimersByTimeAsync(60_000 + 100)
+    await settled(client, 'synced')
+    expect(factory).toHaveBeenCalledTimes(2)
+    await client.stop?.()
+  })
+
   it('gives its client lane names of its own, so it and the mainnet client of one route are told apart', async () => {
     const factory = plugIn()
     vi.mocked(createHeliosProvider).mockResolvedValue(fakeHelios() as never)

@@ -27,11 +27,11 @@ navigation) are documented on `../cache/storage.ts`'s `readAsset`, `serve.ts` an
 [`DESIGN.md`](DESIGN.md).
 
 **A served asset streams from disk; a request costs the bytes it sends.** [`asset.ts`](asset.ts)
-streams the requested range in 64 KiB chunks, opening the file only when first read, so neither
-a 64 MiB asset nor a Range request into one is held whole, and a HEAD holds no file open. One
-open handle serves the whole body, so a file replaced mid-response keeps serving the bytes it
-started with; a file whose identity changed after the headers were built, or that is cut short,
-fails the body rather than send bytes the headers do not describe.
+streams the requested range in 64 KiB chunks, so neither a 64 MiB asset nor a Range request into
+one is held whole. The file is opened for each chunk and closed again: a page decides how many
+responses it leaves unread, and none of them, a HEAD included, holds a descriptor of the browser.
+A file whose identity changed after the headers were built, or that is cut short, fails the body
+rather than send bytes the headers do not describe.
 
 **A file held whole waits in a line, and the oldest has one file of slack** ([`byte-reserve.ts`](byte-reserve.ts)). An app on an
 ordinary host has each file held whole until it is hashed, taken from a shared reserve as its bytes arrive. Files read together
@@ -41,8 +41,14 @@ next in line do the same. Room is not guaranteed, because a gathered file can si
 held. Every reader, oldest or not, is therefore refused once nothing has been taken or given in the reserve for the wait. Nothing
 else limits how long an ordinary host may stay silent, so a later reader with no timer would wait for ever behind a stalled one
 while the bytes it holds stay pinned. The verifier's budget differs here: every source under it has a read deadline, so only its
-oldest read can be refused. A reader leaves the line once its file is gathered, not when its response is sent, because the ceiling
-already bounds what a page that never reads can hold.
+oldest read can be refused. A reader leaves the line once its file is gathered, but the bytes its response carries stay counted
+until the body is read to its end or cancelled, so a page that leaves large responses unread is refused more rather than given
+more of this process's memory. Electron reads a body tens of MiB ahead of the page and cancels it when the page goes away, so a
+smaller file is given back at once.
+
+**What an app's handler answers on its own** ([`refusal.ts`](refusal.ts)): a refusal, a stopped app and
+a file the host would not give all carry `default-src 'none'; sandbox` and `nosniff`, since a document at
+the app's origin with no policy of its own would be bound by none of the grants.
 
 **What the served bundle's CSP admits, and why** ([`csp.ts`](csp.ts)). Set on every served
 response (`onHeadersReceived` never fires for one, A110) and rebuilt from the live grants per
@@ -90,8 +96,13 @@ session with any `webRequest` listener, which is every session of the product, E
 redirect's status and headers together with the final hop's body (measured on 44.0, 44.7 and 45 beta, for fetch,
 XHR and navigation), so a bare 302 would load the entry with no served CSP, no nosniff and no isolation. The 302
 therefore carries the same `policyHeaders` and content type the file it leads to carries. The `fetch` status still reads 302.
-`serve.ts` and `live-serve.ts` are the only places the loader issues a redirect; a third-party hop is passed through
-as the host sent it.
+`serve.ts` and `live-serve.ts` are the only places the loader issues a redirect of its own.
 
 **A declared library module is served from the shared copy only after the site's own file has proved the same bytes, and no request waits
 on the shared copy:** [`DESIGN.md`](DESIGN.md) says how.
+
+**A redirect from a third-party host is not passed through as sent** ([`reach-redirect.ts`](reach-redirect.ts)). The
+document at the end of a chain gets the headers of the chain's first redirect and none of its own (measured, Electron
+44), so a host's redirect keeps only its `Location`, cookies and caching headers (a subresource's also its type). One
+that points back to the app's own origin carries the app's own policy headers, and a navigation that came back through
+more than one redirect is answered with a page that loads the same address again, with no redirect in front of it.

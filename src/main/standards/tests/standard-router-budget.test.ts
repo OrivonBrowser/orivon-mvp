@@ -414,6 +414,18 @@ describe('a stream of a metered function', () => {
     expect(built.usedBy(SITE)).toBe(500)
   })
 
+  it('counts the bound when the stream ends by its time or its asker leaves, with nobody reading it', async () => {
+    for (const end of ['time', 'asker'] as const) {
+      const built = build([provider('p', { respond: streaming(['a'], { stopReason: 'end', usage: used(5) }, gate().opened) })], { budget: 100_000 })
+      const leaving = new AbortController()
+      const stream = await built.router.forBroker.stream(call('respond', [REQUEST]), leaving.signal)
+      await stream.next()
+      if (end === 'asker') leaving.abort()
+      await vi.advanceTimersByTimeAsync(16 * 60_000)
+      expect(built.usedBy(SITE), end).toBe(500)
+    }
+  })
+
   it('counts the bound when the provider cuts the stream off by failing after an item', async () => {
     const built = build([provider('p', { respond: () => (async function * () { yield 'a'; throw fail('unavailable', 'lost the source') })() })], { budget: 100_000 })
     const stream = await built.router.forBroker.stream(call('respond', [REQUEST]), never)
@@ -505,6 +517,21 @@ const read = async (built: ReturnType<typeof withInput>, request: unknown, items
   if (cancel) stream.cancel()
   return stream
 }
+
+describe('calls under way of a metered group', () => {
+  const running = () => withInput([provider('p', { respond: streaming([{ text: 'a' }], { stopReason: 'end', usage: used(5) }, gate().opened) })], 1000)
+
+  it('leave no room for a further one once what they may use reaches the budget, and give the room back when they end', async () => {
+    const built = running()
+    const big = asking({ maxOutputTokens: 600 })
+    const first = await read(built, big, 1, false)
+    const second = await read(built, big, 1, false)
+    expect(await codeOf(built.router.forBroker.stream(call('respond', [big]), never).then(async (stream) => await stream.next()))).toBe('limit')
+    first.cancel()
+    second.cancel()
+    expect(built.usedBy(SITE)).toBeGreaterThanOrEqual(1200)
+  })
+})
 
 describe('a call that ends with no report: what it counts besides its output bound', () => {
   const idle = (final: unknown = { stopReason: 'end' }) => provider('p', { respond: streaming([{ text: 'a' }, { text: 'b' }], final, gate().opened) })

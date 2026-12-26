@@ -45,11 +45,17 @@ they open a page. An answer is given to nobody before `proxy-trial.ts` has the p
 who wait, a typing error would be sent as often as requests wait. Why each part is so: [`ADR-0128`](../../../docs/decisions/ADR-0128-a-proxy-that-asks-for-a-sign-in-is-answered-once-by-the-person-and-the-answer-goes-to-that-proxy-alone.md) and security-model T95. **Never log a proxy's host,
 realm, username or password here.**
 
+**The bar names the address a sign-in waits for only where the page on screen did not choose it.** That page goes on
+running while the sheet is up, so `handleLogin` shows the pending address for the page's own origin or for the host of
+the address the browser itself started the navigation with (typed, a bookmark). A page that sends the tab to another
+site's sign-in keeps its own address in the bar; the sheet names the server either way.
+
 **The sheet names the server from `authInfo`, never from the page.** A subresource or an iframe asking is flagged in
 main by comparing its host and port with the tab's page, and a saved password is never offered to it. After a
 cancel, the same server and realm is answered with a cancel for the rest of that page load, and a page load gets
 three sheets at most, so a page cannot keep the person answering. A page load is the tab's main-frame navigation
-count (`tab-load.ts`), so a reload asks again.
+count (`tab-load.ts`), so a reload asks again. When the tab commits another page, every server's question still
+waiting for it is withdrawn, so no sheet is drawn over a page that did not ask; a proxy's stays.
 
 **A saved password never reaches the page.** The sheet is told the username of a saved login; when the person
 submits that username with the password box empty, main reads the password from the vault. "Remember this password"
@@ -61,6 +67,10 @@ again before the page finishes.
 verdict. The cache holds public data for at most 200 hosts. The viewer answers only for the active tab's host, read
 in main, and only for an `https:` page. Chromium does not call the proc again for a host whose verification it still
 holds, so a host the cache dropped cannot be read again by reloading until Chromium verifies it afresh.
+
+**A chooser choice waits.** The sheet opens on a press of the page's own, so main takes no `choose` until `CHOOSE_GUARD_MS` after
+the page reported it drawn and after the last key (a key pressed once that has held restarts nothing), and the page
+holds its rows and button back as long. Cancel is taken at once.
 
 **A chooser answers with an id main offered.** The page returns the id of a row; the store refuses any other, and
 every way the sheet can end but a choice answers the question with null.

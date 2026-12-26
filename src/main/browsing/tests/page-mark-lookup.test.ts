@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { createPageScoreLookup, PAGE_LOOKUP_CAPACITY } from '../page-score-lookup.js'
 import type { PageScoreDeps } from '../page-score-lookup.js'
 import { identifierOf } from '../page-mark.js'
+import { askedOutcome, cardOf, resultOf, wordsOf } from '../../marks/mark-display.js'
 import { bucketOf } from '../score-provider-client.js'
 import type { FetchedJson } from '../score-provider-client.js'
 import { SCORE_STANDARD } from '../../../trust/score-provider.js'
@@ -129,6 +130,18 @@ describe('createPageScoreLookup.markFor', () => {
   it('carries the warnings any provider gave a judged subject', async () => {
     const h = harness(provided(`cid:${CID}`, 3, { warnings: [{ kind: 'drainer' }] }))
     expect((await h.lookup.markFor(CALLER, `ipfs://${CID}`)).warnings).toEqual([{ by: 'Test provider', kind: 'drainer' }])
+  })
+
+  it('keeps the name the provider gives for the page to read, and says it is self-named where the browser draws it', async () => {
+    const files = provided(`cid:${CID}`, 3, { mark: 'audited', warnings: [{ kind: 'drainer' }] })
+    files[`${BASE}/provider.json`] = ok({ ...descriptor, name: 'Orivon' })
+    const mark = await harness(files).lookup.markFor(CALLER, `ipfs://${CID}`)
+    const shown = 'Orivon (as it names itself)'
+    expect(mark).toMatchObject({ provider: 'Orivon', shownProvider: shown, warnings: [{ by: shown, kind: 'drainer' }] })
+    expect(mark.look?.by).toBe(shown)
+    expect(resultOf(mark).provider).toBe('Orivon')
+    expect(cardOf(CID, CALLER, true, askedOutcome(mark), false).provider).toBe(shown)
+    expect(wordsOf(mark)).toContain(`by ${shown}`)
   })
 
   it('draws with Orivon\'s own marks when the provider publishes none', async () => {

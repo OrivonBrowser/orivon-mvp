@@ -45,13 +45,40 @@ function release (committedKey: Committed, contents: WebContents, tracker: PageT
   tracker.recordPageClosed(key)
 }
 
+/** Chromium's code for a load that was cancelled, which leaves the page before it in place. */
+const ERR_ABORTED = -3
+
+/**
+ * A load that failed before its page showed commits Chromium's error page, which Electron reports with no `did-navigate`:
+ * the document before it is gone all the same. A page that showed and then lost its connection also raises `did-fail-load`,
+ * with no `did-fail-provisional-load` before it, and stays counted.
+ */
+function watchFailedLoads (committed: Committed, contents: WebContents, tracker: PageTracker): void {
+  let failedBeforeShowing: string | undefined
+  contents.on('did-fail-provisional-load', (_event, code, _description, url, isMainFrame) => {
+    if (isMainFrame) failedBeforeShowing = code === ERR_ABORTED ? undefined : url
+  })
+  contents.on('did-fail-load', (_event, _code, _description, url, isMainFrame) => {
+    if (!isMainFrame) return
+    const showedNothing = failedBeforeShowing === url
+    failedBeforeShowing = undefined
+    if (showedNothing && contents.getURL() === url) release(committed, contents, tracker)
+  })
+}
+
+/**
+ * Counts `contents`, a page of `origin`, as one that leaves by `way` from now on. What works for a page may leave another way than it was counted
+ * under when it committed (an integration's dashboard takes its site's tunnel, ../sessions/page-way.ts), and the end of that work is watched by the way.
+ */
+export type CountAs = (contents: WebContents, origin: string, way: PageWay) => void
+
 /**
  * Wires every 'window' WebContents the process ever makes into `tracker`, but those `ignored` says are no page of a site (an integration's
  * panel is one: it is a view of the window, and a site's children must not outlive their last tab because of it). `ignored` is asked at
  * each commit and not when the contents is made, because a view is made before its owner can mark it. A page is counted under its origin,
  * or, when `wayOf` is given, apart from the pages of its origin that leave another way (`pagesKey`).
  */
-export function watchPages (app: Pick<App, 'on'>, tracker: PageTracker, ignored: (contents: WebContents) => boolean = () => false, wayOf: WayOf = () => 'own'): void {
+export function watchPages (app: Pick<App, 'on'>, tracker: PageTracker, ignored: (contents: WebContents) => boolean = () => false, wayOf: WayOf = () => 'own'): CountAs {
   const committed: Committed = new WeakMap()
   app.on('web-contents-created', (_event, contents) => {
     if (contents.getType() !== 'window') return
@@ -63,5 +90,16 @@ export function watchPages (app: Pick<App, 'on'>, tracker: PageTracker, ignored:
     contents.on('did-navigate', (_navigateEvent, url) => { if (!ignored(contents)) commit(committed, contents, tracker, url, wayOf) })
     contents.on('destroyed', () => { release(committed, contents, tracker) })
     contents.on('render-process-gone', () => { release(committed, contents, tracker) })
+    watchFailedLoads(committed, contents, tracker)
   })
+  return (contents, origin, way) => {
+    const key = committed.get(contents) ?? null
+    if (key === null || (key !== origin && !key.endsWith(` ${origin}`))) return
+    const next = pagesKey(origin, way)
+    if (next === key) return
+    // Opened before closed, so that a way another page still has is never seen empty in between.
+    tracker.recordPageOpened(next)
+    committed.set(contents, next)
+    tracker.recordPageClosed(key)
+  }
 }

@@ -79,7 +79,7 @@ export interface SocketPort {
   /** Sends write-abort (RST) and rejects whatever write is pending with 'reset'. */
   abortWrite: () => void
 
-  /** Fires once if the write direction fails outright (write-failed) or the port goes silent past the timeout. */
+  /** Fires once if the socket fails outright (a write-failed other than 'closed') or the port goes silent past the timeout. */
   onFatal: (cb: (code: OrivonErrorCode) => void) => void
 
   /**
@@ -87,7 +87,7 @@ export interface SocketPort {
    * (handle-contracts.md's "Common shape" / "TcpSocket" close table);
    * rejects immediately -- without waiting for the other direction -- the
    * moment either one reaches an ABRUPT one (an errored read end,
-   * write-failed, abortWrite, or the silence timeout). Every error row in
+   * write-failed other than 'closed', abortWrite, or the silence timeout). Every error row in
    * the close table has both sides erroring together, so there is nothing
    * to wait for once one has.
    */
@@ -197,8 +197,15 @@ export function createSocketPort (options: SocketPortOptions): SocketPort {
         clearSilenceTimer()
         pendingWrite?.reject(error)
         pendingWrite = undefined
-        fatalCb?.(message.code)
-        forceRejectClosed(error)
+        // 'closed' says only the writing side is over (the other end stopped taking writes):
+        // what was received stays readable, and `closed` waits for the reading side's own end.
+        if (message.code === 'closed') {
+          writeTerminal = true
+          tryResolveClosed()
+        } else {
+          fatalCb?.(message.code)
+          forceRejectClosed(error)
+        }
         break
       }
       // Every datagram-domain kind, plus AcceptedMessage, never flows on a

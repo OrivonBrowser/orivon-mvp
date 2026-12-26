@@ -1,10 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { NAME_ROUTER } from '../../../protocols/name-router.js'
 import { routeDomains, routeNothing } from '../../../protocols/tests/name-router.test-helpers.js'
+import { setNameOutcomeAsker } from '../../verifier/name-outcome-asker.js'
 import type { MirrorStatus } from '../proxy-mirror/mirror-status.js'
 import { setMirrorStatusSource } from '../proxy-mirror/mirror-status.js'
 import type { MirrorPass } from '../proxy-mirror/proxy-mirror.js'
-import { forgetSystemProxy, noteSystemPass, onSystemProxyMoved, setSystemRefresh, systemProxyKnown, systemUsesProxy, systemWayTo } from '../system-ways.js'
+import { forgetSystemProxy, noteSystemPass, onSystemProxyMoved, setSystemLook, setSystemRefresh, systemProxyKnown, systemUsesProxy, systemWayTo } from '../system-ways.js'
 
 const status = (mode: MirrorStatus['mode']): MirrorStatus => ({ source: 'gnome', mode, state: 'system', reason: 'no-proxy' })
 const pass = (mode: MirrorStatus['mode'], answers: readonly string[], revision = 1): MirrorPass => ({ status: status(mode), answers, revision })
@@ -29,6 +30,50 @@ function system (answers: Readonly<Record<string, string>>, otherwise = 'DIRECT'
   const asked: string[] = []
   return { asked, ask: async (url) => { asked.push(url); return answers[url] ?? otherwise } }
 }
+
+describe('an internet name a resolver above the engine answers', () => {
+  const everyName = (): void => { NAME_ROUTER.setGroups([{ key: '*', rows: [{ kind: 'integration', id: 'resolver', state: 'on' }] }]) }
+  afterEach(() => { setNameOutcomeAsker(undefined) })
+
+  it('is put to the system where the chain leaves it to the engine', async () => {
+    everyName()
+    setNameOutcomeAsker(async () => ({ kind: 'engine' }))
+    const { ask, asked } = system({})
+    expect(await systemWayTo('api.example.com', 443, ask)).toEqual({ kind: 'direct' })
+    expect(asked).toEqual(['https://api.example.com/'])
+  })
+
+  it('goes direct to an address the chain gave only where the system sends that address direct, and the system never hears the name', async () => {
+    everyName()
+    setNameOutcomeAsker(async () => ({ kind: 'address', addresses: ['93.184.216.34'] }))
+    const direct = system({})
+    expect(await systemWayTo('api.example.com', 443, direct.ask)).toEqual({ kind: 'direct' })
+    expect(direct.asked).toEqual(['https://93.184.216.34/'])
+    expect(await systemWayTo('api.example.com', 443, system({}, 'PROXY proxy.test:3128').ask)).toEqual({ kind: 'refused' })
+  })
+
+  it('is the engine\'s for the resolver itself, whose own question would otherwise wait for its answer, and for no other integration', async () => {
+    const engine = (state: 'on' | 'off'): void => { NAME_ROUTER.setGroups([{ key: '*', rows: [{ kind: 'integration', id: 'https://names.example#dns', state: 'on' }, { kind: 'engine', id: 'engine', state }] }]) }
+    let asked = 0
+    setNameOutcomeAsker(async () => { asked += 1; return { kind: 'stop', reason: 'stopped' } })
+    engine('on')
+    expect(await systemWayTo('dns.example.com', 443, system({}).ask, 'integration:https://names.example#dns')).toEqual({ kind: 'direct' })
+    expect(asked).toBe(0)
+    expect(await systemWayTo('dns.example.com', 443, system({}).ask, 'integration:https://other.example#dns')).toEqual({ kind: 'refused' })
+    expect(await systemWayTo('dns.example.com', 443, system({}).ask, 'https://names.example')).toEqual({ kind: 'refused' })
+    engine('off')
+    expect(await systemWayTo('dns.example.com', 443, system({}).ask, 'integration:https://names.example#dns')).toEqual({ kind: 'refused' })
+    expect(asked).toBe(3)
+  })
+
+  it('is refused where the chain answers anything else', async () => {
+    everyName()
+    setNameOutcomeAsker(async () => ({ kind: 'stop', reason: 'stopped' }))
+    const { ask, asked } = system({})
+    expect(await systemWayTo('api.example.com', 443, ask)).toEqual({ kind: 'refused' })
+    expect(asked).toEqual([])
+  })
+})
 
 describe('which way the system sends one connection', () => {
   it('is outside any proxy only when every address the connection may be for goes direct', async () => {
@@ -123,6 +168,31 @@ describe('whether the system has a proxy', () => {
   it('counts as one when it cannot be told, and says nothing of what is known', async () => {
     expect(await systemUsesProxy(async () => { throw new Error('no session') })).toBe(true)
     expect(systemProxyKnown()).toBe(false)
+  })
+})
+
+describe('a window held to a tunnel, whose mirror keeps no reading', () => {
+  const held: MirrorStatus = { source: 'gnome', mode: 'unknown', state: 'system', reason: 'held' }
+  beforeEach(() => { setMirrorStatusSource(() => held) })
+  const read = (mode: MirrorStatus['mode']): void => { setSystemLook(async () => ({ ...held, mode })) }
+
+  it('has no proxy where the settings read for the question name none, and applies nothing', async () => {
+    let refreshed = 0
+    setSystemRefresh(async () => { refreshed += 1 })
+    read('none')
+    expect(await systemUsesProxy(system({}).ask)).toBe(false)
+    expect(refreshed).toBe(0)
+  })
+
+  it.each(['manual', 'script', 'unreadable'] as const)('counts as one under a %s setting', async (mode) => {
+    read(mode)
+    expect(await systemUsesProxy(system({}).ask)).toBe(true)
+  })
+
+  it('counts as one while nothing can read them', async () => {
+    expect(await systemUsesProxy(system({}).ask)).toBe(true)
+    setSystemLook(async () => { throw new Error('no settings') })
+    expect(await systemUsesProxy(system({}).ask)).toBe(true)
   })
 })
 

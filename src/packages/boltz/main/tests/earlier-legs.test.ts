@@ -22,6 +22,8 @@ const legOf = (name: string): Json => (JSON.parse(recorded(`payments-${name}.jso
 const carry = (leg: Json, beside: string | undefined = SWAPS): Json => BOLTZ_PAYMENT_CARRY.leg(leg, beside) as Json
 const NEW_ID = 'https://boltz.orivon.eth#swap'
 const SEND_BY = decodeBolt11(INVOICE).expiresAt * 1000 - 1_800_000
+/** The preimage of the recorded invoice's payment hash. */
+const PREIMAGE = '21'.repeat(32)
 
 /** What every leg of a swap holds after the carry: the facilitator of the package, the channel executor, the note and the key of the old record. */
 function expectCarried (out: Json, leg: Json): void {
@@ -51,14 +53,14 @@ describe('the swaps of an earlier version', () => {
     const held = carry(legOf(file))['held'] as LegState
     const r = channelRig()
     r.btc.world.confirmations.set(held.txid, 3)
-    r.world.status = () => ({ state: 'sent', proof: 'ab'.repeat(32), delivered: PAYS.amount })
-    expect(await r.executor().advance(held, r.signal)).toMatchObject({ phase: 'done', delivered: PAYS.amount, preimage: 'ab'.repeat(32) })
+    r.world.status = () => ({ state: 'sent', proof: PREIMAGE, delivered: PAYS.amount })
+    expect(await r.executor().advance(held, r.signal)).toMatchObject({ phase: 'done', delivered: PAYS.amount, preimage: PREIMAGE })
   })
 
   it('stops sending a signed refund once the page gives the proof of the invoice', async () => {
     const held = carry(legOf('refund-signed'))['held'] as LegState
     const r = channelRig()
-    r.world.status = () => ({ state: 'sent', proof: 'ab'.repeat(32), delivered: PAYS.amount })
+    r.world.status = () => ({ state: 'sent', proof: PREIMAGE, delivered: PAYS.amount })
     const follow = r.executor()
     const step = createLaterStep({
       portsFor: () => r.ports,

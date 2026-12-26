@@ -229,3 +229,17 @@ describe('the hidden page of the package', () => {
     expect(page).toMatch(/createChainSource\(\{ network: 'gnosis'[^\n]*notes: serverNotes\.gnosis/)
   })
 })
+
+describe('a page that is lent no report door', () => {
+  it('stops saying its counts once the door answers 404', async () => {
+    const waits: Array<() => void> = []
+    let posts = 0
+    const notes = createServerReporter({ chain: 'ethereum', after: (then) => { waits.push(then) }, ownFetch: async () => { posts++; return { ok: false, status: 404 } } })
+    for (let turn = 0; turn < 4; turn++) {
+      notes.outcome(undefined)
+      waits.splice(0).forEach((then) => { then() })
+      await new Promise<void>((resolve) => { setTimeout(resolve, 0) })
+    }
+    expect(posts).toBe(1)
+  })
+})

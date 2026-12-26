@@ -9,7 +9,7 @@ main: `setReachFoundNames` is given the judgement of main's found-domain record,
 **What it depends on.** `electron`, [`../../contracts/`](../../contracts/),
 [`../cache/`](../cache/), [`../serve/`](../serve/), [`../reach/`](../reach/) and
 [`../fetch/`](../fetch/) (the `verifier-origin.ts` exception, `fetch/budget.ts`'s type, `fetch/bounded.ts`'s pool) and
-[`../../main/route/found-names.ts`](../../main/route/found-names.ts) (`fetch.ts` and `resolve.ts` ask whether a name is under a found domain, and the words of the refusal), [`../../main/route/verifier-name-guard.ts`](../../main/route/verifier-name-guard.ts) (`fetch.ts` asks whether the session's proxy would carry a name the verifier serves before it fetches it) and [`../../main/route/own-read-decision.ts`](../../main/route/own-read-decision.ts) (and has the name's front decide it before the read is given its headers, so the read carries the own-read mark).
+[`../../main/route/found-names.ts`](../../main/route/found-names.ts) (`fetch.ts` and `resolve.ts` ask whether a name is under a found domain, and the words of the refusal), [`../../main/route/verifier-name-guard.ts`](../../main/route/verifier-name-guard.ts) (`fetch.ts` asks whether the session's proxy would carry a name the verifier serves before it fetches it) [`../../main/route/path-answer.ts`](../../main/route/path-answer.ts) (for an internet name a resolver above the engine answers, the name chain says whether it is looked up here or dialled on the addresses it gave) and [`../../main/route/own-read-decision.ts`](../../main/route/own-read-decision.ts) (and has the name's front decide it before the read is given its headers, so the read carries the own-read mark).
 
 **What it must never import.** `orivon-shim`, as the parent README says. This is
 the one folder in this directory that imports `electron`, and all of it is tied to Electron.
@@ -19,7 +19,7 @@ the one folder in this directory that imports `electron`, and all of it is tied 
 **A session is prepared before its app is served from it.** `prepareAppSession` runs every preparer
 `beforeAppSessionServes` was given (main points a routed app's session at its proxy this way) and `serve.ts` awaits it
 before `registerAppOrigin`, so no page loads in a session that is not yet as it must be. A preparer that fails stops
-the app being served, not the browser. A preparer is told whether the app is served from its pin or live from the
+the app being served, not the browser: each later load prepares again, and is answered by the app once that works. A preparer is told whether the app is served from its pin or live from the
 verifier (`from`): the first live serving of an app that runs in the shared session is where
 `../../main/sessions/website-workers.ts` drops the service workers and Cache Storage the origin held as a website.
 
@@ -46,7 +46,9 @@ fire and nothing could repair the cache. So an origin whose pin or manifest fail
 that fails a whole-tree verification before it is registered (an install, or a start after a
 failure marked it), is registered and hydrated as nothing: it loads as an ordinary website, its
 hint runs `load()`, and [`../cache/install.ts`](../cache/install.ts) rewrites exactly the files
-that no longer match. The one exception stays fail-closed: an origin already served from cache, or
+that no longer match. Such a start also leaves the full-check mark, and `load()` then fetches the
+bundle again even where the app's name has not moved: a fetch that gives the bundle the pin already
+names rewrites the files with no question. The one exception stays fail-closed: an origin already served from cache, or
 holding a live grant, this session keeps a handler that denies everything, since its partition
 carries authority and must never fall through to whatever the network serves next. That is also
 what an app gets whose files fail their check at its first answer of a run

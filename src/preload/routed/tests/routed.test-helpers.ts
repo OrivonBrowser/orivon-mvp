@@ -121,8 +121,8 @@ export function fakeTarget (opts: {
 }
 
 /** An OrivonError-shaped refusal, as `orivon.net` rejects with one. */
-export function refusal (code: string): Error {
-  return Object.assign(new Error(`orivon: ${code}`), { code })
+export function refusal (code: string, platformCode?: string): Error {
+  return Object.assign(new Error(`orivon: ${code}`), { code, ...(platformCode !== undefined && { platformCode }) })
 }
 
 export const OK_RESPONSE = bytes('HTTP/1.1 200 OK\r\nContent-Length: 5\r\nContent-Type: text/plain\r\n\r\nhello')

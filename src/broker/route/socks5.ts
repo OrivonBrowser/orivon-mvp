@@ -30,6 +30,8 @@ export interface Socks5ProviderOptions {
 }
 
 const DEFAULT_TIMEOUT_MS = 30_000
+/** The protocol writes a name's length in one byte. */
+const MAX_NAME_BYTES = 255
 
 /**
  * Credentials that differ per app: the user name is an HMAC of the key under a secret of the profile, kept across runs (so an app
@@ -162,10 +164,11 @@ async function handshake (
     existing_socket: socket,
     timeout: options.timeoutMs ?? DEFAULT_TIMEOUT_MS
   }
-  const client = new SocksClient(clientOptions)
   const onAbort = (): void => { socket.destroy() }
   signal.addEventListener('abort', onAbort, { once: true })
   try {
+    // Inside the try: the package refuses a destination by throwing, and the socket must not outlive that.
+    const client = new SocksClient(clientOptions)
     const info = await new Promise<Established>((resolve, reject) => {
       client.once('established', resolve)
       client.once('error', reject)
@@ -283,6 +286,7 @@ async function openUdp (options: Socks5ProviderOptions, signal: AbortSignal): Pr
 export function createSocks5Provider (options: Socks5ProviderOptions): RouteProvider {
   return {
     connect: async (host, port, signal) => {
+      if (Buffer.byteLength(host) > MAX_NAME_BYTES) throw fail('invalid', 'the host name is too long for a SOCKS5 proxy')
       const socket = await connectToProxy(options, signal)
       const established = await handshake(socket, options, 'connect', { host, port }, signal)
       return established.socket

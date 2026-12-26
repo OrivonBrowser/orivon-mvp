@@ -147,6 +147,20 @@ describe('a pinned site that declares a library', () => {
     expect(await bytesOf(response)).toEqual(MODULE.subarray(4, 10))
   })
 
+  it('goes on from the site\'s own linked file when the copy is taken out of the store while a response is open', async () => {
+    const shared = sharedCopies({ [sha(MODULE)]: MODULE })
+    const site = await siteWith({ '/lib/add.wasm': MODULE }, declaring(sha(MODULE)))
+    const handler = await handlerFor(site, shared.source)
+    await untilShared(handler, shared)
+    const linkedAs = (await shared.source.open(sha(MODULE)))?.identity as string
+    const open = await slice(handler)
+    shared.source.open = async () => undefined
+    // The site's file is a link to the copy, so it is the same file on disk.
+    const own = site.openAsset
+    site.openAsset = async (origin, path) => { const file = await own(origin, path); return file === undefined ? undefined : { ...file, identity: linkedAs } }
+    expect(await bytesOf(open)).toEqual(MODULE.subarray(4, 10))
+  })
+
   it('serves its own file when no copy is held, keeps it, and serves the shared copy once it is held, with the same bytes and headers', async () => {
     const shared = sharedCopies()
     const handler = await handlerFor(await siteWith({ '/lib/add.wasm': MODULE }, declaring(sha(MODULE))), shared.source)

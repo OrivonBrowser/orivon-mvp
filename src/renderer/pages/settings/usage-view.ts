@@ -43,8 +43,9 @@ function sentList (status: UsageStatus): HTMLElement {
   const sent = status.sent ?? []
   return h('details', null,
     h('summary', { textContent: sent.length === 0 ? 'Nothing has been sent yet' : `What has been sent (${String(sent.length)})` }),
+    sent.length === 0 ? null : h('p', { className: 'muted', textContent: 'The latest message of each report for each month; each one is a running total.' }),
     ...sent.slice().reverse().map((entry) => h('div', { className: 'usage-sent' },
-      h('p', { className: 'muted', textContent: new Date(entry.sentAtMs).toLocaleString() }),
+      h('p', { className: 'muted', textContent: `${new Date(entry.sentAtMs).toLocaleString()}${entry.times === undefined ? '' : ` (sent ${String(entry.times)} times this month)`}` }),
       h('pre', { className: 'json', textContent: JSON.stringify(entry.payload, null, 2) }))))
 }
 

@@ -66,7 +66,7 @@ export const PREINSTALLED_SITES: readonly PreinstalledSite[] = [
     address: 'qrwallet.orivonstack.eth',
     folder: 'qr-wallet',
     ids: ['qr-wallet'],
-    bundleHash: 'sha256:a7f96b60f734870d520eb7aa11a337dfec92d8c6646f96b94a45daa3bde738d7',
+    bundleHash: 'sha256:ea6ee6da43f2ad5d9ba1f58f06eb22a1ef7a8f11059ed7d5dba25d765b35a0d7',
     publisher: { kind: 'owner', owner: '0x0c8b0442753e888b6261bc94a02cefed4c56b90c' },
     ownWallet: true
   }

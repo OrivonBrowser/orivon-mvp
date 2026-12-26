@@ -49,8 +49,10 @@ partition because its guarantee depends on it.
 ## Consequences
 
 - A granted, network-served app shares cookies and cache with the rest of the default session.
-  Cookies it sets with a `Domain` attribute reach its sibling hosts: every `<cid>.ipfs.orivon` is
-  one site to Chromium, since `ipfs.orivon` is not a public suffix.
+  Cookies it sets with a `Domain` attribute reach its sibling hosts, except between content
+  addresses: every `<cid>.ipfs.orivon` is one site to Chromium, since `ipfs.orivon` is not a public
+  suffix, so a cookie for that parent is removed as it is set and no request to the verifier carries
+  one (`src/main/verifier/shared-cookies.ts`).
 - Data a granted app stored in its `persist:app-*` partition is not moved; the app starts with
   empty storage in the default session once.
 - A navigation between two granted, network-served origins no longer swaps the tab's view, so

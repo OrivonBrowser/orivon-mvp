@@ -23,6 +23,11 @@ describe('generatePassword', () => {
     for (let i = 0; i < 100; i++) expect(generatePassword(4)).toMatch(/^(?=.*[a-z])(?=.*[A-Z])(?=.*[2-9])(?=.*[-_.!]).{4}$/)
   })
 
+  it('never begins with the one symbol an export to CSV has to mark', () => {
+    for (let i = 0; i < 2000; i++) expect(generatePassword()).not.toMatch(/^-/)
+    for (let i = 0; i < 2000; i++) expect(generatePassword(4)).not.toMatch(/^-/)
+  })
+
   it('differs from call to call', () => {
     expect(new Set(Array.from({ length: 50 }, () => generatePassword())).size).toBe(50)
   })

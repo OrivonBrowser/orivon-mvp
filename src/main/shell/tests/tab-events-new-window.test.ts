@@ -7,11 +7,13 @@ import type { Broker } from '../../../broker/broker-contracts.js'
 // open handler wireView installs, with and without the guest webContents
 // Electron 44.9 now hands a link-opened window, and check the budgets that
 // stop a page opening windows without end.
+vi.mock('../page-started-load.js', async (importOriginal) => ({ ...await importOriginal<typeof import('../page-started-load.js')>(), loadForPage: () => {} }))
 const { askQuestion, buildFromTemplate, adoptedViews } = vi.hoisted(() => ({
   askQuestion: vi.fn(),
   buildFromTemplate: vi.fn((_template: unknown) => ({ popup: vi.fn() })),
   adoptedViews: [] as Array<{ options: Record<string, unknown> }>
 }))
+vi.mock('../page-started-load.js', async (importOriginal) => ({ ...await importOriginal<typeof import('../page-started-load.js')>(), loadForPage: () => {} }))
 vi.mock('electron', () => ({
   WebContentsView: vi.fn().mockImplementation(function (this: { options: Record<string, unknown>, webContents: unknown, setBounds: unknown, setVisible: unknown, setBackgroundColor: unknown }, options: Record<string, unknown>) {
     this.options = options
@@ -34,6 +36,7 @@ vi.mock('../../../loader/electron/serve.js', () => ({ isOriginServedFromCacheSyn
 
 const { wireView } = await import('../tab-view.js')
 const { MAX_NEW_WINDOWS_PER_MINUTE_PROCESS, pageOpenedTabs, processWindowBudget } = await import('../popups.js')
+const { protocolScopes } = await import('../../verifier/protocol-scopes-store.js')
 type Record_ = Parameters<typeof wireView>[1]
 type Host = Record_['host']
 
@@ -122,7 +125,7 @@ describe('wireView -- a shift-click opens a window', () => {
 
     expect(returned).toBe(guest)
     expect(adoptedViews[0]?.options).toEqual({ webContents: guest, webPreferences: {} })
-    expect(adoptWindow).toHaveBeenCalledWith(adoptedViews[0], undefined, undefined)
+    expect(adoptWindow).toHaveBeenCalledWith(adoptedViews[0], undefined, undefined, undefined)
     expect(host.adoptPopup).not.toHaveBeenCalled()
   })
 
@@ -154,6 +157,21 @@ describe('wireView -- a shift-click opens a window', () => {
 
     expect(host.adoptPopup).toHaveBeenCalledTimes(1)
     expect(adoptWindow).not.toHaveBeenCalled()
+  })
+
+  it('puts a tab made from Chromium\'s own guest in the scope of the site that opened it, as one it makes itself', () => {
+    processWindowBudget.reset()
+    const [opener, guest] = [71, 72]
+    protocolScopes.open({ origin: 'https://site.example', declarationId: 'fix', name: 'Fixture', scheme: 'fixproto', followsNames: false, site: 'site.example' }, opener)
+    const joined = vi.spyOn(protocolScopes, 'opened')
+    const wc = Object.assign(fakeContents(), { id: opener })
+    wireView('tab-1', record(wc, undefined, fakeHost({ adoptWindow: vi.fn() })))
+    const open = (disposition: HandlerDetails['disposition'], features: string): void => { openHandler(wc)({ url: 'https://other.example/', disposition, features }).createWindow?.({ webContents: Object.assign(fakeContents(), { id: guest }), webPreferences: {} } as never) }
+    open('foreground-tab', 'noopener')
+    open('new-window', '')
+    expect(joined.mock.calls.map((call) => [call[0], call[2], call[3]])).toEqual([[opener, guest, 'https://other.example/'], [opener, guest, 'https://other.example/']])
+    joined.mockRestore()
+    protocolScopes.endAll()
   })
 
   it('adopts a shift-click\'s guest as a tab once the process has used its window budget', () => {
@@ -282,14 +300,14 @@ describe('wireView -- a shift-click opens a window', () => {
   })
 
   it('sends a shift-click that routePopup would otherwise send straight to a tab, to a new window instead', () => {
-    // routePopup returns 'new-tab' here (noopener) before disposition is ever weighed, but a
+    // routePopup returns 'new-tab' here (noopener, across sessions) before disposition is ever weighed, but a
     // shift-click still reaches here with the same 'new-window' disposition it gets everywhere
     // else -- it deserves a window, not a tab, same as any other shift-click.
     const wc = fakeContents()
     const openedWindow = fakeContents('https://other.example/')
     const openWindow = vi.fn((): never => openedWindow as never)
     const host = fakeHost({ openWindow })
-    wireView('tab-1', record(wc, undefined, host))
+    wireView('tab-1', record(wc, 'persist:elsewhere', host))
 
     const response = openHandler(wc)({ url: 'https://other.example/', features: 'noopener', disposition: 'new-window' })
 

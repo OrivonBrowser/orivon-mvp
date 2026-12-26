@@ -180,3 +180,17 @@ describe('redactAddresses and the host of a folder loaded as an integration', ()
     expect(redactAddresses(once)).toBe(once)
   })
 })
+
+describe('redactAddresses with an apostrophe', () => {
+  it.each([
+    ["at https://en.example.org/wiki/Alzheimer's_disease?oldid=12&u=ann now", 'at https://••••.org/•••• now'],
+    ["at https://en.example.org/wiki/O'?u=ann", 'at https://••••.org/••••'],
+    ["loading 'https://en.example.org/wiki/Alzheimer's_disease', again", "loading 'https://••••.org/••••', again"],
+    ["(url: 'https://a.example/x').", "(url: 'https://••••.example/••••')."],
+    ["['https://a.example/x','https://b.example/y']", "['https://••••.example/••••','https://••••.example/••••']"],
+    ["https://a.example's page changed (https://a.example/x)", "https://••••.example's page changed (https://••••.example/••••)"],
+    ["at https://ann:it's@b'c@a.example/x now", 'at https://••••.example/•••• now']
+  ])('hides the whole of the address in %s', (line, shown) => {
+    expect(redactAddresses(line)).toBe(shown)
+  })
+})

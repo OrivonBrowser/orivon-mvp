@@ -33,7 +33,7 @@ export interface OpenEdit {
 export function bookmarkableTab (window: ShellWindow): TabState | undefined {
   const { tabs, activeTabId } = window.tabs.getState()
   const active = tabs.find((tab) => tab.id === activeTabId)
-  return active === undefined || active.isNewTab || active.isInternal || active.url === '' || addressIsPending(active) ? undefined : active
+  return active === undefined || active.isNewTab || active.isInternal || active.blankPage === true || active.url === '' || addressIsPending(active) ? undefined : active
 }
 
 /** Saves the active page in the folder last used (the bar at first) unless it is saved already. Returns the bookmark and whether it is new. */

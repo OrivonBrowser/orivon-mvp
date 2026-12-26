@@ -27,6 +27,15 @@ describe('a computer whose settings cannot be read yet, or a window held to a tu
       expect(mirror.status()).toMatchObject({ state: 'system', reason: options.read === false ? 'no-reader' : 'held' })
     }
   })
+
+  it('reads them for a held window\'s one question, and applies nothing', async () => {
+    const { mirror, world } = setup({ held: true })
+    await mirror.start()
+    expect(await mirror.look()).toMatchObject({ mode: world.settings.kind, reason: 'held' })
+    expect(world.applied).toBe(0)
+    expect(mirror.status()).toMatchObject({ mode: 'unknown', reason: 'held' })
+    expect(await setup().mirror.look()).toBeUndefined()
+  })
 })
 
 describe('a manual proxy', () => {

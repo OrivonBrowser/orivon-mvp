@@ -8,6 +8,7 @@ vi.mock('electron', () => ({ ipcRenderer: { invoke: (...args: unknown[]) => invo
 const { call, reserveRequestId, sendCancel, TIMEOUT_MS } = await import('../control-call.js')
 const { LIMITS } = await import('../../../contracts/index.js')
 const { LARGE_AT_ONCE, OWN_AT_ONCE } = await import('../../../shared/file-turns.js')
+const { EAGER_WRITE_BYTES, EAGER_WRITES } = await import('../control-call.js')
 
 beforeEach(() => { invoke.mockReset() })
 
@@ -177,5 +178,89 @@ describe('call() -- file calls take turns in the page', () => {
     expect(sent.map((one) => one.method)).toEqual(['fs.readFile', 'fs.readFile', 'fs.stat', 'fs.userSelected'])
     await answerAll()
     await Promise.all([...large, small, pick])
+  })
+})
+
+describe('call() -- a whole-file write is sent in the turn it was asked', () => {
+  type Sent = { method: string, path: unknown, timeoutMs: number, answer: () => void }
+  let sent: Sent[] = []
+
+  beforeEach(() => {
+    sent = []
+    invoke.mockImplementation(async (_channel: string, envelope: { id: string, method: string, timeoutMs: number, payload: { path?: unknown } }) =>
+      await new Promise((resolve) => { sent.push({ method: envelope.method, path: envelope.payload.path, timeoutMs: envelope.timeoutMs, answer: () => { resolve({ id: envelope.id, ok: true }) } }) }))
+  })
+
+  const settled = async (): Promise<void> => { await new Promise<void>((resolve) => { setImmediate(resolve) }) }
+  const answerAll = async (): Promise<void> => {
+    for (let next = 0; next < sent.length; next += 1) {
+      sent[next]?.answer()
+      await settled()
+    }
+  }
+  const write = async (path: string, data = new Uint8Array(1)): Promise<void> => { await call('fs.writeFile', { path, data }, 15_000) }
+  const paths = (): unknown[] => sent.map((one) => one.path)
+
+  it('sends every one at once, in the order asked, for a page that will not return to its event loop', async () => {
+    const calls = ['a', 'b', 'a', 'c', 'd'].map(async (path) => await write(path))
+    expect(paths()).toEqual(['a', 'b', 'a', 'c', 'd'])
+    await answerAll()
+    await Promise.all(calls)
+  })
+
+  it('gives a write sent behind others the time their turns would have taken', async () => {
+    const calls = Array.from({ length: LARGE_AT_ONCE * 2 + 1 }, async (_, at) => await write(String(at)))
+    expect(sent.map((one) => one.timeoutMs)).toEqual([15_000, 15_000, 30_000, 30_000, 45_000])
+    await answerAll()
+    await Promise.all(calls)
+  })
+
+  it('holds back what is past the number sent at once, and sends it as earlier ones are answered', async () => {
+    const calls = Array.from({ length: EAGER_WRITES + 3 }, async (_, at) => await write(String(at)))
+    expect(sent).toHaveLength(EAGER_WRITES)
+    await answerAll()
+    await Promise.all(calls)
+    expect(paths()).toEqual(Array.from({ length: EAGER_WRITES + 3 }, (_, at) => String(at)))
+  })
+
+  it('holds back what is past the bytes sent at once, counting the buffer a view keeps alive', async () => {
+    const view = new Uint8Array(1)
+    Object.defineProperty(view, 'buffer', { value: { byteLength: EAGER_WRITE_BYTES / 2 } })
+    const calls = [write('a', view), write('b', view), write('c'), write('d')]
+    expect(paths()).toEqual(['a', 'b'])
+    await answerAll()
+    await Promise.all(calls)
+    expect(paths()).toEqual(['a', 'b', 'c', 'd'])
+  })
+
+  it('sends a write alone whatever its size', async () => {
+    const huge = new Uint8Array(1)
+    Object.defineProperty(huge, 'buffer', { value: { byteLength: EAGER_WRITE_BYTES * 2 } })
+    const one = write('a', huge)
+    expect(paths()).toEqual(['a'])
+    await answerAll()
+    await one
+  })
+
+  it('does not let a write overtake a call that is waiting for its turn', async () => {
+    const stats = Array.from({ length: OWN_AT_ONCE + 1 }, async (_, at) => await call('fs.stat', { path: `s${at}` }, 15_000))
+    const last = write('a')
+    expect(paths()).toHaveLength(OWN_AT_ONCE)
+    await answerAll()
+    await Promise.all([...stats, last])
+    expect(paths().slice(OWN_AT_ONCE)).toEqual([`s${OWN_AT_ONCE}`, 'a'])
+  })
+
+  it('keeps reads waiting in the page while writes sent past their turns are unanswered', async () => {
+    const writes = ['a', 'b', 'c'].map(async (path) => await write(path))
+    const read = call('fs.readFile', { path: 'r' }, 15_000)
+    const stat = call('fs.stat', { path: 's' }, 15_000)
+    expect(paths()).toEqual(['a', 'b', 'c', 's'])
+    sent[0]?.answer()
+    await settled()
+    expect(paths()).not.toContain('r')
+    await answerAll()
+    await Promise.all([...writes, read, stat])
+    expect(paths()).toContain('r')
   })
 })

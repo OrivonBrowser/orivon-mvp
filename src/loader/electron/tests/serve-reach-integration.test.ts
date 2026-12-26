@@ -30,6 +30,19 @@ afterEach(() => {
   NAME_ROUTER.setGroups([])
 })
 
+describe('an app\'s reach to a port of this computer', () => {
+  it('is refused where the port is held against that app, and is asked about for the app that asks', async () => {
+    const held: Array<[number, string | undefined]> = []
+    const { broker } = brokerWith(['localhost:9'], () => false)
+    broker.app.ownsLoopbackPort = (port: number, caller?: string) => { held.push([port, caller]); return true }
+    const opened: string[] = []
+    setReachRoute(() => ({ provider: { connect: async (host) => { opened.push(host); throw new Error('unused') } } }))
+    expect((await reachOnlyHandlerFor(broker, OPENER)(new Request('https://localhost:9/'))).status).toBe(404)
+    expect(held).toEqual([[9, OPENER]])
+    expect(opened).toEqual([])
+  })
+})
+
 describe('an app\'s reach to a host on the integration path', () => {
   it('is not put to the system\'s proxy by name, and goes to the way main opens such a host, which asks about what it dials', async () => {
     NAME_ROUTER.setGroups([{ key: '.orv', rows: [{ kind: 'integration', id: 'resolver', state: 'on' }] }])

@@ -6,7 +6,7 @@
 import { createHash } from 'node:crypto'
 import { mkdirSync, readFileSync, readdirSync, realpathSync } from 'node:fs'
 import { copyFile, lstat, mkdir, readdir, rm } from 'node:fs/promises'
-import { basename, dirname, join } from 'node:path'
+import { basename, dirname, join, relative } from 'node:path'
 import { writeFileAtomic } from '../../broker/adapters/atomic-write.js'
 import { originHash } from '../../broker/grants/origin-hash.js'
 import { extensionPrincipal } from '../../broker/policy/principal.js'
@@ -257,11 +257,11 @@ async function copyCodeGrants (from: string, into: string, id: string, copy: Cop
 }
 
 async function copyData (from: string, into: string, id: string, copy: CopyFile, log: (message: string) => void): Promise<void> {
-  const roots = sessionRoots(from)
-  const targets = sessionRoots(into)
-  for (const [index, root] of roots.entries()) {
+  for (const root of sessionRoots(from)) {
+    // The same place below the private session's folder: a tunnel's data stays in that tunnel's folder, whatever folders `into` has yet.
+    const session = join(into, relative(from, root))
     for (const folder of dataFolders(id)) {
-      const target = join(targets[index] ?? into, folder)
+      const target = join(session, folder)
       if (!await copyTree(join(root, folder), target, copy, log)) {
         await rm(target, { recursive: true, force: true }).catch(() => {})
         log(`[private] the data of ${id} in ${folder} could not be copied, so it starts blank there`)

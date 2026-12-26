@@ -9,6 +9,7 @@ import {
   claimData, confirming, describing, FIRST, held, HELD_BY, IMPLEMENTATION, labelOf, nodeWith, OTHER, plain, REGISTRY, rowOf, SECOND, SET_CONTENT, SIGNATURES, setTextData, sheetOf, UNKNOWN, FUNCTIONS, SIGNER
 } from './world.js'
 import type { Deployed, ToldOptions } from './world.js'
+import { ERC1967_IMPLEMENTATION_SLOT } from '../code-walk.js'
 
 const CHANGED = 'This contract changed since it was checked: effect unknown'
 const MAYBE = 'Any inherited address and records stop applying once sent'
@@ -152,10 +153,12 @@ describe('when the code at the contract is not the code that was checked', () =>
   })
 
   it('says implementation-changed when the proxy\'s implementation slot or its code is not the declared one', async () => {
-    const behind = describing(held, { implementation: { address: IMPLEMENTATION, codeHash: describing(held).codeHash } })
+    // The proxy's own code hands every call to the address in the ERC-1967 implementation slot.
+    const forwarder = Uint8Array.from([...[0, 0, 0, 0].flatMap(() => [0x60, 0x00]), 0x7f, ...hexToBytes(ERC1967_IMPLEMENTATION_SLOT.slice(2)), 0x54, 0x5a, 0xf4, 0x00])
+    const behind = describing({ code: forwarder }, { implementation: { address: IMPLEMENTATION, codeHash: describing(held).codeHash } })
     const proxied = async (deployed: Deployed) => await sheetOf(claimData('alice'), { contract: behind, world: { [REGISTRY]: deployed, [IMPLEMENTATION]: held } })
-    expect((await proxied({ code: held.code, implementation: IMPLEMENTATION })).reading.facts.headline).toBe('Register alice.demo')
-    const moved = await proxied({ code: held.code, implementation: OTHER })
+    expect((await proxied({ code: forwarder, implementation: IMPLEMENTATION })).reading.facts.headline).toBe('Register alice.demo')
+    const moved = await proxied({ code: forwarder, implementation: OTHER })
     expect(moved.reading.facts.headline).toMatch(UNKNOWN)
     expect(moved.reading.facts.chips[0]).toEqual({ kind: 'danger', text: CHANGED })
     expect(moved.reading.note).toBe('[wallet] name call not read: implementation-changed')

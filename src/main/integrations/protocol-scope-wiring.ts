@@ -11,6 +11,7 @@ import { dialogCallerFor } from '../install/dialog-caller.js'
 import type { SubsystemContext } from '../registry.js'
 import { configureProtocolOffer } from '../sessions/permission-gate.js'
 import { askQuestion } from '../shell/question/ask-question.js'
+import { loadForPage } from '../shell/page-started-load.js'
 import { configureScopedLinks } from '../shell/scoped-links.js'
 import { sitePopups } from '../site-settings/site-popups.js'
 import { protocolScopes } from '../verifier/protocol-scopes-store.js'
@@ -45,7 +46,12 @@ export function installProtocolScopes (ctx: Context, onTheFly: () => Pick<OnTheF
     onTheFly,
     scopes,
     ask: async (tab, spec) => await askQuestion({ contents: tab }, spec, { endOnNavigation: true }),
-    open: (url, from) => ctx.openTabs?.open(url, from),
+    // The tab is opened in place of the page's own link, so its load takes the cookies that page's would.
+    open: (url, from) => {
+      const tab = ctx.openTabs?.open(url, from)
+      if (tab !== undefined) loadForPage(tab, from.getURL(), url)
+      return tab
+    },
     servedUrl: (url) => ADDRESSES.servedUrl(url),
     endsWith: (origin, end) => { pages.onceEmpty(origin, end) },
     tell: (title, message) => { ctx.showNotice?.({ title, message }) }

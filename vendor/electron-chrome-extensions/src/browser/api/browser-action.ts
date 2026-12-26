@@ -4,6 +4,7 @@ import { PopupView } from '../popup'
 export { setPopupHost } from '../popup'
 export type { PopupHost, PopupPlacement } from '../popup'
 import type { ExtensionEvent } from '../router'
+import { tabAsInvoked } from './tabs'
 import {
   getExtensionUrl,
   getExtensionManifest,
@@ -137,6 +138,30 @@ const getBrowserActionDefaults = (extension: Electron.Extension): ExtensionActio
   }
 }
 
+// Orivon patch (UPSTREAM.md patch 78): what a page passes is checked against what Chrome documents, so
+// per-tab state is kept under a tab's number only.
+function tabIdOf(details: { tabId?: unknown } | undefined): number | undefined {
+  const tabId = details?.tabId
+  if (tabId === undefined || tabId === null) return undefined
+  if (!Number.isInteger(tabId)) throw new TypeError('tabId must be an integer')
+  return tabId as number
+}
+
+const VALUE_TYPES: Partial<Record<ExtensionActionKey, (value: unknown) => boolean>> = {
+  color: (value) => typeof value === 'string' || (Array.isArray(value) && value.every((part) => typeof part === 'number')),
+  text: (value) => typeof value === 'string',
+  title: (value) => typeof value === 'string',
+  popup: (value) => typeof value === 'string',
+}
+
+// Orivon patch (UPSTREAM.md patch 96): the handlers of the embedder's own toolbar arrive over crx-msg-remote,
+// which names no extension; a call that resolves one came from an extension, and is refused.
+function refuseExtension(event: ExtensionEvent, name: string): void {
+  if (event.extension !== undefined) {
+    throw new Error(`browserAction.${name} refused: it is the browser toolbar's, not '${event.extension.id}'s.`)
+  }
+}
+
 interface ExtensionActionStore extends Partial<ExtensionAction> {
   tabs: { [key: string]: ExtensionAction }
 }
@@ -155,6 +180,9 @@ export class BrowserActionAPI {
 
   private observers: Set<Electron.WebContents> = new Set()
   private queuedUpdate: boolean = false
+  // Orivon patch (UPSTREAM.md patch 93): the tab values whose badge text the host set, and the tabs already watched.
+  private hostTexts = new WeakSet<ExtensionAction>()
+  private watchedTabs = new WeakSet<Electron.WebContents>()
 
   constructor(private ctx: ExtensionContext) {
     const handle = this.ctx.router.apiHandler()
@@ -162,22 +190,12 @@ export class BrowserActionAPI {
     const getter =
       (propName: ExtensionActionKey) =>
       ({ extension }: ExtensionEvent, details: chrome.browserAction.TabDetails = {}) => {
-        const { tabId } = details
+        const tabId = tabIdOf(details)
         const action = this.getAction(extension.id)
 
-        let result
-
-        if (tabId) {
-          if (action.tabs[tabId]) {
-            result = action.tabs[tabId][propName]
-          } else {
-            result = action[propName]
-          }
-        } else {
-          result = action[propName]
-        }
-
-        return result
+        // Orivon patch (UPSTREAM.md patch 95): a property the tab has no value of its own for is the general one.
+        const own = tabId ? action.tabs[tabId]?.[propName] : undefined
+        return own ?? action[propName]
       }
 
     const setDetails = (
@@ -185,12 +203,14 @@ export class BrowserActionAPI {
       details: any,
       propName: ExtensionActionKey,
     ) => {
-      const { tabId } = details
+      const tabId = tabIdOf(details)
       let value = details[propName]
 
       if (typeof value === 'undefined' || value === null) {
         const defaults = getBrowserActionDefaults(extension)
         value = defaults ? defaults[propName] : value
+      } else if (VALUE_TYPES[propName]?.(value) === false) {
+        throw new TypeError(`${propName} has a type chrome.action does not take`)
       }
 
       const valueObj = { [propName]: value }
@@ -199,6 +219,7 @@ export class BrowserActionAPI {
       if (tabId) {
         const tabAction = action.tabs[tabId] || (action.tabs[tabId] = {})
         Object.assign(tabAction, valueObj)
+        if (propName === 'text') this.hostTexts.delete(tabAction)
       } else {
         Object.assign(action, valueObj)
       }
@@ -247,6 +268,7 @@ export class BrowserActionAPI {
     handle(
       'browserAction.addObserver',
       (event) => {
+        refuseExtension(event, 'addObserver')
         if (event.type != 'frame') return
         const observer = event.sender
         this.observers.add(observer)
@@ -259,6 +281,7 @@ export class BrowserActionAPI {
     handle(
       'browserAction.removeObserver',
       (event) => {
+        refuseExtension(event, 'removeObserver')
         if (event.type != 'frame') return
         const { sender: observer } = event
         this.observers.delete(observer)
@@ -268,6 +291,13 @@ export class BrowserActionAPI {
 
     this.ctx.store.on('active-tab-changed', () => {
       this.onUpdate()
+    })
+
+    // Orivon patch (UPSTREAM.md patch 93): what was set for one tab was about the document it held.
+    this.ctx.store.on('tab-added', (tab: Electron.WebContents) => {
+      if (this.watchedTabs.has(tab)) return
+      this.watchedTabs.add(tab)
+      tab.on('did-navigate', () => { this.clearTabValues(tab.id) })
     })
 
     // Clear out tab details when removed
@@ -391,6 +421,23 @@ export class BrowserActionAPI {
     const action = this.getAction(extensionId)
     const tabAction = action.tabs[tabId] || (action.tabs[tabId] = {})
     tabAction.text = text
+    this.hostTexts.add(tabAction)
+    this.onUpdate()
+  }
+
+  // Orivon patch (UPSTREAM.md patch 93): the host's own badge text stays: it follows the new document's requests,
+  // which start before the document commits.
+  private clearTabValues(tabId: number): void {
+    for (const [, action] of this.actionMap) {
+      const held = action.tabs[tabId]
+      if (!held) continue
+      delete action.tabs[tabId]
+      if (this.hostTexts.has(held) && held.text !== undefined) {
+        const kept: ExtensionAction = { text: held.text }
+        this.hostTexts.add(kept)
+        action.tabs[tabId] = kept
+      }
+    }
     this.onUpdate()
   }
 
@@ -529,6 +576,8 @@ export class BrowserActionAPI {
   }
 
   private getState(event?: ExtensionEvent) {
+    // Orivon patch (UPSTREAM.md patch 96): every extension's toolbar state, for a toolbar alone.
+    if (event !== undefined) refuseExtension(event, 'getState')
     // Get state without icon data.
     const actions = this.visibleActions().map(([id, details]) => {
       const { icon, tabs, ...rest } = details
@@ -684,7 +733,9 @@ export class BrowserActionAPI {
       d(`dispatching onClicked for ${extensionId}`)
 
       const tabDetails = this.ctx.store.tabDetailsCache.get(tab.id)
-      this.ctx.router.sendEvent(extensionId, 'browserAction.onClicked', tabDetails)
+      const extensions = this.ctx.session.extensions || this.ctx.session
+      const visible = tabDetails && tabAsInvoked(extensions.getExtension(extensionId), tabDetails)
+      this.ctx.router.sendEvent(extensionId, 'browserAction.onClicked', visible)
     } else {
       // Orivon patch (UPSTREAM.md patch 76): onClicked carries the tab clicked on; there is none.
       d(`no popup and no tab: not dispatching onClicked for ${extensionId}`)

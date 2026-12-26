@@ -14,8 +14,8 @@ import { cardSamples, coverTitle, endsSoFar, looksSoFar, pagesOfOrigin, savedGra
 import type { OriginPage } from './first-visit-support.js'
 import { launchPhase, shownOnRig, startRig } from './app-update-support.js'
 
-/** The names the two phases publish their site under, and the origin its page runs at. */
-const SITE = { tab: 'visit-tab.eth', window: 'visit-window.eth' } as const
+/** The names the phases publish their site under, and the origin its page runs at. */
+const SITE = { tab: 'visit-tab.eth', window: 'visit-window.eth', popup: 'visit-popup.eth' } as const
 const originOf = (name: string): string => `https://${name}`
 
 const files = (name: string, id: string): Record<string, string> => ({
@@ -139,6 +139,49 @@ it('[app:first-visit-leaves-no-page-of-the-website-running] shows no sad-tab car
       check(`no cover is left on screen once the app's document is ready (${String(await coverTitle(running))})`, (await coverTitle(running)) === null)
       check(`the sad-tab card was never open at any of the ${String(looks.looks)} looks (open at ${String(await cardSamples(running))})`, looks.card === 0)
       check('its grants are saved', savedGrants(userData, origin).includes('fs'))
+      expect(await noNativeDialogs(running)).toEqual([])
+    } finally {
+      if (app !== undefined) await closeElectronApp(app)
+      await rig.close()
+    }
+  })
+}, TEST_TIMEOUT_MS)
+
+it('[app:first-visit-leaves-no-page-of-the-website-running] closes a blank popup the website opened and cut its link to, before the app is shown', async () => {
+  await runPhase('first-visit-blank-popup', async (check) => {
+    const rig = await startRig({ allowed: await withDeclaredTree(files('Allowed app', 'first.visit.blank.popup')) }, {})
+    let app: Awaited<ReturnType<typeof launchPhase>> | undefined
+    try {
+      const origin = originOf(SITE.popup)
+      app = await launchPhase(rig, { names: { [SITE.popup]: 'allowed' }, env: { ORIVON_TEST_BACKGROUND_PIN_DELAY_MS: '600000' } })
+      const running = app
+      await stubNativeDialogs(running)
+      const chrome = findChrome(running)
+      /** The blank pages whose main frame runs as the site, and whether each still names its opener. */
+      const blanks = async (): Promise<Array<{ id: number, linked: boolean }>> => await running.evaluate(({ webContents }, site) => webContents.getAllWebContents()
+        .filter((one) => !one.isDestroyed() && !/^https?:/u.test(one.getURL()) && one.mainFrame.origin === site)
+        .map((one) => ({ id: one.id, linked: one.opener !== null && one.opener !== undefined })), origin)
+
+      await clickAddressBarRetrying(chrome, `${origin}/`)
+      await waitQuestion(running, 60_000)
+      await waitFor(async () => (await pagesOfOrigin(running, origin)).some(showsWebsite), 30_000)
+      await running.evaluate(async ({ webContents }, site) => {
+        const page = webContents.getAllWebContents().find((one) => !one.isDestroyed() && one.getURL().startsWith(site))
+        // Opened by a click, as the pop-up blocker lets through.
+        await page?.executeJavaScript('document.documentElement.addEventListener("click", () => { const beside = window.open("about:blank"); beside.opener = null; window.beside = beside }, { once: true }); true')
+        for (const type of ['mouseDown', 'mouseUp'] as const) page?.sendInputEvent({ type, x: 20, y: 12, button: 'left', clickCount: 1 })
+      }, origin)
+      let popups: Awaited<ReturnType<typeof blanks>> = []
+      await waitFor(async () => { popups = await blanks(); return popups.length === 1 && popups[0]?.linked === false }, 15_000)
+      check(`the website has a blank popup that names no opener (${JSON.stringify(popups)})`, popups.length === 1 && popups[0]?.linked === false)
+
+      await runCommand(chrome, 'tab.previous')
+      await waitQuestion(running, 30_000)
+      await answerQuestion(running, 'Grant all')
+      const opened = await waitForTab(chrome, { address: shownOnRig(`${origin}/`), title: 'Allowed app' }, 60_000)
+      check(`the app opened in the tab the visit sent in (${JSON.stringify(opened.info)})`, opened.ok)
+      await waitFor(async () => (await pagesOfOrigin(running, origin)).some(showsApp), 60_000)
+      check(`the popup is closed (${JSON.stringify(await blanks())})`, (await blanks()).length === 0)
       expect(await noNativeDialogs(running)).toEqual([])
     } finally {
       if (app !== undefined) await closeElectronApp(app)

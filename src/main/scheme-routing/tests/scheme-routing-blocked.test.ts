@@ -31,8 +31,9 @@ function rig () {
   const app: Pick<Broker['app'], 'registeredOriginsSync' | 'hasGrantsSync' | 'manifest'> = { registeredOriginsSync: () => [TORRENT], hasGrantsSync: () => true, manifest: async () => manifest }
   const confirmDefault = vi.fn(async () => true)
   const tell = vi.fn(async (_tab: unknown, _words: string) => {})
-  const { routing, host } = createSchemeRouting({ apps: createAppDirectory(() => ({ app })), choices, queue: new OpenUrlQueue(), chooseApp: async () => ({ kind: 'cancel' as const }), confirmDefault, showApp: vi.fn(), tell })
-  return { service, choices, routing, host, confirmDefault, tell }
+  const takeActivation = vi.fn(() => true)
+  const { routing, host } = createSchemeRouting({ apps: createAppDirectory(() => ({ app })), choices, queue: new OpenUrlQueue(), chooseApp: async () => ({ kind: 'cancel' as const }), confirmDefault, showApp: vi.fn(), takeActivation, tell })
+  return { service, choices, routing, host, confirmDefault, takeActivation, tell }
 }
 
 describe('an app made the default for a kind of link while builtins.json cannot be used', () => {
@@ -44,6 +45,13 @@ describe('an app made the default for a kind of link while builtins.json cannot 
     expect(confirmDefault).not.toHaveBeenCalled()
     expect(tell).toHaveBeenCalledExactlyOnceWith(tab, expect.stringMatching(/^Orivon could not keep that app as the one for magnet links, so it asks again next time\. Orivon cannot use your choices for the built-in integrations/))
     expect(choices.get('magnet')).toBeUndefined()
+  })
+
+  it('tells the page nothing in the tab without a click or key press the browser saw there', async () => {
+    const { host, takeActivation, tell } = rig()
+    takeActivation.mockReturnValue(false)
+    expect(await host.requestHandler(TORRENT, 'magnet', { contents: () => fakeTab() })).toBe(false)
+    expect(tell).not.toHaveBeenCalled()
   })
 
   it('gives the words of the refusal back to a person who ticked Always, and keeps nothing', () => {

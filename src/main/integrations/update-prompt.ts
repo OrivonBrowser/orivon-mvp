@@ -34,7 +34,7 @@ export interface UpdateModel {
 export function promptItemsOf (standards: StandardsRead, update: UpdatePlan): readonly UpdatePromptItem[] {
   return update.items.flatMap((item): UpdatePromptItem[] => {
     if (item.next === undefined) return []
-    const listed = update.asks ? item.kind === 'widened' || item.kind === 'type-changed' : true
+    const listed = update.asks ? item.kind === 'widened' || item.kind === 'type-changed' || item.facts.length > 0 : true
     if (!listed) return []
     return [{
       id: item.id,

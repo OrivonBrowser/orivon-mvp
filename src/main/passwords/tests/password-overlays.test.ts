@@ -5,7 +5,7 @@ import type { ShellServices } from '../../shell/shell-services.js'
 import type { ShellWindow } from '../../shell/window-registry.js'
 import { FORM_FILL_CHANNEL } from '../../channels.js'
 import { formsFor } from '../forms-registry.js'
-import { passwordFillOverlay, passwordSuggestOverlay } from '../chooser-overlays.js'
+import { passwordFillOverlay, passwordSuggestOverlay, EARLY_CLICK_MS } from '../chooser-overlays.js'
 import { passwordSaveOverlay, PROMPT_IDLE_MS } from '../password-overlays.js'
 import { BLUR_GRACE_MS, FILL_OVERLAY, SUGGEST_OVERLAY } from '../window-forms.js'
 import { memoryVault } from '../vault.js'
@@ -23,7 +23,7 @@ interface Rig {
   vault: PasswordVault
   /** The vault Accounts the password code asks; the built-in one first. */
   refs: ReturnType<typeof vaultCodeRig>['refs']
-  frame: { url: string }
+  frame: { url: string, origin?: string }
   sends: unknown[]
   shows: Array<{ name: string, payload: unknown }>
   closes: string[]
@@ -34,7 +34,7 @@ interface Rig {
 
 function rig (): Rig {
   const { vault, code, refs } = vaultCodeRig()
-  const frame = { url: `${ORIGIN}/login` }
+  const frame: { url: string, origin?: string } = { url: `${ORIGIN}/login` }
   const sends: unknown[] = []
   const shows: Rig['shows'] = []
   const closes: string[] = []
@@ -43,7 +43,7 @@ function rig (): Rig {
   const contents = {
     id: 5,
     isDestroyed: () => false,
-    mainFrame: { get url () { return frame.url }, send: (channel: string, command: unknown) => { expect(channel).toBe(FORM_FILL_CHANNEL); sends.push(command) } }
+    mainFrame: { get url () { return frame.url }, get origin () { return frame.origin ?? new URL(frame.url).origin }, send: (channel: string, command: unknown) => { expect(channel).toBe(FORM_FILL_CHANNEL); sends.push(command) } }
   } as unknown as WebContents
   const window = {
     tabs: {
@@ -60,7 +60,7 @@ function rig (): Rig {
     }
   } as unknown as ShellWindow
   const run = vi.fn()
-  const services = { passwords: vault, passwordCode: code, settings: { get: () => true }, isPrivate: false, commands: { run } } as unknown as ShellServices
+  const services = { passwords: vault, savedPasswords: { on: () => true, onChange: () => () => {} }, passwordCode: code, settings: { get: () => true }, isPrivate: false, commands: { run } } as unknown as ShellServices
   return { window, services, vault, refs, frame, sends, shows, closes, overlaySends, active, run }
 }
 
@@ -76,7 +76,7 @@ function attach (def: typeof passwordSaveOverlay, r: Rig): { handler: OverlayHan
 
 const sender = (r: Rig): Parameters<ReturnType<typeof formsFor>['hello']>[0] => ({
   window: r.window, tabId: 't1', origin: ORIGIN,
-  contents: { isDestroyed: () => false, mainFrame: { get url () { return r.frame.url }, send: () => {} } } as unknown as WebContents
+  contents: { isDestroyed: () => false, mainFrame: { get url () { return r.frame.url }, get origin () { return new URL(r.frame.url).origin }, send: () => {} } } as unknown as WebContents
 })
 
 /** The page submits a sign-in and then shows a page with no password field. */
@@ -237,6 +237,14 @@ describe('the chooser', () => {
     expect(view.logins.map((row) => row.username).sort()).toEqual(['ada', 'grace'])
     expect(view.generated).toBeNull()
     expect(JSON.stringify(view)).not.toMatch(/pw-/)
+  })
+
+  it('lists nothing for a document that keeps the site\'s address and is no part of the site', async () => {
+    const r = rig()
+    const { handler } = attach(passwordFillOverlay, r)
+    await onLoginPage(r)
+    r.frame.origin = 'null'
+    expect(await handler.show?.(undefined)).toBeUndefined()
   })
 
   it('offers a strong password for a sign-up form, with or without saved logins', async () => {
@@ -487,7 +495,7 @@ describe('the chooser', () => {
       r.frame.url = 'about:blank'
       expect(await handler.request({ type: 'generate' })).toEqual({ ok: false })
       let reads = 0
-      Object.defineProperty(r.frame, 'url', { get: () => (reads += 1) <= 1 ? `${ORIGIN}/signup` : 'https://evil.example/' })
+      Object.defineProperty(r.frame, 'url', { get: () => (reads += 1) <= 2 ? `${ORIGIN}/signup` : 'https://evil.example/' })
       expect(await handler.request({ type: 'generate' })).toEqual({ ok: false })
       expect(warn.mock.calls.map((call) => String(call[0]))).toEqual([
         '[passwords] a choice in the sign-in list filled nothing: the page is not at a web address',
@@ -530,6 +538,12 @@ describe('the chooser', () => {
 })
 
 describe('the chooser under a focused box', () => {
+  /** The page reports the list drawn, and the guard passes, as for a person who read it. */
+  async function drawn (handler: OverlayHandler): Promise<void> {
+    await handler.request({ type: 'drawn' })
+    await vi.advanceTimersByTimeAsync(EARLY_CLICK_MS)
+  }
+
   async function ready (r: Rig, signUp = false): Promise<void> {
     await r.vault.save({ origin: ORIGIN, username: 'ada', password: 'pw-ada' })
     await r.vault.save({ origin: ORIGIN, username: 'grace', password: 'pw-grace' })
@@ -559,6 +573,7 @@ describe('the chooser under a focused box', () => {
     const { handler, sent } = attach(passwordSuggestOverlay, r)
     await ready(r)
     await handler.show?.(undefined)
+    await drawn(handler)
     const forms = formsFor(r.window, r.services)
     expect(forms.keyFor('t1', 'a')).toBe(false)
     expect(forms.keyFor('t1', 'Tab')).toBe(false)
@@ -574,6 +589,7 @@ describe('the chooser under a focused box', () => {
     const { handler } = attach(passwordSuggestOverlay, r)
     await ready(r)
     await handler.show?.(undefined)
+    await drawn(handler)
     const forms = formsFor(r.window, r.services)
     await handler.request({ type: 'hover', index: 7 })
     expect(forms.keyFor('t1', 'Enter')).toBe(false)
@@ -588,6 +604,7 @@ describe('the chooser under a focused box', () => {
     const { handler } = attach(passwordSuggestOverlay, r)
     await ready(r)
     await handler.show?.(undefined)
+    await drawn(handler)
     expect(formsFor(r.window, r.services).keyFor('t2', 'ArrowDown')).toBe(false)
   })
 
@@ -596,6 +613,7 @@ describe('the chooser under a focused box', () => {
     const { handler, close } = attach(passwordSuggestOverlay, r)
     await ready(r)
     await handler.show?.(undefined)
+    await drawn(handler)
     const forms = formsFor(r.window, r.services)
     expect(forms.keyFor('t1', 'Enter')).toBe(false)
     forms.keyFor('t1', 'ArrowDown')
@@ -613,6 +631,7 @@ describe('the chooser under a focused box', () => {
     const { handler, close } = attach(passwordSuggestOverlay, r)
     await ready(r)
     await handler.show?.(undefined)
+    await drawn(handler)
     const forms = formsFor(r.window, r.services)
     expect(forms.keyFor('t1', 'Escape')).toBe(true)
     expect(close).toHaveBeenCalled()
@@ -624,6 +643,7 @@ describe('the chooser under a focused box', () => {
     const { handler } = attach(passwordSuggestOverlay, r)
     await ready(r)
     await handler.show?.(undefined)
+    await drawn(handler)
     handler.closed?.('request')
     expect(formsFor(r.window, r.services).keyFor('t1', 'ArrowDown')).toBe(false)
   })
@@ -633,6 +653,7 @@ describe('the chooser under a focused box', () => {
     const { handler } = attach(passwordSuggestOverlay, r)
     await ready(r, true)
     const view = (await handler.show?.(undefined)) as { generated: string }
+    await drawn(handler)
     const forms = formsFor(r.window, r.services)
     forms.keyFor('t1', 'ArrowDown')
     forms.keyFor('t1', 'Enter')
@@ -645,6 +666,7 @@ describe('the chooser under a focused box', () => {
     const { handler } = attach(passwordSuggestOverlay, r)
     await ready(r)
     await handler.show?.(undefined)
+    await drawn(handler)
     const forms = formsFor(r.window, r.services)
     handler.focused?.()
     forms.blur(sender(r))
@@ -660,11 +682,12 @@ describe('the chooser under a focused box', () => {
     const { handler } = attach(passwordSuggestOverlay, r)
     await ready(r)
     await handler.show?.(undefined)
+    await handler.request({ type: 'drawn' })
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
     try {
       expect(await handler.request({ type: 'generate' })).toEqual({ ok: false })
       expect(warn).toHaveBeenCalledTimes(1)
-      expect(String(warn.mock.calls[0]?.[0])).toMatch(/^\[passwords\] a press on the sign-in list came \d+ ms after it appeared and was not taken for a choice$/)
+      expect(String(warn.mock.calls[0]?.[0])).toMatch(/^\[passwords\] a press on the sign-in list came as it appeared and was not taken for a choice$/)
     } finally {
       warn.mockRestore()
     }
@@ -675,6 +698,7 @@ describe('the chooser under a focused box', () => {
     const { handler } = attach(passwordFillOverlay, r)
     await ready(r)
     await handler.show?.(undefined)
+    await drawn(handler)
     handler.focused?.()
     formsFor(r.window, r.services).blur(sender(r))
     await vi.advanceTimersByTimeAsync(BLUR_GRACE_MS)
@@ -686,6 +710,7 @@ describe('the chooser under a focused box', () => {
     const { handler } = attach(passwordFillOverlay, r)
     await ready(r)
     await handler.show?.(undefined)
+    await drawn(handler)
     expect(formsFor(r.window, r.services).keyFor('t1', 'ArrowDown')).toBe(false)
   })
 })
@@ -694,5 +719,47 @@ describe('the overlay name', () => {
   it('is the one the chrome action toggles', () => {
     expect(FILL_OVERLAY).toBe(passwordFillOverlay.name)
     expect(SUGGEST_OVERLAY).toBe(passwordSuggestOverlay.name)
+  })
+})
+
+describe('keys and pointer before the list has been seen', () => {
+  async function shown (): Promise<{ r: Rig, handler: OverlayHandler, forms: ReturnType<typeof formsFor> }> {
+    const r = rig()
+    await r.vault.save({ origin: ORIGIN, username: 'ada', password: 'pw-ada' })
+    const { handler } = attach(passwordSuggestOverlay, r)
+    const forms = formsFor(r.window, r.services)
+    forms.hello(sender(r))
+    forms.fields(sender(r), { type: 'fields', hasPassword: true, signUp: false })
+    await handler.show?.(undefined)
+    return { r, handler, forms }
+  }
+
+  it('leaves every key to the page until the list is drawn', async () => {
+    const { r, forms } = await shown()
+    expect(forms.keyFor('t1', 'ArrowDown')).toBe(false)
+    expect(forms.keyFor('t1', 'Enter')).toBe(false)
+    expect(r.sends).toEqual([])
+  })
+
+  it('fills nothing on an Enter right after the list is drawn, or on a held one', async () => {
+    const { r, handler, forms } = await shown()
+    await handler.request({ type: 'drawn' })
+    forms.keyFor('t1', 'ArrowDown')
+    expect(forms.keyFor('t1', 'Enter')).toBe(true)
+    await vi.advanceTimersByTimeAsync(EARLY_CLICK_MS)
+    expect(forms.keyFor('t1', 'Enter', true)).toBe(true)
+    await vi.advanceTimersByTimeAsync(0)
+    expect(r.sends).toEqual([])
+    forms.keyFor('t1', 'Enter')
+    await vi.advanceTimersByTimeAsync(0)
+    expect(r.sends).toHaveLength(1)
+  })
+
+  it('does not take a row for chosen from a pointer that was moving as the list appeared', async () => {
+    const { handler, forms } = await shown()
+    await handler.request({ type: 'drawn' })
+    await handler.request({ type: 'hover', index: 0 })
+    await vi.advanceTimersByTimeAsync(EARLY_CLICK_MS)
+    expect(forms.keyFor('t1', 'Enter')).toBe(false)
   })
 })

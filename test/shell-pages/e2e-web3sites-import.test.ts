@@ -161,7 +161,9 @@ it('brings back what an export held: files, browser storage and the permissions 
     const permissions = await waitQuestion(app)
     await permissions.waitForSelector('.q:not(.arming)')
     expect((await readSwitches(permissions)).map((entry) => entry.capability).sort()).toEqual(['fs', 'secrets'])
-    expect((await readSwitches(permissions)).every((entry) => entry.on)).toBe(true)
+    // The secrets row is high risk, so it is the person's to switch on; the files row starts on.
+    expect((await readSwitches(permissions)).filter((entry) => entry.on).map((entry) => entry.capability)).toEqual(['fs'])
+    await switchRow(permissions, 'secrets')
     await switchRow(permissions, 'fs', false)
     await answerQuestion(app, 'Give')
     expect(await waitFor(async () => (await statusOf(again).textContent().catch(() => null)) === 'Imported its files, browser storage and 1 permission from round-trip.orivon-site.zip.')).toBe(true)

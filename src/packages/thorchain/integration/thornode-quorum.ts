@@ -1,8 +1,9 @@
 // THORNode asked of several operators. A swap is deposited to the vault THORChain lists for a chain, and one server's word for that
 // address is the one thing a dishonest server could use to redirect funds, so the vaults are read from every operator and a chain
 // has a vault only when all of them name the same address and router. A chain they differ on, or an operator that does not list it,
-// has none; fewer than two operators answering is no answer. A quote and a deposit's status come from the first operator that
-// answers: they are checked elsewhere, against the vault and against the destination chain. A fee rate is the lower of the operators'
+// has none; fewer than two operators answering is no answer. A price is asked of every operator too, for it sets what is deposited. A quote
+// that names a destination and a deposit's status come from the first operator that answers: they are checked elsewhere, against the vault
+// and against the destination chain. A fee rate is the lower of the operators'
 // figures, so one operator can only lower the floor a deposit must pay and never raise it.
 
 import { ThornodeError, createThornodeClient } from './thornode.js'
@@ -66,6 +67,11 @@ export function agreeOnVaults (answers: readonly OperatorAnswer[]): { readonly v
   return { vaults, disagreements }
 }
 
+/** How far two operators' prices of one swap may differ: their blocks and pools are a few seconds apart, never more than this. */
+export const QUOTE_MARGIN_PERCENT = 3n
+
+const apart = (a: bigint, b: bigint): boolean => (a > b ? a - b : b - a) * 100n > (a > b ? a : b) * QUOTE_MARGIN_PERCENT
+
 export interface ThornodeQuorumOptions {
   readonly fetch: ThornodeFetch
   readonly operators: readonly ThornodeOperator[]
@@ -107,8 +113,28 @@ export function createThornodeQuorum ({ fetch, operators, attemptMs, now, log = 
     throw unavailable('no operator answered')
   }
 
+  /** The price of a swap, which sets what the person deposits: every operator is asked, one that differs widely or stands alone ends the quote, and the one that pays out most is taken. */
+  async function priced (request: SwapQuoteRequest, call: ThornodeCall | undefined): Promise<SwapQuote> {
+    const settled = await Promise.allSettled(clients.map(async ({ client }) => await client.quote(request, call)))
+    const quotes: SwapQuote[] = []
+    for (const [at, result] of settled.entries()) {
+      if (result.status === 'fulfilled') { if (result.value !== null) quotes.push(result.value); continue }
+      const error: unknown = result.reason
+      if (!(error instanceof ThornodeError) || error.failure === 'invalid' || call?.signal?.aborted === true) throw error
+      log(`[thornode] ${clients[at]?.operator ?? '?'} did not answer: ${error.message}`)
+    }
+    const [best] = [...quotes].sort((a, b) => a.expectedAmountOut < b.expectedAmountOut ? 1 : a.expectedAmountOut > b.expectedAmountOut ? -1 : 0)
+    if (best === undefined) throw unavailable('no operator has such a quote')
+    // One server's word sets no price, as it names no vault: a swap it priced alone could not be deposited either.
+    if (quotes.length < MIN_OPERATORS) throw unavailable('fewer than two operators priced this swap')
+    if (quotes.some((quote) => apart(quote.expectedAmountOut, best.expectedAmountOut))) throw unavailable('the operators price this swap too far apart')
+    return best
+  }
+
   return {
     async quote (request, call) {
+      // A quote that names a destination is asked of one operator: the price was set by a quote that named none, and only one operator need learn who is paid.
+      if (request.destination === undefined) return await priced(request, call)
       const quote = await firstAnswer<SwapQuote>(call, async (client) => await client.quote(request, call))
       if (quote === null) throw unavailable('no operator has such a quote')
       return quote

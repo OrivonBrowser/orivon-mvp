@@ -3,6 +3,7 @@
 // is short of memory). No host is refused for room. A host that stops is started again by its supervisor on a backoff; one that stops three times in ten minutes, answers badly three times or misses its deadline three times is
 // failing, and the router leaves it out of the order until a call is let through to find out. No Electron: the pool, the clock and the
 // registry's view of the hosts come in, so the rules run under plain vitest.
+import { createHostConsoleLimit } from './host-console.js'
 import { integrationOfHost } from '../../broker/policy/principal.js'
 import type { Principal } from '../../broker/policy/principal.js'
 import { IDLE_MS, dueToSleep, lifetimeStep, wakesAtLaunch } from '../../integrations/lifetime.js'
@@ -147,6 +148,8 @@ export function createLifetimeManager (deps: LifetimeDeps): LifetimeManager {
   let launched = false
   const listeners = new Set<(principal: Principal) => void>()
   const strikes = deps.strikes ?? createStrikes({ now })
+  /** A page can earn a strike as often as it likes: each integration gets a page's allowance of lines about them. */
+  const strikeLines = new Map<Principal, (line: string) => void>()
   /** What each integration says of itself, counted apart from the strikes against its host. */
   const reports = createConditionReports({ now, nameOf: deps.nameOf ?? (() => undefined), setTimer, log })
   /** What each integration last said a bug report states of it. */
@@ -178,6 +181,12 @@ export function createLifetimeManager (deps: LifetimeDeps): LifetimeManager {
     if (next === life.state) return
     life.state = next
     announce(principal)
+  }
+
+  /** The host is up: a background start that failed, or was stopped while its host opened, is no longer what the person is told. */
+  function cameUp (principal: Principal): void {
+    if (unstarted.delete(principal)) announce(principal)
+    step(principal, 'up')
   }
 
   function stopTimer (life: Life): void {
@@ -252,12 +261,10 @@ export function createLifetimeManager (deps: LifetimeDeps): LifetimeManager {
     life.retryTimer = undefined
     try {
       const result = await start(principal)
-      if (result.ok) {
+      if (result.ok) return
+      // A host put to sleep or ended while it opened did start as far as it was let: whoever stopped it decides what runs next.
+      if (result.reason === 'unknown' || result.stopped === true) {
         if (unstarted.delete(principal)) announce(principal)
-        return
-      }
-      if (result.reason === 'unknown') {
-        unstarted.delete(principal)
         return
       }
       // The pool has said why in its own line (`host-pool.ts`), so a refusal is not said twice here.
@@ -304,7 +311,7 @@ export function createLifetimeManager (deps: LifetimeDeps): LifetimeManager {
       throw error
     }
     if (result.ok) {
-      step(principal, 'up')
+      cameUp(principal)
       watchIdle(principal)
     } else {
       if (result.reason === 'unknown') lives.delete(principal)
@@ -345,7 +352,7 @@ export function createLifetimeManager (deps: LifetimeDeps): LifetimeManager {
         case 'up':
           // A new document starts with nothing said: what the one before it stood on is its to say again.
           reports.dropStanding(principal)
-          step(principal, 'up')
+          cameUp(principal)
           // A host the supervisor started again after a crash was not asked for by a call, and still sleeps once it goes unused.
           watchIdle(principal)
           return
@@ -406,7 +413,9 @@ export function createLifetimeManager (deps: LifetimeDeps): LifetimeManager {
     lacksOf: (principal) => [...lacks.get(principal) ?? []].map(([code, missing]) => ({ code, missing })),
     strike (principal, kind, reason) {
       if (!isIntegration(principal)) return
-      log(`[integration-host] ${principal}: ${reason}`)
+      let say = strikeLines.get(principal)
+      if (say === undefined) strikeLines.set(principal, say = createHostConsoleLimit(log, now, { leftOut: `more lines about the strikes of ${principal} are left out until the minute ends` }))
+      say(`[integration-host] ${principal}: ${reason}`)
       strikes.record(principal, kind)
     },
     backgroundEnded (principal, failure) {
@@ -418,9 +427,9 @@ export function createLifetimeManager (deps: LifetimeDeps): LifetimeManager {
       }
     },
     outcomes: {
-      asked: (id) => !isIntegration(id) || strikes.asked(id),
+      asked: (id, caller) => !isIntegration(id) || strikes.asked(id, caller),
       answered: (id) => { if (isIntegration(id)) strikes.clean(id) },
-      missed: (id, askedAt) => { if (isIntegration(id)) strikes.record(id, 'deadline', askedAt) }
+      missed: (id, askedAt, caller) => { if (isIntegration(id)) strikes.record(id, 'deadline', askedAt, caller) }
     },
     states: () => new Map([...lives].map(([principal, life]) => [principal, strikes.failing(principal) === undefined ? life.state : 'failed'])),
     onChange (listener) {

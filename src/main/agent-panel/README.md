@@ -82,7 +82,7 @@ the agent was stopped and offers to start it again, fresh.
 
 **Every agent's panel can save a folder, and none chooses where.** The panel hands over files; the browser asks the person for
 the folder through its own picker, plans the files as input it does not trust, and writes them only inside that folder. It needs no
-grant: the person's press and pick are asked each time, and a save with files a computer hides (a part of the path starts with a dot, `.well-known` aside) lists them and asks first. The panel's preload stands nothing else, and the agent's hidden page is given no
+grant: the person's press and pick are asked each time, and a save with files a computer hides (a part of the path starts with a dot, `.well-known` aside) lists them and asks first; a name in the form of a Windows short name (`GIT~1`), which could stand for a hidden one, is refused. The panel's preload stands nothing else, and the agent's hidden page is given no
 preload of this kind.
 
 **A save is planned, then asked for, then written, and each step can refuse.** The panel's press must still be fresh when the

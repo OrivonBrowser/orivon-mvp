@@ -2,13 +2,15 @@
 import type { WebContents } from 'electron'
 import { loadTarget } from '../browsing/load-target.js'
 import { isNavigationHeld } from './navigation-hold.js'
+import { topInitiatorUrl } from './initiator-referrer.js'
+import { loadForPage } from './page-started-load.js'
 
 /** What opens a link to a gateway address as the name it stands for (../name-gateways/gateway-redirect.ts). */
 export interface GatewayLinks {
   /** The address to open instead, or undefined to leave the link alone. */
   readonly target: (url: string) => string | undefined
-  /** Opens that address in this tab; the tab's own partition rules apply to it. */
-  readonly open: (url: string) => void
+  /** Opens that address in this tab; the tab's own partition rules apply to it. `from` is the page whose link it was. */
+  readonly open: (url: string, from: string) => void
 }
 
 /** Chromium knows no `ipfs:` scheme and would offer a link to one to the OS; it loads here instead, from the URL its protocol serves it at. A gateway link is replaced the same way. */
@@ -27,7 +29,13 @@ export function loadServedAddresses (wc: WebContents, isInternalPage: () => bool
     const refused = event.defaultPrevented || isNavigationHeld(wc)
     event.preventDefault()
     if (refused) return
-    if (target.by === 'served') void wc.loadURL(target.url)
-    else gateway?.open(target.url)
+    // The load stands in for the page's own, in the cookies it takes too (./page-started-load.ts).
+    const from = topInitiatorUrl(event.initiator) ?? wc.getURL()
+    if (target.by !== 'served') {
+      gateway?.open(target.url, from)
+      return
+    }
+    void wc.loadURL(target.url)
+    loadForPage(wc, from, target.url)
   })
 }

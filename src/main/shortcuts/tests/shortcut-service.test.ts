@@ -172,6 +172,29 @@ describe('ShortcutService: changing a binding', () => {
     expect(s.rows().every((row) => row.isDefault)).toBe(true)
   })
 
+  it('leaves a command as it is when another holds its default, names the holder, and offers the swap', async () => {
+    const s = await service()
+    s.clear('tab.new')
+    expect(s.set('nav.back', 'Mod+T')).toEqual({ status: 'ok' })
+
+    expect(s.reset('tab.new')).toMatchObject({ status: 'conflict', with: 'nav.back', canSwap: true, binding: 'Mod+T' })
+    expect(s.primary('tab.new')).toBeNull()
+    expect(s.commandFor(chord('Mod+T'))).toBe('nav.back')
+
+    expect(s.swap('tab.new', 'nav.back', 'Mod+T')).toEqual({ status: 'ok' })
+    expect(s.commandFor(chord('Mod+T'))).toBe('tab.new')
+  })
+
+  it('keeps a key the person chose ahead of another command\'s default', async () => {
+    const [first, second] = [COMMANDS[0], COMMANDS[COMMANDS.length - 1]] as CommandDef[]
+    const store = new ShortcutStore(join(dir, 'shortcuts.json'), 'linux')
+    await store.load()
+    store.setMany(new Map([[second!.id, first!.default as string]]))
+    const s = new ShortcutService(store, 'linux')
+
+    expect(s.commandFor(chord(first!.default as string))).toBe(second!.id)
+  })
+
   it('tells listeners about each change', async () => {
     const s = await service()
     const listener = vi.fn()

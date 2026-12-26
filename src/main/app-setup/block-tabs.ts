@@ -6,6 +6,12 @@
 import type { WebContents } from 'electron'
 import type { SetupSheet } from '../install/first-visit.js'
 import type { TabRef, TabSetup } from './tab-screens.js'
+import { originFromUrl } from '../../broker/policy/origin.js'
+
+/** Whether a page at `url` is one of `origin`'s, or none of another's: an empty tab, or one whose first page failed to load. */
+function isStillTheApps (url: string, origin: string): boolean {
+  return url === '' || url === 'about:blank' || url.startsWith('chrome-error:') || originFromUrl(url) === origin
+}
 
 export interface BlockTabsDeps {
   /** Every live tab, in any window, whose page is on the origin. */
@@ -27,7 +33,9 @@ export function blockOpenTabs (deps: BlockTabsDeps): (origin: string, sheet: Set
     // The tab the visit let in shows no address of the origin when its first page failed to load, so it is named, not found; and it holds other contents than the visit began with.
     const ref = entered as TabRef | undefined
     const named = ref?.window.tabs.liveWebContents(ref.tabId)
-    const tabs = new Set<WebContents>([...deps.tabsOn(origin), ...(named === undefined ? [] : [named])])
+    // The person may have taken that tab elsewhere since: another site's page is not the app's to empty.
+    const theApps = named !== undefined && !named.isDestroyed() && isStillTheApps(named.getURL(), origin)
+    const tabs = new Set<WebContents>([...deps.tabsOn(origin), ...(theApps ? [named] : [])])
     const emptied: Array<Promise<void>> = []
     const dismissed: Array<Promise<void>> = []
     for (const contents of tabs) {

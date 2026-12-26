@@ -124,7 +124,7 @@ it('[app:found-domain-never-looked-up-by-an-app-reach] a name under a domain fou
   expect(answers.ordinary, 'the ordinary host was reached, and failed for another reason').not.toContain('ENOTFOUND')
 
   // ---- (2) the found name was refused as a name no resolver holds is, and not looked up. A refusal is an absence: both asks have ended, so it is read once, after a settle.
-  expect(answers.found, 'the app was told the name does not resolve').toBe(`Orivon: reaching the granted host failed: getaddrinfo ENOTFOUND ${FOUND_HOST}`)
+  expect(answers.found, 'the app was told the name does not resolve').toBe('Orivon: reaching the granted host failed: the network operation failed (ENOTFOUND)')
   await new Promise<void>((resolve) => { setTimeout(resolve, ABSENCE_SETTLE_MS) })
   expect(await lookups(), 'the found name was looked up').not.toContain(FOUND_HOST)
   expect(behindFound.accepted(), 'the found name was dialled').toBe(0)

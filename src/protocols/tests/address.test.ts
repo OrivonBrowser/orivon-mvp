@@ -295,6 +295,14 @@ describe('onClaimsChanged', () => {
     expect(told).toHaveLength(3)
   })
 
+  it('opens a name\'s own site for a claim that follows names, and asks the integration where the name carries a number', () => {
+    const mine = new ProtocolAddresses(PROTOCOLS)
+    mine.claimSchemes([{ ...claim('fixproto'), followsNames: true }])
+    expect(mine.servedUrl('fixproto://name.eth/x')).toBe('https://name.eth/x')
+    expect(mine.servedUrl('fixproto://name.eth:1/x')).toBe('https://fixproto.orivon/name.eth:1/x')
+    expect(mine.servedUrl('fixproto://name.eth:11155111/x')).toBe('https://fixproto.orivon/name.eth:11155111/x')
+  })
+
   it('never takes a scheme a protocol already serves', () => {
     const mine = new ProtocolAddresses(PROTOCOLS)
     const dropped: string[] = []
@@ -337,8 +345,8 @@ describe('onIntegrationPath', () => {
 
   it('is true for every name with a dot while a resolver of every other name is above the engine, and for no address or single label', () => {
     const { mine } = live([integrationGroup('*')])
-    for (const host of ['example.com', 'example.com.', 'a.b.lan']) expect(mine.onIntegrationPath(host), host).toBe(true)
-    for (const host of ['localhost', '10.0.0.1', '[::1]']) expect(mine.onIntegrationPath(host), host).toBe(false)
+    for (const host of ['example.com', 'example.com.', 'a.b.nobody']) expect(mine.onIntegrationPath(host), host).toBe(true)
+    for (const host of ['a.b.lan', 'printer.local', 'localhost', '10.0.0.1', '[::1]']) expect(mine.onIntegrationPath(host), host).toBe(false)
   })
 })
 
@@ -393,7 +401,8 @@ describe('namesOfTheVerifier', () => {
   it('is false for a name the internet\'s own system delegates, whatever group of its domain or of every other name is above the engine', () => {
     const { mine } = live([integrationGroup('.com'), integrationGroup('*')])
     for (const host of ['shop.com', 'example.org', 'a.b.co.uk', 'x.github.io']) expect(mine.namesOfTheVerifier(host), host).toBe(false)
-    expect(mine.namesOfTheVerifier('site.lan')).toBe(true)
+    expect(mine.namesOfTheVerifier('site.nobody')).toBe(true)
+    expect(mine.namesOfTheVerifier('site.lan')).toBe(false)
   })
 
   it('is false for the engine path, an address and a single label', () => {

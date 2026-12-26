@@ -65,12 +65,15 @@ describe('the arguments in words', () => {
   it('says each argument as it will be sent, and an optional one left out as not given', () => {
     const view = callViewOf(registry, 'IPFS_0_1', 'add')
     expect(argumentLines(view?.args ?? [], [new Uint8Array(1500), 'note.txt'])).toEqual([{ label: 'bytes', value: '1500 bytes' }, { label: 'name', value: '"note.txt"' }])
-    expect(argumentLines(view?.args ?? [], [new Uint8Array(1)])).toEqual([{ label: 'bytes', value: '1 byte' }, { label: 'name', value: 'not given' }])
+    expect(argumentLines(view?.args ?? [], [new Uint8Array(1)])).toEqual([{ label: 'bytes', value: '1 byte: 0x00' }, { label: 'name', value: 'not given' }])
   })
 
-  it('shortens long text, counts lists and names the fields of a record', () => {
-    expect(wordsOf('x'.repeat(200), { kind: 'string', maxLength: 300 })).toBe(`"${'x'.repeat(77)}..."`)
-    expect(wordsOf([1, 2, 3, 4, 5, 6], { kind: 'array', items: { kind: 'integer', min: 0, max: 9 }, maxItems: 9 })).toBe('6 items: 1, 2, 3, 4, ...')
+  it('leaves nothing out of long text, a long list or a nested record', () => {
+    expect(wordsOf('x'.repeat(200), { kind: 'string', maxLength: 300 })).toBe(`"${'x'.repeat(200)}"`)
+    expect(wordsOf([1, 2, 3, 4, 5, 6], { kind: 'array', items: { kind: 'integer', min: 0, max: 9 }, maxItems: 9 })).toBe('6 items: 1, 2, 3, 4, 5, 6')
+    const amount = { kind: 'object' as const, fields: { value: { kind: 'string' as const, maxLength: 9 } }, optional: [] }
+    const payment = { kind: 'object' as const, fields: { outputs: { kind: 'array' as const, items: { kind: 'object' as const, fields: { to: { kind: 'string' as const, maxLength: 9 }, amount }, optional: [] }, maxItems: 9 } }, optional: [] }
+    expect(wordsOf({ outputs: [{ to: 'ab', amount: { value: '7' } }] }, payment)).toBe('outputs 1 item: [to "ab"; amount [value "7"]]')
     expect(wordsOf({ to: '0xab', value: '0x1' }, { kind: 'object', fields: { to: { kind: 'string', maxLength: 42 }, value: { kind: 'string', maxLength: 66 }, data: { kind: 'string', maxLength: 99 } }, optional: ['data'] })).toBe('to "0xab"; value "0x1"')
     expect(wordsOf(null, { kind: 'nullable', of: { kind: 'boolean' } })).toBe('none')
   })

@@ -48,7 +48,8 @@ const ERRNO_TO_CODE: Readonly<Record<string, OrivonErrorCode>> = {
   ENOSPC: 'limit',
   EDQUOT: 'limit',
   EACCES: 'denied',
-  EPERM: 'denied'
+  EPERM: 'denied',
+  EROFS: 'denied'
 }
 
 /** The words of every network operation that failed before a peer answered, whatever the system said: the one set a page reads of a refused or failed dial. */

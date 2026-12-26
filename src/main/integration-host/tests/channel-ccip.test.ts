@@ -1,9 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Integration } from '../../../contracts/index.js'
 import { providesOf } from '../../../integrations/dependency-graph.js'
+import { OFFICIAL_MODULES } from '../../../standards/official/index.js'
 import { nameResolutionRow } from '../../../standards/risk-table.js'
 import type { InboundCall } from '../channel.js'
-import { resolvesNames, withoutCcipRead } from '../channel-ccip.js'
+import { CCIP_CALL_CODES, resolvesNames, withoutCcipRead } from '../channel-ccip.js'
 import { ETH, NET, SITE, answersOf, callsOf, rig } from './channel-fakes.js'
 import type { Rig } from './channel-fakes.js'
 
@@ -27,6 +28,12 @@ describe('what a name resolver is allowed to ask of a node', () => {
       const declaration = { type: 'name-resolution', id: 'r', name: 'R', namespaces: ['.sol'], ...(codes === undefined ? {} : { codes }) } as Integration
       expect(nameResolutionRow(codes).words.includes("a server a name's contract chooses"), String(codes)).toBe(resolvesNames(providesOf(declaration)))
     }
+  })
+
+  it('holds every official chain whose call takes ccipRead to it, the test networks as mainnet', () => {
+    const taking = OFFICIAL_MODULES.filter((module) => JSON.stringify(module.functions['call']?.args ?? []).includes('"ccipRead"')).map((module) => module.code)
+    expect([...CCIP_CALL_CODES].sort()).toEqual(taking.sort())
+    for (const code of taking) expect(withoutCcipRead(code, 'call', [transaction, '0x10', { ccipRead: true }])).toEqual([transaction, '0x10', { ccipRead: false }])
   })
 
   it('keeps the option as it was asked only when the caller may follow lookups and named ccipRead true, and is false in every other case', () => {

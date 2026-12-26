@@ -80,7 +80,8 @@ describe('the site data domain', () => {
     expect(clearData).not.toHaveBeenCalled()
     await ask(domain, { type: 'list' })
     expect(await ask(domain, { type: 'removeSite', domain: 'shop.example' })).toEqual({ ok: true })
-    const { origins } = clearData.mock.calls[0]?.[0] as { origins: string[] }
+    const { origins, dataTypes } = clearData.mock.calls[0]?.[0] as { origins: string[], dataTypes: string[] }
+    expect(dataTypes).not.toContain('cookies')
     expect(origins.sort()).toEqual(['http://shop.example', 'http://www.shop.example', 'https://shop.example', 'https://www.shop.example'])
     expect(remove.mock.calls.map((call) => call[1]).sort()).toEqual(['a', 'b'])
   })

@@ -129,12 +129,12 @@ describe('the script a search finds', () => {
 })
 
 describe('when a search is made', () => {
-  it('is only where the settings say to look and Chromium found something other than DIRECT', async () => {
+  it('is only where the settings say to look and Chromium has answered', async () => {
     const { script, world } = setup()
-    for (const probe of ['direct', 'unsure'] as const) expect(await follow(script, true, 'detect', probe)).toBe(false)
+    expect(await follow(script, true, 'detect', 'unsure')).toBe(false)
     for (const kind of ['none', 'manual', 'script', 'unsupported'] as const) expect(await follow(script, true, kind, 'not-direct')).toBe(false)
     expect(world.discovered).toBe(0)
-    expect(await follow(script)).toBe(true)
+    expect(await follow(script, false, 'detect', 'direct')).toBe(true)
     expect(world.discovered).toBe(1)
   })
 

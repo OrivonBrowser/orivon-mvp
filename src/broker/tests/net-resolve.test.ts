@@ -23,6 +23,9 @@ const DOH: DnsWhere = { kind: 'doh', url: PROVIDER }
 const SYSTEM: DnsWhere = { kind: 'system' }
 const MX = [0, 10, ...wire('mx.example.net')]
 
+/** One HTTPS or SVCB record: priority 1, the root as target, one parameter. */
+const svcb = (key: number, value: number[]): number[] => [0, 1, 0, 0, key, 0, value.length, ...value]
+
 const zone: Zone = (name, type) => {
   if (name === 'gone.example.net') return { rcode: 3 }
   if (name === 'broken.example.net') return { rcode: 2 }
@@ -30,6 +33,12 @@ const zone: Zone = (name, type) => {
   if (name === 'inside.example.net') return { records: [{ type: 1, data: [192, 168, 1, 1] }] }
   if (name === 'split.example.net') return { records: [{ type: 1, data: [10, 0, 0, 5] }, { type: 1, data: [93, 184, 216, 34] }] }
   if (name === 'alias.example.net') return { records: [{ type: 5, data: wire('inside.example.net') }, { type: 28, data: [0xfd, ...Array.from({ length: 15 }, () => 1)] }] }
+  if (name === 'www.example.net') return { records: [{ type: 5, data: wire('edge.example.org') }, { type: 1, data: [93, 184, 216, 34], name: 'edge.example.org' }, { type: 16, data: [1, 65], name: 'unrelated.example.org' }] }
+  if (name === 'printer.example.net') return { records: [{ type: 5, data: wire('5.1.168.192.in-addr.arpa') }, { type: 12, data: wire('printer.example.com'), name: '5.1.168.192.in-addr.arpa' }] }
+  if (name === 'office.example.net') return { records: [{ type: 5, data: wire('nas.internal') }, { type: 16, data: [1, 65], name: 'nas.internal' }] }
+  if (name === '34.216.184.93.in-addr.arpa') return { records: [{ type: 5, data: wire('34.0/26.216.184.93.in-addr.arpa') }, { type: 12, data: wire('host.example.com'), name: '34.0/26.216.184.93.in-addr.arpa' }] }
+  if (name === 'hints.example.net') return { records: [{ type: 65, data: svcb(4, [10, 0, 0, 5]) }, { type: 65, data: svcb(4, [93, 184, 216, 34]) }, { type: 65, data: svcb(6, [0xfd, ...Array.from({ length: 15 }, () => 1)]) }, { type: 65, data: [0, 1] }] }
+  if (name === 'inner.example.net' && type === 65) return { records: [{ type: 65, data: svcb(4, [192, 168, 1, 9]) }] }
   if (type === 15) return { records: [{ type: 15, data: MX }] }
   return { records: [] }
 }
@@ -105,14 +114,39 @@ describe('what comes back', () => {
     await expect(broker.net.resolve(APP, { hostname, type: 'MX' })).rejects.toMatchObject({ code: 'unreachable', platformCode })
   })
 
-  it('leaves out an address that is not public, and fails as lookup does when that leaves nothing', async () => {
+  it('leaves out an address that is not public, and answers as for a missing name when that leaves nothing', async () => {
     const { broker } = await setup(SYSTEM)
     const split = await broker.net.resolve(APP, { hostname: 'split.example.net', type: 'A' })
     expect(split.map((record) => Array.from(record.data))).toEqual([[93, 184, 216, 34]])
     for (const [hostname, type] of [['inside.example.net', 'A'], ['alias.example.net', 'AAAA']] as const) {
       const error = await rejection(broker.net.resolve(APP, { hostname, type }))
-      expect([error.code, error.platformCode]).toEqual(['unreachable', undefined])
+      expect([error.code, error.platformCode]).toEqual(['unreachable', 'ENOTFOUND'])
     }
+  })
+
+  it('follows an alias to a public name, keeping only the records on the way to it', async () => {
+    const { broker } = await setup(SYSTEM)
+    const records = await broker.net.resolve(APP, { hostname: 'www.example.net', type: 'A' })
+    expect(records.map((record) => record.name)).toEqual(['www.example.net', 'edge.example.org'])
+  })
+
+  it('answers an alias into a private reverse name or a local name as a name that does not exist', async () => {
+    const { broker } = await setup(SYSTEM)
+    for (const [hostname, type] of [['printer.example.net', 'PTR'], ['office.example.net', 'TXT']] as const) {
+      await expect(broker.net.resolve(APP, { hostname, type })).rejects.toMatchObject({ code: 'unreachable', platformCode: 'ENOTFOUND', message: 'the question got no answer' })
+    }
+  })
+
+  it('follows a public reverse name handed to a smaller zone under its own', async () => {
+    const { broker } = await setup(SYSTEM)
+    await expect(broker.net.resolve(APP, { hostname: '34.216.184.93.in-addr.arpa', type: 'PTR' })).resolves.toHaveLength(2)
+  })
+
+  it('leaves out an HTTPS record whose address hints are not public or cannot be read', async () => {
+    const { broker } = await setup(SYSTEM)
+    const records = await broker.net.resolve(APP, { hostname: 'hints.example.net', type: 'HTTPS' })
+    expect(records.map((record) => Array.from(record.data))).toEqual([svcb(4, [93, 184, 216, 34])])
+    await expect(broker.net.resolve(APP, { hostname: 'inner.example.net', type: 'HTTPS' })).rejects.toMatchObject({ code: 'unreachable', platformCode: 'ENOTFOUND' })
   })
 
   it('says EBADRESP for an answer it cannot read', async () => {

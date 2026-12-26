@@ -11,6 +11,8 @@ export interface Script {
   readonly usage?: { readonly input: number, readonly output: number }
   /** The step waits for this before it ends; it ends at once when the loop aborts. */
   readonly until?: Promise<void>
+  /** The model stopped at its output limit. */
+  readonly cut?: boolean
   /** The step ends as an error with this message (a code). */
   readonly fail?: string
 }
@@ -50,6 +52,7 @@ export function scripted (scripts: readonly Script[] | ((index: number) => Scrip
         message.stopReason = reason
         if (counted) message.usage = { ...message.usage, input: used.input, output: used.output, totalTokens: used.input + used.output }
         if (reason === 'aborted' || reason === 'error') events.push({ type: 'error', reason, error: { ...message, errorMessage: errorMessage ?? 'cancelled' } })
+        else if (script.cut === true) events.push({ type: 'done', reason: 'length', message: { ...message, stopReason: 'length', rawStopReason: 'length' } })
         else events.push({ type: 'done', reason, message })
       }
       if (options?.signal?.aborted === true) { finish('aborted', 'cancelled', false); return }

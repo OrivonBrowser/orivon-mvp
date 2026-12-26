@@ -70,9 +70,12 @@ describe('routePopup -- which window.open()/target=_blank calls keep their opene
     expect(routePopup(scripted(APP), onWeb, APP_PARTITION, notAnApp)).toBe('new-tab')
   })
 
-  it('opens a disconnected tab for noopener and noreferrer, as the page asked', () => {
-    expect(routePopup(scripted('https://other.example/', 'noopener'), onWeb, undefined, notAnApp)).toBe('new-tab')
-    expect(routePopup(scripted('https://other.example/', 'width=10,noreferrer'), onWeb, undefined, notAnApp)).toBe('new-tab')
+  it('adopts a noopener or noreferrer open that stays in the opener\'s session, where Chromium has already cut the link', () => {
+    expect(routePopup(scripted('https://other.example/', 'noopener'), onWeb, undefined, notAnApp)).toBe('adopt')
+    expect(routePopup(scripted('https://other.example/', 'width=10,noreferrer'), onWeb, undefined, notAnApp)).toBe('adopt')
+  })
+
+  it('opens a disconnected tab for noopener across sessions', () => {
     expect(routePopup({ ...popupWindow('https://accounts.example/'), features: 'noopener,width=500' }, inApp, undefined, notAnApp)).toBe('new-tab')
   })
 

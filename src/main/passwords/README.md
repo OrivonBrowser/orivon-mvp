@@ -21,6 +21,7 @@ saved login and a filled one:
 | `passwords-provider.ts`, `password-code.ts`, `install-passwords-code.ts` | `PASSWORD_0_1`: the provider that asks the vault Accounts it is given (the built-in one, then each installed Account that holds `password-entry`, from `../wallet/installed-accounts.ts`) and answers one caller, the typed door the chooser and the fill use, and the installer that adds the provider to the standards |
 | `logins-state.ts`, `passwords-key-action.ts` | `ShellState.logins` for the address bar's password button, and the button's click |
 | `install-form-watch.ts` | the installer `../shell/shell-installers.ts` runs at start: the channel, the navigations, the settings and vault changes |
+| `saved-passwords-switch.ts` | the switch on the built-in Account: off, its logins are not listed or revealed by the code, counted by the button, offered under a box or filled by the sign-in sheet (`../auth/`); Settings and the save offer still write the store |
 
 The watcher itself is [`../../preload/form-watch.ts`](../../preload/form-watch.ts); the two overlay pages are
 [`../../renderer/overlay/password-save/`](../../renderer/overlay/password-save/) and
@@ -61,14 +62,17 @@ rows costs a write per batch instead of one per row.
 hides a shown password after a time that main reports, so a test build can shorten it.
 
 **The exported file is plain text by nature.** The page asks for a second click before the save dialog, the domain
-refuses an export that does not say it was asked, the file is created readable by its owner alone, and the page says it
+refuses an export that does not say it was asked, the file is created readable by its owner alone and written beside the
+name picked before it takes it (so a write that stops leaves an earlier file as it was), and the page says it
 is unencrypted afterwards.
 
 **No page-visible API, and a fill only after a choice.** The watcher exposes nothing to the page's main world and
 stays inert until main says the vault can keep logins and a setting is on. A fill starts only from a request of
 Orivon's own chooser, and `fillFrame` sends it only while the tab's top frame is still at the origin the login
 belongs to, so a page that navigates between the choice and the fill receives nothing. Only the top frame of a tab
-is watched: a frame has no watcher, and a message from one is ignored.
+is watched: a frame has no watcher, and a message from one is ignored. The site a page is
+comes from `originFromSenderFrame`, so a document served sandboxed, which keeps the site's address and is no part
+of it, gets no list, no fill and no offer to save.
 
 **A sign-in is offered once it worked.** The submit proves nothing, so the credential waits (in memory, at most five
 minutes) for the tab's next move: a navigation with an error status, a page that asks for a password again, or

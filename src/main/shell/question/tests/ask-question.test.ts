@@ -5,6 +5,7 @@ import { MAX_WAITING, slotClosed, tabSlotEvents } from '../../../overlays/tab-sl
 import { promptAnchorReport } from '../../actions/prompt-anchor.js'
 import type { ShellWindow } from '../../window-registry.js'
 import { markWidgetPage } from '../../../newtab/widget-pages.js'
+import { noteChildHost } from '../../../children/built-hosts.js'
 import { createAskQuestion } from '../ask-question.js'
 import { createQuestionPanel, QUESTION_OVERLAY, QUESTION_SHEET_OVERLAY } from '../question-overlay.js'
 import { GUARD_MS, type QuestionChange, type QuestionResult, type QuestionSpec } from '../question-spec.js'
@@ -61,7 +62,8 @@ function rig (options: { active?: string, kiosk?: boolean, chromeVisible?: boole
   const native = vi.fn(async (): Promise<QuestionResult> => ({ response: 0, checkboxChecked: false }))
   const registry = {
     findTab: (c: unknown) => c === contents ? { window, tabId: 't1' } : null,
-    focused: () => window
+    focused: () => window,
+    liveTabsOn: (origin: string) => origin === 'https://app.example' && openTabs.has('t1') ? [contents as never] : []
   }
   const ask = createAskQuestion({ windows: registry, kiosk: options.kiosk === true, native })
   const idShown = (): string => shown.at(-1)?.view?.['id'] as string
@@ -80,6 +82,28 @@ function rig (options: { active?: string, kiosk?: boolean, chromeVisible?: boole
 
 beforeEach(() => { vi.useFakeTimers() })
 afterEach(() => { vi.useRealTimers() })
+
+describe('a question raised by an app\'s child host', () => {
+  const host = (origin: string): FakeContents => { const c = new FakeContents(); noteChildHost(c, origin); return c }
+
+  it('is drawn in a tab of its own site, not in the tab in front', async () => {
+    const r = rig({ active: 'other' })
+    void r.ask({ contents: host('https://app.example') }, NOTICE)
+    await vi.advanceTimersByTimeAsync(0)
+    expect(r.shown).toHaveLength(0)
+    r.activate('t1')
+    tabSlotEvents.tabActivated(r.window, 't1')
+    await vi.advanceTimersByTimeAsync(0)
+    expect(r.shown).toHaveLength(1)
+  })
+
+  it('is cancelled when its site has no tab', async () => {
+    const r = rig()
+    expect(await r.ask({ contents: host('https://gone.example') }, CONSENT)).toMatchObject({ response: CONSENT.cancelId })
+    expect(r.shown).toHaveLength(0)
+    expect(r.native).not.toHaveBeenCalled()
+  })
+})
 
 describe('askQuestion', () => {
   it('shows the question in the tab it came from, anchored across the toolbar line, and resolves with the button', async () => {
@@ -313,6 +337,21 @@ describe('askQuestion', () => {
     expect(settled).toBe(false)
   })
 
+  it('ends when an error page takes the page\'s place, not when a load fails that leaves it there', async () => {
+    const r = rig()
+    const page = Object.assign(r.contents, { getURL: () => 'https://gone.example/' })
+    let settled = false
+    const ends = r.ask({ contents: page }, CONSENT, { endOnNavigation: true })
+    void ends.then(() => { settled = true })
+    await vi.advanceTimersByTimeAsync(0)
+    page.emit('did-fail-provisional-load', {}, -105, 'ERR_NAME_NOT_RESOLVED', 'https://elsewhere.example/', true)
+    await vi.advanceTimersByTimeAsync(0)
+    expect(settled).toBe(false)
+    page.emit('did-fail-provisional-load', {}, -105, 'ERR_NAME_NOT_RESOLVED', 'https://gone.example/', true)
+    expect(await ends).toEqual({ response: 1, checkboxChecked: false })
+    expect(page.listenerCount('did-fail-provisional-load')).toBe(0)
+  })
+
   it('ends when the contents it was asked about are destroyed, as a typed address that needs a new session does, with no navigation event', async () => {
     const r = rig()
     const ends = r.ask({ contents: r.contents }, CONSENT, { endOnNavigation: true })
@@ -389,14 +428,14 @@ describe('askQuestion', () => {
 
   it('falls back to the native box only when no shell window exists', async () => {
     const native = vi.fn(async (): Promise<QuestionResult> => ({ response: 0, checkboxChecked: true }))
-    const ask = createAskQuestion({ windows: { findTab: () => null, focused: () => undefined }, kiosk: false, native })
+    const ask = createAskQuestion({ windows: { findTab: () => null, focused: () => undefined, liveTabsOn: () => [] }, kiosk: false, native })
     expect(await ask({}, NOTICE)).toEqual({ response: 0, checkboxChecked: true })
     expect(native).toHaveBeenCalledTimes(1)
   })
 
   it('never answers a page dialog natively: with no window to draw in it is a cancel, whatever each kind cancels with', async () => {
     const native = vi.fn(async (): Promise<QuestionResult> => ({ response: 0, checkboxChecked: true }))
-    const ask = createAskQuestion({ windows: { findTab: () => null, focused: () => undefined }, kiosk: false, native })
+    const ask = createAskQuestion({ windows: { findTab: () => null, focused: () => undefined, liveTabsOn: () => [] }, kiosk: false, native })
     for (const kind of ['page-alert', 'page-confirm', 'page-prompt'] as const) {
       const spec = { kind, message: 'Hello', origin: 'https://a.example', buttons: ['OK', 'Cancel'], cancelId: 1 }
       expect(await ask({}, spec)).toEqual({ response: 1, checkboxChecked: false })

@@ -16,7 +16,7 @@
 // its own (the caller supplies sentAtMs, taken from wherever attemptSend
 // read it), no electron or node:* import.
 
-import type { SentPayload } from './disclosure.js'
+import { kindOfPayload, type SentPayload } from './disclosure.js'
 
 /** What was sent, and when. `sentAtMs` is the sender's own success
  *  instant -- attemptSend's clock() reading at the moment it resolved
@@ -24,6 +24,8 @@ import type { SentPayload } from './disclosure.js'
 export interface HistoryEntry {
   readonly payload: SentPayload
   readonly sentAtMs: number
+  /** How many messages of this report and month have gone, this newest one included; absent for one. */
+  readonly times?: number
 }
 
 export interface HistoryState {
@@ -33,13 +35,10 @@ export interface HistoryState {
 export const initialHistoryState: HistoryState = { entries: [] }
 
 /**
- * How many past sends the record retains before the oldest is dropped.
- * No document sizes this figure (flagged -- AI judgment call, the same
- * status as accounting.ts's DEFAULT_IDLE_TIMEOUT_MS): at most one entry
- * is produced per period, so 36 covers three years of monthly sends --
- * comfortably past the success metric's measurement window -- without a long-lived
- * install growing the record forever. A caller may override it; see
- * recordSent.
+ * How many entries the record retains before the oldest is dropped. There is
+ * one per report and month, so 36 covers a year of the three reports without a
+ * long-lived install growing the record forever. A caller may override it;
+ * see recordSent.
  */
 export const MAX_HISTORY_ENTRIES = 36
 
@@ -57,14 +56,18 @@ export function keepNewest<T> (items: readonly T[], max: number): readonly T[] {
   return items.length <= max ? items : items.slice(items.length - max)
 }
 
+const sameReport = (a: SentPayload, b: SentPayload): boolean => a.period === b.period && kindOfPayload(a) === kindOfPayload(b)
+
 /**
- * Appends `entry`. The only mutation this module performs on the record
- * is adding to the end -- append-only -- and, once the cap is passed,
- * dropping from the front: the OLDEST entries go first, so the page
- * always shows what just happened rather than losing it to make room for
- * history the user has already seen.
+ * Appends `entry` in place of the earlier one of the same report and month:
+ * each message is a running total, so the newest holds what the earlier ones
+ * did, and `times` keeps how many went. Past the cap the OLDEST entries go
+ * first.
  */
 export function recordSent (state: HistoryState, entry: HistoryEntry, maxEntries: number = MAX_HISTORY_ENTRIES): HistoryState {
   const { payload, sentAtMs } = entry // a record that carries more (transport's SentRecord) keeps only what is shown
-  return { entries: keepNewest([...state.entries, { payload, sentAtMs }], maxEntries) }
+  const earlier = state.entries.filter((kept) => sameReport(kept.payload, payload))
+  const times = earlier.reduce((sum, kept) => sum + (kept.times ?? 1), 1)
+  const others = state.entries.filter((kept) => !sameReport(kept.payload, payload))
+  return { entries: keepNewest([...others, { payload, sentAtMs, ...(times > 1 ? { times } : {}) }], maxEntries) }
 }

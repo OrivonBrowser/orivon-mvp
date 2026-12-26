@@ -13,7 +13,7 @@ import type { RoutePace } from '../route-pace.js'
 import { StallClock } from './stall.js'
 import type { StallReason } from './stall.js'
 
-export type Fetch = (url: string, init: { readonly headers: Readonly<Record<string, string>>, readonly signal: AbortSignal }) => Promise<Response>
+export type Fetch = (url: string, init: { readonly method?: 'GET' | 'HEAD', readonly headers: Readonly<Record<string, string>>, readonly signal: AbortSignal }) => Promise<Response>
 
 let received: () => void = () => {}
 
@@ -36,8 +36,10 @@ export interface PoolOptions {
   readonly refusalIsAnswer?: boolean
   /** The route this pool's requests travel: how long a request may take to its first byte, and a body go without one. Direct when unset. */
   readonly route?: RoutePace
-  /** The most of one gateway's slots the requests of one partition hold at once, so a partition whose requests hang cannot keep every other partition's from starting. A request made for no partition is never held to it; unset, none is. */
+  /** The most of one gateway's slots the requests of one partition hold while they are not answered, so a partition whose requests hang cannot keep every other partition's from starting; answered ones may borrow free slots. A request made for no partition is never held to it; unset, none is. */
   readonly partitionShare?: number
+  /** The share is the most a partition ever holds, answered or not: no free slot is lent to it. */
+  readonly partitionShareFixed?: boolean
 }
 
 export class GatewayPool {
@@ -56,7 +58,7 @@ export class GatewayPool {
     if (gateways.length === 0) throw new Error('no gateway configured')
     for (const gateway of gateways) {
       this.health.set(gateway, new GatewayHealth(clock))
-      this.slots.set(gateway, new PartitionSlots(perGatewayConcurrency, options.partitionShare))
+      this.slots.set(gateway, new PartitionSlots(perGatewayConcurrency, options.partitionShare, options.partitionShareFixed !== true))
     }
   }
 
@@ -205,8 +207,8 @@ export class GatewayPool {
    * concurrency limit are already running against it -- never a global
    * limit shared with every other gateway, which is exactly what would let
    * one hung gateway starve the rest. When the pool has a `partitionShare`,
-   * a task made for `partition` also waits until that partition holds fewer
-   * than its share, so one partition's hung tasks leave slots for the others.
+   * a task made for `partition` is also held to it until its requests are
+   * answered, so one partition's hung tasks leave slots for the others.
    * `claim` is what the task waits as: one behind gives way to one in front. */
   async withSlot<T> (gateway: string, task: () => Promise<T>, signal?: AbortSignal, partition?: string, claim?: SlotClaim): Promise<T> {
     const slots = this.slots.get(gateway)

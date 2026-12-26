@@ -7,7 +7,8 @@ import { ownProperty } from '../../broker/policy/own-property.js'
 import { CID_PATTERN } from '../../broker/policy/pin.js'
 import { parseStandardCode } from '../../broker/policy/standard-code.js'
 import { nameRefusal } from '../../standards/dns-name.js'
-import { ManifestInvalid, UNSAFE_TEXT_CHARS, describeValue, isAny, optionalStringArray, reject, validateRelativePath } from './manifest.js'
+import { validateRelativePath } from './declared-path.js'
+import { ManifestInvalid, UNSAFE_TEXT_CHARS, describeValue, isAny, optionalStringArray, reject } from './manifest.js'
 import { httpsUrlRejection } from './support.js'
 
 const ID_PATTERN = /^[a-z][a-z0-9-]*$/

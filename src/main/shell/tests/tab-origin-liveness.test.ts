@@ -57,3 +57,37 @@ describe('the documents open at an origin', () => {
     releaseOriginDocument(only, broker)
   })
 })
+
+describe('a widget, a document outside any tab', () => {
+  it('keeps the site\'s session when the last tab closes, and lets the visit end', () => {
+    const { broker, told } = noting()
+    const tabDocument = tab()
+    const widget = tab()
+    trackDocumentOrigin(tabDocument, SITE, broker)
+    trackDocumentOrigin(widget, SITE, broker, false)
+    releaseOriginDocument(tabDocument, broker)
+    expect(told).toEqual([{ call: 'endVisit', origin: SITE, open: false }])
+    releaseOriginDocument(widget, broker)
+    expect(told.map((entry) => entry.call)).toEqual(['endVisit', 'dropOrigin', 'endVisit'])
+  })
+
+  it('ends the session and the visit when it is the only document', () => {
+    const { broker, told } = noting()
+    const widget = tab()
+    trackDocumentOrigin(widget, SITE, broker, false)
+    expect(hasOpenDocument(SITE)).toBe(false)
+    releaseOriginDocument(widget, broker)
+    expect(told.map((entry) => entry.call)).toEqual(['dropOrigin', 'endVisit'])
+  })
+
+  it('closing does not end the visit or the session while a tab holds the site', () => {
+    const { broker, told } = noting()
+    const tabDocument = tab()
+    const widget = tab()
+    trackDocumentOrigin(tabDocument, SITE, broker)
+    trackDocumentOrigin(widget, SITE, broker, false)
+    releaseOriginDocument(widget, broker)
+    expect(told).toEqual([])
+    releaseOriginDocument(tabDocument, broker)
+  })
+})

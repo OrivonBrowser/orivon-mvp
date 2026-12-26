@@ -78,6 +78,7 @@ function fakeController (overrides: Partial<SiteInfoController> = {}): SiteInfoC
     setCrossCheck: vi.fn(() => true),
     afterLoadChoice: vi.fn(async () => {}),
     usesFor: vi.fn(() => []),
+    useFigures: vi.fn(() => undefined),
     useSwitch: vi.fn(() => 'ok' as const),
     useBudget: vi.fn(() => 'ok' as const),
     revokeAccountSpecific: vi.fn(() => true),
@@ -587,24 +588,26 @@ describe('registerSiteInfoIpc -- sitePermissions / setSitePermission', () => {
 })
 
 describe('registerSiteInfoIpc -- clearBrowserData', () => {
-  it('clears the active tab\'s own session, scoped to the fixed origin', async () => {
+  const jar = { get: async () => [], remove: async () => {}, set: async () => {}, flushStore: async () => {} }
+
+  it('clears the active tab\'s own session, scoped to the fixed origin, leaving cookies to be removed by host', async () => {
     const clearData = vi.fn(async () => {})
-    const fakeTab = { session: { clearData } } as unknown as import('electron').WebContents
+    const fakeTab = { session: { clearData, cookies: jar } } as unknown as import('electron').WebContents
     register(fakeController(), { activeWebContents: () => fakeTab })
 
-    await dispatch({ type: 'clearBrowserData' })
+    await expect(dispatch({ type: 'clearBrowserData' })).resolves.toBe(true)
 
-    expect(clearData).toHaveBeenCalledWith({ origins: [ORIGIN] })
+    expect(clearData).toHaveBeenCalledWith({ origins: [ORIGIN], dataTypes: expect.not.arrayContaining(['cookies']) })
   })
 
-  it('with no active tab, does nothing rather than throwing', async () => {
+  it('with no active tab, does nothing and says so rather than throwing', async () => {
     register(fakeController(), { activeWebContents: () => undefined })
-    await expect(dispatch({ type: 'clearBrowserData' })).resolves.toBeUndefined()
+    await expect(dispatch({ type: 'clearBrowserData' })).resolves.toBe(false)
   })
 
   it('also forgets the calls the site made to the person\'s AI models, whether or not the browser storage cleared', async () => {
     const clearData = vi.fn(async () => { throw new Error('boom') })
-    const fakeTab = { session: { clearData } } as unknown as import('electron').WebContents
+    const fakeTab = { session: { clearData, cookies: jar } } as unknown as import('electron').WebContents
     const logged = vi.spyOn(console, 'error').mockImplementation(() => {})
     const controller = fakeController()
     register(controller, { activeWebContents: () => fakeTab })
@@ -615,13 +618,13 @@ describe('registerSiteInfoIpc -- clearBrowserData', () => {
     logged.mockRestore()
   })
 
-  it('a clearData failure is swallowed, not thrown back at the popup', async () => {
+  it('a clearData failure is answered, not thrown back at the popup', async () => {
     const clearData = vi.fn(async () => { throw new Error('boom') })
-    const fakeTab = { session: { clearData } } as unknown as import('electron').WebContents
+    const fakeTab = { session: { clearData, cookies: jar } } as unknown as import('electron').WebContents
     const logged = vi.spyOn(console, 'error').mockImplementation(() => {})
     register(fakeController(), { activeWebContents: () => fakeTab })
 
-    await expect(dispatch({ type: 'clearBrowserData' })).resolves.toBeUndefined()
+    await expect(dispatch({ type: 'clearBrowserData' })).resolves.toBe(false)
 
     logged.mockRestore()
   })

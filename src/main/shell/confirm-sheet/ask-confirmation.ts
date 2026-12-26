@@ -4,6 +4,7 @@
 // abort ends it as `cancelled`. Every sheet of a tab stands behind one wash, asked when the tab's first sheet is and
 // withdrawn after its last, so the page is never undimmed between two sheets and no loading screen can replace it.
 // Nothing here signs: the caller acts on `confirm` and on nothing else.
+import type { WebContents } from 'electron'
 import { requestSlot } from '../../overlays/tab-slots.js'
 import type { ShellWindow } from '../window-registry.js'
 import { CONFIRM_COVER_OVERLAY } from './confirm-cover-overlay.js'
@@ -39,6 +40,8 @@ interface HeldTab extends PaymentHoldOptions {
   readonly waiting: Array<{ readonly begin: () => void, readonly cancel: () => void }>
   released: boolean
   navigated: boolean
+  /** Watches `next` in place of the contents the entry was held on, which the tab no longer shows. */
+  readonly moveTo: (next: WebContents) => void
 }
 
 /** What a caller holds while a confirmation lives. */
@@ -82,6 +85,11 @@ const MAX_HELD_BACK = 3
 const holds = new WeakMap<ShellWindow, Map<string, TabHold>>()
 /** By the tab's web contents, which are the tab wherever it is: a tab moved to another window is held still. */
 const heldTabs = new WeakMap<object, HeldTab>()
+
+/** The tab's view was replaced (another session, an app tab): the hold is the tab's, so it goes with it, and the page that asked is gone from it. */
+export function moveTabHold (old: WebContents, next: WebContents): void {
+  heldTabs.get(old)?.moveTo(next)
+}
 
 const tabIsGone = (window: ShellWindow, tabId: string): boolean =>
   window.window.isDestroyed() || !window.tabs.getState().tabs.some((tab) => tab.id === tabId)
@@ -155,9 +163,24 @@ function leave (window: ShellWindow, tabId: string, hold: TabHold, sheet: Sheet)
  */
 export function holdTabForPayment (window: ShellWindow, tabId: string, options: PaymentHoldOptions): PaymentHold | undefined {
   if (tabIsGone(window, tabId)) return undefined
-  const contents = window.tabs.liveWebContents(tabId)
-  if (contents === undefined || heldTabs.has(contents)) return undefined
-  const entry: HeldTab = { ...options, waiting: [], released: false, navigated: false }
+  const first = window.tabs.liveWebContents(tabId)
+  if (first === undefined || heldTabs.has(first)) return undefined
+  let contents = first
+  const entry: HeldTab = {
+    ...options,
+    waiting: [],
+    released: false,
+    navigated: false,
+    moveTo: (next) => {
+      unwatch()
+      heldTabs.delete(contents)
+      contents = next
+      heldTabs.set(contents, entry)
+      watch()
+      entry.navigated = true
+      cancelWaiting()
+    }
+  }
   heldTabs.set(contents, entry)
   const cancelWaiting = (): void => {
     for (const waiting of entry.waiting.splice(0)) {
@@ -172,18 +195,23 @@ export function holdTabForPayment (window: ShellWindow, tabId: string, options: 
   const end = (act: (waiting: { begin: () => void, cancel: () => void }) => void): void => {
     if (entry.released) return
     entry.released = true
-    if (!contents.isDestroyed()) {
-      contents.removeListener('did-start-navigation', onNavigation)
-      contents.removeListener('destroyed', onDestroyed)
-    }
+    unwatch()
     if (heldTabs.get(contents) === entry) heldTabs.delete(contents)
     for (const waiting of entry.waiting.splice(0)) {
       try { act(waiting) } catch (error) { console.error('[confirm-sheet] ending a sheet that waited for a payment failed:', error) }
     }
   }
   function onDestroyed (): void { end((waiting) => { waiting.cancel() }) }
-  contents.on('did-start-navigation', onNavigation)
-  contents.once('destroyed', onDestroyed)
+  function watch (): void {
+    contents.on('did-start-navigation', onNavigation)
+    contents.once('destroyed', onDestroyed)
+  }
+  function unwatch (): void {
+    if (contents.isDestroyed()) return
+    contents.removeListener('did-start-navigation', onNavigation)
+    contents.removeListener('destroyed', onDestroyed)
+  }
+  watch()
   return { release: () => { end((waiting) => { waiting.begin() }) }, navigated: () => entry.navigated }
 }
 

@@ -13,6 +13,7 @@ vi.mock('electron', () => ({
 }))
 
 const { createHostNetBridge } = await import('../integration-host-net.js')
+const { MAX_ARGUMENT_SIZE } = await import('../surface/argument-size.js')
 
 const DESCRIPTOR = { id: 'handle-1', remoteAddress: '93.184.216.34', remotePort: 443, localAddress: '10.0.0.5', localPort: 54321 }
 
@@ -39,6 +40,11 @@ describe('the host\'s end of orivonIntegration.net', () => {
     expect(channel).toBe(INTEGRATION_HOST_NET_CHANNEL)
     expect(envelope).toMatchObject({ method: 'net.connect', payload: { host: 'esplora.example', port: 443 } })
     expect(socket).toMatchObject({ id: 'handle-1', remotePort: 443 })
+  })
+
+  it('refuses an argument too large for the browser to read before it is sent, as a page\'s call is', async () => {
+    await expect(createHostNetBridge().netLookup({ hostname: 'a'.repeat(MAX_ARGUMENT_SIZE + 1) })).rejects.toMatchObject({ code: 'limit' })
+    expect(electron.invoke).not.toHaveBeenCalled()
   })
 
   it('listens on no channel a page\'s sockets arrive on', () => {

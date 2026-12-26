@@ -5,7 +5,7 @@
 import { randomBytes } from 'node:crypto'
 import { mkdirSync, readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
-import { writeFileAtomic } from '../../broker/adapters/atomic-write.js'
+import { whileHeld, writeFileAtomic } from '../../broker/adapters/atomic-write.js'
 import { MAX_ADDRESS_NAME, isShownScheme, ADDRESSES } from '../../protocols/address.js'
 import { privateDirAt } from '../launch/private-session.js'
 import { MAX_PROVED_NAMES } from '../../protocols/verifier-host/protocol.js'
@@ -49,9 +49,21 @@ function provedNameOf (text: string): ProvedName | undefined {
   }
 }
 
+/** The salt the file's text holds, or nothing when it is damaged. */
+function saltIn (text: string): string | undefined {
+  try {
+    const { salt } = (JSON.parse(text) ?? {}) as { salt?: unknown }
+    return typeof salt === 'string' && /^[0-9a-f]{64}$/.test(salt) ? salt : undefined
+  } catch {
+    return undefined
+  }
+}
+
 export class VerifierStore {
   private unkeptSalt: string | undefined
   private unkeptScopeSalt: string | undefined
+  /** The salt once read or written, so that one run never mixes two. */
+  private salt: string | undefined
   private readonly saltPath: string
   private readonly keyScopeSaltPath: string
   private readonly dir: string
@@ -145,19 +157,29 @@ export class VerifierStore {
    * once per profile and kept here, and handed to the verifier host alone. Replaced by `rotatePartitionSalt`. The file's name is a stored name: the salt of an existing profile is read from it.
    */
   partitionSalt (): string {
+    // Once a salt was given out for the run, the kept one is not mixed in: names opened under it stay found.
+    if (this.unkeptSalt !== undefined) return this.unkeptSalt
     try {
       return this.storedSalt()
     } catch (error) {
-      // A full or read-only profile: a salt for this run, so that names still open; what is kept under it is not found again.
-      if (this.unkeptSalt === undefined) console.warn('[verifier] could not keep the partition salt:', error)
-      return (this.unkeptSalt ??= randomBytes(32).toString('hex'))
+      // A full, read-only or unreadable profile: a salt for this run, so that names still open; what is kept under it is not found again.
+      console.warn('[verifier] could not keep or read the partition salt:', error)
+      return (this.unkeptSalt = randomBytes(32).toString('hex'))
     }
   }
 
+  /** Makes a new salt only when the file is missing or holds none: a read that fails throws, since a new salt would leave what was kept under the old one out of reach. */
   private storedSalt (): string {
-    const kept = readKeptJson(this.saltPath)
-    if (typeof kept === 'object' && kept !== null && typeof (kept as { salt?: unknown }).salt === 'string' && /^[0-9a-f]{64}$/.test((kept as { salt: string }).salt)) return (kept as { salt: string }).salt
-    return this.writeNewSalt()
+    if (this.salt !== undefined) return this.salt
+    let text: string
+    try {
+      text = whileHeld(() => readFileSync(this.saltPath, 'utf8'))
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error
+      return this.writeNewSalt()
+    }
+    const kept = saltIn(text)
+    return kept === undefined ? this.writeNewSalt() : (this.salt = kept)
   }
 
   /**
@@ -168,7 +190,7 @@ export class VerifierStore {
   keyScopeSalt (): string {
     let kept: string | undefined
     try {
-      kept = readFileSync(this.keyScopeSaltPath, 'utf8').trim()
+      kept = whileHeld(() => readFileSync(this.keyScopeSaltPath, 'utf8')).trim()
     } catch (error) {
       if ((error as { code?: unknown }).code !== 'ENOENT') throw error
     }
@@ -201,7 +223,8 @@ export class VerifierStore {
     const salt = randomBytes(32).toString('hex')
     mkdirSync(this.dir, { recursive: true })
     writeFileAtomic(this.saltPath, JSON.stringify({ salt }))
-    return salt
+    this.unkeptSalt = undefined
+    return (this.salt = salt)
   }
 
   /** Forgets every name's scheme, so each shows its default until it is next mounted. The file is emptied before this resolves. */

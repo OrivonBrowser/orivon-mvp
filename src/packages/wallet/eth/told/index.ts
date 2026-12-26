@@ -72,7 +72,7 @@ function judgedCall (request: ToldRequest, keys: readonly AnsweredKey[], told: T
   const lowest = judged.length === 0 ? null : Math.min(...judged)
   const words = wordsFor({
     functions: told.providers.flatMap((each) => each.functions === undefined ? [] : [{ by: each.by, functions: each.functions }]),
-    contract: plain.contract, data: plain.unclaimed.data, signer
+    contract: plain.contract, chainId: plain.chainId, data: plain.unclaimed.data, signer
   })
   // A level outside 1 to 4 is no score, which earns nothing.
   const level = lowest !== null && lowest >= 1 && lowest <= 4 ? lowest : null

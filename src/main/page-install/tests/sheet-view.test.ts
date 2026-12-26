@@ -3,6 +3,7 @@ import { isWarningLine } from '../../../trust/warning-words.js'
 import { scoreDeclaration, searchDeclaration } from '../../integrations/tests/install-rig.js'
 import { ADD_GUARD_MS, buildSheetView, shortened } from '../sheet-view.js'
 import type { SheetFacts } from '../sheet-view.js'
+import { nativeWords } from '../../integrations/program-words.js'
 import { capturedAsk } from './ask-fixture.js'
 
 const FACTS: SheetFacts = { address: 'ipfs://bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi', askedBy: 'https://store.example' }
@@ -139,5 +140,65 @@ describe('a long text', () => {
   it('is cut around an ellipsis, and a short one is left whole', () => {
     expect(shortened('abcdef', 3, 2)).toBe('abcdef')
     expect(shortened('abcdefghijkl', 3, 2)).toBe('abc…kl')
+  })
+})
+
+describe('the sheet of an update', () => {
+  const update = { from: '0.9.0', newItems: new Set<number>(), newRows: new Set<number>(), kept: new Map(), losesKeys: [] as string[], dropped: [] as string[], changes: [] }
+
+  it('takes two presses and says what is lost when the version held keeps keys of its own', async () => {
+    const { ask } = await capturedAsk()
+    const view = buildSheetView({ ...ask, update: { ...update, losesKeys: ['Pocket wallet'] } }, FACTS)
+    expect(view.risky).toBe(true)
+    expect(view.twice).toBe('Press Update twice: it deletes recovery phrases.')
+    expect(view.losses[0]).toContain('recovery phrases of Pocket wallet')
+  })
+
+  it('names what the new version does not have, and takes one press when no keys or risk are at stake', async () => {
+    const { ask } = await capturedAsk()
+    const view = buildSheetView({ ...ask, update: { ...update, dropped: ['Old name resolver'] } }, FACTS)
+    expect(view.losses).toEqual(['Not in this version, so removed: Old name resolver.', 'What the version you have has stored is deleted.'])
+    expect(view.risky).toBe(false)
+  })
+
+  it('has nothing to lose when it only adds', async () => {
+    const { ask } = await capturedAsk()
+    expect(buildSheetView(ask, FACTS).losses).toEqual([])
+  })
+})
+
+describe('the lines under a row of the sheet', () => {
+  it('are all drawn: which program runs, its command lines, and the metered figure', async () => {
+    const { ask } = await capturedAsk()
+    const { words, detail } = nativeWords([{ name: 'tool', title: 'Tool', file: 'tool', commands: { start: ['--serve'] } } as never])
+    const choice = { id: 'x', message: words, detail, icon: 'native.run', risk: 'severe', fixed: true }
+    const amount = { id: 'y', message: 'Ask', detail: 'Who answers', icon: 'code-network', fixed: true, amount: { before: 'Up to', value: 5, after: 'a day' } }
+    const rows = buildSheetView({ ...ask, content: { ...ask.content, question: { ...ask.content.question, choices: [choice, amount] } } } as never, FACTS).rows.filter((row) => row.kind === 'grant')
+    expect(rows[0]).toMatchObject({ icon: 'native.run', detail })
+    expect(detail).toContain('tool --serve')
+    expect(rows[1]).toMatchObject({ detail: 'Who answers\nUp to 5 a day' })
+  })
+})
+
+describe('the sheet of an update that changes more than it asks for', () => {
+  it('names what changes, and is never drawn as having nothing new', async () => {
+    const { ask } = await capturedAsk({ held: [scoreDeclaration(), searchDeclaration()], version: '1.1.0' })
+    if (ask.update === undefined) throw new Error('no update')
+    const view = buildSheetView({ ...ask, update: { ...ask.update, changes: [{ words: 'It now reaches an address it did not reach before' }] } }, FACTS)
+    expect(view).toMatchObject({ nothingNew: false, risky: false })
+    expect(view.rows).toEqual([{ kind: 'change', words: 'It now reaches an address it did not reach before' }])
+  })
+
+  it('takes a second press when the code that holds the keys is replaced', async () => {
+    const { ask } = await capturedAsk({ held: [scoreDeclaration(), searchDeclaration()], version: '1.1.0' })
+    if (ask.update === undefined) throw new Error('no update')
+    const view = buildSheetView({ ...ask, update: { ...ask.update, changes: [{ words: 'Replaces the code that holds your keys', risk: 'severe' }] } }, FACTS)
+    expect(view).toMatchObject({ nothingNew: false, risky: true, twice: 'Press Update twice: a high-risk row is on.' })
+    expect(view.rows).toEqual([{ kind: 'grant', icon: 'code-network', words: 'Replaces the code that holds your keys', detail: undefined, risk: 'severe' }])
+  })
+
+  it('carries what a held integration now reaches', async () => {
+    const { ask } = await capturedAsk({ held: [scoreDeclaration(), { ...searchDeclaration(), url: 'https://other.example/?q=%s' } as never], version: '1.1.0' })
+    expect(ask.update?.changes.map((change) => change.words)).toEqual(['Site search: It now reaches an address it did not reach before'])
   })
 })

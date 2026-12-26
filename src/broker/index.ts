@@ -51,6 +51,7 @@ import { createFetchCapability } from './capabilities/fetch.js'
 import { createUseCapability } from './capabilities/use.js'
 import { MeterLedger } from './grants/meter-ledger.js'
 import { createFsCapability } from './capabilities/fs.js'
+import { createFsBooks } from './capabilities/fs-books.js'
 import { createPickGuardCheck, createUserSelectedCapability } from './capabilities/user-selected.js'
 import { createDeclinedConsentEntryPoints } from './capabilities/declined-consent.js'
 import { PickedPathLedger } from './grants/picked-path-ledger.js'
@@ -172,7 +173,9 @@ export function createBroker (deps: CreateBrokerOptions): Broker {
   // capabilities/fs.ts -- it is authorised by the picker choice, not by the
   // `fs` grant every other method here checks, and that difference is
   // structural (handles.ts's "FileHandle" exception), not cosmetic.
-  const fs = { ...createFsCapability({ deps, handleTable, ledger, canonical }), ...createUserSelectedCapability({ deps, handleTable, ledger, pickedPaths, canonical, pickGuardCheck, notifyGrantsChanged: grantsChanged.emit }) }
+  const books = createFsBooks()
+  const { forgetUsage, ...ownFs } = createFsCapability({ deps, handleTable, ledger, books, canonical })
+  const fs = { ...ownFs, ...createUserSelectedCapability({ deps, handleTable, manifestFor: registeredManifest, ledger, books, pickedPaths, canonical, pickGuardCheck, notifyGrantsChanged: grantsChanged.emit }) }
 
   async function manifest (origin: string): Promise<Manifest> {
     const found = registeredManifest(canonical(origin))
@@ -404,9 +407,9 @@ export function createBroker (deps: CreateBrokerOptions): Broker {
     return record
   }
 
-  const { revoke, revokePersisted, revokeUserSelectedPath, dropOrigin, dropRerouted, endIntegrationSockets, endVisit, forgetCodeGrants, forgetAllSiteCodeGrants, forgetOrigin } = createTeardown({ canonical, ledger, codeGrants, handleTable, pickedPaths, embed, grantsChanged, grants, pickedPathsFor, forgetPinnedManifest: (key) => { pinnedManifests.delete(key) } })
+  const { revoke, revokePersisted, revokeUserSelectedPath, dropOrigin, dropRerouted, endIntegrationSockets, endVisit, forgetCodeGrants, forgetAllSiteCodeGrants, forgetOrigin } = createTeardown({ canonical, ledger, codeGrants, handleTable, pickedPaths, embed, grantsChanged, grants, pickedPathsFor, forgetPinnedManifest: (key) => { pinnedManifests.delete(key) }, forgetUsage })
   return {
-    app: { manifest, grants, isRegisteredSync, hasGrantsSync, heldSync, declaresSync, grantedPatternsSync, registeredOriginsSync, grantedSitesSync, persistedAppsSync, hydrateFromPinnedManifest, pickedPaths: pickedPathsFor, socketAllowanceSync, socketUsageSync: (origin) => socketUsageOf(handleTable, origin, socketAllowanceSync(origin)), reachBypassesProxy: createReachProxyCheck(deps), tlsListenersSync: (origin) => listeners.secureOf(origin), integrationListenPortsSync: () => listeners.portsOf((key) => parsePrincipal(key)?.kind === 'integration'), listenPortsSync: (principal) => listeners.portsOf((key) => key === principal), listenedPortsSync: () => listeners.portsOf(() => true), listenedByOthersSync: (principal) => listenedByOthers(listeners, principal), boundByOthersSync: (principal) => listenedByOthers(udpSockets, principal), onListenersChanged: listeners.onChange },
+    app: { manifest, grants, isRegisteredSync, hasGrantsSync, heldSync, declaresSync, grantedPatternsSync, registeredOriginsSync, grantedSitesSync, persistedAppsSync, hydrateFromPinnedManifest, pickedPaths: pickedPathsFor, socketAllowanceSync, socketUsageSync: (origin) => socketUsageOf(handleTable, origin, socketAllowanceSync(origin)), reachBypassesProxy: createReachProxyCheck(deps), ownsLoopbackPort: (port, caller = '') => deps.ownLoopbackPort?.(port, caller) === true, tlsListenersSync: (origin) => listeners.secureOf(origin), integrationListenPortsSync: () => listeners.portsOf((key) => parsePrincipal(key)?.kind === 'integration'), listenPortsSync: (principal) => listeners.portsOf((key) => key === principal), listenedPortsSync: () => listeners.portsOf(() => true), listenedByOthersSync: (principal) => listenedByOthers(listeners, principal), boundByOthersSync: (principal) => listenedByOthers(udpSockets, principal), onListenersChanged: listeners.onChange },
     net,
     netOn,
     id,

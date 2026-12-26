@@ -61,12 +61,13 @@ vi.mock('orivon:crx-extensions-router', () => ({
   isSandboxPageUrl: vi.fn()
 }))
 vi.mock('orivon:crx-extensions-cookies', () => ({ setCookieHostAccessCheck: vi.fn() }))
-vi.mock('orivon:crx-extensions-tabs', () => ({ setTabUrlAccessCheck: vi.fn(), setTabHostAccessCheck: vi.fn() }))
+vi.mock('orivon:crx-extensions-tabs', () => ({ setUrlPatternMatcher: vi.fn(), setTabUrlAccessCheck: vi.fn(), setTabHostAccessCheck: vi.fn() }))
 vi.mock('orivon:crx-extensions-browser-action', () => ({ setTabCaptureInvocationRecorder: vi.fn(), setPopupHost: vi.fn(), setOpenPopupAnchor: vi.fn() }))
 vi.mock('orivon:crx-extensions-tab-capture', () => ({
   setTabCaptureInvocationCheck: vi.fn(),
   setTabCaptureGrantRecorder: vi.fn(),
-  setTabCaptureConsumedCheck: vi.fn()
+  setTabCaptureConsumedCheck: vi.fn(),
+  setTabCaptureStateListener: vi.fn()
 }))
 
 const { createExtensionHost, attachExtensionShell } = await import('../extension-host.js')
@@ -81,7 +82,7 @@ function buildShell (ctx: SubsystemContext = {} as unknown as SubsystemContext):
   shellWindow: any
 } {
   const win = { id: 1, isDestroyed: () => false } as unknown as BaseWindow
-  const shellWindow = { window: win, tabs: { openTrusted: vi.fn() }, chrome: { webContents: { isDestroyed: () => false, executeJavaScript: vi.fn(async () => undefined) } } }
+  const shellWindow = { window: win, tabs: { openTrusted: vi.fn(), activeWebContents: (): unknown => undefined }, chrome: { webContents: { isDestroyed: () => false, executeJavaScript: vi.fn(async () => undefined) } } }
   const findTab = vi.fn()
   let subscribed: any
   const services = {
@@ -189,6 +190,39 @@ describe('extension-host: frontTracked, which lets a popup open with no tab', ()
   })
 })
 
+describe('extension-host: a tab opened behind the page in front', () => {
+  beforeEach(() => {
+    capturedOptions = undefined
+    lastInstance = undefined
+    getExtension.mockReset()
+  })
+
+  it('is not taken as the tab in front when no instance tracks that page, though it is announced before its window holds it', () => {
+    getExtension.mockReturnValue(null)
+    createExtensionHost('preload.js')
+    const { subscribed, findTab, shellWindow } = buildShell()
+    findTab.mockReturnValue(null)
+    shellWindow.tabs.activeWebContents = () => fakeWc({ different: true })
+
+    subscribed.tabCreated(fakeWc(mockedSession.defaultSession), shellWindow.window)
+
+    expect(lastInstance.clearActiveTab).toHaveBeenCalledWith(shellWindow.window)
+  })
+
+  it('leaves the library\'s front tab alone behind a page it tracks', () => {
+    getExtension.mockReturnValue(null)
+    createExtensionHost('preload.js')
+    const { subscribed, shellWindow } = buildShell()
+    const first = fakeWc(mockedSession.defaultSession)
+    shellWindow.tabs.activeWebContents = () => first
+    subscribed.tabCreated(first, shellWindow.window)
+
+    subscribed.tabCreated(fakeWc(mockedSession.defaultSession), shellWindow.window)
+
+    expect(lastInstance.clearActiveTab).not.toHaveBeenCalled()
+  })
+})
+
 describe('extension-host: viewReplaced adds the new tab before removing the old one', () => {
   beforeEach(() => {
     capturedOptions = undefined
@@ -268,11 +302,11 @@ describe('extension-host: window-open policy for popups and MV2 background pages
     const once = vi.fn()
     const isDestroyed = vi.fn(() => false)
     const destroy = vi.fn()
-    onPopupCreated({ webContents: { setWindowOpenHandler, once }, isDestroyed, destroy })
+    onPopupCreated({ webContents: { setWindowOpenHandler, once, on: vi.fn() }, isDestroyed, destroy })
 
     expect(setWindowOpenHandler).toHaveBeenCalledTimes(1)
     const handler = setWindowOpenHandler.mock.calls[0]?.[0]
-    expect(handler({ url: 'https://example.com/' })).toEqual({ action: 'deny' })
+    expect(handler({ url: 'https://example.com/', referrer: { url: '' } })).toEqual({ action: 'deny' })
     // The popup-lifecycle wiring (tab switch/navigation closing it) also
     // registers a one-shot cleanup on the popup's own webContents
     // 'destroyed' -- this fake models enough of a real WebContents for
@@ -295,9 +329,9 @@ describe('extension-host: window-open policy for popups and MV2 background pages
 
     const onPopupCreated = lastInstance.on.mock.calls.find((call: any[]) => call[0] === 'browser-action-popup-created')?.[1]
     const setWindowOpenHandler = vi.fn()
-    const popupPage = { setWindowOpenHandler, once: vi.fn() }
+    const popupPage = { setWindowOpenHandler, once: vi.fn(), on: vi.fn(), getURL: () => 'chrome-extension://abcdefghijklmnopabcdefghijklmnop/popup.html' }
     onPopupCreated({ webContents: popupPage, parent: older.window, isDestroyed: () => false, destroy: vi.fn() })
-    setWindowOpenHandler.mock.calls[0]?.[0]({ url: 'chrome-extension://abcdefghijklmnopabcdefghijklmnop/help.html' })
+    setWindowOpenHandler.mock.calls[0]?.[0]({ url: 'chrome-extension://abcdefghijklmnopabcdefghijklmnop/help.html', referrer: { url: '' } })
 
     expect(older.tabs.openTrusted).toHaveBeenCalledTimes(1)
     expect(newest.tabs.openTrusted).not.toHaveBeenCalled()

@@ -4,6 +4,8 @@
 // say different things about one permission. Pure: no electron, no I/O.
 
 import { parse } from 'tldts'
+import { PRIVATE_SUFFIXES } from './canonical-host.js'
+import { splitAuthority } from './extension-host-patterns.js'
 
 /** One line per API permission Orivon serves that deserves a warning.
  * `sidePanel` and `activeTab` have none: neither reaches anything the person
@@ -25,6 +27,8 @@ export const PERMISSION_WORDS: Readonly<Record<string, string>> = {
   pageCapture: 'Save pages you visit',
   identity: 'Ask you to sign in to other websites',
   webRequest: 'See the requests websites make',
+  tabCapture: 'Record what your tabs show and play',
+  declarativeNetRequest: 'Block content on any page',
   privacy: 'Read your privacy settings'
 }
 
@@ -41,31 +45,34 @@ export function isSuffixWildcard (host: string): boolean {
 }
 
 /** Whether a pattern covers every site: `<all_urls>`, or any pattern whose
- * host is a bare wildcard, whatever its scheme and path, or a wildcard over
- * a whole top-level name (`isSuffixWildcard`). Chrome words the https-only
+ * host is a bare wildcard, whatever its scheme, port and path, or a wildcard
+ * over a whole top-level name (`isSuffixWildcard`), but for a name only this
+ * computer or its network answers for. Chrome words the https-only
  * and the http-only spelling as all hosts too, so splitting the access by
  * scheme does not hide it from the install question. (A literal wildcard
  * host followed by a slash is not spelled out here: it would close this
  * comment early.) */
 export function isAllSitesPattern (pattern: string): boolean {
   if (pattern === '<all_urls>') return true
-  const host = friendlyHost(pattern)
-  return host === '*' || isSuffixWildcard(host)
+  const host = splitAuthority(friendlyHost(pattern)).host.toLowerCase()
+  return host === '*' || (isSuffixWildcard(host) && !PRIVATE_SUFFIXES.includes(host.slice(2)))
 }
 
-/** A pattern's host portion: everything between "://" and the next "/", or the
+/** A pattern's host portion: everything between "://" and the next "/", without a port that limits nothing, or the
  * raw pattern when it does not parse in that shape. `isAllSitesPattern` reads
  * it to decide all-sites reach. */
 export function friendlyHost (pattern: string): string {
   const match = /^[a-zA-Z*][a-zA-Z0-9+.-]*:\/\/([^/]+)/.exec(pattern)
-  return match?.[1] ?? pattern
+  const authority = match?.[1] ?? pattern
+  const { host, port } = splitAuthority(authority)
+  return port === '*' ? host : authority
 }
 
 /** One host pattern in words: "Read and change your data on example.com", or
  * "... on every website" for a pattern that covers any host. */
 export function hostWords (pattern: string): string {
   const host = friendlyHost(pattern)
-  if (isAllSitesPattern(pattern) || host === '*') return 'Read and change your data on every website'
+  if (isAllSitesPattern(pattern)) return 'Read and change your data on every website'
   if (host.startsWith('*.')) return `Read and change your data on ${host.slice(2)} and its subdomains`
   return `Read and change your data on ${host}`
 }

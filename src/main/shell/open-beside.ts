@@ -1,9 +1,10 @@
 // A new tab in front for an address the browser itself chose, in the window that holds the tab it is for: the one a
 // question was asked in, else the window in use. Pure over the window registry's reading methods, so it is unit
 // tested with fakes. A page's own request never comes here (`popups.ts`). The tab keeps the tunnel choice of the tab
-// the address is for, as an address the site-info panel opens does.
+// the address is for, and the routed session that holds it (`held-route.ts`), as an address the site-info panel opens does.
 import type { WebContents } from 'electron'
 import { parseInternalUrl } from '../pages/internal-pages.js'
+import { openFromTab } from './open-from-browser.js'
 import type { ShellWindow } from './window-registry.js'
 
 export interface BesideWindows {
@@ -21,7 +22,7 @@ export function openBeside (windows: BesideWindows, url: string, from: unknown):
     target?.tabs.openInternal(internal.page, internal.path)
     return undefined
   }
-  const choice = holder?.window.tabs.record(holder.tabId)?.tunnelChoice
-  const id = choice === undefined ? target?.tabs.createTab(url, true) : target?.tabs.createTab(url, true, undefined, choice)
+  const source = holder?.window.tabs.record(holder.tabId)
+  const id = source === undefined ? target?.tabs.createTab(url, true) : target === undefined ? undefined : openFromTab(target.tabs, source, url)
   return id === undefined ? undefined : target?.tabs.liveWebContents(id)
 }

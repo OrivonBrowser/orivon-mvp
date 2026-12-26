@@ -137,7 +137,7 @@ export function createNamedReads (deps: NamedReadsDeps): NamedReads {
   /** The turns of the block and record reads, which wait apart from the file reads. */
   const turns = new MountGate(NAMED_READS_PER_PARTITION, NAMED_READS_IN_ALL)
   /** The node as a gateway of its own, so a block read waits in a slot, a site holds only its share, and a 429 cools the node as it does for a mount. */
-  const pool = new GatewayPool([deps.node.endpoint], NAMED_READS_IN_ALL, Date.now, { lieQuarantineMs: LOCAL_NODE_QUARANTINE_MS, serverErrorsAreAnswers: true, partitionShare: NAMED_READS_PER_PARTITION })
+  const pool = new GatewayPool([deps.node.endpoint], NAMED_READS_IN_ALL, Date.now, { lieQuarantineMs: LOCAL_NODE_QUARANTINE_MS, serverErrorsAreAnswers: true, partitionShare: NAMED_READS_PER_PARTITION, partitionShareFixed: true })
   const spaceRefusal = (space: string | undefined): string | undefined => space !== undefined && !SPACE.test(space) ? 'a read is made only in the space of the site that asks' : undefined
 
   /** The name's mount in `space`, proved now and not taken from a mount kept before: a name that was updated is read as it is, not as it was a moment ago. */

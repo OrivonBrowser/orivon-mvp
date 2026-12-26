@@ -12,6 +12,21 @@ async function write (files: Awaited<ReturnType<typeof createPageFiles>>, path: 
 }
 
 describe('the node\'s files over the page\'s storage', () => {
+  it('neither shows the node what the page\'s vault keeps in the same store nor lets it touch it', async () => {
+    const store = createMemoryStore()
+    await store.put('vault/feed.one', text('sealed'))
+    const files = await createPageFiles(store)
+    expect(await files.fs.readdir('.')).toEqual([])
+    expect(await code(files.fs.stat('vault/feed.one'))).toBe('notFound')
+    expect(await code(files.fs.open('vault/feed.one', 'r'))).toBe('notFound')
+    expect(await code(files.fs.open('vault/feed.two', 'w'))).toBe('denied')
+    expect(await code(files.fs.mkdir('vault', { recursive: true }))).toBe('denied')
+    expect(await code(files.fs.rm('vault', { recursive: true }))).toBe('denied')
+    await write(files, 'peers.json', '[]')
+    expect(await code(files.fs.rename('peers.json', 'vault/feed.one'))).toBe('denied')
+    expect(new TextDecoder().decode(await store.get('vault/feed.one'))).toBe('sealed')
+  })
+
   it('keeps what a closed file held across a new page, and nothing the node keeps only for the run', async () => {
     const store = createMemoryStore()
     const first = await createPageFiles(store, { keep: (path) => path !== 'identity.json' })

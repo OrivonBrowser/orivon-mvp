@@ -1,7 +1,7 @@
 // A Swarm node the person names by a public name is judged by where the name leads, at every dial, by the browser's own check of a connection: the Swarm node's page resolves nothing itself
 // and dials only the addresses that check hands back, so a name that leads to this computer is refused whatever the person typed while nothing the page holds names that address (its wildcard covers only a public address, and a name is never asked about), and nothing reaches the
 // listener there. Here a name is mapped to this computer by the run's resolver and a stand-in Bee node listens there. The person names the node by that name: nothing is kept and the stand-in
-// hears nothing. The page, asked to open a connection to the name itself, is refused by the browser, and the same page's connection to the stand-in's address, which the person allows when the
+// hears nothing. The page, asked to open a connection to the name itself, is answered as for a name that does not exist, and the same page's connection to the stand-in's address, which the person allows when the
 // browser asks, is let through: the refusal of the name is the browser's judgment of where it leads, not the network's. The report counts the check by kind and never by name or address.
 //
 //   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts src/packages/swarm/e2e/e2e-swarm-own-node-name.test.ts
@@ -73,9 +73,9 @@ it('[app:swarm-own-node-name-judged-where-it-leads] keeps no node named by a pub
   expect(bee.seen).toEqual([])
   expect(await questionGone(app)).toBe(true)
 
-  // The page, asked to open a connection to the name, is refused by the browser's check of where the name leads, and is not asked about: the page's wildcard covers only a public address, and a name never
+  // The page, asked to open a connection to the name, is refused by the browser's check of where the name leads, answered as for a missing name, and is not asked about: the page's wildcard covers only a public address, and a name never
   // authorises a private one. The listener the name is mapped to hears nothing.
-  expect(await pageConnects(HOST_REBIND, bee.port)).toBe('denied')
+  expect(await pageConnects(HOST_REBIND, bee.port)).toBe('unreachable')
   expect(await questionGone(app)).toBe(true)
   expect(bee.seen).toEqual([])
 
@@ -84,7 +84,7 @@ it('[app:swarm-own-node-name-judged-where-it-leads] keeps no node named by a pub
   const connecting = pageConnects('127.0.0.1', bee.port)
   const said = await readQuestion(await waitQuestion(app))
   // The sheet names the listener's own address, never the name that was mapped to it.
-  expect(said.message).toBe('⚠ Connect to 127.0.0.1')
+  expect(said.message).toBe(`⚠ Connect to 127.0.0.1 on port ${String(bee.port)}`)
   expect(JSON.stringify(said)).not.toContain(HOST_REBIND)
   await answerQuestion(app, 'Allow')
   expect(await connecting).toBe('connected')

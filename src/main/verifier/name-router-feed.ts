@@ -9,6 +9,8 @@
 
 import type { Principal } from '../../broker/policy/principal.js'
 import { isEngineRow } from '../../integrations/registry-model.js'
+import { satisfiesCode } from '../../broker/policy/standard-code.js'
+import { entryProvides, entryUses } from '../../integrations/dependency-graph.js'
 import type { IntegrationEntry } from '../../integrations/registry-model.js'
 import { setNameRouterReader } from '../diagnostics/name-router-hook.js'
 import { foundRowId } from '../../protocols/found-domains.js'
@@ -96,6 +98,32 @@ function closedEngineRow (namespace: string, packets: readonly PendingPacket[]):
   return placedFirst(packets) ? { kind: 'engine', id, state: 'on' } : { kind: 'engine', id, state: 'off', closed: closedWhyOf(packets), ...waitsFor(packets) }
 }
 
+/** The ids of the rows that provide a code `resolver` uses, or one that those use, and so on. */
+function readsOf (resolver: IntegrationEntry, entries: readonly IntegrationEntry[]): readonly string[] {
+  const read = new Set<string>()
+  const wanted = [resolver]
+  for (let next = wanted.pop(); next !== undefined; next = wanted.pop()) {
+    for (const { code } of entryUses(next)) {
+      for (const entry of entries) {
+        if (entry.id === resolver.id || read.has(entry.id) || !entryProvides(entry).some((provided) => satisfiesCode(provided, code))) continue
+        read.add(entry.id)
+        wanted.push(entry)
+      }
+    }
+  }
+  return [...read]
+}
+
+/** What a resolver's row reads through, as a field of its row; a row whose declaration cannot be read for it reads through nothing. */
+function readsField (entry: IntegrationEntry, entries: readonly IntegrationEntry[]): { readonly reads?: readonly string[] } {
+  try {
+    const reads = readsOf(entry, entries)
+    return reads.length === 0 ? {} : { reads }
+  } catch {
+    return {}
+  }
+}
+
 /**
  * The groups of the name resolvers in `source`, the engine row of each group a namespace in `pending` is closed in closed (unless the person placed it first), a closed group for each namespace in `pending` that no group of the registry names, and a group of its own for each domain in `found` that no group of the registry names: the engine row alone, on the engine
  * path, whatever a group of `*` puts above the engine (a name under it is the engine's to look up, on the route the tab is on); off, the engine row alone is the group that
@@ -110,7 +138,8 @@ export function nameGroupsOf (source: NameRouterSource, told: Set<string>, log: 
     log(line)
   }
   const keyed = new Map<string, Array<{ readonly order: number, readonly row: NameRow }>>()
-  for (const entry of source.entries()) {
+  const entries = source.entries()
+  for (const entry of entries) {
     try {
       if (entry.type !== 'name-resolution') continue
       const refused = refusalOf(entry)
@@ -120,7 +149,7 @@ export function nameGroupsOf (source: NameRouterSource, told: Set<string>, log: 
       }
       const rows = keyed.get(entry.key) ?? []
       const engine = isEngineRow(entry)
-      rows.push({ order: entry.order, row: { kind: engine ? 'engine' : 'integration', id: entry.id, state: stateOf(entry, source), ...(engine || !cannotAnswerAddress(entry) ? {} : { noAddress: true as const }) } })
+      rows.push({ order: entry.order, row: { kind: engine ? 'engine' : 'integration', id: entry.id, state: stateOf(entry, source), ...(engine || !cannotAnswerAddress(entry) ? {} : { noAddress: true as const }), ...(engine ? {} : readsField(entry, entries)) } })
       keyed.set(entry.key, rows)
     } catch (error) {
       said(idOf(entry), `it could not be read (${error instanceof Error ? error.message : String(error)})`)

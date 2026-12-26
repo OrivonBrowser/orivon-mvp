@@ -13,6 +13,7 @@ import { createControlLimiter } from '../../../broker/transport/control-limiter.
 import { installRowEndpoints } from '../row-endpoint-install.js'
 import { protocolRowOf, rowSourcesOf } from '../scheme-claims.js'
 
+const proxy = vi.hoisted(() => ({ applies: true, asked: [] as string[], changed: [] as Array<() => void>, dialled: [] as string[] }))
 const seen = vi.hoisted(() => ({ netUrls: [] as string[], routes: [] as unknown[], metered: [] as unknown[], limitAfter: Number.POSITIVE_INFINITY, consumed: 0 }))
 
 vi.mock('electron', () => ({
@@ -21,10 +22,13 @@ vi.mock('electron', () => ({
 vi.mock('../../route/own-requests.js', () => ({
   // The sender is the route's own requests, whose `choice` is the tunnel the call is on: it signs in to that tunnel's front and never falls back to another way.
   ownFetchForTab: (ordinary: (url: string, init?: RequestInit) => Promise<Response>, choice: unknown) => async (url: string, init?: RequestInit) => { seen.routes.push(choice); return await ordinary(url, init) },
-  ownRequestsTunnelled: () => false
+  ownRequestsTunnelled: () => false,
+  fetchSigningInToNames: (ordinary: (url: string, init?: RequestInit) => Promise<Response>) => ordinary
 }))
-vi.mock('../../../loader/electron/resolve.js', () => ({ electronResolveHost: async () => ['93.184.216.34'] }))
-vi.mock('../host-proxy.js', () => ({ ccipDirectFor: async () => false }))
+vi.mock('../../../loader/electron/resolve.js', () => ({ electronResolveSite: async () => ['93.184.216.34'] }))
+vi.mock('../host-proxy.js', () => ({ ccipDirectFor: async (_seam: boolean, url: string) => { proxy.asked.push(url); return !proxy.applies } }))
+vi.mock('../../route/system-proxy.js', () => ({ onSystemProxyAppliesChanged: (listener: () => void) => { proxy.changed.push(listener); return () => {} } }))
+vi.mock('../../../protocols/verifier-host/direct-fetch.js', () => ({ createDirectFetch: () => async (url: string) => { proxy.dialled.push(url); return new Response('block') } }))
 vi.mock('../../../broker/transport/control-limiter.js', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../../broker/transport/control-limiter.js')>()
   return {
@@ -67,6 +71,10 @@ beforeEach(() => {
   seen.metered = []
   seen.limitAfter = Number.POSITIVE_INFINITY
   seen.consumed = 0
+  proxy.applies = true
+  proxy.asked = []
+  proxy.changed = []
+  proxy.dialled = []
 })
 
 afterEach(() => { vi.useRealTimers() })
@@ -155,5 +163,27 @@ describe("the bucket a server's reads are counted in, beside the control calls o
     expect(reads).toBeLessThan(10_000)
     await expect(endpoint?.fetch('/after')).rejects.toMatchObject({ code: 'limit' })
     expect(drain(host, serverPrincipal)).toBe(100)
+  })
+})
+
+describe("whether a proxy applies to a row's server", () => {
+  it("is asked about the server's own origin, and only a no from it lets the server be dialled directly", async () => {
+    const entries = registry()
+    await callOn(() => entries)?.fetch('/a')
+    expect(proxy.asked).toEqual(['https://gateway.example/'])
+    expect(proxy.dialled).toEqual([])
+    expect(seen.netUrls).toEqual(['https://gateway.example/a'])
+  })
+
+  it('is asked again as soon as the system says its proxy changed', async () => {
+    proxy.applies = false
+    const entries = registry()
+    const endpoint = callOn(() => entries)
+    await endpoint?.fetch('/a')
+    proxy.applies = true
+    for (const changed of proxy.changed) changed()
+    await endpoint?.fetch('/b')
+    expect(proxy.dialled).toEqual(['https://gateway.example/a'])
+    expect(seen.netUrls).toEqual(['https://gateway.example/b'])
   })
 })

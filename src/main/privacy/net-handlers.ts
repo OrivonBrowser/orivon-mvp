@@ -5,7 +5,7 @@
 // re-registration. Tied to Electron only through the owner's handler types.
 import type { CallbackResponse, OnBeforeRequestListenerDetails, OnBeforeSendHeadersListenerDetails, OnHeadersReceivedListenerDetails, WebContents } from 'electron'
 import type { RequestHeadersResult, ResponseHeadersResult } from '../sessions/web-request-owner.js'
-import { createThirdPartyMemory, requestIsThirdParty } from './cookie-policy.js'
+import { createThirdPartyMemory, requestIsThirdParty, topUrlOf } from './cookie-policy.js'
 import type { ThirdPartyMemory } from './cookie-policy.js'
 import type { UpgradeTracker } from './https-fallback.js'
 import { upgradeTarget } from './https-only.js'
@@ -55,9 +55,14 @@ export function createNetHandlers (deps: NetHandlerDeps): NetHandlers {
 
   const beforeSendHeaders = (details: OnBeforeSendHeadersListenerDetails, current: RequestHeadersResult): RequestHeadersResult => {
     let requestHeaders = withDoNotTrack(current.requestHeaders, deps.settings.get('privacy.doNotTrack') === true)
-    if (blocking() && requestIsThirdParty(details)) {
-      thirdParties.note(details.id)
-      requestHeaders = withoutCookie(requestHeaders)
+    if (blocking()) {
+      if (requestIsThirdParty(details)) {
+        thirdParties.note(details.id)
+        requestHeaders = withoutCookie(requestHeaders)
+      } else if (topUrlOf(details) !== undefined) {
+        // A request keeps its id through redirects: this hop is the site's own. With no page to read, the memory stands.
+        thirdParties.forget(details.id)
+      }
     }
     return requestHeaders === current.requestHeaders ? current : { ...current, requestHeaders }
   }

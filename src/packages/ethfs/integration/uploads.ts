@@ -1,7 +1,7 @@
 // What the node keeps of the uploads it started: for each plan the wallet is sending, the files it stores and what each of its steps is, in the page's own storage, so a status asked
 // after the page slept still names the files. The wallet keeps the rest (the signing, the sending, the state of each step) and answers it to the caller that asked and the site it works for;
 // this record is read only once the wallet has answered, so it is never a way to learn another site's upload. A record ends with the wallet's: the wallet forgets a plan an hour after it
-// ended, and the first status that finds it gone drops the record too. A store of nothing new (the chain already holds every file), and a plan the person did not confirm, have no plan, so their record is the whole answer.
+// ended, and the first status that finds it gone drops the record too. A space the browser retires takes its records with it. A store of nothing new (the chain already holds every file), and a plan the person did not confirm, have no plan, so their record is the whole answer.
 
 export type StepKind = 'chunk' | 'file' | 'manifest'
 
@@ -44,6 +44,8 @@ export interface UploadKeep {
   /** The record of `id`, when it is `owner`'s. */
   readonly get: (owner: string, id: string) => KeptUpload | undefined
   readonly forget: (id: string) => void
+  /** The browser retired these spaces (`onForget`), or with `cleared` every one: their records go. */
+  readonly retired: (spaces: readonly string[], cleared: boolean) => void
 }
 
 export function createUploadKeep (storage: StorageLike, now: () => number = Date.now): UploadKeep {
@@ -56,16 +58,28 @@ export function createUploadKeep (storage: StorageLike, now: () => number = Date
       return undefined
     }
   }
+  const ended = (upload: KeptUpload | undefined): boolean => upload === undefined || now() - upload.savedAt > KEPT_MS
   function sweep (): void {
-    const held = keys().map((key) => ({ key, upload: read(key) }))
-    const time = now()
-    for (const { key, upload } of held) if (upload === undefined || time - upload.savedAt > KEPT_MS) storage.removeItem(key)
-    const alive = held.filter(({ upload }) => upload !== undefined && time - upload.savedAt <= KEPT_MS).sort((a, b) => (a.upload as KeptUpload).savedAt - (b.upload as KeptUpload).savedAt)
-    for (const { key } of alive.slice(0, Math.max(0, alive.length - MAX_KEPT + 1))) storage.removeItem(key)
+    for (const key of keys()) if (ended(read(key))) storage.removeItem(key)
   }
+  /** Room for one more record at `key`, taken from the owner that holds the most, its oldest first: one that uploads much pushes out its own. */
+  function makeRoom (key: string): void {
+    const held = keys().filter((each) => each !== key).map((each) => ({ key: each, upload: read(each) as KeptUpload })).sort((a, b) => a.upload.savedAt - b.upload.savedAt)
+    const counts = new Map<string, number>()
+    for (const { upload } of held) counts.set(upload.owner, (counts.get(upload.owner) ?? 0) + 1)
+    while (held.length >= MAX_KEPT) {
+      const most = Math.max(...counts.values())
+      const [gone] = held.splice(held.findIndex(({ upload }) => counts.get(upload.owner) === most), 1) as [{ key: string, upload: KeptUpload }]
+      counts.set(gone.upload.owner, most - 1)
+      storage.removeItem(gone.key)
+    }
+  }
+  // A storage that cannot be read holds nothing to drop, and the page still answers.
+  try { sweep() } catch {}
   return {
     keep: (id, upload) => {
       sweep()
+      makeRoom(`${PREFIX}${id}`)
       try {
         storage.setItem(`${PREFIX}${id}`, JSON.stringify({ ...upload, savedAt: now() }))
       } catch {
@@ -74,9 +88,13 @@ export function createUploadKeep (storage: StorageLike, now: () => number = Date
     },
     get: (owner, id) => {
       const upload = read(`${PREFIX}${id}`)
+      if (upload !== undefined && ended(upload)) { storage.removeItem(`${PREFIX}${id}`); return undefined }
       return upload !== undefined && upload.owner === owner ? upload : undefined
     },
-    forget: (id) => { storage.removeItem(`${PREFIX}${id}`) }
+    forget: (id) => { storage.removeItem(`${PREFIX}${id}`) },
+    retired: (spaces, cleared) => {
+      for (const key of keys()) if (cleared || spaces.includes(read(key)?.owner ?? '')) storage.removeItem(key)
+    }
   }
 }
 

@@ -105,12 +105,12 @@ describe('a new version that changes the icon', () => {
     return { made, up, icons: createInstalledIcons(made.bundles) }
   }
 
-  it('asks nothing, whether the icon is another file or gone', async () => {
+  it('moves with no question, whether the icon is another file or gone', async () => {
     const { made, up } = await installedWithIcon()
     made.serve({ integrations: [searchDeclaration({ icon: 'b.png' })], files: { 'b.png': GREEN }, version: '2.0.0' })
-    expect(await up.updates.check(ORIGIN)).toEqual({ outcome: 'none' })
+    expect(await up.updates.check(ORIGIN)).toMatchObject({ outcome: 'updated' })
     made.serve({ integrations: [searchDeclaration()], files: {}, version: '3.0.0' })
-    expect(await up.updates.check(ORIGIN)).toEqual({ outcome: 'none' })
+    expect(await up.updates.check(ORIGIN)).toMatchObject({ outcome: 'updated' })
     expect(made.asked).toHaveLength(0)
   })
 

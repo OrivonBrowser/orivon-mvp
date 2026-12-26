@@ -76,3 +76,30 @@ ahead of the message.
 **[`leave-page-prompt.ts`](leave-page-prompt.ts): a navigation is repeated, a close is not.** Electron settles an unload
 from `will-prevent-unload` and cannot be told later, so a navigation is stopped and Leave lets the next attempt
 through. Closing asks first: [`closing/`](closing/README.md).
+
+**`routePopup`'s `isApp` catches a gap `targetPartition === opener.partition` alone cannot see.**
+A held grant alone puts no origin in its own partition (`ADR-0044`), and an app that runs as a website has none, so a granted,
+network-served app, such an app and an ordinary site all commonly carry `partition: undefined` -- they
+would otherwise look identical to the partition comparison above, adopting a popup from any site
+straight into a granted app's own window with `window.opener` intact. `isApp` (`routePopup`'s own
+arg, `popupTargetIsApp` in `tab-view.ts`) checks the thing the partition check cannot: a held
+grant or cache-served status, regardless of what partition either side happens to be on. It only
+fires across a real origin change -- an app opening a popup to itself is unaffected.
+
+**[`pre-partition.ts`](pre-partition.ts): a posted form does not cross sessions.** When a site sends a form to an address
+that opens in another session (an app with a session of its own, a website with its own tunnel setting), only the address
+is loaded there, and the person is told the form was not sent. Its fields cannot be carried over, and sending them first
+in the old session would reach the site by the wrong route.
+
+**[`page-started-load.ts`](page-started-load.ts): a navigation moved to another session stays the page's in its cookies.**
+The load from main has no initiator, so it would carry `SameSite=Strict` cookies for a page of another site. They are removed
+from that one request and its redirects, by a header handler that is there only while the load is. The view swap itself puts it there
+(`startedBy` of `repartitionView`), since a swap that waits for the old page's sessionStorage is made after the caller has returned. The same holds for a page's
+navigation that has committed and is loaded again (`did-navigate`), for the load that follows the question about leaving a
+routed app, and for an open the browser makes in place of the page.
+
+**[`popups.ts`](popups.ts): a load a page starts stays Chromium's own where it can.** A `noopener` or `noreferrer` open
+that stays in the opener's session is adopted like any popup (Chromium has already cut the link), so the address receives it
+as the page's request and not as one the person typed: `SameSite` cookies and Fetch Metadata work. An open that must go to
+another session is loaded by the browser instead, and then a form body that names a file is left out: this process would
+read the file, and only Chromium can check that the page may.

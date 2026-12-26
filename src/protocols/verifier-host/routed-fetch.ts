@@ -13,6 +13,8 @@ import type { Socket } from 'node:net'
 import { connect as tlsConnect } from 'node:tls'
 import type { Duplex } from 'node:stream'
 import { collectHeaders, sendNodeRequest } from './direct-fetch.js'
+import { createSlots } from './slots.js'
+import { TUNNEL_PROFILE, ceilingWait } from '../route-pace.js'
 import type { WebFetch } from './egress.js'
 
 /** A tunnel profile's front, as main hands it over (`HostConfig.profileFronts`). */
@@ -39,7 +41,13 @@ export interface RoutedFetchOptions {
   readonly maxSockets?: number
 }
 
-const DEFAULT_IDLE_TIMEOUT_MS = 30_000
+/** How long a stream no request is using stays open. */
+const KEPT_STREAM_MS = 30_000
+/**
+ * How long a request under way may carry no bytes. The caller's signal holds it to the patience of its route, which over a
+ * tunnel is far longer than a direct connection's, so this only ends one nobody else would: the longest that patience gets.
+ */
+export const DEFAULT_IDLE_TIMEOUT_MS = ceilingWait(TUNNEL_PROFILE, 30_000)
 /** The tunnel may be starting: a slow route takes seconds to bring a first stream up. */
 const DEFAULT_CONNECT_TIMEOUT_MS = 40_000
 const DEFAULT_MAX_SOCKETS = 8
@@ -106,6 +114,7 @@ interface AgentSettings {
   readonly front: RoutedFetchOptions['front']
   readonly maxSockets: number
   readonly connectTimeoutMs: number
+  readonly idleTimeoutMs: number
   readonly ca: string | Buffer | undefined
 }
 
@@ -118,17 +127,19 @@ function agentFor (secure: boolean, options: AgentSettings): HttpAgent {
     if (front === undefined) { done(new TunnelUnavailable('there is no tunnel to send this through'), undefined as unknown as Duplex); return undefined }
     connectThroughFront(front, host, port, options.connectTimeoutMs).then(
       (carrier) => {
+        // Node's agent sets no timer on a socket made here when the request asks for the agent's own, so the stream is given it.
         // The stream arrives paused: a TLS layer takes it over, and a plain request reads it from here on.
-        if (!secure) { carrier.resume(); done(null, carrier); return }
+        if (!secure) { carrier.setTimeout(options.idleTimeoutMs); carrier.resume(); done(null, carrier); return }
         const tls = tlsConnect({ socket: carrier, host, ...(isIP(host) === 0 ? { servername: host } : {}), ca: options.ca })
+        tls.setTimeout(options.idleTimeoutMs)
         done(null, tls)
       },
       (error: unknown) => { done(error instanceof Error ? error : new Error(String(error)), undefined as unknown as Duplex) }
     )
     return undefined
   }
-  // A pooled stream is a stream through the tunnel: bounded in total, and one idle for the request timeout is closed.
-  const settings = { keepAlive: true, maxSockets: options.maxSockets, maxTotalSockets: TOTAL_SOCKETS, timeout: DEFAULT_IDLE_TIMEOUT_MS }
+  // A pooled stream is a stream through the tunnel: bounded in total, and one left unused is closed.
+  const settings = { keepAlive: true, maxSockets: options.maxSockets, maxTotalSockets: TOTAL_SOCKETS, timeout: KEPT_STREAM_MS }
   if (secure) {
     class FrontHttpsAgent extends HttpsAgent {
       override createConnection (args: ClientRequestArgs, callback?: (error: Error | null, stream: Duplex) => void): Duplex | null | undefined { return dial(args, callback) }
@@ -139,6 +150,17 @@ function agentFor (secure: boolean, options: AgentSettings): HttpAgent {
     override createConnection (args: ClientRequestArgs, callback?: (error: Error | null, stream: Duplex) => void): Duplex | null | undefined { return dial(args, callback) }
   }
   return new FrontHttpAgent(settings)
+}
+
+/**
+ * A request to a server with no stream kept, while the agent holds as many as it may, would wait for an idle one to other
+ * servers to time out: one of those is closed for it.
+ */
+function makeRoom (agent: HttpAgent, options: RequestOptions): void {
+  const open = (pool: NodeJS.ReadOnlyDict<Socket[]>): Socket[] => Object.values(pool).flatMap((sockets) => sockets ?? []).filter((socket) => !socket.destroyed)
+  const idle = open(agent.freeSockets)
+  const kept = Object.keys(agent.freeSockets).some((name) => name.startsWith(`${String(options.hostname)}:${String(options.port)}:`))
+  if (!kept && idle.length + open(agent.sockets).length >= TOTAL_SOCKETS) idle[0]?.destroy()
 }
 
 function bodyOf (body: BodyInit | null | undefined): string | Uint8Array | undefined {
@@ -156,9 +178,12 @@ function bodyOf (body: BodyInit | null | undefined): string | Uint8Array | undef
  */
 export function createRoutedFetch (options: RoutedFetchOptions): WebFetch {
   const idleTimeoutMs = options.idleTimeoutMs ?? DEFAULT_IDLE_TIMEOUT_MS
-  const settings = { front: options.front, maxSockets: options.maxSockets ?? DEFAULT_MAX_SOCKETS, connectTimeoutMs: options.connectTimeoutMs ?? DEFAULT_CONNECT_TIMEOUT_MS, ca: options.ca }
+  const settings = { front: options.front, maxSockets: options.maxSockets ?? DEFAULT_MAX_SOCKETS, connectTimeoutMs: options.connectTimeoutMs ?? DEFAULT_CONNECT_TIMEOUT_MS, idleTimeoutMs, ca: options.ca }
   const secureAgent = agentFor(true, settings)
   const plainAgent = options.allowHttp === true ? agentFor(false, settings) : undefined
+  // Node counts a connection only once it has the stream, which here is after the tunnel's answer, so a burst would open one
+  // each: the requests under way are counted here instead, from before the first dial until the answer is done with.
+  const slot = createSlots(settings.maxSockets, TOTAL_SOCKETS)
   return async (url, init) => {
     const parsed = new URL(url)
     const secure = parsed.protocol === 'https:'
@@ -179,6 +204,15 @@ export function createRoutedFetch (options: RoutedFetchOptions): WebFetch {
       signal: init?.signal ?? undefined,
       timeout: idleTimeoutMs
     }
-    return await sendNodeRequest({ request: secure ? httpsRequest : httpRequest, options: requestOptions, method, body, hostname: parsed.hostname, idleTimeoutMs, allowRedirect: true, label: 'routed fetch' })
+    const release = await slot(parsed.origin, init?.signal ?? undefined)
+    const send = secure ? httpsRequest : httpRequest
+    const counted = ((...args: Parameters<typeof httpsRequest>) => send(...args).once('close', release)) as typeof httpsRequest
+    makeRoom((secure ? secureAgent : plainAgent)!, requestOptions)
+    try {
+      return await sendNodeRequest({ request: counted, options: requestOptions, method, body, hostname: parsed.hostname, idleTimeoutMs, allowRedirect: true, label: 'routed fetch' })
+    } catch (error) {
+      release()
+      throw error
+    }
   }
 }

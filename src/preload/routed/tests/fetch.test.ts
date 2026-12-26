@@ -128,6 +128,25 @@ describe('installFetchRoute -- routing decisions', () => {
     expect(nativeBody).toBe('intact')
   })
 
+  it('hands a name that does not resolve for the app to the native fetch too, so a server at home answers as it does any page', async () => {
+    const target = fakeTarget({
+      connectSecure: async () => { throw refusal('unreachable', 'net::ERR_NAME_NOT_RESOLVED') },
+      nativeFetch: async () => new Response('from the native path')
+    })
+    installRouted(target)
+    expect(await (await target.fetch!('https://nas.example/')).text()).toBe('from the native path')
+  })
+
+  it('says what the dial said of a name that the native fetch cannot reach either', async () => {
+    const target = fakeTarget({
+      connectSecure: async () => { throw refusal('unreachable', 'net::ERR_NAME_NOT_RESOLVED') },
+      nativeFetch: async () => { throw new TypeError('Failed to fetch') }
+    })
+    installRouted(target)
+    const error = await target.fetch!('https://gone.example/').catch((e: unknown) => e) as TypeError
+    expect((error.cause as Error).message).toBe('orivon: connection to gone.example failed (net::ERR_NAME_NOT_RESOLVED: orivon: unreachable)')
+  })
+
   it('fails like a real network error when the dial is refused for any other reason', async () => {
     const target = fakeTarget({ connectSecure: async () => { throw refusal('unreachable') } })
     installRouted(target)

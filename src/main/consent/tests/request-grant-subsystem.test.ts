@@ -46,7 +46,7 @@ describe('requestGrantSubsystem', () => {
   it('draws the question of an app\'s forked child in the app\'s own tab, not the hidden page', async () => {
     vi.mocked(askQuestion).mockClear()
     const ctx = createSubsystemContext(fakeApp)
-    publishBroker(ctx, stubBroker([], { manifest: async () => manifestWith({ fs: { quotaBytes: 1024 } }), declinedCapabilitiesFor: async () => undefined }) as unknown as Broker)
+    publishBroker(ctx, stubBroker([], { manifest: async () => manifestWith({ fs: { quotaBytes: 1024 } }), declinedCapabilitiesFor: async () => undefined, grants: async () => [] }) as unknown as Broker)
     await requestGrantSubsystem.afterReady?.(ctx)
     const tab = { isDestroyed: () => false, mainFrame: { url: 'https://app.eth/', origin: 'https://app.eth' }, once: () => tab, removeListener: () => tab }
     publishOpenTabs(ctx, { on: () => [tab as never], origins: () => [], open: () => {} })

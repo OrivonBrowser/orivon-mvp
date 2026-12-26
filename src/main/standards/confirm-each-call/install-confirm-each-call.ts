@@ -21,11 +21,13 @@ export interface ConfirmEachCallInputs {
   readonly forgets?: ForgetNotices | undefined
   /** Whether the person's mode answers the sheet for an AI agent (Auto does). */
   readonly answeredByMode?: AnsweredByMode | undefined
+  /** Whether a principal is an AI agent. */
+  readonly isAgent?: ((principal: string) => boolean) | undefined
   /** How many times a partition of a principal has been retired, which a Delete of its site does: what the person said yes to before that is asked again. */
   readonly retirementsOf?: ((principal: string) => number) | undefined
 }
 
-export function installConfirmEachCall (ctx: SubsystemContext, standards: StandardsService, { forgets, answeredByMode, retirementsOf }: ConfirmEachCallInputs): void {
+export function installConfirmEachCall (ctx: SubsystemContext, standards: StandardsService, { forgets, answeredByMode, isAgent, retirementsOf }: ConfirmEachCallInputs): void {
   // The book of the yes answers: a Delete of a site retires its partitions, which empties its answers (`retirementsOf`), and a clear of cached data empties them all.
   const yes = new YesBook()
   forgets?.onCleared(() => { yes.clear() })
@@ -42,6 +44,7 @@ export function installConfirmEachCall (ctx: SubsystemContext, standards: Standa
     },
     integrationNamed: (principal) => ctx.integrations?.entries().find((entry) => entry.principal === principal)?.name,
     ...(answeredByMode !== undefined && { answeredByMode }),
+    ...(isAgent !== undefined && { isAgent }),
     ...(retirementsOf !== undefined && { retirementsOf }),
     say: (line) => { console.warn(line) },
     note: counts.note

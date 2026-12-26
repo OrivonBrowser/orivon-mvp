@@ -79,8 +79,16 @@ describe('a direct payment after a transaction was let go', () => {
   it('ends as dropped once the chain\'s count is past its nonce and no receipt shows it', async () => {
     const { plain, nonces, executor, sent, state } = await letGoLeg()
     plain.eth.world.count = 7
+    plain.eth.port.answersNoReceipt = true
     expect(await executor.advance(sent, plain.signal)).toMatchObject({ phase: 'failed', failure: 'the network dropped the payment' })
     expect(nonces.holdOn(state.txid)).toBeUndefined()
+  })
+
+  it('waits when the count is past its nonce and no receipt can be read, since no node proves that it is gone', async () => {
+    const { plain, nonces, executor, sent, state } = await letGoLeg()
+    plain.eth.world.count = 7
+    expect(await executor.advance(sent, plain.signal)).toMatchObject({ phase: 'broadcast' })
+    expect(nonces.holdOn(state.txid)).toMatchObject({ letGo: 5 })
   })
 
   it('is paid and not dropped when a block has it and the count is past its nonce', async () => {
@@ -169,6 +177,7 @@ describe('a direct payment after a transaction was let go', () => {
   it('is not dropped when a block has it between the reads of the network and of the count: the node listed it only after the first read', async () => {
     const { plain, executor, sent } = await letGoLeg()
     plain.eth.world.count = 7
+    plain.eth.port.answersNoReceipt = true
     const listed = plain.eth.port.isKnown
     let reads = 0
     plain.eth.port.isKnown = async (...asked) => { reads += 1; return reads > 2 ? true : await listed(...asked) }

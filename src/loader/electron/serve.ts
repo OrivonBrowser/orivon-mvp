@@ -228,9 +228,10 @@ export async function liveCspHeaderFor (broker: Broker, origin: string, options:
   return cspHeaderValue(await grantedConnectPatternsFor(broker, origin), await secureHeaderPatternsFor(broker, origin), { ...options, ownListenerMedia, appFiles })
 }
 
-/** The dial of `origin`'s third-party reach: through its route when it has one, a host on the integration path only through the opener of its route, and a name under a found domain only when that route is the domain's carrier. */
-function reachDialFor (origin: string, way?: CallWay): ReachDial {
-  return nodeReachDial({ routeProvider: reachRouteOf(origin, way), integrationHost: reachIntegrationHost, integrationRoute: reachIntegrationOf(origin, way), foundName: reachFoundNameOf(origin, way) })
+/** The dial of `origin`'s third-party reach: through its route when it has one, a host on the integration path only through the opener of its route, and a name under a found domain only when that route is the domain's carrier. It never lands on a port of this computer that is held against `origin` (`ownsLoopbackPort`). */
+function reachDialFor (broker: Broker | undefined, origin: string, way?: CallWay): ReachDial {
+  const owns = broker?.app.ownsLoopbackPort
+  return nodeReachDial({ ownPort: owns === undefined ? undefined : (port) => owns(port, origin), routeProvider: reachRouteOf(origin, way), integrationHost: reachIntegrationHost, integrationRoute: reachIntegrationOf(origin, way), foundName: reachFoundNameOf(origin, way) })
 }
 
 /**
@@ -290,7 +291,7 @@ function authoriseReachFor (broker: Broker, origin: string, way?: CallWay): Auth
  */
 export function reachOnlyHandlerFor (broker: Broker, opener: string, way?: CallWay): (request: Request) => Promise<Response> {
   const authoriseReach = authoriseReachFor(broker, opener, way)
-  const reachDial = reachDialFor(opener, way)
+  const reachDial = reachDialFor(broker, opener, way)
   const { reserve, release } = reachSlotsFor(broker, opener)
   const options = { redirects: createRedirectChains() }
   return async (request: Request): Promise<Response> =>
@@ -316,15 +317,16 @@ export async function serveLiveFor (bundle: LiveBundle, broker?: Broker): Promis
     grantedSecurePatterns: broker === undefined ? undefined : async () => await secureHeaderPatternsFor(broker, origin),
     grantedMediaSources: broker === undefined ? undefined : async () => await liveMediaSources(broker, origin),
     authoriseReach: broker === undefined ? undefined : authoriseReachFor(broker, origin),
-    reachDial: reachDialFor(origin),
+    reachDial: reachDialFor(broker, origin),
     reserveReachSlot: reachSlots?.reserve,
     releaseReachSlot: reachSlots?.release
   })
   const { session } = await import('electron')
   const appSession = session.fromPartition(partitionFor(origin))
-  await prepareAppSessionOrStop(appSession, origin, 'verifier')
-  registerAppOrigin(appSession, origin, handler, 'verifier')
-  notifyAppSessionServed(origin, 'verifier')
+  await prepareAppSessionOrStop(appSession, origin, 'verifier', () => {
+    registerAppOrigin(appSession, origin, handler, 'verifier')
+    notifyAppSessionServed(origin, 'verifier')
+  })
 }
 
 /**
@@ -401,8 +403,13 @@ export async function serveResolved (storage: LoaderStorage, origin: string, res
   if (leftToInstall()) return
   const pinnedManifest = resolved.ok ? resolved.manifest : undefined
   // A damaged cache must not wait out the update-check interval, or answer a
-  // 304 for a manifest it no longer holds intact: the next visit checks in full.
-  if (pinnedManifest === undefined) await saveCheckRecord(storage, origin, undefined)
+  // 304 for a manifest it no longer holds intact: the next visit checks in full,
+  // and the mark has it fetch the bundle again even where the name has not moved.
+  if (pinnedManifest === undefined) {
+    await saveCheckRecord(storage, origin, undefined)
+    // Not thrown: an origin that carries authority must still get the handler below that refuses everything.
+    await storage.writeFullCheckMark(origin, true).catch((error: unknown) => { console.error('[loader] could not mark the damaged files of', origin, error) })
+  }
   // The reason is in the log, and so in a report: a site installed on this computer that no longer loads says why (a manifest this build refuses names the path it refused).
   const why = resolved.ok ? '' : resolved.reason
   if (pinnedManifest === undefined && !carriesLiveAuthority(origin, broker)) {
@@ -424,7 +431,7 @@ export async function serveResolved (storage: LoaderStorage, origin: string, res
     broker === undefined ? undefined : async () => await grantedConnectPatternsFor(broker, origin),
     broker === undefined ? undefined : async () => await secureHeaderPatternsFor(broker, origin),
     broker === undefined ? undefined : authoriseReachFor(broker, origin),
-    reachDialFor(origin),
+    reachDialFor(broker, origin),
     tracker.record,
     reachSlots?.reserve,
     reachSlots?.release,
@@ -436,12 +443,12 @@ export async function serveResolved (storage: LoaderStorage, origin: string, res
   )
   const { session } = await import('electron')
   const appSession = session.fromPartition(partitionFor(origin))
-  await prepareAppSessionOrStop(appSession, origin, 'pin', pin === null ? undefined : pin.bundleHash)
-  if (leftToInstall()) return
-  coverageTrackers.set(origin, tracker)
-  registerAppOrigin(appSession, origin, handler)
-  if (pin !== null) rememberServed(origin, pin)
-  notifyAppSessionServed(origin, 'pin')
+  await prepareAppSessionOrStop(appSession, origin, 'pin', () => {
+    coverageTrackers.set(origin, tracker)
+    registerAppOrigin(appSession, origin, handler)
+    if (pin !== null) rememberServed(origin, pin)
+    notifyAppSessionServed(origin, 'pin')
+  }, { build: pin?.bundleHash, left: leftToInstall })
 }
 
 /**

@@ -1,6 +1,7 @@
 // The one place an integration's own page is drawn inside the browser's window: an attached view in the session of the
 // integration's sealed host, loading a page of the integration's pinned bundle. The node-runner sheet uses it, and so does
 // the confirmation sheet's panel; each adds only where the panel goes, and the confirmation's adds a preload of its own. See README.md's Design notes.
+import { createHostConsoleLimit } from './host-console.js'
 import { WebContentsView } from 'electron'
 import type { BaseWindow, Session, WebContents } from 'electron'
 import { integrationSessionPrincipal } from '../sessions/integration-hid.js'
@@ -13,8 +14,9 @@ import { assertHostConfined } from './host-session.js'
 import type { TunnelOf } from './host-session.js'
 import { servePanel } from './hid-panel-route.js'
 import { markIntegrationHost } from './host-view.js'
+import { loadWithin } from './load-within.js'
 
-/** Why a panel ended: `closed` is `close()`, `parent-gone` the window closing, `gone` the page's own renderer going away. */
+/** Why a panel ended: `closed` is its owner's `close()`, `parent-gone` the window closing, `gone` the page's renderer going away or the browser taking the panel back. */
 export type PanelClosedReason = 'closed' | 'parent-gone' | 'gone'
 
 export interface PanelViewSpec {
@@ -57,6 +59,9 @@ export interface PanelView {
 
 const open = new WeakMap<BaseWindow, Set<PanelView>>()
 
+/** What runs in a window after a panel joins it. */
+const afterMount = new WeakMap<BaseWindow, () => void>()
+
 /** Every open panel and the principal of the host session it runs in, whether or not its owner stacks it itself. */
 const running = new Set<{ readonly principal: string | undefined, readonly close: () => void }>()
 
@@ -68,6 +73,12 @@ export function closePanelsOf (principal: string): void {
 /** Lifts every open panel of `parent`, in the order they opened. */
 export function restackPanelViews (parent: BaseWindow): void {
   for (const panel of [...open.get(parent) ?? []]) panel.restack()
+}
+
+/** The panels of `parent` as the one panel its overlay host adopts: never closed by it, and open while any is. `mounted` runs after a panel joins the window: what must stay above it is lifted again there. */
+export function panelViewsOf (parent: BaseWindow, mounted: () => void): { close: () => void, isOpen: () => boolean, restack: () => void } {
+  afterMount.set(parent, mounted)
+  return { close: () => {}, isOpen: () => (open.get(parent)?.size ?? 0) > 0, restack: () => { restackPanelViews(parent) } }
 }
 
 function contentSizeOf (parent: BaseWindow): { width: number, height: number } {
@@ -94,10 +105,12 @@ export async function createPanelView (spec: PanelViewSpec): Promise<PanelView> 
   try {
     webContents.setAudioMuted(true)
     webContents.setWebRTCIPHandlingPolicy('disable_non_proxied_udp')
-    lockNavigation(webContents)
+    // A panel's page can try again and again, and its address may be a private session's: a few lines, naming none.
+    const note = createHostConsoleLimit((text) => { console.warn(`[orivon][integration-host panel] ${text}`) })
+    lockNavigation(webContents, undefined, () => { note('refused a navigation') })
     spec.preload?.beforeLoad(webContents)
     await assertHostConfined(session, spec.tunnelOf)
-    await webContents.loadURL(url)
+    await loadWithin(async () => { await webContents.loadURL(url) })
     if (webContents.getURL() !== new URL(url).href) throw new Error('the panel did not settle at the address it was asked for')
     if (parent.isDestroyed()) throw new Error('the window the panel was for is gone')
   } catch (error) {
@@ -125,13 +138,12 @@ export async function createPanelView (spec: PanelViewSpec): Promise<PanelView> 
         return false
       }
       view.setBounds(rect)
-      if (!inWindow) {
-        attachShown(parent.contentView, view)
-        inWindow = true
-      } else if (!visible) {
-        view.setVisible(true)
-      }
+      const joins = !inWindow
+      if (joins) attachShown(parent.contentView, view)
+      else if (!visible) view.setVisible(true)
+      inWindow = true
       visible = true
+      if (joins && spec.stackedByOwner !== true) afterMount.get(parent)?.()
       return true
     },
     restack: () => {
@@ -142,7 +154,7 @@ export async function createPanelView (spec: PanelViewSpec): Promise<PanelView> 
     isOpen: () => !ended
   }
 
-  const registered = { principal: integrationSessionPrincipal(session), close: () => { finish('closed') } }
+  const registered = { principal: integrationSessionPrincipal(session), close: () => { finish('gone') } }
   running.add(registered)
   /** The browser answered the panel's camera request. */
   const cameraOn = (): void => {

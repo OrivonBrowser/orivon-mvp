@@ -1,11 +1,13 @@
 import { EventEmitter } from 'node:events'
 import { describe, expect, it, vi } from 'vitest'
+import type { AskOptions } from '../../shell/question/ask-question.js'
 
 // ask-caller.ts reaches the question panel and the navigation hold, which import electron at module scope.
 vi.mock('../../shell/question/ask-question.js', () => ({ askQuestion: vi.fn() }))
 vi.mock('../../shell/navigation-hold.js', () => ({ holdNavigation: vi.fn() }))
 
-const { tabIdOf, watchCaller } = await import('../ask-caller.js')
+const { askQuestion } = await import('../../shell/question/ask-question.js')
+const { askCaller, tabIdOf, watchCaller } = await import('../ask-caller.js')
 
 class Contents extends EventEmitter {
   destroyed = false
@@ -25,6 +27,17 @@ describe('watchCaller', () => {
     const gone = watchCaller(tab(closed))
     closed.emit('destroyed')
     expect(gone.signal.aborted).toBe(true)
+  })
+
+  it('aborts when a failed load puts an error page in the place of the page, and not for a load that left it there', () => {
+    const contents = Object.assign(new Contents(), { getURL: () => 'https://gone.example/' })
+    const watch = watchCaller(tab(contents))
+    contents.emit('did-fail-provisional-load', {}, -105, '', 'https://elsewhere.example/', true)
+    expect(watch.signal.aborted).toBe(false)
+    contents.emit('did-fail-provisional-load', {}, -105, '', 'https://gone.example/', true)
+    expect(watch.signal.aborted).toBe(true)
+    watch.dispose()
+    expect(contents.listenerCount('did-fail-provisional-load')).toBe(0)
   })
 
   it('with the origin the question is about, ends for a new page of another origin and not for a new page of the same', () => {
@@ -81,5 +94,30 @@ describe('tabIdOf', () => {
     expect(tabIdOf(tab(undefined))).toBeUndefined()
     expect(tabIdOf({ window: () => undefined, stillOn: () => true })).toBeUndefined()
     expect(tabIdOf(undefined)).toBeUndefined()
+  })
+})
+
+describe('askCaller', () => {
+  const page = tab({})
+
+  async function optionsFor (caller: Parameters<typeof askCaller>[0], signal?: AbortSignal, follow?: AskOptions['follow']): Promise<AskOptions | undefined> {
+    vi.mocked(askQuestion).mockReset().mockResolvedValue({ response: 1, checkboxChecked: false })
+    await askCaller(caller, { kind: 'consent', message: 'Allow?', buttons: ['Allow', 'Cancel'], cancelId: 1 }, signal, follow)
+    return vi.mocked(askQuestion).mock.calls[0]?.[2]
+  }
+
+  it('ends the question when the tab commits another page, for a caller that does not withdraw it itself', async () => {
+    expect((await optionsFor(page))?.endOnNavigation).toBe(true)
+  })
+
+  it('leaves it to a caller that withdraws it itself, whose page may not have committed yet', async () => {
+    expect((await optionsFor({ ...page, signal: new AbortController().signal }))?.endOnNavigation).toBeUndefined()
+    expect((await optionsFor({ ...page, unheld: true }))?.endOnNavigation).toBeUndefined()
+  })
+
+  it('still ends it on another page when the asker gives a signal or a way to change the question', async () => {
+    const { signal } = new AbortController()
+    const follow = (): (() => void) => () => {}
+    expect(await optionsFor(page, signal, follow)).toEqual({ endOnNavigation: true, signal, follow })
   })
 })

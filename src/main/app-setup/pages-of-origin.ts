@@ -4,6 +4,7 @@ import { session, webContents } from 'electron'
 import type { WebContents } from 'electron'
 import { isIntegrationHost } from '../integration-host/host-view.js'
 import { appSessionPartition } from '../shell/app-session.js'
+import { wasOpenedByPage } from '../shell/opened-by-page.js'
 
 /**
  * A page at the origin is the app's in whichever session it is: an app that runs where websites run has its popups
@@ -16,6 +17,31 @@ export function pagesOfOrigin (origin: string): readonly WebContents[] {
   const partition = appSessionPartition(origin)
   const own = partition === undefined ? undefined : session.fromPartition(partition)
   return webContents.getAllWebContents().filter((contents) => !contents.isDestroyed() && !isIntegrationHost(contents) && (contents.session === own || originOfAddress(contents.getURL()) === origin))
+}
+
+/** Whether `contents` is a popup: a view a page opened, whether or not its `opener` link was cut since. A view the shell parks on a blank page is none, and a failed read of the link counts as none. */
+export function isPopup (contents: WebContents): boolean {
+  if (wasOpenedByPage(contents)) return true
+  try {
+    return contents.opener !== null && contents.opener !== undefined
+  } catch {
+    return false
+  }
+}
+
+/**
+ * Every popup that shows no address of an origin of its own (`about:blank`, a `blob:` address) and whose main frame runs as `origin`: a popup a
+ * page of the origin opened, which `pagesOfOrigin` cannot find by its address. A tab's parked view is none of them.
+ */
+export function blankPagesOf (origin: string): readonly WebContents[] {
+  return webContents.getAllWebContents().filter((contents) => {
+    if (contents.isDestroyed() || isIntegrationHost(contents) || !isPopup(contents) || /^https?:/iu.test(contents.getURL())) return false
+    try {
+      return contents.mainFrame.origin === origin
+    } catch {
+      return false
+    }
+  })
 }
 
 /** The renderer process (Chromium's own id for it) that runs `page`'s main frame; undefined for a page that has none to read, such as one whose renderer is gone. */

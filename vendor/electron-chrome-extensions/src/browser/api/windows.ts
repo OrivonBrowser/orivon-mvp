@@ -75,13 +75,13 @@ export class WindowsAPI {
       this.onFocusChanged(windowId)
     })
 
-    window.on('resized', () => {
-      this.onBoundsChanged(windowId)
-    })
+    // Orivon patch (UPSTREAM.md patch 82): 'resize' and 'move' are raised on every system.
+    const boundsChanged = (): void => { this.onBoundsChanged(windowId) }
+    window.on('resize', boundsChanged)
+    window.on('move', boundsChanged)
 
     window.once('closed', () => {
       this.observedWindows.delete(window)
-      this.ctx.store.windowDetailsCache.delete(windowId)
       this.ctx.store.removeWindow(window).catch((error: unknown) => { console.error('[extensions] removing a window failed:', error) })
       this.onRemoved(windowId)
     })
@@ -113,16 +113,12 @@ export class WindowsAPI {
       sessionId: 'default', // TODO
     }
 
-    this.ctx.store.windowDetailsCache.set(win.id, details)
     return details
   }
 
+  // Orivon patch (UPSTREAM.md patch 82): read on each call, so tabs, focus, state and bounds are the window's now.
   private getWindowDetails(win: Electron.BaseWindow) {
-    if (this.ctx.store.windowDetailsCache.has(win.id)) {
-      return this.ctx.store.windowDetailsCache.get(win.id)
-    }
-    const details = this.createWindowDetails(win)
-    return details
+    return win.isDestroyed() ? undefined : this.createWindowDetails(win)
   }
 
   /**
@@ -201,7 +197,7 @@ export class WindowsAPI {
     const populate = getInfo?.populate === true
     const wanted = this.ofTypes(getInfo)
     return Array.from(this.ctx.store.windows)
-      .filter(wanted)
+      .filter((win) => !win.isDestroyed() && wanted(win))
       .map((win) => this.toExtensionWindow(event, this.getWindowDetails(win), populate))
   }
 
@@ -212,6 +208,8 @@ export class WindowsAPI {
       details = { ...details, url: Array.isArray(details.url) ? resolved : resolved[0] }
     }
     const win = await this.ctx.store.createWindow(event, details)
+    // Orivon patch (UPSTREAM.md patch 84).
+    if (!win) return null
     // Populated by default: the tabs a create() call just asked for opened,
     // never a stranger's -- still filtered per this extension's own access.
     return this.toExtensionWindow(event, this.getWindowDetails(win), true)
@@ -274,6 +272,8 @@ export class WindowsAPI {
   }
 
   onFocusChanged(windowId: number) {
+    const focused = this.ctx.store.getWindowById(windowId)
+    if (focused) this.ctx.store.noteFocus(focused)
     if (this.ctx.store.lastFocusedWindowId === windowId) return
 
     this.ctx.store.lastFocusedWindowId = windowId

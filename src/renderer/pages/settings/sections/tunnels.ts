@@ -113,7 +113,8 @@ const rows: readonly Row[] = [
     help: 'Off: the IPFS and Swarm nodes, and the Ethereum node that checks .eth names, connect directly, so pages load faster, but the networks they ask can see this computer\'s address and what is asked for: the content, the .eth names of the sites you open without a tunnel of their own, and the accounts and contracts a node reads for a page; the connections of the sites themselves still go through the tunnel. On: they go through the tunnel too, which is more private and much slower. Your AI models follow this switch too: off, checking a key, signing in and asking a service for its models go out directly, and a question a site or an AI agent on the tunnel asks a model is refused. Claude Code always connects directly. This applies while Orivon\'s traffic goes through the tunnel. A website you tunnel by itself is never served from a node that connects directly: its content is read through gateways over its own tunnel, or refused, and its .eth names and the chains it reads are asked on its own tunnel, whatever this says; the nodes serve it only when they run through that same tunnel. A change applies at once.',
     keywords: ['tunnel', 'nodes', 'node', 'ipfs', 'swarm', 'ethereum', 'light client', 'ens', 'network nodes', 'tor', 'direct', 'private', 'faster', 'slower', 'peers', 'ai', 'models', 'claude'],
     group: TUNNEL,
-    control: { type: 'toggle', key: 'network.tunnel.nodes' }
+    below: heldLine,
+    control: { type: 'toggle', key: 'network.tunnel.nodes', locked: held('network.tunnel.nodes') }
   },
   {
     id: 'route-tunnels',

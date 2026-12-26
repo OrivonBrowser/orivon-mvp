@@ -1559,6 +1559,10 @@ class MatchedRule {
 // thousands of entries. We convert them to Set for faster lookup.
 const gDomainsListToSet = new DefaultWeakMap(domains => new Set(domains))
 
+// Patch 19 (UPSTREAM.md): a match costs time for each character, once per regex rule, on the main thread, and a
+// page chooses its URLs' length. Real addresses are far shorter.
+const MAX_REGEX_INPUT_LENGTH = 16 * 1024
+
 // Patch 7 (UPSTREAM.md): RequestDetails no longer builds itself from a
 // Firefox ChannelWrapper/browsingContext. It is constructed directly from
 // Orivon's request shape (dnr-engine.ts's DnrRequest), and its ancestor
@@ -1601,6 +1605,8 @@ class RequestDetails {
     this.domainType = this.#isThirdParty(requestURI, initiatorURI) ? 'thirdParty' : 'firstParty'
 
     this.requestURIspec = requestURI.href
+    // Patch 19 (UPSTREAM.md): what a regexFilter is matched against.
+    this.regexInput = this.requestURIspec.slice(0, MAX_REGEX_INPUT_LENGTH)
     this.requestDataForUrlFilter = new RequestDataForUrlFilter(this.requestURIspec)
   }
 
@@ -1909,7 +1915,7 @@ class RequestEvaluator {
         return false
       }
     } else if (cond.regexFilter) {
-      if (!cond.getCompiledRegexFilter().test(this.req.requestURIspec)) {
+      if (!cond.getCompiledRegexFilter().test(this.req.regexInput)) {
         return false
       }
     }

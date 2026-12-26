@@ -84,12 +84,21 @@ describe('the hold a document of a claimed host is thrown again when the word of
     expect(reheldOnWord(addresses, 'hello.fixproto.orivon', mounted, [])).toBeUndefined()
   })
 
-  it('is none for a host no integration claims, a page nothing checked, and a page the scheme\'s own mount did not make', () => {
-    expect(reheldOnWord(addresses, 'other.example', mounted, ['https'])).toBeUndefined()
+  it('is none for a page nothing checked, and a page the scheme\'s own mount did not make', () => {
     expect(reheldOnWord(addresses, 'hello.fixproto.orivon', siteOf(), ['https'])).toBeUndefined()
     expect(reheldOnWord(addresses, 'hello.fixproto.orivon', siteOf({ source: claim.by.row, checks: 'unchecked', keyedBy: checkedBy } as MountedSite['servedFrom']), ['https'])).toBeUndefined()
     expect(reheldOnWord(addresses, 'hello.fixproto.orivon', siteOf({ source: 'another.row', checks: 'verified', checkedBy } as MountedSite['servedFrom']), ['https'])).toBeUndefined()
-    // A name's record read through a row (`via`) is held where the name's walk holds it, not here.
-    expect(reheldOnWord(addresses, 'hello.fixproto.orivon', siteOf({ source: claim.by.row, checks: 'verified', checkedBy, via: { id: 'ipfs.node', name: 'the node' } } as MountedSite['servedFrom']), ['https'])).toBeUndefined()
+  })
+
+  it('holds a name\'s page a row checked too, and a name\'s record read through a row, over the transport of the row that served it', () => {
+    const name = siteOf({ source: 'ipfs.node', checks: 'verified', checkedBy } as MountedSite['servedFrom'])
+    for (const host of ['site.example', 'hello.fixproto.orivon']) {
+      const through = siteOf({ source: claim.by.row, checks: 'verified', checkedBy, via: { id: 'ipfs.node', name: 'the node' } } as MountedSite['servedFrom'])
+      const held = reheldOnWord(addresses, host, host === 'site.example' ? name : through, ['https'])
+      expect(held).toBeInstanceOf(SourceHeld)
+      expect(held?.message).toContain('the check the node made of the page is rated too low to count')
+    }
+    expect(reheldOnWord(addresses, 'site.example', name, ['node'])).toBeUndefined()
+    expect(reheldOnWord(addresses, 'site.example', name, [])).toBeUndefined()
   })
 })

@@ -104,6 +104,7 @@ export const passwordFillPage: OverlayPage = {
         field = chooser.mode === 'field'
         content.dataset['mode'] = chooser.mode
         render(chooser)
+        void overlay.request({ type: 'drawn' })
         if (!field) list.focus()
       }
     }

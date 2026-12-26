@@ -227,6 +227,8 @@ it('offers a sign-in for keeping only once it worked, then saves, fills, updates
     await suggest.waitForSelector('.listbox-item')
     await pressKey(app, `${site.origin}/login`, 'Down')
     await suggest.waitForSelector('.listbox-item[aria-selected="true"]')
+    // The list takes no Enter in its first moment on screen: a person reads it before choosing.
+    await delay(700)
     await pressKey(app, `${site.origin}/login`, 'Enter')
     expect(await waitFor(async () => (await view.inputValue('#pass')) === 'pw-one')).toBe(true)
     expect(await view.inputValue('#user')).toBe('ada')
@@ -246,7 +248,9 @@ it('offers a sign-in for keeping only once it worked, then saves, fills, updates
     // Escape says no for this page: it does not come back when the next box is focused.
     view = await visit(app, chrome, `${site.origin}/login`)
     await view.click('#user')
-    await waitShown(app, 'password-suggest')
+    // Its keys are read once it has drawn its rows.
+    await (await waitShown(app, 'password-suggest')).waitForSelector('.listbox-item')
+    await delay(200)
     await pressKey(app, `${site.origin}/login`, 'Escape')
     expect(await waitFor(async () => !(await shown(app, 'password-suggest')))).toBe(true)
     await view.click('#pass')

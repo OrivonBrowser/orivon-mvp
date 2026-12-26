@@ -10,8 +10,7 @@ record types (`standards/record-types/`) and `IDENTITY_TEXT` (`protocols/resolut
 that performs I/O.** This is what lets `createBroker({ dial, resolve, now, fs, keychain })` run
 every capability test against stubs, with no Electron and no network
 ([`../index.ts`](../index.ts)'s header). An I/O step a decision needs is injected, as `paths.ts`'s
-`realpath` is. If you want an `electron` import here, the function is doing two jobs: split the
-decision from the effect, and put the effect one level up.
+`realpath` is. An `electron` import here means the function does two jobs: put the effect one level up.
 
 **Durable.** No Electron and no I/O, so it outlives a change of the engine beneath it.
 
@@ -31,7 +30,7 @@ gate (code-guidelines Rule 3: one matcher, not two that can drift apart on the s
 an extension's permissions live.** `PERMISSION_WORDS` and `hostWords` are read by
 `describeExtensionInstall`, the permission prompt and the details page, so the three never word
 one permission differently. `isAllSitesPattern` is also the one answer to 'does this reach every site': `<all_urls>`, a bare
-wildcard host, and a wildcard over a whole top-level name or public suffix (`*.com`, `*.eth`, `*.co.uk`, by `isSuffixWildcard`),
+wildcard host, and a wildcard over a whole top-level name or public suffix (`*.com`, `*.eth`, `*.co.uk`, by `isSuffixWildcard`; `*.localhost` is local),
 which the site-access list refuses for the same reason.
 
 **[`extension-install-description.ts`](extension-install-description.ts) words the install question and nothing else.**

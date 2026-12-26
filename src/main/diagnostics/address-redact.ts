@@ -1,12 +1,19 @@
 // What a report's log says of an address: the scheme and the kind of site, never the site's name, its path, query or fragment,
-// which name the page a person was on and can hold a token. Pure.
+// which name the page a person was on and can hold a token; and what the log itself says of a page that failed to load. Pure.
 import { INTERNAL_SCHEME } from '../pages/internal-pages.js'
 import { SHELL_SCHEME } from '../shell/shell-session.js'
 import { MASK } from '../../protocols/servers/endpoint-mask.js'
 import { isUnpackedHost } from '../../integrations/unpacked-origin.js'
 
-/** `scheme://` and what follows it up to a space or a quote. The scheme is at most 32 characters, so a long run of letters and dots cannot make the search quadratic. */
-const ADDRESS = /(?<![A-Za-z0-9+.-])([A-Za-z][A-Za-z0-9+.-]{0,31}):\/\/([^\s'"<>`]+)/g
+/** What an address is called by: at most 32 characters, so a long run of letters and dots cannot make a search quadratic. */
+const SCHEME = '[A-Za-z][A-Za-z0-9+.-]{0,31}'
+/**
+ * What follows `scheme://`, up to a space or a quote. An apostrophe is legal in a path and in credentials, so there it ends the
+ * address only when nothing but punctuation follows it, as a closing quote's does; a host has none, so one after it always does (`https://a.example's page`).
+ */
+const LEGAL = '(?:[^\\s\'"<>`]|\'(?!(?:[,;:.!)\\]}]{0,8}(?:[\\s"<>`]|$)|,\')))'
+const BODY = `(?=[^\\s'"<>\`])(?:[^\\s"<>\`/?#]*@)?[^\\s'"<>\`/?#]*(?:[/?#]${LEGAL}*)?`
+const ADDRESS = new RegExp(`(?<![A-Za-z0-9+.-])(${SCHEME})://(${BODY})`, 'g')
 
 const CLOSER_OF: Readonly<Record<string, string>> = { ')': '(', ']': '[', '}': '{' }
 
@@ -104,4 +111,22 @@ function cutErrorHosts (text: string, isFoundHost: (host: string) => boolean): s
     const tail = trailing(body)
     return `${code}${space}${shownSite('net', body.slice(0, body.length - tail.length), isFoundHost)}${tail}`
   })
+}
+
+/** Where a load's failure names its address: Electron's own line, a rejected load's message, and that error object's `url`. */
+const FAILED_LOAD = new RegExp(`(Failed to load URL: |loading '|\\burl: ')(${SCHEME}://${BODY})`, 'g')
+
+/** `scheme://host[:port]` of an address: never a path, query, fragment or user name. */
+function siteOnly (address: string): string {
+  try {
+    const { protocol, host } = new URL(address)
+    return `${protocol}//${host}`
+  } catch {
+    return '(unreadable address)'
+  }
+}
+
+/** `text` with the address of a page that failed to load cut to its site, or to nothing in a private session: the log stays on this computer for two runs. */
+export function cutFailedLoads (text: string, isPrivate: boolean): string {
+  return text.replace(FAILED_LOAD, (_whole: string, lead: string, address: string) => `${lead}${isPrivate ? '(private window)' : siteOnly(address)}`)
 }

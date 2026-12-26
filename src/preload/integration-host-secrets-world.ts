@@ -6,6 +6,7 @@
 import type { HostSecretsBridge } from './integration-host-secrets.js'
 
 export function installHostSecrets (bridge: HostSecretsBridge, target: object = typeof window === 'undefined' ? {} : window): void {
+  'strict in the page'
   /** A real `Error` carrying the code, as the platform's own refusals are: the bridge copies an Error without its own properties. */
   function revived (code: string, message: string, platformCode?: string): Error {
     const error = new Error(message) as Error & { code: string, platformCode?: string }

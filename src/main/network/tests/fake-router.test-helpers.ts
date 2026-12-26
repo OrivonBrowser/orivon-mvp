@@ -14,6 +14,8 @@ export interface FakeRouterOptions {
   readonly externalIp?: string
   /** The external port the router hands out; the one asked for by default. */
   readonly reservedPort?: number
+  /** Answers every action by sending the caller on to this address. */
+  readonly redirect?: string
   /** Answers every action with a SOAP fault. */
   readonly refuse?: boolean
 }
@@ -57,6 +59,10 @@ export async function startFakeRouter (options: FakeRouterOptions = {}): Promise
       const action = /<u:(\w+) xmlns:u=/u.exec(body)?.[1] ?? ''
       const args = argsOf(body)
       actions.push({ action, args })
+      if (options.redirect !== undefined) {
+        response.writeHead(307, { location: options.redirect }).end()
+        return
+      }
       if (options.refuse === true) {
         response.writeHead(500, { 'content-type': 'text/xml' })
         response.end(ENVELOPE('<s:Fault><faultcode>s:Client</faultcode><faultstring>UPnPError</faultstring><detail><UPnPError><errorCode>606</errorCode><errorDescription>Action not authorized</errorDescription></UPnPError></detail></s:Fault>'))

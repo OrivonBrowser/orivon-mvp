@@ -46,6 +46,16 @@ describe('CutLoads', () => {
     expect(reloads).toBe(0)
   })
 
+  it('reloads an address that carries a fragment, which the request for the page never does', () => {
+    const cut = loads()
+    ask(cut)
+    lost++
+    at = `${URL}#/inbox`
+    cut.failed(contents, REFUSED, at)
+    for (const run of due.splice(0)) run()
+    expect(reloads).toBe(1)
+  })
+
   it('never sends anything but a GET again', () => {
     const cut = loads()
     ask(cut, 'POST')

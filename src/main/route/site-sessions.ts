@@ -3,15 +3,14 @@
 // confirmed on the system's proxy (the direct profile): a request made in the first moments waits rather than going out
 // on the wrong route. Electron-free over the parts it drives.
 
+import { clearOriginData, type StoredDataSession } from '../privacy/origin-data.js'
 import { profileOrigin } from './route-hub.js'
 import { profileOfPartition } from './site-partition.js'
 import type { Profile } from './site-partition.js'
 import type { RouteController, RouteSession } from './route-controller.js'
 
 /** What a profile's session is cleaned with when the person removes a website's storage. */
-export type SiteSession = RouteSession & {
-  clearData: (options: { readonly origins: string[] }) => Promise<void>
-}
+export type SiteSession = RouteSession & StoredDataSession
 
 export interface SiteSessionsDeps {
   readonly controller: Pick<RouteController, 'prepareSite' | 'confineSite'>
@@ -120,7 +119,7 @@ export function createSiteSessions (deps: SiteSessionsDeps): SiteSessions {
     },
     made: () => [...entries.keys()],
     removeStorage: async (partition, origin) => {
-      await deps.sessionFor(partition).clearData({ origins: [origin] })
+      await clearOriginData(deps.sessionFor(partition), origin)
     }
   }
 }

@@ -91,6 +91,10 @@ export interface RouteFrontOptions {
 /** How much a client may send before its tunnel is open, which the front keeps for the tunnel: the connection is ended beyond it. Chromium sends the first bytes of a handshake only once the tunnel answers, so what is held here is the secret holder's own. */
 export const EARLY_LIMIT_BYTES = 64 * 1024
 
+/** A request's or an answer's headers, far past Node's 16 KB: a site with many cookies passes that, and Chromium allows more. */
+const MAX_MESSAGE_HEADERS = 256 * 1024
+/** The front's own server: the caller holds the secret and is on this machine, so a slow route's upload is not cut by a clock. Node ties the headers' clock to the request's, so it is named. */
+export const SERVER_LIMITS = { requestTimeout: 0, headersTimeout: 60_000, maxHeaderSize: MAX_MESSAGE_HEADERS }
 const USERNAME = 'orivon'
 /** The realm a front names in its challenge, which is Orivon's to answer and never the person's. */
 export const FRONT_REALM = 'orivon-route'
@@ -155,7 +159,7 @@ export function connectUrls (host: string, port: number): readonly string[] | un
 }
 
 /** What a road to an HTTP proxy that is sent a plain request as it is makes of the status of the proxy's answer and the values of its `Proxy-Authenticate` headers: a refusal replaces the answer, undefined lets it through. */
-export type ForwardJudge = (status: number, challenges: readonly string[]) => FrontRefusal | undefined
+export type ForwardJudge = (status: number, challenges: readonly string[]) => FrontRefusal | undefined | Promise<FrontRefusal | undefined>
 
 const forwarding = new WeakMap<Socket, ForwardJudge>()
 
@@ -195,6 +199,11 @@ export function refusalPage (reason: string, title = 'Orivon did not load this p
 
 /** The words for an `open` that failed without saying why. */
 const NOT_REACHED = 'Orivon could not reach this site.'
+
+/** The reason phrase to write back: none when it holds what Node refuses to put on a status line. */
+function reasonFor (reason: string | undefined): string {
+  return reason === undefined || /[^\t\x20-\x7e\x80-\xff]/.test(reason) ? '' : reason
+}
 
 /** Why a front with `open` refuses a name a protocol serves, which the page of a tunnel front would not say. */
 export const ROUTED_NAME_NOT_CARRIED = 'Orivon opens this name itself, so it is never sent through your proxy.'
@@ -290,7 +299,7 @@ export async function startRouteFront (options: RouteFrontOptions): Promise<Rout
     }
   }
 
-  const server: Server = createServer((req, res) => {
+  const server: Server = createServer(SERVER_LIMITS, (req, res) => {
     forward(req, res).catch(() => { if (!res.headersSent) res.writeHead(502, OWN_ANSWER).end(); else res.destroy() })
   })
 
@@ -361,6 +370,7 @@ export async function startRouteFront (options: RouteFrontOptions): Promise<Rout
       return
     }
     const carrier = opened.socket
+    const byTunnel = options.open === undefined && (options.integration === undefined || pathOf(target.host) !== 'integration')
     const judge = forwarding.get(carrier)
     if (res.destroyed) { carrier.destroy(); return }
     track(carrier)
@@ -375,10 +385,10 @@ export async function startRouteFront (options: RouteFrontOptions): Promise<Rout
     // The address in the request line is the destination, whatever Host says.
     headers.host = target.authority
     // A proxy that is sent the request as it is takes the address, not the path; a site, or a tunnel to one, takes the path.
-    const upstream = httpRequest({ createConnection: () => carrier, host: target.host, port: target.port, method: req.method, path: judge === undefined ? target.path : `http://${target.authority}${target.path}`, headers })
+    const upstream = httpRequest({ createConnection: () => carrier, host: target.host, port: target.port, method: req.method, path: judge === undefined ? target.path : `http://${target.authority}${target.path}`, headers, maxHeaderSize: MAX_MESSAGE_HEADERS })
     const answered = noteAnswered(target.host, carrier)
-    upstream.on('response', (answer) => {
-      const refusal = judge?.(answer.statusCode ?? 502, answer.headersDistinct['proxy-authenticate'] ?? [])
+    const judged = async (answer: IncomingMessage): Promise<void> => {
+      const refusal = await judge?.(answer.statusCode ?? 502, answer.headersDistinct['proxy-authenticate'] ?? [])
       if (refusal !== undefined) {
         answer.destroy()
         carrier.destroy()
@@ -391,15 +401,26 @@ export async function startRouteFront (options: RouteFrontOptions): Promise<Rout
         const name = answer.rawHeaders[index] ?? ''
         if (!NOT_FORWARDED.has(name.toLowerCase())) forwarded.push(name, answer.rawHeaders[index + 1] ?? '')
       }
-      res.writeHead(answer.statusCode ?? 502, answer.statusMessage, forwarded)
+      try {
+        res.writeHead(answer.statusCode ?? 502, reasonFor(answer.statusMessage), forwarded)
+      } catch {
+        // The head is the far server's to write, and Node refuses some of what one may hold: the page is told so, not left with a cut connection.
+        carrier.destroy()
+        res.writeHead(502, { ...OWN_ANSWER, Connection: 'close', 'Content-Length': 0 }).end()
+        return
+      }
       answer.pipe(res)
       // A body cut short must not leave the client waiting for the rest.
       answer.on('error', () => { res.destroy() })
       answer.on('aborted', () => { res.destroy() })
+    }
+    upstream.on('response', (answer) => {
+      judged(answer).catch(() => { res.destroy(); carrier.destroy() })
     })
     upstream.on('error', () => {
-      if (res.headersSent) res.destroy()
-      else res.writeHead(502, { ...OWN_ANSWER, Connection: 'close', 'Content-Length': 0 }).end()
+      if (res.headersSent) { res.destroy(); return }
+      // Only a stream the tunnel itself carried is blamed on it: `open` and the integration path are other roads.
+      showRefusal(res, 502, byTunnel ? undefined : NOT_REACHED)
     })
     // A route hands its stream over paused (the provider's contract); the request reads it from here on.
     upstream.on('socket', (socket) => { socket.resume() })

@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { OverlayWindow } from '../../overlays/overlay-types.js'
-import { createHttpsWarning, httpsWarningOverlay } from '../https-warning-overlay.js'
+import { CONTINUE_GUARD_MS, createHttpsWarning, httpsWarningOverlay } from '../https-warning-overlay.js'
 import { createHttpsState } from '../https-state.js'
 
 interface Rig {
@@ -10,6 +10,9 @@ interface Rig {
   back: ReturnType<typeof vi.fn>
   closeTab: ReturnType<typeof vi.fn>
   close: ReturnType<typeof vi.fn>
+  /** The sheet reports itself drawn, then the time it takes to be read passes. */
+  seen: () => void
+  wait: (ms: number) => void
 }
 
 function rig (canGoBack: boolean): Rig {
@@ -23,7 +26,11 @@ function rig (canGoBack: boolean): Rig {
     window: { tabs: { getState: () => ({ tabs: [{ id: 'a', canGoBack }] }), navigate, back, closeTab } },
     close
   } as unknown as OverlayWindow
-  return { handler: createHttpsWarning(win, state), state, navigate, back, closeTab, close }
+  let clock = 1000
+  const handler = createHttpsWarning(win, state, () => clock)
+  const wait = (ms: number): void => { clock += ms }
+  const seen = (): void => { handler.request({ type: 'drawn' }); wait(CONTINUE_GUARD_MS) }
+  return { handler, state, navigate, back, closeTab, close, seen, wait }
 }
 
 describe('the https-warning overlay', () => {
@@ -54,6 +61,7 @@ describe('the https-warning overlay', () => {
     it('proceed exempts the host, closes and opens the stored http address', () => {
       const r = rig(true)
       r.handler.show?.({ tabId: 'a' })
+      r.seen()
       r.handler.request({ type: 'proceed' })
       expect(r.state.exemptions.has('site.example')).toBe(true)
       expect(r.close).toHaveBeenCalledTimes(1)
@@ -67,6 +75,31 @@ describe('the https-warning overlay', () => {
       r.handler.request({ type: 'proceed', tabId: 'b' })
       expect(r.navigate).not.toHaveBeenCalled()
       expect(r.state.exemptions.has('evil.example')).toBe(false)
+    })
+
+    it('ignores proceed until the sheet has been on screen for the guard time, and starts it over on a press inside it', () => {
+      const r = rig(true)
+      r.handler.show?.({ tabId: 'a' })
+      r.handler.request({ type: 'proceed' })
+      r.handler.request({ type: 'drawn' })
+      r.wait(CONTINUE_GUARD_MS - 1)
+      r.handler.request({ type: 'proceed' })
+      r.wait(CONTINUE_GUARD_MS - 1)
+      r.handler.request({ type: 'proceed' })
+      expect(r.navigate).not.toHaveBeenCalled()
+      expect(r.state.exemptions.has('site.example')).toBe(false)
+      r.wait(CONTINUE_GUARD_MS)
+      r.handler.request({ type: 'proceed' })
+      expect(r.navigate).toHaveBeenCalledWith('a', 'http://site.example/page')
+    })
+
+    it('a new show waits for its own drawn report', () => {
+      const r = rig(true)
+      r.handler.show?.({ tabId: 'a' })
+      r.seen()
+      r.handler.show?.({ tabId: 'a' })
+      r.handler.request({ type: 'proceed' })
+      expect(r.navigate).not.toHaveBeenCalled()
     })
 
     it('back goes back when there is somewhere to go', () => {
@@ -99,6 +132,7 @@ describe('the https-warning overlay', () => {
       const r = rig(true)
       r.handler.show?.({ tabId: 'a' })
       r.state.failed.clear('a')
+      r.seen()
       r.handler.request({ type: 'proceed' })
       expect(r.close).toHaveBeenCalled()
       expect(r.navigate).not.toHaveBeenCalled()

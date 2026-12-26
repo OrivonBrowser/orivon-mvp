@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { CommandFailed } from '../run-readers.js'
 import type { CommandRunner } from '../run-readers.js'
 import { wpadSource } from '../discovery-sources.js'
-import { BLOB_WITHOUT_252, RESOLV_CONF_STUB, SCUTIL_DNS_BARE, SCUTIL_DNS_JOINED, dhcpBlob, interfaceOptions, parametersValue } from './wpad-output.test-helpers.js'
+import { BLOB_WITHOUT_252, RESOLV_CONF_STUB, SCUTIL_DNS_BARE, SCUTIL_DNS_JOINED, dhcpBlob, interfaceOptions, parametersValue, interfaceLeases } from './wpad-output.test-helpers.js'
 
 const PARAMETERS = 'HKLM\\SYSTEM\\CurrentControlSet\\Services\\Tcpip\\Parameters'
 const hexOf = (data: string): string => dhcpBlob([{ option: 252, data }]).toString('hex').toUpperCase()
@@ -11,6 +11,8 @@ interface Registry {
   options?: string
   domain?: string
   dhcpDomain?: string
+  /** `DhcpIPAddress` of the interfaces, `{guid}` to the address leased; the interfaces in `options` hold `10.0.0.5` unless said. */
+  leases?: ReadonlyArray<{ readonly guid: string, readonly address: string }>
 }
 
 /** A `reg.exe` that answers as the registry of a computer holds it: exit code 1, as the program does, for a value that is not there. */
@@ -19,13 +21,19 @@ function registryRunner (registry: Registry, calls: Array<{ file: string, args: 
     calls.push({ file, args })
     const key = args[1] ?? ''
     const name = args[3]
-    const printed = key === `${PARAMETERS}\\Interfaces` && name === 'DhcpInterfaceOptions' && args[4] === '/s' ? registry.options
+    const leases = registry.leases ?? [...(registry.options ?? '').matchAll(/\\\{(\w+)\}/g)].map((found) => ({ guid: found[1] as string, address: UP }))
+    const printed = key === `${PARAMETERS}\\Interfaces` && name === 'DhcpIPAddress' && args[4] === '/s' && leases.length > 0 ? interfaceLeases(leases)
+      : key === `${PARAMETERS}\\Interfaces` && name === 'DhcpInterfaceOptions' && args[4] === '/s' ? registry.options
       : key === PARAMETERS && name === 'Domain' ? registry.domain
         : key === PARAMETERS && name === 'DhcpDomain' ? registry.dhcpDomain : undefined
     if (printed === undefined) throw new CommandFailed(1)
     return printed
   }
 }
+
+const UP = '10.0.0.5'
+/** The computer's addresses, those of the interfaces that are up. */
+const addresses = (): readonly string[] => ['127.0.0.1', UP]
 
 const never: CommandRunner = async () => { throw new Error('no program is started on this system') }
 
@@ -36,26 +44,36 @@ describe('on Windows, where a proxy script is looked for', () => {
       domain: parametersValue('Domain', 'dept.corp.example.com'),
       dhcpDomain: parametersValue('DhcpDomain', 'lan')
     }
-    expect(await wpadSource('win32', { run: registryRunner(registry), systemRoot: 'C:\\Windows' })()).toEqual([
+    expect(await wpadSource('win32', { addresses, run: registryRunner(registry), systemRoot: 'C:\\Windows' })()).toEqual([
       'http://proxy.corp.example.com/pac',
       'http://wpad.dept.corp.example.com/wpad.dat', 'http://wpad.corp.example.com/wpad.dat', 'http://wpad.example.com/wpad.dat',
       'http://wpad.lan/wpad.dat'
     ])
   })
 
-  it('asks the program under the system folder, three times, for these values and no others', async () => {
+  it('asks the program under the system folder, four times, for these values and no others', async () => {
     const calls: Array<{ file: string, args: readonly string[] }> = []
-    await wpadSource('win32', { run: registryRunner({}, calls), systemRoot: 'D:\\Win' })()
-    expect(calls.map((call) => call.file)).toEqual(Array<string>(3).fill('D:\\Win\\System32\\reg.exe'))
+    await wpadSource('win32', { addresses, run: registryRunner({}, calls), systemRoot: 'D:\\Win' })()
+    expect(calls.map((call) => call.file)).toEqual(Array<string>(4).fill('D:\\Win\\System32\\reg.exe'))
     expect(calls.map((call) => call.args.join(' ')).sort()).toEqual([
       `query ${PARAMETERS} /v DhcpDomain`,
       `query ${PARAMETERS} /v Domain`,
+      `query ${PARAMETERS}\\Interfaces /v DhcpIPAddress /s`,
       `query ${PARAMETERS}\\Interfaces /v DhcpInterfaceOptions /s`
     ])
   })
 
   it('is none on a computer with no DHCP answer and no domain', async () => {
-    expect(await wpadSource('win32', { run: registryRunner({ options: interfaceOptions([{ guid: 'a', hex: BLOB_WITHOUT_252 }]) }) })()).toEqual([])
+    expect(await wpadSource('win32', { addresses, run: registryRunner({ options: interfaceOptions([{ guid: 'a', hex: BLOB_WITHOUT_252 }]) }) })()).toEqual([])
+  })
+
+  it('asks only the interfaces that are up: the lease a network left behind on another one gives no address', async () => {
+    const registry: Registry = {
+      options: interfaceOptions([{ guid: 'a', hex: hexOf('http://old.example.com/pac') }, { guid: 'b', hex: hexOf('http://now.example.com/pac') }]),
+      leases: [{ guid: 'a', address: '192.168.7.20' }, { guid: 'b', address: UP }]
+    }
+    expect(await wpadSource('win32', { addresses, run: registryRunner(registry) })()).toEqual(['http://now.example.com/pac'])
+    expect(await wpadSource('win32', { addresses, run: registryRunner({ ...registry, leases: [] }) })()).toEqual([])
   })
 
   it('is what the other queries gave when one fails or takes too long', async () => {
@@ -63,8 +81,8 @@ describe('on Windows, where a proxy script is looked for', () => {
       if (args.includes('DhcpInterfaceOptions')) throw new CommandFailed(undefined)
       return await registryRunner({ domain: parametersValue('Domain', 'corp.example.com') })(file, args)
     }
-    expect(await wpadSource('win32', { run })()).toEqual(['http://wpad.corp.example.com/wpad.dat', 'http://wpad.example.com/wpad.dat'])
-    expect(await wpadSource('win32', { run: never })()).toEqual([])
+    expect(await wpadSource('win32', { addresses, run })()).toEqual(['http://wpad.corp.example.com/wpad.dat', 'http://wpad.example.com/wpad.dat'])
+    expect(await wpadSource('win32', { addresses, run: never })()).toEqual([])
   })
 })
 

@@ -7,6 +7,9 @@ import { hostOf, INTERNAL_SCHEME, internalUrl, isInternalPageId, MOVED_PAGES, pa
 import type { InternalPageId } from '../pages/internal-pages.js'
 import type { TabRecord } from '../shell/tab-types.js'
 import { isTabTunnelChoice } from '../route/tab-tunnel.js'
+import { isTemporaryRoutePartition } from '../route/temporary-routes.js'
+import { holdsRoute } from '../shell/held-route.js'
+import { partitionForTab } from '../shell/tab-partition.js'
 import type { TabTunnelChoice } from '../route/tab-tunnel.js'
 
 export const MAX_TITLE_LENGTH = 300
@@ -136,6 +139,11 @@ export function snapshotOf (record: TabRecord, wc: WebContents): TabSnapshot | n
   }
   // The page of an integration's dashboard in a tab of its own is served by a session that exists only while it runs: a tab brought back at its address would be a website's.
   if (record.isDashboardTab || record.dashboardUrl !== undefined || wc.isDestroyed()) return null
+  // A website held in a routed session (an app's tunnel, a popup) would open outside it from a written address: the page it left is what comes back.
+  if (holdsRoute(record) && (isTemporaryRoutePartition(record.partition) || partitionForTab(wc.getURL(), record.tunnelChoice) === undefined)) {
+    const left = record.outer?.back.at(-1)
+    return left === undefined ? null : sanitizeSnapshot({ url: left.url, title: left.title, pinned, tunnelChoice: record.tunnelChoice })
+  }
   const title = wc.getTitle()
   // A reader tab's article is held in memory with the tab: what comes back is the page it was read from.
   if (record.internalPage === 'reader') {

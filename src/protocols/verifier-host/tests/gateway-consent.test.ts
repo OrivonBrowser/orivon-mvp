@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { CONSENT_LIFE_MS, CONSENT_PATH, SourceConsent } from '../gateway-consent.js'
+import { CONSENT_LIFE_MS, CONSENT_PATH, SourceConsent, consentKey } from '../gateway-consent.js'
 
 const SITE = 'https://a.eth'
 const GATEWAYS_ROW = 'a-row-set-to-ask'
@@ -47,6 +47,21 @@ describe('the source consent', () => {
     expect(consent.pending(SITE)).toBeUndefined()
   })
 
+  it('takes a token no more once its yes has been used by a load, and the next page carries another', () => {
+    const consent = new SourceConsent()
+    const token = consent.tokenFor(SITE, GATEWAYS_ROW)
+    const other = consent.tokenFor(SITE, NODE_ROW)
+    consent.grant(SITE, GATEWAYS_ROW, token)
+    // A second click before the load has taken the yes is the same yes.
+    expect(consent.grant(SITE, GATEWAYS_ROW, token)).toBe(true)
+    expect(consent.take(SITE, GATEWAYS_ROW)).toBe(true)
+    expect(consent.grant(SITE, GATEWAYS_ROW, token)).toBe(false)
+    expect(consent.tokenFor(SITE, GATEWAYS_ROW)).not.toBe(token)
+    expect(consent.grant(SITE, GATEWAYS_ROW, consent.tokenFor(SITE, GATEWAYS_ROW))).toBe(true)
+    // The page of another tab that offers another row keeps its own token.
+    expect(consent.grant(SITE, NODE_ROW, other)).toBe(true)
+  })
+
   it('asks again for a second press, and forgets a yes no load used', () => {
     let now = 1_000
     const consent = new SourceConsent(() => now)
@@ -73,5 +88,14 @@ describe('the source consent', () => {
     const earlier = new SourceConsent()
     const later = new SourceConsent()
     expect(later.grant(SITE, GATEWAYS_ROW, earlier.tokenFor(SITE, GATEWAYS_ROW))).toBe(false)
+  })
+})
+
+describe('what a yes is kept under', () => {
+  it('is the site on its own for a direct tab, and the route with the site for a tunnelled one', () => {
+    expect(consentKey(SITE, 'direct')).toBe(SITE)
+    expect(consentKey(SITE, 'nym')).not.toBe(SITE)
+    expect(consentKey(SITE, 'nym')).not.toBe(consentKey(SITE, 'socks5'))
+    expect(consentKey(undefined, 'nym')).toBeUndefined()
   })
 })

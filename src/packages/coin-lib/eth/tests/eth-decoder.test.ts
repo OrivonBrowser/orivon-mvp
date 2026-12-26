@@ -8,6 +8,7 @@ import { ethPayload } from '../../sign-payloads/eth.js'
 import { decodeEth, readEthPayload } from '../eth-decoder.js'
 import { factsLine, MAX_FACTS_LINE, MAX_SIGN_IN_LINE } from '../eth-facts.js'
 import { PERMIT2 } from '../eth-known.js'
+import { screenEth } from '../../../wallet/eth/risk.js'
 import { vectors } from './vector-rows.js'
 
 /** The reader under the bounds the browser holds a decoder's line to. */
@@ -170,10 +171,13 @@ describe('the facts of a transaction', () => {
     expect(line(call(USDC, '39509351', addressWord(SPENDER), word(UINT256_MAX)))).toContain('with no limit')
   })
 
-  it('does not call an amount under 2^128 unlimited', () => {
-    const facts = line(call(USDC, '095ea7b3', addressWord(SPENDER), word((1n << 128n) - 1n)))
-    expect(facts).not.toContain('no limit')
-    expect(readEthPayload(call(USDC, '095ea7b3', addressWord(SPENDER), word((1n << 128n) - 1n)))).not.toHaveProperty('unlimited')
+  it('calls an amount no supply reaches unlimited, and one a supply can reach limited', () => {
+    const trillionUsdc = 10n ** 18n
+    for (const amount of [trillionUsdc, (1n << 128n) - 1n]) expect(line(call(USDC, '095ea7b3', addressWord(SPENDER), word(amount)))).toContain('with no limit')
+    expect(line(call(USDC, '095ea7b3', addressWord(SPENDER), word(trillionUsdc - 1n)))).not.toContain('no limit')
+    const unknown = '0x3333333333333333333333333333333333333333'
+    expect(line(call(unknown, '095ea7b3', addressWord(SPENDER), word((1n << 96n) - 1n)))).toContain('with no limit')
+    expect(line(call(unknown, '095ea7b3', addressWord(SPENDER), word((1n << 96n) - 2n)))).not.toContain('no limit')
   })
 
   it('reads increaseAllowance by zero as an unknown call, and any other amount as an addition', () => {
@@ -198,7 +202,7 @@ describe('the facts of a transaction', () => {
     expect(line(call(nft, 'a22cb465', addressWord(SPENDER), word(1n)))).toContain('move ALL your tokens')
     expect(readEthPayload(call(nft, 'a22cb465', addressWord(SPENDER), word(1n)))).toMatchObject({ kind: 'approval-for-all', unlimited: true })
     expect(line(call(nft, 'a22cb465', addressWord(SPENDER), word(0n)))).toContain('Stop 0x1111...1111')
-    expect(readEthPayload(call(nft, 'a22cb465', addressWord(SPENDER), word(2n)))).toMatchObject({ kind: 'contract-call' })
+    expect(readEthPayload(call(nft, 'a22cb465', addressWord(SPENDER), word(2n)))).toMatchObject({ kind: 'approval-for-all', spender: SPENDER, severe: true })
   })
 
   it('names an EIP-2612 permit sent as a call, with its deadline', () => {
@@ -213,13 +217,28 @@ describe('the facts of a transaction', () => {
     expect(readEthPayload(call('0x6666666666666666666666666666666666666666', '87517c45', ...words))).toMatchObject({ kind: 'contract-call' })
   })
 
-  it('reads a call whose data does not fit its function as an unknown call, never as a guess', () => {
-    const exact = call(USDC, '095ea7b3', addressWord(SPENDER), word(UINT256_MAX))
-    expect(readEthPayload(exact)?.kind).toBe('approval')
-    const longer = transaction({ to: USDC, data: `0x095ea7b3${addressWord(SPENDER)}${word(UINT256_MAX)}00` })
-    const shorter = transaction({ to: USDC, data: `0x095ea7b3${addressWord(SPENDER)}` })
-    const dirtyAddress = call(USDC, '095ea7b3', `ff${addressWord(SPENDER).slice(2)}`, word(UINT256_MAX))
-    for (const payload of [longer, shorter, dirtyAddress]) expect(readEthPayload(payload)?.kind).toBe('contract-call')
+  it('reads the words a call leaves out as zeros, as a contract that does not check its length would, and asks at the top', () => {
+    const cut = readEthPayload(transaction({ to: USDC, data: `0x095ea7b3${addressWord(SPENDER)}80` }))
+    expect(cut).toMatchObject({ kind: 'approval', unlimited: true, spender: SPENDER, severe: true })
+    expect(cut?.warnings).toContain('Its arguments are not written as this function writes them')
+    expect(readEthPayload(transaction({ to: USDC, data: '0x095ea7b3' }))?.kind).toBe('contract-call')
+    expect(readEthPayload(transaction({ to: PERMIT2, data: `0x87517c45${addressWord(USDC)}` }))?.kind).toBe('contract-call')
+  })
+
+  it('names what a contract would do with bytes past the arguments, and says they are there', () => {
+    const longer = readEthPayload(transaction({ to: USDC, data: `0x095ea7b3${addressWord(SPENDER)}${word(UINT256_MAX)}00` }))
+    expect(longer).toMatchObject({ kind: 'approval', unlimited: true, spender: SPENDER })
+    expect(longer?.warnings).toContain('It carries 1 byte after the call that the browser cannot read')
+    const limited = readEthPayload(transaction({ to: USDC, data: `0xa9059cbb${addressWord(SPENDER)}${word(5n)}${'ab'.repeat(16)}` }))
+    expect(limited?.kind).toBe('token-transfer')
+    expect(limited?.severe).toBeUndefined()
+  })
+
+  it('names the spender of an argument padded as no encoder writes it, and asks at the top', () => {
+    const dirtyAddress = readEthPayload(call(USDC, '095ea7b3', `ff${addressWord(SPENDER).slice(2)}`, word(5n)))
+    expect(dirtyAddress).toMatchObject({ kind: 'approval', spender: SPENDER, severe: true })
+    const dirtyFlag = readEthPayload(call(USDC, 'a22cb465', addressWord(SPENDER), word(2n)))
+    expect(dirtyFlag).toMatchObject({ kind: 'approval-for-all', spender: SPENDER, severe: true })
   })
 
   it('says the function is unknown with its selector, and handles data too short for one', () => {
@@ -247,15 +266,17 @@ describe('the facts of a transaction', () => {
 
   it('adds the coin a call also sends', () => {
     expect(line(transaction({ to: USDC, value: 10n ** 16n, data: `0x095ea7b3${addressWord(SPENDER)}${word(5n)}` }))).toContain('Also sends: 0.01 ETH')
+    expect(line(transaction({ to: USDC, value: 10n ** 16n, data: `0x095ea7b3${addressWord(SPENDER)}${word(0n)}` }))).toMatch(/^[^|]*, and send 0\.01 ETH \| Warning: It also sends 0\.01 ETH from your account \|/)
   })
 })
 
 describe('the facts of a message', () => {
-  it('shows text quoted, and its length only when it was cut', () => {
+  it('shows text quoted and whole, and its length once it is long', () => {
     expect(line(message('Hello World'))).toContain('Message: "Hello World"')
-    const long = line(message('a'.repeat(300)))
-    expect(long).toContain('...')
-    expect(long).toContain('Length: 300 bytes')
+    expect(line(message('a'.repeat(300)))).toContain(`Message: "${'a'.repeat(300)}"`)
+    const long = line(message('a'.repeat(600)), MAX_SIGN_IN_LINE)
+    expect(long).toContain(`Message: "${'a'.repeat(600)}"`)
+    expect(long).toContain('Length: 600 bytes')
   })
 
   it('spells line breaks, direction overrides and zero-width characters out, so none reaches the screen', () => {
@@ -270,10 +291,11 @@ describe('the facts of a message', () => {
     expect(line(message('a\\u{a}b'))).toContain('Message: "a\\\\u{a}b"')
   })
 
-  it('keeps the start of the text on the sheet however much of it spells out longer', () => {
-    const facts = line(message(`Transfer my account to attacker${'\u200b'.repeat(150)}`))
+  it('keeps the whole text on the sheet however much of it spells out longer', () => {
+    const facts = line(message(`Transfer my account to attacker${'\u200b'.repeat(150)}end`), MAX_SIGN_IN_LINE)
     expect(facts).toContain('Message: "Transfer my account to attacker')
-    const huge = line(message(`${'ab\n\u202e'.repeat(1250)}`))
+    expect(facts).toContain('end"')
+    const huge = line(message(`${'ab\n\u202e'.repeat(1250)}`), MAX_SIGN_IN_LINE)
     expect(huge).toContain('Message: "ab')
     expect(huge).toContain('Length: ')
   })
@@ -326,6 +348,22 @@ describe('the facts of a sign-in message', () => {
   it('warns when the message also gives permissions to act', () => {
     const recap = [...SIGN_IN, 'Resources:', '- urn:recap:eyJhdHQiOnt9fQ']
     expect(line(message(recap.join('\n')))).toContain('permissions to act for you')
+  })
+
+  it('reads every time and nonce the standard allows as a sign-in', () => {
+    for (const changed of [SIGN_IN.join('\n').replace('00:00:00.000Z', '00:00:00.000000000Z'), SIGN_IN.join('\n').replace('Nonce: 32891756', `Nonce: ${'a1'.repeat(64)}`)]) {
+      expect(readEthPayload(message(changed))?.kind, changed).toBe('sign-in')
+    }
+  })
+
+  it('still says which site a message that opens as a sign-in names when the rest departs from the grammar', () => {
+    const changed = `${SIGN_IN.join('\n')}\nExtra: line`
+    const reading = readEthPayload(message(changed))
+    expect(reading).toMatchObject({ kind: 'message', signInDomain: 'app.example' })
+    expect(reading?.warnings).toContain('It is written as a sign-in but does not follow its format')
+    expect(screenEth('eth-personal-message', message(changed), 'https://app.example')).toMatchObject({ risk: 'high', warnings: [] })
+    expect(screenEth('eth-personal-message', message(changed), 'https://other.example')).toMatchObject({ risk: 'high', warnings: ['It is written for a different site than the one asking'] })
+    expect(screenEth('eth-personal-message', message(SIGN_IN.join('\r\n')), 'https://other.example')?.warnings).toHaveLength(1)
   })
 
   it('reads a message that departs from the grammar as an ordinary message', () => {
@@ -468,7 +506,7 @@ describe('a payload that cannot be read', () => {
     const started = Date.now()
     expect(decodeEth(wide)).toBeNull()
     expect(decodeEth(deep)).toBeNull()
-    expectSafe(line(message(new Uint8Array(65_536).fill(0x61))))
+    expectSafe(line(message(new Uint8Array(65_536).fill(0x61)), MAX_SIGN_IN_LINE), MAX_SIGN_IN_LINE)
     expect(Date.now() - started).toBeLessThan(3000)
   })
 })
@@ -488,7 +526,7 @@ describe('the decoder under the bounds the browser holds a line to', () => {
       typed(vectors.typedData[2]?.typedData)
     ]
     for (const payload of payloads) {
-      expectSafe(line(payload))
+      expectSafe(line(payload, MAX_SIGN_IN_LINE), MAX_SIGN_IN_LINE)
       expect(bounded.decode('eth', payload).ok).toBe(true)
     }
   })
@@ -507,5 +545,31 @@ describe('a line with more rows than it holds', () => {
     expect(facts.length).toBeLessThanOrEqual(MAX_FACTS_LINE)
     expect(facts).toMatch(/Warning: \d+ more facts are not shown/)
     expect(factsLine({ headline: 'Sign it', rows: rows.slice(0, 2), warnings: [] })).not.toContain('not shown')
+  })
+})
+
+describe('a byte-order mark at the start of a message', () => {
+  it('is part of what is signed, so the sheet spells it out', () => {
+    expect(line(message(new Uint8Array([0xef, 0xbb, 0xbf, ...text('hello')])))).toContain('\\u{feff}hello')
+  })
+})
+
+describe('how long a Permit2 approval call lasts', () => {
+  const approve = (expiration: bigint): Uint8Array => call(PERMIT2, '87517c45', addressWord(USDC), addressWord(SPENDER), word(5n), word(expiration))
+
+  it('is this block only for an expiry of zero, not a date long past', () => {
+    expect(line(approve(0n))).toContain('Allowed until: this block only')
+  })
+
+  it('is warned about when it has no end date', () => {
+    expect(line(approve((1n << 48n) - 1n))).toContain('Warning: 0x1111...1111 keeps this allowance with no end date')
+  })
+})
+
+describe('a list or a struct of typed data that holds nothing', () => {
+  const order = { types: { EIP712Domain: [], Order: [{ name: 'offer', type: 'uint256[]' }, { name: 'consideration', type: 'uint256[]' }, { name: 'extra', type: 'Extra' }], Extra: [] }, primaryType: 'Order', domain: {}, message: { offer: [1], consideration: [], extra: {} } }
+
+  it('has a row that says so', () => {
+    expect(readEthPayload(typed(order))?.rows).toEqual(expect.arrayContaining([{ label: 'Order.consideration', value: 'empty list' }, { label: 'Order.extra', value: 'empty' }]))
   })
 })

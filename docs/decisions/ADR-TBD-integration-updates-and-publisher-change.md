@@ -101,12 +101,15 @@ running behind a router that skips it.
   names it; the hosts are stopped first, and every record of the site then switches in one write. A write the disk refuses, or a
   step that stops after the pin, puts the old tree back, so the records still name files that are held and the hosts start. The old
   tree takes disk room until the move completes or is undone.
+- **A name whose pointers cannot be proven is not moved unasked.** Files a pointer nobody proved names (a DNSLink, a reader's
+  word) are not moved by a look whatever the site's publisher reads as, unless the site is its own content.
 - **A name whose pointers cannot be proven is not updated.** A `.eth` name whose contenthash leads through a DNSLink, or whose
   node cannot prove its answers, never has every pointer verified, so its integrations are not moved by an update: the person
   removes them and adds them again, which asks the install's question.
-- **A version that asks for nothing more is not applied.** Its files do not move until a version that asks does, or a new
-  integration of the site needs them (then the update is asked first, with no rows). A narrower or renamed declaration keeps the
-  accepted snapshot.
+- **A version that asks for nothing more moves only its files, and only where it can.** A look moves them, after the publisher is
+  read again and the new files pass their tests, when every integration is declared as accepted; a declaration that differs
+  without asking for more (a rename, a narrower list) keeps the accepted snapshot until a version that asks. An Account or a
+  Crypto asks. For a site whose publisher cannot be read (an ordinary `https` address) nothing says who served the new files.
 - **A changed definition of a standard is blunt.** The grants on its code are taken from every site and integration, and they are
   asked again at the next use.
 - **Review is the person's word, not a proof.** A stopped integration comes back when the person accepts what is read at that

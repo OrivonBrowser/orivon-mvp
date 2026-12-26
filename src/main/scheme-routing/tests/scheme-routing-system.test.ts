@@ -24,7 +24,8 @@ function setup (options: { entries?: readonly IntegrationEntry[], withEntries?: 
     queue: new OpenUrlQueue(),
     chooseApp: async () => ({ kind: 'cancel' as const }),
     confirmDefault: async () => true,
-    showApp: () => {},
+    showApp: () => undefined,
+    takeActivation: () => true,
     ...(options.withEntries === false ? {} : { entries: () => entries })
   })
   const choose = (scheme: string, choice: 'ask' | 'system'): void => {
@@ -89,7 +90,7 @@ describe('a private window where the person chose an app for a kind of link and 
     const choices = new SchemeChoices(null, Date.now, service)
     const { routing } = createSchemeRouting({
       apps: createAppDirectory(() => undefined), choices, queue: new OpenUrlQueue(), chooseApp: async () => ({ kind: 'cancel' as const }),
-      confirmDefault: async () => true, showApp: () => {}, entries: () => service.entries()
+      confirmDefault: async () => true, showApp: () => undefined, takeActivation: () => true, entries: () => service.entries()
     })
     const commands = linkChoiceCommands(service, () => false, (scheme) => { choices.supersede(scheme) })
     choices.set('magnet', APP)

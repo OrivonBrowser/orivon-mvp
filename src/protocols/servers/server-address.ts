@@ -15,10 +15,10 @@ const NEVER_RESOLVES = /\.invalid$/i
 /** The longest address a setting holds. */
 export const MAX_ADDRESS_LENGTH = 2048
 
-/** Whether `host` is a name that reaches this computer or Orivon's own verifier: `localhost`, anything under it, and a name the verifier serves or is to serve (a protocol's host, or one under a namespace an installed resolver claims) in any spelling, the root dot included. */
+/** Whether `host` is a name that reaches this computer or Orivon's own verifier: `localhost`, anything under it, and a name the verifier serves or is to serve (a protocol's host, or one under a namespace an installed resolver claims) in any spelling, the root dot included. An internet name a resolver above the engine decides is still a server on the internet. */
 export function namesThisComputer (host: string): boolean {
   const bare = host.replace(/\.+$/, '')
-  return bare === 'localhost' || bare.endsWith('.localhost') || ADDRESSES.onIntegrationPath(host)
+  return bare === 'localhost' || bare.endsWith('.localhost') || ADDRESSES.namesOfTheVerifier(host)
 }
 
 /** Whether a server's host, address literal or name, could be on the internet: no loopback, private, link-local or reserved literal, and no name that is this computer's, a local network's, one that never resolves, a single label or a spelling with a trailing dot. A name is judged by its spelling, never by what it resolves to, so one that resolves to a private address is taken (T12). */

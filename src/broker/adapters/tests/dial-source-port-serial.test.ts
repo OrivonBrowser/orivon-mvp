@@ -1,5 +1,5 @@
-// A dial from a given port tries the addresses of a name one at a time. Two sockets bound to one port at once is an address-in-use failure on Windows,
-// so a second address raced beside the first would fail at the bind instead of connecting. Without a port the addresses race as they always did.
+// A dial from a given port races the addresses of a name as any other does. Two sockets bound to one port at once is an address-in-use failure on Windows,
+// so an address refused the port while another attempt holds it is tried again once that attempt is over.
 
 import { EventEmitter } from 'node:events'
 import { createServer } from 'node:net'
@@ -53,16 +53,30 @@ afterEach(() => {
 })
 
 describe('dialTcp over the addresses of a name', () => {
-  it('from a given port starts the next address only once the one running has failed, and a failure to bind does not fail a dial the next address wins', async () => {
+  it('from a given port tries an address again that was refused the port while a slow one held it', async () => {
+    const slow = pending(SLOW)
+    const refused = pending(FAST)
+    const port = await serve()
+    const dialing = dialTcp([SLOW, FAST], port, new AbortController().signal, FROM)
+    await vi.advanceTimersByTimeAsync(DIAL_STAGGER_MS)
+    refused.emit('error', errno('EADDRINUSE'))
+    net.fakes.delete(FAST)
+    await vi.advanceTimersByTimeAsync(DIAL_STAGGER_MS * 4)
+    expect(hosts()).toEqual([SLOW, FAST])
+    slow.emit('error', errno('ETIMEDOUT'))
+    const dialed = await dialing
+    expect(net.calls.map((call) => [call.host, call.localPort])).toEqual([[SLOW, FROM], [FAST, FROM], [FAST, FROM]])
+    expect(dialed.localPort).toBe(FROM)
+    await dialed.destroy('closed')
+  })
+
+  it('from a given port reaches the next address although the first never answers', async () => {
     const slow = pending(SLOW)
     const port = await serve()
     const dialing = dialTcp([SLOW, FAST], port, new AbortController().signal, FROM)
-    await vi.advanceTimersByTimeAsync(DIAL_STAGGER_MS * 4)
-    expect(hosts()).toEqual([SLOW])
-    slow.emit('error', errno('EADDRINUSE'))
+    await vi.advanceTimersByTimeAsync(DIAL_STAGGER_MS)
     const dialed = await dialing
-    expect(net.calls.map((call) => [call.host, call.localPort])).toEqual([[SLOW, FROM], [FAST, FROM]])
-    expect(dialed.localPort).toBe(FROM)
+    expect(slow.destroy).toHaveBeenCalled()
     await dialed.destroy('closed')
   })
 

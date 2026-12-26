@@ -30,19 +30,19 @@ export async function withdrawnUnder (publishOps: Pick<PublishOps, 'run'>, space
 
 export interface SiteLetGoDeps {
   readonly publishOps: Pick<PublishOps, 'run'>
-  /** Lets go of the names the site keeps put again. */
-  readonly forgetNames: (id: string) => Promise<unknown>
+  /** Lets go of the names the site keeps put again: false while the node has not let go of one. */
+  readonly forgetNames: (id: string) => Promise<boolean>
   /** Told once the keys were asked about, so what keeps the node running can look again at what it still holds. */
   readonly changed?: () => void
 }
 
-/** Lets go of what is kept under `id` once a Delete ended it: the names it kept put again, then every key the node made for it. False when the node could not be asked or kept a key: the id stays pending. */
+/** Lets go of what is kept under `id` once a Delete ended it: the names it kept put again, then every key the node made for it. False when the node could not be asked, or kept a name or a key: the id stays pending. */
 export async function siteLetGo (deps: SiteLetGoDeps, id: string, space: string | undefined): Promise<boolean> {
-  await deps.forgetNames(id)
+  const namesGone = await deps.forgetNames(id)
   const listed = await deps.publishOps.run({ space, siteId: id, op: { op: 'keys' }, deadlineMs: DEADLINE_MS })
-  if (!listed.ok) return listed.failure === 'refused'
+  if (!listed.ok) return namesGone && listed.failure === 'refused'
   if (listed.published.op !== 'keys') return false
-  let gone = true
+  let gone = namesGone
   for (const { label } of listed.published.keys) {
     const reply = await deps.publishOps.run({ space, siteId: id, op: { op: 'key-delete', label }, deadlineMs: DEADLINE_MS })
     if (!reply.ok && reply.failure !== 'not-found') gone = false

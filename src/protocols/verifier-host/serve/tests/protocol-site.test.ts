@@ -292,6 +292,28 @@ describe('a row\'s mount served as a site', () => {
     await expect(silent.site.open('/z')).rejects.toBeInstanceOf(ResolutionError)
   })
 
+  it('takes a later good answer for a path it once answered with a temporary error', async () => {
+    let down = true
+    const body = bytesOf(5)
+    const { site } = harness({}, { read: () => down ? { status: 503, headers: [], size: 4, bytes: bytesOf(4), end: true } : { status: 200, headers: [], size: 5, bytes: body, end: true } })
+    expect((await site.open('/a.png')).status).toBe(503)
+    down = false
+    const again = await site.open('/a.png')
+    expect(again.status).toBe(200)
+    expect(await drain(again)).toHaveLength(5)
+    expect(site.ddoc().status).toBe('unchecked')
+  })
+
+  it('says a temporary error in the middle of an answer is a source that could not be reached, not a failed check', async () => {
+    let down = false
+    const body = bytesOf(2 * MIB)
+    const { site } = harness({}, { read: (call) => down && call.offset > 0 ? { status: 503, headers: [], size: body.length, bytes: new Uint8Array(0), end: false } : { status: 200, headers: [], size: body.length, bytes: body.subarray(call.offset, call.offset + call.length), end: call.offset + call.length >= body.length } })
+    const file = await site.open('/m')
+    down = true
+    await expect(drain(file)).rejects.toMatchObject({ failure: 'unavailable' })
+    expect(site.ddoc().status).toBe('unchecked')
+  })
+
   it('reads again, not from memory, when the path or the query is another', async () => {
     const { site, calls } = harness({ '/a': { body: bytesOf(4) }, '/b': { body: bytesOf(4) } })
     await drain(await site.open('/a'))

@@ -189,3 +189,59 @@ describe('the wait for the person', () => {
     expect(node.calls).toEqual([])
   })
 })
+
+describe('a call the floors confirm, of a code no sheet of the browser asks about', () => {
+  const spending = (): StandardModule => module((json) => { delete json.groups.publish.confirmEachCall; json.groups.publish.section = 'account' })
+
+  it('is put to the person every time with no mark, and nothing is sent when they say no', async () => {
+    const node = provider()
+    const asked: ConfirmEachCallAsk[] = []
+    const router = build([spending()], node, () => async (ask) => { asked.push(ask); return asked.length === 1 ? 'go' : 'declined' })
+    await expect(router.call(callOf('announce', ['bafy-one']), never)).resolves.toBe(true)
+    expect(await codeOf(router.call(callOf('announce', ['bafy-one']), never))).toBe('denied')
+    expect(asked.map((ask) => ask.confirmed)).toMatchObject([{ floor: true, address: undefined }, { floor: true }])
+    expect(node.calls).toEqual(['announce'])
+  })
+
+  it('is put to the person for a function that reaches an Account, whatever its section', async () => {
+    const node = provider()
+    const router = build([module((json) => { delete json.groups.publish.confirmEachCall; json.functions.listed.effect = 'account' })], node, () => async () => 'declined')
+    expect(await codeOf(router.call(callOf('listed', []), never))).toBe('denied')
+    await expect(router.call(callOf('announce', ['bafy-one']), never)).resolves.toBe(true)
+  })
+
+  it('is not put to the person when all that could answer it only reads, so its answer comes at once', async () => {
+    const reader = { ...provider(), onlyReads: true as const, call: async () => { throw Object.assign(new Error('it only reads'), { code: 'unavailable' }) } }
+    const ask = vi.fn(async () => 'go' as ConfirmVerdict)
+    const router = build([spending()], reader, () => ask)
+    expect(await codeOf(router.call(callOf('announce', ['bafy-one']), never))).toBe('unavailable')
+    expect(ask).not.toHaveBeenCalled()
+  })
+
+  it('is put to the person when one of those that could answer it does more than read, wherever it stands', async () => {
+    const reader = { ...provider(), onlyReads: true as const }
+    const signer = { ...provider(), id: 'signer' }
+    for (const list of [[reader, signer], [signer, reader]]) {
+      const ask = vi.fn(async () => 'declined' as ConfirmVerdict)
+      const router = createStandardRouter({ registry: createStandardRegistry([spending()]).asView(), providers: { providersFor: () => list, coreFor: () => [] }, now: Date.now, confirmEach: () => ask })
+      expect(await codeOf(router.call(callOf('announce', ['bafy-one']), never))).toBe('denied')
+      expect(ask).toHaveBeenCalledOnce()
+    }
+    expect([...reader.calls, ...signer.calls]).toEqual([])
+  })
+
+  it('is put to the person all the same when its standard marks it, whoever could answer it', async () => {
+    const ask = vi.fn(async () => 'declined' as ConfirmVerdict)
+    const router = build([module()], { ...provider(), onlyReads: true }, () => ask)
+    expect(await codeOf(router.call(callOf('announce', ['bafy-one']), never))).toBe('denied')
+    expect(ask).toHaveBeenCalledOnce()
+  })
+
+  it('is refused when nothing can ask, a stream of it included', async () => {
+    const node = provider()
+    const router = build([spending()], node, undefined)
+    expect(await codeOf(router.call(callOf('announce', ['bafy-one']), never))).toBe('unavailable')
+    expect(await codeOf(router.stream(callOf('watch', []), never))).toBe('unavailable')
+    expect(node.calls).toEqual([])
+  })
+})

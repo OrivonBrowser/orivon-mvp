@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { CALL_WORDS, INITIAL, THOUGHT_WORDS, checkpointChanges, checkpointTitle, compactedWords, latestTask, reduce, restoreQuestion, shownItems, shownMessages, taskControl, taskHeading, thinkingKey, usageLine, waiting, workspaceLine, worthShowing } from '../panel-model.js'
+import { CALL_WORDS, CUT_WORDS, INITIAL, THOUGHT_WORDS, checkpointChanges, checkpointTitle, compactedWords, latestTask, heldWords, reduce, restoreQuestion, shownItems, shownMessages, taskControl, taskHeading, thinkingKey, usageLine, waiting, workspaceLine, worthShowing } from '../panel-model.js'
 import type { PanelEvent, PanelState, ShownTask } from '../panel-model.js'
 import type { HostMessage } from '../protocol.js'
 import { NO_TASKS } from '../bounds.js'
@@ -7,10 +7,31 @@ import type { StoredCall, StoredConversation, StoredStep, StoredTask } from '../
 import type { CheckpointInfo } from '../workspace/store.js'
 
 const conversation = (messages: StoredConversation['messages'] = [{ role: 'user', text: 'hi' }]): StoredConversation => ({ id: 'a', title: 'hi', createdAt: 1, updatedAt: 1, messages })
-const host = (message: HostMessage): PanelEvent => ({ kind: 'host', message })
+/** A message this panel asked for. */
+const host = (message: HostMessage): PanelEvent => ({ kind: 'host', message, mine: true })
+/** A message the panel did not ask for: a change to a task under way, or the answer to another window's panel. */
+const update = (message: HostMessage): PanelEvent => ({ kind: 'host', message })
 const run = (events: readonly PanelEvent[], from: PanelState = INITIAL): PanelState => events.reduce(reduce, from)
 
 describe('what the built-in agent panel shows', () => {
+  it('leaves the person where they are while a task under way goes on', () => {
+    const shown = run([host({ type: 'conversation', conversation: conversation(), streaming: '' })])
+    const changed = conversation([{ role: 'user', text: 'hi' }, { role: 'assistant', text: 'more' }])
+    for (const view of ['files', 'list', 'record'] as const) {
+      const after = run([{ kind: 'show', view }, { kind: 'ask-restore', seq: 1 }, update({ type: 'conversation', conversation: changed, streaming: 'x' })], shown)
+      expect(after).toMatchObject({ view, restoring: 1, streaming: { id: 'a', text: 'x' } })
+      expect(after.current?.messages).toHaveLength(2)
+    }
+    const other = run([update({ type: 'conversation', conversation: { ...changed, id: 'b' }, streaming: 'y' })], shown)
+    expect(other).toMatchObject({ view: 'chat', current: { id: 'a' }, streaming: null })
+    expect(run([update({ type: 'conversation', conversation: changed, streaming: '' })]).current).toBeNull()
+  })
+
+  it('shows the conversation the person opened or sent to, whatever was on show', () => {
+    const state = run([host({ type: 'conversation', conversation: conversation(), streaming: '' }), { kind: 'show', view: 'list' }, host({ type: 'conversation', conversation: { ...conversation(), id: 'b' }, streaming: '' })])
+    expect(state).toMatchObject({ view: 'chat', current: { id: 'b' } })
+  })
+
   it('starts not connected, on a conversation that has not begun', () => {
     expect(INITIAL).toMatchObject({ connected: false, view: 'chat', current: null, busy: false })
   })
@@ -84,7 +105,7 @@ describe('what the built-in agent panel shows', () => {
     const recording = reduce(shown, { kind: 'show', view: 'record' })
     expect(recording.view).toBe('record')
     const changed = { ...conversation(), updatedAt: 2 }
-    expect(run([host({ type: 'conversation', conversation: changed, streaming: '' })], recording).view).toBe('record')
+    expect(run([update({ type: 'conversation', conversation: changed, streaming: '' })], recording).view).toBe('record')
     expect(run([host({ type: 'conversation', conversation: { ...changed, id: 'b' }, streaming: '' })], recording).view).toBe('chat')
     expect(reduce(recording, { kind: 'new' })).toMatchObject({ view: 'chat', current: null })
   })
@@ -107,6 +128,12 @@ const taskOf = (state: StoredTask['state'], steps: readonly StoredStep[], more: 
 const withTask = (task: StoredTask, messages: StoredConversation['messages'] = [{ role: 'user', text: 'hi' }]): StoredConversation => ({ ...conversation(messages), tasks: [task] })
 
 describe('what the built-in agent panel shows of a task', () => {
+  it('says why a task was cut off at the output limit', () => {
+    const state = run([host({ type: 'conversation', conversation: withTask(taskOf('token-limit', [plain], { cut: true })), streaming: '' })])
+    const card = shownItems(state).find((item) => item.kind === 'task')
+    expect(card?.kind === 'task' ? card.task.failure : null).toBe(CUT_WORDS)
+  })
+
   it('draws no card for a plain answer, which needs none', () => {
     expect(worthShowing(taskOf('done', [plain]))).toBe(false)
     expect(worthShowing(taskOf('stopped', [plain]))).toBe(false)
@@ -438,5 +465,22 @@ describe('what the built-in agent panel shows of a task whose older steps keep n
     const state = run([{ kind: 'sent' }, host({ type: 'conversation', conversation: withTask(running), streaming: '' }), { kind: 'steered' }, { kind: 'steered' }])
     const card = shownItems(state).find((item) => item.kind === 'task')
     expect(card?.kind === 'task' ? card.task.unread : -1).toBe(1)
+  })
+})
+
+describe('a panel while another panel has a task under way', () => {
+  it('shows the task as soon as it starts, and keeps showing it when its own message is refused or another request fails', () => {
+    let state = run([host({ type: 'ready', busy: null }), host({ type: 'busy', id: 'a' })])
+    expect(state.busy).toBe(true)
+    state = run([{ kind: 'sent' }, host({ type: 'failed', id: 'a', code: 'busy', message: 'The agent is still working.' }), host({ type: 'failed', id: 'gone', code: 'unavailable', message: 'gone' })], state)
+    expect(state).toMatchObject({ busy: true, running: 'a', error: 'gone' })
+    expect(run([host({ type: 'failed', id: 'a', code: 'provider', message: 'no answer' })], state)).toMatchObject({ busy: false, running: null })
+    expect(run([host({ type: 'busy', id: null })], state)).toMatchObject({ busy: false, running: null })
+  })
+
+  it('puts back the words of a message the hidden page did not take, and only in the panel that sent it', () => {
+    const refusal = { type: 'failed', id: 'a', code: 'busy', message: 'no', for: 'p1' } as const
+    expect(heldWords('hello', refusal, 'p1')).toEqual({ held: null, restore: 'hello' })
+    expect(heldWords('hello', refusal, 'p2')).toEqual({ held: 'hello', restore: null })
   })
 })

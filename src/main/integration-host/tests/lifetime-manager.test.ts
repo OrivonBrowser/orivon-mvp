@@ -423,6 +423,16 @@ describe('a host that failed and is not up', () => {
   })
 })
 
+describe('a background host the pool put to sleep or ended while it opened', () => {
+  it('is not one that could not start: nothing is said of it and nothing starts it again behind whoever stopped it', async () => {
+    const { manager, pool, timers } = rig({ backgrounds: ['a'], refuse: { [principalOf('a')]: { ok: false, reason: 'failed', stopped: true } } })
+    await manager.launch()
+    expect(manager.conditionOf(principalOf('a'))).toBeUndefined()
+    expect(timers.filter((timer) => !timer.cancelled)).toEqual([])
+    expect(pool.acquired).toEqual([principalOf('a')])
+  })
+})
+
 describe('a background host that did not start', () => {
   it('shows as needing setup, marked as Orivon\'s own failure, and is tried again after the retry time', async () => {
     const { manager, pool, fire, time } = rig({ backgrounds: ['a'], refuse: { [principalOf('a')]: { ok: false, reason: 'failed', detail: 'no session' } } })
@@ -445,6 +455,24 @@ describe('a background host that did not start', () => {
     await settle()
     expect(manager.conditionOf(principalOf('a'))).toBeUndefined()
     expect(manager.stateOf(principalOf('a'))).toBe('running')
+  })
+
+  it('stands as started once anything else starts it, with no wait for the retry', async () => {
+    const { manager, pool, changes } = rig({ backgrounds: ['a'] })
+    vi.mocked(pool.acquire).mockResolvedValueOnce({ ok: false, reason: 'failed', detail: 'the host was stopped before it opened' })
+    await manager.launch()
+    expect(manager.conditionOf(principalOf('a'))).toMatchObject({ status: 'needs-setup' })
+    changes.length = 0
+    await manager.start(principalOf('a'))
+    expect(manager.conditionOf(principalOf('a'))).toBeUndefined()
+    expect(changes).toContain(principalOf('a'))
+  })
+
+  it('still shows as not started when a call could not start it either', async () => {
+    const { manager } = rig({ backgrounds: ['a'], refuse: { [principalOf('a')]: { ok: false, reason: 'failed', detail: 'no session' } } })
+    await manager.launch()
+    await manager.start(principalOf('a'))
+    expect(manager.conditionOf(principalOf('a'))).toMatchObject({ status: 'needs-setup', startFailed: true })
   })
 
   it('stops trying when the grant is gone', async () => {
@@ -586,5 +614,19 @@ describe('the lifetime over the real pool, under memory pressure', () => {
     expect(await pool.checkMemory()).toBeUndefined()
     await settle()
     expect(manager.stateOf(principalOf('a'))).toBe('running')
+  })
+})
+
+describe('the lines a strike writes', () => {
+  it('are a page\'s allowance in a minute, however often one is earned, and every strike still counts', () => {
+    const { manager, logs, time } = rig({ installed: ['a'] })
+    const id = principalOf('a')
+    for (let at = 0; at < 200; at++) manager.strike(id, 'malformed', 'a message the browser cannot read')
+    expect(logs.filter((line) => line.includes('cannot read')).length).toBe(20)
+    expect(logs.filter((line) => line.includes('left out')).length).toBe(1)
+    expect(manager.failing(id)).toMatchObject({ kind: 'malformed' })
+    time.at += 60_000
+    manager.strike(id, 'malformed', 'a message the browser cannot read')
+    expect(logs.filter((line) => line.includes('cannot read')).length).toBe(21)
   })
 })

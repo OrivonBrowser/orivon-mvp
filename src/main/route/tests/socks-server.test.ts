@@ -185,6 +185,53 @@ describe('the SOCKS5 server of a tunnel', () => {
     expect(closed).toEqual(['closed'])
   })
 
+  /** Signs in and sends a request, then says it will send nothing more, as a client that gave up does; the server is half-open. */
+  function askAndLeave (port: number, command: 1 | 3, afterMs: number): void {
+    const text = (value: string): Buffer => Buffer.concat([Buffer.from([value.length]), Buffer.from(value)])
+    const socket = netConnect(port, '127.0.0.1', () => {
+      socket.write(Buffer.from([5, 1, 2]))
+      socket.once('data', () => {
+        socket.write(Buffer.concat([Buffer.from([1]), text('app-one'), text(SECRET)]))
+        socket.once('data', () => {
+          socket.write(Buffer.from([5, command, 0, 1, 127, 0, 0, 1, 0, 80]))
+          if (afterMs === 0) socket.end()
+          else setTimeout(() => { socket.end() }, afterMs)
+        })
+      })
+    })
+    socket.on('error', () => {})
+    socket.on('data', () => {})
+  }
+
+  const LEFT = [['CONNECT', 1, 50], ['CONNECT', 1, 0], ['UDP ASSOCIATE', 3, 50], ['UDP ASSOCIATE', 3, 0]] as const
+
+  it.each(LEFT)('gives up a %s (command %i) whose client left %i ms into its opening, and closes what opens late', async (_name, command, afterMs) => {
+    const record = recorder()
+    let open: () => void = () => {}
+    const closed: string[] = []
+    const slow: Tunnel = {
+      connectTcp: async () => await new Promise<TcpStream>((resolve) => { open = () => { resolve({ read: async () => null, write: async () => {}, close: async () => { closed.push('stream') } }) } }),
+      bindUdp: async () => await new Promise<UdpChannel>((resolve) => { open = () => { resolve({ sendTo: async () => {}, recv: async () => await new Promise<never>(() => {}), close: () => { closed.push('channel') } }) } })
+    }
+    const port = await start(async () => leaseOf(slow, record), record)
+    askAndLeave(port, command, afterMs)
+    await expect.poll(() => record.released, { timeout: 2000 }).toBe(1)
+    open()
+    await expect.poll(() => closed.length, { timeout: 2000 }).toBe(1)
+    expect(record.released).toBe(1)
+  })
+
+  it.each(LEFT)('gives back the tunnel of a %s (command %i) whose client left %i ms into the wait for it', async (_name, command, afterMs) => {
+    const record = recorder()
+    let give: () => void = () => {}
+    const port = await start(async () => await new Promise<Lease>((resolve) => { give = () => { resolve(leaseOf(fakeTunnel(1, record), record)) } }), record)
+    askAndLeave(port, command, afterMs)
+    await new Promise((resolve) => setTimeout(resolve, 300))
+    give()
+    await expect.poll(() => record.released, { timeout: 2000 }).toBe(1)
+    expect(record.tcp).toEqual([])
+  })
+
   it('keeps reading after the client has sent all it will, because some tunnels cannot half-close, and closes the stream once the grace is over', async () => {
     const record = recorder()
     const echo = await echoServer()
@@ -203,6 +250,46 @@ describe('the SOCKS5 server of a tunnel', () => {
     expect(closes).toEqual(['close'])
     expect(record.released).toBe(1)
   })
+
+  it.each([['has sent all it will', true], ['is still open', false]] as const)('delivers the whole body to a client that takes it slowly and %s, after the far end has closed', async (_how, ends) => {
+    const record = recorder()
+    const body = Buffer.alloc(8 * 1024 * 1024, 7)
+    let at = 0
+    const tunnel: Tunnel = {
+      ...fakeTunnel(0, record),
+      connectTcp: async () => ({
+        read: async () => at >= body.length ? null : new Uint8Array(body.subarray(at, at += 16 * 1024)),
+        write: async () => {},
+        close: async () => {}
+      })
+    }
+    const port = await start(async () => leaseOf(tunnel, record), record, { halfCloseGraceMs: 40 })
+    const socket = await connected(port)
+    if (ends) socket.end()
+    await new Promise((resolve) => setTimeout(resolve, 300))
+    let received = 0
+    const over = new Promise<void>((resolve) => { socket.on('close', () => { resolve() }) })
+    socket.on('data', (data) => { received += data.length })
+    socket.on('end', () => { socket.end() })
+    socket.resume()
+    await over
+    expect(received).toBe(body.length)
+    expect(record.released).toBe(1)
+  })
+
+  /** A raw client through the handshake and a CONNECT, left paused: nothing of the body is taken until the test takes it. */
+  async function connected (port: number): Promise<Socket> {
+    const text = (value: string): Buffer => Buffer.concat([Buffer.from([value.length]), Buffer.from(value)])
+    const socket = netConnect({ port, host: '127.0.0.1', allowHalfOpen: true })
+    const answer = async (bytes: Buffer, length: number): Promise<void> => {
+      socket.write(bytes)
+      while (socket.read(length) === null) await new Promise<void>((resolve) => { socket.once('readable', () => { resolve() }) })
+    }
+    await answer(Buffer.from([5, 1, 2]), 2)
+    await answer(Buffer.concat([Buffer.from([1]), text('app-one'), text(SECRET)]), 2)
+    await answer(Buffer.from([5, 1, 0, 1, 127, 0, 0, 1, 0, 80]), 10)
+    return socket
+  }
 
   it('drops a connection whose handshake ends without an answer, so it holds no slot', async () => {
     const record = recorder()

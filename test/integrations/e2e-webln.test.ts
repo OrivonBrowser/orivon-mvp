@@ -106,7 +106,7 @@ it('[app:webln-send-payment-opens-the-sheet] asks for the right to ask once, sho
   const rows = await rowsOf(sheet)
   expect(rows.length).toBeGreaterThanOrEqual(1)
   expect(rows[0]?.selected).toBe(true)
-  expect(rows[0]?.text).toContain(`${WALLET_ACCOUNT_LABEL} ETH`)
+  expect(rows[0]?.text).toContain(`${WALLET_ACCOUNT_LABEL} from wallet.orivon.eth `)
 
   await pressConfirm(sheet)
   // Pay signs nothing: the one signature is asked in a sheet of its own.

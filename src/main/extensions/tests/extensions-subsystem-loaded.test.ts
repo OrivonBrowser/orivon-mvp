@@ -35,6 +35,7 @@ vi.mock('../dnr-webrequest.js', () => ({ installDnrWebRequestHandlers: vi.fn() }
 vi.mock('../extension-known-permissions.js', () => ({ installExtensionPermissionWarningFilter: vi.fn() }))
 vi.mock('../extension-install-prompt.js', () => ({ createExtensionInstallPrompt: () => vi.fn(async () => true) }))
 vi.mock('../store-runner.js', () => ({ startWebStore }))
+vi.mock('../store-sessions.js', () => ({ fitStoreInEverySession: vi.fn() }))
 vi.mock('../store-test-hook.js', () => ({ installStoreTestHook: (hook: unknown) => { storeHook = hook } }))
 vi.mock('../extensions-install-test-hook.js', () => ({ installExtensionsInstallTestHook: vi.fn() }))
 vi.mock('../api/install-apis.js', () => ({ installApis: vi.fn() }))

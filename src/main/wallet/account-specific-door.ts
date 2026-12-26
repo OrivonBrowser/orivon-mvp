@@ -9,7 +9,7 @@
 //   after the confirmation sheet, for a `digest-*` type at no key `coins.json` names for an official code (`site-coin-request.ts`).
 import { MAX_SIGN_PAYLOAD_BYTES } from '../../wallet/account.js'
 import { fail } from '../../broker/errors.js'
-import type { AccountProvider, SignRequest } from '../../wallet/account.js'
+import type { AccountProvider, SignRequest, SitePins } from '../../wallet/account.js'
 import { parsePath } from '../../wallet/key-list.js'
 import type { CallContext } from '../../standards/call-context.js'
 import type { AccountSpecificAnswer } from '../consent/account-specific-prompt.js'
@@ -60,9 +60,13 @@ export interface DoorSignJob {
   readonly request: SignRequest
   readonly serves: CallContext
   readonly signal: AbortSignal
+  /** Where the keys this signature reads are held: the site's share. */
+  readonly sitePins?: SitePins
 }
 
 export interface AccountSpecificDoorDeps {
+  /** Where a key read for the site of `principal` from the Account `entryId` is held. Left out, the Account's own table holds it. */
+  readonly sitePins?: (principal: string, entryId: string) => SitePins | undefined
   readonly grants: AccountSpecificGrants
   /** The integration behind `principal` when a site runs it on the fly now; undefined for an installed one or none. Read at every call. */
   readonly facts: (principal: string) => RunningOnTheFly | undefined
@@ -205,13 +209,20 @@ export function createAccountSpecificDoor (deps: AccountSpecificDoorDeps): Accou
     const grant = await grantFor(principal, live, serves, signal)
     const account = (await deps.accounts()).find((candidate) => candidate.entryId === grant.account.entryId && candidate.accountId === grant.account.accountId)
     if (account === undefined) throw fail('unavailable', 'the account is not here now')
-    if (key !== undefined) return await account.provider.accountGetKey(account.accountId, key, { signal })
+    let full = false
+    const pins = deps.sitePins?.(principal, account.entryId)
+    const sitePins: SitePins | undefined = pins === undefined ? undefined : { get: pins.get, put: (name, bytes) => { const kept = pins.put(name, bytes); full ||= !kept; return kept } }
+    if (key !== undefined) {
+      const answer = await account.provider.accountGetKey(account.accountId, key, { signal, ...(sitePins === undefined ? {} : { sitePins }) })
+      if (full) throw fail('limit', 'this site has read as many keys of the account as it may')
+      return answer
+    }
     if (sign === undefined) throw fail('invalid', 'not a function of this code')
     const waiting = signing.get(principal) ?? 0
     if (waiting >= MAX_SIGNS_IN_FLIGHT) throw fail('limit', 'too many signatures wait for an answer')
     signing.set(principal, waiting + 1)
     try {
-      const signature = await deps.sign({ principal, origin: live.origin, code: live.code, account, request: sign, serves, signal })
+      const signature = await deps.sign({ principal, origin: live.origin, code: live.code, account, request: sign, serves, signal, ...(sitePins === undefined ? {} : { sitePins }) })
       return { ok: true, signature }
     } finally {
       const left = (signing.get(principal) ?? 1) - 1

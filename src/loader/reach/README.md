@@ -29,6 +29,12 @@ connect fails the request, and nothing is dialled directly in its place.
 
 **A host on the integration path is opened through the app's own route, never by a Node lookup.** `reach.ts`'s `integrationHost` and `integrationRoute` ask main (`../electron/reach-route.ts`) whether a granted host is on the integration path; when it is, the stream comes from the opener with the app's route, carrying no content (the verifier serves a page, not a third-party fetch) and refusing a port other than 443 and 80, and a refusal fails the request. Where the app has no route the connection is made from this computer, which Node's proxy-blind dial would otherwise send around a system proxy (T20): the system is asked about the address the chain gave, or about the name where the engine owns it, and a proxy for it refuses the request; the broker's question about the granted name is not asked for such a host, because a script of the system would see the name.
 
+A request body is read first; then the grant is asked again and the way judged anew (a found name, the integration path, the route), with nothing awaited before the dial.
+A request whose route changes under it ends, waiting or streaming, as a broker socket does
+([`ADR-0080`](../../../docs/decisions/ADR-0080-an-installed-app-can-send-everything-through-one-proxy.md)); a tunnelled one whose tunnel is switched off goes on. A port of this
+computer that Orivon itself listens on, or that an installed integration's declaration holds against the app, is never reached (`ownPort`). A granted name that resolves elsewhere on this computer or
+the local network is, as security-model.md T12 records.
+
 Why a cross-origin request inside an app's own partition reaches this path at all (A143), and
 why plain `http:` stays denied (A163), is `../serve/serve.ts`'s `fetchThirdParty` doc.
 

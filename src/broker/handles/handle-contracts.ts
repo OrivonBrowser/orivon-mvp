@@ -293,8 +293,10 @@ export interface FailableTcpSocket extends TcpSocket {
    * the rest, so acting immediately on a flushing reason discards whatever the
    * app had queued. Measured, not theorised -- see transport/relay/socket.ts's own note
    * and ../adapters/tests/socket-drain.test.ts's truncation case.
+   *
+   * `released` settles once that teardown has, so a consumer can leave the resource alone while it flushes.
    */
-  onUnlink: (listener: (reason: CloseReason, code?: OrivonErrorCode) => void) => void
+  onUnlink: (listener: (reason: CloseReason, code?: OrivonErrorCode, released?: Promise<void>) => void) => void
 }
 
 /**

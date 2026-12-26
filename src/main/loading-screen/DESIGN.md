@@ -21,6 +21,14 @@ reading.
 | Every file has ended | "All 37 files are in (1.2 MB); running its code", or which file did not come and why |
 | The page's code waits | "The page is asking <what the call waits on>", or that a question over the tab waits for the person |
 
+A load that a newer navigation cut short leaves no line: the screen goes back to the page being opened until the new load says how it goes.
+
 The step's clock starts again with each of them, so the time beside it is the time of what is going on. The column holds about 53 characters, so the words that matter are in them; a path comes last and is what a cut takes. There is no bar for files, since the total grows as the page finds more.
 
 **What a page asks for is heard from the browser, not from the server.** [`page-activity.ts`](page-activity.ts) counts files, not requests (a file asked for again is one, and no longer failed when it comes), takes an answer of the site's own that a file is not there for an answer, and leaves out what the page dropped or an extension refused. [`page-watch.ts`](page-watch.ts) listens only from the start of a navigation to an address with a screen until its page is ready, because each listener costs a request a trip through the main process. An app is heard the same way: an address with a screen runs where websites run, and the verifier relays its requests to the app's handler, so its files are requests of the tab like those of any page, though the host counts none of them. The host's own counts (`steps.files`) stay what a report tells, give the bytes of a file while it is still being sent, and stand in where the browser told nothing.
+
+**The screen waits 300 ms.** A load that finishes sooner (a cached site, a reload) never flashes it. The wait
+restarts when a newer navigation to a screened address begins before the screen is up; once it is up, a newer
+one changes its address at once. The same holds when the load replaces the tab's view (a website that becomes an app once it is allowed): the
+watcher of the new view takes the cover over from the old one's, so the screen tells of the new load as it starts and never leaves the last line of the old one. A new
+view that starts no load within the same 300 ms (a tab put to sleep) loses the cover.

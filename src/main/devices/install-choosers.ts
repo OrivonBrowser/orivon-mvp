@@ -4,7 +4,8 @@
 // because it is published after the installers run.
 import { session as electronSession, webContents, type Session, type WebContents } from 'electron'
 import { askChooser } from '../auth/ask-chooser.js'
-import { originFromUrl } from '../../broker/policy/origin.js'
+import { originFromSenderFrame, originFromUrl } from '../../broker/policy/origin.js'
+import { committedPageOrigin } from '../sessions/top-frame-origin.js'
 import { HID_ANNOUNCE_CHANNEL } from '../channels.js'
 import { bindDevicePermissionHandler } from '../sessions/device-permission-handler.js'
 import { bindIntegrationHid, integrationSessionPrincipal } from '../sessions/integration-hid.js'
@@ -13,7 +14,7 @@ import { siteAsks } from '../sessions/site-asks.js'
 import type { ShellInstaller } from '../shell/shell-installers.js'
 import { askQuestion } from '../shell/question/ask-question.js'
 import { declaresCapability } from '../site-settings/app-origin.js'
-import { createHidAsker, NO_ANSWER } from './hid-asker.js'
+import { askWhilePageStays, createHidAsker } from './hid-asker.js'
 import { createHidGate } from './hid-gate.js'
 import { createIntegrationHid } from './hid-integration.js'
 import { deviceKey, hidInfoOf } from './hid-policy.js'
@@ -56,16 +57,9 @@ export const installChoosers: ShellInstaller = {
           return undefined
         }
       },
-      isAlive: (tab, origin) => !tab.isDestroyed() && originFromUrl(tab.getURL()) === origin,
+      isAlive: (tab, origin) => committedPageOrigin(tab) === origin,
       question: async (tab, spec) => {
-        // The question ends as a cancel when the page navigates or closes, which is no answer from the person.
-        let ended = false
-        const end = (): void => { ended = true }
-        tab.once('did-navigate', end)
-        tab.once('destroyed', end)
-        const result = await askQuestion({ contents: tab }, spec, { endOnNavigation: true })
-        if (!tab.isDestroyed()) { tab.removeListener('did-navigate', end); tab.removeListener('destroyed', end) }
-        return ended ? { ...result, response: NO_ANSWER } : result
+        return await askWhilePageStays(tab, async () => await askQuestion({ contents: tab }, spec, { endOnNavigation: true }))
       },
       approve: (origin, device) => approvals.approve(origin, device),
       decline: (origin, device) => { gate.decline(origin, device) },
@@ -86,7 +80,7 @@ export const installChoosers: ShellInstaller = {
     // Before the per-site asker, which would otherwise refuse every app origin (shell-installers.ts keeps the order).
     siteAsks.add(createHidSiteAsker({
       isTab: (contents) => services.windows.findTab(contents) !== null,
-      urlOf: (tab) => tab.getURL(),
+      urlOf: (tab) => committedPageOrigin(tab) ?? '',
       mayUse: (origin) => gate.mayUse(origin)
     }))
 
@@ -98,7 +92,7 @@ export const installChoosers: ShellInstaller = {
         // A frame inside the page never gets a chooser: the page's own code is the only caller a device is for.
         if (frame === null || contents === undefined || contents.isDestroyed() || contents.mainFrame !== frame) return null
         const found = services.windows.findTab(contents)
-        const origin = originFromUrl(frame.url)
+        const origin = originFromSenderFrame(frame)
         if (found === null || origin === null) return null
         return { origin, ask: async (spec: Parameters<typeof askChooser>[2]) => await askChooser(found.window, found.tabId, spec) }
       }

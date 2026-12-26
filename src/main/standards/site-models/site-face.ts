@@ -22,7 +22,7 @@ const NOT_OFFERED = 'not-offered'
 
 export interface FaceDeps {
   /** The key the ids of unknown models are made from (`site-key.ts`). */
-  readonly key: () => Promise<Uint8Array>
+  readonly key: (site: Principal) => Promise<Uint8Array>
 }
 
 /** What one call of a site shares among the providers it walks: who asks, and what each provider has listed. */
@@ -45,7 +45,7 @@ const refusal = (): Error => fail('unavailable', 'no model here can answer this'
 export function faceTable (inner: ProviderTable, deps: FaceDeps): ProviderTable {
   function scopeOf (round: Round): Promise<SiteScope> {
     round.scope ??= (async () => {
-      return { caller: round.caller, key: await deps.key() }
+      return { caller: round.caller, key: await deps.key(round.caller) }
     })()
     return round.scope
   }

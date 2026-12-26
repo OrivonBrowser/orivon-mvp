@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { formatArgs } from '../log-ring.js'
 import { redactDeep, redactHome } from '../redact.js'
 
 describe('redactHome', () => {
@@ -44,5 +45,15 @@ describe('redactDeep', () => {
   it('reaches every string in nested objects and arrays, and leaves other values', () => {
     const input = { a: '/home/ann/x', b: ['/home/ann', 3, null, { c: '/home/ann/y' }], d: true }
     expect(redactDeep(input, '/home/ann')).toEqual({ a: '~/x', b: ['~', 3, null, { c: '~/y' }], d: true })
+  })
+})
+
+describe('a log line made from an error object', () => {
+  it('has the home folder taken out of the printed properties, where each backslash is written twice', () => {
+    const home = 'C:\\Users\\Ann'
+    const error = Object.assign(new Error(`ENOENT: no such file, open '${home}\\AppData\\x'`), { path: `${home}\\AppData\\x`, dest: `${home}\\AppData\\y` })
+    const line = redactHome(formatArgs(['read failed', error]), home, true)
+    expect(line).not.toContain('Ann')
+    expect(line).toContain('~')
   })
 })

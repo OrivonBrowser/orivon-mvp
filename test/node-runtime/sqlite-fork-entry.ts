@@ -68,13 +68,19 @@ async function userFunctionsAndBackup (): Promise<unknown> {
   const copy = new Database('/orivon/app/data/functions-copy.sqlite3', { readonly: true })
   const copiedRows = copy.prepare('select count(*) from words').pluck().get()
   copy.close()
+  const blob = Buffer.isBuffer(db.prepare('select ?').pluck().get(Buffer.from([1, 2])))
+  const walked = db.prepare('select w from words')
+  const rows = walked.iterate()
+  rows.next()
+  const busy = outcome(() => walked.all())
+  rows.return?.()
   const outside = await Promise.all(['../functions-escape.sqlite3', '/functions-escape.sqlite3'].map(async (path) => await db.backup(path).then(() => 'resolved', (error: Error) => error.name)))
   db.close()
   const node = new DatabaseSync('/orivon/app/data/functions-node.sqlite3')
   node.function('twice', { deterministic: true }, (value: unknown) => (value as number) * 2)
   const twice = node.prepare('select twice(21) as v').get()
   node.close()
-  return { matched, folded, thrown, pages: copied.totalPages, copiedRows, outside, twice }
+  return { matched, folded, thrown, pages: copied.totalPages, copiedRows, outside, twice, blob, busy }
 }
 
 /** What the `better-sqlite3` API does with the bytes of a database file the app read from its files: it opens them in memory, leaves the file alone, backs up to a file, and serializes. */

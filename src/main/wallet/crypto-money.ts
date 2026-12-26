@@ -9,7 +9,7 @@ import { keyListMatches } from '../../wallet/key-list.js'
 import { decodePlain } from '../../wallet/plain-wire.js'
 import { isSubjectId } from '../../trust/operation-subject.js'
 import { cleanLine } from '../shell/confirm-sheet/clean-line.js'
-import { keyAsksOf, MAX_KEY_ASKS, operationText } from './crypto-client.js'
+import { keyAsksOf, MAX_KEY_ASKS, handed, operationText } from './crypto-client.js'
 import type { KeyAsk } from './crypto-client.js'
 import { MAX_RULES_TEXT } from './integration-crypto.js'
 
@@ -267,7 +267,8 @@ export function createCryptoMoney (deps: CryptoMoneyDeps): CryptoMoney {
 
     async place (operation, from) {
       const sent = operationText(operation)
-      if (sent === null) return failed
+      // An operation too long for any call has no place to find, and `prepare` is what says it is too large.
+      if (sent === null) return handed(operation) === 'too-long' ? { ok: true, value: null } : failed
       const given = await ask('place', [code, sent, sourceWire(from)])
       if (given === undefined) return unavailable
       if (given.reply === null) return { ok: true, value: null }

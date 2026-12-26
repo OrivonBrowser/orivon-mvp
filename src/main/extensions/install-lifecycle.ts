@@ -6,6 +6,7 @@ import { rmSync } from 'node:fs'
 import { isProfileFolder, slotDirOf, withRegistryLock, writeRegistry } from './registry-runner.js'
 import { clearPersistedRuleState } from './dnr/dnr-runner.js'
 import { deleteExtensionData } from './extension-data.js'
+import { forgetExtension } from './extension-records.js'
 import { restoreBaseManifest } from './effective-manifest-runner.js'
 import { clearOpenOnActionClick } from './side-panel-behavior-file.js'
 import type { InstallContext } from './install-runner.js'
@@ -24,7 +25,7 @@ export async function uninstall (ctx: InstallContext, id: string): Promise<void>
     } catch (error) {
       console.error(`[extensions] could not close the side panels of ${id}:`, error)
     }
-    await deleteExtensionData(ctx, id)
+    await deleteExtensionData(ctx, id, entry.path)
     ctx.session.extensions.removeExtension(id)
     // An extension that ships with Orivon is loaded from the application's own folder: removing it is only forgetting it.
     if (isProfileFolder(ctx.userDataPath, entry.path)) rmSync(entry.path, { recursive: true, force: true })
@@ -35,11 +36,7 @@ export async function uninstall (ctx: InstallContext, id: string): Promise<void>
     clearPersistedRuleState(slotDir)
     clearOpenOnActionClick(slotDir)
     restoreBaseManifest(slotDir, undefined)
-    ctx.prefs?.forget(id)
-    ctx.codeGrants?.forget(id)
-    // The slot keeps its key, so a reinstall gets this id again: what the extension kept in the IPFS node goes with the grants, or the reinstall would read it back.
-    await ctx.codeGrants?.forgetKept(id)
-    ctx.entries?.forget(id)
+    await forgetExtension(ctx, id)
     writeRegistry(ctx.userDataPath, registry.filter((candidate) => candidate.id !== id))
   })
 }

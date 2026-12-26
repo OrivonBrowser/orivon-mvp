@@ -101,7 +101,8 @@ export function createNodeChainAnswerer (deps: NodeChainDeps): NodeChainAnswerer
         if (!held.cancelled) answered(result)
       }
       const timer = setTimeout(() => { controller.abort(); finish({ ok: false, failure: 'timeout' }) }, timeoutMs)
-      timer.unref?.()
+      // This runs in a page, whose timers are numbers.
+      ;(timer as unknown as { unref?: () => void }).unref?.()
       held = { controller, timer, cancelled: false }
       open.add(held)
       router.callInternal(NODE_CHAIN_PRINCIPAL, deps.code, call.fn, call.args, { signal: controller.signal, background: true }).then(

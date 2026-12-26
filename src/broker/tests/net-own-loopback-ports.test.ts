@@ -75,7 +75,7 @@ describe('orivon.net.connect and connectSecure keep apps off Orivon\'s own loopb
   })
 
   // A name is no way around the rule: an address-literal pattern authorises a name that resolves to that address, and the port is judged on the address that would be dialled.
-  it.each([['127.0.0.1', '127.0.0.1'], ['::1', '[::1]'], ['0.0.0.0', '0.0.0.0']])('refuses a name that resolves to %s on a held port as the address itself is, and dials nothing', async (address, pattern) => {
+  it.each([['127.0.0.1', '127.0.0.1'], ['::1', '[::1]'], ['0.0.0.0', '0.0.0.0']])('refuses a name that resolves to %s on a held port as any failed dial to this computer under a name is, and dials nothing', async (address, pattern) => {
     const dial = vi.fn(refusedByTheAdapter)
     const broker = createBroker(baseDeps({ dial, ownLoopbackPort, resolve: async () => [address] }))
     broker.registerApp(APP, manifestWith({ net: { tcp: { connect: [`${pattern}:${RANGE}`] } } }))
@@ -182,7 +182,7 @@ describe('orivon.net.connect and connectSecure keep apps off Orivon\'s own loopb
   })
 
   // A name the handshake binds is dialled at the addresses it resolves to, unchecked: the port is judged on what it resolves to, as a connection's is.
-  it.each(['127.0.0.1', '0.0.0.0'])('connectSecure refuses a name that resolves to %s on a held port as the address itself is, and dials nothing', async (address) => {
+  it.each(['127.0.0.1', '0.0.0.0'])('connectSecure refuses a name that resolves to %s on a held port as any failed dial to this computer under a name is, and dials nothing', async (address) => {
     const dialSecure = vi.fn(async () => okSecureSocket())
     const broker = createBroker(baseDeps({ dialSecure, ownLoopbackPort, resolve: async () => [address] }))
     const patterns = [`nas.example:${RANGE}`]
@@ -192,9 +192,11 @@ describe('orivon.net.connect and connectSecure keep apps off Orivon\'s own loopb
     const held = await rejection(broker.net.connectSecure(APP, { host: 'nas.example', port: OWN_PORT }))
 
     expect(dialSecure).not.toHaveBeenCalled()
-    expect(seenByThePage(held)).toEqual({ code: 'unreachable', message: 'the network operation failed', platformCode: 'ECONNREFUSED', handleId: undefined })
+    expect(seenByThePage(held)).toEqual({ code: 'unreachable', message: 'could not resolve nas.example', platformCode: 'net::ERR_NAME_NOT_RESOLVED', handleId: undefined })
     await broker.net.connectSecure(APP, { host: 'nas.example', port: OTHER_PORT })
     expect(dialSecure).toHaveBeenCalledTimes(1)
+    dialSecure.mockRejectedValueOnce(Object.assign(new Error('refused'), { code: 'ECONNREFUSED' }))
+    expect(seenByThePage(await rejection(broker.net.connectSecure(APP, { host: 'nas.example', port: OTHER_PORT })))).toEqual(seenByThePage(held))
   })
 
   it('a held port on a public address is an ordinary connect: the rule is about this machine', async () => {

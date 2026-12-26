@@ -231,8 +231,7 @@ export class CodePartitions {
     if (!isKeeper(principal)) return
     const { kept } = this.loaded()
     if (kept.has(principal)) return
-    this.admit('kept', kept, principal, topOrigin)
-    this.save()
+    this.record('kept', kept, principal, topOrigin)
   }
 
   /** Records that the principal's code is about to read content by address, or that a pair's space is about to be handed out, so that Delete retires its partitions and the stamps the hosts keep for them. Throws when it cannot be recorded or has no room (`KeepingFull`). */
@@ -240,8 +239,7 @@ export class CodePartitions {
     if (!isKeeper(principal)) return
     const { read } = this.loaded()
     if (read.has(principal)) return
-    this.admit('read', read, principal, topOrigin)
-    this.save()
+    this.record('read', read, principal, topOrigin)
   }
 
   /** Whether the principal has asked the node to keep something since the record was last emptied or the principal retired; true when that cannot be told: the file is not usable, or holds an item this build cannot read that names the principal or none. */
@@ -334,6 +332,18 @@ export class CodePartitions {
     this.debts = undefined
     rmSync(this.path, { force: true })
     rmSync(join(this.dir, CODE_FORGETS_OWED_FILE), { force: true })
+  }
+
+  /** Admits `principal` and writes the file; on a failed write it is taken out again, so the next note writes it instead of answering that it is recorded. */
+  private record (container: 'kept' | 'read', items: Set<string>, principal: string, topOrigin?: string): void {
+    this.admit(container, items, principal, topOrigin)
+    try {
+      this.save()
+    } catch (error) {
+      items.delete(principal)
+      this.shares[container].delete(principal)
+      throw error
+    }
   }
 
   /**

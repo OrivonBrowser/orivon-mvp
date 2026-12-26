@@ -42,11 +42,12 @@ export interface SchemeClaimFollowing {
  * A handle for a row, the scheme it serves, the code it runs and the reach it holds, which the host hands back to name it: lower case letters and digits, and
  * nothing of the row's id. The code is what a provider judges the row by (`identityOfEntry`), so a version of a row that runs other files is another handle: what
  * the older version served, and a tag it gave, name nothing once it is replaced. A row nothing pins has no code to name. A row that reaches something is named with
- * that reach too, so a change of it is another handle; a row that reaches nothing keeps the handle it always had.
+ * that reach too, so a change of it is another handle.
+ * It keeps 124 bits of the digest (all the host's pattern has room for): the handle alone says which integration served a page, and all it is made of is the publisher's to choose.
  */
 const handleOf = (row: string, scheme: string, code: string | undefined, reach = 'none'): string => {
   const named = `${row}\n${scheme}\n${code ?? ''}`
-  return `p${createHash('sha256').update(reach === 'none' ? named : `${named}\n${reach}`).digest('hex').slice(0, 12)}`
+  return `p${createHash('sha256').update(reach === 'none' ? named : `${named}\n${reach}`).digest('hex').slice(0, 31)}`
 }
 
 /** The handle of the claim `found` is, in the registry `source` reads. */

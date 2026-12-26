@@ -3,13 +3,13 @@
 //   list      the paired devices (name, fingerprint, first addresses), Remove, and Add a device
 //   choose    which device, and what to do on it
 //   scan      the camera reads its connection code
-//   check     what the code says (fingerprint, first addresses, what it adds to a device already paired), for the person to check
+//   check     what the code says (fingerprint, an address for every key it would keep, what it adds to a device already paired), for the person to check
 //             against the device's own screen, then Add
 //
 // A pairing code is not signed by the device, so nothing here can prove it came from the seed it names: the person is the check. What
 // Add keeps is exactly what `accountStore.add` keeps, and the preview of it is that same call run on a copy of the storage.
 
-import { firstAddresses } from './account/addresses.js'
+import { firstAddresses, keyAddresses } from './account/addresses.js'
 import { DEFAULT_NAME, PairingError, readPairing } from './account/pairing.js'
 import { accountStore, StoreError } from './account/store.js'
 import { createDecoder } from './account/ur-codec.js'
@@ -83,9 +83,9 @@ export function createSetupFlow ({ storage, makeDecoder = createDecoder, note = 
     const result = previewStoreOf(storage).add(named)
     const { account } = result
     const base = { fingerprint: account.fingerprint, name: account.device.name, tested: isTestedName(account.device.name), label: account.label, skipped: named.skipped.length }
-    if (result.created) return { ...base, kind: 'new', rows: firstAddresses(account.keys) }
+    if (result.created) return { ...base, kind: 'new', rows: keyAddresses(account.keys) }
     if (result.added.length === 0) return { ...base, kind: 'known', rows: [] }
-    return { ...base, kind: 'joins', rows: firstAddresses(account.keys.filter((key) => result.added.includes(key.path))) }
+    return { ...base, kind: 'joins', rows: keyAddresses(account.keys.filter((key) => result.added.includes(key.path))) }
   }
 
   /** Reads another code. */

@@ -13,9 +13,11 @@ export function sealProbeFiles () {
 /**
  * The files of a site that offers the probe page as an integration that runs in the background: its manifest declares one
  * `tunnel` whose entry is the probe's page, so an end-to-end run can install it and run its host with no tab of the site open.
+ * `capabilities` are what that declaration asks for, for a spec that needs a tunnel with a socket kind.
+ * @param {{ version?: string, capabilities?: object }} [options]
  * @returns {Record<string, string>} path -> content
  */
-export function sealProbeSiteFiles ({ version = '1.0.0' } = {}) {
+export function sealProbeSiteFiles ({ version = '1.0.0', capabilities } = {}) {
   const { '.well-known/orivon.json': _bundleManifest, ...files } = sealProbeFiles()
   return {
     ...files,
@@ -27,7 +29,7 @@ export function sealProbeSiteFiles ({ version = '1.0.0' } = {}) {
       entry: 'index.html',
       assets: Object.keys(files).filter((path) => path !== 'index.html'),
       capabilities: {},
-      integrations: [{ type: 'tunnel', id: 'probe', name: 'Probe tunnel', kinds: ['tcp'], entry: 'index.html', background: true }]
+      integrations: [{ type: 'tunnel', id: 'probe', name: 'Probe tunnel', kinds: ['tcp'], entry: 'index.html', background: true, ...(capabilities === undefined ? {} : { capabilities }) }]
     })
   }
 }

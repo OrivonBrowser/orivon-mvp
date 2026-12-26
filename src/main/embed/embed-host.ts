@@ -13,17 +13,18 @@ import { app, session as electronSession } from 'electron'
 import type { Session, WebContents, WebFrameMain } from 'electron'
 import { join } from 'node:path'
 import type { Broker } from '../../broker/broker-contracts.js'
-import { originFromUrl } from '../../broker/policy/origin.js'
+import { originFromSenderFrame } from '../../broker/policy/origin.js'
 import { ADDRESSES } from '../../protocols/address.js'
 import { refuseIntegrationHost } from '../../protocols/integration-path-host.js'
 import { NAME_ROUTER } from '../../protocols/name-router.js'
 import type { PageWay, TunnelKind } from '../route/route-state.js'
-import { requestPartition, withLoadChoice, withoutVerifierMarks, withPartition } from '../verifier/partition.js'
+import { requestPartition, stampForVerifier, withoutVerifierMarks } from '../verifier/partition.js'
 import { holdWhileNetworkServiceRestarts } from '../sessions/network-service-hold.js'
-import { refusesOwnPort } from '../sessions/own-port-question.js'
+import { nameLeadsToOwnNode, nameLeadsToOwnPort, refusesOwnNode, refusesOwnPort } from '../sessions/own-port-question.js'
 import { decisionOnSession } from '../verifier/session-decision.js'
 import type { AskRouteOf } from '../verifier/session-decision.js'
 import { holdForVerifier } from '../verifier/verifier-access.js'
+import { installSharedCookieGuard, withoutCookieHeader } from '../verifier/shared-cookies.js'
 import { reserveWebRequest } from '../sessions/web-request-owner.js'
 import { holdUntilSessionSet } from '../route/session-hold.js'
 import { refuseWhenProxySees } from '../route/verifier-name-guard.js'
@@ -31,15 +32,15 @@ import { FOUND_NAME_REFUSED, isFoundName } from '../route/found-names.js'
 import { relayLookup } from '../route/name-relay/pinned-endpoint.js'
 import { EMBED_EVENT_CHANNEL } from '../channels.js'
 import type { EmbedDownload, EmbedPopup } from '../../contracts/index.js'
-import { embedPartitionFor, guestRequestAllowed, hardenGuest, showsLocalPageOn } from './embed-guard.js'
+import { embedPartitionFor, committedDocumentAllowed, guestRequestAllowed, hardenGuest, showsLocalPageOn } from './embed-guard.js'
 import { createNoticeBudget, downloadDetail, popupDetail } from './embed-events.js'
+import { restrictGuest } from './guest-methods.js'
+import { TabInteraction } from '../site-settings/tab-interaction.js'
 import { devModeEnabled } from '../dev/dev-mode.js'
 import { watchPageDialogs } from '../shell/page-dialogs.js'
 
-/** Spelled again, not imported: `content-root.ts` lives under `src/loader/`,
- * which this directory's README forbids depending on -- a shown page is
- * another site's document, never a pinned bundle. */
-const PARTITION_HEADER = 'x-orivon-partition'
+/** How long a click or key press lets the app paste into a page it shows: as long as Chromium's own user activation lasts. */
+const PASTE_AFTER_INPUT_MS = 5000
 
 export interface EmbedHost {
   /** The app origin that shows guest `webContentsId`, or undefined for anything that is not a live guest. */
@@ -62,9 +63,12 @@ const REFUSES_EVERY_FOUND_NAME: FoundNameFence = (_session, request) => {
   }
 }
 
-/** The app origin of the tab a `<webview>` is attaching inside, from the tab's own top frame, never from anything the page sent. */
+/**
+ * The app origin of the tab a `<webview>` is attaching inside, from the tab's own top frame, never from anything the page sent.
+ * As for a broker call: a document whose origin is not the one its address names (a sandboxed upload) is no app.
+ */
 function embedderOrigin (embedder: WebContents): string | null {
-  return originFromUrl(embedder.mainFrame.url)
+  return originFromSenderFrame(embedder.mainFrame)
 }
 
 /** How the pages an app or website shows leave the network. */
@@ -97,6 +101,21 @@ const NO_ROUTES: GuestRoutes = { isRouted: () => false, wayOf: () => 'own', join
  */
 const embedSessionOrigins = new WeakMap<Session, string>()
 
+/** The names each embed session has shown a page at under `"*"` (./embed-guard.ts). */
+const shownNames = new WeakMap<Session, Set<string>>()
+
+function shownNamesOf (embedSession: Session): Set<string> {
+  let names = shownNames.get(embedSession)
+  if (names === undefined) {
+    names = new Set()
+    shownNames.set(embedSession, names)
+  }
+  return names
+}
+
+/** The embed sessions that leave through a tunnel's profile, where a name is the tunnel's to look up. */
+const tunnelled = new WeakSet<Session>()
+
 /**
  * The resolver `guestRequestAllowed` asks, the whole point of A286's check:
  * what the document's host resolves to, judged before the load. Resolving
@@ -124,6 +143,11 @@ function resolveViaSession (embedSession: Session): (host: string, url: string) 
   }
 }
 
+/** Whether what `embedSession` loads is resolved and carried by a tunnel. */
+function sessionRouted (embedSession: Session, appOrigin: string, routes: GuestRoutes): boolean {
+  return tunnelled.has(embedSession) || routes.isRouted(appOrigin)
+}
+
 /** Tells the app showing guest `guestId` of a window its page asked for or a download it started. */
 interface AppNotifier {
   popup: (guestId: number, detail: EmbedPopup) => void
@@ -149,7 +173,8 @@ function configureEmbedSession (embedSession: Session, appOrigin: string, tunnel
     joined = joined?.catch(async () => { await routes.join(tunnel, embedSession) })
     await joined
   }
-  const isRouted = (): boolean => tunnel !== undefined || routes.isRouted(appOrigin)
+  if (tunnel !== undefined) tunnelled.add(embedSession)
+  const isRouted = (): boolean => sessionRouted(embedSession, appOrigin, routes)
   embedSession.setDevicePermissionHandler(() => false)
   embedSession.on('will-download', (event, item, guest) => {
     // The item is gone from the next tick once cancelled: read it first.
@@ -158,12 +183,13 @@ function configureEmbedSession (embedSession: Session, appOrigin: string, tunnel
     // A download that names no page has no app to tell.
     if (guest !== undefined && guest !== null) notify.download(guest.id, detail)
   })
+  installSharedCookieGuard(embedSession)
   const resolve = resolveViaSession(embedSession)
   // This session's listeners are set here and nowhere else: the web-request owner must not replace them (sessions/README.md).
   reserveWebRequest(embedSession, ['onBeforeRequest', 'onBeforeSendHeaders'])
   embedSession.webRequest.onBeforeRequest((details, callback) => {
-    // The local-node port gate never runs in a session that sets its own listener, so a shown page's request to a port Orivon holds is refused here, before anything waits or looks a host up.
-    if (refusesOwnPort(details.url)) { callback({ cancel: true }); return }
+    // The gates for Orivon's ports and for the person's own node never run in a session that sets its own listener, so a shown page's request to either is refused here, before anything waits or looks a host up.
+    if (refusesOwnPort(details.url) || refusesOwnNode(details.url)) { callback({ cancel: true }); return }
     // This session registers its own listener, which a second one would replace, so it waits here for the network service's
     // settings after a restart (sessions/README.md) and for its own first proxy setting (route/session-hold.ts): before the guard, which looks a named host up.
     // Then until the session leaves through the tunnel of the page that shows it, when it has one.
@@ -174,11 +200,14 @@ function configureEmbedSession (embedSession: Session, appOrigin: string, tunnel
       broker.embed.originsSync(appOrigin),
       resolve,
       (port) => broker.embed.holdsListenerSync(appOrigin, port),
-      isRouted()
+      isRouted(),
+      shownNamesOf(embedSession)
     ))
       // A callback Electron waits on is called exactly once: a rejection
       // refuses, the way every refusal here fails closed.
       .then((allowed) => !allowed, () => true)
+      // The same two refusals for a host that is a name, which only a lookup places: after everything that says whether the name may be looked up here.
+      .then(async (cancel) => cancel || await nameLeadsToOwnPort(embedSession, details.url) || await nameLeadsToOwnNode(embedSession, details.url))
       // A session that follows the system's proxy would send a name the verifier serves to that proxy; a routed app's session is on a tunnel instead.
       .then(async (cancel) => cancel || (!isRouted() && await refuseWhenProxySees(embedSession, details.url).then(() => false, () => true)))
       .catch(() => true)
@@ -211,8 +240,8 @@ function configureEmbedSession (embedSession: Session, appOrigin: string, tunnel
     }
     const partition = requestPartition({ url: details.url, resourceType: details.resourceType, topUrl: frame?.top?.url })
     // Every mark a shown page set is dropped before the stamp, so none reaches the verifier unless this stamp set it: the verifier trusts the fetch-read mark, the navigation mark and the
-    // fetch partition alone, and a page's own `fetch()` could otherwise forge them. An embed does not follow the person's choice of where a site loads from, which a page could otherwise make for itself.
-    callback({ requestHeaders: withLoadChoice(withPartition(withoutVerifierMarks(details.requestHeaders), PARTITION_HEADER, partition), { crossCheck: false }) })
+    // fetch partition alone, and a page's own `fetch()` could otherwise forge them. An embed does not follow the person's choice of where a site loads from, whose marks go with the rest.
+    callback({ requestHeaders: stampForVerifier(withoutVerifierMarks(withoutCookieHeader(details.requestHeaders)), details.url, partition) })
   })
 }
 
@@ -223,6 +252,17 @@ export function installEmbedHost (broker: Broker, preloadPath = join(import.meta
   /** Guest id -> the page that holds its `<webview>`, where a notice for the guest is sent, and how many more this second. */
   const embedders = new Map<number, { readonly page: WebContents, readonly allow: () => boolean }>()
   const configured = new Set<string>()
+  /** The person's input in each app tab, which an app cannot make up: it sends input only to the pages it shows. */
+  const input = new TabInteraction<WebContents>()
+
+  function mayPaste (guestId: number): boolean {
+    const page = embedders.get(guestId)?.page
+    if (page === undefined) return false
+    const { at, consumed } = input.read(page)
+    if (at === null || consumed || Date.now() - at > PASTE_AFTER_INPUT_MS) return false
+    input.consume(page)
+    return true
+  }
 
   function sendToApp (guestId: number, name: 'orivon-popup' | 'orivon-download', detail: EmbedPopup | EmbedDownload): void {
     const embedder = embedders.get(guestId)
@@ -271,6 +311,13 @@ export function installEmbedHost (broker: Broker, preloadPath = join(import.meta
     })
     // The shown page's alert, confirm and prompt are asked in the app's own tab, headed with the shown page's origin.
     watchPageDialogs(guest, () => !guest.isDestroyed(), undefined, () => embedder)
+    // A service worker answers a navigation with no request the session sees, so what committed is judged again. A response
+    // code means a document from a server or a worker, never an error page or one that reaches nowhere.
+    guest.on('did-frame-navigate', (_navigation, url, httpResponseCode) => {
+      if (httpResponseCode <= 0 || guest.isDestroyed()) return
+      const held = (port: number): boolean => broker.embed.holdsListenerSync(appOrigin, port)
+      if (!committedDocumentAllowed(url, broker.embed.originsSync(appOrigin), held, shownNamesOf(guest.session))) guest.close()
+    })
     guest.once('destroyed', () => {
       owners.delete(guest.id)
       guests.delete(guest.id)
@@ -288,17 +335,30 @@ export function installEmbedHost (broker: Broker, preloadPath = join(import.meta
     for (const [id, guest] of [...guests]) {
       if (owners.get(id) !== appOrigin || guest.isDestroyed()) continue
       try {
-        if (showsLocalPageOn(guest.mainFrame.framesInSubtree.map((frame) => frame.url), patterns, port)) guest.close()
+        // Each frame's origin too: a page that moved to about:blank keeps the origin of the page that sent it there.
+        if (showsLocalPageOn(guest.mainFrame.framesInSubtree.flatMap((frame) => [frame.url, frame.origin ?? '']), patterns, port)) guest.close()
       } catch {
         // A frame went away while it was read: it is on its way out anyway.
       }
     }
   })
 
+  /** The gate a document load passes, asked for the base a `data:` load would take. */
+  async function baseAllowed (guest: WebContents, baseUrl: string): Promise<boolean> {
+    const appOrigin = owners.get(guest.id)
+    if (appOrigin === undefined) return false
+    return await guestRequestAllowed(baseUrl, 'mainFrame', broker.embed.originsSync(appOrigin), resolveViaSession(guest.session),
+      (port) => broker.embed.holdsListenerSync(appOrigin, port), sessionRouted(guest.session, appOrigin, routes), shownNamesOf(guest.session))
+  }
+
   app.on('web-contents-created', (_event, contents) => {
     // Denies from the moment a guest exists: `disablePopups` is off (embed-guard.ts), so a
     // window asked for before `did-attach-webview` would otherwise open under Electron's default.
-    if (contents.getType() === 'webview') contents.setWindowOpenHandler(() => ({ action: 'deny' }))
+    if (contents.getType() === 'webview') {
+      contents.setWindowOpenHandler(() => ({ action: 'deny' }))
+      // Before the element can call one.
+      restrictGuest(contents, { baseAllowed: async (baseUrl) => await baseAllowed(contents, baseUrl), mayPaste: () => mayPaste(contents.id) })
+    }
     contents.on('will-attach-webview', (event, webPreferences, params) => {
       const appOrigin = embedderOrigin(contents)
       const way = appOrigin === null || broker.embed.originsSync(appOrigin) === undefined ? 'unknown' : routes.wayOf(contents, appOrigin)
@@ -306,6 +366,7 @@ export function installEmbedHost (broker: Broker, preloadPath = join(import.meta
         event.preventDefault()
         return
       }
+      input.watch(contents)
       hardenGuest(webPreferences, params, { preloadPath, partition: partitionReady(appOrigin, way === 'own' ? undefined : way), devTools: devModeEnabled() })
     })
     contents.on('did-attach-webview', (_attachEvent, guest) => {

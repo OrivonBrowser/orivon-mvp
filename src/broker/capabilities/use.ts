@@ -2,6 +2,7 @@
 // go to a provider. It reads the standards registry and the code-grant ledger and consults no provider, so
 // the answer to a page never depends on what happens to be installed beyond what the grant itself shows.
 
+import { createHeldUse } from './use-held.js'
 import { BUDGET_REASON, USE_LIMITS } from '../../contracts/index.js'
 import { topLevel } from '../../standards/call-context.js'
 import { streamingFunctions } from '../../standards/module-format.js'
@@ -12,7 +13,7 @@ import { NO_DAILY_LIMIT, budgetOfGrant, defaultBudgetOf, isBudgetSetting, isChos
 import type { DailyBudget, ThroughBudget } from '../grants/code-grant-storage.js'
 import { MeterLedger } from '../grants/meter-ledger.js'
 import { originHash } from '../grants/origin-hash.js'
-import { parseStandardCode } from '../policy/standard-code.js'
+import { moduleCodeOf, parseStandardCode } from '../policy/standard-code.js'
 import { parsePrincipal } from '../policy/principal.js'
 import type { Principal } from '../policy/principal.js'
 import type { BrokerUseMethods, BudgetChangeCount, BudgetHolding, BudgetReading, BudgetThrough, BudgetTicket, CodeGrantAnswer, CodeGrantPlan, CodeHandleSpec, GrantContext, PlanCode, PlanGroup, SpentBudget, StandardRegistryView, StandardSwitch, UseAuthorization, UseBudgets } from '../use-contracts.js'
@@ -55,8 +56,7 @@ export function createUseCapability ({ ledger, standards, standardSwitch, now, c
   const canonical = (origin: string): string => parsePrincipal(origin)?.kind === 'extension' ? origin : canonicalOrigin(origin)
   /** Who holds a grant, given by an origin (a site) or by a principal (an integration or an extension). */
   const holderOf = (holder: string): Principal => parsePrincipal(holder)?.kind === 'integration' ? holder : canonical(holder)
-  /** The budgets the person set this run, by kind of holder. */
-  const changed = { site: 0, integration: 0, extension: 0 }
+  const changed = { site: 0, integration: 0, extension: 0 } // The budgets the person set this run, by kind of holder.
   const countChange = (principal: Principal): void => {
     const kind = parsePrincipal(principal)?.kind
     if (kind === 'site' || kind === 'integration' || kind === 'extension') changed[kind] += 1
@@ -284,6 +284,8 @@ export function createUseCapability ({ ledger, standards, standardSwitch, now, c
     return usedThrough >= figure ? { kind: 'through', site: served, code: counted, group, budget: figure, used: usedThrough } : undefined
   }
 
+  const held = createHeldUse()
+
   const budgets: UseBudgets = {
     open (caller, code, group, root): BudgetTicket {
       const kind = parsePrincipal(caller)?.kind
@@ -295,18 +297,13 @@ export function createUseCapability ({ ledger, standards, standardSwitch, now, c
       // A call that serves another origin's chain is held to that origin's figure as well, or one site could spend the day every other site and the person share.
       const served = root === caller ? undefined : root
       // A holder with no limit is never refused for its total, and its calls are counted all the same; a site that reaches it is still held to its figure.
-      if (reachedBudget(meter.used(caller, counted, group), budget) || (served !== undefined && meter.usedForRoot(caller, counted, group, served) >= siteCapOf(served, counted, group, budget))) {
+      const total = JSON.stringify([caller, counted, group])
+      const rooted = served === undefined ? undefined : JSON.stringify([caller, counted, group, served])
+      if (reachedBudget(meter.used(caller, counted, group) + held.under(total), budget) || (served !== undefined && meter.usedForRoot(caller, counted, group, served) + held.under(rooted as string) >= siteCapOf(served, counted, group, budget))) {
         meter.refuse(caller, counted, group)
         throw fail('limit', 'the daily budget for this is spent', undefined, BUDGET_REASON)
       }
-      let told = false
-      return {
-        count (amount) {
-          if (told) return
-          told = true
-          meter.add(caller, counted, group, amount, served)
-        }
-      }
+      return held.ticket(rooted === undefined ? [total] : [total, rooted], (amount) => { meter.add(caller, counted, group, amount, served) })
     },
     spent (caller, code, group, root) {
       const row = ledger.get(caller, code, group)
@@ -394,9 +391,9 @@ export function createUseCapability ({ ledger, standards, standardSwitch, now, c
     restorePrincipal: (principal, code, groups, budgets) => { const own = integrationOnly(principal); const absent = groups.filter((group) => !ledger.has(own, code, group)); if (absent.length > 0) ledger.grant(own, code, absent, { duration: 'remembered', askedAtInstall: true, budgets: Object.fromEntries(Object.entries(budgets).filter(([group]) => absent.includes(group))) }) },
     endIntegrationVisit: (principal) => { ledger.dropPrincipal(integrationOnly(principal)) },
 
-    forgetCodeEverywhere: (code) => { ledger.forgetCode(code) },
+    forgetCodeEverywhere: (code, givenBack) => { ledger.forgetCode(code, givenBack) },
 
-    holders: (code) => ledger.holders(code),
+    holders: (code) => ledger.holders(code, true),
 
     setDailyBudget (holder, code, group, dailyBudget) {
       return ledger.setDailyBudget(holderOf(holder), code, group, dailyBudget)
@@ -407,7 +404,10 @@ export function createUseCapability ({ ledger, standards, standardSwitch, now, c
 
     revoke (origin, code, group) {
       const principal = canonical(origin)
-      return group === undefined ? ledger.revokeCode(principal, code) > 0 : ledger.revoke(principal, code, group)
+      if (group !== undefined) return ledger.revoke(principal, code, group)
+      // All of a code takes its profiles with it: a holder was allowed the code however it asked.
+      const profiles = ledger.granted(principal).map((row) => row.code).filter((held) => moduleCodeOf(held) === code)
+      return [...new Set([code, ...profiles])].reduce((removed, each) => removed + ledger.revokeCode(principal, each), 0) > 0
     },
 
     confirmGivenUnder: (origin, code, group, under) => ledger.setGivenUnder(canonical(origin), code, group, under),

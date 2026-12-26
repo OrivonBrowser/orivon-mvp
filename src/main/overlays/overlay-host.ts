@@ -10,11 +10,11 @@ import { onThemeUpdated } from '../shell/theme-colors.js'
 import { recordPopoverShown } from '../shell/view-background-test-hook.js'
 import type { WindowContext } from '../shell/window-context.js'
 import { isAnchor, overlayBounds } from './overlay-bounds.js'
+import { cornerRadius, DEFAULT_HEIGHT, newSlot, showResult, tellMoved } from './overlay-slot.js'
+import type { Slot } from './overlay-slot.js'
 import { createOverlayView, focusedContents } from './overlay-view.js'
 import type { FocusTarget, OverlayViewHandle } from './overlay-view.js'
 import type { OverlayAnchor, OverlayCloseReason, OverlayDef, OverlayHandler, OverlayHost, OverlayReady } from './overlay-types.js'
-
-const DEFAULT_HEIGHT = { initial: 180, min: 120, max: 460 }
 
 /** How long a `warm` overlay's view stays after it closes, shown again or not, before its renderer is given back. */
 const IDLE_DESTROY_MS = 60_000
@@ -44,72 +44,25 @@ export interface OverlayHostDeps {
 
 export type OverlayHostHandle = OverlayHost & {
   /** Puts a legacy panel under the same close-all and relayout rules. `close` must be idempotent. `restack`, when given, lifts the panel's own view: the host calls it after the bars and before the popups, so a bar re-added on a state push never covers an open panel. */
-  adopt: (panel: { close: () => void, isOpen?: () => boolean }, restack?: () => void) => void
+  adopt: (panel: { close: () => void, isOpen?: () => boolean }, restack?: () => void, underQuestions?: boolean) => void
   /** Closes the popup overlays but not the adopted panels: for a panel that toggles itself after. */
   closeOverlays: () => void
   tabSwitched: () => void
   navigated: () => void
   relayout: () => void
+  /** The window came back in front: every open overlay is told, as when it moved, since the pointer may be anywhere. */
+  uncovered: () => void
   restack: () => void
   dispose: () => void
-}
-
-interface Slot {
-  readonly def: OverlayDef
-  handler: OverlayHandler | null
-  view: OverlayViewHandle | null
-  pageReady: boolean
-  /** The page has asked for its first show and has not been answered: events wait for that answer, which carries them. */
-  awaitingReply: boolean
-  /** The show result the page has not fetched yet. */
-  pending: Promise<OverlayReady> | null
-  queued: unknown[]
-  open: boolean
-  /** The handler's `closed` hook is running: what it sends reaches a page that is ready, though the overlay is no longer open. */
-  closing: boolean
-  anchor: OverlayAnchor | undefined
-  height: number
-  returnTo: FocusTarget | undefined
-  lastBlurCloseAt: number
-  /** A `never` overlay whose handler asked for the keyboard: it behaves as `take` until it closes. */
-  focusTaken: boolean
-  /** Shown, but its page has not drawn a show yet: it joins the window when the page says it has, so nobody sees an empty card and a view does not take the keyboard as its first page commits. */
-  attachWhenReady: boolean
-  /** The page has drawn a show since its view was built: the next show goes on screen at once. */
-  drawn: boolean
-  /** What the last show answered, kept for a view built again for it. */
-  result: Promise<OverlayReady> | null
-  /** Destroys a closed `warm` view, or one built ahead of a click, once it has gone unused. */
-  idleTimer: ReturnType<typeof setTimeout> | null
-  /** Builds the view of a show that has not drawn after `STUCK_MS` again. */
-  stuckTimer: ReturnType<typeof setTimeout> | null
-}
-
-/** A dock and a pane sit flush against the window, so they have no rounded corners; an exact place names its own. */
-function cornerRadius (placement: OverlayDef['placement']): number | undefined {
-  if (placement.kind === 'dock' || placement.kind === 'pane') return 0
-  return placement.kind === 'exact' ? placement.radius : undefined
-}
-
-async function showResult (handler: OverlayHandler, payload: unknown): Promise<OverlayReady> {
-  try {
-    return { shown: true, payload: await handler.show?.(payload) }
-  } catch (error) {
-    console.error('[overlay] show failed', error)
-    return { shown: true, payload: undefined }
-  }
 }
 
 export function createOverlayHost (deps: OverlayHostDeps): OverlayHostHandle {
   const slots = new Map<string, Slot>()
   for (const def of deps.defs) {
     if (slots.has(def.name)) throw new Error(`overlay "${def.name}" is declared twice`)
-    slots.set(def.name, {
-      def, handler: null, view: null, pageReady: false, awaitingReply: false, pending: null, queued: [], open: false, closing: false,
-      anchor: undefined, height: def.height?.initial ?? DEFAULT_HEIGHT.initial, returnTo: undefined, lastBlurCloseAt: 0, focusTaken: false, attachWhenReady: false, drawn: false, result: null, idleTimer: null, stuckTimer: null
-    })
+    slots.set(def.name, newSlot(def))
   }
-  const adopted: Array<{ close: () => void, isOpen: () => boolean, restack?: (() => void) | undefined }> = []
+  const adopted: Array<{ close: () => void, isOpen: () => boolean, restack?: (() => void) | undefined, underQuestions: boolean }> = []
   /** Open slots, oldest first: the order they were shown in. */
   let openOrder: Slot[] = []
   let disposed = false
@@ -364,6 +317,8 @@ export function createOverlayHost (deps: OverlayHostDeps): OverlayHostHandle {
     for (const panel of adopted) {
       try { panel.restack?.() } catch (error) { console.error('[overlay] restacking an adopted panel failed', error) }
     }
+    // A panel that draws what is not Orivon's goes back under each question; the others stay where the person opened them.
+    if (adopted.some((panel) => panel.underQuestions && panel.isOpen())) for (const slot of joined('bar')) if (slot.def.question === true) lift(slot)
     for (const slot of joined('popup')) lift(slot)
   }
 
@@ -441,13 +396,14 @@ export function createOverlayHost (deps: OverlayHostDeps): OverlayHostHandle {
       if (slot !== undefined) closeSlot(slot, 'request')
     },
     isOpen: (name) => slots.get(name)?.open === true,
+    page: (name) => { const slot = slots.get(name); return slot?.open === true ? slot.view ?? undefined : undefined },
     popupOpen: () => openSlots().some((slot) => slot.def.layer === 'popup') || adopted.some((panel) => panel.isOpen()),
     reanchor (name, anchor) {
       const slot = slots.get(name)
       if (slot === undefined || !slot.open || !isAnchor(anchor)) return
       slot.anchor = anchor
       slot.view?.setBounds(boundsFor(slot))
-      try { slot.handler?.moved?.() } catch (error) { console.error('[overlay] moved hook failed', error) }
+      tellMoved(slot)
     },
     prewarm (name) {
       const slot = slots.get(name)
@@ -456,7 +412,7 @@ export function createOverlayHost (deps: OverlayHostDeps): OverlayHostHandle {
       armIdle(slot)
     },
     send,
-    adopt: (panel, restackPanel) => { adopted.push({ close: () => { panel.close() }, isOpen: () => panel.isOpen?.() === true, restack: restackPanel }) },
+    adopt: (panel, restackPanel, underQuestions = false) => { adopted.push({ close: () => { panel.close() }, isOpen: () => panel.isOpen?.() === true, restack: restackPanel, underQuestions }) },
     closeOverlays: () => { closeOverlayPopups(undefined, 'request') },
     tabSwitched: () => {
       for (const slot of openSlots()) if (slot.def.closeOn.tabSwitch) closeSlot(slot, 'tab-switch')
@@ -469,10 +425,13 @@ export function createOverlayHost (deps: OverlayHostDeps): OverlayHostHandle {
         else {
           if (slot.def.height?.fillView === true) slot.height = slot.def.height.max ?? DEFAULT_HEIGHT.max
           slot.view?.setBounds(boundsFor(slot))
-          try { slot.handler?.moved?.() } catch (error) { console.error('[overlay] moved hook failed', error) }
+          tellMoved(slot)
         }
       }
       for (const panel of adopted) panel.close()
+    },
+    uncovered () {
+      for (const slot of openSlots()) tellMoved(slot)
     },
     restack,
     reshow () {

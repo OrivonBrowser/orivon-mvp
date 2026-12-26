@@ -344,7 +344,7 @@ export interface LookupAddress {
 export interface FileHandle extends Handle {
   /** The basename of the file (for a pick, the name the person's file has): never a path or separator. Optional, provisionally, until every implementation sets it; absent means unknown. */
   readonly name?: string
-  /** Short read at EOF. */
+  /** Short read at EOF, and of a `length` past `LIMITS.fileReadBytes`. */
   read(opts: { position: number, length: number }): Promise<Uint8Array>
   /** Returns bytes written. A handle opened to append (`a`, `a+` and the like) writes at the end of the file, whatever `position` says. */
   write(opts: { position: number, data: Uint8Array }): Promise<number>

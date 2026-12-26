@@ -2,6 +2,7 @@
 // built here, which reads the person's own press and the tab from the shell and the install from the integrations. The host is published to the
 // control channel, which reads it at the moment of the call.
 // Tied to Electron through what it is given.
+import { onDocumentReplaced } from '../../broker/transport/page-leaving.js'
 import type { WebContents } from 'electron'
 import { dialogCallerFor } from '../install/dialog-caller.js'
 import { verifierCanonical } from '../verifier/verifier-subsystem.js'
@@ -24,14 +25,14 @@ export const installPageInstall: ShellInstaller = {
       spendInput: (tab) => sitePopups.spendInput(tab as WebContents),
       installer: () => ctx.integrationInstall,
       callerFor: (sender) => dialogCallerFor(sender as WebContents, (found) => ctx.windowForSender?.(found as WebContents)),
-      // `did-navigate` is a main frame's commit of another document (a reload too) and is not sent for a hash change or `pushState`.
+      // A main frame's commit of another document (a reload or an error page too), never a hash change or `pushState`.
       watch: (sender, onLeave) => {
         const contents = sender as WebContents
-        contents.on('did-navigate', onLeave)
+        const unwatch = onDocumentReplaced(contents, onLeave)
         contents.on('destroyed', onLeave)
         return () => {
           if (contents.isDestroyed()) return
-          contents.removeListener('did-navigate', onLeave)
+          unwatch()
           contents.removeListener('destroyed', onLeave)
         }
       },

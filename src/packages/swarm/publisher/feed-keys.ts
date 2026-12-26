@@ -119,12 +119,17 @@ export function createFeedKeys (vault: FeedVault): FeedKeys {
     return record === undefined || body === undefined ? { found: { state: 'unreadable' } } : { found: { state: 'ok', record }, body }
   }
 
-  /** Rewrites the record of `id` with `change` applied to the members this version knows, carrying the rest. */
+  /**
+   * Rewrites the record of `id` with `change` applied to the members this version knows, carrying the rest. A write is a read and a put of the whole record, so the writes of one record take turns:
+   * one that read before another put would put back what the other changed. Its turn is not the one `exclusive` gives, so an update that holds that one can write.
+   */
   async function rewrite (id: string, change: (body: Record<string, unknown>, record: FeedRecord) => Record<string, unknown>): Promise<Written> {
-    const { found, body } = await read(id)
-    if (found.state === 'refused') return 'refused'
-    if (found.state !== 'ok' || body === undefined) return false
-    return await vault.put(id, JSON.stringify(change(body, found.record)))
+    return await queued(`write ${id}`, async () => {
+      const { found, body } = await read(id)
+      if (found.state === 'refused') return 'refused'
+      if (found.state !== 'ok' || body === undefined) return false
+      return await vault.put(id, JSON.stringify(change(body, found.record)))
+    })
   }
 
   return {

@@ -5,7 +5,7 @@ import { createHash } from 'node:crypto'
 import { INTEGRATION_LIMITS } from '../../contracts/index.js'
 import { isBuiltinSourceName } from '../../protocols/resolution/records.js'
 import { skeletonOf } from '../../protocols/resolution/confusables.js'
-import { asciiLookalikeFold } from '../../protocols/resolution/lookalike.js'
+import { asciiLookalikeFold, cutAtMarks } from '../../protocols/resolution/lookalike.js'
 import { sniffImageType, toDataUrl } from '../browsing/favicon-format.js'
 import type { SniffedImageType } from '../browsing/favicon-format.js'
 import { BUILTIN_MARK_DIGESTS, BUILTIN_MARK_FILES } from './builtins/mark-digests.js'
@@ -153,28 +153,6 @@ export function vetIcon (bytes: Uint8Array, maxBytes: number = INTEGRATION_LIMIT
 
 /** What `text` draws as, cut into words: its skeleton (Unicode's table of lookalikes) without accents, in lower case, cut at anything that is not a letter or a digit. */
 const wordsDrawn = (text: string): string[] => skeletonOf(text).replace(/\p{M}/gu, '').toLowerCase().split(/[^\p{L}\p{N}]+/u).filter((word) => word !== '')
-
-/** A modifier letter, or an ordinal indicator: a raised letter that compatibility folding spells as a plain one. */
-const RAISED_LETTER = /[\p{Lm}\u00aa\u00ba]/u
-
-/** A symbol, a punctuation mark or a space. */
-const SYMBOL_OR_SPACE = /[\p{S}\p{P}\p{Z}]/u
-
-const lettersIn = (text: string): number => text.match(/\p{L}/gu)?.length ?? 0
-
-/**
- * `text` with each mark that compatibility folding would spell out in letters made a space. "Ledger" and a trade mark sign fold to "LedgerTM", and a raised "M" to "M",
- * so folded first they stick to the word before them and make another one. A symbol that folds to one letter (a circled "H") is that letter, and
- * one that folds to a symbol or a space (a full-width bar to "|") stays for the table of lookalikes to read.
- */
-function cutAtMarks (text: string): string {
-  return Array.from(text, (char) => {
-    const raised = RAISED_LETTER.test(char)
-    if (!raised && !SYMBOL_OR_SPACE.test(char)) return char
-    const folded = char.normalize('NFKC')
-    return folded !== char && lettersIn(folded) >= (raised ? 1 : 2) ? ' ' : char
-  }).join('')
-}
 
 /** Where a name written without spaces changes word: a lower-case letter before a capital, the last capital of a run before a capitalised word, and a letter beside a digit. */
 const WORD_EDGES = /(?<=\p{Ll})(?=\p{Lu})|(?<=\p{Lu})(?=\p{Lu}\p{Ll})|(?<=\p{L})(?=\p{N})|(?<=\p{N})(?=\p{L})/gu

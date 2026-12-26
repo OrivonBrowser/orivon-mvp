@@ -10,7 +10,7 @@
 // any time. A local variable would reset to the defaults on every redraw,
 // silently discarding whatever the person had chosen a moment before.
 import type { SiteDataPart } from './site-data/site-data-part.js'
-import type { ClearRequest, HistoryRange } from '../../../main/privacy/clear-data.js'
+import type { ClearRequest, ClearStep, HistoryRange } from '../../../main/privacy/clear-data.js'
 import { h } from '../shared/dom.js'
 import { armEnded } from '../shared/armed.js'
 import { eitherWords } from './profile-words.js'
@@ -23,8 +23,8 @@ const nameWords = (domains: readonly string[]): string => domains.length === 0 ?
 /** What the Cached files option says it removes, and what it leaves: a site published from this computer goes offline, and the addresses made for it stay. */
 export const cachedFilesHelp = (domains: readonly string[] = []): string => `Pages and images kept to load sites faster, the files of sites you kept on this computer (a site you published goes offline until you publish it again), and which network each ${nameWords(domains)} was last found on. The addresses you made for published sites are not removed. What an integration kept for the sites you visited is dropped by the integration itself, when it next runs if it is off. Always for all time.`
 
-/** What the Browsing history option says beyond history: clearing all time also forgets where each name was found. */
-export const historyHelp = (domains: readonly string[] = []): string => `Clearing all time also forgets which network each ${nameWords(domains)} was last found on.`
+/** What the Browsing history option says beyond history: clearing all time also forgets where each name was found, and the choices kept per site. */
+export const historyHelp = (domains: readonly string[] = []): string => `Clearing all time also forgets which network each ${nameWords(domains)} was last found on. It also forgets, for each site, where you chose to load it from, the integrations you let it run for itself and which new versions of them you turned down.`
 
 const RANGES: ReadonlyArray<readonly [HistoryRange, string]> = [
   ['hour', 'The last hour'],
@@ -33,11 +33,17 @@ const RANGES: ReadonlyArray<readonly [HistoryRange, string]> = [
   ['all', 'All time']
 ]
 
-const failedWords = (domains: readonly string[]): Readonly<Record<string, string>> => ({
+/** The words of each store that can fail to clear: every step has some, so a failure never reads as a name of the code. */
+const failedWords = (domains: readonly string[]): Readonly<Record<string, string> & Record<ClearStep, string>> => ({
   history: 'history',
   siteData: 'cookies and site data',
   cache: 'cached files',
   nameSchemes: `which network each ${nameWords(domains)} was found on`,
+  nodeData: 'the files your nodes kept of the sites you opened',
+  nameLookups: 'the addresses looked up for sites',
+  icons: 'the icons of sites',
+  earnedLevels: 'the Website levels sites earned',
+  tunnelSignIns: 'the sign-ins copied into tunnel profiles',
   zoomLevels: 'saved zoom levels',
   siteSettings: 'site settings',
   loadChoices: 'where each site loads from',
@@ -47,6 +53,8 @@ const failedWords = (domains: readonly string[]): Readonly<Record<string, string
   walletConnections: 'which sites are connected to your wallet and the addresses they were given',
   walletConnectionsBlocked: 'which sites are connected to your wallet and the addresses they were given: Orivon could not read the file that holds them, so set it aside under Wallet > Connections and clear again',
   accountSpecificGrants: 'what the integrations sites run for themselves may use of your account',
+  declinedApps: 'the sites whose first question you closed',
+  crashPages: 'the page addresses in crash records',
   appData: 'data of Web3sites kept offline'
 })
 
@@ -116,7 +124,7 @@ export function renderClearData (state: SettingsState): HTMLElement {
   const siteData = option('Cookies and site data', 'Signs you out of websites and removes what they stored in this browser. What Web3sites kept offline keep has an option of its own. Always for all time.', selection.siteData, (checked) => { selection.siteData = checked })
   const cache = option('Cached files', cachedFilesHelp(domains), selection.cache, (checked) => { selection.cache = checked })
   const zoom = option('Saved zoom levels', null, selection.zoomLevels, (checked) => { selection.zoomLevels = checked })
-  const siteSettings = option('Site settings and permissions', 'Forgets what you allowed or blocked for each site.', selection.siteSettings, (checked) => { selection.siteSettings = checked })
+  const siteSettings = option('Site settings and permissions', 'Forgets what you allowed or blocked for each site, what sites may use from the browser, which sites are connected to your wallet or switched off from it, and the separate addresses they were given.', selection.siteSettings, (checked) => { selection.siteSettings = checked })
   const appData = option('Data of Web3sites kept offline', 'What Web3sites kept offline keep in the browser, such as a signed-in session or a local database. It cannot be undone. Files a Web3site saved in its own folder are not removed.', selection.appData, (checked) => { selection.appData = checked })
   appData.classList.add('danger-option')
   const result = h('p', { className: 'muted', role: 'status', textContent: clearWords(state.privacy.lastClear, domains) })

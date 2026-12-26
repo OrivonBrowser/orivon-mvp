@@ -100,6 +100,20 @@ describe('PackagesFeed', () => {
     expect(ask).toHaveBeenCalledTimes(3)
   })
 
+  it('reads once more for a change made while the read it joins was under way', async () => {
+    const answers: Array<() => void> = []
+    const ask = vi.fn(async () => await new Promise<unknown>((resolve) => { answers.push(() => { resolve({ ok: true, packages: [] }) }) }))
+    const feed = new PackagesFeed(ask)
+    const first = feed.refresh()
+    feed.invalidate()
+    const second = feed.refresh()
+    answers[0]?.()
+    await vi.waitFor(() => { expect(ask).toHaveBeenCalledTimes(2) })
+    answers[1]?.()
+    await Promise.all([first, second])
+    expect(ask).toHaveBeenCalledTimes(2)
+  })
+
   describe('pictures', () => {
     const named = card('com.example.a', { hasPicture: true })
 

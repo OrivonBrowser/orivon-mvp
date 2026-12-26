@@ -87,7 +87,7 @@ partition and a key in the site's key scope (below), and a root or key of anothe
 IPNS keys and its own identity in `keys.db` beside `blocks.db`, each sealed under a secret main hands it at the start as `--key-secret <hex>` (32 to 128
 hexadecimal characters; `KEY_SECRET` in [`config.ts`](config.ts)), or as `--keys-in-memory` when the secret would live for this run only: a start that keeps keys
 takes exactly one of the two, and every start of a build that names `sealed-keys` is one unless announcing is off (`keyedStartOf`). `nodeArguments` chooses by `LocalNodeConfig.secret.kept`, which the page sets from the secret its integration seals
-(`secrets`); the secret reaches the arguments of
+(`secrets`) and keeps sealed in its strict storage, committed before the node is started with it ([`secret.ts`](secret.ts)); the secret reaches the arguments of
 this start and nowhere else. The key routes need a second header, `x-orivon-keys`
 (`KEYS_HEADER`): a scope of 1 to 128 characters of `[A-Za-z0-9_-]` that the verifier host makes from the unhashed name of the site's partition at
 generation 0 and a salt of its own ([`../../../protocols/verifier-host/partition-key.ts`](../../../protocols/verifier-host/partition-key.ts) `keyScopeOf`), because the partition's key changes with every clear
@@ -104,6 +104,7 @@ published site, nearly all of it the hourly refresh of the routing table. Announ
 [`relay.ts`](relay.ts)), present as `0` only when the person turned it off: `publishPlanOf` then answers no plan, so the node is started without `--publish`, `--p2p-port`, `--relay` and a key
 argument, and the page does not ask the keyring. Nothing is deleted by it: `keys.db`, the pins and the announce records stay, and the next start with the option absent
 announces and renews them again.
+A component that ends by itself while the node is to stay up, or while connections wait, is run again with no new connection, after a pause that doubles up to ten minutes while it keeps ending or failing to start.
 
 **A publishing node may dial from one port the browser chose.** The option `punchPort` (`punchPortOptions` in [`protocol.ts`](protocol.ts)) carries it, set by main for a
 publishing session beside `publishPort` and read through `punchSourcePort` in [`config.ts`](config.ts) only for a start that punches (`publishPunch`, a build that declares `punch`): a start that
@@ -247,3 +248,9 @@ network node only (`src/broker/adapters/node-nat64.ts`): an app's own socket is 
 **What was compiled is kept for the life of the page.** A node stopped for being idle, or started again for a changed setting, instantiates the modules it has, so it reads, hashes and compiles nothing. The price is that the compiled modules stay in the page's memory while the node is stopped. A preparation that failed is forgotten, so the next start reads again.
 
 **The modules are compiled from whole bytes, not streamed.** `compileStreaming` keeps compiled code between runs only for a response Chromium caches, and the page's files are not served as cacheable, so a later run compiles again either way.
+
+**Once the page has sent its word, an earlier node's copy is never deleted** ([`import-offered.ts`](import-offered.ts)). The browser answers several offers under one word and may have let go of some of them when it answers with an error, so the copy stays with its mark: it is copied afresh where the files are offered again, and is what the node runs on where they are not. The first start that is offered no node takes the mark away, so nothing offered later is written over a node that has run.
+
+**The relay and the announcing switch are arguments** ([`start-settings.ts`](start-settings.ts)). Each start takes the relay the person named and, with Keep published sites announced off, the option that stops publishing and leaves the keys out. A node that runs is started again when either is changed on the package's page, and one that announces nothing is stopped when idle like any other.
+
+**Only the node is asked** ([`node-port.ts`](node-port.ts)). A request to the node's endpoint goes out only while this page holds the port: a program that listened there first is not the node, and is sent no file, space or name. The node does not prove itself to the page, so holding the port is what the page tells it by.

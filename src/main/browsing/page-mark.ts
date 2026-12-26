@@ -14,11 +14,13 @@ export interface PageMark {
   readonly why: MarkWhy
   /** The level the lead provider judged and that counts at the address asked about; null for every neutral mark. */
   readonly level: ScoreLevel | null
-  /** The lead provider's name, present with `level`. */
+  /** The lead provider's name as it gives it, which is what a page reads; present with `level`. */
   readonly provider: string | null
+  /** What the browser's own card and tooltip call that provider, when the name it gives would pass for another's. */
+  readonly shownProvider?: string
   /** How that provider draws its verdict (graded restyle, added mark); undefined when it draws nothing of its own. */
   readonly look: ProviderLook | undefined
-  /** Every warning any provider gave the subject, whatever level it counted at, named by the provider. */
+  /** Every warning any provider gave the subject, whatever level it counted at, named as the browser names the provider. */
   readonly warnings: readonly MixWarning[]
 }
 

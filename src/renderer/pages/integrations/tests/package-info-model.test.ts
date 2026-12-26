@@ -94,6 +94,16 @@ describe('the grants of a package', () => {
     expect(lines.map((line) => line.id)).toEqual(['network', 'files', 'background'])
   })
 
+  it('draws a line for each wording of a grant, so a wider one is never hidden behind the first', () => {
+    const lines = grantsOf([
+      detail('a', [grant('capability:net', { words: 'Reaches one.example' })]),
+      detail('b', [grant('capability:net', { words: 'Reaches any host' })]),
+      detail('c', [grant('capability:net', { words: 'Reaches one.example' })]),
+      detail('d', [grant('capability:net', { words: 'Reaches one.example', detail: 'on any port' })])
+    ])
+    expect(lines.map((line) => [line.words, line.detail])).toEqual([['Reaches one.example', undefined], ['Reaches any host', undefined], ['Reaches one.example', 'on any port']])
+  })
+
   it('says Required when any integration cannot do without the grant, else On, Off, or On for some', () => {
     const state = (...held: DetailGrant[][]): string | undefined => grantsOf(held.map((grants, at) => detail(`d${String(at)}`, grants)))[0]?.state
     expect(state([grant('g')], [grant('g', { optional: true, on: false })])).toBe('Required')

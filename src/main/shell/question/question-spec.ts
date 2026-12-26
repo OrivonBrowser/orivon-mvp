@@ -153,8 +153,8 @@ export const DOUBLE_PRESS_MS = 1500
 export const MAX_BUTTONS = 4
 /** The most rows a question's switches may hold: more than a manifest can declare capabilities. */
 export const MAX_CHOICES = 30
-/** The most short lines a question may carry under its message. */
-export const MAX_FACTS = 4
+/** The most short lines a question may carry under its message: an install says its ratings and a line for each use it is added without. */
+export const MAX_FACTS = 10
 /** The most entries a pick-one list may hold. */
 export const MAX_OPTIONS = 8
 /** The longest text a question's box holds: what a page's own request may carry, so a page's default comes back whole. */
@@ -177,6 +177,8 @@ const MAX_DETAIL = 4000
 /** The `data:` URLs an icon may be: the types the contract names, in base64, no longer than 64 KiB of bytes makes. */
 export const ICON_URL = /^data:image\/(?:png|webp|x-icon|svg\+xml);base64,[A-Za-z0-9+/]+={0,2}$/
 const MAX_ICON = 87_500
+/** A consent question lists everything its yes gives, so its lines are not cut: longer than the longest list a manifest may name. */
+const MAX_CONSENT_TEXT = 200_000
 const MAX_PAGE_MESSAGE = 1000
 const MAX_PAGE_LINES = 12
 
@@ -262,7 +264,7 @@ function cleanAmount (amount: QuestionAmount | undefined): QuestionAmount | unde
 }
 
 /** Rows with a clean, unique id and text, at most MAX_CHOICES of them. */
-function cleanChoices (choices: readonly QuestionChoice[]): readonly QuestionChoice[] {
+function cleanChoices (choices: readonly QuestionChoice[], max: number): readonly QuestionChoice[] {
   const seen = new Set<string>()
   const kept: QuestionChoice[] = []
   for (const choice of choices) {
@@ -275,8 +277,8 @@ function cleanChoices (choices: readonly QuestionChoice[]): readonly QuestionCho
     kept.push({
       id,
       icon: cleanText(choice.icon, MAX_CHOICE_ID),
-      message: cleanText(choice.message, MAX_CHOICE_MESSAGE),
-      ...(choice.detail === undefined ? {} : { detail: cleanText(choice.detail, MAX_CHOICE_MESSAGE) }),
+      message: cleanText(choice.message, max),
+      ...(choice.detail === undefined ? {} : { detail: cleanText(choice.detail, max) }),
       ...(choice.warning === true ? { warning: true } : {}),
       ...(choice.on === true ? { on: true } : {}),
       ...(risk === undefined ? {} : { risk }),
@@ -357,6 +359,7 @@ export function normaliseSpec (spec: QuestionSpec): QuestionSpec {
   const page = isPageKind(spec.kind)
   const clean = (text: string, max: number): string => page ? sanitizePageText(text, max) : cleanText(text, max)
   const wanted = spec.focus ?? (needsToolbar(spec) ? 'dialog' : 0)
+  const consent = spec.kind === 'consent'
   const doublePress = [...new Set(spec.doublePress ?? [])].filter((index) => inRange(index, buttons.length))
   const whenRisky = [...new Set(spec.doublePressWhenRisky ?? [])].filter((index) => inRange(index, buttons.length) && !doublePress.includes(index))
   const options = spec.options === undefined ? undefined : cleanOptions(spec.options)
@@ -367,7 +370,7 @@ export function normaliseSpec (spec: QuestionSpec): QuestionSpec {
     kind: spec.kind,
     ...(spec.title === undefined ? {} : { title: cleanText(spec.title, MAX_TITLE) }),
     message: clean(spec.message, page ? MAX_PAGE_MESSAGE : MAX_MESSAGE),
-    ...(spec.detail === undefined ? {} : { detail: clean(spec.detail, page ? MAX_PAGE_MESSAGE : MAX_DETAIL) }),
+    ...(spec.detail === undefined ? {} : { detail: clean(spec.detail, page ? MAX_PAGE_MESSAGE : consent ? MAX_CONSENT_TEXT : MAX_DETAIL) }),
     ...(spec.warning === true ? { warning: true } : {}),
     ...(spec.origin === undefined ? {} : { origin: cleanText(spec.origin, MAX_ORIGIN) }),
     buttons,
@@ -379,7 +382,7 @@ export function normaliseSpec (spec: QuestionSpec): QuestionSpec {
     focus: wanted === 'dialog' || inRange(wanted, buttons.length) ? wanted : 'dialog',
     ...(spec.input === undefined ? {} : { input: { initial: cleanInput(spec.input.initial, MAX_INPUT) } }),
     ...(spec.checkboxLabel === undefined ? {} : { checkboxLabel: cleanText(spec.checkboxLabel, MAX_LABEL) }),
-    ...(spec.choices === undefined ? {} : { choices: cleanChoices(spec.choices) }),
+    ...(spec.choices === undefined ? {} : { choices: cleanChoices(spec.choices, consent ? MAX_CONSENT_TEXT : MAX_CHOICE_MESSAGE) }),
     ...(spec.choicesNote === undefined ? {} : { choicesNote: cleanText(spec.choicesNote, MAX_MESSAGE) }),
     ...(risk === undefined ? {} : { risk }),
     ...(badge === undefined ? {} : { badge }),

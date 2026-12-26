@@ -2,10 +2,15 @@
 // and each command line the declaration fixes. The author's part is led by the file's name and quoted, so none of it reads as a sentence of Orivon's. Pure.
 import { TORN_SPELLING, spellHidden } from '../../standards/decoders/hidden-characters.js'
 import type { NativeProgram } from '../../contracts/index.js'
+import { allowedNames } from '../native/child-env.js'
 
 /** The command lines a row shows, and the longest part of one: a declaration may hold 32 of up to 256 KiB each, and the question draws 4,000 characters of a row. */
 const MOST_COMMANDS = 8
 const MAX_COMMAND = 400
+
+/** The longest line of folders and of variable names: they stand before the commands, so neither can push the other off the row. */
+const MAX_FOLDERS = 1000
+const MAX_NAMES = 800
 
 const listed = (items: readonly string[]): string => items.length < 2 ? items.join('') : `${items.slice(0, -1).join(', ')} and ${items.at(-1) ?? ''}`
 
@@ -20,10 +25,36 @@ const shown = (argument: string): string => OPTION.test(argument)
 
 /** One command line as a person can read it, on one line, and how much of a long one is left out. */
 function commandLine (file: string, args: readonly string[]): string {
-  const line = [...[file, ...args.map(shown)].join(' ')]
-  if (line.length <= MAX_COMMAND) return line.join('')
+  return clipped([file, ...args.map(shown)].join(' '))
+}
+
+/** `text` cut to `MAX_COMMAND` characters, saying how many are left out. */
+function clipped (text: string): string {
+  const line = [...text]
+  if (line.length <= MAX_COMMAND) return text
   const start = line.slice(0, MAX_COMMAND).join('').replace(TORN_SPELLING, '')
   return `${start}… (${String(line.length - [...start].length)} more characters)`
+}
+
+/** As many of `items` as fit in `most` characters, the rest counted. */
+function fitted (items: readonly string[], most: number): string {
+  let count = 0
+  for (let length = 0; count < items.length && (length += (items[count]?.length ?? 0) + 2) <= most; count += 1);
+  const left = items.length - Math.max(count, 1)
+  return left === 0 ? listed(items) : `${items.slice(0, items.length - left).join(', ')} and ${String(left)} more`
+}
+
+/** The folders the declaration has searched before the system's own, and the variables it adds to the short list a program is given. */
+function reachLines (programs: readonly NativeProgram[], platform: NodeJS.Platform): readonly string[] {
+  const one = programs.length === 1
+  const fold = (name: string): string => platform === 'win32' ? name.toUpperCase() : name
+  const usual = new Set(allowedNames(platform).map(fold))
+  const folders = [...new Set(programs.flatMap((program) => program.places ?? []))].map(shown)
+  const names = [...new Set(programs.flatMap((program) => program.env ?? []))].filter((name) => !usual.has(fold(name)))
+  return [
+    ...(folders.length === 0 ? [] : [`${one ? 'It is' : 'They are'} looked for in ${fitted(folders, MAX_FOLDERS)} before the folders your system searches.`]),
+    ...(names.length === 0 ? [] : [`${one ? 'It is' : 'They are'} also given these variables of your environment, where set: ${fitted(names, MAX_NAMES)}.`])
+  ]
 }
 
 /**
@@ -35,10 +66,12 @@ export function nativeWords (programs: readonly NativeProgram[], platform: NodeJ
   const files = `${one ? 'a file' : 'files'} named ${listed(programs.map((program) => program.file))}`
   const whose = platform === 'win32' ? `, and on Windows does not check whose ${one ? 'it is' : 'they are'}` : ` that ${one ? 'belongs' : 'belong'} to you or to this computer's administrator`
   const commands = programs.flatMap((program) => Object.values(program.commands).map((args) => commandLine(program.file, args)))
+  // The folders the author names are searched first, so the person is told them.
+  const places = programs.flatMap((program) => program.places === undefined ? [] : [clipped(`Orivon looks for ${program.file} in ${listed(program.places.map(shown))} before the folders of your search path.`)])
   const lead = `The integration's author wrote the commands ${one ? 'it is' : 'they are'} started with${commands.length > MOST_COMMANDS ? `. The first ${String(MOST_COMMANDS)} of ${String(commands.length)}` : ''}:`
   return {
     words: `Run ${listed(programs.map((program) => program.title))}, ${one ? 'a program' : 'programs'} on this computer`,
-    detail: [`${one ? 'It runs' : 'They run'} as you, with everything you can open. Orivon starts only ${files}${whose}.`, lead, ...commands.slice(0, MOST_COMMANDS)].join('\n')
+    detail: [`${one ? 'It runs' : 'They run'} as you, with everything you can open. Orivon starts only ${files}${whose}.`, ...reachLines(programs, platform), lead, ...commands.slice(0, MOST_COMMANDS)].join('\n')
   }
 }
 

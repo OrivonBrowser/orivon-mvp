@@ -5,7 +5,6 @@
 // file is served at `/`, with the type its first bytes show (sniff.ts). A path the
 // site does not have is answered by its `_redirects` file, when a rule matches it.
 
-import { exporter } from 'ipfs-unixfs-exporter'
 import type { UnixFSDirectory, UnixFSEntry } from 'ipfs-unixfs-exporter'
 import type { CID } from 'multiformats/cid'
 import { ResolutionError, SiteFileError } from '../../../protocols/resolution/records.js'
@@ -17,6 +16,7 @@ import type { BlockReader } from './blockstore.js'
 import { LISTING_BUDGET_MS, listDirectory } from './directory-entries.js'
 import { renderDirectoryPage } from './directory-page.js'
 import { readFileRange } from './file-reader.js'
+import { entryAt } from './path-walk.js'
 import { MAX_REDIRECTS_BYTES, REDIRECTS_FILE, RedirectsError, matchRedirect, parseRedirects, redirectLocation } from './redirects.js'
 import type { RedirectRule } from './redirects.js'
 
@@ -31,10 +31,6 @@ export function failureOf (error: unknown, path: string): ResolutionError {
   if (error instanceof ResolutionError) return error
   if (isMissing(error)) return new ResolutionError('not-found', `${path} is not in this site`)
   return new ResolutionError('unsupported', `${path}: ${error instanceof Error ? error.message : String(error)}`)
-}
-
-export async function entryAt (root: CID, segments: readonly string[], store: ReturnType<typeof blockstoreFor>, signal: AbortSignal): Promise<UnixFSEntry> {
-  return await exporter([root.toString(), ...segments].join('/'), store, { signal })
 }
 
 async function readPrefix (chunks: AsyncIterable<Uint8Array>, path: string): Promise<Uint8Array> {

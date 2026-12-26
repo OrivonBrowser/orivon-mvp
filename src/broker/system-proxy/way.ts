@@ -56,8 +56,8 @@ export type WayWord =
 export interface SystemProxy {
   /** Whether the system may send a connection through a proxy; true, too, when it cannot be told. */
   readonly applies: () => Promise<boolean>
-  /** Which way the system sends a connection to `host` (a name, or an address) and `port`, asked anew each time. Never rejects: what cannot be told is refused, and so is a name Orivon serves, which is never put to the system. */
-  readonly wayTo: (host: string, port: number) => Promise<SystemWay>
+  /** Which way the system sends a connection to `host` (a name, or an address) and `port`, asked anew each time. Never rejects: what cannot be told is refused, and so is a name Orivon serves, which is never put to the system. `asker` is the principal the connection is for. */
+  readonly wayTo: (host: string, port: number, asker?: string) => Promise<SystemWay>
   /** The person's answer for a proxy `wayTo` named that asks for a sign-in. May take as long as the person does. Never rejects. */
   readonly signIn?: (ask: SignInAsk) => Promise<SignInAnswer>
   /** Called when the person's answers changed: those kept here are asked for again. */

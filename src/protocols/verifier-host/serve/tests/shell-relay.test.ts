@@ -1,3 +1,5 @@
+import { browserProof } from '../../../../loader/fetch/browser-proof.js'
+import { BROWSER_PROOF_HEADER } from '../../../../loader/fetch/content-root.js'
 import { afterEach, describe, expect, it } from 'vitest'
 import { createServer, request } from 'node:http'
 import type { IncomingHttpHeaders, Server } from 'node:http'
@@ -36,7 +38,7 @@ async function start (relay: ShellRelay, network = 'network'): Promise<number> {
 function get (port: number, path: string, options: { host?: string, method?: string, headers?: Record<string, string>, abortAfterMs?: number } = {}): { done: Promise<Reply>, abort: () => void } {
   let abort = (): void => {}
   const done = new Promise<Reply>((resolve) => {
-    const req = request({ host: '127.0.0.1', port, path, method: options.method ?? 'GET', headers: { host: options.host ?? 'kept.example', 'sec-fetch-site': 'same-origin', ...options.headers } }, (res) => {
+    const req = request({ host: '127.0.0.1', port, path, method: options.method ?? 'GET', headers: { host: options.host ?? 'kept.example', 'sec-fetch-site': 'same-origin', [BROWSER_PROOF_HEADER]: browserProof(TOKEN, options.host ?? 'kept.example'), ...options.headers } }, (res) => {
       const chunks: Buffer[] = []
       const finish = (error?: string): void => { resolve({ status: res.statusCode ?? 0, headers: res.headers, rawHeaders: res.rawHeaders, body: Buffer.concat(chunks), ...(error === undefined ? {} : { error }) }) }
       res.on('data', (chunk: Buffer) => chunks.push(chunk))
@@ -76,7 +78,7 @@ async function until (check: () => boolean, what: string): Promise<void> {
 describe('which requests are handed to the shell', () => {
   it('hands over only what the browser made for the site, whichever route its session takes', () => {
     const { relay } = harness()
-    const mark = (site: string, mode?: string, dest?: string): IncomingHttpHeaders => ({ 'sec-fetch-site': site, ...(mode === undefined ? {} : { 'sec-fetch-mode': mode }), ...(dest === undefined ? {} : { 'sec-fetch-dest': dest }) })
+    const mark = (site: string, mode?: string, dest?: string): IncomingHttpHeaders => ({ 'sec-fetch-site': site, ...(mode === undefined ? {} : { 'sec-fetch-mode': mode }), ...(dest === undefined ? {} : { 'sec-fetch-dest': dest }), [BROWSER_PROOF_HEADER]: browserProof(TOKEN, 'kept.example') })
     expect(relay.wants('kept.example', mark('same-origin'))).toBe(true)
     expect(relay.wants('kept.example', mark('none'))).toBe(true)
     expect(relay.wants('kept.example', mark('cross-site', 'navigate', 'document'))).toBe(true)
@@ -84,8 +86,12 @@ describe('which requests are handed to the shell', () => {
     expect(relay.wants('kept.example', mark('cross-site', 'no-cors', 'image'))).toBe(false)
     expect(relay.wants('kept.example', mark('same-site', 'cors', 'empty'))).toBe(false)
     expect(relay.wants('kept.example', {})).toBe(false)
+    // Another program writes the same headers, but holds no proof, or one made for another host.
+    const { [BROWSER_PROOF_HEADER]: _proof, ...written } = mark('same-origin')
+    expect(relay.wants('kept.example', written)).toBe(false)
+    expect(relay.wants('kept.example', { ...written, [BROWSER_PROOF_HEADER]: browserProof(TOKEN, 'other.example') })).toBe(false)
     // The page that started the request decides when the shell stamped one: the site's own, even sandboxed, or another's.
-    const stamped = (page: string, site: string): IncomingHttpHeaders => ({ 'x-orivon-partition': page, 'sec-fetch-site': site })
+    const stamped = (page: string, site: string): IncomingHttpHeaders => ({ 'x-orivon-partition': page, 'sec-fetch-site': site, [BROWSER_PROOF_HEADER]: browserProof(TOKEN, 'kept.example') })
     expect(relay.wants('kept.example', stamped('https://kept.example', 'cross-site'))).toBe(true)
     expect(relay.wants('kept.example', stamped('https://evil.example', 'same-origin'))).toBe(false)
     expect(relay.wants('kept.example', { ...stamped('https://evil.example', 'cross-site'), 'sec-fetch-mode': 'navigate', 'sec-fetch-dest': 'document' })).toBe(true)

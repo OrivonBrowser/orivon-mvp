@@ -5,6 +5,7 @@
 import type { NameOutcome } from '../name-outcome.js'
 import type { NameRowState } from '../name-router.js'
 import { ADDRESS_SUFFIX, defineProtocol } from '../protocol.js'
+import { LOCAL_NETWORK_TOP_LEVELS } from '../reserved-names.js'
 import type { Protocol } from '../protocol.js'
 import type { StepReport } from '../resolution/progress.js'
 import type { NameResolver, Namespace, ResolveOptions } from '../resolution/providers.js'
@@ -136,7 +137,8 @@ function askOwn (resolvers: readonly NameResolver[], namespace: string): AskRow 
 function groupOf (entries: readonly NameChainEntry[], namespace: Namespace, hasOwn: boolean): readonly NameChainEntry[] | 'own' {
   const mine = entries.filter((entry) => entry.namespace === namespace)
   if (mine.length > 0) return mine
-  return hasOwn ? 'own' : entries.filter((entry) => entry.namespace === '*')
+  if (hasOwn) return 'own'
+  return LOCAL_NETWORK_TOP_LEVELS.has(namespace.slice(1)) ? [] : entries.filter((entry) => entry.namespace === '*')
 }
 
 export function createNameChains (protocols: readonly Protocol[], names: IntegrationNames, route: IntegrationNamesRoute): NameChains {

@@ -22,12 +22,13 @@ bundle address (`ipfs://<cid>` or `bzz://<reference>` with no path), `sha256` is
   (the record the pop-up blocker keeps). It is read and spent before the first wait, and given back when nothing was shown.
   Escape, a modifier alone, a function key and a key held with Control, Alt or Meta are not a press, and a touch counts when it is lifted.
 - **One sheet in a tab,** a second call is `refused` at once. **None in a private window.** **After three dismissals by one site in a
-  session** (Cancel or Escape; a page or tab ending the ask is not counted), its calls are `refused` silently until restart. A site is the
+  session** (Cancel or Escape, on the sheet, a notice or an extension's question; a page or tab ending the ask is not counted), its calls are `refused` silently until restart. A site is the
   registrable domain of the asking origin; an origin with none counts by itself.
 - **The same fetch and checks as "Add from a site...".** The manifest must have been read at the address's own content identifier, the
   files are staged, their root hash must equal `sha256` and the package must be `package`, else the call is `refused` and no sheet is shown;
   the address and the hash are checked before anything of what is installed is read, so a wrong hash is refused alike whether or not the
-  package is held. Every check of an install then runs, and the sheet is the question. The person answers outside the install's turn; the
+  package is held. With the right hash, what the browser holds (the package is added already, its name is another's, the version is older)
+  is said to the person in a notice, and the call answers `cancelled` when they close it, counted as a dismissal. Every check of an install then runs, and the sheet is the question. The person answers outside the install's turn; the
   plan is made again afterwards and an install whose sheet no longer says what it would do is `refused`.
 - **The package-name rules hold.** A name belongs to the first origin that added it, and `orivon.` names are the browser's. Because each
   version served from content is another origin, a page-started install records who asked and the version beside the name, and the page that

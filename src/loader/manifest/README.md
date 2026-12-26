@@ -1,6 +1,7 @@
 # `src/loader/manifest/`: parsing and validating the manifest
 
 **What lives here.** `manifest.ts` (parses and validates `/.well-known/orivon.json`) and
+`declared-path.ts` (the check of one `entry` or `assets` path),
 `capabilities.ts` (validates the `capabilities` sub-tree), `domain.ts` (the `domain` host grammar, and `otherDomains`, a list of hosts held to it), `support.ts` (`support.issues`, one https URL),
 `address-patterns.ts` (the port range and host:port grammars of `net`), `web.ts` (`capabilities.web`), `embed.ts` (its `embed`), `media.ts` (`capabilities.media`), `resources.ts` (`capabilities.resources`), `presence-capabilities.ts`
 (`capabilities.secrets`, `trust` and `fetch`, each declared by presence),
@@ -56,7 +57,8 @@ a search engine over http, a `domain` under `.test`). Refusing it would lose the
 its quota and socket limits could not be compared with an update's. In this mode every `reject` inside those three fields
 drops the field, or the one integration entry, and lists a note in `ignoredIntegrations`; a refused `domain` or
 `otherDomains` is dropped whole with a note, and an app with no `domain` has no home, so its manifest binds no judged level to it; every
-other field stays strict. Install-time reading is unchanged.
+other field stays strict, but for a name that is a file and a folder only on a disk that folds case (`file-tree.ts`): these files are on
+this one already. Install-time reading is unchanged.
 
 **A `worker` declaration is held to what a Worker can do.** Only the types that draw no page and hold nothing a host of its own guards may be
 hosted so, it names its script in `entry`, and `capabilities`, `background`, `panel` and `runner` beside it refuse the manifest, each with

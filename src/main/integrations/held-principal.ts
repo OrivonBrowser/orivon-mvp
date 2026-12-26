@@ -1,6 +1,7 @@
 // Whether an integration is held for a principal: installed here, or named by a row or a grant record this build cannot read.
 import { parsePrincipal } from '../../broker/policy/principal.js'
 import type { Principal } from '../../broker/policy/principal.js'
+import type { IntegrationGrant } from '../../integrations/grant-record.js'
 import type { IntegrationsService } from './integrations-service.js'
 
 /** Whether an integration of this registry is installed under `principal`. */
@@ -42,4 +43,14 @@ export function keptByNamedRecord (integrations: Pick<IntegrationsService, 'entr
 /** Whether setting aside the records kept for a site would free the id `<origin>#<declarationId>`: a record holds it, and no kept row of installed.json does. */
 export function setAsideFrees (integrations: Partial<Pick<IntegrationsService, 'keptHoldsAlone'>>, id: string): boolean {
   return integrations.keptHoldsAlone?.(id) === true
+}
+
+/**
+ * The record a stop is added to: a look at a site runs outside the installs' turn, so the record it judged is read again, and the caller writes with nothing awaited in between.
+ * Undefined when its integration gets no stop: it was removed, or installed anew from another publisher.
+ */
+export function recordToStop (integrations: Pick<IntegrationsService, 'grants' | 'entries'>, judged: IntegrationGrant): IntegrationGrant | undefined {
+  const held = integrations.grants.get(judged.principal)
+  if (held === undefined || !integrations.entries().some((row) => row.principal === judged.principal)) return undefined
+  return JSON.stringify(held.publisher) === JSON.stringify(judged.publisher) ? held : undefined
 }

@@ -232,7 +232,15 @@ export const loadingScreenOverlay: OverlayDef = {
       const unsubscribe = onLoadProgress(load.host, load.partition, ask.route, (steps) => {
         if (!current) return
         const own = servesNavigation(steps, mine.cutoff) || (mine.own && steps.ended === 'loaded' && steps.startedAt === mine.from)
-        if (!own && !(steps.ended === 'loaded' && steps.startedAt === mine.from)) return
+        if (!own && !(steps.ended === 'loaded' && steps.startedAt === mine.from)) {
+          // The load on screen was cut short by the navigation that replaced it: the step it was on is no longer going on.
+          if (steps.startedAt === mine.from && latest?.ended === undefined) {
+            latest = undefined
+            mine.own = false
+            if (afterShow) tell()
+          }
+          return
+        }
         mine.from = steps.startedAt
         mine.own = own
         mine.loaded = steps.ended === 'loaded'

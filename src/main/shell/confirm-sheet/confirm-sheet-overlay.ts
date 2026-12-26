@@ -71,7 +71,7 @@ export function heldConfirmation (id: unknown): Held | undefined {
   return typeof id === 'string' ? held.get(id) : undefined
 }
 
-/** Moves a held sheet to a later phase and tells the page if it is on screen. */
+/** Moves a held sheet to a later phase and tells the window's sheet page, which draws it only while it shows that sheet. */
 export function setConfirmationPhase (id: string, phase: ConfirmPhase, failure?: string, note?: string, failureKind?: FailureKind): void {
   const entry = held.get(id)
   if (entry === undefined) return
@@ -80,7 +80,7 @@ export function setConfirmationPhase (id: string, phase: ConfirmPhase, failure?:
   entry.failureKind = failureKind
   entry.note = note
   const cancellable = phase === 'waiting' && entry.onCancel !== undefined
-  try { entry.window.overlays.send(CONFIRM_SHEET_OVERLAY, { type: 'phase', phase, failure, failureKind, note, ...(cancellable ? { cancellable: true } : {}) }) } catch (error) { console.error('[confirm-sheet] telling the page of a phase failed:', error) }
+  try { entry.window.overlays.send(CONFIRM_SHEET_OVERLAY, { type: 'phase', id, phase, failure, failureKind, note, ...(cancellable ? { cancellable: true } : {}) }) } catch (error) { console.error('[confirm-sheet] telling the page of a phase failed:', error) }
 }
 
 /** Handlers by window, so the body of an integration can tell the sheet that a key went to it. */
@@ -301,6 +301,8 @@ export function createConfirmSheet (now: () => number = guardClock): (win: Overl
         }
         const outcome = gate.confirm()
         if (outcome === 'first') send({ type: 'again', ms: DOUBLE_PRESS_MS })
+        // An ignored press starts the guard over (confirm-gate.ts): the buttons look asleep for as long as they are.
+        if (outcome === 'ignored') send({ type: 'arm' })
         if (outcome !== 'answer') return undefined
         // The sheet stays up and says it waits for the Account; whoever asked closes it when the Account has answered.
         strips.end()
@@ -350,6 +352,7 @@ export const confirmSheetOverlay: OverlayDef = {
   // Focus goes to the sheet so a key typed at the page cannot answer it.
   focus: 'take',
   layer: 'bar',
+  question: true,
   // A click elsewhere leaves the sheet open and a tab switch hides it; the ask ends when the tab does.
   closeOn: { blur: false, tabSwitch: true, navigation: false, layout: false },
   keep: 'warm',

@@ -454,7 +454,9 @@ orivon.net.localAddresses()          // => Promise<LookupAddress[]>  needs tcp.l
                                       //   udp.bind.network; empty behind a proxy or tunnel
 
 // --- fs, rooted at the app's files directory ---
-orivon.fs.readFile(path)             // => Promise<Uint8Array>  byte-oriented, no encoding option (A12)
+orivon.fs.readFile(path)             // => Promise<Uint8Array>  byte-oriented, no encoding option (A12);
+                                      //   'limit' past LIMITS.wholeFileReadBytes. One FileHandle.read answers
+                                      //   at most LIMITS.fileReadBytes, so a longer length comes back short
 orivon.fs.writeFile(path, data)      // => Promise<void>
 orivon.fs.readFileSync(path)         // => Uint8Array  the one synchronous call (ADR-0016); genuinely blocks
 orivon.fs.open(path, flags)          // => Promise<FileHandle>
@@ -557,7 +559,9 @@ orivon.web.setEmbedScript(source)    // => Promise<void>  the script that runs f
 > key press in that tab is recent and unspent, the window is not private, the tab has no sheet open, the
 > origin has not been turned away three times this session, the address is `ipfs://` or `bzz://` with a
 > bare content address, and the files at it hash to `sha256` (and, when `package` is given, make that
-> package). The files are fetched and checked exactly as for "Add from a site...". A package name belongs
+> package). The files are fetched and checked exactly as for "Add from a site...". When what the browser
+> holds stands in the way (the package is added already, its name is another's, the version is older),
+> the person gets a notice and the call answers `cancelled` when they close it. A package name belongs
 > to the origin that added it first, and a newer version of what a page asked for before is an update
 > that only that page may ask for, which the sheet lists as what the new version can now also do.
 
@@ -950,7 +954,7 @@ door answers; another Crypto declares its own names and answers.
 | `personal_sign`, `eth_signTypedData_v4` | Error 4100 unless the address is the one the origin was given; asks once for `ETH_0_1` `sign`; the confirmation sheet draws on every call |
 | `eth_sendTransaction` | As a signature, and asks for `ETH_NET_0_1` `broadcast` in the same question; the signed bytes are sent once, and only if the page still waits |
 | `wallet_switchEthereumChain` | `null` for the chain the wallet is on, which changes nothing, error 4902 for any other chain: a site never changes the wallet's network, which is the person's setting |
-| `wallet_sendCalls` (EIP-5792) | A batch that does not require atomicity runs as a series of `ETH_0_1`'s `series` group: the same error 4100 for a `from` the origin was not given, one question for the `series` group, one sheet that lists every call, and every call sent after the one before is in a block. Answers `{ id }`: the id the site gave, or one the browser made. Refused before any question: atomic (5760), another chain than the wallet's (5710), a capability not marked `optional` (5700), more than eight calls (5740), a site id still in use (5720), and a call with no `to` (-32602) |
+| `wallet_sendCalls` (EIP-5792) | A batch that does not require atomicity runs as a series of `ETH_0_1`'s `series` group: the same error 4100 for a `from` the origin was not given, one question for the `series` group, one sheet that lists every call, and every call sent after the one before is in a block. Answers `{ id }`: the id the site gave, or one the browser made. Refused before any question: atomic (5760), another chain than the wallet's (5710), a capability not marked `optional` (5700), more than eight calls (5740), a site id still in use (5720), and a call with no `to` (-32602). A batch the browser cannot prepare, as when a call fails to estimate until the calls before it have run, asks nothing and is 5700, so that a library can send the calls one at a time |
 | `wallet_getCallsStatus`, `wallet_showCallsStatus` | The batch the id names, for the origin that sent it and no other (5730 for any other id): status 100 while it goes on, 200 when every call succeeded, 500 or 600 when one reverted, 600 when it stopped after calls that succeeded, 400 when it stopped with none in a block; `atomic` is false and the receipts are the node's, in the order of the calls. `wallet_showCallsStatus` is error 4200 |
 | `wallet_getCapabilities` (EIP-5792) | `atomic` is `unsupported` for the chain the wallet is on, and a chain it is not on is left out; error 4100 unless the origin holds the address it asks about |
 | `eth_blockNumber`, `eth_getBalance`, `eth_call`, `eth_estimateGas`, `eth_getTransactionCount`, `eth_getCode`, `eth_getTransactionReceipt`, `eth_getTransactionByHash`, `eth_getLogs`, `eth_gasPrice`, `eth_maxPriorityFeePerGas`, `eth_feeHistory`, `eth_getBlockByNumber` | Error 4100 until the origin is connected; then a read under `ETH_NET_0_1_READONLY`, answered as a node answers (a revert is error 3 with its data; a log range past the module's limit is -32005; `pending` reads as `latest`; transactions of a block are hashes) |
@@ -983,7 +987,7 @@ result }` or `{ jsonrpc, id, error: { code, message } }` and never rejects.
 | Request | Answer |
 |---|---|
 | `getInfo` | The protocol version, `platform: 'web'`, the methods served; with no connection |
-| `getAddresses`, `getAccounts`, `wallet_connect` | The ordinary code question for `BTC_0_1` `addresses` and `BTC_NET_0_1_READONLY`, naming both addresses; the `payment` address (the site's index on the list it chose, native SegWit by default) and the `ordinals` address (the same index on the Taproot list beside it); a purpose for another chain is left out, and a request naming nothing else is -32602 |
+| `getAddresses`, `getAccounts`, `wallet_connect` | The ordinary code question for `BTC_0_1` `addresses` and `BTC_NET_0_1_READONLY`, naming both addresses; the `payment` address (the site's index on the list it chose, native SegWit by default) and the `ordinals` address (the same index on the Taproot list beside it; with a choice of account, the question names the latter as that of the account picked); a purpose for another chain is left out, and a request naming nothing else is -32602 |
 | `wallet_disconnect` | `null`; takes back every row the door asked for |
 | `getBalance` | The confirmed and unconfirmed sats of the payment address, read through the network reads the origin was given; -32002 with no connection |
 | `signMessage` | A BIP-322 signature with the payment address after the sign question and a confirmation on every call; -32002 for an address the origin was not given |

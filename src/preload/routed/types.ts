@@ -43,6 +43,7 @@ export interface RoutedFetchInit {
   body?: unknown
   signal?: AbortSignal | null
   redirect?: RequestRedirect
+  integrity?: string
 }
 
 /** A `Request`, or anything else `fetch()` accepts, read only for the members a `Request` carries. */
@@ -53,6 +54,7 @@ export interface RoutedFetchRequestLike {
   signal?: AbortSignal | null
   body?: unknown
   redirect?: RequestRedirect
+  integrity?: string
   clone?: () => { arrayBuffer: () => Promise<ArrayBuffer> }
 }
 
@@ -72,6 +74,10 @@ export interface RoutedRequest {
   readonly redirect: RequestRedirect
   /** Arms the idle timeout; a caller holding its own signal or timer manages silence itself. */
   readonly idle: boolean
+  /** Told the failure of a first dial that found no address the app may reach, when the request is left to the native path. */
+  readonly unresolved?: (error: TypeError) => void
+  /** `fetch`'s Subresource Integrity metadata: the body is read whole and checked before the response is handed over. */
+  readonly integrity?: string
   readonly onUploadProgress?: (loaded: number, total: number) => void
 }
 
@@ -121,8 +127,8 @@ export interface RoutedSocket {
 
 /** ./dial.ts: dialling through the per-origin socket allowance. */
 export interface RoutedDial {
-  /** Resolves `undefined` when the first hop's host is not granted, so the caller can go native. `reuse` allows a pooled connection; a socket that is to be kept for life (a WebSocket) never asks for one. */
-  open: (url: URL, signal: AbortSignal | undefined, firstHop: boolean, reuse?: boolean) => Promise<RoutedSocket | undefined>
+  /** Resolves `undefined` when the first hop's host is not granted or does not resolve for the app, so the caller can go native; `unresolved` is given the latter's failure first. `reuse` allows a pooled connection; a socket that is to be kept for life (a WebSocket) never asks for one. */
+  open: (url: URL, signal: AbortSignal | undefined, firstHop: boolean, reuse?: boolean, unresolved?: (error: TypeError) => void) => Promise<RoutedSocket | undefined>
 }
 
 /** ./core.ts: one whole routed exchange, redirects included. */

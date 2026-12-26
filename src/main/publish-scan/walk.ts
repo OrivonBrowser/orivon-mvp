@@ -48,9 +48,14 @@ class Scan {
 
   constructor (private readonly source: ScanSource, private readonly signal: AbortSignal, private readonly started: number, private readonly now: () => number, private readonly caller: AbortSignal | undefined) {}
 
+  /** A warning never takes the place of a finding that blocks: a blocking one is dropped only when every kept one blocks, so a report never passes because of what it left out. */
   add (finding: Finding): void {
-    if (this.findings.length >= MAX_FINDINGS) { this.omitted += 1; return }
-    this.findings.push({ ...finding, path: clip(finding.path), reason: clip(finding.reason) })
+    const kept = { ...finding, path: clip(finding.path), reason: clip(finding.reason) }
+    if (this.findings.length < MAX_FINDINGS) { this.findings.push(kept); return }
+    this.omitted += 1
+    if (finding.severity !== 'block') return
+    const warning = this.findings.findLastIndex((each) => each.severity !== 'block')
+    if (warning !== -1) this.findings[warning] = kept
   }
 
   /** One limit finding for each bound; the scan stops at every one but the bounds of a single folder. */

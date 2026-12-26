@@ -23,8 +23,8 @@ export function acceptedKinds (declaration: Integration, answered: readonly Inte
 
 /**
  * Forgets what the ledger holds for `principal` from before, when it names the principal as holding a capability kind (stored or live), whatever the install's declaration lists.
- * `forgetOrigin` resolves when the disk would not delete a stored file, and a file left there is read back by the next `registerApp`: so the ledger is asked again, and
- * a principal it still names throws, which refuses the install as not saved. An install that meets none of its own leftovers asks the ledger once and changes nothing.
+ * A file the disk would not delete is read back by the next `registerApp`, so it throws, as `forgetOrigin` does, and as a principal the ledger still names afterwards does:
+ * the install is refused as not saved. An install that meets none of its own leftovers asks the ledger once and changes nothing.
  */
 export async function clearHeldKinds (broker: Pick<PrincipalBroker, 'forgetOrigin' | 'integrationPrincipalsWithKinds'>, principal: Principal): Promise<void> {
   if (!(await broker.integrationPrincipalsWithKinds()).includes(principal)) return

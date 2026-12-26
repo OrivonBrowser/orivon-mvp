@@ -49,6 +49,16 @@ describe('a build of a site', () => {
     if (outcome.ok) expect(outcome.outputs.map((file) => file.path).sort()).toEqual(['main.css', 'main.js'])
   })
 
+  it('leaves a picture written in the style sheet and a reference to a shape of the page as they are', async () => {
+    const picture = 'data:image/png;base64,iVBORw0KGgo='
+    const outcome = await build({ 'src/main.jsx': 'import "./look.css"\n', 'src/look.css': `body { background: url("${picture}"); }\nsvg { fill: url(#shade); }\n` })
+    expect(problemsOf(outcome)).toEqual([])
+    if (!outcome.ok) return
+    const styles = outcome.outputs.find((file) => file.path === 'main.css')?.text ?? ''
+    expect(styles).toContain(picture)
+    expect(styles).toContain('#shade')
+  })
+
   it('reads a file that is not a script by what its name says it is', async () => {
     const outcome = await build({ 'src/main.jsx': 'import data from "./data.json"\nimport note from "./note.txt"\nconsole.log(data.a, note)\n', 'src/data.json': '{"a": 42}', 'src/note.txt': 'plain words' })
     expect(outcome.ok).toBe(true)

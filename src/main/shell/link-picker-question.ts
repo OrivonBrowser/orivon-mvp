@@ -18,6 +18,13 @@ export function displayableUrl (url: string): string {
   return escaped.slice(0, MAX_DISPLAYED_URL - ELISION_MARKER.length) + ELISION_MARKER
 }
 
+/** Who the question says is asking: an embedded page is never passed off as the site in the address bar. */
+export function linkAsker (question: ExternalLinkQuestion): string {
+  const origin = formatOriginForDisplay(question.origin)
+  if (question.frame === 'embedded') return `An embedded page on ${origin}`
+  return question.frame === 'either' ? `${origin}, or a page embedded in it,` : origin
+}
+
 /** More would not fit in a row of the panel's buttons beside the system's app and Cancel; past it the apps are a list to pick from. */
 export const MAX_APPS_OFFERED = 2
 
@@ -38,6 +45,8 @@ export function linkPickerQuestion (question: ExternalLinkQuestion, apps: readon
     origin: formatOriginForDisplay(question.origin),
     title: `Open ${question.scheme}: link with`,
     message: displayableUrl(question.url),
+    // The header names the origin alone, so a page embedded in the tab is said here.
+    ...(question.frame === undefined ? {} : { detail: `${linkAsker(question)} wants to open this link.` }),
     options: [
       ...offered.map((app, index) => ({ id: appOption(index), message: app.name, detail: formatOriginForDisplay(app.origin) })),
       { id: SYSTEM_OPTION, message: 'Your system\'s app', detail: 'Asked about every time.', selected: true }

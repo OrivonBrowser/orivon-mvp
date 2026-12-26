@@ -84,7 +84,7 @@ describe('changing an open question', () => {
     r.clock.now += GUARD_MS - 1
     r.handler.request({ id: r.id, button: 1 })
     expect(r.results).toEqual([])
-    r.clock.now += 1
+    r.clock.now += GUARD_MS
     r.handler.request({ id: r.id, button: 1, chosen: ['r0'], option: 'late' })
     expect(r.results).toEqual([{ clicked: true, response: 1, checkboxChecked: false, chosen: ['r0'], option: 'late' }])
   })

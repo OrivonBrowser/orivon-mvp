@@ -79,7 +79,7 @@ describe('the failure noted for a load error', () => {
   const text = loadErrorText(-105)
 
   it('carries the sheet\'s words, the error\'s name as the code, and only the origin and the error in the detail', () => {
-    expect(loadErrorProblem(text, { code: -105, name: 'ERR_NAME_NOT_RESOLVED', url: 'https://a.ipfs.orivon/deep/path?secret=1#x' })).toEqual({
+    expect(loadErrorProblem(text, { code: -105, name: 'ERR_NAME_NOT_RESOLVED', url: 'https://a.ipfs.orivon/deep/path?secret=1#x' }, false)).toEqual({
       area: 'load',
       summary: 'This site can\'t be reached: No server answers to this name. Check the address for a typing mistake.',
       code: 'ERR_NAME_NOT_RESOLVED',
@@ -88,12 +88,16 @@ describe('the failure noted for a load error', () => {
   })
 
   it('has the code of the number when Chromium named nothing, and a bare scheme and host for an address that is no web origin', () => {
-    expect(loadErrorProblem(text, { code: -999, name: '', url: 'ipfs://abc/deep/path?x=1' })).toMatchObject({ code: 'net:-999', detail: 'ipfs://abc error (-999)' })
-    expect(loadErrorProblem(text, { code: -105, name: '', url: 'orivon://settings/privacy' }).detail).toBe('orivon://settings error (-105)')
+    expect(loadErrorProblem(text, { code: -999, name: '', url: 'ipfs://abc/deep/path?x=1' }, false)).toMatchObject({ code: 'net:-999', detail: 'ipfs://abc error (-999)' })
+    expect(loadErrorProblem(text, { code: -105, name: '', url: 'orivon://settings/privacy' }, false).detail).toBe('orivon://settings error (-105)')
+  })
+
+  it('names no site in the detail in a private session', () => {
+    expect(loadErrorProblem(text, { code: -105, name: 'ERR_NAME_NOT_RESOLVED', url: 'https://a.ipfs.orivon/deep' }, true).detail).toBe('(private window) ERR_NAME_NOT_RESOLVED (-105)')
   })
 
   it('names no site in the summary: the words are the table\'s, never the address', () => {
-    const { summary } = loadErrorProblem(loadErrorText(-999), { code: -999, name: 'ERR_UNEXPECTED', url: 'https://secret-site.example/' })
+    const { summary } = loadErrorProblem(loadErrorText(-999), { code: -999, name: 'ERR_UNEXPECTED', url: 'https://secret-site.example/' }, false)
     expect(summary).toBe('This page couldn\'t be loaded: Something went wrong while loading it. Trying again may help.')
   })
 })

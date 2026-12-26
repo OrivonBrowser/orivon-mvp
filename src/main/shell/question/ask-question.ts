@@ -8,6 +8,7 @@
 // and only when no shell window exists to draw in, and never for a page's own
 // dialog: that is answered as a cancel.
 import { dialog, type MessageBoxOptions } from 'electron'
+import { childHostOrigin } from '../../children/built-hosts.js'
 import { crossingAnchor, promptAnchor } from '../actions/prompt-anchor.js'
 import { requestSlot } from '../../overlays/tab-slots.js'
 import { isWidgetPage } from '../../newtab/widget-pages.js'
@@ -15,8 +16,9 @@ import type { ShellWindow, WindowRegistry } from '../window-registry.js'
 import { isHeldPage } from '../page-window/held-pages.js'
 import { QUESTION_OVERLAY, QUESTION_SHEET_OVERLAY, holdQuestion, releaseQuestion, updateQuestion } from './question-overlay.js'
 import { changedSpec, isPageKind, needsToolbar, normaliseSpec, type QuestionChange, type QuestionResult, type QuestionSpec } from './question-spec.js'
+import { onDocumentReplaced, type Emitter } from '../../../broker/transport/page-leaving.js'
 
-/** Where a question goes. A tab's contents resolves to its tab; a tab's own window and id say so directly; neither means the tab in front in the window the person is using. */
+/** Where a question goes. A tab's contents resolves to its tab, and a child host's to a tab of its site; a tab's own window and id say so directly; neither means the tab in front in the window the person is using. */
 export interface QuestionTarget {
   readonly contents?: object | undefined
   readonly window?: ShellWindow | undefined
@@ -47,7 +49,7 @@ const TOOLBAR_WAIT_MS = 5000
 const TOOLBAR_POLL_MS = 50
 
 export interface AskQuestionDeps {
-  windows: Pick<WindowRegistry, 'findTab' | 'focused'>
+  windows: Pick<WindowRegistry, 'findTab' | 'focused' | 'liveTabsOn'>
   /** A kiosk has no toolbar for a question to hang from: it is drawn in the centre instead. */
   kiosk: boolean
   /** Answers when no shell window exists. */
@@ -75,8 +77,10 @@ async function nativeBox (spec: QuestionSpec): Promise<QuestionResult> {
 
 const isDestroyed = (contents: object): boolean => typeof (contents as { isDestroyed?: unknown }).isDestroyed === 'function' && (contents as { isDestroyed: () => boolean }).isDestroyed()
 
-type EndEvent = 'did-navigate' | 'destroyed'
-type NavigableContents = { once: (event: EndEvent, listener: () => void) => unknown, removeListener: (event: EndEvent, listener: () => void) => unknown }
+type NavigableContents = Emitter & {
+  once: (event: 'destroyed', listener: () => void) => unknown
+  removeListener: (event: 'destroyed', listener: () => void) => unknown
+}
 
 export function createAskQuestion (deps: AskQuestionDeps): AskQuestion {
   const nativeAnswer = deps.native ?? nativeBox
@@ -91,6 +95,12 @@ export function createAskQuestion (deps: AskQuestionDeps): AskQuestion {
       if (isDestroyed(target.contents) || isWidgetPage(target.contents) || isHeldPage(target.contents)) return 'gone'
       const found = deps.windows.findTab(target.contents as never)
       if (found !== null) return found
+      // An app's child host is in no tab: its question is its site's, so it is never drawn over another one.
+      const origin = childHostOrigin(target.contents)
+      if (origin !== undefined) {
+        const tab = deps.windows.liveTabsOn(origin)[0]
+        return (tab === undefined ? null : deps.windows.findTab(tab)) ?? 'gone'
+      }
     }
     const focused = deps.windows.focused()
     const tabId = focused?.tabs.getState().activeTabId
@@ -139,12 +149,10 @@ export function createAskQuestion (deps: AskQuestionDeps): AskQuestion {
         stopFollowing?.()
         if (id !== undefined) releaseQuestion(id)
         options.signal?.removeEventListener('abort', onEnd)
-        if (watching) {
-          contents.removeListener('did-navigate', onEnd)
-          contents.removeListener('destroyed', onEnd)
-        }
+        stopWatching?.()
         resolve(result)
       }
+      let stopWatching: (() => void) | undefined
       function onEnd (): void {
         handle?.cancel()
         settle(cancel)
@@ -160,8 +168,9 @@ export function createAskQuestion (deps: AskQuestionDeps): AskQuestion {
       })
       // A new page ends it, and so does the contents going away: a typed address that needs another session replaces the view without a navigation.
       if (watching) {
-        contents.once('did-navigate', onEnd)
+        const stopReplaced = onDocumentReplaced(contents, onEnd)
         contents.once('destroyed', onEnd)
+        stopWatching = () => { stopReplaced(); contents.removeListener('destroyed', onEnd) }
       }
 
       const kiosk = deps.kiosk

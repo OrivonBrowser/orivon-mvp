@@ -23,6 +23,7 @@ export function installWebSocketRoute (
   isAppTab: boolean,
   target: WebSocketRouteTarget = typeof window === 'undefined' ? {} : window as unknown as WebSocketRouteTarget
 ): void {
+  'strict in the page'
   if (!isAppTab) return
   const slot = (target as Record<symbol, WebSocketSlot | undefined>)[Symbol.for('orivon.routed-network')]
   const NativeOrNot = target.WebSocket as (new (url: string, protocols?: string | string[]) => PlatformWebSocket) | undefined

@@ -47,17 +47,14 @@ export function isLocalOrPrivateHost (hostname: string): boolean {
   return !host.includes('.') || LOCAL_SUFFIXES.some((suffix) => host.endsWith(suffix))
 }
 
-const isIpHost = (host: string): boolean => host.startsWith('[') || ipv4Octets(host) !== null
-
 /**
  * The `https:` address for an `http:` one, or null when it stays as it is: not
  * an `http:` address, a local or private host, a name under a domain found for a proxy (`isFoundHost`: the proxy that resolves it carries the
  * connection, and such a site seldom holds a public certificate), a name the launch maps to the
  * verifier (not a name a resolver is put above the engine for since: a site there is upgraded, as the front answers its plain http with a refusal or over an address), or a host `exempt` names (the person's own "continue" answers and
- * this run's developer names). A named host with an explicit port is left
- * alone: dropping the port would send the tab to port 443, which is usually a
- * different service from the one the address names. An IP address keeps its
- * own port, because a bare IP has no other way to say which service it means.
+ * this run's developer names). An explicit port is kept: port 443 is usually a
+ * different service from the one the address names, so a port that speaks no
+ * TLS ends in the warning sheet rather than loading in plain text unasked.
  */
 export function upgradeTarget (url: string, exempt: (host: string) => boolean, isFoundHost: (host: string) => boolean = () => false): string | null {
   let parsed: URL
@@ -70,8 +67,6 @@ export function upgradeTarget (url: string, exempt: (host: string) => boolean, i
   const host = parsed.hostname.toLowerCase().replace(/\.$/, '')
   if (host === '' || isLocalOrPrivateHost(host) || ADDRESSES.namesOfTheVerifier(host) || exempt(host)) return null
   if (isFoundHost(host)) return null
-  // The URL parser reports the default port as none, so an explicit port here is never port 80.
-  if (parsed.port !== '' && !isIpHost(host)) return null
   parsed.protocol = 'https:'
   return parsed.href
 }

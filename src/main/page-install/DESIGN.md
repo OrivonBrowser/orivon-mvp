@@ -21,6 +21,10 @@ it to the address's own root, stages the files and holds them to the hash first,
 after: a wrong hash reads the same on a bare profile and on one that holds the package. The root is the address's own content identifier because
 a manifest reached through a feed, a key or a name is only what that name points to now, and an update would follow it.
 
+**What the browser holds is never answered without the person seeing it.** The address and hash of a public package are anybody's to give, so a
+right hash is no sign the page may learn what is added. A refusal that depends on what is held (`saysWhatIsHeld`) puts a notice to the person,
+and the call ends only when it is closed, with `cancelled`, the answer a sheet turned away gives; it spends the press and counts against the site.
+
 **"Verified publisher" is judged against the page that asked, never the address of the files.** A content address has no host, so its reversed
 host is reserved and can never be a verified name. The only origin that can stand behind a package name here is the one that asked for it, and
 only when the name is its own reversed host or under it (`isVerifiedName`). A package from a content address that no host stands behind shows
@@ -33,7 +37,15 @@ address again does not take the record over (`PackageNames.keep` keeps the held 
 that sorts before the held one is refused. The old version is taken away after the person's yes and just before the new one is written. A
 failure between the two cannot put the old version back; the install is refused and says so. What the person made of each row the old version
 had (a switch left off, a lowered budget) is carried to the new one, so an update never turns on what they turned off, and the sheet's
-"Nothing new to allow." stays true; only a row that is new takes its default.
+"Nothing new to allow." stays true (an update also draws what changes in a held integration, the replaced key code first, and then does not say it); only a row that is new takes its default. The same holds for each row itself: whether it is on, its place in
+their order, whether it is the default, its private window answer and the providers chosen for its integration (`registry-replace.ts`). The new
+version is checked as if the old one were gone, so what only the old one holds refuses nothing, but a Crypto may not move an address a connected
+site holds, as in an ordinary update. An extension the old version carried moves to the new one once the person has said yes, keeping its data,
+and is asked about again when it asks for more.
+
+**What the old version stored does not follow the package, and the sheet says so.** The new version is another origin, so it starts with empty
+storage. An update's sheet names the Accounts whose keys rest in that storage and the integrations the new version leaves out, and takes a second
+press when keys are lost. Carrying the storage over is not done: it would hand the stored phrases to new code on a press that grants nothing.
 
 **Add answers only after the page has drawn, the keyboard has been quiet and the pointer has arrived on it; any earlier press starts it over.** The
 guard counts from the page's report that it drew, not from the show, because a cold overlay page can take longer to load than the guard lasts and

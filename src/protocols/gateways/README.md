@@ -1,7 +1,7 @@
 # `src/protocols/gateways/`: untrusted HTTP gateways, scheduled by health
 
 **What lives here.** The scheduling every content-addressed protocol shares when it reads from public
-HTTP gateways: [`gateways.ts`](gateways.ts), a pool of gateways with a per-gateway concurrency limit
+HTTP gateways: [`gateways.ts`](gateways.ts), a pool of gateways with a per-gateway concurrency limit (and, where a pool sets one, the sharing of it between partitions, [`partition-slots.ts`](partition-slots.ts))
 and a cooldown record, and `askGateway`, the one request that classifies whatever happens;
 [`partition-slots.ts`](partition-slots.ts), a gateway's concurrency limit shared out by partition, so one partition's hung requests cannot hold every slot;
 [`gateway-health.ts`](gateway-health.ts), how long a gateway sits out after answering badly;

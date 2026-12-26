@@ -13,7 +13,7 @@ import { dialledAddresses, urlAboutAddress } from '../front-addresses.js'
 import { FOUND_NAME_REFUSED, isFoundName } from '../found-names.js'
 import type { IsFoundName } from '../found-names.js'
 import { forwardedStream, ROUTED_NAME_NOT_CARRIED } from '../front.js'
-import type { ForwardJudge, FrontTarget } from '../front.js'
+import type { ForwardJudge, FrontRefusal, FrontTarget } from '../front.js'
 import type { AskLimit } from '../ask-limit.js'
 import type { FrontCounts } from '../integration-counts.js'
 import { NAME_NO_PUBLIC_ADDRESS } from '../integration-opener.js'
@@ -115,7 +115,7 @@ class ProxyDown extends Error {}
 
 async function untilAbandoned<T> (work: Promise<T>, signal: AbortSignal): Promise<T> {
   return await new Promise((resolve, reject) => {
-    if (signal.aborted) { reject(abandoned()); return }
+    if (signal.aborted) { work.catch(() => {}); reject(abandoned()); return }
     const onAbort = (): void => { reject(abandoned()) }
     signal.addEventListener('abort', onAbort, { once: true })
     work.then(resolve, reject).finally(() => { signal.removeEventListener('abort', onAbort) })
@@ -143,10 +143,16 @@ export interface CarryOptions {
   /**
    * With a carrier that gives the proxy names (`byName`): a plain http request (`FrontTarget.plain`) whose road is an HTTP or HTTPS proxy is not tunnelled
    * with `CONNECT host:80`, which a proxy that filters or caches plain http refuses and Chromium never sends. The stream is a connection to the proxy, marked
-   * as one the request is written to as it is (`forwardedStream`), and `forwarded` judges the status of the proxy's answer.
+   * as one the request is written to as it is (`forwardedStream`). `forwarded` is what a sign-in the proxy asks for comes to: a 407 in answer to such a request may
+   * be the site's own, passed on, so it counts only once the same proxy answers a `CONNECT` with one, which only the proxy can.
    */
-  readonly forwarded?: ForwardJudge
+  readonly forwarded?: ProxySignIn
 }
+
+export type ProxySignIn = (connectionBased: boolean) => FrontRefusal
+
+/** The port the `CONNECT` that asks a proxy whether it wants a sign-in is made to: the one proxies commonly let a `CONNECT` reach. */
+const SIGN_IN_CHECK_PORT = 443
 
 export type RelayCarrier = (target: FrontTarget, options?: CarryOptions) => Promise<Socket>
 
@@ -186,7 +192,17 @@ function roadOf (deps: RelayOpenerDeps): (target: FrontTarget, options: CarryOpt
   }
 
   /** A plain http request goes to an HTTP or HTTPS proxy as it is, so the stream is the connection to the proxy and nothing has been said on it. */
-  async function toProxy (target: FrontTarget, entry: ProxyEntry, judge: ForwardJudge): Promise<Socket> {
+  async function toProxy (target: FrontTarget, entry: ProxyEntry, signIn: ProxySignIn): Promise<Socket> {
+    const judge: ForwardJudge = async (status) => {
+      if (status !== 407) return undefined
+      try {
+        const socket = await connectThroughProxyByName(entry, target.host, SIGN_IN_CHECK_PORT, target.signal, deps.upstream)
+        socket.destroy()
+        return undefined
+      } catch (error) {
+        return error instanceof UpstreamFailure && error.word === 'sign-in' ? signIn(error.connectionBased) : undefined
+      }
+    }
     try {
       return forwardedStream(await dialProxy(entry, target.signal, deps.upstream), judge)
     } catch (error) {

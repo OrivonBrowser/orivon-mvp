@@ -13,6 +13,7 @@ import { MinuteCap } from '../diagnostics/minute-cap.js'
 import type { MinuteCapOptions } from '../diagnostics/minute-cap.js'
 import { isFoundName } from '../route/found-names.js'
 import type { IsFoundName } from '../route/found-names.js'
+import { pathAnswer } from '../route/path-answer.js'
 
 /** What Chromium says of a name it cannot resolve: an app reads it as the platform code of the refusal, so a name refused unasked says it too. */
 const NOT_RESOLVED = 'net::ERR_NAME_NOT_RESOLVED'
@@ -36,7 +37,7 @@ export interface ChromiumResolvers {
   /** `CreateBrokerOptions.resolve`: the addresses a connect will dial and the policy judges. */
   readonly resolveHost: Resolver
   /** `CreateBrokerOptions.resolveLookup`: `orivon.net.lookup`'s answers. */
-  readonly resolveLookup: (hostname: string) => Promise<readonly LookupAddress[]>
+  readonly resolveLookup: (hostname: string, asker?: string) => Promise<readonly LookupAddress[]>
 }
 
 /** Chromium's answers in its order, each with the family its address has; an entry that is not an address is dropped. */
@@ -68,22 +69,26 @@ export function chromiumResolvers (resolveHost: ChromiumResolveHost, options: Ch
   }
   const refuseServed = refusing('a name the verifier serves', 'names the verifier serves')
   const refuseFound = refusing('a name under a found domain', 'names under found domains')
-  const resolve = async (host: string): Promise<LookupAddress[]> => {
+  const resolve = async (host: string, asker?: string): Promise<LookupAddress[]> => {
     // Asking Chromium would tell its resolver which name the person's proxy or tunnel integration was found to resolve the app means.
     if (found(host)) throw refuseFound(host)
-    // A name on the integration path is dialled by a front, which judges its addresses, never by an app's own connection from here.
-    if (ADDRESSES.onIntegrationPath(host)) throw refuseServed(host)
+    // A name of the verifier's own is dialled by a front, never by an app's own connection from here. An internet name a resolver above the engine answers is what the name chain
+    // says: the addresses it gives are judged by the policy as any other, and one it leaves to the engine is asked of Chromium below.
+    if (ADDRESSES.onIntegrationPath(host)) {
+      const answered = await pathAnswer(host, asker).catch(() => { throw refuseServed(host) })
+      if (answered !== undefined) return answersOf(answered.map((address) => ({ address, family: 'unspec' as const })))
+    }
     let answers: LookupAddress[]
     try {
       answers = answersOf((await resolveHost(host)).endpoints)
     } catch (error) {
       throw fail('unreachable', `could not resolve ${host}`, undefined, error instanceof Error ? error.message : undefined)
     }
-    if (answers.length === 0) throw fail('unreachable', `could not resolve ${host}`)
+    if (answers.length === 0) throw fail('unreachable', `could not resolve ${host}`, undefined, NOT_RESOLVED)
     return answers
   }
   return {
-    resolveHost: async (host) => (await resolve(host)).map((answer) => answer.address),
+    resolveHost: async (host, asker) => (await resolve(host, asker)).map((answer) => answer.address),
     resolveLookup: resolve
   }
 }

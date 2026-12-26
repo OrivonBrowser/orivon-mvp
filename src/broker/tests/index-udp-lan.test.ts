@@ -11,6 +11,8 @@ import type { Datagram } from '../../contracts/index.js'
 const DECLARED = { net: { udp: { bind: { local: ['6881-6889'], network: ['6881-6889'] }, send: ['*:*'], sendLan: ['*'] } } }
 const SENT = { sent: true }
 const DENIED = { sent: false, code: 'denied' }
+/** What a name that does not exist is answered with, and one whose addresses no grant reaches. */
+const MISSING = { sent: false, code: 'unreachable', platformCode: 'net::ERR_NAME_NOT_RESOLVED' }
 
 type RawSend = (datagram: Datagram) => Promise<SendOutcome>
 
@@ -97,7 +99,7 @@ describe('udp.send.lan -- a second grant beside udp.send', () => {
   it('refuses a name that resolves to this computer, to a cloud\'s metadata service or to a network\'s broadcast', async () => {
     for (const answer of ['127.0.0.1', '169.254.169.254', '192.168.1.255']) {
       const { socket, send } = await boundWith([['udp.send', ['*:*']], ['udp.send.lan', ['*']]], { resolve: async () => ['192.168.1.5', answer] })
-      expect(await socket.send(to('evil.example')), answer).toEqual(DENIED)
+      expect(await socket.send(to('evil.example')), answer).toEqual(MISSING)
       expect(send).not.toHaveBeenCalled()
     }
   })

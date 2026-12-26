@@ -26,6 +26,20 @@ Why the code here has its shape. Read it only when changing one of these decisio
 
 **A website with an entry runs in a profile's session, held shut until it is pointed.** `partitionForTarget` asks `site-routes.ts` which profile the origin's entry names; a view made in that session calls `ensureSiteSession` first, which announces the session to `../sessions/website-sessions.ts` (so every control a website's requests meet in the shared session is installed on it too), waits for the controller to point it and loads the person's extensions into it. A `webRequest` handler holds every request until then, so a request made in the first moments waits for the front instead of going out on the system's proxy, and a session that could not be made ready refuses everything. The moving of open tabs is the shell's (`../shell/install-site-sessions.ts`): this directory never imports a tab. Where a website lives follows its own entry alone, so turning the browser-wide setting over moves none.
 
+**The record of which websites had storage in a profile is forgotten once that storage is.** It names sites visited, so
+"Cookies and site data" drops it (`forgetClearedStorage`) after it cleared every profile session, keeping what was
+spared, what a tab still shows and where the site's own setting places it. Clearing history alone keeps it: it is how a
+later clear reaches what the site stored.
+
+**A routed app with no proxy is refused, not routed direct.** The hub gives it a route whose connect fails, and a front
+that answers `503`. Clearing the proxy therefore stops the app instead of exposing it.
+
+**Of a plain-http website only the chosen tunnel is written to `routes.json`.** Forgotten, the site would be loaded
+directly after a restart, against what the person asked. The entry grants nothing, so T13c's reason does not reach it;
+its storage record stays in memory, and a loopback address is never written. A tab opened "through my tunnel" also drops
+its connections when the address of the proxy changes, goes or is switched off, and when the integration that supplies its tunnel
+comes or goes, as every other routed page does.
+
 ## The SOCKS5 server is written here
 
 The pure-JavaScript SOCKS5 servers on npm (`socksv5`, `socks5-server`, `@pondwader/socks5-server`, `simple-socks`) take
@@ -48,3 +62,16 @@ take the association by sending first; a request that declares port 0 is refused
 **The sessions' dead end listens on a port picked as a node's is (`startSessionsDeadEnd`, `dead-end.ts`).** Where the launch's dead end is not used (every system but Linux, and a Linux start that names a proxy of its own), the sessions are pointed at a listener that accepts and closes, and a page that reached it would see an empty reply where a closed port is refused. Its port is held by the broker's own-port check and the web-request gate like a node's (`../verifier/loopback-port.ts`), so neither a page's request nor an `orivon.net` dial reaches it; when that port cannot be bound it listens on any free one, which neither check holds.
 
 **A tab's tunnel choice is read, never stored, here.** The choice belongs to the tab ([`../shell/tab-tunnel-choice.ts`](../shell/tab-tunnel-choice.ts)); this directory only asks for it through `tab-tunnel.ts`'s source, which the shell supplies once as it does `site-routes.ts`'s, so it never imports a tab. Every question "which profile does this origin run in?" that depends on the tab takes the choice as an argument (`sitePartitionForTab`, `mustLeaveSession`), and the main-frame guard reads it from the web contents that loads. Requests Orivon makes for a tab with a choice are made in the tunnel's profile session or not made: the lookups take it ahead of the website's own entry, and the address bar's suggestions have no page to ask about, so `ownFetchForTab` is made in the profile of the choice. What a website's script opens (`orivon.net`) is held by origin, not by tab, so `routeFor` asks all the tabs that show the website: one with a tunnel is enough for every tab of it, two tunnels or one that cannot be reached refuse, and `onTabRoutesMoved` closes what was opened another way (ADR-0101). A temporary routed session is no origin's own session, so the broker answers no `orivon.*` call of a page in it (`isAttributedSession`) and it has no socket to send anywhere.
+
+## An internet name under a resolver placed above the engine
+
+`path-answer.ts` says what such a name (under `*`, or `.com`) is for a connection Orivon dials itself: a read of a site, a socket of an integration or of an unrouted app. The name chain is asked, as a front asks it: the addresses it gives are judged like any other, a name it leaves to the engine is looked up as any other, and content, no answer and a name outside the internet's own are refused. A routed app is still refused, since its route's far end would look the name up past the resolver. A name resolver's own connection to a name its group decides is not put to the chain, which would ask that resolver for the server it needs to answer: it is the engine's, while the engine is on in the group.
+
+## Whether a held window has a proxy
+
+A private window held to a tunnel follows no setting of this computer, so its mirror never reads them. `systemUsesProxy` still has to say whether the computer has a proxy, so there it has the settings read for each question (`ProxyMirror.look`) and judges them with Chromium's answers. Nothing read is kept or applied, and the guards on names go on treating the window's settings as unknown.
+
+## A host that stops being the verifier's
+
+The partition stamp marks a request before its connection exists, from the decision that stands for the host on its route. So the opener refuses (`502`, once) a connection asked for while that decision was
+`content` and then answered with an address or the engine: the answer is recorded first, and the next connection's requests are stamped under it. Carrying the refused one would hand a third party's server what only the verifier is to read.

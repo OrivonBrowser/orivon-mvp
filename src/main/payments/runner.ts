@@ -16,7 +16,7 @@ import { openInProgressStore } from './in-progress-store.js'
 import { eventForPhase, isFinishedState, step } from './leg-states.js'
 import type { RunEvent, RunState } from './leg-states.js'
 import { letGoBehind } from './payment-holds.js'
-import { mostOf, prepareLater, standsAsPrepared, stopOfWaitingLeg } from './prepare-later.js'
+import { mostOf, prepareLater, standsAsPrepared, stopOfWaitingLeg, unpricedLeg } from './prepare-later.js'
 import { paymentsViewOf } from './payments-view.js'
 import type { FeeWait, ParkReason } from './payments-view.js'
 import { afterFailedStart, onlyAddressHeld, repeatsOf, tellsThePerson } from './runner-attempts.js'
@@ -141,7 +141,9 @@ export function createPaymentRunner (deps: RunnerDeps): PaymentRunner {
   }
 
   function settle (payment: StoredPayment): void {
-    finals.get(payment.id)?.(isPaid(payment) ? payment.legs[payment.legs.length - 1]?.held?.txid : undefined)
+    const last = payment.legs[payment.legs.length - 1]?.held
+    // A carried payment's own transaction is the person's deposit; the receipt names the one that paid the payee.
+    finals.get(payment.id)?.(isPaid(payment) ? last?.paidBy ?? last?.txid : undefined)
     finals.delete(payment.id)
     proofs.get(payment.id)?.(isPaid(payment) ? payment.legs[payment.legs.length - 1]?.held?.preimage : undefined)
     proofs.delete(payment.id)
@@ -176,6 +178,7 @@ export function createPaymentRunner (deps: RunnerDeps): PaymentRunner {
   async function ready (payment: StoredPayment, at: number, signal: AbortSignal, tries: number): Promise<Move> {
     if (pastDeadline(payment)) return end(payment, at, 'deadline-passed')
     if (at > 0) {
+      if (await unpricedLeg(deps, payment, at) && tries < MAX_TRIES) return signal.aborted ? 'parked' : 'retry'
       const prepared = await prepareLater({ ...deps, log }, payment, at, signal)
       if (!prepared.ok) {
         if (signal.aborted) return 'parked'
@@ -196,6 +199,8 @@ export function createPaymentRunner (deps: RunnerDeps): PaymentRunner {
     // A leg that sent a transaction of its own in an earlier run (the next launch of a later leg) is not begun again: its record says what was sent.
     if ((waiting.legs[at] as StoredLeg).sent !== undefined) return end(waiting, at, 'interrupted')
     if (at > 0) {
+      if (await unpricedLeg(deps, waiting, at) && tries < MAX_TRIES) return signal.aborted ? 'parked' : 'retry'
+      if (signal.aborted) return 'parked'
       // A leg that waited for its signature, over a closed sheet or a relaunch, meets the checks it met on the way out of `quoted` before it is asked.
       // One whose quote ended, or whose steps the facilitator no longer holds, is prepared again: nothing of it is signed.
       if (!standsAsPrepared(deps, waiting, at)) {

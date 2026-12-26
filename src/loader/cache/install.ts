@@ -28,12 +28,29 @@ async function onDiskLeafIs (storage: LoaderStorage, origin: string, path: strin
   }
 }
 
+/**
+ * Is `tree` the bundle the pin already names, fetched again because its files on disk are marked as damaged? The person
+ * allowed exactly this, so there is nothing to ask and only files to rewrite.
+ */
+export async function repairsPinned (storage: LoaderStorage, origin: string, pin: PinRecord | null, tree: BundleTree): Promise<boolean> {
+  return pin?.bundleHash === tree.root && await storage.readFullCheckMark(origin)
+}
+
 /** Evidence, not identity: failing to store it is logged and never fails the install that carried it. */
 async function storeDdoc (storage: LoaderStorage, origin: string, declaration: DdocDeclaration | undefined): Promise<void> {
   try {
     await storage.writeDdoc(origin, declaration)
   } catch (error) {
     console.error('[loader] could not store the published DDOC hash tree', origin, error)
+  }
+}
+
+/** What follows a written pin is clean-up: a failure is logged, and the install stands. The next start sweeps what is left. */
+async function cleanUp (origin: string, step: () => Promise<void>): Promise<void> {
+  try {
+    await step()
+  } catch (error) {
+    console.error('[loader] could not clean up after an install', origin, error)
   }
 }
 
@@ -72,7 +89,7 @@ async function install (
     const moved = fromBundleTree(canonicalOrigin, existingPin.bundleHash, existingPin.assets, existingPin.version, existingPin.pinnedAt, content)
     await storage.writePin(canonicalOrigin, moved)
     await storeDdoc(storage, canonicalOrigin, declaration)
-    await clearStagingOf(storage, canonicalOrigin, entries)
+    await cleanUp(canonicalOrigin, async () => { await clearStagingOf(storage, canonicalOrigin, entries) })
     return { pin: moved, changed }
   }
   const pin = unchanged ? existingPin : fromBundleTree(canonicalOrigin, tree.root, tree.assets, manifest.version, now, content)
@@ -85,7 +102,7 @@ async function install (
     await warnUndeclaredReferences(storage, canonicalOrigin, manifest, tree)
   }
   await storeDdoc(storage, canonicalOrigin, declaration)
-  await clearStagingOf(storage, canonicalOrigin, entries)
+  await cleanUp(canonicalOrigin, async () => { await clearStagingOf(storage, canonicalOrigin, entries) })
   return { pin, changed }
 }
 
@@ -122,7 +139,7 @@ export async function installAndNotify (
   try {
     installed = await install(options.storage, canonicalOrigin, manifest, tree, entries, declaration, content, options.now(), existingPin)
     // The pin now says what a consent record had to: the app is held, whole.
-    await options.storage.writePending(canonicalOrigin, undefined)
+    await cleanUp(canonicalOrigin, async () => { await options.storage.writePending(canonicalOrigin, undefined) })
   } catch (error) {
     // The raw message is a node:fs one and carries the absolute host path it
     // failed on. policy/paths.ts's CONFINEMENT_ERROR_CODE states the rule:

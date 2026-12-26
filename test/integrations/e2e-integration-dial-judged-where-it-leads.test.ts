@@ -2,11 +2,12 @@
 // that check hands back. The fixture node page (`test/apps/integrations/node-pages/node-port/`) lists `*:*` in `tcp.connect`, which covers no loopback or private address, and says `askConnect`, so it may
 // dial any public server and is asked at its dial about one address on this computer or a home network, as a node the person points at a server of their own is. Here a name that looks public to every
 // check made before the connection is mapped to this computer by the run's resolver, and a stand-in listens there. While nothing the page holds names that address, the page, asked to open a connection to the
-// name, is refused `denied` and is not asked about: the wildcard covers only a public address, and a name is never asked about. The listener hears nothing. The same page's connection to the stand-in's own
+// name, is answered `unreachable`, as for a name that does not exist (a grant of public addresses says nothing of what else a name leads to), and is not asked about: the wildcard covers only a public
+// address, and a name is never asked about. The listener hears nothing. The same page's connection to the stand-in's own
 // address is asked about at its first dial, the sheet names that address and never the name that was mapped to it, and once the person allows it the connection is let through and the stand-in hears it.
 // That grant names one address and one port, and it is all that lets the name through: the name dialled again reaches the same listener (an address the person allowed is that address wherever a name leads to it),
-// and the name dialled at the port of another listener, which no grant names, is refused as before. A name no rule of the run maps is `unreachable`, so the `denied` of the mapped name is the answer of a lookup
-// that ran and found this computer: the refusal of the name was the browser's judgment of where it leads, and not the network's.
+// and the name dialled at the port of another listener, which no grant names, is refused as before. A name no rule of the run maps is answered the same, and the listener's own address connects once allowed:
+// the refusal of the name was the browser's judgment of where it leads, and not the network's.
 //
 //   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-integration-dial-judged-where-it-leads.test.ts
 import { createServer } from 'node:net'
@@ -66,13 +67,13 @@ afterAll(async () => {
 const dials = async (host: string, port: number): Promise<Attempt> => await seam<Attempt>(app, 'call', FIXTURE_NODE, 'probeNet', { kind: 'connect', host, port })
 
 it('[app:integration-dial-judged-where-the-name-leads] refuses a page\'s dial of a public name that leads to this computer without asking while nothing it holds names that address, and lets the name through only to the address and port the person allowed', async () => {
-  // A name no rule maps: its lookup finds nothing, so the dial ends unreachable and nothing is asked. This is the answer of a name that leads nowhere, which the refusal below is not.
+  // A name no rule maps: its lookup finds nothing, so the dial ends unreachable and nothing is asked. The refusal of the mapped name below reads the same.
   expect(await dials(HOST_UNMAPPED, standIn.port), 'a name that leads nowhere is unreachable').toEqual({ ok: false, code: 'unreachable' })
   expect(await questionGone(app)).toBe(true)
 
-  // The name leads to the stand-in's host, and the wildcard of the declaration covers only a public address: the dial is refused as any other the broker refuses, with nothing asked and nothing connected.
+  // The name leads to the stand-in's host, and the wildcard of the declaration covers only a public address: the dial is answered as for a name that leads nowhere, with nothing asked and nothing connected.
   const byName = await dials(HOST_REBIND, standIn.port)
-  expect(byName, 'a dial of a name that leads to this computer is refused denied').toEqual({ ok: false, code: 'denied' })
+  expect(byName, 'a dial of a name that leads to this computer reads as a name that leads nowhere').toEqual({ ok: false, code: 'unreachable' })
   expect(await questionGone(app), 'and the person is not asked about it: a name is never asked about').toBe(true)
   await delay(ABSENCE_SETTLE_MS)
   expect(standIn.accepted(), 'and the listener the name is mapped to hears nothing').toBe(0)
@@ -82,7 +83,7 @@ it('[app:integration-dial-judged-where-the-name-leads] refuses a page\'s dial of
   const connecting = dials('127.0.0.1', standIn.port)
   const said = await readQuestion(await waitQuestion(app))
   // The sheet names the listener's own address, never the name that was mapped to it.
-  expect(said.message).toBe('⚠ Connect to 127.0.0.1')
+  expect(said.message).toBe(`⚠ Connect to 127.0.0.1 on port ${String(standIn.port)}`)
   expect(JSON.stringify(said)).not.toContain(HOST_REBIND)
   await answerQuestion(app, 'Allow')
   expect(await connecting).toEqual({ ok: true })
@@ -92,7 +93,7 @@ it('[app:integration-dial-judged-where-the-name-leads] refuses a page\'s dial of
   // which nothing the page holds names, is refused as it was before.
   expect(await dials(HOST_REBIND, standIn.port), 'the name leads to an address the page holds a grant for').toEqual({ ok: true })
   expect(await waitFor(() => standIn.accepted() >= 2), 'and the listener heard the dial of the name').toBe(true)
-  expect(await dials(HOST_REBIND, other.port), 'the name at a port no grant names is refused').toEqual({ ok: false, code: 'denied' })
+  expect(await dials(HOST_REBIND, other.port), 'the name at a port no grant names is refused').toEqual({ ok: false, code: 'unreachable' })
   expect(await questionGone(app)).toBe(true)
   await delay(ABSENCE_SETTLE_MS)
   expect(other.accepted(), 'and the listener there hears nothing').toBe(0)

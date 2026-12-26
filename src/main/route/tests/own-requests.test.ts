@@ -4,7 +4,7 @@ import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { FoundDomain } from '../../../protocols/found-domains.js'
 import { foundDomainsSubsystem } from '../tunnel-domains-subsystem.js'
-import { fetchSigningInToNames, ownDirectSession, ownFetch, ownFetchForTab, ownRequestsSettled, ownRequestsTunnelled, ownRouteFor, ownSiteSession, setOwnRequests } from '../own-requests.js'
+import { anonymousFetch, fetchSigningInToNames, ownDirectSession, ownFetch, ownFetchForTab, ownRequestsSettled, ownRequestsTunnelled, ownRouteFor, ownSiteSession, setOwnRequests } from '../own-requests.js'
 
 const ordinary = vi.fn(async () => new Response('ordinary'))
 const tunnel = vi.fn(async () => new Response('tunnel'))
@@ -25,6 +25,16 @@ describe('how Orivon\'s own requests leave', () => {
     expect(ownRouteFor('https://app.example')).toBe('ordinary')
     expect(ownDirectSession()).toBeUndefined()
     expect(tunnel).not.toHaveBeenCalled()
+  })
+
+  it('sends no cookie and keeps no copy for a request made with anonymousFetch, on any way out', async () => {
+    const bare = { credentials: 'omit', cache: 'no-store' }
+    const init = { headers: { accept: 'x' } }
+    await anonymousFetch(ordinary)('https://api.example/x', init)
+    expect(ordinary).toHaveBeenLastCalledWith('https://api.example/x', { ...init, ...bare })
+    world(true)
+    await anonymousFetch(ordinary)('https://api.example/x', init)
+    expect(tunnel).toHaveBeenLastCalledWith('https://api.example/x', { ...init, ...bare })
   })
 
   it('through the tunnel while it is on, with the request and its init passed on', async () => {

@@ -292,6 +292,7 @@ export async function fetchWithBudget (
   const abortError = (): Error => bundleSignal.aborted
     ? deadlineError()
     : new Error(`timed out: no progress for ${String(idleMs)}ms`)
+  let complete = false
   try {
     let response: FetchResponse
     try {
@@ -303,6 +304,7 @@ export async function fetchWithBudget (
     }
     if (conditional !== undefined && response.status === NOT_MODIFIED) {
       response.body?.cancel().catch(() => {})
+      complete = true
       return { response, byteLength: 0 }
     }
     if (!response.ok) {
@@ -320,7 +322,10 @@ export async function fetchWithBudget (
     }
 
     const body = response.body
-    if (body === null) return { response, byteLength: 0 }
+    if (body === null) {
+      complete = true
+      return { response, byteLength: 0 }
+    }
     const reader = body.getReader()
     let total = 0
     let taken = 0
@@ -356,9 +361,12 @@ export async function fetchWithBudget (
         return rejected(`${label} could not be written to local storage: ${url}`)
       }
     }
+    complete = true
     return { response, byteLength: total }
   } finally {
     idle.pause()
+    // Only an abort ends a transfer: a cancelled or unread body keeps its connection.
+    if (!complete) controller.abort()
     bundleSignal.removeEventListener('abort', forwardBundleAbort)
   }
 }

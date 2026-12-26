@@ -128,6 +128,18 @@ describe('a response whose body is not read', () => {
     expect(m.open()).toBe(0)
   })
 
+  it('holds no file open between the reads of a body that is left part way', async () => {
+    const m = await installed()
+    const reader = (await (await handlerFor(m))(new Request(`${ORIGIN}/app.js`))).body!.getReader()
+    const first = await reader.read()
+    expect(first.value!.byteLength).toBeLessThan(APP_JS.length)
+    expect(m.open()).toBe(0)
+    let got = first.value!.byteLength
+    for (let next = await reader.read(); next.done !== true; next = await reader.read()) got += next.value.byteLength
+    expect(got).toBe(APP_JS.length)
+    expect(m.open()).toBe(0)
+  })
+
   it('fails the body, rather than sending other bytes, when the file changed after the headers were built', async () => {
     const m = await installed()
     const handler = await handlerFor(m)

@@ -13,6 +13,7 @@ import type { CloseReason } from '../handles/handle-contracts.js'
 import type { Dial, DialedSocket, Listen } from '../broker-contracts.js'
 import type { PortRange, TakenPort } from '../policy/bind.js'
 import { bindFamilies, withoutZone } from './family-bind.js'
+import { loopbackAnswers } from './loopback-answers.js'
 import type { OwnsIpv4 } from './family-bind.js'
 import { createAcceptQueue, LISTEN_ACCEPT_QUEUE_LIMIT } from './accept-queue.js'
 import type { Resolver } from '../policy/connect.js'
@@ -224,10 +225,8 @@ function dialOne (address: string, port: number, signal: AbortSignal, localPort?
  * bounded by one DIAL_TIMEOUT_MS. See README.md's Design notes for why.
  * `localPort`, when given, binds every attempt to that port on the wildcard
  * address first; the adapter takes it as it is, the caller owns the rule.
- * Attempts from one port run one at a time, the next address after the
- * previous failed: Windows refuses a second socket bound to a port another
- * holds, so a second address tried beside the first would fail at the bind
- * instead of connecting.
+ * Windows refuses a second socket bound to a port another holds: an address
+ * refused that way is tried again once the attempts beside it are over.
  */
 export const dialTcp: Dial = async (addresses, port, signal, localPort) => await raceAddresses(
   addresses,
@@ -235,9 +234,10 @@ export const dialTcp: Dial = async (addresses, port, signal, localPort) => await
   {
     signal,
     preferred: isPortRefusal,
+    // Windows holds a port for one socket at a time, so an address started beside another is refused it.
+    retryAfterOthers: isPortRefusal,
     deadlineMs: DIAL_TIMEOUT_MS,
     staggerMs: DIAL_STAGGER_MS,
-    oneAtATime: localPort !== undefined,
     timeoutError: () => fail('timeout', `connecting to port ${String(port)} exceeded ${String(DIAL_TIMEOUT_MS)}ms`),
     discard: async (dialed) => { await dialed.destroy('aborted') }
   }
@@ -319,6 +319,7 @@ export async function bindTcpServer (
     address: chosen,
     // Elsewhere the runtime listens with an address reuse that lets 127.0.0.1 be taken beside 0.0.0.0.
     anyKeepsLoopback: process.platform === 'linux',
+    answers: loopbackAnswers,
     open: async (at, port) => {
       const server = createServer(serverOptions)
       await listenOne(server, port, at)

@@ -16,6 +16,7 @@ const {
   setTabCaptureInvocationCheck,
   setTabCaptureGrantRecorder,
   setTabCaptureConsumedCheck,
+  setTabCaptureStateListener,
 } = await import('../../../../vendor/electron-chrome-extensions/src/browser/api/tab-capture.js')
 
 /** A minimal stand-in for `Electron.WebContents`: real EventEmitter
@@ -37,7 +38,10 @@ class FakeWebContents extends EventEmitter {
     if (this.destroyedFlag) throw new Error('Object has been destroyed')
   }
   get id (): number { this.assertLive(); return this._id }
-  getURL (): string { this.assertLive(); return this.url }
+  getURL (): string { this.assertLive(); return this.pending ?? this.url }
+  /** An address still loading: `getURL()` reads it while the frame holds the page before. */
+  pending: string | undefined
+  get mainFrame (): { url: string } { this.assertLive(); return { url: this.url } }
   setURL (url: string): void { this.url = url }
   isDestroyed (): boolean { return this.destroyedFlag }
   setAudioMuted (v: boolean): void { this.assertLive(); this.audioMuted = v }
@@ -104,6 +108,18 @@ describe('TabCaptureAPI: only an http(s) target tab may be captured', () => {
     const tabs = new Map([[1, tab]])
     const ctx = fakeCtx(session, tabs)
     const api = new TabCaptureAPI(ctx, fakeOffscreen(consumer))
+
+    await expect(
+      (api as any).getMediaStreamId({ extension: { id: EXT_A } }, { targetTabId: 1 }),
+    ).rejects.toThrow(/only an http\(s\) tab/)
+  })
+
+  it('judges the document the tab holds, not the address it is still loading', async () => {
+    const { session } = fakeSession()
+    const tab = new FakeWebContents(1, 'chrome-extension://other-ext/page.html', session)
+    tab.pending = HTTP_URL
+    const consumer = new FakeWebContents(2, 'chrome-extension://ext-a/offscreen.html', session)
+    const api = new TabCaptureAPI(fakeCtx(session, new Map([[1, tab]])), fakeOffscreen(consumer))
 
     await expect(
       (api as any).getMediaStreamId({ extension: { id: EXT_A } }, { targetTabId: 1 }),
@@ -194,6 +210,26 @@ describe('TabCaptureAPI: consumption/release tracked per (extension, target tab)
 
     expect(consumedCheck).toHaveBeenCalledTimes(1)
     expect(consumedCheck).toHaveBeenCalledWith(EXT_A, 1)
+  })
+})
+
+describe('TabCaptureAPI: an ended capture takes its release timer with it', () => {
+  it('leaves a new capture of the same tab its own ten seconds', async () => {
+    setTabCaptureConsumedCheck(() => false)
+    const { session } = fakeSession()
+    const tab = new FakeWebContents(1, HTTP_URL, session)
+    const consumer = new FakeWebContents(2, 'chrome-extension://ext-a/offscreen.html', session)
+    const api = new TabCaptureAPI(fakeCtx(session, new Map([[1, tab]])), fakeOffscreen(consumer))
+    const capture = async (): Promise<unknown> => await (api as any).getMediaStreamId({ extension: { id: EXT_A } }, { targetTabId: 1 })
+
+    await capture()
+    ;(api as any).endCapture(EXT_A, tab, 1)
+    await vi.advanceTimersByTimeAsync(5_000)
+    await capture()
+    await vi.advanceTimersByTimeAsync(5_000)
+    expect(tab.audioMuted).toBe(true)
+    await vi.advanceTimersByTimeAsync(5_000)
+    expect(tab.audioMuted).toBe(false)
   })
 })
 
@@ -419,5 +455,31 @@ describe('TabCaptureAPI: the actual consumer\'s teardown ends every capture that
     extensionUnloaded(EXT_B)
 
     expect(tab.audioMuted).toBe(true)
+  })
+})
+
+describe('TabCaptureAPI: the person is told while a tab is captured', () => {
+  it('says so once as the capture starts and once as the last one of the tab ends, a closed tab included', async () => {
+    const heard: Array<[unknown, boolean]> = []
+    setTabCaptureStateListener((tab, captured) => { heard.push([tab, captured]) })
+    const { session, extensionUnloaded } = fakeSession()
+    const tab = new FakeWebContents(1, HTTP_URL, session)
+    const closing = new FakeWebContents(3, HTTP_URL, session)
+    const consumer = new FakeWebContents(2, 'chrome-extension://ext-a/offscreen.html', session)
+    const tabs = new Map([[1, tab], [3, closing]])
+    const api = new TabCaptureAPI(fakeCtx(session, tabs), fakeOffscreen(consumer))
+    const capture = async (id: string, targetTabId: number): Promise<unknown> => await (api as any).getMediaStreamId({ extension: { id } }, { targetTabId })
+
+    await capture(EXT_A, 1)
+    await capture(EXT_B, 1)
+    expect(heard).toEqual([[tab, true]])
+    extensionUnloaded(EXT_A)
+    expect(heard).toEqual([[tab, true]])
+    extensionUnloaded(EXT_B)
+    expect(heard).toEqual([[tab, true], [tab, false]])
+
+    await capture(EXT_A, 3)
+    closing.destroy()
+    expect(heard.slice(2)).toEqual([[closing, true], [closing, false]])
   })
 })

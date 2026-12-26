@@ -5,7 +5,7 @@ import { FakeContents, SPEC, fakeSlots, fakeWindow } from './confirm-support.js'
 const slots = fakeSlots()
 vi.mock('../../../overlays/tab-slots.js', () => ({ requestSlot: (ask: SlotAsk) => slots.request(ask), slotClosed: vi.fn() }))
 
-const { askConfirmation, holdTabForPayment, openConfirmation } = await import('../ask-confirmation.js')
+const { askConfirmation, holdTabForPayment, moveTabHold, openConfirmation } = await import('../ask-confirmation.js')
 const { heldConfirmation } = await import('../confirm-sheet-overlay.js')
 
 const covers = (): typeof slots.asks => slots.asks.filter((recorded) => recorded.ask.slot === 'cover')
@@ -306,7 +306,7 @@ describe('openConfirmation: after Confirm', () => {
     await expect(asked.answer).resolves.toBe('confirm')
     let closed = false
     const waiting = asked.failed('No device is connected\nLow risk').then(() => { closed = true })
-    expect(fake.sent).toEqual([{ type: 'phase', phase: 'failed', failure: 'No device is connected Low risk' }])
+    expect(fake.sent).toEqual([{ type: 'phase', id: expect.any(String), phase: 'failed', failure: 'No device is connected Low risk' }])
     await Promise.resolve()
     expect(closed).toBe(false)
     slots.end(sheets()[0] as never, 'request')
@@ -320,7 +320,7 @@ describe('openConfirmation: after Confirm', () => {
     heldConfirmation(idOf(sheets()[0]))?.settle('confirm')
     await expect(asked.answer).resolves.toBe('confirm')
     void asked.failed('Nothing was sent.', 'browser')
-    expect(fake.sent).toEqual([{ type: 'phase', phase: 'failed', failure: 'Nothing was sent.', failureKind: 'browser' }])
+    expect(fake.sent).toEqual([{ type: 'phase', id: expect.any(String), phase: 'failed', failure: 'Nothing was sent.', failureKind: 'browser' }])
     void asked.failed('No device')
     expect(fake.sent.at(-1)).toMatchObject({ phase: 'failed', failure: 'No device', failureKind: undefined })
     slots.end(sheets()[0] as never, 'request')
@@ -332,7 +332,7 @@ describe('openConfirmation: after Confirm', () => {
     heldConfirmation(idOf(sheets()[0]))?.settle('confirm')
     await expect(asked.answer).resolves.toBe('confirm')
     asked.note?.('Reading alice.eth\nagain...')
-    expect(fake.sent).toEqual([{ type: 'phase', phase: 'waiting', note: 'Reading alice.eth again...' }])
+    expect(fake.sent).toEqual([{ type: 'phase', id: expect.any(String), phase: 'waiting', note: 'Reading alice.eth again...' }])
     asked.finish()
     asked.note?.('too late')
     expect(fake.sent).toHaveLength(1)
@@ -446,6 +446,25 @@ describe('holdTabForPayment: a tab kept for one payment', () => {
     heldConfirmation(idOf(sheets()[1]))?.settle('reject')
     await expect(later.answer).resolves.toBe('reject')
     expect(holdTabForPayment(fake.window, 'a', { stepWords })).toBeDefined()
+  })
+
+  it('follows the tab when its view is replaced, as a move to another session does: the page\'s next request is held back and the payment\'s own is let through', async () => {
+    const fake = fakeWindow()
+    const hold = holdTabForPayment(fake.window, 'a', { stepWords })
+    const before = openConfirmation(fake.window, 'a', SPEC)
+    const old = fake.contents.get('a') as FakeContents
+    const next = new FakeContents()
+    fake.contents.set('a', next)
+    moveTabHold(old as never, next as never)
+    old.emit('destroyed')
+    await expect(before.answer).resolves.toBe('cancelled')
+    expect(hold?.navigated()).toBe(true)
+    void openConfirmation(fake.window, 'a', SPEC)
+    expect(sheets()).toHaveLength(0)
+    void openConfirmation(fake.window, 'a', SPEC, { ofPayment: true })
+    expect(heldConfirmation(idOf(sheets()[0]))?.spec.step).toBe('Step 1 of 2: sign the swap')
+    hold?.release()
+    expect(sheets()).toHaveLength(2)
   })
 
   it('is the tab\'s contents that are held, so a tab moved to another window stays held', () => {

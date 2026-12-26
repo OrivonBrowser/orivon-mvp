@@ -12,7 +12,8 @@ export interface ChromeExtensionImpl {
    */
   assignTabDetails?(details: chrome.tabs.Tab, tab: Electron.WebContents): void
 
-  createWindow?(details: chrome.windows.CreateData): Promise<Electron.BaseWindow>
+  /** Orivon patch (UPSTREAM.md patch 84): undefined for a window the extension is not given, a private one. */
+  createWindow?(details: chrome.windows.CreateData): Promise<Electron.BaseWindow | undefined>
   removeWindow?(window: Electron.BaseWindow): void
 
   /**

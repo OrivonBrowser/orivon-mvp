@@ -141,7 +141,8 @@ export function createLibraryRoutes (storage: LoaderStorage, origin: string, man
         void linkOwnCopy(path, ref) // orivon:floating-ok -- linkOwnCopy catches its own failure
       }
       const { byteLength, identity } = shared
-      return { canonicalPath: path, byteLength, identity, reopen: async () => await source.open(ref.sha256) }
+      // A body opens its file again for each chunk: a copy taken out of the store meanwhile is still the site's own linked file.
+      return { canonicalPath: path, byteLength, identity, reopen: async () => await source.open(ref.sha256) ?? await storage.openAsset(origin, path) }
     }
   }
 }

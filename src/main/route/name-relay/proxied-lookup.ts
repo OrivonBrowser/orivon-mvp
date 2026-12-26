@@ -121,6 +121,8 @@ interface Slot {
   readonly number: number
   readonly session: LookupSession
   readonly ready: Promise<void>
+  /** The lookups running on the session, which keeps its proxy until there are none. */
+  users: number
   /** Set while the first query of the session is out, and holds the word it failed with. */
   settling?: Promise<LookupWord | undefined> | undefined
 }
@@ -136,27 +138,41 @@ export function createProxiedLookup (options: ProxiedLookupOptions): ProxiedLook
   // Least recently used first.
   const slots = new Map<string, Slot>()
 
-  /** The number of the session a new entry takes: a free one, or that of the entry used longest ago, whose connections are closed. */
-  function takeNumber (): number {
+  // Lookups waiting for a session to fall idle.
+  let waiting: Array<() => void> = []
+  const wake = (): void => { for (const resume of waiting.splice(0)) resume() }
+  const release = (slot: Slot): void => {
+    slot.users -= 1
+    if (slot.users === 0) wake()
+  }
+
+  /** The number of the session a new entry takes: a free one, or that of the idle entry used longest ago, whose connections are closed. Undefined while every session has a lookup on it. */
+  function takeNumber (): number | undefined {
     if (slots.size < MAX_SESSIONS) {
       const taken = new Set([...slots.values()].map((slot) => slot.number))
       let number = 1
       while (taken.has(number)) number += 1
       return number
     }
-    const [text, oldest] = slots.entries().next().value as [string, Slot]
+    const idle = [...slots].find(([, slot]) => slot.users === 0)
+    if (idle === undefined) return undefined
+    const [text, oldest] = idle
     slots.delete(text)
     void Promise.resolve().then(async () => { await oldest.session.closeAllConnections() }).catch(() => {})
     return oldest.number
   }
 
+  /** The session set to `via`, counted as in use until it is released. */
   async function slotFor (via: ProxyEntry): Promise<Slot> {
     const text = entryText(via)
     let slot = slots.get(text)
-    if (slot !== undefined) {
-      slots.delete(text)
-    } else {
+    while (slot === undefined) {
       const number = takeNumber()
+      if (number === undefined) {
+        await new Promise<void>((resolve) => { waiting.push(resolve) })
+        slot = slots.get(text)
+        continue
+      }
       let session = sessions.get(number)
       if (session === undefined) {
         session = quietSession(options.makeSession(`orivon-name-lookup-${String(number)}`))
@@ -165,13 +181,16 @@ export function createProxiedLookup (options: ProxiedLookupOptions): ProxiedLook
         sessions.set(number, session)
       }
       const ready = Promise.resolve().then(async () => { await session.setProxy({ mode: 'fixed_servers', proxyRules: text, proxyBypassRules: '' }) })
-      slot = { number, session, ready }
+      slot = { number, session, ready, users: 0 }
     }
+    slot.users += 1
+    slots.delete(text)
     slots.set(text, slot)
     try {
       await slot.ready
     } catch {
       if (slots.get(text) === slot) slots.delete(text)
+      wake()
       throw new LookupRefusal('unreachable')
     }
     return slot
@@ -286,9 +305,18 @@ export function createProxiedLookup (options: ProxiedLookupOptions): ProxiedLook
       if (name === '' || (isIntegrationHost(name) && about?.engine !== true) || found(name)) throw new LookupRefusal('refused')
       if (isIP(name) !== 0) return { addresses: [name] }
       const slot = await slotFor(via)
-      const own = await ownMappings(slot.session, name)
-      if (own.length > 0) return { addresses: own }
-      return await overDoh(slot, name, via)
+      // The other family's query may still be running when the answer goes back.
+      let rest: Promise<unknown> = Promise.resolve()
+      try {
+        const own = await ownMappings(slot.session, name)
+        if (own.length > 0) return { addresses: own }
+        const answer = await overDoh(slot, name, via)
+        rest = answer.more ?? rest
+        return answer
+      } finally {
+        // orivon:floating-ok -- `more` never rejects, and the callback only counts down
+        void rest.then(() => { release(slot) })
+      }
     },
     drop (host, via) {
       try {
@@ -302,6 +330,7 @@ export function createProxiedLookup (options: ProxiedLookupOptions): ProxiedLook
       cache.clear()
       const open = [...slots.values()]
       slots.clear()
+      wake()
       await Promise.allSettled(open.map(async (slot) => { await slot.session.closeAllConnections() }))
     }
   }

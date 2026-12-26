@@ -13,6 +13,7 @@ export function installSurfaceFetch (
   limits: OrivonLimits,
   target: object = typeof window === 'undefined' ? {} : window
 ): void {
+  'strict in the page'
   const builders = (target as Record<symbol, SurfaceBuilders>)[Symbol.for('orivon.surface-builders')] as SurfaceBuilders
   const { toOrivonError, callRevived, creditedReadable, linkBody, abortOf } = builders
   const { ownProperty, field, setField, isArray, charCodeAt, ownKeys } = builders.values

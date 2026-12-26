@@ -33,9 +33,19 @@ export function normalAddress (text: string): string | undefined {
   return url.href.length > MAX_ADDRESS_CHARS ? undefined : url.href
 }
 
+/** `text` without the marks of `marks` at its end. A loop: a `[marks]+$` pattern retries from every mark of a long run, which is the square of its length. */
+export function withoutTrailing (text: string, marks: string): string {
+  let end = text.length
+  while (end > 0 && marks.includes(text[end - 1] as string)) end -= 1
+  return text.slice(0, end)
+}
+
+/** A path with no slash at either end. */
+export const withoutSlashes = (path: string): string => withoutTrailing(path.replace(/^\/+/u, ''), '/')
+
 /** The path after a reference as the key keeps it: no slash at either end, and nothing at all when it names the root. */
 function pathSuffix (path: string | undefined): string {
-  const trimmed = (path ?? '').replace(/^\/+/u, '').replace(/\/+$/u, '')
+  const trimmed = withoutSlashes(path ?? '')
   return trimmed === '' ? '' : `/${trimmed}`
 }
 
@@ -104,7 +114,9 @@ export function keysIn (text: string, options: { readonly bare?: boolean } = {})
   for (const match of read.matchAll(REFERENCE)) {
     const token = match[1]
     if (token === undefined) continue
-    const path = (match[2] ?? '').replace(/[.,;:!?]+$/u, '')
+    // A path longer than a read can name is compared with nothing, so only the reference itself is kept.
+    const written = match[2] ?? ''
+    const path = written.length > MAX_ADDRESS_CHARS ? '' : withoutTrailing(written, '.,;:!?')
     for (const key of [...referenceKeys(token), ...(path === '' ? [] : referenceKeys(token, path))]) named.references.add(key)
   }
   return named

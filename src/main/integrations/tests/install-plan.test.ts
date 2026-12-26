@@ -703,7 +703,7 @@ describe('a Crypto and an Address list', () => {
 
   it('ask a Crypto for what it answers for every site, at the Crypto\'s own level, and a list for the addresses it chooses', async () => {
     const item = await itemOf(crypto(['ETH_0_1', 'NOSTR_0_1']))
-    expect(item.grants).toEqual([{ id: 'crypto', risk: BROAD_RISK, words: 'Answers ETH_0_1 and NOSTR_0_1 for every site: builds what your account signs', optional: false, own: true, detail: CRYPTO_SEES }])
+    expect(item.grants).toEqual([{ id: 'crypto', risk: BROAD_RISK, words: 'Answers ETH_0_1 and NOSTR_0_1 for every site: builds what your account signs, and writes what you read about it', optional: false, own: true, detail: CRYPTO_SEES }])
     const door = { title: 'Coin', methods: ['request'], failure: 'throws', asks: ['connect'], declined: { code: 1, message: 'No.' }, absent: { code: 2, message: 'No.' } }
     const found = await itemOf({ ...crypto(['NOSTR_0_1']), page: [{ ...door, name: 'nostr' }, { ...door, name: 'CoinProviders.Coin' }] } as unknown as Integration)
     expect(found.grants[0]?.detail).toBe('Sites find it as window.nostr.\nSites find it as window.CoinProviders.Coin.\nIt sees which sites use this coin, and can tell a site you connect what it knows.')

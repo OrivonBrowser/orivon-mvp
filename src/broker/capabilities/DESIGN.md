@@ -27,3 +27,25 @@ over when the one before it for that destination was, after a last look at wheth
 and, where a name was resolved or it had to wait, whether a proxy applies by now. One for another destination does not wait:
 a name that is slow to resolve holds up nobody else. A datagram that goes through a route
 is handed to the route as it is decided, and the route keeps what order it keeps.
+
+## `fs.ts`, `fs-books.ts` and `quota-bytes.ts`: what the storage count does while calls overlap
+
+- **Turns** (`fs-books.ts`). What reads a size and gives back a difference (`writeFile`, `rm`,
+  `rename`, `truncate`, a truncating open) runs alone for its origin; a handle's writes, which charge
+  before they add, run together. A blocking call cannot wait, so it gives nothing back while one that
+  runs alone is under way: that over-counts until the next start.
+- **A removed or replaced file still open** through a handle keeps its bytes counted until the last
+  handle on it closes. Windows does not report such a file, so there they are given back at once.
+- Files picked with `fs.userSelected` charge the same count but are outside the measurement, so
+  what is given back for them never exceeds what was charged for them (`quota-bytes.ts`).
+
+## `fs.ts`'s `open` (A184)
+
+Confinement runs once, at open; `read`, `write` and the streams address the open descriptor and
+re-check only handle ownership (T11c), as `net.connect` does. A chunk that exceeds the quota
+**errors** the `writable()` stream instead of being dropped as a denied `udp.send` datagram is,
+because a dropped file byte is corruption; positional `write()` and `writable()` share one
+counter. A page's `readable()`/`writable()` are not these streams: no port carries a file's bytes,
+so the page builds both from positional `read` and `write`
+(`../../preload/surface/main-world-files.ts`). The premature-close escapes `writable()` guards
+against: `../adapters/node-fs-adapter.ts`.

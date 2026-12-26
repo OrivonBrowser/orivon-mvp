@@ -2,7 +2,7 @@
 // resolver's `setContenthash` in the form that resolver takes, asks the person's wallet to sign it as an ordinary call of a contract the resolver's declaration lists (`../integration/declaration.ts`
 // `contracts`, which is how the sheet words it), sends what was signed through the person's nodes, and reads the name again once the nodes report the transaction as mined. A read through a site's `use` (the record page's) carries no proof and no block, so it is not ordered after the block that holds the transaction; one through an integration's own `use` is. It says, with
 // the call it asks the wallet to sign; the sheet draws the cautious words on the name's other records as the browser's own. It holds no key and no node.
-import { hexToBytes, keccak256, parseTransaction } from 'viem'
+import { bytesToHex, hexToBytes, keccak256, parseTransaction } from 'viem'
 import type { Hex } from 'viem'
 import type { IntegrationCallContext } from '../../../contracts/index.js'
 import { contenthashAddress } from '../../../standards/record-writing.js'
@@ -87,7 +87,7 @@ export async function setRecord (context: Pick<IntegrationCallContext, 'use' | '
     throw error
   }
   const sentBytes = signed instanceof Uint8Array ? signed : undefined
-  const sent = sentBytes === undefined ? null : (() => { try { return parseTransaction(`0x${Buffer.from(sentBytes).toString('hex')}`) } catch { return null } })()
+  const sent = sentBytes === undefined ? null : (() => { try { return parseTransaction(bytesToHex(sentBytes)) } catch { return null } })()
   if (sentBytes === undefined || sent === null || sent.chainId !== MAINNET || sent.to?.toLowerCase() !== managed.resolver.toLowerCase() || (sent.value ?? 0n) !== 0n || sent.data?.toLowerCase() !== managed.data.toLowerCase()) throw deps.unavailable('the wallet signed something else than was asked')
   const send = await functionOf(context, deps, 'ETH_NET_0_1', 'sendRawTransaction', { groups: SEND_GROUPS })
   let reached = true
@@ -99,8 +99,8 @@ export async function setRecord (context: Pick<IntegrationCallContext, 'use' | '
     if (!reached) throw deps.unavailable('the transaction could not be sent')
   }
   deps.log(`ens: a change of a record was sent${reached ? '' : ' (not known to have arrived)'}`)
-  const txid = keccak256(`0x${Buffer.from(sentBytes).toString('hex')}`)
-  const previous = contenthashAddress(Uint8Array.from(Buffer.from(managed.previous.slice(2), 'hex')), CONTENTHASH_TYPES)
+  const txid = keccak256(sentBytes)
+  const previous = contenthashAddress(hexToBytes(managed.previous), CONTENTHASH_TYPES)
   const sentAs = { transaction: txid, value: valueAddress, previous }
   const getReceipt = nodes['getTransactionReceipt']
   const stopAt = Math.min(context.deadlineAt - FINISH_MARGIN_MS, now() + SETTLE_MS)

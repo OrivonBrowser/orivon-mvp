@@ -4,6 +4,7 @@
 // at use for any other address). Plain TypeScript for a Chromium page: it runs under plain vitest with a fake send and vault.
 import { MAX_UPLOAD_SECONDS } from '../node-protocol/upload-clock.js'
 import { OWN_NODE_TOKEN_ID } from './declaration.js'
+import { reachesAddress } from './tcp-fetch.js'
 import { createNodeApi, isTokenUnread, TOKEN_UNREAD } from '../publisher/node-api.js'
 import { parseNodeAddress } from '../publisher/own-node/address.js'
 import type { NodeAddress } from '../publisher/own-node/address.js'
@@ -13,7 +14,7 @@ import type { NodeFetch } from '../publisher/own-node/node-fetch.js'
 import { tokenOf } from '../publisher/own-node/token.js'
 import type { OwnNodeReply, OwnNodeView } from '../publisher/own-node/view.js'
 import { OWN_NODE_PAGE_WORDS } from '../publisher/own-node-page-words.js'
-import { CHECK_WORDS, KEEP_WORDS, NODE_WORDS, STATE_WORDS, TOKEN_FORM_WORDS } from '../publisher/own-node/words.js'
+import { CHECK_WORDS, KEEP_WORDS, NODE_WORDS, NO_HTTPS_WORDS, STATE_WORDS, TOKEN_FORM_WORDS } from '../publisher/own-node/words.js'
 import type { CheckOutcome } from '../publisher/own-node/words.js'
 import type { ReadBack } from '../publisher/own-node/read-back.js'
 import type { NodeKind, OwnNodeHandle } from '../publisher/ports.js'
@@ -103,7 +104,8 @@ async function readiness (fetch: NodeFetch, url: string): Promise<string | undef
     if (response.status === 401 || response.status === 403) return OWN_NODE_PAGE_WORDS.token
     return NOT_READY.has(response.status) ? OWN_NODE_PAGE_WORDS.notReady : OWN_NODE_PAGE_WORDS.unreachable
   } catch (error) {
-    return isTokenUnread(error) ? NODE_WORDS.tokenRead : OWN_NODE_PAGE_WORDS.unreachable
+    if (isTokenUnread(error)) return NODE_WORDS.tokenRead
+    return reachesAddress(url) ? OWN_NODE_PAGE_WORDS.unreachable : NODE_WORDS.https
   }
 }
 
@@ -177,21 +179,39 @@ export function createOwnNodeKeeper (deps: OwnNodeKeeperDeps): OwnNodeKeeper {
   }
   const reply = async (ok: boolean, words: string): Promise<OwnNodeReply> => ({ ok, words, view: await view() })
 
-  /** Keeps `address` and the token typed for it, or says why not. The token of the node before is gone before the address of another is written, so it never reaches the new one. */
+  /**
+   * Keeps `address` and the token typed for it, or says why not and leaves the node and token held before. No address is written while the vault changes, so no token ever goes to an address it was
+   * not typed for.
+   */
   async function keep (address: Kept, typed: string | undefined, same: boolean): Promise<string | undefined> {
     if (same) return typed !== undefined && !(await vault.put(TOKEN_ID, typed)) ? KEEP_WORDS.token : undefined
     const before = setting
+    const earlier = await vault.read(TOKEN_ID)
+    if (!write({ chosen: before.chosen, url: undefined })) return KEEP_WORDS.setting
+    if (!(await replaceToken(typed))) {
+      write(before)
+      return KEEP_WORDS.token
+    }
+    if (write({ chosen: before.chosen, url: address.url })) return undefined
+    if (await replaceToken(earlier.state === 'ok' ? earlier.secret : undefined)) write(before)
+    return KEEP_WORDS.setting
+  }
+
+  /** Puts `secret` where the token is kept, or removes the token for none. A put that fails leaves the token that was there. */
+  async function replaceToken (secret: string | undefined): Promise<boolean> {
     try {
+      if (secret === undefined) {
+        await vault.remove(TOKEN_ID)
+        return true
+      }
+      if (!(await vault.put(TOKEN_ID, secret))) return false
+      // A secret kept for this run only leaves the sealed one in the store, where a later start would read it as this address's.
+      if (await vault.persistent()) return true
       await vault.remove(TOKEN_ID)
+      return await vault.put(TOKEN_ID, secret)
     } catch {
-      return KEEP_WORDS.token
+      return false
     }
-    if (!write({ chosen: before.chosen, url: address.url })) return KEEP_WORDS.setting
-    if (typed !== undefined && !(await vault.put(TOKEN_ID, typed))) {
-      write({ chosen: before.chosen, url: undefined })
-      return KEEP_WORDS.token
-    }
-    return undefined
   }
 
   async function checkOnce (input: { readonly url?: unknown, readonly token?: unknown }): Promise<{ readonly ok: boolean, readonly words: string }> {
@@ -213,7 +233,7 @@ export function createOwnNodeKeeper (deps: OwnNodeKeeperDeps): OwnNodeKeeper {
     const used = typed ?? (held?.state === 'ok' ? held.secret : undefined)
     const result = await checkBeeNode(fetchFor(address, CHECK_MS, async () => used), address.url)
     deps.checked?.(result.ok ? 'ok' : result.outcome)
-    if (!result.ok) return { ok: false, words: CHECK_WORDS[result.outcome] }
+    if (!result.ok) return { ok: false, words: result.outcome === 'unreachable' && !reachesAddress(address.url) ? NO_HTTPS_WORDS : CHECK_WORDS[result.outcome] }
     const failure = await keep(address, typed, same)
     if (failure !== undefined) return { ok: false, words: failure }
     askedThisRun = true

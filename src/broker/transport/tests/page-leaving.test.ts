@@ -27,6 +27,23 @@ describe('documentOf', () => {
     expect(after.signal.aborted).toBe(true)
   })
 
+  it('ends when a load that failed puts an error page in the place of the page', () => {
+    const page = leavingPage(ORIGIN)
+    const held = documentOf(page.tab)
+    page.failLoad('https://gone.example/', -105, true)
+    expect(held.signal.aborted).toBe(true)
+    expect(documentOf(page.tab).signal.aborted).toBe(false)
+  })
+
+  it('ends nothing for a load that was stopped, or one that failed and left the page where it was', () => {
+    const page = leavingPage(ORIGIN)
+    const held = documentOf(page.tab)
+    page.failLoad(`${ORIGIN}/index.html`, -3, false)
+    page.failLoad('https://gone.example/', -105, false)
+    page.tab.emit('did-fail-provisional-load', {}, -105, '', `${ORIGIN}/index.html`, false)
+    expect(held.signal.aborted).toBe(false)
+  })
+
   it('ends nothing for a hash change or a history push, which keep the document', () => {
     const page = leavingPage(ORIGIN)
     const held = documentOf(page.tab)
@@ -57,6 +74,7 @@ describe('documentOf', () => {
     expect(page.tab.listenerCount('did-navigate')).toBe(1)
     expect(page.tab.listenerCount('render-process-gone')).toBe(1)
     expect(page.tab.listenerCount('destroyed')).toBe(1)
+    expect(page.tab.listenerCount('did-fail-provisional-load')).toBe(1)
     page.navigate()
     for (let each = 0; each < 40; each += 1) documentOf(page.tab)
     expect(page.tab.listenerCount('did-navigate')).toBe(1)
@@ -64,6 +82,7 @@ describe('documentOf', () => {
     expect(page.tab.listenerCount('did-navigate')).toBe(0)
     expect(page.tab.listenerCount('render-process-gone')).toBe(0)
     expect(page.tab.listenerCount('destroyed')).toBe(0)
+    expect(page.tab.listenerCount('did-fail-provisional-load')).toBe(0)
   })
 
   it('lets many calls wait on one document without the runtime warning of a leak', () => {

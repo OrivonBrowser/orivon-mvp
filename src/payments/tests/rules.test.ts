@@ -44,17 +44,25 @@ describe('max-fee', () => {
   const fees = (...amounts: bigint[]) => route(amounts.map((amount) => leg({ fee: { asset: ETH, amount } })))
 
   it('sums the fees of every leg in the ask unit and compares with the limit', () => {
-    expect(totalFee(fees(1n, 2n), ctx.priceFee)).toBe(300n)
+    expect(totalFee(fees(1n, 2n), ctx)).toBe(300n)
     expect(judgeRoute(fees(1n, 2n), limit('3.00'), ctx).broken).toEqual([])
     expect(judgeRoute(fees(1n, 3n), limit('3.00'), ctx).broken).toEqual(['max-fee'])
   })
 
   it('is broken by a fee that cannot be priced, never read as free', () => {
     const unpriced = route([leg({ fee: { asset: BTC, amount: 1n } })])
-    expect(totalFee(unpriced, ctx.priceFee)).toBeUndefined()
+    expect(totalFee(unpriced, ctx)).toBeUndefined()
     expect(judgeRoute(unpriced, limit('1000.00'), ctx).broken).toEqual(['max-fee'])
     const negative = { ...ctx, priceFee: () => -1n }
     expect(judgeRoute(fees(1n), limit('1000.00'), negative).broken).toEqual(['max-fee'])
+  })
+
+  it('counts all that does not come out of a leg in one coin, whatever fee is stated', () => {
+    const between = (input: bigint, stated: bigint) => route([leg({ from: ETH, to: ETH, input, output: 100n, fee: { asset: ETH, amount: stated } })])
+    expect(totalFee(between(150n, 0n), ctx)).toBe(5_000n)
+    expect(totalFee(between(150n, 50n), ctx)).toBe(5_000n)
+    expect(totalFee(between(150n, 60n), ctx)).toBe(6_000n)
+    expect(totalFee(between(100n, 0n), ctx)).toBe(0n)
   })
 
   it('needs no pricing for a fee of zero, and breaks on a limit it cannot read or one in another unit', () => {

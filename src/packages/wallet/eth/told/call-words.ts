@@ -4,12 +4,14 @@
 import { bytesToHex } from '@noble/hashes/utils.js'
 import { shortName } from '../../../../trust/mix-words.js'
 import type { CryptoFacts } from '../../../../wallet/crypto.js'
+import { readKnownCall } from '../../../coin-lib/eth/eth-calldata.js'
 import { shortAddress } from '../../../coin-lib/eth/eth-facts.js'
+import { isClaimedSelector } from './claimed-selectors.js'
 import { riskOfCall } from './call-risk.js'
 import type { CallReading, CallRisk, ProviderAnswer } from './call-risk.js'
 import { explainCall } from './explained-call.js'
 import type { CalldataRefusal, FunctionRefusal } from './explained-call.js'
-import { drawCall } from './explained-draw.js'
+import { drawCall, hidesArguments, leftOut } from './explained-draw.js'
 import type { DrawnCall, DrawnPart } from './explained-draw.js'
 import { withAdded } from './facts-fit.js'
 import type { ScreeningRisk } from './levels.js'
@@ -41,7 +43,11 @@ export type SheetWords =
     /** How many providers explain the function, and whether an entry that does holds a key the reader does not know: what the risk label is derived from, drawn nowhere. */
     readonly explainers: number
     readonly unknownKey: boolean
+    /** Part of the arguments, or a call the call makes, is left out of the sheet. */
+    readonly hidden: boolean
   }
+  /** A call it makes is one Orivon reads itself: its own words and risk stand, never a provider's. */
+  | { readonly kind: 'plain', readonly why: 'own', readonly risk: 'high' | 'severe', readonly chips: readonly string[] }
   | { readonly kind: 'plain', readonly why: 'none' }
   | { readonly kind: 'plain', readonly why: 'disagree', readonly chip: string }
   | { readonly kind: 'plain', readonly why: 'no-fit', readonly reason: CalldataRefusal | FunctionRefusal | ItemRefusal, readonly chip: string }
@@ -50,6 +56,7 @@ export interface WordsInput {
   /** What each provider that judged the contract explains of it, in the person's order. */
   readonly functions: readonly ProviderFunctions[]
   readonly contract: string
+  readonly chainId: number | undefined
   /** The data of the call, at least a selector long. */
   readonly data: Uint8Array
   /** The account that signs, so a value that is it reads "(you)"; undefined when its key was not handed over. */
@@ -70,6 +77,27 @@ interface NestedWords {
   readonly movesValue: boolean
   readonly grantsPower: boolean
   readonly unknownKey: boolean
+  readonly hidden: boolean
+}
+
+/** Whether a call made inside another is one Orivon reads or keeps for itself. One a provider says makes calls is not: it is refused as such. */
+function isOwn (input: WordsInput, data: Uint8Array): boolean {
+  if (data.length < SELECTOR_BYTES || !isClaimedSelector(selectorOf(data))) return false
+  const picked = pickWords(input.functions, selectorOf(data))
+  return picked.kind !== 'words' || picked.fn.calls === undefined
+}
+
+/** What Orivon's own reading says of the calls made inside another that it reads or keeps for itself: all of them, the gravest first, at the risk of the gravest. */
+function ownCalls (input: WordsInput, items: readonly Uint8Array[]): NoWords {
+  const read = items.map((data) => {
+    const reading = input.chainId === undefined ? null : readKnownCall(input.contract, BigInt(input.chainId), data)
+    return {
+      severe: reading?.severe === true || reading?.unlimited === true || reading?.kind === 'approval-for-all',
+      said: reading === null ? ['A call inside it is one Orivon reads itself'] : [`A call inside it: ${reading.headline}`, ...reading.warnings]
+    }
+  })
+  const gravestFirst = [...read.filter((each) => each.severe), ...read.filter((each) => !each.severe)]
+  return { kind: 'plain', why: 'own', risk: gravestFirst[0]?.severe === true ? 'severe' : 'high', chips: [...new Set(gravestFirst.flatMap((each) => each.said))] }
 }
 
 /**
@@ -79,20 +107,26 @@ interface NestedWords {
  * they agree on, the flags and how many of them explain it.
  */
 function nestedWords (input: WordsInput, by: string, items: readonly Uint8Array[]): NestedWords | NoWords {
+  // Looked for in every item before any is explained: where the page put one, and what stands before it, changes nothing.
+  const own = items.filter((data) => isOwn(input, data))
+  if (own.length > 0) return ownCalls(input, own)
   const sentences: DrawnPart[][] = []
-  const total = { explainers: Number.POSITIVE_INFINITY, movesValue: false, grantsPower: false, unknownKey: false }
+  const total = { explainers: Number.POSITIVE_INFINITY, movesValue: false, grantsPower: false, unknownKey: false, hidden: items.length > MAX_EXPLAINED_ITEMS }
   for (const data of items) {
     if (data.length < SELECTOR_BYTES) return noFit(by, 'item-short')
     const selector = selectorOf(data)
     const picked = pickWords(input.functions, selector)
     if (picked.kind === 'disagree') return { kind: 'plain', why: 'disagree', chip: DISAGREE_CHIP }
     if (picked.kind !== 'words') return noFit(by, 'item-unexplained')
-    const own = pickWords(input.functions.filter((provider) => provider.by === by), selector)
-    if (own.kind !== 'words') return noFit(by, 'item-unexplained')
-    if (picked.fn.calls !== undefined || own.fn.calls !== undefined) return noFit(by, 'item-nested')
-    const explanation = explainCall({ ...own.fn, movesValue: picked.fn.movesValue, grantsPower: picked.fn.grantsPower }, data)
+    const mine = pickWords(input.functions.filter((provider) => provider.by === by), selector)
+    if (mine.kind !== 'words') return noFit(by, 'item-unexplained')
+    if (picked.fn.calls !== undefined || mine.fn.calls !== undefined) return noFit(by, 'item-nested')
+    const explanation = explainCall({ ...mine.fn, movesValue: picked.fn.movesValue, grantsPower: picked.fn.grantsPower }, data)
     if (!explanation.ok) return noFit(by, explanation.reason)
-    sentences.push([...drawCall(explanation.call, input.signer).sentence])
+    sentences.push([...drawCall(explanation.call, input.signer, true).sentence])
+    // Only the sentence is drawn of a call made, so an argument it does not name is shown nowhere.
+    const named = new Set(explanation.call.does.flatMap((part) => part.kind === 'value' && !leftOut(part.value) ? [part.param] : []))
+    total.hidden ||= explanation.call.rows.some((row) => !named.has(row.name))
     total.explainers = Math.min(total.explainers, picked.explainers)
     total.movesValue ||= picked.fn.movesValue
     total.grantsPower ||= picked.fn.grantsPower
@@ -121,6 +155,7 @@ export function wordsFor (input: WordsInput): SheetWords {
       grantsPower: drawn.grantsPower || nested?.grantsPower === true
     },
     explainers: Math.min(picked.explainers, nested?.explainers ?? Number.POSITIVE_INFINITY),
+    hidden: hidesArguments(explanation.call, input.signer) || nested?.hidden === true,
     unknownKey: picked.fn.unknownKey === true || nested?.unknownKey === true
   }
 }
@@ -134,12 +169,14 @@ export interface RiskInput {
 }
 
 function readingOf (words: SheetWords): CallReading {
-  if (words.kind !== 'explained') return { kind: words.why }
-  return { kind: 'explained', explainers: words.explainers, movesValue: words.explained.movesValue, grantsPower: words.explained.grantsPower, unknownKey: words.unknownKey }
+  if (words.kind !== 'explained') return { kind: words.why === 'own' ? 'no-fit' : words.why }
+  return { kind: 'explained', explainers: words.explainers, movesValue: words.explained.movesValue, grantsPower: words.explained.grantsPower, unknownKey: words.unknownKey, hidden: words.hidden }
 }
 
 /** The risk of a call to a contract none of the readers claimed, given the risk the Crypto's own reading set (`base`): a provider's words lower it by the rule in `call-risk.ts`, and only that rule. */
 export function riskFor (base: ScreeningRisk, input: RiskInput): CallRisk {
+  const { words } = input
+  if (words.kind === 'plain' && words.why === 'own') return { risk: base === 'severe' ? base : words.risk, row: 'own-call' }
   return riskOfCall(base, { providers: input.providers, reading: readingOf(input.words), level: input.level, sendsCoin: input.value > 0n })
 }
 
@@ -164,5 +201,6 @@ export function sayWords (words: SheetWords, risk: CallRisk): string {
 export function applyWords (facts: CryptoFacts, words: SheetWords, headlineRead = false): CryptoFacts {
   if (words.kind === 'explained') return headlineRead ? facts : { ...facts, headline: words.headline, rows: facts.rows.filter((row) => row.label !== 'Data') }
   if (words.why === 'none') return facts
+  if (words.why === 'own') return withAdded(facts, words.chips.map((text) => ({ kind: 'caution', text })))
   return withAdded(facts, [{ kind: 'caution', text: words.chip }])
 }

@@ -17,7 +17,8 @@ at until the person accepts a newer one. Orivon notices a moved name when the pe
 manifest, and the bundle only after the person says yes. An update is **verified** when the chosen
 Web3 Score provider has an evaluation for exactly the new CID (any level), the pinned CID's
 evaluation, if it has one, is not higher, the new version is above the version floor, the new
-manifest's `domain` equals the origin's host, and the pointers verify. A verified update asks
+manifest's `domain` equals the origin's host, the pointers verify, and no provider the person has
+on warns about the new content (a warning is named in every question about the version). A verified update asks
 "Do you want to switch to the new version?" with Yes and Not now. Any other update is a notice
 with a reason and no Yes; the key icon offers **Trust & Force update**, which confirms and lists
 the grants and data it hands over. Grants and data carry over: the origin is the same.

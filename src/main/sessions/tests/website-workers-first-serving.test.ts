@@ -35,6 +35,8 @@ vi.mock('../../../loader/electron/app-partitions.js', () => ({
 vi.mock('../../shell/app-session.js', () => ({ couldRunAsWebsite: () => true, runsAsWebsite: () => true, hasOwnPartition: () => false }))
 vi.mock('../../app-setup/pages-of-origin.js', () => ({
   pagesOfOrigin: () => (seen.pages as FakePage[]).filter((page) => !page.destroyed),
+  blankPagesOf: () => [],
+  isPopup: (page: FakePage) => page.opener !== undefined,
   processOf: (page: FakePage) => page.process,
   pagesInProcesses: (processes: ReadonlySet<number>) => [...new Set([...(seen.pages as FakePage[]), ...seen.everyPage])].filter((page) => !page.destroyed && processes.has(page.process))
 }))
@@ -108,6 +110,30 @@ describe('the first serving of an installed site where websites run', () => {
     expect([other, popup].every((page) => page.gone)).toBe(true)
     expect(sentIn.ending).toBe(false)
     expect(seen.reloads).toEqual([])
+  })
+
+  it('closes a blank page that shares the renderer of the page sent in, which keeps its own, and one it opens before the visit\'s load commits', async () => {
+    await websiteWorkersSubsystem.afterReady?.(ctx())
+    const sentIn = pageAt(`${APP}/`)
+    seen.entering.add(sentIn)
+    const popup = pageAt('about:blank')
+    const elsewhere = pageAt('https://sub.kept.eth/')
+    const parked = pageAt('about:blank')
+    popup.opener = sentIn
+    for (const page of [popup, elsewhere, parked]) page.process = sentIn.process
+    seen.pages = [sentIn]
+    seen.everyPage = [sentIn, popup, elsewhere, parked]
+    await seen.preparer?.({}, APP, 'verifier')
+    expect(popup.destroyed).toBe(true)
+    expect(parked.destroyed).toBe(false)
+    expect([sentIn, elsewhere].some((page) => page.ending || page.destroyed)).toBe(false)
+    const late = pageAt('about:blank')
+    late.process = sentIn.process
+    late.opener = sentIn
+    seen.everyPage.push(late)
+    sentIn.emit('did-navigate')
+    expect(late.destroyed).toBe(true)
+    expect(elsewhere.destroyed).toBe(false)
   })
 
   it('ends them after the website\'s workers and Cache Storage were removed, and not before', async () => {

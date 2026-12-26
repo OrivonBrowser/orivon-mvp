@@ -142,7 +142,7 @@ function declarationOf (manifest: Manifest, kind: CapabilityKind): string {
 }
 
 /** `manifest` with the limits of `previous` in `sections`, also where it no longer has the section: an absent quota or socket count is a larger one. */
-function keepingLimits (manifest: Manifest, previous: Capabilities, sections: readonly LimitSection[]): Manifest {
+export function keepingLimits (manifest: Manifest, previous: Capabilities, sections: readonly LimitSection[]): Manifest {
   const { id, fs, net: network, ...rest } = manifest.capabilities
   const keptId = sections.includes('id') ? previous.id : id
   const keptFs = sections.includes('fs') ? previous.fs : fs
@@ -170,8 +170,17 @@ interface Reread {
   readonly raised: readonly LimitSection[]
 }
 
+/** The sections of `previous` whose limit `manifest` raises for one of `bound`: `covers()` sees no curve, quota or socket count. */
+export function raisedLimits (previous: Capabilities, manifest: Manifest, bound: readonly CapabilityKind[]): readonly LimitSection[] {
+  const { capabilities } = manifest
+  return LIMIT_SECTIONS.filter((section) => {
+    const earlier: InvisibleLimitFields = { id: capabilities.id, fs: capabilities.fs, net: capabilities.net, [section]: previous[section] }
+    return bound.some((kind) => LIMIT_USERS[section].includes(kind)) && widensInvisibleLimits(earlier, capabilities)
+  })
+}
+
 /** What of `raised` stays as it was once the person allowed `accepted`: a limit is one for all that use it, so it rises only when every held one was allowed more. */
-function stillKept ({ held, raised }: Reread, accepted: readonly CapabilityKind[]): readonly LimitSection[] {
+export function stillKept ({ held, raised }: Pick<Reread, 'held' | 'raised'>, accepted: readonly CapabilityKind[]): readonly LimitSection[] {
   return raised.filter((section) => {
     const uses = (kind: CapabilityKind): boolean => LIMIT_USERS[section].includes(kind)
     return !accepted.some(uses) || !held.filter(uses).every((kind) => accepted.includes(kind))
@@ -198,15 +207,11 @@ async function rereadOf (broker: Broker, origin: string, manifest: Manifest, sai
     if (still.length > 0) await broker.recordDeclinedConsent(origin, still)
   }
 
-  // `covers()` sees no curve, quota or socket count, so a rise of one is looked for apart. A refused one is kept low too: switched on later, it is what was refused.
-  const bound = [...held, ...still.filter((kind) => Object.hasOwn(declared, kind) && !differs(kind))]
-  const raised = LIMIT_SECTIONS.filter((section) => {
-    const earlier: InvisibleLimitFields = { id: capabilities.id, fs: capabilities.fs, net: capabilities.net, [section]: previous[section] }
-    return bound.some((kind) => LIMIT_USERS[section].includes(kind)) && widensInvisibleLimits(earlier, capabilities)
-  })
+  // A refused one is kept low too: switched on later, it is what was refused.
+  const raised = raisedLimits(previous, manifest, [...held, ...still.filter((kind) => Object.hasOwn(declared, kind) && !differs(kind))])
   const open = held.filter((kind) => Object.hasOwn(declared, kind) && differs(kind))
   // A rise no answer could allow is not asked about: the same question would come back after every yes.
-  const askable = raised.filter((section) => !stillKept({ previous, held, widened: [], raised: [section] }, open).includes(section))
+  const askable = raised.filter((section) => !stillKept({ held, raised: [section] }, open).includes(section))
   const uses = (kind: CapabilityKind, sections: readonly LimitSection[]): boolean => sections.some((section) => LIMIT_USERS[section].includes(kind))
   const wider = (kind: CapabilityKind): boolean => widensHeldGrants(grants, { [kind]: declared[kind] })
   // A grant that covers what is declared leaves no refusal standing: one the person switches off later is a new no.

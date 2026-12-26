@@ -30,6 +30,10 @@ function grantLine (row: Extract<SheetRow, { kind: 'grant' }>): HTMLElement {
   return grantRow(row.icon, row.words, false, chip ?? h('span'), row.detail)
 }
 
+function changeLine (row: Extract<SheetRow, { kind: 'change' }>): HTMLElement {
+  return h('li', { className: 'row' }, h('span', { className: 'row-message', textContent: row.words }))
+}
+
 /** The line about the hash, with the short hash in a span of its own so it moves to the next line whole instead of breaking in the middle. */
 function hashLine (line: string): HTMLElement {
   const at = line.lastIndexOf(' ')
@@ -104,7 +108,7 @@ export const installSheetPage: OverlayPage = {
       const tile = picture === undefined ? letterTile(view.name, 'is-tile') : h('img', { className: 'is-tile', src: picture, alt: '', draggable: false })
       if (picture !== undefined) tile.addEventListener('error', () => { tile.replaceWith(letterTile(view.name, 'is-tile')) }, { once: true })
       const by = h('p', { className: 'is-by' }, h('bdi', { textContent: view.byline }), view.verified && h('span', { className: 'is-verified' }, checkIcon(), 'Verified publisher'))
-      const rows = view.rows.map((row) => row.kind === 'type' ? typeRow(row) : grantLine(row))
+      const rows = view.rows.map((row) => row.kind === 'type' ? typeRow(row) : row.kind === 'change' ? changeLine(row) : grantLine(row))
       const cancel = h('button', { type: 'button', className: 'btn', textContent: 'Cancel', onclick: () => { void overlay.request({ type: 'answer', answer: 'cancel' }) } })
       const add = h('button', { type: 'button', className: 'btn primary', textContent: view.button })
       addButton = add
@@ -145,6 +149,7 @@ export const installSheetPage: OverlayPage = {
         h('div', { className: 'is-foot' },
           h('p', { className: 'is-asked', textContent: view.askedBy }),
           hashLine(view.hashLine)),
+        view.losses.length > 0 && h('div', { className: 'is-losses' }, ...view.losses.map((line) => h('p', { textContent: line }))),
         view.twice !== undefined && h('p', { className: 'is-twice', textContent: view.twice }),
         h('div', { className: 'btn-row' }, cancel, add),
         hint)

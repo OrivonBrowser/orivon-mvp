@@ -6,7 +6,7 @@ import { connect as netConnect, createServer as createTcpServer } from 'node:net
 import type { AddressInfo, Server, Socket } from 'node:net'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { RouteProvider } from '../../../broker/route/provider.js'
-import { FRONT_ANSWER_HEADER, FrontRefusal, forwardedStream, NOT_CARRIED_PAGE, refusalPage, ROUTED_NAME_NOT_CARRIED, setSpellingNote, startRouteFront } from '../front.js'
+import { FRONT_ANSWER_HEADER, FrontRefusal, forwardedStream, NOT_CARRIED_PAGE, refusalPage, ROUTED_NAME_NOT_CARRIED, SERVER_LIMITS, setSpellingNote, startRouteFront } from '../front.js'
 import type { FrontTarget, RouteFront, RouteFrontOptions } from '../front.js'
 import { routeDomains, routeNothing } from '../../../protocols/tests/name-router.test-helpers.js'
 
@@ -663,5 +663,84 @@ describe('what the front says itself is no answer', () => {
     expect(response.status).toBe(502)
     expect(response.headers[FRONT_ANSWER_HEADER]).toBeDefined()
     expect(answered).not.toHaveBeenCalled()
+  })
+})
+
+describe('an answer whose status line Node will not write back', () => {
+  async function answering (statusLine: string): Promise<RouteFront> {
+    const server = createTcpServer((socket) => {
+      socket.on('error', () => {})
+      socket.once('data', () => { socket.end(`${statusLine}\r\nContent-Length: 2\r\nConnection: close\r\n\r\nok`, 'latin1') })
+    })
+    const port = await listening(server)
+    return await front(providerFor({ 'odd.example:80': port }))
+  }
+
+  it('is carried without a reason phrase that holds a control character', async () => {
+    const started = await answering('HTTP/1.1 200 O\x01K')
+
+    const answer = await getThrough(started, 'http://odd.example/', { 'Proxy-Authorization': basic(started) })
+
+    expect(answer).toMatchObject({ status: 200, body: 'ok' })
+  })
+
+  it('becomes a 502 when its status is outside what an answer may have, and the front goes on', async () => {
+    const started = await answering('HTTP/1.1 099 Odd')
+
+    const answer = await getThrough(started, 'http://odd.example/', { 'Proxy-Authorization': basic(started) })
+
+    expect(answer.status).toBe(502)
+    expect((await getThrough(started, 'http://odd.example/', { 'Proxy-Authorization': basic(started) })).status).toBe(502)
+  })
+})
+
+describe('a plain http request a road other than the tunnel carried', () => {
+  it('is not said to have failed in the tunnel when what answers is no answer', async () => {
+    const port = await listening(createTcpServer((socket) => { socket.on('error', () => {}); socket.once('data', () => { socket.end('not http\r\n\r\n') }) }))
+    const started = await startRouteFront({
+      provider: () => providerFor({}),
+      pathOf: () => 'integration',
+      integration: async () => await new Promise((resolve, reject) => {
+        const socket = netConnect({ host: '127.0.0.1', port })
+        socket.once('connect', () => { socket.pause(); resolve(socket) })
+        socket.once('error', reject)
+      })
+    })
+    cleanups.push(async () => { await started.close() })
+    const answer = await getThrough(started, 'http://name.example/', { 'proxy-authorization': basic(started) })
+    expect(answer.status).toBe(502)
+    expect(answer.body).toBe(refusalPage('Orivon could not reach this site.'))
+  })
+})
+
+describe('a plain http request of any length of time or size of headers', () => {
+  it('puts no clock on an upload, and keeps the one on a request that never finishes its headers', () => {
+    expect(SERVER_LIMITS.requestTimeout).toBe(0)
+    expect(SERVER_LIMITS.headersTimeout).toBe(60_000)
+  })
+
+  it('carries headers past 16 KB in both directions', async () => {
+    const long = 'a'.repeat(20 * 1024)
+    const port = await listening(createHttpServer({ maxHeaderSize: 64 * 1024 }, (req, res) => {
+      res.writeHead(200, { 'x-long': String(req.headers['x-long']) })
+      res.end('ok')
+    }))
+    const f = await front(providerFor({ 'big.example:80': port }))
+    const answer = await new Promise<{ status: number, long: unknown }>((resolve, reject) => {
+      httpRequest({ host: '127.0.0.1', port: f.port, path: 'http://big.example/', headers: { 'proxy-authorization': basic(f), 'x-long': long }, maxHeaderSize: 64 * 1024 }, (res) => {
+        res.resume()
+        resolve({ status: res.statusCode ?? 0, long: res.headers['x-long'] })
+      }).on('error', reject).end()
+    })
+    expect(answer).toEqual({ status: 200, long })
+  })
+
+  it('shows the short page when the far end answers with something that is no answer', async () => {
+    const port = await listening(createTcpServer((socket) => { socket.on('error', () => {}); socket.once('data', () => { socket.end('not http\r\n\r\n') }) }))
+    const f = await front(providerFor({ 'broken.example:80': port }))
+    const answer = await getThrough(f, 'http://broken.example/', { 'proxy-authorization': basic(f) })
+    expect(answer.status).toBe(502)
+    expect(answer.body).toBe(NOT_CARRIED_PAGE)
+    expect(answer.headers[FRONT_ANSWER_HEADER], 'and is told apart from a site\'s own answer').toBeDefined()
   })
 })

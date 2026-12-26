@@ -36,6 +36,8 @@ export interface IntegrationProviderOptions {
   readonly keys?: readonly string[]
   /** For each of those codes, the groups of its functions the pinned declaration provides: a call outside them is never routed here. */
   readonly groups?: CodeProvider['groups']
+  /** Whether the pinned declaration can do no more than read (`only-reads.ts`). */
+  readonly onlyReads?: boolean
   /** The channel of the integration's host, starting the host when none runs. */
   /** The channel of the host of `principal`, started when none runs: its instance on `route` when one is given. */
   readonly channelFor: (principal: Principal, route?: TunnelKind) => Promise<IntegrationChannel>
@@ -239,6 +241,7 @@ export function createIntegrationProvider (options: IntegrationProviderOptions):
     servesTunnel: true,
     ...(options.keys === undefined ? {} : { keys: options.keys }),
     ...(options.groups === undefined ? {} : { groups: options.groups }),
+    ...(options.onlyReads === true ? { onlyReads: true as const } : {}),
     async call (code, fn, args, context) {
       // Nothing has left yet, so a refusal is `unavailable` even for a write: `timeout` would end the router's walk before a provider that can carry the call.
       const parties = options.partiesOf(context)
@@ -283,7 +286,7 @@ export function createIntegrationProvider (options: IntegrationProviderOptions):
         // before anything yields, and a refusal of either has sent nothing.
         await recorded(async () => {
           await Promise.all([
-            (async () => { await context.hostAsked?.(route) })(),
+            (async () => { await context.hostAsked?.(route, channel) })(),
             (async () => { if (partition !== undefined) await handedSpace(options, principal, parties, partition, space, route) })()
           ])
         })

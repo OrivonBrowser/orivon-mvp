@@ -57,6 +57,20 @@ describe('nodeLoaderStorage staging', () => {
     await expect(storage.commitStaged(ORIGIN, '../pin.json', '/x.js')).rejects.toThrow()
   })
 
+  it('removes one staged file on request, leaves the rest of its area, and refuses an id it did not issue', async () => {
+    const { storage } = await freshStorage()
+    const area = await storage.beginStaging(ORIGIN)
+    const [gone, kept] = [await storage.openStaged(ORIGIN, area), await storage.openStaged(ORIGIN, area)]
+    for (const writer of [gone, kept]) { await writer.write(utf8('one')); await writer.close() }
+
+    await storage.discardStaged(ORIGIN, gone.id)
+    await storage.discardStaged(ORIGIN, gone.id)
+
+    expect(await storage.readStaged(ORIGIN, gone.id)).toBeUndefined()
+    expect((await storage.readStaged(ORIGIN, kept.id))?.byteLength).toBe(3)
+    await expect(storage.discardStaged(ORIGIN, '../pin.json')).rejects.toThrow()
+  })
+
   it('refuses a staging directory that is a symlink', async () => {
     const { storage, appDir } = await freshStorage()
     await mkdir(appDir, { recursive: true })
@@ -160,5 +174,41 @@ describe('nodeLoaderStorage staging', () => {
     const { storage } = await freshStorage()
     await expect(storage.openStaged(ORIGIN, '../code')).rejects.toThrow(/not a staging area/)
     await expect(storage.clearStaging(ORIGIN, '../code')).rejects.toThrow(/not a staging area/)
+  })
+})
+
+describe('a version that turns a file into a folder, or a folder into a file', () => {
+  async function commit (storage: ReturnType<typeof nodeLoaderStorage>, path: string, text: string): Promise<void> {
+    const writer = await storage.openStaged(ORIGIN, await storage.beginStaging(ORIGIN))
+    await writer.write(utf8(text))
+    await writer.close()
+    await storage.commitStaged(ORIGIN, writer.id, path)
+  }
+  const read = async (storage: ReturnType<typeof nodeLoaderStorage>, path: string): Promise<string | undefined> => {
+    const bytes = await storage.readAsset(ORIGIN, path)
+    return bytes === undefined ? undefined : new TextDecoder().decode(bytes)
+  }
+
+  it.each(['commit', 'write'])('puts a folder where a file was (%s)', async (way) => {
+    const { storage } = await freshStorage()
+    await storage.writeAsset(ORIGIN, '/about', utf8('one'))
+    await storage.writeAsset(ORIGIN, '/kept.js', utf8('kept'))
+
+    if (way === 'commit') await commit(storage, '/about/index.html', 'two')
+    else await storage.writeAsset(ORIGIN, '/about/index.html', utf8('two'))
+
+    expect(await read(storage, '/about/index.html')).toBe('two')
+    expect(await read(storage, '/kept.js')).toBe('kept')
+  })
+
+  it.each(['commit', 'write'])('puts a file where a folder was (%s)', async (way) => {
+    const { storage } = await freshStorage()
+    await storage.writeAsset(ORIGIN, '/about/index.html', utf8('one'))
+    await storage.writeAsset(ORIGIN, '/about/more/a.js', utf8('one'))
+
+    if (way === 'commit') await commit(storage, '/about', 'two')
+    else await storage.writeAsset(ORIGIN, '/about', utf8('two'))
+
+    expect(await read(storage, '/about')).toBe('two')
   })
 })

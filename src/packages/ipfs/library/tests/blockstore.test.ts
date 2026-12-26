@@ -297,3 +297,15 @@ describe('BlockSource.behind', () => {
     expect(asked).toHaveLength(1)
   })
 })
+
+describe('the view of one open', () => {
+  it('stops at an ended signal, for a block held in memory too', async () => {
+    const { source: s } = source()
+    const end = new AbortController()
+    const store = blockstoreFor(s, { blocks: 0, bytes: 0 }, end.signal, () => {})
+    const read = async (): Promise<void> => { for await (const block of store.get(leaf)) void block }
+    await read()
+    end.abort()
+    await expect(read()).rejects.toMatchObject({ name: 'AbortError' })
+  })
+})

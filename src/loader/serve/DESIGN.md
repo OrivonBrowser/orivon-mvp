@@ -62,7 +62,8 @@ looked for, in the background and once for each module: it is opened and hashed,
 to the store and the copy it becomes is hashed. Until that has found the copy intact, every request is answered from the site's own file,
 so the first answers are the same work, with the same bytes and headers, held or not, and a page that fetches the module in a loop drives
 a fixed number of hashes for each handler and none for each fetch. Afterwards a request opens the shared copy to describe it and serves it unhashed; a copy
-that is no longer the file that was hashed (replaced, or removed) sends the request to the site's own file and starts the search again.
+that is no longer the file that was hashed (replaced, or removed) sends the request to the site's own file and starts the search again. A response opens its file
+again for each chunk, so one whose copy is taken out of the store part way goes on from the site's own linked file.
 What remains visible to a page is the main process's load while that search runs: one hash of a file of at most 64 MiB when the copy is
 held, and a verified write of it into the store plus one hash when none is held, once for each module and handler. A copy found not to hash to its name is marked unusable in the store (nothing is removed, and its entry stays), the site's own file
 is served, and the file offered to the store replaces the copy; a copy that cannot be read to its end changes nothing. A copy held when the handler is built is linked at once, before any response exists; one found later is linked when it is first served, and a

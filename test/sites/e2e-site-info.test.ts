@@ -31,10 +31,10 @@ import { afterAll, expect, it } from 'vitest'
 import { createServer } from 'node:http'
 import type { Server } from 'node:http'
 import { assertNoElectronSurvivors, launchElectron } from '../support/launch-electron.mjs'
-import { ABSENCE_SETTLE_MS, delay, findChrome, HERMETIC_RESOLVER, waitFor, waitForTab } from '../support/smoke-helpers.mjs'
+import { findChrome, HERMETIC_RESOLVER, waitFor, waitForTab } from '../support/smoke-helpers.mjs'
 import { APP_CLOSE_RACE_MS, asPage, clickAddressBarRetrying, closeElectronApp, runPhase, waitForAddressBarStable } from '../support/e2e-helpers.js'
 import { seedFixture } from '../support/extensions-fixtures.js'
-import { answerQuestion, noNativeDialogs, questionGone, readQuestion, stubNativeDialogs, waitQuestion } from '../support/question-support.js'
+import { noNativeDialogs, questionGone, stubNativeDialogs } from '../support/question-support.js'
 import type { ElectronApplication, Page } from 'playwright'
 
 afterAll(async () => {
@@ -181,7 +181,7 @@ it(
 )
 
 it(
-  '[app:granted-capabilities-are-reported] [app:declined-capability-is-refused] a switched-on capability grants for real and asks again only after it was off; the card\'s Reload closes it and the tab keeps its history',
+  '[app:granted-capabilities-are-reported] [app:declined-capability-is-refused] a switched-on capability grants for real, is refused with no question while off, and is not asked about while held; the card\'s Reload closes it and the tab keeps its history',
   async () => {
     await runPhase('site-info-turn-on', async (check) => {
       const { server, url, setAsPageScript } = await startFixtureServer()
@@ -274,25 +274,12 @@ it(
         const afterReload = await readFsAttempt()
         check(`after the reload the page's own fs call succeeds (${afterReload})`, afterReload === 'wrote')
 
-        // The decline was retired by the switch: asking again reaches the person.
-        const answered = asPage(tabView(), setAsPageScript, `${url}__as-page-script.js`, async () => {
+        // The decline was retired by the switch, and what is held is not asked about again.
+        const askedOnceHeld = await asPage(tabView(), setAsPageScript, `${url}__as-page-script.js`, async () => {
           const orivon = (globalThis as unknown as { orivon: { app: { requestGrant: (r: { capability: string }) => Promise<boolean> } } }).orivon
           return await orivon.app.requestGrant({ capability: 'fs' })
         })
-        const question = await readQuestion(await waitQuestion(running))
-        check(`asking for it again reaches the person, in the panel (${JSON.stringify(question.buttons)})`, question.buttons.includes('Allow') && question.buttons.includes('Deny'))
-        await tabView().evaluate(() => { location.href = '/held-away' })
-        await delay(ABSENCE_SETTLE_MS)
-        check('while the question is open the page cannot take its tab elsewhere', running.windows().some((w) => w.url() === url) && !running.windows().some((w) => w.url().includes('/held-away')))
-        await answerQuestion(running, 'Deny')
-        check('[app:declined-capability-is-refused] and a Deny resolves false', (await answered) === false)
-        const askedAfterDeny = await asPage(tabView(), setAsPageScript, `${url}__as-page-script.js`, async () => {
-          const orivon = (globalThis as unknown as { orivon: { app: { requestGrant: (r: { capability: string }) => Promise<boolean> } } }).orivon
-          return await orivon.app.requestGrant({ capability: 'fs' })
-        })
-        check('[app:declined-capability-is-refused] a Deny is remembered and keeps what is held: asking again for the fs the site still holds resolves true with no question', askedAfterDeny === true && await questionGone(running))
-        await tabView().evaluate(() => { location.href = '/after-deny' })
-        check('once answered the page can navigate again', await waitFor(() => running.windows().some((w) => w.url() === `${url}after-deny`), 10_000))
+        check('asking for what the switch gave back resolves true with no question', askedOnceHeld === true && await questionGone(running))
         check('no native message box was opened', (await noNativeDialogs(running)).length === 0)
       } finally {
         if (app !== undefined) await closeElectronApp(app)

@@ -46,7 +46,7 @@ describe.each([['no scheme claimed', false], ['fixproto claimed', true]])('what 
       const served = ADDRESSES.servedUrl(url)
       const replacement = served === undefined ? target(url) : undefined
 
-      const wc = Object.assign(new EventEmitter(), { loadURL: vi.fn(async (_url: string) => {}) })
+      const wc = Object.assign(new EventEmitter(), { loadURL: vi.fn(async (_url: string) => {}), getURL: () => '' })
       const open = vi.fn()
       loadServedAddresses(wc as never, () => false, { target, open })
       const event = { url, defaultPrevented: false, preventDefault () { this.defaultPrevented = true } }

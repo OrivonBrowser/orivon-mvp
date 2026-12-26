@@ -166,14 +166,42 @@ describe('importing what the browser offers', () => {
     expect(await store.keys()).toEqual([])
   })
 
-  it('keeps nothing when the browser does not take the word, and when what it offered is not a list', async () => {
-    const first = page()
+  it('keeps its copy when the browser answers the word with an error, and takes the offer again at the next start', async () => {
+    const { store, kept, deps } = page()
     const lent = await lentWithKey()
     lent.answers = 500
     const why: CarryFailure[] = []
-    expect(await importOffered(first.deps(lent, { onFailure: (reason) => { why.push(reason) } }))).toBe('failed')
-    expect(await first.store.keys()).toEqual([])
+    expect(await importOffered(deps(lent, { onFailure: (reason) => { why.push(reason) } }))).toBe('failed')
+    expect([...await store.keys()].sort()).toEqual([IMPORTING_MARK, 'keys/swarm.key', 'postage/b.bin'])
+    expect(kept.get(KEY_SECRET_NAME)).toBe(SEALED)
     expect(why).toEqual(['browser-not-told'])
+    delete lent.answers
+    await store.put('vault/feed', text('kept'))
+    expect(await importOffered(deps(lent))).toBe('imported')
+    expect([...await store.keys()].sort()).toEqual(['keys/swarm.key', 'postage/b.bin', 'vault/feed'])
+  })
+
+  it('runs on its copy when the next start is offered none, and never takes it for an interrupted copy after that', async () => {
+    const { store, deps } = page()
+    const lent = await lentWithKey()
+    lent.answers = 500
+    expect(await importOffered(deps(lent))).toBe('failed')
+    expect(await importOffered(deps({ offered: 404, files: {}, words: [] }))).toBe('none')
+    expect([...await store.keys()].sort()).toEqual(['keys/swarm.key', 'postage/b.bin'])
+    delete lent.answers
+    await store.put('postage/b.bin', text('newer'))
+    expect(await importOffered(deps(lent))).toBe('failed')
+    expect(new TextDecoder().decode(await store.get('postage/b.bin'))).toBe('newer')
+  })
+
+  it('carries into a store that holds only what the page keeps in its vault', async () => {
+    const { store, deps } = page()
+    await store.put('vault/own-node-token', text('kept'))
+    expect(await importOffered(deps(await lentWithKey()))).toBe('imported')
+    expect(await store.get('vault/own-node-token')).toEqual(text('kept'))
+  })
+
+  it('keeps nothing when what the browser offered is not a list', async () => {
     const second = page()
     expect(await importOffered(second.deps({ offered: 'garbage', files: {}, words: [] }))).toBe('failed')
     expect(await importOffered(second.deps({ offered: 500, files: {}, words: [] }))).toBe('failed')
@@ -208,6 +236,17 @@ describe('importing what the browser offers', () => {
     expect(await importOffered(deps(lent))).toBe('imported')
     expect(new TextDecoder().decode(await store.get('postage/b.bin'))).toBe('xyz')
     expect(await store.get(IMPORTING_MARK)).toBeUndefined()
+  })
+
+  it('redoes the copy again when a quit cuts the clearing of an interrupted one short', async () => {
+    const { store, deps } = page()
+    await store.put(IMPORTING_MARK, new Uint8Array(0))
+    await store.put('postage/b.bin', text('half'))
+    await store.put('keys/swarm.key', text('half'))
+    let deletes = 0
+    const cut: PageStore = { ...store, delete: async (path) => { if (++deletes > 1) throw new Error('quit'); await store.delete(path) } }
+    expect(await importOffered(deps(await lentWithKey(), { store: cut }))).toBe('failed')
+    expect(await importOffered(deps(await lentWithKey()))).toBe('imported')
   })
 
   describe('beside the node the person named', () => {
@@ -291,15 +330,15 @@ describe('importing what the browser offers', () => {
       expect(lent.words).toEqual([{ ok: false }])
     })
 
-    it('takes back the node it carried when the browser could not be told', async () => {
+    it('keeps the node it carried when the browser answers the word with an error', async () => {
       const { store, deps } = page()
       const lent = await lentBoth()
       lent.answers = 500
       let undone = 0
       const own = { keep: async () => 'carried' as const, undo: async () => { undone += 1 } }
       expect(await importOffered(deps(lent, { own }))).toBe('failed')
-      expect(undone).toBe(1)
-      expect(await store.keys()).toEqual([])
+      expect(undone).toBe(0)
+      expect(await store.keys()).toContain('keys/swarm.key')
     })
 
     it('carries the earlier node and keeps nothing of the person\'s when the page has nothing to keep it with', async () => {

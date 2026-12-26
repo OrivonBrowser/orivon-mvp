@@ -20,14 +20,16 @@ import { ElectronChromeExtensions } from 'orivon:crx-extensions'
 import { setSessionPartitionResolver } from 'orivon:crx-extensions-partition'
 import { callingExtensionId, setEventListenerFilter, setMessageSenderIdCheck, setRemoteMessageSenderCheck } from 'orivon:crx-extensions-router'
 import { setCookieHostAccessCheck } from 'orivon:crx-extensions-cookies'
-import { setTabUrlAccessCheck, setTabHostAccessCheck } from 'orivon:crx-extensions-tabs'
+import { setTabUrlAccessCheck, setTabHostAccessCheck, setUrlPatternMatcher } from 'orivon:crx-extensions-tabs'
 import { setOpenPopupAnchor, setPopupHost, setTabCaptureInvocationRecorder } from 'orivon:crx-extensions-browser-action'
-import { setTabCaptureConsumedCheck, setTabCaptureGrantRecorder, setTabCaptureInvocationCheck } from 'orivon:crx-extensions-tab-capture'
+import { setTabCaptureConsumedCheck, setTabCaptureGrantRecorder, setTabCaptureInvocationCheck, setTabCaptureStateListener } from 'orivon:crx-extensions-tab-capture'
 import type { ShellServices } from '../shell/shell-services.js'
 import { setPageMenuItemsSource } from '../shell/page-menu-items.js'
 import type { SubsystemContext } from '../registry.js'
+import { setCapturedByExtension } from '../shell/signals/sharing.js'
 import { mintTabCaptureGrant, wasTabCaptureGrantConsumed } from '../sessions/tab-capture-grants.js'
 import { RUN_LAST, webRequestOwnerFor } from '../sessions/web-request-owner.js'
+import { matchesExtensionUrlPattern } from './url-pattern.js'
 import { EXTENSION_SANDBOX_CSP_FILTER, extensionSandboxCsp } from './extension-sandbox-csp.js'
 import { eventListenerFilter } from './extension-event-filter.js'
 import { closeCurrentPopup, installBackgroundPagePolicy, installPopupPolicy } from './extension-popup-policy.js'
@@ -42,7 +44,7 @@ import { createExtensionPageRecovery, RELOAD_AFTER_GRACE_MS, type ExtensionPageR
 import { isExtensionOpened } from './extension-opened-pages.js'
 import { senderMatchesClaimedExtensionId } from './extension-sender-id-check.js'
 import { registerSandboxPageQuery } from './extension-sandbox-page-query.js'
-import { apiOrHostAccessFor, hostAccessFor } from './extension-host-access.js'
+import { apiOrHostAccessFor, hostAccessFor, mayInsertCss } from './extension-host-access.js'
 import { clearInvocationsForExtension, hasRecentInvocation } from './extension-tab-invocation.js'
 import { recordExtensionInvocation } from './side-panel-gesture.js'
 import { sidePanelWindowOf } from './side-panel-pages.js'
@@ -119,13 +121,16 @@ export function createExtensionHost (preloadPath: string): ElectronChromeExtensi
     partition === EXTENSIONS_DEFAULT_PARTITION ? session.defaultSession : session.fromPartition(partition))
   setMessageSenderIdCheck(senderMatchesClaimedExtensionId)
   setEventListenerFilter(eventListenerFilter)
+  setUrlPatternMatcher(matchesExtensionUrlPattern)
   setCookieHostAccessCheck((manifest, url, extensionId) => hostAccessFor(extensionId, manifest, url))
   setTabUrlAccessCheck((manifest, url, extensionId, tabId) => apiOrHostAccessFor(extensionId, manifest, 'tabs', url, tabId))
-  setTabHostAccessCheck((manifest, url, extensionId, tabId) => hostAccessFor(extensionId, manifest, url, tabId))
+  setTabHostAccessCheck((manifest, url, extensionId, tabId) => mayInsertCss(extensionId, manifest, url, tabId))
   setTabCaptureInvocationRecorder(recordExtensionInvocation)
   setTabCaptureInvocationCheck(hasRecentInvocation)
   setTabCaptureGrantRecorder((extensionId, targetTabId) => { mintTabCaptureGrant(extensionId, targetTabId, Date.now()) })
   setTabCaptureConsumedCheck(wasTabCaptureGrantConsumed)
+  // A captured tab carries the mark a shared one does.
+  setTabCaptureStateListener(setCapturedByExtension)
   // Orivon patch (UPSTREAM.md patch 33): the activeTab-style
   // invocation ledger (extension-tab-invocation.ts) otherwise survives a
   // disable/uninstall/crash -- the same 'extension-unloaded' signal
@@ -367,6 +372,7 @@ export function attachExtensionShell (ctx: SubsystemContext, services: ShellServ
   }
 
   services.tabLifecycle.subscribe({
+    pageOpened: (source, target, url) => { hostForSession(source.session)?.navigationTargetCreated(source, target, url) },
     tabClosing: (info) => {
       const wc = info.record.view.webContents
       if (info.reason === 'moved' && trackedTabs.has(wc)) movingTabs.add(wc)
@@ -384,8 +390,9 @@ export function attachExtensionShell (ctx: SubsystemContext, services: ShellServ
       openedInProfile(wc)
       // The library takes a tab it is handed to be the one in front when its instance has none in the window. A tab opened behind
       // one of another session (or behind a page the library does not track) must not be that: the instance has no tab in front.
-      const front = bridge?.services.windows.findTab(wc)?.window.tabs.activeWebContents()
-      if (front !== undefined && front !== wc && hostForSession(front.session) !== host) host.clearActiveTab(win)
+      // Asked of the window, not of the tab: a tab is announced before it is among its window's tabs.
+      const front = bridge?.services.windows.all().find((candidate) => candidate.window === win)?.tabs.activeWebContents()
+      if (front !== undefined && front !== wc && (!trackedTabs.has(front) || hostForSession(front.session) !== host)) host.clearActiveTab(win)
     },
     tabActivated: (wc) => {
       const found = bridge?.services.windows.findTab(wc)

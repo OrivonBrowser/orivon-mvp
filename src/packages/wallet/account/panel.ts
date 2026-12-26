@@ -3,7 +3,7 @@
 // asked to see it, and the page removes it when they hide it or the sheet ends.
 import { createBook } from './book.js'
 import { HOST_CHANNEL, isMemoryImported } from './channel.js'
-import { BACKUP_WORDS, MEMORY_IMPORTED_WORDS, MEMORY_REFUSED_WORDS, NOT_OPENED_WORDS, NO_KEYRING_WORDS, SIGNING_WORDS, accountLine, madeWords } from './panel-model.js'
+import { BACKUP_WORDS, MEMORY_IMPORTED_WORDS, MEMORY_REFUSED_WORDS, MARK_NOT_SAVED_WORDS, NOT_OPENED_WORDS, NO_KEYRING_WORDS, SIGNING_WORDS, accountLine, madeWords } from './panel-model.js'
 import { indexedDbStore } from './store.js'
 import type { StoredAccount } from './store.js'
 
@@ -69,7 +69,7 @@ async function start (): Promise<void> {
         hide()
         if (!outcome.ok) { notice.textContent = NOT_OPENED_WORDS; return }
         const done = make('button', 'I wrote it down', { type: 'button' })
-        done.onclick = () => { void book.markBackedUp(account.id).then(async () => { await draw() }) }
+        done.onclick = () => { void book.markBackedUp(account.id).then(async () => { await draw() }, () => { notice.textContent = MARK_NOT_SAVED_WORDS }) }
         const close = make('button', 'Hide', { type: 'button' })
         close.onclick = hide
         shown = make('div', '', { role: 'group', 'aria-label': 'Recovery phrase' })

@@ -15,7 +15,7 @@ export const ADDRESS_WORDS = {
   credentials: 'Leave the user name and password out of the address. If your node is in restricted mode, paste its token in the token box.',
   query: 'Leave the ? part and the # part out of the address. If your node is in restricted mode, paste its token in the token box.',
   path: 'Type the address of the node without a path after the port, like http://192.168.1.20:1633. If your node is in restricted mode, paste its token in the token box: a key does not go in the address.',
-  plain: 'Only a node on this computer or your home network is reached without https, because a token sent that way would cross the internet in the clear. Use an https:// address.',
+  plain: 'Only a node on this computer or your home network is reached without https, because a token sent that way would cross the internet in the clear. Orivon cannot reach a node over https yet.',
   'not-reachable': `That is not an address on this computer, a home network or the internet. ${HOME_HINT}`,
   'inside-name': `That name is not a node on the internet. ${HOME_HINT}`
 } as const
@@ -29,6 +29,9 @@ export const CHECK_WORDS: Readonly<Record<Exclude<CheckOutcome, 'ok'>, string>> 
   address: 'That address cannot be used. Check what it starts with.'
 }
 
+/** A check of an https address that got no answer: no request was made to it, so nothing is said of the node. */
+export const NO_HTTPS_WORDS = 'Orivon cannot reach a node over https yet, so nothing was asked of it. A node on this computer or your home network works, at its http:// address.'
+
 /**
  * What a request to the node that was in use says when it cannot be made, told to the site that asked: one line of at most 80 characters, which is all an integration's words may be.
  * The longer words the person reads about the same node, on the Swarm package page, are above.
@@ -37,6 +40,7 @@ export const NODE_WORDS = {
   none: OWN_NODE_PAGE_WORDS.none,
   unreachable: OWN_NODE_PAGE_WORDS.unreachable,
   token: OWN_NODE_PAGE_WORDS.token,
+  https: 'Orivon cannot reach a node over https yet. Nothing was sent to it.',
   notReady: OWN_NODE_PAGE_WORDS.notReady,
   browserNodeOnly: "This needs Orivon's own node: choose it in the Swarm package. Nothing was sent.",
   noStorage: OWN_NODE_PAGE_WORDS.noStorage,

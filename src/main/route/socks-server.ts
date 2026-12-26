@@ -9,6 +9,7 @@ import type { Socket as DgramSocket } from 'node:dgram'
 import { createServer, isIPv6 } from 'node:net'
 import type { AddressInfo, Server, Socket } from 'node:net'
 import { SocksClient } from 'socks'
+import { destroyAfterFlush, drained, FLUSH_WAIT_MS } from './socket-flush.js'
 
 /** A raw TCP stream through a tunnel. */
 export interface TcpStream {
@@ -101,6 +102,7 @@ export function sameSecret (given: string, secret: string): boolean {
 export class Reader {
   private buffered = Buffer.alloc(0)
   private ended = false
+
   private wake: (() => void) | undefined
   private held = false
 
@@ -122,6 +124,11 @@ export class Reader {
   private readonly onEnd = (): void => {
     this.ended = true
     this.wake?.()
+  }
+
+  /** Whether the client has sent all it will send. */
+  get done (): boolean {
+    return this.ended
   }
 
   async read (count: number): Promise<Buffer> {
@@ -251,7 +258,7 @@ function replyToFailedOpen (error: unknown): number {
   return (error as { code?: unknown } | null)?.code === 'notFound' ? REPLY_HOST_UNREACHABLE : REPLY_FAILURE
 }
 
-async function connect (socket: Socket, request: Request, lease: Lease, limits: { connectTimeoutMs: number, halfCloseGraceMs: number }): Promise<void> {
+async function connect (socket: Socket, request: Request, lease: Lease, abandoned: () => void, limits: { connectTimeoutMs: number, halfCloseGraceMs: number }): Promise<void> {
   let stream: TcpStream
   try {
     stream = await openStream(lease, request.destination, limits.connectTimeoutMs)
@@ -265,19 +272,22 @@ async function connect (socket: Socket, request: Request, lease: Lease, limits: 
     stream.close().catch(() => {})
     return
   }
+  // From here a client that has sent all it will send is still waiting for the answer.
+  socket.off('end', abandoned)
   socket.write(reply(REPLY_OK))
   const early = request.reader.release()
 
   let closed = false
   let grace: ReturnType<typeof setTimeout> | undefined
-  const finish = (): void => {
-    if (closed) return
+  const release = (): boolean => {
+    if (closed) return false
     closed = true
     clearTimeout(grace)
     lease.release()
-    socket.destroy()
     stream.close().catch(() => {})
+    return true
   }
+  const finish = (): void => { if (release()) socket.destroy() }
   socket.on('close', finish)
   socket.on('error', finish)
 
@@ -295,9 +305,10 @@ async function connect (socket: Socket, request: Request, lease: Lease, limits: 
   // Closing the write side of some tunnels' streams ends their reading too, so the client's end is not passed on: the
   // answer it is waiting for is still read, and the stream is closed once the far end ends or the grace is over.
   let clientEnded = false
+  let waiting = false
   const arm = (): void => {
     clearTimeout(grace)
-    grace = setTimeout(finish, limits.halfCloseGraceMs)
+    grace = setTimeout(finish, waiting ? Math.max(FLUSH_WAIT_MS, limits.halfCloseGraceMs) : limits.halfCloseGraceMs) // bytes that wait for the client give it a slow reader's time
     grace.unref()
   }
   socket.on('end', () => { clientEnded = true; arm() })
@@ -308,12 +319,22 @@ async function connect (socket: Socket, request: Request, lease: Lease, limits: 
       const chunk = await stream.read()
       if (chunk === null || closed) break
       if (clientEnded) arm()
-      if (!socket.write(chunk)) await new Promise<void>((resolve) => { socket.once('drain', resolve); socket.once('close', resolve) })
+      if (socket.write(chunk)) continue
+      waiting = true
+      if (clientEnded) arm()
+      await drained(socket)
+      waiting = false
+      if (clientEnded && !closed) arm()
     }
   } catch {
     // The stream ended in error: the client sees a closed connection.
+    return finish()
   }
-  finish()
+  // The far end closed: what is queued for the client still goes out. What the client sends now has nowhere to go, and is read so that the close is a clean one.
+  if (!release()) return
+  socket.removeAllListeners('data')
+  socket.resume()
+  destroyAfterFlush(socket, FLUSH_WAIT_MS)
 }
 
 /**
@@ -408,22 +429,30 @@ async function serve (socket: Socket, deps: SocksServerDeps, signedIn: () => boo
     return
   }
   if (!signedIn()) { socket.destroy(); return }
-  // What the client sends before the tunnel is up waits in the kernel, not in this process.
-  socket.pause()
-  if (request.command !== COMMAND_CONNECT && request.command !== COMMAND_ASSOCIATE) { socket.resume(); socket.end(reply(REPLY_COMMAND_NOT_SUPPORTED)); return }
+  if (request.command !== COMMAND_CONNECT && request.command !== COMMAND_ASSOCIATE) { socket.end(reply(REPLY_COMMAND_NOT_SUPPORTED)); return }
   // A relay that does not know which port is the client's would take the first datagram for it, from any program on this computer.
-  if (request.command === COMMAND_ASSOCIATE && request.destination.port === 0) { socket.resume(); socket.end(reply(REPLY_NOT_ALLOWED)); return }
+  if (request.command === COMMAND_ASSOCIATE && request.destination.port === 0) { socket.end(reply(REPLY_NOT_ALLOWED)); return }
 
-  let lease: Lease
+  // A client that leaves before it is answered wants nothing more. The server is half-open, so that is heard as `end`, which does
+  // not destroy the socket. It is read meanwhile, up to the reader's cap, so that the end is heard at all.
+  const abandoned = (): void => { socket.destroy() }
+  socket.once('end', abandoned)
+  if (reader.done) abandoned()
+
+  let acquired: Lease
   try {
-    lease = await deps.acquire(request.userName)
+    acquired = await deps.acquire(request.userName)
   } catch {
     // A tunnel that did not come up is a connection that dies, which the route reads as down.
     socket.destroy()
     return
   }
+  let released = false
+  const lease: Lease = { tunnel: acquired.tunnel, release: () => { if (!released) { released = true; acquired.release() } } }
   if (socket.destroyed) { lease.release(); return }
-  if (request.command === COMMAND_CONNECT) await connect(socket, request, lease, { connectTimeoutMs: deps.connectTimeoutMs ?? CONNECT_TIMEOUT_MS, halfCloseGraceMs: deps.halfCloseGraceMs ?? HALF_CLOSE_GRACE_MS })
+  // The tunnel is given back when the client goes, not when an opening it no longer waits for ends.
+  socket.once('close', lease.release)
+  if (request.command === COMMAND_CONNECT) await connect(socket, request, lease, abandoned, { connectTimeoutMs: deps.connectTimeoutMs ?? CONNECT_TIMEOUT_MS, halfCloseGraceMs: deps.halfCloseGraceMs ?? HALF_CLOSE_GRACE_MS })
   else await associate(socket, lease, request.destination.port)
 }
 

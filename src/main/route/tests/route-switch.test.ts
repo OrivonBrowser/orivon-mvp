@@ -327,3 +327,16 @@ describe('taking a website\'s entry away', () => {
     expect(store.stateOf('http://localhost:3000')).toBeUndefined()
   })
 })
+
+describe('forgetting the record of cleared storage', () => {
+  it('drops each website the clear reached, and keeps the spared ones and those a setting of their own places there', async () => {
+    const { routeSwitch, store } = setup()
+    store.keepApart('https://visited.example', 'nym')
+    store.keepApart('https://visited.example', 'socks5')
+    store.keepApart('https://spared.example', 'nym')
+    await routeSwitch.choose(SITE, 'nym')
+    routeSwitch.forgetClearedStorage((origin) => origin === 'https://spared.example')
+    expect(store.apart('nym').sort()).toEqual([SITE, 'https://spared.example'].sort())
+    expect(store.apart('socks5')).toEqual([])
+  })
+})

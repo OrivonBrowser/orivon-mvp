@@ -134,6 +134,16 @@ describe('what a page chooses is stored short', () => {
 describe('downloads nobody asked for', () => {
   const unasked = (name: string): FakeItem => new FakeItem(name, [`https://a.example/${name}`], undefined, 1, false)
 
+  it('retries a refused download in the session of the page that asked for it, and never the default one', () => {
+    const { service, deps, start } = harness()
+    const own = { downloadURL: () => {} }
+    for (let i = 0; i < 11; i++) start(item(`f${i}.bin`), 7, own)
+    const refused = service.list().find((entry) => entry.reason === 'flood')
+    expect(refused?.ownSession).toBe(true)
+    expect(service.retry(refused?.id ?? '')).toBe(true)
+    expect(deps.fetchAgain).toHaveBeenLastCalledWith(refused?.url, own)
+  })
+
   it('refuses a tab that starts more than a few without a gesture in a short time, however small they are', () => {
     const { service, start, event } = harness()
     for (let count = 0; count < 20; count += 1) {
@@ -323,6 +333,18 @@ describe('retry', () => {
     again.finish('interrupted')
     const newId = service.list()[0]?.id ?? ''
     expect(service.retry(newId)).toBe(true)
+    expect(deps.fetchAgain).toHaveBeenLastCalledWith('https://a.example/f.bin', routed)
+  })
+
+  it('keeps a download that names no page in the session it arrived in', () => {
+    const routed = { downloadURL: () => {} }
+    const { service, deps, event } = harness()
+    const first = item('f.bin')
+    service.track(first.asItem(), undefined, event, routed)
+    first.finish('cancelled')
+    const entry = service.list()[0]
+    expect(entry?.ownSession).toBe(true)
+    expect(service.retry(entry?.id ?? '')).toBe(true)
     expect(deps.fetchAgain).toHaveBeenLastCalledWith('https://a.example/f.bin', routed)
   })
 

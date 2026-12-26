@@ -137,8 +137,7 @@ const validPort = (value: unknown): value is number => typeof value === 'number'
 export function createPublishPort (deps: PublishPortDeps): PublishPort {
   const now = deps.now ?? Date.now
   const log = deps.log ?? (() => {})
-  // The page's timer is a number and has no `unref`: only a test in Node has one to call.
-  const setTimer = deps.setTimer ?? ((callback: () => void, ms: number) => { const timer = setTimeout(callback, ms); timer.unref?.(); return timer })
+  const setTimer = deps.setTimer ?? ((callback: () => void, ms: number) => { const timer = setTimeout(callback, ms); (timer as unknown as { unref?: () => void }).unref?.(); return timer })
   const clearTimer = deps.clearTimer ?? ((timer: unknown) => { clearTimeout(timer as ReturnType<typeof setTimeout>) })
   let yesUntil = 0
   let timer: unknown

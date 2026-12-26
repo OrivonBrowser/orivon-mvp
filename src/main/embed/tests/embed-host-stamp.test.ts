@@ -1,61 +1,23 @@
 // The embedded-page session stamps a shown page's request to a host on the integration path with its own origin as the partition, and strips what the
 // request set itself; every other host is left untouched. The path is read from the name router when each request is made.
 
-import { EventEmitter } from 'node:events'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { forgetSystemSettings, systemSettingsAre } from '../../route/tests/mirror-status.test-helpers.js'
-import type { Broker } from '../../../broker/broker-contracts.js'
 import type { GuestRoutes } from '../embed-host.js'
 
 beforeEach(() => { systemSettingsAre() })
 afterEach(() => { forgetSystemSettings() })
 
-const fakeApp = Object.assign(new EventEmitter(), {})
-fakeApp.setMaxListeners(0)
-
-interface FakeSession {
-  on: ReturnType<typeof vi.fn>
-  webRequest: { onBeforeRequest: ReturnType<typeof vi.fn>, onBeforeSendHeaders: ReturnType<typeof vi.fn> }
-  resolveHost: ReturnType<typeof vi.fn>
-  resolveProxy: ReturnType<typeof vi.fn>
-  setDevicePermissionHandler: ReturnType<typeof vi.fn>
-}
-
-/** Keyed by partition string, the way the real `session.fromPartition` reuses one Session per partition. */
-const sessionsByPartition = new Map<string, FakeSession>()
-
-vi.mock('electron', () => ({
-  app: fakeApp,
-  session: {
-    fromPartition: vi.fn((partition: string) => {
-      let made = sessionsByPartition.get(partition)
-      if (made === undefined) {
-        made = {
-          on: vi.fn(),
-          webRequest: { onBeforeRequest: vi.fn(), onBeforeSendHeaders: vi.fn() },
-          resolveHost: vi.fn(async () => ({ endpoints: [] })),
-          resolveProxy: vi.fn(async () => 'DIRECT'),
-          setDevicePermissionHandler: vi.fn()
-        }
-        sessionsByPartition.set(partition, made)
-      }
-      return made
-    })
-  }
-}))
+vi.mock('electron', async () => (await import('./embed-host.test-helpers.js')).electronMock())
 vi.mock('../../shell/page-dialogs.js', () => ({ watchPageDialogs: vi.fn() }))
 
 const { installEmbedHost } = await import('../embed-host.js')
+const { fakeApp, fakeBroker, fakeEmbedder, ORIGIN_A, sessionsByPartition } = await import('./embed-host.test-helpers.js')
+type FakeSession = import('./embed-host.test-helpers.js').FakeSession
 const { NAME_ROUTER } = await import('../../../protocols/name-router.js')
 
-const embedderOf = (url: string): EventEmitter & { mainFrame: { url: string, send: ReturnType<typeof vi.fn> } } =>
-  Object.assign(new EventEmitter(), { mainFrame: { url, send: vi.fn() }, getType: () => 'window', isDestroyed: () => false })
-
-function fakeBroker (origins: ReadonlySet<string>, attach: ReturnType<typeof vi.fn>): Broker {
-  return { embed: { originsSync: (origin: string) => origins.has(origin) ? ['*'] : undefined, holdsListenerSync: () => false, onListenerClosed: () => () => {}, scriptSync: () => undefined, attach, setScript: async () => {} } } as unknown as Broker
-}
-
-const ORIGIN_A = 'https://a.example'
+/** What proves to the verifier that the browser made the request, on every one it stamps. */
+const PROVED = { 'x-orivon-proof': expect.any(String) }
 
 describe('configureEmbedSession -- the verifier partition header is stripped and restamped', () => {
   beforeEach(() => {
@@ -70,7 +32,7 @@ describe('configureEmbedSession -- the verifier partition header is stripped and
     const attach = vi.fn((_origin: string, _destroy: () => void) => ({ release: vi.fn() }))
     const broker = fakeBroker(new Set([appOrigin]), attach)
     installEmbedHost(broker, '/preload/embed.js', route)
-    const embedder = embedderOf(`${appOrigin}/tab`)
+    const embedder = fakeEmbedder(`${appOrigin}/tab`)
     fakeApp.emit('web-contents-created', {}, embedder)
     embedder.emit('will-attach-webview', { preventDefault: vi.fn() }, {}, {})
     const [session] = sessionsByPartition.values()
@@ -91,7 +53,7 @@ describe('configureEmbedSession -- the verifier partition header is stripped and
       requestHeaders: { 'x-orivon-partition': 'https://attacker.example' },
       frame: { top: { url: 'https://shown.eth/' } }
     }, callback)
-    expect(callback).toHaveBeenCalledWith({ requestHeaders: { 'x-orivon-partition': 'https://shown.eth' } })
+    expect(callback).toHaveBeenCalledWith({ requestHeaders: { 'x-orivon-partition': 'https://shown.eth', ...PROVED } })
   })
 
   it('stamps by the decision of the front the session leaves by: a host another route\'s front decided is somebody else\'s server here', () => {
@@ -104,20 +66,21 @@ describe('configureEmbedSession -- the verifier partition header is stripped and
     }
     expect(stampOf()).toEqual({ requestHeaders: {} })
     NAME_ROUTER.record('shown.eth', 'content', 't-0123456789abcdef')
-    expect(stampOf()).toEqual({ requestHeaders: { 'x-orivon-partition': 'https://shown.eth' } })
+    expect(stampOf()).toEqual({ requestHeaders: { 'x-orivon-partition': 'https://shown.eth', ...PROVED } })
   })
 
-  it('strips the header from a subframe request with no top frame to ask, rather than keeping what it sent', () => {
+  it('strips the header and the cookies from a subframe request with no top frame to ask, rather than keeping what it sent', () => {
     const session = attachAndGetSession(ORIGIN_A)
     const onBeforeSendHeaders = session.webRequest.onBeforeSendHeaders.mock.calls[0]?.[1] as Listener
     const callback = vi.fn()
     onBeforeSendHeaders({
       url: 'https://shown.eth/frame',
       resourceType: 'subFrame',
-      requestHeaders: { 'x-orivon-partition': 'https://attacker.example' },
+      requestHeaders: { 'x-orivon-partition': 'https://attacker.example', 'x-orivon-proof': 'made up', Cookie: 'a=1' },
       frame: undefined
     }, callback)
-    expect(callback).toHaveBeenCalledWith({ requestHeaders: {} })
+    expect(callback).toHaveBeenCalledWith({ requestHeaders: PROVED })
+    expect(callback).not.toHaveBeenCalledWith({ requestHeaders: { 'x-orivon-proof': 'made up' } })
   })
 
   it('strips every mark the verifier trusts from a shown page\'s request, the fetch-read mark among them, so no page can have the reader that checked its bytes named to it', () => {
@@ -139,7 +102,7 @@ describe('configureEmbedSession -- the verifier partition header is stripped and
       },
       frame: { top: { url: 'https://shown.eth/' } }
     }, callback)
-    expect(callback).toHaveBeenCalledWith({ requestHeaders: { accept: '*/*', 'x-orivon-partition': 'https://shown.eth' } })
+    expect(callback).toHaveBeenCalledWith({ requestHeaders: { accept: '*/*', 'x-orivon-partition': 'https://shown.eth', ...PROVED } })
   })
 
   it("strips the headers that carry the person's choice of where a site loads from, so a shown page cannot choose for itself", () => {
@@ -152,7 +115,7 @@ describe('configureEmbedSession -- the verifier partition header is stripped and
       requestHeaders: { 'X-Orivon-Load-From': 'http', 'x-orivon-cross-check': '1', accept: '*/*' },
       frame: { top: { url: 'https://shown.eth/' } }
     }, callback)
-    expect(callback).toHaveBeenCalledWith({ requestHeaders: { accept: '*/*', 'x-orivon-partition': 'https://shown.eth' } })
+    expect(callback).toHaveBeenCalledWith({ requestHeaders: { accept: '*/*', 'x-orivon-partition': 'https://shown.eth', ...PROVED } })
   })
 
   describe('is scoped to the hosts on the integration path, asked for each request, the same way the default session is', () => {
@@ -177,7 +140,7 @@ describe('configureEmbedSession -- the verifier partition header is stripped and
       expect(stampOf(session, 'https://shown.orv/')).toEqual({ 'x-orivon-partition': 'https://attacker.example' })
       NAME_ROUTER.setGroups([{ key: '.orv', rows: [{ kind: 'integration', id: 'resolver', state: 'on' }] }])
       NAME_ROUTER.record('shown.orv', 'content', undefined)
-      expect(stampOf(session, 'https://shown.orv/')).toEqual({ 'x-orivon-partition': 'https://shown.orv' })
+      expect(stampOf(session, 'https://shown.orv/')).toEqual({ 'x-orivon-partition': 'https://shown.orv', ...PROVED })
     })
   })
 

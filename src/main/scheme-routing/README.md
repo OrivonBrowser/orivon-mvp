@@ -9,11 +9,11 @@ manifest's `protocols` (`magnet:`), or that an installed integration declares, g
 | `app-directory.ts` | Which apps may take a scheme: one loaded this session that holds a grant and lists the scheme, or one installed as an integration that declares it, which needs no grant for that scheme |
 | `scheme-choices.ts` | The app chosen for each scheme, read and written as the active row of the scheme in the registry of integrations (memory only in a private session, where a later choice in its registry ends the app remembered for the scheme); `choicesOf` names the schemes an origin holds by a choice the browser remembers, not those an installed integration of it takes, which is what the site's Delete forgets |
 | `migrate-scheme-choices.ts` | Moves the `scheme-handlers.json` an earlier version kept into the registry once, leaving it as `scheme-handlers.json.bak`; `openSchemeChoices` picks the registry or memory for this run |
-| `open-url-queue.ts` | The links not yet taken by an app's page: held up to 16 and two minutes, handed to the page that waits |
+| `open-url-queue.ts` | The links not yet taken by an app's page: held up to 16 and two minutes, handed to the page shown for them |
 | `in-place-links.ts` | `activeInPlaceRow`: the scheme's active row when it is an installed link-scheme integration that declares `opens: 'payment'` and is not revoked, and the `InPlaceLinks` type the payments side gives main (`open(row, url, from)`) |
 | `scheme-routing.ts` | What the external-link gate calls (`LinkRouting`) and what the control channel reaches (`SchemeHost`): choose, remember, queue, `requestSchemeHandler`, `isSchemeHandler`, the hand-over to an installed row that reads the scheme's links in place, and `handsToSystem`: whether the scheme's choice is to go straight to the system's app (the gate reads it, and asks for the person's press first) |
-| `show-app.ts` | Shows the tab already on the app, else opens one in the window the link came from |
-| `grant-watch.ts` | Ending an app's last grant forgets the schemes it was the default for |
+| `show-app.ts` | Shows the tab already on the app, else opens one in the window the link came from. A link from a tab set to a tunnel goes only to a tab in that tunnel |
+| `grant-watch.ts` | Ending an app's last grant forgets the choices the browser remembers for it; a scheme an installed integration takes stays |
 | `install-scheme-routing.ts` | Wires all of the above to the running shell and publishes `ctx.schemeHost` |
 
 **What it depends on.** [`../sessions/external-links.ts`](../sessions/external-links.ts) (the gate's types and the scheme rules),
@@ -43,6 +43,12 @@ unrevoked `link-scheme` row is a candidate for that scheme with no capability gr
 `requestSchemeHandler` asks the person about it. A manifest's `protocols` is only a request, so an app that lists a scheme and has no row is
 a candidate only while it holds a grant. The control channel asks the host (`SchemeHost.declares`) before it refuses a site with no grant, for the
 scheme asked about, or for any scheme when the call names none (`nextOpenUrl`).
+
+**The tab is chosen before the link is handed over.** The link goes to the page of the tab brought to the front, and waits
+for it between two waits or while it loads, in a new view too if the tab gets one. A page shown that has never listened leaves the link to one of the app that does.
+
+**The question needs a click or key press the browser saw in the tab**, and spends it: the preload's check of the gesture
+runs in the page's own process.
 
 **The candidate is checked at the moment of delivery, not only when the question was drawn.** The person decided against a list read
 earlier, and an app can lose its grant, or its row, meanwhile.

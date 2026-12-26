@@ -7,6 +7,7 @@ import type { ApiEvent, ExtensionApiContext, ExtensionApiModule } from './api/ap
 import { baseManifestOr } from './base-manifest-source.js'
 import { parentOf } from './extension-popup-policy.js'
 import { readExtensionFacts } from './extensions-view-runner.js'
+import { sidePanelGestures, sidePanelTabGestures } from './side-panel-gesture.js'
 import { setGrantedHostSource } from './granted-host-rule.js'
 import { setSiteAccessHostSource } from './site-access-host-rule.js'
 import {
@@ -52,6 +53,22 @@ export interface PermissionsApiDeps {
   /** The extension's name and icon as a person reads them. */
   readonly identity: (extensionId: string, fallbackName: string) => Promise<{ name: string, icon: string | undefined }>
   readonly nag: NagLimit
+  /** Whether the browser itself saw the person act just now, using that input up. The page's own claim is not enough. */
+  readonly takeGesture: (event: ApiEvent) => boolean
+}
+
+/** Input on the extension's own pages and buttons, or in the web tab that frames one of its pages. */
+function takeGesture (event: ApiEvent): boolean {
+  const id = event.extension.id
+  if (sidePanelGestures.available(id)) {
+    sidePanelGestures.spend(id)
+    return true
+  }
+  const sender = event.sender as WebContents | undefined
+  if (sender === undefined || sender.getURL().startsWith(`chrome-extension://${id}/`)) return false
+  if (!sidePanelTabGestures.available(sender, true, id)) return false
+  sidePanelTabGestures.spend(sender, id)
+  return true
 }
 
 function windowTarget (ctx: ExtensionApiContext, event: ApiEvent): { window: ShellWindow, tabId: string } | undefined {
@@ -116,6 +133,7 @@ export function installPermissions (ctx: ExtensionApiContext, deps: PermissionsA
     if (asking.has(id)) throw new Error(BUSY_ERROR)
     const target = deps.target(event)
     if (target === undefined) throw new Error(NO_WINDOW_ERROR)
+    if (!deps.takeGesture(event)) throw new Error(GESTURE_ERROR)
 
     asking.add(id)
     let allowed: boolean
@@ -173,7 +191,8 @@ export const permissionsApi: ExtensionApiModule = {
       target: (event) => windowTarget(ctx, event),
       ask: askPermission,
       identity: async (id, fallback) => await identityOf(ctx, id, fallback),
-      nag: createNagLimit()
+      nag: createNagLimit(),
+      takeGesture
     })
   }
 }

@@ -28,7 +28,10 @@ function's body fails there as it would in a page.
 
 **Routed or native is decided per request, and a denial is not an error.** Only a cross-origin
 http(s) request is routed. The grant check is the dial: `'denied'` on the first hop hands the
-request, untouched, to the page's native API. A `Request`'s body is read from a clone and
+request, untouched, to the page's native API. So does a first dial that finds no address the app
+may reach (`net::ERR_NAME_NOT_RESOLVED`, which the broker answers for a name that leads only to
+this computer or a local network, as for a missing one): a server at home is reached as by any
+page, and a `fetch` the native path cannot make either fails with what the dial said. A `Request`'s body is read from a clone and
 extracted only after the dial succeeds, so the native path still receives it. Mid-redirect there
 is no native fallback: a hop to an ungranted host fails the request.
 
@@ -111,8 +114,13 @@ written down, since a silent divergence in a web platform API is a trap.
   `http://` or `ws:` host, only one the manifest named and a person granted. ADR-0017 records
   why.
 - **No cookie jar, cache or credentials mode.** `credentials`, `withCredentials`, `cache`,
-  `referrer`, `integrity` and `keepalive` are accepted and ignored; a `Set-Cookie` is visible to
+  `referrer` and `keepalive` are accepted and ignored; a `Set-Cookie` is visible to
   the app, never stored. `mode: 'no-cors'` still yields a readable response.
+- **`integrity`** is checked as in a browser, but the whole body is read before the response is
+  handed over.
+- **Compressed bodies.** An empty one and `deflate` without its zlib header are read, as a browser
+  reads them. Bytes after the end of the compressed data fail the body read, where a browser drops
+  them.
 - **Persistent connections only for HTTP/1.1, one exchange at a time.** There is no HTTP/2 and
   no pipelining: a request waiting for a busy host opens another connection, and an `HTTP/1.0`
   peer, or one that sends `Connection: close`, gets one connection per request.

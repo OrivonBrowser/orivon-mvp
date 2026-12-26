@@ -56,6 +56,12 @@ export function interfaceOptions (blobs: ReadonlyArray<{ readonly guid: string, 
   return `${lines.join('\r\n')}\r\n\r\nEnd of search: ${String(blobs.length)} match(es) found.\r\n`
 }
 
+/** `reg query <Interfaces> /s /v DhcpIPAddress`, each key as `interfaceOptions` prints it. */
+export function interfaceLeases (leases: ReadonlyArray<{ readonly guid: string, readonly address: string }>): string {
+  const lines = leases.flatMap(({ guid, address }) => ['', `${INTERFACES}\\{${guid}}`, `    DhcpIPAddress    REG_SZ    ${address}`])
+  return `${lines.join('\r\n')}\r\n\r\nEnd of search: ${String(leases.length)} match(es) found.\r\n`
+}
+
 /** `reg query <Parameters> /v <name>`: the value `data` of type REG_SZ, as one `name`d value. */
 export function parametersValue (name: string, data: string): string {
   return `\r\n${PARAMETERS}\r\n    ${name}    REG_SZ    ${data}\r\n\r\n`

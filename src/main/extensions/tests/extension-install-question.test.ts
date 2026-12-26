@@ -62,7 +62,7 @@ describe('the agree button', () => {
 
   it('needs two presses for a high standard it uses even from a list of sites', () => {
     const spec = normaliseSpec(extensionInstallQuestion(described({ host_permissions: ['https://a.com/*'], orivon: { codes: [ETH.code] } }, [ETH, WRITE])))
-    expect(spec.choices?.map((choice) => choice.risk)).toEqual(['medium', 'low', 'high'])
+    expect(spec.choices?.map((choice) => choice.risk)).toEqual(['medium', 'high', 'low'])
     expect(liveDoublePress(spec, undefined)).toEqual([0])
   })
 
@@ -91,11 +91,14 @@ describe('the rows of what it uses from the browser', () => {
     expect(spec.choices?.[0]?.tag).toBeUndefined()
   })
 
-  it('lists seven and counts the rest, the count carrying the highest risk among them', () => {
+  it('lists the riskiest first, and names every standard the last row stands for', () => {
     const many = Array.from({ length: 10 }, (_, index): ExtensionUseRow => ({ code: `ETH_NET_0_1_X${String(index)}`, words: `Group ${String(index)}`, detail: '', risk: index === 9 ? 9 : 1 }))
     const spec = extensionInstallQuestion(described({}, many))
     expect(spec.choices).toHaveLength(8)
-    expect(spec.choices?.[7]).toMatchObject({ message: 'and 3 more', risk: 'high' })
+    expect(spec.choices?.[0]).toMatchObject({ tag: 'ETH_NET_0_1_X9', risk: 'high' })
+    expect(spec.choices?.[7]).toMatchObject({ message: 'and 3 more', risk: 'low' })
+    const named = normaliseSpec(spec).choices?.[7]?.detail
+    expect(named?.split('\n')).toEqual([6, 7, 8].map((index) => `ETH_NET_0_1_X${String(index)}: Group ${String(index)}`))
     expect(liveDoublePress(normaliseSpec(spec), undefined)).toEqual([0])
   })
 
@@ -107,6 +110,7 @@ describe('the rows of what it uses from the browser', () => {
     expect(spec.choices?.length).toBeLessThanOrEqual(MAX_CHOICES)
     expect(kept).toHaveLength(spec.choices?.length ?? 0)
     expect(kept.at(-1)?.message).toBe('and 3 more')
+    expect(kept.at(-1)?.detail).toContain('ETH_NET_0_1_Y8: Group 8')
     expect(kept[0]?.risk).toBe('high')
   })
 })

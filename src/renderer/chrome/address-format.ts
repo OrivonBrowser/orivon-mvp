@@ -80,17 +80,19 @@ function bareName (text: string, full: boolean): AddressPart[] | undefined {
 
 /** `full` keeps the scheme, `www.` and a bare trailing slash, so what shows is the literal address. Only http
  * and https lose their scheme: any other one names where the content comes from, so it stays. An address with no
- * scheme at all is a name nothing was learned for, and reads as a trimmed https one. */
+ * scheme at all is a name nothing was learned for, and reads as a trimmed https one. A `blob:` page belongs to the
+ * site inside its address, which is named as any other. */
 export function formatAddress (displayUrl: string, options: { readonly full: boolean }): AddressPart[] {
-  const match = ADDRESS.exec(displayUrl)
+  const wrapper = displayUrl.startsWith('blob:') && ADDRESS.test(displayUrl.slice('blob:'.length)) ? 'blob:' : ''
+  const match = ADDRESS.exec(displayUrl.slice(wrapper.length))
   if (match === null) return bareName(displayUrl, options.full) ?? tidy([{ text: displayUrl, tone: 'strong' }])
   const [, scheme = '', authority = '', tail = ''] = match
   const { host, port } = splitAuthority(authority)
   if (host === '') return tidy([{ text: `${scheme}://`, tone: 'dim' }, { text: `${port}${tail}`, tone: 'strong' }])
-  const trimmed = /^https?$/i.test(scheme) && !options.full
+  const trimmed = wrapper === '' && /^https?$/i.test(scheme) && !options.full
   const userinfo = authority.slice(0, authority.length - host.length - port.length)
   const name = trimmed ? host.replace(/^www\.(?=.)/i, '') : host
   const rest = trimmed && /^\/?$/.test(tail) ? '' : tail
-  const lead: AddressPart[] = trimmed ? [] : [{ text: clipStart(`${scheme}://${userinfo}`), tone: 'dim' }]
+  const lead: AddressPart[] = trimmed ? [] : [{ text: clipStart(`${wrapper}${scheme}://${userinfo}`), tone: 'dim' }]
   return tidy([...lead, ...hostParts(name), { text: port, tone: 'dim' }, { text: rest, tone: 'dim' }])
 }

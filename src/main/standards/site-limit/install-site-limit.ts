@@ -1,5 +1,6 @@
 // Puts the question a site's spent daily limit raises into this process: the tab it is drawn over, the shell question that draws it, and the setters the
 // Settings page uses to change the limit. Called once by `install-standards.ts`. Tied to Electron through `webContents` and the question panel.
+import { onDocumentReplaced } from '../../../broker/transport/page-leaving.js'
 import { webContents } from 'electron'
 import type { SubsystemContext } from '../../registry.js'
 import { setSiteLimitReader } from '../../diagnostics/site-limit-hook.js'
@@ -31,13 +32,13 @@ export function installSiteLimit (ctx: SubsystemContext, standards: StandardsSer
       // The panel ends a question on a new page or a closed tab as it ends one on Escape; only the first two are told apart here, by watching the tab first.
       let left = false
       const leave = (): void => { left = true }
-      contents.once('did-navigate', leave)
+      const unwatch = onDocumentReplaced(contents, leave)
       contents.once('destroyed', leave)
       try {
         const result = await askQuestion({ contents }, spec, { signal, endOnNavigation: true, onShown: hooks.shown, onLink: hooks.link })
         return left ? undefined : result
       } finally {
-        contents.removeListener('did-navigate', leave)
+        unwatch()
         contents.removeListener('destroyed', leave)
       }
     },

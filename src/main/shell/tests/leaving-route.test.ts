@@ -24,9 +24,13 @@ const leaveFor = vi.fn()
 const isRoutedPage = vi.fn((_url: string) => true)
 const openTemporaryRoute = vi.fn(async () => 'orivon-route-tab-1')
 const routeAppToo = vi.fn(async (_origin?: string) => true)
-vi.mock('../../route/leaving-routes.js', () => ({ isRoutedPage: (url: string) => isRoutedPage(url), leaveFor: (...args: unknown[]) => leaveFor(...args), openTemporaryRoute: () => openTemporaryRoute(), routeAppToo: (origin: string) => routeAppToo(origin) }))
+vi.mock('../../route/leaving-routes.js', () => ({ temporaryOpenerOf: () => 'https://routed.example', routedOriginOfPage: () => undefined, isRoutedPage: (url: string) => isRoutedPage(url), leaveFor: (...args: unknown[]) => leaveFor(...args), openTemporaryRoute: () => openTemporaryRoute(), routeAppToo: (origin: string) => routeAppToo(origin) }))
+
+const submitsForm = vi.fn((..._args: unknown[]) => false)
+vi.mock('../initiator-referrer.js', async (importOriginal) => ({ ...await importOriginal<typeof import('../initiator-referrer.js')>(), submitsForm }))
 
 const { askBeforeLeavingRoute, chooseLeave, leaveForOpen } = await import('../leaving-route.js')
+const { noteStarter } = await import('../page-started-load.js')
 
 const APP_URL = 'https://routed.example/app'
 const WEBSITE = { kind: 'website', origin: 'https://news.example', app: 'https://routed.example' } as const
@@ -42,7 +46,7 @@ function rig (record: Record<string, unknown> = {}) {
     wc.emit(name, event)
     return event
   }
-  return { fire, tab, hide: () => { on = false } }
+  return { fire, tab, wc, hide: () => { on = false } }
 }
 
 const turn = async (): Promise<void> => { await new Promise((resolve) => setImmediate(resolve)) }
@@ -55,6 +59,15 @@ beforeEach(() => {
 })
 
 describe('askBeforeLeavingRoute', () => {
+  it.each([['proxy', 1], ['direct', 1], ['cancel', 0]] as const)('says that a posted form stayed behind once the answer is %s', async (answer, times) => {
+    const formNotSent = vi.fn()
+    submitsForm.mockReturnValueOnce(true)
+    askToLeaveRoute.mockResolvedValue(answer)
+    rig({ host: { services: undefined, formNotSent } }).fire('will-navigate', { initiator: { url: APP_URL, parent: null } })
+    await turn()
+    expect(formNotSent).toHaveBeenCalledTimes(times)
+  })
+
   it.each(['will-navigate', 'will-redirect'] as const)('stops a main-frame %s the decision asks about, and asks', async (name) => {
     askToLeaveRoute.mockResolvedValue('cancel')
     const { fire } = rig()
@@ -79,7 +92,7 @@ describe('askBeforeLeavingRoute', () => {
     fire('will-navigate')
     await turn()
     expect(openTemporaryRoute).toHaveBeenCalledOnce()
-    expect(repartitionView).toHaveBeenCalledWith('tab-1', tab, 'https://news.example/a', 'orivon-route-tab-1')
+    expect(repartitionView).toHaveBeenCalledWith('tab-1', tab, 'https://news.example/a', 'orivon-route-tab-1', false, undefined, false, APP_URL)
     expect(tab.routedAway).toBe('orivon-route-tab-1')
     expect(loadInTab).not.toHaveBeenCalled()
   })
@@ -89,9 +102,22 @@ describe('askBeforeLeavingRoute', () => {
     const { fire, tab } = rig()
     fire('will-navigate')
     await turn()
-    expect(loadInTab).toHaveBeenCalledWith('tab-1', tab, 'https://news.example/a')
+    expect(loadInTab).toHaveBeenCalledWith('tab-1', tab, 'https://news.example/a', APP_URL)
     expect(openTemporaryRoute).not.toHaveBeenCalled()
     expect(repartitionView).not.toHaveBeenCalled()
+  })
+
+  it('loads a redirect as the page\'s own only when a page started the navigation', async () => {
+    askToLeaveRoute.mockResolvedValue('direct')
+    const typed = rig()
+    typed.fire('will-redirect')
+    await turn()
+    expect(loadInTab).toHaveBeenLastCalledWith('tab-1', typed.tab, 'https://news.example/a', undefined)
+    const followed = rig()
+    noteStarter(followed.wc, APP_URL)
+    followed.fire('will-redirect')
+    await turn()
+    expect(loadInTab).toHaveBeenLastCalledWith('tab-1', followed.tab, 'https://news.example/a', APP_URL)
   })
 
   it('turns the other app\'s route on, then loads it, on "use my tunnel for it too"', async () => {
@@ -101,7 +127,7 @@ describe('askBeforeLeavingRoute', () => {
     fire('will-navigate', { url: 'https://other.example/x' })
     await turn()
     expect(routeAppToo).toHaveBeenCalledWith('https://other.example')
-    expect(loadInTab).toHaveBeenCalledWith('tab-1', tab, 'https://other.example/x')
+    expect(loadInTab).toHaveBeenCalledWith('tab-1', tab, 'https://other.example/x', APP_URL)
     expect(openTemporaryRoute).not.toHaveBeenCalled()
   })
 
@@ -231,5 +257,20 @@ describe('leaveForOpen', () => {
   it('still asks when a protocol address is an installed app whose route is off', () => {
     leaveFor.mockReturnValue({ kind: 'app', origin: 'https://other.example', app: 'https://routed.example' })
     expect(leaveForOpen(record, APP_URL, 'ipfs://other.example/', 'persist:app-1')).toEqual({ kind: 'app', origin: 'https://other.example', app: 'https://routed.example' })
+  })
+})
+
+describe('leaveForOpen on a website opened through an app\'s tunnel', () => {
+  it('asks about an address Orivon loads itself, though the page is no routed app\'s', () => {
+    isRoutedPage.mockReturnValue(false)
+    const record = { partition: 'orivon-route-tab-1', host: { services: undefined } } as never
+    leaveForOpen(record, 'https://news.example/', 'ipfs://some-name.eth/', 'orivon-route-tab-1')
+    expect(leaveFor).toHaveBeenCalledWith('https://news.example/', 'https://some-name.eth/', 'orivon-route-tab-1', { origin: 'https://routed.example', stays: expect.any(Function) })
+  })
+
+  it('judges the first address of a popup held in the app\'s session as a held page\'s, not as the app\'s own', () => {
+    const held = { partition: 'persist:app-1', heldRoute: { origin: 'https://routed.example', partition: 'persist:app-1' }, host: { services: undefined } } as never
+    leaveForOpen(held, '', 'https://news.example/', 'persist:app-1')
+    expect(leaveFor).toHaveBeenCalledWith('', 'https://news.example/', undefined, { origin: 'https://routed.example', stays: expect.any(Function) })
   })
 })

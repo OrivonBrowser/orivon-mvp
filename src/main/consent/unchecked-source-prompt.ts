@@ -91,8 +91,10 @@ const NOT_LOADED: UncheckedSourceAnswer = { load: false, kept: [], dropped: [] }
 export async function askAboutUncheckedSource (caller: DialogCaller | undefined, facts: UncheckedSourceFacts, signal?: AbortSignal): Promise<UncheckedSourceAnswer> {
   const release = holdCaller(caller)
   const watch = watchCaller(caller, facts.origin)
+  // The page of the load this question is about may commit under it, so the watch decides what ends it, not any new page.
+  const asker = caller === undefined ? undefined : { ...caller, signal: caller.signal === undefined ? watch.signal : AbortSignal.any([caller.signal, watch.signal]) }
   try {
-    const answer = await askCaller(caller, uncheckedSourceQuestion(facts), signal === undefined ? watch.signal : AbortSignal.any([signal, watch.signal]))
+    const answer = await askCaller(asker, uncheckedSourceQuestion(facts), signal)
     if (answer.clicked !== true || answer.response !== LOAD) return NOT_LOADED
     if (caller !== undefined && !caller.stillOn(facts.origin)) return NOT_LOADED
     const left = new Set(answer.chosen ?? [])

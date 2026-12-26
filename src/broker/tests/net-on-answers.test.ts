@@ -28,6 +28,9 @@ async function granted (resolve: CreateBrokerOptions['resolve'], deps: Partial<C
   return { broker, dialed, instance: broker.netOn({ checkResolvedAnswers: true, ownAddress: (address) => address === TUNNEL }) }
 }
 
+/** What a name that does not exist is answered with. */
+const MISSING = { code: 'unreachable', platformCode: 'net::ERR_NAME_NOT_RESOLVED' }
+
 const resolvesTo = (answers: readonly string[]): CreateBrokerOptions['resolve'] => vi.fn(async () => answers)
 
 describe('a server the person named as remote', () => {
@@ -36,28 +39,28 @@ describe('a server the person named as remote', () => {
 
     const error = await rejection(instance.connectSecure(APP, { host: 'rpc.example', port: 443 }))
 
-    expect(error.code).toBe('denied')
+    expect(error).toMatchObject({ ...MISSING, message: 'could not resolve rpc.example' })
     expect(dialed).toEqual([])
   })
 
   it.each([['loopback', '127.0.0.1'], ['link-local', '169.254.169.254'], ['unique-local', 'fd00::5'], ['carrier-grade', '100.64.0.9']])('is refused for a %s answer', async (_kind, answer) => {
     const { instance, dialed } = await granted(resolvesTo([answer]))
 
-    expect((await rejection(instance.connectSecure(APP, { host: 'rpc.example', port: 443 }))).code).toBe('denied')
+    expect(await rejection(instance.connectSecure(APP, { host: 'rpc.example', port: 443 }))).toMatchObject(MISSING)
     expect(dialed).toEqual([])
   })
 
   it('is refused for a private answer an address of the home network gives, whatever the wildcard says', async () => {
     const { instance, dialed } = await granted(resolvesTo(['192.168.1.5']))
 
-    expect((await rejection(instance.connectSecure(APP, { host: 'rpc.example', port: 443 }))).code).toBe('denied')
+    expect(await rejection(instance.connectSecure(APP, { host: 'rpc.example', port: 443 }))).toMatchObject(MISSING)
     expect(dialed).toEqual([])
   })
 
   it('is refused whole when one answer of several is private, so a name that answers both is never dialled', async () => {
     const { instance, dialed } = await granted(resolvesTo(['93.184.216.34', '10.0.0.7']))
 
-    expect((await rejection(instance.connectSecure(APP, { host: 'rpc.example', port: 443 }))).code).toBe('denied')
+    expect(await rejection(instance.connectSecure(APP, { host: 'rpc.example', port: 443 }))).toMatchObject(MISSING)
     expect(dialed).toEqual([])
   })
 
@@ -77,7 +80,7 @@ describe('a server the person named as remote', () => {
     const { instance, dialed } = await granted(resolve)
 
     await instance.connectSecure(APP, { host: 'moves.example', port: 443 })
-    for (let again = 0; again < 2; again += 1) expect((await rejection(instance.connectSecure(APP, { host: 'moves.example', port: 443 }))).code).toBe('denied')
+    for (let again = 0; again < 2; again += 1) expect(await rejection(instance.connectSecure(APP, { host: 'moves.example', port: 443 }))).toMatchObject(MISSING)
 
     expect(resolve).toHaveBeenCalledTimes(3)
     expect(dialed).toEqual([{ host: 'moves.example', port: 443, addresses: ['93.184.216.34'] }])
@@ -86,7 +89,7 @@ describe('a server the person named as remote', () => {
   it('is refused when the name answers nothing', async () => {
     const { instance, dialed } = await granted(resolvesTo([]))
 
-    expect((await rejection(instance.connectSecure(APP, { host: 'rpc.example', port: 443 }))).code).toBe('denied')
+    expect(await rejection(instance.connectSecure(APP, { host: 'rpc.example', port: 443 }))).toMatchObject(MISSING)
     expect(dialed).toEqual([])
   })
 })
@@ -115,7 +118,7 @@ describe('a place the grant names', () => {
   it('refuses a name a pattern names when it answers a private address: a host name never vouches for one', async () => {
     const { instance, dialed } = await granted(resolvesTo(['192.168.1.20']))
 
-    expect((await rejection(instance.connectSecure(APP, { host: 'nas.example', port: 443 }))).code).toBe('denied')
+    expect(await rejection(instance.connectSecure(APP, { host: 'nas.example', port: 443 }))).toMatchObject(MISSING)
     expect(dialed).toEqual([])
   })
 
@@ -161,15 +164,14 @@ describe('what the check does not change', () => {
 })
 
 describe('a refusal told to the host that asked', () => {
-  it('names the broker\'s own reason for the dial it refused, and the app is told the same denial as before', async () => {
+  it('names the broker\'s own reason for the dial it refused, and the app is told what it is told of a name that does not exist', async () => {
     const refused: string[] = []
     const { broker, dialed } = await granted(resolvesTo(['192.168.1.20']))
     const instance = broker.netOn({ checkResolvedAnswers: true, answerRefused: (reason) => { refused.push(reason) } })
 
     const error = await rejection(instance.connectSecure(APP, { host: 'rpc.example', port: 443 }))
 
-    expect(error.code).toBe('denied')
-    expect(error.message).toBe('the secure connection was not authorised')
+    expect(error).toMatchObject({ ...MISSING, message: 'could not resolve rpc.example' })
     expect(refused).toEqual(['no-pattern-match'])
     expect(dialed).toEqual([])
   })
@@ -205,7 +207,7 @@ describe('a proxy on this computer that answers every name with an address of 19
   it('is refused for a handshake that does not bind the name: nothing but the address check says where it goes', async () => {
     const { instance, dialed } = await granted(resolvesTo(['198.18.0.5']))
 
-    expect((await rejection(instance.connectSecure(APP, { host: 'rpc.example', port: 443, rejectUnauthorized: false }))).code).toBe('denied')
+    expect(await rejection(instance.connectSecure(APP, { host: 'rpc.example', port: 443, rejectUnauthorized: false }))).toMatchObject(MISSING)
     expect(dialed).toEqual([])
   })
 
@@ -215,20 +217,20 @@ describe('a proxy on this computer that answers every name with an address of 19
     broker.registerApp(APP, manifestWith({ net: { tcp: { connect: ['*:443'] } } }))
     await broker.grant(APP, 'tcp.connect', ['*:443'])
 
-    expect((await rejection(broker.net.connect(APP, { host: 'rpc.example', port: 443 }))).code).toBe('denied')
+    expect(await rejection(broker.net.connect(APP, { host: 'rpc.example', port: 443 }))).toMatchObject(MISSING)
     expect(dialedTcp).toEqual([])
   })
 
   it('does not change the other ranges the check refuses', async () => {
     const { instance, dialed } = await granted(resolvesTo(['198.18.0.5', '100.64.0.9']))
 
-    expect((await rejection(instance.connectSecure(APP, { host: 'rpc.example', port: 443 }))).code).toBe('denied')
+    expect(await rejection(instance.connectSecure(APP, { host: 'rpc.example', port: 443 }))).toMatchObject(MISSING)
     expect(dialed).toEqual([])
   })
 
   it('is refused when the answer is one this computer holds, and dialled when another address of the range answers: a tunnel interface is no proxy\'s stand-in for the name', async () => {
     const own = await granted(resolvesTo([TUNNEL]))
-    expect((await rejection(own.instance.connectSecure(APP, { host: 'rpc.example', port: 443 }))).code).toBe('denied')
+    expect(await rejection(own.instance.connectSecure(APP, { host: 'rpc.example', port: 443 }))).toMatchObject(MISSING)
     expect(own.dialed).toEqual([])
 
     const other = await granted(resolvesTo(['198.18.3.7']))
@@ -266,7 +268,7 @@ describe('a proxy on this computer that answers every name with an address of 19
     const { broker, dialed } = await granted(resolvesTo(['198.18.3.7']))
     const instance = broker.netOn({ checkResolvedAnswers: true })
 
-    expect((await rejection(instance.connectSecure(APP, { host: 'rpc.example', port: 443 }))).code).toBe('denied')
+    expect(await rejection(instance.connectSecure(APP, { host: 'rpc.example', port: 443 }))).toMatchObject(MISSING)
     expect(dialed).toEqual([])
   })
 })

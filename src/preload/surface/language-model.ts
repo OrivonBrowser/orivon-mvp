@@ -14,7 +14,7 @@ import type { LanguageModelCore, Reply, SessionView, TurnHandle, WireError, Wire
  */
 export function installLanguageModel (core: LanguageModelCore, where?: object): void {
   // Evaluated from its source text, a function is sloppy unless it says so: strict, no page callback reaches a function of this body by `.caller` or `.arguments`.
-  'use strict'
+  'strict in the page'
   const target = where ?? (typeof window === 'undefined' ? {} : window)
   const host = target as Record<string, any> & { [key: symbol]: unknown }
   const slot = host[Symbol.for('orivon.internal-net')] as { callerIsPage?: (exclude: (...args: never[]) => unknown) => boolean } | undefined
@@ -221,6 +221,7 @@ export function installLanguageModel (core: LanguageModelCore, where?: object): 
   function watch (signal: AbortSignal | undefined, turn: TurnHandle): () => void {
     if (signal === undefined) return () => {}
     const stop = (): void => { turn.cancel() }
+    if (abortedReason(signal) !== undefined) stop()
     signal.addEventListener('abort', stop, { once: true })
     return () => { signal.removeEventListener('abort', stop) }
   }
@@ -238,7 +239,11 @@ export function installLanguageModel (core: LanguageModelCore, where?: object): 
       const signal = promptOptions(options)
       const early = abortedReason(signal)
       if (early !== undefined) throw early.reason
-      const turn = core.turn(state.id, await readMessages(input, false))
+      const messages = await readMessages(input, false)
+      // The signal may have fired while the input was read: nothing is asked then.
+      const withdrawn = abortedReason(signal)
+      if (withdrawn !== undefined) throw withdrawn.reason
+      const turn = core.turn(state.id, messages)
       const done = watch(signal, turn)
       let text = ''
       try {
@@ -251,6 +256,8 @@ export function installLanguageModel (core: LanguageModelCore, where?: object): 
         }
       } finally {
         done()
+        // A turn left by a throw still holds the session's queue; ending one that is over does nothing.
+        turn.cancel()
       }
     })()
   }
@@ -263,23 +270,32 @@ export function installLanguageModel (core: LanguageModelCore, where?: object): 
     if (early !== undefined) throw early.reason
     let turn: TurnHandle | undefined
     let done = (): void => {}
+    let cancelled = false
     const opening = readMessages(input, false)
     opening.catch(() => {})
     const self = this
     return new ReadableStreamCtor({
       async pull (controller: ReadableStreamDefaultController<string>) {
         try {
-          if (turn === undefined) { turn = core.turn(state.id, await opening); done = watch(signal, turn) }
+          if (turn === undefined) {
+            const messages = await opening
+            if (cancelled) return
+            const withdrawn = abortedReason(signal)
+            if (withdrawn !== undefined) throw withdrawn.reason
+            turn = core.turn(state.id, messages)
+            done = watch(signal, turn)
+          }
           const reply = await turn.next()
           if (abortedReason(signal) !== undefined) throw (signal as AbortSignal).reason
           if (!reply.ok) throw exception(reply.error)
           if (reply.value.done) { settle(self, state, reply.value.usage, reply.value.overflowed); done(); controller.close() } else controller.enqueue(reply.value.text)
         } catch (error) {
           done()
+          turn?.cancel()
           controller.error(error)
         }
       },
-      cancel () { done(); turn?.cancel() }
+      cancel () { cancelled = true; done(); turn?.cancel() }
     })
   }
 
@@ -290,7 +306,10 @@ export function installLanguageModel (core: LanguageModelCore, where?: object): 
       const signal = readSignal(readObject(options, 'The options'))
       const early = abortedReason(signal)
       if (early !== undefined) throw early.reason
-      const added = await answer(await core.append(state.id, await readMessages(input, false)))
+      const messages = await readMessages(input, false)
+      const withdrawn = abortedReason(signal)
+      if (withdrawn !== undefined) throw withdrawn.reason
+      const added = await answer(await core.append(state.id, messages))
       settle(this, state, added.usage, added.overflowed)
     })()
   }

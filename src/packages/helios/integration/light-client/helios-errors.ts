@@ -96,6 +96,14 @@ export function bootstrapFetchFailed (error: unknown): boolean {
   return BOOTSTRAP_FETCH_FAILED.test(error instanceof Error ? error.message : String(error))
 }
 
+/** No checkpoint young enough to start a client from is at hand, and none could be fetched: a client started from an older one can be shown a fork that looks final. */
+export class NoRecentCheckpoint extends Error {
+  constructor (chain: string) {
+    super(`no recent ${chain} checkpoint could be fetched`)
+    this.name = 'NoRecentCheckpoint'
+  }
+}
+
 /** What Settings and a .eth error page say when the clock stands in the way and the servers' time could not be used to allow for it. */
 export const CLOCK_BEHIND_REASON = "this computer's clock is behind, so the chain's newest blocks look as if they come from the future. Setting the clock right, in the system's date and time settings, lets Helios start"
 

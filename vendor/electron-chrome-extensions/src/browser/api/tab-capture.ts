@@ -31,6 +31,11 @@ import type { OffscreenAPI } from './offscreen'
 const NOT_INVOKED_MESSAGE =
   'Extension has not been invoked for the current page (see activeTab permission). Chrome pages cannot be captured.'
 
+// Orivon patch: `getURL()` can name a page still loading, so the address of the document the tab holds is read apart.
+function committedUrl(tab: Electron.WebContents): string {
+  return tab.mainFrame?.url ?? tab.getURL()
+}
+
 /**
  * A capturable target is an ordinary web page, never a
  * `chrome-extension://` page. MEASURED: `ctx.store` (this file's own header)
@@ -81,6 +86,14 @@ export function setTabCaptureConsumedCheck (check: ConsumedCheck): void {
   gConsumedCheck = check
 }
 
+/** Orivon patch: told as a tab starts being captured and as the last capture of it ends, so the embedder can show the
+ * person. A destroyed tab is reported too. Set once, before the first call (extension-host.ts). */
+type StateListener = (tab: Electron.WebContents, captured: boolean) => void
+let gStateListener: StateListener | undefined
+export function setTabCaptureStateListener (listener: StateListener): void {
+  gStateListener = listener
+}
+
 interface CapturedTabRecord {
   /** Captured once, the moment the tab is first seen here (still alive at
    * that point), and read from THIS field everywhere after -- never from
@@ -122,6 +135,7 @@ export class TabCaptureAPI {
   private capturedTabs = new Map<Electron.WebContents, CapturedTabRecord>()
   private extensionCaptures = new Map<string, Set<Electron.WebContents>>()
   private captureRecords = new Map<string, CaptureRecord>()
+  private releaseTimers = new Map<string, ReturnType<typeof setTimeout>>()
   /** Consumers whose teardown (`'destroyed'`/`'render-process-gone'`) is
    * already being watched -- idempotent the same way `api/tabs.ts`'s
    * `observeTab` is (UPSTREAM.md patch 29's own doc): a consumer that hosts
@@ -166,7 +180,8 @@ export class TabCaptureAPI {
     if (targetTab.session !== this.ctx.session) {
       throw new Error('tabCapture.getMediaStreamId: refused -- the target tab is not in this extension\'s session.')
     }
-    if (!isHttpOrHttpsUrl(targetTab.getURL())) {
+    // Orivon patch: the document the tab holds, and the one it is loading, both.
+    if (!isHttpOrHttpsUrl(targetTab.getURL()) || !isHttpOrHttpsUrl(committedUrl(targetTab))) {
       throw new Error('tabCapture.getMediaStreamId: refused -- only an http(s) tab may be captured.')
     }
     // Captured once, while `targetTab` is definitely alive (it was just
@@ -231,9 +246,12 @@ export class TabCaptureAPI {
    * already be destroyed (closed before its own grant was ever redeemed),
    * and reading `.id` from it then would throw. */
   private scheduleUnconsumedRelease (extensionId: string, targetTab: Electron.WebContents, targetTabId: number): void {
-    setTimeout(() => {
+    // Orivon patch (UPSTREAM.md patch 94): the timer is this capture's own, so ending the capture ends it.
+    const key = captureKey(extensionId, targetTabId)
+    clearTimeout(this.releaseTimers.get(key))
+    this.releaseTimers.set(key, setTimeout(() => {
       if (gConsumedCheck?.(extensionId, targetTabId) !== true) this.endCapture(extensionId, targetTab, targetTabId)
-    }, TAB_CAPTURE_SAFETY_NET_MS)
+    }, TAB_CAPTURE_SAFETY_NET_MS))
   }
 
   private async getCapturedTabs (event: ExtensionEvent): Promise<chrome.tabCapture.CaptureInfo[]> {
@@ -267,6 +285,7 @@ export class TabCaptureAPI {
       // "becoming a different page" the http(s) refusal cares
       // about.
       tab.on('did-navigate', onNavigate)
+      gStateListener?.(tab, true)
     }
     const isNewCapture = !record.capturedBy.has(extensionId)
     record.capturedBy.add(extensionId)
@@ -292,7 +311,7 @@ export class TabCaptureAPI {
    * the check newly refuses, the same way a real tab-close would. */
   private recheckCaptureStillAllowed (tab: Electron.WebContents): void {
     if (tab.isDestroyed()) return
-    if (isHttpOrHttpsUrl(tab.getURL())) return
+    if (isHttpOrHttpsUrl(committedUrl(tab))) return
     const record = this.capturedTabs.get(tab)
     if (!record) return
     for (const extensionId of Array.from(record.capturedBy)) this.endCapture(extensionId, tab, record.tabId)
@@ -378,6 +397,8 @@ export class TabCaptureAPI {
    * would silently drop this exact notification for the one case an
    * extension most needs it: its captured tab closing out from under it. */
   private endCapture (extensionId: string, tab: Electron.WebContents, tabId: number): void {
+    clearTimeout(this.releaseTimers.get(captureKey(extensionId, tabId)))
+    this.releaseTimers.delete(captureKey(extensionId, tabId))
     this.captureRecords.delete(captureKey(extensionId, tabId))
     this.releaseCapture(extensionId, tab)
     this.ctx.router.sendEvent(extensionId, 'tabCapture.onStatusChanged', { tabId, status: 'stopped', fullscreen: false })
@@ -398,6 +419,7 @@ export class TabCaptureAPI {
         tab.removeListener('did-navigate', record.onNavigate)
         tab.setAudioMuted(record.previousMuted)
       }
+      gStateListener?.(tab, false)
     }
   }
 }

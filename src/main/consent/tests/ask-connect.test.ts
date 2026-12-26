@@ -33,7 +33,7 @@ function rig (options: { manifest?: Manifest | 'none', held?: readonly Pattern[]
   }
   const consent = vi.fn<ConnectConsent>(async () => answers.shift() ?? false)
   const asker = createConnectAsker({ broker, consent })
-  return { asker, consent, granted, state, reads }
+  return { asker, broker, consent, granted, state, reads }
 }
 
 describe('an address the integration holds nothing for', () => {
@@ -42,7 +42,7 @@ describe('an address the integration holds nothing for', () => {
     expect(await asker(PRINCIPAL, '192.168.1.5', 1633)).toBe(true)
 
     expect(consent).toHaveBeenCalledTimes(1)
-    expect(consent).toHaveBeenCalledWith(PRINCIPAL, '192.168.1.5:1633', undefined)
+    expect(consent).toHaveBeenCalledWith(PRINCIPAL, '192.168.1.5:1633', expect.any(AbortSignal))
     expect(granted).toEqual([{ capability: 'tcp.connect', patterns: [...DECLARED, '192.168.1.5:1633'] }])
     expect(state.held).toEqual([...DECLARED, '192.168.1.5:1633'])
   })
@@ -220,5 +220,43 @@ describe('the asker of one host', () => {
   it('answers as the shared asker does for what a host of another integration holds', async () => {
     const { asker } = rig({ held: undefined })
     expect(await asker.forHost(PRINCIPAL)('192.168.1.5', 1633)).toBe(false)
+  })
+})
+
+describe('one question two connections wait on', () => {
+  function open () {
+    let withdrawn: AbortSignal | undefined
+    let press: (answer: boolean) => void = () => {}
+    const consent = vi.fn(async (_principal: unknown, _pattern: unknown, abandoned?: AbortSignal) => await new Promise<boolean>((resolve) => {
+      withdrawn = abandoned
+      press = resolve
+      abandoned?.addEventListener('abort', () => { resolve(false) })
+    }))
+    return { consent, press: (answer: boolean) => { press(answer) }, withdrawn: () => withdrawn?.aborted }
+  }
+
+  it('stays for the one still waiting when the other gives up', async () => {
+    const made = open()
+    const asker = createConnectAsker({ broker: rig().broker, consent: made.consent })
+    const first = new AbortController()
+    const one = asker(PRINCIPAL, '192.168.1.5', 1633, first.signal)
+    const two = asker(PRINCIPAL, '192.168.1.5', 1633, new AbortController().signal)
+    await vi.waitFor(() => { expect(made.consent).toHaveBeenCalledTimes(1) })
+    first.abort()
+    expect(await one).toBe(false)
+    expect(made.withdrawn()).toBe(false)
+    made.press(true)
+    expect(await two).toBe(true)
+  })
+
+  it('is withdrawn once every one of them has given up', async () => {
+    const made = open()
+    const asker = createConnectAsker({ broker: rig().broker, consent: made.consent })
+    const stops = [new AbortController(), new AbortController()]
+    const asked = stops.map((stop) => asker(PRINCIPAL, '192.168.1.5', 1633, stop.signal))
+    await vi.waitFor(() => { expect(made.consent).toHaveBeenCalledTimes(1) })
+    for (const stop of stops) stop.abort()
+    expect(await Promise.all(asked)).toEqual([false, false])
+    expect(made.withdrawn()).toBe(true)
   })
 })

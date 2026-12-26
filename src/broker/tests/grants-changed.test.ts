@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { createBroker } from '../index.js'
-import { APP, baseDeps, manifestWith, stubFs } from './index.test-helpers.js'
+import { APP, baseDeps, manifestWith, memoryLedgerStorage, stubFs } from './index.test-helpers.js'
 import type { PickPathResult } from '../broker-contracts.js'
 
 // `onGrantsChanged` (grant-events.ts) is the Settings Apps list's live-update
@@ -56,6 +56,26 @@ describe('Broker.onGrantsChanged', () => {
     expect(seen).toEqual([APP])
   })
 
+  it('fires after revokePersisted() of a live grant even when the revocation cannot be saved', async () => {
+    const storage = memoryLedgerStorage()
+    let full = false
+    const writeGrants = storage.writeGrants.bind(storage)
+    storage.writeGrants = (...args) => {
+      if (full) throw Object.assign(new Error('no space left on device'), { code: 'ENOSPC' })
+      writeGrants(...args)
+    }
+    const broker = createBroker(baseDeps({ ledgerStorage: storage }))
+    broker.registerApp(APP, manifestWith({ net: { tcp: { connect: ['*:*'] } } }))
+    await broker.grant(APP, 'tcp.connect', ['a.example:443'])
+    const seen: string[] = []
+    broker.onGrantsChanged((origin) => { seen.push(origin) })
+    full = true
+
+    await expect(broker.revokePersisted(APP, 'tcp.connect')).rejects.toMatchObject({ code: 'internal' })
+
+    expect(seen).toEqual([APP])
+  })
+
   it('fires when a folder is picked (a fresh pick is as much a change as a grant)', async () => {
     const broker = createBroker(baseDeps({ pickPath: pickedDirectory('/home/user/Downloads') }))
     broker.registerApp(APP, manifestWith({}))
@@ -105,6 +125,29 @@ describe('Broker.onGrantsChanged', () => {
     expect(seen).toEqual([APP])
   })
 
+  it('closes what a pick opened and says so even when the revocation cannot be saved, then throws', async () => {
+    const storage = memoryLedgerStorage()
+    let full = false
+    const writePickedPaths = storage.writePickedPaths.bind(storage)
+    storage.writePickedPaths = (...args) => {
+      if (full) throw Object.assign(new Error('no space left on device'), { code: 'ENOSPC' })
+      writePickedPaths(...args)
+    }
+    const broker = createBroker(baseDeps({ ledgerStorage: storage, pickPath: pickedFiles(['/home/user/a.txt']), fs: stubFs({ files: new Map([['/home/user/a.txt', new Uint8Array([1])]]) }) }))
+    broker.registerApp(APP, manifestWith({}))
+    const handles = await broker.fs.userSelected(APP, {})
+    const handle = (handles as ReadonlyArray<{ stat: () => Promise<unknown> }>)[0]!
+    const [pick] = await broker.app.pickedPaths(APP)
+    const seen: string[] = []
+    broker.onGrantsChanged((origin) => { seen.push(origin) })
+    full = true
+
+    await expect(broker.revokeUserSelectedPath(APP, pick!.id)).rejects.toMatchObject({ code: 'internal' })
+
+    await expect(handle.stat()).rejects.toThrow()
+    expect(seen).toEqual([APP])
+  })
+
   it('stops firing once the listener unsubscribes', async () => {
     const broker = createBroker(baseDeps())
     broker.registerApp(APP, manifestWith({ net: { tcp: { connect: ['*:*'] } } }))
@@ -115,5 +158,40 @@ describe('Broker.onGrantsChanged', () => {
     await broker.grant(APP, 'tcp.connect', ['a.example:443'])
 
     expect(calls).toBe(0)
+  })
+})
+
+describe('a removal the disk refuses to write', () => {
+  const full = (): never => { throw Object.assign(new Error('ENOSPC: no space left on device'), { code: 'ENOSPC' }) }
+
+  it('still closes what a taken-back pick held open, tells listeners, then says it failed', async () => {
+    const storage = memoryLedgerStorage()
+    const broker = createBroker(baseDeps({ pickPath: pickedDirectory('/home/user/Downloads'), ledgerStorage: storage }))
+    broker.registerApp(APP, manifestWith({}))
+    const handle = await broker.fs.userSelected(APP, { directory: true }) as { readdir: (path: string) => Promise<unknown> }
+    const [pick] = await broker.app.pickedPaths(APP)
+    const seen: string[] = []
+    broker.onGrantsChanged((origin) => { seen.push(origin) })
+    storage.writePickedPaths = full
+
+    await expect(broker.revokeUserSelectedPath(APP, pick!.id)).rejects.toMatchObject({ code: 'internal' })
+
+    await expect(handle.readdir('.')).rejects.toMatchObject({ code: 'revoked' })
+    expect(seen).toEqual([APP])
+    expect(await broker.app.pickedPaths(APP)).toEqual([])
+  })
+
+  it('tells listeners of a capability already gone from memory', async () => {
+    const storage = memoryLedgerStorage()
+    const broker = createBroker(baseDeps({ ledgerStorage: storage }))
+    broker.registerApp(APP, manifestWith({ net: { tcp: { connect: ['*:*'] } } }))
+    await broker.grant(APP, 'tcp.connect', ['a.example:443'])
+    const seen: string[] = []
+    broker.onGrantsChanged((origin) => { seen.push(origin) })
+    storage.writeGrants = full
+
+    await expect(broker.revokePersisted(APP, 'tcp.connect')).rejects.toMatchObject({ code: 'internal' })
+
+    expect(seen).toEqual([APP])
   })
 })

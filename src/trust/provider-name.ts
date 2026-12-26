@@ -15,16 +15,19 @@ const CUT_MARK = '...'
 /** What follows a name that would pass for the browser's or another provider's, and the short form of it for a place with little room. */
 export const QUALIFIER = ' (as it names itself)'
 export const QUALIFIER_SHORT = ' (self-named)'
-/** What the browser's own name draws as; no provider but the browser is called by it, or by a name that holds it. */
-const BROWSER = drawnAs('Orivon').filter((form) => form !== '')
-
 /** Symbols, modifier symbols, mathematical symbols and the other numbers (a trademark sign, a superscript digit): `drawnAs` folds each into letters, so "Kann(TM)" reads "kanntm". */
 const SYMBOLS = /[\p{So}\p{Sk}\p{Sm}\p{No}]/gu
 /** The fewest letters of another provider's drawn name that a name must hold to claim it: a short name would otherwise be held by every name that has its letters in a row. */
 const MIN_HELD_LETTERS = 4
 
-/** Every way `name` reads for a claim: as `drawnAs` reads it, and as it reads with its symbols and other numbers removed first. `drawnAs` itself keeps them, so the words a label may not spell still read "Web\u00b3" as web3. */
-const claimReadings = (name: string): string[] => [...new Set([...drawnAs(name), ...drawnAs(name.replace(SYMBOLS, ''))])].filter((form) => form !== '')
+/**
+ * Every way `name` reads for a claim: as `drawnAs` reads it, and as it reads with its symbols and other numbers removed first. `drawnAs` itself keeps them, so the words a label may not spell still read "Web\u00b3" as web3.
+ * Every "l" is read as an "i", as `reservedWordsIn` does, since a capital I, a "1" and a "|" stand for either.
+ */
+const claimReadings = (name: string): string[] => [...new Set([...drawnAs(name), ...drawnAs(name.replace(SYMBOLS, ''))].map((form) => form.replaceAll('l', 'i')))].filter((form) => form !== '')
+
+/** What the browser's own name draws as; no provider but the browser is called by it, or by a name that holds it. */
+const BROWSER = claimReadings('Orivon')
 
 /**
  * `given`, the name a provider gave itself, or that name with "(as it names itself)" after it when it holds the browser's name, draws as the

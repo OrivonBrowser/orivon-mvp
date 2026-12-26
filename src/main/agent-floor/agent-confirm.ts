@@ -5,6 +5,7 @@ import type { ConfirmFacts, ConfirmSpec } from '../shell/confirm-sheet/confirm-s
 import { riskLevelOf } from '../consent/risk-scale.js'
 import { askerWords } from './asker-words.js'
 import { factsFromLine, UNREADABLE_FACTS } from '../wallet/confirm-facts.js'
+import { MAX_ROW_VALUE, MAX_ROWS } from '../shell/confirm-sheet/confirm-spec.js'
 import { argumentLines } from '../../standards/call-words.js'
 import { payloadOfCall } from '../../standards/decoders/call-payloads.js'
 import type { CallView } from '../../standards/call-view.js'
@@ -27,7 +28,12 @@ function argumentFacts (call: CallView, args: readonly unknown[]): ConfirmFacts 
 export function factsOfCall (call: CallView, args: readonly unknown[], decode: FactsDecoder): { readonly facts: ConfirmFacts, readonly readable: boolean } {
   const decoder = call.decoder
   const payload = decoder?.kind === 'builtin' ? payloadOfCall(decoder.id, call.fn, args) : null
-  if (decoder === undefined || payload === null) return { facts: argumentFacts(call, args), readable: true }
+  if (decoder === undefined || payload === null) {
+    const facts = argumentFacts(call, args)
+    // A sheet that would cut what it shows does not show the call.
+    const whole = facts.rows.length <= MAX_ROWS && facts.rows.every((row) => row.value.length <= MAX_ROW_VALUE)
+    return whole ? { facts, readable: true } : { facts: UNREADABLE_FACTS, readable: false }
+  }
   const outcome = decode(decoder, payload)
   return outcome.ok ? { facts: factsFromLine(outcome.facts, 'sentences'), readable: true } : { facts: UNREADABLE_FACTS, readable: false }
 }

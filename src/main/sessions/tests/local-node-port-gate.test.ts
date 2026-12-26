@@ -1,13 +1,15 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { chosenVerifierPorts, loopbackPort, nodePort, routePort } from '../../verifier/loopback-port.js'
-import { namesThisComputerAt, reachesLocalNode, requestsHeldPort } from '../local-node-ports.js'
-import { gatedFrontPort, gatedPorts, refusesOwnPort, seatIntegrationListenPorts, seatRouteFrontPorts } from '../own-port-question.js'
+import { namesThisComputerAt, reachesLocalNode, reachesLocalNodeByName, requestsHeldPort } from '../local-node-ports.js'
+import { gatedFrontPort, gatedPorts, nameLeadsToOwnNode, nameLeadsToOwnPort, refusesOwnPort, seatIntegrationListenPorts, seatRouteFrontPorts } from '../own-port-question.js'
 
 interface Registered {
   readonly filter: { urls: string[] }
   readonly matches: (url: string) => boolean
   readonly run: (details: { url: string }, current: object) => Promise<object>
 }
+const computer = vi.hoisted(() => ({ addresses: {} as Record<string, Array<{ address: string }>> }))
+vi.mock('node:os', async (original) => ({ ...await original<typeof import('node:os')>(), networkInterfaces: () => computer.addresses }))
 const registered = vi.hoisted(() => ({ runs: [] as Registered[] }))
 
 vi.mock('electron', () => ({ app: { on: vi.fn() }, session: { defaultSession: {} } }))
@@ -27,9 +29,10 @@ const PORTS: ReadonlySet<number> = new Set([20_123, 20_456])
 /** The names the hosts files Fedora, RHEL, CentOS and Debian ship give to 127.0.0.1 and `::1`: the system answers them with loopback with no DNS. */
 const HOSTS_FILE_NAMES = ['localhost4', 'localhost6', 'localhost.localdomain', 'localhost4.localdomain4', 'localhost6.localdomain6', 'ip6-localhost', 'ip6-loopback']
 
-/** Every way a URL can name 127.0.0.1, where Orivon's own nodes listen, or 0.0.0.0, which reaches it, or `::1`, the other address of `localhost`. */
+/** Every way a URL can name this computer: the loopback and unspecified classes, `localhost` and the names a system gives it. */
 const REACHING = [
   '127.0.0.1', '127.1', '127.0.1', '0x7f.1', '0x7f000001', '0177.0.0.1', '2130706433', '017700000001', '127.0.0.1.',
+  '127.0.0.2', '127.255.255.254', '[::]', '[::ffff:7f00:2]', '[::ffff:1:2]',
   'localhost', 'LOCALHOST', 'localhost.', 'LOCALHOST.', 'node.localhost', 'a.b.localhost', 'sub.localhost.', 'SUB.Localhost.',
   '[::ffff:127.0.0.1]', '[::ffff:7f00:1]', '[0:0:0:0:0:ffff:7f00:1]', '[0000:0000:0000:0000:0000:ffff:7f00:0001]',
   '0.0.0.0', '0', '0x0', '[::ffff:0.0.0.0]', '[::ffff:0:0]', '[0:0:0:0:0:ffff:0:0]',
@@ -37,8 +40,8 @@ const REACHING = [
   ...HOSTS_FILE_NAMES, ...HOSTS_FILE_NAMES.map((name) => `${name}.`), ...HOSTS_FILE_NAMES.map((name) => name.toUpperCase()), 'Localhost.LocalDomain.'
 ]
 
-/** Addresses no listener of Orivon's own nodes answers at: the rest of 127.0.0.0/8 and the unspecified IPv6 address, which are other listeners' to answer. */
-const NOT_REACHING = ['127.0.0.2', '127.255.255.254', '[::]', '[::ffff:7f00:2]', '[::ffff:1:2]', '10.0.0.1', '[2001:db8::1]', 'example.com', 'localhost.example.com', 'notlocalhost', 'localhostx', 'sub.localhost.example', 'xlocalhost.com',
+/** Hosts that name no address of this computer that a held port is refused at. */
+const NOT_REACHING = ['10.0.0.1', '[2001:db8::1]', 'example.com', 'localhost.example.com', 'notlocalhost', 'localhostx', 'sub.localhost.example', 'xlocalhost.com',
   'ip6-localnet', 'ip6-allnodes', 'localhost5', 'localhost4.localdomain6', 'localhost.localdomain.example.com', 'my-localhost4', 'ip6-loopback.example', 'xlocalhost.localdomain']
 
 describe('reachesLocalNode', () => {
@@ -81,7 +84,7 @@ describe('namesThisComputerAt', () => {
     expect(namesThisComputerAt(url)).toBe(true)
   })
 
-  it.each(['https://example.com/', 'http://10.0.0.1:20123/', 'http://[2001:db8::1]/', 'http://127.0.0.2/', 'not a url', ''])('is false for a host that is no name of this computer, and for an address that does not parse: %s', (url) => {
+  it.each(['https://example.com/', 'http://10.0.0.1:20123/', 'http://[2001:db8::1]/', 'not a url', ''])('is false for a host that is no name of this computer, and for an address that does not parse: %s', (url) => {
     expect(namesThisComputerAt(url)).toBe(false)
   })
 })
@@ -184,7 +187,7 @@ describe('the local node port gate', () => {
     expect(await run({ url: 'http://127.0.0.1:20123/ipfs/x' }, { marker: 1 })).toEqual({ marker: 1, cancel: true })
     expect(await run({ url: 'ws://[::ffff:0:0]:20456/' }, { marker: 2 })).toEqual({ marker: 2, cancel: true })
     expect(await run({ url: 'http://127.0.0.1:3000/' }, { marker: 3 })).toEqual({ marker: 3 })
-    expect(await run({ url: 'http://127.0.0.2:20123/' }, { marker: 4 })).toEqual({ marker: 4 })
+    expect(await run({ url: 'http://10.0.0.1:20123/' }, { marker: 4 })).toEqual({ marker: 4 })
   })
 
   it('takes every URL, so that no spelling depends on a match pattern, and asks first only whether the request is to a held port', async () => {
@@ -278,7 +281,7 @@ describe('the ports of every kind of Orivon listener', () => {
     const asked: number[] = []
     seatRouteFrontPorts((port) => { asked.push(port); return port === front })
     seatIntegrationListenPorts(() => new Set([41_004]))
-    installLocalNodePortGate({} as never)
+    installLocalNodePortGate({ resolveProxy: async () => 'DIRECT', resolveHost: async () => ({ endpoints: [{ address: '203.0.113.7' }] }) } as never)
     const { matches, run } = registered.runs.at(-1)!
     // What a page loaded through a front asks Chromium for: the address of the site or the name, on its own port or none. The front is the proxy the request travels by, so no webRequest URL names it.
     for (const url of ['https://vitalik.eth/', 'https://name.eth/index.html', 'http://example.com/', 'wss://relay.example.org/socket', 'http://127.0.0.1/', 'https://localhost/', 'orivon://settings/', 'data:text/plain,hi']) {
@@ -318,7 +321,7 @@ describe('the ports of every kind of Orivon listener', () => {
     }
     expect(asked.length).toBe(2 * ([...SPELLINGS, ...HOSTS_FILE_NAMES, 'sub.localhost.'].length))
     asked.length = 0
-    for (const host of ['example.com', '10.0.0.1', '127.0.0.2', 'my-localhost4', 'ip6-localnet']) {
+    for (const host of ['example.com', '10.0.0.1', 'my-localhost4', 'ip6-localnet']) {
       const url = `http://${host}:${String(front)}/`
       expect(matches(url), url).toBe(false)
       expect(await run({ url }, {}), url).toEqual({})
@@ -424,5 +427,79 @@ describe('a request the local node port gate cannot judge', () => {
     expect(composed).toEqual({ cancel: true })
     expect(reported).toHaveBeenCalledTimes(1)
     said.mockRestore()
+  })
+})
+
+describe('a port an integration listens on, at this computer\'s network addresses', () => {
+  it('is refused there too, since a listener may be open to the network, and no other port or host is', () => {
+    computer.addresses = { eth0: [{ address: '192.168.1.17' }, { address: 'fe80::1%eth0' }] }
+    seatIntegrationListenPorts(() => new Set([41_022]))
+    try {
+      for (const url of ['http://192.168.1.17:41022/', 'ws://[::ffff:192.168.1.17]:41022/', 'http://[fe80::1]:41022/']) expect(refusesOwnPort(url), url).toBe(true)
+      for (const url of ['http://192.168.1.18:41022/', 'http://192.168.1.17:41023/', 'http://example.com:41022/']) expect(refusesOwnPort(url), url).toBe(false)
+    } finally {
+      computer.addresses = {}
+      seatIntegrationListenPorts(() => new Set())
+    }
+  })
+})
+
+describe('a name that leads to this computer', () => {
+  const answers = (...addresses: string[]) => async () => addresses
+
+  it.each([['127.0.0.1'], ['0.0.0.0'], ['::1'], ['::ffff:127.0.0.1'], ['203.0.113.7', '127.0.0.1']])('is refused on a held port when it answers %s', async (...addresses) => {
+    expect(await reachesLocalNodeByName('http://node.example:20123/', PORTS, answers(...addresses))).toBe(true)
+  })
+
+  it('is let through when every answer is another machine\'s, and refused when the name cannot be looked up', async () => {
+    expect(await reachesLocalNodeByName('http://node.example:20123/', PORTS, answers('203.0.113.7', '2001:db8::1'))).toBe(false)
+    expect(await reachesLocalNodeByName('http://node.example:20123/', PORTS, async () => { throw new Error('no such name') })).toBe(true)
+  })
+
+  it('is left to the proxy that looks it up, and never looked up for another port or an address', async () => {
+    const resolve = vi.fn(async () => undefined)
+    expect(await reachesLocalNodeByName('http://node.example:20123/', PORTS, resolve)).toBe(false)
+    resolve.mockClear()
+    expect(await reachesLocalNodeByName('http://node.example:3000/', PORTS, resolve)).toBe(false)
+    expect(await reachesLocalNodeByName('http://203.0.113.7:20123/', PORTS, resolve)).toBe(false)
+    expect(await reachesLocalNodeByName('http://127.0.0.1:20123/', PORTS, resolve)).toBe(true)
+    expect(resolve).not.toHaveBeenCalled()
+  })
+
+  it('is judged by the gate with what the session itself resolves, and not looked up when a proxy would resolve it', async () => {
+    const { installLocalNodePortGate } = await import('../local-node-port-gate.js')
+    const session = (proxy: string) => ({ resolveProxy: async () => proxy, resolveHost: vi.fn(async () => ({ endpoints: [{ address: '127.0.0.1' }] })) })
+    const direct = session('DIRECT')
+    installLocalNodePortGate(direct as never, () => PORTS)
+    expect(await registered.runs.at(-1)!.run({ url: 'http://node.example:20123/' }, {})).toEqual({ cancel: true })
+    const proxied = session('SOCKS5 127.0.0.1:9050')
+    installLocalNodePortGate(proxied as never, () => PORTS)
+    expect(await registered.runs.at(-1)!.run({ url: 'http://node.example:20123/' }, {})).toEqual({})
+    expect(proxied.resolveHost).not.toHaveBeenCalled()
+  })
+
+  it('is refused at a listener an integration holds, also when it answers an address of one of this computer\'s interfaces', async () => {
+    const session = (address: string) => ({ resolveProxy: async () => 'DIRECT', resolveHost: async () => ({ endpoints: [{ address }] }) }) as never
+    computer.addresses = { eth0: [{ address: '192.168.1.17' }] }
+    seatIntegrationListenPorts(() => new Set([41_023]))
+    try {
+      expect(await nameLeadsToOwnPort(session('192.168.1.17'), 'http://box.example:41023/')).toBe(true)
+      expect(await nameLeadsToOwnPort(session('127.0.0.1'), 'http://box.example:41023/')).toBe(true)
+      expect(await nameLeadsToOwnPort(session('192.168.1.18'), 'http://box.example:41023/')).toBe(false)
+      expect(await nameLeadsToOwnPort(session('192.168.1.17'), 'http://box.example:41024/')).toBe(false)
+    } finally {
+      computer.addresses = {}
+      seatIntegrationListenPorts(() => new Set())
+    }
+  })
+
+  it('is refused at the port of the node the person runs, and looked up for no other port', async () => {
+    const target = { resolveProxy: async () => 'DIRECT', resolveHost: vi.fn(async () => ({ endpoints: [{ address: '127.0.0.1' }] })) }
+    const place = { host: '127.0.0.1', port: 1633 }
+    expect(await nameLeadsToOwnNode(target as never, 'http://box.example:1633/', place)).toBe(true)
+    target.resolveHost.mockClear()
+    expect(await nameLeadsToOwnNode(target as never, 'http://box.example:1634/', place)).toBe(false)
+    expect(await nameLeadsToOwnNode(target as never, 'http://box.example:1633/', undefined)).toBe(false)
+    expect(target.resolveHost).not.toHaveBeenCalled()
   })
 })

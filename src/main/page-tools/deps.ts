@@ -9,6 +9,8 @@ export interface PageToolDeps {
   downloadsDir: () => string
   /** A path a save dialog must not start at: a local file the person let use Orivon permissions. */
   reservedPath?: (path: string) => boolean
+  /** Whether something is already at `path`. */
+  exists: (path: string) => boolean
   writeFile: (path: string, data: Uint8Array) => Promise<void>
   rename: (from: string, to: string) => Promise<void>
   remove: (path: string) => Promise<void>

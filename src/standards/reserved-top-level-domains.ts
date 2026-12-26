@@ -10,6 +10,12 @@
 export const HOME_NETWORK_SUFFIXES: readonly string[] = ['local', 'localdomain', 'lan', 'internal', 'home.arpa', 'home', 'corp', 'intranet', 'private']
 
 /**
+ * The top-level domains of the names a home or office network answers for its own machines, without dots. No name resolver of every
+ * other name is asked about one: the name stays with the built-in engine, as the network's own lookup reads it.
+ */
+export const LOCAL_NETWORK_TOP_LEVELS: ReadonlySet<string> = new Set([...HOME_NETWORK_SUFFIXES.map((suffix) => suffix.slice(suffix.lastIndexOf('.') + 1)), 'localhost', 'mail'])
+
+/**
  * Special-use names (RFC 6761, 6762, 8375, 9476) that Chromium or the network already routes elsewhere, the names of
  * `HOME_NETWORK_SUFFIXES` (`mail`, which networks use as well, is not a suffix a host is upgraded under), and the address suffix
  * `orivon` that every address scheme is served under (`ADDRESS_SUFFIX` in `protocol.ts`). A domain that only a proxy resolves is not

@@ -46,6 +46,8 @@ export interface OmniboxDeps {
   autocomplete: () => boolean
   /** Where `text` goes as an address, or null. */
   resolve: (text: string) => string | null
+  /** Whether a host is a name outside DNS, which opens over http however its page was remembered. */
+  isOutsideDns?: (host: string) => boolean
   /** The icon of each host that has one, as history keeps them. */
   faviconsFor: (hosts: readonly string[]) => Record<string, string>
   /** Called with the rows as they are after a slow source has added to them. */
@@ -95,7 +97,8 @@ export class OmniboxService {
       verbatim: this.deps.verbatim(text),
       rows: fromSources,
       autocomplete: typing && this.deps.autocomplete(),
-      resolve: this.deps.resolve
+      resolve: this.deps.resolve,
+      ...(this.deps.isOutsideDns === undefined ? {} : { isOutsideDns: this.deps.isOutsideDns })
     })
     this.rows = this.withFavicons(ranked.rows)
     this.completion = ranked.completion

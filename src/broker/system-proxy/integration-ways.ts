@@ -6,6 +6,7 @@ import type { Socket } from 'node:net'
 import type { LookupAddress } from '../../contracts/index.js'
 import { refuseUnopenableCredentials } from '../adapters/tls-adapter.js'
 import { noPortOfItsOwn } from '../capabilities/chosen-endpoint.js'
+import { nameNotFound } from '../capabilities/name-not-found.js'
 import type { BoundUdpSocket, DialedSecureSocket, DialedSocket, DialSecure, SecureDialOptions, SecureDialTarget } from '../broker-contracts.js'
 import { fail } from '../errors.js'
 import { isPublicUnicast } from '../policy/address.js'
@@ -47,7 +48,7 @@ export interface Leg {
    * A TLS stream to `target` by its name, which the proxy looks up; undefined when the system sends the name outside any proxy, so that it is dialled as any other. For a name the grant writes out
    * itself and whose certificate the handshake is checked against (`../capabilities/net-connect-secure.ts` decides): no address is known, so none is checked.
    */
-  readonly dialSecureByName: (target: { readonly host: string, readonly port: number }, options: SecureDialOptions, signal: AbortSignal) => Promise<DialedSecureSocket | undefined>
+  readonly dialSecureByName: (target: Pick<SecureDialTarget, 'host' | 'port' | 'runtimeRootsOnly'>, options: SecureDialOptions, signal: AbortSignal) => Promise<DialedSecureSocket | undefined>
   /** Whether the system sends the host this leg is for outside any proxy: what a test's stand-in server may answer for. */
   readonly goesDirect: () => Promise<boolean>
   /** Ends `handle` when the system's proxy moves, at once if it moved since this leg began. */
@@ -79,11 +80,9 @@ export interface IntegrationWays {
 export interface IntegrationWaysDeps {
   readonly system: SystemProxy
   readonly resolve: Resolver
-  readonly resolveLookup: (host: string) => Promise<readonly LookupAddress[]>
+  readonly resolveLookup: (host: string, asker?: string) => Promise<readonly LookupAddress[]>
 }
 
-/** The words of a name that does not resolve, for every name that is not looked up: which names Orivon serves is not said. */
-const unresolved = (host: string): Error => fail('unreachable', `could not resolve ${host}`)
 const NO_WAY = 'the system gave no way to the address'
 
 /** The IPv4 addresses first, as a proxy is likelier to reach them; the order otherwise kept. */
@@ -148,7 +147,7 @@ export function createIntegrationWays ({ system, resolve, resolveLookup }: Integ
     const own: OwnRoute = {
       route,
       trying,
-      names: system.namesOver(providerFor(route, trying)),
+      names: system.namesOver(providerFor(key, route, trying)),
       forget: () => { route.forget(); say(undefined) }
     }
     routes.set(key, own)
@@ -156,12 +155,12 @@ export function createIntegrationWays ({ system, resolve, resolveLookup }: Integ
   }
 
   /** The way to the DNS-over-HTTPS servers, which the proxy is given by name, as a browser gives it every host. */
-  function providerFor (route: ProxyRoute, trying: () => void): RouteProvider {
+  function providerFor (key: string, route: ProxyRoute, trying: () => void): RouteProvider {
     return {
       connect: async (host, port, signal): Promise<Socket> => {
         const since = current.signal
         const under = AbortSignal.any([signal, since])
-        const way = await system.wayTo(host, port)
+        const way = await system.wayTo(host, port, key)
         under.throwIfAborted()
         if (way.kind === 'refused') throw fail('unreachable', NO_WAY)
         let socket: Socket
@@ -169,8 +168,8 @@ export function createIntegrationWays ({ system, resolve, resolveLookup }: Integ
           trying()
           socket = await route.connect(way, host, port, under)
         } else {
-          const [address] = await resolve(host)
-          if (address === undefined) throw unresolved(host)
+          const [address] = await resolve(host, key)
+          if (address === undefined) throw nameNotFound(host)
           socket = await connectDirect(address, port, under)
         }
         keep({ closed: new Promise((resolve) => { socket.once('close', resolve) }), end: () => { socket.destroy() } }, since)
@@ -185,9 +184,9 @@ export function createIntegrationWays ({ system, resolve, resolveLookup }: Integ
     /** The answer for the name that was asked for; none for an address, which is its own name. */
     let named: Promise<SystemWay> | undefined
     const wayOfName = async (name: string): Promise<SystemWay> => {
-      named ??= system.wayTo(name, port)
+      named ??= system.wayTo(name, port, key)
       const way = await named
-      if (way.kind === 'refused' || began.aborted) throw unresolved(name)
+      if (way.kind === 'refused' || began.aborted) throw nameNotFound(name)
       return way
     }
 
@@ -247,10 +246,10 @@ export function createIntegrationWays ({ system, resolve, resolveLookup }: Integ
 
     return {
       resolve: async (name) => {
-        if ((await wayOfName(name)).kind === 'direct') return await resolve(name)
+        if ((await wayOfName(name)).kind === 'direct') return await resolve(name, key)
         return (await overHttps(key, name)).map(({ address }) => address)
       },
-      lookup: async (name) => (await wayOfName(name)).kind === 'direct' ? await resolveLookup(name) : await overHttps(key, name),
+      lookup: async (name) => (await wayOfName(name)).kind === 'direct' ? await resolveLookup(name, key) : await overHttps(key, name),
       dial: async (addresses, signal, direct, fromPort = false) => await under(signal, async (both) => await carry(addresses, both, direct, async (way, address, attempt) => {
         const socket = await withDeadline(attempt, async (one) => await socketVia(way, address, one), ADDRESS_MS).catch((error: unknown) => { throw mapRouteError(error) })
         return wrapRouted(socket, address, port)
@@ -277,7 +276,7 @@ export function createIntegrationWays ({ system, resolve, resolveLookup }: Integ
   async function overHttps (key: string, name: string): Promise<readonly LookupAddress[]> {
     const { names } = routeOf(key)
     const found = await names.lookup(name).catch(() => [])
-    if (found.length === 0) throw unresolved(name)
+    if (found.length === 0) throw nameNotFound(name)
     return found
   }
 

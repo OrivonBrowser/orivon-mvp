@@ -39,7 +39,7 @@ describe('windowOpenHandler and an address another program handles', () => {
     processWindowBudget.reset()
     const { host, openTab, openExternal } = hostWith()
     expect(windowOpenHandler(host, () => OPENER)(details(url, features)).action).toBe('deny')
-    expect(openExternal).toHaveBeenCalledWith(url, false)
+    expect(openExternal).toHaveBeenCalledWith(url, false, '')
     expect(openTab).not.toHaveBeenCalled()
   })
 
@@ -51,11 +51,11 @@ describe('windowOpenHandler and an address another program handles', () => {
     openExternal.mockImplementation(() => { order.push('gate') })
     const pressed: Host = { ...host, personInput: () => true, spendInput: () => { order.push('spent') }, ownPageOnly: () => true }
     windowOpenHandler(pressed, () => OPENER)(details(url))
-    expect(openExternal).toHaveBeenCalledWith(url, true)
+    expect(openExternal).toHaveBeenCalledWith(url, true, '')
     expect(order).toEqual(['spent', 'gate'])
     const unpressed: Host = { ...host, personInput: () => false, spendInput: () => { order.push('spent again') }, ownPageOnly: () => true }
     windowOpenHandler(unpressed, () => OPENER)(details(url))
-    expect(openExternal).toHaveBeenLastCalledWith(url, false)
+    expect(openExternal).toHaveBeenLastCalledWith(url, false, '')
     expect(order).toEqual(['spent', 'gate', 'gate'])
   })
 
@@ -69,17 +69,16 @@ describe('windowOpenHandler and an address another program handles', () => {
       spent.mockClear()
       const shared: Host = { ...host, personInput: () => true, spendInput: spent, ...(ownPageOnly === undefined ? {} : { ownPageOnly }) }
       windowOpenHandler(shared, () => OPENER)(details(url))
-      expect(openExternal).toHaveBeenCalledWith(url, false)
+      expect(openExternal).toHaveBeenCalledWith(url, false, '')
       expect(spent).toHaveBeenCalledTimes(1)
     }
   })
 
-  it('opens a web address as a tab and asks nothing', () => {
+  it('opens a web address and asks nothing', () => {
     processWindowBudget.reset()
-    const { host, openTab, openExternal } = hostWith()
-    windowOpenHandler(host, () => OPENER)(details('https://example.com/', 'noopener,noreferrer'))
+    const { host, openExternal } = hostWith()
+    expect(windowOpenHandler(host, () => OPENER)(details('https://example.com/', 'noopener,noreferrer')).action).toBe('allow')
     expect(openExternal).not.toHaveBeenCalled()
-    expect(openTab).toHaveBeenCalledOnce()
   })
 
   it('still refuses without opening a tab when no gate is wired', () => {

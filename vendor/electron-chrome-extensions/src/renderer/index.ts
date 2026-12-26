@@ -180,6 +180,116 @@ export const injectExtensionAPIs = (extras: ReadonlyArray<() => void> = []) => {
       }
     }
 
+    // Orivon patch (UPSTREAM.md patch 83): the `{ url: [UrlFilter] }` a webNavigation listener is added with, matched
+    // as Chrome matches it. A filter that is not understood throws, so a listener never runs for every address instead.
+    function urlFilterMatcher(filters: any): (address: string) => boolean {
+      const list = filters?.url
+      // As in Chrome, filters that name no address are filters for every address.
+      if (list === undefined || (Array.isArray(list) && list.length === 0)) return () => true
+      if (!Array.isArray(list)) throw new TypeError('filters.url should be an array.')
+      const dotted = (value: string) => (value.startsWith('.') ? value : `.${value}`)
+      const query = (value: string) => (value === '' || value.startsWith('?') ? value : `?${value}`)
+      const ports: Record<string, number> = { 'http:': 80, 'https:': 443, 'ws:': 80, 'wss:': 443, 'ftp:': 21 }
+      type Part = (value: any) => (url: URL) => boolean
+      // The number an IP address in a URL's canonical form stands for; undefined for a name.
+      const address = (hostname: string): { bits: number; value: bigint } | undefined => {
+        const groups = (text: string) => (text === '' ? [] : text.split(':'))
+        if (hostname.startsWith('[')) {
+          const [head, tail] = hostname.slice(1, -1).split('::')
+          const before = groups(head!)
+          const after = groups(tail ?? '')
+          const all = [...before, ...Array(8 - before.length - after.length).fill('0'), ...after]
+          return { bits: 128, value: all.reduce((n, one) => (n << BigInt(16)) | BigInt(`0x${one}`), BigInt(0)) }
+        }
+        if (!/^\d+(\.\d+){3}$/.test(hostname)) return undefined
+        return { bits: 32, value: hostname.split('.').reduce((n, one) => (n << BigInt(8)) | BigInt(one), BigInt(0)) }
+      }
+      const block = (text: unknown) => {
+        const [literal, length, more] = String(text).split('/')
+        const spelled = literal!.includes(':') ? `[${literal}]` : literal
+        const start = address(new URL(`http://${spelled}/`).hostname)
+        const prefix = Number(length)
+        if (!start || more !== undefined || !/^\d+$/.test(length ?? '') || prefix > start.bits) {
+          throw new TypeError(`Invalid CIDR block '${String(text)}'`)
+        }
+        const shift = BigInt(start.bits - prefix)
+        return { bits: start.bits, shift, network: start.value >> shift }
+      }
+      const without = (url: URL, search: boolean) => (search ? url.href.split('#')[0]! : url.href.split(/[?#]/)[0]!)
+      const host = (url: URL) => `.${url.hostname}`
+      const parts: Record<string, Part> = {
+        hostContains: (v) => (u) => host(u).includes(v),
+        hostEquals: (v) => (u) => host(u) === dotted(v),
+        hostPrefix: (v) => (u) => host(u).startsWith(dotted(v)),
+        hostSuffix: (v) => (u) => host(u).endsWith(v),
+        pathContains: (v) => (u) => u.pathname.includes(v),
+        pathEquals: (v) => (u) => u.pathname === v,
+        pathPrefix: (v) => (u) => u.pathname.startsWith(v),
+        pathSuffix: (v) => (u) => u.pathname.endsWith(v),
+        queryContains: (v) => (u) => u.search.includes(v),
+        queryEquals: (v) => (u) => u.search === query(v),
+        queryPrefix: (v) => (u) => u.search.startsWith(query(v)),
+        querySuffix: (v) => (u) => u.search.endsWith(v),
+        urlContains: (v) => (u) => without(u, true).includes(v),
+        urlEquals: (v) => (u) => without(u, true) === v,
+        urlPrefix: (v) => (u) => without(u, true).startsWith(v),
+        urlSuffix: (v) => (u) => without(u, true).endsWith(v),
+        urlMatches: (v) => { const re = new RegExp(v); return (u) => re.test(without(u, true)) },
+        originAndPathMatches: (v) => { const re = new RegExp(v); return (u) => re.test(without(u, false)) },
+        cidrBlocks: (v: unknown[]) => {
+          const blocks = v.map(block)
+          return (u) => {
+            const ip = address(u.hostname)
+            return !!ip && blocks.some((one) => one.bits === ip.bits && ip.value >> one.shift === one.network)
+          }
+        },
+        schemes: (v: string[]) => (u) => v.includes(u.protocol.slice(0, -1)),
+        ports: (v: Array<number | [number, number]>) => (u) => {
+          const port = u.port === '' ? ports[u.protocol] : Number(u.port)
+          return port !== undefined && v.some((one) => (Array.isArray(one) ? port >= one[0] && port <= one[1] : port === one))
+        },
+      }
+      const compiled = list.map((filter: any) =>
+        Object.keys(filter).map((key) => {
+          if (!Object.prototype.hasOwnProperty.call(parts, key)) throw new TypeError(`Unsupported url filter '${key}'`)
+          return parts[key]!(filter[key])
+        }),
+      )
+      return (address: string) => {
+        let url: URL
+        try {
+          url = new URL(address)
+        } catch {
+          return false
+        }
+        return compiled.some((tests) => tests.every((test) => test(url)))
+      }
+    }
+
+    class NavigationEvent<T extends Function> extends ExtensionEvent<T> {
+      private filtered = new Map<T, T>()
+
+      override addListener(callback: T, filters?: unknown) {
+        if (this.filtered.has(callback)) return
+        if (filters === undefined || filters === null) return super.addListener(callback)
+        const matches = urlFilterMatcher(filters)
+        const deliver = ((details: any) => {
+          if (matches(details?.url)) callback(details)
+        }) as unknown as T
+        this.filtered.set(callback, deliver)
+        super.addListener(deliver)
+      }
+
+      override removeListener(callback: T) {
+        super.removeListener(this.filtered.get(callback) ?? callback)
+        this.filtered.delete(callback)
+      }
+
+      override hasListener(callback: T): boolean {
+        return super.hasListener(this.filtered.get(callback) ?? callback)
+      }
+    }
+
     // chrome.types.ChromeSetting<any>
     class ChromeSetting {
       set() {}
@@ -697,16 +807,16 @@ export const injectExtensionAPIs = (extras: ReadonlyArray<() => void> = []) => {
             ...base,
             getFrame: invokeExtension('webNavigation.getFrame'),
             getAllFrames: invokeExtension('webNavigation.getAllFrames'),
-            onBeforeNavigate: new ExtensionEvent('webNavigation.onBeforeNavigate'),
-            onCommitted: new ExtensionEvent('webNavigation.onCommitted'),
-            onCompleted: new ExtensionEvent('webNavigation.onCompleted'),
-            onCreatedNavigationTarget: new ExtensionEvent(
+            onBeforeNavigate: new NavigationEvent('webNavigation.onBeforeNavigate'),
+            onCommitted: new NavigationEvent('webNavigation.onCommitted'),
+            onCompleted: new NavigationEvent('webNavigation.onCompleted'),
+            onCreatedNavigationTarget: new NavigationEvent(
               'webNavigation.onCreatedNavigationTarget',
             ),
-            onDOMContentLoaded: new ExtensionEvent('webNavigation.onDOMContentLoaded'),
-            onErrorOccurred: new ExtensionEvent('webNavigation.onErrorOccurred'),
-            onHistoryStateUpdated: new ExtensionEvent('webNavigation.onHistoryStateUpdated'),
-            onReferenceFragmentUpdated: new ExtensionEvent(
+            onDOMContentLoaded: new NavigationEvent('webNavigation.onDOMContentLoaded'),
+            onErrorOccurred: new NavigationEvent('webNavigation.onErrorOccurred'),
+            onHistoryStateUpdated: new NavigationEvent('webNavigation.onHistoryStateUpdated'),
+            onReferenceFragmentUpdated: new NavigationEvent(
               'webNavigation.onReferenceFragmentUpdated',
             ),
             onTabReplaced: new ExtensionEvent('webNavigation.onTabReplaced'),

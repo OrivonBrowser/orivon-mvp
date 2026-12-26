@@ -211,7 +211,7 @@ export function createSwapRow (host: Pick<OrivonIntegrationHost, 'refusal'>, opt
           ...answer,
           target: vault.address,
           steps: [{ kind: 'deposit', to: vault.address, amount: String(input), memo, ...(feeRate === undefined ? {} : { feeRate }), sendBy: now() + DEPOSIT_VALID_MS }],
-          keep: writeKeep({ source: 'BTC', payout })
+          keep: writeKeep({ source: 'BTC', payout, sent: String(input) })
         }
       }
 

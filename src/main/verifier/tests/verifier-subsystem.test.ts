@@ -39,7 +39,7 @@ vi.mock('electron', () => ({
     resolveProxy: async () => 'DIRECT',
     commandLine: { getSwitchValue: () => '', appendSwitch: vi.fn() }
   },
-  session: { defaultSession: { setCertificateVerifyProc: vi.fn() } },
+  session: { defaultSession: { setCertificateVerifyProc: vi.fn(), cookies: { on: vi.fn(), get: async () => [] } } },
   utilityProcess: { fork: () => { const host = new FakeProcess(); electron.forks.push(host); return host } }
 }))
 
@@ -62,6 +62,9 @@ vi.mock('../../dev/eth-resolver.js', () => ({
 }))
 
 await loadSubsystemGraphOnce()
+
+/** A website's session, as far as the subsystem fits one. */
+const websiteSession = (): never => ({ cookies: { on: vi.fn(), get: async () => [] } }) as never
 
 const forks = (): FakeProcess[] => electron.forks as FakeProcess[]
 
@@ -507,7 +510,7 @@ describe('the verifier subsystem', () => {
   it('listens, first among a session\'s handlers, to every answer the verifier gives a tab, a file as well as a page, on each session a website can load in', async () => {
     await launch()
     const { announceWebsiteSession } = await import('../../sessions/website-sessions.js')
-    announceWebsiteSession({} as never, 'nym')
+    announceWebsiteSession(websiteSession(), 'nym')
     // On each of the two sessions: the mark of a document the shell answered and the record of a document's load, both first, and the guard of a worker script, last.
     expect(registered.headersReceived.filter(({ order }) => order === 0)).toHaveLength(4)
     expect(registered.headersReceived.filter(({ order }) => order === Number.MAX_SAFE_INTEGER)).toHaveLength(2)
@@ -522,9 +525,9 @@ describe('the verifier subsystem', () => {
     const ownRoad = { controller: { settled: async () => {}, askRouteOf: () => ({ route: undefined }) }, hub: { isRouted: () => false, front: async () => ({ port: 1, username: 'orivon', secret: 'secret' }), profileFor: () => undefined }, defaultKind: () => 'nym' }
     await launch(undefined, { routes: ownRoad })
     const { announceWebsiteSession } = await import('../../sessions/website-sessions.js')
-    announceWebsiteSession({} as never, 'nym')
-    announceWebsiteSession({} as never, undefined)
-    announceWebsiteSession({} as never, 'socks5')
+    announceWebsiteSession(websiteSession(), 'nym')
+    announceWebsiteSession(websiteSession(), undefined)
+    announceWebsiteSession(websiteSession(), 'socks5')
     expect(registered.stamps).toHaveLength(4)
     const { NAME_ROUTER } = await import('../../../protocols/name-router.js')
     NAME_ROUTER.record('a.eth', 'content', undefined)

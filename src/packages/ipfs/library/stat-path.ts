@@ -11,7 +11,8 @@ import type { EntryStat } from '../../../protocols/resolution/folder.js'
 import type { Refusal } from '../../../protocols/resolution/providers.js'
 import { blockstoreFor } from './blockstore.js'
 import type { BlockReader } from './blockstore.js'
-import { entryAt, failureOf } from './unixfs.js'
+import { entryAt } from './path-walk.js'
+import { failureOf } from './unixfs.js'
 
 /** The most a size answers: the largest integer a reply can carry, for a link that states more. */
 const MAX_SIZE = BigInt(Number.MAX_SAFE_INTEGER)

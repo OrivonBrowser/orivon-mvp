@@ -80,7 +80,12 @@ export function whenPagesAllow (then: () => void): void {
 
 function onBeforeQuit (event: { preventDefault: () => void }): void {
   held = false
-  if (quitApproved || systemEnding() || !windows().some(hasPagesToAsk)) return
+  if (quitApproved || systemEnding()) return
+  if (!windows().some(hasPagesToAsk)) {
+    // The other listeners now end things for good, so this quit is not asked about again, on its second pass or a window's close.
+    quitApproved = true
+    return
+  }
   event.preventDefault()
   held = true
   whenPagesAllow(quit)

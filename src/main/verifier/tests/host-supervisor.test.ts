@@ -660,3 +660,37 @@ describe('HostSupervisor, for the questions the host asks about the addresses of
     expect(heard).toEqual([[1, 'https://reader.example#ipfs@ipfs']])
   })
 })
+
+describe('HostSupervisor: a host told to leave before it has spawned', () => {
+  /** Electron's: `kill()` does nothing and answers false until the process has a pid. */
+  const unspawned = (host: FakeHost): { spawn: () => void } => {
+    let spawned = false
+    host.kill = () => { if (spawned) host.killed = true; return spawned }
+    return { spawn: () => { spawned = true; host.emit('spawn') } }
+  }
+
+  it('is killed when it spawns after sleeping, so a later start forks a fresh one', () => {
+    const { supervisor, hosts } = harness()
+    supervisor.start()
+    const first = hosts[0] as FakeHost
+    const process = unspawned(first)
+    supervisor.idle()
+    supervisor.start()
+    process.spawn()
+    expect(first.killed).toBe(true)
+    first.crash(0)
+    expect(hosts).toHaveLength(2)
+  })
+
+  it('is killed when it spawns after it said it cannot serve, and restarts on its exit', () => {
+    const { supervisor, hosts, timers } = harness()
+    supervisor.start()
+    const first = hosts[0] as FakeHost
+    const process = unspawned(first)
+    first.answer({ type: 'failed', stage: 'start', message: 'no' })
+    process.spawn()
+    expect(first.killed).toBe(true)
+    first.crash(0)
+    expect(timers).toHaveLength(1)
+  })
+})

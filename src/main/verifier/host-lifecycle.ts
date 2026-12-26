@@ -15,7 +15,7 @@ export interface LifecycleDeps {
   tabShowsVerifiedOrigin: () => boolean
   /** Holds a start back this long (test builds only); zero otherwise. */
   startDelayMs: () => number
-  /** Whether something other than a request holds the host: while it does, the host does not sleep, and the ten minutes begin when it stops. Absent: nothing does. */
+  /** Whether something other than a request starting holds the host, such as one still being answered: while it does, the host does not sleep, and the ten minutes begin when it stops. Absent: nothing does. */
   held?: () => boolean
   now?: () => number
 }

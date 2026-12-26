@@ -191,7 +191,7 @@ describe('the loopback rule of a host instance', () => {
 
     const refused = await rejection(instance.connectSecure(APP, { host: 'nas.example', port: 8080 }))
 
-    expect([refused.code, refused.message, refused.platformCode]).toEqual(['unreachable', 'the network operation failed', 'ECONNREFUSED'])
+    expect([refused.code, refused.message, refused.platformCode]).toEqual(['unreachable', 'could not resolve nas.example', 'net::ERR_NAME_NOT_RESOLVED'])
     expect(deps.dialSecure).not.toHaveBeenCalled()
     await instance.connectSecure(APP, { host: 'nas.example', port: 9090 })
     expect(deps.dialSecure).toHaveBeenCalledTimes(1)

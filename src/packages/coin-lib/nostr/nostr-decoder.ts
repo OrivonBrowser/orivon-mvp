@@ -27,22 +27,32 @@ const KINDS: ReadonlyMap<number, KindInfo> = new Map([
   [6, { name: 'a repost', tone: 'low' }],
   [7, { name: 'a reaction', tone: 'low' }],
   [14, { name: 'a private chat message', tone: 'medium' }],
+  [62, { name: 'a request to vanish', tone: 'high', effect: 'It asks relays to delete everything this key has published.' }],
   [10_002, { name: 'a relay list', tone: 'high', effect: 'It replaces the relays others use to reach this key.' }],
   [22_242, { name: 'a relay login', tone: 'high', effect: 'It proves to a relay that this key is yours.' }],
+  [24_242, { name: 'a file server authorisation', tone: 'high', effect: 'It lets whoever receives it upload or delete files as this key.' }],
   [27_235, { name: 'an HTTP login', tone: 'high', effect: 'It lets whoever receives it act as this key for the web request named next.' }]
 ])
 
+const VANISH = 62
+const FILE_AUTHORISATION = 24_242
 const RELAY_LOGIN = 22_242
 const HTTP_LOGIN = 27_235
 
 const DELEGATION = 'It lets another key sign for this key.'
 const PREVIEW_CHARS = 80
+/** How much of a text the wallet's sheet draws: what its rows of details hold beside the other sentences. */
+export const SHEET_TEXT_CHARS = 1500
+const PART_NOT_SHOWN = 'Part of the text is not shown'
 const METHOD_CHARS = 12
+const TARGET_CHARS = 40
 const TAG_NAMES_SHOWN = 6
 const TAG_NAME_CHARS = 8
+const TARGETS_SHOWN = 3
+const ALL_RELAYS = 'ALL_RELAYS'
 const NIP04_PAYLOAD = /^[A-Za-z0-9+/]+={0,2}\?iv=[A-Za-z0-9+/]{22}==$/
 
-/** How loudly the confirmation speaks: a delegation and the kinds that change who the key is are high, a kind not listed is at least medium. */
+/** How loudly the kind and tags speak: a delegation and the kinds that change who the key is are high, a kind not listed is at least medium. */
 export function nostrTone (event: Pick<NostrEventFields, 'kind' | 'tags'>): NostrTone {
   if (event.tags.some((tag) => tag[0] === 'delegation')) return 'high'
   if (screenEvent(event) === 'silent') return 'low'
@@ -50,30 +60,52 @@ export function nostrTone (event: Pick<NostrEventFields, 'kind' | 'tags'>): Nost
   return tone === undefined || tone === 'low' ? 'medium' : tone
 }
 
-/** The tone of a signing payload, or null when the payload is not an event. */
+/** The tone of a signing payload, or null when the payload is not an event. A text the sheet cannot draw whole is never low. */
 export function nostrTonePayload (payload: Uint8Array): NostrTone | null {
   const event = readNostrEvent(payload)
-  return event === null ? null : nostrTone(event)
+  if (event === null) return null
+  const tone = nostrTone(event)
+  return tone === 'low' && drawn(event.content, SHEET_TEXT_CHARS).cut ? 'medium' : tone
 }
 
 /**
- * What the browser's own reading of an event warns of, as the sentences a caution chip carries: a delegation, and what a login lets whoever receives it do. They are fixed words
- * written for the kind and tag the bytes name, with nothing the page wrote in them (where a login logs in stays a row of the reading, which is the page's text). The sheet draws them as
- * the browser's cautions, whatever an installed Crypto says of the same request.
+ * What the browser's own reading warns of, as the sentences a caution chip carries: a delegation, what a login or a file authorisation lets whoever receives it do, what a request to vanish
+ * erases, a date that is not now, and a text too long to be drawn whole. They are fixed words written for what the bytes name, with nothing the page wrote in them (where a login logs in
+ * stays a row of the reading, which is the page's text). The sheet draws them as the browser's cautions, whatever an installed Crypto says of the same request.
  */
-export function nostrReadingWarnings (payload: Uint8Array): readonly string[] {
+export function nostrReadingWarnings (payload: Uint8Array, now = Date.now()): readonly string[] {
+  if (payload[0] === ENCRYPT) return drawn(new TextDecoder().decode(payload.subarray(33)), SHEET_TEXT_CHARS).cut ? [PART_NOT_SHOWN] : []
   const event = readNostrEvent(payload)
   if (event === null) return []
-  const login = event.kind === RELAY_LOGIN || event.kind === HTTP_LOGIN ? KINDS.get(event.kind)?.effect : undefined
-  const sentences = [login, event.tags.some((tag) => tag[0] === 'delegation') ? DELEGATION : undefined]
+  const warned = [VANISH, FILE_AUTHORISATION, RELAY_LOGIN, HTTP_LOGIN].includes(event.kind) ? KINDS.get(event.kind)?.effect : undefined
+  const sealed = KINDS.get(event.kind)?.sealed === true && NIP04_PAYLOAD.test(event.content)
+  const sentences = [
+    warned, event.tags.some((tag) => tag[0] === 'delegation') ? DELEGATION : undefined, dateSentence(event.created_at, now),
+    !sealed && drawn(event.content, SHEET_TEXT_CHARS).cut ? PART_NOT_SHOWN : undefined
+  ]
   return sentences.filter((sentence): sentence is string => sentence !== undefined).map((sentence) => sentence.replace(/\.$/, ''))
 }
 
+/** How far an event's date may be from the clock before the person is told of it. */
+const DATE_SLACK_MS = 10 * 60_000
 
-/** The start of `text` on one line, quoted, cut where its drawing passes `max` characters, with every character that draws as nothing or as a blank spelled out (`\u{2800}`) so none of it can hide what follows. */
-function preview (text: string, max = PREVIEW_CHARS): string {
-  const { text: start, cut } = clipDrawn(text.replace(LINE_BREAKS, ' ').replace(/\s+/g, ' ').trim(), max, spellQuoted)
-  return `"${start}${cut ? '...' : ''}"`
+/** The sentence that names an event's date when it is not close to `now`, else undefined. */
+function dateSentence (createdAt: number, now: number): string | undefined {
+  if (Math.abs(createdAt * 1000 - now) <= DATE_SLACK_MS) return undefined
+  const date = new Date(createdAt * 1000)
+  const when = Number.isNaN(date.getTime()) ? 'past any calendar' : `${date.toISOString().slice(0, 16).replace('T', ' ')} UTC`
+  return `It is dated ${when}, not the present time.`
+}
+
+/** `text` on one line with every hidden character spelled out, cut where its drawing passes `max` characters. */
+function drawn (text: string, max: number): { text: string, cut: boolean } {
+  return clipDrawn(text.replace(LINE_BREAKS, ' ').replace(/\s+/g, ' ').trim(), max, spellQuoted)
+}
+
+/** The start of `text`, quoted, so none of it can hide what follows; a cut one says so, and `counted` says how long the whole is. */
+function preview (text: string, max = PREVIEW_CHARS, counted = false): string {
+  const { text: start, cut } = drawn(text, max)
+  return `"${start}${cut ? '...' : ''}"${cut && counted ? ` (${[...text].length} characters in all)` : ''}`
 }
 
 function tagSummary (tags: NostrEventFields['tags']): string {
@@ -125,16 +157,37 @@ function loginTarget (event: NostrEventFields): string | null {
   return ''
 }
 
-function eventFacts (event: NostrEventFields): string | null {
+/** The values of the tags named `name`, quoted, the first few and a count of the rest. */
+function valuesOf (tags: NostrEventFields['tags'], name: string): string {
+  const values = tags.flatMap((tag) => tag[0] === name && tag[1] !== undefined ? [tag[1]] : [])
+  const shown = values.slice(0, TARGETS_SHOWN).map((value) => preview(value, TARGET_CHARS)).join(', ')
+  return values.length > TARGETS_SHOWN ? `${shown} and ${values.length - TARGETS_SHOWN} more` : shown
+}
+
+/** What a request to vanish or a file authorisation reaches, as sentences; none for another kind. */
+function reaches (event: NostrEventFields): string[] {
+  if (event.kind === VANISH) {
+    if (event.tags.some((tag) => tag[0] === 'relay' && tag[1] === ALL_RELAYS)) return [`Relays: all of them (${ALL_RELAYS}).`]
+    const relays = valuesOf(event.tags, 'relay')
+    return relays === '' ? [] : [`Relays: ${relays}.`]
+  }
+  if (event.kind !== FILE_AUTHORISATION) return []
+  return [['Action', valuesOf(event.tags, 't')], ['Server', valuesOf(event.tags, 'server')]].flatMap(([label, values]) => values === '' ? [] : [`${label}: ${values}.`])
+}
+
+function eventFacts (event: NostrEventFields, textChars: number, now: number | undefined): string | null {
   const info = KINDS.get(event.kind)
   const target = loginTarget(event)
   if (target === null) return null
   const parts = [`Sign ${info?.name ?? 'an event'} (kind ${event.kind}).`]
   if (info?.effect !== undefined) parts.push(info.effect)
+  const date = now === undefined ? undefined : dateSentence(event.created_at, now)
+  if (date !== undefined) parts.push(date)
   if (target !== '') parts.push(target)
+  parts.push(...reaches(event))
   if (event.tags.some((tag) => tag[0] === 'delegation')) parts.push(DELEGATION)
   if (info?.sealed === true && NIP04_PAYLOAD.test(event.content)) parts.push('Its text is encrypted.')
-  else if (event.content.length > 0) parts.push(`Text: ${preview(event.content)}.`)
+  else if (event.content.length > 0) parts.push(`Text: ${preview(event.content, textChars, true)}.`)
   if (event.tags.length > 0) parts.push(`Tags: ${tagSummary(event.tags)}.`)
   return parts.join(' ')
 }
@@ -155,7 +208,7 @@ export function nostrCipherFactsPayload (direction: 'encrypt' | 'decrypt', peerP
   return out
 }
 
-function cipherFacts (payload: Uint8Array): string | null {
+function cipherFacts (payload: Uint8Array, textChars: number): string | null {
   const peer = npubOf(payload.subarray(1, 33))
   const rest = payload.subarray(33)
   if (peer === null || payload.length < 34) return null
@@ -164,16 +217,19 @@ function cipherFacts (payload: Uint8Array): string | null {
   }
   let text: string
   try {
-    text = new TextDecoder('utf-8', { fatal: true }).decode(rest)
+    text = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(rest)
   } catch {
     return null
   }
-  return rest.length >= 1 && rest.length <= MAX_PLAINTEXT_BYTES ? `Encrypt a private message to ${peer}. Text: ${preview(text)}.` : null
+  return rest.length >= 1 && rest.length <= MAX_PLAINTEXT_BYTES ? `Encrypt a private message to ${peer}. Text: ${preview(text, textChars, true)}.` : null
 }
 
-/** The facts of a Nostr signing payload or of a private-message call. */
-export const decodeNostr: BuiltinDecoder = (payload) => {
-  if (payload[0] === ENCRYPT || payload[0] === DECRYPT) return cipherFacts(payload)
+/** The line of a Nostr signing payload or of a private-message call, its text drawn up to `textChars`; with `now`, a date that is not close to it is named. */
+export function nostrLine (payload: Uint8Array, textChars: number, now?: number): string | null {
+  if (payload[0] === ENCRYPT || payload[0] === DECRYPT) return cipherFacts(payload, textChars)
   const event = readNostrEvent(payload)
-  return event === null ? null : eventFacts(event)
+  return event === null ? null : eventFacts(event, textChars, now)
 }
+
+/** The facts of a Nostr signing payload or of a private-message call, in a line short enough for a decoder's. */
+export const decodeNostr: BuiltinDecoder = (payload) => nostrLine(payload, PREVIEW_CHARS)

@@ -22,10 +22,11 @@ An integration is filed under the identifier of what runs, not of the site that 
 - `sha256:<64 hex>` of its own file for a library or an extension, and for a component or a standard installed with no
   bundle pinned (one with a bundle pinned is filed by the bundle, as the other integrations of its site are);
 - `integration:decl:<64 hex>`, the SHA-256 of its declaration, for an integration that is only data (a score provider, a
-  catalogue, a search, a link scheme: no file of its own), even when its site's bundle was pinned: a declaration is all of its
+  catalogue, a search: no file of its own), even when its site's bundle was pinned: a declaration is all of its
   content, so it names it exactly, and the identifier does not depend on what else the install held. The declaration is the one
   Orivon's manifest reader returns for the type (only the keys the type defines, values as read), written with the keys of every
   object in UTF-16 code-unit order and no white space;
+- no identifier for a link scheme with no bundle pinned: its declaration does not name the site its links go to;
 - `integration:builtin:<name>` for an integration Orivon ships, where `<name>` is the name of its row, with the letters of a
   standard's row (`builtin:std-<CODE>`, an upper-case code) written in lower case. *Provisional*: it
   holds until Orivon's built-in integrations are published as packages beside the others, and they are then identified by

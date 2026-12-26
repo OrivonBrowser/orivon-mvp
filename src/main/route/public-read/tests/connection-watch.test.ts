@@ -187,6 +187,21 @@ describe('a send whose responses are judged by where they came from', () => {
     }
   })
 
+  it('sends nothing for an asker that has already left, and still takes the failure of its road', async () => {
+    const lost = vi.fn()
+    process.on('unhandledRejection', lost)
+    try {
+      const send = vi.fn(async () => page())
+      const checked = connectionChecked(send, { ledger: createConnectLedger(), road: async () => { throw new Error('no road') } })
+      await expect(checked(URL_A, { signal: AbortSignal.abort(new Error('left')) })).rejects.toThrow('left')
+      await new Promise<void>((resolve) => { setImmediate(resolve) })
+      expect(lost).not.toHaveBeenCalled()
+      expect(send).not.toHaveBeenCalled()
+    } finally {
+      process.off('unhandledRejection', lost)
+    }
+  })
+
   it('stops waiting for the road when the asker leaves, and sends nothing', async () => {
     const ledger = createConnectLedger()
     const send = vi.fn(async () => page())

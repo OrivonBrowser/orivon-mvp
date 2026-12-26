@@ -31,7 +31,8 @@ cover scripts that only a server vouches for, and the server can change them at 
 - **Once per grant.** A grant the person confirmed is not asked about again, however often the site loads from a server.
   A confirmation names a grant by its kind and patterns and lasts until Delete or Clear browsing data, even across a
   revoke: a grant given since with other patterns or of another kind is new and is asked about when it is held, and one
-  revoked and given again with the same patterns is still confirmed.
+  revoked and given again with the same patterns is still confirmed. On a page of a claimed scheme, whose origin another
+  integration can come to serve, a confirmation also names the integration that served it and holds only while that one does.
 - **When it asks.** Only in a tab showing the site. A background check of a site with no tab asks nothing and changes no
   grant, and is asked when the site is opened. A question being answered is not asked twice; a page load that starts under
   an open question closes it as Not now and is asked about once that is done.
@@ -73,7 +74,8 @@ else, and the grants stay exactly as they were.
 - A new broad grant given later (another kind, or other patterns) holds the site again.
 - A service worker the site registered earlier answers a navigation or a file from its own cache without the request
   reaching the verifier, so the hold cannot stop what the worker already stores. That cache holds only bytes that were
-  checked, because the verifier refuses a worker's script from a mount that is unchecked or unprotected, and takes a
+  checked, because the verifier refuses a worker's script from a load it did not check (an unchecked or unprotected
+  mount, or a name a node or resolver did not prove), and takes a
   site's workers and their caches off whenever the person's choice of where it loads from changes. What the worker does
   not have goes through the verifier and is held, so the first file it lacks shows the holding page and asks.
 - An installed app is served through the verifier until its own files are saved, and the loader passes the host's
@@ -85,7 +87,9 @@ else, and the grants stay exactly as they were.
 - A `content.http` record gives bytes anyone on the path can change a secure origin that holds the name's grants. This
   hold and the red Unprotected mark are what stand against that; the hold runs the same for both rows.
 - The hold is a property of the load, not of the page: it holds the first step of the walk that cannot be checked, so a
-  source added later that cannot be checked is held without a change here.
+  source added later that cannot be checked is held without a change here. Whether a step can be checked is not always
+  known before it is mounted (a source that reports no identity, a record that names a key): such a mount is held when it
+  comes back unchecked, after its source was asked and before a file of it is served.
 
 ## Reversibility
 

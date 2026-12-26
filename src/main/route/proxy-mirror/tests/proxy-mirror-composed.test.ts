@@ -57,7 +57,7 @@ function sourceOf (config: SystemProxyConfig): string {
   return Buffer.from((config.pacScript ?? '').split(',')[1] ?? '', 'base64').toString('latin1')
 }
 
-function setup (settings: SystemSettings = MANUAL, options: { routing?: NameRouting | undefined, source?: SettingsSourceName, environment?: Record<string, string> } = {}): { mirror: ProxyMirror, world: World, lines: string[] } {
+function setup (settings: SystemSettings = MANUAL, options: { routing?: NameRouting | undefined, source?: SettingsSourceName, environment?: Record<string, string>, discovered?: string } = {}): { mirror: ProxyMirror, world: World, lines: string[] } {
   const world: World = { settings, routing: 'routing' in options ? options.routing : routing(), systemSays: () => undefined, applied: [], set: [], asked: [], checked: [], hangCheck: false, detectsProxy: false, reads: 0 }
   const lines: string[] = []
   let checking: SystemProxyConfig | undefined
@@ -65,7 +65,8 @@ function setup (settings: SystemSettings = MANUAL, options: { routing?: NameRout
     source: options.source ?? 'gnome',
     environment: options.environment ?? {},
     read: async () => { world.reads += 1; return world.settings },
-    fetchScript: async () => SCRIPT_TEXT,
+    fetchScript: async () => options.discovered ?? SCRIPT_TEXT,
+    ...(options.discovered === undefined ? {} : { discover: async () => ['http://wpad.corp.test/wpad.dat'] }),
     systemAnswer: async (url) => { world.asked.push(url); return systemOf(world, url) },
     check: {
       set: async (config) => { world.set.push(config); checking = config },
@@ -248,6 +249,17 @@ describe('the other settings where the name front listens', () => {
     await finds.mirror.start()
     expect(finds.mirror.status()).toMatchObject({ mode: 'detect', state: 'system', reason: 'detect', config: 'system' })
     finds.mirror.stop()
+  })
+
+  it('a script detection finds is composed even while the ordinary addresses go direct, so the hosts it proxies are still proxied', async () => {
+    const some = 'function FindProxyForURL (url, host) { return host === "intranet.test" ? "PROXY gate.test:8080" : "DIRECT" }'
+    const { mirror } = setup({ kind: 'detect' }, { discovered: some })
+    await mirror.start()
+    expect(mirror.status()).toMatchObject({ mode: 'detect', state: 'mirrored', config: 'composed', composedFrom: 'discovered' })
+    expect(sessionsAnswer(mirror, 'https://intranet.test/')).toBe('PROXY gate.test:8080')
+    expect(sessionsAnswer(mirror, 'https://ordinary.test/')).toBe('DIRECT')
+    expect(sessionsAnswer(mirror, 'https://x.eth/')).toBe(FRONT)
+    mirror.stop()
   })
 
   it('a script the system names is fetched and composed: the front for a name on the integration path, its own answer for the rest', async () => {

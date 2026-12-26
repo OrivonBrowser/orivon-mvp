@@ -196,6 +196,8 @@ export interface Broker extends BrokerPresenceGrants {
     socketUsageSync(origin: string): SocketUsage
     /** Whether a system proxy applies to a direct dial of `host`:`port` by `origin`'s app (T20); false for a routed app, or a page whose `way` is routed. The loader dials with Node, which never sees the proxy, so it asks. Never throws. */
     reachBypassesProxy(origin: string, host: string, port: number, way?: CallWay): Promise<boolean>
+    /** `ownLoopbackPort`, for the loader's reach, which dials for itself. With no `caller`, a port only one integration may dial is held too. */
+    ownsLoopbackPort(port: number, caller?: string): boolean
     /** The TLS listeners `origin` holds now, for `orivon://report`: port, scope, certificate subject and expiry, handshakes failed and the last error code, never key material (security-model.md T11d). Allocates nothing and never throws. */
     tlsListenersSync(origin: string): readonly TlsListenerReport[]
     /**
@@ -319,7 +321,7 @@ export interface Broker extends BrokerPresenceGrants {
   registerApp(origin: string, manifest: Manifest): Promise<void>
   /**
    * Takes an app away as if the broker had never been asked: every grant revoked (and its handles closed), the
-   * registration and the version floor deleted, in memory and on disk. Rejects, leaving the registration, when a grant could not be revoked.
+   * registration and the version floor deleted, in memory and on disk. Rejects, leaving the registration, when a grant could not be revoked or a stored record could not be deleted.
    */
   forgetOrigin(origin: string): Promise<void>
   /**

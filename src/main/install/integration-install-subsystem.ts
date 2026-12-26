@@ -19,7 +19,7 @@ import { agentsOn, setAgentsOn } from '../integrations/agent-switch.js'
 import { isTurnedOff } from '../integrations/turned-off.js'
 import { createIntegrationInstall } from '../integrations/integration-install.js'
 import { forgetPrincipalFiles } from '../integrations/principal-files.js'
-import { forgetWalletOf, walletOwing } from '../integrations/principal-wallet.js'
+import { accountServedOf, forgetWalletOf, walletOwing } from '../integrations/principal-wallet.js'
 import { createPackageNames } from '../integrations/package-names.js'
 import { failureDetail, noteProblem } from '../diagnostics/problem-hook.js'
 import { holdWebContent } from '../startup/web-ready.js'
@@ -69,11 +69,12 @@ import { createDecoderHost } from '../standards/decoder-host/decoder-host-launch
 import { createDecoderRunner } from '../standards/decoder-runner.js'
 import type { DecoderRunner } from '../standards/decoder-runner.js'
 import { electronFetch } from '../../loader/electron/fetch.js'
-import { electronResolveHost } from '../../loader/electron/resolve.js'
+import { electronResolveSite } from '../../loader/electron/resolve.js'
 import { verifierDnslinkValues } from '../verifier/verifier-subsystem.js'
 import { firstLookDelayMs, updateWatchMs } from '../verifier/test-seam.js'
 import { dialogCallerFor } from './dialog-caller.js'
 import { siteExtensionsOf } from './site-extensions.js'
+import { updateHostsOf } from './update-hosts.js'
 import { installIntegrationInstallTestHook } from './integration-install-test-hook.js'
 import { INTEGRATION_CHECK_MS, startUpdateWatch } from './update-watch.js'
 import { integrationWatchPaused } from './watch-paused.js'
@@ -83,6 +84,8 @@ import { onTheFlySinks } from '../integrations/on-the-fly-sinks.js'
 // What the rest of the browser takes from `../preinstalled/`, which only this file imports: how long web pages wait for the packets, the origins the build lists and the names of the preference files its packets list, which only read,
 // and the one helper that copies those files into a private session, which writes inside that session's own directory. None of them adds a site or starts anything on import.
 export { paymentCarriesOf, preinstalledOrigins } from '../preinstalled/listed.js'
+/** The origins of the packages this run lists and adds (a test build's stand-ins included), which the registry hands a key back to. */
+export const listedPacketOrigins = (): readonly string[] => addsOf(listedSites().packets).map(({ origin }) => origin)
 export { carryPreferencesOrExit, preferenceFilesOf } from '../preinstalled/preference-files.js'
 
 /** A first look soon after the start, for what changed while the browser was closed. */
@@ -111,7 +114,7 @@ export const integrationInstallSubsystem: Subsystem = {
     }
     // The lines that name a site or an integration go through the cut a private session writes its lines with: the principal is its kind and a hash, and an address is cut to its kind of site.
     const { warn: say, failed: sayFailed } = onTheFlySinks(ctx.privateSession)
-    const bundles = createIntegrationBundles({ userData: ctx.app.getPath('userData'), fetch: electronFetch, resolve: electronResolveHost, now: () => Date.now(), named: () => bundlesNamedBy(integrations.grants) })
+    const bundles = createIntegrationBundles({ userData: ctx.app.getPath('userData'), fetch: electronFetch, resolve: electronResolveSite, now: () => Date.now(), named: () => bundlesNamedBy(integrations.grants) })
     // The host that runs a decoder is forked on the first decode, so a start that adds no standard never forks it.
     let runner: DecoderRunner | undefined
     const decoders: Pick<DecoderRunner, 'checkVectors'> = {
@@ -183,6 +186,8 @@ export const integrationInstallSubsystem: Subsystem = {
       // With the grants, before the row is unlisted: what the wallet holds under the principal (its connections, and what it may use of an Account), and nothing of the site's or of another declaration's.
       // A wallet that is not running has the forget written down for its next start, so it never keeps an integration from being removed; a private window writes nothing down, and its removals are refused.
       forgetWallet: (principal: Principal, oweIfDown: boolean) => forgetWalletOf(principal, undefined, oweIfDown && !ctx.privateSession ? walletOwing(ctx.app.getPath('userData')) : undefined),
+      // Sites that used a removed Account lose their grant of the wallet code and their choice, so they can be connected again.
+      accountServed: async (entryId: string) => await accountServedOf(entryId, ctx.app.getPath('userData'), ctx.broker?.use),
       // Likewise after the row is unlisted: the folder `orivon.fs` confined the integration to, so a reinstall of the same declaration finds it empty. Its grants in the broker's ledger go before the row, with the code grants (`broker` above).
       forgetFiles: async (principal: Principal) => { await forgetPrincipalFiles(ctx.app.getPath('userData'), principal) },
       // Once the row is unlisted: the id its own calls were handed ends, and the pages that kept something under it are told to let go of it.
@@ -201,7 +206,7 @@ export const integrationInstallSubsystem: Subsystem = {
     // Shared with the first-start pre-install, so it never overlaps an install or a removal.
     const turns = createTurns()
     const updateExtras: UpdateExtras = {
-      hosts: { sleep: async (principal) => { await ctx.integrationHost?.sleep(principal) }, end: async (principal) => { await ctx.integrationHost?.end(principal) } },
+      hosts: updateHostsOf(() => ctx.integrationHost),
       relaunch: async () => { await ctx.integrationHost?.launch() },
       addressesHeld: async (row) => await (seatedCryptoReplace()?.addressesHeld(row) ?? { addresses: [], unchecked: [EVERY_SITE] }),
       publisher,

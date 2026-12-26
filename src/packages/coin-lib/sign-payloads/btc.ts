@@ -8,7 +8,7 @@ import { signSimple } from '../btc/bip322.js'
 import { keyPaysTo, messageDigest, messageSignature, readMessageRequest } from '../btc/bip137.js'
 import { readMessagePayload } from '../btc/message-frame.js'
 import { btcPath, coinOf, ECDSA_SCHEME, KIND_OF_PURPOSE, parseBtcPath, readOwnIndexes, sameAccount, SCHNORR_SCHEME, type BtcPath } from '../btc/btc-paths.js'
-import { derivationsOf, readPsbt, signsHashType, viewInputs, type Derivation, type InputView } from '../btc/psbt-inspect.js'
+import { derivationsOf, isMessageProof, readPsbt, signsHashType, viewInputs, type Derivation, type InputView } from '../btc/psbt-inspect.js'
 import { finishRefund, inspectSwapRefund, parseSwapRefundPath, payeeIsKey, readRefundPayee, refundDigest } from '../btc/swap-refund.js'
 import type { InspectedRefund } from '../btc/swap-refund.js'
 import { BTC_BIP137, BTC_BIP322, BTC_PSBT, BTC_SWAP_REFUND } from '../btc/payload-types.js'
@@ -110,6 +110,8 @@ function signPsbt (request: SignRequest, signer: BtcSigner): BtcSignResult {
   const refunds = new Set(named)
   const kind = KIND_OF_PURPOSE[requested.purpose]
   if (tx === null) return refuse('unreadable')
+  // A message is signed over its own words (`btc-bip322`), never as a transaction nobody was told is one.
+  if (isMessageProof(tx)) return refuse('unsupported')
   // A script-path spend is the swap refund's alone: the keys of the Account's addresses sign by the key path, whatever leaf a PSBT carries.
   if (Array.from({ length: tx.inputsLength }, (_, index) => tx.getInput(index)).some((input) => input.tapLeafScript !== undefined && input.tapLeafScript.length > 0)) return refuse('unsupported')
   const views = viewInputs(tx)

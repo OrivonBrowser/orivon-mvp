@@ -199,3 +199,27 @@ describe('cutting the text to what an answer carries', () => {
     expect(page.text.length).toBeLessThanOrEqual(MAX_PAGE_TEXT)
   })
 })
+
+describe('a page with a very long run of blanks', () => {
+  const blanks = ' \t'.repeat(500_000)
+
+  it.each([['plain', `a${blanks}b \n c`], ['html', `<html><body><pre>a${blanks.slice(0, 400_000)}b</pre></body></html>`]] as const)('%s is read in a moment', (kind, page) => {
+    const began = performance.now()
+    expect(pageText(page, kind, BASE).text.startsWith('a')).toBe(true)
+    expect(performance.now() - began).toBeLessThan(2000)
+  }, 60_000)
+
+  it('still loses the blanks that end a line', () => {
+    expect(pageText('a \t \nb', 'plain', BASE).text).toBe('a\nb')
+  })
+})
+
+describe('a page of very many links', () => {
+  it('stops writing their addresses past a bound, keeps their words and says it was cut', () => {
+    const base = `https://pages.example/${'d/'.repeat(900)}`
+    const result = pageText(html(`<p>${'<a href="x">w</a> '.repeat(5000)}</p><p>Last words.</p>`), 'html', base)
+    expect(result.cut).toBe(true)
+    expect(result.text.split(base).length - 1).toBeLessThan(150)
+    expect(cutDeep(html('<a href="x">w</a>')).cut).toBe(false)
+  })
+})

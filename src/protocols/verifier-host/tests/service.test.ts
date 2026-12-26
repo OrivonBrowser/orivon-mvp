@@ -63,12 +63,12 @@ async function hostOver (gw: FakeGateway, overrides: Partial<HostConfig> = {}, m
   return { host, reader, posted: made.posted }
 }
 
-async function get (port: number, host: string, path = '/', partition = `https://${host}`, extra: Record<string, string> = {}): Promise<{ status: number, body: string, location?: string | undefined }> {
+async function get (port: number, host: string, path = '/', partition = `https://${host}`, extra: Record<string, string> = {}): Promise<{ status: number, body: string, location?: string | undefined, opener?: string | undefined }> {
   return await new Promise((resolve, reject) => {
     request({ host: '127.0.0.1', port, path, servername: host, rejectUnauthorized: false, headers: { host, 'x-orivon-partition': partition, ...extra } }, (res) => {
       let body = ''
       res.on('data', (c: Buffer) => { body += c.toString() })
-      res.on('end', () => { resolve({ status: res.statusCode ?? 0, body, ...(res.headers.location === undefined ? {} : { location: res.headers.location }) }) })
+      res.on('end', () => { resolve({ status: res.statusCode ?? 0, body, ...(res.headers.location === undefined ? {} : { location: res.headers.location }), opener: res.headers['cross-origin-opener-policy'] as string | undefined }) })
     }).on('error', reject).end()
   })
 }
@@ -125,6 +125,8 @@ describe('startHost with the IPFS package\'s rows', () => {
     const { host } = await hostOver(gw)
     const refused = await get(host.port, 'fixture.eth', '/', undefined, DOCUMENT)
     expect(refused.status).toBe(502)
+    // Only the tab that shows it can read the page that carries the yes: no window that opened it.
+    expect(refused.opener).toBe('noopener-allow-popups')
     expect(gw.requests.every((url) => url.startsWith(`${NODE}/`))).toBe(true)
     gw.requests.length = 0
     const href = offerOf(refused.body)

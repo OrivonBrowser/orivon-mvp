@@ -97,6 +97,7 @@ function restrictedTo (entry: IntegrationEntry, provider: CodeProvider, registry
     keys: [entry.key],
     ...(provider.groups === undefined ? {} : { groups: provider.groups }),
     ...(provider.servesTunnel === undefined ? {} : { servesTunnel: provider.servesTunnel }),
+    ...(provider.onlyReads === undefined ? {} : { onlyReads: provider.onlyReads }),
     call: async (code, fn, args, context) => {
       const result = await provider.call(code, fn, args, context)
       return names && answersWithProvenance(registry, code, fn) ? sourcedBy(entry, result) : result

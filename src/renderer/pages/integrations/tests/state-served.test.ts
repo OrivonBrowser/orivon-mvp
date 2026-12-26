@@ -25,6 +25,18 @@ function stateOver (...lists: Snapshot[]): PageState {
 
 const listedUnderRead = (state: PageState): string[] => servedRowsOf(state.snapshot, state.snapshot.groups[1] as IntegrationGroup).map((each) => `${each.id}:${each.state}`)
 
+describe('a change main announces while the page is still reading', () => {
+  it('reaches a listener, though the first read has not answered yet', async () => {
+    let announce: (topic: string) => void = () => {}
+    const bridge: OrivonInternal = { page: 'settings', platform: 'linux', request: async () => { announce('integrations.changed'); return undefined }, onEvent: (listener) => { announce = listener as (topic: string) => void; return () => {} } }
+    const state = new PageState(bridge)
+    let heard = 0
+    state.onChange(() => { heard += 1 })
+    await state.load()
+    expect(heard).toBeGreaterThan(0)
+  })
+})
+
 describe('the copies a group lists as serving it, across the page\'s reads', () => {
   it('keeps a copy listed after it is switched off, however many reads follow, and lists it as on once it is switched on again', async () => {
     const state = stateOver(sent('on'), sent('off'), sent('off'), sent('on'))

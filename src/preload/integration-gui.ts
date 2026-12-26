@@ -15,6 +15,7 @@ import { installSurfaceErrors } from './surface/main-world-errors.js'
 
 /** Runs in the page's own world, from its source text. No window is returned: the tab is the browser's and the page holds nothing of it. */
 function openThroughTheBrowser (ask: (address: string) => void): void {
+  'strict in the page'
   window.open = (address?: string | URL): null => {
     if (address !== undefined && String(address) !== '') ask(new URL(String(address), document.baseURI).href)
     return null

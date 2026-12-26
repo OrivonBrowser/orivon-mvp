@@ -16,6 +16,7 @@ export function installOrivon (
   /** As the attribution installer's: false only in the child host's preload. */
   attributeCallers = true
 ): void {
+  'strict in the page'
   // Taken and removed before anything else: the slot is for the installers alone.
   const slot = target as Record<symbol, SurfaceBuilders | undefined>
   const {

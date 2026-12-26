@@ -43,7 +43,7 @@ function fakeTab (): any {
   return tab
 }
 
-function setup (impl: Record<string, unknown> = {}): { store: any, tabs: any, call: (name: string, event: unknown, ...args: unknown[]) => any, events: Array<[string, ...unknown[]]> } {
+function setup (impl: Record<string, unknown> = {}): { store: any, tabs: any, call: (name: string, event: unknown, ...args: unknown[]) => any, events: Array<[string, ...unknown[]]>, handlers: Map<string, (...args: any[]) => unknown> } {
   const handlers = new Map<string, (...args: any[]) => unknown>()
   const events: Array<[string, ...unknown[]]> = []
   const router = {
@@ -52,7 +52,7 @@ function setup (impl: Record<string, unknown> = {}): { store: any, tabs: any, ca
   }
   const store = new ExtensionStore(impl as never)
   const tabs = new TabsAPI({ router, store, session: {} } as never)
-  return { store, tabs, events, call: (name, event, ...args) => handlers.get(name)?.(event, ...args) }
+  return { store, tabs, events, handlers, call: (name, event, ...args) => handlers.get(name)?.(event, ...args) }
 }
 
 const extensionEvent = (sender: unknown = {}): any => ({ type: 'frame', sender, extension: { id: 'x', manifest: {} } })
@@ -380,5 +380,57 @@ describe('the windows an extension can tell apart (UPSTREAM.md patch 75)', () =>
       await call('windows.update', normal.id, props)
       expect(updated).toEqual([props])
     })
+  })
+})
+
+describe('chrome.windows answers', () => {
+  function movable (): any {
+    const handlers = new Map<string, () => void>()
+    const state = { focused: false, position: [0, 0], size: [800, 600] }
+    return Object.assign(fakeWindow(), {
+      state,
+      handlers,
+      on: (name: string, fn: () => void) => { handlers.set(name, fn) },
+      getPosition: () => state.position,
+      getSize: () => state.size,
+      isFocused: () => state.focused,
+      isMaximized: () => false,
+      isMinimized: () => false,
+      isFullScreen: () => false,
+      isAlwaysOnTop: () => false
+    })
+  }
+
+  function withWindows (): { ctl: ReturnType<typeof setup>, win: any, tab: any } {
+    const ctl = setup()
+    new WindowsAPI({ router: { apiHandler: () => (name: string, fn: (...args: any[]) => unknown) => { ctl.handlers.set(name, fn) }, broadcastEvent: (name: string, ...args: unknown[]) => { ctl.events.push([name, ...args]) } }, store: ctl.store, session: { isPersistent: () => true } } as never)
+    const win = movable()
+    const tab = fakeTab()
+    ctl.store.addTab(tab, win)
+    return { ctl, win, tab }
+  }
+
+  it('lists the tabs, the focus and the bounds a window has now', () => {
+    const { ctl, win, tab } = withWindows()
+    Object.assign(win.state, { focused: true, position: [5, 6], size: [300, 200] })
+    const [first] = ctl.call('windows.getAll', extensionEvent(), { populate: true })
+    expect(first).toMatchObject({ focused: true, left: 5, top: 6, width: 300, height: 200 })
+    expect(first.tabs.map((t: any) => t.id)).toEqual([tab.id])
+  })
+
+  it('leaves out a window that is destroyed', () => {
+    const { ctl, win } = withWindows()
+    win.isDestroyed = () => true
+    expect(ctl.call('windows.getAll', extensionEvent())).toEqual([])
+  })
+
+  it('announces new bounds on a resize and on a move', () => {
+    const { ctl, win } = withWindows()
+    win.state.size = [100, 100]
+    win.handlers.get('resize')?.()
+    win.state.position = [9, 9]
+    win.handlers.get('move')?.()
+    const changes = ctl.events.filter(([name]) => name === 'windows.onBoundsChanged').map(([, details]) => details)
+    expect(changes).toMatchObject([{ width: 100 }, { left: 9 }])
   })
 })

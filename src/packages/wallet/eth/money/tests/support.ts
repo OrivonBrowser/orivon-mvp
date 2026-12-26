@@ -20,6 +20,8 @@ export interface Chain {
   readonly answers: Record<string, Answer>
   /** Whether the node says it checked what it answered; a read asked `only` of a node that does not fails. */
   proves: boolean
+  /** Set for a node that marks an answer of "no such thing" as proven, which nothing can check. */
+  provesAbsence?: boolean
   /** The functions the node answers with no proof though it proves the others: history older than it can check. */
   readonly unchecked: Set<string>
   /** Codes `use` answers null for. */
@@ -63,7 +65,8 @@ export function moneyOver (world: Chain): (fn: string, ...args: unknown[]) => Pr
         if (answer === undefined) throw new Error(`no answer for ${String(name)}`)
         const value = await answer(args)
         if (options?.proof === undefined) return value
-        const proven = world.proves && !world.unchecked.has(String(name))
+        // As a real node: nothing it could check says that a transaction does not exist.
+        const proven = world.proves && (value !== null || world.provesAbsence === true) && !world.unchecked.has(String(name))
         if (options.proof === 'only' && !proven) throw new Error('no provider proves')
         return { value, proven }
       }

@@ -223,7 +223,7 @@ export function readHeld (written: unknown, knownExecutors: ReadonlySet<string>)
   if (typeof txid !== 'string' || !TXID.test(txid) || !natural(signedAt)) return undefined
   const expected = readExpected(value['expected'])
   if (expected === undefined) return undefined
-  const { chainId, nonce, broadcastAt, seenAt, intentAt, arrivedLate, unchecked, ending, failure, delivered, confirmations, refundAfterBlock, preimage, refundHex, payout } = value
+  const { chainId, nonce, broadcastAt, seenAt, intentAt, arrivedLate, unchecked, ending, failure, delivered, confirmations, refundAfterBlock, preimage, refundHex, payout, paidBy } = value
   if (chainId !== undefined && !natural(chainId)) return undefined
   if (nonce !== undefined && !natural(nonce)) return undefined
   if (broadcastAt !== undefined && !natural(broadcastAt)) return undefined
@@ -237,6 +237,7 @@ export function readHeld (written: unknown, knownExecutors: ReadonlySet<string>)
   if (refundAfterBlock !== undefined && !natural(refundAfterBlock)) return undefined
   if (refundHex !== undefined && (typeof refundHex !== 'string' || refundHex.length > MAX_SIGNED_HEX || !HEX.test(refundHex))) return undefined
   if (payout !== undefined && (typeof payout !== 'string' || !PAYOUT.test(payout))) return undefined
+  if (paidBy !== undefined && (typeof paidBy !== 'string' || !TXID.test(paidBy))) return undefined
   if (preimage !== undefined && (typeof preimage !== 'string' || !PREIMAGE.test(preimage))) return undefined
   const progress = isObject(confirmations) && natural(confirmations['have'], 1_000_000) && natural(confirmations['need'], 1_000_000) ? { have: confirmations['have'], need: confirmations['need'] } : undefined
   if (confirmations !== undefined && progress === undefined) return undefined
@@ -270,7 +271,8 @@ export function readHeld (written: unknown, knownExecutors: ReadonlySet<string>)
     ...(refundAfterBlock === undefined ? {} : { refundAfterBlock: refundAfterBlock as number }),
     ...(refundHex === undefined ? {} : { refundHex: refundHex as string }),
     ...(preimage === undefined ? {} : { preimage: preimage as string }),
-    ...(payout === undefined ? {} : { payout: payout as string })
+    ...(payout === undefined ? {} : { payout: payout as string }),
+    ...(paidBy === undefined ? {} : { paidBy: paidBy as string })
   }
   return held
 }

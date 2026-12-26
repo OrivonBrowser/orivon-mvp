@@ -728,3 +728,24 @@ describe('absurd sizes and deeply nested junk', () => {
     expect(reason(parseManifest('{not json'))).toMatch(/not valid JSON/)
   })
 })
+
+describe('a name that is both a file and a folder', () => {
+  it.each([
+    ['two assets', { assets: ['docs', 'docs/intro.html'] }],
+    ['two assets, the folder first', { assets: ['docs/intro.html', 'docs'] }],
+    ['the entry and an asset', { entry: 'docs', assets: ['docs/a/b.js'] }],
+    ['a folder the manifest itself lives in', { assets: ['.well-known'] }],
+    ['two spellings of one name', { assets: ['Docs', 'docs/intro.html'] }]
+  ])('refuses %s', (_name, extra) => {
+    expect(reason(parseManifest(minimal(extra)))).toMatch(/both as a file and as a folder/)
+  })
+
+  it('reads back an installed bundle whose names differ only in case, as this disk holds them', () => {
+    expect(parseManifest(minimal({ assets: ['Docs', 'docs/intro.html'] }), { pinned: true }).ok).toBe(true)
+    expect(reason(parseManifest(minimal({ assets: ['docs', 'docs/intro.html'] }), { pinned: true }))).toMatch(/both as a file and as a folder/)
+  })
+
+  it('accepts names that only begin alike', () => {
+    expect(parseManifest(minimal({ assets: ['docs.html', 'docs-old/a.js', 'docs2/intro.html'] })).ok).toBe(true)
+  })
+})

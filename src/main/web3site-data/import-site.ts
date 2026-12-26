@@ -6,6 +6,7 @@ import type { CodeGrantPlan } from '../../broker/use-contracts.js'
 import type { FactsOf } from '../consent/code-grant-words.js'
 import { pairsOf } from '../consent/code-row-pairs.js'
 import type { RowPairs } from '../consent/code-row-pairs.js'
+import type { RiskLevel } from '../consent/risk-scale.js'
 import { MAX_CHOICES } from '../shell/question/question-spec.js'
 import type { QuestionResult, QuestionSpec } from '../shell/question/question-spec.js'
 import type { StorageSource } from '../site-storage/site-storage-runner.js'
@@ -54,6 +55,9 @@ export interface PermissionRow {
   readonly canTurnOn: boolean
   readonly warning: boolean
   readonly message: string
+  readonly detail?: string
+  /** The level the risk table gives what the row offers. */
+  readonly risk: RiskLevel
   /** What the row offered, handed back so the switch can tell the manifest moved meanwhile. */
   readonly patterns: readonly string[]
 }
@@ -244,7 +248,7 @@ async function restorePermissions<C> (deps: ImportDeps<C>, origin: string, archi
     return { count: 0, notRegistered: false }
   }
   const answer = await deps.ask(permissionsQuestion(deps.display(origin), {
-    rows: offered.map((row) => ({ capability: row.capability, message: row.message, warning: row.warning })),
+    rows: offered.map((row) => ({ capability: row.capability, message: row.message, warning: row.warning, risk: row.risk, ...(row.detail === undefined ? {} : { detail: row.detail }) })),
     notOffered: held.size - offered.length,
     linkSchemes: usableSchemes(archived.linkSchemes),
     codeChoices: codes.choices,

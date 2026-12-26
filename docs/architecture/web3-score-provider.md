@@ -331,14 +331,15 @@ update of the site. An integration is filed under the identifier of what it is, 
 | Installed with its site's bundle pinned | `integration:<64 hex>#<declaration id>`: the bundle hash without its `sha256:`, a `#`, and the id its declaration gives it (lower-case letters, digits, `.`, `_` and `-`, at most 64 characters, the first a letter or a digit) |
 | A library or an extension: one file pinned by its own hash | `sha256:<64 hex>`: the SHA-256 of that file |
 | A component or a standard with a file of its own, installed without its site's bundle pinned | `sha256:<64 hex>`: the SHA-256 of that file |
-| Only data (a score provider, a catalogue, a search, a link scheme: no code bundle and no file) | `integration:decl:<64 hex>`: the SHA-256 of its declaration as Orivon's manifest reader returns it (see below), even when its site's bundle was pinned |
+| Only data (a score provider, a catalogue, a search: no code bundle and no file) | `integration:decl:<64 hex>`: the SHA-256 of its declaration as Orivon's manifest reader returns it (see below), even when its site's bundle was pinned |
 | Shipped with Orivon | `integration:builtin:<name>`: `builtin:` and the name of its row, in the characters of a declaration id. The row of a standard is `builtin:std-<CODE>`, with the standard's code in upper case; its identifier writes the letters in lower case (`integration:builtin:std-eth_0_1` for `ETH_0_1`), and a row id that is already lower case is unchanged. Codes are upper-case letters, digits and `_`, so two standards never share an identifier |
 
 Which one an integration has is the first of these that fits, in this order: a library or an extension is its file; one with no
 code (data only, no file of its own) is its declaration, even when its site's bundle was pinned, so that its identifier does not
 depend on what else the install held or change at an update of the site; any other integration whose site's bundle was pinned is that bundle's, so a component that also names its own file is filed by the
 bundle, as the other integrations of its site are; one with only a file of its own is that file; one with neither is its
-declaration. The hashed declaration is the one Orivon's manifest reader returns for the type: only the keys the type defines (a key it does
+declaration. A link scheme is the exception to that last form: its links go to the site that offers it, which its declaration
+does not name, so a link scheme with no bundle pinned has no identifier. The hashed declaration is the one Orivon's manifest reader returns for the type: only the keys the type defines (a key it does
 not know is dropped), the values as read. Its canonical JSON has the keys of every object in UTF-16 code-unit order and no
 white space, the text a module is hashed as. For `{"type":"web3-score","id":"scores","name":"Scores","address":"https://scores.example/score"}` the text is
 `{"address":"https://scores.example/score","id":"scores","name":"Scores","type":"web3-score"}` and the identifier is
@@ -378,6 +379,11 @@ The 64 digits are the keccak-256 of the contract's *code shape*:
 The 40 digits are the address in the contract's own ERC-1967 implementation slot,
 `0x360894a13ba1a3210667c828492db98dca3e2076cc3735a920a3ca505d382bbc`. They are left out when the slot holds zero. A slot whose
 word has any of its upper 12 bytes set does not hold an address, and a contract with such a slot has no `evmcode` identifier.
+
+A contract whose ERC-1967 beacon slot,
+`0xa3f0ad74e5423aebfd80d3ef4346578335a9a72aeaee59ff6cb3582b35133d50`, is not zero has no `evmcode` identifier: what runs is
+the beacon's choice, not the code's. A provider files none for any other proxy that keeps its target in another slot either:
+the identifier names the code of the proxy, not what it runs, and a client cannot tell such a proxy apart.
 
 For the clone of `0x8e77da0dab32efcc1c75e0bd0e17680ebe0b1414` whose slot holds
 `0x000000000000000000000000faa23592aca10a6d8875b18ea86954e8eb6d8d72`, the identifier is
@@ -732,7 +738,8 @@ What follows bounds this build of Orivon, not the standard.
 - **An update at a name is verified by an evaluation.** For an installed app whose name moved, the
   provider is asked for the new CID without waiting: an evaluation at any level, no lower than the
   pinned CID's, with a newer version, the name bound (listed by the evaluation, or the manifest's
-  `domain` when the evaluation lists no names) and the pointers verified, turns the notice
+  `domain` when the evaluation lists no names), the pointers verified and no warning from any
+  provider, turns the notice
   into the question "switch to the new version?". No evaluation, no provider or an unreachable one
   leaves the notice and the key icon's Trust & Force update (`ADR-0056`).
 - **Softens a high-risk colour, never what a site may do.** When the judged Level 4 the shield shows is the first
@@ -853,10 +860,10 @@ What follows bounds this build of Orivon, not the standard.
   another's. Each provider's row under Scores in Integrations has a switch, "Use its block list", on by default: switched off, that
   provider's list is not fetched and not matched, and the others still are. A provider that is turned off is not asked at
   all, so its list is not used either. The switch is `web3.scoreFilterOff`, which holds the ids of the rows whose list is off.
-- **Subresources only.** A request is cancelled when a page of a tab made it and it is not the page itself: scripts, images,
+- **Subresources only.** A request is cancelled when a page of a tab, or a website's service worker, made it and it is not the page itself: scripts, images,
   frames, `fetch` and `XMLHttpRequest`, WebSockets. The address a person opens is never cancelled, so a site a list names still opens,
-  with its blocked parts missing. A request the browser makes for itself, one an extension makes, and one a service worker makes (which no
-  tab's request carries) are not cancelled.
+  with its blocked parts missing. A request the browser makes for itself and one an extension makes are not cancelled, and one with no tab
+  behind it is not counted.
 - **In every session a website runs in:** the shared session and the tunnel and direct profiles. The handler runs after the
   extensions' own: uBlock Origin and any other blocker keep blocking their own lists, the block lists cancel what is left, and only that is counted.
 - **The site info says how many.** For the tab it is about, "Blocked 3 requests (Web3 Score block lists)" counts what the lists cancelled
@@ -875,9 +882,9 @@ or "Operation not rated", the Web3 Score of the contract the operation calls.
 - **By address, then by code.** For each provider, an entry under the contract's `caip10:` identifier wins. Only a provider with no entry
   for the address is asked for the `evmcode:` identifier ([Code identifiers](#code-identifiers)) of the contract's code, and an entry
   found there counts as any judged entry does: in the mix, in the words and in the risk label. The identifier is read once for a
-  confirmation and only from proven answers: the Ethereum light client (the Helios package) checks the contract's code, then the implementation in its
-  ERC-1967 slot at the block the code was read at, and an answer from any other node, an unproven one, an account without code, a slot
-  that does not hold an address, or a read that has not finished after 1.2 seconds, gives no identifier and no lookup. That is never an
+  confirmation and only from proven answers: the Ethereum light client (the Helios package) checks the contract's code, then the implementation and beacon
+  in its ERC-1967 slots at the block the code was read at, and an answer from any other node, an unproven one, an account without code, a slot
+  that does not hold an address, a beacon slot that is not zero, or a read that has not finished after 1.2 seconds, gives no identifier and no lookup. That is never an
   error the person sees: the contract reads as it did without the code. The read starts with the lookups by address, and the whole
   confirmation still waits 1.5 seconds at most; a provider whose second lookup has not answered by then is passed over like any other.
   The main log says `by code` when a level or the words came from an `evmcode` entry, and, when a provider had no entry for the address
@@ -906,11 +913,15 @@ or "Operation not rated", the Web3 Score of the contract the operation calls.
   too. Everything a provider supplied sits in one framed block headed "<provider> explains": the function with the provider's parameter
   names, the sentence with each `{name}` replaced by the value Orivon decoded, and the tags "Moves value" and "Grants power" when any
   provider that explains the function sets the flag. The values are Orivon's decoding of the data, never the provider's, in the face the
-  request's own rows use: an address short, with "(you)" when it is the account that signs; a number in decimal; a `string` as site
-  text (hidden characters spelled out), clipped at 40 characters; `bytesN` short; `bytes` as "N bytes", except one `show` marks `dns-name`,
-  which is the name as site text clipped at 60 characters from the front, so its last labels stay; an array as "N items". The block
+  request's own rows use: an address short in the sentence and whole beside its parameter, with "(you)" when it is the account that signs; a number in decimal; a `string` as site
+  text (hidden characters spelled out), clipped at 40 characters; `bytesN` short in the sentence and whole beside its parameter; `bytes` of
+  at most 32 whole beside its parameter and otherwise "N bytes", except one `show` marks `dns-name`, which is the name as site text clipped
+  at 60 characters from the front, so its last labels stay; a list or tuple of at most 12 plain values as one parameter for each, and any
+  other as "N items" or "N fields". The block
   lists at most 12 parameters and counts the rest. For a function that holds `calls` the block adds, under the sentence, one sentence for each
-  call it makes, three at most and then "and <n> more", with the values drawn the same way. The `note` shows under Details as "What <provider> says". In a window with too
+  call it makes, three at most and then "and <n> more", with the values drawn whole, since the sentence is all that is drawn of such a call.
+  A call it makes that is one of the functions Orivon reads or keeps for itself (a token approval, a transfer of ownership) is never
+  put in a provider's words: the sheet says it in Orivon's own, as a caution, and the risk is High, or Severe where Orivon's reading says so. The `note` shows under Details as "What <provider> says". In a window with too
   little room (`TIGHT_ROOM_PX`) the block keeps the sentence and the parameters move into the box "From the request".
 - **The spender of an approval.** An approval whose spender a provider judged says so in its Spender row, "<address>, <name> per
   <provider>", where the name is the `name` of that provider's evaluation, read from the answer the operation score already fetched: no
@@ -918,14 +929,16 @@ or "Operation not rated", the Web3 Score of the contract the operation calls.
 - **What a report says.** Each confirmation of a contract call leaves one line in the main log, which a report carries: which provider
   explained, and for a function that holds `calls` how many calls it makes ("3 items"), or why none did (none, disagree, no fit with the
   reason: the data, a name, or a call that is short, unexplained or makes calls itself), and which row of the risk rule below set the label (`agreed`, `flag`, `level-2`,
-  `unknown-key`, or for High `no-provider`, `pending`, `unreachable`, `not-judged`, `some-silent`, `disagree`, `no-fit`,
+  `unknown-key`, or for High `own-call`, `not-shown`, `no-provider`, `pending`, `unreachable`, `not-judged`, `some-silent`, `disagree`, `no-fit`,
   `nobody-explains`, `level-low`), in fixed words with no address, selector or value.
 - **The risk label of an explained contract call** is Orivon's, derived from facts by one rule, and the provider's level shows
   beside it. The providers agree when every one the person uses (all that are on; with `web3.scoreMix` off the first alone) answered
   within the wait, judged the contract and explains the selector with the same signature, and the data decoded. A provider that judged
   the contract but lists no entry for the selector does not agree. **Low** when they agree, no provider flags the call (`movesValue` or
   `grantsPower`) and the transaction sends no coin (a transaction that sends coin counts as `movesValue`), the shown level is 3 or more,
-  and no function entry holds a key the reader does not know. For a function that holds `calls` the same holds of every call it makes:
+  and no function entry holds a key the reader does not know. It is never lowered when the sheet leaves part of the request out: an argument
+  drawn as a count or clipped, a parameter past the twelfth, a call past the third, or an argument of a call it makes that the call's
+  sentence does not name. For a function that holds `calls` the same holds of every call it makes:
   each is explained by the providers the person uses (the number that explain the call is the least of them), the flags are those of the
   outer function and of every call together, and a key the reader does not know in any of them counts. **Medium** when they agree but a
   flag is set, the level is 2, or a key is unknown. **High** in every other case: a provider pending, unreachable or without a score for the contract, a disagreement, data

@@ -78,6 +78,8 @@ export interface CodeProvider {
    * refuses the call. Without it the router never asks the provider for such a call, since it would answer by the route of the call's own caller.
    */
   readonly servesTunnel?: true
+  /** Nothing it does can pay, sign or change anything (`only-reads.ts`), so a call that would is only ever refused by it and is not put to the person for its sake. Absent, it may. */
+  readonly onlyReads?: true
   /**
    * For a metered group, what each call of this provider is counted for beyond what the request holds, in the unit of the group's meter: the instructions and
    * framing a provider adds that the caller never sees (a program's own system prompt, a service's prompt for tools). A call that ends without the provider's
@@ -271,7 +273,7 @@ export interface StandardRouterOptions {
   readonly confirmEach?: (() => AskConfirmEachCall | undefined) | undefined
   /**
    * Says whether a party's chain follows no offchain (EIP-3668) lookup: an AI agent, whose lookups are the model's choice, or a protocol integration, whose lookups are what an address
-   * wrote. A read of a node (`ETH_NET_0_1.call`) in a chain whose caller or party it says so of is handed `ccipRead: false`, whichever node answers it. Read at each call, because the
+   * wrote. A read of a node (the `call` of a chain that could follow one) in a chain whose caller or party it says so of is handed `ccipRead: false`, whichever node answers it. Read at each call, because the
    * registry that knows what a principal is starts after the router; absent, no chain is one.
    */
   readonly followsNoOffchain?: (() => ((party: string) => boolean) | undefined) | undefined

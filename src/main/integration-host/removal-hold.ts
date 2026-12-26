@@ -1,4 +1,4 @@
-// The installed integrations whose removal is under way. While one is, nothing starts its host or the server of its tunnel,
+// The installed integrations whose removal or update is under way. While one is, nothing starts its host or the server of its tunnel,
 // though its row and its grants are listed until the removal gets to them: a call that waited for the host's end would otherwise
 // find the row and start a new host in the session the end had just cleared. No Electron: the subsystem reads its specs through it.
 import type { Principal } from '../../broker/policy/principal.js'

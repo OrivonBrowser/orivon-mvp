@@ -112,4 +112,19 @@ describe('what an app\'s session needs before it is served', () => {
     noise.mockRestore()
   })
 
+  it('leaves an origin that a newer serving has taken as that one made it, whether its session could be prepared or not', async () => {
+    const { prepareAppSessionOrStop, registerAppOrigin, servingHandlerFor, beforeAppSessionServes } = await import('../app-partitions.js')
+    const origin = 'https://newer.example'
+    const session = fakeSession()
+    const noise = (await import('vitest')).vi.spyOn(console, 'error').mockImplementation(() => {})
+    let ready = true
+    beforeAppSessionServes(async (_session, asked) => { if (asked === origin && !ready) throw new Error('not ready') })
+    registerAppOrigin(session, origin, async () => new Response('newer'))
+    const newer = servingHandlerFor(origin)
+    let served = false
+    for (ready of [true, false]) await prepareAppSessionOrStop(session, origin, 'pin', () => { served = true }, { left: () => true })
+    expect(served).toBe(false)
+    expect(servingHandlerFor(origin)).toBe(newer)
+    noise.mockRestore()
+  })
 })

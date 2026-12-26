@@ -111,8 +111,8 @@ describe('resolve is actually consulted -- comparing the hostname alone is T12',
 
     const error = await rejection(broker.net.connect(APP, { host: 'rebind.example', port: 80 }))
 
-    expect(error.code).toBe('denied')
-    expect(error.platformCode).toBeUndefined()
+    // Refused as a name that does not exist is (../capabilities/name-not-found.ts).
+    expect([error.code, error.platformCode]).toEqual(['unreachable', 'net::ERR_NAME_NOT_RESOLVED'])
     expect(dial).not.toHaveBeenCalled()
   })
 })

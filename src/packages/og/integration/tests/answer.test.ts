@@ -70,6 +70,11 @@ describe('pointerOf', () => {
     for (const value of [`bzz://${REFERENCE}//`, `bzz://${REFERENCE}/index`, 'bzz:///']) expect(pointerOf('bzz', value), value).toBeNull()
   })
 
+  it('writes an Arweave address the one way its reader takes, however the record writes it', () => {
+    const id = 'a'.repeat(43)
+    for (const value of [`ar://${id}`, `ar://${id}/`, id]) expect(textAnswerOf({ 'content.arw': value }).records, value).toEqual([{ type: 'arw', value: `ar://${id}` }])
+  })
+
   it('reads a 128-digit (encrypted) Swarm reference as a record this build cannot load, never as no record or as the first half', () => {
     const encrypted = 'ab'.repeat(64)
     expect(pointerOf('bzz', `bzz://${encrypted}`)).toEqual({ kind: 'unsupported', protocol: 'bzz-encrypted' })

@@ -2,6 +2,7 @@
 // that site has in the placing tab (its tunnel choice included) and with the preload every website gets, laid over that tab: kept inside the tab's area, moved
 // when the page reports a new position (it scrolls), and stacked directly above the tab's page, so the question panel and the
 // sheets, which sit above the pages, stay above it. A placement ends with the page that made it.
+import { onDocumentReplaced } from '../../broker/transport/page-leaving.js'
 import { join } from 'node:path'
 import type { BaseWindow, View, WebContents, WebContentsView } from 'electron'
 import { fail } from '../../broker/errors.js'
@@ -9,13 +10,14 @@ import type { Broker } from '../../broker/broker-contracts.js'
 import type { ShellWindow, WindowRegistry } from '../shell/window-registry.js'
 import type { TabTunnelChoice } from '../route/tab-tunnel.js'
 import { attachShown } from '../shell/attach-view.js'
+import { releaseOriginDocument, trackDocumentOrigin } from '../shell/tab-origin-liveness.js'
 import { noteTabVisit } from '../shell/tab-tunnel-facts.js'
 import { appTabArgsFor, makeTabView, partitionForTab } from '../shell/tab-view.js'
 import type { AddedWidget } from './widget-entries.js'
 import { widgetUrl } from './widget-entries.js'
 import { PlacementBook, clampToArea, inWindow, meetsMinimum, samePage, showsEnough } from './widget-placement.js'
 import type { Placement, Rect, WidgetPlacer } from './widget-placement.js'
-import { markWidgetPage } from './widget-pages.js'
+import { markWidgetPage, refuseWidgetDialogs } from './widget-pages.js'
 import { isWebContentReady, webContentReady } from '../startup/web-ready.js'
 
 /** A page that moves, resizes or changes tab settles within this long; the check below catches what no event announced. */
@@ -187,9 +189,9 @@ export function createWidgetHost (deps: WidgetHostDeps): WidgetHost {
     // leaves the old page on screen, and its widgets with it. A move inside the page does not fire this event.
     const left = (): void => { end(owner) }
     const gone = (): void => { end(owner) }
-    owner.on('did-navigate', left)
+    const unwatch = onDocumentReplaced(owner, left)
     owner.once('destroyed', gone)
-    state.unwatch.push(() => { owner.off('did-navigate', left); owner.off('destroyed', gone) })
+    state.unwatch.push(() => { unwatch(); owner.off('destroyed', gone) })
     backstop ??= setInterval(() => { for (const each of watched.keys()) sync(each) }, BACKSTOP_MS)
     backstop.unref()
   }
@@ -197,12 +199,20 @@ export function createWidgetHost (deps: WidgetHostDeps): WidgetHost {
   /** The widget's page in the session its site has in a tab with `choice`: the tunnel the tab promises holds for the widget too. */
   function makeView (url: string, choice: TabTunnelChoice | undefined): WebContentsView {
     const partition = partitionForTab(url, choice)
-    const view = makeTabView(appPreload, partition, appTabArgsFor(url, deps.broker()), { target: url })
+    const view = makeTabView(appPreload, partition, appTabArgsFor(url, deps.broker()), { target: url, noDialogs: true })
     markWidgetPage(view.webContents)
+    refuseWidgetDialogs(view.webContents)
     noteTabVisit({ tunnelChoice: choice, partition }, url)
     keepOnPage(view.webContents, url)
+    countAsPage(view.webContents)
     void view.webContents.loadURL(url).catch((error: unknown) => { console.warn('[widgets] a widget did not load:', error) })
     return view
+  }
+
+  /** A widget is an open page of its site: the site's connections and files stay while one shows, and end with the last. */
+  function countAsPage (contents: WebContents): void {
+    contents.on('did-navigate', (_event, navigated: string) => { trackDocumentOrigin(contents, navigated, deps.broker(), false) })
+    contents.on('destroyed', () => { releaseOriginDocument(contents, deps.broker()) })
   }
 
   /** Makes the placement's page again under the choice its tab has now, which a tab that keeps its view (the new tab) does not do by itself. */

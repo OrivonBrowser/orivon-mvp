@@ -36,7 +36,9 @@ a 404. Superseded files stay on disk and servable for the rest of the process
 once per file identity ([`../serve/asset.ts`](../serve/asset.ts)). A path both pins declare is
 overwritten, so only its new bytes exist: the entry document and any unhashed file, which the
 reload fetches anyway. `pruneRestoredApps` (`../electron/restore.ts`) prunes to the pin the start served, and clears any staging
-a crash left, once the next start has ended: no start serves a superseded file, and an app whose pin moved meanwhile is left for the start after.
+a crash left, once the next start has ended: no start serves a superseded file, and an app whose pin moved meanwhile is left for the start after. The one file an
+install does remove is one that stands where the new version needs a folder, or a folder where it
+needs a file (`make-room.ts`): both cannot exist, and a manifest that lists both is refused.
 
 **A library module is linked, never copied over, and nothing writes through the link.** `stageCopy` stages a file as a
 hard link to an existing one (a copy where the filesystem refuses links) and `linkAsset` replaces a pinned file by a

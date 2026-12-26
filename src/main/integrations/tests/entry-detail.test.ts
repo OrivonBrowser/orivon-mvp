@@ -400,6 +400,8 @@ describe('its grants', () => {
     const health = detailOf(all, `${ORIGIN}#savings`, undefined, { keyChanged: (who) => { asked.push(who); return true } }).health
     expect(health).toMatchObject({ status: 'failing', reason: 'This Account answered a different key for an address it gave before; the new key was refused.' })
     expect(asked).toHaveLength(1)
+    expect(health).not.toHaveProperty('since')
+    expect(detailOf(all, `${ORIGIN}#savings`, undefined, { keyChanged: () => true, keyChangedSince: () => 5000 }).health).toMatchObject({ since: 5000 })
     expect(detailOf(all, `${ORIGIN}#savings`, undefined, { keyChanged: () => false }).health).toEqual({ status: 'working' })
     expect(detailOf(all, `${ORIGIN}#savings`, undefined).health).toEqual({ status: 'working' })
   })
@@ -501,6 +503,13 @@ describe('its grants', () => {
     expect(words).toEqual(['Looks up the records of names, and can make a node contact a server a name\'s contract chooses', 'Reads calls to 1 contract on the Ethereum network for .demo names, once your Web3 Score providers check it'])
     const bare = resolverOf(undefined)
     expect(detailOf(seeded(installed(bare, '.demo')), `${ORIGIN}#demo`, held).grants.map((item) => item.words)[1]).toBe('name-calls')
+  })
+
+  it('words the grant of a resolver\'s gateways by the hosts whose links open as names', () => {
+    const gateways = resolverOf(undefined, { gateways: [{ host: 'eth.limo', namespace: '.eth' }] } as never)
+    const held = grantFor(gateways, ORIGIN, { grants: [{ id: 'name-gateways', risk: 5, optional: false, on: true }] })
+    const words = detailOf(seeded(installed(gateways, '.demo')), `${ORIGIN}#demo`, held).grants[0]?.words
+    expect(words).toContain('Opens links to eth.limo as .eth names')
   })
 
   it('has none for a built-in, and none for an integration whose record is gone', () => {

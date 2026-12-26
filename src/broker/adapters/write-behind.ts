@@ -56,10 +56,14 @@ function keepBeside (path: string, digest: string): string {
   const none = `${mark}.new`
   try {
     // The version beside it is still the last one confirmed: the one in place never was. One removed since is not brought back.
-    if (kept !== undefined && existsSync(path)) {
-      const beside = kept.endsWith('.was') ? was : none
-      renameSync(kept, beside)
-      return beside
+    if (kept !== undefined) {
+      if (existsSync(path)) {
+        const beside = kept.endsWith('.was') ? was : none
+        renameSync(kept, beside)
+        return beside
+      }
+      // Left there it would pass, at the next start, for the version before what is written now.
+      removeIfThere(kept)
     }
     linkSync(path, was)
     return was

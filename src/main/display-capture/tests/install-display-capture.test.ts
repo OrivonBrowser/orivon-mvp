@@ -10,7 +10,7 @@ const electron = vi.hoisted(() => ({
 vi.mock('electron', () => electron)
 vi.mock('../../shell/showing-window.js', () => ({ windowShowing: () => ({}) }))
 
-const { installDisplayCapture } = await import('../install-display-capture.js')
+const { installDisplayCapture, watchPage } = await import('../install-display-capture.js')
 const { siteAsks } = await import('../../sessions/site-asks.js')
 const { handleDisplayMedia } = await import('../../sessions/display-media-handler.js')
 const { shareRegistry } = await import('../bindings.js')
@@ -18,7 +18,7 @@ const { shareRegistry } = await import('../bindings.js')
 const SITE = 'https://share.example'
 
 function tab (): never {
-  return { id: 1, mainFrame: { processId: 10, routingId: 2, url: `${SITE}/page` }, isDestroyed: () => false, getURL: () => `${SITE}/page` } as never
+  return { id: 1, mainFrame: { processId: 10, routingId: 2, url: `${SITE}/page`, origin: SITE }, isDestroyed: () => false, getURL: () => `${SITE}/page` } as never
 }
 
 describe('installDisplayCapture', () => {
@@ -62,6 +62,16 @@ describe('installDisplayCapture', () => {
     const ctx = { broker: { app: { isRegisteredSync: () => true, hasGrantsSync: () => false } } }
     installDisplayCapture.install(app as never, { windows: { findTab: () => ({}) }, settings: { get: () => 'ask' }, siteSettings: { get: () => undefined } } as never, ctx as never, {} as never)
     expect(siteAsks.check(tab(), 'display-capture', SITE, { isMainFrame: true })).toBe(false)
+  })
+
+  it('forgets a page\'s share watch when an error page takes its place', () => {
+    const page = Object.assign(new EventEmitter(), tab() as object, { getURL: () => 'https://gone.example/' })
+    let ended = 0
+    const stop = watchPage(page as never, () => { ended++ })
+    page.emit('did-fail-provisional-load', {}, -105, 'ERR_NAME_NOT_RESOLVED', 'https://gone.example/', true)
+    expect(ended).toBe(1)
+    stop()
+    expect(page.eventNames()).toEqual([])
   })
 
   it('ends a tab\'s ticket and picker when its page is destroyed, replaced or loses its renderer, and forgets suspicion when a document commits', () => {

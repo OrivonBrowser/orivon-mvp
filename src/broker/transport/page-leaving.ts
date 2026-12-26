@@ -7,13 +7,31 @@ export interface PageDocument {
   readonly signal: AbortSignal
 }
 
-/** The events of a tab's `WebContents` that end its document. `did-navigate` is a main frame's commit of another document (a reload too) and is not sent for a hash change or a history push. */
-type EndingEvent = 'did-navigate' | 'render-process-gone' | 'destroyed'
-
-interface Emitter {
-  on?: (event: EndingEvent, listener: () => void) => unknown
-  removeListener?: (event: EndingEvent, listener: () => void) => unknown
+/** What a tab is heard through: its `WebContents`, or a test's stand-in. */
+export interface Emitter {
+  on?: (event: any, listener: (...args: any[]) => void) => unknown
+  removeListener?: (event: any, listener: (...args: any[]) => void) => unknown
+  getURL?: () => string
   isDestroyed?: () => boolean
+}
+
+const ERR_ABORTED = -3
+
+/**
+ * Calls `replaced` each time the tab's main frame commits another document (a reload too, never a hash change or a history push), and returns what
+ * stops it. `did-navigate` is not sent for the runtime's own error page: a failed load that committed one reads its address back from the tab,
+ * where a stopped load, or one that left the page in place, does not.
+ */
+export function onDocumentReplaced (tab: Emitter, replaced: () => void): () => void {
+  const failed = (_event: unknown, code: number, _description: string, url: string, isMainFrame: boolean): void => {
+    if (isMainFrame && code !== ERR_ABORTED && tab.getURL?.() === url) replaced()
+  }
+  tab.on?.('did-navigate', replaced)
+  tab.on?.('did-fail-provisional-load', failed)
+  return () => {
+    tab.removeListener?.('did-navigate', replaced)
+    tab.removeListener?.('did-fail-provisional-load', failed)
+  }
 }
 
 interface Watched {
@@ -50,13 +68,13 @@ function follow (tab: Emitter, entry: Watched): void {
     entry.current = undefined
     ended?.end()
   }
+  const unheard = onDocumentReplaced(tab, replaced)
   const gone = (): void => {
     replaced()
-    tab.removeListener?.('did-navigate', replaced)
+    unheard()
     tab.removeListener?.('render-process-gone', replaced)
     tab.removeListener?.('destroyed', gone)
   }
-  tab.on('did-navigate', replaced)
   tab.on('render-process-gone', replaced)
   tab.on('destroyed', gone)
 }

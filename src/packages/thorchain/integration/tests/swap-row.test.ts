@@ -102,7 +102,7 @@ describe('prepare', () => {
     const answer = await prepare(r, leg, ETH_DESTINATION)
     expect(answer).toMatchObject({ input: leg.input, output: leg.output, target: BTC_VAULT })
     expect(answer.steps).toEqual([{ kind: 'deposit', to: BTC_VAULT, amount: leg.input, memo: `=:ETH.ETH:${ETH_DESTINATION}:${String(BigInt(leg.output) / 10n ** 10n)}`, feeRate: 3, sendBy: NOW + 600_000 }])
-    expect(readKeep(answer.keep)).toEqual({ source: 'BTC', payout: { chain: 'ETH', kind: 'ether', to: ETH_DESTINATION, asset: 'ETH.ETH', min: leg.output } })
+    expect(readKeep(answer.keep)).toEqual({ source: 'BTC', payout: { chain: 'ETH', kind: 'ether', to: ETH_DESTINATION, asset: 'ETH.ETH', min: leg.output }, sent: expect.stringMatching(/^\d+$/) as string })
   })
 
   it('answers the exact allowance and the deposit for a token in, to the pinned router, and they pass the browser\'s step rules', async () => {
@@ -120,6 +120,19 @@ describe('prepare', () => {
     expect(Number(written?.expiration)).toBeLessThanOrEqual(NOW / 1000 + 600)
     const read = readSteps(answer.steps, { from: { code: 'ETH_0_1', asset: 'USDC' }, input: BigInt(leg.input), contracts: leg.contracts, signs: 2, until: Number.MAX_SAFE_INTEGER })
     expect(read.ok || (read as { reason: string }).reason).toBeDefined()
+  })
+
+  it('pays out to a mainnet address that starts with 1 or 3, and to none of another network', async () => {
+    for (const destination of ['1BvBMSEYstWetqTFn5Au4m4GFg7xJaNVN2', '3J98t1WpEZ73CNmQviecrnyiWrnqRhWNLy']) {
+      const r = swapRig()
+      const leg = await quoted(r, ETH, BTC, 50_000n)
+      const answer = await prepare(r, leg, destination)
+      const written = readRouterDeposit(Uint8Array.from(Buffer.from(answer.steps[0].request.data.slice(2), 'hex')))
+      expect(written?.memo).toBe(`=:BTC.BTC:${destination}:${String(leg.output)}`)
+    }
+    const r = swapRig()
+    const leg = await quoted(r, ETH, BTC, 50_000n)
+    expect(await r.call('check', leg, 'mipcBbFg9gMiCh81Kj8tqqdgoZub1ZJRfn')).toEqual({ refused: 'not a Bitcoin address of this network' })
   })
 
   it('sends the Ether as the value of an Ether deposit, with nothing but the deposit and the wait', async () => {

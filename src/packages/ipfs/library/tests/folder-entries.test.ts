@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import { CID } from 'multiformats/cid'
+import * as dagPb from '@ipld/dag-pb'
+import { UnixFS } from 'ipfs-unixfs'
 import * as raw from 'multiformats/codecs/raw'
+import { identity } from 'multiformats/hashes/identity'
 import { sha256 } from 'multiformats/hashes/sha2'
 import { BlockSource } from '../blockstore.js'
 import { GatewayPool } from '../../../../protocols/gateways/gateways.js'
@@ -86,5 +89,18 @@ describe('the entries of a folder of verified content', () => {
     const blocks = new Map<string, Uint8Array>([[dirCid.toString(), dir]])
     const answer = await folderEntries(sourceOf({ root: dirCid, blocks }), dirCid, '/', signal, () => {})
     expect(answer.entries).toEqual([{ name: 'leaf.txt', kind: 'file', size: bytes.length }])
+  })
+})
+
+describe('a folder carried inside its own content id', () => {
+  it('is listed as a folder, not as a file of its own bytes', async () => {
+    const inner = dagPb.encode(dagPb.createNode(new UnixFS({ type: 'directory' }).marshal(), []))
+    const inline = CID.createV1(0x70, identity.digest(inner))
+    const outer = dagPb.encode(dagPb.createNode(new UnixFS({ type: 'directory' }).marshal(), [dagPb.createLink('small', inner.length, inline)]))
+    const root = CID.createV1(0x70, await sha256.digest(outer))
+
+    const listed = await entriesOf({ root, blocks: new Map([[root.toString(), outer]]) }, '/')
+
+    expect(listed.entries).toEqual([{ name: 'small', kind: 'folder', size: 0 }])
   })
 })

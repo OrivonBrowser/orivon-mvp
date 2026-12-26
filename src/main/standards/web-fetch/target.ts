@@ -1,5 +1,5 @@
 // What an address must be before the page reader reads a page from it: https, and what every read of a public page needs of an address as written
-// (`../../route/public-read/address-fence.ts`, asked first), and no name that is decided anywhere but by the browser's own record: a name on the integration path,
+// (`../../route/public-read/address-fence.ts`, asked first), and no name of the browser's own: one outside the internet's names on the integration path,
 // or under a domain found for a proxy or a tunnel integration. `parseTarget` judges the address as written, before anything is asked or sent; `checkReach` of the
 // fence then asks whether the name leads to a public address, and runs again for every redirect. An address that is wrong as written is `invalid`, and a name that
 // does not resolve or resolves inside is `unavailable`, so a caller cannot use the difference to learn which names exist on the person's network.
@@ -10,7 +10,7 @@ import { isFoundName } from '../../route/found-names.js'
 import type { IsFoundName } from '../../route/found-names.js'
 import { MAX_URL_LENGTH, WEB_PORTS } from './limits.js'
 
-/** Why an address is refused as written. `not-public` covers this computer, a local network, a protocol name and a name under a domain found for a proxy or a tunnel integration. */
+/** Why an address is refused as written. `not-public` covers this computer, a local network, a name of the verifier's own and a name under a domain found for a proxy or a tunnel integration. */
 export type AddressRefusal = WrittenRefusal | 'not-https'
 
 export type ParsedAddress = { readonly ok: true, readonly url: URL } | { readonly ok: false, readonly refusal: AddressRefusal }
@@ -30,7 +30,7 @@ export function parseTarget (text: unknown, ports: readonly string[] = WEB_PORTS
   const written = writtenAddressRefusal(url, ports)
   if (written !== undefined) return refused(written)
   const name = addressHostName(url)
-  if (ADDRESSES.onIntegrationPath(name) || found(name)) return refused('not-public')
+  if (ADDRESSES.namesOfTheVerifier(name) || found(name)) return refused('not-public')
   url.hash = ''
   return { ok: true, url }
 }

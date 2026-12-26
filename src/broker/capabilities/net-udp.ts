@@ -21,6 +21,8 @@ import { GENERIC_PROXY_PROBE_URL, proxyProbeUrl } from '../policy/proxy-guard.js
 import { bindGrantFor, familyArgument, heldPortRefusal, landedOnTaken, requestedScope, takenPorts } from './net-bind-grant.js'
 import { allowedAddress, requestedBind } from './chosen-endpoint.js'
 import { assertSocketRoom } from './socket-room.js'
+import type { NearAddress } from '../policy/local-addresses.js'
+import { NAME_NOT_FOUND, refusedForItsAddresses } from './name-not-found.js'
 import { createUdpDiscovery } from './net-udp-discovery.js'
 import type { SocketDiscovery } from './net-udp-discovery.js'
 import { routeBoundUdp } from './net-udp-route.js'
@@ -46,6 +48,8 @@ export interface UdpBindOptions {
   readonly onGrantsChanged: GrantsChangeEmitter['onChange']
   /** ./net.ts's own: how an integration on no tunnel leaves this computer. */
   readonly ways?: IntegrationWays | undefined
+  /** Which public addresses are this computer's or its network's (./net-near.ts). */
+  readonly near: NearAddress
 }
 
 const DENIED: SendOutcome = { sent: false, code: 'denied' }
@@ -73,7 +77,7 @@ interface SendingSocket {
   readonly discovering: SocketDiscovery
 }
 
-export function createUdpBind ({ deps, handleTable, ledger, canonical, socketAllowance, sockets, onGrantsChanged, ways }: UdpBindOptions): (origin: string, opts: { port: number, scope?: BindScope, family?: IpFamily, address?: string, reuseAddress?: boolean }, way?: CallWay) => Promise<FailableUdpSocket> {
+export function createUdpBind ({ deps, handleTable, ledger, canonical, socketAllowance, sockets, onGrantsChanged, ways, near }: UdpBindOptions): (origin: string, opts: { port: number, scope?: BindScope, family?: IpFamily, address?: string, reuseAddress?: boolean }, way?: CallWay) => Promise<FailableUdpSocket> {
   const discovery = createUdpDiscovery({ deps, handleTable, ledger, onGrantsChanged, ways })
 
   /**
@@ -129,7 +133,7 @@ export function createUdpBind ({ deps, handleTable, ledger, canonical, socketAll
         const address = live === undefined ? canonicalAddress(datagram.address) : null
         // The proxy carries no packet's own lifetime either, so one that asks for it is refused rather than answered without.
         if (address === null || datagram.ttl !== undefined) return DENIED
-        const covered = await checkConnect(grant.patterns, address, datagram.port, NO_RESOLVER, ledger.parsedPatternsFor(grant))
+        const covered = await checkConnect(grant.patterns, address, datagram.port, NO_RESOLVER, ledger.parsedPatternsFor(grant), { near })
         return covered.allowed ? await socket.rawSend({ ...datagram, address }) : DENIED
       }
 
@@ -137,7 +141,7 @@ export function createUdpBind ({ deps, handleTable, ledger, canonical, socketAll
       if (!direct) {
         // A route carries no packet's own lifetime, so one that asks for it is refused rather than sent without.
         if (grant === undefined || routing === undefined || live === undefined || datagram.ttl !== undefined) return DENIED
-        const routed = await checkRoutedConnect(grant.patterns, datagram.address, datagram.port)
+        const routed = await checkRoutedConnect(grant.patterns, datagram.address, datagram.port, near)
         if (!routed.allowed) return DENIED
         // The route's channel may take long to open: by then the grant may be gone, or the way of the socket may lead elsewhere.
         const stands = (): boolean => ledger.currentGrant(key, 'udp.send') === grant && deps.routeFor?.(key, way)?.provider === live.provider
@@ -221,7 +225,7 @@ export function createUdpBind ({ deps, handleTable, ledger, canonical, socketAll
       // that needs no resolver.
       decision = await checkConnect(
         grant.patterns, datagram.address, datagram.port, routed ? NO_RESOLVER : deps.resolve, ledger.parsedPatternsFor(grant),
-        lanSpeaksFor === undefined ? {} : { alsoAuthorises: lanSpeaksFor }
+        lanSpeaksFor === undefined ? { near } : { near, alsoAuthorises: lanSpeaksFor }
       )
     } catch (error) {
       const mapped = mapIoError(error, 'net')
@@ -231,7 +235,8 @@ export function createUdpBind ({ deps, handleTable, ledger, canonical, socketAll
         ? { sent: false, code: mapped.code }
         : { sent: false, code: mapped.code, platformCode: mapped.platformCode }
     }
-    return decision.allowed ? { addresses: decision.addresses, probeUrl, byLan } : DENIED
+    if (decision.allowed) return { addresses: decision.addresses, probeUrl, byLan }
+    return refusedForItsAddresses(datagram.address, decision.reason) ? { sent: false, code: 'unreachable', platformCode: NAME_NOT_FOUND } : DENIED
   }
 
   /**
@@ -239,13 +244,15 @@ export function createUdpBind ({ deps, handleTable, ledger, canonical, socketAll
    * destination was allowed under, no route is in force, and the proxy probe knows the destination has none. Anything
    * else is `undefined`, never an answer, and takes the whole way. Whether the port is held is never remembered: `leave` asks.
    * Nor is whether an address on the person's own network is one device: joining a network can make it that network's broadcast.
+   * Nor is whether a public address is near: joining a network can make it a neighbour's.
    */
   function sendAtOnce (key: string, socket: SendingSocket, datagram: Datagram): Promise<SendOutcome> | undefined {
     if (socket.routing !== undefined || socket.unbound) return undefined
     const grant = ledger.currentGrant(key, 'udp.send')
     const lan = ledger.currentGrant(key, 'udp.send.lan')
     const onLan = lan === undefined ? undefined : socket.lanDecisions.get(lan, datagram.address, datagram.port)
-    const allowed = (grant === undefined ? undefined : socket.decisions.get(grant, datagram.address, datagram.port)) ??
+    const byGrant = grant === undefined ? undefined : socket.decisions.get(grant, datagram.address, datagram.port)
+    const allowed = (byGrant?.addresses.some(near) === true ? undefined : byGrant) ??
       (onLan?.addresses.every((address) => deps.isNetworkBroadcast?.(address) === false) === true ? onLan : undefined)
     if (allowed === undefined || allowed.probeUrl === null) return undefined
     if (deps.routeFor?.(key, socket.way) !== undefined || deps.proxyConfigured.known?.(allowed.probeUrl) !== false) return undefined

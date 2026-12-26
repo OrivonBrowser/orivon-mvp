@@ -23,6 +23,7 @@ export function installFetchRoute (
   isAppTab: boolean,
   target: FetchRouteTarget = typeof window === 'undefined' ? {} : window as unknown as FetchRouteTarget
 ): void {
+  'strict in the page'
   if (!isAppTab) return
   const core = (target as Record<symbol, RoutedSlot | undefined>)[Symbol.for('orivon.routed-network')]?.core
   // Attribution, not just routing -- an extension's MAIN-world fetch() must
@@ -71,7 +72,7 @@ export function installFetchRoute (
     if (typeof rawUrl !== 'string') {
       throw new TypeError('orivon: fetch requires a URL, a URL string, or a Request')
     }
-    const base = typeof target.location?.href === 'string' ? target.location.href : undefined
+    const base = target.document?.baseURI ?? target.location?.href
     const url = new URL(rawUrl, base)
     // Attribution runs SYNCHRONOUSLY, before any `await` -- exactly like `../
     // surface/main-world-attribution.ts`'s `guarded`, and for the same reason: an
@@ -95,6 +96,7 @@ export function installFetchRoute (
       : init?.body ?? undefined
     if ((method === 'GET' || method === 'HEAD') && body !== undefined) throw new TypeError('Request with GET/HEAD method cannot have body.')
 
+    let unresolved: TypeError | undefined
     const response = await core!.request({
       url,
       method,
@@ -102,10 +104,19 @@ export function installFetchRoute (
       body,
       signal,
       redirect: init?.redirect ?? requestLike?.redirect ?? 'follow',
+      integrity: String(init?.integrity ?? requestLike?.integrity ?? ''),
       // A caller that passed its own signal runs its own clock.
-      idle: init?.signal === undefined || init.signal === null
+      idle: init?.signal === undefined || init.signal === null,
+      unresolved: (error) => { unresolved = error }
     })
-    return response ?? await native(input, init)
+    if (response !== undefined) return response
+    try {
+      return await native(input, init)
+    } catch (error) {
+      // A name the page's own fetch cannot reach either fails with what the dial said of it, which says more; an abort
+      // that came meanwhile keeps its own reason.
+      throw unresolved !== undefined && (signal as AbortSignal | undefined)?.aborted !== true ? unresolved : error
+    }
   }
 
   // SYNCHRONOUS, no round trip -- `isAppTab` was already decided in main

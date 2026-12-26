@@ -1,10 +1,11 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { concat, fromHex, strictText, toHex, utf8 } from '../bytes.js'
 import { CODES, STATUS, Web3Error } from '../errors.js'
 import { LIMITS, MIB } from '../limits.js'
 import { checkedContentType, EXTENSIONS, extensionOf, manualMime, sniffMime, typeOfExtension } from '../mime.js'
 import { normalizeName } from '../names.js'
 import { percentDecode } from '../percent.js'
+import { abortable } from '../reader.js'
 
 describe('bytes', () => {
   it('converts hex both ways and refuses what is not hex', () => {
@@ -129,5 +130,19 @@ describe('errors and limits', () => {
     expect(LIMITS.headers).toBe(32)
     expect(Object.isFrozen(LIMITS)).toBe(true)
     for (const [name, value] of Object.entries(LIMITS)) expect(Number.isSafeInteger(value) && value > 0, name).toBe(true)
+  })
+})
+
+describe('work given up before it began', () => {
+  it('ends as aborted, and still takes the failure of the work', async () => {
+    const lost = vi.fn()
+    process.on('unhandledRejection', lost)
+    try {
+      await expect(abortable(Promise.reject(new Error('down')), AbortSignal.abort())).rejects.toMatchObject({ code: 'aborted' })
+      await new Promise<void>((resolve) => { setImmediate(resolve) })
+      expect(lost).not.toHaveBeenCalled()
+    } finally {
+      process.off('unhandledRejection', lost)
+    }
   })
 })

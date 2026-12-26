@@ -21,7 +21,7 @@ export interface DeclaredEndpoint {
 }
 
 export interface RowEndpointWorld {
-  readonly transportOf: (route: TunnelRoute | undefined) => Promise<EndpointTransport>
+  readonly transportOf: (route: TunnelRoute | undefined, origin: string) => Promise<EndpointTransport>
   /** Test builds only: a server on this computer is allowed. */
   readonly allowLoopback: () => boolean
   /** Whether the integration `principal` runs now (read at each request). */
@@ -32,7 +32,7 @@ export interface RowEndpointWorld {
 
 /** The `endpointOf` a call is told of its row's server with (`protocolRowOf`): the way to the server declared, made for `call`. */
 export function rowEndpointsOf (world: RowEndpointWorld): (call: RowCall) => (declared: DeclaredEndpoint) => CallRow['endpoint'] {
-  return (call) => (declared) => rowEndpointOf(declared, async () => await world.transportOf(call.route), {
+  return (call) => (declared) => rowEndpointOf(declared, async () => await world.transportOf(call.route, declared.origin), {
     allowLoopback: world.allowLoopback(),
     signal: call.signal,
     owner: { runs: () => world.runs(declared.principal), meter: () => world.meter(declared.principal) }

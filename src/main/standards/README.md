@@ -25,8 +25,8 @@ the subsystem that starts them:
 | `connection-levels.ts` | a provider's integration level: Orivon's own level for what the browser ships, the Web3 Score providers' for an installed provider, judged on the `integration` subject, 1 to 4, under its row's identifier, or the level of the provider another works through (`follow`), capped by the provider it reads through (`bound`), or "not rated"; never the provider's own word |
 | `standards-service.ts` | the registry, router, tracker, provider book and connection levels together: `ctx.standards` |
 | `registry-providers.ts` | the table that puts the person's registry of integrations in charge of the order of the providers: the rows that are on, each answered by the provider bound to it or, for a row with a host of its own, by the provider made once per accepted declaration and standards held, with the choice an integration made for its own calls, and the provider a site runs for itself (`scoped`: only to a caller in its scope, only for a code the browser has no provider for); an installed name resolver's `provenance`, in any function of a name-resolution module (read from the registry, so a later names code is covered), is written as its row's name with the proof and block it said, a built-in row keeping its own word; for a code with a function that one provider answers alone (`call-rules.ts`), a row the person has not turned off that cannot answer stays in the list as a stand-in (see Design notes) |
-| `integration-provider.ts` | `createIntegrationProvider`: the provider of an installed integration that runs in a host of its own. It asks the host's channel, checks the answer against the module's shape and the exactly-one rule, and collapses every failure to `unavailable` before the router sees it (a stream's too, striking it), except a write function's, which is `timeout` and ends the walk so no other is handed bytes the first may have sent, and a declined call (`orivonIntegration.refusal`), `invalid`, which ends the walk and strikes nothing |
-| `followed-code.ts` | `followedCodeOf`: the one network code a node with no network kind reads; `firstAnswering`: who answers it for the browser now, the cap of the node's level. No Electron |
+| `integration-provider.ts` | `createIntegrationProvider`: the provider of an installed integration with its own host. It asks the host's channel, checks the answer against the module's shape and the exactly-one rule, and collapses every failure to `unavailable` before the router sees it (a stream's too, striking it), except a write function's, which is `timeout` and ends the walk so no other is handed bytes the first may have sent, and a declined call (`orivonIntegration.refusal`), `invalid`, which ends the walk and strikes nothing |
+| `followed-code.ts`, `only-reads.ts` | `followedCodeOf`: the one network code a node with no network kind reads; `firstAnswering`: who answers it now; `onlyReads`: a declaration that can only read |
 | `hosted-partition.ts`, `id-tripwire.ts` | the stamp of the space (`hostedPartitionOf`) and the id (`hostedSiteIdOf`) of the site a hosted call serves, none for the browser's own; `holdsText`: whether an answer holds it |
 | `hosted-providers.ts` | `createHostedProviders`: builds the channel hub over the host pool and the factory for the provider of an installed row that runs as a page or a component (or of a site's own integration, read from `ctx.onTheFly`); `hostedProvidersOf` makes them once via `hosted-wiring.ts`; `hostedChannelsOf`: the test build's hub |
 | `hosted-wiring.ts` | `hostedWiringOf`: the space stamp, spaces file and salt replacement the providers are wired from |
@@ -140,8 +140,8 @@ person chose.
 
 **A WebAssembly decoder is never run here.** A third party's decoder is code, so `decodeFacts` answers
 `unavailable` for it and `decoder-runner.ts` sends it to the decoder host, a utility process that bounds it by
-memory and time. A decoder that could not be run (the host is down, or busy) leaves the confirmation showing
-the call without plain facts.
+memory and time. Only the install runs one, against its vectors, so a confirmation
+shows a third party's call as its arguments.
 
 **The registry orders the providers; the book only holds them.** `ProviderBook.govern` puts a table in charge of `providersFor`, so the router
 and the consent facts read one order. `registry-providers.ts` is that table: for a module code it walks the registry's rows that are on and
@@ -163,8 +163,8 @@ and before it looks for a provider, so a budget that is spent is refused whether
 settles, whichever provider answered, and a call that falls back to a second provider is still one call. A call that fails before
 the provider worked on it (nothing answers, the asker left first) counts nothing; one the provider began and did not finish
 (a deadline, an error that is not `unavailable`, the asker leaving mid-call) counts the bound, because the provider may have spent
-what it was asked to. A call under way when the budget is crossed finishes: the router never counts ahead of the answer, so the
-overshoot is at most the calls in flight at that moment. The count is keyed by the module's code, so a profile of it cannot
+what it was asked to. A call under way finishes; what it may use is held against the budget until it is counted, so
+calls side by side pass it by no more than the last one admitted. The count is keyed by the module's code, so a profile of it cannot
 multiply the budget, and it is the broker's `use.budgets`, not a router field, that holds the budget and the day's count.
 
 **A chain's lines go to one step, each provider's under its own name.** The sink given to `callInternal` rides on `CallContext.lines` into every call made inside the chain: the first call's provider gets it as it is, a nested one gets `nestedLines` (its own name before each line, no fraction); a page's own `orivon.use` has none ([`DESIGN.md`](DESIGN.md), The step of a chain).

@@ -13,11 +13,30 @@ let stopping: Promise<void> | undefined
  * recorded: a second, while the process ends, is handed the first one's stop and records nothing.
  */
 export function recordFatal (kind: string, error: unknown): Promise<void> {
-  stopping ??= (async () => {
-    x11VulkanStartAborted()
-    recordFatalCrash(kind, error)
-    await runBeforeQuit(subsystems.filter((subsystem) => subsystem.name === 'integration-host'))
-  })()
+  if (stopping === undefined) {
+    record(kind, error)
+    stopping = stopIntegrationHosts()
+  }
+  return stopping
+}
+
+function record (kind: string, error: unknown): void {
+  x11VulkanStartAborted()
+  recordFatalCrash(kind, error)
+}
+
+async function stopIntegrationHosts (): Promise<void> {
+  await runBeforeQuit(subsystems.filter((subsystem) => subsystem.name === 'integration-host'))
+}
+
+/** The crash record of a start that threw. It stops nothing: with a window on screen the browser goes on (`start-failed.ts`), and its integrations with it. */
+export function recordFailedStart (error: unknown): void {
+  record('a failed start', error)
+}
+
+/** What a start that threw with no window stops before the process ends, as any error that ends it does. */
+export function stopAfterFailedStart (): Promise<void> {
+  stopping ??= stopIntegrationHosts()
   return stopping
 }
 

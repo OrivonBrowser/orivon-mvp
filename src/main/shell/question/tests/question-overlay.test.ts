@@ -56,10 +56,22 @@ describe('the question handler', () => {
     r.handler.request({ id: r.id, button: 0 })
     expect(r.results).toEqual([])
     expect(r.close).not.toHaveBeenCalled()
-    r.clock.now += 1
+    r.clock.now += GUARD_MS
     r.handler.request({ id: r.id, button: 0 })
     expect(r.results).toEqual([{ clicked: true, response: 0, checkboxChecked: false }])
     expect(r.close).toHaveBeenCalledTimes(1)
+  })
+
+  it('starts the guard over on a press inside it, so a run of clicks never answers', () => {
+    const r = rig()
+    r.handler.show?.({ id: r.id })
+    draw(r)
+    for (let i = 0; i < 6; i++) {
+      r.clock.now += GUARD_MS - 100
+      r.handler.request({ id: r.id, button: 0 })
+    }
+    expect(r.results).toEqual([])
+    expect(r.send).toHaveBeenCalledWith({ type: 'arm' })
   })
 
   describe('telling the holder the panel is up', () => {
@@ -145,6 +157,19 @@ describe('the question handler', () => {
       expect(r.linked).not.toHaveBeenCalled()
     })
 
+    it('starts the guard over on a press inside it, so a run of clicks never presses the link', () => {
+      const r = linkRig()
+      r.handler.show?.({ id: r.id })
+      r.handler.request({ type: 'drawn', id: r.id })
+      for (let i = 0; i < 6; i++) {
+        r.clock.now += GUARD_MS - 100
+        r.handler.request({ type: 'link', id: r.id })
+      }
+      expect(r.linked).not.toHaveBeenCalled()
+      r.clock.now += GUARD_MS
+      expect(r.handler.request({ type: 'link', id: r.id })).toBe(true)
+    })
+
     it('has no link to press on a question that carries none', () => {
       const r = rig()
       r.handler.show?.({ id: r.id })
@@ -165,7 +190,7 @@ describe('the question handler', () => {
     r.clock.now += GUARD_MS - 1
     r.handler.request({ id: r.id, button: 0 })
     expect(r.results).toEqual([])
-    r.clock.now += 1
+    r.clock.now += GUARD_MS
     r.handler.request({ id: r.id, button: 0 })
     expect(r.results).toEqual([{ clicked: true, response: 0, checkboxChecked: false }])
   })

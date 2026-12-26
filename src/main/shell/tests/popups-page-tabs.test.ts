@@ -4,6 +4,7 @@ import type { WebContents } from 'electron'
 
 // A page that opens tabs and windows by itself is bounded across the process (popups.ts's `pageOpenedTabs`), not
 // only per window: these tests drive the open handler of several windows at once, as a page that fans out does.
+vi.mock('../page-started-load.js', async (importOriginal) => ({ ...await importOriginal<typeof import('../page-started-load.js')>(), loadForPage: () => {} }))
 vi.mock('electron', () => ({
   WebContentsView: vi.fn().mockImplementation(function (this: { webContents: unknown }, options: { webContents?: unknown }) {
     this.webContents = options.webContents ?? new EventEmitter()

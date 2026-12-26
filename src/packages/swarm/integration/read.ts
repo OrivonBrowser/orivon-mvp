@@ -98,7 +98,8 @@ export function createGet (deps: GetDeps): Get {
 
 /**
  * `feedGet` of `SWARM_0_3`: one file of the content the newest update of the feed whose manifest is `reference` names, found as the address bar finds it for `bzz://<feed manifest>` (the same feed lookup,
- * update signature and index floor) but never from an update kept for an earlier read: the mount has no space, so it keeps nothing and follows the feed through the node each time. A reference that is
+ * update signature and index floor) but never from an update kept for an earlier read: the mount has no space, so it keeps nothing and follows the feed through the node each time, by the floors of the
+ * site's own space, so how long it takes says nothing of which feeds another site followed. A reference that is
  * not the manifest of a feed is refused, since a site's manifest would answer as if it had been proven to be a feed, with no update to check.
  */
 export function createFeedGet (deps: GetDeps): Get {
@@ -116,7 +117,7 @@ export function createFeedGet (deps: GetDeps): Get {
     deps.touch()
     const record: NameRecord = { type: 'contenthash', pointer: addressPointer(cid), provenance: { via: 'address' } }
     try {
-      const site = await deps.reader.gatherer.mount(cid, [record], context.signal)
+      const site = await deps.reader.gatherer.mount(cid, [record], context.signal, undefined, undefined, context.partition)
       if (site.feeds.length === 0) throw deps.refusal('the reference is not the manifest of a feed')
       return await readFile(deps, site, given, context.signal)
     } catch (error) {

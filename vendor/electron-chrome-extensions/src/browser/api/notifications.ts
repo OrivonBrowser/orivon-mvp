@@ -113,13 +113,18 @@ export class NotificationsAPI {
         url = new URL(opts.iconUrl)
       } catch {}
 
+      // Orivon patch (UPSTREAM.md patch 80): the extension's own file may be named by its full address, and a
+      // web or blob: address, which is not read here, leaves the notification without an icon instead of dropping it.
+      const unread = url?.protocol === 'http:' || url?.protocol === 'https:' || url?.protocol === 'blob:'
       if (url?.protocol === 'data:') {
         icon = opts.iconUrl
-      } else {
+      } else if (url?.protocol === 'chrome-extension:') {
+        if (url.hostname === extension.id) icon = await validateExtensionResource(extension, decodeURIComponent(url.pathname))
+      } else if (!unread) {
         icon = await validateExtensionResource(extension, opts.iconUrl)
       }
 
-      if (!icon) {
+      if (!icon && !unread) {
         throw new Error('Invalid iconUrl')
       }
     }

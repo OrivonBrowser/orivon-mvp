@@ -15,7 +15,7 @@ import type { LegState, Payer } from '../executor.js'
 import { costOf, FEE_RISEN_WORDS, signInLine, signOverCoins } from '../move-signer.js'
 import type { Line, MoveOrder, MoveSignerDeps, SignedTransaction } from '../move-signer.js'
 import { createPlaceLedger } from '../place-ledger.js'
-import { ARRIVED_REFUSAL, createUnresolvedSends, NOT_REPLACING_REFUSAL, UNRESOLVED_REFUSAL } from '../unresolved-sends.js'
+import { ARRIVED_REFUSAL, createUnresolvedSends, NOT_REPLACING_REFUSAL, TAKEN_REFUSAL, UNRESOLVED_REFUSAL } from '../unresolved-sends.js'
 
 const NOW = 1_800_000_000_000
 const CHAIN = 11_155_111
@@ -438,5 +438,32 @@ describe('a held send whose fate the Crypto tells', () => {
       expect(await caught(overCoins(w))).toMatchObject({ arrived: false, reason: UNRESOLVED_REFUSAL })
       expect(w.signs).toEqual([])
     }
+  })
+})
+
+describe('two payments of one coin begun close together', () => {
+  const spending = (txid: string) => async (): Promise<SignedTransaction> => ({ raw: Uint8Array.from([1]), txid, spends: ['coin:0'] })
+  const over = async (w: World): Promise<SignedTransaction> => await signOverCoins(w.deps, { ...w.order, code: 'BTC_0_1' }, signal)
+
+  it('sends only one of two signed over the same coin while neither was noted', async () => {
+    const w = world()
+    let release = (): void => {}
+    w.says.signed = async () => { await new Promise<void>((resolve) => { release = resolve }); return await spending('first')() }
+    const first = over(w)
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    w.says.signed = spending('second')
+    expect((await over(w)).txid).toBe('second')
+    release()
+    await expect(first).rejects.toThrow(TAKEN_REFUSAL)
+  })
+
+  it('refuses one built after a signature that nothing has sent yet, and lets it through once that send is noted and held', async () => {
+    const w = world()
+    w.says.signed = spending('first')
+    await over(w)
+    w.says.signed = spending('second')
+    await expect(over(w)).rejects.toThrow(TAKEN_REFUSAL)
+    w.deps.unresolved.track({ network: 'bitcoin', phase: 'broadcast', txid: 'first', from: '0xPayer', spends: ['coin:0'] } as unknown as LegState, true)
+    expect((await over(w)).txid).toBe('second')
   })
 })

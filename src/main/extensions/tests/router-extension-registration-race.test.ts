@@ -111,7 +111,7 @@ describe('crx-add-listener from a page whose extension is still registering (UPS
 
     const senderId = 'd'.repeat(32)
     const send = vi.fn()
-    const sender = { session, id: 1, isDestroyed: () => false, send }
+    const sender = { session, id: 1, isDestroyed: () => false, mainFrame: { url: `chrome-extension://${senderId}/page.html` }, getURL: () => `chrome-extension://${senderId}/page.html`, send }
     const event = { type: 'frame', sender, senderFrame: { url: `chrome-extension://${senderId}/popup.html` } }
 
     // crx-add-listener is a fire-and-forget ipcMain.on, not a Promise --
@@ -149,8 +149,8 @@ describe('crx-add-listener from a page whose extension is still registering (UPS
       sender: { session },
       senderFrame: { url: `chrome-extension://${senderId}/popup.html` }
     }
-    const optionsEvent = { type: 'frame', sender: { session, id: 1, isDestroyed: () => false, send: send1 }, senderFrame: { url: `chrome-extension://${senderId}/options.html` } }
-    const backgroundEvent = { type: 'frame', sender: { session, id: 2, isDestroyed: () => false, send: send2 }, senderFrame: { url: `chrome-extension://${senderId}/background.html` } }
+    const optionsEvent = { type: 'frame', sender: { session, id: 1, isDestroyed: () => false, mainFrame: { url: `chrome-extension://${senderId}/options.html` }, getURL: () => `chrome-extension://${senderId}/options.html`, send: send1 }, senderFrame: { url: `chrome-extension://${senderId}/options.html` } }
+    const backgroundEvent = { type: 'frame', sender: { session, id: 2, isDestroyed: () => false, mainFrame: { url: `chrome-extension://${senderId}/background.html` }, getURL: () => `chrome-extension://${senderId}/background.html`, send: send2 }, senderFrame: { url: `chrome-extension://${senderId}/background.html` } }
 
     // Three concurrent callers, all racing the SAME still-registering
     // extension id -- a crx-msg call and two crx-add-listener calls, the
@@ -193,7 +193,7 @@ describe('crx-remove-listener arriving while its own crx-add-listener is still d
 
     const senderId = 'f'.repeat(32)
     const send = vi.fn()
-    const sender = { session, id: 3, isDestroyed: () => false, send }
+    const sender = { session, id: 3, isDestroyed: () => false, mainFrame: { url: `chrome-extension://${senderId}/page.html` }, getURL: () => `chrome-extension://${senderId}/page.html`, send }
     const event = { type: 'frame', sender, senderFrame: { url: `chrome-extension://${senderId}/popup.html` } }
 
     // Both arrive while the extension is still registering: the add
@@ -220,10 +220,10 @@ describe('crx-remove-listener arriving while its own crx-add-listener is still d
 
     const senderId = 'g'.repeat(32)
     const send = vi.fn()
-    const sender = { session, id: 4, isDestroyed: () => false, send }
+    const sender = { session, id: 4, isDestroyed: () => false, mainFrame: { url: `chrome-extension://${senderId}/page.html` }, getURL: () => `chrome-extension://${senderId}/page.html`, send }
     const event = { type: 'frame', sender, senderFrame: { url: `chrome-extension://${senderId}/popup.html` } }
     const otherSend = vi.fn()
-    const otherSender = { session, id: 5, isDestroyed: () => false, send: otherSend }
+    const otherSender = { session, id: 5, isDestroyed: () => false, mainFrame: { url: `chrome-extension://${senderId}/page.html` }, getURL: () => `chrome-extension://${senderId}/page.html`, send: otherSend }
     const otherEvent = { type: 'frame', sender: otherSender, senderFrame: { url: `chrome-extension://${senderId}/other.html` } }
 
     onHandlers.get('crx-add-listener')!(event, senderId, 'runtime.onMessage')

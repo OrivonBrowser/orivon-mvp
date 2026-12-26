@@ -5,7 +5,7 @@ import type { SiteInfo, SiteTunnelKind } from './site-info.js'
 import type { BudgetRequest } from './site-use-budgets.js'
 import type { revokeAccountSpecific } from './site-wallet-access.js'
 import type { AddressPick } from '../wallet/site-choice.js'
-import type { CodeUseRow } from './site-uses.js'
+import type { CodeUseRow, GroupFigures } from './site-uses.js'
 import type { TurnOnResult } from './site-switches.js'
 import type { ApplyOutcome } from '../install/app-updates.js'
 import type { DialogCaller } from '../consent/request-grant.js'
@@ -102,7 +102,9 @@ export interface SiteInfoController {
    * The switch of one code group on the Uses page. Off takes the grant back. On grants it for good: the person put the switch there
    * to answer the question, so no other is asked; refused for a code or group the browser does not describe, or when the grant could not be kept.
    */
-  useSwitch: (origin: string, code: string, group: string, on: boolean) => 'ok' | 'refused'
+  useSwitch: (origin: string, code: string, group: string, on: boolean, figures?: GroupFigures) => 'ok' | 'refused'
+  /** The limits the site's grant of the group holds now, which `useSwitch` takes back with it when it switches the group on again; undefined when it holds none. */
+  useFigures: (origin: string, code: string, group: string) => GroupFigures | undefined
   /**
    * The daily budget of a metered group the site holds for good, changed from the Uses page: `request` is checked as Settings checks it (a code, a group and a whole number
    * inside the bounds), and the budget is never no limit. Refused for a group the page lists without a box, such as one given only this time.

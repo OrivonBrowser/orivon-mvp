@@ -24,6 +24,8 @@ A cancelled file is counted apart (`PageFiles.cancelled`) rather than taken out 
 
 [`answer-headers.ts`](answer-headers.ts)'s `entityTagOf` makes the tag a row's page is kept under: `<row handle>/<identity>@<version>`, or `<row handle>/<identity>#<token>` for a row that names no version. A `304` is answered from the tag alone, before the row is asked, so everything that decides whether a kept page is still the page has to be in it.
 
+A name's page whose bytes rest on an installed source's word (a reader's check, or none) and that no claim or integration tagged is `<hash>/<root>`, the hash made of the source's row and the root: its root is what the name says, and two sources of one record report the same, so without it the bytes one sent would be validated under the other. A page can read its own tag, so the row's id, which names the integration's site, is never in it.
+
 - **The row handle**, the handle of the row whose mount served the page. An identity is only text a row chose, so two rows (a copy of a row, or one that took another's identity on purpose) can give one, and a tag made from the identity alone would validate the first row's bytes under the second row after the person changed the scheme's row.
 - **The identity** is what the tag names the address by, so it stays the same while a name's content moves (a Swarm feed). It is no hash of content, so a score is never filed under it for content that moves.
 - **The version** is the row's word for which state of the identity the mount read (a mount answer's `version`). It tells two updates of one identity apart in the tag, and it is also what a page's score is filed under for such content (`content-evidence.ts`), counted only while the word of the row that read it counts.
@@ -62,3 +64,11 @@ The host keeps, for each top-level-domain name, the records its last proved load
 **A relayed request the shell has no answer for ends on a page when it opens one** ([`shell-relay.ts`](shell-relay.ts)). A connection cut before the head reads as a server that sent nothing, which tells a person
 neither why nor what to do, so a navigation is answered with the error page of a site that could not be loaded, with Try again. A file of a page has nobody to read one, and an answer already begun cannot become
 another: both are cut, and the page sees a failed load.
+
+## Which loads may install a service worker
+
+A worker outlives the load that registered it, and the source that served it. `workerRefusal` ([`leaf-check.ts`](leaf-check.ts)) refuses the script (`403`) for any load that is not `checked`: checks `unchecked` or `unprotected`, a reader whose word does not count, or a name pointed at by a node or resolver that did not prove its answer. A source that declares no identity it hashes (an Arweave or torrent source) only says which content it sent, so it installs none unless the request names a leaf of the app's declared tree and the file hashes to it, as under a claimed scheme.
+
+## A download of followed content names its version
+
+A request for followed content (a feed, whose root stays the same while the content moves) also names the version it reads (`x-orivon-content-version`). It is answered from a mount that stands at that version and refused with a `409` otherwise, so that every file of one download is from the one update that was judged.

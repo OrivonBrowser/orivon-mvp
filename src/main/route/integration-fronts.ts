@@ -7,7 +7,7 @@ import type { RouteProvider } from '../../broker/route/provider.js'
 import { NAME_ROUTER } from '../../protocols/name-router.js'
 import { DIRECT_ROUTE } from '../../protocols/route-pace.js'
 import { askNameOutcome } from '../verifier/name-outcome-asker.js'
-import { verifierPortFor } from '../verifier/loopback-port.js'
+import { LISTENER_KEY, verifierPortFor } from '../verifier/loopback-port.js'
 import { startNameFront } from '../verifier/name-front.js'
 import type { NameFront } from '../verifier/name-front.js'
 import { createAskLimit, createKeyedAskLimit } from './ask-limit.js'
@@ -104,7 +104,8 @@ export function createIntegrationFronts (deps: IntegrationFrontsDeps): Integrati
     refused: nameRefusals.note,
     connections: createHostConnections(),
     askOutcome: watchOutcomes(deps.askOutcome ?? askNameOutcome),
-    verifierPort: (port, tunnel) => port === 443 ? verifierPort(tunnel) : undefined
+    verifierPort: (port, tunnel) => port === 443 ? verifierPort(tunnel) : undefined,
+    verifierKey: LISTENER_KEY
   }
   const tunnelCounts = registerFrontCounts(createFrontCounts('tunnel'))
   const relayCounts = registerFrontCounts(createFrontCounts('relay'))
@@ -121,7 +122,7 @@ export function createIntegrationFronts (deps: IntegrationFrontsDeps): Integrati
   keepers.bridge = bridged
   // An app's reach is HTTPS to an address or a name: the verifier's listener is no road for it, whose certificate Node does not trust, so content is not carried.
   // Its TLS is Node's, which reads no decision of the table, so it records none: a decision belongs to the connection Chromium's certificate check reads it for.
-  const reachOpen = createIntegrationOpener({ ...shared, verifierPort: () => undefined, connections: { opened: () => {} }, router: { pathOf: (host) => NAME_ROUTER.pathOf(host), record: () => {} } })
+  const reachOpen = createIntegrationOpener({ ...shared, verifierPort: () => undefined, connections: { opened: () => {} }, router: { pathOf: (host) => NAME_ROUTER.pathOf(host), record: () => {}, decisionOf: () => undefined } })
   const direct = async (host: string, port: number, signal: AbortSignal): Promise<Socket> => {
     for (const address of dialledAddresses(await deps.lookupDirect(host, signal)).slice(0, MAX_ADDRESSES_TRIED)) {
       try {

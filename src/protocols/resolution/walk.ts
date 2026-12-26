@@ -80,6 +80,17 @@ export const isDataStep = (step: Extract<WalkStep, { kind: 'try' }>, keepsData: 
 export const isCheckedSource = (type: RecordType | undefined, hasDdoc: boolean, record?: NameRecord): boolean =>
   (record === undefined || unprovenSourceOf(record.provenance) === undefined) && type !== 'web3' && ((type !== 'https' && type !== 'http') || hasDdoc)
 
+/**
+ * A resolved name as every reader of its records takes it: the hold, what a grant is recorded under and a service worker. A name resolver's word that it proved
+ * where a name points stands only while main counts the word of its row (`counts`: how the person's Web3 Score providers rate it).
+ */
+export async function asCounted<T extends { readonly records: readonly NameRecord[], readonly row?: string | undefined }> (resolved: T, counts: ((row: string, signal?: AbortSignal) => Promise<boolean>) | undefined, signal?: AbortSignal): Promise<T> {
+  const { records, row } = resolved
+  const claims = (record: NameRecord): boolean => record.provenance.via === 'integration' && record.provenance.proven
+  if (row === undefined || counts === undefined || !records.some(claims) || await counts(row, signal)) return resolved
+  return { ...resolved, records: records.map((record) => record.provenance.via === 'integration' ? { ...record, provenance: { ...record.provenance, proven: false } } : record) }
+}
+
 /** The step that loads `record` through the row `row` of record type `type`, `hasDdoc` saying whether the name has a DDOC record. */
 export function tryStep (row: string, type: RecordType | undefined, record: NameRecord, hasDdoc: boolean): Extract<WalkStep, { kind: 'try' }> {
   const unprovenBy = unprovenSourceOf(record.provenance)

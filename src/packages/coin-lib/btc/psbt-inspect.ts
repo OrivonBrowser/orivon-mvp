@@ -82,7 +82,8 @@ export function attachProof (tx: Transaction, index: number, raw: Uint8Array): b
     const previous = RawTx.decode(raw)
     const proven = previousOutput(tx.getInput(index), previous)
     if (proven === null || proven === 'contradiction') return false
-    tx.updateInput(index, { nonWitnessUtxo: raw }, true)
+    // The id leaves witnesses out, so they prove nothing, and only make a request too large to carry.
+    tx.updateInput(index, { nonWitnessUtxo: RawTx.encode({ ...previous, segwitFlag: false, witnesses: undefined }) }, true)
     return true
   } catch {
     return false
@@ -135,6 +136,17 @@ export function viewOutputs (tx: Transaction): OutputView[] {
     const output = tx.getOutput(index)
     return { script: output.script ?? new Uint8Array(), amount: output.amount ?? 0n }
   })
+}
+
+/**
+ * Whether the transaction has the shape a BIP-322 message signature is made over: an input worth nothing and one bare OP_RETURN
+ * output worth nothing. A signature of it proves a message under this key, which the sheet of a payment never shows, so the
+ * wallet refuses it as a transaction; a message is signed with `signMessage`.
+ */
+export function isMessageProof (tx: Transaction): boolean {
+  const output = tx.outputsLength === 1 ? tx.getOutput(0) : undefined
+  if (output?.amount !== 0n || output.script?.length !== 1 || output.script[0] !== 0x6a) return false
+  return viewInputs(tx).some((view) => view.amount === 0n)
 }
 
 export function signalsReplacement (views: readonly InputView[]): boolean {

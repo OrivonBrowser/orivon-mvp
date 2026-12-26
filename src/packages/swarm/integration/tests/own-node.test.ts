@@ -1,3 +1,5 @@
+import { createTcpFetch } from '../tcp-fetch.js'
+import { NO_HTTPS_WORDS } from '../../publisher/own-node/words.js'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { NO_NODE, TOKEN_ID, createOwnNodeKeeper, settingOf } from '../own-node.js'
 import type { OwnNodeKeeperDeps } from '../own-node.js'
@@ -94,6 +96,44 @@ describe('the node the person named, kept by the page', () => {
     expect(secrets.has(TOKEN_ID)).toBe(false)
   })
 
+  it('leaves the node and the token it held when the token of another cannot be stored, or the setting cannot be saved', async () => {
+    const { deps, secrets, saved } = world()
+    const fail = { put: false, write: 0, writes: 0 }
+    const keeper = createOwnNodeKeeper({
+      ...deps,
+      storage: { ...deps.storage, set: (text) => { fail.writes += 1; if (fail.writes === fail.write) throw new Error('full'); deps.storage.set(text) } },
+      vault: { ...deps.vault, put: async (id, secret) => fail.put ? false : await deps.vault.put(id, secret) }
+    })
+    await keeper.check({ url: ADDRESS, token: TOKEN })
+    const held = async (): Promise<void> => {
+      expect(settingOf(saved.at(-1) ?? null).url).toBe(ADDRESS)
+      expect(secrets.get(TOKEN_ID)).toBe(TOKEN)
+    }
+    fail.put = true
+    expect(await keeper.check({ url: 'http://127.0.0.1:41634', token: 'tok-other' })).toMatchObject({ ok: false, words: KEEP_WORDS.token })
+    await held()
+    fail.put = false
+    // The first write of a change of address, then the one that names the new address.
+    for (const [token, nth] of [['tok-other', 1], ['tok-other', 2], [undefined, 1], [undefined, 2]] as const) {
+      fail.writes = 0
+      fail.write = nth
+      expect(await keeper.check({ url: 'http://127.0.0.1:41634', token })).toMatchObject({ ok: false, words: KEEP_WORDS.setting })
+      await held()
+    }
+  })
+
+  it('leaves no sealed token of the node before behind a new one kept for this run only', async () => {
+    const store = createMemoryStore()
+    const sealing: SecretsApi = { available: async () => true, encrypt: async (plain) => plain.slice(), decrypt: async (sealed) => sealed.slice() }
+    const { deps } = world()
+    await createOwnNodeKeeper({ ...deps, vault: createPageVault({ store, secrets: sealing }) }).check({ url: ADDRESS, token: TOKEN })
+    expect(await store.keys()).toHaveLength(1)
+    const keyless = createOwnNodeKeeper({ ...deps, vault: createPageVault({ store, secrets: { ...sealing, available: async () => false } }) })
+    expect((await keyless.check({ url: 'http://127.0.0.1:41634', token: 'tok-other' })).ok).toBe(true)
+    expect(await store.keys()).toEqual([])
+    expect((await keyless.view()).tokenKept).toBe(true)
+  })
+
   it('never reads a token it could not read as no token: a check is not made, no request is sent, and the token stays kept', async () => {
     const { deps, seen, secrets, refusing } = world({ token: TOKEN })
     const ended: string[] = []
@@ -180,6 +220,17 @@ describe('the node the person named, kept by the page', () => {
     const good = world()
     await createOwnNodeKeeper({ ...good.deps, checked: (outcome) => { ended.push(outcome) } }).check({ url: ADDRESS })
     expect(ended).toEqual(['address', 'token', 'not-a-node', 'ok'])
+  })
+
+  it('says a node at an https address cannot be reached yet, never that nothing answered there', async () => {
+    const { deps, saved } = world()
+    const send = createTcpFetch(async () => { throw new Error('no connection is made for an https address') })
+    const keeper = createOwnNodeKeeper({ ...deps, send })
+    const answer = await keeper.check({ url: 'https://bee.example.org' })
+    expect(answer).toMatchObject({ ok: false, words: NO_HTTPS_WORDS })
+    expect(saved).toEqual([])
+    await keeper.carry(JSON.stringify({ version: 1, chosen: 'own', url: 'https://bee.example.org' }), undefined)
+    expect(await keeper.handle()?.ready()).toBe(NODE_WORDS.https)
   })
 
   it('carries a setting and a token an earlier version kept, once, and never over what the page holds', async () => {

@@ -236,7 +236,7 @@ describe('createGrantPrompt', () => {
 
     await createGrantPrompt(brokerWithManifest(manifestWith({ fs: {} })))(ORIGIN, 'fs', [], caller, abandoned)
 
-    expect(askQuestion.mock.calls[0]?.[2]).toEqual({ signal: abandoned })
+    expect(askQuestion.mock.calls[0]?.[2]).toMatchObject({ signal: abandoned })
   })
 
   it('asks the tab in front when the caller resolves no tab', async () => {

@@ -8,6 +8,7 @@ export function installSurfaceValues (
   _limits: OrivonLimits,
   target: object = typeof window === 'undefined' ? {} : window
 ): void {
+  'strict in the page'
   const builders = (target as Record<symbol, SurfaceBuilders>)[Symbol.for('orivon.surface-builders')] as SurfaceBuilders
   const { defineProperty: defineOwn, getOwnPropertyDescriptor: ownDescriptor, apply: applyOwn, setPrototypeOf: setProtoOf, ownKeys } = Reflect
   const isArray = Array.isArray

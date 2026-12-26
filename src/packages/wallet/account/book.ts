@@ -53,8 +53,14 @@ export function createBook (options: BookOptions): Book {
     if (!await secrets.available()) return { ok: false, reason: 'no-keyring' }
     if ((await store.list()).length >= MAX_ACCOUNTS) return { ok: false, reason: 'full' }
     const id = newId()
+    // Sealing that fails is the keyring's refusal, whatever it answered a moment ago; a put that fails is the storage's.
+    let sealed
     try {
-      const sealed = await sealPhrase(phrase, id, options)
+      sealed = await sealPhrase(phrase, id, options)
+    } catch {
+      return { ok: false, reason: 'no-keyring' }
+    }
+    try {
       await store.put({ id, label: cleanLabel(label) || MAIN_ACCOUNT_LABEL, createdAt: now(), backedUp, ...sealed })
       return { ok: true, id }
     } catch {

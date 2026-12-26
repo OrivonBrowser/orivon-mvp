@@ -19,7 +19,7 @@
 
 **Owner stream.** `broker`.
 
-**A reader keeps its own scope.** `writtenAddressRefusal` says nothing of a scheme, a name on the integration path or a name under a domain found for a proxy: the page reader refuses an address that is not https, and a name that only the browser's own record decides, before and after it asks this fence (`../../standards/web-fetch/target.ts`).
+**A reader keeps its own scope.** `writtenAddressRefusal` says nothing of a scheme, a name on the integration path or a name under a domain found for a proxy: the page reader refuses an address that is not https, and a name of the browser's own, before and after it asks this fence (`../../standards/web-fetch/target.ts`).
 
 **A response is judged by the address it came from, as well as by the name that led to it.** `checkReach` resolves the name and judges the answers, and the network stack then
 resolves it again for the request, so a name whose answer changes between the two (a record with no lifetime) could pass the first and connect to this computer or a local network.

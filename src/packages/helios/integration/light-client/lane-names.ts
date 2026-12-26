@@ -30,3 +30,10 @@ export function publicText (text: string, names: { readonly execution: string, r
   out = out.split(names.consensus).join(displayEndpoint(config.consensusRpc))
   return maskText(out, [...config.executionRpcs, ...(config.logRpcs ?? []), config.consensusRpc, ...(config.consensusFallbackRpcs ?? [])])
 }
+
+/** `error` as it may be shown or logged: itself when `clean` leaves its message as it is, else an error of the cleaned words. */
+export function publicError (error: unknown, clean: (text: string) => string): unknown {
+  if (!(error instanceof Error)) return error
+  const text = clean(error.message)
+  return text === error.message ? error : new Error(text)
+}

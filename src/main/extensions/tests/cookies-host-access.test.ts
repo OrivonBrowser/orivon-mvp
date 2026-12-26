@@ -149,8 +149,8 @@ describe('cookies.onChanged: per-listener filtering (UPSTREAM.md router.ts patch
       return hasApiPermission(manifest, 'cookies') && hasHostAccess(manifest, url) ? args : undefined
     })
 
-    const wideHost = { isDestroyed: () => false, send: vi.fn(), once: vi.fn() }
-    const noneHost = { isDestroyed: () => false, send: vi.fn(), once: vi.fn() }
+    const wideHost = { isDestroyed: () => false, mainFrame: { url: 'chrome-extension://wide/page.html' }, getURL: () => 'chrome-extension://wide/page.html', send: vi.fn(), once: vi.fn() }
+    const noneHost = { isDestroyed: () => false, mainFrame: { url: 'chrome-extension://none/page.html' }, getURL: () => 'chrome-extension://none/page.html', send: vi.fn(), once: vi.fn() }
     router.addListener({ type: 'frame', host: wideHost, extensionId: 'wide' }, 'wide', 'cookies.onChanged')
     router.addListener({ type: 'frame', host: noneHost, extensionId: 'none' }, 'none', 'cookies.onChanged')
 
@@ -158,5 +158,53 @@ describe('cookies.onChanged: per-listener filtering (UPSTREAM.md router.ts patch
 
     expect(wideHost.send).toHaveBeenCalledTimes(1)
     expect(noneHost.send).not.toHaveBeenCalled()
+  })
+})
+
+describe('chrome.cookies: only plain strings name a cookie or its address', () => {
+  const wide = manifestWith(['cookies'], ['https://a.example/*'])
+
+  function install (session: Session): void {
+    session.extensions.getExtension = vi.fn(() => ({ id: 'ext', manifest: wide })) as any
+  }
+
+  it.each(['cookies.get', 'cookies.set', 'cookies.remove'])('%s refuses a url that is not a string', async (name) => {
+    const { session, router, cookiesSet, cookiesRemove } = setup([fakeCookie('a.example')])
+    install(session)
+
+    await expect(
+      router.onExtensionMessage(frameEvent(session), 'ext', name, { url: ['https://a.example/'], name: 'sid', value: 'v' })
+    ).rejects.toThrow(/string/)
+    expect(cookiesSet).not.toHaveBeenCalled()
+    expect(cookiesRemove).not.toHaveBeenCalled()
+    expect(session.cookies.get).not.toHaveBeenCalled()
+  })
+
+  it('refuses a name or a domain that is not a string', async () => {
+    const { session, router } = setup([])
+    install(session)
+
+    await expect(router.onExtensionMessage(frameEvent(session), 'ext', 'cookies.get', { url: 'https://a.example/', name: 1 })).rejects.toThrow(/string/)
+    await expect(router.onExtensionMessage(frameEvent(session), 'ext', 'cookies.getAll', { domain: ['a.example'] })).rejects.toThrow(/string/)
+    expect(session.cookies.get).not.toHaveBeenCalled()
+  })
+
+  it('hands the session the address it checked', async () => {
+    const { session, router } = setup([fakeCookie('a.example')])
+    install(session)
+
+    const found = await router.onExtensionMessage(frameEvent(session), 'ext', 'cookies.get', { url: 'HTTPS://A.example', name: 'sid' })
+    expect(session.cookies.get).toHaveBeenCalledWith({ url: 'https://a.example/', name: 'sid' })
+    expect(found.domain).toBe('a.example')
+  })
+
+  it('still reads, writes and removes for a host the extension was given', async () => {
+    const { session, router, cookiesSet, cookiesRemove } = setup([fakeCookie('a.example')])
+    install(session)
+
+    await router.onExtensionMessage(frameEvent(session), 'ext', 'cookies.set', { url: 'https://a.example/x', name: 'sid', value: 'v', domain: 'a.example' })
+    expect(cookiesSet).toHaveBeenCalledWith({ url: 'https://a.example/x', name: 'sid', value: 'v', domain: 'a.example' })
+    await router.onExtensionMessage(frameEvent(session), 'ext', 'cookies.remove', { url: 'https://a.example/x', name: 'sid' })
+    expect(cookiesRemove).toHaveBeenCalledWith('https://a.example/x', 'sid')
   })
 })

@@ -31,10 +31,9 @@ const CSS_IMPORT = new RegExp(`@import\\s+["'](${ADDRESS})`, 'g')
 const QUOTED = new RegExp(`["'\`](${ADDRESS})`, 'g')
 /** The attributes of a tag that make a browser load something; `href` only on the tags where it does. */
 const LOADING_ATTRIBUTE = /\b(src|srcset|data|poster|action|formaction|xlink:href|href)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/gi
-const TAG = /<([a-zA-Z][a-zA-Z0-9]*)\b([^>]*)>/g
+/** Where a tag starts; `tagsIn` finds its end. */
+const TAG_START = /<([a-zA-Z][a-zA-Z0-9]*)\b/g
 const HREF_LOADS = new Set(['link', 'image', 'use', 'feimage', 'base'])
-const SCRIPT_BLOCK = /<script\b[^>]*>([\s\S]*?)<\/script>/gi
-const STYLE_BLOCK = /<style\b[^>]*>([\s\S]*?)<\/style>/gi
 const ADDRESS_START = /^(?:https?:)?\/\/[A-Za-z0-9]/
 
 interface Hit { readonly origin: string, readonly index: number }
@@ -58,12 +57,43 @@ function addressesIn (text: string, pattern: RegExp, base: number): Hit[] {
   return hits
 }
 
+interface Tag { readonly name: string, readonly attributes: string, readonly index: number, readonly end: number }
+
+/**
+ * Each tag of `text` that `start` finds, up to the first `>` after its name. One forward pass, as a pattern with its end in it searches to
+ * the end of the file from every `<` that has none: with no `>` ahead there is no tag left.
+ */
+function * tagsIn (text: string, start: RegExp): Generator<Tag> {
+  const pattern = new RegExp(start)
+  for (let match = pattern.exec(text); match !== null; match = pattern.exec(text)) {
+    const from = match.index + match[0].length
+    const close = text.indexOf('>', from)
+    if (close === -1) return
+    yield { name: (match[1] ?? '').toLowerCase(), attributes: text.slice(from, close), index: match.index, end: close + 1 }
+    pattern.lastIndex = close + 1
+  }
+}
+
+/** What stands between each opening and closing tag of `element`, and where it starts; an element that is never closed gives none. */
+function * blocksIn (text: string, element: 'script' | 'style'): Generator<{ readonly content: string, readonly start: number }> {
+  const closing = new RegExp(`</${element}>`, 'gi')
+  let after = 0
+  for (const open of tagsIn(text, new RegExp(`<(${element})\\b`, 'gi'))) {
+    // An opening tag written inside the block before it is that block's text.
+    if (open.index < after) continue
+    closing.lastIndex = open.end
+    const close = closing.exec(text)
+    if (close === null) return
+    after = closing.lastIndex
+    yield { content: text.slice(open.end, close.index), start: open.end }
+  }
+}
+
 /** The addresses of a page's tags that load something. */
 function markupHits (text: string): Hit[] {
   const hits: Hit[] = []
-  for (const tag of text.matchAll(TAG)) {
-    const name = (tag[1] ?? '').toLowerCase()
-    for (const attribute of (tag[2] ?? '').matchAll(LOADING_ATTRIBUTE)) {
+  for (const { name, attributes, index } of tagsIn(text, TAG_START)) {
+    for (const attribute of attributes.matchAll(LOADING_ATTRIBUTE)) {
       const key = (attribute[1] ?? '').toLowerCase()
       if (key === 'href' && !HREF_LOADS.has(name)) continue
       const value = attribute[2] ?? attribute[3] ?? attribute[4] ?? ''
@@ -71,7 +101,7 @@ function markupHits (text: string): Hit[] {
       for (const candidate of key === 'srcset' ? value.split(',').map((part) => part.trim().split(/\s+/)[0] ?? '') : [value]) {
         if (!ADDRESS_START.test(candidate)) continue
         const origin = originOf(candidate)
-        if (origin !== undefined) hits.push({ origin, index: tag.index })
+        if (origin !== undefined) hits.push({ origin, index })
       }
     }
   }
@@ -82,8 +112,8 @@ function hitsOf (text: string, file: ReferenceFile): Hit[] {
   if (file === 'style') return [...addressesIn(text, CSS_URL, 0), ...addressesIn(text, CSS_IMPORT, 0)]
   if (file === 'script') return addressesIn(text, QUOTED, 0)
   const hits = [...markupHits(text), ...addressesIn(text, CSS_URL, 0), ...addressesIn(text, CSS_IMPORT, 0)]
-  for (const block of text.matchAll(SCRIPT_BLOCK)) hits.push(...addressesIn(block[1] ?? '', QUOTED, block.index + block[0].indexOf('>') + 1))
-  for (const block of text.matchAll(STYLE_BLOCK)) hits.push(...addressesIn(block[1] ?? '', CSS_URL, block.index))
+  for (const { content, start } of blocksIn(text, 'script')) hits.push(...addressesIn(content, QUOTED, start))
+  for (const { content, start } of blocksIn(text, 'style')) hits.push(...addressesIn(content, CSS_URL, start))
   return hits
 }
 

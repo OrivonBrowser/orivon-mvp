@@ -118,8 +118,8 @@ if (expectedUrl !== undefined && location.href === expectedUrl) {
     openSupport: async (): Promise<void> => {
       await ipcRenderer.invoke(SITE_INFO_COMMAND_CHANNEL, { type: 'openSupport' } satisfies SiteInfoCommand)
     },
-    clearBrowserData: async (): Promise<void> => {
-      await ipcRenderer.invoke(SITE_INFO_COMMAND_CHANNEL, { type: 'clearBrowserData' } satisfies SiteInfoCommand)
+    clearBrowserData: async (): Promise<boolean> => {
+      return (await ipcRenderer.invoke(SITE_INFO_COMMAND_CHANNEL, { type: 'clearBrowserData' } satisfies SiteInfoCommand)) === true
     },
     removeCookie: async (key: string): Promise<void> => {
       await ipcRenderer.invoke(SITE_INFO_COMMAND_CHANNEL, { type: 'removeCookie', key } satisfies SiteInfoCommand)

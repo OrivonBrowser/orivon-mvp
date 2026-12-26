@@ -3,6 +3,8 @@
 // in the manifest read at the root the site's name leads to now, never as a page claims it. Adding asks one low-risk question.
 import type { IntegrationWidget } from '../../contracts/index.js'
 import { addWidget } from '../../integrations/registry-edit.js'
+import { subjectOfSite } from '../../integrations/revocations.js'
+import { turnedOffWords } from '../../integrations/revoked-rows.js'
 import { WIDGET_KEY_PREFIX, allowedInPrivateWindows, isWidgetKey } from '../../integrations/registry-model.js'
 import type { IntegrationEntry } from '../../integrations/registry-model.js'
 import { entryCanonicalPath } from '../../loader/fetch/bundle.js'
@@ -63,7 +65,7 @@ export function widgetQuestion (widget: IntegrationWidget, origin: string): Ques
 
 export interface WidgetAdderDeps {
   readonly loader: Pick<Loader, 'readManifest'>
-  readonly integrations: Pick<IntegrationsService, 'change' | 'entries' | 'privateSession' | 'holdsUnreadableId' | 'holdsPastCapId' | 'roomForRows' | 'wouldRefuse' | 'blockedFiles'> & Partial<Pick<IntegrationsService, 'keptHoldsAlone'>>
+  readonly integrations: Pick<IntegrationsService, 'change' | 'entries' | 'privateSession' | 'holdsUnreadableId' | 'holdsPastCapId' | 'revocationFor' | 'roomForRows' | 'wouldRefuse' | 'blockedFiles'> & Partial<Pick<IntegrationsService, 'keptHoldsAlone'>>
   readonly ask: (caller: DialogCaller | undefined, spec: QuestionSpec) => Promise<QuestionResult>
   readonly now: () => number
 }
@@ -92,6 +94,8 @@ export function createWidgetAdder (deps: WidgetAdderDeps): WidgetAdder {
       if (widget === undefined) return refused('This site does not bring that.')
       const id = `${read.canonicalOrigin}#${rowId}`
       if (deps.integrations.entries().some((entry) => entry.id === id)) return refused(`${widget.name} is already added.`)
+      const turnedOff = deps.integrations.revocationFor(subjectOfSite(read.canonicalOrigin))
+      if (turnedOff !== undefined) return refused(turnedOffWords(turnedOff))
       if (deps.integrations.holdsUnreadableId(id)) return notedRefusal(heldEntryRefusal(deps.integrations, id, widget.name))
       if (deps.integrations.roomForRows() < 1) return notedRefusal(tooManyRows(widget.name))
       const edit = (entries: readonly IntegrationEntry[]) => addWidget(entries, { origin: read.canonicalOrigin, widget, installedAt: deps.now() })

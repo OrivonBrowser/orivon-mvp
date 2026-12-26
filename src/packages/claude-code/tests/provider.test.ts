@@ -302,8 +302,8 @@ describe('the models and the report', () => {
     const r = rig()
     const models = async (): Promise<unknown> => await (r.provider.implementation['models'] as () => Promise<unknown>)()
     expect(await models()).toEqual([
-      { id: 'default', name: 'Default', contextTokens: 200_000, outputTokens: 32_000, tools: true, images: true, known: { id: 'claude-opus-4-8', name: 'Default' } },
-      { id: 'haiku', name: 'Haiku', contextTokens: 200_000, outputTokens: 32_000, tools: true, images: true, known: { id: 'claude-haiku-4-5', name: 'Haiku' } }
+      { id: 'default', name: 'Default', contextTokens: 200_000, outputTokens: 32_000, tools: true, images: true, known: { id: 'claude-opus-4-8', name: 'Claude Opus 4.8' } },
+      { id: 'haiku', name: 'Haiku', contextTokens: 200_000, outputTokens: 32_000, tools: true, images: true, known: { id: 'claude-haiku-4-5', name: 'Claude Haiku 4.5' } }
     ])
     await models()
     expect(r.fake.records().filter((record) => record['args'] !== undefined && record['servers'] === undefined)).toHaveLength(1)
@@ -354,6 +354,28 @@ describe('a conversation kept in a running program', () => {
     await r.call(first)
     await r.call({ ...next(first, 'more'), ...change })
     expect(sessions(r.fake)).toHaveLength(2)
+  })
+
+  it('goes on in the same program for a site on the space it had, and starts another after its data was cleared', async () => {
+    const r = rig()
+    const first = ask('script:plain', { conversationId: 'c1' })
+    await r.call(first, { partition: 'space-1' })
+    await r.call(next(first, 'more'), { partition: 'space-1' })
+    expect(sessions(r.fake)).toHaveLength(1)
+    await r.call(next(next(first, 'more'), 'again'), { partition: 'space-2' })
+    expect(sessions(r.fake)).toHaveLength(2)
+  })
+
+  it('ends the programs of a space the browser retired, and of a site it ended, and no other', async () => {
+    const r = rig()
+    const talk = async (name: string, partition: string, siteId: string): Promise<unknown> => await r.call(ask('script:plain', { conversationId: name }), { partition, siteId })
+    await talk('a', 'space-a', 'site-a')
+    await talk('b', 'space-b', 'site-b')
+    await talk('c', 'space-c', 'site-c')
+    await r.provider.manager.forget(['space-a'], false, ['site-b'])
+    expect(r.provider.manager.open()).toBe(1)
+    await r.provider.manager.forget([], true, [])
+    expect(r.provider.manager.open()).toBe(0)
   })
 
   it('refuses a second call while the conversation is being answered', async () => {

@@ -1,7 +1,7 @@
 // Bundled against the shim by ./e2e-child-process.test.ts into the fixture
 // app's page script: it drives `child_process` the way ported Node code does.
 
-import { execFile, fork, spawn } from 'child_process'
+import { exec, execFile, fork, spawn } from 'child_process'
 import { Worker } from 'worker_threads'
 
 export interface ChildProcessResults {
@@ -12,6 +12,8 @@ export interface ChildProcessResults {
   readonly killed: { events: string[] }
   readonly component: { events: string[], stdout: string, stderr: string, fileText?: string }
   readonly thread: { portReply?: string, workerReply?: unknown, fileText?: string, terminatedWith?: number, sawFromPage?: number | undefined, afterThreadWrote?: number }
+  readonly execText?: { chunk?: string, stdout?: string }
+  readonly signalled?: string
   readonly error?: string
 }
 
@@ -66,6 +68,21 @@ async function run (): Promise<ChildProcessResults> {
   await new Promise((resolve) => killedChild.once('spawn', resolve))
   killedChild.kill()
 
+  progress.push('exec')
+  const execText = await new Promise<{ chunk?: string, stdout?: string }>((resolve) => {
+    let chunk: string | undefined
+    const child = exec('echo "two words"', (_error, stdout) => { resolve({ ...(chunk === undefined ? {} : { chunk }), stdout: String(stdout) }) })
+    child.stdout?.on('data', (data: unknown) => { chunk = typeof data })
+  })
+
+  progress.push('signal')
+  const listening = fork('/child.js', [], { silent: true })
+  await new Promise((resolve) => { listening.once('message', resolve); listening.send({ listen: true }) })
+  listening.disconnect()
+  listening.kill()
+  await new Promise((resolve) => listening.once('exit', resolve))
+  const signalled = await orivon.fs.readFile('signalled.txt').then((bytes) => new TextDecoder().decode(bytes), () => undefined)
+
   progress.push('component')
   const componentChild = spawn('/bin/tour', [])
   componentChild.on('error', (error: Error) => progress.push(`component error ${error.message}`))
@@ -103,6 +120,8 @@ async function run (): Promise<ChildProcessResults> {
     missing: await failure('git'),
     forked: { reply, fileText, exitCode },
     killed: { events: await killedEvents },
+    execText,
+    ...(signalled === undefined ? {} : { signalled }),
     thread: {
       portReply: threadPortReply,
       workerReply: threadWorkerReply,

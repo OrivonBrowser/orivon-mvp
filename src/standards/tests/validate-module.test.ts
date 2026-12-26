@@ -518,3 +518,26 @@ describe('validateModule: the result', () => {
     expect(JSON.stringify(module)).toBe(before)
   })
 })
+
+describe('the words of a refusal', () => {
+  const errorsOf = (input: Json): readonly string[] => {
+    const result = validateModule(input)
+    return result.ok ? [] : result.errors
+  }
+
+  it('spell the hidden characters of a declaration\'s own keys, so a terminal acts on none', () => {
+    const module = moduleJson() as Json
+    const groups = module.groups as Json
+    groups['a\u001bb\u202e'] = groups[Object.keys(groups)[0] ?? '']
+    const errors = errorsOf(module)
+    expect(errors.join()).toContain('groups.a\\u{1b}b\\u{202e}')
+    expect(errors.join()).not.toMatch(/[\u001b\u202e]/)
+  })
+
+  it('refuses words that are only spaces', () => {
+    const module = moduleJson() as Json
+    const [group] = Object.values(module.groups as Json) as Json[]
+    group!.words = '   '
+    expect(errorsOf(module).some((error) => error.includes('.words'))).toBe(true)
+  })
+})

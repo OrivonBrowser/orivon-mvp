@@ -269,9 +269,11 @@ export function createDatagramPort (options: DatagramPortOptions): DatagramPort 
         await new Promise<void>((resolve) => { waiting.push(resolve) })
         if (terminated) { settledCb?.(1); return }
       }
+      // Structured clone carries a view's whole buffer, which may hold much more than this datagram.
+      const data = datagram.data.byteLength < datagram.data.buffer.byteLength ? datagram.data.slice() : datagram.data
       try {
         port.postMessage({
-          kind: 'send', handleId, data: datagram.data, address: datagram.address, port: datagram.port,
+          kind: 'send', handleId, data, address: datagram.address, port: datagram.port,
           ...(datagram.ttl === undefined ? {} : { ttl: datagram.ttl })
         })
       } catch {

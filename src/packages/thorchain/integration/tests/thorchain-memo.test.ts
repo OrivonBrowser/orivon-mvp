@@ -1,3 +1,4 @@
+import { parseMemo } from '../router.js'
 import { describe, expect, it } from 'vitest'
 import { BITCOIN_ASSET, ethereumAsset } from '../../../../payments/assets.js'
 import { PINNED_TOKENS } from '../../../coin-lib/eth/tokens.js'
@@ -126,5 +127,11 @@ describe('the comparison with the node memo', () => {
 
   it('compares a Bitcoin destination exactly', () => {
     expect(memoMismatch(`=:BTC.BTC:${BTC_DESTINATION.toUpperCase()}:9`, BTC, BTC_DESTINATION)).toMatch(/another destination/)
+  })
+})
+
+describe('a memo with a bar', () => {
+  it('is read as no swap, since THORChain reads a memo only up to it', () => {
+    expect(parseMemo('=:BTC.BTC:bc1qw508d6qejxtdg4y5r3zarvary0c5xw7kv8f3t4|:100').kind).toBe('other')
   })
 })

@@ -46,7 +46,8 @@ export function fsMock (real: Fs): Fs {
     const target = typeof position === 'number' ? positional.get(fd) ?? fd : fd
     real.write(target, buffer, offset, length, position ?? null, done as never)
   }
-  const createWriteStream = ((path: string, options: object) =>
-    real.createWriteStream(path, { ...options, fs: { open: real.open, write, close: real.close } })) as Fs['createWriteStream']
+  // The caller's own `close` is kept: the adapter lends its streams a descriptor they must not close.
+  const createWriteStream = ((path: string, options: { fs?: { close: typeof real.close } }) =>
+    real.createWriteStream(path, { ...options, fs: { open: real.open, write, close: options.fs?.close ?? real.close } })) as unknown as Fs['createWriteStream']
   return { ...real, createWriteStream }
 }

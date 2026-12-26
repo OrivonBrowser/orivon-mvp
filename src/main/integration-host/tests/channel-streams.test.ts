@@ -9,7 +9,7 @@ import { MAX_IN_FLIGHT, MAX_REQUESTS_IN_FLIGHT } from '../channel.js'
 import { fail } from '../../../broker/errors.js'
 import { BUDGET_REASON } from '../../../contracts/index.js'
 import { OTHER_LANE_WINDOW, PAGE_LANE_ROOM } from '../channel-lane.js'
-import { failureOf } from '../channel-streams.js'
+import { createInboundStream, failureOf } from '../channel-streams.js'
 import { NET, NODE, SITE, callsOf, rig } from './channel-fakes.js'
 import type { Rig } from './channel-fakes.js'
 
@@ -120,7 +120,7 @@ describe('a call the document answers with a stream', () => {
     const { id, iterator } = await opened(r, { signal: asker.signal })
     asker.abort()
     expect(r.sent.at(-1)).toEqual({ type: 'cancel', id })
-    await expect(iterator.next()).resolves.toEqual({ done: true, value: undefined })
+    await expect(iterator.next()).rejects.toMatchObject({ code: 'closed' })
   })
 
   it('fails the read when the host goes', async () => {
@@ -338,5 +338,24 @@ describe('how a failure is told to the document', () => {
     expect(failureOf(fail('limit', 'the engine said so', undefined, 'ENOSPC'))).toEqual({ ok: false, code: 'limit' })
     expect(failureOf(fail('timeout', 'slow', undefined, BUDGET_REASON))).toEqual({ ok: false, code: 'timeout' })
     expect(failureOf(new Error('not an Orivon error'))).toEqual({ ok: false, code: 'unavailable' })
+  })
+})
+
+describe('a host that goes between two reads of a stream', () => {
+  it('fails the next read with that error, once, and strikes nothing', async () => {
+    const struck: string[] = []
+    const { stream, fail: cut } = createInboundStream({ id: 1, send: () => true, release: () => {}, strike: (reason) => { struck.push(reason) } })
+    const iterator = stream[Symbol.asyncIterator]()
+    cut(fail('unavailable', 'the host is gone'))
+    await expect(iterator.next()).rejects.toMatchObject({ code: 'unavailable' })
+    await expect(iterator.next()).resolves.toEqual({ done: true, value: undefined })
+    expect(struck).toEqual([])
+  })
+
+  it('says nothing more to a reader that ended the stream itself', async () => {
+    const { stream } = createInboundStream({ id: 1, send: () => true, release: () => {}, strike: () => {} })
+    const iterator = stream[Symbol.asyncIterator]()
+    await iterator.return?.()
+    await expect(iterator.next()).resolves.toEqual({ done: true, value: undefined })
   })
 })

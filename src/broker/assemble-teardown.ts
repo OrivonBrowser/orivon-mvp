@@ -23,6 +23,8 @@ export interface TeardownDeps {
   readonly grants: (origin: string) => Promise<readonly Grant[]>
   readonly pickedPathsFor: (origin: string) => Promise<readonly PickedPath[]>
   readonly forgetPinnedManifest: (origin: string) => void
+  /** Forgets that the origin's files were counted (./capabilities/fs.ts). */
+  readonly forgetUsage: (origin: string) => void
 }
 
 export interface Teardown {
@@ -41,7 +43,7 @@ export interface Teardown {
 /** The kinds that open or accept a socket, or resolve a name for one. */
 const SOCKET_KINDS: readonly CapabilityKind[] = ['tcp.connect', 'https.connect', 'udp.send', 'tcp.listen.local', 'tcp.listen.network', 'udp.bind.local', 'udp.bind.network']
 
-export function createTeardown ({ canonical, ledger, codeGrants, handleTable, pickedPaths, embed, grantsChanged, grants, pickedPathsFor, forgetPinnedManifest }: TeardownDeps): Teardown {
+export function createTeardown ({ canonical, ledger, codeGrants, handleTable, pickedPaths, embed, grantsChanged, grants, pickedPathsFor, forgetPinnedManifest, forgetUsage }: TeardownDeps): Teardown {
   /** Revokes by (origin, capability) so the settings list can revoke an app
    * that is not loaded. Mirrors `revoke`'s own canonicalisation, and returns
    * whether anything was removed rather than resolving silently either way. */
@@ -77,7 +79,7 @@ export function createTeardown ({ canonical, ledger, codeGrants, handleTable, pi
     // Before the throw below, same reasoning as the cascade above: a live
     // Settings page reads `app.grants()`, which is the in-memory ledger, so
     // it must hear about an in-memory change even when persisting it failed.
-    if (removed) grantsChanged.emit(key)
+    if (removed || live !== undefined) grantsChanged.emit(key)
     if (persistError !== undefined) {
       throw fail('internal', 'the revocation could not be persisted', undefined, errnoOf(persistError))
     }
@@ -93,17 +95,22 @@ export function createTeardown ({ canonical, ledger, codeGrants, handleTable, pi
    * `pickedPaths.revoke` first, synchronously, then the handle-table
    * cascade -- the same ordering `revokePersisted` documents: a
    * `pickedPaths()`/`userSelected()` call racing the teardown must never
-   * observe a pick whose handle is already going away. UNCONDITIONAL,
-   * exactly as `revokePersisted`: there is no persistence failure mode to
-   * defer here -- `PickedPathLedger.revoke` never throws (its own doc: a
-   * lost write costs a stale settings row at worst, never a live handle
-   * staying open past a revoke the person just clicked).
+   * observe a pick whose handle is already going away. UNCONDITIONAL and
+   * thrown last, as there: a refused write leaves the pick gone from memory,
+   * and its handles must close and listeners hear of it all the same.
    */
   async function revokeUserSelectedPath (origin: string, pickId: string): Promise<boolean> {
     const key = canonical(origin)
-    const removed = pickedPaths.revoke(key, pickId)
+    let persistError: unknown
+    let removed = false
+    try {
+      removed = pickedPaths.revoke(key, pickId)
+    } catch (error) {
+      persistError = error
+    }
     await handleTable.revokeUserSelected(key, pickId)
-    if (removed) grantsChanged.emit(key)
+    if (removed || persistError !== undefined) grantsChanged.emit(key)
+    if (persistError !== undefined) throw fail('internal', 'the revocation could not be persisted', undefined, errnoOf(persistError))
     return removed
   }
 
@@ -166,7 +173,7 @@ export function createTeardown ({ canonical, ledger, codeGrants, handleTable, pi
     codeGrants.forgetAllSites()
   }
 
-  const forgetOrigin = createForgetOrigin({ canonical, grants, revokePersisted, pickedPaths: pickedPathsFor, revokeUserSelectedPath, handleTable, ledger, codeGrants, forgetPinnedManifest, grantsChanged })
+  const forgetOrigin = createForgetOrigin({ canonical, grants, revokePersisted, pickedPaths: pickedPathsFor, revokeUserSelectedPath, handleTable, ledger, codeGrants, forgetPinnedManifest, forgetUsage, grantsChanged })
   /**
    * Ends every socket, listener and call in flight that an integration principal `match` accepts opened under a grant of a network kind (all of them
    * when omitted), `revoked`, and leaves the grants as they are. For a change under a live socket that no grant made: the route its traffic leaves by

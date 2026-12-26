@@ -58,10 +58,19 @@ function printedValues (output: string | undefined): Printed[] {
   return values
 }
 
-/** The addresses option 252 holds in the `DhcpInterfaceOptions` values of every interface that `reg query ... /s` printed, in the order printed. */
-export function dhcpScriptAddresses (output: string | undefined): string[] {
+/** The keys of the interfaces that are up: those whose `DhcpIPAddress`, as `reg query ... /s` printed it, is an address the computer holds now. */
+export function interfacesUp (leases: string | undefined, held: readonly string[]): ReadonlySet<string> {
+  return new Set(printedValues(leases).filter((value) => value.name.toLowerCase() === 'dhcpipaddress' && held.includes(value.data.trim())).map((value) => value.key))
+}
+
+/**
+ * The addresses option 252 holds in the `DhcpInterfaceOptions` values that `reg query ... /s` printed, in the order printed: of every interface, or of
+ * those whose key is in `up`. Windows keeps what a network gave an interface after it has left it, and Chromium asks only the interfaces that are up.
+ */
+export function dhcpScriptAddresses (output: string | undefined, up?: ReadonlySet<string>): string[] {
   const addresses: string[] = []
   for (const value of printedValues(output)) {
+    if (up !== undefined && !up.has(value.key)) continue
     if (value.name.toLowerCase() !== 'dhcpinterfaceoptions' || value.type !== 'REG_BINARY' || value.data.length > 2 * MOST_BLOB_BYTES || !/^(?:[0-9a-f]{2})*$/i.test(value.data)) continue
     const address = dhcpOptionText(Buffer.from(value.data, 'hex'))
     if (address !== undefined) addresses.push(address)

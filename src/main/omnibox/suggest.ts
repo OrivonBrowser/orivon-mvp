@@ -42,6 +42,38 @@ export function stripAddress (url: string): string {
 /** The form two addresses are compared in. */
 export const dedupeKey = (url: string): string => stripAddress(url).toLowerCase()
 
+const webScheme = (url: string): string | null => /^(https?):\/\//i.exec(url)?.[1]?.toLowerCase() ?? null
+
+/** Whether the host of an address, or of text typed with no scheme, is a name no public DNS serves (`RankInput.isOutsideDns`). */
+function outsideDns (address: string, isOutsideDns: RankInput['isOutsideDns']): boolean {
+  const host = (address.replace(/^[a-z][a-z0-9+.-]*:\/\//i, '').split(/[/?#]/)[0] ?? '').replace(/:\d+$/, '').toLowerCase()
+  return host !== '' && isOutsideDns?.(host) === true
+}
+
+/** Whether the two addresses open one page. The scheme counts between http and https, except for a name outside DNS,
+ * which is opened over http however it was remembered. */
+function samePage (a: string, b: string, isOutsideDns: RankInput['isOutsideDns']): boolean {
+  if (dedupeKey(a) !== dedupeKey(b)) return false
+  const [one, other] = [webScheme(a), webScheme(b)]
+  return one === null || other === null || one === other || outsideDns(a, isOutsideDns)
+}
+
+/** The address to open for text finished from `supplier`: the remembered page's own when all of it was
+ * finished, and otherwise the root of its host with its scheme, https if the host is remembered with both. */
+function finishedUrl (supplier: SuggestionRow, exact: boolean, candidates: readonly SuggestionRow[]): string | undefined {
+  if (exact) return supplier.url
+  const rootOf = (url: string | undefined): URL | null => {
+    try { return url === undefined ? null : new URL('/', url) } catch { return null }
+  }
+  const root = rootOf(supplier.url)
+  if (root === null) return undefined
+  if (root.protocol === 'http:' && candidates.some((row) => {
+    const other = rootOf(row.url)
+    return other !== null && other.protocol === 'https:' && dedupeKey(other.href) === dedupeKey(root.href)
+  })) root.protocol = 'https:'
+  return root.href
+}
+
 /** What was typed, reduced to what can be found in a stripped address. */
 function normalizeTerm (term: string): string {
   return term.toLowerCase().replace(/^[a-z][a-z0-9+.-]*:\/\//, '').replace(/^www\./, '')
@@ -135,6 +167,8 @@ export interface RankInput {
   autocomplete: boolean
   /** Where `text` goes, for the row that stands for the finished text. */
   resolve?: (text: string) => string | null
+  /** Whether a host is a name no public DNS serves and no integration answers, which opens over http (`../route/outside-dns.ts`); absent, none is. */
+  isOutsideDns?: (host: string) => boolean
 }
 
 export interface Ranked {
@@ -200,19 +234,21 @@ export function rank (input: RankInput): Ranked {
     const address = stripAddress(finished)
     // Only the page itself is shown as what it is; a host finished from a deeper page is just an address.
     const exact = supplier.address.toLowerCase() === address.toLowerCase()
+    const remembered = finishedUrl(supplier, exact, candidates)
     first = {
       kind: exact && supplier.kind !== 'tab' ? supplier.kind : 'history',
       title: exact ? supplier.title : address,
       address,
-      url: input.resolve?.(finished) ?? supplier.url ?? '',
+      // A name outside DNS opens as typing it does; every other page keeps the scheme it was remembered with.
+      url: (outsideDns(finished, input.isOutsideDns) ? input.resolve?.(finished) : remembered) ?? input.resolve?.(finished) ?? '',
       favicon: supplier.favicon ?? null,
       match: [],
       addressMatch: [[0, text.trim().length]]
     }
   }
 
-  const taken = first?.url === undefined ? new Set<string>() : new Set([dedupeKey(first.url)])
-  const rest = candidates.filter((row) => row.url === undefined || !taken.has(dedupeKey(row.url)))
+  const taken = first?.url
+  const rest = candidates.filter((row) => row.url === undefined || taken === undefined || !samePage(row.url, taken, input.isOutsideDns))
   const tabs = rest.filter((row) => row.kind === 'tab').slice(0, MAX_TAB_ROWS)
   const others = rest.filter((row) => row.kind !== 'tab')
   const room = MAX_ROWS - (first === null ? 0 : 1)

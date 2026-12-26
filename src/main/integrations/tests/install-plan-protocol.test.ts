@@ -36,6 +36,7 @@ describe('a protocol in a plan', () => {
     expect(item?.entries.map((entry) => entry.key)).toEqual(['web3', 'web3', 'web3'])
     expect(item?.entries.map((entry) => 'row' in entry ? entry.row : undefined)).toEqual([undefined, { record: 'web3' }, { record: 'web3', id: 'second' }])
     expect((await planOf([protocol(['web3'])])).items[0]?.entries.map((entry) => 'row' in entry)).toEqual([false])
+    expect(item?.grants[0]?.detail).toBe('It is also added to "Load sites from": it can supply the files of any website whose name leads to a record of the type web3.')
   })
 
   it('names every scheme it lists in the question, the fifth and the last of them as the first', async () => {

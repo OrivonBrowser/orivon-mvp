@@ -9,6 +9,7 @@ import type { IntegrationGrant } from '../../integrations/grant-record.js'
 import { amountAllows } from '../shell/question/question-rows.js'
 import type { QuestionResult } from '../shell/question/question-spec.js'
 import type { InstallPlan, InstallPlanDeps } from './install-plan.js'
+import type { InstallRunDeps, InstallRunRequest, InstallRunResult } from './install-runner.js'
 import { ADD_TO_BROWSER, describeInstall, readInstallAnswer } from './install-prompt.js'
 import type { PromptAnswer, PromptContent, PromptItem, PromptRow } from './install-prompt.js'
 import type { IntegrationsService } from './integrations-service.js'
@@ -16,8 +17,26 @@ import type { InstalledIcons } from './installed-icons.js'
 import type { FetchedBundle } from './integration-bundles.js'
 import { pageChanged, pageHashDiffers, pagePackageDiffers, pageVersionLower } from './run-refusals.js'
 import type { RunRefusal } from './run-refusals.js'
-import { installedOf, planUpdate } from './update-plan.js'
+import { holdsKeys, installedOf, planUpdate } from './update-plan.js'
+import { keepsKeysHere } from './kept-keys.js'
+import type { UpdateItem } from './update-plan.js'
+import { UPDATE_KEYS_GRANT_ID } from './planned-grants.js'
+import { riskLevelOf } from '../consent/risk-scale.js'
+import type { RiskLevel } from '../consent/risk-scale.js'
 import { registryIdOf } from './cycle-check.js'
+
+/** The refusals that say what this browser holds. A page is not told one of them without the person seeing it, nor apart from a Cancel. */
+const SAYS_WHAT_IS_HELD: ReadonlySet<string> = new Set([
+  'already-added', 'declared-differently', 'page-version-lower', 'package-name-held', 'other-bundle', 'kept-bundle', 'unreadable-entry', 'entry-past-cap', 'too-many-rows'
+])
+
+/** How an install ends for whoever asked. A page's call for what is held ends only once the person has closed a notice, as it does for a sheet: an answer with nothing shown would tell the page what is held. */
+export async function answerForPage (deps: Pick<InstallRunDeps, 'ask'>, request: Pick<InstallRunRequest, 'page' | 'caller' | 'signal'>, result: InstallRunResult): Promise<InstallRunResult> {
+  if (request.page === undefined || result.outcome !== 'refused' || !result.refusals.some((refusal) => SAYS_WHAT_IS_HELD.has(refusal.code))) return result
+  const message = result.refusals.map((refusal) => refusal.words).join(' ')
+  await deps.ask(request.caller, { kind: 'notice', title: 'Not added', message, buttons: ['OK'], cancelId: 0 }, request.signal).catch(() => undefined)
+  return { outcome: 'cancelled', declined: true, refusals: result.refusals }
+}
 
 /** What the sheet is told of the version a page's install replaces. */
 export interface PageUpdate {
@@ -29,6 +48,19 @@ export interface PageUpdate {
   readonly newRows: ReadonlySet<number>
   /** What the person made of each other row of the held version, by the row's choice id (`r<n>`): the answer to Add keeps it, and only a new row takes its default. */
   readonly kept: ReadonlyMap<string, KeptChoice>
+  /** The Accounts of the version held that keep their keys in its own storage: it goes with the version, and the new one starts empty. */
+  readonly losesKeys: readonly string[]
+  /** The integrations of the version held that the version offered does not have: they are removed with it. */
+  readonly dropped: readonly string[]
+  /** What changes in a held integration that no row of the install question says: the code that holds keys is replaced, or it now supplies, reaches or does more. */
+  readonly changes: readonly PageChange[]
+}
+
+/** One such change in words; a `risk` draws it as a row of that risk. */
+export interface PageChange {
+  readonly words: string
+  readonly detail?: string
+  readonly risk?: RiskLevel
 }
 
 /** One row of the version held as the person has it now: whether it is on, and the figure of a metered one (`null`: no limit). */
@@ -95,12 +127,14 @@ export function keptChoice (row: PromptRow, record: IntegrationGrant | undefined
 }
 
 /** The integrations of the version `replaces` holds, set against the version offered, and what the person made of each row both have. */
-export function updateOf (deps: Pick<PageDeps, 'skipRunnableGate' | 'integrations' | 'packageNames' | 'use'>, plan: InstallPlan, content: PromptContent): PageUpdate | undefined {
+export function updateOf (deps: Pick<PageDeps, 'skipRunnableGate' | 'integrations' | 'packageNames' | 'use'>, plan: InstallPlan, content: PromptContent, root: string): PageUpdate | undefined {
   const from = plan.package?.replaces
   if (from === undefined) return undefined
   // The held rows are keyed by their old origin; the version offered keys the same declaration by its own.
   const held = installedOf(deps.integrations.entries(), from).map((row) => ({ ...row, id: registryIdOf(plan.origin, row.declaration) }))
-  const { items } = planUpdate(deps, held, plan)
+  // The version offered is other content, so code that holds keys is other code unless a record says it runs from these very files.
+  const moved = new Set(held.filter((row) => holdsKeys(row.declaration) && deps.integrations.grants.get(row.principal)?.bundleHash !== root).map((row) => row.id))
+  const { items } = planUpdate(deps, held, plan, undefined, { root, moved })
   const newItems = new Set<number>()
   const newRows = new Set<number>()
   const kept = new Map<string, KeptChoice>()
@@ -119,7 +153,21 @@ export function updateOf (deps: Pick<PageDeps, 'skipRunnableGate' | 'integration
       }
     })
   })
-  return { from: deps.packageNames.of(from)?.version, newItems, newRows, kept }
+  const losesKeys = held.filter((row) => keepsKeysHere(row.declaration)).map((row) => row.declaration.name)
+  const offered = new Set(plan.items.map((item) => item.id))
+  const dropped = held.filter((row) => !offered.has(row.id)).map((row) => row.declaration.name)
+  return { from: deps.packageNames.of(from)?.version, newItems, newRows, kept, changes: changesOf(items), losesKeys: [...new Set(losesKeys)], dropped: [...new Set(dropped)] }
+}
+
+/** The key-code row and the facts of each held integration the update changes, named when more than one is. */
+function changesOf (items: readonly UpdateItem[]): readonly PageChange[] {
+  const asked = items.filter((item) => item.kind === 'widened' || item.kind === 'type-changed')
+  return asked.flatMap((item) => {
+    const name = items.length > 1 && item.next !== undefined ? `${item.next.declaration.name}: ` : ''
+    const key = item.grants.find((grant) => grant.id === UPDATE_KEYS_GRANT_ID)
+    const replaced = key === undefined ? [] : [{ words: `${name}${key.words}`, ...(key.detail === undefined ? {} : { detail: key.detail }), risk: riskLevelOf(key.risk) }]
+    return [...replaced, ...item.facts.map((fact) => ({ words: `${name}${fact}` }))]
+  })
 }
 
 /**
@@ -150,10 +198,12 @@ export interface PageDeps extends Pick<InstallPlanDeps, 'skipRunnableGate' | 'pa
 }
 
 /** What the sheet is told: the plan, the question the same install would have asked and what an update changes. */
-export async function sheetAskOf (deps: PageDeps, plan: InstallPlan, shown: readonly PromptItem[], bundle: FetchedBundle, picture: string | undefined): Promise<PageSheetAsk> {
+export async function sheetAskOf (deps: PageDeps, plan: InstallPlan, shown: readonly PromptItem[], bundle: FetchedBundle, picture: string | undefined, listsMove?: string): Promise<PageSheetAsk> {
   const content = describeInstall({ origin: plan.origin, score: plan.score, items: shown })
-  const turnsAgentsOn = deps.agentSwitch?.isOn() === false && shown.some((item) => item.type === 'ai-agent')
-  return { plan, content, bundleHash: bundle.tree.root, picture, update: updateOf(deps, plan, content), turnsAgentsOn }
+  // An update turns nothing on that the person turned off.
+  const turnsAgentsOn = plan.package?.replaces === undefined && deps.agentSwitch?.isOn() === false && shown.some((item) => item.type === 'ai-agent')
+  const update = updateOf(deps, plan, content, bundle.tree.root)
+  return { plan, content, bundleHash: bundle.tree.root, picture, update: update === undefined || listsMove === undefined ? update : { ...update, changes: [...update.changes, { words: listsMove }] }, turnsAgentsOn }
 }
 
 /**
@@ -165,7 +215,7 @@ function shownOf (ask: PageSheetAsk, fresh: readonly string[]): string {
   return JSON.stringify([
     plan.package?.name, plan.package?.replaces, fresh, ask.turnsAgentsOn, content.question,
     plan.items.map((item) => [item.id, item.declarationHash, item.refusals.map((refusal) => refusal.code)]),
-    update === undefined ? null : [update.from, [...update.newItems], [...update.newRows], [...update.kept]]
+    update === undefined ? null : [update.from, [...update.newItems], [...update.newRows], [...update.kept], update.changes, update.losesKeys, update.dropped]
   ])
 }
 
@@ -176,6 +226,8 @@ export interface PageWait {
   /** The plan of the same files against what is installed now, and the ids it would add; undefined when it no longer holds. */
   readonly again: () => Promise<{ readonly plan: InstallPlan, readonly fresh: readonly string[] } | undefined>
   readonly fresh: readonly string[]
+  /** What the checks found of an Address list that gives the connected sites other addresses than the version held did. */
+  readonly listsMove?: string | undefined
 }
 
 /**
@@ -187,10 +239,10 @@ export async function askPage (deps: PageDeps, page: PageInstall, plan: InstallP
   if (bundle === undefined) return { accepted: false }
   const path = plan.package?.record.info?.picture
   const picture = path === undefined ? undefined : await deps.icons?.pictureFromFetched?.(bundle, path, plan.package?.record.title ?? plan.origin, deps.integrations.entries())
-  const ask = await sheetAskOf(deps, plan, shown, bundle, picture)
+  const ask = await sheetAskOf(deps, plan, shown, bundle, picture, wait.listsMove)
   if (!await wait.outside(async () => await page.sheet(ask))) return { accepted: false }
   const again = await wait.again()
-  if (again === undefined || shownOf(await sheetAskOf(deps, again.plan, shown, bundle, picture), again.fresh) !== shownOf(ask, wait.fresh)) return { refused: pageChanged() }
+  if (again === undefined || shownOf(await sheetAskOf(deps, again.plan, shown, bundle, picture, wait.listsMove), again.fresh) !== shownOf(ask, wait.fresh)) return { refused: pageChanged() }
   return addAnswer(ask.content, ask.update)
 }
 

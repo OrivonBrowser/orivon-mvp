@@ -29,7 +29,9 @@ grants and no Node globals; the visit runs beside it. The ways out of the visit:
 send the tab, through the address bar's own path, to the address its page is at by then while that is still the app's origin (something was granted), so the tab swaps to the view an app needs before the page loads again, now as the app.
 
 **The visit follows the tab, not the page.** A question about a page that has not committed cannot ask the page which origin it is on, so the tab
-counts as still there until it starts another navigation or is destroyed (`TabScreens.moved`).
+counts as still there until it starts a navigation to another origin, commits a document of one (a redirect, or a navigation that started before the
+screens were built) or is destroyed (`TabScreens.moved`). The screens are built as soon as the visit is possible, before the origin is looked up,
+and a hint-started visit also asks its page's main frame for its origin.
 
 **A hint-started visit leaves its page running too.** A page on an ordinary https site reports its manifest hint after it has loaded; the visit then asks beside the running page, and a grant loads the address again as the app. Contents that no window holds as a tab have no screens to draw: the question is the only screen there, and entering reloads them.
 
@@ -39,4 +41,4 @@ counts as still there until it starts another navigation or is destroyed (`TabSc
 
 **A bad app's tabs are named, not only found.** `block-tabs.ts` finds tabs by the address they show, and adds the tab the visit let in by reference
 (`TabScreens.tab()`): its first page may have failed to load, so it shows no address of the origin, and entering swapped its contents for ones in the
-session the app runs in. Each is stopped, emptied in place, covered with the sheet, and sent back or home when the person has read it.
+session the app runs in. The named tab is left alone once it shows another origin: the person has moved on in it. Each is stopped, emptied in place, covered with the sheet, and sent back or home when the person has read it.

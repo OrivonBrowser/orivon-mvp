@@ -27,7 +27,9 @@ import { contentTypeFor } from './content-type.js'
 import { ByteReserve } from './byte-reserve.js'
 import { isNavigationRequest, resolveRequestPath } from './path.js'
 import { parseRange } from './range.js'
+import { refusal } from './refusal.js'
 import { fetchThirdParty } from './serve.js'
+import { reloadAfterChain } from './reach-redirect.js'
 import type { AppRequestHandler, AuthoriseReach, GrantedConnectPatterns, GrantedMediaSources, GrantedSecurePatterns, ReachDial, ReachOptions, RecordPinCoverage } from './serve.js'
 
 /** What the block needs to name: the files that differ, or why the content could not be verified at all. */
@@ -52,6 +54,23 @@ const VERIFIER_PAGE_KEEPS = ['content-type', 'content-security-policy', 'cache-c
 const HELD_BYTES = 96 * 1024 * 1024
 /** How long a file waits for room in that with nothing moving in it, and so for the files beside it to be done. */
 const HELD_WAIT_MS = 10_000
+/** How much of a gathered file each read of its response's body hands on. */
+const SENT_CHUNK = 64 * 1024
+
+/**
+ * `bytes` as a body that says when it is done with them: read to its end, or cancelled, which Electron does for a
+ * request whose page went away. Until then they are in this process's memory, however long the page takes to read.
+ */
+function heldBody (bytes: Uint8Array, done: () => void): ReadableStream<Uint8Array> {
+  let at = 0
+  return new ReadableStream<Uint8Array>({
+    pull (controller) {
+      if (at < bytes.length) controller.enqueue(bytes.subarray(at, at += SENT_CHUNK))
+      if (at >= bytes.length) { controller.close(); done() }
+    },
+    cancel: done
+  }, { highWaterMark: 0 })
+}
 
 /** One version of an app: what the person was asked about and the tree its site declared for it. */
 export interface LiveVersion {
@@ -104,10 +123,6 @@ export type LiveBundle = Pick<LiveServeDeps, 'origin' | 'manifest' | 'declaratio
 /** What a caller says it wants to hear of an app served live. */
 export type LiveHooks = Pick<LiveServeDeps, 'onBadData' | 'fresh' | 'adopt' | 'onServed'>
 
-function denyResponse (reason: string, status = 404): Response {
-  return new Response(`Orivon: ${reason}`, { status, headers: { 'content-type': 'text/plain; charset=utf-8' } })
-}
-
 /** What a version is served by: where its entry is, and the files its manifest lists with the leaves its tree gives them. */
 function derive (origin: string, version: LiveVersion): { readonly entryPath: string | null, readonly leaves: ReadonlyMap<string, string>, readonly files: { readonly assets: ReadonlyArray<{ readonly path: string, readonly leaf: string }> } } {
   const entryPath = entryCanonicalPath(origin, version.manifest.entry)
@@ -125,7 +140,15 @@ export function createLiveRequestHandler (deps: LiveServeDeps): AppRequestHandle
   const { origin } = deps
   let version: LiveVersion = { manifest: deps.manifest, declaration: deps.declaration, content: deps.content }
   let state = derive(origin, version)
-  const reachOptions: ReachOptions = { appOrigin: origin, redirects: createRedirectChains() }
+  const redirects = createRedirectChains()
+  const reachOptions: ReachOptions = {
+    appOrigin: origin,
+    redirects,
+    ownRedirectHeaders: async (target) => {
+      const to = resolveRequestPath(state.entryPath, state.files, target, true)
+      return await answerHeaders(!to.ok ? '' : 'redirectTo' in to ? to.destinationFile ?? to.redirectTo : to.canonicalPath, version.manifest)
+    }
+  }
   const held = new ByteReserve(HELD_BYTES, MAX_ASSET_BYTES)
   let ended = false
   let served = false
@@ -210,14 +233,14 @@ export function createLiveRequestHandler (deps: LiveServeDeps): AppRequestHandle
     return new Response(head ? null : upstream.body, { status: upstream.status, headers })
   }
 
-  const refused = (path: string, upstream: UpstreamResponse): Response => {
+  const hostRefused = (path: string, upstream: UpstreamResponse): Response => {
     void upstream.body?.cancel().catch(() => {})
     deps.recordCoverage?.('denied')
-    return denyResponse(`${path} was not served (${String(upstream.status)})`, upstream.status)
+    return refusal(`${path} was not served (${String(upstream.status)})`, upstream.status)
   }
 
-  /** The bytes of a file answered, as the range asked for. */
-  const answered = async (request: Request, path: string, manifest: Manifest, chunks: readonly Uint8Array[], total: number): Promise<Response> => {
+  /** The bytes of a file answered, as the range asked for. `keep` is told how many of them the response's body holds on to. */
+  const answered = async (request: Request, path: string, manifest: Manifest, chunks: readonly Uint8Array[], total: number, keep: (bytes: number) => () => void): Promise<Response> => {
     const range = parseRange(request.headers.get('range'), total)
     const headers = await answerHeaders(path, manifest)
     if (range.kind === 'unsatisfiable') return new Response(null, { status: 416, headers: { ...headers, 'content-range': `bytes */${String(total)}` } })
@@ -233,9 +256,9 @@ export function createLiveRequestHandler (deps: LiveServeDeps): AppRequestHandle
     }
     delivered(body.length)
     const sent = { ...headers, 'content-length': String(body.length) }
-    const head = request.method === 'HEAD'
-    if (range.kind === 'none') return new Response(head ? null : body, { status: 200, headers: sent })
-    return new Response(head ? null : body, { status: 206, headers: { ...sent, 'content-range': `bytes ${String(start)}-${String(end)}/${String(total)}` } })
+    const stream = request.method === 'HEAD' ? null : heldBody(body, keep(body.length))
+    if (range.kind === 'none') return new Response(stream, { status: 200, headers: sent })
+    return new Response(stream, { status: 206, headers: { ...sent, 'content-range': `bytes ${String(start)}-${String(end)}/${String(total)}` } })
   }
 
   /**
@@ -250,13 +273,20 @@ export function createLiveRequestHandler (deps: LiveServeDeps): AppRequestHandle
       return failedLoad()
     }
     if (upstream.status >= 500) { void upstream.body?.cancel().catch(() => {}); return failedLoad() }
-    if (upstream.status !== 200) return refused(path, upstream)
+    if (upstream.status !== 200) return hostRefused(path, upstream)
     const declared = Number(upstream.headers?.get('content-length') ?? Number.NaN)
     if (Number.isFinite(declared) && declared > MAX_ASSET_BYTES) { void upstream.body?.cancel().catch(() => {}); return block({ differing: [path] }) }
     const reader = held.enter()
     const chunks: Uint8Array[] = []
     let total = 0
-    // Every way out leaves the line and gives back what this file took, once.
+    let kept = 0
+    /** The answer's body keeps `bytes` of what was taken, and gives them back when it is done with them. */
+    const keep = (bytes: number): () => void => {
+      kept = bytes
+      let given = false
+      return () => { if (!given) { given = true; held.give(bytes) } }
+    }
+    // Every way out leaves the line and gives back what this file took and no answer holds, once.
     try {
       try {
         const source = upstream.body?.getReader()
@@ -280,15 +310,15 @@ export function createLiveRequestHandler (deps: LiveServeDeps): AppRequestHandle
       } catch {
         return block({ differing: [path] })
       }
-      if (found === expected) return await answered(request, path, version.manifest, chunks, total)
+      if (found === expected) return await answered(request, path, version.manifest, chunks, total, keep)
       const next = await current()
       const nextState = next === undefined ? undefined : derive(origin, next)
       if (next === undefined || nextState === undefined || nextState.leaves.get(path) !== found || !nextState.files.assets.some((asset) => asset.path === path)) return block({ differing: [path] })
       if (!await follow(next)) return failedLoad()
-      return await answered(request, path, next.manifest, chunks, total)
+      return await answered(request, path, next.manifest, chunks, total, keep)
     } finally {
       held.leave(reader)
-      held.give(total)
+      held.give(total - kept)
     }
   }
 
@@ -297,9 +327,11 @@ export function createLiveRequestHandler (deps: LiveServeDeps): AppRequestHandle
     const range = request.headers.get('range')
     if (range !== null) headers['range'] = range
     const head = request.method === 'HEAD'
+    // An ordinary host is asked with a GET whatever the page sent, so for a HEAD the request is ended once it has answered.
+    const headEnd = new AbortController()
     let upstream: UpstreamResponse
     try {
-      upstream = await fetchUpstream(`${origin}${path}`, { method: head ? 'HEAD' : 'GET', headers, signal: request.signal })
+      upstream = await fetchUpstream(`${origin}${path}`, { method: head ? 'HEAD' : 'GET', headers, signal: head ? AbortSignal.any([request.signal, headEnd.signal]) : request.signal })
     } catch {
       return failedLoad()
     }
@@ -320,7 +352,7 @@ export function createLiveRequestHandler (deps: LiveServeDeps): AppRequestHandle
     if (verifier && upstream.status >= 500 && upstream.headers?.get(VERIFIER_PAGE_HEADER) != null && isNavigationRequest(request)) return verifierPage(upstream, head)
     // A host that is unwell, or a gateway that lied with no honest one to say so, is a failed load of this file.
     if (upstream.status >= 500) { void upstream.body?.cancel().catch(() => {}); return failedLoad() }
-    if (upstream.status !== 200 && upstream.status !== 206) return refused(path, upstream)
+    if (upstream.status !== 200 && upstream.status !== 206) return hostRefused(path, upstream)
     const out = await answerHeaders(path, started.manifest)
     for (const name of ['content-length', 'content-range']) {
       const value = upstream.headers?.get(name) ?? null
@@ -329,6 +361,10 @@ export function createLiveRequestHandler (deps: LiveServeDeps): AppRequestHandle
     if (verifier && upstream.headers?.get(LOADED_UNDER_HEADER) !== LOADED_CHECKED) deps.onUncheckedAnswer?.()
     const length = Number(out['content-length'])
     delivered(Number.isFinite(length) ? length : undefined)
+    if (head) {
+      void upstream.body?.cancel().catch(() => {})
+      headEnd.abort()
+    }
     return new Response(head ? null : upstream.body, { status: upstream.status, headers: out })
   }
 
@@ -338,7 +374,7 @@ export function createLiveRequestHandler (deps: LiveServeDeps): AppRequestHandle
     const resolved = resolveRequestPath(entryPath, files, request.url, isNavigationRequest(request))
     if (!resolved.ok) {
       deps.recordCoverage?.('denied')
-      return denyResponse(resolved.reason)
+      return refusal(resolved.reason)
     }
     if ('redirectTo' in resolved) {
       // The answer to the load the shell noted for this address: the verifier is not asked, so the note is spent here, not left for a later request to claim. A retry has spent its own.
@@ -358,7 +394,7 @@ export function createLiveRequestHandler (deps: LiveServeDeps): AppRequestHandle
         : await checkedHere(deps.fetchNetwork, request, path, expected)
     }
     const { fetchVerified, pageReads } = deps
-    if (fetchVerified === undefined) return denyResponse('this app has nowhere to be served from')
+    if (fetchVerified === undefined) return refusal('this app has nowhere to be served from')
     const readVerified: FetchUpstream = pageReads === undefined ? fetchVerified : async (url, init) => await pageReads.during(async () => await fetchVerified(url, init))
     const headers: Record<string, string> = {}
     if (started.content !== undefined) headers[CONTENT_ROOT_HEADER] = started.content
@@ -375,7 +411,10 @@ export function createLiveRequestHandler (deps: LiveServeDeps): AppRequestHandle
     if (originFromUrl(request.url) !== origin) {
       return await fetchThirdParty(request, deps.authoriseReach, deps.reachDial, deps.recordCoverage, deps.reserveReachSlot, deps.releaseReachSlot, reachOptions)
     }
-    if (ended) return denyResponse('this app was stopped')
-    return await serve(request, false)
+    if (ended) return refusal('this app was stopped')
+    const again = reloadAfterChain(request, redirects)
+    // It answers the load the shell noted for this address, and the reload it makes is noted anew.
+    if (again !== undefined) deps.takePageLoad?.(request.url)
+    return again ?? await serve(request, false)
   }
 }

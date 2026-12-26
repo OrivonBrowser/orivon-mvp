@@ -1,10 +1,11 @@
 // Whether a request's address is a port one of Orivon's own loopback listeners holds (a local node's, the verifier's, an integration's, a route front's), on any spelling of
 // the computer's own address a page can write and on the names an operating system's hosts file ships for it. Pure: the Electron half is
-// local-node-port-gate.ts, which registers the check on every session the web-request owner covers. A DNS name an
-// attacker points at 127.0.0.1, or a name an administrator added to the hosts file, is not decided here: a request's address is known only
-// after it connects, and docs/architecture/security-model.md T12 names that residual.
+// local-node-port-gate.ts, which registers the check on every session the web-request owner covers. A DNS name that points here, or a name an
+// administrator added to the hosts file, is judged by what it resolves to when the request is made (`reachesLocalNodeByName`); one that answers
+// differently when the connection is made is the residual docs/architecture/security-model.md T12 names.
 
-import { canonicalAddress } from '../../broker/policy/address.js'
+import type { Session } from 'electron'
+import { canonicalAddress, classifyAddress } from '../../broker/policy/address.js'
 
 /** `localhost` and every name under it, with or without the dots that end a name: the system answers all of them with loopback. */
 const LOCALHOST_NAME = /(?:^|\.)localhost\.*$/i
@@ -14,13 +15,6 @@ const HOSTS_FILE_NAMES: ReadonlySet<string> = new Set([
   'localhost4', 'localhost6', 'localhost.localdomain', 'localhost4.localdomain4', 'localhost6.localdomain6', 'ip6-localhost', 'ip6-loopback'
 ])
 
-/**
- * The addresses refused, once an IPv4-mapped IPv6 literal is read as the IPv4 address it maps: 127.0.0.1, where Orivon's own nodes listen; 0.0.0.0, which a
- * connection reaches as the computer's own address; and `::1`, the other address `localhost` names. The rest of 127.0.0.0/8 and `::` reach no listener of
- * theirs, which bind 127.0.0.1 alone.
- */
-const REFUSED_ADDRESSES: ReadonlySet<string> = new Set(['127.0.0.1', '0.0.0.0', '::1'])
-
 /** Whether a route front listens on `port`: asked of the one port a request names, because the fronts are looked up by port and never listed. */
 export type FrontPortTest = (port: number) => boolean
 
@@ -28,7 +22,10 @@ export type FrontPortTest = (port: number) => boolean
 function namesThisComputer (hostname: string): boolean {
   if (LOCALHOST_NAME.test(hostname) || HOSTS_FILE_NAMES.has(hostname.toLowerCase().replace(/\.+$/, ''))) return true
   const address = canonicalAddress(hostname)
-  return address !== null && REFUSED_ADDRESSES.has(address.replace(/^::ffff:(?=\d+\.\d+\.\d+\.\d+$)/, ''))
+  if (address === null) return false
+  // The whole loopback and unspecified class: Orivon's own nodes bind 127.0.0.1, but an integration's listener may be on any of these.
+  const kind = classifyAddress(address.replace(/^::ffff:(?=\d+\.\d+\.\d+\.\d+$)/, ''))
+  return kind === 'loopback' || kind === 'unspecified'
 }
 
 /** Whether a route front holds `port`; a question that cannot be answered says yes, so the request is refused and never let through unasked. */
@@ -78,4 +75,34 @@ export function namesThisComputerAt (url: string): boolean {
     return false
   }
   return namesThisComputer(parsed.hostname)
+}
+
+/**
+ * As `reachesLocalNode` for the listed `ports`, and also true for a name that resolves to this computer. `resolve` answers the addresses the
+ * request's session would dial, or undefined when something else looks the name up (a proxy). A name that cannot be
+ * looked up is refused: nothing says where it leads. `alsoHere` names the other addresses a held port answers at.
+ */
+export async function reachesLocalNodeByName (
+  url: string,
+  ports: ReadonlySet<number>,
+  resolve: (host: string, url: string) => Promise<readonly string[] | undefined>,
+  alsoHere: (address: string, port: number) => boolean = () => false
+): Promise<boolean> {
+  const parsed = toHeldPort(url, ports, undefined)
+  if (parsed === undefined) return false
+  if (namesThisComputer(parsed.hostname)) return true
+  if (canonicalAddress(parsed.hostname) !== null) return false
+  try {
+    const addresses = await resolve(parsed.hostname, url)
+    return addresses?.some((address) => namesThisComputer(address) || alsoHere(address, Number(parsed.port))) === true
+  } catch {
+    return true
+  }
+}
+
+/** What `target` would dial for `host`; undefined behind a proxy, which looks the name up, so it is not asked here, outside the proxy. */
+export async function addressesDialled (target: Pick<Session, 'resolveProxy' | 'resolveHost'>, host: string, url: string): Promise<readonly string[] | undefined> {
+  if (!(await target.resolveProxy(url)).startsWith('DIRECT')) return undefined
+  const resolved = await target.resolveHost(host)
+  return resolved.endpoints.map((endpoint) => endpoint.address)
 }

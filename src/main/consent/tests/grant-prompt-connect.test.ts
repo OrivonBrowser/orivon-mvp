@@ -248,19 +248,40 @@ describe('describeCapabilityGrant -- A197: a private/loopback/link-local address
     expect(summary.message).toContain('Unlimited')
   })
 
-  // A197 says every sensitive address is named, never folded into a count --
-  // decision 10's row cap still applies on top of that: past
-  // MAX_LISTED_ROWS they fold into a trailing count of their own, in BOTH
-  // the headline and the per-address explanation, rather than growing the
-  // dialog to match however many a manifest declares (up to MAX_PATTERNS).
-  it('caps the number of sensitive addresses named individually, folding the rest into a count', () => {
+  // The headline may count what it cannot list, but the explanation names every local address.
+  it('names every sensitive address in the explanation, however many there are', () => {
     const patterns = Array.from({ length: 60 }, (_, i) => `10.0.${String(i)}.1:443`)
-    const summary = describeCapabilityGrant('https.connect', patterns)
+    const summary = describeCapabilityGrant('https.connect', [...patterns, '127.0.0.1:9000'])
 
     expect(summary.warning).toBe(true)
     expect(summary.message).toContain('10.0.0.1')
-    expect(summary.message).toMatch(/and 40 more/)
-    expect(summary.explanation).toMatch(/40 more address/)
+    expect(summary.message).toMatch(/and 41 more/)
+    for (let i = 0; i < 60; i += 1) expect(summary.explanation).toContain(`10.0.${String(i)}.1 is a computer`)
+    expect(summary.explanation).toContain('127.0.0.1 is your own device')
+  })
+
+  it('treats the name localhost as your own device, since a pattern naming it reaches this computer', () => {
+    const summary = describeCapabilityGrant('tcp.connect', ['localhost:6379'])
+
+    expect(summary.warning).toBe(true)
+    expect(summary.explanation).toContain('localhost is your own device')
+  })
+})
+
+// A connection to the unspecified address lands on this computer, so it is worded as the loopback one is.
+describe('describeCapabilityGrant -- the unspecified address is this computer', () => {
+  it.each(['0.0.0.0:6379', '[::]:6379', '0.0.0.0:*'])('says %s is your own device', (pattern) => {
+    const summary = describeCapabilityGrant('tcp.connect', [pattern])
+
+    expect(summary.warning).toBe(true)
+    expect(summary.explanation).toContain('your own device')
+    expect(summary.explanation).not.toContain('unspecified')
+  })
+
+  it('says it beside a wildcard too', () => {
+    const summary = describeCapabilityGrant('tcp.connect', ['*:443', '0.0.0.0:6379'])
+
+    expect(summary.explanation).toContain('0.0.0.0 on port 6379 (your own device)')
   })
 })
 
@@ -397,11 +418,27 @@ describe('describeCapabilityGrant -- named patterns beside a wildcard host', () 
     expect(summary.explanation).toBe(ANY_COMPUTER)
   })
 
-  it('caps a long list of extras with an "and N more" count', () => {
-    const extras = Array.from({ length: 25 }, (_, index) => `10.0.0.${String(index + 1)}:22`)
+  it('caps a long list of public extras with an "and N more" count', () => {
+    const extras = Array.from({ length: 25 }, (_, index) => `host${String(index)}.example:25`)
     const summary = describeCapabilityGrant('tcp.connect', ['*:443', ...extras])
 
     expect(summary.explanation).toContain('and 5 more')
+  })
+
+  it('names every local address first, whatever public hosts are declared before it', () => {
+    const publicHosts = Array.from({ length: 20 }, (_, index) => `a${String(index)}.example:80`)
+    const summary = describeCapabilityGrant('tcp.connect', ['*:443', ...publicHosts, '127.0.0.1:1-65535', 'localhost:22', '192.168.1.1:80'])
+
+    for (const address of ['127.0.0.1', 'localhost', '192.168.1.1']) expect(summary.reach).toContain(`${address} on `)
+    expect((summary.reach ?? '').indexOf('192.168.1.1')).toBeLessThan((summary.reach ?? '').indexOf('a0.example'))
+    expect(summary.reach).not.toMatch(/and \d+ more/)
+  })
+
+  it('names every local address however many there are', () => {
+    const extras = Array.from({ length: 30 }, (_, index) => `10.0.0.${String(index + 1)}:22`)
+    const summary = describeCapabilityGrant('tcp.connect', ['*:443', ...extras])
+
+    for (let i = 1; i <= 30; i += 1) expect(summary.reach).toContain(`10.0.0.${String(i)} on port 22`)
   })
 })
 
@@ -428,5 +465,21 @@ describe('a dialog listing several wildcard rows', () => {
     expect(content.detail).toContain('Unlimited network access')
     expect(content.detail).toContain('Orivon keeps closed to broad grants: IRC chat (6697)')
     expect(content.detail).toContain('192.168.1.1 on port 22 (a computer on your local network)')
+  })
+})
+
+describe('describeCapabilityGrant -- the ports of an address on this computer or the home network are said', () => {
+  const said = (pattern: string): string => describeCapabilityGrant('tcp.connect', [pattern as Pattern]).message
+
+  it('tells one port from every port', () => {
+    expect(said('127.0.0.1:8080')).toContain('127.0.0.1 on port 8080')
+    expect(said('127.0.0.1:*')).toContain('127.0.0.1 on any port')
+    expect(said('192.168.1.10:1-65535')).toContain('192.168.1.10 on any port')
+  })
+
+  it('shows a listening range as it is read, however the pattern is padded', () => {
+    const { message } = describeCapabilityGrant('tcp.listen.network', ['\n\n\n\n1024-65535' as Pattern])
+    expect(message).toContain('port 1024-65535')
+    expect(message).not.toContain('\n\n')
   })
 })

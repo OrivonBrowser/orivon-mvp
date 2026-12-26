@@ -214,14 +214,14 @@ describe('connect, connectSecure and lookup check the granted patterns for an in
 
   it('refuses a private or loopback address unless a pattern names it', async () => {
     for (const [wide, named, address] of [['*:*', '192.168.0.10:443', '192.168.0.10'], ['*:*', '127.0.0.1:443', '127.0.0.1'], ['*:*', 'lan.example:443', 'lan.example']] as const) {
-      expect(sameForEveryHolder(await reachOutcomes([['tcp.connect', [wide]]], connect(address))), `${address} under ${wide}`).toMatch(/^denied: /)
+      expect(sameForEveryHolder(await reachOutcomes([['tcp.connect', [wide]]], connect(address))), `${address} under ${wide}`).toMatch(address === 'lan.example' ? /^unreachable: could not resolve lan\.example/ : /^denied: /)
       if (address !== 'lan.example') expect(sameForEveryHolder(await reachOutcomes([['tcp.connect', [named]]], connect(address))), `${address} under ${named}`).toBe('served')
     }
   })
 
   it('refuses a name whose answers are not all reachable, as a rebinding answer is', async () => {
-    expect(sameForEveryHolder(await reachOutcomes([['tcp.connect', ['rebind.example:443']]], connect('rebind.example')))).toMatch(/^denied: /)
-    expect(sameForEveryHolder(await reachOutcomes([['tcp.connect', ['*:*']]], connect('rebind.example')))).toMatch(/^denied: /)
+    expect(sameForEveryHolder(await reachOutcomes([['tcp.connect', ['rebind.example:443']]], connect('rebind.example')))).toMatch(/^unreachable: could not resolve rebind\.example/)
+    expect(sameForEveryHolder(await reachOutcomes([['tcp.connect', ['*:*']]], connect('rebind.example')))).toMatch(/^unreachable: could not resolve rebind\.example/)
   })
 
   it('answers a lookup its pattern covers with the public addresses, and denied for a name no pattern covers', async () => {

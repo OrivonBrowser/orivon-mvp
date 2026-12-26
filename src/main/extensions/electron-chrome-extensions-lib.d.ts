@@ -14,6 +14,7 @@ declare module 'orivon:crx-extensions' {
       url?: string | string[]
       type?: string
       focused?: boolean
+      incognito?: boolean
       left?: number
       top?: number
       width?: number
@@ -37,7 +38,7 @@ declare module 'orivon:crx-extensions' {
       selectTab?(tab: Electron.WebContents, window: Electron.BaseWindow): void
       removeTab?(tab: Electron.WebContents, window: Electron.BaseWindow): void
       assignTabDetails?(details: TabDetails, tab: Electron.WebContents): void
-      createWindow?(details: CreateWindowDetails): Promise<Electron.BaseWindow>
+      createWindow?(details: CreateWindowDetails): Promise<Electron.BaseWindow | undefined>
       removeWindow?(window: Electron.BaseWindow): void
       windowType?(window: Electron.BaseWindow): 'normal' | 'popup'
       updateWindow?(window: Electron.BaseWindow, props: UpdateWindowDetails): void
@@ -63,6 +64,8 @@ declare module 'orivon:crx-extensions' {
     /** UPSTREAM.md patch 65: a tracked tab now shows in `window`, and stays the same tab. */
     moveTab (tab: Electron.WebContents, window: Electron.BaseWindow): void
     removeTab (tab: Electron.WebContents): void
+    /** UPSTREAM.md patch 96: `webNavigation.onCreatedNavigationTarget` for a tab a page opened. */
+    navigationTargetCreated (source: Electron.WebContents, target: Electron.WebContents, url: string): void
     /** The items `chrome.contextMenus` gives a right-click in `webContents`. */
     getContextMenuItems (webContents: Electron.WebContents, params: Electron.ContextMenuParams): Electron.MenuItem[]
     selectTab (tab: Electron.WebContents): void
@@ -176,6 +179,7 @@ declare module 'orivon:crx-extensions-cookies' {
 }
 
 declare module 'orivon:crx-extensions-tabs' {
+  export function setUrlPatternMatcher (matcher: (pattern: string, url: string) => boolean | undefined): void
   export function setTabUrlAccessCheck (check: (manifest: unknown, url: string | undefined, extensionId: string, tabId?: number) => boolean): void
   /** Gates chrome.tabs.insertCSS: host access only, never satisfied by the
    * `tabs` permission alone (that one only ever governs url/title/
@@ -249,4 +253,6 @@ declare module 'orivon:crx-extensions-tab-capture' {
    * capture actually start for THIS tab" signal the safety net in
    * tab-capture.ts checks once, at the minted id's own validity window. */
   export function setTabCaptureConsumedCheck (check: (extensionId: string, targetTabId: number) => boolean): void
+  /** Told as a tab starts being captured and as the last capture of it ends. */
+  export function setTabCaptureStateListener (listener: (tab: WebContents, captured: boolean) => void): void
 }

@@ -1,5 +1,6 @@
 // The rows of "Uses from your browser" for one declaration: each code it calls, the groups of it the person would grant,
 // whether a group can carry data out, and who answers the code now. Read from the standards the browser holds today.
+import { quotedWords } from '../../trust/quoted-words.js'
 import type { Integration, StandardCode } from '../../contracts/index.js'
 import type { StandardRegistryView } from '../../standards/registry.js'
 import { AGENT_FLOORS } from '../../standards/floors.js'
@@ -57,7 +58,7 @@ export interface PlannedUse {
  * words. One form for a code's use and a server's need. The declaration's text has been read as one clean line (`loader/manifest/integrations.ts`)
  * and the question cleans it again with the rest of the row (`cleanText`). Empty for a reason that is blank.
  */
-export const integrationSays = (name: string, why: string): string => why.trim() === '' ? '' : `${name} says: "${why}"`
+export const integrationSays = (name: string, why: string): string => why.trim() === '' ? '' : `${name} says: ${quotedWords(why)}`
 
 /**
  * Whether a group only reads. The core asks nothing of an AI agent that calls a group of such a section (`AGENT_FLOORS` is `free`: it does not

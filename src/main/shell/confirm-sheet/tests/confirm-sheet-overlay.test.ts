@@ -42,7 +42,7 @@ beforeEach(() => { clock.at = 100_000; cover.up = true; vi.mocked(slotClosed).mo
 
 describe('the sheet\'s overlay', () => {
   it('is a centred sheet that takes focus, hides on a tab switch, and may be 800 wide inside a margin and as tall as the sheet that carries a panel grows', () => {
-    expect(confirmSheetOverlay).toMatchObject({ name: 'confirm-sheet', focus: 'take', placement: { kind: 'area', at: 'center', width: 800, margin: 24 }, height: { max: 820 } })
+    expect(confirmSheetOverlay).toMatchObject({ name: 'confirm-sheet', focus: 'take', question: true, placement: { kind: 'area', at: 'center', width: 800, margin: 24 }, height: { max: 820 } })
     expect(confirmSheetOverlay.closeOn).toEqual({ blur: false, tabSwitch: true, navigation: false, layout: false })
   })
 
@@ -106,6 +106,14 @@ describe('Reject', () => {
     handler.request({ type: 'press', id, button: 'reject' })
     expect(answers).toEqual(['reject'])
     expect(closes).toHaveLength(1)
+  })
+
+  it('tells the page its buttons are asleep again when a press inside the guard starts it over', () => {
+    const { handler, id, sent, answers } = setup()
+    handler.request({ type: 'drawn', id })
+    handler.request({ type: 'press', id, button: 'confirm' })
+    expect(sent).toContainEqual({ type: 'arm' })
+    expect(answers).toEqual([])
   })
 
   it('ignores a press inside the guard', () => {
@@ -319,7 +327,7 @@ describe('after Confirm', () => {
     handler.request({ type: 'close', id })
     expect(closes).toEqual([])
     setConfirmationPhase(id, 'failed', 'No device')
-    expect(overlaySent.at(-1)).toEqual({ type: 'phase', phase: 'failed', failure: 'No device' })
+    expect(overlaySent.at(-1)).toEqual({ type: 'phase', id, phase: 'failed', failure: 'No device' })
     handler.request({ type: 'close', id })
     expect(closes).toHaveLength(1)
   })
@@ -328,7 +336,7 @@ describe('after Confirm', () => {
     const made = ready({ ...SPEC, risk: 'low' })
     made.handler.request({ type: 'press', id: made.id, button: 'confirm' })
     setConfirmationPhase(made.id, 'failed', 'Nothing was sent.', undefined, 'browser')
-    expect(made.overlaySent.at(-1)).toEqual({ type: 'phase', phase: 'failed', failure: 'Nothing was sent.', failureKind: 'browser' })
+    expect(made.overlaySent.at(-1)).toEqual({ type: 'phase', id: made.id, phase: 'failed', failure: 'Nothing was sent.', failureKind: 'browser' })
     made.handler.closed?.('tab-switch')
     expect(made.handler.show?.({ id: made.id })).toMatchObject({ phase: 'failed', failure: 'Nothing was sent.', failureKind: 'browser' })
     setConfirmationPhase(made.id, 'failed', 'No device')
@@ -435,7 +443,7 @@ describe('the line under a waiting sheet', () => {
     made.handler.request({ type: 'press', id: made.id, button: 'confirm' })
     expect(made.handler.show?.({ id: made.id })).not.toHaveProperty('note')
     setConfirmationPhase(made.id, 'waiting', undefined, 'Reading alice.eth again...')
-    expect(made.overlaySent.at(-1)).toEqual({ type: 'phase', phase: 'waiting', failure: undefined, note: 'Reading alice.eth again...' })
+    expect(made.overlaySent.at(-1)).toEqual({ type: 'phase', id: made.id, phase: 'waiting', failure: undefined, note: 'Reading alice.eth again...' })
     made.handler.closed?.('tab-switch')
     expect(made.handler.show?.({ id: made.id })).toMatchObject({ phase: 'waiting', note: 'Reading alice.eth again...' })
   })

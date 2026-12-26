@@ -1,13 +1,15 @@
 // The grants the install question lists for an integration, each with its risk from the one table: the grant of the type, and beside it the
 // ones an Account, a protocol, a network node, a name resolver and a background run ask for, and one for each capability kind the declaration
 // lists. Plain TypeScript over the declaration and the standards read.
+import { namesBesideWildcard } from '../../broker/policy/connect-secure.js'
 import { patternSetFromCapabilities } from '../../broker/policy/manifest-patterns.js'
-import type { CapabilityKind, Integration } from '../../contracts/index.js'
+import type { CapabilityKind, Integration, Pattern } from '../../contracts/index.js'
 import { describeDeclaredLeg, readDeclaredLegs } from '../../payments/declared-legs.js'
 import { isWalletDeclaration } from '../../integrations/dependency-graph.js'
 import { SHARE_GROUP } from '../../standards/floors.js'
 import { BACKGROUND_EXECUTION, BACKGROUND_GRANT_ID, BROAD_RISK, BROWSER_CALLS_GRANT_ID, RESOURCE_SHARING_WORDS, SHARE_GRANT_ID, capabilityRisk, codeGroupRisk, integrationGrantRow, nameResolutionRow, paymentLinksRow, paymentRoutesRow, protocolSchemesRow } from '../../standards/risk-table.js'
 import { offerCapability } from '../consent/capability-row.js'
+import { joinCapped } from '../consent/grant-prompt-connect.js'
 import { browserCallsOf } from './browser-calls.js'
 import { CAPABILITY_GRANT_PREFIX, capabilityGrantId } from './capability-grant-id.js'
 import { accountKindWords } from './capability-words.js'
@@ -26,7 +28,7 @@ export const ACCOUNT_DETAIL = 'Orivon cannot stop an Account from signing withou
 export const keywordDetail = (name: string, keyword: string): string => `Type "${keyword}" before a search to use ${name}, while no other engine holds that word. A keyword you gave an engine of your own is never taken.`
 
 /** The row of a Crypto's grant: what it decides for every site the person uses the coin on. */
-export const CRYPTO_WORDS = (coins: string): string => `Answers ${coins} for every site: builds what your account signs`
+export const CRYPTO_WORDS = (coins: string): string => `Answers ${coins} for every site: builds what your account signs, and writes what you read about it`
 
 /** A grant the install prompt lists for the integration itself, with its risk from the one table. */
 export interface PlannedGrant {
@@ -62,10 +64,16 @@ export function keptInRecord<Row extends { readonly id: string }> (rows: readonl
 /** The version a row is worded under: the words and the risk of a kind do not depend on it. */
 const ROW_VERSION = '0.0.0'
 
+/** What a row for connecting to any website adds when it also writes names out: a system proxy is given those by name (broker/system-proxy/README.md). */
+function proxyNames (patterns: readonly Pattern[]): string | undefined {
+  const names = [...new Set(namesBesideWildcard(patterns).map(({ host }) => host))]
+  return names.length === 0 ? undefined : `Behind a proxy, the proxy looks these names up itself, so it can reach a server of its own network by them: ${joinCapped(names)}.`
+}
+
 /**
  * One required row for each kind the declaration lists in `capabilities`, in the words a site's prompt uses for the same kind (an Account's
- * USB devices and camera in the words of an Account, and the programs it runs by their titles and command lines, each with lines under them) and with the one risk table's risk for the patterns the declaration
- * names. A kind the declaration's own limits would not let be granted draws no row.
+ * USB devices and camera in the words of an Account, and the programs it runs by their titles and command lines, each with lines under them) with the site's sentence under it and the one risk table's risk
+ * for the patterns the declaration names. A kind the declaration's own limits would not let be granted draws no row.
  */
 export function capabilityRowsOf (declaration: Integration): readonly PlannedGrant[] {
   if (declaration.capabilities === undefined) return []
@@ -74,7 +82,10 @@ export function capabilityRowsOf (declaration: Integration): readonly PlannedGra
     const offer = offerCapability(manifest, kind)
     if (offer === undefined) return []
     const own = kind === 'native.run' ? nativeWords(declaration.capabilities?.native?.programs ?? []) : declaration.type === 'account' ? accountKindWords(kind, offer.patterns) : undefined
-    return [{ id: capabilityGrantId(kind), risk: capabilityRisk(kind, offer.patterns), words: own?.words ?? offer.message, optional: false, own: true, capability: kind, ...(own === undefined ? {} : { detail: own.detail }) }]
+    // The sentence under a site's row names what the headline leaves out, such as a home-network address beside every website.
+    const said = own === undefined ? offer.explanation?.replace(/\b(This|this|The) Web3site\b/g, '$1 integration') : own.detail
+    const detail = [said, kind === 'https.connect' ? proxyNames(offer.patterns) : undefined].filter((line) => line !== undefined).join(' ') || undefined
+    return [{ id: capabilityGrantId(kind), risk: capabilityRisk(kind, offer.patterns), words: own?.words ?? offer.message, optional: false, own: true, capability: kind, ...(detail === undefined ? {} : { detail }) }]
   })
 }
 
@@ -101,6 +112,10 @@ function routeWords (legs: readonly string[]): readonly string[] {
   return read.ok ? read.legs.map(describeDeclaredLeg) : []
 }
 
+/** The line under a protocol's row when it brings rows of the load order: it then supplies the files of websites that are not its own. */
+const loadsSitesDetail = (rows: readonly { readonly record: string }[]): string =>
+  `It is also added to "Load sites from": it can supply the files of any website whose name leads to a record of the type ${[...new Set(rows.map((row) => row.record))].join(', ')}.`
+
 export function grantsOf (declaration: Integration, standards: StandardsRead): readonly PlannedGrant[] {
   // A library has no grants of its own: it runs with its caller's.
   if (declaration.type === 'library') return []
@@ -118,7 +133,7 @@ export function grantsOf (declaration: Integration, standards: StandardsRead): r
   const browserCalls = browserCallsOf(declaration, standards.view)
   return [
     coins === undefined
-      ? { id: declaration.type, risk: own.risk, words: own.words, optional: false, ...(declaration.type === 'account' ? { detail: ACCOUNT_DETAIL } : declaration.type === 'search' && declaration.keyword !== undefined ? { detail: keywordDetail(declaration.name, declaration.keyword) } : {}) }
+      ? { id: declaration.type, risk: own.risk, words: own.words, optional: false, ...(declaration.type === 'account' ? { detail: ACCOUNT_DETAIL } : declaration.type === 'search' && declaration.keyword !== undefined ? { detail: keywordDetail(declaration.name, declaration.keyword) } : declaration.type === 'protocol' && (declaration.loadRows ?? []).length > 0 ? { detail: loadsSitesDetail(declaration.loadRows ?? []) } : {}) }
       : { id: declaration.type, risk: own.risk, words: CRYPTO_WORDS(coins), optional: false, own: true, detail: [...(sends === undefined ? [] : [sends]), ...doors, CRYPTO_SEES].join('\n') },
     ...capabilityRowsOf(declaration),
     ...(declaration.background === true ? [{ id: BACKGROUND_GRANT_ID, risk: BACKGROUND_EXECUTION.risk, words: BACKGROUND_EXECUTION.words, optional: true }] : []),

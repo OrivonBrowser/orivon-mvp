@@ -4,6 +4,7 @@ import type { Session } from 'electron'
 import debug from 'debug'
 
 import { resolvePartition } from './partition'
+import { committedUrl } from './committed-url'
 import { matchesGlob } from './glob'
 
 // Orivon patch (UPSTREAM.md patch 68): the extension whose API call is running, for the embedder's own
@@ -154,11 +155,13 @@ export function isSandboxPageUrl (
   } catch {
     return false
   }
-  const pathname = decodedPathname.replace(/^[/\\]+/, '')
+  // Orivon patch (UPSTREAM.md patch 92): a file system reads a run of separators as one, anywhere in the path.
+  const oneSeparator = (path: string): string => path.replace(/[/\\]+/g, '/').replace(/^\//, '')
+  const pathname = oneSeparator(decodedPathname)
   const caseInsensitive = platform === 'win32' || platform === 'darwin'
   const matchPathname = caseInsensitive ? pathname.toLowerCase() : pathname
   return pages.some((page) => {
-    const pattern = page.replace(/^[/\\]+/, '')
+    const pattern = oneSeparator(page)
     const matchPattern = caseInsensitive ? pattern.toLowerCase() : pattern
     return matchesGlob(matchPattern, matchPathname)
   })
@@ -365,6 +368,8 @@ class RoutingDelegate {
   }
 
   private onAddListener = (event: IpcAnyEvent, extensionId: string, eventName: string) => {
+    // Orivon patch: a page chooses both values, and one that cannot be turned into a string would throw below.
+    if (!namesListener(extensionId, eventName)) return
     // Orivon patch: same check as onRouterMessage above -- without it, one
     // loaded extension's page or worker could subscribe to any other loaded
     // extension's events by naming its id here instead of its own.
@@ -435,7 +440,8 @@ class RoutingDelegate {
     extensionId: string,
     eventName: string,
   ) => {
-    // Orivon patch: same check as onAddListener above.
+    // Orivon patch: same checks as onAddListener above.
+    if (!namesListener(extensionId, eventName)) return
     if (gMessageSenderIdCheck && !gMessageSenderIdCheck(event as IpcAnyEvent, extensionId)) {
       d(`crx-remove-listener refused: sender is not extension ${extensionId}`)
       return
@@ -515,8 +521,17 @@ type FrameEventListener = { type: 'frame'; host: Electron.WebContents; extension
 type SWEventListener = { type: 'service-worker'; extensionId: string }
 type EventListener = FrameEventListener | SWEventListener
 
+/** Orivon patch: true when a listener message names its extension and event as the strings they are. */
+const namesListener = (extensionId: unknown, eventName: unknown): boolean =>
+  typeof extensionId === 'string' && typeof eventName === 'string'
+
 const getHostId = (host: FrameEventListener['host']) => host.id
 const getHostUrl = (host: FrameEventListener['host']) => host.getURL?.()
+
+// Orivon patch: a page's listeners are the document's that added them. An event goes to the page's main frame, so
+// what matters is what that frame shows now: the committed document, which `getURL()` can be ahead of.
+const showsExtension = (host: FrameEventListener['host'], extensionId: string) =>
+  committedUrl(host)?.startsWith(`chrome-extension://${extensionId}/`) === true
 
 const eventListenerEquals = (a: EventListener) => (b: EventListener) => {
   if (a === b) return true
@@ -613,11 +628,24 @@ export class ExtensionRouter {
     }
   }
 
+  private observedHosts = new WeakSet<FrameEventListener['host']>()
+
   private observeListenerHost(host: FrameEventListener['host']) {
+    if (this.observedHosts.has(host)) return
+    this.observedHosts.add(host)
     const hostId = getHostId(host)
     d(`observing listener [id:${hostId}, url:'${getHostUrl(host)}']`)
     host.once('destroyed', () => {
       d(`extension host destroyed [id:${hostId}]`)
+      this.filterListeners((listener) => listener.type !== 'frame' || listener.host !== host)
+    })
+    // Orivon patch: a tab can go from one extension's page to another's, so each listener is judged on its own.
+    host.on?.('did-navigate', (_event: unknown, url: string) => {
+      this.filterListeners(
+        (listener) => listener.type !== 'frame' || listener.host !== host || url.startsWith(`chrome-extension://${listener.extensionId}/`),
+      )
+    })
+    host.on?.('render-process-gone', () => {
       this.filterListeners((listener) => listener.type !== 'frame' || listener.host !== host)
     })
   }
@@ -820,8 +848,10 @@ export class ExtensionRouter {
       } else {
         if (listener.host.isDestroyed()) {
           console.error(`Unable to send '${eventName}' to extension host for ${extensionId}`)
-          return
+          // Orivon patch (UPSTREAM.md patch 99): one page gone, the listeners after it still hear.
+          continue
         }
+        if (!showsExtension(listener.host, extensionId)) continue
         listener.host.send(ipcName, ...deliverArgs)
       }
 

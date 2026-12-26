@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { OFFICIAL_MODULES } from '../../../../standards/official/index.js'
 import { createStandardRegistry } from '../../../../standards/registry.js'
 import type { BuiltinEnvironment } from '../../builtin-providers/environment.js'
@@ -142,6 +142,25 @@ describe('WEB_FETCH_0_1 answered by the browser', () => {
     expect(questions).toHaveLength(2)
     expect(fetcher.answers.get(AGENT, 'https://pages.example')).toBeUndefined()
     expect(web.sent).toEqual([])
+  })
+
+  it('asks again for the read still waiting when the read that asked is cancelled, and lets it go on', async () => {
+    const asks: Array<(answer: PersonsAnswer) => void> = []
+    const { web, questions, fetcher } = setup(undefined, async (_question, signal) => await new Promise<PersonsAnswer>((resolve) => {
+      asks.push(resolve)
+      signal.addEventListener('abort', () => { resolve('dismissed') })
+    }))
+    web.serve('https://pages.example/a', { body: 'x', headers: { 'content-type': 'text/plain' } })
+    const read = async (cancel: AbortSignal): Promise<unknown> => await fetcher.provider.call(WEB_FETCH_CODE, 'fetchText', ['https://pages.example/a'], { ...context(), signal: cancel })
+    const first = new AbortController()
+    const refused = expect(read(first.signal)).rejects.toThrow()
+    const second = read(new AbortController().signal)
+    await vi.waitFor(() => { expect(questions).toHaveLength(1) })
+    first.abort()
+    await refused
+    await vi.waitFor(() => { expect(questions).toHaveLength(2) })
+    asks[1]?.('allow')
+    await expect(second).resolves.toBeDefined()
   })
 
   it('asks once when two reads of a website are waiting on the same question, and both go on when it is allowed', async () => {

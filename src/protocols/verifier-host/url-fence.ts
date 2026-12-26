@@ -12,6 +12,8 @@ export interface FenceHost {
   readonly resolveHost: (host: string) => Promise<readonly string[]>
   /** The request goes through the tunnel, whose far end resolves the name: no name is resolved on this computer. */
   readonly farEnd?: boolean
+  /** Whether a request for a name on the integration path leaves by a front now, which decides the name and judges its addresses. Left out: none does. */
+  readonly frontCarries?: () => boolean
 }
 
 export interface FencePolicy {
@@ -22,7 +24,8 @@ export interface FencePolicy {
   readonly allowLoopback?: boolean
 }
 
-export type UrlCheck = { readonly ok: true, readonly addresses: readonly string[] } | { readonly ok: false, readonly refusal: string }
+/** `byFront`: the request goes by name through a front, which judges it, so it is never dialled at an address (there is none). */
+export type UrlCheck = { readonly ok: true, readonly addresses: readonly string[], readonly byFront?: true } | { readonly ok: false, readonly refusal: string }
 
 const isLocalhostName = (host: string): boolean => host === 'localhost' || host.endsWith('.localhost')
 
@@ -65,8 +68,11 @@ export async function checkUrl (raw: string, host: FenceHost, policy: FencePolic
   // A name under a domain found for a proxy opens only through that proxy: the host has no tab route, so it never resolves one, here or at the far end of a tunnel, and no resolver learns the name.
   const found = foundDomainOfHost(url.hostname)
   if (found !== undefined) return { ok: false, refusal: foundNameWords(name, found) }
-  // A name on the integration path is dialled by a front, never resolved here: the name resolvers the person put above the engine decide it, and one of them may answer with the verifier itself. A name on the engine path is an ordinary name to this fence. In any spelling: the root dot, however many, is a host of its own to a resolver or a far end, and the verifier's name for it.
-  if (ADDRESSES.onIntegrationPath(url.hostname)) return { ok: false, refusal: `${name} is not a public name` }
+  // A name on the integration path is dialled by a front, never resolved here: the name resolvers the person put above the engine decide it, and one of them may answer with the verifier itself. A name of the browser's own is refused; an internet name goes by name where a front carries the request. A name on the engine path is an ordinary name to this fence. In any spelling: the root dot, however many, is a host of its own to a resolver or a far end, and the verifier's name for it.
+  if (ADDRESSES.onIntegrationPath(url.hostname)) {
+    const public_ = !ADDRESSES.namesOfTheVerifier(url.hostname) && !isLocalhostName(name) && !LOCAL_NAME.test(name)
+    return public_ && host.frontCarries?.() === true ? { ok: true, addresses: [], byFront: true } : { ok: false, refusal: `${name} is not a public name` }
+  }
   if (onThisComputer) return { ok: true, addresses: ['127.0.0.1'] }
   if (isLocalhostName(name)) return { ok: false, refusal: `${name} is not a public name` }
   // Through the tunnel the far end resolves the name: resolving it here as well would be a lookup from this computer that the tunnel was set to hide, and its answer is not the address that gets dialled. Any other proxy keeps the check on what this computer resolves, or on what the name relay's lookup gives while it runs (`resolveHost` is then main's answer, `relayed-addresses.ts`).

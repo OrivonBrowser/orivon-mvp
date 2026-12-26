@@ -149,16 +149,12 @@ describe('the tunnel resolver', () => {
     resolver.close()
   })
 
-  it('does not take a truncated response, or one that answers another type, for the answer', async () => {
+  it('does not take a response that answers another type for the answer', async () => {
     const udp = fakeChannel()
     const resolver = createResolver({ bind: async () => udp.channel, totalMs: 5_000 })
     const failed = resolver.resolve('picky.example').catch((error: unknown) => error)
     await vi.advanceTimersByTimeAsync(10)
-    const query = udp.sent[0]?.bytes as Buffer
-    const truncated = respond(query, '8.8.8.8', [[6, 6, 6, 6]])
-    Buffer.from(truncated.data.buffer, truncated.data.byteOffset, truncated.data.length)[2] = 0x83
-    udp.deliver(truncated)
-    const other = respond(query, '8.8.8.8', [[6, 6, 6, 6]])
+    const other = respond(udp.sent[0]?.bytes as Buffer, '8.8.8.8', [[6, 6, 6, 6]])
     const otherBytes = Buffer.from(other.data.buffer, other.data.byteOffset, other.data.length)
     otherBytes[otherBytes.indexOf(Buffer.from([0, 0, 1, 0, 1])) + 2] = 28
     udp.deliver(other)
@@ -166,6 +162,38 @@ describe('the tunnel resolver', () => {
     expect((await failed as DnsError).kind).toBe('timeout')
     resolver.close()
   })
+
+  const cut = (datagram: UdpDatagram, bytes: number): UdpDatagram => {
+    const data = datagram.data.slice(0, datagram.data.length - bytes)
+    data[2] = 0x83
+    return { ...datagram, data }
+  }
+
+  it('says it takes a long answer, and uses the whole addresses of one that came back truncated', async () => {
+    const udp = fakeChannel()
+    const resolver = createResolver({ bind: async () => udp.channel })
+    const found = resolver.resolve('many.example')
+    await vi.advanceTimersByTimeAsync(10)
+    const query = udp.sent[0]?.bytes as Buffer
+    // One additional record, an OPT announcing the size of answer the lookup takes.
+    expect(query.readUInt16BE(10)).toBe(1)
+    expect([...query.subarray(query.length - 11, query.length - 6)]).toEqual([0, 0, 41, 0x04, 0xd0])
+    udp.deliver(cut(respond(query, '8.8.8.8', [[10, 0, 0, 1], [10, 0, 0, 2]]), 6))
+    expect(await found).toBe('10.0.0.1')
+    resolver.close()
+  })
+
+  it('ends a lookup whose truncated answers hold no address as the name failing, not as a quiet tunnel', async () => {
+    const udp = fakeChannel()
+    const resolver = createResolver({ bind: async () => udp.channel, totalMs: 5_000 })
+    const failed = resolver.resolve('long.example').catch((error: unknown) => error)
+    await vi.advanceTimersByTimeAsync(10)
+    udp.deliver(cut(respond(udp.sent[0]?.bytes as Buffer, '8.8.8.8', [[10, 0, 0, 1]]), 6))
+    await vi.advanceTimersByTimeAsync(5_000)
+    expect((await failed as DnsError).kind).toBe('failed')
+    resolver.close()
+  })
+
 
   it('asks for an IPv6 address when a name has no IPv4 one', async () => {
     const udp = fakeChannel()

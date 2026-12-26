@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest'
+import type { IntegrationEntry } from '../../../integrations/registry-model.js'
 import type { PaymentRules } from '../../../payments/rules.js'
 import { NO_RULES } from '../../../payments/rules.js'
 import type { Leg, Route } from '../../../payments/types.js'
-import { assetWords, brokenWords, feeShortWords, legView, payingAddressWords, routeView, ruleLine, scoreWords, stepWords, timeWords } from '../payment-routes.js'
+import { assetWords, brokenWords, facilitatorNameOf, feeShortWords, legView, payingAddressWords, routeView, ruleLine, scoreWords, stepWords, timeWords } from '../payment-routes.js'
 import type { RouteWords } from '../payment-routes.js'
 
 const ETH = { code: 'ETH_0_1', asset: 'ETH' }
@@ -21,7 +22,7 @@ const words = (over: Partial<RouteWords> = {}): RouteWords => ({
   facilitatorName: names,
   decimalsOf: (asset) => asset.asset === 'ETH' ? 18 : asset.asset === 'USDC' ? 6 : undefined,
   rule: { unit: { symbol: 'USD', decimals: 2 }, priceFee: (fee) => fee.amount === 0n ? 0n : fee.amount / 10n ** 14n },
-  account: 'Main account',
+  account: () => 'Main account',
   ...over
 })
 
@@ -48,15 +49,20 @@ describe('the words of a row', () => {
 
   it('shows a route as where it starts, each step that changes what is held, and the shortened address it ends at', () => {
     const view = routeView(route([leg()]), { broken: [], waived: [] }, 0, 'r1', { address: '0x2222222222222222222222222222222222222222' }, NO_RULES, words())
-    expect(view).toMatchObject({ id: 'r1', number: 1, account: 'Main account', path: 'ETH (Ethereum) -> USDC (Uniswap)', to: '0x2222..2222', toFull: '0x2222222222222222222222222222222222222222', score: 'L4', fee: 'fee 0.04 USD', time: 'about 1 min', broken: undefined })
+    expect(view).toMatchObject({ id: 'r1', number: 1, account: 'Main account', path: '0.001 ETH (Ethereum) -> USDC (Uniswap)', to: '0x2222..2222', toFull: '0x2222222222222222222222222222222222222222', score: 'L4', fee: 'fee 0.04 USD', time: 'about 1 min', broken: undefined })
     expect(view.legs).toHaveLength(1)
+  })
+
+  it('names the Account that pays from the coin the route starts from', () => {
+    const view = routeView(route([leg({ from: { code: 'BTC_0_1', asset: 'BTC' }, mechanism: 'swap' })]), { broken: [], waived: [] }, 0, 'r1', { address: '0x22' }, NO_RULES, words({ account: (code) => code === 'BTC_0_1' ? 'Savings from vault.example' : 'Main account' }))
+    expect(view.account).toBe('Savings from vault.example')
   })
 
   it('drops a transfer in the same asset from the steps, and writes a fee the browser cannot price in the coin it is paid in', () => {
     const swap = leg()
-    const transfer = leg({ from: USDC, mechanism: 'transfer', facilitator: 'dex-b', fee: { asset: ETH, amount: 21_000_000_000_000n } })
+    const transfer = leg({ from: USDC, mechanism: 'transfer', facilitator: 'dex-b', input: swap.output, fee: { asset: ETH, amount: 21_000_000_000_000n } })
     const view = routeView(route([swap, transfer]), { broken: [], waived: [] }, 0, 'r1', { address: '0x2222222222222222222222222222222222222222' }, NO_RULES, words({ rule: { unit: { symbol: 'USD', decimals: 2 }, priceFee: () => undefined } }))
-    expect(view.path).toBe('ETH (Ethereum) -> USDC (Uniswap)')
+    expect(view.path).toBe('0.001 ETH (Ethereum) -> USDC (Uniswap)')
     expect(view.fee).toBe('fee 0.000421 ETH')
   })
 
@@ -69,13 +75,14 @@ describe('the words of a row', () => {
 
   it('describes a step: who holds the funds, who can stop it, and what the provider says apart', () => {
     const view = legView(leg({ custody: 'custodial', inputs: { custody: 'custodial', timelockBlocks: 24, whoCanStop: ['provider', 'network'] } }), words())
-    expect(view).toMatchObject({ what: 'swap via Uniswap', score: 'L4', custody: 'The provider holds your funds while it runs', lock: 'Time lock: 24 blocks', stoppers: 'Can be stopped by the provider, the network', providerSays: 'the provider returns your funds' })
+    expect(view).toMatchObject({ amounts: '0.001 ETH (Ethereum) in, 25 USDC (Ethereum) out', what: 'swap via Uniswap', score: 'L4', custody: 'The provider holds your funds while it runs, as the provider states', lock: 'Time lock: 24 blocks, as the provider states', stoppers: 'Can be stopped by the provider, the network, as the provider states', providerSays: 'the provider returns your funds' })
     expect(view.ifItStops).toContain('24 blocks')
     expect(legView(leg({ ifItFails: '' }), words()).providerSays).toBeUndefined()
   })
 
   it('says nobody can stop a step that nobody can stop', () => {
-    expect(legView(leg({ inputs: { custody: 'none', timelockBlocks: null, whoCanStop: ['nobody'] } }), words()).stoppers).toBe('Nobody can stop it once it is sent')
+    expect(legView(leg({ inputs: { custody: 'none', timelockBlocks: null, whoCanStop: ['nobody'] } }), words()).stoppers).toBe('Nobody can stop it once it is sent, as the provider states')
+    expect(legView(leg({ mechanism: 'transfer' }), words()).custody).toBe('Nobody holds your funds while it runs')
   })
 })
 
@@ -114,6 +121,16 @@ describe('the step over a signature', () => {
     expect(stepWords([leg()], 0)).toBeUndefined()
     expect(stepWords(legs, 5)).toBeUndefined()
   })
+
+  it('says after a step that pays out Ether or Bitcoin that its arrival was not checked, and after a token or a plain send says nothing', () => {
+    const paying = (to: typeof ETH, mechanism: Leg['mechanism'] = 'swap'): readonly Leg[] => [leg({ to, mechanism }), leg({ mechanism: 'transfer', from: to })]
+    for (const to of [ETH, { code: 'BTC_0_1', asset: 'BTC' }]) {
+      expect(stepWords(paying(to), 1)).toBe('Step 2 of 2: sign the payment (arrival of step 1 not checked)')
+      expect(stepWords(paying(to), 0)).toBe('Step 1 of 2: sign the swap')
+    }
+    expect(stepWords(paying(USDC), 1)).toBe('Step 2 of 2: sign the payment')
+    expect(stepWords(paying(ETH, 'transfer'), 1)).toBe('Step 2 of 2: sign the payment')
+  })
 })
 
 describe('the words for ways left out for the network fee', () => {
@@ -148,5 +165,23 @@ describe('the words for the address a payment is paid from', () => {
     expect(said).toContain('only what the paying address holds counts')
     expect(said).not.toMatch(/0x/)
     expect(said).toMatch(/the wallet page lists your addresses/)
+  })
+})
+
+describe('the name of a payment service on the sheet', () => {
+  const row = (id: string, name: string, origin: string): IntegrationEntry => ({ id, type: 'payment', name, origin, builtIn: false }) as IntegrationEntry
+  const rows = [row('listed', 'Uniswap', 'https://listed.example'), row('honest', 'Changelly', 'https://changelly.example'), row('borrows', 'Orivon Swap', 'https://a.example'), row('echo', 'Uniswap', 'https://b.example')]
+  const isOwn = (entry: IntegrationEntry): boolean => entry.origin === 'https://listed.example'
+  const shown = (id: string): string => facilitatorNameOf(rows, isOwn, id)
+
+  it('says who gave a name that would pass for the browser\'s or another service\'s', () => {
+    expect(shown('borrows')).toBe('Orivon Swap (as it names itself)')
+    expect(shown('echo')).toBe('Uniswap (as it names itself)')
+  })
+
+  it('shows as it is the name of a service of its own, and of one the build lists', () => {
+    expect(shown('honest')).toBe('Changelly')
+    expect(shown('listed')).toBe('Uniswap')
+    expect(shown('gone')).toBe('gone')
   })
 })

@@ -35,6 +35,7 @@ const { installRelayCallers } = await import('../../../main/route/name-relay/pin
 const { APP_PAGE_READ_HEADER, OWN_READ_HEADER } = await import('../../fetch/content-root.js')
 const { INTEGRATION_HOST_NOT_LOOKED_UP } = await import('../../../protocols/integration-path-host.js')
 const { NAME_ROUTER } = await import('../../../protocols/name-router.js')
+const { setNameOutcomeAsker } = await import('../../../main/verifier/name-outcome-asker.js')
 const { ownReadToken } = await import('../../fetch/own-read.js')
 const { setOwnReadDecider } = await import('../../../main/route/own-read-decision.js')
 const { MAX_REDIRECTS, electronFetch, fetchFromVerifier, netFetch, redirectRefusal } = await import('../fetch.js')
@@ -83,7 +84,7 @@ describe('netFetch', () => {
     requestMock.mockReturnValue(fakeRequest([]) as never)
     await netFetch('https://x.example/a.js', new AbortController().signal)
 
-    expect(requestMock).toHaveBeenCalledExactlyOnceWith({ url: 'https://x.example/a.js', method: 'GET', credentials: 'omit', useSessionCookies: false, redirect: 'manual' })
+    expect(requestMock).toHaveBeenCalledExactlyOnceWith({ url: 'https://x.example/a.js', method: 'GET', credentials: 'omit', useSessionCookies: false, redirect: 'manual', cache: 'no-cache' })
   })
 
   it('sends the extra request headers it is given, and none otherwise', async () => {
@@ -109,6 +110,15 @@ describe('netFetch', () => {
     expect(response.url).toBe('https://x.example/index.html')
     expect(response.headers?.get('Content-Length')).toBe('11')
     expect(await new Response(response.body).text()).toBe('<h1>hi</h1>')
+  })
+
+  it('ends the request of a body that is cancelled, so it does not go on holding a connection', async () => {
+    const request = fakeRequest([], '<h1>hi</h1>')
+    requestMock.mockReturnValue(request as never)
+    const response = await netFetch('https://x.example/', new AbortController().signal)
+    expect(request.abort).not.toHaveBeenCalled()
+    await response.body?.cancel()
+    expect(request.abort).toHaveBeenCalled()
   })
 
   it('refuses a cross-origin redirect: rejects, and aborts the request', async () => {
@@ -199,6 +209,32 @@ describe('electronFetch', () => {
       installRelayCallers({ lookup, systemAnswer: async () => 'PROXY 127.0.0.1:3128' })
       await expect(electronFetch('https://shop.orv/a.js', ['93.184.216.34'], new AbortController().signal)).rejects.toThrow(INTEGRATION_HOST_NOT_LOOKED_UP)
       expect(lookup).not.toHaveBeenCalled()
+      expect(resolveHostMock).not.toHaveBeenCalled()
+      expect(requestMock).not.toHaveBeenCalled()
+    })
+  })
+
+  describe('for an internet name a resolver above the engine answers', () => {
+    beforeEach(() => { NAME_ROUTER.setGroups([{ key: '*', rows: [{ kind: 'integration', id: 'resolver', state: 'on' }] }]) })
+    afterEach(() => { NAME_ROUTER.setGroups([]); setNameOutcomeAsker(undefined) })
+    const read = async (): Promise<unknown> => await electronFetch('https://app.example.com/a.js', ['93.184.216.34'], new AbortController().signal)
+
+    it('fetches it when the chain leaves it to the engine and it resolves to a public address, and refuses a private one', async () => {
+      setNameOutcomeAsker(async () => ({ kind: 'engine' }))
+      resolveHostMock.mockResolvedValue({ endpoints: [{ address: '93.184.216.34', family: 'ipv4' }] } as never)
+      requestMock.mockReturnValue(fakeRequest([]) as never)
+      await read()
+      expect(requestMock).toHaveBeenCalledOnce()
+      requestMock.mockClear()
+      resolveHostMock.mockResolvedValue({ endpoints: [{ address: '10.0.0.5', family: 'ipv4' }] } as never)
+      await expect(read()).rejects.toThrow(/no longer resolves to a public address/)
+      expect(requestMock).not.toHaveBeenCalled()
+    })
+
+    it('judges the addresses the chain gave, even once the front has decided the host', async () => {
+      NAME_ROUTER.record('app.example.com', 'address', undefined)
+      setNameOutcomeAsker(async () => ({ kind: 'address', addresses: ['10.0.0.5'] }))
+      await expect(read()).rejects.toThrow(/no longer resolves to a public address/)
       expect(resolveHostMock).not.toHaveBeenCalled()
       expect(requestMock).not.toHaveBeenCalled()
     })

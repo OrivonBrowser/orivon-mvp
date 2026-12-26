@@ -6,7 +6,7 @@ import type { PinRecord } from '../../../broker/policy/pin.js'
 import { recordedResolverName } from '../../verifier/name-evidence.js'
 import type { HeldRowOf, NodeRowOf } from '../../verifier/name-evidence.js'
 import { createAppUpdates } from '../app-updates.js'
-import type { AppUpdatesDeps, UpdateOffer, UpdatePrompts } from '../app-updates.js'
+import type { AppUpdatesDeps, OfferedVerdict, UpdateOffer, UpdatePrompts } from '../app-updates.js'
 import { fakeBroker, fakeLoader, grant, installedResult, manifestWith, manifestWithCapabilities } from './app-install.test-helpers.js'
 
 // An installed app's name moved: the offer is judged verified or not, the
@@ -41,7 +41,7 @@ interface Rig {
 }
 
 function rig (options: {
-  verdict?: ProviderVerdict
+  verdict?: OfferedVerdict
   applied?: LoadResult
   quiet?: ReadonlyArray<{ cid: string, verified: boolean }>
   verified?: Partial<{ yes: boolean, quiet: boolean }> | null
@@ -99,6 +99,16 @@ function rig (options: {
   updates.onChange(() => { changes.push(changes.length) })
   return { updates, prompts, loader, reloaded, events, covered, changes, capabilityPrompt }
 }
+
+describe('an update a provider warns about', () => {
+  it('is offered as unverified, with the warnings on the offer', async () => {
+    const warnings = [{ by: 'Other', kind: 'drainer' }] as never
+    const r = rig({ verdict: { ...judged(3, [HOST]), warnings } })
+    await r.updates.offered(available())
+    expect(r.prompts.verified).not.toHaveBeenCalled()
+    expect(r.updates.pending(APP)).toMatchObject({ verified: false, reasons: ['warned'], warnings })
+  })
+})
 
 describe('the verdict on the version in use', () => {
   const FOLLOWED_PIN: PinRecord = { ...PIN, content: { identity: `cid:${FROM}`, type: 'bzz', via: 'content', pointersVerified: true, followed: true } }

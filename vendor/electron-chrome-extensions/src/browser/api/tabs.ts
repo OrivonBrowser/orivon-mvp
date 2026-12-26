@@ -7,7 +7,10 @@ import {
   matchesTitlePattern,
   validateExtensionUrl,
 } from './common'
+// Orivon patch (UPSTREAM.md patch 79).
+export { setUrlPatternMatcher } from './common'
 import type { TabContents } from './common'
+import { committedUrl } from '../committed-url'
 import { WindowsAPI } from './windows'
 import { popupParentOf } from '../popup'
 import debug from 'debug'
@@ -48,10 +51,40 @@ export function filterTabDetails(
   details: Partial<chrome.tabs.Tab> | undefined,
 ): Partial<chrome.tabs.Tab> | undefined {
   if (!details) return details
-  if (!gTabUrlAccessCheck || gTabUrlAccessCheck(event.extension.manifest, details.url, event.extension.id, details.id)) return details
+  const check = gTabUrlAccessCheck
+  if (!check) return details
+  const may = (url: string | undefined) => check(event.extension.manifest, url, event.extension.id, details.id)
+  // The address the tab holds and the one it is loading are each judged on their own, as Chrome does.
+  const document = may(details.url)
+  const pending = details.pendingUrl === undefined || may(details.pendingUrl)
+  if (document && pending) return details
   const filtered = { ...details }
-  for (const field of SENSITIVE_TAB_FIELDS) delete (filtered as any)[field]
+  for (const field of SENSITIVE_TAB_FIELDS) {
+    if (field === 'pendingUrl' ? !(details.pendingUrl !== undefined && may(details.pendingUrl)) : !document) delete (filtered as any)[field]
+  }
   return filtered
+}
+
+/** Orivon patch (UPSTREAM.md patch 97): the tab the person just invoked `extension` on (its button, its
+ * menu entry), as it may see it: `filterTabDetails`, and with `activeTab` also the address, title and icon
+ * of the web page the tab holds. An address still loading is another document, so it is not given. */
+export function tabAsInvoked(
+  extension: Electron.Extension | null | undefined,
+  details: Partial<chrome.tabs.Tab>,
+): Partial<chrome.tabs.Tab> | undefined {
+  const manifest = (extension?.manifest ?? {}) as chrome.runtime.Manifest
+  const visible = filterTabDetails(
+    { type: 'frame', sender: undefined, extension: { id: extension?.id ?? '', manifest } } as any,
+    details,
+  )
+  const { url, title, favIconUrl } = details
+  if (!manifest.permissions?.includes('activeTab') || !/^(https?):/.test(url ?? '')) return visible
+  return {
+    ...visible,
+    ...(url === undefined ? {} : { url }),
+    ...(title === undefined ? {} : { title }),
+    ...(favIconUrl === undefined ? {} : { favIconUrl }),
+  }
 }
 
 /**
@@ -126,6 +159,7 @@ export class TabsAPI {
       'media-paused', // audible
       'did-start-navigation', // url
       'did-redirect-navigation', // url
+      'did-navigate', // url, once it is the document the tab holds
       'did-navigate-in-page', // url
 
       // Listen for 'tab-updated' to handle all other cases which don't have
@@ -172,6 +206,9 @@ export class TabsAPI {
     const win = this.ctx.store.liveWindowOf(tab)
     const [width = 0, height = 0] = win ? win.getSize() : []
 
+    const loading = tab.getURL()
+    const url = committedUrl(tab) ?? loading
+
     const details: chrome.tabs.Tab = {
       active: activeTab?.id === tabId,
       audible: tab.isCurrentlyAudible(),
@@ -190,7 +227,8 @@ export class TabsAPI {
       selected: true,
       status: tab.isLoading() ? 'loading' : 'complete',
       title: tab.getTitle(),
-      url: tab.getURL(), // TODO: tab.mainFrame.url (Electron 12)
+      url,
+      ...(tab.isLoading() && loading && loading !== url ? { pendingUrl: loading } : {}),
       width,
       windowId: win ? win.id : -1,
     }
@@ -255,13 +293,20 @@ export class TabsAPI {
   }
 
   private getCurrent(event: ExtensionEvent) {
-    const tab = this.ctx.store.getActiveTabOfCurrentWindow()
+    // Orivon patch (UPSTREAM.md patch 81): the tab the asking page is in; a popup, panel or worker is in none.
+    const tab = event.type === 'frame' && this.ctx.store.tabs.has(event.sender) ? event.sender : undefined
     return tab ? filterTabDetails(event, this.getTabDetails(tab)) : undefined
   }
 
   private async create(event: ExtensionEvent, details: chrome.tabs.CreateProperties = {}) {
     const url = details.url ? validateExtensionUrl(details.url, event.extension) : undefined
-    const tab = await this.ctx.store.createTab({ ...details, url })
+    // Orivon patch (UPSTREAM.md patch 91): the constant for "current" is no window the host knows.
+    let { windowId } = details
+    if (windowId === TabsAPI.WINDOW_ID_CURRENT) {
+      const own = this.currentWindowId(event)
+      windowId = own !== undefined && this.ctx.store.getWindowById(own) ? own : undefined
+    }
+    const tab = await this.ctx.store.createTab({ ...details, windowId, url })
     const tabDetails = this.getTabDetails(tab)
     if (details.active) {
       queueMicrotask(() => this.onActivated(tab.id))
@@ -276,7 +321,10 @@ export class TabsAPI {
     // Orivon patch: host access only -- the `tabs` permission alone (which
     // gTabUrlAccessCheck above also accepts) never authorizes an injection,
     // only visibility of url/title/favIconUrl (Chrome's own rule).
-    if (gTabHostAccessCheck && !gTabHostAccessCheck(event.extension.manifest, tab.getURL(), event.extension.id, tab.id)) {
+    // Both the document that is there and the one on its way: the sheet goes into one of them.
+    const check = gTabHostAccessCheck
+    const urls = new Set([committedUrl(tab) ?? tab.getURL(), tab.getURL()])
+    if (check && ![...urls].every((url) => check(event.extension.manifest, url, event.extension.id, tab.id))) {
       throw new Error('tabs.insertCSS requires host access to the tab\'s URL')
     }
 
@@ -326,15 +374,10 @@ export class TabsAPI {
           if (typeof info.title === 'string' && !matchesTitlePattern(info.title, tab.title)) return false
         }
         if (isSet(info.url)) {
-          if (typeof tab.url !== 'string') return false
-          if (typeof info.url === 'string' && !matchesPattern(info.url, tab.url)) {
-            return false
-          } else if (
-            Array.isArray(info.url) &&
-            !info.url.some((pattern) => matchesPattern(pattern, tab.url!))
-          ) {
-            return false
-          }
+          // Orivon patch: the address the tab holds or the one it is loading, of those this extension may see.
+          const urls = [tab.url, tab.pendingUrl].filter((url): url is string => typeof url === 'string')
+          const patterns = Array.isArray(info.url) ? info.url : [info.url!]
+          if (!urls.some((url) => patterns.some((pattern) => matchesPattern(pattern, url)))) return false
         }
         if (isSet(info.windowId)) {
           if (info.windowId === TabsAPI.WINDOW_ID_CURRENT) {
@@ -392,8 +435,18 @@ export class TabsAPI {
       // Orivon patch: routes through navigateTab (impl.ts) when the app
       // supplied one, instead of always loading the URL directly.
       const { navigateTab } = this.ctx.store.impl
-      if (typeof navigateTab === 'function') await navigateTab(tab, url)
-      else await tab.loadURL(url)
+      try {
+        if (typeof navigateTab === 'function') await navigateTab(tab, url)
+        else {
+          tab.loadURL(url).catch((error: unknown) => {
+            console.error('[extensions] tabs.update could not load the page:', (error as { code?: string }).code)
+          })
+        }
+      } catch (error) {
+        // Orivon patch: Chrome answers tabs.update whatever becomes of the load, and Electron's error text quotes the
+        // address that failed or took its place, which this caller may have no right to see.
+        console.error('[extensions] tabs.update could not load the page:', (error as { code?: string }).code)
+      }
     }
 
     if (typeof props.muted === 'boolean') tab.setAudioMuted(props.muted)

@@ -8,6 +8,7 @@
 // A caller whose request carries a credential also gives `reach`, the lookup of the name, which runs before anything is sent on the road that leaves by the server.
 // Electron-free: what reports an address, the road of a request and the lookup are handed in by the installers (`session-ledger.ts`,
 // `../../standards/install-web-fetch.ts`).
+import { unlessAborted } from '../../../protocols/resolution/timing.js'
 import { canonicalAddress, isPublicUnicast } from '../../../broker/policy/address.js'
 import type { PinnedEndpoint } from '../name-relay/pinned-endpoint.js'
 import type { OwnFetch } from '../own-requests.js'
@@ -187,22 +188,6 @@ export interface ConnectionCheck {
   readonly reach?: (url: string) => Promise<ReachRefusal | undefined>
 }
 
-/** `pending`, or the reason `signal` fired when it fires first. */
-async function until<T> (pending: Promise<T>, signal: AbortSignal | undefined): Promise<T> {
-  if (signal === undefined) return await pending
-  if (signal.aborted) throw signal.reason
-  let leave: (() => void) | undefined
-  const left = new Promise<never>((_resolve, reject) => {
-    leave = () => { reject(signal.reason) }
-    signal.addEventListener('abort', leave, { once: true })
-  })
-  try {
-    return await Promise.race([pending, left])
-  } finally {
-    if (leave !== undefined) signal.removeEventListener('abort', leave)
-  }
-}
-
 /**
  * `send`, with each response judged by the address it came from before it is handed on; a response that came from inside is cancelled and raises
  * `ConnectedInside`, and a proxy inside raises `ProxyInside` with nothing sent. When `reach` is given, a name that leads inside raises `ReachRefused` with
@@ -210,14 +195,14 @@ async function until<T> (pending: Promise<T>, signal: AbortSignal | undefined): 
  */
 export function connectionChecked (send: OwnFetch, { ledger, road, reach, pinned }: ConnectionCheck): OwnFetch {
   return async (url, init) => {
-    const leaves = await until(road(url), init?.signal ?? undefined)
+    const leaves = await unlessAborted(road(url), init?.signal)
     if (leaves === 'inside-proxy') throw new ProxyInside()
     if (leaves === 'pinned') {
       if (pinned === undefined) throw new ReachRefused('unresolved')
       return await pinned(url, init)
     }
     if (leaves === 'server' && reach !== undefined) {
-      const refusal = await until(reach(url), init?.signal ?? undefined)
+      const refusal = await unlessAborted(reach(url), init?.signal)
       if (refusal !== undefined) throw new ReachRefused(refusal)
     }
     const watch = ledger.watch(url)

@@ -33,9 +33,9 @@ signing libraries anywhere in the wallet.
 
 **Every signature and every private message is confirmed.** The module puts `signEvent`, `nip44Encrypt` and
 `nip44Decrypt` in the `account` section, which asks on every call, so a kind never makes a signature silent. The kind
-only sets how the confirmation reads: `nostrTone` is high for a delegation and for kinds 0, 3, 5, 10002, 22242 and 27235
-(who a key is, who it follows, what it deletes, where it publishes, a login to a relay, a login to a web address), medium for
-4 and 14 and for a kind it does not know, and low for 1, 6 and 7. A login names where it works: the facts of a kind 22242
+only sets how the confirmation reads: `nostrTone` is high for a delegation and for kinds 0, 3, 5, 62, 10002, 22242, 24242 and 27235
+(who a key is, who it follows, what it deletes, everything it has published, where it publishes, a login to a relay, an authorisation at a file server, a login to a web address), medium for
+4 and 14 and for a kind it does not know, and low for 1, 6 and 7. A request to vanish names its relays, or that it is all of them, and a file server authorisation its action and server. A login names where it works: the facts of a kind 22242
 carry its relay and those of a kind 27235 its method and address, each as the host first and the whole address after it, quoted, and a login that does not name exactly one place,
 names a place that is no `ws:`/`wss:` (relay) or `http:`/`https:` (address) URL, or hides a host behind a user name, reads as unreadable, so the person is never asked to sign a login without being told what it logs into. A test keeps the low kinds equal to the ones `kind-screening.ts` lets through.
 `getPublicKey` is in the `addresses` section and is `local`, so reading the key asks nothing once the site holds the grant.
@@ -65,7 +65,7 @@ text. `finishNostrCipher` checks that the answer is a NIP-44 payload or UTF-8 te
 are the browser's, not the Crypto's: a Crypto offered by an integration has nothing to add to a private message, because
 the Account does the work, and the wallet package's Crypto answers `unsupported-operation` to the cipher calls.
 
-**Text from an event is never drawn as blank space.** The text of a note, a tag name and a login's address are quoted and cut to what they draw: a line break is a space, and every other character that draws as nothing or as a blank (the Braille blank, the Hangul fillers, the variation selectors, zero-width and bidirectional marks) is written `\u{...}` and counts as its spelling, so padding shows as what it is and a cut says it cut (`...`). The list is `../../../standards/decoders/hidden-characters.ts`, the one the other coins and the sheet use.
+**Text from an event is never drawn as blank space.** The text of a note, a tag name and a login's address are quoted and cut to what they draw: a line break is a space, and every other character that draws as nothing or as a blank (the Braille blank, the Hangul fillers, the variation selectors, zero-width and bidirectional marks) is written `\u{...}` and counts as its spelling, so padding shows as what it is and a cut says it cut (`...`) and how long the whole text is. The wallet's sheet draws `SHEET_TEXT_CHARS` of a text; past that it warns that part is not shown and the request is never rated low. An event dated more than ten minutes from the present has its date named and warned of. The list is `../../../standards/decoders/hidden-characters.ts`, the one the other coins and the sheet use.
 
 **The private-message facts have their own bytes.** A private-message call has no signed payload, so
 `nostrCipherFactsPayload` builds the bytes the decoder reads: the byte 1 or 2, the other party's 32-byte key, then the text

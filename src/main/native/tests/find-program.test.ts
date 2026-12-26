@@ -2,7 +2,7 @@ import { chmodSync, mkdirSync, mkdtempSync, realpathSync, rmSync, statSync, syml
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { changeableByOthers, findProgram, placesOf } from '../find-program.js'
+import { changeableByOthers, findProgram, isInside, leadsToShare, placesOf } from '../find-program.js'
 import { childEnvironment } from '../child-env.js'
 import { formatOf } from '../executable-format.js'
 import { ELF_EXECUTABLE, SCRIPT_SHIM } from './header-vectors.js'
@@ -24,6 +24,34 @@ describe('the file of a declared program', () => {
   it('is looked for in the declared folders first, then the search path, with .exe on Windows', () => {
     expect(placesOf('claude', ['~/.local/bin'], { platform: 'linux', env: { PATH: '/usr/bin:relative' }, home: '/home/p' })).toEqual(['/home/p/.local/bin/claude', '/usr/bin/claude'])
     expect(placesOf('claude', [], { platform: 'win32', env: { Path: 'C:\\tools' }, home: 'C:\\Users\\p' })).toEqual(['C:\\tools\\claude.exe'])
+  })
+})
+
+describe('where a program is looked for on Windows', () => {
+  const windows = { platform: 'win32' as const, home: 'C:\\Users\\p' }
+
+  it('takes a declared folder only under home or on a named drive, never on the root of the current drive or on another computer', () => {
+    const places = ['~/.local/bin', 'D:/tools', '/opt/homebrew/bin', '/usr/local/bin', '//host/share', '/\\host\\share']
+    expect(placesOf('claude', places, { ...windows, env: {} })).toEqual(['C:\\Users\\p\\.local\\bin\\claude.exe', 'D:\\tools\\claude.exe'])
+  })
+
+  it('drops a search-path folder with no drive, and keeps one the person put on a share', () => {
+    expect(placesOf('claude', [], { ...windows, env: { Path: '\\tools;/opt/bin;C:\\tools;\\\\server\\apps' } })).toEqual(['C:\\tools\\claude.exe', '\\\\server\\apps\\claude.exe'])
+  })
+
+  it('tells a link that leads to another computer', () => {
+    expect(leadsToShare('C:\\tools\\claude.exe', '\\\\host\\share\\claude.exe')).toBe(true)
+    expect(leadsToShare('\\\\server\\apps\\claude.exe', '\\\\server\\apps\\claude.exe')).toBe(false)
+    expect(leadsToShare('C:\\tools\\claude.exe', 'D:\\claude.exe')).toBe(false)
+  })
+})
+
+describe('whether a program is in a folder', () => {
+  it('is read from the path the system spells out, so a short name of the folder is the folder', () => {
+    const spell = (path: string): string => path.replace('downlo~1', 'Downloads')
+    const web = join('/home/p', 'Downloads')
+    expect(isInside(join('/home/p', 'downlo~1', 'prog.exe'), [web], 'win32', spell)).toBe(true)
+    expect(isInside(join('/home/p', 'Downloads2', 'prog.exe'), [web], 'win32', spell)).toBe(false)
   })
 })
 
@@ -74,6 +102,17 @@ describe.skipIf(process.platform === 'win32')('findProgram, on real files', () =
     expect(find()).toEqual({ ok: false, code: 'not-native' })
     const real = put(join(dir, 'tools', 'prog'))
     expect(find({ path: `${join(dir, 'tools')}:relative` })).toMatchObject({ ok: true, program: { real } })
+  })
+
+  it('refuses a program in a folder websites can put files into, and takes one beside it', () => {
+    const web = join(dir, 'web')
+    put(join(web, 'place', 'prog'))
+    const deps = { platform: 'linux' as const, env: { PATH: '' }, home: dir, rootUids: [0, statSync('/').uid], webFolders: [web] }
+    expect(findProgram('prog', [join(web, 'place')], deps)).toEqual({ ok: false, code: 'web-folder' })
+    const real = put(join(dir, 'webby', 'prog'))
+    expect(findProgram('prog', [join(web, 'place'), join(dir, 'webby')], deps)).toMatchObject({ ok: true, program: { real } })
+    symlinkSync(join(web, 'place', 'prog'), join(dir, 'webby', 'linked'))
+    expect(findProgram('linked', [join(dir, 'webby')], deps)).toEqual({ ok: false, code: 'web-folder' })
   })
 
   it.skipIf(process.getuid?.() === 0)('refuses a program that belongs to another user', () => {

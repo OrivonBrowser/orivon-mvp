@@ -23,13 +23,14 @@ import { isLoopbackHost } from '../../broker/policy/origin.js'
 import { isFoundName } from '../route/found-names.js'
 import type { IsFoundName } from '../route/found-names.js'
 import { isOriginServedFromCacheSync } from '../../loader/electron/serve.js'
-import { electronResolveHost } from '../../loader/electron/resolve.js'
+import { electronResolveSite } from '../../loader/electron/resolve.js'
 import { asOwnRead } from '../../loader/fetch/own-read.js'
 import { decideBeforeOwnRead } from '../route/own-read-decision.js'
 import { FaviconCache } from './favicon-cache.js'
 import { MAX_FAVICON_BYTES, toDataUrl } from './favicon-format.js'
 import { faviconTimeoutMs } from './favicon-timeout.js'
 import { answerRouteChallenge, directLookupSession } from '../route/lookup-session.js'
+import { isInternetNameOnPath } from '../route/path-answer.js'
 import { relayLookup, sharedPinnedEndpoint } from '../route/name-relay/pinned-endpoint.js'
 import { sessionThrough } from '../route/name-relay/pinned-session.js'
 import type { RelayHostLookup } from '../route/name-relay/relay-lookup.js'
@@ -105,7 +106,7 @@ function isLoopbackPage (pageUrl: string): boolean {
  * classification loader/fetch/install-origin.ts and loader/electron/fetch.ts
  * already apply (classifyAddress/isPublicUnicast/isLocalhostName) and
  * the same resolver they use for a live Electron net.fetch
- * (loader/electron/resolve.ts's electronResolveHost, Chromium's own --
+ * (loader/electron/resolve.ts's electronResolveSite, Chromium's own --
  * the one net.fetch itself will consult) rather than a second
  * implementation of either (code-guidelines.md Rule 3).
  *
@@ -291,6 +292,11 @@ function isPageOwnOrigin (url: string, pageUrl: string): boolean {
   }
 }
 
+/** The relay's lookup for the host of `url`, while it runs. It is never asked about an internet name a resolver above the engine answers: the chain judges that one and a front dials it. */
+function relayFor (url: string): RelayHostLookup | undefined {
+  return URL.canParse(url) && isInternetNameOnPath(new URL(url).hostname) ? undefined : relayLookup()
+}
+
 /** The relay's lookup as a resolver for `isSafeFaviconUrl`: the same lookup a relayed connection to the host makes, never this computer's. */
 function resolvedByRelay (lookup: RelayHostLookup, seen?: Map<string, readonly string[]>): Resolver {
   return async (host) => {
@@ -361,12 +367,12 @@ async function fetchUnchecked (url: string, pageUrl: string, pageSession: Sessio
       let via = sessionForHop(current, pageUrl, pageSession, route)
       // A host that leaves by the default or the direct session, while the name relay runs, is looked up by the relay and read at the address it found.
       // Otherwise the first hop was cleared by the caller, as routed or not: it is judged again only when the route changed since.
-      const relay = route === undefined && via === undefined && !isPageOwnOrigin(current, pageUrl) ? relayLookup() : undefined
+      const relay = route === undefined && via === undefined && !isPageOwnOrigin(current, pageUrl) ? relayFor(current) : undefined
       if (relay !== undefined) {
         const pinned = await pinHop(current, pageUrl, relay)
         if (pinned === null) return null
         via = pinned
-      } else if ((hop > 0 || (route !== undefined) !== clearedAsRouted) && !(await isSafeFaviconUrl(current, pageUrl, electronResolveHost, { routed: route !== undefined }))) return null
+      } else if ((hop > 0 || (route !== undefined) !== clearedAsRouted) && !(await isSafeFaviconUrl(current, pageUrl, electronResolveSite, { routed: route !== undefined }))) return null
       const result = await requestOnce(current, controller.signal, via, isPageOwnOrigin(current, pageUrl) && isOriginServedFromCacheSync(new URL(current).origin))
       if (result.kind === 'failed') return null
       if (result.kind === 'ok') return toDataUrl(result.bytes)
@@ -385,11 +391,41 @@ const MAX_CACHED_FAVICONS = 256
 const MAX_CACHED_FAVICON_CHARS = 16 * 1024 * 1024
 
 /** In memory only. Only successful fetches are cached, so a temporarily-down
- * favicon host is retried on the next visit rather than staying null. Keyed
- * by the candidate URL that was actually asked for, before any redirect -- a
- * page whose icon moves on its host is picked up again the next time
- * `page-favicon-updated` fires with a changed candidate list. */
+ * favicon host is retried on the next visit rather than staying null. Keyed by
+ * the session, the route and the declaring page's site beside the candidate URL:
+ * an icon one of them was given is asked again by any other, so an icon's host
+ * cannot tell that two are one person. The URL is the one asked for, before any
+ * redirect, so a page whose icon moves on its host is picked up again the next
+ * time `page-favicon-updated` fires with a changed candidate list. */
 const faviconCache = new FaviconCache(MAX_CACHED_FAVICONS, MAX_CACHED_FAVICON_CHARS)
+
+/** A number for each session object, for the key above; 0 is none. */
+const sessionNumbers = new WeakMap<Session, number>()
+let sessionsNumbered = 0
+
+function numberOf (session: Session | undefined): number {
+  if (session === undefined) return 0
+  const known = sessionNumbers.get(session)
+  if (known !== undefined) return known
+  sessionsNumbered += 1
+  sessionNumbers.set(session, sessionsNumbered)
+  return sessionsNumbered
+}
+
+function cacheKey (url: string, pageUrl: string, pageSession: Session | undefined, route: Session | undefined): string {
+  let site = pageUrl
+  try {
+    site = new URL(pageUrl).origin
+  } catch {
+    // Not an address: it shares with nothing but itself.
+  }
+  return JSON.stringify([numberOf(pageSession), numberOf(route), site, url])
+}
+
+/** For clearing browsing data: an icon kept is a record of where the person has been. */
+export function clearFaviconCache (): void {
+  faviconCache.clear()
+}
 
 /** The one exported function that reaches the network, answered from
  * faviconCache when it can be. Returns null on any failure (offline,
@@ -406,13 +442,14 @@ export async function fetchFaviconDataUrlCached (url: string, pageUrl: string, s
   const route = await routeNow(routeLookup)
   if (route === null) return null
   // While the name relay runs, a host this check resolves is resolved by the relay, not from this computer.
-  const relay = route === undefined ? relayLookup() : undefined
-  if (!(await isSafeFaviconUrl(url, pageUrl, relay === undefined ? electronResolveHost : resolvedByRelay(relay), { routed: route !== undefined }))) return null
+  const relay = route === undefined ? relayFor(url) : undefined
+  if (!(await isSafeFaviconUrl(url, pageUrl, relay === undefined ? electronResolveSite : resolvedByRelay(relay), { routed: route !== undefined }))) return null
 
-  const cached = faviconCache.get(url)
+  const key = cacheKey(url, pageUrl, pageSession, route)
+  const cached = faviconCache.get(key)
   if (cached !== undefined) return cached
 
   const result = await fetchUnchecked(url, pageUrl, pageSession, routeLookup, route !== undefined)
-  if (result !== null && stillWanted()) faviconCache.set(url, result)
+  if (result !== null && stillWanted()) faviconCache.set(key, result)
   return result
 }

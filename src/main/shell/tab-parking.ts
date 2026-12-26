@@ -12,19 +12,28 @@ import { INTERNAL_PARTITION } from '../pages/internal-pages.js'
 import { isLocalPartition } from '../local-files/partition.js'
 import type { TabRecord } from './tab-types.js'
 import type { NavigationReferrer } from './navigation-referrer.js'
+import { forgetOpenedByPage } from './opened-by-page.js'
 import { applyTabSignals } from './tab-signals.js'
 import { endTypedSearchUnless } from './inflight-url.js'
 import { carryHistory, listOf } from './tab-history.js'
 import { EMPTY_OUTER, keepBehind, leaveView } from './tab-outer-history.js'
 import { holdSessionStorage, readSessionStorage, SESSION_STORAGE_CARRY_FLAG, showsOriginOf } from './session-storage-handoff.js'
 import { followLastMove, watchNewDocument } from './page-moves.js'
+import { loadForPage } from './page-started-load.js'
 import type { StorageSnapshot } from './session-storage-snapshot.js'
 import { storageMayCrossSwap } from './tab-partition.js'
 import { appTabArgsFor, appTabOrigins, appTabViews, dashboardViews, makeDashboardView, makeTabView, wireView } from './tab-view.js'
 import type { WebContents, WebContentsView } from 'electron'
 
+/** A view's page, or undefined once it is closed: Electron leaves a closed view's webContents undefined, and other code
+ * closes parked pages (an update settling, a block). */
+function pageOf (view: WebContentsView): WebContents | undefined {
+  const page = view.webContents as WebContents | undefined
+  return page === undefined || page.isDestroyed() ? undefined : page
+}
+
 function closeView (view: WebContentsView): void {
-  if (!view.webContents.isDestroyed()) view.webContents.close()
+  pageOf(view)?.close()
 }
 
 /** The key a tab parks its website view under: one for the tab, because every website in the shared session already
@@ -65,15 +74,17 @@ function hasOpener (contents: WebContents): boolean {
  * already parked under the key is closed, so a tab never keeps two. */
 export function retireView (record: TabRecord, view: WebContentsView, partition: string | undefined, showedNewTab: boolean): void {
   record.host.devtools?.closeFor(view.webContents)
-  const key = hasOpener(view.webContents) ? undefined : parkKeyFor(partition, appTabViews.has(view), appTabOrigins.get(view) ?? null, !showedNewTab)
-  if (key === undefined || partition === INTERNAL_PARTITION || view.webContents.isDestroyed()) {
+  const page = pageOf(view)
+  const key = page === undefined || hasOpener(page) ? undefined : parkKeyFor(partition, appTabViews.has(view), appTabOrigins.get(view) ?? null, !showedNewTab)
+  if (key === undefined || partition === INTERNAL_PARTITION || page === undefined) {
     closeView(view)
     return
   }
   const displaced = record.parkedViews.get(key)
   if (displaced !== undefined && displaced !== view) closeView(displaced)
   record.parkedViews.set(key, view)
-  void view.webContents.loadURL('about:blank')
+  forgetOpenedByPage(page)
+  void page.loadURL('about:blank')
 }
 
 /** The view this tab parked for `target`, if it can serve it: its app-tab flag was fixed when it was built, so a view that no longer matches
@@ -83,7 +94,7 @@ function parkedViewFor (record: TabRecord, partition: string | undefined, appTab
   if (key === undefined) return undefined
   const view = record.parkedViews.get(key)
   if (view === undefined) return undefined
-  return { key, view, fits: !view.webContents.isDestroyed() && appTabViews.has(view) === (appTabArgs !== undefined) }
+  return { key, view, fits: pageOf(view) !== undefined && appTabViews.has(view) === (appTabArgs !== undefined) }
 }
 
 /** The view this tab parked for `target`, taken out of the tab's keeping, if it can serve it. One that no longer matches is closed, and the tab gets the fresh view it would
@@ -132,7 +143,10 @@ export function closeParkedViews (record: TabRecord): void {
  * sessionStorage goes to the new view, which a parked view that returns already holds. Reading it takes a moment of the old page's
  * time, so the swap is made once the page has answered, and not at all when the tab has moved on by then (./DESIGN.md says why).
  * Where the swap loads the page's own address again, what the page writes to it meanwhile is not moving on: the new view opens
- * at the last such address (page-moves.ts). */
+ * at the last such address (page-moves.ts).
+ *
+ * `startedBy` is the page whose navigation the caller stopped to make the move: the load that stands in for it takes the cookies that page's
+ * would have (page-started-load.ts). It is given to the swap, which may be made only once the old page has answered. */
 export function repartitionView (
   id: string,
   record: TabRecord,
@@ -140,7 +154,8 @@ export function repartitionView (
   nextPartition: string | undefined,
   step = false,
   referrer?: NavigationReferrer,
-  carryStorage = false
+  carryStorage = false,
+  startedBy?: string
 ): void {
   const { host } = record
   // A navigation that commits as the window closes must not make a view nobody will close.
@@ -152,7 +167,7 @@ export function repartitionView (
   const shownAt = oldView.webContents.isDestroyed() ? '' : oldView.webContents.getURL()
   /** The swap, to `address`: the page's own address as it is now, or the one asked for. */
   const swap = (address: string, storage: StorageSnapshot | undefined): void => {
-    swapView(id, record, address, nextPartition, step, referrer, storage)
+    swapView(id, record, address, nextPartition, step, referrer, storage, startedBy)
     const newView = record.view
     if (mayFollow && shownAt === target && newView !== oldView && !oldView.webContents.isDestroyed()) {
       followLastMove(oldView.webContents, newView.webContents, address, referrer, () => record.view === newView)
@@ -183,7 +198,8 @@ function swapView (
   nextPartition: string | undefined,
   step: boolean,
   referrer: NavigationReferrer | undefined,
-  storage: StorageSnapshot | undefined
+  storage: StorageSnapshot | undefined,
+  startedBy: string | undefined
 ): void {
   const { host } = record
   if (host.isClosing()) return
@@ -236,4 +252,5 @@ function swapView (
     if (referrer === undefined) void newView.webContents.loadURL(target)
     else void newView.webContents.loadURL(target, { httpReferrer: referrer })
   }
+  if (startedBy !== undefined) loadForPage(newView.webContents, startedBy, target)
 }

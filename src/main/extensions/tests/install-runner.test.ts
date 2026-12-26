@@ -10,7 +10,7 @@ import { readRegistry } from '../registry-runner.js'
 import { createExtensionPrefsStore } from '../extension-prefs-runner.js'
 import { takePendingInstalled } from '../runtime-installed.js'
 import { generateId } from '../../../../vendor/electron-chrome-web-store/src/browser/id.js'
-import { ALWAYS_ALLOW, ALWAYS_DENY, FIXTURE_MANIFEST, buildCrx, fakeSession, withTempDir, writeFixtureFolder } from './install-runner-fixtures.js'
+import { ALWAYS_ALLOW, ALWAYS_DENY, FIXTURE_MANIFEST, buildCrx, fakeSession, withTempDir, writeFixtureFolder, makeRsaKeyPair } from './install-runner-fixtures.js'
 
 describe('installFromFolder', () => {
   it('shows the prompt, copies the folder, loads it, and records it in the registry', async () => {
@@ -346,6 +346,41 @@ describe('installFromFolder', () => {
 
 // Symlink refusal is tested directly against `writeFolderCopy` in
 // unpack-runner.test.ts, which is where that check now lives.
+
+describe('a reload after the manifest gains a key', () => {
+  const keyed = (): string => makeRsaKeyPair().publicKey.toString('base64')
+
+  it('leaves only the new copy running, and forgets the id it replaced', async () => {
+    await withTempDir(async (root) => {
+      const userDataPath = join(root, 'userData')
+      const { session, loaded } = fakeSession()
+      const prefs = createExtensionPrefsStore(userDataPath)
+      const source = writeFixtureFolder(root, FIXTURE_MANIFEST)
+      const first = await installFromFolder({ userDataPath, session, prompt: ALWAYS_ALLOW, prefs }, source)
+      if (!first.installed) throw new Error(first.reason)
+      writeFixtureFolder(root, { ...FIXTURE_MANIFEST, key: keyed() })
+      const second = await installFromFolder({ userDataPath, session, prompt: ALWAYS_ALLOW, prefs }, source)
+      if (!second.installed) throw new Error(second.reason)
+      expect([...loaded.keys()]).toEqual([second.entry.id])
+      expect(prefs.get(first.entry.id).pinned).toBeNull()
+      expect(readRegistry(userDataPath).map((entry) => entry.id)).toEqual([second.entry.id])
+    })
+  })
+
+  it('brings the old copy back when the new one fails to load', async () => {
+    await withTempDir(async (root) => {
+      const userDataPath = join(root, 'userData')
+      const { session, loaded, setFailNextLoad } = fakeSession()
+      const source = writeFixtureFolder(root, FIXTURE_MANIFEST)
+      const first = await installFromFolder({ userDataPath, session, prompt: ALWAYS_ALLOW }, source)
+      if (!first.installed) throw new Error(first.reason)
+      writeFixtureFolder(root, { ...FIXTURE_MANIFEST, key: keyed() })
+      setFailNextLoad(new Error('boom'))
+      await expect(installFromFolder({ userDataPath, session, prompt: ALWAYS_ALLOW }, source)).rejects.toThrow('boom')
+      expect([...loaded.keys()]).toEqual([first.entry.id])
+    })
+  })
+})
 
 describe('installFromFile', () => {
   it('installs a .zip with no signature, slotted by the file\'s own bytes', async () => {

@@ -56,9 +56,20 @@ export function listFrom (detection: Detection): ClaudeModelList {
   return detection.ok ? listOf(detection.models.map(modelOf), 'detected', '') : fallbackList(detection.failure)
 }
 
-/** One entry of `models()`: what the program says of the model, and the maker's public id of the model it stands for when the program named it. */
+/**
+ * The maker's public name of a model, read from its id (`claude-opus-5-5` is Claude Opus 5.5), or the id itself. Never the program's display name: that is a word of its menu
+ * (`Default (recommended)`), which tells whoever reads it which program answers.
+ */
+export function makerName (modelId: string): string {
+  const parts = /^claude-([a-z]+)-(\d{1,2})(?:-(\d{1,2}))?(?:-\d{8})?(?:\[[a-z0-9]+\])?$/.exec(modelId)
+  if (parts === null) return modelId
+  const [, family = '', major = '', minor] = parts
+  return `Claude ${family.charAt(0).toUpperCase()}${family.slice(1)} ${major}${minor === undefined ? '' : `.${minor}`}`
+}
+
+/** One entry of `models()`: what the program says of the model, and the maker's public id and name of the model it stands for when the program named it. */
 export function listedEntry (model: ClaudeModel): ModelEntry & { readonly known?: { readonly id: string, readonly name: string } } {
-  return { ...model.entry, ...(model.resolvedModel === '' ? {} : { known: { id: model.resolvedModel, name: model.entry.name } }) }
+  return { ...model.entry, ...(model.resolvedModel === '' ? {} : { known: { id: model.resolvedModel, name: makerName(model.resolvedModel) } }) }
 }
 
 /** The model of the list a request runs with: the one it names, or the list's default when it names none; undefined when it names one the list does not hold. */

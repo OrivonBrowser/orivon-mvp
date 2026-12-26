@@ -106,3 +106,18 @@ describe('the part of an address a long run of labels or text must not push out 
     expect(parts.some((part) => part.fixed === true && part.text === 'evil.example')).toBe(true)
   })
 })
+
+describe('a blob: address', () => {
+  it('is named by the site inside it, which is never shortened away', () => {
+    const parts = formatAddress('blob:https://a.very.long.sub.example.com/0b7c', { full: false })
+    expect(parts).toEqual([
+      { text: 'blob:https://a.very.long.sub.', tone: 'dim' },
+      { text: 'example.com', tone: 'strong', fixed: true },
+      { text: '/0b7c', tone: 'dim' }
+    ])
+  })
+
+  it('with no site inside it is shown as it is', () => {
+    expect(formatAddress('blob:null/0b7c', { full: false })).toEqual([{ text: 'blob:null/0b7c', tone: 'strong' }])
+  })
+})

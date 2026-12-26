@@ -36,6 +36,8 @@ interface UserFunctions {
   pages?: number
   outside?: unknown
   twice?: unknown
+  blob?: boolean
+  busy?: { error?: { name?: string } }
   failed?: string
 }
 
@@ -55,7 +57,7 @@ afterAll(async () => {
   expect(await assertNoElectronSurvivors()).toEqual([])
 })
 
-it('[app:node-sqlite-in-worker] [app:node-fs-writes-land-at-app-root] [app:sqlite-user-functions] [app:sqlite-backup-to-app-files] [app:sqlite-database-from-bytes] a forked child opens, writes, closes, reopens and reads a database file in the app\'s files, calls a function the app registered, backs the database up, and opens a database from bytes', async () => {
+it('[app:node-sqlite-in-worker] [app:node-fs-writes-land-at-app-root] [app:sqlite-user-functions] [app:sqlite-backup-to-app-files] [app:sqlite-database-from-bytes] [app:sqlite-blob-is-a-buffer] [app:sqlite-busy-statement-throws] a forked child opens, writes, closes, reopens and reads a database file in the app\'s files, calls a function the app registered, backs the database up, and opens a database from bytes', async () => {
   const app = await launchElectron({ appPath: '.', args: [HERMETIC_RESOLVER] })
   try {
     await runPhase('node:sqlite', async (check) => {
@@ -89,6 +91,8 @@ it('[app:node-sqlite-in-worker] [app:node-fs-writes-land-at-app-root] [app:sqlit
       const functions = reply.value?.userFunctions
       check('the child ran the functions case without failing', functions !== undefined && functions.failed === undefined, detail)
       check('a function the app registered backs a WHERE clause and an expression index', JSON.stringify(functions?.matched) === JSON.stringify(['b\u00e9ta', 'bravo']) && JSON.stringify(functions?.folded) === JSON.stringify(['\u00c9clair']), detail)
+      check('a BLOB read with better-sqlite3 is a Buffer', functions?.blob === true, detail)
+      check('a statement asked while it is being walked throws', functions?.busy?.error?.name === 'TypeError', detail)
       check('node:sqlite registers a function the same way', JSON.stringify(functions?.twice) === JSON.stringify({ v: 42 }), detail)
       check('an exception in a function fails its statement and reaches the caller', functions?.thrown?.error?.name === 'RangeError', detail)
       check('backup resolves after a copy of the database is in the app\'s files', (functions?.pages ?? 0) > 1 && functions?.copiedRows === 5 && results.copyStart === 'SQLite format 3', detail)

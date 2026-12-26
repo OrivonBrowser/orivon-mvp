@@ -10,7 +10,7 @@ import { BROWSER_SCOPE, DEFAULTED_TYPES, KEY_KIND_BY_TYPE, ONE_LIST_TYPES, entri
 import type { EntryRef, EntryState, EntryUse, IntegrationEntry } from './registry-model.js'
 import { SHA256, identityOf } from './registry-identity.js'
 import { commit, placeList, refOf, takingPlace } from './registry-commit.js'
-import { claimIdentityOf, isBuiltIn, landingAt, relandClaim } from './claim-order.js'
+import { claimIdentityOf, isBuiltIn, landingAt, relandClaim, shippedRow } from './claim-order.js'
 import type { IsOwn } from './claim-order.js'
 import { engineRowOf, leavesOtherNamesBare, newlyAboveEngine, withInstalledRow } from './engine-order.js'
 import { declarationIdOf, declaredRowAt, declaredRowsOf, landingIndex, loadRowEntryId, plainFacts } from './load-rows.js'
@@ -365,11 +365,11 @@ export function takeKeyUnlessChosen (entries: readonly IntegrationEntry[], ref: 
 }
 
 /**
- * Hands a key back to what the browser ships. An exclusive group's first built-in becomes the active row, and where
- * the key has none nothing is active, which a link scheme reads as 'Ask each time'. An ordered group's built-ins go
+ * Hands a key back to what the browser ships. An exclusive group's first built-in, or else its first row `own` names, becomes the active row, and where
+ * the key has neither nothing is active, which a link scheme reads as 'Ask each time'. An ordered group's built-ins go
  * back on, above every installed row, except the engine row of a group of name resolvers, which keeps its place and its switch. An additive group has nothing to go back to.
  */
-export function backToBuiltIn (entries: readonly IntegrationEntry[], type: IntegrationType, key: string): RegistryEdit {
+export function backToBuiltIn (entries: readonly IntegrationEntry[], type: IntegrationType, key: string, own: IsOwn = isBuiltIn): RegistryEdit {
   const group = groupOf(type, key)
   // A tunnel list has no built-in to go back to: every tunnel on is offered, and the person's order is theirs.
   if (group === 'additive' || type === 'tunnel') return refuse('not-switchable')
@@ -379,7 +379,7 @@ export function backToBuiltIn (entries: readonly IntegrationEntry[], type: Integ
     const builtIns = sources.filter((member) => member.builtIn && !isEngineRow(member)).map((member) => member.state === 'on' ? member : { ...member, state: 'on' as const })
     return done(commit(entries, type, key, [...builtIns, ...members.filter((member) => member.placeholder === true || !member.builtIn || isEngineRow(member))]))
   }
-  const target = members.find((member) => member.builtIn)
+  const target = shippedRow(members, own)
   const rows = members.map((member) => {
     if (member === target) return member.state === 'on' ? member : { ...member, state: 'on' as const }
     return member.state === 'on' ? { ...member, state: 'idle' as const } : member
@@ -391,35 +391,35 @@ export function backToBuiltIn (entries: readonly IntegrationEntry[], type: Integ
  * `entries` without `row`. A group of name resolvers left with only its engine row is dropped with it, except the group of every other name; and the group
  * of every other name whose engine row was off for the sake of the row gets the engine row back on.
  */
-function withoutRow (entries: readonly IntegrationEntry[], row: IntegrationEntry): IntegrationEntry[] {
+function withoutRow (entries: readonly IntegrationEntry[], row: IntegrationEntry, own: IsOwn): IntegrationEntry[] {
   const members = entriesOf(entries, row.type, row.key)
   const rest = members.filter((member) => member.id !== row.id)
-  const builtIn = groupOf(row.type, row.key) === 'exclusive' && row.state === 'on'
-    ? rest.find((member) => member.builtIn && member.state === 'idle')
+  const standby = groupOf(row.type, row.key) === 'exclusive' && row.state === 'on'
+    ? shippedRow(rest, own, (member) => member.state === 'idle')
     : undefined
   if (row.type === 'name-resolution' && row.key !== OTHER_NAMES_KEY && rest.every(isEngineRow)) return commit(entries, row.type, row.key, [])
-  const kept = rest.map((member) => member === builtIn || (isEngineRow(member) && row.key === OTHER_NAMES_KEY && leavesOtherNamesBare(rest) && !leavesOtherNamesBare(members)) ? { ...member, state: 'on' as const } : member)
+  const kept = rest.map((member) => member === standby || (isEngineRow(member) && row.key === OTHER_NAMES_KEY && leavesOtherNamesBare(rest) && !leavesOtherNamesBare(members)) ? { ...member, state: 'on' as const } : member)
   return commit(entries, row.type, row.key, kept)
 }
 
 /**
  * Removes an installed row. A built-in is never removed: it is turned off at most. When the row was an exclusive
- * group's active one, the built-in that was idle beside it becomes active again, so removing an integration never
- * leaves a code with nothing behind it.
+ * group's active one, the built-in or the row `own` names that was idle beside it becomes active again, so removing an
+ * integration never leaves a code with nothing behind it.
  */
-export function remove (entries: readonly IntegrationEntry[], ref: EntryRef): RegistryEdit {
+export function remove (entries: readonly IntegrationEntry[], ref: EntryRef, own: IsOwn = isBuiltIn): RegistryEdit {
   const row = findEntry(entries, ref)
   if (row === undefined) return refuse('unknown-entry')
   if (row.builtIn) return refuse('built-in')
-  return done(withoutRow(entries, row))
+  return done(withoutRow(entries, row, own))
 }
 
 /** Removes every row of an installed integration, which is what uninstalling is. Refused whole when the id is a built-in's. */
-export function removeIntegration (entries: readonly IntegrationEntry[], id: string): RegistryEdit {
+export function removeIntegration (entries: readonly IntegrationEntry[], id: string, own: IsOwn = isBuiltIn): RegistryEdit {
   const rows = entries.filter((entry) => entry.id === id || (!entry.builtIn && declarationIdOf(entry) === id))
   if (rows.length === 0) return refuse('unknown-entry')
   if (rows.some((row) => row.builtIn)) return refuse('built-in')
-  return done(rows.reduce<readonly IntegrationEntry[]>((current, row) => withoutRow(current, row), entries))
+  return done(rows.reduce<readonly IntegrationEntry[]>((current, row) => withoutRow(current, row, own), entries))
 }
 
 /** The person's answer to 'Allow in private windows', for every row of one integration. A payment has none: it is never available in a private window. */
@@ -463,7 +463,7 @@ export function updateDeclaration (entries: readonly IntegrationEntry[], id: str
   let current: readonly IntegrationEntry[] = entries
   // A row the declaration brings under an id of its own stays while the new declaration still brings it, in the mode the person gave it.
   const declaredNow = (row: IntegrationEntry): ReturnType<typeof declaredRowAt> => row.id === id ? undefined : declaredRowAt(declaration, row.id.slice(id.length), row.key)
-  for (const row of rows) if (changedType || (row.id === id ? !keys.includes(row.key) : declaredNow(row) === undefined)) current = withoutRow(current, row)
+  for (const row of rows) if (changedType || (row.id === id ? !keys.includes(row.key) : declaredNow(row) === undefined)) current = withoutRow(current, row, own)
   current = current.map((entry) => {
     if (changedType || entry.builtIn || (entry.id !== id && declarationIdOf(entry) !== id)) return entry
     return { ...entry, name: entry.id === id ? declaration.name : declaredNow(entry)?.source ?? declaration.name, declaration, declarationHash }

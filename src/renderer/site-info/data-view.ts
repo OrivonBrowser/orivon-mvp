@@ -30,6 +30,8 @@ export interface DataPageView {
   readonly armed: 'cookies' | 'site' | 'file' | null
   /** Something was deleted since the page opened, so the tab still shows what it had. */
   readonly deleted: boolean
+  /** The last delete of everything left something behind. */
+  readonly failed: boolean
 }
 
 export interface DataPageCallbacks {
@@ -160,6 +162,11 @@ export function renderDataPage (
   browserHeading.textContent = 'Browser storage'
   container.append(browserHeading)
 
+  if (view.failed) {
+    const problem = help('Some of that could not be deleted. Press the delete button to try again.')
+    problem.setAttribute('role', 'alert')
+    container.append(problem)
+  }
   if (view.deleted) container.append(reloadBanner(callbacks.onReload))
 
   const browserStats = document.createElement('ul')

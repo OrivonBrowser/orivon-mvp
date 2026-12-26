@@ -21,7 +21,7 @@ import { loopbackAllowed } from './record-source.js'
 import { fixtureSeamOf, startProtocols } from './protocols.js'
 import { createNodeAsker } from './node-asker.js'
 import { startTunnelProtocols } from './tunnel-protocols.js'
-import { SourceConsent } from './gateway-consent.js'
+import { SourceConsent, consentKey } from './gateway-consent.js'
 import { isAnsweredRoute, MAX_CANONICAL_PARTITION, MAX_HOST_CHARS, MAX_LOAD_ROWS, PROTOCOL_CANONICAL_NAME, clipMessage } from './protocol.js'
 import type { AnsweredRoute, FetchRoute, FromHost, HostLoadChoice, LoadChoice, NameChainEntry, NamePaths, HostConfig, HostReplies, HostRequest, RelayToHost, ShellServes, SiteProvenance, ToHost, TunnelRoute } from './protocol.js'
 import { createVerifierServer } from './serve/server.js'
@@ -45,7 +45,7 @@ import { codeOrderOf } from './code-order.js'
 import { byRows } from './code-rows.js'
 import { failingClosed } from './reader-counts.js'
 import { noteOutcome } from './serve/tunnel-decided.js'
-import { listenOnRoutes } from './serve/route-listeners.js'
+import { listenOnRoutes, requireKey } from './serve/route-listeners.js'
 import type { RoutePorts } from './serve/route-listeners.js'
 import { ListenerRoutes } from './serve/route-of.js'
 import { nameRecords } from './name-records.js'
@@ -80,6 +80,8 @@ export interface HostDeps {
    * for (`relayed-addresses.ts`), and `resolveHost` while it does not. Left out, the check uses `resolveHost`.
    */
   readonly resolveForCheck?: (host: string) => Promise<readonly string[]>
+  /** Whether `fetch` leaves by a front that decides a name on the integration path now. Left out: it does not. */
+  readonly namesCarried?: () => boolean
   /** Whether the word of the installed reader behind row `row` counts as the check of its bytes, which only main knows (`readerWordCounts`); asked for the files of a page, from the answer kept a few seconds (`reader-word-asker.ts`). Left out, none counts. */
   readonly readerCounts?: (row: string) => Promise<boolean>
   /** The same question asked afresh, for what outlives the read it answers (a document's word, a frame's, a service worker's script) and each time a principal's code is read through a row (`byRows`: when it chooses the row, and at every read of the mount it made); left out, `readerCounts` is used. */
@@ -227,7 +229,9 @@ export async function startHost (config: HostConfig, deps: HostDeps): Promise<Ru
   // Its own pages spell a name the way the address bar does: by the scheme main kept from earlier runs, then by the row this host chose for it.
   const learned = new Map(Object.entries(config.nameSchemes ?? {}))
   registry.addresses.learnSchemes((name) => learned.get(name))
-  const proved = new ProvedNames(config.provedNames, (host, kept) => { deps.post({ type: 'name-proved', host, proved: kept }) }, (partition) => consent.pending(partition) !== undefined)
+  // A yes is kept for the route it was given on; what is remembered of a name is one for every route, so a yes waiting on any of them holds a read ahead back.
+  const yesWaiting = (partition: string): boolean => ['direct', ...tunnelSets.keys()].some((travels) => consent.pending(consentKey(partition, travels)) !== undefined)
+  const proved = new ProvedNames(config.provedNames, (host, kept) => { deps.post({ type: 'name-proved', host, proved: kept }) }, yesWaiting)
   // What a typed DNS name publishes is looked up only for a load some row of its scheme may serve on the route the load is on: the rule that refuses a row of a tunnel's website (`tunnel-reads.ts`), asked before any query leaves.
   const dnsRecordsOn = (tunnel: TunnelRoute | undefined, read: DnsRecordsOf): DnsRecordsOf => async (domain, signal, scheme) => {
     const refused = lookupRefusal(config, tunnel, rowsOfClaim(acceptedRowSources(config.protocolRows), schemeRows.claimOf(scheme)).map(viaOfRow))
@@ -249,7 +253,7 @@ export async function startHost (config: HostConfig, deps: HostDeps): Promise<Ru
       if (scheme === undefined) return
       learned.set(served.name, scheme)
       deps.post({ type: 'name-scheme', host: served.name, scheme })
-    }, (site, partition) => mustRemount(site, consent.pending(partition)), (partition, row) => consent.take(partition, row), code ? codeOrderOf(order, of.installedRows()) : order, code ? MAX_MOUNTS_PER_PRINCIPAL : undefined,
+    }, (site, partition) => mustRemount(site, consent.pending(consentKey(partition, travels))), (partition, row) => consent.take(consentKey(partition, travels), row), code ? codeOrderOf(order, of.installedRows()) : order, code ? MAX_MOUNTS_PER_PRINCIPAL : undefined,
     // The reads of a principal's code are no page load: only a website's load is listed on the loading screen.
     code ? undefined : (progress, host, partition) => { postProgress(progress, host, partition, travels, deps.post) },
     code ? undefined : tunnel,
@@ -291,13 +295,14 @@ export async function startHost (config: HostConfig, deps: HostDeps): Promise<Ru
   const sites = new RoutedSites(sitesOf(registry, route, 'direct', false, browserTunnel === undefined ? undefined : tunnelOfTable(browserTunnel, 'browser', config.tunnelNames), schemesIn(undefined), dnsRecordsOn(undefined, dnsRecords)), (tunnel) => tunnelSet(tunnel).sites)
   const codeSites = new RoutedSites(sitesOf(registry, route, 'direct', true, undefined, schemesIn(undefined), dnsRecordsOn(undefined, dnsRecords)), (tunnel) => tunnelSet(tunnel).codeSites)
   const certificate = createRunCertificate()
-  const fetchSlots = new PartitionSlots(Number.MAX_SAFE_INTEGER, FETCHES_PER_PARTITION)
+  const fetchSlots = new PartitionSlots(Number.MAX_SAFE_INTEGER, FETCHES_PER_PARTITION, false)
   const shell = new ShellRelay({ post: deps.post, ownReadToken: config.shell?.ownReadToken })
   shell.setServed(config.shell?.origins ?? [])
   const listeners = new ListenerRoutes()
   let proxyAsks = config.proxyAsks === true
   const server = createVerifierServer(registry, sites, certificate, undefined, { direct: route, tunnel: (tunnel) => tunnelSet(tunnel).route, listeners, proxyAsks: () => proxyAsks }, consent, (held) => { deps.post({ type: 'source-held', ...held }) }, shell, async (scheme, written, signal, scope, partition, route) => await schemesIn(route === undefined || route === 'direct' ? undefined : route).canonical(scheme, written, signal, scope, partition), buffered, readerCounts, readerCountsNow)
   server.once('close', () => { shell.dispose() })
+  requireKey(server, config.listenerKey)
   await new Promise<void>((resolve, reject) => {
     server.once('error', reject)
     server.listen(config.port, '127.0.0.1', () => {

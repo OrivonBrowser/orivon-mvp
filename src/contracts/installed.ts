@@ -69,7 +69,9 @@ export interface InstallRequest {
 
 /**
  * How an install ended: `installed` and `updated` are what the person chose
- * in the browser's own sheet; `cancelled` is a Cancel or a closed sheet;
+ * in the browser's own sheet; `cancelled` is a Cancel or a closed sheet, or
+ * of the notice the browser shows when what was asked for cannot be added to
+ * what it holds (the package is added already, its name is another's);
  * `refused` is every other end, with no reason given, so the call cannot be
  * used to probe the browser.
  */
@@ -111,12 +113,17 @@ export interface OrivonIntegrations {
    * It resolves `'refused'` and shows nothing as well when: the page is not
    * a secure one, the window is private, another sheet is open in the tab, the
    * address is not an immutable one, the hash or the name does not match what
-   * was fetched, the package name belongs to a package another page added, a
-   * name starting `orivon.` is asked for, or the page's earlier sheets were
-   * dismissed three times (it is then refused until the browser restarts).
+   * was fetched, a name starting `orivon.` is asked for, or the page's earlier
+   * sheets were dismissed three times (it is then refused until the browser
+   * restarts).
+   * What this browser holds can also stand in the way: the package is added
+   * already, its name belongs to a package another page added, or the version
+   * is older than the one held. The browser then shows the person a notice
+   * that says so, and the call resolves `'cancelled'` when they close it,
+   * which counts as a dismissal.
    * `'updated'` is the answer when the same page had added the package
    * before and the person pressed Update; the version the sheet replaces goes,
-   * with what the person set for it.
+   * with what it stored, and the new one keeps what the person set for it.
    */
   install(request: InstallRequest): Promise<InstallOutcome>
 }

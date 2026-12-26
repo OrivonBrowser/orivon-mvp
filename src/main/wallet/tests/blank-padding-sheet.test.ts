@@ -59,14 +59,15 @@ describe('the sheet of a Nostr private message padded with blank space', () => {
 })
 
 describe('the sheet of a Bitcoin message padded with blank space', () => {
-  it.each(NAMED_POINTS)('spells U+%s in the message, with its length', async (_name, point) => {
+  it.each(NAMED_POINTS)('spells U+%s in the message, draws its end and says how long it is', async (_name, point) => {
     const fixture = await walletFixture()
     const message = padded(String.fromCodePoint(point), 20_000)
     const spec = await sheetOf(fixture, async () => await fixture.call('BTC_0_1', 'signMessage', [message], { tab: fixture.newTab(1) }))
     expect(BLANK.test(drawn(spec))).toBe(false)
     expect(drawn(spec)).toContain(`Message: "${FIRST}${spelledAs(point)}`)
-    expect(drawn(spec)).toContain(`(${message.length.toString()} characters)`)
-    expect(drawn(spec)).not.toContain(SECOND)
+    expect(drawn(spec)).toContain(`${SECOND}"`)
+    expect(drawn(spec)).toContain('characters: read it to the end')
+    expect(spec.risk).toBe('high')
   })
 })
 

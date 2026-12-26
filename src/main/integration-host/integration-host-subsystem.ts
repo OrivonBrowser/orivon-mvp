@@ -1,6 +1,8 @@
 // Publishes ctx.integrationHost: the pool of sealed hosts the integrations run in, over this process's registry and routes.
 // Hosts are started on demand and by nothing at launch. Must be listed after integrationsSubsystem and routeSubsystem, and
 // before integrationInstallSubsystem, which ends a host before it removes the integration.
+import { additionalProtectedRoots } from '../../broker/transport/picker-guard-wiring.js'
+import { downloadFolders } from '../downloads/folder-runner.js'
 import { MessageChannelMain, app } from 'electron'
 import type { MessagePortMain, WebContents } from 'electron'
 import { join } from 'node:path'
@@ -15,7 +17,7 @@ import { setIntegrationHostsReader } from '../diagnostics/integration-hosts-hook
 import { setIntegrationReportsReader } from '../diagnostics/integration-reports.js'
 import { INTEGRATION_HOST_NET_CHANNEL, INTEGRATION_HOST_SECRETS_CHANNEL, INTEGRATION_HOST_TUNNEL_PORT_CHANNEL } from '../channels.js'
 import { bundlesRoot } from '../integrations/bundle-folder.js'
-import { hasOneRoute, hostHasNet } from '../integrations/declared-sockets.js'
+import { hasOneRoute } from '../integrations/declared-sockets.js'
 import { holdsHid } from '../integrations/hid-grant.js'
 import { carriedOriginsOf } from '../integrations/listed-origins.js'
 import { publishIntegrationHost } from '../registry.js'
@@ -42,6 +44,7 @@ import { installedHostSpec, readInstalledHostSpec, sayHostsSplitOnce } from './i
 import { panelOpen } from './panel-open.js'
 import { closePanelsOf } from './panel-view.js'
 import { agentsOn, onAgentSwitch } from '../integrations/agent-switch.js'
+import { netChanged, startWithNewNet } from './net-change.js'
 import { createOffSwitch, hostMayOpen, integrationNotOff, integrationRuns } from './integration-off.js'
 import { endHostsOnMove } from './host-moves.js'
 import { TUNNEL_HOLDS } from './tunnel-holds.js'
@@ -68,7 +71,7 @@ import { nodesMayServeTunnelSites, onNodeServingChanged } from '../verifier/node
 import { systemProxyAppliesNow } from '../route/system-proxy.js'
 import { onSystemProxyMoved, systemProxyKnown } from '../route/system-ways.js'
 import { createAnswerRefusalLine } from './answer-refusal-line.js'
-import { createLoopbackRule, createRouteInstances, hostNetOptions } from './route-instances.js'
+import { createLoopbackRule, createRouteInstances, hostNetOptions, toldItsRoute } from './route-instances.js'
 import { routeNet } from './route-net.js'
 import { createNodeStarts, dialNodesThatStart, nodeStageOf } from './node-starts.js'
 import type { NodeStarts } from './node-starts.js'
@@ -145,13 +148,9 @@ export function createIntegrationHostSubsystem (): Subsystem {
       // A socket that is open is not asked again. A grant that moves ends the sockets it carried through the broker; what the rows say moves them here: a row turned off or removed ends its sockets, and a host
       // whose declaration now declares a socket kind it had not (or no longer declares one) starts again, with `net` as the declaration now says.
       const endUnheld = (): void => {
-        const moved = new Set<string>()
-        const live = new Set<string>(pool?.live() ?? [])
-        for (const { principal, egress } of netAtFork.values()) {
-          if (live.has(principal) && egress !== hostHasNet(integrations, principal)) moved.add(principal)
-        }
-        ctx.broker?.revokeIntegrations((principal) => moved.has(principal) || !runsNow(principal)).catch((error: unknown) => { warn(`[integration-host] ending the sockets of an integration failed: ${String(error)}`) })
-        for (const principal of moved) pool?.end(principal as Principal).catch((error: unknown) => { warn(`[integration-host] restarting a host for its network failed: ${String(error)}`) })
+        const moved = netChanged(netAtFork.values(), new Set(pool?.live() ?? []), integrations)
+        ctx.broker?.revokeIntegrations((principal) => moved.has(principal as Principal) || !runsNow(principal)).catch((error: unknown) => { warn(`[integration-host] ending the sockets of an integration failed: ${String(error)}`) })
+        for (const principal of moved) startWithNewNet(made, principal, async (each) => { await manager?.applyBackground(each) }).catch((error: unknown) => { warn(`[integration-host] restarting a host for its network failed: ${String(error)}`) })
       }
       /**
        * Whether a row of the integration lets it run: a row turned off or removed has no host, and what its sockets still carry ends. The doors of its network and its secrets ask the same
@@ -169,7 +168,7 @@ export function createIntegrationHostSubsystem (): Subsystem {
         const adapter = made.adapterOf(principal, route)
         return adapter !== undefined && (bridges.get(adapter)?.size() ?? 0) > 0
       }
-      natives = createNativeHosts({ integrations, broker: () => ctx.broker, limiter, privateSession: ctx.privateSession, home: app.getPath('home'), workRoot: join(userData, 'native-work'), log: warn })
+      natives = createNativeHosts({ integrations, broker: () => ctx.broker, limiter, privateSession: ctx.privateSession, home: app.getPath('home'), webFolders: () => [userData, ...additionalProtectedRoots(app), ...downloadFolders(app.getPath('home'))], workRoot: join(userData, 'native-work'), log: warn })
       const programs = natives
       integrations.onChange(() => { programs.recheck() })
       integrations.grants.onChange(() => { programs.recheck() })
@@ -185,13 +184,14 @@ export function createIntegrationHostSubsystem (): Subsystem {
           if (spec.kind !== 'install-check') netAtFork.set(hostIdOf(spec.principal, spec.route), { principal: spec.principal, egress: spec.egress })
           if (spec.route === undefined) backgroundAtFork.set(spec.principal, spec.background)
           const adapter = createHostProcess({
-            open: async () => {
+            open: async (signal) => {
               const packageName = ctx.integrationInstall?.packageNames.of(spec.origin)?.name
               if (spec.worker !== undefined) return await workerHosts.open(workerMemberOf(spec, spec.worker, packageName, (text) => hideSite(text, spec.principal, spec.origin, ctx.privateSession)))
               const host = await openHostView({
                 origin: spec.origin,
                 declarationId: spec.declarationId,
                 kind: spec.kind,
+                signal,
                 runs: () => runsNow(spec.principal),
                 ...(spec.route === undefined ? {} : { route: spec.route }),
                 source: spec.source,
@@ -291,7 +291,7 @@ export function createIntegrationHostSubsystem (): Subsystem {
       const { specOf, lifetimeSpecOf } = heldSpecs({
         hold: removal,
         testing,
-        installed: (principal) => installedHostSpec(integrations, bundles, principal, (code) => functionsOf(code), agentsOn(), saySplit),
+        installed: (principal) => toldItsRoute(installedHostSpec(integrations, bundles, principal, (code) => functionsOf(code), agentsOn(), saySplit), () => routes.hub.hostKindOf(principal)),
         onTheFly: (principal) => onTheFlySpec(principal)
       })
       const installedPrincipals = (): Principal[] => [...new Set(integrations.entries().flatMap((entry) => entry.principal === undefined ? [] : [entry.principal]))]
@@ -299,7 +299,7 @@ export function createIntegrationHostSubsystem (): Subsystem {
         pool: made,
         specOf: lifetimeSpecOf,
         whyNone: (principal) => {
-          if (removal.holds(principal)) return removal.whyHeld(principal) ?? 'its removal is under way'
+          if (removal.holds(principal)) return removal.whyHeld(principal) ?? 'it is being removed or updated'
           const read = readInstalledHostSpec(integrations, bundles, principal, (code) => functionsOf(code), agentsOn())
           return 'none' in read ? read.none : undefined
         },

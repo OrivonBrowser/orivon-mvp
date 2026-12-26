@@ -27,7 +27,8 @@ import { createExtensionInstallPrompt } from './extension-install-prompt.js'
 import { clearChromeStorage } from './extension-storage-clear.js'
 import { createExtensionHost, createProfileExtensionHost, extensionPagesAroundReload, shellServices } from './extension-host.js'
 import { installExtensionPermissionWarningFilter } from './extension-known-permissions.js'
-import { startWebStore, type StoreApi } from './store-runner.js'
+import { fitStoreSession, startWebStore, type StoreApi } from './store-runner.js'
+import { fitStoreInEverySession } from './store-sessions.js'
 import { PRIVATE_CHANGE_REASON, PRIVATE_INSTALL_REASON } from './install-private.js'
 import { installStoreTestHook } from './store-test-hook.js'
 import { installExtensionsInstallTestHook } from './extensions-install-test-hook.js'
@@ -237,6 +238,8 @@ export const extensionsSubsystem: Subsystem = {
     const install: InstallContext = { loading: blockerInstalling, userDataPath, session: session.defaultSession, prompt: createExtensionInstallPrompt(), prefs, privateSession: ctx.privateSession, pinInstalled: () => shellServices()?.settings.get('extensions.pinInstalled') === true, clearExtensionStorage: async (id, target) => { await clearChromeStorage(target ?? session.defaultSession, id) }, profileSessions: profileExtensionSessions, closeSidePanels, codeGrants: createExtensionCodeGrants(() => ctx.broker, () => ctx.standards === undefined ? undefined : codeFactsOf(ctx.standards), undefined, forgetCodeFiles), entries: createExtensionEntries(() => ctx.integrations) }
     const turnOffRevoked = async (): Promise<readonly string[]> => await turnOffRevokedExtensions({ list: () => readRegistry(userDataPath), reasonFor, turnOff: async (id) => { await setEnabled(install, id, false) } })
     const preloadPath = join(import.meta.dirname, '../preload/web-store.js')
+    // Before the first window: a store page restored into a tunnel or profile tab has its overrides from its first load.
+    fitStoreInEverySession(async (target) => { await fitStoreSession(install, target, preloadPath) })
 
     // Settles, and never rejects, with the store the API answers with once `afterWindow` has loaded the extensions and
     // started the store. Every call that installs, changes or reloads an extension waits for it.

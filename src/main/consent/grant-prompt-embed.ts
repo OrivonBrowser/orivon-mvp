@@ -4,6 +4,8 @@
 
 import type { Pattern } from '../../contracts/index.js'
 import { ANY_SITE, parseLocalPattern } from '../../broker/policy/embed-origin.js'
+import { classifyAddress } from '../../broker/policy/address.js'
+import { isLocalOrPrivateHost } from '../privacy/https-only.js'
 import type { CapabilityGrantSummary } from './grant-prompt-connect.js'
 import { joinCapped, portsPhrase, WARNING_MARK } from './grant-prompt-connect.js'
 
@@ -11,6 +13,12 @@ import { joinCapped, portsPhrase, WARNING_MARK } from './grant-prompt-connect.js
 function joinPhrases (phrases: readonly string[]): string {
   if (phrases.length < 2) return phrases.join('')
   return `${phrases.slice(0, -1).join(', ')} and ${phrases[phrases.length - 1] as string}`
+}
+
+/** An exact origin on this computer or a local network: an address that is not public, or a name only a network of one's own answers. */
+function isLocalOrigin (url: URL): boolean {
+  const cls = classifyAddress(url.hostname)
+  return isLocalOrPrivateHost(url.hostname) || (cls !== 'public' && cls !== 'unparseable')
 }
 
 /**
@@ -27,22 +35,27 @@ export function describeEmbedGrant (patterns: readonly Pattern[]): CapabilityGra
     const local = parseLocalPattern(pattern)
     return local === null ? [] : [String(local.port)]
   }))]
-  const hosts = patterns.filter((pattern) => pattern !== ANY_SITE && parseLocalPattern(pattern) === null).map((origin) => {
+  const local: string[] = []
+  const hosts: string[] = []
+  for (const origin of patterns) {
+    if (origin === ANY_SITE || parseLocalPattern(origin) !== null) continue
     try {
-      return new URL(origin).host
+      const url = new URL(origin)
+      if (isLocalOrigin(url)) local.push(url.host)
+      else hosts.push(url.host)
     } catch {
-      return origin
+      hosts.push(origin)
     }
-  })
+  }
   const phrases: string[] = []
   if (anySite) phrases.push('any website')
-  // Decision 10: capped, "and N more" -- a manifest can declare up to
-  // MAX_PATTERNS (256) embed origins, all joined onto this one line. Beside
-  // "*" it is not capped: what "*" does not reach is exactly what an exact
-  // origin adds (a private or loopback address), so none may be hidden.
-  if (hosts.length > 0) phrases.push(`pages from ${anySite ? hosts.join(', ') : joinCapped(hosts)}`)
+  // Local origins are what "*" does not reach and what a person cannot skim
+  // past, so none is folded into a count. Public ones are capped, "and N
+  // more": a manifest can declare up to MAX_PATTERNS (256).
+  if (local.length > 0) phrases.push(`pages from ${local.join(', ')} on this computer or your local network`)
+  if (hosts.length > 0) phrases.push(`pages from ${joinCapped(hosts)}`)
   if (localPorts.length > 0) phrases.push(`pages it serves itself from this computer (${portsPhrase(localPorts)})`)
-  const onlyExact = phrases.length === 1 && hosts.length > 0
+  const onlyExact = !anySite && localPorts.length === 0
   const explanation = 'Those pages open in a session kept apart from your ordinary browsing. The Web3site can see and change everything you do on them.'
   return {
     warning: true,

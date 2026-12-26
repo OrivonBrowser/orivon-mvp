@@ -3,7 +3,8 @@
 // unknown tag, and a profile that has run before, give the plain first run.
 import { existsSync, readFileSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
-import { join } from 'node:path'
+import { createRequire } from 'node:module'
+import { dirname, join } from 'node:path'
 import type { ElectronApplication, Page } from 'playwright'
 import { parseFlavours } from '../../src/main/flavour/flavours.js'
 import { FEATURED_APPS } from '../../src/packages/featured-apps.js'
@@ -32,6 +33,8 @@ const dashboardPage = (app: ElectronApplication): Page | undefined => app.window
 const flavourFile = (dir: string): string => join(dir, 'flavour.json')
 /** The path of an AppImage whose name ends with the tag. */
 const appImageTagged = (id: string): string => `/home/someone/Downloads/Orivon-0.0.9-x86_64.${id}.AppImage`
+/** The variables the AppImage of the browser itself sets. APPDIR is the mount that holds its executable; here that is the folder of the Electron under test. */
+const ownAppImage = (id: string): Record<string, string> => ({ APPIMAGE: appImageTagged(id), APPDIR: dirname(createRequire(import.meta.url)('electron') as string) })
 
 async function chromeOf (app: ElectronApplication): Promise<Page> {
   expect(await waitFor(() => { try { findChrome(app); return true } catch { return false } })).toBe(true)
@@ -102,7 +105,7 @@ it('opens the tagged app at once when the launch has no welcome screen, and pins
 }, TEST_TIMEOUT_MS)
 
 it('reads the tag from the name of the AppImage the browser was started from, and the switch wins over it', async () => {
-  const app = await launch([], 'off', undefined, { APPIMAGE: appImageTagged(OUTSIDE.id) })
+  const app = await launch([], 'off', undefined, ownAppImage(OUTSIDE.id))
   try {
     const chrome = await chromeOf(app)
     expect(await waitFor(async () => (await activeTabInfo(chrome)).address?.includes(OUTSIDE.app) === true)).toBe(true)
@@ -110,7 +113,7 @@ it('reads the tag from the name of the AppImage the browser was started from, an
   } finally {
     await closeElectronApp(app)
   }
-  const other = await launch([`--orivon-flavour=${INSIDE.id}`], 'off', undefined, { APPIMAGE: appImageTagged(OUTSIDE.id) })
+  const other = await launch([`--orivon-flavour=${INSIDE.id}`], 'off', undefined, ownAppImage(OUTSIDE.id))
   try {
     const chrome = await chromeOf(other)
     expect(await waitFor(async () => (await activeTabInfo(chrome)).address?.includes(INSIDE.app) === true)).toBe(true)
@@ -136,6 +139,19 @@ for (const [kind, flags] of [['no tag', []], ['a malformed tag', ['--orivon-flav
     }
   }, TEST_TIMEOUT_MS)
 }
+
+it('takes no tag from the AppImage variables of another program', async () => {
+  const app = await launch([], 'off', undefined, { APPIMAGE: appImageTagged(OUTSIDE.id), APPDIR: '/tmp/.mount_Editor' })
+  try {
+    const chrome = await chromeOf(app)
+    expect(await featuredOf(app).then((row) => row.map((tile) => tile.name))).toEqual(PLAIN)
+    await new Promise((resolve) => setTimeout(resolve, ABSENCE_SETTLE_MS))
+    expect((await tabIds(chrome)).length).toBe(1)
+    expect(existsSync(flavourFile(profileDirOf(app) as string))).toBe(false)
+  } finally {
+    await closeElectronApp(app)
+  }
+}, TEST_TIMEOUT_MS)
 
 it('changes nothing on a profile that has run before', async () => {
   const first = await launch([], 'off')

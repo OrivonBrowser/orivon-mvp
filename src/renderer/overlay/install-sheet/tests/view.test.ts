@@ -16,6 +16,7 @@ const VIEW: SheetView = {
   rows: [{ kind: 'type', type: 'search', names: ['Site search'] }, { kind: 'grant', icon: 'code-network', words: 'Reach a site', detail: undefined, risk: 'medium' }],
   nothingNew: false,
   note: undefined,
+  losses: [],
   facts: [],
   askedBy: 'Asked by https://store.example',
   hashLine: 'The package matches the hash the page gave: sha256:abcdef…012345',

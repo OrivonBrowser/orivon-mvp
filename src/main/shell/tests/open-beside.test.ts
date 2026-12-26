@@ -19,7 +19,7 @@ describe('openBeside', () => {
     const from = {}
     const windows: BesideWindows = { findTab: (contents) => contents === (from as never) ? { window: holder.entry, tabId: 't1' } : null, focused: () => other.entry }
     openBeside(windows, URL_TO_OPEN, from)
-    expect(holder.createTab).toHaveBeenCalledWith(URL_TO_OPEN, true)
+    expect(holder.createTab).toHaveBeenCalledWith(URL_TO_OPEN, true, undefined, undefined)
     expect(other.createTab).not.toHaveBeenCalled()
   })
 
@@ -29,7 +29,17 @@ describe('openBeside', () => {
     openBeside(windows('t1'), URL_TO_OPEN, {})
     openBeside(windows('t2'), URL_TO_OPEN, {})
     openBeside(windows('t3'), URL_TO_OPEN, {})
-    expect(holder.createTab.mock.calls).toEqual([[URL_TO_OPEN, true, undefined, 'nym'], [URL_TO_OPEN, true, undefined, 'direct'], [URL_TO_OPEN, true]])
+    expect(holder.createTab.mock.calls).toEqual([[URL_TO_OPEN, true, undefined, 'nym'], [URL_TO_OPEN, true, undefined, 'direct'], [URL_TO_OPEN, true, undefined, undefined]])
+  })
+
+  it('keeps the routed session that holds the tab it is for', () => {
+    const route = { origin: 'https://routed.example', partition: 'persist:app-1' }
+    const openBlobTab = vi.fn(() => 'new')
+    const createTab = vi.fn()
+    const entry = { tabs: { createTab, openBlobTab, liveWebContents: vi.fn(), record: () => ({ partition: route.partition, heldRoute: route }) } } as unknown as ShellWindow
+    openBeside({ findTab: () => ({ window: entry, tabId: 't1' }), focused: () => undefined }, URL_TO_OPEN, {})
+    expect(openBlobTab).toHaveBeenCalledWith(URL_TO_OPEN, route.partition, true, undefined, undefined, route)
+    expect(createTab).not.toHaveBeenCalled()
   })
 
   it('falls back to the window in use when the tab is unknown or none is named', () => {

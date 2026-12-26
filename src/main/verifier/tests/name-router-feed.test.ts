@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { Principal } from '../../../broker/policy/principal.js'
 import type { IntegrationEntry } from '../../../integrations/registry-model.js'
+import { LOCAL_NETWORK_TOP_LEVELS } from '../../../protocols/reserved-names.js'
 import { NameRouter } from '../../../protocols/name-router.js'
 import type { NameGroup, NameRow } from '../../../protocols/name-router.js'
 import { engineRowOf } from '../../../integrations/engine-order.js'
@@ -58,6 +59,16 @@ describe('the groups of the name router', () => {
     const entries = seeded(resolver('a', '.orv'), resolver('b', '.orv', 'https://other.example'))
     const reversed = entries.map((entry) => entry.key === '.orv' && !entry.builtIn ? { ...entry, order: entry.order === 0 ? 1 : 0 } : entry)
     expect(rowsOf(nameGroupsOf(source(reversed), new Set(), () => {}), '.orv').map(([id]) => id.split('#')[1] ?? id)).toEqual(['b', 'a', 'builtin:chromium-orv'])
+  })
+
+  it('leave to the engine what an integration a resolver reads through must dial to answer it, however many steps away', () => {
+    const node = builtIn('node', 'network-node', 'ETH_NET_0_1_READONLY', { provides: ['ETH_NET_0_1_READONLY'], uses: [{ code: 'BTC_NET_0_1' }] })
+    const behind = builtIn('behind', 'network-node', 'BTC_NET_0_1', { provides: ['BTC_NET_0_1'] })
+    const apart = builtIn('apart', 'network-node', 'SOL_NET_0_1', { provides: ['SOL_NET_0_1'] })
+    const every = builtIn('every', 'name-resolution', '*', { provides: ['NAMES_0_1'], uses: [{ code: 'ETH_NET_0_1_READONLY' }] })
+    const router = new NameRouter()
+    router.setGroups(nameGroupsOf(source(seeded(every, node, behind, apart, engineRowOf('*'))), new Set(), () => {}))
+    expect(['every', 'node', 'behind', 'apart'].map((name) => router.asksWithEngine('rpc.example.com', `builtin:${name}`))).toEqual([true, true, true, false])
   })
 
   it('leave out every row that is not a name resolver', () => {
@@ -190,7 +201,7 @@ describe('the domains found for a proxy', () => {
     followNameRouter(source(everyOtherNameAsksAResolver()), router, () => {}, foundSource([foundRecord('.tunnelled')]))
     expect(router.pathOf('shop.example.com'), 'a name no group names goes to the resolver').toBe('integration')
     expect(router.pathOf('shop.tunnelled')).toBe('engine')
-    expect(router.engineDomains()).toEqual(['tunnelled'])
+    expect(router.engineDomains()).toEqual(['tunnelled', ...LOCAL_NETWORK_TOP_LEVELS].sort())
     router.record('shop.tunnelled', 'address', undefined)
     expect(router.answeredBy('shop.tunnelled', undefined), 'an address it gave would be no resolver\'s').toEqual([])
   })

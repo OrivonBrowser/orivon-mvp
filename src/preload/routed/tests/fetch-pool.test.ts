@@ -200,6 +200,22 @@ describe('routed fetch -- a connection the peer ended', () => {
     expect(sockets[0]!.closed).toBe(true)
   })
 
+  it('is not replaced when it answered an upload before taking all of it, and carries no later request', async () => {
+    const { target, sockets, dials } = rig()
+    await get(target, 'https://api.example/1', sockets, 0)
+    const pending = target.fetch!('https://api.example/2', { method: 'POST', body: new Uint8Array(200 * 1024) })
+    sockets[0]!.push(bytes('HTTP/1.1 413 Content Too Large\r\nContent-Length: 3\r\n\r\nbig'))
+    // The head is out and the body is not: a write is awaited between the pieces.
+    while (!sockets[0]!.sent.includes('POST /2 ')) await Promise.resolve()
+    sockets[0]!.breakWrites(new Error('reset by peer'))
+    const response = await pending
+    expect(response.status).toBe(413)
+    expect(await response.text()).toBe('big')
+    await settle()
+    expect(dials).toHaveLength(1)
+    expect(sockets[0]!.closed).toBe(true)
+  })
+
   it('is replaced when it ends before the answer begins, and never a second time', async () => {
     const sockets: FakeSocket[] = []
     const target = fakeTarget({

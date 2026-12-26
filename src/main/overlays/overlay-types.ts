@@ -39,6 +39,8 @@ export interface OverlayDef {
   readonly layer: 'cover' | 'popup' | 'bar'
   /** A cover that dims the page and holds the person's input away from it: the host stacks it above every other cover, so a cover of another tab lying beside it never draws over it. */
   readonly blocksInput?: true
+  /** A question the person answers: an extension's popup never lies over it. */
+  readonly question?: boolean
   readonly closeOn: OverlayCloseOn
   /** What happens to the view when the overlay closes. `fresh` destroys it at once (one built ahead of a click that never comes, after ten seconds). `warm` keeps it for the next show and
    * destroys it once it has stayed closed for a minute (a view prewarmed and never shown goes the same way); a show or a
@@ -105,6 +107,8 @@ export interface OverlayHost {
   /** Without a name, closes every popup. */
   close: (name?: string) => void
   isOpen: (name: string) => boolean
+  /** The page of an open overlay, to ask it about the keyboard or hand it over; undefined while closed or before it has a view. */
+  page: (name: string) => { isFocused: () => boolean, focus: () => void } | undefined
   /** Whether a popup is up: a popup-layer overlay, or a legacy panel the host adopted (the site-info and Available networks popups). */
   popupOpen: () => boolean
   /** The control an open overlay hangs from has moved (the address pill, after a resize): it is placed under it again. */

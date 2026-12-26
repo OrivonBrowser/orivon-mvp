@@ -10,7 +10,7 @@
 // knows is listed.
 
 import type { LookupAddress } from '../../contracts/index.js'
-import { classifyAddress, formatIpv4 } from './address.js'
+import { canonicalAddress, carriedIpv4, classifyAddress, formatIpv4 } from './address.js'
 import { parseIpv4, parseIpv6 } from './address-parse.js'
 
 /** The part of `os.NetworkInterfaceInfo` this reads. */
@@ -99,4 +99,57 @@ export function reachableAddresses (interfaces: InterfaceTable): readonly Lookup
     for (const entry of card.addresses) found.set(entry.address, entry)
   }
   return [...found.values()].slice(0, MAX_ADDRESSES)
+}
+
+/** Whether an address is this computer's own, or a neighbour's on a network one of its cards is on. */
+export type NearAddress = (address: string) => boolean
+
+/** A shorter IPv6 prefix than this is no home or office network, and a tunnel that claims everything would refuse it all. */
+const MIN_ON_LINK_PREFIX = 48
+
+function prefixLength (netmask: Uint8Array): number {
+  let length = 0
+  for (const byte of netmask) {
+    for (let bit = 7; bit >= 0; bit--) {
+      if ((byte & (1 << bit)) === 0) return length
+      length++
+    }
+  }
+  return length
+}
+
+function samePrefix (a: Uint8Array, b: Uint8Array, length: number): boolean {
+  for (let i = 0; i < length; i++) {
+    const bit = 1 << (7 - (i % 8))
+    if (((a[i >> 3] ?? 0) & bit) !== ((b[i >> 3] ?? 0) & bit)) return false
+  }
+  return true
+}
+
+/**
+ * The addresses the range table calls public but that are not out on the internet: every address a card of this
+ * computer holds, and every global IPv6 address inside the network such an address is on. `address` is canonical.
+ * The router's own public IPv4 address is on no card, so nothing here knows it.
+ */
+export function onThisNetwork (interfaces: InterfaceTable): NearAddress {
+  const held = new Set<string>()
+  const links: Array<{ readonly bytes: Uint8Array, readonly length: number }> = []
+  for (const entries of Object.values(interfaces)) {
+    for (const entry of entries ?? []) {
+      const address = canonicalAddress(entry.address.split('%')[0] ?? '')
+      if (address === null) continue
+      held.add(address)
+      const bytes = parseIpv6(address)
+      const mask = parseIpv6(entry.netmask)
+      if (bytes === null || mask === null || classifyAddress(address) !== 'public') continue
+      const length = prefixLength(mask)
+      if (length >= MIN_ON_LINK_PREFIX) links.push({ bytes, length })
+    }
+  }
+  return (address) => {
+    const carried = carriedIpv4(address)
+    if (held.has(address) || (carried !== undefined && held.has(carried))) return true
+    const bytes = parseIpv6(address)
+    return bytes !== null && links.some((link) => samePrefix(bytes, link.bytes, link.length))
+  }
 }

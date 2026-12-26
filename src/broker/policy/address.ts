@@ -100,6 +100,13 @@ function embeddedIpv4 (bytes: Uint8Array): number | null {
   return null
 }
 
+/** The IPv4 address an IPv6 literal carries (mapped, NAT64, 6to4), written out; undefined for any other address. */
+export function carriedIpv4 (addr: string): string | undefined {
+  const bytes = parseIpv6(addr)
+  const value = bytes === null ? null : embeddedIpv4(bytes)
+  return value === null ? undefined : formatIpv4(value)
+}
+
 /** Global unicast is 2000::/3. Everything outside it is not ordinary internet. */
 function isGlobalUnicast (bytes: Uint8Array): boolean {
   return ((bytes[0] ?? 0) & 0xe0) === 0x20

@@ -7,7 +7,7 @@ import type { ExtensionEntries, ExtensionEntry } from '../extension-entries.js'
 import { installFromFile, installFromFolder, type CarriedScore } from '../install-runner.js'
 import { setEnabled, uninstall } from '../install-lifecycle.js'
 import { readRegistry } from '../registry-runner.js'
-import { ALWAYS_ALLOW, ALWAYS_DENY, FIXTURE_MANIFEST, fakeSession, withTempDir, writeFixtureFolder } from './install-runner-fixtures.js'
+import { ALWAYS_ALLOW, ALWAYS_DENY, FIXTURE_MANIFEST, fakeSession, makeRsaKeyPair, withTempDir, writeFixtureFolder } from './install-runner-fixtures.js'
 
 function recorder (): ExtensionEntries & { readonly calls: string[], readonly recorded: ExtensionEntry[] } {
   const calls: string[] = []
@@ -41,6 +41,24 @@ describe('the row an install keeps in the registry of integrations', () => {
       const outcome = await installFromFolder({ userDataPath: join(root, 'userData'), session, entries, prompt: ALWAYS_DENY }, writeFixtureFolder(root, FIXTURE_MANIFEST))
       expect(outcome.installed).toBe(false)
       expect(entries.calls).toEqual([])
+    })
+  })
+
+  it('goes, with the codes it held, when a new manifest key gives the extension another id', async () => {
+    await withTempDir(async (root) => {
+      const entries = recorder()
+      const { session } = fakeSession()
+      const codes: string[] = []
+      const codeGrants = { rowsFor: () => [], record: (id: string) => { codes.push(`record ${id}`) }, forget: (id: string) => { codes.push(`forget ${id}`) }, forgetKept: async (id: string) => { codes.push(`kept ${id}`) } }
+      const ctx = { userDataPath: join(root, 'userData'), session, entries, codeGrants, prompt: ALWAYS_ALLOW }
+      const source = writeFixtureFolder(root, FIXTURE_MANIFEST)
+      const first = await installFromFolder(ctx, source)
+      writeFixtureFolder(root, { ...FIXTURE_MANIFEST, key: makeRsaKeyPair().publicKey.toString('base64') })
+      const second = await installFromFolder(ctx, source)
+      if (!first.installed || !second.installed) throw new Error('install failed')
+      const [was, is] = [first.entry.id, second.entry.id]
+      expect(entries.calls).toEqual([`record ${was}`, `forget ${was}`, `record ${is}`])
+      expect(codes).toEqual([`record ${was}`, `forget ${was}`, `kept ${was}`, `record ${is}`])
     })
   })
 

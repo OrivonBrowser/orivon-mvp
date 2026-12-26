@@ -112,8 +112,13 @@ export async function saveToFolder (folder: string, files: readonly ExportFile[]
       if (!isInside(root, await fs.realpath(at(directory)))) throw new Error('a link took the place of a folder')
     }
     for (const file of files) {
-      await fs.writeNew(at(file.path), file.text)
-      madeFiles.push(at(file.path))
+      const path = at(file.path)
+      // Listed before the write: a write that fails part-way has already made the file. `EEXIST` says the file there is not one of these.
+      madeFiles.push(path)
+      await fs.writeNew(path, file.text).catch((error: unknown) => {
+        if ((error as NodeJS.ErrnoException).code === 'EEXIST') madeFiles.pop()
+        throw error
+      })
     }
     return { ok: true, written: files.length }
   } catch {

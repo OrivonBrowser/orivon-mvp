@@ -245,7 +245,9 @@ report ID, for access, deletion or anything else; the rights and the complaint r
 
 **What stays on your computer.** So that a report can say what went wrong, Orivon keeps, in its
 own profile folder: its log of this run and of the previous one, a record of the last 30
-problems (from the last 30 days), and up to 10 crash dumps from the last 30 days. The
+problems (from the last 30 days), and up to 10 crash dumps from the last 30 days. The record of
+a crashed page holds its address, or only its site while History is off; clearing history takes
+those addresses out. The
 other problems it noticed since it started, which are not crashes, are held in memory and are gone
 when it quits. The log names the site, never the full address, of a page that failed to load or stopped
 responding, also while history is off; in a private window it names no site. None of it leaves unless you send a report

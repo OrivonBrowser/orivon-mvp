@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { createPlanAuth, planAuthFetch } from '../../../../../test/integrations/plan-auth-fixture.ts'
 import { createPlanFlow } from '../plan-flow.js'
 import type { SignInTab } from '../plan-flow.js'
@@ -69,16 +69,16 @@ describe('a sign-in from end to end', () => {
   })
 
   it('allows one sign-in at a time, and the next one after it ends', async () => {
-    let release: (address: string | undefined) => void = () => {}
-    const { flow: signIn } = flow(() => ({ open: async () => await new Promise<string | undefined>((resolve) => { release = resolve }) }))
+    const pages: Array<(address: string | undefined) => void> = []
+    const { flow: signIn } = flow(() => ({ open: async () => await new Promise<string | undefined>((resolve) => { pages.push(resolve) }) }))
     const first = signIn.signIn()
-    await new Promise((resolve) => setTimeout(resolve, 10))
+    await vi.waitFor(() => { expect(pages).toHaveLength(1) })
     expect(await signIn.signIn()).toEqual({ ok: false, failure: 'busy' })
-    release(undefined)
+    pages[0]?.(undefined)
     expect(await first).toEqual({ ok: false, failure: 'cancelled' })
     const again = signIn.signIn()
-    await new Promise((resolve) => setTimeout(resolve, 10))
-    release(undefined)
+    await vi.waitFor(() => { expect(pages).toHaveLength(2) })
+    pages[1]?.(undefined)
     expect(await again).toEqual({ ok: false, failure: 'cancelled' })
   })
 
@@ -92,10 +92,12 @@ describe('a sign-in from end to end', () => {
 
   it('can be given up while the page is open, and the next one can start', async () => {
     const fake = fakeNet()
-    const { flow: signIn } = flow(() => createRedirectTab({ net: fake.net, openPage: () => {} }))
+    let opened = false
+    const { flow: signIn } = flow(() => createRedirectTab({ net: fake.net, openPage: () => { opened = true } }))
     const given = new AbortController()
     const first = signIn.signIn(undefined, given.signal)
-    setTimeout(() => { given.abort() }, 10)
+    await vi.waitFor(() => { expect(opened).toBe(true) })
+    given.abort()
     expect(await first).toEqual({ ok: false, failure: 'cancelled' })
     expect(fake.listening).toBe(false)
   })

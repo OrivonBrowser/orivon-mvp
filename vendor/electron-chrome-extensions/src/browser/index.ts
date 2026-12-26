@@ -303,6 +303,12 @@ export class ElectronChromeExtensions extends EventEmitter {
     this.api.commands.send(extensionId, name, tab)
   }
 
+  /** Orivon patch (UPSTREAM.md patch 100): a page in the tracked tab `source` opened the tracked tab `target`. */
+  navigationTargetCreated(source: Electron.WebContents, target: Electron.WebContents, url: string) {
+    if (!this.ctx.store.tabs.has(source) || !this.ctx.store.tabs.has(target)) return
+    this.api.webNavigation.createdNavigationTarget(source, target, url)
+  }
+
   /** Add webContents to be tracked as a tab. */
   addTab(tab: Electron.WebContents, window: Electron.BaseWindow) {
     this.checkWebContentsArgument(tab)

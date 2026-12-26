@@ -1,9 +1,10 @@
-// What the person told the browser about reading a website for a caller: an Allow is kept in the profile, a Not now for the run alone, and so is a
+// What the person told the browser about reading a website for a caller: an Allow is kept in the profile (for a loopback or plain-http caller, whose origin another
+// server may hold next, for the run only), a Not now for the run alone, and so is a
 // Refuse all, which turns down every website a site asks about. The key is
 // the pair (caller, website), so one integration's Allow reads nothing for another and one website's Allow reaches no other website. The file is
 // the person's to edit and a newer build may write more into it than this one reads: an entry this build cannot read is carried through every
 // write and never acts as an answer, and a file that cannot be read at all is set aside with a copy, blocks writes, and leaves every website asked.
-import { parsePrincipal, type Principal } from '../../../broker/policy/principal.js'
+import { isPersistableKey, parsePrincipal, type Principal } from '../../../broker/policy/principal.js'
 import { MAX_KEPT_ANSWERS } from './limits.js'
 import { siteOfCaller } from './fetch-record.js'
 
@@ -30,7 +31,7 @@ export interface AnswerCounts {
 
 export interface OriginAnswers {
   get (caller: Principal, origin: string): Answer | undefined
-  /** Kept in the profile. */
+  /** Kept in the profile, unless the caller's origin is one nothing is kept for. */
   allow (caller: Principal, origin: string): void
   /** Kept for the run. */
   deny (caller: Principal, origin: string): void
@@ -78,7 +79,7 @@ export function createOriginAnswers (storage: AnswerStorage | undefined, now: ()
         for (const entry of list) {
           const read = readEntry(entry)
           if (read === undefined) unreadable.push(entry)
-          else allowed.set(keyOf(read.caller, read.origin), read)
+          else if (isPersistableKey(read.caller)) allowed.set(keyOf(read.caller, read.origin), read)
         }
         trim()
       }
@@ -100,7 +101,7 @@ export function createOriginAnswers (storage: AnswerStorage | undefined, now: ()
   function persist (): void {
     if (storage === undefined || blocked) return
     try {
-      storage.save({ ...beside, version: FILE_VERSION, allowed: [...unreadable, ...allowed.values()] })
+      storage.save({ ...beside, version: FILE_VERSION, allowed: [...unreadable, ...[...allowed.values()].filter((kept) => isPersistableKey(kept.caller))] })
     } catch (error) {
       console.error('[web-fetch] the answers could not be saved:', error instanceof Error ? error.message : 'unknown error')
     }

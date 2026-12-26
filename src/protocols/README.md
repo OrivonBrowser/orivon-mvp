@@ -69,19 +69,20 @@ tells a scheme a package carries from one a site offers. Once its row is active 
 
 ## The name router
 
-[`name-router.ts`](name-router.ts) is the one source of "which path does this host take": the **integration path** (the name
+[`name-router.ts`](name-router.ts) (with [`name-rows.ts`](name-rows.ts)) is the one source of "which path does this host take": the **integration path** (the name
 resolvers the person put above the built-in engine, asked in their order) or the **engine path** (the built-in engine, Chromium's own networking, by the site's route).
 Nothing else decides it.
 
 - **Input.** `setGroups` takes, for each namespace (`.orv`) and for `*` (every other name), the rows of the person's group in
   their order: an integration with a state (`on`, `off`, `stopped`, `revoked`), or the engine row. A group with no engine row
   has one, implicitly, last; a domain found for a proxy is a group of its own, the engine row alone. A row may carry `noAddress`: it cannot answer with an address, so an address answer is never attributed to it (`answeredBy`). [`../main/verifier/name-router-feed.ts`](../main/verifier/name-router-feed.ts) builds the groups
-  from the registry of integrations; a built-in resolver is a row like any other, and no domain is special except `orivon`,
+  from the registry of integrations, and no domain is special except `orivon`,
   which every address scheme is served under and which is always on the integration path.
 - **Path of a group.** The integration path when an integration row of any state is above the engine row, or when the engine
   row is off, the engine path otherwise. A row that is off, stopped or revoked still holds the group on the integration path: a
   name never falls through to DNS behind a resolver the person has not taken out, and a group whose engine row is off keeps its
-  names off DNS.
+  names off DNS. `*` skips home and office
+  names (`LOCAL_NETWORK_TOP_LEVELS`).
 - **Questions.** `integrationDomains()`, `engineDomains()`, `otherPath()` and `pathOf(host)`. `pathOf` reads a host by its last
   label in any spelling: a trailing dot or an empty label (`a..orv`) is the domain it hides, so a front can refuse it; a single label and an address literal are always the engine's.
 - **Per-host decision.** A front records what it answered for a host (`content`, `address` or `engine`) once its dial has resolved, before TLS, and the

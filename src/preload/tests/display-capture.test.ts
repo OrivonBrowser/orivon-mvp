@@ -17,11 +17,13 @@ type Outcome = { ok: true, holder: unknown } | { ok: false, name: string, messag
 type Result = { ok: boolean, share?: string, name?: string, message?: string }
 type CallNow = (onSettled: (outcome: Outcome) => Result) => void
 type Share = (options: object, callNow: CallNow) => Promise<Result>
-const install = async (): Promise<{ share: Share, cloneEvent: string }> => {
+type Keep = (holder: unknown, share: string) => boolean
+type Wrap = (share: Share, keep: Keep) => void
+const install = async (): Promise<{ share: Share, keep: Keep }> => {
   const { installDisplayCapture } = await import('../display-capture.js')
   installDisplayCapture()
-  const call = bridge.executeInMainWorld.mock.calls.at(-1)?.[0] as { args: [Share, string] }
-  return { share: call.args[0], cloneEvent: call.args[1] }
+  const call = bridge.executeInMainWorld.mock.calls.at(-1)?.[0] as { args: [Share, Keep] }
+  return { share: call.args[0], keep: call.args[1] }
 }
 
 class FakeTrack extends EventTarget {
@@ -80,7 +82,7 @@ afterEach(() => {
 })
 
 describe('the screen-share wrapper installer', () => {
-  it('wraps in the page\'s world, listens for Stop and for clones, and logs rather than throws when it cannot', async () => {
+  it('wraps in the page\'s world, listens for Stop, and logs rather than throws when it cannot', async () => {
     vi.stubGlobal('window', { addEventListener: vi.fn() })
     const { installDisplayCapture } = await import('../display-capture.js')
     installDisplayCapture()
@@ -98,10 +100,10 @@ describe('the screen-share wrapper installer', () => {
 describe('the wrapper in the page\'s world', () => {
   it('does nothing, and does not throw, in a document with no MediaDevices (an error page, a blank page)', async () => {
     vi.stubGlobal('window', { addEventListener: vi.fn() })
-    const { share, cloneEvent } = await install()
-    const wrap = (bridge.executeInMainWorld.mock.calls.at(-1)?.[0] as { func: (share: Share, cloneEvent: string) => void }).func
+    const { share, keep } = await install()
+    const wrap = (bridge.executeInMainWorld.mock.calls.at(-1)?.[0] as { func: Wrap }).func
     vi.stubGlobal('MediaDevices', undefined)
-    expect(() => { wrap(share, cloneEvent) }).not.toThrow()
+    expect(() => { wrap(share, keep) }).not.toThrow()
   })
 })
 
@@ -123,7 +125,7 @@ describe('the real call the wrapper makes in the page\'s world', () => {
   class FakeDocument { createElement (_tag: string): object { return Object.create(FakeMedia.prototype) as object } }
 
   /** Installs the wrapper over fakes; `native` is the browser's own `getDisplayMedia`, and `isolated` is what the other world does. */
-  async function wrapped (native: (this: unknown, options: unknown) => Promise<unknown>, isolated: Share): Promise<FakeDevices> {
+  async function wrapped (native: (this: unknown, options: unknown) => Promise<unknown>, isolated: Share, keeper?: Keep): Promise<FakeDevices> {
     FakeDevices.prototype.getDisplayMedia = native
     vi.stubGlobal('MediaDevices', FakeDevices)
     vi.stubGlobal('MediaStreamTrack', FakeTrackType)
@@ -134,9 +136,9 @@ describe('the real call the wrapper makes in the page\'s world', () => {
     vi.stubGlobal('document', new FakeDocument())
     const devices = new FakeDevices()
     vi.stubGlobal('navigator', { mediaDevices: devices })
-    const { cloneEvent } = await install()
-    const wrap = (bridge.executeInMainWorld.mock.calls.at(-1)?.[0] as { func: (share: Share, cloneEvent: string) => void }).func
-    wrap(isolated, cloneEvent)
+    const { keep } = await install()
+    const wrap = (bridge.executeInMainWorld.mock.calls.at(-1)?.[0] as { func: Wrap }).func
+    wrap(isolated, keeper ?? keep)
     return devices
   }
   /** The other world as it behaves once the person picked: it runs the call, and answers its outcome as a share. */
@@ -432,6 +434,7 @@ describe('the real call the wrapper makes in the page\'s world', () => {
       expect(forged).not.toHaveBeenCalled()
     })
   })
+
 })
 
 describe('the call this world has the main world make for the page', () => {
@@ -653,7 +656,7 @@ describe('the tracks this world handed out', () => {
     expect(track.readyState).toBe('live')
   })
 
-  it('keeps a clone the main world hands over under the share it names, and not under the nonce', async () => {
+  it('keeps a track the main world hands over under the share it names, not under the nonce, and stops one of no running share', async () => {
     const original = new FakeTrack()
     const clone = new FakeTrack()
     vi.useFakeTimers()
@@ -661,24 +664,24 @@ describe('the tracks this world handed out', () => {
     vi.stubGlobal('crypto', { getRandomValues: (words: Uint32Array) => words.fill(++counter) })
     stubPage()
     bridge.invoke.mockResolvedValue({ type: 'go', nonce: 'nonce-1' })
-    const { share, cloneEvent } = await install()
+    const { share, keep } = await install()
     const id = (await share(OPTIONS, succeeds([original]))).share
     await vi.advanceTimersByTimeAsync(10)
     bridge.send.mockClear()
-    const onClone = (window.addEventListener as unknown as { mock: { calls: Array<[string, (event: Event) => void]> } }).mock.calls.find((call) => call[0] === cloneEvent)?.[1] as (event: Event) => void
-    const Video = HTMLVideoElement as unknown as new () => object
-    const carry = (name: string): Event => ({ target: Object.assign(new Video(), { getAttribute: () => name, srcObject: new FakeStream([clone]) }) }) as unknown as Event
-    onClone(carry('nonce-1'))
+    const carry = (): object => ({ srcObject: new FakeStream([clone]) })
+    expect(keep(carry(), 'nonce-1')).toBe(false)
+    expect(clone.readyState).toBe('ended')
     original.end()
     expect(bridge.send).toHaveBeenCalledWith(DISPLAY_CAPTURE_CHANNEL, { type: 'tracks-ended', nonce: 'nonce-1' })
     bridge.send.mockClear()
 
     const second = new FakeTrack()
+    clone.readyState = 'live'
     bridge.invoke.mockResolvedValue({ type: 'go', nonce: 'nonce-2' })
     const secondId = (await share(OPTIONS, succeeds([second]))).share
     await vi.advanceTimersByTimeAsync(10)
     bridge.send.mockClear()
-    onClone(carry(secondId ?? ''))
+    expect(keep(carry(), secondId ?? '')).toBe(true)
     second.end()
     expect(bridge.send).not.toHaveBeenCalled()
     clone.end()

@@ -32,6 +32,7 @@ const NO_NODE: NodeStart = { ready: async () => {}, again: () => NO_NODE, waitin
 
 /** `promise`, unless `reader` aborts first; the listener is gone either way. */
 async function unlessAborted (promise: Promise<void>, reader: AbortSignal): Promise<void> {
+  if (reader.aborted) promise.catch(() => {})
   reader.throwIfAborted()
   await new Promise<void>((resolve, reject) => {
     const onAbort = (): void => { reject(reader.reason) }

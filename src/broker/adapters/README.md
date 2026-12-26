@@ -10,6 +10,8 @@ through: a sync `writeFileAtomic` and an async `writeFileAtomicAsync`, both temp
 
 `closed-port.ts` keeps one loopback port free of every listener, which a connection to a port held for another principal is dialled at in its place.
 
+`open-regular.ts` opens the path an app named without waiting on it, and refuses what is neither a file nor a folder.
+
 `folder-watcher.ts` is the system half of `DirectoryHandle.watch` ([`DESIGN.md`](DESIGN.md) section Watching a folder).
 
 `dns-classic.ts` puts one DNS question to the system's servers and `dns-https.ts` carries one over an app's route ([`../dns/`](../dns/) writes and reads the messages).
@@ -42,8 +44,8 @@ packets would cost 120 s, past the renderer's 35 s budget for a `net` call, and 
 get a bare transport timeout instead of the broker's `timeout`. A TLS dial stops at a failure
 past the connect, because the next address would answer the same.
 
-**A dial can leave from a chosen port, and the adapter does not decide whether it may.** `Dial`'s optional fourth argument is that port, and `dialTcp` binds every attempt to it, trying the
-addresses one at a time instead of racing them (Windows refuses a second socket on a port another holds). A port in use fails as `limit`, `EADDRINUSE`.
+**A dial can leave from a chosen port, and the adapter does not decide whether it may.** `Dial`'s optional fourth argument is that port, and `dialTcp` binds every attempt to it. The
+addresses still race; one refused the port because another attempt holds it (Windows lets one socket have it at a time) is tried again once that attempt is over. A port in use fails as `limit`, `EADDRINUSE`.
 
 **`nodeFs.readFile` copies rather than views its buffer.** A Node Buffer can be a window into a
 shared pool slab, and structured clone (the path this value takes to the renderer) sends a
@@ -78,7 +80,7 @@ and read when the packet leaves, after Node's address lookup and any queue.
 decided above it.
 
 **Clean closes.** `destroySocket`'s drain deadline and the reason a file's `destroy` has none:
-`CLOSE_DRAIN_TIMEOUT_MS`'s doc in `node-adapters.ts`, and `node-fs-adapter.ts`'s `openFile` doc.
+`CLOSE_DRAIN_TIMEOUT_MS`'s doc in `node-adapters.ts`, and `open-file.ts`'s `openFile` doc.
 
 **TCP and TLS sockets are wrapped in WHATWG streams by hand (`socket-streams.ts`), not by
 `node:stream`'s `Duplex.toWeb`.** That adapter's own `finished()`-driven bookkeeping has a

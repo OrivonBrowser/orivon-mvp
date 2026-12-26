@@ -321,6 +321,20 @@ describe('the browser extensions a package carries', () => {
     expect(page.requests.filter((request) => request.type === 'addCarried')).toEqual([{ type: 'addCarried', body: { name: 'com.example.shelf', id: 'blocker' } }])
   })
 
+  it('keep a refusal to the package it was about, and forget it when the page is left', async () => {
+    const page = carrying({ ok: false, reason: 'failed', detail: 'The file is not the one the site pinned.' })
+    await vi.waitFor(() => { expect(page.repaint).toHaveBeenCalled() })
+    page.again()
+    page.root.nodes().find((node) => node.tag === 'button' && node.textContent === 'Add')?.click()
+    await vi.waitFor(() => { expect(page.refresh).toHaveBeenCalled() })
+    PAGE_VIEWS.package.leave?.()
+    page.again()
+    await vi.waitFor(() => { expect(page.repaint.mock.calls.length).toBeGreaterThan(2) })
+    page.again()
+    expect(page.root.text()).toContain('Blocker')
+    expect(page.root.text()).not.toContain('The file is not the one the site pinned.')
+  })
+
   it('say why when main refused, and when it could not be asked', async () => {
     const refused = carrying({ ok: false, reason: 'failed', detail: 'The file is not the one the site pinned.' })
     await vi.waitFor(() => { expect(refused.repaint).toHaveBeenCalled() })

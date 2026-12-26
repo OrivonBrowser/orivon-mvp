@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest'
 import type { Integration, Manifest } from '../../contracts/index.js'
 import { createLoader } from '../index.js'
 import type { LoadContext, LoadResult } from '../index.js'
-import { integrationWideningFrom, integrationsChangedBetween } from '../update-route.js'
+import { integrationWideningFrom, integrationsChangedBetween, newCalls } from '../update-route.js'
 import { MANIFEST_URL, ORIGIN, PUBLIC_RESOLVER, manifestJson, memoryStorage, stubFetch, utf8 } from './test-helpers.js'
 
 const NO_GRANTS: LoadContext = { grantedPatterns: {}, versionFloor: '0.0.0', acknowledgedRollbackVersion: undefined }
@@ -373,5 +373,53 @@ describe('an integration that moves between a page and a Worker', () => {
 
   it('still asks for what it newly uses in the same move', () => {
     expect(integrationWideningFrom(page, { ...worker, uses: [{ code: 'ETH_NET_0_1_READONLY', why: 'Reads names.' }] })).toMatchObject({ id: 'names', uses: ['ETH_NET_0_1_READONLY'] })
+  })
+})
+
+describe('integrationWideningFrom: every part of a declaration that lets it do more', () => {
+  const resolver: Integration = { type: 'name-resolution', id: 'sol', name: 'Sol', namespaces: ['.sol'] }
+  const links: Integration = { type: 'link-scheme', id: 'links', name: 'Links', schemes: ['magnet'] }
+  const pages: Integration = { type: 'protocol', id: 'web', name: 'Web', schemes: ['web3'], followsNames: true }
+  const row = { record: 'ipfs', note: 'Reads it.' }
+  const widened = (before: Integration, after: object) => integrationWideningFrom(before, { ...before, ...after } as Integration)
+
+  it('counts a names code a resolver newly answers, reading a list left out as NAMES_0_1', () => {
+    expect(widened(resolver, { codes: ['NAMES_0_1', 'NAMES_PAY_0_1'] })).toEqual({ id: 'sol', provides: ['NAMES_PAY_0_1'] })
+    expect(widened(resolver, { codes: ['NAMES_0_1'] })).toBeNull()
+  })
+
+  it('counts a link scheme that newly opens payments', () => {
+    expect(widened(links, { opens: 'payment' })).toEqual({ id: 'links', provides: ['LINK_PAYMENT_0_1'] })
+  })
+
+  it('tells a contract call newly read from one dropped, and neither asks by itself', () => {
+    const call = { chainId: 1, namespace: '.sol', address: '0x1', functions: [{ signature: 'a()' }, { signature: 'b()' }] }
+    const held = { ...resolver, contracts: [call] } as unknown as Integration
+    expect(newCalls(resolver, held)).toBe(true)
+    expect(newCalls(held, { ...held, contracts: [{ ...call, functions: [{ signature: 'a()' }] }] } as unknown as Integration)).toBe(false)
+    expect(integrationWideningFrom(resolver, held)).toBeNull()
+  })
+
+  it('counts what gives a protocol a new say in how sites load', () => {
+    expect(widened(pages, { loadRows: [row] })).toEqual({ id: 'web', loading: ['rows'] })
+    expect(widened(pages, { identity: 'ipfs' })).toEqual({ id: 'web', loading: ['identity'] })
+    expect(widened(pages, { readsEndpoints: ['ipfs'] })).toEqual({ id: 'web', loading: ['endpoints'] })
+    expect(widened(pages, { followsNames: undefined })).toEqual({ id: 'web', loading: ['names'] })
+    expect(widened({ ...pages, loadRows: [row] } as unknown as Integration, { loadRows: [{ ...row, note: 'Reads it anew.' }] })).toBeNull()
+  })
+})
+
+describe('a server newly named beside a wildcard', () => {
+  const holder = (connect: string[]): Integration => ({ type: 'network-node', id: 'node', name: 'Node', codes: ['IPFS_0_1'], capabilities: { net: { https: { connect } } } }) as Integration
+
+  it('is asked about: a system proxy is given that name, which the wildcard alone never is', () => {
+    expect(integrationWideningFrom(holder(['*:443']), holder(['*:443', 'api.example.com:443']))).toEqual({ id: 'node', capabilities: ['https.connect'] })
+  })
+
+  it('is not asked about again, nor is dropping one, narrowing its port set or naming an address', () => {
+    expect(integrationWideningFrom(holder(['*:443', 'api.example.com:443']), holder(['*:443', 'api.example.com:443']))).toBeNull()
+    expect(integrationWideningFrom(holder(['*:443', 'api.example.com:443']), holder(['*:443']))).toBeNull()
+    expect(integrationWideningFrom(holder(['*:443', 'api.example.com:*']), holder(['*:443', 'api.example.com:443']))).toBeNull()
+    expect(integrationWideningFrom(holder(['*:443']), holder(['*:443', '93.184.216.34:443']))).toBeNull()
   })
 })

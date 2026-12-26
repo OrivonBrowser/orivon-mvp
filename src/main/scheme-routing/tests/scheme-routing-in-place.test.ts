@@ -33,7 +33,8 @@ function setup (options: { entries?: readonly IntegrationEntry[], withEntries?: 
     queue: new OpenUrlQueue(),
     chooseApp: async () => ({ kind: 'cancel' as const }),
     confirmDefault: async () => true,
-    showApp: () => {},
+    showApp: () => undefined,
+    takeActivation: () => true,
     ...(options.withEntries === false ? {} : { entries: () => entries }),
     ...(options.withOpener === false ? {} : { inPlace: { open } }),
     revocationOf: () => options.revoked === true ? 'turned off' : undefined

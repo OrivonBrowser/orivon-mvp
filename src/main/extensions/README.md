@@ -56,7 +56,7 @@ What a card in the list says at a glance: `extensions-summary.ts` (three chips f
 in the colours of the one risk table, and its Web3 Score, which is the `judgement` its registry entry keeps; a row part, so the page reads them as `parts.chips`).
 
 **What it depends on.** `electron` (every file except `side-panel-api.ts`, `side-panel-behavior-file.ts`,
-`side-panel-driver.ts`, `side-panel-gesture.ts`, `side-panel-options.ts`, `side-panel-pages.ts` (types only), `action-pins-runner.ts`, `action-pins.ts`, `base-manifest-source.ts`, `crx.ts`, `crx3-format.ts`,
+`side-panel-driver.ts`, `side-panel-gesture.ts`, `side-panel-options.ts`, `side-panel-pages.ts` (types only), `side-panel-navigation.ts`, `url-pattern.ts`, `action-pins-runner.ts`, `action-pins.ts`, `base-manifest-source.ts`, `crx.ts`, `crx3-format.ts`,
 `extension-popup-geometry.ts`, `extension-window-geometry.ts`, `profile-demand.ts`,
 `details-media.ts`, `details-optional.ts`, `details-private-windows.ts`, `details-site-access.ts`, `dnr-action-options.ts`, `extension-data.ts`, `dnr-api.ts`, `dnr-match-log.ts`,
 `effective-manifest.ts`, `electron-chrome-extensions-lib.d.ts`, `extension-commands.ts`,
@@ -71,7 +71,7 @@ in the colours of the one risk table, and its Web3 Score, which is the `judgemen
 `manifest-stage-granted.ts`, `manifest-stage-site-access.ts`, `optional-permissions.ts`,
 `permission-nag-limit.ts`, `permission-prompt-overlay.ts`, `registry-runner.ts`, `registry.ts`, `request-frames.ts`, `revoked-extensions.ts`,
 `shortcuts-page.ts`, `extensions-summary.ts`, `site-access-host-rule.ts`, `site-access-patterns.ts`, `site-reach-runner.ts`, `site-reach.ts`, `store-download-seam.ts`,
-`store-runner.ts`, `store-test-hook.ts` and `unpack-runner.ts`), `node:crypto`, `node:fs`, `node:path`,
+`store-runner.ts`, `store-sessions.ts`, `store-test-hook.ts` and `unpack-runner.ts`), `node:crypto`, `node:fs`, `node:path`,
 `adm-zip`, `pbf`,
 [`../verifier/`](../verifier/) (`forgetCodeFiles`, the subsystem file only),
 [`../route/own-requests.ts`](../route/own-requests.ts)'s `ownFetch` (the store library's own requests),
@@ -144,8 +144,8 @@ extension allowed there, and keeps every change in memory.
 `extension` (all sites is 9, high and red; a list of sites is 5, medium and amber), then the API permissions, then one row for each
 standard the extension uses from the browser at the risk its group has, and, above them under the message, the Web3 Score of the copy as a line
 ("not judged" unless a site carried the copy and the judgement was given for the very bytes being installed). The button that adds
-the extension needs two presses while a high or severe row is on. More than eight standards collapse into an "and N more" row that
-keeps the highest risk among them, so a row that does not fit can still make the press a double one. The same question is asked for
+the extension needs two presses while a high or severe row is on. Riskiest listed first, standards past eight become
+one "and N more" row that names them and keeps their highest risk, so the press can still be a double one. The same question is asked for
 a folder, a file and the Web Store (`beforeInstall` and the store test hook), and an update shows what is new in the same words.
 `installFromFile` takes the judgement a site carries for its copy together with the SHA-256 of the file it was given for, and the
 line shows it only when the bytes installed hash to that value. The judgement the site's provider gave the copy is kept with the extension, whether or not a question showed it (an update from a site that does not widen access asks none): `finishInstall` writes
@@ -182,7 +182,7 @@ says whose copy it judges, judged or not.
 |---|---|
 | `crx.ts`, `crx3-format.ts`, `revoked-extensions.ts`, `registry.ts`, `extensions-view.ts`, `extension-commands.ts`, `extension-action-anchor.ts`, `extension-pages-reload.ts`, `store-download-seam.ts`, `extension-prefs.ts`, `extension-media.ts`, `effective-manifest.ts`, `manifest-stage-granted.ts`, `manifest-stage-site-access.ts`, `extensions-detail-parts.ts`, `extensions-page-commands.ts`, `extension-permission-check.ts`, `install-private.ts`, `optional-permissions.ts`, `permission-nag-limit.ts`, `granted-host-rule.ts`, `granted-reconcile.ts`, `details-optional.ts`, `details-media.ts`, `details-private-windows.ts`, `request-frames.ts`, `extension-code-grants.ts`, `extension-install-question.ts`, `extension-entries.ts` | The decision -- no `electron`, unit-tested under plain vitest |
 | `crx.ts`, `crx3-format.ts`, `registry.ts`, `extensions-view.ts`, `extension-commands.ts`, `extension-action-anchor.ts`, `extension-pages-reload.ts`, `store-download-seam.ts`, `extension-prefs.ts`, `extension-media.ts`, `effective-manifest.ts`, `manifest-stage-granted.ts`, `manifest-stage-site-access.ts`, `extensions-detail-parts.ts`, `extensions-page-commands.ts`, `extension-permission-check.ts`, `install-private.ts`, `optional-permissions.ts`, `permission-nag-limit.ts`, `granted-host-rule.ts`, `granted-reconcile.ts`, `details-optional.ts`, `details-media.ts`, `details-private-windows.ts`, `details-site-access.ts`, `extensions-summary.ts`, `site-access-host-rule.ts`, `site-access-patterns.ts`, `request-frames.ts` | The decision -- no `electron`, unit-tested under plain vitest |
-| `unpack-runner.ts`, `registry-runner.ts`, `install-runner.ts`, `install-store-runner.ts`, `install-site-runner.ts`, `install-lifecycle.ts`, `extension-data.ts`, `extension-storage-clear.ts`, `extensions-view-runner.ts`, `store-runner.ts`, `extension-prefs-runner.ts`, `effective-manifest-runner.ts`, `extension-page-open.ts` | The real I/O |
+| `unpack-runner.ts`, `registry-runner.ts`, `install-runner.ts`, `install-store-runner.ts`, `install-site-runner.ts`, `install-lifecycle.ts`, `extension-records.ts`, `extension-data.ts`, `extension-storage-clear.ts`, `extensions-view-runner.ts`, `store-runner.ts`, `extension-prefs-runner.ts`, `effective-manifest-runner.ts`, `extension-page-open.ts` | The real I/O |
 | `extension-commands-runner.ts`, `install-extension-commands.ts`, `shortcuts-page.ts` | The keys of extension commands: the table and what a key runs (fakes for everything it reaches), the real session, registry and shell behind it, and what the shortcuts page may ask |
 | `extension-install-prompt.ts`, `extensions-picker-runner.ts` | The install question, asked into the panel of the tab it belongs to through `askQuestion`, and the native file and folder pickers (`dialog.showOpenDialog`), parented to the extensions page's window |
 | `action-pins.ts`, `action-context-menu.ts`, `extensions-menu-model.ts`, `extensions-menu-names.ts`, `extensions-menu-points.ts`, `extensions-menu-deps.ts` | The decision for the toolbar's pins and the Extensions menu -- which extensions sit on the toolbar, the menu's rows and requests, the right-click template, and the slots a feature adds to the menu through |
@@ -191,14 +191,14 @@ says whose copy it judges, judged or not.
 | `extension-popup-geometry.ts` | The decision for where a popup sits in its window -- no `electron`, unit-tested with no display |
 | `extension-popup-host.ts` | The real I/O for a popup: attaches its view above the window's other views, places it, gives the keyboard back; the panel the overlay host restacks |
 | `extension-pending-navigation.ts` | Which pages have a main-frame navigation that has not yet committed or failed, for a popup opened over one |
-| `side-panel-options.ts`, `side-panel-gesture.ts`, `side-panel-api.ts`, `side-panel-driver.ts`, `side-panel-behavior-file.ts`, `side-panel-pages.ts` | `chrome.sidePanel`'s decisions: what each extension set and which panel a tab shows, the short-lived record of the person's input that `open()` needs, the argument and tab rules of the API, what each window's panel does as tabs and options change, the saved toolbar behaviour, and which window a panel page belongs to (fakes for everything they reach) |
+| `side-panel-options.ts`, `side-panel-gesture.ts`, `side-panel-api.ts`, `side-panel-driver.ts`, `side-panel-behavior-file.ts`, `side-panel-pages.ts`, `side-panel-navigation.ts` | `chrome.sidePanel`'s decisions: what each set, which panel a tab shows, the record of input that `open()` needs, the argument and tab rules of the API, what each window's panel does as tabs and options change, the saved toolbar behaviour, and which window a panel page belongs to |
 | `side-panel-runner.ts` | `chrome.sidePanel` in the real browser: the page of an extension's panel (a `WebContentsView` per window and extension), the session's load and unload, the shell's tabs, input on the extension's own pages, the toolbar click |
 | `extension-host.ts`, `extension-host-impl.ts`, `extension-popup-policy.ts`, `extension-options-tab.ts`, `extension-event-filter.ts` | The library wiring: construction and tab lifecycle, the shell callbacks, the popup and background-page window policy, the options page's one tab, the per-listener event filter |
 | `api/` | Main-side handlers for the namespaces Orivon adds to `chrome.*`, and the one permission check (`api/README.md`) |
-| `dnr/`, `dnr-api.ts`, `dnr-action-options.ts`, `dnr-match-log.ts`, `dnr-webrequest.ts`, `extensions-dnr.ts` | `declarativeNetRequest`, applied by Orivon rather than Electron ([`ADR-0051`](../../../docs/decisions/ADR-0051-orivon-applies-extensions-declarativenetrequest-rules-itself.md)): the Electron-free engine and its disk reads (`dnr/README.md`), the `chrome.declarativeNetRequest` handlers and badge counts, and the handlers registered on the session's one `webRequest` owner |
+| `dnr/`, `dnr-api.ts`, `dnr-action-options.ts`, `dnr-match-log.ts`, `dnr-webrequest.ts`, `extensions-dnr.ts` | `declarativeNetRequest`, applied by Orivon ([`ADR-0051`](../../../docs/decisions/ADR-0051-orivon-applies-extensions-declarativenetrequest-rules-itself.md)): the Electron-free engine and its disk reads (`dnr/README.md`), the `chrome.declarativeNetRequest` handlers and badge counts, and the handlers registered on the session's one `webRequest` owner |
 | `web-request/`, `web-request-api.ts`, `web-request-dispatch.ts`, `*-hold*.ts` | `chrome.webRequest`, served by Orivon: the filter, visibility, details and merge rules (`web-request/README.md`), the listeners extensions register and the dispatch to their pages; the bundled blocker and a first page wait for each other |
 | `extensions-subsystem.ts` | Registers everything into the running app via `../registry.ts`, including the Chrome Web Store (`store-runner.ts`); also gives each profile session its library instance and the extensions it holds (`prepareProfileSession`, `wakeProfileSession`), and the request rules to a plain-http profile kept in memory |
-| `profile-extensions.ts`, `profile-demand.ts`, `profile-hosts.ts`, `profile-registry.ts` | The person's extensions in a persistent profile session (`../route/site-partition.ts`): one copy of each loaded in the session and kept in step with the default session's, on or off as a whole (`profile-extensions.ts`); whether a website is open in the session, which is what each profile's copies follow (`profile-demand.ts`, no `electron`); the library instance, rules and lifecycle each profile session gets (`profile-hosts.ts`); and the table the host reads to give a tab the instance of its own session (`profile-registry.ts`) |
+| `profile-extensions.ts`, `profile-demand.ts`, `profile-hosts.ts`, `profile-registry.ts` | The person's extensions in a persistent profile session (`../route/site-partition.ts`): one copy of each loaded in the session and kept in step with the default session's, on or off as a whole (`profile-extensions.ts`); whether a website is open in the session, which its copies follow (`profile-demand.ts`, no `electron`); the library instance, rules and lifecycle each profile session gets (`profile-hosts.ts`); and the host's table of them (`profile-registry.ts`) |
 | `toolbar-partition.ts` | Points the toolbar's list in a window at the session of the tab in front |
 | `store-test-hook.ts` | Test builds only -- exposes the store methods on `globalThis` for `test/extensions/e2e-extensions-store.test.ts` |
 | `extensions-domain.ts` | The Extensions view's `InternalDomain` -- validates every request, wires the pieces above to what the page asks |
@@ -218,8 +218,8 @@ front (`toolbar-partition.ts`), so a click acts on that session's copy; a page o
 (`chrome.tabs.create`, the options page) is a tab of the same session (`openTrusted`'s `partition`), so that it talks to
 the copy the call came from. One copy of each extension is loaded per profile, never per website. **Each copy has storage of its
 own**, so the settings of an extension (uBlock Origin's lists and whitelist) are kept per profile and are not carried across;
-the popover and Settings say so. An uninstall empties the extension's data in both profile sessions (`extension-data.ts`: through its own origin where the copy
-is loaded, and by removing its settings folders from disk where it is not). What the copies share, being the process's: the
+the popover and Settings say so. An uninstall empties the extension's data in every session (`extension-data.ts`: through its own origin, or a
+blank stand-in's with the same key where the copy is not loaded). What the copies share, being the process's: the
 rules an extension adds at run time (one `declarativeNetRequest` engine keyed by extension id, so the last copy to write wins),
 history, bookmarks and top sites, and the answer of `runtime.onInstalled`, which the first copy to ask takes. What a profile does not have: the side panel, the keyboard shortcuts of extension commands, and any
 extension in a plain-http website's profile, which is kept in memory, where Electron loads none.
@@ -303,7 +303,7 @@ renderer rebuild `chrome.*`; the preload defines `webstorePrivate` and `manageme
 refuse redefinition (UPSTREAM.md of `vendor/electron-chrome-web-store`, patch 8), because the native
 `webstorePrivate` crashes the main process when the page's status poll reaches it. `store-runner.ts`
 therefore starts in every runtime: a private one blocks every install by policy before any
-question or icon fetch, and runs no updater.
+question or icon fetch, and runs no updater. `store-sessions.ts` does the same elsewhere, with no install.
 
 **A private window runs the extensions the person allowed there, as copies.** `privateWindows` in an extension's prefs is
 the switch on its details page (`details-private-windows.ts`). When a private session's folder is made,
@@ -436,7 +436,7 @@ permission outright. `setCookieHostAccessCheck` (api/cookies.ts, patch 16) and
 (patch 19), the same mechanism `api/cookies.ts` uses for the `cookies` permission. The same rules
 reach the rest of the library's surface: `chrome.windows.*` returns a window's tabs only when
 asked (`populate`) and filtered the way `chrome.tabs` filters them; `chrome.tabs.insertCSS` needs
-host access to the tab (`setTabHostAccessCheck`); a tab `chrome.tabs.create` opens in a granted
+host access to the tab (`setTabHostAccessCheck`), never the Web Store's; a tab `chrome.tabs.create` opens in a granted
 app's own session stays open for the person but never joins the library's store, so the
 extension gets an error, not its id; `chrome.notifications` needs the `notifications`
 permission; a popup URL must be the extension's own page; and `window.open` from a popup or a
@@ -555,8 +555,8 @@ never covered by an extension's host permission: `<all_urls>` leaves `file` out
 
 **An explicit host pattern names only a scheme of Chrome's grammar.** `matchesHostPattern` takes a pattern's own
 scheme only for `http`, `https`, `ws`, `wss`, `ftp`, `file` and `chrome-extension`: `file` is in the grammar and
-is refused where host access is decided, and `chrome-extension` is there for an extension's own pages. So `orivon-shell://*/*`
-(the new-tab page's scheme) or `orivon://*/*` matches nothing; `web-request/visibility.ts`'s
+is refused where host access is decided, as is another extension's page. So `orivon-shell://*/*`
+or `orivon://*/*` matches nothing; `web-request/visibility.ts`'s
 `isShellOwnUrl` keeps both schemes out of every extension's request rules and listeners.
 
 **The extensions page reads an entry's own loaded folder for what a list needs, never the
@@ -580,9 +580,10 @@ for an update, `updateRequiresConsent` (`extension-manifest.ts`'s T19 subset rul
 rather than installed silently if it widens what the person already granted -- `registry.ts`'s
 `ExtensionUpdater.pendingUpdate` records what a held-back update would need, for the page's
 "Update" button to re-fetch and prompt on. A fresh store install shows one prompt, from the store
-page's own manifest, through the library's `beforeInstall` hook, before any byte downloads; a
-background update prompts nobody, and holds back rather than widening silently; the "Update"
-button's own installs go through the same ordinary prompt a fresh install would. The store page
+page's own manifest and naming the id, before any byte downloads (`beforeInstall`); the download is
+then held to what was shown (on a first install, its name too); a
+background update prompts nobody; the "Update"
+button prompts as a fresh install does. The store page
 reaches only store installs: it cannot overwrite an extension installed from a file or a folder
 with the same id, and it removes an extension only after the person confirms, and only one the
 store installed (`store-runner.ts`).

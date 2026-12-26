@@ -9,13 +9,18 @@
 
 import { contextBridge, ipcRenderer } from 'electron'
 import { EXTENSION_SANDBOX_PAGE_QUERY_CHANNEL } from '../../main/channels.js'
-import type { MainWorldCodeSpec } from './main-world-bridges.js'
-import { useCallBridge, useRequestBridge } from './use.js'
+import { LIMITS } from '../../contracts/limits.js'
+import type { MainWorldCodeSpec, SurfaceBuilders } from './main-world-bridges.js'
+import { installSurfaceCodeStream } from './main-world-code-stream.js'
+import type { StreamSource } from './main-world-code-stream.js'
+import { installSurfaceErrors } from './main-world-errors.js'
+import { useCallBridge, useRequestBridge, useStreamBridge } from './use.js'
 
-/** What crosses into the main world: the two closures of `orivon.use`, as ./use.ts builds them. */
+/** What crosses into the main world: the closures of `orivon.use`, as ./use.ts builds them. */
 export interface ExtensionOrivonBridge {
   useRequest: (codes: readonly string[], groups?: readonly string[]) => Promise<ReadonlyArray<MainWorldCodeSpec | null>>
   useCall: (code: string, fn: string, args: readonly unknown[], onAbandon?: (listener: () => void) => void) => Promise<unknown>
+  useStream: (code: string, fn: string, args: readonly unknown[]) => StreamSource
 }
 
 /**
@@ -25,26 +30,45 @@ export interface ExtensionOrivonBridge {
  * extension's, and the broker, not the page, decides who is calling. `tests/extension-orivon.test.ts` holds the two to one shape.
  */
 export function installExtensionOrivon (bridge: ExtensionOrivonBridge, target: { orivon?: unknown } = typeof window === 'undefined' ? {} : window as unknown as { orivon?: unknown }): void {
+  'strict in the page'
   type Coded = Error & { code: string, platformCode?: string }
+  // `makeCodeStream` is left in the slot by ./main-world-code-stream.ts, run just before this; the slot is taken off the page here.
+  const slot = target as Record<symbol, SurfaceBuilders | undefined>
+  const slotKey = Symbol.for('orivon.surface-builders')
+  const makeCodeStream = slot[slotKey]?.makeCodeStream
+  delete slot[slotKey]
   function toOrivonError (code: string, message: string): Coded {
     const error = new Error(message) as Coded
     error.name = 'OrivonError'
     error.code = code
     return error
   }
+  function revive (error: unknown): unknown {
+    if (typeof error !== 'object' || error === null) return error
+    const candidate = error as { name?: unknown, message?: unknown, code?: unknown, platformCode?: unknown }
+    if (typeof candidate.message !== 'string' || typeof candidate.code !== 'string') return error
+    const revived = new Error(candidate.message) as Coded
+    revived.name = typeof candidate.name === 'string' ? candidate.name : 'OrivonError'
+    revived.code = candidate.code
+    if (typeof candidate.platformCode === 'string') revived.platformCode = candidate.platformCode
+    return revived
+  }
   async function callRevived<T> (promise: Promise<T>): Promise<T> {
     try {
       return await promise
     } catch (error) {
-      if (typeof error !== 'object' || error === null) throw error
-      const candidate = error as { name?: unknown, message?: unknown, code?: unknown, platformCode?: unknown }
-      if (typeof candidate.message !== 'string' || typeof candidate.code !== 'string') throw error
-      const revived = new Error(candidate.message) as Coded
-      revived.name = typeof candidate.name === 'string' ? candidate.name : 'OrivonError'
-      revived.code = candidate.code
-      if (typeof candidate.platformCode === 'string') revived.platformCode = candidate.platformCode
-      throw revived
+      throw revive(error)
     }
+  }
+  /** The `CodeStream` of a function that streams, handed back at once. A call that cannot even start fails the stream. */
+  function startStream (code: string, name: string, args: unknown[]): object {
+    let source: StreamSource
+    try {
+      source = bridge.useStream(code, name, args)
+    } catch (error) {
+      source = { next: async () => await Promise.reject(error), cancel: () => {} }
+    }
+    return (makeCodeStream as NonNullable<typeof makeCodeStream>)({ next: async () => await callRevived(source.next()), cancel: () => { source.cancel() } }, (error) => revive(error) as Error)
   }
 
   const { defineProperty: defineOwn, getOwnPropertyDescriptor: ownDescriptor, apply: applyOwn, setPrototypeOf: setProtoOf } = Reflect
@@ -85,6 +109,7 @@ export function installExtensionOrivon (bridge: ExtensionOrivonBridge, target: {
   function buildCodeHandle (code: string, spec: unknown): object | null {
     const names = field(spec, 'functions')
     if (field(spec, 'code') !== code || !isArrayOwn(names)) return null
+    const streaming = field(spec, 'streams')
     const handle = { __proto__: null } as Record<string, unknown>
     defineOwn(handle, 'code', { __proto__: null, value: code, enumerable: true } as PropertyDescriptor)
     let methods = 0
@@ -92,7 +117,13 @@ export function installExtensionOrivon (bridge: ExtensionOrivonBridge, target: {
     for (let i = 0; i < count && methods < MAX_HANDLE_FUNCTIONS; i++) {
       const name = field(names, i)
       if (!isHandleName(name) || ownDescriptor(handle, name) !== undefined) continue
-      defineOwn(handle, name, { __proto__: null, enumerable: true, value: async (...args: unknown[]) => await callRevived(bridge.useCall(code, name, args)) } as PropertyDescriptor)
+      const streams = isArrayOwn(streaming) && applyOwn(someOwn, streaming, [(listed: unknown) => listed === name])
+      // A function that streams is offered only as a stream: without the builder it is left out, never offered as a call that would be refused.
+      if (streams && makeCodeStream === undefined) continue
+      const member = streams
+        ? (...args: unknown[]) => startStream(code, name, args)
+        : async (...args: unknown[]) => await callRevived(bridge.useCall(code, name, args))
+      defineOwn(handle, name, { __proto__: null, enumerable: true, value: member } as PropertyDescriptor)
       methods++
     }
     return methods === 0 ? null : freezeOwn(handle)
@@ -129,7 +160,8 @@ function isExtensionPage (): boolean {
 export function exposeExtensionOrivon (): void {
   if (!isExtensionPage() || typeof contextBridge.executeInMainWorld !== 'function') return
   try {
-    contextBridge.executeInMainWorld({ func: installExtensionOrivon, args: [{ useRequest: useRequestBridge, useCall: useCallBridge } satisfies ExtensionOrivonBridge] })
+    for (const before of [installSurfaceErrors, installSurfaceCodeStream]) contextBridge.executeInMainWorld({ func: before, args: [LIMITS] })
+    contextBridge.executeInMainWorld({ func: installExtensionOrivon, args: [{ useRequest: useRequestBridge, useCall: useCallBridge, useStream: useStreamBridge } satisfies ExtensionOrivonBridge] })
   } catch (error) {
     console.error('[orivon] orivon.use could not be installed on this extension page', error)
   }

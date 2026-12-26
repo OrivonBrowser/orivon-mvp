@@ -33,7 +33,9 @@ boundary of Orivon today, written down so you meet it here rather than in use. N
   and is refused behind the bridge. Windows has "Automatically detect settings" ticked in a new installation, and the names open there while
   detection finds no script: Orivon asks Chromium which proxy it would use for two ordinary addresses, and detection counts as finding
   none while both answers are DIRECT, taken after the settings were last read and no more than ten seconds ago. Another answer means
-  detection found a script, and the bridge carries the sessions; a missing or late one is waited for. Windows' registry tools blocked by policy are read through PowerShell instead. What that leaves open: a hostile network
+  detection found a script, and the bridge carries the sessions; a missing or late one is waited for. A script that sends only some
+  sites to a proxy answers DIRECT for those two, so Orivon also searches for the script itself and copies what it finds: where its search
+  cannot find a script your computer does find, the sites that script would proxy are reached directly. Windows' registry tools blocked by policy are read through PowerShell instead. What that leaves open: a hostile network
   that serves a detection script answering DIRECT for every address is never noticed, and the script sees the names; each session runs
   its own detection, so between two samples a session may already have found a script the probe has not seen. A name asked for over plain `http:` is refused whatever the proxy is,
   except the developer names of a run that serves them. The settings are read every thirty seconds, and at once when Chromium's
@@ -89,7 +91,7 @@ boundary of Orivon today, written down so you meet it here rather than in use. N
   name to Orivon's own listener and not to your proxy. What that costs: names only your proxy can find, such as a company's internal sites, do
   not open unless they are among your system's proxy exceptions; a proxy that asks you to sign in does not work; a proxy that is on a
   port an anonymity network uses is refused (do not use it with Tor); Chromium's own DNS is held at this computer's DNS while it
-  runs, so Secure DNS stops covering the hosts the system sends outside the proxy; calls and other peer-to-peer connections in sites go
+  runs, so Secure DNS (a Cloudflare-only or Quad9-only choice too) stops covering the hosts the system sends outside the proxy; it is not held while detection is all there is and it finds no proxy; calls and other peer-to-peer connections in sites go
   through the proxy and may not connect, and a page that is open when a proxy turns on is loaded again so that no call it began
   before keeps your address; sites the system sends outside the proxy, and a proxy script your system uses, are still
   looked up on this computer; for about two seconds after a proxy is turned on the sessions still follow the system.
@@ -209,7 +211,9 @@ servers for data. None of them is trusted to be right; each of them sees what it
   to the built-in engine when Orivon is on in the group. With Orivon off in that group the chain stops there, and so do the reads of the servers
   under it: `.eth` and IPFS names stop opening until Orivon is on again or a resolver answers them. The verifier never looks such a name up on
   this computer's resolver, and while no front is on its road (a start that names a proxy of its own, a setting Orivon could not copy
-  and could not bridge) it refuses such a server rather than ask the computer's setting.
+  and could not bridge) it refuses such a server rather than ask the computer's setting. The same resolver decides the names integrations and apps connect to: under a domain it was
+  placed above, a connection goes where the resolver says, or to the built-in engine's answer. The resolver's own server is found by the built-in engine, so with Orivon off in that group it must be written as an address. An app you sent through a proxy or a tunnel cannot connect by such a name,
+  and behind a proxy an integration cannot connect to a name the resolver gave an address for.
 - **Servers you name are told the names, and the file keeps their keys.** With Your own servers
   chosen in Settings > Web3, only your servers are asked for what you fill in (a list or a
   beacon server you leave empty keeps Orivon's server for it), and when they fail `.eth` names
@@ -239,6 +243,10 @@ servers for data. None of them is trusted to be right; each of them sees what it
 - **Two units of one model with no serial number are one device.** An approval names a device by
   vendor id, product id, serial number and name, so two identical keys that report no serial number
   share it: approving one approves the other.
+- **A website you hand a file to can write to it.** A file you open, drop or paste on a page can be
+  written back without a question, and a page that kept the handle can read and write it again on a
+  later visit. Chromium's check for this cannot ask you. Folders are refused
+  ([ADR-0024](decisions/ADR-0024-the-permission-gate-allows-one-chosen-file.md)).
 - **Native code runs only as WebAssembly.** A Node addon loads through its WebAssembly build and a
   spawned program is a WASI program from the app's own files. An app that needs a native binary
   or a program installed on your system is refused, by name.
@@ -253,6 +261,11 @@ servers for data. None of them is trusted to be right; each of them sees what it
   [`development/packaging.md`](development/packaging.md) has the detail. Linux
   packages are not signed on any distribution. The Microsoft Store package is signed by the Store and
   never warned; an install from it is updated by the Store and looks for no update itself.
+- **The Linux one-line install and the AppImage run without Chromium's sandbox where a program may not make a user
+  namespace** (Ubuntu 24.04 does this unless told otherwise), or where the `unshare` program is missing: their launch script
+  then adds `--no-sandbox`, because neither can hold a setuid-root sandbox helper. A web page that exploits a fault in the
+  browser could then reach your files. The installer says so, and so does a bar at the top of every window, until you
+  dismiss it for that run. The `.deb` keeps the sandbox on there.
 
 ## Usage statistics
 

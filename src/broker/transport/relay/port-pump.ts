@@ -67,6 +67,8 @@ export interface PortPump {
    * that, for a caller whose own teardown of the socket follows in the same turn and is a reset.
    */
   readonly stop: (code?: OrivonErrorCode, leaveReader?: boolean) => void
+  /** Releases the reader a `stop` left alone, once the teardown it was left for is done. */
+  readonly cancelReader: () => void
 }
 
 export function createPortPump (options: PortPumpOptions): PortPump {
@@ -131,7 +133,14 @@ export function createPortPump (options: PortPumpOptions): PortPump {
 
   void pumpLoop().catch((error: unknown) => { console.error('[broker] a socket read pump failed:', error) })
 
+  // Fire-and-forget, matching HandleTable.revoke()'s own "does not wait for teardown" rule: the page was already told
+  // the pump ended, and a rejected cancel() has nothing left to report to.
+  function cancelReader (): void {
+    reader.cancel().catch(() => {})
+  }
+
   return {
+    cancelReader,
     handleCredit (message) {
       if (stopped || message.handleId !== handleId) return
       const { bytesConsumed } = message
@@ -148,11 +157,7 @@ export function createPortPump (options: PortPumpOptions): PortPump {
       if (stopped) return
       stopped = true
       sendEnd(code)
-      // Fire-and-forget, matching HandleTable.revoke()'s own "does not wait
-      // for teardown" rule -- the caller is told the pump has ended (via the
-      // end message above) before this settles, and a rejected cancel() here
-      // has nothing left to report to.
-      if (!leaveReader) reader.cancel().catch(() => {})
+      if (!leaveReader) cancelReader()
     }
   }
 }

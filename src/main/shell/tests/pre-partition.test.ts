@@ -21,15 +21,17 @@ const isNavigationHeld = vi.fn(() => false)
 vi.mock('../navigation-hold.js', () => ({ isNavigationHeld }))
 const referrerOfInitiator = vi.fn((..._args: unknown[]): { url: string, policy: string } | undefined => undefined)
 const startedWithoutBody = vi.fn((..._args: unknown[]) => false)
-vi.mock('../initiator-referrer.js', async (importOriginal) => ({ ...await importOriginal<typeof import('../initiator-referrer.js')>(), referrerOfInitiator, startedWithoutBody }))
+const submitsForm = vi.fn((..._args: unknown[]) => false)
+vi.mock('../initiator-referrer.js', async (importOriginal) => ({ ...await importOriginal<typeof import('../initiator-referrer.js')>(), referrerOfInitiator, startedWithoutBody, submitsForm }))
+const formNotSent = vi.fn()
 const runsAsWebsite = vi.fn((_origin: string) => true)
 vi.mock('../app-session.js', () => ({ runsAsWebsite }))
 
 const { repartitionBeforeCommit, repartitionOnFileBlock } = await import('../pre-partition.js')
 const { setSiteRoutes } = await import('../../route/site-routes.js')
 
-function rig (record: Record<string, unknown> = {}) {
-  const wc = Object.assign(new EventEmitter(), { isDestroyed: () => false }) as unknown as WebContents & EventEmitter
+function rig (record: Record<string, unknown> = {}, contents: Record<string, unknown> = {}) {
+  const wc = Object.assign(new EventEmitter(), { isDestroyed: () => false, getURL: () => 'https://page.example/', ...contents }) as unknown as WebContents & EventEmitter
   const view = {}
   const tab = { view, partition: undefined, isDashboardTab: false, internalPage: null, host: { broker: undefined }, ...record }
   let on = true
@@ -42,7 +44,10 @@ function rig (record: Record<string, unknown> = {}) {
   return { fire, tab, hide: () => { on = false } }
 }
 
-beforeEach(() => { setSiteRoutes(undefined); referrerOfInitiator.mockReset().mockReturnValue(undefined); repartitionView.mockReset(); partitionChanged.mockReset(); partitionAfterFileBlock.mockReset(); appTabFlagGained.mockReset().mockReturnValue(false); startedWithoutBody.mockReset().mockReturnValue(false); runsAsWebsite.mockReset().mockReturnValue(true); isNavigationHeld.mockReset().mockReturnValue(false) })
+beforeEach(() => { formNotSent.mockReset(); submitsForm.mockReset().mockReturnValue(false); setSiteRoutes(undefined); referrerOfInitiator.mockReset().mockReturnValue(undefined); repartitionView.mockReset(); partitionChanged.mockReset(); partitionAfterFileBlock.mockReset(); appTabFlagGained.mockReset().mockReturnValue(false); startedWithoutBody.mockReset().mockReturnValue(false); runsAsWebsite.mockReset().mockReturnValue(true); isNavigationHeld.mockReset().mockReturnValue(false) })
+
+/** The page the navigation started from, which a test of its own names. */
+const ANY_PAGE = expect.toSatisfy(() => true)
 
 describe('repartitionBeforeCommit', () => {
   it.each(['will-navigate', 'will-redirect'] as const)('stops a main-frame %s into a cache-served partition and loads it there', async (name) => {
@@ -51,7 +56,17 @@ describe('repartitionBeforeCommit', () => {
     const event = fire(name)
     expect(event.preventDefault).toHaveBeenCalled()
     await new Promise((resolve) => setImmediate(resolve))
-    expect(repartitionView).toHaveBeenCalledWith('tab-1', expect.anything(), 'https://app.eth/', 'persist:app-1', false, undefined, true)
+    expect(repartitionView).toHaveBeenCalledWith('tab-1', expect.anything(), 'https://app.eth/', 'persist:app-1', false, undefined, true, ANY_PAGE)
+  })
+
+  it('names the page that navigated for the load that stands in for its navigation, through a redirect too', async () => {
+    partitionChanged.mockReturnValue(undefined)
+    const r = rig()
+    r.fire('will-navigate', { url: 'https://hop.example/', initiator: { url: 'https://a.eth/page', parent: null } })
+    partitionChanged.mockReturnValue({ to: 'persist:app-1' })
+    r.fire('will-redirect')
+    await new Promise((resolve) => setImmediate(resolve))
+    expect(repartitionView).toHaveBeenCalledWith('tab-1', expect.anything(), 'https://app.eth/', 'persist:app-1', false, undefined, true, 'https://a.eth/page')
   })
 
   describe('the referrer of the navigation it stops', () => {
@@ -63,7 +78,7 @@ describe('repartitionBeforeCommit', () => {
       rig().fire('will-navigate', { initiator: top })
       await new Promise((resolve) => setImmediate(resolve))
       expect(referrerOfInitiator).toHaveBeenCalledWith(expect.anything(), 'https://a.eth/page', 'https://app.eth/')
-      expect(repartitionView).toHaveBeenCalledWith('tab-1', expect.anything(), 'https://app.eth/', 'persist:app-1', false, { url: 'https://a.eth/page', policy: 'default' }, true)
+      expect(repartitionView).toHaveBeenCalledWith('tab-1', expect.anything(), 'https://app.eth/', 'persist:app-1', false, { url: 'https://a.eth/page', policy: 'default' }, true, ANY_PAGE)
     })
 
     it('works the referrer out after the event, not inside it', () => {
@@ -81,7 +96,7 @@ describe('repartitionBeforeCommit', () => {
       rig().fire('will-navigate', extra)
       await new Promise((resolve) => setImmediate(resolve))
       expect(referrerOfInitiator).toHaveBeenCalledWith(expect.anything(), undefined, 'https://app.eth/')
-      expect(repartitionView).toHaveBeenCalledWith('tab-1', expect.anything(), 'https://app.eth/', 'persist:app-1', false, undefined, true)
+      expect(repartitionView).toHaveBeenCalledWith('tab-1', expect.anything(), 'https://app.eth/', 'persist:app-1', false, undefined, true, ANY_PAGE)
     })
 
     it('sends none with a redirect, whose response may have set a policy of its own', async () => {
@@ -108,7 +123,7 @@ describe('repartitionBeforeCommit', () => {
     expect(event.preventDefault).toHaveBeenCalled()
     expect(partitionChanged).toHaveBeenCalledWith('https://app.eth/', undefined, undefined)
     await new Promise((resolve) => setImmediate(resolve))
-    expect(repartitionView).toHaveBeenCalledWith('tab-1', expect.anything(), 'https://app.eth/', 'persist:app-1', false, undefined, true)
+    expect(repartitionView).toHaveBeenCalledWith('tab-1', expect.anything(), 'https://app.eth/', 'persist:app-1', false, undefined, true, ANY_PAGE)
   })
 
   it('leaves a navigation that stays in the tab\'s partition, or leaves for the open web', () => {
@@ -131,7 +146,7 @@ describe('repartitionBeforeCommit', () => {
       expect(event.preventDefault).toHaveBeenCalled()
       expect(startedWithoutBody).toHaveBeenCalledWith(expect.anything(), 'https://a.eth/page', 'https://app.eth/')
       await new Promise((resolve) => setImmediate(resolve))
-      expect(repartitionView).toHaveBeenCalledWith('tab-1', expect.anything(), 'https://app.eth/', 'persist:profile', false, undefined, true)
+      expect(repartitionView).toHaveBeenCalledWith('tab-1', expect.anything(), 'https://app.eth/', 'persist:profile', false, undefined, true, ANY_PAGE)
     })
 
     it.each([
@@ -163,7 +178,7 @@ describe('repartitionBeforeCommit', () => {
       referrerOfInitiator.mockReturnValue({ url: 'https://a.eth/page', policy: 'default' })
       rig().fire('will-navigate', { initiator: top })
       await new Promise((resolve) => setImmediate(resolve))
-      expect(repartitionView).toHaveBeenCalledWith('tab-1', expect.anything(), 'https://app.eth/', undefined, false, { url: 'https://a.eth/page', policy: 'default' }, true)
+      expect(repartitionView).toHaveBeenCalledWith('tab-1', expect.anything(), 'https://app.eth/', undefined, false, { url: 'https://a.eth/page', policy: 'default' }, true, ANY_PAGE)
     })
 
     it('leaves a view that already carries the flag, and a move to a plain website, to run', () => {
@@ -184,7 +199,7 @@ describe('repartitionBeforeCommit', () => {
       const event = fire(name, { url: 'https://news.example/' })
       expect(event.preventDefault).toHaveBeenCalled()
       await new Promise((resolve) => setImmediate(resolve))
-      expect(repartitionView).toHaveBeenCalledWith('tab-1', expect.anything(), 'https://news.example/', undefined, false, undefined, true)
+      expect(repartitionView).toHaveBeenCalledWith('tab-1', expect.anything(), 'https://news.example/', undefined, false, undefined, true, ANY_PAGE)
     })
 
     it('leaves it to run when the session sends the address as the shared one would', () => {
@@ -216,14 +231,14 @@ describe('repartitionBeforeCommit', () => {
       const event = rig(dashboard).fire(name, { url: 'https://away.eth/index.html' })
       expect(event.preventDefault).toHaveBeenCalled()
       await new Promise((resolve) => setImmediate(resolve))
-      expect(repartitionView).toHaveBeenCalledWith('tab-1', expect.anything(), 'https://away.eth/index.html', undefined, false, undefined, true)
+      expect(repartitionView).toHaveBeenCalledWith('tab-1', expect.anything(), 'https://away.eth/index.html', undefined, false, undefined, true, ANY_PAGE)
     })
 
     it('moves to the partition of an app the link leads to', async () => {
       partitionChanged.mockReturnValue({ to: 'persist:app-1' })
       expect(rig(dashboard).fire('will-navigate').preventDefault).toHaveBeenCalled()
       await new Promise((resolve) => setImmediate(resolve))
-      expect(repartitionView).toHaveBeenCalledWith('tab-1', expect.anything(), 'https://app.eth/', 'persist:app-1', false, undefined, true)
+      expect(repartitionView).toHaveBeenCalledWith('tab-1', expect.anything(), 'https://app.eth/', 'persist:app-1', false, undefined, true, ANY_PAGE)
     })
 
     it('leaves a link that stays in the session of the dashboard', () => {
@@ -255,7 +270,7 @@ describe('repartitionBeforeCommit', () => {
     const event = rig({ isDashboardTab: true }).fire('will-redirect', { url: 'https://cid.ipfs.orivon/' })
     expect(event.preventDefault).toHaveBeenCalled()
     await new Promise((resolve) => setImmediate(resolve))
-    expect(repartitionView).toHaveBeenCalledWith('tab-1', expect.anything(), 'https://cid.ipfs.orivon/', 'persist:direct-profile', false, undefined, true)
+    expect(repartitionView).toHaveBeenCalledWith('tab-1', expect.anything(), 'https://cid.ipfs.orivon/', 'persist:direct-profile', false, undefined, true, ANY_PAGE)
   })
 
   describe('a tab with a tunnel choice', () => {
@@ -272,7 +287,7 @@ describe('repartitionBeforeCommit', () => {
       const event = fire('will-navigate', { url: 'https://news.example/' })
       expect(event.preventDefault).toHaveBeenCalled()
       await new Promise((resolve) => setImmediate(resolve))
-      expect(repartitionView).toHaveBeenCalledWith('tab-1', expect.anything(), 'https://news.example/', 'persist:tunnel-profile', false, undefined, true)
+      expect(repartitionView).toHaveBeenCalledWith('tab-1', expect.anything(), 'https://news.example/', 'persist:tunnel-profile', false, undefined, true, ANY_PAGE)
     })
 
     it('still leaves an internal page alone', () => {
@@ -339,5 +354,42 @@ describe('repartitionOnFileBlock', () => {
     r.tab.view = {}
     await new Promise((resolve) => setImmediate(resolve))
     expect(repartitionView).not.toHaveBeenCalled()
+  })
+})
+
+describe('a posted form that cannot go with the tab to its new session', () => {
+  const posted = (): ReturnType<typeof rig> => { submitsForm.mockReturnValue(true); return rig({ host: { broker: undefined, formNotSent } }) }
+
+  it.each([['into another session', 'persist:app-1'], ['back to the shared one', undefined]])('is said to the person, on a move %s', (_name, to) => {
+    partitionChanged.mockReturnValue({ to })
+    posted().fire('will-navigate')
+    expect(formNotSent).toHaveBeenCalledOnce()
+  })
+
+  it('is not said of a form that stays in its session, a plain link, or a redirect', () => {
+    partitionChanged.mockReturnValue(undefined)
+    posted().fire('will-navigate')
+    partitionChanged.mockReturnValue({ to: 'persist:app-1' })
+    posted().fire('will-redirect')
+    submitsForm.mockReturnValue(false)
+    rig({ host: { broker: undefined, formNotSent } }).fire('will-navigate')
+    expect(formNotSent).not.toHaveBeenCalled()
+  })
+
+  it('is not said of a tab held in its session, whose form goes to a shared address from where it is', () => {
+    partitionChanged.mockReturnValue({ to: undefined })
+    submitsForm.mockReturnValue(true)
+    const partition = 'persist:app-routed'
+    const held = rig({ partition, heldRoute: { origin: 'https://app.example', partition }, host: { broker: undefined, formNotSent } })
+    held.fire('will-navigate')
+    expect(formNotSent).not.toHaveBeenCalled()
+  })
+
+  it('is not said of a popup that keeps its opener, which goes to a shared address in the session it is in', () => {
+    partitionChanged.mockReturnValue({ to: undefined })
+    submitsForm.mockReturnValue(true)
+    const popup = rig({ partition: 'persist:app-1', host: { broker: undefined, formNotSent } }, { opener: { url: 'https://app.example/' } })
+    popup.fire('will-navigate')
+    expect(formNotSent).not.toHaveBeenCalled()
   })
 })

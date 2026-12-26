@@ -1,10 +1,10 @@
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import type { TabTunnelChoice } from '../../route/tab-tunnel.js'
 
 const { netFetch } = vi.hoisted(() => ({ netFetch: vi.fn(async () => new Response('net')) }))
-const { lookup } = vi.hoisted(() => ({ lookup: vi.fn(async () => ['93.184.216.34']) }))
+const { lookup, atFarEnd } = vi.hoisted(() => ({ lookup: vi.fn(async () => ['93.184.216.34']), atFarEnd: vi.fn((_origin: string) => false) }))
 vi.mock('electron', () => ({ net: { fetch: netFetch } }))
-vi.mock('../../../loader/electron/resolve.js', () => ({ electronResolveHost: lookup }))
+vi.mock('../../../loader/electron/resolve.js', () => ({ electronResolveSite: Object.assign(lookup, { atFarEnd }) }))
 
 const { mayReachSuggestAddress, suggestFetchFor } = await import('../suggest-net.js')
 const { setOwnRequests } = await import('../../route/own-requests.js')
@@ -23,8 +23,8 @@ afterEach(() => { setOwnRequests(undefined); vi.clearAllMocks() })
 const asked = (): Parameters<ReturnType<typeof suggestFetchFor>>[1] => ({ credentials: 'omit', redirect: 'error', referrer: '', signal: new AbortController().signal, headers: {} })
 
 /** Asks as the omnibox does, with the request the suggestions use, and reads what came back. */
-async function ask (choice: TabTunnelChoice | undefined): Promise<string> {
-  const response = await suggestFetchFor(choice)(URL_ASKED, asked())
+async function ask (choice: TabTunnelChoice | undefined, searched?: string): Promise<string> {
+  const response = await suggestFetchFor(choice, searched)(URL_ASKED, asked())
   return await new Response(response.body).text()
 }
 
@@ -75,6 +75,39 @@ describe('how the address bar asks for suggestions', () => {
     lookup.mockClear()
     expect(await ask('nym')).toBe('profile nym')
     expect(lookup).not.toHaveBeenCalled()
+  })
+
+  describe('an engine the person opens only through a tunnel', () => {
+    function siteRoutes (tunnelled: string, everywhere = false): void {
+      setOwnRequests({ everywhere: () => everywhere, isRouted: () => true, tunnel, direct, directSession: () => ({}), siteTunnelled: (origin) => origin === tunnelled, through: async (origin) => origin === tunnelled ? async () => new Response(`site ${origin}`) : undefined })
+    }
+
+    it('is asked in its own tunnel, whatever the whole browser is set to', async () => {
+      for (const everywhere of [false, true]) {
+        siteRoutes('https://suggest.example', everywhere)
+        expect(await ask(undefined)).toBe('site https://suggest.example')
+      }
+      expect(netFetch).not.toHaveBeenCalled()
+    })
+
+    it('is asked in the tunnel of the site searched when suggestions come from another host', async () => {
+      siteRoutes('https://search.example')
+      expect(await ask(undefined, 'https://search.example')).toBe('site https://search.example')
+      expect(netFetch).not.toHaveBeenCalled()
+    })
+
+    it('is not looked up here, since the far end of that tunnel resolves the name', async () => {
+      siteRoutes('https://search.example')
+      atFarEnd.mockImplementation((origin) => origin === 'https://search.example')
+      onTestFinished(() => { atFarEnd.mockImplementation(() => false) })
+      expect(await ask(undefined, 'https://search.example')).toBe('site https://search.example')
+      expect(lookup).not.toHaveBeenCalled()
+    })
+
+    it('leaves an engine with no tunnel as it was', async () => {
+      siteRoutes('https://other.example')
+      expect(await ask(undefined, 'https://search.example')).toBe('net')
+    })
   })
 })
 

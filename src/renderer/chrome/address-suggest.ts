@@ -165,7 +165,7 @@ export function createAddressSuggest (): ChromeModule {
       // Capture: a chosen row's Enter is taken here, before the form's own submit sees it.
       input.addEventListener('keydown', (event) => {
         if (isPrintableKey(event)) lastPrintableKeyAt = Date.now()
-        const intent = keyIntent({ key: event.key, altKey: event.altKey, ctrlKey: event.ctrlKey, metaKey: event.metaKey, shiftKey: event.shiftKey, isComposing: composing || event.isComposing }, { open, selected })
+        const intent = keyIntent({ key: event.key, altKey: event.altKey, ctrlKey: event.ctrlKey, metaKey: event.metaKey, shiftKey: event.shiftKey, isComposing: composing || event.isComposing }, { open, selected, finished: completion !== '' })
         if (intent === null) return
         event.preventDefault()
         if (intent.type === 'move') onMove(intent.step)

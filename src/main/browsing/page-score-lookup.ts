@@ -22,6 +22,7 @@ import type { WebsiteScore } from '../../contracts/index.js'
 import { createMixedScoreClient } from './mixed-score-client.js'
 import type { MixedScoreClient, MixedScoreDeps } from './mixed-score-client.js'
 import { identifierOf, neutralMark } from './page-mark.js'
+import { MARK_LIMITS } from '../../contracts/mark.js'
 import type { PageMark } from './page-mark.js'
 import { contentOfAddress, originOfContentId } from './scheme-content.js'
 import type { SchemeContent, SpellAddress } from './scheme-content.js'
@@ -223,6 +224,7 @@ export function createPageScoreLookup (deps: PageScoreDeps): PageScoreLookup & P
 
   /** The identifier a subject is filed under, and the content and name it stands for where it has them. Undefined when it names nothing. */
   async function markTarget (subject: string, caller: string, how: Asking): Promise<Target | undefined> {
+    if (subject.length > MARK_LIMITS.subjectChars) return undefined
     const identifier = identifierOf(subject.trim())
     if (identifier !== undefined) {
       const id = scoreIdOf(identifier)
@@ -243,13 +245,18 @@ export function createPageScoreLookup (deps: PageScoreDeps): PageScoreLookup & P
     const { client, routed } = how
     const target = await markTarget(subject, caller, how)
     if (target === undefined) return neutralMark('names-nothing')
-    const { verdict, mix } = await client.verdictFor(target.id, undefined, caller)
+    const answered = await client.verdictFor(target.id, undefined, caller)
+    const { verdict } = answered
+    // The warnings and the names the card and the tooltip draw are the browser's to write; the page reads the provider's own.
+    const browser = answered.asBrowserNames ?? answered
+    const { mix } = browser
     switch (verdict.status) {
       case 'judged': {
         const level = verdict.evaluation.trustlessity.level
         if (!isScoreLevel(level) || !await counts(verdict, target, routed)) return neutralMark('not-counted', mix.warnings)
         const marks = deps.marksFor?.(verdict.provider.address)
-        return { why: 'judged', level, provider: verdict.provider.name, look: lookOf(verdict.provider.name, marks?.marks, verdict.evaluation.mark, level, level), warnings: mix.warnings }
+        const named = browser.verdict.status === 'judged' ? browser.verdict.provider.name : verdict.provider.name
+        return { why: 'judged', level, provider: verdict.provider.name, ...(named === verdict.provider.name ? {} : { shownProvider: named }), look: lookOf(named, marks?.marks, verdict.evaluation.mark, level, level), warnings: mix.warnings }
       }
       case 'off':
         return neutralMark('no-provider')

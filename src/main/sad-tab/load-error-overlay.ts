@@ -50,7 +50,7 @@ export const loadErrorOverlay: OverlayDef = {
   closeOn: { blur: false, tabSwitch: true, navigation: false, layout: false },
   keep: 'fresh',
   height: { min: 160, max: 320 },
-  attach: ({ window, close }: OverlayWindow): OverlayHandler => {
+  attach: ({ window, services, close }: OverlayWindow): OverlayHandler => {
     let tabId: string | null = null
     /** The note of the failure the sheet on screen is about, when it offers a report. */
     let problem: string | undefined
@@ -66,7 +66,8 @@ export const loadErrorOverlay: OverlayDef = {
         const address = state.tabs.find((tab) => tab.id === tabId)?.displayUrl ?? ''
         const relay = asked.relay === undefined ? undefined : { word: asked.relay, provider: providerName(currentNameRelayStatus().provider) }
         const text = loadErrorText(asked.code, asked.refusal, relay, asked.bridge, foundDomainOfUrl(asked.url))
-        if (mayBeOrivonsFailure(asked)) problem = noted.once(`${tabId ?? ''} ${String(asked.code)} ${asked.url}`, () => noteProblem(loadErrorProblem(text, asked)))
+        // A kiosk opens no page of Orivon's own, so no report is offered there.
+        if (!services.kiosk && mayBeOrivonsFailure(asked)) problem = noted.once(`${tabId ?? ''} ${String(asked.code)} ${asked.url}`, () => noteProblem(loadErrorProblem(text, asked, services.isPrivate)))
         return { ...text, address: address.slice(0, ADDRESS_LIMIT), note: asked.again ? TRIES_AGAIN : '', name: asked.name, canReport: problem !== undefined }
       },
       request: (command) => {

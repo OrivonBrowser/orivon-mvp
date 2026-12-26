@@ -100,6 +100,8 @@ export interface StoredTask {
   readonly interrupted?: true
   /** How the call to the model that ended a failed task ended it: `limit` is every limit but the budget's, which is `budget`. */
   readonly error?: FailureEnd
+  /** The model stopped its last step at its output limit, so the task ended with that step unfinished. */
+  readonly cut?: true
   /** How many of its requests to the model ran in each mode the person had put the agent in (`modes.ts`): counts only, absent when it was not told. */
   readonly modes?: ModeCounts
 }

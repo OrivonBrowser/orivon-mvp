@@ -6,6 +6,7 @@ import { defineConfig } from 'electron-vite'
 import { build, normalizePath, type Plugin } from 'vite'
 import { aliasPattern, aliasTarget, buildAliasEntries, isShimSource, shimEsbuild, shimRoot, shimTypeScript } from './scripts/build/shim-package.js'
 import { asciiOutput } from './scripts/build/bundles/ascii-output-plugin.js'
+import { strictInPage } from './scripts/build/bundles/strict-in-page-plugin.js'
 import { privacyNotice } from './scripts/build/bundles/privacy-notice-plugin.js'
 import { licenceNotices } from './scripts/build/bundles/licence-notices-plugin.js'
 import { buildCommit } from './scripts/build/build-commit.js'
@@ -256,7 +257,7 @@ export default defineConfig({
     // decides a bare Node specifier is a builtin with nothing to bundle --
     // its own header has the full reasoning. Order after pageBufferPackage
     // is not load-bearing (different id, `enforce: 'post'` besides).
-    plugins: [shimTypeScript(), pageBufferPackage(), shimNodeSpecifiers(), wrapSandboxedPreloadBody(), licenceNotices(root), asciiOutput()],
+    plugins: [shimTypeScript(), pageBufferPackage(), shimNodeSpecifiers(), strictInPage(), wrapSandboxedPreloadBody(), licenceNotices(root), asciiOutput()],
     esbuild: shimEsbuild,
     // Mirrors main's own `define` above: src/preload/sign-in-identity.ts
     // reads this same compiled-in flag for its test-only host seam, so the

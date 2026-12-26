@@ -117,6 +117,8 @@ export function heldSettings (key: TunnelKind): ReadonlyMap<SettingKey, SettingV
     ['network.tunnel.everywhere', true],
     ['network.route.kind', key],
     ['network.route.proxy', ''],
+    // The nodes and the light clients would otherwise connect directly, past the tunnel the window is held to.
+    ['network.tunnel.nodes', true],
     ['web3.ethServers', 'orivon'],
     ['web3.ethRpcs', ''],
     ['web3.ethBeacon', ''],

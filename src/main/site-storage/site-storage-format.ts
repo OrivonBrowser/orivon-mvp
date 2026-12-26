@@ -258,18 +258,42 @@ export function parseLocalStorage (text: string): Parsed<ReadonlyArray<readonly 
 }
 
 const MAX_KEY_DEPTH = 500
+/** The places a key may come to, a shared array counted each time it appears: what IndexedDB would walk to store it. */
+const MAX_KEY_PARTS = 1_000_000
+
+/** How many places a key array comes to, and how deep it goes. */
+interface KeyShape { readonly parts: number, readonly height: number }
+const LEAF: KeyShape = { parts: 1, height: 0 }
+
+/** The shape of `value` as a key, or undefined when it is not one. Each array is walked once (`seen`): a decoded key may share arrays, and a walk of each appearance doubles at every level. */
+function keyShape (value: unknown, ancestors: readonly object[], seen: Map<object, KeyShape>): KeyShape | undefined {
+  if (typeof value === 'number') return Number.isNaN(value) ? undefined : LEAF
+  if (typeof value === 'string') return LEAF
+  if (typeof value !== 'object' || value === null) return undefined
+  if (value instanceof Date) return Number.isFinite(value.getTime()) ? LEAF : undefined
+  if (value instanceof ArrayBuffer || ArrayBuffer.isView(value)) return LEAF
+  if (!Array.isArray(value) || ancestors.includes(value)) return undefined
+  const known = seen.get(value)
+  if (known !== undefined) return ancestors.length + known.height <= MAX_KEY_DEPTH ? known : undefined
+  if (ancestors.length >= MAX_KEY_DEPTH) return undefined
+  const inside = [...ancestors, value]
+  let parts = 1
+  let height = 1
+  for (let at = 0; at < value.length; at++) {
+    const item = at in value ? keyShape((value as unknown[])[at], inside, seen) : undefined
+    if (item === undefined) return undefined
+    parts += item.parts
+    height = Math.max(height, item.height + 1)
+    if (parts > MAX_KEY_PARTS) return undefined
+  }
+  const shape = { parts, height }
+  seen.set(value, shape)
+  return shape
+}
 
 /** Whether `value` is a key IndexedDB accepts: a number that is not NaN, a string, a valid Date, binary data, or an array of such keys. */
-export function isIndexedDbKey (value: unknown, ancestors: readonly object[] = []): boolean {
-  if (typeof value === 'number') return !Number.isNaN(value)
-  if (typeof value === 'string') return true
-  if (typeof value !== 'object' || value === null) return false
-  if (value instanceof Date) return Number.isFinite(value.getTime())
-  if (value instanceof ArrayBuffer || ArrayBuffer.isView(value)) return true
-  if (!Array.isArray(value) || ancestors.length >= MAX_KEY_DEPTH || ancestors.includes(value)) return false
-  const inside = [...ancestors, value]
-  for (let at = 0; at < value.length; at++) if (!(at in value) || !isIndexedDbKey((value as unknown[])[at], inside)) return false
-  return true
+export function isIndexedDbKey (value: unknown): boolean {
+  return keyShape(value, [], new Map()) !== undefined
 }
 
 /** Whether `value` holds a valid key at `keyPath`: what a store with a key path and no key counter needs of every value. */

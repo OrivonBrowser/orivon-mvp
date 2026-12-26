@@ -59,7 +59,8 @@ export type Refusal = 'unknown' | 'private-window' | 'ending' | 'restarting' | '
 
 export type AcquireResult =
   | { readonly ok: true, readonly adapter: HostProcessAdapter }
-  | { readonly ok: false, readonly reason: Refusal | 'failed', readonly detail?: string }
+  /** `stopped`: the pool itself put the host to sleep or ended it while it opened, so it is no host that could not open. */
+  | { readonly ok: false, readonly reason: Refusal | 'failed', readonly detail?: string, readonly stopped?: true }
 
 /** One host the pool holds. */
 export interface HostReading {

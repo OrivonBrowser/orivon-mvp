@@ -59,6 +59,7 @@ describe('RouteStore', () => {
     const path = fileIn()
     const store = new RouteStore(path)
     store.setEntry('http://127.0.0.1:8080', 'nym')
+    store.setEntry('http://news.example', 'off')
     expect(store.has('http://127.0.0.1:8080')).toBe(true)
     expect(JSON.parse(readFileSync(path, 'utf8')).origins).toEqual([])
   })
@@ -277,13 +278,18 @@ describe('website origins in the store', () => {
     expect(parseRoutes(JSON.stringify({ version: 1, origins: [], apart: {} }))).toBeUndefined()
   })
 
-  it('keeps a plain-http website out of the file, and in memory for the run', () => {
+  it('keeps the tunnel chosen for a plain-http website across a restart, and nothing of its storage', () => {
     const path = fileIn()
     const store = new RouteStore(path)
     store.setEntry('http://news.example', 'nym')
     store.keepApart('http://news.example', 'nym')
     expect(store.stateOf('http://news.example')).toBe('nym')
-    expect(JSON.parse(readFileSync(path, 'utf8'))).toMatchObject({ origins: [], via: {}, apart: [], apartProxy: [], apartIntegration: [], apartDirect: [] })
+    expect(JSON.parse(readFileSync(path, 'utf8'))).toMatchObject({ origins: ['http://news.example'], via: {}, apart: [], apartProxy: [], apartIntegration: [], apartDirect: [] })
+    store.setEntry('http://shop.example', 'socks5')
+    expect(new RouteStore(path).stateOf('http://shop.example')).toBe('socks5')
+    expect(new RouteStore(path).stateOf('http://news.example')).toBe('nym')
+    store.setEntry('http://video.example', 'integration')
+    expect(new RouteStore(path).stateOf('http://video.example')).toBe('integration')
   })
 
   it('does not write over an unreadable file when the record of storage changes', () => {

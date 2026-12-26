@@ -65,10 +65,11 @@ export function firstVisitBeforeRequest (deps: HookDeps): (details: OnBeforeRequ
     // Called before the request goes on, so that the commit of its document cannot be missed.
     const address = followAddress(contents, origin, details.url)
     // The request is never held: the page loads as an ordinary website while the visit reads the manifest beside it.
+    // The screens are built now, so that a tab that leaves while the origin is looked up is seen leaving.
+    const screens = setup(contents, details.url)
     void visit.kindOf(origin).then(async (kind) => {
-      if (kind !== 'first') return
-      const screens = setup(contents, details.url)
       if (screens === undefined) return
+      if (kind !== 'first' || screens.moved()) { screens.end(); return }
       const host: SetupHost = { ...tabHost(screens, address.now), uncheckedPage: uncheckedPageOf(contents, origin), servedUnder: async () => contents.isDestroyed() ? undefined : await loadedUnderOrigin(origin, contents.id) }
       const result = await visit.run(origin, details.url, callerFor(contents, screens, deps.windowForSender), host, screens.signal)
       // A reload or a link inside the origin is the visit already running; the person's dismissal stands for the run.

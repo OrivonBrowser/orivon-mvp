@@ -107,11 +107,11 @@ export interface CreateBrokerOptions extends RouteBrokerOptions {
   readonly ownAddress?: (address: string) => boolean
   /**
    * Only a host instance's net carries it. Told the broker's own reason (`ConnectDenialReason`: never an app-visible word) when a `connectSecure` is refused for what the name answered or for the
-   * pattern it matched, once for each refused dial, so the browser can say why in its own record. Told nothing of the host, the address or the origin: the app is refused as `denied` either way.
+   * pattern it matched, once for each refused dial, so the browser can say why in its own record. Told nothing of the host, the address or the origin: the app is told `denied`, or for what the name answered what it is told of a name that does not exist (`capabilities/name-not-found.ts`).
    */
   readonly answerRefused?: (reason: ConnectDenialReason) => void
   /** `orivon.net.lookup`'s real DNS call (d-0030) -- ../adapters/node-adapters.ts's `resolveLookup`. */
-  readonly resolveLookup: (hostname: string) => Promise<readonly LookupAddress[]>
+  readonly resolveLookup: (hostname: string, asker?: string) => Promise<readonly LookupAddress[]>
   /** How `orivon.net.resolve` asks DNS; absent, it is refused (./dns/options.ts). */
   readonly dns?: DnsResolveOptions
   /** This computer's network cards as `os.networkInterfaces` lists them, read per call; absent, `net.localAddresses` answers none. */
@@ -135,9 +135,8 @@ export interface CreateBrokerOptions extends RouteBrokerOptions {
   /**
    * Where `GrantLedger`'s version floor survives a restart (A57,
    * `docs/open-questions.md`). Optional so every existing caller of this
-   * function -- every test in this codebase constructs `createBroker`
-   * with no persistence in mind -- keeps working unchanged: omitting it is
-   * exactly today's in-memory-only behaviour, not a degraded mode.
+   * function keeps working unchanged: omitting it is the in-memory-only
+   * behaviour, not a degraded mode.
    */
   readonly ledgerStorage?: LedgerStorage
   /** Where remembered standard-code grants survive a restart. Omitted, they live in memory only, as in a private window. */

@@ -7,7 +7,7 @@ import type { TLSSocket } from 'node:tls'
 import { gzipSync } from 'node:zlib'
 import { afterEach, describe, expect, it } from 'vitest'
 import { createRunCertificate } from '../serve/certificate.js'
-import { DirectAnswerRefused, createDirectFetch } from '../direct-fetch.js'
+import { DirectAnswerRefused, createDirectFetch, targetOf } from '../direct-fetch.js'
 import { RECORD_FETCH_OPTIONS } from '../record-fetch-options.js'
 
 // An EXACT SAN, not the real run certificate's own `*.eth` wildcard: Node's
@@ -359,5 +359,30 @@ describe('createDirectFetch -- allowHttp, opted into for a record that names a p
     const response = await http(`http://${HOST}:${String(address.port)}/x`, undefined, ['127.0.0.1'])
     expect(await response.text()).toBe('plain')
     expect(seenHost).toBe(`${HOST}:${String(address.port)}`)
+  })
+
+  it('reaches a plain-http server named by an address literal at that address, and refuses a literal that is not public', async () => {
+    await expect(createDirectFetch({ allowHttp: true })('http://[::1]/', undefined, ['93.184.216.34'])).rejects.toThrow(/refuses to dial/)
+    plain = createPlainServer((_req, res) => { res.writeHead(200).end('literal') })
+    await new Promise<void>((resolve) => { plain!.listen(0, '127.0.0.1', resolve) })
+    const address = plain.address()
+    if (address === null || typeof address === 'string') throw new Error('no port')
+    const response = await createDirectFetch({ allowHttp: true, fixture: { ca: cert.certPem } })(`http://127.0.0.1:${String(address.port)}/`, undefined, ['127.0.0.1'])
+    expect(await response.text()).toBe('literal')
+  })
+})
+
+describe('the name a connection is made to', () => {
+  it('is the address itself for an IPv6 or IPv4 literal, with no TLS server name, so the certificate is checked against the address', () => {
+    expect(targetOf('[2606:4700:4700::1111]')).toEqual({ hostname: '2606:4700:4700::1111' })
+    expect(targetOf('93.184.216.34')).toEqual({ hostname: '93.184.216.34' })
+  })
+
+  it('is the name, offered as the TLS server name, for a host that is a name', () => {
+    expect(targetOf(HOST)).toEqual({ hostname: HOST, servername: HOST })
+  })
+
+  it('refuses a literal the fence would not dial, whatever addresses were given', async () => {
+    await expect(createDirectFetch()('https://[::1]/', undefined, ['93.184.216.34'])).rejects.toThrow('refuses to dial')
   })
 })

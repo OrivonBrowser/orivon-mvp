@@ -6,8 +6,8 @@ import type { TcpServer } from '../../../../contracts/index.js'
 import { SWARM_API_PORT } from '../declaration.js'
 import { pageStorage } from '../../reader/tests/page-storage.test-helpers.js'
 
-const wired = vi.hoisted(() => ({ start: undefined as undefined | (() => Promise<unknown>), beforeNodeStarts: vi.fn(async (): Promise<void> => { throw new Error('past the port') }), startSwarmNode: vi.fn(async () => { throw new Error('the node is not run here') }) }))
-vi.mock('../lifecycle.js', () => ({ createNodeLifecycle: (deps: { start: () => Promise<unknown> }) => { wired.start = deps.start; return { ensure: async () => undefined, touch: () => {} } } }))
+const wired = vi.hoisted(() => ({ start: undefined as undefined | (() => Promise<unknown>), busy: undefined as undefined | (() => boolean), beforeNodeStarts: vi.fn(async (): Promise<void> => { throw new Error('past the port') }), startSwarmNode: vi.fn(async () => { throw new Error('the node is not run here') }) }))
+vi.mock('../lifecycle.js', () => ({ createNodeLifecycle: (deps: { start: () => Promise<unknown>, busy?: () => boolean }) => { wired.start = deps.start; wired.busy = deps.busy; return { ensure: async () => undefined, touch: () => {} } } }))
 vi.mock('../node-page.js', () => ({ keptInStorage: () => false, startSwarmNode: wired.startSwarmNode }))
 vi.mock('../../node/import-offered.js', () => ({
   KEY_SECRET_NAME: 'key-secret',
@@ -67,5 +67,13 @@ describe('the Swarm node page at a start of its node', () => {
     await vi.waitFor(() => { expect(page.condition).toHaveBeenCalledWith('port') })
     await expect(page.start()).rejects.toThrow('past the port')
     expect(page.listen).toHaveBeenCalledTimes(1)
+  }, 30_000)
+
+  it('holds the node up while an upload is going through it', async () => {
+    await pageOver(async () => server())
+    expect(wired.busy?.()).toBe(false)
+    const { UploadJobs } = await import('../../publisher/uploads.js')
+    vi.spyOn(UploadJobs.prototype, 'sendingThroughBuiltIn').mockReturnValue(true)
+    expect(wired.busy?.()).toBe(true)
   }, 30_000)
 })

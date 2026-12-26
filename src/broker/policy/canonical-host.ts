@@ -49,6 +49,14 @@ export function normalizeHost (value: string): string {
   return text
 }
 
+/** The endings only a private network answers for (RFC 6762, 8375, and what home routers and intranets hand out). */
+export const PRIVATE_SUFFIXES: readonly string[] = Object.freeze(['local', 'localhost', 'internal', 'home.arpa', 'lan', 'home', 'corp'])
+
+/** True for a name, as `normalizeHost` writes it, that means something only inside a network: a single label, or one of `PRIVATE_SUFFIXES`. */
+export function isPrivateNetworkName (name: string): boolean {
+  return !name.includes('.') || PRIVATE_SUFFIXES.some((suffix) => name.endsWith(`.${suffix}`))
+}
+
 /**
  * True only for a host made of characters DNS and this file both understand.
  *

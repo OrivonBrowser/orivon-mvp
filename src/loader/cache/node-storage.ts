@@ -22,6 +22,7 @@ import { beginArea, clearArea, openStagedFile, replaceByLink, stageCopyOf, stage
 import { listOriginsWithRecord, listRecords } from './list-records.js'
 import { noteIfEarlierForm, whenPinFormatSettled } from './pin-format.js'
 import { renameOver } from './rename-over.js'
+import { makeRoom } from './make-room.js'
 import { parsePending } from '../pending-consent.js'
 
 function appRoot (appsDir: string, origin: string): string {
@@ -343,11 +344,14 @@ export function nodeLoaderStorageIn (appsDir: string): LoaderStorage {
       await writeOrRemove(appsDir, origin, fullCheckMarkPath(appsDir, origin), marked ? {} : undefined)
     },
     writeAsset: async (origin, path, content) => {
-      const resolved = resolveAssetPath(codeRoot(appsDir, origin), path)
+      const root = codeRoot(appsDir, origin)
+      const resolved = resolveAssetPath(root, path)
+      await makeRoom(root, resolved)
       await writeAtomically(appsDir, origin, resolved, content)
     },
     beginStaging: async (origin) => await beginArea(stagingFolder(appsDir, origin)),
     openStaged: async (origin, area) => await openStagedFile(stagingFolder(appsDir, origin), area),
+    discardStaged: async (origin, id) => { await rm(stagedFilePath(stagingFolder(appsDir, origin), id), { force: true }) },
     readStaged: async (origin, id) => {
       try {
         return await fileStream(stagedFilePath(stagingFolder(appsDir, origin), id))
@@ -356,7 +360,9 @@ export function nodeLoaderStorageIn (appsDir: string): LoaderStorage {
       }
     },
     commitStaged: async (origin, id, path) => {
-      const resolved = resolveAssetPath(codeRoot(appsDir, origin), path)
+      const root = codeRoot(appsDir, origin)
+      const resolved = resolveAssetPath(root, path)
+      await makeRoom(root, resolved)
       await mkdir(dirname(resolved), { recursive: true })
       await renameOver(stagedFilePath(stagingFolder(appsDir, origin), id), resolved)
     },

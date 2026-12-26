@@ -31,6 +31,17 @@ describe('parseOmniboxInput', () => {
     })
   })
 
+  it('a Web3 address with a space in its path or query is opened, never searched', () => {
+    const release = claimPackageSchemes(IPFS_DECLARATION)
+    try {
+      expect(parseOmniboxInput('ipfs://QmYwAPJzv5CZsnA625s3Xf2nemtYgPpHdWEz79ojWnPbdG/My docs/a b.pdf?q=c d'))
+        .toEqual({ kind: 'url', url: 'https://ipfs.orivon/QmYwAPJzv5CZsnA625s3Xf2nemtYgPpHdWEz79ojWnPbdG/My%20docs/a%20b.pdf?q=c%20d' })
+      expect(parseOmniboxInput('ipfs://QmYwAPJzv5CZsnA625s3Xf2nemtYgPpHdWEz79ojWnPbdG is what', () => false, searchAt).kind).toBe('search')
+    } finally {
+      release()
+    }
+  })
+
   it('a typed ipfs:// or ipns:// address loads from its scheme endpoint, whatever its case, while the package that serves them has its rows in the registry', () => {
     const release = claimPackageSchemes(IPFS_DECLARATION)
     try {

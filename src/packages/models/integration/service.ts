@@ -141,6 +141,14 @@ export function createModelService (deps: ServiceDeps): ModelService {
     return DONE
   }
 
+  /** Whether a plan connection other than `except` holds the account. */
+  async function connected (plan: PlanPort, subject: string, except?: string): Promise<boolean> {
+    for (const existing of store.list()) {
+      if (existing.kind === PLAN_KIND && existing.id !== except && await plan.subjectOf(existing.id) === subject) return true
+    }
+    return false
+  }
+
   /** What a completed sign-in makes: the connection signed in again, or a new one. */
   async function signedIn (plan: PlanPort, id: string | undefined, tokens: Parameters<PlanPort['keep']>[1]): Promise<SignInState> {
     const discard = async (words: string): Promise<SignInState> => {
@@ -149,14 +157,15 @@ export function createModelService (deps: ServiceDeps): ModelService {
     }
     if (id !== undefined) {
       // Another account's sign-in never replaces this one's: the connection, its usage and its place in the order are the first account's.
-      if (tokens.subject !== await plan.subjectOf(id)) return await discard('that is another account than this connection\'s')
+      // Where the stored record cannot be read the account is unknown: the sign-in is taken, unless another connection holds that account.
+      const subject = await plan.subjectOf(id)
+      if (subject !== undefined && tokens.subject !== subject) return await discard('that is another account than this connection\'s')
+      if (subject === undefined && await connected(plan, tokens.subject, id)) return await discard('that account is already connected')
       if (!await plan.keep(id, tokens)) return await discard('the sign-in could not be kept on this computer')
       health.forget(id)
       return { status: 'done' }
     }
-    for (const existing of store.list()) {
-      if (existing.kind === PLAN_KIND && await plan.subjectOf(existing.id) === tokens.subject) return await discard('that account is already connected')
-    }
+    if (await connected(plan, tokens.subject)) return await discard('that account is already connected')
     const made = store.add({ kind: PLAN_KIND, name: plan.name, baseUrl: plan.address, billing: 'subscription', models: plan.models })
     if (!made.ok) return await discard(made.reason === 'too-many' ? 'there are as many connections as are kept' : 'the connection could not be made')
     if (!await plan.keep(made.connection.id, tokens)) {

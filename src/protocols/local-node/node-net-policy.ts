@@ -9,7 +9,10 @@ import { canonicalAddress, isPublicUnicast } from '../../broker/policy/address.j
 
 /** Sockets the node opens: its peers' connections and its resolver's datagram sockets. */
 export const MAX_SOCKETS = 300
-/** Connections accepted on its listeners, counted apart so that a read of its API never takes a peer's place. */
+/**
+ * Connections accepted on one listener. Each listener counts its own, apart from the others and from the sockets the node opens: a peer on a published port never takes a place
+ * of the node's API, nor a read of the API a peer's.
+ */
 export const MAX_ACCEPTED = 128
 export const MAX_LISTENERS = 4
 export const MAX_ANSWERS = 64
@@ -98,12 +101,11 @@ function sendingAtOnce (socket: TcpSocket): TcpSocket {
 
 /**
  * `net` held to `limits`: a connect or a datagram bind past the sockets limit, and a listen past the listeners limit, is refused `limit` before it reaches `net`; a connection
- * accepted past the accepted limit is closed at once; a lookup answers at most `limits.answers` addresses. A place is given back when its handle closes or ends, and when the
+ * accepted past its listener's accepted limit is closed at once; a lookup answers at most `limits.answers` addresses. A place is given back when its handle closes or ends, and when the
  * open that took it fails. Whatever `net` refuses it refuses as before: the grants are its own. Each connection the node opens sends at once (`sendingAtOnce`).
  */
 export function limitNet (net: SocketNet, limits: NetLimits = NODE_NET_LIMITS): SocketNet {
   const sockets = new Budget(limits.sockets, 'sockets')
-  const accepted = new Budget(limits.accepted, 'accepted connections')
   const listeners = new Budget(limits.listeners, 'listeners')
   /** Takes a place of `budget` for the handle `open` makes, and gives it back if making it fails. */
   async function counted<T extends Handle> (budget: Budget, open: () => Promise<T>): Promise<T> {
@@ -120,7 +122,7 @@ export function limitNet (net: SocketNet, limits: NetLimits = NODE_NET_LIMITS): 
   return {
     ...(net.bindSource === undefined ? {} : { bindSource: net.bindSource }),
     connect: async (options) => sendingAtOnce(await counted(sockets, async () => await net.connect(options))),
-    listen: async (options) => admitting(await counted(listeners, async () => await net.listen(options)), accepted),
+    listen: async (options) => admitting(await counted(listeners, async () => await net.listen(options)), new Budget(limits.accepted, 'accepted connections')),
     udpBind: async (options) => await counted(sockets, async () => await net.udpBind(options)),
     lookup: async (options) => (await net.lookup(options)).slice(0, limits.answers)
   }

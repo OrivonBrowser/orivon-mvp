@@ -122,6 +122,27 @@ describe('where the third-party tunnel leaves', () => {
   })
 })
 
+describe('whoever holds connections of its own through a tunnel', () => {
+  it('hears that the tunnel of an integration came or went, and that the person\'s own address was switched off or on', () => {
+    const { routes } = service('nym')
+    let off = false
+    const both = tunnels(TOR)
+    routes.followThirdPartyTunnels({ ...both.source, ownOff: () => off })
+    const gone: string[] = []
+    routes.onTunnelGone((kind) => { gone.push(kind) })
+
+    both.set()
+    expect(gone).toEqual(['integration'])
+    both.set(TOR)
+    expect(gone).toEqual(['integration', 'integration'])
+    off = true
+    both.set(TOR)
+    off = false
+    both.set(TOR)
+    expect(gone.slice(2)).toEqual(['socks5', 'socks5'])
+  })
+})
+
 describe('the setting that chose the installed tunnel', () => {
   it('stays as saved while that tunnel is not on, refusing, and goes through it once it is', () => {
     const { routes } = service('integration', true)

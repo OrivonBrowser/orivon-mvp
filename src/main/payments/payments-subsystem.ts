@@ -10,6 +10,7 @@ import type { IntegrationEntry } from '../../integrations/registry-model.js'
 import { BITCOIN_ASSET } from '../../payments/assets.js'
 import type { EthereumNetwork } from '../../payments/assets.js'
 import type { Facilitator } from '../../payments/facilitator.js'
+import { createFeePrices } from '../../payments/fee-prices.js'
 import { NO_RULES } from '../../payments/rules.js'
 import type { PaymentRules, RuleContext } from '../../payments/rules.js'
 import { untilAborted } from '../../payments/compose.js'
@@ -63,6 +64,7 @@ import { createPrices } from './network-cost.js'
 import { NO_JUDGE, payeeJudge } from './payee-judge.js'
 import { reasonWords } from './payments-view.js'
 import { createSiteNonces } from './site-nonces.js'
+import type { CryptoMoney } from '../wallet/crypto-money.js'
 import { createPaymentRulesSettings } from './payment-rules-settings.js'
 import type { PaymentRulesSettings } from './payment-rules-settings.js'
 import { createPaymentRulesStore, paymentRulesPath } from './payment-rules-store.js'
@@ -98,6 +100,8 @@ export interface PaymentsServices {
   readonly portsFor: (origin: string) => PaymentPorts
   /** Whether `address` holds code on `network`, proven by the light client and read from that network's own servers; null when it cannot be read. Carries the address and the network alone. */
   readonly codeAt: (origin: string, address: string, network: EthereumNetwork, signal: AbortSignal) => Promise<boolean | null>
+  /** How a fee and a dollar limit are worth in an ask's unit, from the prices read with what the person holds (`fee-prices.ts`). */
+  readonly ruleContext: (unit: StoredPayment['unit']) => RuleContext
   /** The rules the person set per payment type: what a ranking judges a route by. */
   readonly rules: () => PaymentRules
   /** The person's order of facilitators, most preferred first: what a ranking prefers a route by. */
@@ -233,17 +237,27 @@ export function createPaymentsServices (options: PaymentsOptions): PaymentsServi
   }
   const rules = options.rules ?? createPaymentRulesStore({ path: null })
   const ruleSettings = createPaymentRulesSettings({ store: rules, facilitatorIds: registry.rowIds, shielding: registry.shielding })
+  // A price the Crypto of a coin gives with an amount is what a fee and a dollar limit are worked out with.
+  const feePrices = createFeePrices(options.now)
+  const pricing = <M extends Pick<CryptoMoney, 'holdings'>>(made: M | undefined): M | undefined => made === undefined ? undefined : {
+    ...made,
+    holdings: async (sources: Parameters<CryptoMoney['holdings']>[0], assets: readonly string[]) => {
+      const answer = await made.holdings(sources, assets)
+      if (answer.ok) for (const held of answer.value.holdings) if (held.usd !== undefined) feePrices.note(held.asset, held.usd)
+      return answer
+    }
+  }
   const holdings = createHoldings({
     testNetworks: options.testNetworks,
     ...(options.log === undefined ? {} : { log: options.log }),
     ethereumPaying: async (origin, network) => await payingBalancesOf({
       chainId: portsFor(origin).eth.chainId,
-      money: (code, signal) => options.money(code, origin, signal),
+      money: (code, signal) => pricing(options.money(code, origin, signal)),
       source: async (code, signal) => await source(code, { origin, background: true }, signal)
     }, network, AbortSignal.timeout(ETHER_READ_MS), options.log),
     // The sheet waits for the holdings, the Ethereum routes with them: one budget for the whole read.
     bitcoinSpendable: async (origin) => await readSpendable({
-      money: (code, signal) => options.money(code, origin, signal),
+      money: (code, signal) => pricing(options.money(code, origin, signal)),
       speller: (code) => options.readers()?.service.speller(code),
       source: async (code, signal) => await source(code, { origin, background: true }, signal)
     }, BITCOIN_ASSET, AbortSignal.timeout(options.bitcoinReadMs ?? COIN_READ_MS))
@@ -273,6 +287,7 @@ export function createPaymentsServices (options: PaymentsOptions): PaymentsServi
       }
     },
     rules: rules.rules,
+    ruleContext: feePrices.context,
     priority: registry.priority,
     ruleSettings,
     siteNonces: createSiteNonces(nonces),
@@ -294,7 +309,7 @@ let environment: PaymentsEnvironment | undefined
 let started: PaymentsServices | undefined
 let runner: PaymentRunner | undefined
 
-/** What the person's rules are and how a fee is priced in the ask's unit. With none provided the rules are the ones the person set (`services.rules`, the rules file), and a fee that cannot be priced breaks a max-fee rule. */
+/** What the person's rules are and how a fee is priced in the ask's unit. With none provided the rules are the ones the person set (`services.rules`, the rules file), fees are priced from the prices the Cryptos gave with what the person holds, and a fee that cannot be priced breaks a max-fee rule. */
 export interface PaymentRulesSource {
   readonly rules: () => PaymentRules
   readonly ruleContext: (unit: StoredPayment['unit']) => RuleContext
@@ -303,7 +318,7 @@ export interface PaymentRulesSource {
 /** The rules the person set, read from the services at each call, and none before they start. */
 export const storedRules = (services: () => PaymentsServices | undefined): PaymentRulesSource => ({
   rules: () => services()?.rules() ?? NO_RULES,
-  ruleContext: (unit) => ({ unit, priceFee: (fee) => fee.amount === 0n ? 0n : undefined })
+  ruleContext: (unit) => services()?.ruleContext(unit) ?? { unit, priceFee: (fee) => fee.amount === 0n ? 0n : undefined }
 })
 
 let rulesSource: PaymentRulesSource = storedRules(() => started)
@@ -323,9 +338,14 @@ export function resumePayments (): void {
   runner?.resume()
 }
 
-const realDelay = async (ms: number, signal: AbortSignal): Promise<void> => await new Promise<void>((resolve) => {
-  const timer = setTimeout(resolve, ms)
-  signal.addEventListener('abort', () => { clearTimeout(timer); resolve() }, { once: true })
+export const realDelay = async (ms: number, signal: AbortSignal): Promise<void> => await new Promise<void>((resolve) => {
+  const done = (): void => {
+    clearTimeout(timer)
+    signal.removeEventListener('abort', done)
+    resolve()
+  }
+  const timer = setTimeout(done, ms)
+  signal.addEventListener('abort', done, { once: true })
 })
 
 /** Told once the shell exists. Until then the person has test networks off and no receipt is read through the light client. */
@@ -378,6 +398,8 @@ export const paymentsSubsystem: Subsystem = {
       facilitatorFor: (facilitatorId, origin) => services.facilitators(origin).find((facilitator) => facilitator.id === facilitatorId) ?? dev?.facilitatorFor(facilitatorId),
       rules: () => rulesSource.rules(),
       ruleContext: (unit) => rulesSource.ruleContext(unit),
+      // The prices come with what the person holds.
+      readPrices: async (origin) => { await services.holdings(origin) },
       ...services.holds === undefined ? {} : { holds: services.holds },
       tabIsLive: (sender, origin) => environment?.tabIsLive(sender, origin) ?? false,
       heldSends: services.heldSends,

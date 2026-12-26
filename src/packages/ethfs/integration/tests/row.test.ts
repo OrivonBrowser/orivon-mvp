@@ -223,6 +223,8 @@ describe('a node that answers wrongly', () => {
     const pointer = chain.addFile('partial', [{ pointer: part, start: 3, end: 8 }])
     const proven = await mountOver([new FakeNode(chain, true)], pointer)
     expect((await pageOf(proven.row, proven.context, proven.answer.mountId)).text).toBe('23456')
+    // What a proof says is true of one block only: no address commits to these bytes, so they are filed under no identity, and named by what they are.
+    expect(proven.answer).toMatchObject({ identity: null, version: expect.stringMatching(/^[0-9a-f]{64}$/) as string })
     const unproven = new FakeNode(chain)
     expect(await mountOver([unproven], pointer)).toMatchObject({ answer: { mountId: null, problem: 'unavailable' }, opened: ['with', 'only'] })
     const later = await mountOver([unproven, new FakeNode(chain, true)], pointer)

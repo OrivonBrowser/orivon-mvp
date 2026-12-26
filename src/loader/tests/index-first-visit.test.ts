@@ -282,6 +282,22 @@ describe('Loader.serveLive', () => {
 })
 
 describe('Loader.serveLive, for where the files come from', () => {
+  it('asks for an ordinary site\'s address again after a look-up that failed, and keeps a passing answer', async () => {
+    let looks = 0
+    const served = vi.fn(async (_bundle: unknown) => {})
+    const loader = createLoader({ fetch: stubFetch(routes()), storage: memoryStorage(), now: () => 1, resolve: async (host) => { looks++; if (looks === 2) throw new Error('offline'); return await PUBLIC_RESOLVER(host) }, serveLive: served })
+    const read = await loader.readManifest(ORIGIN)
+    if (read.kind !== 'app') throw new Error('no app')
+    looks = 1
+    await loader.serveLive(read, undefined, { onBadData: () => {} })
+    const bundle = served.mock.calls[0]?.[0] as { fetchNetwork: (url: string, init: { method: string, headers: Record<string, string>, signal: AbortSignal }) => Promise<{ status: number }> }
+    const ask = async (): Promise<number> => (await bundle.fetchNetwork(`${ORIGIN}/app.js`, { method: 'GET', headers: {}, signal: new AbortController().signal })).status
+    await expect(ask()).rejects.toThrow('could not resolve')
+    expect(await ask()).toBe(200)
+    expect(await ask()).toBe(200)
+    expect(looks).toBe(3)
+  })
+
   it('gives an app on an ordinary site a way to fetch its own files from main, through the install guard, and an app a verifier serves none', async () => {
     const served = vi.fn(async (_bundle: unknown) => {})
     const seen: string[] = []

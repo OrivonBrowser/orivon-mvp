@@ -105,10 +105,18 @@ describe('the items of a stream', () => {
     expect(items[0]).toMatchObject({ id: 'i'.repeat(64), name: 'n'.repeat(64) })
   })
 
-  it('ends the answer as length, without the call, when the arguments are more than an item may carry', async () => {
-    const { items, final } = await drain(of({ type: 'toolcall_end', toolCall: { id: 'c', name: 'n', arguments: { text: 'x'.repeat(70000) } } }))
-    expect(items).toEqual([])
-    expect(final.stopReason).toBe('length')
+  it('ends the answer as length, without the call, when the arguments are more than an item may carry, counted as the service reports it', async () => {
+    const { items, final } = await drain(of(
+      { type: 'toolcall_end', toolCall: { id: 'c', name: 'n', arguments: { text: 'x'.repeat(70000) } } },
+      { type: 'text_delta', delta: 'and more' },
+      { type: 'done', reason: 'toolUse', message: message('toolUse', { usage: { input: 900, output: 17000, cacheRead: 0, cacheWrite: 0 } }) }
+    ))
+    expect(items).toEqual([{ type: 'usage', usage: { inputTokens: 900, outputTokens: 17000 } }])
+    expect(final).toEqual({ stopReason: 'length', usage: { inputTokens: 900, outputTokens: 17000 } })
+  })
+
+  it('is a failure, never a count of nothing, when the stream ends without a stop after a call too long to carry', async () => {
+    await expect(drain(of({ type: 'toolcall_end', toolCall: { id: 'c', name: 'n', arguments: { text: 'x'.repeat(70000) } } }))).rejects.toBeInstanceOf(PiStreamFailure)
   })
 })
 
@@ -236,5 +244,16 @@ describe('a model at work whose output is no item yet', () => {
     expect((await stream.next()).value).toEqual({ type: 'text', text: 'Hi' })
     await stream.return({ stopReason: 'cancelled', usage: { inputTokens: 0, outputTokens: 0 } })
     expect(closed.done).toBe(true)
+  })
+})
+
+describe('a tool call a server wrote loosely', () => {
+  it('is given an id of its own when the server sends none, and a name in the characters a tool name has', async () => {
+    const call = { id: '', name: 'functions.list_files', arguments: {} }
+    const { items } = await drain(of({ type: 'toolcall_end', toolCall: call }, { type: 'toolcall_end', toolCall: call }, { type: 'done', reason: 'toolUse', message: message('toolUse') }))
+    const calls = items.filter((item) => item.type === 'toolCall')
+    expect(calls.map((item) => item.name)).toEqual(['functions_list_files', 'functions_list_files'])
+    expect(new Set(calls.map((item) => item.id)).size).toBe(2)
+    for (const item of items) expect(itemProblem(item)).toBeUndefined()
   })
 })

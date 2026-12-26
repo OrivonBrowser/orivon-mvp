@@ -1,130 +1,104 @@
 import { describe, expect, it } from 'vitest'
 import { PartitionSlots } from '../partition-slots.js'
 
-/** A task that is entered when it starts and ends when told to, so a test can tell "waiting" from "running" without a timer. */
-function held (): { task: () => Promise<void>, started: () => boolean, letGo: () => void } {
-  let started = false
-  let letGo!: () => void
-  const task = async (): Promise<void> => {
-    started = true
-    await new Promise<void>((resolve) => { letGo = resolve })
+/** A read that runs until it is answered or fails. */
+function reads (slots: PartitionSlots) {
+  const open: { site: string, answer: () => void, fail: () => void }[] = []
+  const done: Promise<unknown>[] = []
+  return {
+    ask (site: string, count: number): void {
+      for (let index = 0; index < count; index++) {
+        done.push(slots.run(async () => await new Promise<void>((resolve, reject) => {
+          const read = {
+            site,
+            answer: () => { open.splice(open.indexOf(read), 1); resolve() },
+            fail: () => { open.splice(open.indexOf(read), 1); reject(new Error('no answer')) }
+          }
+          open.push(read)
+        }), undefined, site).catch(() => undefined))
+      }
+    },
+    running: (site: string): number => open.filter((read) => read.site === site).length,
+    async answer (site: string): Promise<void> { open.find((read) => read.site === site)!.answer(); await settle() },
+    async fail (site: string): Promise<void> { open.find((read) => read.site === site)!.fail(); await settle() }
   }
-  return { task, started: () => started, letGo: () => { letGo() } }
 }
 
-const settle = async (): Promise<void> => { for (let i = 0; i < 5; i++) await Promise.resolve() }
+const settle = async (): Promise<void> => { await new Promise((resolve) => setImmediate(resolve)) }
 
-describe('PartitionSlots', () => {
-  it('holds a partition to its share while the slots are free, and runs its other tasks as its own end', async () => {
-    const slots = new PartitionSlots(12, 4)
-    const tasks = Array.from({ length: 6 }, held)
-    const runs = tasks.map(async (one) => await slots.run(one.task, undefined, 'a'))
+describe('a gateway\'s slots, shared by partition', () => {
+  it('gives a site that is alone every slot once its reads are answered', async () => {
+    const node = reads(new PartitionSlots(6, 4))
+    node.ask('a', 20)
     await settle()
-    expect(tasks.map((one) => one.started())).toEqual([true, true, true, true, false, false])
-    tasks[0]!.letGo()
-    await settle()
-    expect(tasks.map((one) => one.started())).toEqual([true, true, true, true, true, false])
-    for (const one of tasks) { await settle(); one.letGo() }
-    await Promise.all(runs)
+    expect(node.running('a')).toBe(4)
+    await node.answer('a')
+    expect(node.running('a')).toBe(6)
   })
 
-  it('leaves a second partition its turn however many tasks the first has hung', async () => {
-    const slots = new PartitionSlots(12, 4)
-    const hung = Array.from({ length: 16 }, held)
-    const runs = hung.map(async (one) => await slots.run(one.task, undefined, 'evil'))
+  it('lends nothing where the share is the most a site ever holds', async () => {
+    const node = reads(new PartitionSlots(6, 4, false))
+    node.ask('a', 20)
     await settle()
-    expect(hung.filter((one) => one.started())).toHaveLength(4)
-    expect(slots.free).toBe(true)
-    const other = held()
-    const asked = slots.run(other.task, undefined, 'victim')
-    await settle()
-    expect(other.started()).toBe(true)
-    other.letGo()
-    await asked
-    for (const one of hung) { await settle(); one.letGo() }
-    await Promise.all(runs)
+    await node.answer('a')
+    expect(node.running('a')).toBe(4)
   })
 
-  it('serves a partition\'s waiting tasks in the order they came, and another partition\'s task is not held behind them', async () => {
-    const slots = new PartitionSlots(2, 1)
-    const order: string[] = []
-    const gates = new Map<string, () => void>()
-    const run = async (name: string, partition: string): Promise<void> => await slots.run(async () => {
-      order.push(name)
-      await new Promise<void>((resolve) => { gates.set(name, resolve) })
-    }, undefined, partition)
-    const runs = [run('a1', 'a'), run('a2', 'a'), run('a3', 'a'), run('b1', 'b')]
+  it('holds a site whose reads get no answer to its share, so another starts at once', async () => {
+    const node = reads(new PartitionSlots(6, 4))
+    node.ask('a', 20)
+    node.ask('b', 2)
     await settle()
-    expect(order).toEqual(['a1', 'b1'])
-    gates.get('a1')!()
-    await settle()
-    expect(order).toEqual(['a1', 'b1', 'a2'])
-    gates.get('a2')!()
-    await settle()
-    expect(order).toEqual(['a1', 'b1', 'a2', 'a3'])
-    for (const name of ['b1', 'a3']) gates.get(name)!()
-    await Promise.all(runs)
+    expect(node.running('a')).toBe(4)
+    expect(node.running('b')).toBe(2)
   })
 
-  it('gives up a task that waits for its partition\'s share when its caller leaves, and keeps the share for the next', async () => {
-    const slots = new PartitionSlots(12, 1)
-    const first = held()
-    const running = slots.run(first.task, undefined, 'a')
-    const leaves = new AbortController()
-    const waiting = held()
-    const given = slots.run(waiting.task, leaves.signal, 'a')
-    const reason = new Error('cancelled')
-    leaves.abort(reason)
-    await expect(given).rejects.toBe(reason)
-    expect(waiting.started()).toBe(false)
-    const next = held()
-    const after = slots.run(next.task, undefined, 'a')
+  it('takes the slots a site borrowed back once its reads stop being answered', async () => {
+    const node = reads(new PartitionSlots(6, 4))
+    node.ask('a', 20)
     await settle()
-    expect(next.started()).toBe(false)
-    first.letGo()
-    await running
-    await settle()
-    expect(next.started()).toBe(true)
-    next.letGo()
-    await after
+    await node.answer('a')
+    await node.fail('a')
+    expect(node.running('a')).toBe(5)
+    await node.fail('a')
+    expect(node.running('a')).toBe(4)
   })
 
-  it('gives up a task that waits for a slot of the whole when its caller leaves, and frees the place it held in its partition', async () => {
+  it('hands the slots that come free to a site that asks while another holds them all, until both have as many', async () => {
+    const node = reads(new PartitionSlots(6, 4))
+    node.ask('a', 40)
+    await settle()
+    await node.answer('a')
+    node.ask('b', 40)
+    await settle()
+    expect(node.running('b')).toBe(0)
+    for (const expected of [1, 2, 3]) {
+      await node.answer('a')
+      expect(node.running('b')).toBe(expected)
+    }
+    await node.answer('a')
+    await node.answer('b')
+    expect([node.running('a'), node.running('b')]).toEqual([3, 3])
+  })
+
+  it('never holds a request made for no partition to a share', async () => {
+    const slots = new PartitionSlots(6, 4)
+    let running = 0
+    for (let index = 0; index < 8; index++) void slots.run(async () => { running++; await new Promise(() => {}) })
+    await settle()
+    expect(running).toBe(6)
+  })
+
+  it('gives up a waiting request whose caller leaves', async () => {
     const slots = new PartitionSlots(1, 1)
-    const other = held()
-    const hog = slots.run(other.task, undefined, 'b')
-    const leaves = new AbortController()
-    const waiting = held()
-    const given = slots.run(waiting.task, leaves.signal, 'a')
-    await settle()
-    leaves.abort(new Error('cancelled'))
-    await expect(given).rejects.toThrow('cancelled')
-    other.letGo()
-    await hog
-    const next = held()
-    const after = slots.run(next.task, undefined, 'a')
-    await settle()
-    expect(next.started()).toBe(true)
-    next.letGo()
-    await after
-    expect(waiting.started()).toBe(false)
+    void slots.run(async () => await new Promise(() => {}), undefined, 'a')
+    const leaving = new AbortController()
+    const waiting = slots.run(async () => 'ran', leaving.signal, 'a')
+    leaving.abort(new Error('left'))
+    await expect(waiting).rejects.toThrow('left')
   })
 
-  it('does not hold a task that names no partition to a share, nor a pool that sets none', async () => {
-    const shared = new PartitionSlots(5, 1)
-    const unnamed = Array.from({ length: 5 }, held)
-    const runs = unnamed.map(async (one) => await shared.run(one.task))
-    const unlimited = new PartitionSlots(5)
-    const alone = Array.from({ length: 5 }, held)
-    const more = alone.map(async (one) => await unlimited.run(one.task, undefined, 'a'))
-    await settle()
-    expect(unnamed.every((one) => one.started())).toBe(true)
-    expect(alone.every((one) => one.started())).toBe(true)
-    for (const one of [...unnamed, ...alone]) one.letGo()
-    await Promise.all([...runs, ...more])
-  })
-
-  it('lets a task in front go before one behind, in a partition\'s own line and in the line of the whole', async () => {
+  it('lets a task in front go before one behind, whether or not it names a partition', async () => {
     const behind = { behind: true }
     for (const partition of [undefined, 'a']) {
       const slots = new PartitionSlots(1, 1)
@@ -150,7 +124,7 @@ describe('PartitionSlots', () => {
   it('forgets a partition once nothing of it runs or waits', async () => {
     const slots = new PartitionSlots(3, 1)
     for (let i = 0; i < 50; i++) await slots.run(async () => {}, undefined, `p${String(i)}`)
-    expect((slots as unknown as { queues: Map<string, unknown> }).queues.size).toBe(0)
+    expect((slots as unknown as { lines: Map<string, unknown> }).lines.size).toBe(0)
   })
 
   it('refuses a share that is not a slot', () => {

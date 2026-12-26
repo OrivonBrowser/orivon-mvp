@@ -2,8 +2,9 @@
 // the DHCP options and DNS domain in the Windows registry, `scutil --dns` on macOS, `LOCALDOMAIN` or `/etc/resolv.conf` elsewhere. Tied to the operating system:
 // it starts `reg.exe` and `scutil` (`execFile`, no shell) and opens a file. A read that fails gives nothing, since a search is a guess.
 
+import { networkInterfaces } from 'node:os'
 import { parseLocalDomain, parseResolvConf, parseScutilDns } from './read-wpad-dns.js'
-import { dhcpScriptAddresses, registryText } from './read-wpad-windows.js'
+import { dhcpScriptAddresses, interfacesUp, registryText } from './read-wpad-windows.js'
 import { nodeFileSystem } from './read-kde-files.js'
 import { registryQuery, regExe, runCommand } from './run-readers.js'
 import type { CommandRunner } from './run-readers.js'
@@ -19,7 +20,11 @@ export interface WpadIo {
   readonly systemRoot?: string | undefined
   /** Where `LOCALDOMAIN` is read; the process's own environment by default. */
   readonly environment?: Readonly<Record<string, string | undefined>>
+  /** The addresses the computer holds now, those of the interfaces that are up. */
+  readonly addresses?: () => readonly string[]
 }
+
+const heldAddresses = (): readonly string[] => Object.values(networkInterfaces()).flatMap((each) => each?.map((one) => one.address) ?? [])
 
 const TCPIP = 'HKLM\\SYSTEM\\CurrentControlSet\\Services\\Tcpip\\Parameters'
 
@@ -31,13 +36,14 @@ export function wpadSource (platform: string, io: WpadIo = {}): WpadSource {
   if (platform === 'win32') {
     const reg = regExe('systemRoot' in io ? io.systemRoot : process.env['SystemRoot'])
     return async () => {
-      const [options, domain, dhcpDomain] = await Promise.all([
+      const [options, leases, domain, dhcpDomain] = await Promise.all([
         quietly(registryQuery(run, reg, `${TCPIP}\\Interfaces`, 'DhcpInterfaceOptions', true)),
+        quietly(registryQuery(run, reg, `${TCPIP}\\Interfaces`, 'DhcpIPAddress', true)),
         quietly(registryQuery(run, reg, TCPIP, 'Domain')),
         quietly(registryQuery(run, reg, TCPIP, 'DhcpDomain'))
       ])
       const domains = [registryText(domain, 'Domain'), registryText(dhcpDomain, 'DhcpDomain')].filter((one): one is string => one !== undefined)
-      return wpadCandidates({ dhcp: dhcpScriptAddresses(options), domains, devolve: true })
+      return wpadCandidates({ dhcp: dhcpScriptAddresses(options, interfacesUp(leases, (io.addresses ?? heldAddresses)())), domains, devolve: true })
     }
   }
   if (platform === 'darwin') {

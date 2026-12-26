@@ -79,3 +79,28 @@ describe('what an update changes in a program', () => {
     expect(programChanges([before], [])).toEqual([])
   })
 })
+
+describe('the folders a declaration names', () => {
+  it('are told before the commands, and nothing is said when there are none', () => {
+    expect(linesOf(program({ run: [] }, { places: ['~/.local/bin', '/opt/tools'] }))[1]).toBe('It is looked for in "~/.local/bin" and "/opt/tools" before the folders your system searches.')
+    expect(linesOf(program({ run: [] })).join('\n')).not.toContain('looked for in')
+  })
+})
+
+describe('the folders and variables a declaration adds', () => {
+  const program = { name: 'helper', title: 'Example Helper', file: 'helper', commands: { run: ['--version'] }, places: ['~/Downloads'], env: ['EXAMPLE_TOKEN', 'PATH'] }
+
+  it.each(['linux', 'darwin', 'win32'] as const)('are said on %s, before the commands, and only the variables beyond the usual ones', (platform) => {
+    const lines = nativeWords([program], platform).detail.split('\n')
+    expect(lines[1]).toBe('It is looked for in "~/Downloads" before the folders your system searches.')
+    expect(lines[2]).toBe('It is also given these variables of your environment, where set: EXAMPLE_TOKEN.')
+    expect(lines.at(-1)).toBe('helper --version')
+  })
+
+  it('counts the folders that do not fit instead of pushing the commands off the row', () => {
+    const places = Array.from({ length: 8 }, (_unused, at) => `/${String(at)}${'x'.repeat(250)}`)
+    const { detail } = nativeWords([{ ...program, places }], 'linux')
+    expect(detail).toContain('and 5 more before the folders')
+    expect(detail.length).toBeLessThan(2000)
+  })
+})

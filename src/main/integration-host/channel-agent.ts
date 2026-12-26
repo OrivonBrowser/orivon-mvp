@@ -28,7 +28,7 @@ export interface ChannelAgentDoor {
   /** A call the floors let through, before it goes on: what the agent asked, for the record of what it was shown (`../agent-floor/reads.ts`). */
   readonly asked?: (call: { readonly code: string, readonly fn: string, readonly args: readonly unknown[] }) => void
   /** The answer the browser gave a call, which the agent is shown. Returns `value` as it was. */
-  readonly heard?: <T>(call: { readonly code: string, readonly fn: string }, value: T) => T
+  readonly heard?: <T>(call: { readonly code: string, readonly fn: string, readonly args?: readonly unknown[] }, value: T) => T
 }
 
 /** A call the channel checked and took its place for, with the longest it may last from its start (`limitAt`). */
@@ -59,7 +59,7 @@ export interface AgentSteps {
   /** `ask` for a prepared call: a grant taken back meanwhile is `denied`, a refusal frees the place the call took, and the function's deadline runs from the answer within `limitAt`. */
   readonly after: <P extends AgentPrepared>(call: { readonly code: string, readonly fn: string }, prepared: P, stop?: AbortSignal) => Promise<P>
   /** The answer to a call of the agent, noted as shown to it; returns `value`. */
-  readonly heard: <T>(call: { readonly code: string, readonly fn: string }, value: T) => T
+  readonly heard: <T>(call: { readonly code: string, readonly fn: string, readonly args?: readonly unknown[] }, value: T) => T
 }
 
 export function createAgentSteps (caller: Principal, door: ChannelAgentDoor | undefined, agentOf: AgentDoorOf | undefined, closing: AbortSignal, now: () => number): AgentSteps {

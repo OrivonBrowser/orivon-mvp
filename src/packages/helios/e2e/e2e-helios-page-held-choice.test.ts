@@ -1,6 +1,6 @@
 // A private window held to Nym asks Orivon's servers only: the person's own, which may carry a key that ties the window's lookups to their account, are left out of it. On the Helios package's page
 // (`orivon://integrations/GUI/orivon.helios`) such a window says so, refuses a save of either chain's servers in the page's words and keeps nothing; and a choice found in the page's storage all
-// the same is not asked: the light client asks Orivon's servers, never the fixtures that stand for the person's. An ordinary window is told nothing of the kind. The window is the process the command
+// the same is not asked: the light client asks Orivon's servers, through the tunnel and never around it, and never the fixtures that stand for the person's. An ordinary window is told nothing of the kind. The window is the process the command
 // "Open a private window with Nym" starts (`--orivon-private --orivon-private-tunnel=nym`) over a profile that allowed the package in private windows; the tunnel is the stand-in of `test/support/stand-in-tunnel.ts`.
 //
 //   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts src/packages/helios/e2e/e2e-helios-page-held-choice.test.ts
@@ -39,17 +39,20 @@ async function trySave (page: Page, chain: 'ethereum' | 'gnosis', rpcs: string, 
 
 it('a private window held to Nym says its servers are Orivon\'s, refuses a save of either chain\'s and asks no server of the person\'s, while an ordinary window is told nothing', async () => {
   const counter = await startCounter()
+  const direct = await startCounter()
   const execution = await startExecutionFixture()
   const beacon = await startBeaconFixture()
-  cleanups.push(async () => { for (const server of [counter.server, execution.server, beacon.server]) await closeServer(server) })
-  // Each name of Orivon's Gnosis servers reaches the counter through the seam of the integrations' sockets; the person's servers are loopback addresses, which the seam leaves alone.
+  cleanups.push(async () => { for (const server of [counter.server, direct.server, execution.server, beacon.server]) await closeServer(server) })
+  // Each name of Orivon's Gnosis servers is carried to `counter` by the tunnel. Dialled around it, through the seam of the integrations' sockets, it reaches `direct` instead. The person's servers are
+  // loopback addresses, which the seam leaves alone.
   const names = hostsOf([...GNOSIS_ENDPOINTS.executionRpcs, GNOSIS_ENDPOINTS.consensusRpc, ...GNOSIS_ENDPOINTS.checkpointBeaconApis])
-  const servers = JSON.stringify(Object.fromEntries(names.map((name) => [`${name}:443`, counter.port])))
-  // The tunnel the profile is given, and the held window is held to: a stand-in that reaches nothing.
+  const servers = JSON.stringify(Object.fromEntries(names.map((name) => [`${name}:443`, direct.port])))
+  // The tunnel the profile is given, and the held window is held to: a stand-in that reaches Orivon's Gnosis servers' stand-in and nothing else.
   const dir = mkdtempSync(join(tmpdir(), 'orivon-helios-held-e2e-'))
   cleanups.push(() => { rmSync(dir, { recursive: true, force: true }) })
   const configFile = join(dir, 'fake.json')
-  writeFileSync(configFile, JSON.stringify({ failStart: false, log: join(dir, 'fake.log'), targets: {} }))
+  const targets = Object.fromEntries(names.map((name) => [`${name}:443`, { host: '127.0.0.1', port: counter.port }]))
+  writeFileSync(configFile, JSON.stringify({ failStart: false, log: join(dir, 'fake.log'), targets }))
   writeFileSync(join(dir, 'fake.log'), '')
   const env = { ORIVON_ETH_LIGHT_CLIENT: 'on', ORIVON_TEST_INTEGRATION_SERVERS: servers, ...(await standInTunnel(configFile, { cleanups })).env }
 
@@ -71,6 +74,7 @@ it('a private window held to Nym says its servers are Orivon\'s, refuses a save 
   writeFileSync(file, JSON.stringify(record))
 
   // ---- 2. the held window, over that profile ----
+  const dialledBefore = direct.connections.length
   const held = await launchShell({ reuseProfile: profile, args: ['--orivon-private', '--orivon-private-tunnel=nym'], env })
   const app: ElectronApplication = held.app
   cleanups.push(async () => { await Promise.all(sites.map(async (site) => { await site.close() })); await closeElectron(app) })
@@ -91,8 +95,9 @@ it('a private window held to Nym says its servers are Orivon\'s, refuses a save 
   // A choice found in the page's storage all the same (written by anything that reaches it) is not the one asked: Orivon's servers are, and the fixtures are not.
   await page.evaluate(([key, rpcs, beaconAddress]) => { window.localStorage.setItem(key as string, JSON.stringify({ choice: 'custom', rpcs, beacon: beaconAddress, pending: [] })) }, [GNOSIS_SETTINGS_KEY, execution.address, beacon.address])
   const reading = await readChain(app, findChrome(app), sites)
-  if (hasBuild) expect(await waitFor(() => counter.connections.length > 0, 60_000), `Orivon's Gnosis servers were not asked (the read: ${reading})`).toBe(true)
+  if (hasBuild) expect(await waitFor(() => counter.connections.length > 0, 60_000), `Orivon's Gnosis servers were not asked through the tunnel (the read: ${reading})`).toBe(true)
   await delay(ABSENCE_SETTLE_MS)
+  expect(direct.connections.length, 'a held window dialled a server around its tunnel').toBe(dialledBefore)
   expect([execution.paths, beacon.paths], 'a server of the person\'s was asked in a held window').toEqual([[], []])
   // The hidden page takes a held chain's choice away, so the person's address is kept nowhere in the window.
   expect(await waitFor(async () => await savedChoice(page, 'gnosis') === null), 'the choice of a held chain was kept').toBe(true)

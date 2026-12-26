@@ -6,24 +6,27 @@
 //   - Only an address on the local network is a router: a gateway (and, for UPnP, the control URL its description names) elsewhere is never asked.
 //   - The router's own address must be public. One that is private, or the carrier-grade 100.64.0.0/10, would map a port to nobody.
 //   - The external port must be the one asked for, because the node announces the port it listens on and has no way to announce another.
-//   - The lease is one hour and the library renews it; the mapping is removed when the page lets go of the port and when Orivon quits (`../integration-host/host-routers.ts`).
+//   - The lease is one hour and is renewed (the library for UPnP, `./pmp-router.ts` for NAT-PMP); the mapping is removed when the page lets go of the port and when Orivon quits (`../integration-host/host-routers.ts`).
 //   - Nothing subscribes to events from the router.
 
-import { pmpNat, upnpNat } from '@achingbrain/nat-port-mapper'
+import { upnpNat } from '@achingbrain/nat-port-mapper'
 import type { Gateway } from '@achingbrain/nat-port-mapper'
 import type { RouterMapping } from '../../contracts/index.js'
 import { defaultGateway } from './default-gateway.js'
 import { addressBeside, isLanAddress, isPublicInternetAddress } from './lan.js'
+import { createPmpRouter } from './pmp-router.js'
+import { searchGateways } from './router-search.js'
+import { WAN_IP_CONNECTION_2, guardUpnpUnmap } from './upnp-unmap.js'
 
-/** The lease asked of the router; the library asks again a minute before it ends. */
+/** The lease asked of the router, in milliseconds as the library counts it; it is asked again before it ends. */
 export const LEASE_MS = 3_600_000
 /** All the router is given to answer, and the share of it NAT-PMP, which cannot be told from silence, may take. */
 export const FIND_MS = 12_000
 export const PMP_MS = 3000
 /** How long removing the mapping may take before it is let go: the lease ends by itself. */
 export const CLOSE_MS = 4000
-/** The service the library reads the control URL of. */
-const WAN_IP_CONNECTION_2 = 'urn:schemas-upnp-org:service:WANIPConnection:2'
+/** Goes with every call to a gateway: the library posts with `fetch`, which would follow a router's redirect to whatever it names. */
+const NO_REDIRECT = { redirect: 'error' } as const
 
 /** A router found, and how: UPnP's description names a control URL, which is checked; NAT-PMP is asked at one address. */
 export interface FoundRouter {
@@ -57,8 +60,20 @@ export interface PortMapper {
 /** The library's routers, as this asks for them. */
 async function * libraryRouters (signal: AbortSignal): AsyncGenerator<FoundRouter> {
   const address = await defaultGateway()
-  if (address !== undefined) yield { kind: 'pmp', gateway: pmpNat(address, { ttl: LEASE_MS, autoRefresh: true }) }
-  for await (const gateway of upnpNat({ ttl: LEASE_MS, autoRefresh: true }).findGateways({ signal })) yield { kind: 'upnp', gateway }
+  if (address !== undefined) yield { kind: 'pmp', gateway: createPmpRouter(address) }
+  const upnp = upnpNat({ ttl: LEASE_MS, autoRefresh: true })
+  for await (const location of searchGateways(signal)) {
+    // A description is read only from the local network, wherever a reply points.
+    if (!isLanAddress(location.hostname)) continue
+    let gateway: Gateway
+    try {
+      const asked = { ...NO_REDIRECT, signal }
+      gateway = await upnp.getGateway(location, asked)
+    } catch {
+      continue
+    }
+    yield { kind: 'upnp', gateway }
+  }
 }
 
 /**
@@ -76,6 +91,12 @@ export function controlStaysOnGateway (gateway: Pick<Gateway, 'host' | 'port'>):
   } catch {
     return false
   }
+}
+
+/** Once the library thinks the description old it searches again with its own search, and posts to what that finds, unchecked. Kept for the gateway's life. */
+function keepDescription (gateway: Gateway): void {
+  const device = (gateway as unknown as { gateway?: { service?: { expires?: number } } }).gateway
+  if (device?.service !== undefined) device.service.expires = Number.MAX_SAFE_INTEGER
 }
 
 const within = async (work: Promise<unknown>, ms: number): Promise<void> => {
@@ -102,21 +123,24 @@ export function createPortMapper (deps: PortMapperDeps): PortMapper {
   }
 
   async function release (gateway: Gateway): Promise<void> {
-    await within(gateway.stop(), CLOSE_MS)
+    const asked = { ...NO_REDIRECT, signal: AbortSignal.timeout(CLOSE_MS) }
+    await within(gateway.stop(asked), CLOSE_MS)
   }
 
   /** Tries one router: the mapped port, 'public' false for a router whose own address is private, or undefined for one that did not map. */
   async function attempt (found: FoundRouter, port: number, signal: AbortSignal): Promise<{ readonly mapped: boolean, readonly privateAddress: boolean }> {
     const { gateway } = found
     const none = { mapped: false, privateAddress: false }
-    if (!isLan(gateway.host) || (found.kind === 'upnp' && !controlStaysOnGateway(gateway))) return none
+    if (!isLan(gateway.host) || (found.kind === 'upnp' && !(controlStaysOnGateway(gateway) && guardUpnpUnmap(gateway)))) return none
     const own = localAddress(gateway.host)
     if (own === undefined) return none
-    const external = await gateway.externalIp({ signal })
+    keepDescription(gateway)
+    const asked = { ...NO_REDIRECT, signal }
+    const external = await gateway.externalIp(asked)
     if (!isPublic(external)) return { mapped: false, privateAddress: true }
-    const mapping = await gateway.map(port, own, { protocol: 'tcp', externalPort: port, ttl: LEASE_MS, autoRefresh: true, signal })
+    const mapping = await gateway.map(port, own, { ...asked, protocol: 'tcp', externalPort: port, ttl: LEASE_MS, autoRefresh: true })
     if (mapping.externalPort !== port) {
-      await gateway.unmap(port).catch(() => {})
+      await gateway.unmap(port, asked).catch(() => {})
       return none
     }
     return { mapped: true, privateAddress: false }

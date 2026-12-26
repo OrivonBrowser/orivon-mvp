@@ -12,10 +12,8 @@
 // "Unlimited" marker in the text, never a computed score or a detail a
 // person has to expand to see (both considered and rejected).
 //
-// EVERY PATTERN IS RENDERED FROM THE PARSED FORM (../broker/policy/connect-
-// patterns.js), NEVER A SECOND GUESS AT THE RAW STRING -- see this
-// directory's README (Design notes) for why that is the fix itself, not a
-// style choice (R2-01/AR-05).
+// EVERY PATTERN IS RENDERED FROM THE PARSED FORM (../broker/policy/connect-patterns.js), NEVER A SECOND GUESS
+// AT THE RAW STRING -- see this directory's README (Design notes): that is the fix itself (R2-01/AR-05).
 
 import type { CapabilityKind, Manifest, Pattern } from '../../contracts/index.js'
 import type { CapabilityGrantSummary } from './grant-prompt-connect.js'
@@ -27,6 +25,7 @@ import type { PatternSet } from '../../broker/policy/update.js'
 import { formatOriginForDisplay } from './grant-prompt-origin.js'
 import { homeLine, originHost } from '../../trust/home-line.js'
 import { summaryAtLevel } from './grant-level.js'
+import { withDiskNote } from './grant-prompt-disk.js'
 import type { ScoreLevel } from '../../trust/website-level.js'
 // Re-exported so every existing caller and test keeps its import path (this
 // split moved code, never an interface).
@@ -80,7 +79,7 @@ export function describeGrantRequest (
   level?: ScoreLevel,
   extensionsOnSite: readonly string[] = []
 ): GrantPromptContent {
-  const { warning, message, explanation } = summaryAtLevel(describeCapabilityGrant(capability, patterns), level)
+  const { warning, message, explanation } = withDiskNote(summaryAtLevel(describeCapabilityGrant(capability, patterns), level), capability, manifest)
   // A115: rendered once here, reused for both `title` and `detail`'s last
   // line below -- never the raw origin twice over, which would let a
   // subdomain-prefix confusable survive.
@@ -220,7 +219,7 @@ function describeCapabilitySet (
       rowCapabilities.push(['tcp.listen.network', 'udp.bind.network'])
       continue
     }
-    rows.push(summaryAtLevel(describeCapabilityGrant(capability, declared[capability] ?? []), level))
+    rows.push(withDiskNote(summaryAtLevel(describeCapabilityGrant(capability, declared[capability] ?? []), level), capability, manifest))
     rowCapabilities.push([capability])
   }
   const mergedRows = mergeRowsWithIdenticalMessage(rows)

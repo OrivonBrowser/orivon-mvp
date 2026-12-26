@@ -39,15 +39,16 @@ describe('OmniboxService.query', () => {
 
   it('finishes a name under a found domain from a page remembered over https, and opens it over http like any typed name under one', () => {
     const found = 'orivonexamplenameasktotheproxyxxxxxxxxxxxxxxxxxxxxxxx.tunnelled'
+    const isOutsideDns = (host: string): boolean => host.endsWith('.tunnelled')
     const classify = (text: string): string => {
-      const result = parseOmniboxInput(text, undefined, undefined, (host) => host.endsWith('.tunnelled'))
+      const result = parseOmniboxInput(text, undefined, undefined, isOutsideDns)
       return result.kind === 'reject' ? '' : result.url
     }
-    const { service } = make([page(`https://${found}/`, { completable: true })], { resolve: classify })
+    const { service } = make([page(`https://${found}/`, { completable: true })], { resolve: classify, isOutsideDns })
     expect(service.query(found.slice(0, 12), true).completion).toBe(found.slice(12))
     expect(service.pick(0, 'current', undefined)).toMatchObject({ type: 'go', target: `http://${found}/` })
     // Typed in full, the remembered https page is the same page as the first row and is not listed to be picked instead.
-    const full = make([page(`https://${found}/`, { completable: true })], { resolve: classify, verbatim: (text) => ({ ...goTo(text), url: classify(text) }) }).service
+    const full = make([page(`https://${found}/`, { completable: true })], { resolve: classify, isOutsideDns, verbatim: (text) => ({ ...goTo(text), url: classify(text) }) }).service
     full.query(found, true)
     expect(full.snapshot().rows.map((row) => row.kind)).toEqual(['verbatim'])
     expect(full.pick(0, 'current', undefined)).toMatchObject({ type: 'go', target: found })

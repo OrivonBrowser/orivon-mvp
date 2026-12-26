@@ -73,6 +73,17 @@ describe('the key a request is signed at', () => {
   })
 })
 
+describe('a transaction longer than the coin support can be handed', () => {
+  it('is refused as too large, and the coin support is not asked', async () => {
+    const calls: string[] = []
+    const client = createCryptoClient({ code: 'BTC_0_1', by: { id: 'c', name: 'C' }, requires: CRYPTO_REQUIRES['BTC_0_1'] as CryptoClient['requires'], call: async (name) => { calls.push(name); return await Promise.resolve(null) }, strike: () => {} })
+    const asked = await client.prepare({ name: 'signTransaction', args: [new Uint8Array(140_000)] }, { path: "m/84'/0'/0'/0/0", scheme: 'ecdsa-secp256k1', address: 'bc1qexample' } as never, null, {} as never)
+    expect(asked).toMatchObject({ ok: false, reason: 'bad-arguments' })
+    expect(asked).toHaveProperty('words', expect.stringContaining('too large'))
+    expect(calls).toEqual([])
+  })
+})
+
 describe('the words of a request', () => {
   it('are what the Crypto calls it, and never the word of the sheet\'s button', async () => {
     const request = { scheme: from.scheme, path: OWN, payloadType: 'btc-psbt', payload: Uint8Array.of(1) }

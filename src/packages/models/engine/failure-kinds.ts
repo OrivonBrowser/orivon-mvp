@@ -104,16 +104,41 @@ const TIMEOUT = ['timed out', 'timeout', 'etimedout', 'deadline exceeded']
 
 const CONNECTION = ['econnrefused', 'econnreset', 'enotfound', 'epipe', 'ehostunreach', 'enetunreach', 'fetch failed', 'network', 'socket', 'terminated', 'other side closed', 'stream ended without finish_reason']
 
+/** The statuses of a service that read a request and would not take it: its words may quote the request, which whoever made the call wrote. */
+const QUOTES_THE_REQUEST: ReadonlySet<number> = new Set([400, 422])
+
+/** The sentences that open a service's own message for a spent balance under one of those statuses: nothing of the request comes before them. */
+const SPENT_OPENINGS = ['your credit balance is too low']
+
+/** The code fields of an error body, and the message the service wrote; nothing for a body that is not one whole JSON object. */
+function errorFields (body: string): { readonly codes: readonly string[], readonly message: string } {
+  const object = (value: unknown): Record<string, unknown> => typeof value === 'object' && value !== null ? value as Record<string, unknown> : {}
+  let parsed: unknown
+  try { parsed = JSON.parse(body) } catch { return { codes: [], message: '' } }
+  const whole = object(parsed)
+  const error = object(whole.error)
+  const codes = [error.code, error.type, whole.code, whole.type].flatMap((code) => typeof code === 'string' ? [code.toLowerCase()] : [])
+  const message = [error.message, whole.error, whole.message].find((said) => typeof said === 'string') as string | undefined
+  return { codes, message: (message ?? '').toLowerCase() }
+}
+
 const mentions = (haystack: string, words: readonly string[]): boolean => words.some((word) => haystack.includes(word))
 
-/** The kind of a failed call. A usage limit is read before anything else: vendors send it under a 400, a 402, a 403 and a 429 alike, and the plan's own codes are read before the status they wear. */
+/**
+ * The kind of a failed call. A usage limit is read before anything else: vendors send it under a 400, a 402, a 403 and a 429 alike, and the plan's own codes
+ * are read before the status they wear. Under a status that quotes the request, a plan is spent only when the service's own code or opening words say so: a
+ * spent plan is left alone for every caller, which no caller's words may bring about.
+ */
 export function classifyFailure (evidence: FailureEvidence): FailureKind {
   const { status } = evidence
   if (evidence.local === true) return 'local-address'
   const text = `${(evidence.body ?? '').slice(0, BODY_WINDOW)}\n${evidence.message ?? ''}`.toLowerCase()
-  const plan = PLAN_CODES.find(([code]) => text.includes(code))
+  const quoting = status !== undefined && QUOTES_THE_REQUEST.has(status)
+  const said = quoting ? errorFields(evidence.body ?? '') : undefined
+  const spentText = said === undefined ? text : said.codes.join('\n')
+  const plan = PLAN_CODES.find(([code]) => spentText.includes(code))
   if (plan !== undefined) return plan[1]
-  if (status === 402 || mentions(text, USAGE_LIMIT)) return 'usage-limit'
+  if (status === 402 || mentions(spentText, USAGE_LIMIT) || SPENT_OPENINGS.some((opening) => said?.message.startsWith(opening) === true)) return 'usage-limit'
   if (status === 413 || evidence.overflow === true || mentions(text, TOO_LARGE)) return 'too-large'
   if (status === 404 || mentions(text, MODEL_UNAVAILABLE)) return 'model-unavailable'
   if (mentions(text, REFUSED)) return 'rejected'

@@ -36,7 +36,7 @@ export { NAME_BUSY, NAME_NEEDS_HTTPS, NAME_NOT_REACHED, NAME_NO_PUBLIC_ADDRESS, 
 
 /** What every front shares: the table that says which path a host takes and keeps the decision, the chain's answer, and the verifier's listener. */
 export interface IntegrationShared {
-  readonly router: Pick<NameRouter, 'pathOf' | 'record'>
+  readonly router: Pick<NameRouter, 'pathOf' | 'record' | 'decisionOf'>
   /**
    * What the name chain answers for `host` on `route`, the tunnel profile the asking front travels in (undefined for a front on none): the verifier host's question, which waits as long
    * as its own bound for a name on that route. `signal` ends when the connection that asks closes or its wait runs out, and the host stops the walk once no one waits for it.
@@ -51,6 +51,8 @@ export interface IntegrationShared {
   readonly refused?: (host: string, port: number, reason: RefusalReason) => void
   /** A stream to the verifier's listener on this computer, paused. */
   readonly dialVerifier?: (port: number, signal: AbortSignal) => Promise<Socket>
+  /** What the verifier's listener wants ahead of a connection's bytes (`serve/route-listeners.ts`); left out, nothing is sent. */
+  readonly verifierKey?: string
   /** Whether an address may be dialled; `front-addresses.ts`'s check, with the test seam, when left out. */
   readonly mayDial?: (address: string) => boolean
   /** The port an address is dialled on for a name asked on `port`; `front-addresses.ts`'s, which is the asked port outside a test build, when left out. */
@@ -133,7 +135,11 @@ async function untilAnswered (ask: (signal: AbortSignal) => Promise<NameOutcome>
 export function createIntegrationOpener (shared: IntegrationShared): IntegrationOpen {
   const mayDial = shared.mayDial ?? ((address: string) => dialledAddresses([address]).length > 0)
   const portOf = shared.portOf ?? ((address: string, port: number) => portDialledAt(address, port))
-  const dialVerifier = shared.dialVerifier ?? (async (port: number, signal: AbortSignal) => await connectDirect('127.0.0.1', port, signal))
+  const dialVerifier = shared.dialVerifier ?? (async (port: number, signal: AbortSignal) => {
+    const socket = await connectDirect('127.0.0.1', port, signal)
+    if (shared.verifierKey !== undefined) socket.write(shared.verifierKey)
+    return socket
+  })
   const connections = shared.connections ?? createHostConnections()
 
   return async (target, route) => {
@@ -154,6 +160,8 @@ export function createIntegrationOpener (shared: IntegrationShared): Integration
     const budgetMs = paceOn(route.pace).mountTimeoutMs + OUTCOME_SLACK_MS
     const leave = route.asks.enter()
     if (leave === undefined) return refuse(503, NAME_BUSY, 'busy')
+    // What stands for the host as this connection is asked for: the requests waiting on it were stamped under this.
+    const standing = shared.router.decisionOf(host, route.tunnel)
     let outcome: NameOutcome | undefined
     try {
       outcome = readOutcome(await untilAnswered(async (asking) => await shared.askOutcome(host, route.tunnel, asking), route.clientWaitMs === undefined ? budgetMs : Math.min(budgetMs, route.clientWaitMs - ASK_MARGIN_MS), target.signal))
@@ -189,8 +197,16 @@ export function createIntegrationOpener (shared: IntegrationShared): Integration
         socket.destroy()
         return refuse(502, NAME_NOT_REACHED, 'abandoned')
       }
+      // A request stamped for the verifier must not be carried to another server: the connection fails once, and the next one is stamped under the new answer.
+      const moved = standing === 'content' && how !== 'content'
+      if (moved) socket.destroy()
       connections.opened(host, route.tunnel, how, socket)
       shared.router.record(host, how, route.tunnel, ...(provedBy === undefined ? [] : [provedBy]))
+      if (moved) {
+        route.counts.refused('answer-moved')
+        shared.refused?.(host, target.port, 'answer-moved')
+        throw new FrontRefusal(502, NAME_NOT_REACHED)
+      }
       route.counts.carried(how)
       return socket
     }

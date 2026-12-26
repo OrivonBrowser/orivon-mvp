@@ -8,6 +8,7 @@ const APP_TAB_FLAG = '--orivon-app-tab'
 
 /** Runs in the page's world, so it closes over nothing outside its argument. */
 export function installAppBadge (send: (value: number | 'dot' | null) => Promise<void>): void {
+  'strict in the page'
   const set = async (value: number | 'dot' | null): Promise<void> => { await send(value) }
   const badge = {
     // The standard's `[EnforceRange] unsigned long long`: unary plus refuses a BigInt and a Symbol, as WebIDL does.

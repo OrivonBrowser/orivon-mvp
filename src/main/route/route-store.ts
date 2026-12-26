@@ -449,25 +449,29 @@ export class RouteStore {
     }
   }
 
-  /** A loopback or plain-http origin is not written (T13c): its setting holds until the next start. */
+  /**
+   * A loopback or plain-http origin is not written (T13c), but for the tunnel chosen for a plain-http website, which grants nothing and, forgotten, would send the site directly after a restart.
+   */
   #save (routes: ParsedRoutes): void {
     if (this.#path === null) return
     const written = (origins: Iterable<string>): string[] => [...origins].filter(isPersistableOrigin)
     const entries = [...routes.entries]
+    const keptEntry = (origin: string, entry: TunnelEntry): boolean => isPersistableOrigin(entry === 'off' ? origin : origin.replace(/^http:/, 'https:'))
+    const listed = (off: boolean): string[] => entries.filter(([origin, entry]) => (entry === 'off') === off && keptEntry(origin, entry)).map(([origin]) => origin)
     const via: Record<string, TunnelKind> = {}
-    for (const [origin, entry] of entries) if (entry !== defaultTunnelOfBuild() && entry !== 'off' && isPersistableOrigin(origin)) via[origin] = entry
+    for (const [origin, entry] of entries) if (entry !== defaultTunnelOfBuild() && entry !== 'off' && keptEntry(origin, entry)) via[origin] = entry
     // A file still waiting for its migration would read every origin as the legacy choice, so it says outright which tunnel each picked.
     const pendingVia: Record<string, TunnelKind> = {}
-    if (!routes.kinds) for (const [origin, entry] of entries) if (entry !== 'off' && isPersistableOrigin(origin)) pendingVia[origin] = entry
+    if (!routes.kinds) for (const [origin, entry] of entries) if (entry !== 'off' && keptEntry(origin, entry)) pendingVia[origin] = entry
     try {
       writeFileAtomic(this.#path, JSON.stringify({
         version: FILE_VERSION,
         profiles: routes.profiles ? PROFILES_VERSION : undefined,
         kinds: routes.kinds ? KINDS_VERSION : undefined,
-        origins: written(entries.filter(([, entry]) => entry !== 'off').map(([origin]) => origin)),
+        origins: listed(false),
         via,
         pendingVia: routes.kinds ? undefined : pendingVia,
-        off: written(entries.filter(([, entry]) => entry === 'off').map(([origin]) => origin)),
+        off: listed(true),
         ...Object.fromEntries([defaultTunnelOfBuild(), SOCKS5_KEY, SHARED_INSTALLED_KEY, 'direct'].map((profile) => [fieldOf(profile), written(apartOf(routes, profile))])),
         apartIn: furtherLists(routes, written),
         tunnels: routes.tunnels,

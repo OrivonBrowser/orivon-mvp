@@ -12,10 +12,12 @@ import { ResolutionError, SourceHeld } from '../../../resolution/records.js'
 import type { GatheredFile, MountedSite } from '../../../resolution/providers.js'
 import { NoIntegrationNow, OpensOnlyFrom } from '../../scheme-answerer.js'
 import { SourceConsent } from '../../gateway-consent.js'
-import { FAILURE_HEADER, HELD_FAILURE, PARTITION_HEADER, VERIFIER_PAGE_HEADER } from '../../../../loader/fetch/content-root.js'
+import { browserProof } from '../../../../loader/fetch/browser-proof.js'
+import { BROWSER_PROOF_HEADER, FAILURE_HEADER, HELD_FAILURE, PARTITION_HEADER, VERIFIER_PAGE_HEADER } from '../../../../loader/fetch/content-root.js'
 import { routeDomains, routeNothing } from '../../../tests/name-router.test-helpers.js'
 import { createRunCertificate } from '../certificate.js'
 import { createVerifierServer } from '../server.js'
+import { ShellRelay } from '../shell-relay.js'
 import type { ServedSites, SiteRecord } from '../sites.js'
 
 const ROOT = 'bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi'
@@ -58,9 +60,9 @@ afterAll(() => { server.close(); routeNothing() })
 
 interface Reply { status: number, headers: Record<string, string | string[] | undefined>, text: string }
 
-async function get (path = '/', headers: Record<string, string> = {}, host = HOST, method = 'GET'): Promise<Reply> {
+async function get (path = '/', headers: Record<string, string> = {}, host = HOST, method = 'GET', at = port): Promise<Reply> {
   return await new Promise((resolve, reject) => {
-    const req = request({ host: '127.0.0.1', port, path, method, servername: host, rejectUnauthorized: false, headers: { host, ...headers } }, (res) => {
+    const req = request({ host: '127.0.0.1', port: at, path, method, servername: host, rejectUnauthorized: false, headers: { host, ...headers } }, (res) => {
       const chunks: Buffer[] = []
       res.on('data', (chunk: Buffer) => chunks.push(chunk))
       res.on('end', () => { resolve({ status: res.statusCode ?? 0, headers: res.headers, text: Buffer.concat(chunks).toString() }) })
@@ -125,6 +127,21 @@ describe('a page the verifier writes in place of a site\'s content', () => {
     expect(followed.status).toBe(303)
     expect(followed.headers['location']).toBe('/page')
     expect(followed.headers[VERIFIER_PAGE_HEADER]).toBe('consent')
+  })
+})
+
+describe('the press of the link that asks for a source', () => {
+  it('counts only with the proof that this browser made the request for this host', async () => {
+    const own = createVerifierServer(registry, sites, createRunCertificate(), undefined, undefined, consent, undefined, new ShellRelay({ post: () => {}, ownReadToken: 'this run' }))
+    await new Promise<void>((resolve) => own.listen(0, '127.0.0.1', resolve))
+    try {
+      const press = async (extra: Record<string, string>): Promise<number> => (await get(`/.orivon/load-through?source=https&token=${consent.tokenFor(PARTITION, 'https')}&to=%2F`, { 'sec-fetch-mode': 'navigate', 'sec-fetch-user': '?1', [PARTITION_HEADER]: PARTITION, ...extra }, HOST, 'GET', (own.address() as AddressInfo).port)).status
+      expect(await press({})).toBe(403)
+      expect(await press({ [BROWSER_PROOF_HEADER]: browserProof('this run', 'other.eth') })).toBe(403)
+      expect(await press({ [BROWSER_PROOF_HEADER]: browserProof('this run', HOST) })).toBe(303)
+    } finally {
+      own.close()
+    }
   })
 })
 

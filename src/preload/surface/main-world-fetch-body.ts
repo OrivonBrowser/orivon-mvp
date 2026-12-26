@@ -9,6 +9,7 @@ export function installSurfaceFetchBody (
   _limits: OrivonLimits,
   target: object = typeof window === 'undefined' ? {} : window
 ): void {
+  'strict in the page'
   const builders = (target as Record<symbol, SurfaceBuilders>)[Symbol.for('orivon.surface-builders')] as SurfaceBuilders
   const applyOwn = Reflect.apply
   // What lets a body the page dropped unread be collected and its read given up (`linkBody`). Without them a body keeps its place until it ends.

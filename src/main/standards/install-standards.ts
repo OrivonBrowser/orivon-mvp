@@ -46,7 +46,7 @@ import { hostedProvidersOf, servedByRoutes } from './hosted-providers.js'
 import { hostedWiringOf } from './hosted-wiring.js'
 import { installAgentReads } from './install-agent-reads.js'
 import { faceTable } from './site-models/site-face.js'
-import { createSiteKey } from './site-models/site-key.js'
+import { createSiteKey, useSiteKey } from './site-models/site-key.js'
 import type { CredentialVault } from '../keyring/credential-vault.js'
 import { installWebFetch } from './install-web-fetch.js'
 import { createRegistryProviders } from './registry-providers.js'
@@ -155,7 +155,7 @@ export function installStandards (ctx: SubsystemContext, { websiteScore, integra
   // The daily budgets of metered groups are the broker's, which starts after the standards: the router asks for them at each call.
   standards.budgetsFrom(() => ctx.broker?.use.budgets)
   // A call of a group its standard marks "confirm each call" is put to the person over the tab it came from, and goes on only if they say yes, or the person's Auto mode says it for an AI agent.
-  installConfirmEachCall(ctx, standards, { answeredByMode, retirementsOf, ...(forgets !== undefined && { forgets }) })
+  installConfirmEachCall(ctx, standards, { answeredByMode, retirementsOf, isAgent: env.isAgent, ...(forgets !== undefined && { forgets }) })
   // A site's call refused for a limit the site has spent is put to the person over its tab, and goes on if they raise it.
   if (windows !== undefined) installSiteLimit(ctx, standards, windows)
 
@@ -172,7 +172,8 @@ export function installStandards (ctx: SubsystemContext, { websiteScore, integra
     else {
       // A site is given the providers of `LLM_0_1` as one list of models in the browser's own ids (`site-models/README.md`).
       const siteKey = createSiteKey(models.vault)
-      standards.providers.govern(faceTable(table, { key: async () => await siteKey.get() }))
+      useSiteKey(siteKey)
+      standards.providers.govern(faceTable(table, { key: async (site) => await siteKey.get(site) }))
     }
     exposeRoutingForTests({
       addProvider: (id, code) => { standards.providers.add({ id, name: id, where: 'this computer', codes: [code], call: async () => id }) },

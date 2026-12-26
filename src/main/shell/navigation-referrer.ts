@@ -163,6 +163,11 @@ function sameOrigin (source: URL, target: string): boolean {
   }
 }
 
+/** Whether the page's note says the navigation `initiator` started to `target` posts a form. */
+export function carriesBody (initiator: string, target: string, report: NavigationReport | undefined): boolean {
+  return report !== undefined && report.post === true && report.href === initiator && sameAddress(report.destination, target)
+}
+
 /**
  * The referrer to load `target` with so that its page reads what the request already sent for it carried: `sent` is that request's
  * `Referer` header, which Chromium worked out under the policy in force, so nothing is worked out again here and nothing is added. Undefined

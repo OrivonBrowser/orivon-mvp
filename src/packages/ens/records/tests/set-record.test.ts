@@ -1,6 +1,6 @@
 import { bytesToHex, hexToBytes, serializeTransaction } from 'viem'
 import type { Address, Hex } from 'viem'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import type { IntegrationCallContext } from '../../../../contracts/index.js'
 import { setContenthashCall } from '../manager.js'
 import { KEYS_GROUPS, SEND_GROUPS, setRecord } from '../set-record.js'
@@ -72,6 +72,17 @@ function rig (over: { readonly account?: string, readonly signs?: (tx: { to: str
 }
 
 describe('the ENS record page changing where a name points', () => {
+  it('makes a change in a page, which has no Buffer', async () => {
+    const { context, deps, seen } = rig()
+    vi.stubGlobal('Buffer', undefined)
+    try {
+      expect(await setRecord(context, deps, NAME, NEW_HASH, NEW_ADDRESS)).toMatchObject({ status: 'sent' })
+    } finally {
+      vi.unstubAllGlobals()
+    }
+    expect(seen.sent).toHaveLength(1)
+  })
+
   it('asks the wallet to sign the resolver\'s own call, sends what was signed, and answers sent while the name still reads the old value', async () => {
     const { context, deps, seen } = rig()
     const answer = await setRecord(context, deps, NAME, NEW_HASH, NEW_ADDRESS)

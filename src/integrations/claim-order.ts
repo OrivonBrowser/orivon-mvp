@@ -15,6 +15,15 @@ export type IsOwn = (entry: IntegrationEntry) => boolean
 /** A row the build's own files hold: the one kind of row every registry can tell by the row alone. */
 export const isBuiltIn: IsOwn = (entry) => entry.builtIn
 
+/**
+ * The row of `members` that came with the browser and can take a key's place: a built-in first, else one of `own`, such as a row of a package the build carries.
+ * Only the rows `fits` says yes to are looked at.
+ */
+export function shippedRow (members: readonly IntegrationEntry[], own: IsOwn, fits: (row: IntegrationEntry) => boolean = () => true): IntegrationEntry | undefined {
+  const fitting = members.filter(fits)
+  return fitting.find(isBuiltIn) ?? fitting.find(own)
+}
+
 /** The identity a protocol row's declaration names, or undefined for a row of another type or a protocol that names none. */
 export function claimIdentityOf (entry: Pick<IntegrationEntry, 'type' | 'declaration'>): string | undefined {
   return entry.type === 'protocol' && entry.declaration?.type === 'protocol' ? entry.declaration.identity : undefined

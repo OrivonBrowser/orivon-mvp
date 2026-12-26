@@ -360,7 +360,7 @@ describe('GrantLedger -- forgetOrigin also deletes persisted grants (A23/ADR-000
     ledger.registerApp(APP, { ...manifestWith('1.0.0'), capabilities: { fs: { quotaBytes: 1 } } })
     ledger.grant(APP, 'fs', [], 1)
 
-    ledger.forgetOrigin(APP)
+    expect(() => { ledger.forgetOrigin(APP) }).toThrow()
 
     expect(ledger.grantsFor(APP)).toHaveLength(1)
   })

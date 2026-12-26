@@ -5,13 +5,14 @@ import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { createServer as createTlsServer } from 'node:tls'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { WebFetch } from '../../../protocols/gateways/allowlisted-fetch.js'
 import { closeAll, listening, startConnectProxy, startEcho } from '../../../broker/route/tests/proxy-upstream-fixtures.test-helpers.js'
 import type { ConnectProxy } from '../../../broker/route/tests/proxy-upstream-fixtures.test-helpers.js'
 import { NODE, PEER, echoes, failure, http, via, world } from '../../../broker/system-proxy/tests/integration-ways.test-helpers.js'
 import type { World } from '../../../broker/system-proxy/tests/integration-ways.test-helpers.js'
 import type { NamesOverHttps, SystemWay } from '../../../broker/system-proxy/way.js'
+import { createSystemRoots } from '../../../protocols/system-roots.js'
 import { namesOverHttps, questionOverHttps } from '../names-over-https.js'
 
 const HAS_OPENSSL = (() => { try { execFileSync('openssl', ['version'], { stdio: 'pipe' }); return true } catch { return false } })()
@@ -94,6 +95,22 @@ describe.skipIf(!HAS_OPENSSL)('the names of an integration behind a proxy', () =
     expect((await failure(w.broker.net.connect(NODE, { host: 'provider.test', port: 443 }))).code).toBe('unreachable')
     expect((await failure(w.broker.net.lookup(NODE, { hostname: 'provider.test' }))).code).toBe('unreachable')
     expect(targets(proxy)).toEqual(new Set(['doh.test:443']))
+  })
+
+  it('are looked up at a provider whose certificate only the system trusts, and at no other', async () => {
+    const echo = await startEcho()
+    const doh = await provider(PEER)
+    const proxy = await startConnectProxy({ byName: true, targets: { 'doh.test:443': doh.port, [`${PEER}:443`]: echo.port } })
+    const system = createSystemRoots(async () => [doh.cert])
+    const w = await world(via(http(proxy.port)), { deps: {}, namesOver: namesOverHttps(ENDPOINTS, undefined, system) })
+    await echoes(await w.broker.net.connect(NODE, { host: 'provider.test', port: 443 }))
+    const said = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const none = createSystemRoots(async () => [])
+    const unknown = await world(via(http(proxy.port)), { deps: {}, namesOver: namesOverHttps(ENDPOINTS, undefined, none) })
+    expect((await failure(unknown.broker.net.lookup(NODE, { hostname: 'provider.test' }))).code).toBe('unreachable')
+    expect(said.mock.calls.flat().join(' ')).toContain('certificate of doh.test was refused')
+    expect(said.mock.calls.flat().join(' ')).not.toContain('provider.test')
+    said.mockRestore()
   })
 
   it('asked in a datagram go the same way', async () => {

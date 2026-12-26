@@ -24,12 +24,14 @@
 // are exported for that file's use only, not for any outside consumer.
 
 import type { Manifest } from '../../contracts/index.js'
-import { MANIFEST_PATH, MAX_BUNDLE_ENTRIES, collisionKey, isValidCanonicalPath } from '../../broker/policy/canonical-path.js'
+import { MANIFEST_PATH, MAX_BUNDLE_ENTRIES, collisionKey } from '../../broker/policy/canonical-path.js'
 import { ownProperty } from '../../broker/policy/own-property.js'
 import { compareVersions } from '../../broker/policy/update.js'
 import { DDOC_PATH } from '../ddoc-declaration.js'
 import { readConsentGranularity, readCrossOriginIsolated } from './app-flags.js'
 import { readCapabilities } from './capabilities.js'
+import { fileKey, validateRelativePath } from './declared-path.js'
+import { fileThatIsAlsoAFolder } from './file-tree.js'
 import { readDomain, readOtherDomains } from './domain.js'
 import { readIntegrations } from './integrations.js'
 import { readOrIgnore } from './integration-values.js'
@@ -66,7 +68,8 @@ export type ManifestResult = ManifestOk | ManifestRejected
  *
  * `pinned` reads a manifest an earlier build installed: what this build refuses in `integrations`,
  * `standards`, `widgets`, `domain` and `otherDomains` is left out and listed, and the rest stays strict.
- * No `domain` is no home: the manifest then binds no judged level to the app.
+ * No `domain` is no home: the manifest then binds no judged level to the app. Its files are on this computer's disk
+ * already, so a name that is a file and a folder only on another system is let through (`file-tree.ts`).
  */
 export function parseManifest (input: unknown, options: { readonly pinned?: boolean } = {}): ManifestResult {
   try {
@@ -86,7 +89,7 @@ export function parseManifest (input: unknown, options: { readonly pinned?: bool
 // real work.
 const MAX_ID_LENGTH = 255
 const MAX_NAME_LENGTH = 200
-const MAX_VERSION_LENGTH = 256
+export const MAX_VERSION_LENGTH = 256
 const MAX_ENTRY_LENGTH = 1024
 
 const MANIFEST_KEYS = ['orivonApiVersion', 'id', 'name', 'version', 'entry', 'assets', 'capabilities', 'consentGranularity', 'crossOriginIsolated', 'domain', 'otherDomains', 'support', 'integrations', 'package', 'standards', 'widgets']
@@ -259,84 +262,9 @@ export function optionalStringArray (
   return items
 }
 
-/**
- * Shared by `entry` and each element of `assets` (ADR-0011) -- both are a
- * path relative to the app root (e.g. `"index.html"`), never a canonical
- * `/`-rooted path, so both are validated by PREFIXING one and reusing
- * canonical-path.ts's isValidCanonicalPath, rather than a second
- * traversal/control-char checker (Rule 3). That catches `..`, NUL and
- * control bytes, encoded traversal, Windows-reserved names and trailing
- * dot/space -- everything T1/T10 care about.
- *
- * Full membership -- "does the bundle actually have a leaf at this path" --
- * is explicitly NOT this file's job: ADR-0009's amendment assigns that check
- * to the app loader's fetch step, which needs the fetched asset tree this
- * file never sees (see this file's header).
- *
- * PERCENT-ENCODED FIRST. isValidCanonicalPath is built to check
- * `URL.pathname` output, which is ALWAYS already percent-encoded -- but a
- * manifest author writes a plain filename. Feeding the raw text straight in
- * made `isValidCanonicalPath`'s own re-derivation check ("does re-deriving
- * this path from itself change it") fire on nothing more than an ordinary
- * space or accented character, rejecting `"my app.html"` with a message that
- * told the author their filename was dangerous rather than that it needed
- * encoding.
- *
- * encodeEntrySegment below is NOT `new URL('/' + entry, BASE).pathname` on
- * the whole string -- that was tried and rejected, because the URL parser
- * ALSO resolves dot-segments as part of building a pathname: it silently
- * turns `"../../../etc/passwd"` into `"/etc/passwd"`, which then reads as a
- * perfectly ordinary canonical path and passes, defeating the traversal
- * check entirely rather than tripping it. Encoding PER SEGMENT (split on the
- * real `/` characters already in `entry`, a `.`/`..` segment passed through
- * UNTOUCHED) keeps every dot-segment literally present, so
- * isValidCanonicalPath's own re-derivation and decode-and-recheck logic
- * still catches `..`, encoded traversal (`"..%2Fevil.html"`, which decodes
- * to a literal `..` segment) and Windows-reserved names exactly as before --
- * verified against all three in this file's test suite, not assumed.
- */
-export function validateRelativePath (field: string, path: string): void {
-  if (path.startsWith('/')) {
-    reject(`${field} must be a path relative to the app root, without a leading slash: ${describeValue(path)}`)
-  }
-  if (isAbsoluteUrl(path)) {
-    reject(`${field} must not be an absolute URL or use a URL scheme: ${describeValue(path)}`)
-  }
-  const canonical = '/' + path.split('/').map(encodeEntrySegment).join('/')
-  if (!isValidCanonicalPath(canonical)) {
-    reject(`${field} is not a safe relative path: ${describeValue(path)}`)
-  }
-}
-
-/**
- * Percent-encodes one path segment the way `URL.pathname` would encode it in
- * isolation -- but never joined through a base, so there is no adjacent `/`
- * for a `.` or `..` segment to resolve against. A literal `.` or `..`
- * segment is returned untouched rather than risk it disappearing into a
- * dot-segment resolution this function must never perform (see
- * validateEntry's comment). `encodeURIComponent` is not used here because it
- * ALSO escapes `%`, which would double-encode a percent-escape the author
- * already wrote on purpose (`"..%2Fevil.html"` would become
- * `"..%252Fevil.html"`, silently changing what the string decodes to and
- * hiding the traversal attempt from isValidCanonicalPath's decode step).
- */
-function encodeEntrySegment (segment: string): string {
-  if (segment === '.' || segment === '..') return segment
-  return new URL('https://canonicalisation.invalid/' + segment).pathname.slice(1)
-}
-
-/** True if `text` parses as a URL on its own -- i.e. it names a scheme, not a bundle-relative path. */
-function isAbsoluteUrl (text: string): boolean {
-  try {
-    new URL(text)
-    return true
-  } catch {
-    return false
-  }
-}
-
 /** The manifest is always a leaf, and the published hash tree never is one (ADR-0029). */
-const RESERVED_KEYS = new Set([MANIFEST_PATH, DDOC_PATH].map((path) => collisionKey(path.slice(1))))
+const RESERVED_PATHS = [MANIFEST_PATH, DDOC_PATH].map((path) => path.slice(1))
+const RESERVED_KEYS = new Set(RESERVED_PATHS.map((path) => collisionKey(path)))
 
 /**
  * `assets` (ADR-0011), validated the same way `entry` is, plus three checks
@@ -359,10 +287,10 @@ const RESERVED_KEYS = new Set([MANIFEST_PATH, DDOC_PATH].map((path) => collision
  */
 function readAssets (value: Record<string, unknown>, entry: string): readonly string[] | undefined {
   const seen = new Map<string, number>()
-  const entryKey = collisionKey(entry)
+  const entryKey = fileKey(entry)
   return optionalStringArray(value, '', 'assets', MAX_ASSETS, (item, index) => {
     validateRelativePath(`assets[${index}]`, item)
-    const key = collisionKey(item)
+    const key = fileKey(item)
     if (RESERVED_KEYS.has(key)) reject(`assets[${index}] names a reserved path the loader fetches on its own, never as an asset: ${describeValue(item)}`)
     if (key === entryKey) reject(`assets[${index}] duplicates entry: ${describeValue(item)}`)
     const priorIndex = seen.get(key)
@@ -418,6 +346,9 @@ function readManifest (value: unknown, pinned: boolean): Omit<ManifestOk, 'ok'> 
   validateRelativePath('entry', entry)
 
   const assets = readAssets(value, entry)
+  // A copy already on this disk holds the names apart here; only a new one has to do so on every system.
+  const clash = fileThatIsAlsoAFolder([entry, ...(assets ?? []), ...RESERVED_PATHS], pinned)
+  if (clash !== undefined) reject(`assets or entry list ${describeValue(clash)} both as a file and as a folder`)
 
   const capabilitiesRaw = ownProperty(value, 'capabilities', isAny)
   if (capabilitiesRaw === undefined) reject('capabilities is required')

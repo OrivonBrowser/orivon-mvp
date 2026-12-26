@@ -170,15 +170,15 @@ Measured on Electron 44 at about 5 microseconds a call:
 `docs/planning/spike-results/extension-stack-probe.json`'s `mainWorld` entries. This is a
 filter, not a sandbox -- what it does not catch is stated in the security model.
 
-**An extension's own page gets `orivon.use` from [`extension-orivon.ts`](extension-orivon.ts), which shares nothing with the
-website's installer.** `installExtensionOrivon` is serialised into the main world like `installOrivon`, so it declares every
-helper in its own body, but it builds a frozen `{ version, use }` and does not attribute callers: every script on a page of the
-extension is the extension's, and the broker derives `chrome-extension://<id>` from the sending frame. It installs only in the
-top frame of a `chrome-extension:` page that is not sandboxed and not a service worker, and a failure leaves no `orivon` at all.
-The website filter above is unchanged, so a content script in a website's main world is still refused, and one in the isolated
-world has no `window.orivon`. `tests/extension-orivon.test.ts` holds its handle logic to the website's.
+**An extension's own page gets `orivon.use` from [`extension-orivon.ts`](extension-orivon.ts), which shares only the
+`CodeStream` builder with the website's installer.** It is serialised into the main world like `installOrivon`, declares its
+other helpers itself, builds a frozen `{ version, use }` and attributes no caller: every script on the extension's page is the
+extension's, and the broker derives `chrome-extension://<id>` from the sending frame. It installs only in the top frame of a
+`chrome-extension:` page that is not sandboxed and not a service worker; a failure leaves no `orivon`. The website filter is
+unchanged: a content script in a website's main world is still refused, and one in the isolated world has no `window.orivon`.
+`tests/extension-orivon.test.ts` holds its handle logic to the website's.
 
-A route the filter does not close, page code evaluating a string an extension supplies: [`DESIGN.md`](DESIGN.md).
+A route the filter does not close, and why each installer is strict in the page: [`DESIGN.md`](DESIGN.md).
 
 **The child host's `orivon` is unfiltered.** `../child-host.ts` calls `installOrivon` with
 `attributeCallers` false and a `target` of its own that never leaves the preload's isolated world:

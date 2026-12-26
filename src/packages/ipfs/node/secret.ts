@@ -4,6 +4,8 @@
 
 import type { LocalNodeConfig, NodeSecret } from '../../../protocols/local-node/protocol.js'
 import { KEY_SECRET, keyedStartOf } from './config.js'
+import type { DurableList } from './durable-list.js'
+import { KEY_SECRET_NAME } from './import-offered.js'
 
 /** `orivon.secrets`, as far as this uses it. */
 export interface SecretsApi {
@@ -12,10 +14,21 @@ export interface SecretsApi {
   readonly decrypt: (ciphertext: Uint8Array) => Promise<Uint8Array>
 }
 
-/** Where the ciphertext is kept between starts: base64 text. */
+/** Where the ciphertext is kept between starts: base64 text. `set` resolves once it is committed. */
 export interface CipherStore {
-  readonly get: () => string | null
-  readonly set: (value: string) => void
+  readonly get: () => Promise<string | null> | string | null
+  readonly set: (value: string) => Promise<void> | void
+}
+
+/**
+ * The ciphertext in the page's strict storage (`durable-list.ts`), since the node seals its keys under it at once and `localStorage` commits later. One in `localStorage`
+ * under `KEY_SECRET_NAME` (where a move of an earlier node writes it, `import-offered.ts`) is read first.
+ */
+export function sealedSecretStore (list: DurableList, page: Pick<Storage, 'getItem'>): CipherStore {
+  return {
+    get: async () => page.getItem(KEY_SECRET_NAME) ?? (await list.read())[0] ?? null,
+    set: async (value) => { await list.write([value]) }
+  }
 }
 
 const SECRET_BYTES = 32
@@ -32,13 +45,13 @@ export async function keySecretOf (secrets: SecretsApi | undefined, store: Ciphe
   const forThisRun = (): NodeSecret => ({ value: toHex(random(SECRET_BYTES)), kept: false })
   try {
     if (secrets === undefined || !(await secrets.available())) return forThisRun()
-    const sealed = store.get()
+    const sealed = await store.get()
     if (sealed !== null) {
       const value = toHex(await secrets.decrypt(fromBase64(sealed)))
       return KEY_SECRET.test(value) ? { value, kept: true } : forThisRun()
     }
     const fresh = random(SECRET_BYTES)
-    store.set(toBase64(await secrets.encrypt(fresh)))
+    await store.set(toBase64(await secrets.encrypt(fresh)))
     return { value: toHex(fresh), kept: true }
   } catch {
     return forThisRun()

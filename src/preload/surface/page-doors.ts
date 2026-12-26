@@ -15,6 +15,7 @@ export type { DoorBridge, DoorPollReply, DoorReply, DrawnDoor }
  * before `exposeFetchRoute()`, which releases the slot.
  */
 export function installPageDoors (bridge: DoorBridge, doors: readonly DrawnDoor[], target: object = typeof window === 'undefined' ? {} : window): void {
+  'strict in the page'
   const host = target as {
     CustomEvent?: typeof CustomEvent
     structuredClone?: (value: unknown) => unknown
@@ -36,11 +37,9 @@ export function installPageDoors (bridge: DoorBridge, doors: readonly DrawnDoor[
   const REPEAT_AFTER_MS = 1_000
   /** The objects this function made for names of two parts, the only ones a second door may add to. */
   const namespaces = new Map<string, Record<string, unknown>>()
-
   const has = (object: object, name: string): boolean => name in object
   // A plain assignment: writable, configurable and enumerable, the descriptor a platform global carries. Every caller has seen that the name is absent, so no setter runs.
   const put = (object: object, name: string, value: unknown): void => { (object as Record<string, unknown>)[name] = value }
-
   /**
    * The three members a provider of this kind locks, so no later script swaps what the page's own calls and listeners go through. A getter with no setter, and not a fixed value: a
    * wallet kit's Proxy of the provider may then answer a `request` of its own, which a Proxy may not do for a fixed value.
@@ -53,11 +52,9 @@ export function installPageDoors (bridge: DoorBridge, doors: readonly DrawnDoor[
     // orivon:locked-global -- the same, for the listener removal
     else Object.defineProperty(provider, 'removeListener', { get: () => value, configurable: false, enumerable: true })
   }
-
   function allowed (entry: (...args: never[]) => unknown): boolean {
     try { return callerIsPage !== undefined && callerIsPage(entry) } catch { return false }
   }
-
   // Not crypto.randomUUID(): it exists only in a secure context, and a plain http page would lose the announce to a TypeError.
   function freshUuid (): string {
     const bytes = new Uint8Array(16)
@@ -68,7 +65,6 @@ export function installPageDoors (bridge: DoorBridge, doors: readonly DrawnDoor[
     const hex = Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('')
     return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`
   }
-
   function errorOf (code: number | string, message: string, data?: unknown): Error {
     const error = new Error(message) as Error & { code: number | string, data?: unknown }
     error.code = code

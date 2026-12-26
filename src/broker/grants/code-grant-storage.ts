@@ -2,7 +2,7 @@
 // content: a row survives only if its code parses, its group is a group name and every field has
 // the type it should.
 
-import { isGroupId, parseStandardCode } from '../policy/standard-code.js'
+import { isGroupId, parseStandardCode, moduleCodeOf, satisfiesCode } from '../policy/standard-code.js'
 import { parsePrincipal } from '../policy/principal.js'
 import type { Principal } from '../policy/principal.js'
 
@@ -150,7 +150,8 @@ export interface CodeGrantStorage {
   readonly write: (principal: Principal, grants: readonly PersistedCodeGrant[]) => void
   /** A no-op for a principal with nothing stored. */
   readonly delete: (principal: Principal) => void
-  readonly listPrincipals: () => readonly Principal[]
+  /** Every principal with a stored file. `unread` is called for each file that is there and could not be read, whose principal is therefore missing from the answer. */
+  readonly listPrincipals: (unread?: (error: unknown) => void) => readonly Principal[]
 }
 
 /** A stored `unchecked`, from before the transport was recorded, is read as HTTPS: the stricter of the two. */
@@ -205,4 +206,10 @@ export function parsePersistedCodeGrants (value: unknown): readonly PersistedCod
     if (rows.length === MAX_CODE_GRANTS_PER_PRINCIPAL) break
   }
   return rows
+}
+
+/** Whether a row on `held` was given against the definition of `defined`: that code, any profile of it, and the lower minors it serves. */
+export function isServedBy (defined: string, held: string): boolean {
+  const module = moduleCodeOf(held)
+  return held === defined || (module !== undefined && module === moduleCodeOf(defined)) || satisfiesCode(defined, held)
 }

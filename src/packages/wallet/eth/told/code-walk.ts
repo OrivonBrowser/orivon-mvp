@@ -6,10 +6,10 @@ import { keccak_256 } from '@noble/hashes/sha3.js'
 import { bytesToHex } from '@noble/hashes/utils.js'
 import type { NameCallContract } from '../../../../contracts/index.js'
 import { selectorOf } from '../../../coin-lib/eth/abi-read.js'
-import { traceDelegations } from './code-trace.js'
+import { ERC1967_IMPLEMENTATION_SLOT, traceDelegations } from './code-trace.js'
 
-/** `keccak-256("eip1967.proxy.implementation") - 1` and `keccak-256("eip1967.proxy.beacon") - 1`: where an ERC-1967 proxy keeps its implementation and its beacon. */
-export const ERC1967_IMPLEMENTATION_SLOT = '0x360894a13ba1a3210667c828492db98dca3e2076cc3735a920a3ca505d382bbc'
+export { ERC1967_IMPLEMENTATION_SLOT }
+/** `keccak-256("eip1967.proxy.beacon") - 1`: where an ERC-1967 proxy keeps its beacon. */
 export const ERC1967_BEACON_SLOT = '0xa3f0ad74e5423aebfd80d3ef4346578335a9a72aeaee59ff6cb3582b35133d50'
 
 const PUSH1 = 0x60
@@ -62,6 +62,13 @@ export function callReachesNoDelegation (code: Uint8Array, selector: string): bo
   return trace.complete && trace.delegations.length === 0
 }
 
+/** Whether a proxy's own code hands a call whose first four bytes are `selector` to the address in its implementation slot and does nothing else with it: it does not dispatch on the selector itself, every delegation a path reaches takes its target from the slot, and no path writes storage, which could change what the slot holds on the way. */
+export function handsToImplementation (code: Uint8Array, selector: string): boolean {
+  if (dispatches(code, selector)) return false
+  const trace = traceDelegations(code, selector)
+  return trace.complete && !trace.writes && trace.delegations.length > 0 && trace.delegations.every((one) => one.toImplementation)
+}
+
 /** Whether `selector` (`0x` and eight hexadecimal digits, in either case) is the operand of a PUSH4 that can run: how a contract's dispatcher compares it. Any other text is no selector. */
 export function dispatches (code: Uint8Array, selector: string): boolean {
   if (!SELECTOR.test(selector)) return false
@@ -95,8 +102,8 @@ function selectorsOf (entry: NameCallContract): string[] {
 /**
  * Whether what the chain holds is what the declaration says. A plain contract: its code hashes to `codeHash`, both slots are zero, the
  * code hands a call only to itself and dispatches on every selector the declaration names. A proxy: its code hashes to `codeHash`, the
- * implementation slot is the declared implementation and the beacon slot is zero, and the implementation's code hashes to its
- * `codeHash` and dispatches on the selectors. The code that runs (the plain contract's, or the proxy's implementation) must also let no
+ * implementation slot is the declared implementation and the beacon slot is zero, the implementation's code hashes to its
+ * `codeHash` and dispatches on the selectors, and the proxy's own code hands a call to each of them to the address in the slot. The code that runs (the plain contract's, or the proxy's implementation) must also let no
  * call to a declared selector reach a delegation, so one signature never runs calls the sheet did not show. A fact that is wrong is a
  * mismatch even when others were not read; otherwise anything not read is `unread`.
  */
@@ -120,5 +127,7 @@ export function checkCode (entry: NameCallContract, reads: ChainReads): CodeVerd
   const selectors = selectorsOf(entry)
   if (target !== undefined && !selectors.every((selector) => dispatches(target, selector))) return 'mismatch: selector'
   if (target !== undefined && !selectors.every((selector) => callReachesNoDelegation(target, selector))) return 'mismatch: call-delegation'
+  const outer = proxy === undefined ? undefined : reads.code
+  if (outer !== undefined && !selectors.every((selector) => handsToImplementation(outer, selector))) return 'mismatch: delegation'
   return unread ? 'unread' : 'match'
 }

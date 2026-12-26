@@ -584,3 +584,91 @@ describe('a problem noted', () => {
     expect(new DiagnosticsService(env()).problems()).toEqual([])
   })
 })
+
+describe('the page address a crash record keeps', () => {
+  const crash = { kind: 'renderer', process: 'tab', reason: 'crashed', exitCode: 1, message: 'm', stack: '', page: 'https://site.example/path?q=1' } as const
+
+  it('is whole while History is on and the site alone while it is off', () => {
+    const service = new DiagnosticsService(env())
+    expect(service.record(crash).page).toBe('https://site.example/path?q=1')
+    service.followHistory(() => false)
+    expect(service.record(crash).page).toBe('https://site.example')
+  })
+
+  it('is taken out of the records of the time that is cleared', () => {
+    const service = new DiagnosticsService(env())
+    const old = service.record(crash)
+    clock += 3_600_000
+    const recent = service.record(crash)
+    service.forgetPages(clock)
+    expect(service.crash(old.id)?.page).toBeDefined()
+    expect(service.crash(recent.id)?.page).toBeUndefined()
+    expect(new DiagnosticsService(env()).crash(recent.id)?.page).toBeUndefined()
+  })
+})
+
+describe('the address of a page that failed to load', () => {
+  const written = (service: DiagnosticsService): string => {
+    service.flush()
+    return readFileSync(join(root, 'diagnostics', 'logs', 'current.log'), 'utf8')
+  }
+  const failure = [
+    'electron: Failed to load URL: https://site.example:8443/search?q=words#part with error: ERR_NAME_NOT_RESOLVED',
+    '[shell] navigate from browser failed: Error: ERR_ABORTED (-3) loading \'ipfs://bafyexample/private/notes.html\' {',
+    "  url: 'https://site.example:8443/search?q=words'",
+    '}'
+  ].join('\n')
+
+  it('is written as its site only, in the file and in the ring', () => {
+    const service = new DiagnosticsService(env())
+    service.log('error', failure)
+    for (const text of [written(service), service.logLines().join('\n')]) {
+      expect(text).toContain('Failed to load URL: https://site.example:8443 with error: ERR_NAME_NOT_RESOLVED')
+      expect(text).toContain("loading 'ipfs://bafyexample'")
+      expect(text).toContain("url: 'https://site.example:8443'")
+      expect(text).not.toMatch(/words|notes|private\//)
+    }
+  })
+
+  it('is named by no site in a private session', () => {
+    const service = new DiagnosticsService(env({ isPrivate: true }))
+    service.log('error', failure)
+    expect(written(service)).toContain('Failed to load URL: (private window) with error: ERR_NAME_NOT_RESOLVED')
+    expect(written(service)).not.toMatch(/site\.example|bafyexample/)
+  })
+
+  it('is cut whole when its path holds an apostrophe', () => {
+    const service = new DiagnosticsService(env())
+    service.log('error', [
+      "electron: Failed to load URL: https://site.example/wiki/Ann's_page?q=words with error: ERR_FAILED",
+      "Error: ERR_FAILED (-2) loading 'https://site.example/wiki/Ann's_page' {",
+      "  url: 'https://site.example/wiki/Ann's_page',"
+    ].join('\n'))
+    expect(written(service)).toContain('Failed to load URL: https://site.example with error: ERR_FAILED')
+    expect(written(service)).toContain("loading 'https://site.example' {")
+    expect(written(service)).toContain("url: 'https://site.example',")
+    expect(written(service)).not.toMatch(/s_page|words/)
+  })
+
+  it('is written as its site only in the line kept of a noted problem', () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const service = new DiagnosticsService(env())
+    const note = service.noteProblem({ area: 'load', summary: 'The page did not load.', detail: "loading 'https://site.example/private/notes.html'" })
+    vi.restoreAllMocks()
+    expect(service.problemLineOf(note?.id as string)).toContain("loading 'https://site.example'")
+  })
+
+  it('hides a path that holds one, and ends a host at it', () => {
+    const service = new DiagnosticsService(env())
+    service.log('error', "electron: Failed to load URL: https://site.example/wiki/Alzheimer's_disease with error: ERR_FAILED\n  url: 'https://site.example/it's/private'")
+    expect(written(service)).not.toMatch(/Alzheimer|disease|private/)
+    expect(written(service)).toContain('Failed to load URL: https://site.example with error')
+    expect(written(service)).toContain("url: 'https://site.example'")
+  })
+
+  it('leaves the addresses of other lines whole', () => {
+    const service = new DiagnosticsService(env())
+    service.log('warn', '[verifier] https://gateway.example/ipfs/bafy answered 502')
+    expect(written(service)).toContain('https://gateway.example/ipfs/bafy answered 502')
+  })
+})

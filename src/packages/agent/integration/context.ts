@@ -192,7 +192,8 @@ export function boundContext (messages: readonly Message[], history: number, ima
       if (message?.role !== 'assistant') continue
       const asked = new Set(message.content.flatMap((block) => block.type === 'toolCall' ? [block.id] : []))
       drop(steps)
-      for (let next = steps + 1; next < newest; next += 1) {
+      // A step's results end where the model speaks again: a later step may use the same ids.
+      for (let next = steps + 1; next < newest && held[next]?.role !== 'assistant'; next += 1) {
         const result = held[next]
         if (result?.role === 'toolResult' && asked.has(result.toolCallId)) drop(next)
       }

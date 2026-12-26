@@ -1,6 +1,6 @@
 import { provideHistoryToHostSeam } from './dev/dev-integration-install.js'
 import { join } from 'node:path'
-import { app, BaseWindow, dialog, nativeTheme, screen, session } from 'electron'
+import { app, BaseWindow, nativeTheme, screen, session } from 'electron'
 import { createShellWindow, resolveDashboardUrl } from './shell/window.js'
 import type { TabManager } from './shell/tabs.js'
 import { fileProtocolFuse } from './local-files/file-fuse.js'
@@ -28,7 +28,7 @@ import { internalSession } from './pages/internal-session.js'
 import { installHistory } from './history/install-history.js'
 import { installDownloads } from './downloads/install-downloads.js'
 import { installDownloadsPeek } from './downloads/auto-open.js'
-import { createSubsystemContext, criticalFailureMessage, publishOpenTabs, publishScoreSofteningFor, publishScoreVerdictFor, publishShowNotice, publishWindowForSender, runAfterReady, runAfterWindow, runBeforeQuit, runBeforeReady, type SubsystemFailure } from './registry.js'
+import { createSubsystemContext, publishOpenTabs, publishScoreSofteningFor, publishScoreVerdictFor, publishShowNotice, publishWindowForSender, runAfterReady, runAfterWindow, runBeforeQuit, runBeforeReady } from './registry.js'
 import { subsystems } from './subsystems.js'
 import { DebouncedWriter } from './storage/debounced-writer.js'
 import { devOnlySwitches } from './shell/dev-switches.js'
@@ -47,13 +47,13 @@ import { readLaunchRequest, type LaunchRequest } from './launch/launch-request.j
 import { createLaunchQueue } from './launch/launch-queue.js'
 import { handleOpenUrl } from './os/open-url.js'
 import { handleOpenFile } from './os/open-file.js'
-import { removeAfterExit, removePrivateDir, sweepPrivateDirs } from './launch/private-session.js'
+import { privateDirToRemove, removeAfterExit, removePrivateDir, sweepPrivateDirs } from './launch/private-session.js'
+import { restartRequested } from './launch/relaunch.js'
 import { copyPrivateExtensions } from './launch/private-extensions.js'
 import { carryPreferencesOrExit, preinstalledOrigins } from './install/integration-install-subsystem.js'
 import { copyPrivatePicture } from './launch/private-picture.js'
 import { moveLongNamedPartitionFolders } from './launch/partition-folders.js'
 import { loadFetchStack } from './startup/fetch-stack.js'
-import { startFailureText } from './startup/start-failure.js'
 import { openWebContent, webContentReady } from './startup/web-ready.js'
 import { afterStart } from './startup/after-start.js'
 import { createAfterWindow } from './startup/after-window.js'
@@ -62,7 +62,6 @@ import { verifyDeferredTrees } from '../loader/electron/serve.js'
 import { pruneRestoredApps } from '../loader/electron/restore.js'
 import { withOriginQueue } from './install/origin-queue.js'
 import { endStart, startTail } from './startup/window-first.js'
-import { KIOSK_FLAG } from './window-state/kiosk.js'
 import { installFocusedContentsGuard } from './focus/focused-contents-guard.js'
 import { quitHeld } from './shell/closing/quit-gate.js'
 import { documentLoads, uncheckedHttpsIn } from './verifier/document-loads-store.js'
@@ -70,7 +69,6 @@ import { configureVerifier, verifierCodePartition, verifierSiteId, hostedSiteIds
 import { protocolProviderOf, protocolRowOf, rowSourcesOf } from './verifier/scheme-claims.js'
 import { installRowEndpoints } from './verifier/row-endpoint-install.js'
 import { portHolderOf } from './verifier/page-node.js'
-import { failureDetail, noteProblem } from './diagnostics/problem-hook.js'
 import { DEFAULT_LOAD_ORDER } from '../protocols/resolution/load-order.js'
 import { installPageReads } from './browsing/install-page-reads.js'
 import { forgetEvents } from './verifier/forget-events.js'
@@ -87,6 +85,8 @@ import { startBuiltins } from './networks/builtins-runner.js'
 import { registerTunnelConditionsOf } from './route/tunnel-conditions.js'
 import { bringAtFirstPass, bringKeptSettings, resumeOnceBrought } from './integrations/bring-at-first-pass.js'
 import { endpointSourcesOf, gatherSourceFacts, gatherSourcesOf, installedRowsOf, loadOrderOf, unrevoked, watchLoadOrder } from './integrations/builtins/loading.js'
+import { releaseWhenAnotherWindow } from './session-restore/session-hook.js'
+import { endFailedStart, reportSubsystemFailures as report, stopOnCritical } from './startup/failed-start.js'
 import { installSchemeRouting } from './scheme-routing/install-scheme-routing.js'
 import { isDevEthName } from './dev/eth-resolver.js'
 import { needsNoVerifierHost } from './shell/app-session.js'
@@ -94,13 +94,12 @@ import { siteKeepsData } from './site-storage/storage-kept-runner.js'
 import type { Runtime } from './launch/start-launch.js'
 import type { ShellWindowOptions } from './shell/window-options.js'
 import { decideDefaultProfile, startsFromDefaultProfile } from './default-profile/profile-start.js'
-import { diagnostics as runningDiagnostics, setPageClassifier, startDiagnostics } from './diagnostics/diagnostics-runner.js'
+import { setPageClassifier, startDiagnostics } from './diagnostics/diagnostics-runner.js'
 import { setWebsiteLookup } from './diagnostics/prompt-api-hook.js'
 import { attachX11Vulkan, startX11Vulkan, x11VulkanWindowPainted, x11VulkanWindowShown } from './graphics/x11-vulkan-runner.js'
 import { startupLaunchOf } from './launch/unpacked-app-image.js'
 import { describeStartup, markStartup, noteStartupHook, printStartupLineAtCap } from './startup/startup-marks-runner.js'
-import { createFatalExit } from './startup/fatal-exit.js'
-import { endStartAtCritical, recordFatal } from './startup/record-fatal.js'
+import { recordFatal } from './startup/record-fatal.js'
 import { makeListenerRoom } from './listener-room.js'
 
 // Do not add `ozone-platform: x11` here: the GPU process crashes under XWayland.
@@ -125,37 +124,6 @@ for (const flag of devOnlySwitches()) app.commandLine.appendSwitch(flag)
 disableDnsPrefetching(app.commandLine)
 
 // Subsystems register in subsystems.ts (the append point), never here.
-function report (failures: readonly SubsystemFailure[]): void {
-  // Loud, never silent. A subsystem that failed to start may be a capability that is now enforcing nothing, and
-  // handle-contracts.md's "What the shim must do" section (rule 2) makes it binding that error visibility in
-  // security-relevant code is HIGHER than the default, not lower.
-  for (const { name, phase, error } of failures) {
-    console.error(`[orivon] subsystem "${name}" failed during ${phase}:`, error)
-    // Noted as well, so a report from this run can be about it; one that fails before diagnostics starts is in the log only.
-    const detail = failureDetail(error)
-    noteProblem({ area: 'startup', summary: `Part of Orivon did not start: ${name}`, code: phase, ...(detail === undefined ? {} : { detail }) })
-  }
-}
-
-const endProcess = createFatalExit({ exit: () => { app.exit(1) }, later: (run, ms) => { setTimeout(run, ms) } })
-
-// A CRITICAL subsystem failing (today: the broker and the route) means the
-// capability layer or the routing is dark -- a browser that only looks like it
-// works is strictly worse than none: every orivon.* call from every app would be
-// silently unroutable, with only a main-process console line as evidence. Fail
-// loud instead (open-questions.md A51). True when it ended the start; checked
-// after `afterReady` and again when the tail has ended, where the gate on web
-// pages then never opens (startup/window-first.ts).
-function stopOnCritical (failures: readonly SubsystemFailure[], isPrivate: boolean): boolean {
-  const fatal = criticalFailureMessage([...failures])
-  if (fatal === null) return false
-  // The record the next start's bar offers a report for, and the integration hosts stopped: app.exit skips the orderly quit that would clear the run marker and close them.
-  endStartAtCritical(fatal, {
-    show: () => { dialog.showErrorBox('Orivon failed to start', startFailureText(fatal, { isPrivate, kiosk: app.commandLine.hasSwitch(KIOSK_FLAG.slice(2)), diagnosticsRunning: runningDiagnostics() !== undefined })) },
-    end: endProcess
-  })
-  return true
-}
 
 // A change made within the debounce window of the browser closing (a starred
 // page, a setting) must not be silently lost -- that is precisely what
@@ -225,10 +193,12 @@ export function boot (runtime: Runtime): void {
   // The ask can arrive while this one is still starting, so it waits for it. A private session takes no lock, so no second start reaches it.
   let opener: (request: LaunchRequest) => void = () => {}
   const launches = createLaunchQueue((request) => { opener(request) })
-  // A private session nobody started from another browser removes its own directory once its process is gone: Chromium
-  // writes more as it quits, so a removal from inside would be undone. The sweep at a later start removes what is left.
-  const madeDir = runtime.madeDir
-  if (madeDir !== undefined) process.once('exit', () => { if (!removeAfterExit(madeDir, process.pid)) removePrivateDir(madeDir) })
+  // A private session removes its own directory once its process is gone: Chromium writes more as it quits, so a removal
+  // from inside would be undone, and the browser that opened it may be gone. The sweep at a later start removes what is left.
+  process.once('exit', () => {
+    const own = privateDirToRemove(runtime, restartRequested())
+    if (own !== undefined && !removeAfterExit(own, process.pid)) removePrivateDir(own)
+  })
   if (!runtime.isPrivate) {
     app.on('second-instance', (_event, argv, _workingDirectory, data) => { launches.ask(() => readLaunchRequest(data, argv)) })
     // A flavour on an `orivon:` link that started this browser is a first-run hint; one that reaches a browser already open is not.
@@ -438,8 +408,12 @@ export function boot (runtime: Runtime): void {
       const fill = async (): Promise<void> => {
         await fuse
         const tabs = shell.windows.all().find((entry) => entry.window === window)?.tabs
-        // A window closed before it was filled is not refilled, and the hold stays: nothing of the previous session was opened, so the file keeps it.
-        if (tabs === undefined) return
+        // A window closed before it was filled is not refilled: nothing of the previous session was opened, so the file keeps
+        // it for as long as no other window is there.
+        if (tabs === undefined) {
+          if (release !== undefined) releaseWhenAnotherWindow(shell, release)
+          return
+        }
         try {
           planned?.(tabs)
           // With the plan's tabs in, the front one is the first tab (createShellWindow marks it when the window made one itself).
@@ -464,8 +438,8 @@ export function boot (runtime: Runtime): void {
       await begin(async () => {
         // A private session begins with the page that says what it does, and has no welcome screen: it is the person's own second browser.
         const privatePage = (tabs: TabManager): void => { tabs.openInternal('private') }
-        const plan = firstWindowOptions({ services: shell, isPrivate: true, argv: process.argv, packaged: app.isPackaged, empty: privatePage })
-        return createFirstWindow(plan, plan.first === undefined ? { first: privatePage } : {}, async () => false)
+        const plan = firstWindowOptions({ services: shell, isPrivate: true, argv: [...process.argv, ...runtime.addresses ?? []], packaged: app.isPackaged, empty: privatePage })
+        return createFirstWindow(plan, plan.first === undefined && !shell.kiosk ? { first: privatePage } : {}, async () => false)
       })
     } else {
       await begin(async () => {
@@ -495,5 +469,7 @@ export function boot (runtime: Runtime): void {
       // Hashes the files of each installed app, one after the other, so the first open of one rarely waits for it (loader/electron/deferred-verification.ts).
       { name: 'installed apps', run: verifyDeferredTrees }
     ])
-  }).catch((error: unknown) => { console.error('[main] starting up failed:', error) })
+  }).catch((error: unknown) => {
+    endFailedStart(error, runtime.isPrivate)
+  })
 }

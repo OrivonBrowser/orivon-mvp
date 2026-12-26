@@ -222,13 +222,16 @@ describe('the capability kinds no row lists, at a start', () => {
     const { run, logged } = started()
     const storage = memoryLedgerStorage()
     storage.grants.set(KINDS, { 'tcp.connect': { patterns: CONNECT, grantedAt: 1 } })
-    const broker = createBroker(baseDeps({ ledgerStorage: { ...storage, deleteGrants: () => { throw new Error('the file is locked') } } }))
+    const broker = createBroker(baseDeps({ ledgerStorage: { ...storage, deleteGrants: (key: string) => { if (key === KINDS) throw new Error('the file is locked'); storage.deleteGrants(key) } } }))
     const noted: NewProblem[] = []
     setProblemNoter((problem) => { noted.push(problem); return 'note' })
     expect(await run({ broker })).toEqual({ forgotten: 2, spared: 0, failed: 1 })
     expect(noted.map((note) => note.code)).toEqual(['grants-without-row-kept'])
     expect(await broker.integrationPrincipalsWithKinds()).toContain(KINDS)
-    expect(logged).toEqual(['[integrations] the grants of 2 integrations that no row lists were taken back at the start'])
+    expect(logged).toEqual([
+      expect.stringContaining('could not all be taken back'),
+      '[integrations] the grants of 2 integrations that no row lists were taken back at the start'
+    ])
   })
 
   it('are counted as left, and noted, when the broker cannot say again which integrations hold any, so nothing is claimed taken back', async () => {

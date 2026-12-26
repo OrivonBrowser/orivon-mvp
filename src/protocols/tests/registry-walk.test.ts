@@ -486,7 +486,8 @@ describe('ProtocolRegistry.walk', () => {
     it('loads a source that is checked, and an https row the name has a DDOC record for', async () => {
       const node = source(IPFS_NODE)
       expect((await registryOf({ [IPFS_NODE]: node }).walk('a.eth', [contenthash()], held)).site.servedFrom?.source).toBe(IPFS_NODE)
-      const https = source('https', async () => mounted('https', null))
+      // A server's files checked against the name's hash tree are named by that tree's root.
+      const https = source('https', async () => mounted('https', { kind: 'ddoc', bundleHash: `sha256:${'ab'.repeat(32)}` }))
       const walked = await registryOf({ https }).walk('a.eth', [server('https'), anchor], held)
       expect(walked.site.servedFrom?.source).toBe('https')
       expect(https.calls).toHaveLength(1)

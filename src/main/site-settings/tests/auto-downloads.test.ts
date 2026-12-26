@@ -131,7 +131,7 @@ describe('automatic downloads', () => {
 
   it('refuses without asking when the default is to block', () => {
     const r = rig({ defaultFor: 'block' })
-    r.start(false)
+    expect(r.start(false).cancel).toHaveBeenCalled()
     const second = r.start(false)
     expect(second.cancel).toHaveBeenCalled()
     expect(r.ask).not.toHaveBeenCalled()
@@ -144,6 +144,46 @@ describe('automatic downloads', () => {
     r.tab.emit('did-navigate')
     r.start(false)
     expect(r.ask).not.toHaveBeenCalled()
+  })
+
+  it('refuses even the first of a page load for a site told to block, and never one the person clicked for', () => {
+    const r = rig()
+    r.store.set(SITE, 'autoDownloads', 'block')
+    expect(r.start(false).cancel).toHaveBeenCalled()
+    expect(r.start(true).cancel).not.toHaveBeenCalled()
+  })
+
+  it('keeps the count over a page loading itself again, and starts over after a press or a load the browser made', () => {
+    const load = (r: ReturnType<typeof rig>, byPage: boolean): void => {
+      r.tab.emit('did-start-navigation', { isMainFrame: true, isSameDocument: false, initiator: byPage ? {} : undefined })
+      r.tab.emit('did-navigate', {}, `${SITE}/page`)
+    }
+    const reloaded = rig()
+    reloaded.start(false)
+    load(reloaded, true)
+    expect(reloaded.start(false).pause).toHaveBeenCalled()
+    const pressed = rig()
+    pressed.start(false)
+    pressed.tab.emit('input-event', {}, { type: 'mouseDown' })
+    load(pressed, true)
+    expect(pressed.start(false).pause).not.toHaveBeenCalled()
+    const browser = rig()
+    browser.start(false)
+    load(browser, false)
+    expect(browser.start(false).pause).not.toHaveBeenCalled()
+  })
+
+  it('asks again after an allow that the person has since taken back', async () => {
+    const r = rig()
+    r.start(false)
+    r.start(false)
+    r.answer('allow')
+    await r.settle()
+    r.store.forgetOrigin(SITE)
+    const third = r.start(false)
+    expect(third.pause).toHaveBeenCalled()
+    expect(r.ask).toHaveBeenCalledTimes(2)
+    expect(r.store.get(SITE, 'autoDownloads')).toBeUndefined()
   })
 
   it('never asks for an app\'s repeat downloads', () => {
@@ -198,7 +238,7 @@ describe('automatic downloads from a blank or blob: page', () => {
       const tab = new FakeTab()
       tab.url = url
       tab.opener = { url: `${SITE}/page` }
-      expect(r.start(false, tab).cancel).not.toHaveBeenCalled()
+      expect(r.start(false, tab).cancel).toHaveBeenCalled()
       const second = r.start(false, tab)
       expect(second.cancel, url).toHaveBeenCalled()
       expect(r.ask).not.toHaveBeenCalled()

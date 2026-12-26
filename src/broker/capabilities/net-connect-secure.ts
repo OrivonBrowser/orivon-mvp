@@ -17,12 +17,15 @@ import { closedPortRefusal, dialTimedOut, endedBeforePeer, mapTlsError, timedOut
 import { assertSocketRoom } from './socket-room.js'
 import { dialFromPort, noPortOfItsOwn, requestedLocalPort } from './chosen-endpoint.js'
 import type { HeldTcpPorts } from './chosen-endpoint.js'
+import { localAddressTold } from './net-local-addresses.js'
+import { nameNotFound, refusedForItsAddresses } from './name-not-found.js'
 import { checkConnect, regrantDecision } from '../policy/connect.js'
 import type { Resolver } from '../policy/connect.js'
 import { checkConnectSecure, namesHostItself } from '../policy/connect-secure.js'
+import type { NearAddress } from '../policy/local-addresses.js'
 import { normalizeHost } from '../policy/canonical-host.js'
 import { proxyProbeUrl } from '../policy/proxy-guard.js'
-import { classifyAddress } from '../policy/address.js'
+import { classifyAddress, isPublicUnicast } from '../policy/address.js'
 import { reachesOwnLoopbackPort, reachesThisComputer } from '../policy/own-loopback.js'
 import { NO_RESOLVER, isDirectTarget, isLoopbackTarget } from '../policy/connect-routed.js'
 import { isInternetHost } from '../../protocols/servers/server-address.js'
@@ -41,6 +44,8 @@ export interface ConnectSecureOptions extends HeldTcpPorts {
   readonly toFailableSocket: (key: string, entry: HandleEntry, socketFields: Omit<DialedSocket, 'destroy'>) => FailableTcpSocket
   /** ./net.ts's own: how an integration on no tunnel leaves this computer. */
   readonly ways?: IntegrationWays | undefined
+  /** Which public addresses are this computer's or its network's (./net-near.ts). */
+  readonly near: NearAddress
 }
 
 /**
@@ -53,6 +58,9 @@ export interface ConnectSecureOptions extends HeldTcpPorts {
  * certificate answer for some other name. Each of those is honoured, but the
  * name match alone no longer says where the socket goes, so the caller adds
  * `checkConnect`'s resolve-once address check (security-model.md T12).
+ *
+ * A `pfx` is judged apart (`heldToRuntimeRoots`): it may carry a root too, or
+ * only the app's own certificate, and which cannot be read from here.
  */
 export function bindsGrantedName (host: string, options: SecureDialOptions): boolean {
   if (options.rejectUnauthorized === false || options.ca !== undefined) return false
@@ -65,12 +73,13 @@ function isLiteral (host: string): boolean {
   return classifyAddress(host) !== 'unparseable'
 }
 
-export function createConnectSecure ({ deps, handleTable, ledger, canonical, socketAllowance, toFailableSocket, listeners, leaving, ways }: ConnectSecureOptions): (origin: string, opts: SecureConnectOptions, way?: CallWay) => Promise<FailableSecureTcpSocket> {
+export function createConnectSecure ({ deps, handleTable, ledger, canonical, socketAllowance, toFailableSocket, listeners, leaving, ways, near }: ConnectSecureOptions): (origin: string, opts: SecureConnectOptions, way?: CallWay) => Promise<FailableSecureTcpSocket> {
   /** Resolve once, require every answer to pass the same grant, dial only what was checked -- `connect`'s own T12 rule, on top of the name match. */
   async function addressCheckedTarget (patterns: readonly Pattern[], host: string, port: number, resolve: Resolver = deps.resolve, fakeIpAnswers = false): Promise<SecureDialTarget> {
-    const decision = await checkConnect(patterns, host, port, resolve, undefined, { fakeIpAnswers, ...(deps.ownAddress === undefined ? {} : { ownAddress: deps.ownAddress }) })
+    const decision = await checkConnect(patterns, host, port, resolve, undefined, { near, fakeIpAnswers, ...(deps.ownAddress === undefined ? {} : { ownAddress: deps.ownAddress }) })
     if (!decision.allowed) {
       deps.answerRefused?.(decision.reason)
+      if (refusedForItsAddresses(host, decision.reason)) throw nameNotFound(host)
       throw fail('denied', 'the secure connection was not authorised')
     }
     return { host, port, addresses: decision.addresses }
@@ -87,7 +96,7 @@ export function createConnectSecure ({ deps, handleTable, ledger, canonical, soc
   async function nameBoundTarget (host: string, port: number, resolve: Resolver = deps.resolve): Promise<SecureDialTarget> {
     if (isLiteral(host)) return { host, port }
     const addresses = await resolve(host)
-    if (addresses.length === 0) throw fail('unreachable', `could not resolve ${host}`)
+    if (addresses.length === 0) throw nameNotFound(host)
     return { host, port, addresses }
   }
 
@@ -129,6 +138,18 @@ export function createConnectSecure ({ deps, handleTable, ledger, canonical, soc
     deps.closedPort?.taken(decoy)
     await dialed.destroy('aborted')
     throw closedPortRefusal()
+  }
+
+  /**
+   * `target` for a call with a `pfx`, whose certificates the runtime adds to what it trusts: an address that passes the
+   * check is dialled as with the app's own `ca`; otherwise the name binds it only under the runtime's own roots.
+   */
+  async function heldToRuntimeRoots (checked: () => Promise<SecureDialTarget>, unchecked: () => Promise<SecureDialTarget>): Promise<SecureDialTarget> {
+    try {
+      return await checked()
+    } catch {
+      return { ...await unchecked(), runtimeRootsOnly: true }
+    }
   }
 
   return async function connectSecure (origin, opts, way) {
@@ -197,12 +218,17 @@ export function createConnectSecure ({ deps, handleTable, ledger, canonical, soc
           // still gets the address check, which needs no resolver for one; a
           // name that is not bound is the proxy's to resolve (policy/
           // connect-routed.ts).
-          if (!bound && isLiteral(host)) await addressCheckedTarget(current.patterns, host, port)
+          let target: SecureDialTarget = { host, port }
+          if (isLiteral(host)) {
+            const checked = async (): Promise<SecureDialTarget> => { await addressCheckedTarget(current.patterns, host, port); return { host, port } }
+            if (!bound) await checked()
+            else if (options.pfx !== undefined) target = await heldToRuntimeRoots(checked, async () => ({ host, port }))
+          }
           if (localPort !== undefined) throw noPortOfItsOwn()
           if (signal.aborted) throw fail('revoked', 'the grant authorising this connection was withdrawn')
           assertSameWay(stillRouted)
           assertSocketRoom(handleTable, key, socketAllowance(key))
-          dialed = await dialSecureOrClosed({ host, port }, held, async (target) => await dialSecureThroughRoute(route, target, options, signal))
+          dialed = await dialSecureOrClosed(target, held, async (at) => await dialSecureThroughRoute(route, at, options, signal))
         } else {
           // Before ANY resolution or handshake attempt: both targets below
           // resolve `host` through `deps.resolve`, a lookup no configured
@@ -216,7 +242,12 @@ export function createConnectSecure ({ deps, handleTable, ledger, canonical, soc
           const dialAddresses = async (): Promise<DialedSecureSocket> => {
             // Before the name is looked up here, and again before the dial, as `connect` does.
             assertSameWay(stillRouted)
-            const target = nameBound ? await nameBoundTarget(host, port, leg?.resolve) : await addressCheckedTarget(current.patterns, host, port, leg?.resolve ?? (route === undefined && !ownWay ? deps.resolve : NO_RESOLVER), answersChecked)
+            const checked = async (): Promise<SecureDialTarget> => await addressCheckedTarget(current.patterns, host, port, leg?.resolve ?? (route === undefined && !ownWay ? deps.resolve : NO_RESOLVER), answersChecked)
+            const named = async (): Promise<SecureDialTarget> => await nameBoundTarget(host, port, leg?.resolve)
+            const target = !nameBound ? await checked() : options.pfx === undefined ? await named() : await heldToRuntimeRoots(checked, named)
+            // The name alone let this be dialled. Where it leads to this computer or its network, a failure is told
+            // as for a missing name: its reason would say which ports there are open, and what answers on them.
+            const inward = nameBound && !isLoopbackTarget(host) && (target.addresses ?? []).some((address) => !isPublicUnicast(address) || near(address))
             // The addresses the name resolved to are judged as the name is: a name that resolves to a port held for another principal is that port.
             held = held || holds(target.addresses ?? [], port)
             // Without this, a grant revoked between the policy check and the
@@ -228,14 +259,21 @@ export function createConnectSecure ({ deps, handleTable, ledger, canonical, soc
             const onThisComputer = reachesThisComputer([host, ...(target.addresses ?? [])])
             const secureDial = async (at: SecureDialTarget): Promise<DialedSecureSocket> => leg === undefined || onThisComputer ? await deps.dialSecure(at, options, signal) : await leg.dialSecure(at, options, signal, deps.dialSecure)
             const from = localPort === undefined ? target : { ...target, localPort }
-            return await dialSecureOrClosed(from, held, async (at) => await dialFromPort({ listeners, leaving }, key, localPort, deps, async () => await secureDial(at)), () => onThisComputer && (holds([host], port) || holds(target.addresses ?? [], port)))
+            try {
+              return await dialSecureOrClosed(from, held, async (at) => await dialFromPort({ listeners, leaving }, key, localPort, deps, async () => await secureDial(at)), () => onThisComputer && (holds([host], port) || holds(target.addresses ?? [], port)))
+            } catch (error) {
+              // `denied` is a chain that ends in no root of the runtime's: something answered there too.
+              if (inward && ['unreachable', 'denied'].includes(mapTlsError(error).code)) throw nameNotFound(host)
+              throw error
+            }
           }
           // A proxy may look a name up itself where the grant writes that very name out, it is one of the internet and the handshake is checked for it: many a company's proxy opens nothing to a bare address. Under a wildcard the integration
           // would choose the name, and so what is reached on the proxy's own network: it is looked up here, and the address checked.
           // One that names a port to leave from is not: no proxy keeps it, and `leg.dialSecure` refuses it.
           const byName = leg !== undefined && localPort === undefined && bound && !held && isInternetHost(host) && !isLiteral(host) && namesHostItself(current.patterns, host, port)
           if (byName) assertSocketRoom(handleTable, key, socketAllowance(key))
-          const through = byName ? await leg.dialSecureByName({ host, port }, options, signal) : undefined
+          // No address is known here to check, so a `pfx` vouches for nobody: the server's chain ends in the runtime's own roots.
+          const through = byName ? await leg.dialSecureByName({ host, port, ...(options.pfx === undefined ? {} : { runtimeRootsOnly: true }) }, options, signal) : undefined
           carriedByName = through !== undefined
           dialed = through ?? await dialAddresses()
         }
@@ -263,7 +301,8 @@ export function createConnectSecure ({ deps, handleTable, ledger, canonical, soc
       // No address was checked when the name binds the peer by itself (and no
       // route is in force), or when a route carries a name the proxy resolves.
       const addressUnchecked = standIn !== undefined || nameBound || (viaRoute && (bound || !isLiteral(host)))
-      const { destroy, authorized, authorizationError, alpnProtocol, peerCertificate, ...socketFields } = dialed
+      const { destroy, authorized, authorizationError, alpnProtocol, peerCertificate, ...dialedFields } = dialed
+      const socketFields = { ...dialedFields, localAddress: localAddressTold(ledger, deps, key, dialedFields.localAddress) }
       const entry = handleTable.acquire({
         origin: key,
         kind: 'tcpSocket',
@@ -275,7 +314,7 @@ export function createConnectSecure ({ deps, handleTable, ledger, canonical, soc
           if (carriedByName) return namesHostItself(patterns, host, port)
           if (addressUnchecked) return true
           // A connection that closes only because this computer now holds the fake-IP answer it was let through for says so in the report, as the dial's refusal does.
-          const decision = regrantDecision(patterns, host, socketFields.remoteAddress, port, answersChecked, deps.ownAddress)
+          const decision = regrantDecision(patterns, host, socketFields.remoteAddress, port, { near, fakeIpAnswers: answersChecked, ...(deps.ownAddress === undefined ? {} : { ownAddress: deps.ownAddress }) })
           if (decision === 'own-address') deps.answerRefused?.('own-address')
           return decision === 'covered'
         },

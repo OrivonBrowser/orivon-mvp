@@ -95,7 +95,7 @@ export async function forgetGrantsWithoutRows (deps: GrantsWithoutRows): Promise
       log(`[integrations] the grants of an integration that no row lists could not all be taken back: ${failureDetail(error) ?? 'unknown failure'}`)
     }
   }
-  // `forgetOrigin` resolves when the disk would not delete a stored file, so a principal the ledger still names was not taken back: it is counted as left, and found again at the next start.
+  // A principal the ledger still names was not taken back, whatever `forgetOrigin` answered: it is counted as left, and found again at the next start.
   const kept = await stillNamed(broker, taken, log)
   forgotten -= kept
   failed += kept

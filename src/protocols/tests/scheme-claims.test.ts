@@ -35,6 +35,9 @@ describe('the scheme set of the address table', () => {
     expect(addresses.servedName('hello.fixproto.orivon')).toEqual({ namespace: 'fixproto:', name: 'hello' })
     expect(addresses.originFor('fixproto', 'hello')).toBe('https://hello.fixproto.orivon')
     expect(addresses.servedUrl('fixproto://Hello/Page?x=1#top')).toBe('https://fixproto.orivon/Hello/Page?x=1#top')
+    // A space in what follows the name is part of the address; one in the name is not.
+    expect(addresses.servedUrl('fixproto://Hello/My docs/a b.pdf?q=c d')).toBe('https://fixproto.orivon/Hello/My%20docs/a%20b.pdf?q=c%20d')
+    expect(addresses.servedUrl('fixproto://Hello is what')).toBeUndefined()
     expect(addresses.displayUrl('https://hello.fixproto.orivon/Page?x=1#top')).toBe('fixproto://hello/Page?x=1#top')
     expect(addresses.displayUrl('https://fixproto.orivon/Hello/Page')).toBe('fixproto://Hello/Page')
     expect(addresses.displayOrigin('https://hello.fixproto.orivon')).toBe('fixproto://hello')

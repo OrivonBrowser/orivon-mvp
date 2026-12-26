@@ -28,3 +28,25 @@ export function asciiLookalikeFold (key: string): string {
 export function lookalikeKey (text: string): string {
   return asciiLookalikeFold(skeletonOf(text).toLowerCase().replace(/[^\p{L}\p{N}]/gu, ''))
 }
+
+/** A modifier letter, or an ordinal indicator: a raised letter that compatibility folding spells as a plain one. */
+const RAISED_LETTER = /[\p{Lm}\u00aa\u00ba]/u
+
+/** A symbol, a punctuation mark or a space. */
+const SYMBOL_OR_SPACE = /[\p{S}\p{P}\p{Z}]/u
+
+const lettersIn = (text: string): number => text.match(/\p{L}/gu)?.length ?? 0
+
+/**
+ * `text` with each mark that compatibility folding would spell out in letters made a space. "Ledger" and a trade mark sign fold to "LedgerTM", and a raised "M" to "M",
+ * so folded first they stick to the word before them and make another one. A symbol that folds to one letter (a circled "H") is that letter, and
+ * one that folds to a symbol or a space (a full-width bar to "|") stays for the table of lookalikes to read.
+ */
+export function cutAtMarks (text: string): string {
+  return Array.from(text, (char) => {
+    const raised = RAISED_LETTER.test(char)
+    if (!raised && !SYMBOL_OR_SPACE.test(char)) return char
+    const folded = char.normalize('NFKC')
+    return folded !== char && lettersIn(folded) >= (raised ? 1 : 2) ? ' ' : char
+  }).join('')
+}

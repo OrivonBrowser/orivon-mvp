@@ -26,7 +26,7 @@ export function installDownloads (app: Pick<App, 'on'>, host: InstallHost): void
       try {
         // A download no page started (Retry, `session.downloadURL`) comes with `null`, whatever the typings say: past
         // here, no page is `undefined`, which is what every check downstream looks for.
-        host.downloads.track(item, contents ?? undefined, event)
+        host.downloads.track(item, contents ?? undefined, event, target)
       } catch (error) {
         // A download with no path set would wait for ever, so one the service could not take is refused.
         console.error('[orivon] a download could not be started:', error)

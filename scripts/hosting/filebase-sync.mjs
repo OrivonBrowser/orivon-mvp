@@ -19,11 +19,12 @@
  * too large for that goes by CID.
  */
 import { appendFileSync, createWriteStream, mkdirSync, openAsBlob, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { Readable } from 'node:stream'
 import { pipeline } from 'node:stream/promises'
 import { isInvokedDirectly } from '../lib/cli.mjs'
+import { ownWorkDir } from './work-dir.mjs'
 
 const CID = /^(Qm[1-9A-HJ-NP-Za-km-z]{44}|b[a-z2-7]{50,})$/
 const PSA_PAGE = 1000
@@ -320,7 +321,8 @@ export async function run ({ env, args, fetchFn = fetch, now = Date.now, log = (
     const graceMs = number('GRACE_HOURS', 2) * HOUR
     const maxRemove = number('MAX_REMOVE', 300)
     const limitBytes = number('LIMIT_BYTES', 5e9)
-    const workDir = env.WORK_DIR ?? join(env.STATE_DIRECTORY ?? tmpdir(), 'filebase-sync')
+    const stateDir = env.STATE_DIRECTORY ?? join(env.XDG_STATE_HOME ?? join(env.HOME ?? homedir(), '.local/state'), 'orivon-filebase-sync')
+    const workDir = env.WORK_DIR ?? join(stateDir, 'filebase-sync')
     const keep = env.KEEP_FILE === undefined ? [] : parseKeep(readFileSync(env.KEEP_FILE, 'utf8'))
     const stateFile = env.STATE_FILE
     /** @type {{ reported: Record<string, string>, seen: Record<string, string>, failures: Record<string, { at: string, n: number, message: string }>, keys: string[] }} */
@@ -429,7 +431,7 @@ export async function run ({ env, args, fetchFn = fetch, now = Date.now, log = (
         // The list of pins may have been cut short; asking for this one keeps a held version from being uploaded again.
         if (await filebase.isPinned(item.cid)) continue
         if (size <= carMax) {
-          mkdirSync(workDir, { recursive: true })
+          ownWorkDir(workDir)
           await kubo.exportCar(item.cid, file)
           await filebase.importCar(item.cid, file)
           if (!await filebase.isPinned(item.cid)) throw new Error('Filebase took the import but does not list the pin')

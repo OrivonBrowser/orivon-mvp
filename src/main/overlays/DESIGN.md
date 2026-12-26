@@ -41,3 +41,8 @@ of what opening a popup takes: 110 to 160 ms on a quiet computer, twice that on 
 after the pointer has rested on a button for 60 ms, or when the keyboard reaches it
 ([`popup-button.ts`](../../renderer/chrome/popup-button.ts)), so the page is there by the click. The other ways cost memory all the
 time: a hidden view kept for each popup is a renderer process each.
+
+**An answer waits for the person to have seen what it answers.** A card with an Allow, a Share or a password ignores a
+press for a moment after it is drawn, counted in main. A press inside the wait starts it over, and so does anything that
+may leave the pointer over the card without the person having aimed there: a resize, or the window coming back in front
+(`uncovered()`, told to each open overlay as `moved`).

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest'
-import { OFFER_REPORT } from '../../../integrations/host-offer-wire.js'
+import { OFFER_REPORT, MAX_REPORT_TEXT } from '../../../integrations/host-offer-wire.js'
 import { clearHostOffers, hostReportOf, lendHostReport } from '../host-offer-hook.js'
 import { reportOf, withReport } from '../host-offer.js'
 import type { PageReport } from '../host-offer.js'
@@ -24,7 +24,7 @@ describe('the door a page reports through', () => {
   it('takes nothing that is not an object of short scalar values', async () => {
     const taken: PageReport[] = []
     const handler = withReport(next, OWN, (report) => { taken.push(report) })
-    for (const body of ['not json', [], { report: [] }, { report: null }, { report: { nested: { a: 1 } } }, { report: { long: 'x'.repeat(201) } }, { report: { infinite: Number.POSITIVE_INFINITY } }, { report: Object.fromEntries(Array.from({ length: 33 }, (_item, index) => [`k${String(index)}`, 1])) }]) {
+    for (const body of ['not json', [], { report: [] }, { report: null }, { report: { nested: { a: 1 } } }, { report: { long: 'x'.repeat(MAX_REPORT_TEXT + 1) } }, { report: { infinite: Number.POSITIVE_INFINITY } }, { report: Object.fromEntries(Array.from({ length: 33 }, (_item, index) => [`k${String(index)}`, 1])) }]) {
       expect((await post(handler, body)).status).toBe(400)
     }
     expect((await post(handler, 'x'.repeat(5000))).status).toBe(413)

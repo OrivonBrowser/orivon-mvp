@@ -440,7 +440,7 @@ describe('the load-error overlay', () => {
 
 describe('Report this problem on the load-error sheet', () => {
   const NOTE = '0123456789abcdef'
-  function setup (): { handler: OverlayHandler, openInternal: ReturnType<typeof vi.fn>, close: ReturnType<typeof vi.fn>, reload: ReturnType<typeof vi.fn>, seen: NewProblem[], state: { active: string } } {
+  function setup (kiosk = false): { handler: OverlayHandler, openInternal: ReturnType<typeof vi.fn>, close: ReturnType<typeof vi.fn>, reload: ReturnType<typeof vi.fn>, seen: NewProblem[], state: { active: string } } {
     const state = { active: 't1' }
     const openInternal = vi.fn()
     const close = vi.fn()
@@ -448,7 +448,7 @@ describe('Report this problem on the load-error sheet', () => {
     const seen: NewProblem[] = []
     setProblemNoter((problem) => { seen.push(problem); return NOTE })
     const window = { tabs: { getState: () => ({ activeTabId: state.active, tabs: [{ id: 't1', displayUrl: 'ipfs://abc/page' }] }), reload, openInternal } }
-    const handler = loadErrorOverlay.attach({ window, services: {}, send: vi.fn(), close } as unknown as OverlayWindow)
+    const handler = loadErrorOverlay.attach({ window, services: { kiosk }, send: vi.fn(), close } as unknown as OverlayWindow)
     return { handler, openInternal, close, reload, seen, state }
   }
   afterEach(() => { setProblemNoter(() => undefined) })
@@ -460,6 +460,13 @@ describe('Report this problem on the load-error sheet', () => {
       expect(s.seen, name).toHaveLength(1)
       expect(s.seen[0], name).toMatchObject({ area: 'load', code: name })
     }
+  })
+
+  it('offers no report in a kiosk, which opens no page of Orivon\'s own', () => {
+    const s = setup(true)
+    expect(s.handler.show?.({ code: -999, name: 'ERR_UNEXPECTED', url: 'https://a.example/' })).toMatchObject({ canReport: false })
+    s.handler.request({ type: 'report' })
+    expect(s.openInternal).not.toHaveBeenCalled()
   })
 
   it('offers no report for a site the proxy refused or could not reach, which the sheet words as the site\'s, and still offers one for the tunnel failing with no word', () => {

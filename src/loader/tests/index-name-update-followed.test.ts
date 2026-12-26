@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { ContentAddress, ContentRead } from '../../broker/policy/pin.js'
-import { CONTENT_ROOT_HEADER } from '../fetch/content-root.js'
+import { CONTENT_ROOT_HEADER, CONTENT_VERSION_HEADER } from '../fetch/content-root.js'
 import type { Fetch } from '../fetch/bundle.js'
 import { createLoader } from '../index.js'
 import type { LoadContext } from '../index.js'
@@ -24,12 +24,12 @@ const SECOND = 1_000
 const feedAt = (version: string): ContentAddress => ({ identity: `cid:${FEED}`, type: 'bzz', via: 'content', pointersVerified: true, followed: true, version })
 const FIXED_CONTENT: ContentAddress = { identity: `cid:${FIXED}`, type: 'ipfs', via: 'content', block: 20_000_000, pointersVerified: true }
 
-interface Seen { readonly url: string, readonly root: string | undefined }
+interface Seen { readonly url: string, readonly root: string | undefined, readonly version: string | undefined }
 
 function site (html: string, manifest: Record<string, unknown> = {}): { fetch: Fetch, seen: Seen[] } {
   const inner = stubFetch({ [MANIFEST_URL]: { body: utf8(manifestJson(manifest)) }, [`${ORIGIN}/index.html`]: { body: utf8(html) } })
   const seen: Seen[] = []
-  return { seen, fetch: async (url, pinned, signal, headers) => { seen.push({ url, root: headers?.[CONTENT_ROOT_HEADER] }); return await inner(url, pinned, signal, headers) } }
+  return { seen, fetch: async (url, pinned, signal, headers) => { seen.push({ url, root: headers?.[CONTENT_ROOT_HEADER], version: headers?.[CONTENT_VERSION_HEADER] }); return await inner(url, pinned, signal, headers) } }
 }
 
 function loaderOver (storage: MemoryStorage, fetch: Fetch, address: () => ContentRead, clock: { now: number } = { now: 1_700_000_000_000 }): ReturnType<typeof createLoader> {
@@ -53,7 +53,7 @@ describe('createLoader: an installed app at a feed address', () => {
     const next = site('<!doctype html>v2', { version: '1.0.1' })
     const result = await loaderOver(storage, next.fetch, () => feedAt(U2)).load(ORIGIN, NO_GRANTS)
     expect(result).toMatchObject({ outcome: 'update-available', canonicalOrigin: ORIGIN, fromCid: U1, toCid: U2, pointersVerified: true, manifest: { version: '1.0.1' } })
-    expect(next.seen).toEqual([{ url: MANIFEST_URL, root: FEED }])
+    expect(next.seen).toEqual([{ url: MANIFEST_URL, root: FEED, version: U2 }])
     expect((await loaderOver(storage, next.fetch, () => feedAt(U1)).pinFor(ORIGIN))?.content).toEqual(feedAt(U1))
   })
 
@@ -190,5 +190,14 @@ describe('createLoader: an installed app at a fixed address', () => {
     const next = site('<!doctype html>v2', { version: '1.0.1' })
     expect(await loaderOver(storage, next.fetch, () => ({ ...FIXED_CONTENT, identity: `cid:${NEXT_FIXED}` })).load(ORIGIN, NO_GRANTS)).toMatchObject({ outcome: 'update-available', fromCid: FIXED, toCid: NEXT_FIXED })
     expect(next.seen).toEqual([{ url: MANIFEST_URL, root: NEXT_FIXED }])
+  })
+
+  it('names the version it was offered, or said yes to, on every request of the download', async () => {
+    const storage = memoryStorage()
+    await installedAt(storage, feedAt(U1))
+    const next = site('<!doctype html>v2', { version: '1.0.1' })
+    await loaderOver(storage, next.fetch, () => feedAt(U2)).applyUpdate(ORIGIN, U2, NO_GRANTS)
+    expect(next.seen.length).toBeGreaterThan(1)
+    for (const request of next.seen) expect(request).toMatchObject({ root: FEED, version: U2 })
   })
 })

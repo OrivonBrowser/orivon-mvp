@@ -82,7 +82,7 @@ export function createBtcRules (deps: BtcRulesDeps = {}): IntegrationImplementat
         const said = aboutOf(about)
         const given = keys === null ? [] : keysOf(keys)
         if (said === undefined || given === undefined) return refused('bad-arguments')
-        const answered = await createBtcAsk({ getTransaction: reader(context.use) })(operation, signing, given, said)
+        const answered = await createBtcAsk({ getTransaction: reader(context.use) })(operation, signing, given, said, keys !== null)
         if (!answered.ok) return { ok: false, reason: answered.reason, ...(answered.words === undefined ? {} : { words: answered.words }) }
         if (answered.kind === 'keys') return { ok: true, kind: 'keys', keys: [...answered.keys] }
         if (answered.kind === 'answer') {

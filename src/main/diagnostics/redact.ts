@@ -1,9 +1,9 @@
 // Strips the person's home directory out of text before it is shown or sent: the one piece of a path that
 // names them. Everything else in a stack or a log line is Orivon's own.
 
-/** The directory spelled the ways a message may carry it: a Windows path is written with either slash, and a file address percent-encodes it. Longest first, so a longer spelling is never cut short by a shorter one. */
+/** The directory spelled the ways a message may carry it: a Windows path is written with either slash, or with each backslash doubled where an object is printed, and a file address percent-encodes it. Longest first, so a longer spelling is never cut short by a shorter one. */
 function variants (home: string): string[] {
-  const plain = [home, home.replaceAll('\\', '/')]
+  const plain = [home, home.replaceAll('\\', '/'), home.replaceAll('\\', '\\\\')]
   const spelled = new Set(plain.flatMap((variant) => {
     try {
       return [variant, encodeURI(variant)]

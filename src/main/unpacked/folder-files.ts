@@ -1,7 +1,9 @@
 // The files of a folder the person loaded as an unpacked integration, read into memory by canonical path, so the install serves them as a site
 // (`../shipped-bundle/files-fetch.ts`) and what is installed is a copy taken at one moment, never the live folder. Nothing is followed or guessed:
 // a link, a special file, a name no site could serve and a folder past the bundle's own caps are refused, in words that name the path.
-import { lstat, readdir, readFile } from 'node:fs/promises'
+import { constants } from 'node:fs'
+import type { BigIntStats } from 'node:fs'
+import { lstat, open, readdir } from 'node:fs/promises'
 import { join } from 'node:path'
 import { MAX_ASSET_BYTES, MAX_BUNDLE_BYTES } from '../../broker/policy/bundle-hash.js'
 import { MAX_BUNDLE_ENTRIES, canonicalAssetPath } from '../../broker/policy/canonical-path.js'
@@ -21,7 +23,8 @@ const BASE = 'https://folder.invalid'
 interface Found {
   readonly segments: readonly string[]
   readonly path: string
-  readonly size: number
+  /** What the walk saw, so the read takes that very file. */
+  readonly seen: BigIntStats
 }
 
 const mebibytes = (bytes: number): string => `${String(bytes / 1024 / 1024)} MiB`
@@ -53,9 +56,9 @@ async function walk (dir: string, segments: readonly string[], found: Found[], t
     if (name.startsWith('.') && !(segments.length === 0 && name === WELL_KNOWN)) continue
     const here = [...segments, name]
     const full = join(dir, name)
-    let info: Awaited<ReturnType<typeof lstat>>
+    let info: BigIntStats
     try {
-      info = await lstat(full)
+      info = await lstat(full, { bigint: true })
     } catch (error) {
       return problemWith(here, error)
     }
@@ -67,12 +70,35 @@ async function walk (dir: string, segments: readonly string[], found: Found[], t
     }
     if (!info.isFile()) return `${shown(here)} is neither a file nor a folder`
     if (found.length >= MAX_BUNDLE_ENTRIES) return `the folder holds more than ${String(MAX_BUNDLE_ENTRIES)} files`
-    if (info.size > MAX_ASSET_BYTES) return `${shown(here)} is larger than ${mebibytes(MAX_ASSET_BYTES)}`
-    total.bytes += info.size
+    if (info.size > BigInt(MAX_ASSET_BYTES)) return `${shown(here)} is larger than ${mebibytes(MAX_ASSET_BYTES)}`
+    total.bytes += Number(info.size)
     if (total.bytes > MAX_BUNDLE_BYTES) return `the files of the folder are larger than ${mebibytes(MAX_BUNDLE_BYTES)} together`
-    found.push({ segments: here, path: full, size: info.size })
+    found.push({ segments: here, path: full, seen: info })
   }
   return undefined
+}
+
+/**
+ * The bytes of the file the walk saw at `path`, never more than it saw. Throws for any other file standing there now, reached by a link or not,
+ * and for one whose size changed: another program may write to the folder while it is read.
+ */
+export async function readUnchanged (path: string, seen: BigIntStats): Promise<Uint8Array> {
+  // Windows has neither flag, and gives a file another `dev` by path than by handle: the file id below still tells one file from another there.
+  const handle = await open(path, constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0))
+  try {
+    const now = await handle.stat({ bigint: true })
+    if (!now.isFile() || now.ino !== seen.ino || (process.platform !== 'win32' && now.dev !== seen.dev) || now.size !== seen.size) throw new Error('the file changed while the folder was read')
+    const bytes = new Uint8Array(Number(seen.size))
+    let at = 0
+    while (at < bytes.length) {
+      const { bytesRead } = await handle.read(bytes, at, bytes.length - at, at)
+      if (bytesRead === 0) throw new Error('the file changed while the folder was read')
+      at += bytesRead
+    }
+    return bytes
+  } finally {
+    await handle.close()
+  }
 }
 
 /** The files of the folder at `realPath` (already resolved by the caller, so a link above it is the caller's to have followed), or the reason it is refused. */
@@ -88,11 +114,11 @@ export async function readFolderFiles (realPath: string): Promise<FolderFiles> {
   const refused = await walk(realPath, [], found, { bytes: 0 })
   if (refused !== undefined) return { refused }
   const files = new Map<string, Uint8Array>()
-  for (const { segments, path } of found) {
+  for (const { segments, path, seen } of found) {
     const canonical = canonicalOf(segments)
     if (canonical === null) return { refused: `${shown(segments)} has a name no site could serve` }
     try {
-      files.set(canonical, new Uint8Array(await readFile(path)))
+      files.set(canonical, await readUnchanged(path, seen))
     } catch (error) {
       return { refused: problemWith(segments, error) }
     }

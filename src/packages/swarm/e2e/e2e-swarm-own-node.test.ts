@@ -122,7 +122,7 @@ it('[app:swarm-own-node-named-in-settings] checks that what answers at the addre
 
   // Something answers, but it is a page of html: the person is asked about its address first, and then nothing is kept and the person is told so.
   const asked = await nameNodeAsking(app, settings, impostor.origin)
-  expect(asked.said).toMatchObject({ origin: 'swarm.orivon.eth', message: '⚠ Connect to 127.0.0.1', buttons: ['Deny', 'Allow'], warning: true, risks: ['High'] })
+  expect(asked.said).toMatchObject({ origin: 'swarm.orivon.eth', message: `⚠ Connect to 127.0.0.1 on port ${new URL(impostor.origin).port}`, buttons: ['Deny', 'Allow'], warning: true, risks: ['High'] })
   expect(asked.said.detail).toContain('It is asking now, while it runs. Allowing adds this one address and nothing else.')
   expect(asked.words).toMatch(/not as a Swarm node/)
   expect(await textOf(settings, '#own-node-state')).toMatch(/No node of yours is named/)

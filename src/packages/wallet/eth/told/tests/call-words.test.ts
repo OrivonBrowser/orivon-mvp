@@ -28,7 +28,7 @@ const REGISTER: ScoreFunction = {
   grantsPower: false
 }
 const provider = (by: string, ...functions: ScoreFunction[]): ProviderFunctions => ({ by, functions })
-const input = (functions: readonly ProviderFunctions[], data: Uint8Array = REGISTER_DATA) => ({ functions, contract: REGISTRAR, data, signer: OWNER })
+const input = (functions: readonly ProviderFunctions[], data: Uint8Array = REGISTER_DATA) => ({ functions, contract: REGISTRAR, chainId: 1, data, signer: OWNER })
 
 describe('the words for a call no reader claimed', () => {
   it('explains it as the provider says, with the values read from the data', () => {
@@ -40,7 +40,7 @@ describe('the words for a call no reader claimed', () => {
       by: 'Attila',
       signature: 'register(label, owner, resolver, secret)',
       sentence: [{ text: 'Buy ' }, { value: 'qaregister' }, { text: '.v1.example.eth for good for ' }, { value: '0xf39F...2266 (you)' }, { text: ', paying its fixed price' }],
-      params: [{ name: 'label', value: 'qaregister' }, { name: 'owner', value: '0xf39F...2266 (you)' }, { name: 'resolver', value: '0x7099...79C8' }, { name: 'secret', value: '0x8c1f...02de' }],
+      params: [{ name: 'label', value: 'qaregister' }, { name: 'owner', value: `${OWNER} (you)` }, { name: 'resolver', value: RESOLVER }, { name: 'secret', value: SECRET }],
       more: 0,
       note: 'Takes the price from the allowance you gave.',
       movesValue: true,
@@ -92,7 +92,7 @@ describe('the words for a call no reader claimed', () => {
 
   it('marks the account that signs in the values it shows', () => {
     const words = wordsFor({ ...input([provider('Attila', REGISTER)]), signer: RESOLVER })
-    expect(words.kind === 'explained' && words.explained.params.map((param) => param.value)).toEqual(['qaregister', '0xf39F...2266', '0x7099...79C8 (you)', '0x8c1f...02de'])
+    expect(words.kind === 'explained' && words.explained.params.map((param) => param.value)).toEqual(['qaregister', OWNER, `${RESOLVER} (you)`, SECRET])
   })
 
   it('uses the flags of every provider that explains the function', () => {
@@ -252,7 +252,7 @@ describe('a call that holds nested calls, and names it shows', () => {
     const words = wordsOf([provider('Attila', SET_ADDRESS)], setAddress('alice.v1.example.eth'))
     expect(words.kind === 'explained' && words.explained).toMatchObject({
       sentence: [{ text: 'Point ' }, { value: 'alice.v1.example.eth' }, { text: ' at ' }, { value: '0x7099...79C8' }],
-      params: [{ name: 'name', value: 'alice.v1.example.eth' }, { name: 'to', value: '0x7099...79C8' }]
+      params: [{ name: 'name', value: 'alice.v1.example.eth' }, { name: 'to', value: RESOLVER }]
     })
   })
 
@@ -265,7 +265,7 @@ describe('a call that holds nested calls, and names it shows', () => {
       params: [{ name: 'data', value: '2 items' }],
       items: {
         sentences: [
-          [{ text: 'Point ' }, { value: 'alice.v1.example.eth' }, { text: ' at ' }, { value: '0x7099...79C8' }],
+          [{ text: 'Point ' }, { value: 'alice.v1.example.eth' }, { text: ' at ' }, { value: RESOLVER }],
           [{ text: 'Set ' }, { value: 'url' }, { text: ' of ' }, { value: 'alice.v1.example.eth' }, { text: ' to ' }, { value: 'https://alice.example' }]
         ],
         more: 0
@@ -280,6 +280,8 @@ describe('a call that holds nested calls, and names it shows', () => {
     expect(words.kind === 'explained' && words.explained.items?.more).toBe(2)
     expect(words.kind === 'explained' && words.explained.params).toEqual([{ name: 'data', value: '5 items' }])
     expect(sayWords(words, ROW)).toBe('[sheet-words] explained by Attila; 5 items; risk low by agreed')
+    // Two calls are only counted, so the providers' words lower nothing.
+    expect(judged([both], five).risk).toEqual({ risk: 'high', row: 'not-shown' })
   })
 
   it('has no items for a call that makes none, and counts none in the log line', () => {
@@ -288,6 +290,35 @@ describe('a call that holds nested calls, and names it shows', () => {
     expect(sayWords(plain, ROW)).toBe('[sheet-words] explained by Attila; risk low by agreed')
     expect(sayWords(judged([both], multicall(setAddress('a.eth'))).words, ROW)).toBe('[sheet-words] explained by Attila; 1 item; risk low by agreed')
     expect(sayWords(judged([both], multicall()).words, ROW)).toBe('[sheet-words] explained by Attila; 0 items; risk low by agreed')
+  })
+
+  it('stays High when an argument is drawn as a count, and when a call it makes has one its sentence does not name', () => {
+    const terse = entry('setText(bytes,string,string)', ['name', 'key', 'value'], 'Set a text of {name}', { show: { name: 'dns-name' } })
+    expect(judged([provider('Attila', MULTICALL, SET_ADDRESS, terse)]).risk).toEqual({ risk: 'high', row: 'not-shown' })
+    const long = entry('store(bytes)', ['blob'], 'Store data')
+    const data = bytes(encodeFunctionData({ abi: parseAbi(['function store(bytes blob)']), args: [`0x${'ab'.repeat(40)}`] } as never))
+    expect(judged([provider('Attila', long)], data).risk).toEqual({ risk: 'high', row: 'not-shown' })
+  })
+
+  it('leaves a call Orivon reads itself to Orivon\'s own words and risk, whatever the providers say of it', () => {
+    const forAll = entry('setApprovalForAll(address,bool)', ['operator', 'approved'], 'Let {operator} help: {approved}')
+    const approve = bytes(encodeFunctionData({ abi: parseAbi(['function setApprovalForAll(address operator, bool approved)']), args: [RESOLVER, true] } as never))
+    const { words, risk } = judged([provider('Attila', MULTICALL, forAll)], multicall(approve))
+    expect(words).toMatchObject({ kind: 'plain', why: 'own' })
+    expect(risk).toEqual({ risk: 'severe', row: 'own-call' })
+    expect(applyWords(FACTS, words).chips.map((chip) => chip.kind)).toContain('caution')
+  })
+
+  it('finds a call Orivon reads itself behind any other, and asks at the risk of the gravest', () => {
+    const abi = parseAbi(['function setApprovalForAll(address operator, bool approved)', 'function owner()', 'function approve(address spender, uint256 amount)'])
+    const call = (functionName: string, args: readonly unknown[]): Uint8Array => bytes(encodeFunctionData({ abi, functionName, args } as never))
+    const forAll = call('setApprovalForAll', [RESOLVER, true])
+    for (const before of [call('owner', []), call('approve', [RESOLVER, 5n]), Uint8Array.of(1, 2, 3), bytes('0x12345678'), setAddress('alice.eth')]) {
+      const { words, risk } = judged([both], multicall(before, forAll))
+      expect(risk).toEqual({ risk: 'severe', row: 'own-call' })
+      expect(words.kind === 'plain' && words.why === 'own' && words.chips[0]).toContain('move ALL your tokens')
+    }
+    expect(judged([both], multicall(call('owner', []))).risk).toEqual({ risk: 'high', row: 'own-call' })
   })
 
   it('is Low when every call it makes is explained and nothing is flagged, at level 3', () => {

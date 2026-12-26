@@ -167,8 +167,8 @@ it('[app:scheme-link-installed-site-takes-links] a site that declares a link sch
       const removed = await waitFor(async () => {
         if (!linkRows(userData).some(([name]) => name === NAME_LINK)) return true
         try {
-          await entry.locator('.entry-actions').getByRole('button', { name: 'Remove', exact: true }).click({ timeout: 3000 })
-          await entry.locator('.entry-actions').getByRole('button', { name: 'Press again to remove' }).click({ timeout: 3000 })
+          await entry.locator('.entry-actions').getByRole('button', { name: `Remove ${NAME_LINK}`, exact: true }).click({ timeout: 3000 })
+          await entry.locator('.entry-actions').getByRole('button', { name: `Confirm removing ${NAME_LINK}` }).click({ timeout: 3000 })
         } catch { /* the page drew again under the press */ }
         return !linkRows(userData).some(([name]) => name === NAME_LINK)
       }, 60_000)

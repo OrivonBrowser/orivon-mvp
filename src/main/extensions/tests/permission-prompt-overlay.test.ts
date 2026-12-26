@@ -3,7 +3,7 @@ import type { OverlayHandler } from '../../overlays/overlay-types.js'
 import { MAX_WAITING, tabSlotEvents } from '../../overlays/tab-slots.js'
 import type { ShellWindow } from '../../shell/window-registry.js'
 import {
-  ALLOW_GUARD_MS, askPermission, askPermissionChoice, createPermissionPrompt, PERMISSION_OVERLAY, permissionOverlay,
+  ALLOW_GUARD_MS, askPermission, clipName, askPermissionChoice, createPermissionPrompt, PERMISSION_OVERLAY, permissionOverlay,
   type PermissionAsk, type PermissionPromptView
 } from '../permission-prompt-overlay.js'
 
@@ -12,20 +12,23 @@ interface Fake {
   handler: OverlayHandler
   views: Array<PermissionPromptView | undefined>
   closes: number
+  /** Whether the page reports the sheet drawn as soon as it is shown. */
+  draws: boolean
+  sent: unknown[]
 }
 
 /** A window whose overlay host shows through the real handler, as the host does. */
 function fakeWindow (): Fake {
-  const fake = { views: [] as Fake['views'], closes: 0 } as Fake
+  const fake = { views: [] as Fake['views'], closes: 0, draws: true, sent: [] as unknown[] } as Fake
   let handler: OverlayHandler | undefined
   const window = {
     tabs: { getState: () => ({ activeTabId: 'a' }) },
     overlays: {
-      show: (_name: string, _anchor: unknown, payload: unknown) => { fake.views.push(handler?.show?.(payload) as PermissionPromptView | undefined) },
+      show: (_name: string, _anchor: unknown, payload: unknown) => { fake.views.push(handler?.show?.(payload) as PermissionPromptView | undefined); if (fake.draws) handler?.request({ drawn: true }) },
       close: () => {}
     }
   } as unknown as ShellWindow
-  handler = createPermissionPrompt({ window, close: () => { fake.closes++; handler?.closed?.('request') }, send: () => {} } as never)
+  handler = createPermissionPrompt({ window, close: () => { fake.closes++; handler?.closed?.('request') }, send: (event: unknown) => { fake.sent.push(event) } } as never)
   fake.window = window
   fake.handler = handler
   return fake
@@ -62,6 +65,37 @@ describe('askPermission', () => {
     fake.handler.request({ allow: true })
     expect(await answer).toBe(true)
     expect(fake.closes).toBe(1)
+  })
+
+  it('starts the guard over when Allow is pressed before it has passed, and tells the page', async () => {
+    const fake = fakeWindow()
+    const answer = askPermission(fake.window, 'a', ask())
+    vi.advanceTimersByTime(ALLOW_GUARD_MS - 100)
+    fake.handler.request({ allow: true })
+    expect(fake.sent).toEqual([{ type: 'arm' }])
+    vi.advanceTimersByTime(ALLOW_GUARD_MS - 100)
+    fake.handler.request({ allow: true })
+    expect(fake.closes).toBe(0)
+    vi.advanceTimersByTime(ALLOW_GUARD_MS)
+    fake.handler.request({ allow: true })
+    expect(await answer).toBe(true)
+  })
+
+  it('counts the guard from the sheet being drawn, not from the show', async () => {
+    const fake = fakeWindow()
+    fake.draws = false
+    const answer = askPermission(fake.window, 'a', ask())
+    vi.advanceTimersByTime(ALLOW_GUARD_MS * 3)
+    fake.handler.request({ allow: true })
+    fake.handler.request({ drawn: true })
+    vi.advanceTimersByTime(ALLOW_GUARD_MS - 1)
+    fake.handler.moved?.()
+    expect(fake.sent).toEqual([{ type: 'arm' }, { type: 'arm' }])
+    vi.advanceTimersByTime(ALLOW_GUARD_MS - 1)
+    expect(fake.closes).toBe(0)
+    vi.advanceTimersByTime(1)
+    fake.handler.request({ allow: true })
+    expect(await answer).toBe(true)
   })
 
   it('ignores Allow until 500 ms after the last key, and never takes it from a held Enter', async () => {
@@ -192,5 +226,12 @@ describe('askPermissionChoice', () => {
     const crowded = fakeWindow()
     for (let i = 0; i <= MAX_WAITING; i++) void askPermissionChoice(crowded.window, 'a', ask(String(i).repeat(32)))
     expect(await askPermissionChoice(crowded.window, 'a', ask('z'.repeat(32)))).toBe('dismiss')
+  })
+})
+
+describe('clipName', () => {
+  it('keeps a name as long as Chrome allows and cuts a longer one', () => {
+    expect(clipName('n'.repeat(75))).toBe('n'.repeat(75))
+    expect(clipName('n'.repeat(76))).toBe(`${'n'.repeat(74)}…`)
   })
 })

@@ -37,6 +37,8 @@ export interface TabShown {
 export interface TabLifecycleListener {
   tabCreated?: (contents: WebContents, window: BaseWindow | undefined) => void
   tabActivated?: (contents: WebContents) => void
+  /** A page in `source` opened `target`, at `url`. */
+  pageOpened?: (source: WebContents, target: WebContents, url: string) => void
   tabClosed?: (contents: WebContents) => void
   /** Ahead of `tabClosed`, while the tab is still in the collection. */
   tabClosing?: (info: TabClosingInfo) => void
@@ -63,6 +65,10 @@ export class TabLifecycle {
 
   tabActivated (contents: WebContents): void {
     for (const listener of this.listeners) listener.tabActivated?.(contents)
+  }
+
+  pageOpened (source: WebContents, target: WebContents, url: string): void {
+    for (const listener of this.listeners) listener.pageOpened?.(source, target, url)
   }
 
   tabClosing (info: TabClosingInfo): void {

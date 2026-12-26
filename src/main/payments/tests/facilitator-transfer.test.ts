@@ -56,6 +56,13 @@ describe('a transfer an integration offers', () => {
     expect(leg?.target).toBeUndefined()
   })
 
+  it('states no time limit, protocol or rate, which a send of the browser does not have', async () => {
+    const r = rig({ quoted: quote({ timelockBlocks: 144, protocol: 'shield', rate: '1.01' }) })
+    const [leg] = await r.facilitator.quote(r.request, undefined) as [QuotedLeg]
+    expect([leg.timelockBlocks, leg.protocol, leg.rate]).toEqual([undefined, undefined, undefined])
+    expect(leg.ifItFails).toBe('Nothing moves.')
+  })
+
   it.each([
     ['sends more than was asked', { input: '1001', output: '1001' }],
     ['takes in more than it delivers', { input: '1001' }],

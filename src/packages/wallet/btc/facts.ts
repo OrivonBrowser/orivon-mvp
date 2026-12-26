@@ -5,8 +5,10 @@
 import { hex } from '@scure/base'
 import type { AnsweredKey, CryptoFacts } from '../../../wallet/crypto.js'
 import type { BtcNetwork } from '../../coin-lib/btc/btc-address.js'
-import { createBtcDecoder } from '../../coin-lib/btc/btc-decoder.js'
+import { createBtcDecoder, readBtcMessage } from '../../coin-lib/btc/btc-decoder.js'
+import { hasPsbtMagic } from '../../coin-lib/btc/psbt-inspect.js'
 import { TORN_SPELLING } from '../../../standards/decoders/hidden-characters.js'
+import { collectibleSpends } from './collectibles.js'
 import { ownedScripts } from './own.js'
 
 const WARNING = 'Warning: '
@@ -28,13 +30,31 @@ function chunk (text: string, max: number): [string, string] {
   return [text.slice(0, at).trimEnd(), text.slice(at).trimStart()]
 }
 
+/** A message request: the message whole in one row, which the sheet scrolls, and a caution when it is long. */
+function messageFacts (payload: Uint8Array): CryptoFacts | null {
+  const found = readBtcMessage(payload)
+  if (found === null) return null
+  const [headline, overflow] = chunk(found.headline, MAX_HEADLINE)
+  const rows = [{ label: 'Details', value: [overflow, found.subject, 'This moves no coins.'].filter((part) => part !== '').join(' ') }]
+  return { headline, rows, chips: found.caution === undefined ? [] : [{ kind: 'caution', text: cut(found.caution, MAX_CHIP) }] }
+}
+
 /** The facts of `payload` for a request on `network` (mainnet when it names none the build knows), or null when it is no payload of the Bitcoin Crypto. */
 export function btcFacts (payload: Uint8Array, network: string | undefined, keys: readonly AnsweredKey[]): CryptoFacts | null {
+  if (!hasPsbtMagic(payload)) return messageFacts(payload)
   const owned = ownedScripts(keys)
   const line = createBtcDecoder({ ...(network !== undefined && NETWORKS.includes(network) ? { network: network as BtcNetwork } : {}), owns: (script) => owned.has(hex.encode(script)) })(payload)
   if (line === null) return null
   const chips: { kind: 'caution', text: string }[] = []
   const rows: { label: string, value: string }[] = []
+  // First, so that no other line of the reading takes its place.
+  const moved = collectibleSpends(payload, network !== undefined && NETWORKS.includes(network) ? network as BtcNetwork : undefined, keys)
+  const [spent] = moved
+  if (spent !== undefined) {
+    chips.push({ kind: 'caution', text: 'A collectible on your Taproot address may move too' })
+    const more = moved.length > 1 ? ` and ${String(moved.length - 1)} more` : ''
+    rows.push({ label: 'Warning', value: cut(`Spends coin ${spent.outpoint.slice(0, 12)}...${spent.outpoint.slice(64)}${more} from ${spent.address}. A collectible kept on it moves with it.`, MAX_ROW) })
+  }
   const said = new Set<string>()
   let rest = line
   while (rest.startsWith(WARNING)) {

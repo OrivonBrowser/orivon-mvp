@@ -6,7 +6,7 @@
 /** The slice of Electron's UtilityProcess this file uses. */
 export interface HostProcess {
   postMessage: (message: unknown) => void
-  on: ((event: 'message', listener: (message: unknown) => void) => unknown) & ((event: 'exit', listener: (code: number) => void) => unknown)
+  on: ((event: 'message', listener: (message: unknown) => void) => unknown) & ((event: 'exit', listener: (code: number) => void) => unknown) & ((event: 'spawn', listener: () => void) => unknown)
   kill: () => boolean
   /** The operating system's id of the process, once it has started. */
   readonly pid?: number | undefined
@@ -170,7 +170,7 @@ export abstract class ProcessSupervisor<Config, Message extends { readonly type:
     this.failureReported = true
     this.restartAfterFailure = restart
     this.deps.events.down(reason, restart)
-    this.child?.kill()
+    this.end(this.child)
   }
 
   /** Whether a process put to sleep is still exiting. */
@@ -203,7 +203,7 @@ export abstract class ProcessSupervisor<Config, Message extends { readonly type:
 
   stop (): void {
     this.stopped = true
-    this.child?.kill()
+    this.end(this.child)
   }
 
   /** Puts the process to sleep: it exits, nothing counts as a crash, no restart follows, and a later `start()`
@@ -228,7 +228,12 @@ export abstract class ProcessSupervisor<Config, Message extends { readonly type:
     this.deps.events.idle?.()
     if (child === undefined) return
     this.leaving = child
-    child.kill()
+    this.end(child)
+  }
+
+  /** Electron cannot kill a process before it has spawned: `kill()` answers false and nothing happens, so it is ended then. */
+  private end (child: HostProcess | undefined): void {
+    if (child !== undefined && !child.kill()) child.on('spawn', () => { child.kill() })
   }
 
   private exited (child: HostProcess, exit: string): void {

@@ -30,10 +30,9 @@ import { specOf } from './ask-payment-spec.js'
 import { ownSendServices } from './own-send-sheet.js'
 import { planRoutes, rankPlanned, sameSheet } from './payment-plan.js'
 import type { PlanServices } from './payment-plan.js'
-import { feeShortWords, payingAddressWords, priceWords, routeView, ruleLine, stepWords, UNPRICED_LOG, unpricedWords, waivedWords } from './payment-routes.js'
+import { coinWords, feeShortWords, payingAddressWords, priceWords, routeView, ruleLine, stepWords, UNPRICED_LOG, unpricedWords, waivedWords, decimalsIn, type RouteWords } from './payment-routes.js'
 import { laterFeeRise } from './fee-recheck.js'
 import { isAddressWait } from './payments-view.js'
-import type { RouteWords } from './payment-routes.js'
 import { confirmedPayment } from './runner.js'
 import type { BeginResult, PaymentRunner } from './runner.js'
 
@@ -75,8 +74,8 @@ export interface AskPaymentDeps {
   /** The Web3 Score of the page that asked, for the sheet's frame. */
   readonly siteScore: (tab: unknown, origin: string) => Promise<{ readonly level: ScoreLevel | null, readonly provider?: string }>
   readonly facilitatorName: (facilitatorId: string) => string
-  /** The Account that pays, named as the person sees it. */
-  readonly account: () => Promise<string | undefined>
+  /** The Account that pays from a route's first coin, named as the person sees it. */
+  readonly account: (code: string) => Promise<string | undefined>
   /** The earlier payments whose Bitcoin transaction the network has not shown, which the sheet names when one is to the same payee or for the same site, or is what the new payment is built on. */
   readonly pending: () => readonly PendingPayment[]
   readonly log?: ((message: string) => void) | undefined
@@ -124,7 +123,7 @@ function acceptOf (route: Route, offer: PayOffer): OfferAccept | undefined {
 const finishesBefore = (route: Route, deadlineAt: number | undefined, now: number): boolean =>
   deadlineAt === undefined || now + (route.legs.length > 1 ? route.duration.worst : route.duration.expected) * 1000 < deadlineAt
 
-const destinationOf = (accept: OfferAccept, route: Route): string => route.legs[route.legs.length - 1]?.to.code === 'LN_0_1' ? accept.lightning ?? accept.to : accept.to
+const destinationOf = (accept: OfferAccept, route: Route): string => route.legs[route.legs.length - 1]?.to.code === 'LN_0_1' ? (accept.lightning ?? accept.to).toLowerCase() : accept.to // A QR code's capitals: prepared, remembered and stored in one spelling.
 
 /** What the sheet is drawn from. `selected` and `chosen` are planner ids; the page only ever sees `ids`. */
 interface Session {
@@ -172,13 +171,13 @@ function selectRow (session: Session, prefer: string | undefined): void {
 }
 
 /** One show of the sheet: the frame it is drawn from and the answers its page may give. */
-function createControl (deps: AskPaymentDeps, services: PlanServices, input: PaymentSheetInput, session: Session, ids: ReturnType<typeof createIds>, account: string | undefined, bitcoinFrom: string | undefined): PaymentControl {
+function createControl (deps: AskPaymentDeps, services: PlanServices, input: PaymentSheetInput, session: Session, ids: ReturnType<typeof createIds>, account: (code: string) => string | undefined, bitcoinFrom: string | undefined): PaymentControl {
   const { origin, offer, ask } = input
   const log = deps.log ?? warn
   const source = services.rules()
   const words = (): RouteWords => ({
     facilitatorName: deps.facilitatorName,
-    decimalsOf: (asset) => services.supportedAssets().find((supported) => sameAsset(supported.asset, asset))?.decimals,
+    decimalsOf: decimalsIn(services),
     rule: source.ruleContext(ask.unit),
     account
   })
@@ -365,7 +364,10 @@ export function createPaymentSheet (deps: AskPaymentDeps): PaymentSheet {
       session.routes = session.routes.map((candidate) => candidate.id === route.id ? { ...candidate, legs: [changed, ...candidate.legs.slice(1)] } : candidate)
       session.ranked = rankedRows(services, input, session)
       selectRow(session, route.id)
-      return { kind: 'reshow', notice: AMOUNTS_CHANGED_WORDS }
+      // Only what leaves the wallet is said again in figures: the row shows the new one, and the person is owed the old one beside it.
+      const taken = (units: bigint): string => coinWords(units, first.from, { decimalsOf: decimalsIn(services) })
+      const took = changed.input === first.input ? '' : ` It now takes ${taken(changed.input)}, not ${taken(first.input)}.`
+      return { kind: 'reshow', notice: `${AMOUNTS_CHANGED_WORDS}${took}` }
     }
     if (signal.aborted || !deps.shell.stillOn(input.tab, origin)) return { kind: 'closed' }
     const runner = deps.runner()
@@ -444,7 +446,11 @@ export function createPaymentSheet (deps: AskPaymentDeps): PaymentSheet {
         }
         selectRow(session, undefined)
         const ids = createIds()
-        const account = await deps.account().catch(() => undefined)
+        const names = new Map<string, string | undefined>()
+        for (const code of new Set(session.routes.map((route) => route.legs[0]?.from.code))) {
+          if (code !== undefined) names.set(code, await deps.account(code).catch(() => undefined))
+        }
+        const account = (code: string): string | undefined => names.get(code)
         const site = await deps.siteScore(input.tab, origin).catch(() => ({ level: null as ScoreLevel | null }))
         // Read for the one fact the sheet needs of it: whether a Bitcoin payment from this address is built on an earlier payment's coins.
         const bitcoinFrom = deps.pending().length === 0 ? undefined : await deps.ownAddress(BITCOIN_ASSET, { origin, sender: target.sender }, signal).catch(() => undefined)

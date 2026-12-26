@@ -137,14 +137,22 @@ main () {
   [ -d "$MOUNT_DIR/Orivon.app" ] || fail "The package has no Orivon.app."
 
   say "Installing into $dest ..."
-  rm -rf "$dest/Orivon.app.new"
-  ditto "$MOUNT_DIR/Orivon.app" "$dest/Orivon.app.new" || { rm -rf "$dest/Orivon.app.new"; fail "Copying Orivon failed."; }
-  rm -rf "$dest/Orivon.app"
-  mv "$dest/Orivon.app.new" "$dest/Orivon.app"
+  # Copied and checked beside the working app, which is moved aside only once the new one has passed.
+  local staged=$dest/.Orivon.new
+  rm -rf "$staged"
+  mkdir "$staged" || fail "Cannot write to $dest."
+  ditto "$MOUNT_DIR/Orivon.app" "$staged/Orivon.app" || { rm -rf "$staged"; fail "Copying Orivon failed. Nothing was changed."; }
   hdiutil detach -quiet "$MOUNT_DIR" >/dev/null 2>&1 || true
   MOUNT_DIR=""
-
-  codesign --verify --deep --strict "$dest/Orivon.app" || fail "The installed Orivon.app fails its signature check."
+  codesign --verify --deep --strict "$staged/Orivon.app" || { rm -rf "$staged"; fail "The new Orivon.app fails its signature check. Nothing was changed."; }
+  if [ -e "$dest/Orivon.app" ]; then
+    mv "$dest/Orivon.app" "$staged/previous.app" || { rm -rf "$staged"; fail "Could not move the installed Orivon.app aside. Nothing was changed."; }
+  fi
+  if ! mv "$staged/Orivon.app" "$dest/Orivon.app"; then
+    [ -e "$staged/previous.app" ] && mv "$staged/previous.app" "$dest/Orivon.app"
+    fail "Could not put the new Orivon.app in place."
+  fi
+  rm -rf "$staged"
 
   say "Installed Orivon ($tag) at $dest/Orivon.app"
   say "Run this command again at any time to update Orivon."

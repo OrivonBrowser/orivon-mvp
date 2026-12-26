@@ -64,3 +64,24 @@ describe('tab commands before web pages may load', () => {
     expect(tabs.createTab).toHaveBeenCalledOnce()
   })
 })
+
+describe('a copy of a tab whose address a new tab does not load', () => {
+  it('opens a local file the way a file is opened, and an extension\'s or a blob page in the tab\'s own session', async () => {
+    for (const url of ['file:///home/u/page.html', 'chrome-extension://abc/page.html', 'blob:https://a.example/1']) {
+      const { gate, duplicateTab, tabs, manager } = await setup(url)
+      const opened = Object.assign(tabs, {
+        openLocalFileNow: vi.fn(() => 'copy'),
+        openLocalFile: vi.fn(),
+        openTrusted: vi.fn(() => ['copy', {}]),
+        openBlobTab: vi.fn(() => 'copy')
+      })
+      gate.openWebContent()
+      await gate.webContentReady()
+      duplicateTab(manager, 'a')
+      expect(tabs.createTab).not.toHaveBeenCalled()
+      const way = url.startsWith('file:') ? opened.openLocalFileNow : url.startsWith('blob:') ? opened.openBlobTab : opened.openTrusted
+      expect(way).toHaveBeenCalledOnce()
+      expect(tabs.moveTab).toHaveBeenCalledOnce()
+    }
+  })
+})

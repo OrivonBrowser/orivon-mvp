@@ -33,7 +33,7 @@ export function onOwnNodePlaceChanged (listener: () => void): void {
 }
 
 /** An address as one spelling: an IPv4-mapped IPv6 literal is the IPv4 address it maps. */
-function spelled (host: string): string {
+export function spelledAddress (host: string): string {
   const bare = host.replace(/^\[|\]$/g, '').toLowerCase()
   const canonical = canonicalAddress(bare)
   return canonical === null ? bare : canonical.replace(/^::ffff:(?=\d+\.\d+\.\d+\.\d+$)/, '')
@@ -73,6 +73,19 @@ export function requestsNodePort (url: string, place: OwnNodePlace): boolean {
   return parsed !== undefined && networkPort(parsed) === place.port
 }
 
+/** The host of `url` when it is a name a resolver is asked for: not an address, and not a `localhost` name, which `reachesOwnNode` judges as written. */
+export function nameAsked (url: string): string | undefined {
+  const host = parse(url)?.hostname
+  if (host === undefined || host === '' || host.startsWith('[') || LOCALHOST_NAME.test(host) || classifyAddress(host) !== 'unparseable') return undefined
+  return host
+}
+
+/** True when `address`, which a name resolved to, is the node's on `place`'s port, judged as `reachesOwnNode` judges an address written out. */
+export function answerReachesOwnNode (address: string, place: OwnNodePlace, here: readonly string[] | undefined): boolean {
+  const bare = address.replace(/%.*$/, '')
+  return reachesOwnNode(`http://${bare.includes(':') ? `[${bare}]` : bare}:${String(place.port)}/`, place, here)
+}
+
 /**
  * True for a request that names the node. The node's own address, on any spelling, always does. When the node is on this computer (named by a loopback
  * address, or by one of `here`'s) it listens, for all this can tell, on every interface, so every address of the loopback class and of `here` does too.
@@ -82,8 +95,8 @@ export function requestsNodePort (url: string, place: OwnNodePlace): boolean {
 export function reachesOwnNode (url: string, place: OwnNodePlace, here: readonly string[] | undefined): boolean {
   const parsed = parse(url)
   if (parsed === undefined || networkPort(parsed) !== place.port) return false
-  if (spelled(parsed.hostname) === spelled(place.host)) return true
-  const known = here === undefined ? undefined : new Set(here.map(spelled))
-  if (!namesLoopbackClass(place.host) && known !== undefined && !known.has(spelled(place.host))) return false
-  return namesLoopbackClass(parsed.hostname) || known?.has(spelled(parsed.hostname)) === true
+  if (spelledAddress(parsed.hostname) === spelledAddress(place.host)) return true
+  const known = here === undefined ? undefined : new Set(here.map(spelledAddress))
+  if (!namesLoopbackClass(place.host) && known !== undefined && !known.has(spelledAddress(place.host))) return false
+  return namesLoopbackClass(parsed.hostname) || known?.has(spelledAddress(parsed.hostname)) === true
 }

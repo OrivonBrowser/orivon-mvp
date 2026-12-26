@@ -9,9 +9,10 @@ describe('a tab that is showing a site', () => {
     expect(hasSite(tab())).toBe(true)
   })
 
-  it('is not the new-tab page, one of the shell\'s pages, or no tab', () => {
+  it('is not the new-tab page, one of the shell\'s pages, a blank page a page writes into, or no tab', () => {
     expect(hasSite(tab({ isNewTab: true }))).toBe(false)
     expect(hasSite(tab({ isInternal: true }))).toBe(false)
+    expect(hasSite(tab({ blankPage: true }))).toBe(false)
     expect(hasSite(undefined)).toBe(false)
   })
 

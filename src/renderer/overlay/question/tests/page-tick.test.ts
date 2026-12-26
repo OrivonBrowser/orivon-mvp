@@ -39,7 +39,7 @@ function rig () {
     if (found === undefined) throw new Error(`no button ${String(index)}`)
     return found
   }
-  const press = (index: number): void => { (button(index) as unknown as { onclick: () => void }).onclick() }
+  const press = (index: number): void => { (button(index) as unknown as { onclick: (event: { detail: number }) => void }).onclick({ detail: 1 }) }
   const answers = (): Array<Record<string, unknown>> => request.mock.calls.map(([command]) => command as unknown as Record<string, unknown>).filter((command) => typeof command['button'] === 'number' && command['type'] === undefined)
   /** The page's own report that the question is drawn, answered, which starts the guard's clock. */
   const settle = async (): Promise<void> => { await vi.advanceTimersByTimeAsync(0) }
@@ -116,11 +116,11 @@ describe('the switch of a question, while the panel arms', () => {
     click(box())
     expect(box().checked, 'the click that meant a button lands on the switch and does nothing').toBe(false)
     press(0)
-    expect(answers(), 'the guarded button refuses it too').toEqual([])
+    expect(answers(), 'a press in the guard goes to main, which starts the guard over, and carries no tick').toMatchObject([{ button: 0, checkbox: false }])
 
     await guardEnds()
     click(box())
     press(0)
-    expect(answers()).toMatchObject([{ button: 0, checkbox: true }])
+    expect(answers()[1]).toMatchObject({ button: 0, checkbox: true })
   })
 })

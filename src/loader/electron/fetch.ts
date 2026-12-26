@@ -7,7 +7,7 @@ import type { Fetch, FetchResponse } from '../fetch/bundle.js'
 import type { RequestHeaders } from '../fetch/budget.js'
 import { originFromUrl } from '../../broker/policy/origin.js'
 import { classifyAddress, isPublicUnicast } from '../../broker/policy/address.js'
-import { refuseIntegrationHost } from '../../protocols/integration-path-host.js'
+import { isInternetNameOnPath, pathAnswer } from '../../main/route/path-answer.js'
 import { answeredByVerifierNow } from '../fetch/verifier-origin.js'
 import { asOwnRead } from '../fetch/own-read.js'
 import { answerRouteChallenge } from '../../main/route/lookup-session.js'
@@ -65,19 +65,20 @@ export const electronFetch: Fetch = async (url, pinnedAddresses, signal, headers
   // would break real installs for no security gain -- the property that
   // matters is "still public", not "still this exact address".
   const hostname = new URL(url).hostname
-  if (answeredByVerifierNow(url)) return await netFetch(url, signal, headers)
+  // An internet name a resolver above the engine answers is read as any other site, and judged below, whatever the front has decided for it.
+  if (answeredByVerifierNow(url) && !isInternetNameOnPath(hostname)) return await netFetch(url, signal, headers)
   // Through the tunnel the far end resolves the name: a lookup here would show it to this computer's resolver, and its answer is not what gets dialled.
   if (ownRouteFor(new URL(url).origin) === 'tunnel' && classifyAddress(hostname) === 'unparseable') return await netFetch(url, signal, headers)
   if (classifyAddress(hostname) === 'unparseable') {
-    // A name on the integration path is dialled by a front, which judges its addresses: this computer's resolver is never asked for it.
-    refuseIntegrationHost(hostname)
+    // The chain says what an internet name on the integration path is; a name of the verifier's own is never looked up here.
+    const answered = await pathAnswer(hostname)
     // A name under a found domain is looked up by its carrier alone, never by Chromium's resolver here: the tunnel that carries it resolves it at the far end, which is the branch above.
-    if (isFoundName(hostname)) throw new Error(FOUND_NAME_REFUSED)
+    if (answered === undefined && isFoundName(hostname)) throw new Error(FOUND_NAME_REFUSED)
     // While the name relay runs it carries this request and looks the name up through the proxy: this computer's resolver is not asked, and the addresses judged are the ones the relay dials.
     const relay = relayLookup()
-    const addresses = relay === undefined
+    const addresses = answered ?? (relay === undefined
       ? (await net.resolveHost(hostname)).endpoints.map((endpoint) => endpoint.address)
-      : await relay(hostname, `${new URL(url).origin}/`)
+      : await relay(hostname, `${new URL(url).origin}/`))
     if (addresses.length === 0) {
       throw new Error(`install origin's host resolved to no addresses immediately before fetching: ${hostname}`)
     }
@@ -115,9 +116,27 @@ export function redirectRefusal (requestedUrl: string, redirectUrl: string, hops
   return null
 }
 
-/** Electron's IncomingMessage as the minimal `FetchResponse` fetch/budget.ts reads. */
-function toFetchResponse (url: string, response: IncomingMessage): FetchResponse {
-  const body = Readable.toWeb(response as unknown as Readable) as ReadableStream<Uint8Array>
+/** `body` that ends its request when cancelled: destroying Electron's response alone leaves the transfer, and its connection, open. */
+function endingRequest (body: ReadableStream<Uint8Array>, end: () => void): ReadableStream<Uint8Array> {
+  const reader = body.getReader()
+  return new ReadableStream<Uint8Array>({
+    async pull (controller) {
+      const next = await reader.read()
+      if (next.done) controller.close()
+      else controller.enqueue(next.value)
+    },
+    async cancel (reason) {
+      end()
+      await reader.cancel(reason).catch(() => {})
+    }
+  }, { highWaterMark: 0 })
+}
+
+/** Electron's IncomingMessage as the minimal `FetchResponse` fetch/budget.ts reads. `end` ends its request. */
+function toFetchResponse (url: string, response: IncomingMessage, end: () => void): FetchResponse {
+  const source = response as unknown as Readable
+  // Paused first: a chunk already on its way would otherwise be handed to the stream after it has closed, which throws.
+  const body = endingRequest(Readable.toWeb(source) as ReadableStream<Uint8Array>, () => { source.pause(); end() })
   return {
     ok: response.statusCode >= 200 && response.statusCode < 300,
     status: response.statusCode,
@@ -149,6 +168,10 @@ function toFetchResponse (url: string, response: IncomingMessage): FetchResponse
  * reaching fetch/bundle.ts always came from the requested origin. CHANGING
  * THIS SILENTLY REOPENS THAT (`Fetch`'s own doc, fetch/budget.ts).
  *
+ * cache: 'no-cache' -- the site is asked again for every file, so a copy the
+ * session's HTTP cache still calls fresh never stands in for the current one:
+ * the files of one bundle must all come from the same publication.
+ *
  * credentials: 'omit' -- no cookie is read or written on the app's behalf
  * before it has any session relationship. No `session` option: Electron's
  * default session (AI recommendation, not an owner decision).
@@ -170,7 +193,7 @@ export async function netFetch (url: string, signal: AbortSignal, headers?: Requ
     await decideBeforeOwnRead(own, url)
   }
   return await new Promise<FetchResponse>((resolve, reject) => {
-    const request = net.request({ url, method: 'GET', credentials: 'omit', useSessionCookies: false, redirect: 'manual', ...(used === undefined ? {} : { session: used as Session }) })
+    const request = net.request({ url, method: 'GET', credentials: 'omit', useSessionCookies: false, redirect: 'manual', cache: 'no-cache', ...(used === undefined ? {} : { session: used as Session }) })
     const asked = { url }
     request.on('login', (info, callback) => { answerRouteChallenge(info, callback, asked) })
     for (const [name, value] of Object.entries(asOwnRead(url, headers))) request.setHeader(name, value)
@@ -191,7 +214,7 @@ export async function netFetch (url: string, signal: AbortSignal, headers?: Requ
     request.on('response', (response) => {
       if (settled) return
       settled = true
-      resolve(toFetchResponse(url, response))
+      resolve(toFetchResponse(url, response, () => { request.abort() }))
     })
     request.on('error', (error) => { fail(error) })
     if (signal.aborted) { fail(new Error('aborted')); return }

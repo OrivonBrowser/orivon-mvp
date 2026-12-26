@@ -17,6 +17,7 @@ export type WebauthnProbeBridge = (kind: string, requestId: string, payload: str
  * realm, nothing from this module's closure. `target` is the real `window`, overridable so a test never mutates the shared one.
  */
 export function installWebauthnProbeShim (bridge: WebauthnProbeBridge, target: Window & typeof globalThis = window): void {
+  'strict in the page'
   const container = target.CredentialsContainer?.prototype
   const credentialType = target.PublicKeyCredential
   if (container === undefined || credentialType === undefined) return

@@ -4,6 +4,7 @@
 
 import { execFile } from 'node:child_process'
 import { readFile } from 'node:fs/promises'
+import { win32 } from 'node:path'
 import { isLanAddress } from './lan.js'
 
 /** The longest a routing-table program is given, and the most of its output that is read. */
@@ -42,6 +43,11 @@ export function gatewayFromRoutePrint (output: string): string | undefined {
   return best?.gateway
 }
 
+/** Windows's own routing-table program, by its full path: a bare name is looked for in the folder Orivon was started from first. */
+export function windowsRouteProgram (env: NodeJS.ProcessEnv): string {
+  return win32.join(env['SystemRoot'] ?? 'C:\\Windows', 'System32', 'ROUTE.EXE')
+}
+
 function run (program: string, args: readonly string[]): Promise<string> {
   return new Promise((resolve) => {
     execFile(program, args, { timeout: RUN_MS, maxBuffer: MAX_OUTPUT, windowsHide: true }, (error, stdout) => { resolve(error === null ? stdout : '') })
@@ -53,6 +59,6 @@ export async function defaultGateway (platform: NodeJS.Platform = process.platfo
   let found: string | undefined
   if (platform === 'linux') found = gatewayFromProcRoute(await readFile('/proc/net/route', 'utf8').catch(() => ''))
   else if (platform === 'darwin') found = gatewayFromRouteGet(await run('/sbin/route', ['-n', 'get', 'default']))
-  else if (platform === 'win32') found = gatewayFromRoutePrint(await run('route', ['print', '-4', '0.0.0.0']))
+  else if (platform === 'win32') found = gatewayFromRoutePrint(await run(windowsRouteProgram(process.env), ['print', '-4', '0.0.0.0']))
   return found !== undefined && isLanAddress(found) ? found : undefined
 }

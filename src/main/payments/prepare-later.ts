@@ -7,15 +7,17 @@ import type { Facilitator, PreparedLeg } from '../../payments/facilitator.js'
 import { changesOnPrepare, legAsPrepared, PayeeRefused, QuoteForgotten } from '../../payments/facilitator.js'
 import { withLaterLegMargin } from '../../payments/fees.js'
 import type { PaymentRules, RuleContext, RuleKind } from '../../payments/rules.js'
-import { judgeRoute } from '../../payments/rules.js'
+import { judgeRoute, rulesOf, totalFee } from '../../payments/rules.js'
 import type { Leg, Route } from '../../payments/types.js'
-import { paymentTypeOf, sameContracts } from '../../payments/types.js'
+import { CUSTODIES, paymentTypeOf, sameContracts } from '../../payments/types.js'
 import type { StopReason, StoredLeg, StoredPayment } from './in-progress-model.js'
 
 export interface PrepareDeps {
   readonly facilitatorFor: (facilitatorId: string, origin: string) => Facilitator | undefined
   readonly rules: () => PaymentRules
   readonly ruleContext: (unit: StoredPayment['unit']) => RuleContext
+  /** Reads the prices of the coins the person holds again, for the site that is paid; left out, the ones read last are all there are. */
+  readonly readPrices?: (payer: string) => Promise<void>
   readonly now: () => number
   readonly log?: (message: string) => void
 }
@@ -40,6 +42,20 @@ function routeOf (payment: StoredPayment, index: number, leg: Leg): Route | unde
 const broken = (deps: PrepareDeps, payment: StoredPayment, index: number, leg: Leg): boolean => {
   const route = routeOf(payment, index, leg)
   return route === undefined || judgeRoute(route, deps.rules(), deps.ruleContext(payment.unit), payment.waived as readonly RuleKind[]).broken.length > 0
+}
+
+/**
+ * Whether a rule about fees holds for the payment and the leg cannot be priced, once the prices have been read again: a leg may come up hours after its sheet, or after
+ * a relaunch, when no price is kept any more. That says nothing of the fee, and the legs before have moved the funds, so it is a reason to look again and not yet a broken rule.
+ */
+export async function unpricedLeg (deps: PrepareDeps, payment: StoredPayment, index: number): Promise<boolean> {
+  const stored = payment.legs[index]
+  const route = stored === undefined ? undefined : routeOf(payment, index, stored.leg)
+  if (route === undefined || payment.waived.includes('max-fee')) return false
+  const unpriced = (): boolean => rulesOf(deps.rules(), route.paymentType).some((rule) => rule.kind === 'max-fee') && totalFee(route, deps.ruleContext(payment.unit)) === undefined
+  if (!unpriced()) return false
+  await deps.readPrices?.(payment.payer).catch(() => {})
+  return unpriced()
 }
 
 /** Why a leg that was prepared and then waited for its signature may no longer be asked: its facilitator is off, or a rule the person has now is broken. */
@@ -78,6 +94,18 @@ function pastReserve (stored: StoredLeg, prepared: PreparedLeg): boolean {
 const keptUnnamed = (leg: Leg): boolean => leg.contracts === undefined && leg.target !== undefined && leg.mechanism !== 'transfer'
 
 /**
+ * Whether a new quote holds the person's funds no worse than the leg they confirmed: the same kind of operation, no stronger custody, a time lock where there was one and no
+ * longer, and nobody new who can stop it. No sheet is left to show a later leg's new terms on.
+ */
+export function termsNoWorse (confirmed: Leg, fresh: Leg): boolean {
+  const lock = confirmed.inputs.timelockBlocks
+  const now = fresh.inputs.timelockBlocks
+  return fresh.mechanism === confirmed.mechanism && CUSTODIES.indexOf(fresh.custody) <= CUSTODIES.indexOf(confirmed.custody) &&
+    (lock === null ? now === null : now !== null && now <= lock) &&
+    fresh.inputs.whoCanStop.every((stopper) => stopper === 'nobody' || confirmed.inputs.whoCanStop.includes(stopper))
+}
+
+/**
  * Readies leg `index` for its signature. The person confirmed the leg at the score of the contracts its quote named, and this is the last look before a signature: a new quote is taken only when it
  * names those, and one that names others leaves the leg as it is, with what the leg before it delivered in the person's wallet.
  */
@@ -98,9 +126,9 @@ export async function prepareLater (deps: PrepareDeps, payment: StoredPayment, i
     const quoted = answers.flatMap((raw) => { const checked = checkQuotedLeg(raw, request, facilitator, deps.now(), DEFAULT_LIMITS); return 'leg' in checked ? [checked.leg] : [] })
     // Nothing offered may pass, as a node that is not up yet at a launch does; an answer that is no quote of this leg does not.
     if (quoted.length === 0) return stop('quote-unavailable', answers.length === 0)
-    const fresh = unnamed ? quoted[0] : quoted.find((offer) => sameContracts(offer.contracts ?? [], leg.contracts ?? []))
+    const fresh = quoted.find((offer) => (unnamed || sameContracts(offer.contracts ?? [], leg.contracts ?? [])) && termsNoWorse(leg, offer))
     if (fresh === undefined) {
-      deps.log?.(`[payments] payment ${payment.id}: step ${String(index + 1)} of ${String(payment.legs.length)} was not signed: its facilitator now names other contracts than the ones the step was scored by`)
+      deps.log?.(`[payments] payment ${payment.id}: step ${String(index + 1)} of ${String(payment.legs.length)} was not signed: its facilitator now names other contracts than the ones the step was scored by, or worse terms`)
       return stop('quote-unavailable', true)
     }
     looked = await prepare({ ...fresh, score: leg.score })

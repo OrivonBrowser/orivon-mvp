@@ -10,10 +10,20 @@ export interface SlotClaim {
 /** How many freed slots in a row go to the front while somebody behind waits, before one goes behind. */
 export const FRONT_TURNS = 3
 
+/**
+ * Whose a task is, where the slots are shared out: a free slot goes to the waiting line that holds fewest, and never to
+ * one that is full. `held` is counted here.
+ */
+export interface SlotLine {
+  held: number
+  full: () => boolean
+}
+
 interface Waiter {
   /** Hands the waiter its slot; `behind` is what its claim said when it was chosen. */
   readonly grant: (behind: boolean) => void
   readonly claim: SlotClaim | undefined
+  readonly line: SlotLine | undefined
 }
 
 /**
@@ -28,7 +38,7 @@ interface Waiter {
  * ones in front the room.
  *
  * A slot a finishing task frees is handed to the next WAITER directly
- * (`release`, below), never freed and then re-taken by whoever calls `run`
+ * (`fill`, below), never freed and then re-taken by whoever calls `run`
  * next. Freeing it first would let it count as free while the waiter it was
  * meant for is still an unsettled promise (its own `active++` would run only
  * once its `await` resumes, a microtask after `release`), so a brand-new
@@ -63,27 +73,27 @@ export class Slots {
     this.fill()
   }
 
-  /** Lets waiters in, in order, while there is room for them: more than one at a time when a rise in the limit, or a cap that no longer holds, makes room for several. */
+  /** Hands every free slot to a waiter that may take it, counted in the same step, so no window shows it as merely free: more than one at a time when a rise in the limit, or a cap that no longer holds, makes room for several. */
   private fill (): void {
     while (this.active < this.limit) {
       const next = this.take()
       if (next === undefined) return
-      this.active++
+      this.hold(next.line)
       this.start(next)
     }
   }
 
-  /** True if `run` would start its task immediately right now, with no
+  /** True if a task of no line would start immediately right now, with no
    * queueing -- a scheduler choosing between several pools (gateways.ts's
    * `candidates()`) reads this to prefer one with room over one that is
    * merely usable. */
   get free (): boolean {
-    return this.active < this.limit && this.waiting.length === 0
+    return this.active < this.limit && this.waiting.every((waiter) => waiter.line?.full() === true)
   }
 
   /** Whether a task in front, one something waits on, is waiting for a slot or running in one. Read live: it is false again the moment the last of them ends. */
   get frontBusy (): boolean {
-    return this.runningFront > 0 || this.waiting.some((waiter) => waiter.claim?.behind !== true)
+    return this.runningFront > 0 || this.waiting.some((waiter) => waiter.claim?.behind !== true && waiter.line?.full() !== true)
   }
 
   /** Whether a task with `claim` is past the cap on those behind: one behind arrives while a task in front waits or runs and the tasks behind that run are all the cap allows. */
@@ -92,18 +102,26 @@ export class Slots {
   }
 
   private take (): Waiter | undefined {
-    const front = this.waiting.findIndex((waiter) => waiter.claim?.behind !== true)
-    let behind = this.waiting.findIndex((waiter) => waiter.claim?.behind === true)
+    let front: Waiter | undefined
+    let behind: Waiter | undefined
     // Past its cap, nobody behind is let in while a task in front waits or runs.
-    if (behind !== -1 && this.capped({ behind: true })) behind = -1
-    if (behind === -1 || front === -1) {
-      this.passed = 0
-      const index = front === -1 ? behind : front
-      return index === -1 ? undefined : this.waiting.splice(index, 1)[0]
+    const capped = this.capped({ behind: true })
+    const fewer = (next: Waiter, best: Waiter | undefined): boolean => best === undefined || (next.line?.held ?? 0) < (best.line?.held ?? 0)
+    for (const waiter of this.waiting) {
+      if (waiter.line?.full() === true) continue
+      if (waiter.claim?.behind === true) {
+        if (!capped && fewer(waiter, behind)) behind = waiter
+      } else if (fewer(waiter, front)) front = waiter
     }
-    const turnBehind = this.passed === FRONT_TURNS
-    this.passed = turnBehind ? 0 : this.passed + 1
-    return this.waiting.splice(turnBehind ? behind : front, 1)[0]
+    let next = front ?? behind
+    if (behind === undefined || front === undefined) this.passed = 0
+    else {
+      const turnBehind = this.passed === FRONT_TURNS
+      this.passed = turnBehind ? 0 : this.passed + 1
+      if (turnBehind) next = behind
+    }
+    if (next !== undefined) this.waiting.splice(this.waiting.indexOf(next), 1)
+    return next
   }
 
   /** Grants `next` its slot, counting it among those behind or in front as its claim says now. */
@@ -118,24 +136,23 @@ export class Slots {
     else this.runningFront += by
   }
 
-  private release (wasBehind: boolean): void {
+  private hold (line: SlotLine | undefined): void {
+    this.active++
+    if (line !== undefined) line.held++
+  }
+
+  private release (wasBehind: boolean, line: SlotLine | undefined): void {
     this.count(wasBehind, -1)
-    // Over a lowered limit the slot is given up, not handed on.
-    const next = this.active > this.limit ? undefined : this.take()
-    if (next === undefined) {
-      this.active--
-      return
-    }
-    // The count is unchanged: one task's slot becomes the very next task's,
-    // in the same step, with no window where it is merely "free".
-    this.start(next)
+    this.active--
+    if (line !== undefined) line.held--
+    // Over a lowered limit the slot is given up: `fill` hands on only what is under the limit.
     this.fill()
   }
 
-  async run<T> (task: () => Promise<T>, signal?: AbortSignal, claim?: SlotClaim): Promise<T> {
+  async run<T> (task: () => Promise<T>, signal?: AbortSignal, claim?: SlotClaim, line?: SlotLine): Promise<T> {
     if (signal?.aborted === true) throw signal.reason
     let behind = false
-    if (this.active >= this.limit || this.capped(claim)) {
+    if (this.active >= this.limit || this.capped(claim) || line?.full() === true) {
       behind = await new Promise<boolean>((resolve, reject) => {
         const onAbort = (): void => {
           const index = this.waiting.indexOf(waiter)
@@ -144,6 +161,7 @@ export class Slots {
         }
         const waiter: Waiter = {
           claim,
+          line,
           grant: (granted) => {
             signal?.removeEventListener('abort', onAbort)
             resolve(granted)
@@ -153,14 +171,14 @@ export class Slots {
         this.waiting.push(waiter)
       })
     } else {
-      this.active++
+      this.hold(line)
       behind = claim?.behind === true
       this.count(behind, 1)
     }
     try {
       return await task()
     } finally {
-      this.release(behind)
+      this.release(behind, line)
     }
   }
 }

@@ -60,7 +60,7 @@ export interface GatherConfig {
 /** One call to a source, in the shapes of `DATA_GATHERING_0_1`'s gather group. */
 export type GatherCall =
   | { readonly fn: 'mount', readonly recordType: PageSourceRecordType, readonly value: string, readonly partition: string }
-  | { readonly fn: 'read', readonly mountId: string, readonly path: string, readonly offset: number, readonly length: number }
+  | { readonly fn: 'read', readonly value: string, readonly mountId: string, readonly path: string, readonly offset: number, readonly length: number }
   | { readonly fn: 'report', readonly mountId: string }
 
 /** Why a call to a source got no answer: the codes a call through the standards ends in. */

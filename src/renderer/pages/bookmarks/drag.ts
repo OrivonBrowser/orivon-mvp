@@ -16,6 +16,8 @@ export interface DragHost {
   folderIds: () => ReadonlySet<string>
   /** `parent` null: the folder the list shows. */
   drop: (ids: readonly string[], parent: string | null, index: number | undefined) => void
+  /** A drag is over, dropped or not, and the page is no longer busy with it. */
+  onEnd: () => void
 }
 
 export function installDrag (host: DragHost): void {
@@ -38,6 +40,7 @@ export function installDrag (host: DragHost): void {
     drop: (ids, landing: DropTarget) => {
       if (landing.kind === 'into') host.drop(ids, landing.id, undefined)
       else host.drop(ids, null, landing.index)
-    }
+    },
+    onEnd: host.onEnd
   })
 }

@@ -1,45 +1,67 @@
-// One gateway's slots, shared out by partition: a partition holds at most its share of them, so requests that hang in one partition
-// cannot keep another's from starting. A slot held by a hung request cannot be taken back, so the share is a fixed bound and not a
-// loan that is repaid when someone else asks.
+// One gateway's slots, shared out by partition. A partition may hold more than its share only while its requests are being
+// answered: a short read gives a borrowed slot back soon, and a free slot goes first to the partition holding fewest. One whose
+// requests hang stays at its share, since a slot held by a hung request cannot be taken back. A pool whose share is also a bound
+// on what one partition may make the source do at once lends nothing.
 
 import { Slots } from '../resolution/slots.js'
-import type { SlotClaim } from '../resolution/slots.js'
+import type { SlotClaim, SlotLine } from '../resolution/slots.js'
+
+interface Line extends SlotLine {
+  /** Whether the last request of the partition to end was answered. */
+  answered: boolean
+  /** Its requests running or waiting: the line is forgotten at none. */
+  users: number
+}
 
 export class PartitionSlots {
   private readonly all: Slots
-  /** The queue in front of `all` of each partition that has a request running or waiting. */
-  private readonly queues = new Map<string, { readonly own: Slots, users: number }>()
+  /** The line of each partition that has a request running or waiting; requests made for none share one that is never full. */
+  private readonly lines = new Map<string | undefined, Line>()
 
-  /** @param share the most slots one partition holds at once; absent, a partition may hold them all */
-  constructor (limit: number, private readonly share?: number) {
+  /**
+   * @param share the slots one partition may hold while none of its requests is answered; absent, a partition may always hold them all
+   * @param lends false where the share is the most a partition ever holds, answered or not
+   */
+  constructor (limit: number, private readonly share?: number, private readonly lends = true) {
     if (share !== undefined && !(Number.isInteger(share) && share >= 1)) throw new Error('a partition share is at least one slot')
     this.all = new Slots(limit)
   }
 
-  /** True if a request would start at once right now: slots to spare and nobody waiting for them. A partition at its share still waits. */
+  /** True if a request of a partition holding none would start at once right now. */
   get free (): boolean {
     return this.all.free
   }
 
   /**
-   * Runs `task` once one of the slots is free and `partition` holds fewer than its share. A request with no partition is never held to a
-   * share. `signal` aborting gives up a request that is waiting, in either line, and rejects with its reason. `claim` is what the
-   * request waits as in either line (`Slots`): one behind gives way to one in front of the same line.
+   * Runs `task` once one of the slots is free for `partition`. A request with no partition is never held to a share.
+   * `signal` aborting gives up a request that is waiting and rejects with its reason. `claim` is what the request waits
+   * as (`Slots`): one behind gives way to one in front.
    */
   async run<T> (task: () => Promise<T>, signal?: AbortSignal, partition?: string, claim?: SlotClaim): Promise<T> {
-    if (partition === undefined || this.share === undefined) return await this.all.run(task, signal, claim)
-    let queue = this.queues.get(partition)
-    if (queue === undefined) {
-      queue = { own: new Slots(this.share), users: 0 }
-      this.queues.set(partition, queue)
-    }
-    const mine = queue
-    mine.users++
+    if (this.share === undefined) return await this.all.run(task, signal, claim)
+    const line = this.lines.get(partition) ?? this.open(partition, this.share)
+    line.users++
     try {
-      return await mine.own.run(async () => await this.all.run(task, signal, claim), signal, claim)
+      return await this.all.run(async () => {
+        try {
+          const value = await task()
+          line.answered = this.lends
+          return value
+        } catch (error) {
+          // A caller that left says nothing of whether the partition is being answered.
+          if (signal?.aborted !== true) line.answered = false
+          throw error
+        }
+      }, signal, claim, line)
     } finally {
-      mine.users--
-      if (mine.users === 0 && this.queues.get(partition) === mine) this.queues.delete(partition)
+      line.users--
+      if (line.users === 0) this.lines.delete(partition)
     }
+  }
+
+  private open (partition: string | undefined, share: number): Line {
+    const line: Line = { held: 0, users: 0, answered: false, full: () => partition !== undefined && !line.answered && line.held >= share }
+    this.lines.set(partition, line)
+    return line
   }
 }

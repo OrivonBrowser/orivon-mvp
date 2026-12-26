@@ -361,6 +361,19 @@ describe('the hooks', () => {
     expect(states(steps)).toEqual(['failed', 'skipped'])
   })
 
+  it('ends the step reverted, with nothing outstanding, when afterReceipt cannot be answered', async () => {
+    const { run, steps } = rig(2, { receipt: async () => ({ status: 0 }) }, { hooks: { afterReceipt: async () => { throw new Error('the node did not answer') } } })
+    expect(await run.send()).toEqual({ kind: 'failed', at: 0, why: 'reverted' })
+    expect(states(steps)).toEqual(['failed', 'skipped'])
+    expect(run.pending()).toBe(false)
+  })
+
+  it('asks afterReceipt again after a read that failed', async () => {
+    let calls = 0
+    const { run } = rig(1, { receipt: async () => ({ status: 0 }) }, { hooks: { afterReceipt: async () => { if (++calls === 1) throw new Error('the node did not answer'); return true } } })
+    expect(await run.send()).toEqual({ kind: 'done' })
+  })
+
   it('passes afterReceipt the signal of the run', async () => {
     const seen: AbortSignal[] = []
     const { run, abort } = rig(1, { receipt: async () => ({ status: 0 }) }, { hooks: { afterReceipt: async (_at, _receipt, signal) => { seen.push(signal); return false } } })

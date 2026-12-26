@@ -21,11 +21,13 @@ import { createConnectSecure } from './net-connect-secure.js'
 import { createResolve } from './net-resolve.js'
 import { createListen } from './net-listen.js'
 import { dialFromPort, noPortOfItsOwn, requestedLocalPort } from './chosen-endpoint.js'
+import { createNearAddresses } from './net-near.js'
 import { createUdpBind } from './net-udp.js'
-import { createLocalAddresses } from './net-local-addresses.js'
+import { createLocalAddresses, localAddressTold } from './net-local-addresses.js'
 import type { ListenerRegistry } from './listener-registry.js'
 import type { GrantsChangeEmitter } from '../grants/grant-events.js'
 import type { IntegrationWays } from '../system-proxy/integration-ways.js'
+import { nameNotFound, refusedForItsAddresses } from './name-not-found.js'
 import { assertSocketRoom } from './socket-room.js'
 import { isPublicUnicast } from '../policy/address.js'
 import { proxyProbeUrl } from '../policy/proxy-guard.js'
@@ -104,6 +106,8 @@ export function createNetCapability ({ deps, handleTable, ledger, canonical, lis
     }
   }
 
+  const near = createNearAddresses(deps)
+
   async function connect (origin: string, opts: ConnectOptions, way?: CallWay): Promise<FailableTcpSocket> {
     const key = canonical(origin)
     const localPort = requestedLocalPort(opts.localPort, 'net.connect')
@@ -142,14 +146,14 @@ export function createNetCapability ({ deps, handleTable, ledger, canonical, lis
         if (viaRoute) {
           // A routed app: the route is its proxy, so T20 is not asked, and the
           // name goes to the route unresolved (policy/connect-routed.ts).
-          const decision = await checkRoutedConnect(current.patterns, opts.host, opts.port)
+          const decision = await checkRoutedConnect(current.patterns, opts.host, opts.port, near)
           if (!decision.allowed) throw fail('denied', 'the connection was not authorised')
           if (localPort !== undefined) throw noPortOfItsOwn()
           if (signal.aborted) throw fail('revoked', 'the grant authorising this connection was withdrawn')
           assertSameWay(stillRouted)
           assertSocketRoom(handleTable, key, socketAllowance(key))
           dialed = await dialThroughRoute(route, decision.host, opts.port, signal)
-          stillCovered = (patterns) => routedStillAuthorised(patterns, decision.host, opts.port)
+          stillCovered = (patterns) => routedStillAuthorised(patterns, decision.host, opts.port, near)
         } else {
           // Checked BEFORE `checkConnect`, which resolves the host through
           // real Node DNS -- a query no proxy sees. Waiting until after
@@ -165,7 +169,8 @@ export function createNetCapability ({ deps, handleTable, ledger, canonical, lis
           }
           // Before the name is looked up here, and again before the dial: this call may have waited behind others for seconds.
           assertSameWay(stillRouted)
-          const decision = await checkConnect(current.patterns, opts.host, opts.port, leg?.resolve ?? (route === undefined && !ownWay ? deps.resolve : NO_RESOLVER))
+          const decision = await checkConnect(current.patterns, opts.host, opts.port, leg?.resolve ?? (route === undefined && !ownWay ? deps.resolve : NO_RESOLVER), undefined, { near })
+          if (!decision.allowed && refusedForItsAddresses(opts.host, decision.reason)) throw nameNotFound(opts.host)
           if (!decision.allowed) throw fail('denied', 'the connection was not authorised')
           // Test builds only (`CreateBrokerOptions.testServer`), and only after the pattern check above: a loopback port answers for the granted
           // server, and the grant is still judged by the address the check allowed. It never widens a pattern. A connection the system sends through a proxy has none, so a test sees what the proxy carried.
@@ -229,7 +234,7 @@ export function createNetCapability ({ deps, handleTable, ledger, canonical, lis
             throw signal.aborted ? fail('revoked', 'the grant authorising this connection was withdrawn') : closedPortRefusal()
           }
           const allowedAddress = standIn === undefined ? undefined : decision.addresses[0]
-          stillCovered = (patterns) => connectStillAuthorised(patterns, opts.host, allowedAddress ?? dialed.remoteAddress, opts.port)
+          stillCovered = (patterns) => connectStillAuthorised(patterns, opts.host, allowedAddress ?? dialed.remoteAddress, opts.port, { near })
         }
       } catch (error) {
         throw mapIoError(error, 'net')
@@ -255,7 +260,8 @@ export function createNetCapability ({ deps, handleTable, ledger, canonical, lis
         throw fail('revoked', 'the way this origin reaches the network changed while connecting')
       }
 
-      const { destroy, ...socketFields } = dialed
+      const { destroy, ...dialedFields } = dialed
+      const socketFields = { ...dialedFields, localAddress: localAddressTold(ledger, deps, key, dialedFields.localAddress) }
       const entry = handleTable.acquire({
         origin: key,
         kind: 'tcpSocket',
@@ -272,10 +278,10 @@ export function createNetCapability ({ deps, handleTable, ledger, canonical, lis
   }
 
   /** `orivon.net.connectSecure` (ADR-0017) -- ./net-connect-secure.ts, sharing this file's state and `toFailableSocket`. */
-  const connectSecure = createConnectSecure({ deps, handleTable, ledger, canonical, socketAllowance, toFailableSocket, listeners, leaving, ways })
+  const connectSecure = createConnectSecure({ deps, handleTable, ledger, canonical, socketAllowance, toFailableSocket, listeners, leaving, ways, near })
 
   /** `orivon.net.udpBind` -- ./net-udp.ts, sharing this file's state. */
-  const udpBind = createUdpBind({ deps, handleTable, ledger, canonical, socketAllowance, sockets: udpSockets, onGrantsChanged, ways })
+  const udpBind = createUdpBind({ deps, handleTable, ledger, canonical, socketAllowance, sockets: udpSockets, onGrantsChanged, ways, near })
 
   /** `orivon.net.listen` and `listenSecure` -- ./net-listen.ts, sharing this file's state and `toFailableSocket`. */
   const { listen, listenSecure } = createListen({ deps, handleTable, ledger, canonical, socketAllowance, listeners, leaving, toFailableSocket, ways })
@@ -379,11 +385,9 @@ export function createNetCapability ({ deps, handleTable, ledger, canonical, lis
       // outside that bound, so the same rule decides both.
       const reachable = resolved.filter((entry) => isPublicUnicast(entry.address))
 
-      // 'unreachable', NOT 'denied', and not an empty array: an app must not be
-      // able to tell "this internal name exists" from "this name does not
-      // resolve", which a distinguishable answer here would leak one probe at a
-      // time. It is also the honest code -- nothing resolvable is reachable.
-      if (reachable.length === 0) throw fail('unreachable', 'the hostname resolved to no address this app can reach')
+      // Never 'denied' or an empty array: an internal name that exists is
+      // answered as one that does not (./name-not-found.ts).
+      if (reachable.length === 0) throw nameNotFound(authorisedHostname)
 
       return reachable
     })

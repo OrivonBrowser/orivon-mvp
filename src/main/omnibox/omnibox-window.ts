@@ -16,6 +16,7 @@ import { OmniboxService } from './omnibox-service.js'
 import type { OmniboxDeps } from './omnibox-service.js'
 import type { SuggestTab } from './suggest-sources.js'
 import { verbatimRow } from './verbatim-row.js'
+import { originFromUrl } from '../../broker/policy/origin.js'
 import { suggestFetchFor } from './suggest-net.js'
 import { testSuggestEndpoint } from './suggest-test-seam.js'
 
@@ -65,7 +66,7 @@ function depsFor (ctx: WindowContext): OmniboxDeps {
           isPlainSearch,
           // Nothing is asked while no engine is open (`isPlainSearch` is false then), so no row is ever made with this.
           searchUrl: (query) => engine === undefined ? '' : fillTemplate(engine.template, query),
-          fetch: suggestFetchFor(window.tabs.activeTunnelChoice())
+          fetch: suggestFetchFor(window.tabs.activeTunnelChoice(), engine === undefined ? undefined : originFromUrl(fillTemplate(engine.template, 'x')) ?? undefined)
         }
       }
     },
@@ -84,6 +85,7 @@ function depsFor (ctx: WindowContext): OmniboxDeps {
       const result = classify(text)
       return result.kind === 'reject' ? null : result.url
     },
+    isOutsideDns: isNameOutsideDns,
     faviconsFor: (hosts) => shell.history.faviconsFor(hosts),
     onLate: (snapshot) => { window.overlays.send(OMNIBOX_OVERLAY, { type: 'rows', ...snapshot }) }
   }

@@ -7,6 +7,8 @@
 
 import { bytesToHex, secp256k1 } from '../vendor/bitcoin.js'
 import { CryptoHDKey, CryptoMultiAccounts, DataItem, extend } from '../vendor/ur.js'
+import { keyAddresses } from './addresses.js'
+import { HIDDEN_CHARACTERS } from './hidden-characters.js'
 import { ECDSA, kindOf, pathText, servedUnder } from './key-list.js'
 import { deriveFrom } from './keys.js'
 // Loading the codec registers the CBOR tags a pairing code uses that the registry predates.
@@ -37,12 +39,10 @@ export class PairingError extends Error {
   }
 }
 
-/** Controls, and the characters that reorder or hide text: a device chooses its own words and the panel shows them. */
-const hidden = (code) => code < 0x20 || (code >= 0x7f && code <= 0x9f) || (code >= 0x200b && code <= 0x200f) || (code >= 0x2028 && code <= 0x202e) || (code >= 0x2066 && code <= 0x2069) || code === 0xfeff
-
+/** A device chooses its own words and the panel shows them, so no character of theirs may draw as nothing. */
 const text = (value, max) => {
   if (typeof value !== 'string') return undefined
-  const clean = [...value].map((character) => (hidden(character.codePointAt(0)) ? ' ' : character)).join('').replace(/\s+/g, ' ').trim().slice(0, max)
+  const clean = value.replace(HIDDEN_CHARACTERS, ' ').replace(/\s+/g, ' ').trim().slice(0, max)
   return clean === '' ? undefined : clean
 }
 
@@ -193,6 +193,11 @@ function pairingOf (found) {
     const depth = hd.getOrigin().getDepth()
     if (depth !== undefined && depth !== segments.length) throw new PairingError('depth-mismatch', "A key in this code has a depth that does not match its path: the device's code is not trusted", path)
     const record = keyRecord(hd, path, kind)
+    // The person checks every key that is kept by an address of it, so one with none to show is not kept.
+    if (keyAddresses([record]).length === 0) {
+      skipped.push({ path, reason: 'no-address' })
+      continue
+    }
     const same = keys.get(path)
     if (same !== undefined && (same.record.publicKey !== record.publicKey || same.record.chainCode !== record.chainCode)) throw new PairingError('conflict', 'This code gives two different keys for one path', path)
     keys.set(path, { record, segments })

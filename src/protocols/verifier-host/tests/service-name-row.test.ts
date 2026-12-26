@@ -41,6 +41,7 @@ function deps (reader: IpfsWorld): HostDeps & { posted: FromHost[] } {
     resolveHost: async () => ['93.184.216.34'],
     post: reader.post((message: FromHost) => { posted.push(message) }),
     fixturesAllowed: false,
+    readerCounts: async () => true,
     directFetch: async () => { throw new Error('no direct fetch in this test') },
     ccipFetch: async () => { throw new Error('no CCIP fetch in this test') },
     recordFetch: async () => { throw new Error('no record fetch in this test') },

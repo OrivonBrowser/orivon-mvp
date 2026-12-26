@@ -50,7 +50,7 @@ function wire (broker: DirectoryBroker, installed: ReturnType<typeof rows>) {
   const confirmDefault = vi.fn(async (_tab: unknown, _question: { scheme: string, origin: string, replaces?: string | undefined }) => true)
   const showApp = vi.fn()
   const apps = createAppDirectory(() => broker, installed.declared, installed.declaresAny)
-  const { routing, host } = createSchemeRouting({ apps, choices, queue, chooseApp: async () => ({ kind: 'cancel' as const }), confirmDefault, showApp })
+  const { routing, host } = createSchemeRouting({ apps, choices, queue, chooseApp: async () => ({ kind: 'cancel' as const }), confirmDefault, showApp, takeActivation: () => true })
   return { apps, routing, host, choices, queue, confirmDefault, showApp }
 }
 

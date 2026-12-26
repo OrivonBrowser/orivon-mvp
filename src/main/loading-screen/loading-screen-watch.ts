@@ -39,11 +39,14 @@ interface Cover {
   readonly tabId: string
 }
 
-const watched = new WeakSet<WebContents>()
+/** Every contents watched, each with the way to take its cover from it. */
+const watched = new WeakMap<WebContents, () => Cover | undefined>()
 
-export function watchLoadingScreen (contents: WebContents, deps: LoadingScreenDeps): void {
+/**
+ * `replaced`: the contents whose place in the tab these take. A cover over them stays up for the load these start, so the screen tells of that load from its beginning.
+ */
+export function watchLoadingScreen (contents: WebContents, deps: LoadingScreenDeps, replaced?: WebContents): void {
   if (watched.has(contents)) return
-  watched.add(contents)
   let timer: ReturnType<typeof setTimeout> | undefined
   let cover: Cover | undefined
   // The previous page's own `dom-ready` can land after the new navigation started: only a commit of the new one lets it count.
@@ -67,6 +70,16 @@ export function watchLoadingScreen (contents: WebContents, deps: LoadingScreenDe
     else handle.cancel()
   }
   const withdraw = (): void => { takeAway(false) }
+  const isUp = (): boolean => cover?.ended === false
+
+  watched.set(contents, () => {
+    const mine = cover
+    cover = undefined
+    return mine
+  })
+  cover = replaced === undefined ? undefined : watched.get(replaced)?.()
+  // A view that starts no load (a tab put to sleep) has nothing to cover.
+  if (isUp()) timer = setTimeout(withdraw, SHOW_AFTER_MS)
 
   const show = (url: string): void => {
     const found = deps.findTab(contents)
@@ -99,7 +112,7 @@ export function watchLoadingScreen (contents: WebContents, deps: LoadingScreenDe
     if (timer !== undefined) clearTimeout(timer)
     timer = undefined
     // A screen already up changes its address in place; a new one waits, so a fast load never shows it.
-    if (cover !== undefined) { show(details.url); return }
+    if (isUp()) { show(details.url); return }
     timer = setTimeout(() => {
       timer = undefined
       show(target)
@@ -110,7 +123,7 @@ export function watchLoadingScreen (contents: WebContents, deps: LoadingScreenDe
     if (deps.screenFor(details.url) === undefined) { withdraw(); return }
     if (details.url === target) return
     target = details.url
-    if (cover !== undefined) show(target)
+    if (isUp()) show(target)
   })
   contents.on('did-navigate', () => {
     committed = true

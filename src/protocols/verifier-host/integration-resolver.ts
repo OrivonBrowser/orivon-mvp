@@ -89,7 +89,7 @@ async function fenced (pointer: ContentPointer, allowLoopback: boolean): Promise
   if (pointer.kind !== 'url') return true
   if (pointer.scheme !== 'https' && pointer.scheme !== 'http') return false
   const policy = { scheme: pointer.scheme, ports: [pointer.scheme === 'https' ? '443' : '80'], ...(allowLoopback && { allowLoopback: true }) } as const
-  return (await checkUrl(pointer.url, { resolveHost: async () => [], farEnd: true }, policy)).ok
+  return (await checkUrl(pointer.url, { resolveHost: async () => [], farEnd: true, frontCarries: () => true }, policy)).ok
 }
 
 /**
@@ -165,7 +165,8 @@ export function createRowAsker (options: RowAskerOptions): (entry: NameResolverE
   return (entry) => async (host, signal, report, asked) => {
     // A row main could not map to a provider that answers a names code is still a row of the group: it fails, and the chain ends there.
     if (entry.unaskable === true) throw new ResolutionError('unavailable', `your name resolver, ${entry.name}, is one this browser cannot ask`)
-    if (!HOST_NAME.test(host)) throw new ResolutionError('invalid-name', 'that is not a name an installed resolver is asked about')
+    // A host outside the names standard's characters (an underscore) is nothing to this row: the next one, the engine among them, may open it.
+    if (!HOST_NAME.test(host)) return { kind: 'nothing' }
     if (options.tunnel !== undefined && entry.reaches) throw new ResolutionError('unavailable', tunnelWords(entry.namespace))
     signal.throwIfAborted()
     try {

@@ -30,6 +30,7 @@ export function installRoutedDial (
   isAppTab: boolean,
   target: FetchRouteTarget = typeof window === 'undefined' ? {} : window as unknown as FetchRouteTarget
 ): void {
+  'strict in the page'
   if (!isAppTab) return
   const slot = (target as Record<symbol, RoutedSlot | undefined>)[Symbol.for('orivon.routed-network')]
   // The UNWRAPPED net.connect/connectSecure, never window.orivon.net:
@@ -185,7 +186,7 @@ export function installRoutedDial (
     return lease({ key, keep, raw, reader, writer, closing: undefined, parked: false, held: undefined, timer: undefined }, false)
   }
 
-  async function open (url: URL, signal: AbortSignal | undefined, firstHop: boolean, reuse = false): Promise<RoutedSocket | undefined> {
+  async function open (url: URL, signal: AbortSignal | undefined, firstHop: boolean, reuse = false, unresolved?: (error: TypeError) => void): Promise<RoutedSocket | undefined> {
     const secure = url.protocol === 'https:'
     const host = url.hostname.startsWith('[') ? url.hostname.slice(1, -1) : url.hostname
     const port = url.port !== '' ? Number(url.port) : secure ? 443 : 80
@@ -231,7 +232,11 @@ export function installRoutedDial (
         const message = error instanceof Error ? error.message : String(error)
         const platformCode = typeof error === 'object' && error !== null ? (error as { platformCode?: unknown }).platformCode : undefined
         const reason = typeof platformCode === 'string' ? `${platformCode}: ${message}` : `${code ?? 'error'}: ${message}`
-        throw wire.networkError(`connection to ${url.host} failed (${reason})`)
+        const failure = wire.networkError(`connection to ${url.host} failed (${reason})`)
+        // The broker's answer for a name with no address the app may reach (../../broker/capabilities/name-not-found.ts): such a
+        // name takes the page's own path, which reaches a server at home as in any browser, and a missing name fails there too.
+        if (platformCode === 'net::ERR_NAME_NOT_RESOLVED' && firstHop) { unresolved?.(failure); return undefined }
+        throw failure
       }
     }
   }

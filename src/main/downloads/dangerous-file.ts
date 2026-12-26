@@ -13,6 +13,14 @@ const DANGEROUS_EXTENSIONS: ReadonlySet<string> = new Set([
   // links, setup information, registry changes.
   'cpl', 'msc', 'chm', 'scf', 'lnk', 'url', 'website', 'inf', 'reg', 'hta', 'appref-ms', 'settingcontent-ms',
   'desktop', 'webloc', 'inetloc', 'fileloc',
+  // Office add-ins, and databases that carry compiled code.
+  'xll', 'xla', 'xlam', 'ppa', 'ppam', 'ade', 'adp', 'mde', 'accde', 'mda', 'accda',
+  // Other shells and the macOS Terminal's other script; Python packed or compiled.
+  'csh', 'ksh', 'zsh', 'fish', 'tool', 'pyz', 'pyzw', 'pyc', 'pyo',
+  // Windows packages that update, install or diagnose the system.
+  'msu', 'diagcab', 'diagpkg', 'appinstaller', 'ppkg', 'vsto',
+  // Windows files that open a remote place, a sandbox, a desktop or help of their own choosing.
+  'library-ms', 'search-ms', 'searchconnector-ms', 'theme', 'themepack', 'deskthemepack', 'wsb', 'rdp', 'sct', 'shb', 'shs', 'hlp',
   // Disc and disk images, which the operating system mounts and so skips the mark that says a file came from the web.
   'iso', 'img', 'vhd', 'vhdx'
 ])
@@ -41,7 +49,9 @@ const EXECUTABLE_MIME_TYPES: ReadonlySet<string> = new Set([
 /** `photo.jpg.exe` is dangerous: only the last extension counts, in any case. A type the name does not give away
  * (a server calling an installer `download.bin`) is caught by its content type. */
 export function isDangerousFile (name: string, mime: string): boolean {
-  const dot = name.trim().lastIndexOf('.')
-  if (dot !== -1 && DANGEROUS_EXTENSIONS.has(name.trim().slice(dot + 1).toLowerCase())) return true
+  // Windows drops dots and spaces at the end of a name, so they hide nothing here either.
+  const kept = name.trim().replace(/[. ]+$/, '')
+  const dot = kept.lastIndexOf('.')
+  if (dot !== -1 && DANGEROUS_EXTENSIONS.has(kept.slice(dot + 1).toLowerCase())) return true
   return EXECUTABLE_MIME_TYPES.has(mime.split(';')[0]?.trim().toLowerCase() ?? '')
 }

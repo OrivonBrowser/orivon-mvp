@@ -1,6 +1,7 @@
 // The rules the router keeps for a function whose call or answer the shape language cannot judge: a coin type refused before any provider is asked, one provider
 // that answers, an answer rewritten to its canonical text, and the namespace a keyed call routes by. One entry per `module.function`. Plain TypeScript; the router asks, nothing here asks a provider.
 import { domainToASCII } from 'node:url'
+import { PREINSTALLED_PACKETS } from '../../packages/preinstalled.js'
 import { isPayableCoinType, recipientText } from '../../standards/pay-accounts.js'
 import { withoutCcipRead } from '../integration-host/channel-ccip.js'
 import type { NameLookupEnding } from '../diagnostics/name-lookup-hook.js'
@@ -34,8 +35,12 @@ const accountOfCoin: AnswerCheck = (args, value) => {
 const RULES: ReadonlyMap<string, CallRules> = new Map([
   ['NAMES_0_1.resolve', { lookup: true }],
   ['NAMES_0_2.resolve', { lookup: true }],
+  ['NAMES_0_3.resolve', { lookup: true }],
   ['NAMES_PAY_0_1.payTo', { gate: payableCoin, alone: true, check: accountOfCoin, lookup: true }],
-  ['NAMES_OWNER_0_1.owner', { alone: true, lookup: true }]
+  ['NAMES_OWNER_0_1.owner', { alone: true, lookup: true }],
+  // A package names those of its functions whose answer says where money goes (`PacketListing.answeredAlone`): the first provider in the person's order answers or none does,
+  // so one further down is never believed because one above it was quiet.
+  ...PREINSTALLED_PACKETS.flatMap((packet) => packet.answeredAlone ?? []).map((key): [string, CallRules] => [key, { alone: true }])
 ])
 
 const rulesOf = (moduleCode: string, fn: string): CallRules | undefined => RULES.get(`${moduleCode}.${fn}`)
@@ -92,7 +97,7 @@ const MODULES_WITH_AN_ALONE_FUNCTION: ReadonlySet<string> = new Set([...RULES].f
 /** Whether some function of the module is answered by one provider alone, so a row that cannot answer keeps its place in the order of the module's providers. */
 export const hasAloneFunction = (moduleCode: string): boolean => MODULES_WITH_AN_ALONE_FUNCTION.has(moduleCode)
 
-/** The arguments a provider is handed: for a call in a chain that follows no offchain lookup, those that tell a node to follow none (`ETH_NET_0_1.call`), whichever node answers; any other call as it was made. */
+/** The arguments a provider is handed: for a call in a chain that follows no offchain lookup, those that tell a node to follow none (a chain's `call`), whichever node answers; any other call as it was made. */
 export const handedArguments = (moduleCode: string, fn: string, args: readonly unknown[], followsNoOffchain: boolean): readonly unknown[] => followsNoOffchain ? withoutCcipRead(moduleCode, fn, args) : args
 
 /** The answer to `fn` as the router passes it on, or undefined when it breaks a rule of its function. */

@@ -15,14 +15,16 @@ export const OFFER_DONE = `${OFFER_PATH}done`
  * (`OFFER_DONE`) does not close it, so a page reads a switch of the person's at any moment of its run, whatever it did with the offer.
  */
 export const OFFER_VALUES = `${OFFER_PATH}values`
+/** The name of the value the browser itself lends an instance on a tunnel's route, and an integration's own host that is lent values, while it leaves by a tunnel: the route, so the page can wait as long as that route needs. A host on a direct connection is lent none. */
+export const ROUTE_VALUE = 'orivon-route'
 /**
  * POST: `{ report }`, an object of a few short texts, numbers and switches the page tells its package about itself (`OfferReport`), at any moment of its run: what the page keeps and the browser's own
  * code reads (a setting the person made on the package's page, where the node stands). It is the way back of `OFFER_VALUES`, and like it never ends. Answered 204; a body that is not such an object is refused 400.
  */
 export const OFFER_REPORT = `${OFFER_PATH}report`
-/** The most keys a report holds, and the longest text of one value. */
+/** The most keys a report holds, and the longest text of one value: long enough for the longest setting a page reports, a relay address. */
 export const MAX_REPORT_KEYS = 32
-export const MAX_REPORT_TEXT = 200
+export const MAX_REPORT_TEXT = 300
 
 /**
  * The closed word of a door that has an offer it cannot fill yet: the list is answered `OFFER_NOT_READY_STATUS` with `{ state: OFFER_NOT_READY }`, and the page asks again.

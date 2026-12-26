@@ -45,6 +45,13 @@ export class PackagesFeed {
   /** Reads the cards when none was read or the registry changed since. Resolves true when what the page draws from them is not what it drew. */
   async refresh (): Promise<boolean> {
     if (!this.stale && this.known) return false
+    const joined = this.reading !== undefined
+    const changed = await this.readOnce()
+    // A read joined under way may have asked before the change that made the cards stale: it is read once more.
+    return joined && this.stale ? await this.readOnce() || changed : changed
+  }
+
+  private async readOnce (): Promise<boolean> {
     this.reading ??= this.read().finally(() => { this.reading = undefined })
     return await this.reading
   }

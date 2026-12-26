@@ -1,6 +1,7 @@
 // The Web3site data domain on the real machine: the lists of refusals, steps and skipped views are built here and
 // nowhere else, so a store that holds something per site adds one step to `deleteSteps`, a view that runs a site's
 // code without a tab adds one predicate to `ignoredViews`, and a reason to keep a site's files adds one refusal.
+import { existsSync } from 'node:fs'
 import { rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import { app, session, shell, webContents } from 'electron'
@@ -13,6 +14,7 @@ import { appRootDirectoryName } from '../../loader/index.js'
 import { appsDirectoryOf, nodeLoaderStorage } from '../../loader/cache/node-storage.js'
 import { whenPinFormatSettled } from '../../loader/cache/pin-format.js'
 import { forgetServingFor, holdsFsGrant, isOriginServedFromCacheSync } from '../../loader/electron/serve.js'
+import { closeAndWait } from '../sessions/end-pages.js'
 import { codeFactsOf, connectionsRefresherOf } from '../consent/code-grant-facts.js'
 import { isIntegrationHost } from '../integration-host/host-view.js'
 import { extensionsCarriedFrom } from '../integrations/carried-extensions.js'
@@ -22,13 +24,15 @@ import { keptSetAsideDeps } from '../integrations/kept-set-aside-deps.js'
 import { librariesOf, providedBy } from '../integrations/install-entry-points.js'
 import { siteExtensionsOf } from '../install/site-extensions.js'
 import { formatOriginForDisplay } from '../consent/grant-prompt-origin.js'
+import { shownGrantRisk } from '../consent/grant-level.js'
 import { firstVisitNow } from '../app-setup/tab-setup-ref.js'
 import type { InternalCaller, InternalDomain } from '../pages/internal-ipc.js'
 import type { SubsystemContext } from '../registry.js'
 import { forgetCodeFilesForDelete, loadChoices, principalsKeepingFor, siteDataForgotten, siteIdHandedFor } from '../verifier/verifier-subsystem.js'
 import { madeSiteSessions } from '../route/site-routes.js'
 import { walletServices } from '../wallet/wallet-subsystem.js'
-import { allProfiles, profilePartitionsToClear } from '../route/site-partition.js'
+import { allProfiles, kindOfProfile, profilePartitionsToClear } from '../route/site-partition.js'
+import { embedPartitionFor } from '../embed/embed-guard.js'
 import type { ShellServices } from '../shell/shell-services.js'
 import { pickFolder, pickOpenFile, pickSaveFile } from '../shell/file-dialogs.js'
 import { askQuestion } from '../shell/question/ask-question.js'
@@ -38,7 +42,7 @@ import { siteSettingsControllerFor } from '../site-settings/site-settings-runner
 import { checkSiteStorage, exportSiteStorage, importSiteStorage, removeHostCookies } from '../site-storage/site-storage-runner.js'
 import { isStorageDocument, storageDocumentOpen } from '../site-storage/storage-document.js'
 import { storageSessionFor } from '../site-storage/storage-session.js'
-import { accountSpecificGrantsStep, browserStorageStep, confirmedGrantsStep, deleteSiteData, extensionsStep, loadChoicesStep, onTheFlyStep, permissionsStep } from './delete-site-data.js'
+import { accountSpecificGrantsStep, browserStorageStep, confirmedGrantsStep, deleteSiteData, extensionsStep, loadChoicesStep, onTheFlyStep, ownPartitions, permissionsStep } from './delete-site-data.js'
 import { choicesStep, deleteStepsOf } from './delete-plan.js'
 import type { DeleteChoice, DeletePlan, DeleteRefusal, DeleteStep } from './delete-site-data.js'
 import { createExporter } from './export-site.js'
@@ -49,8 +53,9 @@ import type { OwedPrincipals } from './integration-steps.js'
 import { readSiteArchive } from './site-archive-reader.js'
 import { createImporter } from './import-site.js'
 import type { PermissionRow } from './import-site.js'
-import { createBusy } from './site-busy.js'
+import { createBusy, blankPagesRunningAs } from './site-busy.js'
 import { tellSiteDeleted } from './site-deleted-hook.js'
+import { forgetSiteModelIds } from '../standards/site-models/site-key.js'
 import type { IgnoredView } from './site-busy.js'
 import { writeArchive, readSiteFiles } from './site-archive-runner.js'
 import { declaredQuota, ensureFilesFolder, filesFolderFor, filesFolderState } from './site-files.js'
@@ -90,8 +95,9 @@ export function web3siteDataDomainFor (services: ShellServices, ctx: SubsystemCo
   // The extensions a site's declarations installed; a private window lists none, as it lists no integration.
   const carriedBy = (origin: string): ReturnType<typeof extensionsCarriedFrom> => ctx.extensions === undefined || services.isPrivate ? [] : extensionsCarriedFrom(siteExtensionsOf(ctx.extensions).installed(), origin)
 
-  // Whether a handler was serving the origin before the first step ended it: its partition then holds data the origin's pin does not name.
-  const servedBefore = new Set<string>()
+  const onDisk = (partition: string): boolean => existsSync(join(userDataPath, 'Partitions', partition.slice('persist:'.length)))
+  // A handler serving the origin is noted before the first step ends it: its partition then holds data the origin's pin does not name.
+  const partitions = ownPartitions({ onDisk: (origin) => onDisk(partitionFor(origin)), pinned: async () => await nodeLoaderStorage(userDataPath).listPinnedOrigins() })
 
   // Nothing a record this build cannot read names is forgotten with the site: its Account use stays with its grants. A record that names no site names none.
   const keptByRecord = (principal: string): boolean => ctx.integrations !== undefined && keptByNamedRecord(ctx.integrations, principal as Principal)
@@ -129,8 +135,13 @@ export function web3siteDataDomainFor (services: ShellServices, ctx: SubsystemCo
     return deleteStepsOf({
       integration,
       offlineDownload: { name: 'offline download', run: async (origin) => { await firstVisitNow()?.forget(origin) } },
-      offlineServing: { name: 'offline serving', run: async (origin) => { if (isOriginServedFromCacheSync(origin)) servedBefore.add(origin); await forgetServingFor(origin) } },
-      permissions: permissionsStep(async (origin) => { await ctx.broker?.forgetOrigin(origin) }, permissionsFailed),
+      offlineServing: { name: 'offline serving', run: async (origin) => {
+        if (isOriginServedFromCacheSync(origin)) partitions.served(origin)
+        // A popup at about:blank outlives the tabs a Delete waits for, so it is ended with the serving.
+        await Promise.all(blankPagesRunningAs(origin, webContents.getAllWebContents(), ignoredViews).map(closeAndWait))
+        await forgetServingFor(origin)
+      } },
+      permissions: permissionsStep(async (origin) => { await ctx.broker?.forgetOrigin(origin); await forgetSiteModelIds(origin) }, permissionsFailed),
       sharedLibraries,
       choices: choicesStep({
         schemes: services.schemeChoices,
@@ -145,14 +156,21 @@ export function web3siteDataDomainFor (services: ShellServices, ctx: SubsystemCo
       extensions: extensionsStep({ carriedBy, chosen: choice.extensions, remove: async (id) => { await ctx.extensions?.uninstall(id); services.internalPages.publish('extensions.changed', undefined, ['settings']) } }),
       browserStorage: browserStorageStep({
         // Only an origin that has a partition: asking for any other would make an empty one.
-        ownSession: async (origin) => servedBefore.delete(origin) || (await nodeLoaderStorage(userDataPath).listPinnedOrigins()).includes(origin) ? session.fromPartition(partitionFor(origin)) : undefined,
+        ownSession: async (origin) => await partitions.has(origin) ? session.fromPartition(partitionFor(origin)) : undefined,
         // The default session and the sessions of the tunnel profiles the store names the origin in, made this run or not (they outlive a run).
         sharedSessions: (origin) => {
           const apart = allProfiles().filter((profile) => routes.store.isApart(origin, profile))
           return [session.defaultSession, ...profilePartitionsToClear((profile) => apart.includes(profile), madeSiteSessions()).map((name) => session.fromPartition(name))]
         },
+        // Only those that exist: asking for any other would make an empty one.
+        shownSessions: (origin) => allProfiles().map((profile) => embedPartitionFor(origin, kindOfProfile(profile)))
+          .filter(onDisk)
+          .map((name) => session.fromPartition(name)),
         removeCookies: removeHostCookies,
-        cleared: (origin) => { for (const profile of allProfiles()) if (routes.store.isApart(origin, profile)) routes.store.dropApart(origin, profile) }
+        cleared: (origin) => {
+          partitions.cleared(origin)
+          for (const profile of allProfiles()) if (routes.store.isApart(origin, profile)) routes.store.dropApart(origin, profile)
+        }
       }),
       files: {
         name: 'files and offline copy',
@@ -208,7 +226,7 @@ export function web3siteDataDomainFor (services: ShellServices, ctx: SubsystemCo
     replaceFiles: async (origin, write, options) => await replaceFilesFolder({ files }, origin, write, options),
     permissionRows: async (origin) => {
       if (ctx.broker?.app.isRegisteredSync(origin) !== true || await manifestOf(origin) === undefined) return undefined
-      return (await switches.rowsFor(origin)).map((row): PermissionRow => ({ capability: row.capability, on: row.on, canTurnOn: row.canTurnOn, warning: row.warning, message: row.message, patterns: row.patterns }))
+      return (await switches.rowsFor(origin)).map((row): PermissionRow => ({ capability: row.capability, on: row.on, canTurnOn: row.canTurnOn, warning: row.warning, message: row.message, risk: shownGrantRisk(row.capability, row.patterns, undefined).risk, ...(row.detail === undefined ? {} : { detail: row.detail }), patterns: row.patterns }))
     },
     givePermission: async (origin, row) => await switches.set(origin, row.capability, true, row.patterns) === 'ok',
     recordDeclined: async (origin, capabilities) => { for (const capability of capabilities) if (ctx.broker !== undefined) await addDeclinedCapability(ctx.broker, origin, capability) },

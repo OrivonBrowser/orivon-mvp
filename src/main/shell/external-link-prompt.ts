@@ -4,7 +4,7 @@
 // every other tab while it is open.
 import { formatOriginForDisplay } from '../consent/grant-prompt-origin.js'
 import type { AppLinkOption, ExternalLinkQuestion, LinkAnswer } from '../sessions/external-links.js'
-import { appOption, displayableUrl, linkPickerQuestion, MAX_APPS_LISTED, MAX_APPS_OFFERED, SYSTEM_OPTION } from './link-picker-question.js'
+import { appOption, displayableUrl, linkAsker, linkPickerQuestion, MAX_APPS_LISTED, MAX_APPS_OFFERED, SYSTEM_OPTION } from './link-picker-question.js'
 import { askQuestion, type QuestionTarget } from './question/ask-question.js'
 
 export { displayableUrl, linkPickerQuestion, MAX_APPS_OFFERED }
@@ -23,7 +23,7 @@ export async function confirmExternalLink (where: QuestionTarget, question: Exte
     message: question.initiator === 'person' ? 'Open your mail program with this page\'s link?' : `Open ${question.scheme} link with your system's default app?`,
     detail: question.initiator === 'person'
       ? displayableUrl(question.url)
-      : `${formatOriginForDisplay(question.origin)} wants to open:\n${displayableUrl(question.url)}`
+      : `${linkAsker(question)} wants to open:\n${displayableUrl(question.url)}`
   }, { endOnNavigation: true })
   return response === ALLOW
 }
@@ -53,7 +53,7 @@ export async function chooseLinkApp (where: QuestionTarget, question: ExternalLi
     guarded: [...offered.keys(), system],
     focus: 'dialog',
     message: `Open this ${question.scheme} link?`,
-    detail: `${formatOriginForDisplay(question.origin)} wants to open:\n${displayableUrl(question.url)}\n\n${named.join('\n')}\nYour system's app is asked about every time.`,
+    detail: `${linkAsker(question)} wants to open:\n${displayableUrl(question.url)}\n\n${named.join('\n')}\nYour system's app is asked about every time.`,
     checkboxLabel: `Always use the site I pick for ${question.scheme} links`
   }, { endOnNavigation: true })
   if (response === system) return { kind: 'system' }

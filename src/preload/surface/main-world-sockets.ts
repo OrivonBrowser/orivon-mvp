@@ -10,6 +10,7 @@ export function installSurfaceSockets (
   limits: OrivonLimits,
   target: object = typeof window === 'undefined' ? {} : window
 ): void {
+  'strict in the page'
   const builders = (target as Record<symbol, SurfaceBuilders>)[Symbol.for('orivon.surface-builders')] as SurfaceBuilders
   const { toOrivonError, callRevived, pageClosed } = builders
 
@@ -146,11 +147,18 @@ export function installSurfaceSockets (
   /** Builds the page's real `TcpServer` (contracts/handles.ts), the `connections` half of A114/d-0028, over the closures ../ports/server.ts built -- `pull()`'s `reportAccepted` invariant: README.md's Design notes. */
   function buildServer (s: MainWorldServerBridge): unknown {
     let readController: ReadableStreamDefaultController<unknown>
+    // Demand already sent is not taken back by a cancel: a connection that arrives afterwards has no reader, so it is closed.
+    let unread = false
 
     const connections = new ReadableStream({
       start (controller) {
         readController = controller
-        s.onConnection((socket) => { controller.enqueue(buildSocket(socket)) })
+        s.onConnection((socket) => {
+          if (!unread) {
+            try { controller.enqueue(buildSocket(socket)); return } catch { /* the stream is over */ }
+          }
+          callRevived(socket.close()).catch(() => {})
+        })
         s.onReadEnd((code) => {
           if (code === undefined) {
             try { controller.close() } catch { /* already settled */ }
@@ -159,7 +167,8 @@ export function installSurfaceSockets (
           }
         })
       },
-      pull () { s.reportAccepted() }
+      pull () { s.reportAccepted() },
+      cancel () { unread = true }
     }, new CountQueuingStrategy({ highWaterMark: 0 }))
 
     return Object.freeze({

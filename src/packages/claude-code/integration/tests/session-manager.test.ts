@@ -45,6 +45,15 @@ describe('how many sessions, and for how long', () => {
     expect(manager.open()).toBe(MAX_SESSIONS)
   }, 30_000)
 
+  it('lets one caller answer in all but one of the sessions, so another caller is still answered', async () => {
+    const from = async (caller: string, name: string): Promise<unknown> => await manager.lease(request([user(name)]), 'haiku', undefined, name, { caller })
+    const asked = await Promise.allSettled(Array.from({ length: MAX_SESSIONS }, async (_, at) => await from('one', `c${String(at)}`)))
+    expect(asked.filter((each) => each.status === 'fulfilled')).toHaveLength(MAX_SESSIONS - 1)
+    await expect(from('one', 'again')).rejects.toMatchObject({ platformCode: 'rate-limit' })
+    await from('two', 'theirs')
+    expect(manager.open()).toBe(MAX_SESSIONS)
+  }, 30_000)
+
   it('ends a session that was idle longer than the bound, and only that', async () => {
     const idle = await lease('idle')
     await manager.finish(idle, [], true)

@@ -6,6 +6,7 @@ import type { Session } from 'electron'
 import { partitionFor } from '../../broker/grants/origin-hash.js'
 import type { AppRequestHandler } from '../serve/serve.js'
 import { answeringCarryPage } from './carry-page.js'
+import { refusal, refusalHeaders } from '../serve/refusal.js'
 
 /**
  * Registers `handler` as `origin`'s own scheme's handler on `appSession`.
@@ -44,6 +45,9 @@ export function registerAppOrigin (appSession: Session, origin: string, answer: 
   if (added || wasPinned !== pinnedPartitions.has(partitionFor(origin))) notifyServingChange()
 }
 
+/** A document of a stopped app loads nothing, is framed by nobody and runs no script: a handler sees no WebSocket, so the policy is what refuses one. */
+const STOPPED_CSP = "default-src 'none'; frame-ancestors 'none'; sandbox"
+
 /**
  * An origin that turned out bad is no app of this process any more: its next tab is built on the shared session
  * and its next visit is a first visit. What stays on its partition is a handler that refuses everything, so a page,
@@ -53,7 +57,7 @@ export function retireAppOrigin (appSession: Session, origin: string): void {
   for (const listener of [...retireListeners]) listener(origin)
   const scheme = new URL(origin).protocol.replace(':', '')
   if (appSession.protocol.isProtocolHandled(scheme)) appSession.protocol.unhandle(scheme)
-  appSession.protocol.handle(scheme, async () => new Response('Orivon: this app was stopped', { status: 404, headers: { 'content-type': 'text/plain; charset=utf-8' } }))
+  appSession.protocol.handle(scheme, async () => new Response('Orivon: this app was stopped', { status: 404, headers: refusalHeaders('text/plain; charset=utf-8', STOPPED_CSP) }))
   servedPartitions.delete(partitionFor(origin))
   pinnedPartitions.delete(partitionFor(origin))
   const key = originKey(origin)
@@ -188,25 +192,62 @@ export class AppNotReady extends Error {
   }
 }
 
+export interface ServeOptions {
+  /** The bundle the pin holds, for the preparers (`beforeAppSessionServes`). */
+  readonly build?: string | undefined
+  /** Whether a newer serving of the origin stands, asked once the session is prepared or has failed to be. */
+  readonly left?: () => boolean
+}
+
 const UNKNOWN_NOT_READY = new AppNotReady('the session it opens in could not be made ready')
 
 /**
- * `prepareAppSession`, and when it fails the app is still given its partition, answered by a handler that refuses
- * every request and says why, before the failure is passed on. Without that the origin has no partition of its own,
- * so a tab for it opens as an ordinary website on the shared session: for an app whose tunnel could not start,
- * that is a direct connection, and for an app whose website's workers could not be cleared, a worker the check never saw.
- * The page says what a preparer's `AppNotReady` says.
+ * `prepareAppSession` and then `serve`, which registers the app's handler. When preparing fails, the app is still given
+ * its partition, answered by a handler that refuses every request and says why, before the failure is passed on.
+ * Without that the origin has no partition of its own, so a tab for it opens as an ordinary website on the shared
+ * session: for an app whose tunnel could not start, that is a direct connection, and for an app whose website's workers
+ * could not be cleared, a worker the check never saw. Each later load prepares again, one attempt at a time, and is
+ * answered by the app once that works. The page says what a preparer's `AppNotReady` says.
+ *
+ * An origin that `options.left` says another serving has taken meanwhile is left as that one made it: neither served nor
+ * stopped here.
  */
-export async function prepareAppSessionOrStop (appSession: Session, origin: string, from: 'pin' | 'verifier', build?: string): Promise<void> {
+export async function prepareAppSessionOrStop (appSession: Session, origin: string, from: 'pin' | 'verifier', serve: () => void, options: ServeOptions = {}): Promise<void> {
   try {
-    await prepareAppSession(appSession, origin, from, build)
+    await prepareAppSession(appSession, origin, from, options.build)
   } catch (error) {
+    if (options.left?.() === true) return
     console.error('[loader] an app\'s session could not be prepared; the app is stopped, not opened as a website:', origin, error)
-    const page = stoppedPage(error instanceof AppNotReady ? error : UNKNOWN_NOT_READY)
-    registerAppOrigin(appSession, origin, async () => new Response(page, { status: 503, headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' } }), from)
+    stopUntilPrepared(appSession, origin, from, serve, options.build, error)
     throw error
   }
+  if (options.left?.() !== true) serve()
 }
+
+function stopUntilPrepared (appSession: Session, origin: string, from: 'pin' | 'verifier', serve: () => void, build: string | undefined, failure: unknown): void {
+  const key = originKey(origin) ?? origin
+  let retrying: Promise<void> | undefined
+  const stopped: AppRequestHandler = async (request) => {
+    // Only while this stop still stands: a newer pin's handler, or a retirement, is never overwritten.
+    retrying ??= prepareAppSession(appSession, origin, from, build)
+      .then(() => { if (servingHandlers.get(key) === mine) serve() })
+      .catch((error: unknown) => {
+        failure = error
+        console.error('[loader] an app\'s session still could not be prepared:', origin, error)
+      })
+      .finally(() => { retrying = undefined })
+    await retrying
+    const now = servingHandlers.get(key)
+    if (now !== undefined && now !== mine) return await now(request)
+    const page = stoppedPage(failure instanceof AppNotReady ? failure : UNKNOWN_NOT_READY)
+    return new Response(page, { status: 503, headers: { ...refusalHeaders('text/html; charset=utf-8', STOPPED_PAGE_CSP), 'cache-control': 'no-store' } })
+  }
+  registerAppOrigin(appSession, origin, stopped, from)
+  const mine = servingHandlers.get(key)
+}
+
+/** The stopped page is styled and nothing else. */
+const STOPPED_PAGE_CSP = "default-src 'none'; style-src 'unsafe-inline'; sandbox"
 
 /** The page a stopped app answers every request with. The reason and advice are Orivon's own sentences, never a page's text. */
 function stoppedPage (why: AppNotReady): string {

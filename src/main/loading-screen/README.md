@@ -59,9 +59,7 @@ neutral title, until the verifier host reports the source it tries for its recor
 fetches any content. The overlay keeps the last address it was shown and, on `onNameSchemeChange`, sends the page a
 new view: title and address from the protocol of the learned scheme, or only the address when a caller brought its own words.
 
-**The screen waits 300 ms.** A load that finishes sooner (a cached site, a reload) never flashes it. The wait
-restarts when a newer navigation to a screened address begins before the screen is up; once it is up, a newer
-one changes its address at once.
+**The screen waits 300 ms,** unless one is up already: [`DESIGN.md`](DESIGN.md).
 
 **Only the new page's own `dom-ready` takes it away.** The previous page's `dom-ready` can land after the new
 navigation started, so the watcher counts one only after a main-frame commit (`did-navigate`) of the navigation

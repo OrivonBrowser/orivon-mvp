@@ -45,15 +45,15 @@ the same seed with no salt, so its grants, data and keys outlive a restart and b
 
 Grants read back from disk are untrusted. `hydrateGrants` keeps only the entries that still pass
 `decideGrantRequest` against the manifest registered **this session**, never the one in force
-when the grant was made, and mints a fresh `GrantId` (`PersistedGrant` has no id). Hydration is
-never a second place authority can be minted.
+when the grant was made, and mints a fresh `GrantId` (`PersistedGrant` has no id). No authority is minted here.
 
 - **Grants hydrate at `registerApp`**, not when a record is first touched as the version floor
   and the declined set do, because re-validating needs a manifest. `grantsHydrated` makes it
   happen once per origin per session, so a later `registerApp` cannot undo an in-session revoke.
 - **`hydrateFromPinnedManifest` runs the same read earlier** (A158), from a manifest proven a
   leaf of a hash-pinned bundle (`src/loader/serve/serve.ts`); why that is
-  safe: [DESIGN.md](DESIGN.md). The later `registerApp` replaces whatever it seeded.
+  safe: [DESIGN.md](DESIGN.md). The later `registerApp` replaces it, and takes
+  what no longer fits off the disk.
 - **Writes are whole-file**: the full grant set, on every `grant()`/`revoke()`, so a reader never
   sees half a change. Loopback and plain-http origins are not persisted either way (T13c).
 
@@ -83,7 +83,7 @@ stay.
   an app calls it while the page stays open. Answering Only this time on a group already
   remembered keeps it remembered.
 - **Principals.** `endVisit` and `forgetOrigin` act on the site principal only; an integration's rows go
-  with `forgetPrincipal`, when the integration is removed; the rows of a removed standard's code, on any principal, go with `forgetCode`: the code itself, every profile of it and the lower minors its definition served, each principal tried even when the disk refuses one (it throws `internal` after the last, and a second call finishes). Its visit-only rows and Not now answers end with
+  with `forgetPrincipal`, when the integration is removed; the rows of a removed standard's code, on any principal, go with `forgetCode`: the code itself, every profile of it and the lower minors its definition served, each tried even if the disk refuses or cannot read one (it throws `internal` after the last; a second call finishes). Its visit-only rows and Not now answers end with
   `dropPrincipal`, which `use.ts` calls through `endIntegrationVisit` when an on-the-fly integration's visit ends
   (`src/main/integrations/on-the-fly-subsystem.ts`); an integration that is not on the fly keeps them until it is removed or
   the browser restarts. One group of an integration goes with `revoke` (`revokePrincipal` through `use.ts`) when the person turns it off in the

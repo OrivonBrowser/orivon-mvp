@@ -68,7 +68,7 @@ describe('the helpers describeHostAccess shares', () => {
   })
 
   it('knows a wildcard over a whole top-level or public-suffix name as every site, and one over a single registrable name as not', () => {
-    for (const pattern of ['*://*.com/*', '*://*.eth/*', 'https://*.co.uk/*', 'http://*.COM/*', '*://*.org/', '*://*.localhost/*']) {
+    for (const pattern of ['*://*.com/*', '*://*.eth/*', 'https://*.co.uk/*', 'http://*.COM/*', '*://*.org/']) {
       expect(isAllSitesPattern(pattern), pattern).toBe(true)
     }
     for (const pattern of ['*://*.example.com/*', 'https://*.example.co.uk/*', '*://*.vitalik.eth/*', 'https://vitalik.eth/*', 'https://com/*', '*://*.sub.example.com/*']) {
@@ -80,6 +80,16 @@ describe('the helpers describeHostAccess shares', () => {
     expect(hostWords('*://*.com/*')).toBe('Read and change your data on every website')
     expect(hostWords('*://*.eth/*')).toBe('Read and change your data on every website')
     expect(hostWords('*://*.vitalik.eth/*')).toBe('Read and change your data on vitalik.eth and its subdomains')
+  })
+
+  it('counts a wildcard over a public suffix as every site, and one over a registrable domain or a local name as that only', () => {
+    for (const pattern of ['*://*.com/*', 'https://*.co.uk/*', '*://*.org:443/*']) {
+      expect(isAllSitesPattern(pattern), pattern).toBe(true)
+      expect(hostWords(pattern), pattern).toBe('Read and change your data on every website')
+    }
+    for (const pattern of ['*://*.example.co.uk/*', 'https://*.github.io/*', 'http://*.localhost/*', 'http://*.local/*', 'https://com/*']) {
+      expect(isAllSitesPattern(pattern), pattern).toBe(false)
+    }
   })
 })
 
@@ -105,5 +115,23 @@ describe('updateRequiresConsent with the new words', () => {
     expect(updateRequiresConsent(facts(['storage']), facts(['storage', 'history']))).toBe(true)
     expect(updateRequiresConsent(facts(['storage']), facts(['storage', 'sidePanel']))).toBe(false)
     expect(updateRequiresConsent(facts(['history']), facts(['history']))).toBe(false)
+  })
+})
+
+describe('a port in a host pattern', () => {
+  it.each(['https://*:443/*', '*://*:*/*', 'http://*:8080/*'])('words %s as every site', (pattern) => {
+    expect(isAllSitesPattern(pattern)).toBe(true)
+    expect(hostWords(pattern)).toBe('Read and change your data on every website')
+  })
+
+  it('keeps a named port beside the site it limits, and drops a wildcard one', () => {
+    expect(friendlyHost('http://localhost:3000/*')).toBe('localhost:3000')
+    expect(friendlyHost('https://a.example:*/*')).toBe('a.example')
+  })
+})
+
+describe('an update that adds capture or network rules', () => {
+  it.each(['tabCapture', 'declarativeNetRequest'])('asks again for %s', (name) => {
+    expect(updateRequiresConsent(facts(['storage']), facts(['storage', name]))).toBe(true)
   })
 })

@@ -64,20 +64,20 @@ describe('an open connection to such an address, when its grant is replaced', ()
   const holdsOwn = (address: string): boolean => address === OWN
 
   it('stays covered when the dial was let through by the allowance, and is not covered without it', () => {
-    expect(connectStillAuthorised(['*:443'], 'rpc.example', '198.18.0.5', 443, true, holdsOwn)).toBe(true)
+    expect(connectStillAuthorised(['*:443'], 'rpc.example', '198.18.0.5', 443, { fakeIpAnswers: true, ownAddress: holdsOwn })).toBe(true)
     expect(connectStillAuthorised(['*:443'], 'rpc.example', '198.18.0.5', 443)).toBe(false)
-    expect(connectStillAuthorised(['*:443'], 'rpc.example', '192.168.1.5', 443, true, holdsOwn)).toBe(false)
-    expect(connectStillAuthorised(['*:443'], '198.18.0.5', '198.18.0.5', 443, true, holdsOwn)).toBe(false)
+    expect(connectStillAuthorised(['*:443'], 'rpc.example', '192.168.1.5', 443, { fakeIpAnswers: true, ownAddress: holdsOwn })).toBe(false)
+    expect(connectStillAuthorised(['*:443'], '198.18.0.5', '198.18.0.5', 443, { fakeIpAnswers: true, ownAddress: holdsOwn })).toBe(false)
   })
 
   it('is not covered when the caller cannot say which addresses are this computer\'s, as for the dial: the allowance is the caller\'s to earn', () => {
-    expect(connectStillAuthorised(['*:443'], 'rpc.example', '198.18.0.5', 443, true)).toBe(false)
+    expect(connectStillAuthorised(['*:443'], 'rpc.example', '198.18.0.5', 443, { fakeIpAnswers: true })).toBe(false)
   })
 
   it('is not covered when this computer holds the address now, though the dial was let through when it did not, and a pattern that names the address still covers it', () => {
-    expect(connectStillAuthorised(['*:443'], 'rpc.example', OWN, 443, true, holdsOwn)).toBe(false)
-    expect(connectStillAuthorised(['*:443'], 'rpc.example', '198.18.3.7', 443, true, holdsOwn)).toBe(true)
-    expect(connectStillAuthorised([`${OWN}:443`], 'rpc.example', OWN, 443, true, holdsOwn)).toBe(true)
+    expect(connectStillAuthorised(['*:443'], 'rpc.example', OWN, 443, { fakeIpAnswers: true, ownAddress: holdsOwn })).toBe(false)
+    expect(connectStillAuthorised(['*:443'], 'rpc.example', '198.18.3.7', 443, { fakeIpAnswers: true, ownAddress: holdsOwn })).toBe(true)
+    expect(connectStillAuthorised([`${OWN}:443`], 'rpc.example', OWN, 443, { fakeIpAnswers: true, ownAddress: holdsOwn })).toBe(true)
   })
 })
 
@@ -85,17 +85,17 @@ describe('what a replacement grant makes of an open connection, as a reason', ()
   const holdsOwn = (address: string): boolean => address === OWN
 
   it('says own-address only when this computer holding the address is what leaves the connection uncovered', () => {
-    expect(regrantDecision(['*:443'], 'rpc.example', OWN, 443, true, holdsOwn)).toBe('own-address')
-    expect(regrantDecision(['*:443'], 'rpc.example', '198.18.3.7', 443, true, holdsOwn)).toBe('covered')
-    expect(regrantDecision([`${OWN}:443`], 'rpc.example', OWN, 443, true, holdsOwn)).toBe('covered')
+    expect(regrantDecision(['*:443'], 'rpc.example', OWN, 443, { fakeIpAnswers: true, ownAddress: holdsOwn })).toBe('own-address')
+    expect(regrantDecision(['*:443'], 'rpc.example', '198.18.3.7', 443, { fakeIpAnswers: true, ownAddress: holdsOwn })).toBe('covered')
+    expect(regrantDecision([`${OWN}:443`], 'rpc.example', OWN, 443, { fakeIpAnswers: true, ownAddress: holdsOwn })).toBe('covered')
   })
 
   it('says uncovered when the grant would not cover the connection whatever this computer holds, and for every other private address', () => {
-    expect(regrantDecision(['other.example:443'], 'rpc.example', OWN, 443, true, holdsOwn)).toBe('uncovered')
-    expect(regrantDecision(['*:80'], 'rpc.example', OWN, 443, true, holdsOwn)).toBe('uncovered')
-    expect(regrantDecision(['*:443'], 'rpc.example', '192.168.1.5', 443, true, holdsOwn)).toBe('uncovered')
-    expect(regrantDecision(['*:443'], OWN, OWN, 443, true, holdsOwn)).toBe('uncovered')
-    expect(regrantDecision(['*:443'], 'rpc.example', OWN, 443, true)).toBe('uncovered')
+    expect(regrantDecision(['other.example:443'], 'rpc.example', OWN, 443, { fakeIpAnswers: true, ownAddress: holdsOwn })).toBe('uncovered')
+    expect(regrantDecision(['*:80'], 'rpc.example', OWN, 443, { fakeIpAnswers: true, ownAddress: holdsOwn })).toBe('uncovered')
+    expect(regrantDecision(['*:443'], 'rpc.example', '192.168.1.5', 443, { fakeIpAnswers: true, ownAddress: holdsOwn })).toBe('uncovered')
+    expect(regrantDecision(['*:443'], OWN, OWN, 443, { fakeIpAnswers: true, ownAddress: holdsOwn })).toBe('uncovered')
+    expect(regrantDecision(['*:443'], 'rpc.example', OWN, 443, { fakeIpAnswers: true })).toBe('uncovered')
     expect(regrantDecision(['*:443'], 'rpc.example', OWN, 443)).toBe('uncovered')
   })
 })

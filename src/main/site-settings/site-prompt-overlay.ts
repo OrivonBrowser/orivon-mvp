@@ -13,6 +13,7 @@ import { pendingAsk, pendingRestart, SITE_PROMPT_OVERLAY } from './ask-site.js'
 import { kindRemembers, siteKindById, type SiteKind, type SiteValue } from './kinds.js'
 import { pageAccess, type PageAccess } from './page-access.js'
 import { askView, restartView, reviewView, type AskView, type RestartView, type ReviewRow, type ReviewView } from './site-prompt-text.js'
+import { onDocumentReplaced } from '../../broker/transport/page-leaving.js'
 
 const PROMPT_WIDTH = 360
 
@@ -68,9 +69,7 @@ export function createSitePrompt ({ window, services, close, send }: OverlayWind
 
   /** A new document ends the review; a page that only rewrites its own address does not. */
   function closeOnNewDocument (wc: Electron.WebContents): void {
-    const onNavigate = (): void => { close() }
-    wc.once('did-navigate', onNavigate)
-    stopWatching = () => { wc.removeListener('did-navigate', onNavigate) }
+    stopWatching = onDocumentReplaced(wc, () => { close() })
   }
 
   /** The tab the bubble is about, while it is still the one in front and on the page the record describes. */
@@ -91,6 +90,15 @@ export function createSitePrompt ({ window, services, close, send }: OverlayWind
       const value: SiteValue = stored ?? (defaultBlocks ? 'block' : 'ask')
       return [{ kind, label: def.label, value, askOffered: !defaultBlocks, allowOffered: kindRemembers(def, 'allow') }]
     })
+  }
+
+  /** Whether a press counts: one that comes inside the guard starts it over, so a run of clicks never ends in an answer. */
+  function ready (): boolean {
+    if (shownAt === null) return false
+    if (now() - shownAt >= ANSWER_GUARD_MS) return keys.quietFor() >= ANSWER_GUARD_MS
+    shownAt = now()
+    send({ type: 'arm' })
+    return false
   }
 
   return {
@@ -137,7 +145,7 @@ export function createSitePrompt ({ window, services, close, send }: OverlayWind
       if (asked.type === 'restart') {
         if (current.mode !== 'restart' || current.id !== asked.id) return undefined
         const offer = pendingRestart(asked.id)
-        if (offer === undefined || shownAt === null || now() - shownAt < ANSWER_GUARD_MS || keys.quietFor() < ANSWER_GUARD_MS) return undefined
+        if (offer === undefined || !ready()) return undefined
         // Closed first, so the offer is gone by the time the browser starts to end.
         close()
         offer.run()
@@ -146,7 +154,7 @@ export function createSitePrompt ({ window, services, close, send }: OverlayWind
       if (asked.type === 'answer') {
         if (current.mode !== 'ask' || current.id !== asked.id) return undefined
         const ask = pendingAsk(asked.id)
-        if (ask === undefined || shownAt === null || now() - shownAt < ANSWER_GUARD_MS || keys.quietFor() < ANSWER_GUARD_MS) return undefined
+        if (ask === undefined || !ready()) return undefined
         // The answer first, then the close: closing alone would settle the ask as "not now".
         ask.settle(asked.answer)
         close()
@@ -181,7 +189,7 @@ export function createSitePrompt ({ window, services, close, send }: OverlayWind
     // restart offer is up must not end it, as "not now" or as Later.
     holdsOnToggle: () => current.mode === 'ask' || current.mode === 'restart',
 
-    // A resize moves the question under the person's pointer: the guard starts over.
+    // A resize moves the question under the person's pointer, and a window that comes back may be under it: the guard starts over.
     moved: () => {
       if ((current.mode !== 'ask' && current.mode !== 'restart') || shownAt === null) return
       shownAt = now()
@@ -206,6 +214,7 @@ export const sitePromptOverlay: OverlayDef = {
   // Focus goes to the prompt so a key the person types at the page cannot answer it; the page puts it on the dialog, not a button.
   focus: 'take',
   layer: 'bar',
+  question: true,
   // A click elsewhere leaves a question open and a tab switch hides it. A new document ends a question in ask-site.ts, an offer
   // to restart there when the tab leaves the site, and a review in the handler; the slot's own navigation close also fires when a
   // page only rewrites its address, which must not dismiss a question a single-page app is waiting on. The review bubble closes itself on blur.

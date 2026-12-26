@@ -200,7 +200,7 @@ it('asks before it replaces the Crypto in use, changes nothing on Keep, and on R
     const panel = await waitQuestion(app)
     await panel.waitForSelector('.q:not(.arming)')
     const said = await readQuestion(panel)
-    expect(said.title).toBe(`Replace your Nostr support from ${own.name} with Test Nostr?`)
+    expect(said.title.startsWith(`Replace your Nostr support from ${own.name} with Test Nostr from `), said.title).toBe(true)
     expect(said.message).toContain(`${own.name} stays installed but idle`)
     expect(said.message).toContain('Integrations > Crypto')
     expect(said.buttons.map((label) => label.replace(/\s*\(.*\)$/, ''))).toEqual([`Keep ${own.name}`, 'Replace'])
@@ -214,7 +214,7 @@ it('asks before it replaces the Crypto in use, changes nothing on Keep, and on R
     await answerQuestion(app, 'Replace')
     expect(await waitFor(async () => (await row(page, 'Test Nostr').locator('.default-badge').count()) === 1)).toBe(true)
     expect(await row(page, own.name).locator('.row-idle').textContent()).toBe('Idle')
-    expect(await group(page, NOSTR).locator('.back-to').count(), 'the group offers no built-in Crypto of its own to go back to').toBe(0)
+    expect(await group(page, NOSTR).locator('.back-to').count(), 'the group offers the way back to the Crypto that shipped').toBe(1)
   })
   // Before it asked, the browser re-derived the address of the sites connected to the coin and found them unchanged.
   const replaced = (await cryptoState(app, NOSTR_PRINCIPAL)).calls
@@ -286,7 +286,7 @@ it('goes back to the Crypto it replaced by the same question, and no site\'s key
     await makeDefault(page, own.name).click()
     const panel = await waitQuestion(app)
     await panel.waitForSelector('.q:not(.arming)')
-    expect((await readQuestion(panel)).title).toBe(`Replace your Nostr support from Test Nostr with ${own.name}?`)
+    expect((await readQuestion(panel)).title).toMatch(new RegExp(`^Replace your Nostr support from Test Nostr from \\S+ with ${own.name}\\?$`))
     await answerQuestion(app, 'Replace')
     expect(await waitFor(async () => (await row(page, own.name).locator('.default-badge').count()) === 1)).toBe(true)
     expect(await row(page, 'Test Nostr').locator('.row-idle').textContent()).toBe('Idle')

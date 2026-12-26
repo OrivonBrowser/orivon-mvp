@@ -7,7 +7,7 @@ import iana from './iana-uri-schemes.json'
 import rootZone from './iana-root-zone.json'
 
 /** The reserved top-level names are defined beside the name rule that refuses them, `src/standards/dns-name.ts`; this file hands them on with the schemes. */
-export { HOME_NETWORK_SUFFIXES, RESERVED_TOP_LEVEL_DOMAINS } from '../standards/reserved-top-level-domains.js'
+export { HOME_NETWORK_SUFFIXES, LOCAL_NETWORK_TOP_LEVELS, RESERVED_TOP_LEVEL_DOMAINS } from '../standards/reserved-top-level-domains.js'
 
 /**
  * The top-level domains the internet's root zone holds, as a pinned snapshot in `iana-root-zone.json` (the label of each, lower-case,
@@ -46,7 +46,7 @@ export const NEVER_EXTERNAL_SCHEMES: readonly string[] = [
   'devtools', 'file', 'filesystem', 'http', 'https', 'javascript', 'view-source', 'ws', 'wss',
   'afp', 'disk', 'disks', 'hcp', 'ie.http', 'livescript', 'mhtml', 'mk', 'ms-help', 'msdaipp',
   'res', 'shell', 'vbscript', 'vnd.ms.radio',
-  'ms-msdt', 'search-ms'
+  'ms-msdt', 'search', 'search-ms'
 ]
 
 /** The link schemes the browser reads with a grammar of its own, those whose link-scheme file (`src/standards/link-schemes/`) has a path or query rule: none is hierarchical, so none can serve pages. */

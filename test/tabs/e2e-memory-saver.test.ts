@@ -38,6 +38,11 @@ window.__held = new Uint8Array(200 * 1024 * 1024).fill(7)
 
 const FORM_PAGE = '<!doctype html><title>Form page</title><form><input id="f" type="text"><textarea id="t"></textarea></form>'
 
+// A form as a UI library drives it: the default value follows what is typed, so the two never differ.
+const CONTROLLED_PAGE = `<!doctype html><title>Controlled form</title><input id="f" type="text" value=""><textarea id="t"></textarea><p>aside</p><script>
+for (const el of document.querySelectorAll('input, textarea')) el.addEventListener('input', () => { el.defaultValue = el.value })
+</script>`
+
 beforeAll(async () => {
   server = createServer((request, response) => {
     response.setHeader('content-type', 'text/html')
@@ -45,6 +50,7 @@ beforeAll(async () => {
     if (path === '/tone') response.end(TONE_PAGE)
     else if (path === '/tall') response.end(TALL_PAGE)
     else if (path === '/form') response.end(FORM_PAGE)
+    else if (path.startsWith('/controlled')) response.end(CONTROLLED_PAGE)
     else response.end(`<!doctype html><title>Plain ${path.slice(3)}</title><p>${path}</p>`)
   })
   await new Promise<void>((resolve) => { server.listen(0, '127.0.0.1', resolve) })
@@ -263,6 +269,37 @@ it('keeps a tab awake that plays sound, is pinned, holds typed input or is on a 
     expect(await waitForToast(app, 'This site is set to stay awake.')).toBe(true)
     expect(await isSleeping(chrome, kept)).toBe(false)
     expect(mainOutput(app)).not.toContain('uncaught exception')
+  } finally {
+    await closeElectron(app)
+  }
+}, TEST_TIMEOUT_MS)
+
+/** Types into a field with input events, as a person does, then leaves the field. */
+async function typeAndLeave (app: ElectronApplication, url: string, id: string, text: string): Promise<void> {
+  await app.evaluate(async ({ webContents }, [at, field, typed]) => {
+    const wc = webContents.getAllWebContents().find((candidate) => candidate.getURL() === at)
+    if (wc === undefined) throw new Error(`no webContents at ${at}`)
+    wc.focus()
+    await wc.executeJavaScript(`document.getElementById("${field}").focus()`)
+    for (const character of typed) wc.sendInputEvent({ type: 'char', keyCode: character })
+    // The events reach the page asynchronously: leave the field only once it holds the text.
+    for (let tries = 0; tries < 100 && await wc.executeJavaScript(`document.getElementById("${field}").value`) !== typed; tries += 1) await new Promise((resolve) => setTimeout(resolve, 50))
+    await wc.executeJavaScript('document.activeElement.blur()')
+  }, [url, id, text] as const)
+}
+
+it('keeps a tab awake whose typed text is also the field\'s default value, and sleeps the untouched one', async () => {
+  const { app, chrome } = await launched()
+  try {
+    const untouched = await openTab(chrome, '/controlled?untouched')
+    const line = await openTab(chrome, '/controlled?line')
+    await typeAndLeave(app, `${origin}/controlled?line`, 'f', 'half a message')
+    const area = await openTab(chrome, '/controlled?area')
+    await typeAndLeave(app, `${origin}/controlled?area`, 't', 'a longer reply')
+    await openTab(chrome, '/p/front')
+    expect(await sleepNow(app, { [untouched]: 60 * MIN, [line]: 60 * MIN, [area]: 60 * MIN })).toEqual([untouched])
+    expect(await isSleeping(chrome, line)).toBe(false)
+    expect(await isSleeping(chrome, area)).toBe(false)
   } finally {
     await closeElectron(app)
   }

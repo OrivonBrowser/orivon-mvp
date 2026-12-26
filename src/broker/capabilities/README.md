@@ -7,10 +7,11 @@ file per capability (`net`, `fs`, `user-selected`, `id`, `secrets`, `web`, `embe
 withdrawn), plus the helpers they share.
 [`use.ts`](use.ts) is `orivon.use`'s broker half: the plan, the grants and the call checks of standard codes, over
 `CodeGrantLedger` and the standards registry's read view ([`../use-contracts.ts`](../use-contracts.ts)). It offers the `read` group of `WEB_FETCH_0_1` to a site or an integration and holds it back from every other holder (`SITE_OR_INTEGRATION_GROUPS`): an extension's plan reads the code as unknown and its answer grants nothing, because the page reader names, keeps and routes only those two. The broker keys an ordinary website by its origin as it does a Web3site and does not tell them apart; the question the person is asked does (`../../main/consent/website-warning.ts`). It serves no group of a standard the person switched off (`CreateBrokerOptions.standardSwitch`, read at the one place groups are chosen: [`../README.md`](../README.md) design notes).
+[`use-held.ts`](use-held.ts) holds what metered calls under way may use.
 [`listener-registry.ts`](listener-registry.ts) is one of them: which ports each origin holds a
 listener on, written by `net-listen.ts`'s `listen` and `listenSecure` and read by `embed.ts`, because `web.embed`'s local
 pattern (`ADR-0047`) loads only while the embedding app holds its port. `createBroker` builds it
-once and hands the same object to both; it also lists each TLS listener with a reader of its facts, which
+once for both; it also lists each TLS listener with a reader of its facts, which
 `Broker.app.tlsListenersSync` returns for `orivon://report`. Each is recorded with the way to end it, so a loopback listener of Orivon's on a port, when the integration registry next changes
 (`CreateBrokerOptions.heldPortsChanged`), ends other principals' listeners there; a declaration ends none.
 [`declined-consent.ts`](declined-consent.ts) is not an `orivon.*` capability: it is the advisory
@@ -19,7 +20,8 @@ state of its own, only `GrantLedger` and `canonical`. UDP sends: [`DESIGN.md`](D
 
 Why some of it has its shape: [`DESIGN.md`](DESIGN.md).
 
-`folder-watch.ts` is what `DirectoryHandle.watch` holds between two readings, its limits and its end.
+`folder-gate.ts` keeps a picked folder's renames apart from its other calls, and `quota-bytes.ts` counts
+what a path holds. `folder-watch.ts` is what `DirectoryHandle.watch` holds between two readings, its limits and its end.
 
 **Breaking an app.** What a working app relies on is a row of
 [`test/app-behaviours/catalogue.md`](../../../test/app-behaviours/catalogue.md), proven by an end-to-end spec, so a
@@ -64,7 +66,13 @@ verification still on the name. An option therefore only narrows what a grant re
 instance's net (`netOn`'s `checkResolvedAnswers`) adds the same check to every name that is no
 address literal and is on no route, so a name reaches public answers, `localhost` and an address a
 pattern names, and a pattern that names a host never vouches for a private one; the broker's own
-`net`, a site's, keeps the name match alone. The threat and the cost (a self-signed LAN node needs a grant naming its address): T12 in
+`net`, a site's, keeps the name match alone.
+
+A `pfx` bundle may carry certificates besides the app's own, and the runtime trusts them. A call
+with one is dialled like any other where the address passes the check; where it does not, or a proxy
+looks the name up, the server's chain must end in one of the runtime's own roots
+(`../adapters/tls-anchor.ts`). The
+threat and the cost (a self-signed LAN node needs a grant naming its address): T12 in
 [`security-model.md`](../../../docs/architecture/security-model.md) and
 [`A248`](../../../docs/open-questions.md).
 
@@ -82,7 +90,8 @@ IP version (the system would let `::1` and `127.0.0.1` have two holders). The ad
 
 `net-local-addresses.ts` answers `localAddresses` for an origin holding a `.network` bind grant,
 and with nothing where such a bind would be refused (a route, a system proxy) or while a tab sends the
-origin through a tunnel.
+origin through a tunnel. A connection `connect` or `connectSecure`
+made reports that address as its `localAddress` to the same sites only, and empty to any other (loopback is told to all).
 
 A connection the listener accepts while the origin is at its socket allowance is destroyed, and the
 same pending read waits for the next one, so a full allowance never stops the listener from
@@ -95,32 +104,20 @@ once too many sit unclaimed, which bounds main-process memory (T11b). It is not 
 pressure `handle-contracts.md` item 7 describes, which Node cannot provide, and its number is
 provisional ([`A106`](../../../docs/open-questions.md)).
 
-### `fs.ts`'s `open` (A184)
-
-Confinement runs once, at open; `read`, `write` and the streams address the open descriptor and
-re-check only handle ownership (T11c), as `net.connect` does. A chunk that exceeds the quota
-**errors** the `writable()` stream instead of being dropped as a denied `udp.send` datagram is,
-because a dropped file byte is corruption; positional `write()` and `writable()` share one
-counter. A page's `readable()`/`writable()` are not these streams: no port carries a file's bytes,
-so the page builds both from positional `read` and `write`
-(`../../preload/surface/main-world-files.ts`). The premature-close escapes `writable()` guards
-against: `../adapters/node-fs-adapter.ts`.
-
 ### `fs.ts`: the quota counts what the files occupy
 
 `fs.quotaBytes` is checked against the bytes the origin's files occupy, not every byte ever
 written: a database that rewrites its file on each load (nedb, as FreeTube uses it) would
 exhaust any count of writes within a session. The first call that can change usage in a session adds `BrokerFs.diskUsage(root)` to
 the count (`ensureMeasured`), so nothing is persisted and nothing drifts across a restart.
-`writeFile` charges only growth; `rm` and `rename` give bytes back.
+`writeFile`, a handle's `write` and `writable()` charge only growth (a handle opened to append
+grows by every byte); `rm`, `rename`, `truncate` and a truncating `open` give bytes back.
 
-- **Over-counts, towards `'limit'`, never past it.** Handle writes (`write`, `writable()`)
-  charge every byte, so a rewrite in place is charged again; concurrent `writeFile`s to one
-  path each charge their own growth.
-- **Under-counts, bounded.** A removed or replaced file still open through a handle keeps its
-  bytes on disk after they are given back, bounded by the files the origin may hold open and ending
-  when the handles close.
-- Files picked with `fs.userSelected` charge the same count but are outside the measurement.
+Under a declared quota a folder that cannot be measured (a path longer than the system takes) does not
+grow until a measurement succeeds; reads, `rm` and `rename`, which can mend the tree, go on.
+
+What runs alone for its origin (`fs-books.ts`), files still open or picked, and why `open` checks the path
+once and an over-quota chunk errors the stream: [`DESIGN.md`](DESIGN.md).
 
 ### An integration's sockets take the one connect path, and end with their route
 

@@ -1,6 +1,7 @@
 // What an extension may ask for later, what it holds, and the words a person
 // reads for the difference. Pure: the decisions behind chrome.permissions
 // (permissions-api.ts asks and stores, this file only classifies).
+import { splitAuthority } from '../../broker/policy/extension-host-patterns.js'
 import { hostWords } from '../../broker/policy/extension-permission-words.js'
 import { isHostPatternLike, permissionLine } from '../../broker/policy/extension-manifest.js'
 import { isStrippedPermissionName } from './extension-permission-check.js'
@@ -61,17 +62,17 @@ export function heldSet (manifest: Manifest, granted: PermissionSet): Permission
   }
 }
 
-interface ParsedPattern { readonly all: boolean, readonly scheme: string, readonly host: string, readonly path: string }
+interface ParsedPattern { readonly all: boolean, readonly scheme: string, readonly host: string, readonly port: string, readonly path: string }
 
 function parsePattern (pattern: string): ParsedPattern | undefined {
-  if (pattern === '<all_urls>') return { all: true, scheme: '*', host: '*', path: '/*' }
+  if (pattern === '<all_urls>') return { all: true, scheme: '*', host: '*', port: '*', path: '/*' }
   const match = /^(\*|[a-zA-Z][a-zA-Z0-9+.-]*):\/\/([^/]*)(\/.*)$/.exec(pattern)
   if (match === null) return undefined
-  return { all: false, scheme: match[1] ?? '', host: (match[2] ?? '').toLowerCase(), path: match[3] ?? '' }
+  return { all: false, scheme: match[1] ?? '', ...splitAuthority((match[2] ?? '').toLowerCase()), path: match[3] ?? '' }
 }
 
 function schemeCovers (outer: ParsedPattern, inner: ParsedPattern): boolean {
-  if (outer.all) return inner.scheme !== 'file'
+  if (outer.all) return inner.scheme !== 'file' && inner.scheme !== 'chrome-extension'
   if (outer.scheme === inner.scheme) return true
   return outer.scheme === '*' && (inner.scheme === 'http' || inner.scheme === 'https')
 }
@@ -98,7 +99,7 @@ export function patternCovers (outer: string, inner: string): boolean {
   if (a === undefined || b === undefined) return false
   if (a.scheme === 'file' || b.scheme === 'file') return outer === inner
   if (b.all) return a.all
-  return schemeCovers(a, b) && hostCovers(a.host, b.host) && pathCovers(a.path, b.path)
+  return schemeCovers(a, b) && hostCovers(a.host, b.host) && (a.port === '*' || a.port === b.port) && pathCovers(a.path, b.path)
 }
 
 function covered (patterns: readonly string[], pattern: string): boolean {

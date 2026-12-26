@@ -5,6 +5,7 @@
 // asks: they start after the install does.
 import { join } from 'node:path'
 import type { Principal } from '../../broker/policy/principal.js'
+import type { BrokerUseMethods } from '../../broker/use-contracts.js'
 import { forgetSite } from '../../wallet/address-groups.js'
 import { noteProblem } from '../diagnostics/problem-hook.js'
 import { ACCOUNT_SPECIFIC_OWED_FAILED_NOTE, ACCOUNT_SPECIFIC_OWED_FILE, createAccountSpecificOwed } from '../wallet/account-specific-owed.js'
@@ -14,6 +15,8 @@ import { CONNECTIONS_FILE, ConnectionsOwed, walletDirOf } from '../wallet/connec
 import type { Connections } from '../wallet/connections.js'
 import { createConnectionsOwed } from '../wallet/connections-owed.js'
 import { createTriageStore } from '../wallet/triage-store.js'
+import { accountRemovalOf } from '../wallet/account-connections.js'
+import { seatedWalletService } from '../wallet/wallet-service-seat.js'
 import { walletServices } from '../wallet/wallet-subsystem.js'
 import type { WalletForget } from './remove-integration.js'
 
@@ -69,6 +72,7 @@ export function walletOwing (userData: string, now: () => number = Date.now): Wa
     }
     noteProblem({ area: 'wallet', summary: WALLET_DOWN_OWED_WORDS, code: 'wallet-down-forget-owed', detail: 'connections-owed.json' })
     const triage = createTriageStore({ dir, log })
+    if (triage.blocked()) throw new Error('the address choices could not be read')
     if (triage.state().choices.some((choice) => choice.principal === principal)) {
       const edit = triage.edit((state) => ({ ok: true, state: forgetSite(state, principal) }))
       if (!edit.ok) throw new Error(`the address choices could not be forgotten: ${edit.reason}`)
@@ -77,4 +81,21 @@ export function walletOwing (userData: string, now: () => number = Date.now): Wa
       noteProblem({ area: 'wallet', summary: ACCOUNT_SPECIFIC_OWED_FAILED_NOTE, code: 'account-specific-owed-failed', detail: ACCOUNT_SPECIFIC_OWED_FILE })
     }
   }
+}
+
+/**
+ * Removing an Account ends what it served (`account-connections.ts`): each site that used it loses its grant of the wallet code and its
+ * choice, so the site can be connected again. A wallet that is not running reads the choices from its file in `userData`.
+ */
+export async function accountServedOf (entryId: string, userData: string, use: Pick<BrokerUseMethods, 'holders' | 'revoke'> | undefined): Promise<() => void> {
+  const log = (message: string): void => { console.warn(message) }
+  const triage = walletServices()?.triage ?? createTriageStore({ dir: walletDirOf(userData), log })
+  const service = seatedWalletService()
+  return await accountRemovalOf({
+    triage,
+    ...(service === undefined ? {} : { service }),
+    holders: (code) => use?.holders(code) ?? [],
+    revoke: (principal, code) => { use?.revoke(principal, code) },
+    log
+  }, entryId)
 }

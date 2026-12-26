@@ -2,7 +2,7 @@
   "orivonApiVersion": 0,
   "id": "eth.orivonstack.qrwallet",
   "name": "QR Wallet",
-  "version": "0.1.3",
+  "version": "0.1.4",
   "domain": "qrwallet.orivonstack.eth",
   "entry": "index.html",
   "assets": [
@@ -21,6 +21,7 @@
     "account/eth-request.js",
     "account/eth-sign.js",
     "account/eth-typed-shape.js",
+    "account/hidden-characters.js",
     "account/key-list.js",
     "account/keys.js",
     "account/operate.js",
@@ -128,6 +129,6 @@
     "issues": "https://github.com/OrivonBrowser/orivon-ports/issues/new?template=port-problem.yml&app=QR%20Wallet&title=Problem%20with%20the%20Orivon%20community%20build%20of%20QR%20Wallet"
   },
   "source": {
-    "portsCommit": "d4263438862c10d7b23be70db49b6a3b7575f28d"
+    "portsCommit": "f628096f65371ff20b610e59c280660213c6d714"
   }
 }

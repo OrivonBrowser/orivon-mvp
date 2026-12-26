@@ -7,11 +7,11 @@ import { ProtocolRegistry } from '../../../registry.js'
 import { defineProtocol } from '../../../protocol.js'
 import { ENS } from '../../../tests/ens-descriptor.js'
 import { setMode } from '../../../resolution/load-order.js'
-import { ResolutionError } from '../../../resolution/records.js'
+import { ResolutionError, SourceHeld } from '../../../resolution/records.js'
 import type { NameRecord } from '../../../resolution/records.js'
 import type { DataGatherer, MountedSite } from '../../../resolution/providers.js'
 import type { SchemeClaim } from '../../../scheme-claims.js'
-import { DEFAULT_WITH_IPFS, GATEWAYS_ROW_ID, asIpfsRow } from '../../../../packages/ipfs/integration/tests/ipfs-rows.test-helpers.js'
+import { DEFAULT_WITH_IPFS, GATEWAYS_ROW_ID, asHashingIpfsRow, asIpfsRow } from '../../../../packages/ipfs/integration/tests/ipfs-rows.test-helpers.js'
 import { Sites } from '../sites.js'
 import type { DnsRecordsOf } from '../scheme-mount.js'
 import { dnslinkName } from '../../../resolution/tests/content-pointers.test-helpers.js'
@@ -30,7 +30,7 @@ const cids = (await Promise.all(['one', 'two', 'three'].map(async (word) => CID.
 const CIDS = { a: `/ipfs/${cids[0] as string}`, b: `/ipfs/${cids[1] as string}`, c: `/ipfs/${cids[2] as string}` }
 
 /** A row that serves the values it is not told to refuse, and writes down each record it is asked to load, in order. */
-function harness (values: readonly string[], unserved: readonly string[] = [], read?: DnsRecordsOf) {
+function harness (values: readonly string[], unserved: readonly string[] = [], read?: DnsRecordsOf, identified = true) {
   const asked: string[] = []
   const looked: { domain: string, scheme: string }[] = []
   const gatherer: DataGatherer = {
@@ -40,10 +40,10 @@ function harness (values: readonly string[], unserved: readonly string[] = [], r
       const target = records[0]?.pointer.kind === 'dnslink' ? records[0].pointer.target as string : ''
       asked.push(target)
       if (unserved.includes(target)) throw new ResolutionError('unavailable', `no source served ${target}`)
-      return { gatherer: 'rows', root: { identity: `cid:${target.slice('/ipfs/'.length)}` }, pointers: [], open: async () => { throw new Error('not read here') }, ddoc: () => ({ status: 'unchecked', refusals: [] }) }
+      return { gatherer: 'rows', root: identified ? { identity: `cid:${target.slice('/ipfs/'.length)}` } : undefined, pointers: identified ? [{ step: 'dnslink' as const, domain: 'docs.example', target }] : [], open: async () => { throw new Error('not read here') }, ddoc: () => ({ status: 'unchecked', refusals: [] }) }
     }
   }
-  const registry = new ProtocolRegistry([defineProtocol(ENS, { resolvers: [], sources: [{ row: GATEWAYS_ROW_ID, gatherer, ...asIpfsRow(GATEWAYS_ROW_ID) }] })])
+  const registry = new ProtocolRegistry([defineProtocol(ENS, { resolvers: [], sources: [{ row: GATEWAYS_ROW_ID, gatherer, ...(identified ? asHashingIpfsRow(GATEWAYS_ROW_ID) : asIpfsRow(GATEWAYS_ROW_ID)) }] })])
   registry.addresses.claimSchemes([CLAIM])
   const dns: DnsRecordsOf = read ?? (async (domain, _signal, scheme) => {
     looked.push({ domain, scheme })
@@ -55,6 +55,13 @@ function harness (values: readonly string[], unserved: readonly string[] = [], r
 }
 
 describe('a typed DNS name of a claimed scheme', () => {
+  it('is held for a site that holds grants when nothing checked what was mounted, and loads when something did', async () => {
+    const hold = { crossCheck: false, holdUnchecked: ['https'] as const }
+    const load = async (identified: boolean) => await harness([CIDS.a], [], undefined, identified).sites.get(HOST, `https://${HOST}`, false, false, hold)
+    await expect(load(false)).rejects.toBeInstanceOf(SourceHeld)
+    await expect(load(true)).resolves.toBeDefined()
+  })
+
   it('is read once for the domain and the scheme, and each of its values is a record the walk tries in the order the values sort', async () => {
     const { sites, asked, looked } = harness([CIDS.a, CIDS.b, CIDS.c], [CIDS.a, CIDS.b])
     const mounted = await sites.get(HOST, 'https://page.example')

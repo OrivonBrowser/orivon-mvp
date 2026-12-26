@@ -1,13 +1,13 @@
 // What an extension keeps is removed with it: chrome.storage and the page's own localStorage are
 // there before the extension is removed on the Extensions view of orivon://settings/integrations, gone after, and an install of the
-// same extension afterwards (the same id) starts empty.
+// same extension afterwards (the same id) starts empty. The same holds for one switched off before it is removed.
 //
 // Run with `npm run test:e2e`, or directly:
 //   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/extensions/e2e-extensions-uninstall-data.test.ts
 import { afterAll, expect, it } from 'vitest'
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import type { ElectronApplication, Page } from 'playwright'
+import type { ElectronApplication } from 'playwright'
 import { assertNoElectronSurvivors, launchElectron } from '../support/launch-electron.mjs'
 import { findChrome, HERMETIC_RESOLVER, waitFor } from '../support/smoke-helpers.mjs'
 import { closeElectronApp } from '../support/e2e-helpers.js'
@@ -43,7 +43,7 @@ async function installFixture (app: ElectronApplication): Promise<string> {
   return outcome.entry.id
 }
 
-it('removing an extension deletes its chrome.storage and localStorage, so installing it again starts empty', async () => {
+it.each([['removing', false], ['switching off and then removing', true]])('%s an extension deletes its chrome.storage and localStorage, so installing it again starts empty', async (_how, switchedOff) => {
   const app = await launchElectron({ appPath: '.', args: [HERMETIC_RESOLVER], sandbox: true })
   try {
     await stubNativeDialogs(app)
@@ -63,11 +63,16 @@ it('removing an extension deletes its chrome.storage and localStorage, so instal
     await chrome.evaluate(() => { (window as unknown as { orivonShell: { runCommand: (id: string) => void } }).orivonShell.runCommand('extensions.open') })
     const page = await waitForExtensionsPage(app)
     await page.waitForSelector('.ext-list')
-    const removeButton = page.locator('.ext-card', { has: page.locator('.ext-name', { hasText: NAME }) }).locator('button', { hasText: 'Remove' })
+    const card = page.locator('.ext-card', { has: page.locator('.ext-name', { hasText: NAME }) })
+    if (switchedOff) {
+      await card.locator('label.switch').click()
+      expect(await waitFor(() => /"enabled":\s*false/.test(readFileSync(join(userData, 'extensions', 'registry.json'), 'utf8')))).toBe(true)
+    }
+    const removeButton = card.locator('button', { hasText: 'Remove' })
     await removeButton.click()
     await removeButton.click()
     expect(await waitFor(async () => (await page.locator('.ext-name', { hasText: NAME }).count()) === 0)).toBe(true)
-    expect(await waitFor(() => !existsSync(join(userData, 'Local Extension Settings', id)))).toBe(true)
+    if (!switchedOff) expect(await waitFor(() => !existsSync(join(userData, 'Local Extension Settings', id)))).toBe(true)
     expect(readFileSync(join(userData, 'extensions', 'registry.json'), 'utf8')).not.toContain(id)
 
     // The same extension again, in the same run: the same id, and nothing of what it kept.

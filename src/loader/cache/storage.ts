@@ -133,6 +133,8 @@ export interface LoaderStorage {
   beginStaging(origin: string): Promise<string>
   /** Opens a new, empty staged file in `area`; throws for an area `beginStaging` did not issue or `clearStaging` has ended. */
   openStaged(origin: string, area: string): Promise<StagingWriter>
+  /** Removes one staged file that will not be committed; a no-op when `id` names none. */
+  discardStaged(origin: string, id: string): Promise<void>
   /** A closed staged file's bytes, or undefined if `id` names none. Never throws. */
   readStaged(origin: string, id: string): Promise<AssetStream | undefined>
   /**

@@ -11,11 +11,13 @@ afterEach(() => { routeNothing() })
 // wireView is where a tab's page-level events meet the shell: fullscreen,
 // beforeunload, window.open and the context menu. These tests drive the same
 // events Electron emits on a real tab's webContents.
+vi.mock('../page-started-load.js', async (importOriginal) => ({ ...await importOriginal<typeof import('../page-started-load.js')>(), loadForPage: () => {} }))
 const { askQuestion, buildFromTemplate, adoptedViews } = vi.hoisted(() => ({
   askQuestion: vi.fn(),
   buildFromTemplate: vi.fn((_template: unknown) => ({ popup: vi.fn() })),
   adoptedViews: [] as Array<{ options: Record<string, unknown> }>
 }))
+vi.mock('../page-started-load.js', async (importOriginal) => ({ ...await importOriginal<typeof import('../page-started-load.js')>(), loadForPage: () => {} }))
 vi.mock('electron', () => ({
   WebContentsView: vi.fn().mockImplementation(function (this: { options: Record<string, unknown>, webContents: unknown, setBounds: unknown, setVisible: unknown, setBackgroundColor: unknown }, options: Record<string, unknown>) {
     this.options = options
@@ -37,6 +39,7 @@ vi.mock('../question/ask-question.js', () => ({ askQuestion }))
 vi.mock('../../../loader/electron/serve.js', () => ({ isOriginServedFromCacheSync: (origin: string) => origin === 'https://app.example' || origin === 'https://kept.eth' }))
 
 const { appTabViews, wireView, makeTabView } = await import('../tab-view.js')
+const { setLeavingRoutes } = await import('../../route/leaving-routes.js')
 type Record_ = Parameters<typeof wireView>[1]
 type Host = Record_['host']
 
@@ -212,7 +215,7 @@ describe('wireView -- window.open', () => {
 
     expect(returned).toBe(guest)
     expect(adoptedViews[0]?.options).toEqual({ webContents: guest, webPreferences })
-    expect(host.adoptPopup).toHaveBeenCalledWith(adoptedViews[0], undefined, true, undefined)
+    expect(host.adoptPopup).toHaveBeenCalledWith(adoptedViews[0], undefined, true, undefined, undefined)
     expect(host.openTab).not.toHaveBeenCalled()
   })
 
@@ -255,7 +258,7 @@ describe('wireView -- window.open', () => {
     const response = openHandler(wc)({ url: 'https://accounts.example/auth', disposition: 'new-window', features: 'width=500' })
     response.createWindow?.({ webContents: fakeContents(), webPreferences: {} } as never)
 
-    expect(host.adoptPopup).toHaveBeenCalledWith(expect.anything(), 'persist:app', true, undefined)
+    expect(host.adoptPopup).toHaveBeenCalledWith(expect.anything(), 'persist:app', true, undefined, undefined)
     expect(host.openWindow).not.toHaveBeenCalled()
   })
 
@@ -289,7 +292,7 @@ describe('wireView -- window.open', () => {
     const response = openHandler(wc)({ url: 'blob:https://other.example/1b4e28ba-2fa1', disposition: 'background-tab' })
     const returned = response.createWindow?.({ webPreferences: {} } as never)
 
-    expect(openBlobTab).toHaveBeenCalledWith('blob:https://other.example/1b4e28ba-2fa1', 'persist:other', false, undefined, undefined)
+    expect(openBlobTab).toHaveBeenCalledWith('blob:https://other.example/1b4e28ba-2fa1', 'persist:other', false, undefined, undefined, undefined)
     expect(returned).toBe(opened)
     expect(host.openTab).not.toHaveBeenCalled()
     expect(adoptedViews).toHaveLength(0)
@@ -332,21 +335,23 @@ describe('wireView -- window.open', () => {
     expect(host.adoptPopup).not.toHaveBeenCalled()
   })
 
-  it('opens noopener as today\'s disconnected tab', () => {
+  it('adopts a noopener open in the opener\'s session, and opens one that crosses sessions as a tab', () => {
     const wc = fakeContents()
     const host = fakeHost()
     wireView('tab-1', record(wc, undefined, host))
+    expect(openHandler(wc)({ url: 'https://other.example/', features: 'noopener' }).action).toBe('allow')
+    expect(host.openTab).not.toHaveBeenCalled()
 
-    const response = openHandler(wc)({ url: 'https://other.example/', features: 'noopener' })
-
-    expect(response.action).toBe('deny')
+    const away = fakeContents()
+    wireView('tab-2', record(away, 'persist:elsewhere', host))
+    expect(openHandler(away)({ url: 'https://other.example/', features: 'noopener' }).action).toBe('deny')
     expect(host.openTab).toHaveBeenCalledWith('https://other.example/', true, undefined, undefined)
   })
 
   it('hands the tab\'s tunnel choice to the tab a page opens, so its first request is made through it', () => {
     const wc = fakeContents()
     const host = fakeHost()
-    wireView('tab-1', { ...record(wc, undefined, host), tunnelChoice: 'socks5' })
+    wireView('tab-1', { ...record(wc, 'persist:elsewhere', host), tunnelChoice: 'socks5' })
 
     openHandler(wc)({ url: 'https://other.example/', features: 'noopener' })
 
@@ -383,7 +388,7 @@ describe('wireView -- window.open', () => {
     const wc = fakeContents()
     const openWindow = vi.fn()
     const host = fakeHost({ openWindow })
-    wireView('tab-1', record(wc, undefined, host))
+    wireView('tab-1', record(wc, 'persist:elsewhere', host))
 
     const response = openHandler(wc)({ url: 'https://other.example/', features: 'noopener', disposition: 'foreground-tab' })
 
@@ -633,6 +638,19 @@ describe('wireView -- context menu', () => {
     expect(profiles(direct).openPrivateTunnel).not.toHaveBeenCalled()
   })
 
+  it('holds a private window opened from a tab held in an app\'s routed session to the tunnel of that app', () => {
+    const tunnel = 't-0123456789abcdef'
+    setLeavingRoutes({ kindOf: () => tunnel, defaultKind: () => 'nym' } as never)
+    const wc = fakeContents()
+    const shared = services(false)
+    const partition = 'persist:app-routed'
+    wireView('tab-1', { ...record(wc, partition, fakeHost({ services: shared as never })), heldRoute: { origin: 'https://routed.example', partition } })
+    wc.emit('context-menu', {}, LINK_PARAMS)
+    choose('Open Link in Private Window')
+    setLeavingRoutes(undefined)
+    expect((shared['profiles'] as { openPrivateTunnel: ReturnType<typeof vi.fn> }).openPrivateTunnel).toHaveBeenCalledWith('https://example.com/a', tunnel)
+  })
+
   it('offers no private window from inside a private one', () => {
     const wc = fakeContents()
     wireView('tab-1', record(wc, undefined, fakeHost({ services: services(true) as never })))
@@ -656,11 +674,11 @@ describe('wireView -- context menu', () => {
 // A tab that moves to another window keeps the handlers wireView put on its
 // views, so each one must ask the record for its host when the event arrives.
 describe('wireView -- a tab that changes host', () => {
-  function movedTab (): { wc: FakeContents, before: Host & Record<string, unknown>, after: Host & Record<string, unknown> } {
+  function movedTab (partition?: string): { wc: FakeContents, before: Host & Record<string, unknown>, after: Host & Record<string, unknown> } {
     const wc = fakeContents()
     const before = fakeHost()
     const after = fakeHost()
-    const r = record(wc, undefined, before)
+    const r = record(wc, partition, before)
     wireView('tab-1', r)
     r.host = after
     return { wc, before, after }
@@ -689,7 +707,7 @@ describe('wireView -- a tab that changes host', () => {
   })
 
   it('opens a page\'s popups in the new host, and honours its ceiling', () => {
-    const { wc, before, after } = movedTab()
+    const { wc, before, after } = movedTab('persist:elsewhere')
 
     openHandler(wc)({ url: 'https://other.example/', features: 'noopener' })
 

@@ -29,6 +29,8 @@ export function abortable<T> (work: Promise<T>, signal: AbortSignal | undefined)
   return new Promise((resolve, reject) => {
     const onAbort = (): void => { reject(new Web3Error('aborted')) }
     if (signal.aborted) {
+      // Still observed: a rejection nobody takes is reported as one the program lost.
+      work.catch(() => {})
       onAbort()
       return
     }

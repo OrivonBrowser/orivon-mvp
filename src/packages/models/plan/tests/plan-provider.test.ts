@@ -17,7 +17,7 @@ import { createProvider } from '../../integration/provider.js'
 import { context, errors, memoryText, read } from '../../integration/tests/support.js'
 import { createUsageRecord } from '../../integration/usage-record.js'
 import { PLAN_ADDED_TOKENS, PLAN_ADDRESS, PLAN_KIND, PLAN_MODELS } from '../plan-connection.js'
-import { BYTES_PER_OUTPUT_TOKEN, cutUsage } from '../plan-output.js'
+import { BYTES_PER_OUTPUT_TOKEN, PLAN_HIDDEN_TOKENS, cutUsage } from '../plan-output.js'
 import { planRequestBody, REJECTED_FIELDS } from '../plan-request.js'
 import { fakeNet, fakeSecrets, requestFor } from './plan-support.js'
 
@@ -342,9 +342,9 @@ describe('the output limit of a request, which the route does not take', () => {
     expect(written(answer.items)).toHaveLength(10 * BYTES_PER_OUTPUT_TOKEN)
     expect(answer.final?.stopReason).toBe('length')
     // two deltas of 20 bytes arrived: 30 were passed and all 40 were sent, and a token can be one byte, so 40 is what the call is recorded at
-    expect(answer.final?.usage.outputTokens).toBe(40)
+    expect(answer.final?.usage.outputTokens).toBe(40 + PLAN_HIDDEN_TOKENS)
     expect(seen).toEqual({ produced: 2, aborted: true, returned: true })
-    expect(r.usage.today(r.ID)).toMatchObject({ outputTokens: 40, outcomes: { length: 1 } })
+    expect(r.usage.today(r.ID)).toMatchObject({ outputTokens: 40 + PLAN_HIDDEN_TOKENS, outcomes: { length: 1 } })
     expect(r.health.stateOf(r.ID)).toBe('connected')
   })
 
@@ -354,7 +354,7 @@ describe('the output limit of a request, which the route does not take', () => {
     const answer = await respond(r)
     expect(written(answer.items)).toHaveLength(DEFAULT_OUTPUT_TOKENS * BYTES_PER_OUTPUT_TOKEN)
     // 25 deltas of 1000 bytes were sent before the one that crossed 24576, and every byte of them is counted
-    expect(answer.final).toMatchObject({ stopReason: 'length', usage: { outputTokens: 25 * 1000 } })
+    expect(answer.final).toMatchObject({ stopReason: 'length', usage: { outputTokens: 25 * 1000 + PLAN_HIDDEN_TOKENS } })
     expect(seen.aborted).toBe(true)
   })
 
@@ -384,7 +384,7 @@ describe('the output limit of a request, which the route does not take', () => {
     const sent = 20 + 'get_time'.length + JSON.stringify({ zone: 'y'.repeat(40) }).length
     expect(answer.items.some((item) => item.type === 'toolCall'), 'the call that does not fit whole is not passed').toBe(false)
     expect(written(answer.items)).toBe('x'.repeat(20))
-    expect(answer.final).toMatchObject({ stopReason: 'length', usage: { outputTokens: sent } })
+    expect(answer.final).toMatchObject({ stopReason: 'length', usage: { outputTokens: sent + PLAN_HIDDEN_TOKENS } })
     expect(sent).toBeGreaterThan(10 * BYTES_PER_OUTPUT_TOKEN)
   })
 
@@ -393,7 +393,7 @@ describe('the output limit of a request, which the route does not take', () => {
     const answer = await respond(r, ask('Hello', { maxOutputTokens: 2 }))
     expect(written(answer.items)).toBe('Hello,')
     // the route sent 'Hello' and ', ': 7 bytes, of which 6 were passed
-    expect(answer.final).toMatchObject({ stopReason: 'length', usage: { outputTokens: 7 } })
+    expect(answer.final).toMatchObject({ stopReason: 'length', usage: { outputTokens: 7 + PLAN_HIDDEN_TOKENS } })
     expect(Object.hasOwn(r.route.seen[0]?.body ?? {}, 'max_output_tokens')).toBe(false)
   })
 

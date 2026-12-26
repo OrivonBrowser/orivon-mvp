@@ -6,6 +6,7 @@
 // paid by a Bitcoin deposit signs no Ethereum call: its one step is read by `readDeposit`. Pure.
 
 import { bytesToHex, hexToBytes } from '@noble/hashes/utils.js'
+import { HOLDING_SELECTORS } from '../trust/claimed-calls.js'
 import { decodeApprove, isTokenContract, MULTICALL3, PERMIT2 } from '../trust/payment-pins.js'
 import { parseAddress, toChecksumAddress } from '../trust/evm-address.js'
 import { readDirectAsset } from './assets.js'
@@ -30,7 +31,7 @@ export interface SignStep {
 /** Why an answer's steps were refused; each is a fixed word of this file, and none is taken from the answer. */
 export type StepRefusal =
   | 'not-steps' | 'count' | 'wait-position' | 'not-a-transaction' | 'wrong-chain' | 'foreign-contract' | 'bad-value' | 'value-too-high' | 'early-value' | 'early-call'
-  | 'token-call' | 'approval-too-high' | 'approval-spender' | 'approval-spenders' | 'approval-until' | 'permit2-alone' | 'bad-data'
+  | 'token-call' | 'approval-too-high' | 'approval-spender' | 'approval-spenders' | 'approval-again' | 'approval-until' | 'permit2-alone' | 'bad-data'
 
 /** What the quote fixed for the leg. */
 export interface StepBounds {
@@ -76,20 +77,6 @@ export function namesKnownContract (contracts: readonly string[], inToken: strin
   return contracts.some((named) => (inToken === undefined || !sameAddress(named, inToken)) && (isTokenContract(named) || sameAddress(named, MULTICALL3)))
 }
 
-/**
- * The calls that hand out a right over a holding (approvals, transfers, a permit), by their four-byte selector. Whatever contract they are
- * sent to, they pass only as the one bounded approval of the token that goes in.
- */
-const ALLOWANCE_SELECTORS: ReadonlySet<string> = new Set([
-  '095ea7b3', // approve
-  '39509351', // increaseAllowance
-  'a22cb465', // setApprovalForAll
-  'a9059cbb', // transfer
-  '23b872dd', // transferFrom
-  'd505accf', // permit
-  '87517c45' // Permit2 approve
-])
-
 const selectorOf = (data: Uint8Array): string => data.length < 4 ? '' : bytesToHex(data.subarray(0, 4))
 
 /** Permit2's `approve(address token, address spender, uint160 amount, uint48 expiration)`, or null for calldata that is not exactly it. */
@@ -118,16 +105,19 @@ export interface SignProgress {
   readonly granted: string | undefined
   /** Set from an approval of the token to Permit2 until Permit2's own approval follows it. */
   readonly owed: boolean
+  /** Set once an approval of the token has named an amount above zero, and once Permit2's has: each is given once, as an allowance set again after it was drawn could be drawn again. */
+  readonly approved: boolean
+  readonly permitted: boolean
 }
 
 /** Nothing asked yet. */
-export const NO_PROGRESS: SignProgress = { signs: 0, moved: 0n, spender: undefined, granted: undefined, owed: false }
+export const NO_PROGRESS: SignProgress = { signs: 0, moved: 0n, spender: undefined, granted: undefined, owed: false, approved: false, permitted: false }
 
 /**
  * The rules one request is held to; `before` is what the requests ahead of it came to. It answers the progress after the request, or a fixed
  * word. The coin that goes in is moved by the last request alone, for no more than the leg takes in all together; a token that goes in is
  * moved by no request of value. Before the last request of a token leg only two calls pass, each an approval of the token that goes in for at
- * most what the leg takes in, to a named spender that is no token, one for each of the two: the token's `approve`, and Permit2's `approve`,
+ * most what the leg takes in, to a named spender that is no token, one for each of the two, and one approval above zero of each: the token's `approve`, and Permit2's `approve`,
  * which may not outlast the quote and passes only when every token approval of the leg names Permit2. Permit2 is the first one's spender only when the second follows. Any other call on Permit2 or a pinned
  * token, and any other call that hands out a right over a holding, is refused.
  */
@@ -144,7 +134,7 @@ export function holdRequest (request: SignStep, before: SignProgress, bounds: St
   if (request.data.length > MAX_STEP_DATA_BYTES) return 'bad-data'
   const signs = before.signs + 1
   const last = signs === bounds.signs
-  let { spender, granted, owed } = before
+  let { spender, granted, owed, approved, permitted } = before
   if (sameAddress(request.to, PERMIT2)) {
     const grant = inToken === undefined || last ? null : decodePermit2Approve(request.data)
     if (grant === null || inToken === undefined || !sameAddress(grant.token, inToken)) return 'token-call'
@@ -155,9 +145,11 @@ export function holdRequest (request: SignStep, before: SignProgress, bounds: St
     if (granted !== undefined && !sameAddress(granted, named)) return 'approval-spenders'
     // A token spender beside Permit2 could pull the input once more.
     if (spender !== undefined && !sameAddress(spender, PERMIT2)) return 'approval-spenders'
+    if (grant.amount > 0n && permitted) return 'approval-again'
+    permitted ||= grant.amount > 0n
     granted = named
     owed = false
-  } else if (isTokenContract(request.to) || ALLOWANCE_SELECTORS.has(selectorOf(request.data))) {
+  } else if (isTokenContract(request.to) || HOLDING_SELECTORS.has(`0x${selectorOf(request.data)}`)) {
     if (inToken === undefined || !sameAddress(request.to, inToken)) return 'token-call'
     const approval = decodeApprove(request.data)
     if (approval === null) return 'token-call'
@@ -167,10 +159,12 @@ export function holdRequest (request: SignStep, before: SignProgress, bounds: St
     // One spender for every approval of the token, the last request's included: two spenders could each pull the whole input.
     if (spender !== undefined && !sameAddress(spender, named)) return 'approval-spenders'
     if (granted !== undefined && !sameAddress(named, PERMIT2)) return 'approval-spenders'
+    if (approval.amount > 0n && approved) return 'approval-again'
+    approved ||= approval.amount > 0n
     spender = named
     if (sameAddress(named, PERMIT2)) owed = true
   } else if (inToken !== undefined && !last) return 'early-call'
-  return last && owed ? 'permit2-alone' : { signs, moved, spender, granted, owed }
+  return last && owed ? 'permit2-alone' : { signs, moved, spender, granted, owed, approved, permitted }
 }
 
 /**

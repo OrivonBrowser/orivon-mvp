@@ -32,15 +32,15 @@ function fakeSession (): Session {
 /** Typed `any`, like `router-listener-sender-id.test.ts`'s own `frameEvent`:
  * the real `EventListener` shape wants a full `Electron.WebContents`, and
  * this suite only ever calls `.send`/`.isDestroyed`/`.once` on the fake. */
-function fakeHost (): any {
-  return { id: 1, isDestroyed: () => false, send: vi.fn(), once: vi.fn() }
+function fakeHost (extensionId: string): any {
+  return { id: 1, isDestroyed: () => false, mainFrame: { url: `chrome-extension://${extensionId}/page.html` }, getURL: () => `chrome-extension://${extensionId}/page.html`, send: vi.fn(), once: vi.fn() }
 }
 
 describe('router event-listener filter (UPSTREAM.md patch 15)', () => {
   it('delivers an event unchanged to every listener when no filter is set', () => {
     const session = fakeSession()
     const router = new ExtensionRouter(session)
-    const host = fakeHost()
+    const host = fakeHost('ext-a')
     router.addListener({ type: 'frame', host, extensionId: 'ext-a' }, 'ext-a', 'cookies.onChanged')
 
     router.broadcastEvent('cookies.onChanged', { cookie: 'unfiltered' })
@@ -48,11 +48,26 @@ describe('router event-listener filter (UPSTREAM.md patch 15)', () => {
     expect(host.send).toHaveBeenCalledWith('crx-cookies.onChanged', { cookie: 'unfiltered' })
   })
 
+  it('still delivers to the listeners after one whose page is gone', () => {
+    const router = new ExtensionRouter(fakeSession())
+    const gone = fakeHost('gone')
+    const later = fakeHost('later')
+    router.addListener({ type: 'frame', host: gone, extensionId: 'gone' }, 'gone', 'tabs.onUpdated')
+    router.addListener({ type: 'frame', host: later, extensionId: 'later' }, 'later', 'tabs.onUpdated')
+    gone.isDestroyed = () => true
+    vi.spyOn(console, 'error').mockImplementationOnce(() => {})
+
+    router.broadcastEvent('tabs.onUpdated', 1)
+
+    expect(gone.send).not.toHaveBeenCalled()
+    expect(later.send).toHaveBeenCalledWith('crx-tabs.onUpdated', 1)
+  })
+
   it('skips a listener the filter refuses, while still delivering to one it allows', () => {
     const session = fakeSession()
     const router = new ExtensionRouter(session)
-    const allowedHost = fakeHost()
-    const refusedHost = fakeHost()
+    const allowedHost = fakeHost('allowed')
+    const refusedHost = fakeHost('refused')
     router.addListener({ type: 'frame', host: allowedHost, extensionId: 'allowed' }, 'allowed', 'tabs.onUpdated')
     router.addListener({ type: 'frame', host: refusedHost, extensionId: 'refused' }, 'refused', 'tabs.onUpdated')
 
@@ -68,8 +83,8 @@ describe('router event-listener filter (UPSTREAM.md patch 15)', () => {
   it('delivers whatever replacement args the filter returns, per listener', () => {
     const session = fakeSession()
     const router = new ExtensionRouter(session)
-    const strippedHost = fakeHost()
-    const fullHost = fakeHost()
+    const strippedHost = fakeHost('stripped')
+    const fullHost = fakeHost('full')
     router.addListener({ type: 'frame', host: strippedHost, extensionId: 'stripped' }, 'stripped', 'tabs.onUpdated')
     router.addListener({ type: 'frame', host: fullHost, extensionId: 'full' }, 'full', 'tabs.onUpdated')
 
@@ -80,5 +95,24 @@ describe('router event-listener filter (UPSTREAM.md patch 15)', () => {
 
     expect(strippedHost.send).toHaveBeenCalledWith('crx-tabs.onUpdated', 1, { pinned: false })
     expect(fullHost.send).toHaveBeenCalledWith('crx-tabs.onUpdated', 1, { url: 'https://a.example/', pinned: false })
+  })
+})
+
+describe('router events and a listener whose page is gone', () => {
+  it('delivers to every other listener', () => {
+    setEventListenerFilter(undefined)
+    const router = new ExtensionRouter(fakeSession())
+    const [first, gone, last] = [fakeHost('a'), { ...fakeHost('b'), id: 2, isDestroyed: () => true }, { ...fakeHost('c'), id: 3 }]
+    router.addListener({ type: 'frame', host: first, extensionId: 'a' }, 'a', 'tabs.onRemoved')
+    router.addListener({ type: 'frame', host: gone, extensionId: 'b' }, 'b', 'tabs.onRemoved')
+    router.addListener({ type: 'frame', host: last, extensionId: 'c' }, 'c', 'tabs.onRemoved')
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+
+    router.broadcastEvent('tabs.onRemoved', 4)
+
+    expect(first.send).toHaveBeenCalledOnce()
+    expect(last.send).toHaveBeenCalledWith('crx-tabs.onRemoved', 4)
+    expect(gone.send).not.toHaveBeenCalled()
+    vi.restoreAllMocks()
   })
 })

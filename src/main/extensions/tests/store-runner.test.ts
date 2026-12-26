@@ -50,7 +50,7 @@ vi.mock('../../../../vendor/electron-chrome-web-store/src/browser/index.js', () 
   updateExtensions: vi.fn()
 }))
 
-const { buildWebStoreHost, recordUpdateCheck, startWebStore } = await import('../store-runner.js')
+const { buildWebStoreHost, fitStoreSession, recordUpdateCheck, startWebStore } = await import('../store-runner.js')
 const { patchStoreUpdater } = await import('../registry-runner.js')
 const { setOwnRequests } = await import('../../route/own-requests.js')
 
@@ -139,7 +139,7 @@ describe('buildWebStoreHost().uninstall', () => {
   it('asks for confirmation before removing a store entry, and skips the removal when declined', async () => {
     readRegistry.mockReturnValueOnce([STORE_ENTRY])
     const host = buildWebStoreHost(ctxWith(async () => false))
-    await host.uninstall(STORE_ENTRY.id)
+    expect(await host.uninstall(STORE_ENTRY.id)).toBe(false)
     expect(uninstallMock).not.toHaveBeenCalled()
   })
 
@@ -148,7 +148,7 @@ describe('buildWebStoreHost().uninstall', () => {
     let seenMessage: string | undefined
     let seenAccept: string | undefined
     const host = buildWebStoreHost(ctxWith(async (description) => { seenMessage = description.message; seenAccept = description.accept; return true }))
-    await host.uninstall(STORE_ENTRY.id)
+    expect(await host.uninstall(STORE_ENTRY.id)).toBe(true)
     expect(seenMessage).toBe(`Remove ${STORE_ENTRY.name}?`)
     expect(seenAccept).toBe('Remove')
     expect(uninstallMock).toHaveBeenCalledWith(expect.anything(), STORE_ENTRY.id)
@@ -171,6 +171,15 @@ describe('startWebStore', () => {
     expect(options['autoUpdate']).toBe(true)
     expect(options['allowlist']).toBeUndefined()
     expect(options['preloadPath']).toBe('/preload.js')
+  })
+
+  it('names the extension id in the install question, the one thing a store page cannot dress up', async () => {
+    const prompt = vi.fn<InstallContext['prompt']>(async () => false)
+    await startWebStore({ ...ctxWith(prompt), privateSession: false }, '/preload.js')
+    const options = installChromeWebStore.mock.lastCall?.[0] as Record<string, any>
+    const id = 'abcdefghijklmnopabcdefghijklmnop'
+    await options['beforeInstall']({ id, manifest: { manifest_version: 3, name: 'Fixture', version: '1.0', permissions: ['tabs'] }, localizedName: 'Fixture', frame: {} })
+    expect(prompt.mock.calls[0]?.[0].detail).toBe(`Extension ID ${id}`)
   })
 
   it('in a private runtime keeps the page APIs, runs no updater and denies every install with no question', async () => {
@@ -222,6 +231,21 @@ describe('startWebStore: the question before a store install', () => {
     await before({ manifest: MANIFEST, localizedName: 'Something the page says', frame: {} })
     expect((prompt.mock.calls[1] as unknown as [{ title: string }])[0].title).toBe('Add \u201cBlocker\u201d to Orivon?')
   })
+
+  it('holds the download to the name the question showed, when the manifest it was asked from has only a message reference', async () => {
+    const before = await begin(ctxWith(async () => true))
+    const { host } = installChromeWebStore.mock.calls[0]![0] as { host: ReturnType<typeof buildWebStoreHost> }
+    const id = 'abcdefghijklmnopabcdefghijklmnop'
+    readRegistry.mockReturnValue([])
+    installFromStoreCrx.mockResolvedValue({ installed: false, reason: 'stop here' })
+    const asked = async (manifest: object): Promise<unknown> => {
+      await before({ id, manifest, localizedName: 'uBlock Origin Lite', frame: {} })
+      await expect(host.installCrx(Buffer.alloc(0), id, '{}')).rejects.toThrow('stop here')
+      return installFromStoreCrx.mock.lastCall?.[4]
+    }
+    expect(await asked({ ...MANIFEST, name: '__MSG_extName__' })).toEqual({ skipPrompt: true, shownName: 'uBlock Origin Lite' })
+    expect(await asked(MANIFEST)).toEqual({ skipPrompt: true })
+  })
 })
 
 describe('the fetch startWebStore gives the library', () => {
@@ -267,5 +291,19 @@ describe('recordUpdateCheck', () => {
     expect(unhandled).not.toHaveBeenCalled()
     expect(log).toHaveBeenCalled()
     log.mockRestore()
+  })
+})
+
+describe('fitStoreSession', () => {
+  it('gives the store page of another session the overrides, with every install refused in words', async () => {
+    installChromeWebStore.mockClear()
+    const other = {}
+    const ctx = ctxWith()
+    await fitStoreSession(ctx, other as never, '/preload/web-store.js')
+    const options = installChromeWebStore.mock.calls[0]?.[0] as Record<string, any>
+    expect(options).toMatchObject({ session: other, preloadPath: '/preload/web-store.js', loadExtensions: false, autoUpdate: false })
+    expect(options['installRefusal']).toContain('ordinary tab')
+    await expect(options['beforeInstall']({})).resolves.toEqual({ action: 'deny' })
+    await expect(options['host'].installCrx(Buffer.alloc(0), 'a'.repeat(32), undefined)).rejects.toThrow()
   })
 })

@@ -129,6 +129,26 @@ describe('a request to install, in main', () => {
   })
 })
 
+describe('a package made only of an extension, whose own question is the one put', () => {
+  const extensionsAsked = { title: 'Blocker', package: 'com.example.pkg', hasGui: false, update: false }
+
+  it('is told as added, with the bubble, and keeps the press spent', async () => {
+    const s = setup({ result: async () => ({ outcome: 'installed', ids: [], bundleHash: undefined, extensionsAsked }) })
+    expect(await s.host.begin(call())).toBe('installed')
+    expect(s.tell).toHaveBeenCalledWith(expect.anything(), { name: 'Blocker', picture: undefined, did: 'added', package: 'com.example.pkg', hasGui: false })
+    expect(s.gaveBack).not.toHaveBeenCalled()
+  })
+
+  it('counts each time it is turned away, as a sheet turned away is counted', async () => {
+    const s = setup({ result: async () => ({ outcome: 'cancelled', extensionsAsked }) })
+    const sender = {}
+    const outcomes: string[] = []
+    for (let at = 0; at < 4; at++) outcomes.push(await s.host.begin(call({ sender })))
+    expect(outcomes).toEqual(['cancelled', 'cancelled', 'cancelled', 'refused'])
+    expect(s.installs).toHaveLength(3)
+  })
+})
+
 describe('what is refused with nothing shown', () => {
   const refused = async (s: Setup, over: Parameters<typeof call>[0] = {}): Promise<void> => {
     expect(await s.host.begin(call(over))).toBe('refused')
@@ -201,6 +221,28 @@ describe('what is refused with nothing shown', () => {
     const s = setup({ result: async () => { throw new Error('disk full') } })
     expect(await s.host.begin(call())).toBe('refused')
     expect(s.log).toHaveBeenCalledWith(expect.stringContaining('disk full'))
+  })
+})
+
+describe('a question or notice of the browser\'s closed with nothing added', () => {
+  const declined = async (): Promise<InstallRunResult> => ({ outcome: 'cancelled', declined: true })
+
+  it('uses the press, and counts as a dismissal of the site\'s', async () => {
+    const s = setup({ result: declined })
+    for (let i = 0; i < 3; i++) expect(await s.host.begin(call())).toBe('cancelled')
+    expect(s.gaveBack).not.toHaveBeenCalled()
+    expect(await s.host.begin(call())).toBe('refused')
+    expect(s.installs).toHaveLength(3)
+  })
+
+  it('does not count when the page or its tab ended the call', async () => {
+    let abandoned = new AbortController()
+    const s = setup({ result: async () => { abandoned.abort(); return await declined() } })
+    for (let i = 0; i < 4; i++) {
+      abandoned = new AbortController()
+      expect(await s.host.begin(call({ abandoned: abandoned.signal }))).toBe('cancelled')
+    }
+    expect(s.installs).toHaveLength(4)
   })
 })
 

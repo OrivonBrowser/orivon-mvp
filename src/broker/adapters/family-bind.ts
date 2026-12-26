@@ -32,6 +32,8 @@ export interface FamilyBind<S> {
   readonly ownsIpv4?: OwnsIpv4 | undefined
   /** Whether the system keeps others off 127.0.0.1 on a port someone holds on 0.0.0.0. Unset answers no. */
   readonly anyKeepsLoopback?: boolean
+  /** Whether something already serves a loopback `address`:`port` (./loopback-answers.ts). TCP only: unset asks nothing. */
+  readonly answers?: ((address: string, port: number) => Promise<boolean>) | undefined
   /** The one address to open, already allowed for `scope` (../policy/bind-scope.ts), in place of the scope's own. */
   readonly address?: string | undefined
   /** The system this runs on; `process.platform` unless a test says otherwise. */
@@ -63,10 +65,11 @@ const NO_IPV4: ReadonlySet<string> = new Set(['EAFNOSUPPORT', 'EADDRNOTAVAIL'])
  * outside Linux: on macOS and Windows it would otherwise take the connections
  * meant for a server listening on all of them. Linux refuses that bind itself.
  *
- * A `'local'` bind never asks that: the probe listens where it asks, so it would
- * open the network for an app allowed this computer only, and Windows may ask
- * the person about it. What is given up (ADR-0139): on Windows a site can take
- * 127.0.0.2 on a port another program holds on every interface.
+ * A `'local'` bind never asks that by listening: the probe would open the network
+ * for an app allowed this computer only, and Windows may ask the person about it.
+ * It connects instead (`servedAlready`). What is given up (ADR-0139): on Windows a
+ * site can take 127.0.0.2, or a UDP port on 127.0.0.1, that another program holds
+ * on every interface.
  */
 async function assertUnshared<S> (address: string, port: number, { open, close, ownsIpv4, anyKeepsLoopback }: FamilyBind<S>): Promise<void> {
   let probe: S
@@ -90,6 +93,17 @@ function probesFor<S> ({ family, scope, address, platform = process.platform }: 
   if (family !== 'ipv4' && localhost && !addresses.includes(LOOPBACK_ADDRESS)) probes.push(LOOPBACK_ADDRESS)
   if (address !== undefined && scope === 'network' && platform !== 'linux') probes.push(address.includes(':') ? ANY_ADDRESS_6 : ANY_ADDRESS)
   return probes
+}
+
+/**
+ * Outside Linux the system lets 127.0.0.1 be bound beside a program serving on 0.0.0.0, and the bound socket then
+ * takes that program's `localhost` connections. A `'local'` bind cannot try the port on every interface (below), so
+ * it asks whether anything answers on each loopback address it is about to take or speaks for.
+ */
+async function servedAlready<S> ({ scope, platform = process.platform, answers, ownsIpv4 }: FamilyBind<S>, addresses: readonly string[], port: number): Promise<boolean> {
+  if (answers === undefined || scope !== 'local' || platform === 'linux') return false
+  const asked = addresses.filter((address) => (address === LOOPBACK_ADDRESS && ownsIpv4?.(port) === undefined) || address === LOOPBACK_ADDRESS_6)
+  return (await Promise.all(asked.map(async (address) => await answers(address, port)))).includes(true)
 }
 
 function revoked (): Error {
@@ -136,6 +150,11 @@ export async function bindFamilies<S> (bind: FamilyBind<S>): Promise<FamilyBound
       }
     }
     if (refused) continue
+    if (await servedAlready(bind, [...new Set([...probes, ...addresses])], port)) {
+      lastError = Object.assign(new Error('the port is already served'), { code: 'EADDRINUSE' })
+      continue
+    }
+    if (signal.aborted) throw revoked()
     for (const address of addresses) {
       try {
         sockets.push(await open(address, port))

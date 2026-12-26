@@ -19,6 +19,7 @@ import { LIMITS } from '../../contracts/index.js'
 import { originHash } from '../../broker/grants/origin-hash.js'
 import { reachOnlyHandlerFor } from '../../loader/electron/serve.js'
 import { lockNavigation } from '../shell/lock-navigation.js'
+import { refusesOwnNode } from './own-port-question.js'
 import { reserveWebRequest } from './web-request-owner.js'
 import type { Broker, WebContextHost } from '../../broker/broker-contracts.js'
 import type { CallWay } from '../../broker/route/provider.js'
@@ -201,7 +202,8 @@ export function createWebContextHost (getBroker: () => Broker): WebContextHost {
     reserveWebRequest(contextSession, ['onBeforeRequest'])
     contextSession.webRequest.onBeforeRequest((details, callback) => {
       const url = details.url
-      if (details.resourceType === 'webSocket' || url.startsWith('ws:') || url.startsWith('wss:')) {
+      // The owner's gate for the node the person named never runs here either.
+      if (details.resourceType === 'webSocket' || url.startsWith('ws:') || url.startsWith('wss:') || refusesOwnNode(url)) {
         callback({ cancel: true })
       } else {
         callback({})

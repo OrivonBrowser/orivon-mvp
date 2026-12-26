@@ -29,6 +29,7 @@ import { canonicalAddress, classifyAddress, isFakeIpAnswer } from './address.js'
 import { MAX_HOST_LENGTH, isAsciiHost, isValidPort, normalizeHost } from './canonical-host.js'
 import { LOCALHOST, LOOPBACK_LITERALS, couldAnyPatternMatch, patternAuthorises } from './connect-patterns.js'
 import type { ParsedPattern } from './connect-patterns.js'
+import type { NearAddress } from './local-addresses.js'
 import { preflightConnect } from './connect-preflight.js'
 
 /**
@@ -52,7 +53,7 @@ import { preflightConnect } from './connect-preflight.js'
  * request however it resolved, so the oracle is reachable only for requests
  * the grant genuinely could have allowed.
  */
-export type Resolver = (host: string) => Promise<readonly string[]>
+export type Resolver = (host: string, asker?: string) => Promise<readonly string[]>
 
 export interface ConnectAllowed {
   readonly allowed: true
@@ -184,25 +185,25 @@ export type RegrantDecision = 'covered' | 'own-address' | 'uncovered'
  * `address`:`port`, asked for as `hostArg`: checkConnect's own decision,
  * re-run against a replacement grant (HandleTable.replaceGrant) with the
  * address the socket actually reached, so nothing is resolved again.
- * `fakeIpAnswers` and `ownAddress` are `ConnectCheckOptions`' and mean what they mean there:
+ * `fakeIpAnswers`, `ownAddress` and `near` mean what they mean for a dial:
  * the allowance holds only for a caller that can say which addresses are this computer's, and
  * not for one of them, read again now. `own-address` says that was the only thing that
  * left the connection uncovered, so the caller can say so as the dial's refusal does.
  */
-export function regrantDecision (patterns: readonly Pattern[], hostArg: string, address: string, port: number, fakeIpAnswers = false, ownAddress?: (address: string) => boolean): RegrantDecision {
+export function regrantDecision (patterns: readonly Pattern[], hostArg: string, address: string, port: number, { fakeIpAnswers = false, ownAddress, near }: ConnectCheckOptions = {}): RegrantDecision {
   const pre = preflightConnect(patterns, hostArg, port)
   if (!pre.ok) return 'uncovered'
   const reached = canonicalAddress(address)
   if (reached === null) return 'uncovered'
   const earned = fakeIpAnswers && ownAddress !== undefined && !pre.isLiteral
   const held = earned && isFakeIpAnswer(reached) && ownAddress(reached)
-  const covers = (allowance: boolean): boolean => pre.eligible.some((pattern) => patternAuthorises(pattern, pre.requested, reached, port, allowance))
+  const covers = (allowance: boolean): boolean => pre.eligible.some((pattern) => patternAuthorises(pattern, pre.requested, reached, port, near, allowance))
   if (covers(earned && !held)) return 'covered'
   return held && covers(true) ? 'own-address' : 'uncovered'
 }
 
 /** Whether `patterns` still authorise a connection already open (`regrantDecision`). */
-export const connectStillAuthorised = (patterns: readonly Pattern[], hostArg: string, address: string, port: number, fakeIpAnswers = false, ownAddress?: (address: string) => boolean): boolean => regrantDecision(patterns, hostArg, address, port, fakeIpAnswers, ownAddress) === 'covered'
+export const connectStillAuthorised = (patterns: readonly Pattern[], hostArg: string, address: string, port: number, options: ConnectCheckOptions = {}): boolean => regrantDecision(patterns, hostArg, address, port, options) === 'covered'
 
 /** What a caller of `checkConnect` may ask for beyond the grant. */
 export interface ConnectCheckOptions {
@@ -223,6 +224,8 @@ export interface ConnectCheckOptions {
    * patterns alone.
    */
   readonly alsoAuthorises?: (address: string) => boolean
+  /** Which public addresses are this computer's or its network's (./local-addresses.ts): only a pattern that writes one out reaches it. */
+  readonly near?: NearAddress
 }
 
 /**
@@ -313,7 +316,7 @@ export async function checkConnect (
 
     // An answer of the fake-IP range that this computer holds is no proxy's stand-in for the name: the allowance does not reach it, and only a pattern that names the address does.
     const held = fakeIp && isFakeIpAnswer(address) && ownAddress?.(address) === true
-    const authorised = (allowance: boolean): boolean => eligible.some((pattern) => patternAuthorises(pattern, requested, address, port, allowance))
+    const authorised = (allowance: boolean): boolean => eligible.some((pattern) => patternAuthorises(pattern, requested, address, port, options.near, allowance))
     if (!authorised(fakeIp && !held) && options.alsoAuthorises?.(address) !== true) {
       return deny(held && authorised(true) ? 'own-address' : 'no-pattern-match', [...addresses, address])
     }

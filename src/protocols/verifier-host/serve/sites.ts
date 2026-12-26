@@ -4,7 +4,7 @@
 // site's pages opened is cold for every other site, so timing a request
 // tells a page nothing about where the person has been (A256).
 
-import { ResolutionError, pinnedRootId, SourceOffered } from '../../resolution/records.js'
+import { ResolutionError, followedVersion, pinnedRootId, SourceOffered } from '../../resolution/records.js'
 import type { NameRecord, RecordType } from '../../resolution/records.js'
 import type { MountedSite } from '../../resolution/providers.js'
 import { DEFAULT_LOAD_ORDER } from '../../resolution/load-order.js'
@@ -26,6 +26,7 @@ import type { Entry } from './site-entry.js'
 import { mountClaimed, schemeHostOf } from './scheme-mount.js'
 import { dnsRecordOf, valuesOfDnsName } from '../typed-address.js'
 import type { DnsRecordsOf, SchemeMounter, WordCounts } from './scheme-mount.js'
+import { asCounted } from '../../resolution/walk.js'
 import type { SiteLane } from './site-source.js'
 import { SITE_TTL_MS, STALE_SERVE_MS, FAILURE_TTL_MS, MOUNT_TIMEOUT_MS, MAX_SITES, MAX_CONCURRENT_MOUNTS, PAGE_MOUNT_ROOM } from './site-limits.js'
 
@@ -303,8 +304,8 @@ export class Sites {
   }
 
   /** The load of records the caller fixed (`FixedLoad`), kept in `partition` under `label` as a name's mount is under its host. */
-  async getRecords (label: string, load: FixedLoad, partition: string): Promise<SiteRecord> {
-    return await this.get(label, partition, false, false, NO_CHOICE, load)
+  async getRecords (label: string, load: FixedLoad, partition: string, signal?: AbortSignal): Promise<SiteRecord> {
+    return await this.get(label, partition, false, false, NO_CHOICE, load, undefined, signal)
   }
 
   /**
@@ -346,13 +347,13 @@ export class Sites {
   }
 
   /**
-   * The mount of `host` in `partition` that was held to one record (`LoadChoice.only`) and serves `root`, under no other condition than
+   * The mount of `host` in `partition` that was held to one record (`LoadChoice.only`) and serves `root` (at `version`, when one is named), under no other condition than
    * that: a request that names a root is for the release an update check read (its last proof, `moved` when it landed on other bytes), which
    * the name's walk without the hold may not lead to. Only the shell's own requests make such a mount, so a request cannot reach another's.
    */
-  async held (host: string, partition: string, root: string): Promise<SiteRecord | undefined> {
+  async held (host: string, partition: string, root: string, version?: string): Promise<SiteRecord | undefined> {
     const names = (record: SiteRecord | undefined): record is SiteRecord =>
-      record?.site.root !== undefined && pinnedRootId(record.site.root) === root && this.now() - record.mountedAt <= STALE_SERVE_MS
+      record?.site.root !== undefined && pinnedRootId(record.site.root) === root && (version === undefined || followedVersion(record.site.root, record.site.version) === version) && this.now() - record.mountedAt <= STALE_SERVE_MS
     for (const entry of this.entries.values()) {
       if (entry.held?.host !== host || entry.held.partition !== partition) continue
       if (names(entry.moved)) return entry.moved
@@ -465,10 +466,10 @@ export class Sites {
       const unproved = early.servesAhead ? await early.serveAhead(progress, loading) : undefined
       if (unproved !== undefined) return { ...record(unproved.resolved, unproved.walked), unproved: true as const }
       const served = lane ?? (toPage?.aborted === true ? 'page' : undefined)
-      const resolved = fixed?.names ?? (claimed !== undefined && named !== undefined ? { name: claimed.name, resolver: claimed.claim.by.row, records: await valuesOfDnsName(named, claimed.scheme, stopped, this.dnsRecords) } : undefined) ?? await this.registry.resolve(host, stopped, progress, served === undefined ? undefined : { lane: served }).catch((error: unknown) => {
+      const resolved = await asCounted(fixed?.names ?? (claimed !== undefined && named !== undefined ? { name: claimed.name, resolver: claimed.claim.by.row, records: await valuesOfDnsName(named, claimed.scheme, stopped, this.dnsRecords) } : undefined) ?? await this.registry.resolve(host, stopped, progress, served === undefined ? undefined : { lane: served }).catch((error: unknown) => {
         if (!stopped.aborted) this.tellRow(host, undefined)
         throw error
-      })
+      }), this.readerCounts, stopped)
       stage = 'loading its content'
       watch.loadingContent()
       const walked = await early.walk(resolved, progress, loading, async () => await this.registry.walk(resolved.name, resolved.records, {

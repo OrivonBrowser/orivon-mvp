@@ -187,6 +187,20 @@ export function createQuestionPanel (name: string, now: () => number = Date.now)
     // A double-press button answers only once the pointer or the focus has arrived on it after the guard, and then on its second press within DOUBLE_PRESS_MS.
     const presses = createPressGate<number>(now, DOUBLE_PRESS_MS)
     const disarm = (): void => { presses.disarm() }
+    const restartGuard = (): void => {
+      shownAt = now()
+      disarm()
+      send({ type: 'arm' })
+    }
+    /** Whether a press that needs the guard over counts now. One inside the guard starts it over, so a run of clicks that began before the panel never ends in an answer. */
+    const guardOver = (): boolean => {
+      if (shownAt === null) return false
+      if (now() - shownAt < GUARD_MS) {
+        restartGuard()
+        return false
+      }
+      return keys.quietFor() >= GUARD_MS
+    }
     /** What the panel is sent for `entry`: the question as main holds it now, with the rows, the pick and the numbers the person has moved. */
     const viewShown = (entry: Held): QuestionView => {
       const view = viewOf(entry.id, entry.spec)
@@ -244,7 +258,7 @@ export function createQuestionPanel (name: string, now: () => number = Date.now)
         if (linked !== undefined) {
           // Like a guarded button, the link ignores a press made before the question had been on screen for the guard, and while the keyboard is not quiet.
           const entry = linked === shownId ? heldQuestion(linked) : undefined
-          if (entry?.spec.link === undefined || shownAt === null || now() - shownAt < GUARD_MS || keys.quietFor() < GUARD_MS) return undefined
+          if (entry?.spec.link === undefined || !guardOver()) return undefined
           entry.linked?.()
           return true
         }
@@ -287,7 +301,7 @@ export function createQuestionPanel (name: string, now: () => number = Date.now)
         if (answer === undefined || entry === undefined) return undefined
         const { spec } = entry
         if (answer.button < 0 || answer.button >= spec.buttons.length) return undefined
-        if (spec.guarded?.includes(answer.button) === true && (shownAt === null || now() - shownAt < GUARD_MS || keys.quietFor() < GUARD_MS)) return undefined
+        if (spec.guarded?.includes(answer.button) === true && !guardOver()) return undefined
         // The rows main was told are on, and the ones the answer names: a risky row in either makes the press a double one.
         const named = answer.chosen === undefined || spec.choices === undefined ? new Set<string>() : new Set(onIds(spec.choices, answer.chosen))
         const double = new Set([...liveDoublePress(spec, entry.switched), ...liveDoublePress(spec, named)])
@@ -322,14 +336,11 @@ export function createQuestionPanel (name: string, now: () => number = Date.now)
         return undefined
       },
 
-      // A resize or a layout change moves the panel under the person's pointer: the guard starts over, and the page is told the room the window now leaves it.
+      // A resize or a layout change moves the panel under the person's pointer, and a window that comes back may be under it: the guard starts over, and the page is told the room the window now leaves it.
       moved: () => {
         const roomNow = room?.()
         if (shownId !== null && roomNow !== undefined) send({ type: 'room', room: roomNow })
-        if (shownId === null || shownAt === null) return
-        shownAt = now()
-        disarm()
-        send({ type: 'arm' })
+        if (shownId !== null && shownAt !== null) restartGuard()
       },
 
       closed: (reason) => {
@@ -349,6 +360,7 @@ const common = {
   // Focus goes to the panel so a key typed at the page cannot answer it.
   focus: 'take',
   layer: 'bar',
+  question: true,
   // A click elsewhere leaves the question open and a tab switch hides it; the ask ends when the tab does.
   closeOn: { blur: false, tabSwitch: true, navigation: false, layout: false },
   keep: 'fresh',

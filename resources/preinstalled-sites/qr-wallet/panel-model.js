@@ -10,6 +10,7 @@
 // The flow never signs and never decides: it shows what the host asked and hands back what the camera read. Cancel is the sheet's.
 
 import { shownCbor } from './account/device.js'
+import { HIDDEN_CHARACTERS } from './account/hidden-characters.js'
 import { createDecoder, TOO_LARGE } from './account/ur-codec.js'
 
 /** Sizes of a code's fragments, in bytes: smaller ones for a camera that struggles, larger ones for fewer frames. Every part stays within 1536 characters. */
@@ -30,10 +31,10 @@ export const nearestFragment = (size) => DENSITIES.reduce((best, step) => (Math.
 
 /**
  * A message as the person reads it when the device cannot show it: the text itself, with every character that draws nothing or changes
- * how the text runs (controls, zero-width characters, text-direction marks) spelled out as `<U+202E>`, so that what is read is what is signed.
+ * how the text runs (hidden-characters.js) spelled out as `<U+202E>`, so that what is read is what is signed.
  * @param {string} text
  */
-export const readableMessage = (text) => text.replace(/[\u0000-\u0008\u000b-\u001f\u007f-\u009f\u00ad\u061c\u180e\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff\ufff9-\ufffb]/gu, (mark) => `<U+${mark.codePointAt(0).toString(16).toUpperCase().padStart(4, '0')}>`)
+export const readableMessage = (text) => text.replace(HIDDEN_CHARACTERS, (mark) => `<U+${mark.codePointAt(0).toString(16).toUpperCase().padStart(4, '0')}>`)
 
 const percent = (progress) => Math.floor(Math.min(1, Math.max(0, progress)) * 100)
 /** "37% read": never 100 until the code is whole. */

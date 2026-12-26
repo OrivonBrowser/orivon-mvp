@@ -1,10 +1,10 @@
-// The one answer to "which path does this host take": the integration path (the name resolvers the person put above the
-// built-in engine, asked in their order) or the engine path (the built-in engine, Chromium's own networking, by the site's route). A table of top-level domains
-// computed from the ordered groups of name resolvers, and the per-host decision a front records before TLS. Pure: the
-// registry feeds it (`src/main/verifier/name-router-feed.ts`) and every reader asks it. Rationale: README.md.
+// The one answer to "which path does this host take": the integration path (the name resolvers the person put above the built-in engine, asked in their order) or the
+// engine path (Chromium's own networking, by the site's route). A table of top-level domains computed from the ordered groups of name resolvers, and the per-host
+// decision a front records before TLS. Pure: the registry feeds it (`src/main/verifier/name-router-feed.ts`) and every reader asks it. Rationale: README.md.
 
+import { askedRows, asksWithEngine } from './name-rows.js'
 import { ADDRESS_SUFFIX } from './protocol.js'
-import { RESERVED_TOP_LEVEL_DOMAINS } from './reserved-names.js'
+import { LOCAL_NETWORK_TOP_LEVELS, RESERVED_TOP_LEVEL_DOMAINS } from './reserved-names.js'
 import { isDnsLabel } from './resolution/dns-name.js'
 import type { TunnelRoute } from './verifier-host/protocol.js'
 
@@ -24,6 +24,8 @@ export interface NameRow {
   readonly waits?: true
   /** The row cannot answer with an address (it provides no names code that lets a resolver do so, or the host's own resolvers answer for it), so an address answer is never put to it. Absent: it may have. */
   readonly noAddress?: true
+  /** The ids of the rows the row reads through to answer: what they dial is left to the engine as the row's own is, or the chain would wait on itself. */
+  readonly reads?: readonly string[]
 }
 
 /** The rows of a namespace (`.orv`) or of `*`, every other name, in the person's order. */
@@ -176,23 +178,10 @@ export function foundDomainIn (found: readonly string[], host: string): string |
 
 /** A decision is held under the host and the route it was made on; a host's key holds no line break, so the two never run together. */
 const decisionKey = (spelling: Extract<Spelling, { readonly key: string }>, route: DecisionRoute): string => `${route ?? ''}\n${spelling.key}`
-
 const sameSet = (a: ReadonlySet<string>, b: ReadonlySet<string>): boolean => a.size === b.size && [...a].every((item) => b.has(item))
 
 /** The rows of every group as text, in a fixed order of groups, so two tables hold the same rows exactly when their texts are equal. */
 const rowsKey = (rows: ReadonlyMap<string, readonly NameRow[]>): string => JSON.stringify([...rows].sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0))
-
-/** The integration rows of a group that are on and asked before the chain ends: those above the engine row, up to a row that is stopped or revoked, which ends it. */
-function askedRows (rows: readonly NameRow[]): NameRow[] {
-  const asked: NameRow[] = []
-  for (const row of rows) {
-    if (row.state === 'off') continue
-    if (row.kind === 'engine') break
-    if (row.state !== 'on') break
-    asked.push(row)
-  }
-  return asked
-}
 
 export class NameRouter {
   readonly #now: () => number
@@ -266,6 +255,8 @@ export class NameRouter {
       else (path === 'integration' ? integration : engine).add(domain)
       for (const row of rows) if (row.state === 'revoked') revoked.add(`${domain}\n${row.id}`)
     }
+    // `*` is asked about no home or office network name. Its engine row off, the closed table among them, still keeps those from DNS.
+    if (other === 'integration' && !(rowsOf.get('*') ?? []).some((row) => row.kind === 'engine' && row.state === 'off')) for (const domain of LOCAL_NETWORK_TOP_LEVELS) engine.add(domain)
     const revokedNow = [...revoked].filter((key) => !this.#revoked.has(key)).map((key) => key.slice(0, key.indexOf('\n')))
     this.#revoked = revoked
     this.#found = []
@@ -341,6 +332,12 @@ export class NameRouter {
   hasResolverFor (host: string): boolean {
     const domain = topLevelDomainOf(host)
     return domain !== undefined && !RESERVED_TOP_LEVEL_DOMAINS.has(domain) && askedRows(this.#rows.get(domain) ?? this.#rows.get('*') ?? []).length > 0
+  }
+
+  /** Whether the row `id` is asked for `host` in a group that then leaves the name to the engine (`asksWithEngine`). */
+  asksWithEngine (host: string, id: string): boolean {
+    const domain = topLevelDomainOf(host)
+    return domain !== undefined && asksWithEngine(this.#rows.get(domain) ?? this.#rows.get('*') ?? [], id)
   }
 
   /** The path of a host, by its last label in any spelling. A single label and an address are the engine's. A trailing dot or an empty label is read as the domain it hides, so that a front can refuse the spelling instead of letting it through. */

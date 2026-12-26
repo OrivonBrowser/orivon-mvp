@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { CID } from 'multiformats/cid'
 import { referenceCid } from '../../../packages/swarm/library/reference.js'
-import { keysIn, normalAddress, readKey, referenceKeys } from '../address-keys.js'
+import { keysIn, MAX_ADDRESS_CHARS, normalAddress, readKey, referenceKeys } from '../address-keys.js'
 
 const V1 = 'bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi'
 const V0 = 'QmYwAPJzv5CZsnA625s3Xf2nemtYgPpHdWEz79ojWnPbdG'
@@ -112,5 +112,25 @@ describe('keysIn', () => {
   it('reads only the start of a very long text', () => {
     const text = `${'x '.repeat(150_000)} https://late.example/a`
     expect(keysIn(text).addresses.size).toBe(0)
+  })
+})
+
+describe('a long run of marks after a reference', () => {
+  it('is read without a second pass over the run', () => {
+    const started = performance.now()
+    keysIn(`${HEX}/a${'/'.repeat(100_000)}x`)
+    keysIn(`${HEX}/a${'.'.repeat(100_000)}x`)
+    expect(performance.now() - started).toBeLessThan(2_000)
+  })
+
+  it('keeps the reference, and leaves out a path longer than a read can name', () => {
+    const named = keysIn(`${HEX}/${'a/'.repeat(MAX_ADDRESS_CHARS)}`)
+    expect([...named.references].every((key) => key.length < 100)).toBe(true)
+    expect(named.references.has(`ref:${HEX}`)).toBe(true)
+  })
+
+  it('takes the closing marks and slashes off a path', () => {
+    expect(keysIn(`see ${HEX}/dir/file.`).references.has(`ref:${HEX}/dir/file`)).toBe(true)
+    expect(keysIn(`see ${HEX}//dir//`).references.has(`ref:${HEX}/dir`)).toBe(true)
   })
 })

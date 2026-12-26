@@ -187,6 +187,7 @@ export const installSheetOverlay: OverlayDef = {
   // Focus goes to the sheet, so a key typed at the page cannot press a button of it; the page puts it on Cancel.
   focus: 'take',
   layer: 'bar',
+  question: true,
   // A click elsewhere leaves the sheet open and a tab switch hides it; a new document ends the ask in the host.
   closeOn: { blur: false, tabSwitch: true, navigation: false, layout: false },
   keep: 'fresh',

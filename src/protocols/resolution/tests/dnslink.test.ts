@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { CID } from 'multiformats/cid'
+import { recordAddressOf } from '../record-address.js'
 import { base36 } from 'multiformats/bases/base36'
 import * as Digest from 'multiformats/hashes/digest'
 import { ddocTxtOf, dnslinkRecords, dnslinkValues, MAX_DNSLINK_VALUES, resolveDnslink } from '../dnslink.js'
@@ -162,9 +163,9 @@ describe('a value is read as its type reads a text record', () => {
   const content = CID.createV1(0x55, multihash)
   const key = CID.createV1(0x72, multihash)
 
-  it('keeps one slash after the name, as a path names a site, and nothing more', async () => {
+  it('reads one slash after the name, as a path names a site, as no part of the value, and nothing more', async () => {
     const values = [`/ipfs/${content.toString()}/`, `/ipns/${key.toString(base36)}/`, '/ipns/docs.example/']
-    expect(await dnslinkValues('a.example', answer(...values), signal)).toEqual([...values].sort())
+    expect(await dnslinkValues('a.example', answer(...values, `/ipfs/${content.toString()}`), signal)).toEqual(values.map((value) => value.slice(0, -1)).sort())
     expect(await dnslinkValues('a.example', answer(`/ipfs/${content.toString()}//`, `/ipns/${key.toString(base36)}/x`, '/ipfs/', '/ipns/', V1), signal)).toEqual([V1])
   })
 
@@ -206,5 +207,13 @@ describe('dnslinkRecords', () => {
   it('follows the values with the DDOC record the domain itself holds', async () => {
     const txt = dns({ '_dnslink.docs.example': [[`dnslink=${A}`]], 'docs.example': [['v=spf1'], [`DDOC=0/${HASH}`]] })
     expect(await dnslinkRecords('docs.example', txt, signal)).toEqual([record(A, 'contenthash'), { type: 'ddoc', key: 'ddoc-txt', pointer: { kind: 'ddoc-root', bundleHash: `sha256:${HASH}` }, provenance: { via: 'dns', domain: 'docs.example' } }])
+  })
+})
+
+describe('a DNSLink value that ends in a slash', () => {
+  it('names an address a record can be loaded from', async () => {
+    const cid = CID.createV1(0x55, Digest.create(0x00, new Uint8Array([9]))).toString()
+    const records = await dnslinkRecords('docs.example', async (name) => name === '_dnslink.docs.example' ? [[`dnslink=/ipfs/${cid}/`]] : [], new AbortController().signal)
+    expect(records.map((entry) => recordAddressOf(entry)?.written)).toEqual([cid])
   })
 })

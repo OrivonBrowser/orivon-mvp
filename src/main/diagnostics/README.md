@@ -152,19 +152,7 @@ what shows in its place; `DiagnosticsService.log` and `record` apply it to a lin
 cannot survive half. Text of the person's that no one told it about, a secret under four characters and a page's own
 content are not covered.
 
-**An address in a log line is cut to its scheme and the kind of its site, in the report only.** Electron, Node and Orivon's own code print
-addresses through the console: a failed or refused load is `electron: Failed to load URL: <the page's whole address> with error: ERR_...`, which
-Node writes with `console.error`, and the loader, the first visit and the verifier name the origin of a site or an app; a failed `use` call (`[use] <kind> use.call <code>.<fn> failed: <error>: <message>`) has no origin or argument. They reach the ring, and
-the log box is ticked when the form opens while the page address is not, so a line is not allowed to say which page the person was on.
-[`address-redact.ts`](address-redact.ts) turns every `scheme://` address in a log line into the scheme, a `••••` for the site's name with the last
-label of a domain name kept (`https://••••.org/••••`, `http://••••.tunnelled/••••`, `ipfs://••••`, `file:///••••`) and `/••••` when anything follows the site:
-its credentials, port, path, query and fragment are gone, since each can name the page or hold a token. What stays is what a developer reads a
-line for: the error name, the scheme (which network failed), whether the site was a name on the web, an `.eth` name or a name under a domain found for a proxy (that domain is kept whatever its length, since the report's own lines name it), or no domain
-at all (a content identifier, an address), and a loopback address whole with its port (which local service failed). The names of Orivon's own pages (`orivon://settings`)
-stay. `report-payload.ts` applies it to the log's lines beside the home directory, so `logs/current.log` on this computer keeps the whole address,
-and one pass over a line already cut changes nothing. The page address the person ticks, the description they wrote and the crash's message and
-stack are not cut: the first two are the person's own words, and a stack names Orivon's own files by address. A host name or a path that is not
-written as `scheme://` (a bare `vitalik.eth`, `/ipfs/<cid>/x`) is not found, and a private window's pages are cut the same way when the person
-ticks a log that starts unticked.
+**An address in a log line is cut.** A report's log lines lose every site name and path (`address-redact.ts`), and the log on disk names a page
+that failed to load by its site alone ([`DESIGN.md`](DESIGN.md)).
 
 **WebGPU is ruled out here, never ruled in.** [`webgpu-state.ts`](webgpu-state.ts) answers `available` only when a page reports an adapter, and gives a reason only when the inputs show it; the entry sits in the report's `gpu` group, with the X11 reading under `gpu.x11Vulkan` ([`DESIGN.md`](DESIGN.md) has the rules).

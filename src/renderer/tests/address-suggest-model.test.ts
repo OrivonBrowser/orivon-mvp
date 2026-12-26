@@ -24,6 +24,12 @@ describe('keyIntent', () => {
     expect(keyIntent(key('Enter'), closed)).toBeNull()
   })
 
+  it('takes Enter on the first row when the field shows the text finished to it, which main holds the address of', () => {
+    expect(keyIntent(key('Enter'), { open: true, selected: 0, finished: true })).toEqual({ type: 'pick', disposition: 'current' })
+    expect(keyIntent(key('Enter'), { open: false, selected: 0, finished: true })).toBeNull()
+    expect(keyIntent(key('Enter', { shiftKey: true }), { open: true, selected: 0, finished: true })).toBeNull()
+  })
+
   it('opens the row in a new tab on Alt+Enter, the first row included', () => {
     expect(keyIntent(key('Enter', { altKey: true }), open(0))).toEqual({ type: 'pick', disposition: 'tab' })
     expect(keyIntent(key('Enter', { altKey: true }), closed)).toBeNull()

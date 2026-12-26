@@ -227,12 +227,13 @@ describe('a payment built while sends are unresolved', () => {
   })
 
   it('is built from the coin of the send and another when that coin covers the amount but not the fee the rate asks, and from the coin of the send alone when it covers both', async () => {
-    const { r, executor, state, little } = await small()
-    const big = coinOf(r.btc.world, 20, 1_000_000)
-    r.btc.world.coins = [big, little]
-    expect(spentBy(await pay(r, executor, BigInt(little.sats))).sort()).toEqual([key(big), key(little)].sort())
-    expect(spentBy(await pay(r, executor, BigInt(little.sats) - 5_000n))).toEqual([key(little)])
-    expect(spentBy(state)).toEqual([key(little)])
+    for (const [short, expected] of [[0n, 'both'], [5_000n, 'the send']] as const) {
+      const { r, executor, state, little } = await small()
+      const big = coinOf(r.btc.world, 20, 1_000_000)
+      r.btc.world.coins = [big, little]
+      expect(spentBy(await pay(r, executor, BigInt(little.sats) - short)).sort()).toEqual((expected === 'both' ? [key(big), key(little)] : [key(little)]).sort())
+      expect(spentBy(state)).toEqual([key(little)])
+    }
   })
 
   it('does not refuse a payment that spends a coin of each of two sends', async () => {

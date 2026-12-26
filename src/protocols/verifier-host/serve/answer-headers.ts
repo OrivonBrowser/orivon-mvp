@@ -2,9 +2,26 @@
 // it can never replace. The one the two share is the content security policy: the answer's is sent beside the core's, and a browser enforces both.
 // The validator of such a page is the core's too, and names the row that served it (README.md's Design notes).
 
-import { randomBytes } from 'node:crypto'
-import { CONTENT_ROOT_HEADER } from '../../../loader/fetch/content-root.js'
+import { createHash, randomBytes } from 'node:crypto'
+import type { IncomingHttpHeaders } from 'node:http'
+import { CONTENT_ROOT_HEADER, CONTENT_VERSION_HEADER } from '../../../loader/fetch/content-root.js'
 import type { GatheredFile, MountedSite } from '../../resolution/providers.js'
+import { followedVersion } from '../../resolution/records.js'
+
+/** The version of followed content a request names, or undefined for one that names none. */
+export function versionAsked (headers: IncomingHttpHeaders): string | undefined {
+  const asked = headers[CONTENT_VERSION_HEADER]
+  return typeof asked === 'string' ? asked : undefined
+}
+
+/** Why a request pinned to a root, and for followed content to a version, is not answered by a mount that names `root`; undefined when it is. */
+export function movedRefusal (host: string, headers: IncomingHttpHeaders, root: string | undefined, site: Pick<MountedSite, 'root' | 'version'>): string | undefined {
+  const expected = headers[CONTENT_ROOT_HEADER]
+  if (typeof expected === 'string' && expected !== root) return root === undefined ? `${host} now loads from a source that names no content root, not ${expected}` : `${host} now points to ${root}, not ${expected}`
+  // A feed's root stays the same across its updates, so the version is asked too.
+  const version = versionAsked(headers)
+  return version === undefined || version === followedVersion(site.root, site.version) ? undefined : `${host} now loads another version of its content than ${version}`
+}
 
 /** `core`, with the headers `file` carries added where `core` sets none of that name, and its policy joined to the core's. */
 export function withAnswerHeaders (core: Readonly<Record<string, string>>, file: Pick<GatheredFile, 'headers'>): Record<string, string> {
@@ -42,6 +59,18 @@ const mountTokenOf = (site: object): string => {
 export function entityTagOf (root: string, row: string | undefined, site: Pick<MountedSite, 'version'>): string {
   if (row === undefined) return `"${root}"`
   return `"${row}/${root}${site.version === undefined ? `#${mountTokenOf(site)}` : `@${site.version}`}"`
+}
+
+/**
+ * The root a tag names for the page of `site` when no claim or integration reading it names a row (`servedBy` undefined): a page whose bytes rest on an installed source's word (a reader's check, or
+ * none) names that source too, since two sources of one record report the same root and what one sent must never be validated under the other. The page reads its own tag, so the source is named
+ * by a hash made with the root, never by its id: which integrations the person has is not the page's to know.
+ */
+export function taggedRootOf (root: string, servedBy: string | undefined, site: Pick<MountedSite, 'servedFrom'>, installed: Readonly<Record<string, unknown>>): string {
+  const served = site.servedFrom
+  const onItsWord = served !== undefined && (served.checkedBy !== undefined || served.checks === 'unchecked')
+  if (servedBy !== undefined || !onItsWord || served.source === undefined || !Object.hasOwn(installed, served.source)) return root
+  return `${createHash('sha256').update(`${served.source}\n${root}`).digest('hex').slice(0, 12)}/${root}`
 }
 
 /**

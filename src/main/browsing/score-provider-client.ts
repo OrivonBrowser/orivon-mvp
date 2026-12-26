@@ -15,9 +15,12 @@ import { directLookupSession, lookupSessionFor } from '../route/lookup-session.j
 import { mainRoutePace } from '../route/main-pace.js'
 import type { ReadWay } from '../route/read-way.js'
 import { servedByVerifier } from '../../loader/fetch/verifier-origin.js'
-import { asOwnRead } from '../../loader/fetch/own-read.js'
+import { asOwnRead, getByHop } from '../../loader/fetch/own-read.js'
+import { createRequestFetch } from '../../loader/electron/request-fetch.js'
+import { answerRouteChallenge } from '../route/lookup-session.js'
 import { decideBeforeOwnRead } from '../route/own-read-decision.js'
 import { fetchSigningInToNames, ownFetch, ownRequestsTunnelled, signingInToProxies } from '../route/own-requests.js'
+import type { OwnFetch } from '../route/own-requests.js'
 import { fetchThroughRoute } from '../route/routed-fetch.js'
 import { namesVerifierHost, refuseWhenProxySees } from '../route/verifier-name-guard.js'
 import { readCapped } from './favicon-fetch.js'
@@ -305,7 +308,8 @@ export function createScoreProviderClient (deps: ScoreProviderDeps): ScoreProvid
 
 // net.fetch, not Node's fetch: only Chromium's stack honours the resolver rules that send `.eth`
 // and `*.orivon` to the verifier. Imported dynamically, as favicon-fetch.ts's header explains. Redirects
-// are followed because an `ipfs://` address is first served at a path that redirects to its own origin.
+// are followed because an `ipfs://` address is first served at a path that redirects to its own origin;
+// `getByHop` says who follows them.
 // `way` is how the page that asks leaves (`orivon.trust`), which the lookup then takes too.
 export async function netFetchJson (url: string, origin?: string, way?: ReadWay): Promise<FetchedJson> {
   const { net } = await import('electron')
@@ -323,7 +327,7 @@ export async function netFetchJson (url: string, origin?: string, way?: ReadWay)
   const clock = new StallClock({ firstByteMs: pace.firstWait(firstByte), stallMs: pace.stallMs(), capMs: pace.firstWait(firstByte) + pace.transferMs(MAX_SCORE_FILE_BYTES) })
   const began = Date.now()
   try {
-    const init = { credentials: 'omit', redirect: 'follow', cache: 'no-store', signal: clock.signal } as const
+    const init = { credentials: 'omit', cache: 'no-store', signal: clock.signal } as const
     // A lookup about no website (an install's check of a catalogue's feed, a list's refresh) is made for no tab: the verifier is told so on the read, and the lookups its mount makes for it are no page's.
     // The front's question that decides a name nobody has decided yet comes before the read and carries no mark, so a first read's lookup is still counted; a retry while the decision stands is not.
     const forNoTab = origin === undefined ? { background: true as const } : {}
@@ -339,7 +343,10 @@ export async function netFetchJson (url: string, origin?: string, way?: ReadWay)
       }
       // Read from the verifier, as the provider's name is, never answered by the handler of an app that happens to be served at that name.
       const sent = { ...options, headers: asOwnRead(target, Object.fromEntries(new Headers(options?.headers)), forNoTab) }
-      return direct !== undefined ? await direct.fetch(target, sent) : await fetchSigningInToNames(async (url, init) => await net.fetch(url, init))(target, sent)
+      // `net.fetch` cannot answer with the redirect itself, so a hop followed here is a `net.request`.
+      const byHop: OwnFetch | undefined = sent.redirect === 'manual' ? createRequestFetch({ net, session: direct ?? (await import('electron')).session.defaultSession, answer: answerRouteChallenge }) : undefined
+      if (direct !== undefined) return await (byHop?.(target, sent) ?? direct.fetch(target, sent))
+      return await fetchSigningInToNames(byHop ?? (async (url, init) => await net.fetch(url, init)))(target, sent)
     }
     // `ownFetch` leaves by the tunnel's own fetch while the browser is on the tunnel, which never calls `ordinary`: a read about no origin is handed the mark in its headers, once the default session's front (the tunnel's then) has decided a name nobody has.
     const marked = async (target: string, options: RequestInit): Promise<RequestInit> => {
@@ -347,7 +354,12 @@ export async function netFetchJson (url: string, origin?: string, way?: ReadWay)
       await decideBeforeOwnRead(undefined, target)
       return { ...options, headers: asOwnRead(target, Object.fromEntries(new Headers(options.headers)), forNoTab) }
     }
-    const response = routed !== undefined ? await fetchThroughRoute(net, routed, url, init.signal) : origin === undefined ? await ownFetch(ordinary)(url, await marked(url, init)) : await (direct === undefined ? signingInToProxies(ordinary) : ordinary)(url, init)
+    const leave: OwnFetch = origin === undefined
+      ? async (target, options = {}) => await ownFetch(ordinary)(target, await marked(target, options))
+      : direct === undefined ? signingInToProxies(ordinary) : ordinary
+    const response = routed !== undefined
+      ? await fetchThroughRoute(net, routed, url, init.signal)
+      : await getByHop(url, async (target, redirect) => await leave(target, { ...init, redirect }))
     clock.progress()
     if (response.status === 404) return { kind: 'missing' }
     if (!response.ok) {

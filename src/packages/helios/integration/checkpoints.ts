@@ -7,12 +7,14 @@ import { ResolutionError } from '../../../protocols/resolution/records.js'
 import { GNOSIS_ENDPOINTS, TESTNET_ENDPOINTS, ETHEREUM_ENDPOINTS } from './endpoints.js'
 import { chooseCheckpoint, parseCheckpoint, parseStoredCheckpoint } from './checkpoint.js'
 import type { Checkpoint, StoredCheckpoint } from './checkpoint.js'
-import { BOOTSTRAP_SEGMENT, CheckpointFetcher, CutShort, MalformedAnswer, NotFoundAnswer, RateLimited, fetchAgreedCheckpoint } from './checkpoint-fetch.js'
+import { BOOTSTRAP_SEGMENT, ATTEMPT_DEADLINE_MS, CheckpointFetcher, CutShort, MalformedAnswer, NotFoundAnswer, RateLimited, fetchAgreedCheckpoint } from './checkpoint-fetch.js'
 import type { BeaconGet, FetchOutcome, FetchProblem, ToldSilence } from './checkpoint-fetch.js'
 import { readClocks } from './light-client/clock.js'
 import type { ClockLead } from './light-client/clock.js'
-import { CUT_SHORT_REASON } from './light-client/helios-errors.js'
+import { CUT_SHORT_REASON, NoRecentCheckpoint } from './light-client/helios-errors.js'
 import { BEACON_SILENCE_MS } from './light-client/pace.js'
+import { DIRECT_ROUTE } from '../../../protocols/route-pace.js'
+import type { RoutePace } from '../../../protocols/route-pace.js'
 import { problemOf } from './light-client/rpc-failover.js'
 import { outcomeOf } from './light-client/server-tally.js'
 import type { ServerOutcome } from './light-client/server-tally.js'
@@ -164,11 +166,11 @@ export async function readCapped (response: Response, limit: number, arriving?: 
 }
 
 /** A GET of a beacon server's JSON, through the page's `fetch`: a 404 is an answer, and a body too large to be what was asked for, or one that stops part way, is refused. `heard` is told the answer's `Date`, `arriving` each time more of its body is in. */
-export function beaconJson (fetch: (url: string, init?: RequestInit) => Promise<Response>): BeaconGet {
+export function beaconJson (fetch: (url: string, init?: RequestInit) => Promise<Response>, route: () => RoutePace = () => DIRECT_ROUTE): BeaconGet {
   return async (url, heard, arriving) => {
     const sentAt = Date.now()
     // A cached answer would carry the time it was made, not the server's time now.
-    const response = await fetch(url, { headers: { accept: 'application/json' }, cache: 'no-store', redirect: 'error', credentials: 'omit', signal: AbortSignal.timeout(BEACON_TIMEOUT_MS) })
+    const response = await fetch(url, { headers: { accept: 'application/json' }, cache: 'no-store', redirect: 'error', credentials: 'omit', signal: AbortSignal.timeout(route().firstWait(BEACON_TIMEOUT_MS)) })
     const at = new URL(url)
     const serverMs = Date.parse(response.headers.get('date') ?? '')
     if (Number.isFinite(serverMs)) heard?.({ serverMs, sentAt, receivedAt: Date.now(), server: at.hostname })
@@ -178,7 +180,7 @@ export function beaconJson (fetch: (url: string, init?: RequestInit) => Promise<
     // A checkpoint server says 500 "block not found" for a slot it has no block for.
     if (response.status === 500 && url.endsWith('/root') && (await response.text()).slice(0, MAX_ANSWER_BYTES).includes('block not found')) throw new NotFoundAnswer(`${shown} has no block there`)
     if (!response.ok) throw new Error(`${shown} answered ${String(response.status)}`)
-    const text = await readCapped(response, url.includes(BOOTSTRAP_SEGMENT) ? MAX_BOOTSTRAP_BYTES : MAX_ANSWER_BYTES, arriving, shown)
+    const text = await readCapped(response, url.includes(BOOTSTRAP_SEGMENT) ? MAX_BOOTSTRAP_BYTES : MAX_ANSWER_BYTES, arriving, shown, route().wait(BODY_SILENCE_MS))
     try {
       return JSON.parse(text) as unknown
     } catch {
@@ -213,6 +215,8 @@ export function countedCheckpointGet (get: BeaconGet, listed: readonly string[],
 const CLOCK_SET_MS = 60_000
 
 export interface CheckpointDeps {
+  /** The pace of the route the requests travel, read at each one; absent, a direct connection's. */
+  readonly route?: () => RoutePace
   readonly network: EthereumNetwork
   /** The page's `fetch`. */
   readonly fetch: (url: string, init?: RequestInit) => Promise<Response>
@@ -239,8 +243,9 @@ export interface Checkpoints {
   /** A newer root for a client that failed to start, or undefined when the beacon servers cannot give one; a test network's client asks it at each retry (its servers bootstrap only a checkpoint finalized minutes ago). */
   readonly renew: () => Promise<string | undefined>
   /**
-   * The root for a retry of a mainnet client, which begins from the one in use until the consensus server says it has no bootstrap for it (`bootstrapMissing`): then another usable checkpoint at hand,
-   * else one fetched from the beacon servers, asked at most once in flight and not again within the wait after a failure. Undefined while the root in use stands, or nothing better can be had.
+   * The root for a retry of a mainnet client, or for the client that replaces one which stopped following: the newest usable checkpoint at hand, less those the consensus server said it has no bootstrap
+   * for (`bootstrapMissing`), else one fetched from the beacon servers, asked at most once in flight and not again within the wait after a failure. Undefined while the root the client was configured with
+   * stands, or nothing better than a refused one can be had. Rejects with `NoRecentCheckpoint` when the configured root is past its age and none newer can be had.
    */
   readonly retry: () => Promise<string | undefined>
   /** The client reported that the consensus server has no bootstrap for the root it started from: that root is not chosen again in this run. */
@@ -259,7 +264,7 @@ export interface Checkpoints {
   readonly clockLeadMs?: () => number
 }
 
-export function checkpointsOf ({ network, fetch, store, now, servers: serverChoice, test, heard, onLead }: CheckpointDeps): Checkpoints {
+export function checkpointsOf ({ network, fetch, store, now, servers: serverChoice, route = () => DIRECT_ROUTE, test, heard, onLead }: CheckpointDeps): Checkpoints {
   const chain = CHAIN_PARAMS[network]
   const standIn = network === 'mainnet' ? test : undefined
   const serversOf = serverChoice === undefined && standIn?.beaconApis === undefined
@@ -271,7 +276,7 @@ export function checkpointsOf ({ network, fetch, store, now, servers: serverChoi
         return beacon === undefined || beacon.length === 0 ? own : { ...own, checkpointBeaconApis: beacon, consensusRpc: beacon[0] as string, consensusFallbackRpcs: [], checkpointRootApis: standIn?.rootApis ?? [] }
       }
   const shipped = (): Checkpoint => standIn?.shippedAgeDays === undefined ? SHIPPED[network] : { root: standIn.shippedRoot ?? SHIPPED[network].root, timestamp: Math.floor(now() / 1000) - Math.round(standIn.shippedAgeDays * 86_400) }
-  const get = beaconJson(fetch)
+  const get = beaconJson(fetch, route)
   /** The last lead the beacon servers' time gave, and where the wall clock stood against the monotonic one then. */
   let measured: { readonly leadMs: number, readonly clock: number } | undefined
   /** Where the wall clock stood against the monotonic one when an attempt failed on a clock too far off, or on a wrong date. */
@@ -290,7 +295,15 @@ export function checkpointsOf ({ network, fetch, store, now, servers: serverChoi
   const slots = new Map<string, number>()
   /** The root the running client was started from, so that a failed bootstrap is held against the checkpoint that caused it. */
   let startedFrom: string | undefined
+  /** The checkpoint `start` last answered, which is the running client's configured one. */
+  let configured: Checkpoint | undefined
   const choose = (): ReturnType<typeof chooseCheckpoint> => chooseCheckpoint(shipped(), store.read(network), nowSeconds(), chain.maxCheckpointAgeSeconds, unserved)
+  const begins = (checkpoint: Checkpoint): string => {
+    configured = checkpoint
+    return (startedFrom = checkpoint.root)
+  }
+  /** What tells the client to begin from the root in use: nothing when that is the configured one. */
+  const inUse = (): string | undefined => startedFrom === configured?.root ? undefined : startedFrom
   /** One ask of the beacon servers: the checkpoint they agreed on, kept; or what they said was wrong. */
   const asked = async (): Promise<{ readonly checkpoint: StoredCheckpoint } | { readonly problem: FetchProblem }> => {
     const servers = serversOf?.() ?? SERVERS[network]
@@ -302,6 +315,7 @@ export function checkpointsOf ({ network, fetch, store, now, servers: serverChoi
     const found = await fetchAgreedCheckpoint(countedCheckpointGet(get, listed, heard), servers.checkpointBeaconApis, servers.consensusRpc, Math.floor(now() / 1000), {
       chain,
       unserved,
+      deadlineMs: route().firstWait(ATTEMPT_DEADLINE_MS),
       rootOnly,
       laggards: new Set(remembered && (store.beaconSilent(servers.consensusRpc) || store.beaconCut(servers.consensusRpc)) ? [servers.consensusRpc] : []),
       bootstrapFallbacks: servers.consensusFallbackRpcs ?? [],
@@ -389,12 +403,21 @@ export function checkpointsOf ({ network, fetch, store, now, servers: serverChoi
       if (startedFrom !== undefined) unserved.add(startedFrom)
     },
     retry: async () => {
-      if (startedFrom === undefined || !unserved.has(startedFrom)) return undefined
+      if (startedFrom === undefined) return undefined
+      // The newest at hand, which a client that ran for days has moved on from the one it was configured with (`note`).
       const atHand = choose()
-      if (atHand.ok) return (startedFrom = atHand.checkpoint.root)
+      if (atHand.ok) {
+        startedFrom = atHand.checkpoint.root
+        return inUse()
+      }
+      // A clock behind every checkpoint says nothing of their age: the one in use stands unless it is refused.
+      if (atHand.problem === 'clock-behind' && !unserved.has(startedFrom)) return inUse()
       const outcome = await renewed()
       const chosen = outcome.ok ? choose() : undefined
-      return chosen?.ok === true ? (startedFrom = chosen.checkpoint.root) : undefined
+      if (chosen?.ok === true) return (startedFrom = chosen.checkpoint.root)
+      // The client falls back to the root it was configured with, which must not be started from once it is past its age, refused or not.
+      if (configured !== undefined && nowSeconds() - configured.timestamp > chain.maxCheckpointAgeSeconds) throw new NoRecentCheckpoint(chain.name)
+      return undefined
     },
     start: async () => {
       forgetSetClock()
@@ -404,11 +427,11 @@ export function checkpointsOf ({ network, fetch, store, now, servers: serverChoi
         if (fresh !== undefined) return fresh.root
       }
       const choice = choose()
-      if (choice.ok) return (startedFrom = choice.checkpoint.root)
+      if (choice.ok) return begins(choice.checkpoint)
       // The beacon servers are asked through the fetcher: once at a time and not again within the wait after a failure, however often a page asks.
       const outcome = network === 'mainnet' ? await renewed() : undefined
       const fresh = outcome?.ok === true ? choose() : undefined
-      if (fresh?.ok === true) return (startedFrom = fresh.checkpoint.root)
+      if (fresh?.ok === true) return begins(fresh.checkpoint)
       if (fetcher.lastProblem() === 'wrong-date') throw new ResolutionError('unavailable', wrongDateReason(new Date(now())))
       if (fetcher.lastProblem() === 'certificate-refused') throw new ResolutionError('unavailable', UNTRUSTED_REASON)
       if (fetcher.lastProblem() === 'cut-short') throw new ResolutionError('unavailable', CUT_SHORT_REASON)

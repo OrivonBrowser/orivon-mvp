@@ -45,7 +45,7 @@ const ADDRESS_NAME = new RegExp(`^[A-Za-z0-9._~-]{1,${String(MAX_ADDRESS_NAME)}}
 /** The digits a claimed scheme's authority may end in after a colon (a chain, a port-like qualifier), kept as written for the integration's own `canonical`. */
 export const MAX_QUALIFIER_DIGITS = 10
 const QUALIFIED_ADDRESS_NAME = new RegExp(`^[A-Za-z0-9._~-]{1,${String(MAX_ADDRESS_NAME)}}:[0-9]{1,${String(MAX_QUALIFIER_DIGITS)}}$`)
-const ADDRESS = /^([A-Za-z][A-Za-z0-9]*):\/\/([^/?#\s]+)([/?#]\S*)?$/
+const ADDRESS = /^([A-Za-z][A-Za-z0-9]*):\/\/([^/?#\s]+)([/?#].*)?$/
 /** The start of address text a person reads that names its site: a scheme and its authority, or a bare name of at least two labels. */
 const SHOWN_SITE = /^(?:[a-z][a-z0-9+.-]*:\/\/[^/?#]+|[^\s/?#:.]+(?:\.[^\s/?#:.]+)+)/i
 
@@ -222,9 +222,12 @@ export class ProtocolAddresses {
     return label === undefined ? undefined : `https://${label}.${scheme}.${ADDRESS_SUFFIX}`
   }
 
-  /** `vitalik.eth` is a top-level-domain name's own origin; undefined for any other name. */
+  /**
+   * `vitalik.eth` is a top-level-domain name's own origin; undefined for any other name. A name with a colon (`name.eth:1`, an integration's
+   * chain number) is none: written into a URL, the number would be a port.
+   */
   nameOrigin (name: string): string | undefined {
-    const served = this.servedName(name)
+    const served = name.includes(':') ? undefined : this.servedName(name)
     return served?.namespace.startsWith('.') === true ? `https://${served.name}` : undefined
   }
 

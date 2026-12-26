@@ -5,6 +5,7 @@ import { createHash, sign as signWithKey } from 'node:crypto'
 import AdmZip from 'adm-zip'
 import Pbf from 'pbf'
 import { installFromStoreCrx } from '../install-store-runner.js'
+import type { InstallOutcome } from '../install-runner.js'
 import { readRegistry } from '../registry-runner.js'
 import { convertHexadecimalToIDAlphabet } from '../../../../vendor/electron-chrome-web-store/src/browser/id.js'
 import { ALWAYS_ALLOW, ALWAYS_DENY, buildCrx, fakeSession, makeRsaKeyPair, withTempDir, type KeyPair } from './install-runner-fixtures.js'
@@ -17,9 +18,10 @@ interface StoreCrx { readonly bytes: Buffer, readonly id: string, readonly publi
  * versions of the same real store extension would. `publisherKeyHash` is
  * install-runner.ts's own injectable seam (crx.test.ts's own doc on why one
  * exists): a test has no way to sign with the real Chrome Web Store's key. */
-function buildStoreCrx (manifest: Record<string, unknown>, dev: KeyPair = makeRsaKeyPair()): StoreCrx {
+function buildStoreCrx (manifest: Record<string, unknown>, dev: KeyPair = makeRsaKeyPair(), files: Record<string, unknown> = {}): StoreCrx {
   const archiveZip = new AdmZip()
   archiveZip.addFile('manifest.json', Buffer.from(JSON.stringify(manifest)))
+  for (const [path, content] of Object.entries(files)) archiveZip.addFile(path, Buffer.from(JSON.stringify(content)))
   const archive = archiveZip.toBuffer()
 
   const publisher = makeRsaKeyPair()
@@ -132,6 +134,56 @@ describe('installFromStoreCrx', () => {
     })
   })
 
+  it('refuses a first install whose download is not named as the manifest the person was shown', async () => {
+    await withTempDir(async (root) => {
+      const userDataPath = join(root, 'userData')
+      const { session } = fakeSession()
+      const crx = buildStoreCrx({ ...STORE_MANIFEST, name: 'Something Else' })
+      const outcome = await installFromStoreCrx({ userDataPath, session, prompt: ALWAYS_DENY }, crx.bytes, crx.id, JSON.stringify(STORE_MANIFEST), { skipPrompt: true, publisherKeyHash: crx.publisherKeyHash })
+      expect(outcome).toEqual({ installed: false, reason: 'the downloaded extension is not the one you were asked about' })
+      expect(readRegistry(userDataPath)).toEqual([])
+    })
+  })
+
+  it('accepts a download whose name is a message one of its own languages spells as the name shown', async () => {
+    await withTempDir(async (root) => {
+      const { session } = fakeSession()
+      const manifest = { ...STORE_MANIFEST, name: '__MSG_appName__', default_locale: 'en' }
+      const crx = buildStoreCrx(manifest, makeRsaKeyPair(), {
+        '_locales/en/messages.json': { appName: { message: 'Store Fixture' } },
+        '_locales/it/messages.json': { appName: { message: 'Esempio' } }
+      })
+      for (const [index, shown] of ['Store Fixture', 'Esempio', '__MSG_appName__'].entries()) {
+        const outcome = await installFromStoreCrx({ userDataPath: join(root, String(index)), session, prompt: ALWAYS_DENY }, crx.bytes, crx.id, JSON.stringify({ ...manifest, name: shown }), { skipPrompt: true, publisherKeyHash: crx.publisherKeyHash })
+        expect(outcome.installed, shown).toBe(true)
+      }
+    })
+  })
+
+  it('holds a first install to the name the question showed when it was not the one in the manifest', async () => {
+    await withTempDir(async (root) => {
+      const { session } = fakeSession()
+      const manifest = { ...STORE_MANIFEST, name: '__MSG_appName__', default_locale: 'en' }
+      const crx = buildStoreCrx(manifest, makeRsaKeyPair(), { '_locales/en/messages.json': { appName: { message: 'Store Fixture' } } })
+      const install = async (shownName: string): Promise<InstallOutcome> => await installFromStoreCrx({ userDataPath: join(root, shownName), session, prompt: ALWAYS_DENY }, crx.bytes, crx.id, JSON.stringify(manifest), { skipPrompt: true, shownName, publisherKeyHash: crx.publisherKeyHash })
+      expect(await install('Another Name')).toEqual({ installed: false, reason: 'the downloaded extension is not the one you were asked about' })
+      expect((await install('Store Fixture')).installed).toBe(true)
+    })
+  })
+
+  it('lets an update of an installed extension change its name', async () => {
+    await withTempDir(async (root) => {
+      const userDataPath = join(root, 'userData')
+      const { session } = fakeSession()
+      const dev = makeRsaKeyPair()
+      const first = buildStoreCrx(STORE_MANIFEST, dev)
+      await installFromStoreCrx({ userDataPath, session, prompt: ALWAYS_DENY }, first.bytes, first.id, JSON.stringify(STORE_MANIFEST), { skipPrompt: true, publisherKeyHash: first.publisherKeyHash })
+      const next = buildStoreCrx({ ...STORE_MANIFEST, name: 'Renamed', version: '1.1.0' }, dev)
+      const update = await installFromStoreCrx({ userDataPath, session, prompt: ALWAYS_DENY }, next.bytes, first.id, JSON.stringify(STORE_MANIFEST), { skipPrompt: true, publisherKeyHash: next.publisherKeyHash })
+      expect(update.installed).toBe(true)
+    })
+  })
+
   it('holds back a downloaded manifest that asks for more than the approved one, writing nothing', async () => {
     await withTempDir(async (root) => {
       const userDataPath = join(root, 'userData')
@@ -169,6 +221,29 @@ describe('installFromStoreCrx', () => {
       const next = buildStoreCrx({ ...wide, version: '1.1.0' }, dev)
       const outcome = await installFromStoreCrx({ userDataPath, session, prompt: ALWAYS_DENY }, next.bytes, first.id, JSON.stringify(narrowed), { skipPrompt: true, publisherKeyHash: next.publisherKeyHash })
       expect(outcome.installed).toBe(true)
+    })
+  })
+
+  it('does not hold back an update over a permission Orivon removes from the copy it keeps, but holds one that makes an optional one required', async () => {
+    await withTempDir(async (root) => {
+      const userDataPath = join(root, 'userData')
+      const { session } = fakeSession()
+      const dev = makeRsaKeyPair()
+      const watching = { ...STORE_MANIFEST, permissions: ['webRequest'] }
+      const first = buildStoreCrx(watching, dev)
+      const installed = await installFromStoreCrx({ userDataPath, session, prompt: ALWAYS_DENY }, first.bytes, first.id, JSON.stringify(watching), { skipPrompt: true, publisherKeyHash: first.publisherKeyHash })
+      expect(installed.installed).toBe(true)
+
+      const next = buildStoreCrx({ ...watching, version: '1.1.0' }, dev)
+      const update = await installFromStoreCrx({ userDataPath, session, prompt: ALWAYS_DENY }, next.bytes, first.id, JSON.stringify(watching), { skipPrompt: true, publisherKeyHash: next.publisherKeyHash })
+      expect(update.installed).toBe(true)
+
+      const optional = buildStoreCrx({ ...STORE_MANIFEST, version: '1.2.0', optional_permissions: ['webRequest'] }, dev)
+      const narrower = await installFromStoreCrx({ userDataPath, session, prompt: ALWAYS_DENY }, optional.bytes, first.id, JSON.stringify(watching), { skipPrompt: true, publisherKeyHash: optional.publisherKeyHash })
+      expect(narrower.installed).toBe(true)
+      const required = buildStoreCrx({ ...watching, version: '1.3.0' }, dev)
+      const widened = await installFromStoreCrx({ userDataPath, session, prompt: ALWAYS_DENY }, required.bytes, first.id, JSON.stringify(watching), { skipPrompt: true, publisherKeyHash: required.publisherKeyHash })
+      expect(widened).toEqual({ installed: false, reason: 'needs your approval: See the requests websites make' })
     })
   })
 
@@ -232,3 +307,25 @@ describe('installFromStoreCrx', () => {
 })
 
 
+
+describe('installFromStoreCrx and the version of a download', () => {
+  const { session } = fakeSession()
+  const versioned = (version: string, dev: KeyPair): StoreCrx => buildStoreCrx({ ...STORE_MANIFEST, version }, dev)
+
+  async function install (userDataPath: string, crx: StoreCrx, announcedVersion?: string): Promise<{ installed: boolean }> {
+    const ctx = { userDataPath, session, prompt: ALWAYS_ALLOW }
+    return await installFromStoreCrx(ctx, crx.bytes, crx.id, undefined, { publisherKeyHash: crx.publisherKeyHash, ...(announcedVersion === undefined ? {} : { announcedVersion }) })
+  }
+
+  it('takes a newer or the same version, refuses an older one, and one that is not the announced one', async () => {
+    await withTempDir(async (userDataPath) => {
+      const dev = makeRsaKeyPair()
+      expect((await install(userDataPath, versioned('2.0', dev))).installed).toBe(true)
+      expect((await install(userDataPath, versioned('1.9', dev))).installed).toBe(false)
+      expect((await install(userDataPath, versioned('2.0', dev))).installed).toBe(true)
+      expect((await install(userDataPath, versioned('2.1', dev), '2.2')).installed).toBe(false)
+      expect((await install(userDataPath, versioned('2.1', dev), '2.1')).installed).toBe(true)
+      expect(readRegistry(userDataPath).map((entry) => entry.version)).toEqual(['2.1'])
+    })
+  })
+})

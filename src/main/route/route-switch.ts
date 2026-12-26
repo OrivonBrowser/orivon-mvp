@@ -57,6 +57,11 @@ export interface RouteSwitch {
   /** Always undefined: no tunnel stands in for another. */
   /** Clears what a website stored in the profiles, keeping its setting, and names anew the partition it kept files in under each. False for an origin that is not a website with storage there; throws, after clearing the rest, when a profile's partition could not be named anew, and that profile is still listed so the removal can be repeated. */
   removeSiteStorage: (origin: string) => Promise<boolean>
+  /**
+   * Forgets which websites had storage in a profile, once every profile session was cleared: the list names sites visited.
+   * A record stays for an origin `kept` names (its storage was spared, or a tab still shows it) and where the website's own setting places it.
+   */
+  forgetClearedStorage: (kept: (origin: string) => boolean) => void
 }
 
 export function createRouteSwitch (routes: Pick<RouteService, 'targetOf' | 'defaultKind' | 'store' | 'controller' | 'hub'>, world: RouteSwitchWorld): RouteSwitch {
@@ -148,6 +153,13 @@ export function createRouteSwitch (routes: Pick<RouteService, 'targetOf' | 'defa
       }
       if (remains !== undefined) throw remains
       return true
+    },
+    forgetClearedStorage: (kept) => {
+      for (const profile of allProfiles()) {
+        for (const origin of store.apart(profile)) {
+          if (!kept(origin) && profileOf(store.stateOf(origin)) !== profile) store.dropApart(origin, profile)
+        }
+      }
     }
   }
 }

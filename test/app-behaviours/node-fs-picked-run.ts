@@ -62,3 +62,26 @@ export async function renameOpen (dir: string): Promise<Record<string, unknown>>
   file['final'] = await fs.promises.readFile(`${dir}/b`, 'utf8')
   return { folder, file }
 }
+
+/** What an editor does when it saves: append, write beside and rename over, remove an empty folder, and write on a file it opened to read. */
+export function editorSave (dir: string): Promise<Record<string, unknown>> {
+  return (async () => {
+    await fs.promises.mkdir(`${dir}/empty`, { recursive: true })
+    await fs.promises.writeFile(`${dir}/log.txt`, 'one\n')
+    await fs.promises.appendFile(`${dir}/log.txt`, 'two\n')
+    await fs.promises.writeFile(`${dir}/doc.txt`, 'old')
+    await fs.promises.writeFile(`${dir}/doc.txt.tmp`, 'saved')
+    await fs.promises.rename(`${dir}/doc.txt.tmp`, `${dir}/doc.txt`)
+    fs.rmdirSync(`${dir}/empty`)
+    const reader = await fs.promises.open(`${dir}/doc.txt`, 'r')
+    const refused = await code(reader.write('no'))
+    await reader.close()
+    return { refused }
+  })()
+}
+
+/** Copies a file onto itself by the two paths two picks of one folder gave. */
+export async function copyBetweenPicks (first: string, second: string): Promise<string> {
+  await code(fs.promises.copyFile(`${first}/save/doc.txt`, `${second}/save/doc.txt`))
+  return await fs.promises.readFile(`${first}/save/doc.txt`, 'utf8')
+}

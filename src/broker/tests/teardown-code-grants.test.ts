@@ -6,16 +6,19 @@ import { GrantLedger } from '../grants/grant-ledger.js'
 import { PickedPathLedger } from '../grants/picked-path-ledger.js'
 import { HandleTable } from '../handles/handles.js'
 import { integrationPrincipal } from '../policy/principal.js'
+import type { CodeGrantStorage } from '../grants/code-grant-storage.js'
+import { manifestWith } from './index.test-helpers.js'
 
 const SITE = 'https://bisq.eth'
 const INTEGRATION = integrationPrincipal(SITE, 'bisq-wallet') ?? ''
 
-function build () {
-  const codeGrants = new CodeGrantLedger({ now: () => 1 })
+function build (storage?: CodeGrantStorage) {
+  const codeGrants = new CodeGrantLedger({ storage, now: () => 1 })
+  const ledger = new GrantLedger()
   const grantsChanged = createGrantsChangeEmitter()
   const teardown = createTeardown({
     canonical: (origin) => origin,
-    ledger: new GrantLedger(),
+    ledger,
     handleTable: new HandleTable(),
     pickedPaths: new PickedPathLedger(),
     embed: { forgetScript: () => {} },
@@ -23,9 +26,10 @@ function build () {
     grants: async () => [],
     pickedPathsFor: async () => [],
     forgetPinnedManifest: () => {},
+    forgetUsage: () => {},
     codeGrants
   })
-  return { codeGrants, teardown }
+  return { codeGrants, ledger, teardown }
 }
 
 describe('Teardown and code grants', () => {
@@ -36,6 +40,15 @@ describe('Teardown and code grants', () => {
     await teardown.forgetOrigin(SITE)
     expect(codeGrants.granted(SITE)).toEqual([])
     expect(codeGrants.has(INTEGRATION, 'BTC_0_1', 'read')).toBe(true)
+  })
+
+  it('forgetOrigin fails, leaving the site registered, when its stored code grants could not be deleted', async () => {
+    const storage: CodeGrantStorage = { listPrincipals: () => [], read: () => [], write: () => {}, delete: () => { throw new Error('EACCES') } }
+    const { ledger, teardown } = build(storage)
+    const manifest = manifestWith({})
+    ledger.registerApp(SITE, manifest)
+    await expect(teardown.forgetOrigin(SITE)).rejects.toMatchObject({ code: 'internal' })
+    expect(ledger.manifestFor(SITE)).toBe(manifest)
   })
 
   it('dropOrigin closes handles and leaves every code grant, so a route change does not end a visit', async () => {

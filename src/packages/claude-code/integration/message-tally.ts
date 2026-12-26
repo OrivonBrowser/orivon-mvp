@@ -14,6 +14,7 @@ export class MessageTally {
   private readonly ended = new Set<string>()
   private readonly streamedBytes = new Map<string, number>()
   private readonly printedBytes = new Map<string, number>()
+  private readonly thoughtTokens = new Map<string, number>()
 
   get size (): number {
     return this.usageOf.size
@@ -35,6 +36,15 @@ export class MessageTally {
     this.streamedBytes.set(id, (this.streamedBytes.get(id) ?? 0) + bytes)
   }
 
+  /** Tokens of thinking a message was said to have done, with no words to count. */
+  think (id: string, tokens: number): void {
+    this.thoughtTokens.set(id, (this.thoughtTokens.get(id) ?? 0) + tokens)
+  }
+
+  private thought (id: string): number {
+    return this.thoughtTokens.get(id) ?? 0
+  }
+
   /** Bytes of the blocks the program printed whole of a message, one print for each block. */
   print (id: string, bytes: number): void {
     this.printedBytes.set(id, (this.printedBytes.get(id) ?? 0) + bytes)
@@ -48,7 +58,7 @@ export class MessageTally {
   /** What the answer has written so far, for deciding where to cut it: a message that ended by its count, one under way by its bytes at `STREAM_BYTES_PER_TOKEN` to a token. */
   estimate (): number {
     let tokens = 0
-    for (const [id, usage] of this.usageOf) tokens += this.ended.has(id) ? usage.output : Math.ceil(this.seen(id) / STREAM_BYTES_PER_TOKEN)
+    for (const [id, usage] of this.usageOf) tokens += this.ended.has(id) ? usage.output : Math.ceil(this.seen(id) / STREAM_BYTES_PER_TOKEN) + this.thought(id)
     return tokens
   }
 
@@ -76,7 +86,7 @@ export class MessageTally {
     for (const [id, usage] of this.usageOf) {
       input += usage.input
       cached += usage.cached
-      output += this.ended.has(id) ? usage.output : Math.max(usage.output, this.seen(id), id === current ? floor : 0)
+      output += this.ended.has(id) ? usage.output : Math.max(usage.output, this.seen(id) + this.thought(id), id === current ? floor : 0)
     }
     return { inputTokens: whole(input), outputTokens: whole(output), ...(cached > 0 ? { cachedInputTokens: whole(cached) } : {}) }
   }

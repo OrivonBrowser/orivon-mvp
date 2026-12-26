@@ -75,7 +75,7 @@ an answer cannot be given to a page that is no longer the one asked about. A cha
 not a navigation and still works. `page-dialogs.ts` answers a page's own `alert`, `confirm` and `prompt` (it replaces the one handler
 Electron keeps on a tab's internal dialog event for `alert` and `confirm`, and takes `prompt` from the tab's preload, which blocks on a send;
 it replies once the person has answered in the panel, or with the dismissed default when the tab navigates; a closed tab is answered as dismissed while its frame is alive; a dead renderer, Electron's cancel event or a removed frame close the panel and send no answer, because the callback for a gone frame crashes the browser process), and `signals/crashed.ts` does not call a page blocked on one unresponsive.
-`leaving-route.ts` stops a page of a routed app ([`../route/`](../route/)) that starts a navigation or a window toward an address outside the app's sessions and asks (`leaving-route-prompt.ts`) whether it goes through the person's proxy or directly: the tab moves into a temporary routed session (`repartitionView`), or the window opens as a tab in it. `install-site-sessions.ts` moves the open tabs of a website between the shared session and its own when its tunnel is turned on or off (`site-session-move.ts` decides which, `repartitionView` moves them), and `state/tunnel.ts` is the address bar's tunnel button mark. A tab can carry a tunnel choice of its own (`TabRecord.tunnelChoice`): `tab-tunnel-choice.ts` sets it (the profile is made ready, and a website the tab shows moves into the session the choice calls for), `tab-tunnel-facts.ts` (no Electron) notes the storage a visit leaves in a profile and reads the choices back for the routes and a report (counts only), `install-tab-tunnel.ts` tells `../route/tab-tunnel.ts` which tab a request belongs to, and `tab-tunnel-test-hook.ts` sets one in tests. `leave-page-prompt.ts` keeps a page that asks "Leave this page?" where it is while the panel asks, lets the next attempt
+`leaving-route.ts` stops a page of a routed app ([`../route/`](../route/)) that starts a navigation or a window toward an address outside the app's sessions and asks (`leaving-route-prompt.ts`) whether it goes through the person's proxy or directly: the tab moves into a temporary routed session (`repartitionView`), or the window opens as a tab in it. `held-route.ts` says which tabs stay in a routed session they did not ask for by their own address (a popup a routed page opened, a website opened through an app's tunnel): what such a page goes on to and opens stays there, and what would leave (an address Orivon serves, one with a session of its own that is not routed) is asked about as above. `install-site-sessions.ts` moves the open tabs of a website between the shared session and its own when its tunnel is turned on or off (`site-session-move.ts` decides which, `repartitionView` moves them), and `state/tunnel.ts` is the address bar's tunnel button mark. A tab can carry a tunnel choice of its own (`TabRecord.tunnelChoice`): `tab-tunnel-choice.ts` sets it (the profile is made ready, and a website the tab shows moves into the session the choice calls for), `tab-tunnel-facts.ts` (no Electron) notes the storage a visit leaves in a profile and reads the choices back for the routes and a report (counts only), `install-tab-tunnel.ts` tells `../route/tab-tunnel.ts` which tab a request belongs to, and `tab-tunnel-test-hook.ts` sets one in tests. `leave-page-prompt.ts` keeps a page that asks "Leave this page?" where it is while the panel asks, lets the next attempt
 through after Leave, and runs again a navigation the shell started (`tab-navigation.ts` records it). `served-address.ts` loads an `ipfs:` link at the URL its protocol serves it at, and not
 while the tab is held: a load from there is one the hold would never see.
 The main menu under the toolbar's menu button: `menu-layout.ts` lists which commands it shows and in
@@ -240,8 +240,8 @@ not `critical`.
 **[`popups.ts`](popups.ts): a popup keeps its opener's session, except into an isolated app.**
 A popup that keeps `window.opener` is Chromium's own webContents, created in its opener's
 partition, and moving it would sever `opener`, which a sign-in popup needs to report back. The
-cost is an `ADR-0018` residual (A230): until its opener closes, an open-web page an app opens this
-way runs in the app's session. It does not keep its opener when the opener's session would send
+cost is an `ADR-0018` residual (A230): an open-web page an app opens this way runs in the app's
+session, and a popup of a routed page stays there after its opener is gone (`held-route.ts`). It does not keep its opener when the opener's session would send
 the address less tunnelled than the shared session would (not through the tunnel for an address that is, as a
 direct profile or an app set to off does while the whole browser is on the tunnel): a sized
 `window.open` to such an address then opens as a window of its own, and a popup that navigates
@@ -268,15 +268,6 @@ tab: when the shell swaps a tab's web contents (a move to another session, sleep
 carries the slot to the new one, so a page cannot free slots by navigating its tabs between sessions.
 
 **A popup to the opener's own origin keeps its opener only from an app's page.** `PopupOpener.appTab` is false when the opener's view was built without the app-tab flag, which is a website's page at an origin that became an app after the page loaded (a first visit's page still open in another tab after Allow). Such a page shares its origin with the popup, so it would script the popup and use its grants: `routePopup` opens the popup as a tab of its own, as it does for another origin.
-
-**`routePopup`'s `isApp` catches a gap `targetPartition === opener.partition` alone cannot see.**
-A held grant alone puts no origin in its own partition (`ADR-0044`), and an app that runs as a website has none, so a granted,
-network-served app, such an app and an ordinary site all commonly carry `partition: undefined` -- they
-would otherwise look identical to the partition comparison above, adopting a popup from any site
-straight into a granted app's own window with `window.opener` intact. `isApp` (`routePopup`'s own
-arg, `popupTargetIsApp` in `tab-view.ts`) checks the thing the partition check cannot: a held
-grant or cache-served status, regardless of what partition either side happens to be on. It only
-fires across a real origin change -- an app opening a popup to itself is unaffected.
 
 **The same `isApp` question is asked again on did-navigate, not only at `routePopup` time.**
 `routePopup` only ever sees the URL window.open() was given; a same-origin popup that later moves
@@ -335,8 +326,7 @@ document starts out visible. The page's preload turns it into `document.visibili
 [decision log](../../../docs/decisions/decision-log.md). Limits: subframes are not told, and Chromium's
 own throttling is not what slows a hidden page, only the page backing off when it reads `hidden`.
 
-**A link of a scope's site to its scheme opens a tab beside, so the site's own page is never the one that loads the scheme.** [`scoped-links.ts`](scoped-links.ts) hands a followed link
-or a popup of a page of a site that serves a scheme on the fly to the offer of that site ([`../integrations/protocol-on-the-fly.ts`](../integrations/protocol-on-the-fly.ts)), which opens
-the served address beside the page and puts the new tab in the scope in the turn it was made in. `loadServedAddresses` in [`served-address.ts`](served-address.ts) asks it first (the
-fourth argument), and a popup asks it through the `openTab` wrapper of [`tab-view.ts`](tab-view.ts); both leave a link that no scope of the page's site serves to the ordinary path. The scope
-holds tabs by their page's number, and a tab that commits a page that is not of the scheme leaves it.
+**A link of a scope's site to its scheme opens a tab beside, so the site's own page never loads the scheme.** [`scoped-links.ts`](scoped-links.ts) hands a followed link to the site's offer
+([`../integrations/protocol-on-the-fly.ts`](../integrations/protocol-on-the-fly.ts)), which puts the new tab in the scope as it is made, under the rules of a window the page opens
+(the pop-up blocker, and the share of `popups.ts` for an open no press led to). `loadServedAddresses` ([`served-address.ts`](served-address.ts)) asks it first; a popup asks through
+the `openTab` wrapper of [`tab-view.ts`](tab-view.ts). A link no scope serves takes the ordinary path.

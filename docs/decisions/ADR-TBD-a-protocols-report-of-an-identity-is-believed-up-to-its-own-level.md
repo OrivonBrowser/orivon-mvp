@@ -46,6 +46,8 @@ address answer would otherwise stand in front of the served row.
   providers rate Level 1 pins nothing (`withoutReadersCheck`, `verifier-requests.ts`). A typed `ipns://` address names no content outright and no name leads to it, so it is not checked and not pinned.
 - A typed address whose record type fixes a content id outright (`fixedByRecord`) is known by that id once the walk marked it `verified` and named the reader that checked it (`checkedAddressContent`), as the page of a name
   leading to the same record is: a provider is asked about the id, the reader's rating holds the page, and the Delivery level reads the address as the content's own hash. Any other typed page stays under its address.
+- A service worker outlives the source that served it, so a source that declares no identity it hashes (an Arweave or torrent source, which only says which content it sent) installs none on its word alone: only a script
+  its app's declared tree names, hashed to that leaf.
 - A reader rated Level 1 holds its pages at Level 1.
 - A read by address (`orivon.fetch`, the `fetch` of a record) carries no level, so the reader's rating decides the one yes or no it gives. The host names the reader whose word is the only check of the bytes (`ServedFrom.checkedBy`)
   on the answer, and main asks the person's providers about that row on each read (`readerWordCounts`, nothing kept between reads). A reader rated Level 1 makes the read not `checked` (`orivon.fetch`, for a file and for the 404 of
@@ -76,7 +78,7 @@ address answer would otherwise stand in front of the served row.
 - The hold on a claimed scheme's page follows the same rule: a site that holds a grant given while its files were checked is held back from a page its integration serves, and a page a reader checked against its address
   lifts that hold only while the reader's word counts. The host asks main about the row that checked the page when the page is mounted (`wordLiftsHold`) and at every document (`reheldOnWord`), through the question the
   document's own word is asked with, so a reader rated Level 1 holds the page as one nothing checked is, the next document after the rating falls included. An ask that fails, a host with no way to ask and a mount stopped
-  meanwhile are a word that does not count. A name's record that leads to the same content is held by the name's walk, which does not ask the reader's rating: *provisional*, the owner's call whether that threshold applies there too.
+  meanwhile are a word that does not count. A page of a name (or of a typed DNS name) whose record leads to the same content is mounted by the name's walk, and every document of it is held the same way (`reheldOnWord`), over the transport of the row that served it.
 - *Provisional* (an open question to the owner, option A built): the threshold is "every reader except one rated Level 1". The shipped IPFS reader is unrated for a person with no Web3 Score provider (a built-in's level comes only
   from the providers' verdict on its identity, and an unrated source lends Level 2), so a stricter rule, B "a rated reader only", would turn `checked` off for every IPFS fetch by that person, which public main answers checked
   today. B is one comparison in `readerWordCounts` and a changed unit. C, a `checkedLevel` on the answer for the app to judge, is a change to `src/contracts/`, released as its own public PR first, and would leave the gate to the app.

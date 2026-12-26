@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { taggedRootOf } from '../answer-headers.js'
 import { request } from 'node:https'
 import type { AddressInfo } from 'node:net'
 import type { Server } from 'node:https'
@@ -24,6 +25,7 @@ import { GatewayPool } from '../../../gateways/gateways.js'
 import { buildDag, fakeGateways } from '../../../../packages/ipfs/library/tests/dag.test-helpers.js'
 import { routeDomains, routeNothing } from '../../../tests/name-router.test-helpers.js'
 import { rowOf, sitesOf } from './ipfs-row.test-helpers.js'
+import { NODE_ROW_ID } from '../../../../packages/ipfs/integration/tests/ipfs-rows.test-helpers.js'
 import { NOT_CONTENT, cidOf, ipfsContent } from '../../../resolution/tests/content-pointers.test-helpers.js'
 
 const ROOT = 'bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi'
@@ -181,13 +183,16 @@ async function get (path: string, options: { host?: string, servername?: string,
   })
 }
 
+/** The tag of a page the installed row served on its own word: the root, after a hash that names the row without saying which it is. */
+const tagOf = (root: string): string => `"${taggedRootOf(root, undefined, { servedFrom: { source: NODE_ROW_ID, checks: 'unchecked', failed: [] } }, { [NODE_ROW_ID]: true })}"`
+
 describe('the .eth loopback server', () => {
   it('serves a verified file with its type, a CID validator and no caching without revalidation', async () => {
     const reply = await get('/')
     expect(reply.status).toBe(200)
     expect(reply.body.toString()).toBe('<h1>home</h1>')
     expect(reply.headers['content-type']).toBe('text/html; charset=utf-8')
-    expect(reply.headers.etag).toBe(`"${ROOT}"`)
+    expect(reply.headers.etag).toBe(tagOf(ROOT))
     expect(reply.headers['cache-control']).toBe('no-cache')
     expect(reply.headers['x-content-type-options']).toBe('nosniff')
     expect(reply.headers['content-security-policy']).toBe("treat-as-public-address; frame-ancestors 'self'")
@@ -207,7 +212,7 @@ describe('the .eth loopback server', () => {
 
   it('answers a matching validator with 304 before opening anything, carrying the same CSP a full reply would', async () => {
     opened.length = 0
-    const reply = await get('/app.js', { headers: { 'if-none-match': `"${ROOT}"` } })
+    const reply = await get('/app.js', { headers: { 'if-none-match': tagOf(ROOT) } })
     expect(reply.status).toBe(304)
     expect(opened).toEqual([])
     // A copy cached from before this CSP existed must not keep revalidating under its old headers.
@@ -215,7 +220,7 @@ describe('the .eth loopback server', () => {
   })
 
   it('serves a site with no root without a validator, never cached, and ignores a validator', async () => {
-    const reply = await get('/app.js', { host: 'rootless.eth', headers: { 'if-none-match': `"${ROOT}"` } })
+    const reply = await get('/app.js', { host: 'rootless.eth', headers: { 'if-none-match': tagOf(ROOT) } })
     expect(reply.status).toBe(200)
     expect(reply.headers.etag).toBeUndefined()
     expect(reply.headers['cache-control']).toBe('no-store')
@@ -272,15 +277,15 @@ describe('the .eth loopback server', () => {
     try {
       const at = (movingServer.address() as AddressInfo).port
       const page = { 'sec-fetch-site': 'same-origin' }
-      expect((await get('/app.js', { port: at, headers: page })).headers.etag).toBe(`"${ROOT}"`)
+      expect((await get('/app.js', { port: at, headers: page })).headers.etag).toBe(tagOf(ROOT))
       points = NEXT
       clock.now = SITE_TTL_MS + 1
       await get('/app.js', { port: at, headers: page })
       await new Promise((resolve) => setTimeout(resolve, 20))
-      expect((await get('/app.js', { port: at, headers: page })).headers.etag).toBe(`"${ROOT}"`)
+      expect((await get('/app.js', { port: at, headers: page })).headers.etag).toBe(tagOf(ROOT))
       const install = await get('/app.js', { port: at, headers: { 'x-orivon-content-root': NEXT } })
       expect(install.status).toBe(200)
-      expect(install.headers.etag).toBe(`"${NEXT}"`)
+      expect(install.headers.etag).toBe(tagOf(NEXT))
       const fromPage = await get('/app.js', { port: at, headers: { ...page, 'x-orivon-content-root': NEXT } })
       expect(fromPage.status).toBe(409)
       expect(fromPage.body.toString()).toContain(`now points to ${ROOT}`)
@@ -332,7 +337,7 @@ describe('the .eth loopback server', () => {
     expect(page.headers['content-type']).toBe('text/html; charset=utf-8')
     expect(page.headers['x-content-type-options']).toBe('nosniff')
     expect(page.headers['content-security-policy']).toBe("default-src 'none'; style-src 'unsafe-inline'; treat-as-public-address; frame-ancestors 'self'")
-    expect(page.headers.etag).toBe(`"${ROOT}"`)
+    expect(page.headers.etag).toBe(tagOf(ROOT))
   })
 
   it('answers a listing whole and without ranges, whatever range or method asks', async () => {
@@ -348,6 +353,20 @@ describe('the .eth loopback server', () => {
     expect(head.body.length).toBe(0)
     expect(Number(head.headers['content-length'])).toBe(whole.body.length)
     expect(Number(whole.headers['content-length'])).toBe(whole.body.length)
+  })
+
+  it('serves a range made for the version it has, and the whole file for one made for another', async () => {
+    const whole = await get('/app.js')
+    const etag = String(whole.headers.etag)
+    expect((await get('/app.js', { headers: { range: 'bytes=1-3', 'if-range': etag } })).status).toBe(206)
+    for (const other of ['"an-earlier-version"', `W/${etag}`, 'Tue, 15 Nov 1994 12:45:26 GMT']) {
+      const reply = await get('/app.js', { headers: { range: 'bytes=1-3', 'if-range': other } })
+      expect(reply.status).toBe(200)
+      expect(reply.headers['content-range']).toBeUndefined()
+      expect(reply.body.equals(whole.body)).toBe(true)
+    }
+    // Nothing to resume into: an earlier version's offset past this one's end is not an error.
+    expect((await get('/app.js', { headers: { range: 'bytes=10-20', 'if-range': '"an-earlier-version"' } })).status).toBe(200)
   })
 
   it('serves a byte range, and refuses an unsatisfiable one', async () => {

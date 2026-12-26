@@ -30,8 +30,7 @@ export function shortcutsDomain (service: ShortcutService): InternalDomain {
           service.clear(id)
           return undefined
         case 'reset':
-          service.reset(id)
-          return undefined
+          return service.reset(id)
         case 'resetAll':
           service.resetAll()
           return undefined

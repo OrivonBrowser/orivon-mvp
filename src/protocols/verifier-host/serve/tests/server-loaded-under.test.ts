@@ -1,4 +1,5 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import { taggedRootOf } from '../answer-headers.js'
 import { request } from 'node:https'
 import type { AddressInfo } from 'node:net'
 import type { Server } from 'node:https'
@@ -8,7 +9,8 @@ import type { MountedSite, NameResolver } from '../../../resolution/providers.js
 import { ProtocolRegistry } from '../../../registry.js'
 import { defineProtocol } from '../../../protocol.js'
 import { ENS } from '../../../tests/ens-descriptor.js'
-import { CHECKED_BY_HEADER, CONTENT_ROOT_HEADER, FETCH_READ_HEADER, LOADED_UNDER_HEADER, SERVICE_WORKER_HEADER, VERIFIER_PAGE_HEADER } from '../../../../loader/fetch/content-root.js'
+import { CHECKED_BY_HEADER, CONTENT_ROOT_HEADER, FETCH_READ_HEADER, LOADED_UNDER_HEADER, SERVICE_WORKER_HEADER, VERIFIER_PAGE_HEADER, EXPECT_LEAF_HEADER } from '../../../../loader/fetch/content-root.js'
+import { leafOf } from '../../../../loader/leaf-hash.js'
 import { createRunCertificate } from '../certificate.js'
 import { createVerifierServer } from '../server.js'
 import type { ServedSites, SiteRecord } from '../sites.js'
@@ -35,12 +37,15 @@ const record = (site: MountedSite): SiteRecord => ({ site, resolver: 'stub', mou
 
 /** By host: a site its node checked, a site a plain HTTP server served, and a site some other server served. */
 const READER = 'https://reader.example#ipfs@ipfs'
+const MIRROR = 'https://mirror.example#mirror'
 const mounted: Record<string, SiteRecord> = {
   'checked.eth': record(mount({ servedFrom: { source: 'ipfs-node', checks: 'verified' } })),
   'reader.eth': record(mount({ servedFrom: { source: READER, checks: 'verified', checkedBy: { id: READER, name: 'Reader' } } })),
   'reader-lacking.eth': record(lacking({ servedFrom: { source: READER, checks: 'verified', checkedBy: { id: READER, name: 'Reader' } } })),
   'checked-lacking.eth': record(lacking({ servedFrom: { source: 'ipfs-node', checks: 'verified' } })),
   'secure-lacking.eth': record(lacking({ servedFrom: { source: 'https', checks: 'unchecked' } })),
+  'unproven.eth': record(mount({ servedFrom: { source: 'ipfs-node', checks: 'verified' }, pointers: [{ step: 'contenthash', name: 'unproven.eth', pointer: ipfsContent(ROOT), provenance: { via: 'chain', block: 1, offchain: false, answeredBy: { id: 'n1', provider: 'Some node', proven: false } } }] })),
+  'mirror.eth': record(mount({ servedFrom: { source: MIRROR, checks: 'verified', checkedBy: { id: MIRROR, name: 'Mirror' } } })),
   'plain.eth': record(mount({ root: undefined, servedFrom: { source: 'http', checks: 'unprotected' }, ddoc: () => ({ status: 'unchecked', refusals: [] }) })),
   'secure.eth': record(mount({ root: undefined, servedFrom: { source: 'https', checks: 'unchecked' }, ddoc: () => ({ status: 'unchecked', refusals: [] }) }))
 }
@@ -51,7 +56,12 @@ const sites: ServedSites = {
 
 const nameRecord: NameRecord = { type: 'contenthash', pointer: ipfsContent(ROOT), provenance: { via: 'fixture' } }
 const resolver: NameResolver = { id: 'stub', namespaces: ['.eth'], resolve: async () => [nameRecord] }
-const registry = new ProtocolRegistry([defineProtocol(ENS, { resolvers: [resolver], sources: [] })])
+/** A reader that hashes every block of what it reads, and a source that only says which content it sent. */
+const stub = { id: 'stub', supports: () => true, mount: async (): Promise<MountedSite> => mount({}) }
+const registry = new ProtocolRegistry([defineProtocol(ENS, { resolvers: [resolver], sources: [
+  { row: READER, gatherer: stub, installed: { type: 'ipfs', name: 'Reader', checksIdentity: true } },
+  { row: MIRROR, gatherer: stub, installed: { type: 'arw', name: 'Mirror' } }
+] })])
 let server: Server
 let port: number
 /** Main's answer to "does this reader's word count": every reader's does, as a reader nobody has rated lends Level 2, until a test says another reader is rated Level 1. */
@@ -80,11 +90,23 @@ async function get (host: string, headers: Record<string, string> = {}, path = '
 
 const DOCUMENT = { 'sec-fetch-site': 'none', 'sec-fetch-mode': 'navigate', 'sec-fetch-dest': 'document' }
 
+const readerTag = `"${taggedRootOf(ROOT, undefined, { servedFrom: { source: READER, checks: 'unchecked', failed: [] } }, { [READER]: true })}"`
+
 describe('how the files of a tab\'s page were served, said on the answers the verifier gives', () => {
   it('names the document\'s load by what checked it: its node, a plain HTTP server, another server', async () => {
     expect((await get('checked.eth', DOCUMENT)).headers[LOADED_UNDER_HEADER]).toBe('checked')
     expect((await get('plain.eth', DOCUMENT)).headers[LOADED_UNDER_HEADER]).toBe('unchecked-http')
     expect((await get('secure.eth', DOCUMENT)).headers[LOADED_UNDER_HEADER]).toBe('unchecked-https')
+  })
+
+  it('holds a name\'s page its reader checked for a site that holds grants, once that reader\'s word does not count', async () => {
+    const hold = { ...DOCUMENT, 'x-orivon-hold-unchecked': 'https' }
+    expect((await get('reader.eth', hold)).status).toBe(200)
+    rated = () => false
+    expect((await get('reader.eth', hold)).status).toBe(503)
+    expect((await get('reader.eth', { ...DOCUMENT, 'x-orivon-hold-unchecked': 'node' })).status).toBe(200)
+    expect((await get('reader.eth', DOCUMENT)).status).toBe(200)
+    expect((await get('checked.eth', hold)).status).toBe(200)
   })
 
   it('says it on the answer that tells the browser its copy is current, which is the page the tab then shows', async () => {
@@ -125,7 +147,7 @@ describe('how the files of a tab\'s page were served, said on the answers the ve
     expect(whole.headers[LOADED_UNDER_HEADER]).toBe('checked')
     expect(whole.headers[CHECKED_BY_HEADER]).toBe(encodeURIComponent(READER))
     expect((await get('reader.eth', { ...file, range: 'bytes=0-3' }, '/app.js')).headers[CHECKED_BY_HEADER]).toBe(encodeURIComponent(READER))
-    const current = await get('reader.eth', { ...file, 'if-none-match': `"${ROOT}"` }, '/app.js')
+    const current = await get('reader.eth', { ...file, 'if-none-match': readerTag }, '/app.js')
     expect(current.status).toBe(304)
     expect(current.headers[CHECKED_BY_HEADER]).toBe(encodeURIComponent(READER))
     expect((await get('reader.eth', file, '/app.js', 'HEAD')).headers[CHECKED_BY_HEADER]).toBe(encodeURIComponent(READER))
@@ -139,7 +161,7 @@ describe('how the files of a tab\'s page were served, said on the answers the ve
     expect(whole.headers[LOADED_UNDER_HEADER]).toBe('checked')
     expect(whole.headers[CHECKED_BY_HEADER]).toBeUndefined()
     expect((await get('reader.eth', file, '/app.js')).headers[CHECKED_BY_HEADER]).toBeUndefined()
-    const current = await get('reader.eth', { ...file, 'if-none-match': `"${ROOT}"` }, '/app.js')
+    const current = await get('reader.eth', { ...file, 'if-none-match': readerTag }, '/app.js')
     expect(current.status).toBe(304)
     expect(current.headers[CHECKED_BY_HEADER]).toBeUndefined()
     expect((await get('reader.eth', file, '/app.js', 'HEAD')).headers[CHECKED_BY_HEADER]).toBeUndefined()
@@ -151,7 +173,7 @@ describe('how the files of a tab\'s page were served, said on the answers the ve
     expect(whole.headers[LOADED_UNDER_HEADER]).toBe('unchecked-https')
     expect(whole.headers[CHECKED_BY_HEADER]).toBeUndefined()
     const file = { 'sec-fetch-site': 'same-origin', 'sec-fetch-mode': 'no-cors', 'sec-fetch-dest': 'script', [FETCH_READ_HEADER]: '1' }
-    const current = await get('reader.eth', { ...file, 'if-none-match': `"${ROOT}"` }, '/app.js')
+    const current = await get('reader.eth', { ...file, 'if-none-match': readerTag }, '/app.js')
     expect(current.status).toBe(304)
     expect(current.headers[LOADED_UNDER_HEADER]).toBe('unchecked-https')
     expect(current.headers[CHECKED_BY_HEADER]).toBeUndefined()
@@ -198,6 +220,32 @@ describe('how the files of a tab\'s page were served, said on the answers the ve
     expect(worker.status).toBe(403)
     const file = await get('reader.eth', { 'sec-fetch-site': 'same-origin', 'sec-fetch-mode': 'no-cors', 'sec-fetch-dest': 'script', ...read }, '/app.js')
     expect(file.headers[LOADED_UNDER_HEADER]).toBe('checked')
+  })
+
+  it('installs a service worker only for a load that was checked: not one a node that proves nothing pointed at', async () => {
+    const worker = { 'sec-fetch-site': 'same-origin', 'sec-fetch-mode': 'same-origin', 'sec-fetch-dest': 'serviceworker', [SERVICE_WORKER_HEADER]: 'script' }
+    expect((await get('unproven.eth', worker, '/sw.js')).status).toBe(403)
+    expect((await get('checked.eth', worker, '/sw.js')).status).toBe(200)
+  })
+
+  it('names in a page\'s tag the installed source that served it, so another source\'s page is never answered from a copy of this one', async () => {
+    const [reader, mirror, plain] = await Promise.all(['reader.eth', 'mirror.eth', 'checked.eth'].map(async (host) => (await get(host, DOCUMENT)).headers.etag))
+    expect(plain).toBe(`"${ROOT}"`)
+    expect(reader).not.toBe(plain)
+    expect(reader).toMatch(new RegExp(`^"[0-9a-f]{12}/${ROOT}"$`))
+    // The page reads its own tag, which does not say which integration the person has.
+    expect(reader).not.toContain(READER)
+    expect(mirror).not.toBe(reader)
+    expect((await get('mirror.eth', { ...DOCUMENT, 'if-none-match': reader as string })).status).toBe(200)
+    expect((await get('reader.eth', { ...DOCUMENT, 'if-none-match': reader as string })).status).toBe(304)
+  })
+
+  it('lets the word of a source that hashes nothing install no service worker, unless a declared leaf names the script', async () => {
+    const worker = { 'sec-fetch-site': 'same-origin', 'sec-fetch-mode': 'same-origin', 'sec-fetch-dest': 'serviceworker', [SERVICE_WORKER_HEADER]: 'script' }
+    expect((await get('mirror.eth', worker, '/sw.js')).status).toBe(403)
+    expect((await get('reader.eth', worker, '/sw.js')).status).toBe(200)
+    const leaf = await leafOf('/sw.js', PAGE.length, [PAGE])
+    expect((await get('mirror.eth', { ...worker, [EXPECT_LEAF_HEADER]: leaf }, '/sw.js')).status).toBe(200)
   })
 
   it('takes the reader from the load and never from the request', async () => {

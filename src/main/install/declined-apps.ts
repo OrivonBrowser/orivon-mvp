@@ -61,6 +61,16 @@ export class DeclinedApps {
     return false
   }
 
+  /** Forgets every origin recorded. A failed write puts them back, as `remove` does. */
+  clear (): boolean {
+    if (this.origins.size === 0) return true
+    const before = [...this.origins]
+    this.origins.clear()
+    if (this.persist()) return true
+    for (const origin of before) this.origins.add(origin)
+    return false
+  }
+
   private persist (): boolean {
     if (this.filePath === undefined) return true
     try {

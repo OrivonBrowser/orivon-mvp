@@ -43,6 +43,7 @@ function setup (over: Partial<PermissionsApiDeps> = {}, manifest: Record<string,
     ask,
     identity: async () => ({ name: 'Tidy Tabs', icon: undefined }),
     nag: createNagLimit(),
+    takeGesture: () => true,
     ...over
   })
   const event = (type: 'frame' | 'service-worker' = 'frame'): ApiEvent => ({ type, sender: undefined, extension: { id: ID, manifest } })
@@ -78,6 +79,12 @@ describe('parseRequest', () => {
 })
 
 describe('permissions.request', () => {
+  it('raises no sheet on the page\'s own word that the person acted, when the browser saw no input', async () => {
+    const { call, ask } = setup({ takeGesture: () => false })
+    await expect(call('permissions.request', { permissions: ['history'] }, true)).rejects.toThrow(GESTURE_ERROR)
+    expect(ask).not.toHaveBeenCalled()
+  })
+
   it('resolves true without asking when everything is held', async () => {
     const { call, ask } = setup()
     expect(await call('permissions.request', { permissions: ['storage'], origins: ['https://required.example/*'] }, false)).toBe(true)
@@ -121,11 +128,11 @@ describe('permissions.request', () => {
     })
   })
 
-  it('cuts a very long name at a hundred and twenty characters', async () => {
+  it('cuts a very long name at seventy-five characters', async () => {
     const { call, ask } = setup({ identity: async () => ({ name: 'N'.repeat(200), icon: undefined }) })
     await call('permissions.request', { permissions: ['history'] }, true)
     const shown = (ask.mock.calls[0] as unknown as [unknown, unknown, { name: string }])[2].name
-    expect(shown).toHaveLength(120)
+    expect(shown).toHaveLength(75)
     expect(shown.endsWith('…')).toBe(true)
   })
 
@@ -136,12 +143,12 @@ describe('permissions.request', () => {
     expect(shown).toBe('Ori\\u{202e}von\\u{200b} Tabs\\u{2066} \\u{2800}\\u{3164}')
   })
 
-  it('counts the 120 characters of a name as they are drawn, and never cuts a spelling', async () => {
+  it('counts the 75 characters of a name as they are drawn, and never cuts a spelling', async () => {
     const { call, ask } = setup({ identity: async () => ({ name: `Tabs${'\u2800'.repeat(60)}`, icon: undefined }) })
     await call('permissions.request', { permissions: ['history'] }, true)
     const shown = (ask.mock.calls[0] as unknown as [unknown, unknown, { name: string }])[2].name
-    expect(shown.length).toBeLessThanOrEqual(120)
-    expect(shown).toBe(`Tabs${'\\u{2800}'.repeat(14)}\u2026`)
+    expect(shown.length).toBeLessThanOrEqual(75)
+    expect(shown).toBe(`Tabs${'\\u{2800}'.repeat(8)}\u2026`)
   })
 
   it('on Allow stores the grant, emits onAdded and applies the manifest quietly', async () => {
@@ -194,7 +201,7 @@ describe('permissions.request', () => {
       extensions: () => undefined,
       session: { extensions: { getExtension: () => null } }
     } as unknown as ExtensionApiContext, {
-      target: () => ({ window: {} as never, tabId: 't' }), ask: async () => true, identity: async () => ({ name: 'x', icon: undefined }), nag: createNagLimit()
+      target: () => ({ window: {} as never, tabId: 't' }), ask: async () => true, identity: async () => ({ name: 'x', icon: undefined }), nag: createNagLimit(), takeGesture: () => true
     })
     const event: ApiEvent = { type: 'frame', sender: undefined, extension: { id: ID, manifest: MANIFEST } }
     expect(await (handlers.get('permissions.request') as Handler)(event, { permissions: ['history'] }, true)).toBe(false)

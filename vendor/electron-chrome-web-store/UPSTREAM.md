@@ -142,6 +142,31 @@
     Reason: Orivon makes these requests as it makes its own, through the tunnel while the whole
     browser is on one.
 
+13. **A session may take no install.** `src/browser/index.ts`, `types.ts` and `api.ts`: `installRefusal`, the
+    words every install from that session's store page is answered with, before the icon is read or the person
+    asked. Reason: the store page has its API in every session, and an install goes to one of them.
+
+14. **A version has four parts.** `src/browser/utils.ts`: `compareVersions` compares all four. Reason: an
+    update that moved only the fourth was never offered.
+
+15. **The icon is read from the store's own hosts only.** `src/browser/api.ts`: an `iconUrl` that is
+    not `data:`, or https on the store or Google's picture hosts, is refused, and the read follows no
+    redirect. Reason: the page names the address and it is read before the person is asked.
+16. **A removal that did not happen is not announced.** `src/browser/types.ts`, `installer.ts` and `api.ts`:
+    the host's `uninstall` answers whether it removed anything, and only then is `onUninstalled` sent and
+    success answered. Reason: the person can cancel Orivon's question.
+17. **A failed update check is reported as failed.** `src/browser/updater.ts`: an HTTP error, an answer that is
+    not the expected one, and an `error-` status for one extension reach `onUpdateCheck` as `error`. Reason: they
+    were recorded as up to date.
+
+18. **An update is what was announced.** `src/browser/updater.ts`, `installer.ts` and `types.ts`: only an https
+    download address is taken, the bytes must have the announced `hash_sha256`, and `installCrx` is given the
+    announced version. Reason: an older release signed by the same keys passes every signature check.
+
+19. **One install of an extension at a time.** `src/browser/api.ts`: `beginInstall` marks the id before it asks
+    and only the call that marked it unmarks it. Reason: a refused second call removed the first call's mark, and
+    two quick presses asked twice.
+
 Nothing else changed; upstream code is not reformatted.
 
 ## Native-code check

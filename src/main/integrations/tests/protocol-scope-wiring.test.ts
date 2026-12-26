@@ -7,6 +7,7 @@ vi.mock('electron', () => ({ app: { on: (_event: string, handler: (event: unknow
 vi.mock('../../shell/question/ask-question.js', () => ({ askQuestion: vi.fn() }))
 vi.mock('../../sessions/permission-gate.js', () => ({ configureProtocolOffer: vi.fn() }))
 vi.mock('../../shell/scoped-links.js', () => ({ configureScopedLinks: vi.fn() }))
+vi.mock('../../shell/page-started-load.js', () => ({ loadForPage: vi.fn() }))
 vi.mock('../../install/dialog-caller.js', () => ({ dialogCallerFor: vi.fn(() => undefined) }))
 vi.mock('../../site-settings/site-popups.js', () => ({ sitePopups: { personInput: () => true, spendInput: () => () => {} } }))
 vi.mock('../../verifier/protocol-scopes-store.js', () => ({ protocolScopes: {} }))
@@ -15,6 +16,8 @@ vi.mock('../../../protocols/address.js', async (importOriginal) => ({ ...await i
 const { installProtocolScopes } = await import('../protocol-scope-wiring.js')
 const { ADD_TO_BROWSER_FRAGMENT } = await import('../../../protocols/verifier-host/protocol.js')
 const { onTheFlySinks } = await import('../on-the-fly-sinks.js')
+const { loadForPage } = await import('../../shell/page-started-load.js')
+const { configureScopedLinks } = await import('../../shell/scoped-links.js')
 
 const SITE = 'https://site.example'
 const SCOPE = { origin: SITE, declarationId: 'peers', name: 'Peers' }
@@ -45,5 +48,18 @@ describe('the failure of the install a press of Add to browser asked for', () =>
 
   it('is written as it is in any other session', async () => {
     expect(await pressed(false)).toContain('site.example')
+  })
+})
+
+describe('a link opened beside the page, in its scope', () => {
+  it('takes the cookies a load that page started would', () => {
+    const opened = { id: 9 }
+    const scopes = { navigated: () => {}, gone: () => {}, claimOf: () => SCOPE, scopeOfTab: () => undefined, forAddress: () => ({ token: 't' }), join: () => true }
+    installProtocolScopes({ openTabs: { open: () => opened } } as never, () => undefined, { onceEmpty: () => {} } as never, onTheFlySinks(false).failed, scopes as never)
+    const openScoped = vi.mocked(configureScopedLinks).mock.lastCall![0]
+
+    openScoped('peers://thing', { tab: { id: 7, getURL: () => `${SITE}/page` } as never, origin: SITE, admit: () => () => {} })
+
+    expect(loadForPage).toHaveBeenCalledWith(opened, `${SITE}/page`, 'peers://thing')
   })
 })

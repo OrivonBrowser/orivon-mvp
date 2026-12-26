@@ -7,6 +7,7 @@ import type { HostBridge } from './integration-host-surface.js'
 import type { SurfaceBuilders } from './surface/main-world-bridges.js'
 
 export function installHostApi (bridge: HostBridge, target: { orivonIntegration?: unknown } = typeof window === 'undefined' ? {} : window as unknown as { orivonIntegration?: unknown }, callsOnly = false): void {
+  'strict in the page'
   /** A real `Error` carrying the code, as the page would have thrown it. */
   const revive = (error: unknown, fallback = 'unavailable'): Error => {
     let code = fallback

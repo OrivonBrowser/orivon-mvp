@@ -1,7 +1,7 @@
 // An Account that holds the camera grant, in its hidden host and in its panel. The panel of a sheet that shows it is given a video track when
 // it asks, with no question, and the line over the panel says the camera is on from then until the panel ends; the hidden host, the
 // microphone (alone or beside the camera), the screen, a frame inside the panel and an Account that does not declare the camera are
-// refused; switching the grant off closes the panel and ends the host, and a later request is read from the ledger again. A generated
+// refused; switching the grant off closes the panel and ends the host, the sheet showing its own details, and a later request is read from the ledger again. A generated
 // camera stands in for the device; the flag that skips the permission question is never used.
 //
 //   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-integration-camera.test.ts
@@ -96,10 +96,12 @@ it('[app:account-panel-camera-grant-switch-ends-it] [app:account-devices-and-cam
     expect(await askFromPanel(first.panel, 'cam')).toBe('tracks:video:live')
     expect(await bandWhen(first.sheet, true)).toBe(CAMERA_LINE)
 
-    // The camera the panel holds is not left running: the panel closes, its line stops saying the camera is on, and the host leaves.
+    // The camera the panel holds is not left running: the panel closes, the sheet drops its box and its line for the browser's own details, and the host leaves.
     await seam(app, 'setGrant', PRINCIPAL, 'capability:media.camera', false)
     expect(await panelGone(app)).toBe(true)
-    expect(await bandWhen(first.sheet, false)).toBe(PLAIN_LINE)
+    expect(await bandWhen(first.sheet, false)).toBe('')
+    expect(await first.sheet.locator('.cs-body-panel').count()).toBe(0)
+    expect(await first.sheet.locator('.cs-body-details').count()).toBe(1)
     expect(await waitFor(async () => !(await seam<string[]>(app, 'live')).includes(PRINCIPAL), 30_000)).toBe(true)
     await finishConfirm(app, first.n)
 

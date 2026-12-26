@@ -24,6 +24,7 @@ vi.mock('electron', () => ({
   session: {
     defaultSession: {
       setCertificateVerifyProc: vi.fn(),
+      cookies: { on: vi.fn(), get: async () => [] },
       clearStorageData: async (options: unknown) => { workers.cleared.push(options); await new Promise<void>((resolve) => { workers.release = resolve }) }
     }
   },
@@ -77,7 +78,7 @@ describe("the verifier subsystem and the person's choice of where each site load
   it("stamps the choice for the site a request names on the requests of every session, and strips what a page set itself", async () => {
     const { loadChoices } = await launch()
     const { announceWebsiteSession } = await import('../../sessions/website-sessions.js')
-    announceWebsiteSession({} as never, 'nym')
+    announceWebsiteSession({ cookies: { on: vi.fn(), get: async () => [] } } as never, 'nym')
     expect(stamps.run).toHaveLength(2)
     await decidedContent('pick.eth', 'plain.eth')
     loadChoices().setFrom('https://pick.eth', SWARM_ROW)

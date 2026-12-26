@@ -60,6 +60,8 @@ export interface ExplainedCall {
   readonly grantsPower: boolean
   /** The data of each item of the `calls` parameter, when the function names one: the calls it makes to the same contract, still to be explained. */
   readonly calls?: readonly Uint8Array[]
+  /** The name of the `calls` parameter, whose value is the calls above and no value of its own to draw. */
+  readonly callsParam?: string
 }
 
 export type FunctionCheck =
@@ -215,7 +217,7 @@ export function explainCall (fn: ExplainableFunction, calldata: Uint8Array): Exp
     call: {
       selector: fn.selector, signature: fn.signature, name, rows, does,
       ...(fn.note !== undefined && { note: fn.note }), movesValue: fn.movesValue, grantsPower: fn.grantsPower,
-      ...(calls !== undefined && { calls: itemsOf(decoded.values[calls]) })
+      ...(calls !== undefined && { calls: itemsOf(decoded.values[calls]), callsParam: fn.params[calls] })
     }
   }
 }

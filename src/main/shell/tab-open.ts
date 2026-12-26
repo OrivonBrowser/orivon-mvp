@@ -14,6 +14,7 @@ import type { IntegrationDashboard } from '../newtab/dashboard-choice.js'
 import type { BuiltTab, TabFactory } from './tab-factory.js'
 import type { TabRecord } from './tab-types.js'
 import type { TabTunnelChoice } from '../route/tab-tunnel.js'
+import type { HeldRoute } from './held-route.js'
 
 export interface TabOpenerHost {
   add: (id: string, record: TabRecord) => void
@@ -23,6 +24,8 @@ export interface TabOpenerHost {
   atCapacity: () => boolean
   activeId: () => string | null
   records: () => Iterable<readonly [string, TabRecord]>
+  /** Whether this is a kiosk's window, which shows its one page and none of the browser's own. */
+  kiosk?: () => boolean
   /** A tab opened on the start page, in front: where the keyboard goes is decided for it (./new-tab-focus.ts). Absent in tests. */
   freshTabInFront?: (id: string, contents: WebContents) => void
   /** Tells the person a local file was not opened because this copy of Orivon cannot open one safely. Absent in tests. */
@@ -61,10 +64,10 @@ export class TabOpener {
   /** A same-origin blob: URL a no-guest popup open wants (popups.ts's own doc), directly in
    * `partition` -- the opener's own; skips `createTab`'s partitionForTarget/sanitizeDirectUrl,
    * neither of which fits a URL with no origin of its own that nobody could ever type. */
-  openBlobTab (url: string, partition: string | undefined, active = true, loadOptions?: LoadURLOptions, tunnelChoice?: TabTunnelChoice): string {
+  openBlobTab (url: string, partition: string | undefined, active = true, loadOptions?: LoadURLOptions, tunnelChoice?: TabTunnelChoice, held?: HeldRoute): string {
     if (this.host.atCapacity()) return this.host.activeId() ?? ''
-    if (deferUntilWebReady(() => { this.openBlobTab(url, partition, active, loadOptions, tunnelChoice) })) return this.host.activeId() ?? ''
-    return this.addAndShow(this.factory.blob(url, partition, tunnelChoice), active, loadOptions)
+    if (deferUntilWebReady(() => { this.openBlobTab(url, partition, active, loadOptions, tunnelChoice, held) })) return this.host.activeId() ?? ''
+    return this.addAndShow(this.factory.blob(url, partition, tunnelChoice, held), active, loadOptions)
   }
 
   /** A local file in a new tab of its local-files session, whole (query and fragment kept). Undefined for a URL `localFileKey` refuses, at MAX_TABS, and unless the binary's
@@ -93,15 +96,18 @@ export class TabOpener {
     return built === undefined ? undefined : this.addAndShow(built, active)
   }
 
-  /** createTab() for a trusted caller (the extension host): skips the sanitizeDirectUrl gate that refuses chrome-extension: outright, since its own policy already checked `target`. `partition` is the session the page must run in when the caller names one (a profile's, for a page of an extension in it, or the one `tunnelChoice` calls for). A `target` before web pages may load opens when they may, and this answers undefined, as at the limit. */
-  openTrusted (target?: string, partition?: string, tunnelChoice?: TabTunnelChoice): [string, WebContents] | undefined {
+  /** createTab() for a trusted caller (the extension host): skips the sanitizeDirectUrl gate that refuses chrome-extension: outright, since its own policy already checked `target`. `partition` is the session the page must run in when the caller names one (a profile's, for a page of an extension in it, or the one `tunnelChoice` calls for). A `target` before web pages may load opens when they may, and this answers undefined, as at the limit. `active: false` leaves the tab behind. */
+  openTrusted (target?: string, partition?: string, tunnelChoice?: TabTunnelChoice, active = true): [string, WebContents] | undefined {
     if (this.host.atCapacity()) return undefined
-    if (target !== undefined && deferUntilWebReady(() => { this.openTrusted(target, partition, tunnelChoice) })) return undefined
+    if (target !== undefined && deferUntilWebReady(() => { this.openTrusted(target, partition, tunnelChoice, active) })) return undefined
     const built = target === undefined ? this.factory.content() : this.factory.trusted(target, partition, tunnelChoice)
     this.host.add(built.id, built.record)
     void built.record.view.webContents.loadURL(built.target)
-    this.host.activate(built.id)
-    if (target === undefined) this.host.freshTabInFront?.(built.id, built.record.view.webContents)
+    if (!active) this.host.changed()
+    else {
+      this.host.activate(built.id)
+      if (target === undefined) this.host.freshTabInFront?.(built.id, built.record.view.webContents)
+    }
     return [built.id, built.record.view.webContents]
   }
 
@@ -122,6 +128,8 @@ export class TabOpener {
    * website's `window.open` reaches `createTab`, which refuses an `orivon:`
    * URL. Its view stays on its page (./pages/internal-tab.ts). */
   openInternal (requested: InternalPageId, requestedPath = '/'): void {
+    // No card, sheet or link of a kiosk may leave its page for one that changes the person's browser.
+    if (this.host.kiosk?.() === true) return
     // A page asked for by a place a name stands for (a built-in package's page) opens as that place.
     const { page, path } = canonicalAddress(requested, requestedPath)
     const url = internalUrl(page, path)
@@ -140,8 +148,8 @@ export class TabOpener {
   }
 
   /** A popup Chromium already created (./popups.ts); it navigates itself. `active` -- `addAndShow`'s doc. */
-  adoptPopup (view: WebContentsView, partition: string | undefined, active = true, tunnelChoice?: TabTunnelChoice): void {
-    const { id, record } = this.factory.popup(view, partition, tunnelChoice)
+  adoptPopup (view: WebContentsView, partition: string | undefined, active = true, tunnelChoice?: TabTunnelChoice, held?: HeldRoute): void {
+    const { id, record } = this.factory.popup(view, partition, tunnelChoice, held)
     this.host.add(id, record)
     if (active) this.host.activate(id)
     else this.host.changed()

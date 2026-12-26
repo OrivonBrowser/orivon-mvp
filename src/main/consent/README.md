@@ -3,7 +3,7 @@
 **What lives here.** Every grant decision, in three layers per feature:
 `install-consent.ts` (`requestInstallConsent` says what it came to: granted, declined, not asked or left), `request-grant.ts` and `update-outcomes.ts` decide;
 `grant-prompt-render.ts` (with `grant-prompt-capability.ts`, the one row per capability kind, `grant-prompt-connect.ts`, `grant-prompt-origin.ts`,
-`install-consent-panel.ts`, `capability-row.ts` and `grant-prompt-extensions.ts`) turns a decision into words; the three
+`install-consent-panel.ts`, `capability-row.ts`, `grant-prompt-extensions.ts` and `grant-prompt-disk.ts`) turns a decision into words; the three
 `*-prompt.ts` files ask the person in the panel of the tab that asked
 (`ask-caller.ts` is what they share). `account-specific-prompt.ts` is the question "Account (specific)" that a site's own integration puts before it may use an Account, one row at the table's broad risk with the accounts to pick from. When no Account answers, the wallet's notice (`../wallet/wallet-notice.ts`) is shown in its place. `orivon.use` has the same layers in four files: `code-grant-words.ts` is a row per group (a row of a metered group also carries the daily budget the holder starts from, `daily-budget.ts`: the default for each kind of holder, the words "Up to 200,000 tokens a day", and the check that the number an answer names is a budget; an integration starts from no limit, so its box is empty and says "tokens a day (empty means no limit)", and an empty box is read as no limit only for a row asked that way; a site's row of a group that is not metered but is answered by an installed integration that spends a metered group carries a box of its own, "Up to 100,000 tokens a day through <the integration's name>", starting from what a site not asked is held to, and its number is the answer's `through`, a figure for what the site may use through that integration, never the row's budget; `code-grant-facts.ts` finds the integration from the first provider that answers the group and the metered groups it holds, and for a code keyed by namespace every provider that answers it with the endings it serves), the riskiest first by the table's level, so the broadest is never below the list's fold, `code-grant-prompt.ts` the question, and `code-grant-follow.ts` changes it while it is open (for a wallet code it first asks `../wallet/connect-hook.ts` whether the rule answers without a question, and otherwise adds the address, the switch for an address of its own and the lists; it also asks whether what the person switched off for the site is known, and when it is not the question has no Allow on this site, every answer holds for this time only and says why and where to look (Wallet > Connections), whether or not the offer arrived), `code-grant-request.ts` the asker (one question per site at a time, looked at again at its
 turn, ended when its page leaves) and `code-grant-subsystem.ts` the wiring that publishes it as `ctx.askCodeGrant`; a question from an app's forked child is drawn in the site's own tab (`hidden-page-caller.ts`, wired by `hidden-page-wiring.ts`); `website-warning.ts` is the table of groups a website's question is warned about, with the words (the section below); `code-grant-facts.ts`
@@ -147,12 +147,11 @@ right (`accounts.google.com.attacker.example`), where a narrow dialog is least l
 - **Length never elides anything**, and an IP literal is returned unchanged: cutting it would
   name a different machine, not shorten a prefix. The scheme is never touched; a non-default
   port is reattached after the cut, so it cannot change which labels survive.
-- **A multi-label private hosting suffix keeps one more label (A161).** `s3.amazonaws.com` is
-  itself three labels, so a plain cut would drop the bucket name and show what reads as Amazon's
-  own domain. A host ending in a suffix on `RECOGNISED_PRIVATE_SUFFIXES` keeps that suffix plus
-  one label, so the tenant-controlled label survives. The list is evidenced cases only, matched
-  label for label; any other suffix gets the plain cut, and only a public suffix list would close
-  the general case.
+- **A hosting suffix keeps the tenant's label.** `s3.amazonaws.com` is itself three labels, so a
+  plain cut would drop the bucket name and show what reads as Amazon's own domain. The window
+  widens to the registrable name the public suffix list's private section gives (`tldts`), or to
+  one label past `RECOGNISED_PRIVATE_SUFFIXES` for suffixes that list does not carry. On
+  `amazonaws.com` and `windows.net`, where neither can tell, the whole host is shown.
 
 **[`grant-prompt-render.ts`](grant-prompt-render.ts): the claimed name is the first line of
 `detail` and the origin the last, in every dialog that shows one.** `manifest.name` is the one

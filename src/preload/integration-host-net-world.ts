@@ -15,6 +15,7 @@ export function installHostNet (
   bridge: HostNetBridge,
   target: object = typeof window === 'undefined' ? {} : window
 ): void {
+  'strict in the page'
   const slot = (target as Record<symbol, SurfaceBuilders | undefined>)[Symbol.for('orivon.surface-builders')]
   if (typeof slot?.buildSocket !== 'function') throw new Error('orivon: the socket builders are unavailable in this host')
   const streams: SurfaceBuilders = slot

@@ -113,3 +113,98 @@ describe('a library event\'s listeners', () => {
     expect(event.hasListeners()).toBe(false)
   })
 })
+
+describe('a webNavigation listener\'s url filters', () => {
+  const emit = (url: string): void => { emitter.emit('crx-webNavigation.onCompleted', {}, { url }) }
+
+  async function navigation (): Promise<any> {
+    vi.resetModules()
+    const { injectExtensionAPIs } = await import('../../../../vendor/electron-chrome-extensions/src/renderer/index.js')
+    emitter.removeAllListeners()
+    page = newPage()
+    page.chrome.runtime.getManifest = () => ({ manifest_version: 3, permissions: ['webNavigation'] })
+    page.URL = URL
+    injectExtensionAPIs([])
+    return page.chrome.webNavigation.onCompleted
+  }
+
+  const heard = async (filter: unknown, url: string): Promise<boolean> => {
+    const event = await navigation()
+    const listener = vi.fn()
+    event.addListener(listener, { url: [filter] })
+    emit(url)
+    return listener.mock.calls.length === 1
+  }
+
+  it.each([
+    [{ hostSuffix: '.example.com' }, 'https://example.com/'],
+    [{ hostSuffix: 'example.com' }, 'https://a.example.com/'],
+    [{ hostEquals: 'example.com' }, 'http://example.com/x'],
+    [{ hostContains: '.exam' }, 'https://example.com/'],
+    [{ hostPrefix: 'www.' }, 'https://www.example.com/'],
+    [{ pathPrefix: '/a' }, 'https://x.test/a/b'],
+    [{ queryContains: 'q=1' }, 'https://x.test/?q=1'],
+    [{ queryEquals: 'q=1' }, 'https://x.test/?q=1'],
+    [{ urlEquals: 'https://x.test/p' }, 'https://x.test/p#part'],
+    [{ urlMatches: '^https://x\\.test/' }, 'https://x.test/'],
+    [{ originAndPathMatches: '/p$' }, 'https://x.test/p?q'],
+    [{ schemes: ['https'] }, 'https://x.test/'],
+    [{ ports: [80, [3000, 3010]] }, 'http://x.test:3005/'],
+    [{ ports: [443] }, 'https://x.test/'],
+    [{ cidrBlocks: ['10.0.0.0/8'] }, 'http://10.200.3.4/'],
+    [{ cidrBlocks: ['192.168.1.7/32', '127.0.0.0/8'] }, 'http://127.1/'],
+    [{ cidrBlocks: ['fd00::/8'] }, 'http://[fd12::1]/'],
+    [{ cidrBlocks: ['::1/128'] }, 'http://[::1]:8080/']
+  ])('delivers %j for %s', async (filter, url) => {
+    expect(await heard(filter, url)).toBe(true)
+  })
+
+  it.each([
+    [{ hostSuffix: '.example.com' }, 'https://notexample.com/'],
+    [{ hostEquals: 'example.com' }, 'https://a.example.com/'],
+    [{ hostSuffix: 'example.com', schemes: ['https'] }, 'http://example.com/'],
+    [{ pathPrefix: '/a' }, 'https://x.test/b'],
+    [{ ports: [80] }, 'https://x.test/'],
+    [{ cidrBlocks: ['10.0.0.0/8'] }, 'http://11.0.0.1/'],
+    [{ cidrBlocks: ['10.0.0.0/8'] }, 'http://10.example.com/'],
+    [{ cidrBlocks: ['0.0.0.0/0'] }, 'http://[fd12::1]/'],
+    [{ cidrBlocks: [] }, 'http://10.0.0.1/']
+  ])('does not deliver %j for %s', async (filter, url) => {
+    expect(await heard(filter, url)).toBe(false)
+  })
+
+  it('delivers when any one of the filters matches, and stops once removed', async () => {
+    const event = await navigation()
+    const listener = vi.fn()
+    event.addListener(listener, { url: [{ hostEquals: 'a.test' }, { hostEquals: 'b.test' }] })
+    emit('https://b.test/')
+    expect(listener).toHaveBeenCalledTimes(1)
+    expect(event.hasListener(listener)).toBe(true)
+    event.removeListener(listener)
+    emit('https://b.test/')
+    expect(listener).toHaveBeenCalledTimes(1)
+    expect(event.hasListeners()).toBe(false)
+  })
+
+  it('delivers everything to a listener with no filter', async () => {
+    const event = await navigation()
+    const listener = vi.fn()
+    event.addListener(listener)
+    emit('https://x.test/')
+    expect(listener).toHaveBeenCalledTimes(1)
+  })
+
+  it.each([{}, { url: [] }, { url: [{}] }])('delivers everything for %j, which names no address', async (filters) => {
+    const event = await navigation()
+    const listener = vi.fn()
+    event.addListener(listener, filters)
+    emit('https://x.test/')
+    expect(listener).toHaveBeenCalledTimes(1)
+  })
+
+  it.each([{ url: 'x.test' }, { url: [{ hostname: 'x' }] }, { url: [{ cidrBlocks: ['10.0.0.0'] }] }, { url: [{ cidrBlocks: ['10.0.0.0/33'] }] }, { url: [{ urlMatches: '(' }] }])('refuses the filter %j', async (filters) => {
+    const event = await navigation()
+    expect(() => event.addListener(vi.fn(), filters)).toThrow()
+    expect(event.hasListeners()).toBe(false)
+  })
+})

@@ -56,6 +56,22 @@ describe('removing an installed integration', () => {
     expect(made.asked).toHaveLength(2)
   })
 
+  it('asks what an Account serves only for an Account, and ends it only when the Account is removed', async () => {
+    const made = await installed('search')
+    const end = vi.fn()
+    const accountServed = vi.fn(async () => end)
+    await removeIntegration({ ...depsOf(made), accountServed }, SEARCH)
+    expect(accountServed).not.toHaveBeenCalled()
+    const second = await installed('search')
+    const asAccountToo = { ...second.integrations, entries: () => second.integrations.entries().map((entry) => entry.id === SEARCH ? { ...entry, type: 'account' as const } : entry) }
+    expect(await removeIntegration({ ...depsOf(second, async () => { throw new Error('still running') }), integrations: asAccountToo, accountServed }, SEARCH)).toEqual({ ok: false, reason: 'host-running' })
+    expect(end).not.toHaveBeenCalled()
+    const third = await installed('search')
+    const asThird = { ...third.integrations, entries: () => third.integrations.entries().map((entry) => entry.id === SEARCH ? { ...entry, type: 'account' as const } : entry) }
+    await removeIntegration({ ...depsOf(third), integrations: asThird, accountServed }, SEARCH)
+    expect(end).toHaveBeenCalledTimes(1)
+  })
+
   it('ends the host first, and touches nothing until it is gone', async () => {
     const made = await installed('search')
     const seen: string[] = []

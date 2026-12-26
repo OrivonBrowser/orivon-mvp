@@ -2,7 +2,7 @@
 // and its tracker, the providers that answer, and the connection levels shown beside them. `ctx.standards` is this.
 
 import type { Principal } from '../../broker/policy/principal.js'
-import { parseStandardCode } from '../../broker/policy/standard-code.js'
+import { parseStandardCode, satisfiesCode } from '../../broker/policy/standard-code.js'
 import type { ProviderOutcomes } from '../../integrations/strikes.js'
 import type { UseBudgets, UseRouter } from '../../broker/use-contracts.js'
 import type { StandardRegistryView } from '../../standards/registry.js'
@@ -121,7 +121,21 @@ function createProviderBook (registry: StandardRegistryView): ProviderBook {
     const first = ids.flatMap((id) => added.filter((provider) => provider.id === id))
     return [...first, ...added.filter((provider) => !ids.includes(provider.id))]
   }
-  const rowsOf = (code: string, caller?: Principal): readonly CodeProvider[] => governing === undefined ? held(code) : governing.providersFor(code, caller)
+  const rowsAt = (code: string, caller?: Principal): readonly CodeProvider[] => governing === undefined ? held(code) : governing.providersFor(code, caller)
+  /** `provider` of the newer `own` code, listed and asked for `code`. */
+  const servingAs = (provider: CodeProvider, own: string, code: string): CodeProvider => {
+    const { groups, ...rest } = provider
+    const narrowed = groups !== undefined && Object.hasOwn(groups, own) ? { groups: { [code]: groups[own] as readonly string[] } } : {}
+    return { ...rest, ...narrowed, codes: [code], call: async (_code, fn, args, context) => await provider.call(own, fn, args, context) }
+  }
+  /** The providers of `code`, then those of each newer installed MINOR, which serve it too. */
+  const rowsOf = (code: string, caller?: Principal): readonly CodeProvider[] => {
+    const rows = rowsAt(code, caller)
+    const newer = registry.list().map((module) => module.code).filter((own) => own !== code && satisfiesCode(own, code))
+    if (newer.length === 0) return rows
+    const seen = new Set(rows.map((provider) => provider.id))
+    return [...rows, ...newer.flatMap((own) => rowsAt(own, caller).filter((provider) => !seen.has(provider.id) && seen.add(provider.id)).map((provider) => servingAs(provider, own, code)))]
+  }
   const standInsFor = (code: string): readonly StandIn[] => standIns.filter(({ provider }) => provider.codes.includes(code))
   return {
     add (provider, options = {}) {

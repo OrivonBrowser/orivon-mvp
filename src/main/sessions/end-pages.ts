@@ -9,7 +9,7 @@ import type { WebContents } from 'electron'
 import { isCarryPageUrl } from '../../loader/electron/carry-page.js'
 import { markEndedOnPurpose, takeEndedOnPurpose } from '../diagnostics/crash-lookup.js'
 import { isDashboardSessionFor } from '../newtab/dashboard-sessions.js'
-import { pagesInProcesses, pagesOfOrigin, processOf } from '../app-setup/pages-of-origin.js'
+import { blankPagesOf, isPopup, pagesInProcesses, pagesOfOrigin, processOf } from '../app-setup/pages-of-origin.js'
 import { reloadStalePage } from './stale-pages.js'
 
 /** Loads `page` again and resolves once the new document has committed, or the page is gone. */
@@ -167,6 +167,11 @@ export async function lookAgain (origin: string, pages: (target: string) => read
   await Promise.all([...found.filter((page) => !isHttpsAddressOf(page.getURL(), origin)).map(closeAndWait), ...lost.map(reloadAndWait)])
 }
 
+/** The renderer processes of `pages`, those that have one to read. */
+function processesOf (pages: readonly WebContents[]): Set<number> {
+  return new Set(pages.map(processOf).filter((process) => process !== undefined))
+}
+
 /** Resolves when `work` has, or after `ms`: a wait on something that may never end must not hold what follows. */
 async function bounded (work: Promise<unknown>, ms: number): Promise<void> {
   let timer: ReturnType<typeof setTimeout> | undefined
@@ -192,7 +197,8 @@ async function bounded (work: Promise<unknown>, ms: number): Promise<void> {
  * answered its document from the dashboard's own files, so it is neither the website nor the earlier build, and ending its renderer would
  * lose a dashboard tab for nothing. Nor is the page a first visit is sending in: it is on screen, and
  * the visit loads it itself only after the grants are applied and the host is told, so a renderer ended now would leave it a crashed tab
- * with the sad-tab card for that long; the settling waits for the visit's load instead. Resolves once every renderer is gone (a renderer
+ * with the sad-tab card for that long; the settling waits for the visit's load instead. A blank or `blob:` page that shares its renderer is
+ * closed, then and again when that load commits. Resolves once every renderer is gone (a renderer
  * that does not go within `RENDERER_GONE_MS` is let be), so that nothing is loaded into a page still going.
  * `covering`, when given, is handed the pages at an `https:` address of the origin before any is ended and returns what to call once every renderer is gone:
  * it covers the tabs among them, so a tab that has no renderer shows a cover instead of a flat page or the sad-tab card, and ends each cover as its tab's new
@@ -200,16 +206,21 @@ async function bounded (work: Promise<unknown>, ms: number): Promise<void> {
  */
 export async function endEarlierPages (origin: string, isEntering: (page: WebContents) => boolean, replaced: string, covering?: (pages: readonly WebContents[]) => () => void): Promise<{ readonly ended: WeakSet<WebContents>, readonly note: string }> {
   const shells = (page: WebContents): boolean => isCarryPageUrl(page.getURL()) || isEntering(page)
-  const ofOrigin = pagesOfOrigin(origin).filter((page) => !shells(page) && !isDashboardSessionFor(page.session, origin))
-  const processes = new Set<number>()
-  for (const page of ofOrigin) {
-    const process = processOf(page)
-    if (process !== undefined) processes.add(process)
-  }
+  const ofDashboard = (page: WebContents): boolean => isDashboardSessionFor(page.session, origin)
+  const shown = pagesOfOrigin(origin)
+  const ofOrigin = [...new Set([...shown, ...blankPagesOf(origin)])].filter((page) => !shells(page) && !ofDashboard(page))
+  const processes = processesOf(ofOrigin)
   const known = new Set(ofOrigin)
   const sharing = pagesInProcesses(processes).filter((page) => !known.has(page) && !shells(page))
   const ended = [...ofOrigin, ...sharing]
-  const closes = ended.filter((page) => !isHttpsAddress(page.getURL()))
+  // The page sent in keeps its renderer, so the pages that share it and show no address of their own are closed instead of ended with it.
+  const entering = shown.filter(isEntering)
+  const stays = new Set([...processesOf(entering)].filter((process) => !processes.has(process)))
+  const blankBeside = (): readonly WebContents[] => pagesInProcesses(stays).filter((page) => !shells(page) && !ofDashboard(page) && !isHttpsAddress(page.getURL()) && isPopup(page))
+  const beside = blankBeside()
+  // Its scripts run until the visit's load commits, so what they open in the meantime is closed then.
+  for (const page of entering) page.once('did-navigate', () => { for (const late of blankBeside()) late.close({ waitForBeforeUnload: false }) })
+  const closes = [...ended.filter((page) => !isHttpsAddress(page.getURL())), ...beside]
   const elsewhere = sharing.filter((page) => isHttpsAddress(page.getURL()))
   let uncover: (() => void) | undefined
   try {
@@ -227,7 +238,7 @@ export async function endEarlierPages (origin: string, isEntering: (page: WebCon
   // Their own load is no wait of the serving: a page that never commits must not hold the update.
   for (const page of elsewhere) reloadAndWait(page).catch((error: unknown) => { console.error(`[workers] a page of another origin could not be loaded again after its renderer was ended with the pages of ${replaced}:`, error) })
   return {
-    ended: new WeakSet(ended),
+    ended: new WeakSet([...ended, ...beside]),
     note: `the renderer of ${String(ended.length)} page(s) of ${replaced} was ended (${String(sharing.length)} shared a renderer process with one of them: ${String(elsewhere.length)} of another origin loaded again, ${String(closes.length)} closed)`
   }
 }

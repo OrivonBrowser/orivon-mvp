@@ -8,6 +8,7 @@ import { redrawKeepingFocus } from '../../../../shared/keep-focus.js'
 import { letterTile } from '../../../../shared/letter-tile.js'
 import type { ExtensionRow, InstallReply } from '../state.js'
 import type { CardBadge, ExtensionView, PageContext } from '../types.js'
+import { refusalOf } from '../refusal.js'
 import { pathFor } from '../router.js'
 import { markCell } from './mark.js'
 import { removeButton } from './remove-button.js'
@@ -69,14 +70,16 @@ function actions (ctx: PageContext, redraw: () => void): HTMLElement {
   devInput.setAttribute('aria-label', 'Developer mode')
   devInput.dataset['focus'] = 'developer-mode'
   const after = (outcome: InstallReply): void => {
-    message = outcome.installed || outcome.reason === 'cancelled' ? null : (outcome.reason ?? 'That could not be installed.')
+    message = refusalOf(outcome)
     redraw()
   }
+  // A download or a signature that fails rejects the request and names no reason.
+  const failed = (): void => { after({ installed: false }) }
   return h('div', { className: 'list-bar' },
     h('label', { className: 'dev-mode-row' }, h('span', { textContent: 'Developer mode' }), h('span', { className: 'switch' }, devInput, h('span', { className: 'track' }))),
     h('div', { className: 'list-buttons' },
-      ctx.developerMode ? h('button', { className: 'btn', type: 'button', textContent: 'Load unpacked', onclick: () => { void ctx.request<InstallReply>('loadUnpacked').then(after) } }) : null,
-      h('button', { className: 'btn primary', type: 'button', textContent: 'Install from file…', onclick: () => { void ctx.request<InstallReply>('installFromFile').then(after) } })))
+      ctx.developerMode ? h('button', { className: 'btn', type: 'button', textContent: 'Load unpacked', onclick: () => { void ctx.request<InstallReply>('loadUnpacked').then(after, failed) } }) : null,
+      h('button', { className: 'btn primary', type: 'button', textContent: 'Install from file…', onclick: () => { void ctx.request<InstallReply>('installFromFile').then(after, failed) } })))
 }
 
 export function listView (badges: readonly CardBadge[]): ExtensionView {

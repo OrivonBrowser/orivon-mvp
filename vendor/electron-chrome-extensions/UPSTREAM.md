@@ -953,6 +953,92 @@ and `api/common.ts`/`impl.ts` sit on the same import path and needed no patch of
     `getContexts` does too. Reason: a window the display server took away is destroyed with no `close`, stays in
     `tabToWindow`, and every read of it (its `id` included) throws "Object has been destroyed"; the next tab to
     end then threw from `onActivated` out of the embedder's tab activation.
+78. **`chrome.action` takes what Chrome documents.** `src/browser/api/browser-action.ts`: a `tabId` that is not
+    an integer is refused by every getter and setter, and a title, badge text, popup or colour of another type is
+    refused. Reason: the tab is a key of the per-tab state, which holds it under a tab's number only.
+79. **Address patterns are match patterns.** `src/browser/api/common.ts`: `setUrlPatternMatcher`, re-exported from
+    `api/tabs.ts`; `matchesPattern` asks it first and keeps the glob for a text that is not a match pattern, and for
+    tab titles. Reason: a glob over the whole address misses the bare domain of `*.example.com` and a site on a
+    port, and matches a domain written in another site's query.
+80. **A notification's icon.** `src/browser/api/notifications.ts`: `iconUrl` may be the extension's own
+    `chrome-extension:` address, as `runtime.getURL` gives it; another extension's is refused; an `http(s)` or
+    `blob:` address is not fetched and the notification is shown without an icon.
+81. **`tabs.getCurrent` is the caller's tab.** `src/browser/api/tabs.ts`: the sender's own tab, and undefined
+    for a popup, a side panel or a worker. Reason: a page that closes `getCurrent()`'s answer must close itself.
+82. **A window is described as it is now.** `src/browser/api/windows.ts`: the details are read on each call and
+    the cache in `src/browser/store.ts` is gone; a destroyed window is left out; `onBoundsChanged` follows
+    `resize` and `move`. Reason: a cached window kept the empty tab list it was first seen with.
+83. **`webNavigation` listeners keep their url filters.** `src/renderer/index.ts`: `addListener(callback, {
+    url })` on the eight events that take filters calls back only for an address one `UrlFilter` matches, in the
+    page (`cidrBlocks` against an address written as an IP); a filter it does not know throws, and filters that name
+    no address (`{}`, an empty list) deliver everything, as in Chrome. Reason: the second argument was dropped, so
+    a listener meant for one site ran for every site.
+84. **`chrome.windows.create` may answer no window.** `src/browser/impl.ts`: `createWindow` may resolve
+    undefined. `src/browser/store.ts` and `src/browser/api/windows.ts`: no window is then recorded and the call
+    answers null. Reason: the embedder opens `incognito: true` as a private window that the extension, like one
+    Chrome has not allowed in private windows, is not told about.
+85. **`chrome.cookies` names a cookie with plain strings only.** `src/browser/api/cookies.ts`: `url`, `name`,
+    `value`, `domain` and `path` are refused unless they are strings, and `get`, `set` and `remove` hand the
+    session the address they checked, written out by `new URL`. Reason: Electron reads a filter value that is not
+    a plain string as absent, and a filter with no `url` covers every cookie of the session.
+86. **A page's listeners end with the document that added them.** `src/browser/router.ts`: a frame host's
+    listeners of an extension it no longer shows are removed on `did-navigate` and all of them on
+    `render-process-gone`, and `sendEvent` sends to a page only while its main frame holds a page of the listening
+    extension. Reason: a tab can go from one extension's page to another's, and what one extension may be told must
+    not reach the other.
+87. **A tab's details name the document it holds.** `src/browser/api/tabs.ts`: `url` is the main frame's
+    committed address (`src/browser/committed-url.ts`) and `pendingUrl` the address still loading; `filterTabDetails` judges each on its own, `title` and `favIconUrl`
+    going with `url`; `insertCSS` needs host access to both; `tabs.query`'s `url` filter matches either; and
+    `did-navigate` updates the details. Reason: `getURL()` can read a navigation in flight, and the active history
+    entry is already the one a step back is going to, while the title, the icon and the document a sheet goes into are
+    still the page before.
+88. **`tabs.update` answers whatever becomes of the load.** `src/browser/api/tabs.ts`: a load that fails is logged
+    and the tab's details are returned, as Chrome does. The load is started and not waited for, so `active` and
+    `muted` apply at once. Reason: Electron's error text quotes the address that failed
+    or that took its place, and `tabs.update` needs no permission.
+89. **A listener message whose names are not strings is dropped.** `src/browser/router.ts`: `onAddListener` and
+    `onRemoveListener` return before anything reads `extensionId` or `eventName` unless both are strings. Reason:
+    both are plain `ipcMain.on` listeners, so a value that cannot be turned into a string threw out of one and ended
+    the browser.
+90. **A capture is judged by the document the tab holds.** `src/browser/api/tab-capture.ts`: `getMediaStreamId`
+    and the re-check after a navigation read `mainFrame.url`, since `getURL()` can name a page still loading.
+91. **A tab asked for without a window goes to an ordinary one.** `src/browser/store.ts`, `api/windows.ts`,
+    `api/tabs.ts`: `tabs.create` with no `windowId` names the last focused window that is no popup, and none once
+    that window is gone, so the host decides; `WINDOW_ID_CURRENT` is resolved to the caller's window. Reason: the
+    last focused window can be an extension's small popup window or a closed one.
+92. **A doubled separator inside a path names the same sandbox page.** `src/browser/router.ts`:
+    `isSandboxPageUrl` reads every run of `/` and `\` as one, in the address and in the manifest entry. Reason:
+    the file served is the same one.
+93. **A tab's action values end with its document.** `src/browser/api/browser-action.ts`: when a tab commits a
+    new document (not a same-document change), the title, icon, popup, colour and badge an extension set for that
+    tab are dropped, as Chrome drops them. A badge the host itself set (`setBadgeText` from main) stays.
+94. **An ended tab capture takes its timer with it.** `src/browser/api/tab-capture.ts`: the ten-second release of
+    an unused stream id is cancelled when that capture ends. Reason: it ended a newer capture of the same tab.
+95. **A tab's own action values win.** `src/browser-action.ts` lays a tab's set values over the general ones, not
+    under them, and `src/browser/api/browser-action.ts`'s getters answer the general value for a property the tab has
+    none of. Reason: Chrome's rule; an extension that cleared the general badge lost every tab's count.
+96. **The toolbar's state is the toolbar's.** `src/browser/api/browser-action.ts`: `getState`, `addObserver` and
+    `removeObserver` refuse a call that names an extension, as `activate` does. Reason: `getState` answers every
+    extension's titles, popups and badges, and an extension reaches the same handler table over `crx-msg`.
+97. **A click gives the tab as the extension may see it.** `src/browser/api/tabs.ts`: `tabAsInvoked`, used by
+    `browserAction.onClicked` and `contextMenus.onClicked`: `filterTabDetails`, and with `activeTab` the address,
+    title and icon of the web page too. Reason: both sent the cached details whole, whatever the extension had
+    been granted.
+98. **`chrome.contextMenus` needs its permission.** `src/browser/api/context-menus.ts`: `create`, `remove` and
+    `removeAll` are registered with `permission: 'contextMenus'`, as Chrome requires.
+99. **A closed page does not stop an event.** `src/browser/router.ts`: `sendEvent` passes over a destroyed
+    host instead of returning. Reason: a tab's `destroyed` handler sends `tabs.onRemoved` while the page that
+    closed is still listed, so every listener after it heard nothing.
+100. **`chrome.webNavigation` reports what happened.** `src/browser/api/web-navigation.ts`: `onCompleted` carries the
+    loaded frame's own address and is sent once, from `did-frame-finish-load`; `onCreatedNavigationTarget` is sent
+    for a tab a page opened (`navigationTargetCreated` in `src/browser/index.ts`, called by the host), not for the
+    first link a tab follows; `onErrorOccurred` is sent for a failed navigation.
+101. **A menu entry is its extension's.** `src/browser/api/context-menus.ts`: each extension's entries are built
+    on their own, and `create` keeps no entry with a type, title or `enabled` the menu cannot take. Reason: one
+    map keyed by the bare id let a later extension's entry replace an earlier one's, and one entry that threw
+    removed every extension's.
+102. **A captured tab is reported.** `src/browser/api/tab-capture.ts`: `setTabCaptureStateListener` is told as a tab
+    starts being captured and as its last capture ends. Reason: the embedder marks the tab for the person.
 
 Nothing else changed; upstream code is not reformatted.
 

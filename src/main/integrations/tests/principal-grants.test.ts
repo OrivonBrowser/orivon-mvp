@@ -58,7 +58,7 @@ describe('what an install clears first', () => {
     const storage = memoryLedgerStorage()
     storage.grants.set(principal, leftover)
     const broker = createBroker(baseDeps({ ledgerStorage: { ...storage, deleteGrants: () => { throw new Error('the file is locked') } } }))
-    await expect(clearHeldKinds(broker, principal)).rejects.toThrow('could not be cleared')
+    await expect(clearHeldKinds(broker, principal)).rejects.toThrow('could not be deleted')
     expect(await broker.integrationPrincipalsWithKinds()).toContain(principal)
   })
 })

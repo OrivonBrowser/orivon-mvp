@@ -3,7 +3,9 @@
 // site opened is then cold for every other site, so no page can time a
 // `.eth` request to learn where the person has been (A256).
 
-import { APP_PAGE_READ_HEADER, BACKGROUND_READ_HEADER, CONTENT_ROOT_HEADER, CROSS_CHECK_HEADER, EXPECT_LEAF_HEADER, FETCH_PARTITION_HEADER, FETCH_READ_HEADER, LOAD_FROM_HEADER, NAVIGATION_HEADER, OWN_READ_HEADER, PARTITION_HEADER } from '../../loader/fetch/content-root.js'
+import { browserProof } from '../../loader/fetch/browser-proof.js'
+import { APP_PAGE_READ_HEADER, BACKGROUND_READ_HEADER, BROWSER_PROOF_HEADER, CONTENT_ROOT_HEADER, CONTENT_VERSION_HEADER, CROSS_CHECK_HEADER, EXPECT_LEAF_HEADER, FETCH_PARTITION_HEADER, FETCH_READ_HEADER, LOAD_FROM_HEADER, NAVIGATION_HEADER, OWN_READ_HEADER, PARTITION_HEADER, PRIORITY_HEADER } from '../../loader/fetch/content-root.js'
+import { ownReadToken } from '../../loader/fetch/own-read.js'
 import { HOLD_UNCHECKED_HEADER, PROTOCOL_SCOPE_HEADER, SITE_DATA_HEADER } from '../../protocols/verifier-host/protocol.js'
 import type { LoadChoice } from '../../protocols/verifier-host/protocol.js'
 
@@ -93,7 +95,7 @@ export function withLoadChoice (headers: Readonly<Record<string, string>>, choic
 }
 
 /** Every request header the shell reads or sets for the verifier: a request to any other server carries none. */
-const VERIFIER_MARKS: readonly string[] = [PARTITION_HEADER, FETCH_PARTITION_HEADER, NAVIGATION_HEADER, LOAD_FROM_HEADER, CROSS_CHECK_HEADER, HOLD_UNCHECKED_HEADER, SITE_DATA_HEADER, PROTOCOL_SCOPE_HEADER, OWN_READ_HEADER, BACKGROUND_READ_HEADER, APP_PAGE_READ_HEADER, CONTENT_ROOT_HEADER, EXPECT_LEAF_HEADER, FETCH_READ_HEADER]
+const VERIFIER_MARKS: readonly string[] = [PARTITION_HEADER, BROWSER_PROOF_HEADER, FETCH_PARTITION_HEADER, NAVIGATION_HEADER, LOAD_FROM_HEADER, CROSS_CHECK_HEADER, HOLD_UNCHECKED_HEADER, SITE_DATA_HEADER, PROTOCOL_SCOPE_HEADER, OWN_READ_HEADER, BACKGROUND_READ_HEADER, APP_PAGE_READ_HEADER, CONTENT_ROOT_HEADER, CONTENT_VERSION_HEADER, EXPECT_LEAF_HEADER, FETCH_READ_HEADER, PRIORITY_HEADER]
 
 /**
  * `headers` for a request to a server that is not the verifier's (a host the front answered with an address, or for the engine): none of the verifier's marks, the ones the
@@ -101,4 +103,12 @@ const VERIFIER_MARKS: readonly string[] = [PARTITION_HEADER, FETCH_PARTITION_HEA
  */
 export function withoutVerifierMarks (headers: Readonly<Record<string, string>>): Record<string, string> {
   return Object.fromEntries(Object.entries(headers).filter(([name]) => !VERIFIER_MARKS.includes(name.toLowerCase())))
+}
+
+/**
+ * The headers a session sends the verifier with a request: the partition of its top-level page, and the proof that the browser made it. What a page put in either itself
+ * is replaced. The proof is for the verifier alone, so it is put only where the verifier's other marks go (`ProtocolAddresses.mayCarryVerifierMarks`).
+ */
+export function stampForVerifier (headers: Readonly<Record<string, string>>, url: string, partition: string | undefined): Record<string, string> {
+  return withHeader(withPartition(headers, PARTITION_HEADER, partition), BROWSER_PROOF_HEADER, browserProof(ownReadToken(), new URL(url).hostname))
 }

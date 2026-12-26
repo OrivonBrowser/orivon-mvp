@@ -14,7 +14,7 @@ import { notRunnable } from './install-refusals.js'
 import type { Refusal } from './install-refusals.js'
 import type { FetchedBundle, IntegrationBundles } from './integration-bundles.js'
 import type { UpdateOutcome } from './integration-updates.js'
-import type { InstallRunDeps } from './install-runner.js'
+import type { InstallRunDeps, InstallRunResult } from './install-runner.js'
 import type { PublisherReader } from './publisher-reader.js'
 import { alreadyAdded, bundleUnavailable, extensionNotAdded, fileMissing } from './run-refusals.js'
 import type { RunRefusal } from './run-refusals.js'
@@ -31,6 +31,8 @@ export interface CarriedFile {
   readonly score?: { readonly level: 1 | 2 | 3 | 4, readonly by: string, readonly carrier: string }
   /** Who publishes the site, read when the extension is added. */
   readonly publisher?: Publisher
+  /** The origin whose version of this site's package this one takes the place of: the copy it carried moves here, keeping its data. */
+  readonly movesFrom?: string
   /** Set only by the first-start install of the packages the build carries: what `../extensions/install-site-runner.ts`'s `SiteCrx.preinstall` says. */
   readonly preinstall?: { readonly holds: (name: string, origin: string) => boolean }
 }
@@ -76,10 +78,26 @@ export interface SiteExtensions {
   readonly checked: (id: string, result?: string, outcome?: { readonly refusedHash?: string, readonly current?: true }) => Promise<void>
 }
 
+/** A package made only of an extension, asked for by a page: the extension's own question is put in place of the page's sheet, and this is what the page's end of it is told with. */
+export interface ExtensionsAsked {
+  readonly package: string
+  readonly title: string | undefined
+  readonly hasGui: boolean
+  readonly update: boolean
+}
+
+/** What a plan of extensions alone ends in; for a page's request (`page`), an Add or a Cancel says the extension's question was put. */
+export function extensionsOnlyResult (plan: InstallPlan, extensions: CarriedResult, page: boolean): InstallRunResult {
+  const asked = !page ? {} : { extensionsAsked: { package: plan.package?.name ?? '', title: plan.package?.record.title, hasGui: plan.package?.record.info?.gui !== undefined, update: plan.package?.replaces !== undefined } }
+  if (extensions.outcome === 'installed') return { outcome: 'installed', ids: extensions.ids, bundleHash: undefined, ...asked }
+  return extensions.outcome === 'cancelled' ? { ...extensions, ...asked } : extensions
+}
+
 export type CarriedResult =
   /** `notAdded`: why a further extension of the request was refused, for the person to be told. */
   | { readonly outcome: 'installed', readonly ids: readonly string[], readonly notAdded?: string }
-  | { readonly outcome: 'cancelled' }
+  /** `declined`: the person turned the extension's question away. */
+  | { readonly outcome: 'cancelled', readonly declined?: true }
   | { readonly outcome: 'refused', readonly refusals: readonly (Refusal | RunRefusal)[] }
 
 /** The hash an extension's declaration pins. */
@@ -136,9 +154,10 @@ export async function installCarried (deps: CarriedInstallDeps, plan: InstallPla
     for (const item of fresh) {
       const read = await fileOf(deps, plan, item, staged)
       if ('refusal' in read) return ended({ outcome: 'refused', refusals: [read.refusal] })
-      const added = await extensions.install({ ...read.file, ...(publisher === undefined ? {} : { publisher }) }, request.caller)
+      const movesFrom = plan.package?.replaces
+      const added = await extensions.install({ ...read.file, ...(publisher === undefined ? {} : { publisher }), ...(movesFrom === undefined ? {} : { movesFrom }) }, request.caller)
       if (added.installed) ids.push(item.id)
-      else return ended(added.declined ? { outcome: 'cancelled' } : { outcome: 'refused', refusals: [extensionNotAdded(added.reason)] })
+      else return ended(added.declined ? { outcome: 'cancelled', declined: true } : { outcome: 'refused', refusals: [extensionNotAdded(added.reason)] })
     }
     return { outcome: 'installed', ids }
   } finally {

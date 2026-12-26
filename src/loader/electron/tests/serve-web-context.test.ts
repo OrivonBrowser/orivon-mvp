@@ -121,7 +121,7 @@ describe('reachOnlyHandlerFor -- a host on the integration path', () => {
 
     const held = await handler(new Request('https://x.fixturens/'))
     expect(held.status).toBe(404)
-    expect(await held.text()).toContain('looked up by no one')
+    expect(await held.text()).toContain('reaching the granted host failed')
     expect(asked).toEqual([])
 
     setReachIntegration({ through: () => ({ connect: async (host, port) => { opened.push(`${host}:${String(port)}`); throw new Error('the opener refused') } }) })

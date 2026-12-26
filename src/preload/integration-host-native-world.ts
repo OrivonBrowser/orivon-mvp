@@ -5,6 +5,7 @@
 import type { HostNativeBridge } from './integration-host-native.js'
 
 export function installHostNative (bridge: HostNativeBridge, target: object = typeof window === 'undefined' ? {} : window): void {
+  'strict in the page'
   function revived (error: unknown): Error {
     const candidate = (typeof error === 'object' && error !== null ? error : {}) as { message?: unknown, code?: unknown, platformCode?: unknown }
     const made = new Error(typeof candidate.message === 'string' ? candidate.message : 'the browser could not do this') as Error & { code: string, platformCode?: string }

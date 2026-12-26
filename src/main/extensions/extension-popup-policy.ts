@@ -6,6 +6,7 @@ import type { BaseWindow, Session, WebContents } from 'electron'
 import type { ElectronChromeExtensions } from 'orivon:crx-extensions'
 import type { ShellServices } from '../shell/shell-services.js'
 import { extensionOpenedUrl, type IsLoadedExtension } from './extension-url-policy.js'
+import { keepOnOwnExtension, mayOpenExtensionPage } from './extension-popup-navigation.js'
 import { openExtensionTab } from './extension-opened-pages.js'
 import { sidePanelWindowOf } from './side-panel-pages.js'
 import { extensionPagePartition } from './profile-registry.js'
@@ -38,24 +39,37 @@ export function closeCurrentPopup (): void {
   if (currentPopup !== undefined && !currentPopup.isDestroyed()) currentPopup.destroy()
 }
 
+/** Opens `url` as a tracked tab, under the address policy a tab an extension opens goes through. An extension page is
+ * asked about by `mayOpenExtensionPage` first: this tab is opened by the browser, which no web boundary then checks. */
+function openAsTab (contents: WebContents, url: string, referrer: string, deps: PopupPolicyDeps): void {
+  const services = deps.services()
+  if (services === undefined) return
+  // A popup's or a side panel's own page opens its tab beside the window it belongs to; a background page has no window of its own.
+  const win = parentOf(contents) ?? sidePanelWindowOf(contents) ?? services.windows.focused()?.window
+  const target = extensionOpenedUrl(url, deps.isLoaded)
+  if (target?.startsWith('chrome-extension://') === true && !mayOpenExtensionPage(contents.getURL(), referrer, target,
+    (id) => (contents.session.extensions.getExtension(id)?.manifest as { web_accessible_resources?: unknown } | undefined)?.web_accessible_resources)) return
+  const shellWindow = win === undefined ? undefined : services.windows.all().find((w) => w.window === win)
+  if (shellWindow !== undefined && target !== undefined) openExtensionTab(shellWindow.tabs, target, extensionPagePartition(contents.session, target))
+}
+
 /** Routes `window.open()`/`target=_blank` out of an extension popup or
- * MV2 background page through the same URL policy and `openTrusted`
- * chrome.tabs.create uses, instead of letting Electron's own default -- a
+ * MV2 background page through `openAsTab`, instead of letting Electron's own default -- a
  * raw, unpoliced BrowserWindow -- through. Always denies the native window
  * Electron would otherwise open: whatever this opens, it opens itself, as a
  * tracked tab. */
 export function setupWindowOpenPolicy (contents: WebContents, deps: PopupPolicyDeps): void {
-  contents.setWindowOpenHandler(({ url }) => {
-    const services = deps.services()
-    if (services !== undefined) {
-      // A popup's or a side panel's own page opens its tab beside the window it belongs to; a background page has no window of its own.
-      const win = parentOf(contents) ?? sidePanelWindowOf(contents) ?? services.windows.focused()?.window
-      const target = extensionOpenedUrl(url, deps.isLoaded)
-      const shellWindow = win === undefined ? undefined : services.windows.all().find((w) => w.window === win)
-      if (shellWindow !== undefined && target !== undefined) openExtensionTab(shellWindow.tabs, target, extensionPagePartition(contents.session, target))
-    }
+  contents.setWindowOpenHandler(({ url, referrer }) => {
+    openAsTab(contents, url, referrer.url, deps)
     return { action: 'deny' }
   })
+}
+
+/** A popup and a background page show no address: they stay on their own extension's pages, and a link out opens as a tab. */
+function lockNavigation (contents: WebContents, deps: PopupPolicyDeps): void {
+  const keepInside = keepOnOwnExtension(() => contents.getURL(), (target) => { openAsTab(contents, target, '', deps) })
+  contents.on('will-navigate', (event, target) => { keepInside(event, target) })
+  contents.on('will-redirect', (event, target) => { keepInside(event, target) })
 }
 
 /** Gives every popup and MV2 background page the window-open policy above
@@ -67,6 +81,7 @@ export function setupWindowOpenPolicy (contents: WebContents, deps: PopupPolicyD
 export function installPopupPolicy (host: ElectronChromeExtensions, deps: PopupPolicyDeps): void {
   host.on('browser-action-popup-created', (popup) => {
     setupWindowOpenPolicy(popup.webContents, deps)
+    lockNavigation(popup.webContents, deps)
 
     // Chrome closes a popup the moment the tab it was opened over switches
     // or navigates away -- neither is something popup.ts (generic vendored
@@ -107,6 +122,7 @@ export function installBackgroundPagePolicy (deps: PopupPolicyDeps, isExtensionS
   app.on('web-contents-created', (_event, contents) => {
     if (contents.getType() === 'backgroundPage' && isExtensionSession(contents.session)) {
       setupWindowOpenPolicy(contents, deps)
+      lockNavigation(contents, deps)
     }
   })
 }

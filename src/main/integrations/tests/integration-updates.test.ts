@@ -59,18 +59,35 @@ describe('a new version of what a site offered', () => {
     expect(made.asked).toHaveLength(1)
   })
 
+  it.each([['goes on', { outcome: 'updated' }], ['cannot be saved', { outcome: 'refused' }]])('holds the starts of what it moves from before the first stop until it %s, and starts the background hosts after', async (kind, expected) => {
+    const held = new Set<string>()
+    const seen: string[] = []
+    const sleep = vi.fn(async (principal: string) => { seen.push(held.has(principal) ? 'held' : 'free') })
+    const relaunch = vi.fn(async () => { seen.push(held.size === 0 ? 'relaunch' : 'relaunch while held') })
+    const hold = (principal: string): (() => void) => { held.add(principal); return () => { held.delete(principal) } }
+    const made = start({ site: { integrations: [scoreDeclaration(), searchDeclaration()] } })
+    const up = updatesRig(made, { extras: { hosts: { sleep, end: sleep, hold }, relaunch } })
+    await up.runner.install({ hintedUrl: ORIGIN })
+    made.serve({ integrations: [scoreDeclaration(), searchDeclaration({ background: true })] })
+    seen.length = 0
+    if (kind === 'cannot be saved') vi.spyOn(made.integrations, 'change').mockReturnValue({ ok: false, reason: 'not-saved' })
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+    expect(await up.updates.check(ORIGIN)).toMatchObject(expected)
+    expect(seen).toEqual(['held', 'held', 'relaunch'])
+    expect(held.size).toBe(0)
+  })
+
   it('asks nothing when the site declares what was accepted', async () => {
     const { made, up } = await installedThenServing({ version: '1.1.0' })
     expect(await up.updates.check(ORIGIN)).toEqual({ outcome: 'none' })
     expect(made.asked).toHaveLength(0)
   })
 
-  it('asks nothing when a version asks for no more than was accepted, and leaves the declaration to a reload', async () => {
+  it('shows what changed when a declaration differs and asks for no more, and moves it once the person says so', async () => {
     const { made, up } = await installedThenServing({ integrations: [scoreDeclaration({ name: 'Renamed score' }), searchDeclaration()] })
-    expect(await up.updates.check(ORIGIN)).toEqual({ outcome: 'none' })
-    expect(made.asked).toHaveLength(0)
-    expect(rowOf(made, 'score')?.declaration).toMatchObject({ name: 'Site score' })
-    expect(await up.updates.reload(ORIGIN)).toMatchObject({ outcome: 'updated' })
+    expect(await up.updates.check(ORIGIN)).toMatchObject({ outcome: 'updated' })
+    expect(made.asked).toHaveLength(1)
+    expect(JSON.stringify(made.asked)).toContain('Its name changes from Site score to Renamed score')
     expect(rowOf(made, 'score')?.declaration).toMatchObject({ name: 'Renamed score' })
   })
 
@@ -259,6 +276,36 @@ describe('who publishes the site', () => {
     expect(up.sleep).toHaveBeenCalledWith(principalOf('search'))
     expect(made.asked).toHaveLength(0)
     expect(made.integrations.grants.get(principalOf('search'))?.publisher).toEqual({ kind: 'owner', owner: ALICE })
+  })
+
+  it('writes no stop for an integration that was removed while the site was looked at', async () => {
+    const made = start({ site: { integrations: [searchDeclaration()] } })
+    const up = updatesRig(made)
+    up.publishes(ens(ALICE))
+    await up.runner.install({ hintedUrl: ORIGIN })
+    up.publishes(ens(BOB))
+    up.sleep.mockImplementationOnce(async () => {
+      made.integrations.change((rows) => ({ ok: true, entries: rows.filter((row) => row.origin !== ORIGIN) }))
+      made.integrations.grants.delete(principalOf('search'))
+    })
+    await up.updates.check(ORIGIN)
+    expect(made.integrations.grants.get(principalOf('search'))).toBeUndefined()
+  })
+
+  it('adds the stop to the record as it is once the host has stopped', async () => {
+    const made = start({ site: { integrations: [searchDeclaration()] } })
+    const up = updatesRig(made)
+    up.publishes(ens(ALICE))
+    await up.runner.install({ hintedUrl: ORIGIN })
+    up.publishes(ens(BOB))
+    up.sleep.mockImplementationOnce(async () => {
+      const record = made.integrations.grants.get(principalOf('search'))
+      if (record !== undefined) made.integrations.grants.put({ ...record, grants: record.grants.map((grant) => ({ ...grant, on: false })) })
+    })
+    await up.updates.check(ORIGIN)
+    const after = made.integrations.grants.get(principalOf('search'))
+    expect(after?.stopped).toMatchObject({ reason: 'new-publisher' })
+    expect(after?.grants.every((grant) => !grant.on)).toBe(true)
   })
 
   it('stops an integration whose name keeps its owner but names another key', async () => {

@@ -30,3 +30,10 @@ While a standard is installed or removed, main's pass takes from the ledger (`re
 ## A stored file that cannot be read holds rows nobody knows
 
 A missing file holds no rows. A file that is there and cannot be opened, is not JSON, holds no list of grants or is of a version other than the one this browser reads (a newer browser's rows would be lost by reading it as empty) makes `CodeGrantStorage.read` throw; a file that names another principal holds none of this principal's rows and reads as none. The ledger then holds no row of that principal in the run, so no call is allowed on it, and says so once, naming the file's folder and the error code and never the principal. `grantedKnown` is the read for a caller that judges a person's record by what the ledger holds (a start of the installed integrations): it throws `internal` for such a principal, where `granted` answers with no rows, because an empty answer from a file nobody read would drop every group of the record, and the ledger, once the file reads again, would allow calls the entry shows off. No write or delete goes over such a file, as a refused write: the change is applied in memory and `internal` is thrown after, because a write would replace the rows it could not read. Forgetting the principal still deletes the file. A corrupt file therefore keeps a principal from being granted anything new in the run, until its data is removed or the file is repaired; reading it as empty and overwriting it would have lost its rows silently.
+
+## A grant the manifest no longer covers leaves the disk
+
+The first registration of a session also rewrites the file without what the manifest (and, before
+it, a pinned one) no longer covers (`dropUnfitting`), so disk and ledger agree: an entry left
+there would come back with no question under a later manifest that asks for it again. The pinned
+pass alone writes nothing.

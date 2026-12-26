@@ -32,8 +32,8 @@ export interface EthReading extends Facts {
   readonly unlimited?: true
   /** True when the request does something the browser cannot name in full or hands out power it did not mean to: rated at the top whatever its kind. */
   readonly severe?: true
-  /** True when a sign-in's statement is longer than a person reads at a glance (`LONG_STATEMENT` drawn characters): rated High, with a chip that names its length. */
-  readonly longStatement?: true
+  /** True when a sign-in's statement or a message is longer than a person reads at a glance (`LONG_TEXT` drawn characters): rated High, with a chip that names its length. */
+  readonly longText?: true
   /** Set on a call to a contract none of Orivon's own readers claimed, with the data it carries and the coin it sends: the one kind of reading a Web3 Score provider's explanation of a function may be applied to. */
   readonly unclaimed?: { readonly data: Uint8Array, readonly value: bigint }
   /** The domain a sign-in message names, as the message writes it. */
@@ -66,6 +66,12 @@ export const MAX_DRAWN = MAX_MESSAGE_BYTES * 5
 export const MAX_SIGN_IN_LINE = MAX_DRAWN + 10_000
 
 const SEPARATOR = ' | '
+
+/** A statement or message longer than this many drawn characters is more than a person reads at a glance: the sheet says how long it is and the request is rated High. */
+export const LONG_TEXT = 500
+
+/** How many characters the sheet draws of `text`: a run of white space is one space, and a stack of marks past three is three. */
+export const drawnLength = (text: string): number => [...text.replace(/(\p{M}{3})\p{M}+/gu, '$1').replace(/\s+/gu, ' ').trim()].length
 
 /** `text` with every character that draws as nothing or as a blank spelled out as \u{...}, so it shows as what it is. */
 export const visible = spellHidden
@@ -114,9 +120,16 @@ export function shortAddress (address: string): string {
   return `${address.slice(0, 6)}...${address.slice(-4)}`
 }
 
+/** The last second a date can be written for. */
+export const LAST_DATE = 8_640_000_000_000n
+
+/** How long a Permit2 allowance lasts: an expiry of 0 is the block the request is mined in. */
+export const allowedUntil = (expiration: bigint): string => expiration === 0n ? 'this block only' : expiration > LAST_DATE ? 'no end date' : utcTime(expiration)
+export const noEndDate = (spender: string): string => `${shortAddress(spender)} keeps this allowance with no end date`
+
 /** A time in seconds since 1970 as UTC text, or the number itself when it is out of range. */
 export function utcTime (seconds: bigint): string {
-  if (seconds > 8_640_000_000_000n) return seconds.toString()
+  if (seconds > LAST_DATE) return seconds.toString()
   return `${new Date(Number(seconds) * 1000).toISOString().slice(0, 16).replace('T', ' ')} UTC`
 }
 

@@ -320,6 +320,22 @@ describe('the IPFS reader for a tunnel-profile website', () => {
     expect(gw.requests.every((url) => url.startsWith(`${GATEWAY}/`))).toBe(true)
   })
 
+  it('spends a yes given in one tab only on a load by that tab\'s route, whether the other is a tunnel or direct', async () => {
+    const { host, gw } = await hostWithReader(deps(), {}, ipfsOrder('off', 'ask'))
+    const ports = { nym: host.routePorts.nym, socks5: host.routePorts.socks5, direct: host.port }
+    const press = async (port: number | undefined): Promise<number> => {
+      const href = /class="retry" id="load-through-[^"]*" href="([^"]+)"/.exec((await tunnelGet(port, DOCUMENT)).body)?.[1]?.replaceAll('&#38;', '&') ?? ''
+      return (await tunnelGet(port, { 'sec-fetch-mode': 'navigate', 'sec-fetch-user': '?1' }, href)).status
+    }
+    for (const [given, others] of [['nym', ['socks5', 'direct']], ['direct', ['nym']]] as const) {
+      expect(await press(ports[given]), given).toBe(303)
+      for (const other of others) expect((await tunnelGet(ports[other], DOCUMENT)).status, `${given}, then ${other}`).toBe(502)
+      expect(gw.requests).toEqual([])
+      expect((await tunnelGet(ports[given], DOCUMENT)).status, given).toBe(200)
+      gw.requests.length = 0
+    }
+  })
+
   it('follows a new load order in the tunnel\'s websites too: the node row is no longer asked once it is Off', async () => {
     const spied = deps()
     const { host, reader } = await hostWithReader(spied, { tunnelSitesReadIntegrations: { nym: true } })

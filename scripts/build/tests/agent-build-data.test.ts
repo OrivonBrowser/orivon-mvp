@@ -2,8 +2,11 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { afterEach, describe, expect, it } from 'vitest'
-import { BUNDLER_SOURCE, REACHES, curatedTexts, cutBundlerSource, esbuildWasmPacked } from '../bundles/agent-build-data.js'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { BUILD_DATA_MODULE, BUNDLER_SOURCE, REACHES, buildDataPlugin, curatedTexts, cutBundlerSource, esbuildWasmPacked } from '../bundles/agent-build-data.js'
+
+const noted = vi.hoisted(() => [] as string[])
+vi.mock('../bundles/licence-notices-plugin.js', () => ({ noteEmbeddedPackage: (dir: string) => { noted.push(dir) } }))
 
 const ROOT = fileURLToPath(new URL('../../../', import.meta.url))
 const bundler = readFileSync(join(ROOT, 'node_modules', BUNDLER_SOURCE), 'utf8')
@@ -45,6 +48,12 @@ describe('the bundler\'s source as the build worker carries it', () => {
 })
 
 describe('the data the worker is built with', () => {
+  it('names each package it embeds as text to the licence notices, which see no module of it', () => {
+    const load = buildDataPlugin(ROOT).load as (id: string) => string
+    load(`\0${BUILD_DATA_MODULE}`)
+    expect(noted).toContain(join(ROOT, 'node_modules', 'preact'))
+  })
+
   it('packs the module of the installed package, after its bytes are shown to be the pinned ones', () => {
     expect(esbuildWasmPacked(ROOT).length).toBeGreaterThan(1000)
   })

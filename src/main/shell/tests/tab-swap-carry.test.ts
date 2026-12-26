@@ -79,9 +79,13 @@ vi.mock('electron', () => ({
   })
 }))
 
+const loadForPage = vi.hoisted(() => vi.fn())
+vi.mock('../page-started-load.js', async (importOriginal) => ({ ...await importOriginal<typeof import('../page-started-load.js')>(), loadForPage }))
+
 const { TabManager } = await import('../tabs.js')
 const { WebContentsView } = await import('electron')
 const { noteDocumentRequest } = await import('../page-referrer-policy.js')
+const { starterOf } = await import('../page-started-load.js')
 const { repartitionView } = await import('../tab-parking.js')
 const { setSiteRoutes } = await import('../../route/site-routes.js')
 const { READ_TIMEOUT_MS, SESSION_STORAGE_CARRY_FLAG, SESSION_STORAGE_READ_CHANNEL, takeHeldStorage, takeStorageReport } = await import('../session-storage-handoff.js')
@@ -121,6 +125,39 @@ beforeEach(() => {
 })
 afterEach(() => { vi.useRealTimers(); setSiteRoutes(undefined) })
 
+describe('a swap that stands in for a navigation a page started', () => {
+  const NEWS = 'https://news.example/a'
+  const onApp = (): { id: string, record: TabRecord } => {
+    loadForPage.mockReset()
+    const manager = newManager(new Set([APP]))
+    const id = manager.createTab(`${APP}/home`)
+    showing(viewAt(0), `${APP}/home`)
+    return { id, record: manager.record(id) as TabRecord }
+  }
+
+  it('is marked as that page\'s load in the view it is made in', () => {
+    const { id, record } = onApp()
+    repartitionView(id, record, `${SITE}/x`, 'persist:other', false, undefined, true, NEWS)
+    expect(loadForPage).toHaveBeenCalledExactlyOnceWith(viewAt(1).webContents, NEWS, `${SITE}/x`)
+  })
+
+  it('is marked too when the swap waits for the old page to hand over its storage, and never before it is made', async () => {
+    const { id, record } = onApp()
+    repartitionView(id, record, `${APP}/next`, undefined, false, undefined, true, NEWS)
+    expect(createdViews).toHaveLength(1)
+    expect(loadForPage).not.toHaveBeenCalled()
+    answer(viewAt(0), [])
+    await vi.waitFor(() => { expect(createdViews).toHaveLength(2) })
+    expect(loadForPage).toHaveBeenCalledExactlyOnceWith(viewAt(1).webContents, NEWS, `${APP}/next`)
+  })
+
+  it('is not marked when no page started it', () => {
+    const { id, record } = onApp()
+    repartitionView(id, record, `${SITE}/x`, 'persist:other')
+    expect(loadForPage).not.toHaveBeenCalled()
+  })
+})
+
 describe('a swap after the page committed sends the referrer its request carried', () => {
   /** A tab on a website that has gone to an app: [0] is the website's kept view, [1] the app's. */
   function leftForApp (): { manager: InstanceType<typeof TabManager>, app: RecordedView, site: RecordedView } {
@@ -142,6 +179,23 @@ describe('a swap after the page committed sends the referrer its request carried
     noteDocumentRequest(app.webContents as never, `${SITE}/return`, { Referer: `${APP}/consent` })
     app.webContents.emit('did-navigate', {}, `${SITE}/return`)
     expect(site.webContents.loadURL).toHaveBeenLastCalledWith(`${SITE}/return`, { httpReferrer: { url: `${APP}/consent`, policy: 'unsafe-url' } })
+  })
+
+  it('is the load of the page that started it, and only while that navigation is the one that committed', () => {
+    const { manager, app, site } = leftForApp()
+    loadForPage.mockReset()
+    app.webContents.emit('will-navigate', { url: `${SITE}/return`, isMainFrame: true, defaultPrevented: false, initiator: { url: `${APP}/consent`, parent: null }, preventDefault: () => {} })
+    app.webContents.emit('did-navigate', {}, `${SITE}/return`)
+    expect(loadForPage).toHaveBeenCalledExactlyOnceWith(site.webContents, `${APP}/consent`, `${SITE}/return`)
+    expect(starterOf(app.webContents as never)).toBeUndefined()
+    expect(manager.activeWebContents()).toBe(site.webContents)
+  })
+
+  it('is no page\'s load when the browser started it', () => {
+    const { app } = leftForApp()
+    loadForPage.mockReset()
+    app.webContents.emit('did-navigate', {}, `${SITE}/return`)
+    expect(loadForPage).not.toHaveBeenCalled()
   })
 
   it('loads it with no referrer when the request sent none: a page that asked for none is not given one', () => {

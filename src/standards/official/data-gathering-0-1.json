@@ -241,6 +241,7 @@
       "effect": "network"
     },
     "fetch": {
+      "sends": {"address": "value", "path": "path", "schemeArg": "recordType", "to": "the network that serves it"},
       "group": "fetch",
       "args": [
         {

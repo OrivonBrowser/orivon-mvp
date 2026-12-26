@@ -1,7 +1,7 @@
 // A folder added, listed and removed through the install runner over the integrations' own rig: the question the person is asked, what is written, why a try is
 // refused and how the report is told, and what the card says of a folder as it changes under it.
-import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { dirname, join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { integrationPrincipal } from '../../../broker/policy/principal.js'
 import { isUnpackedOrigin } from '../../../integrations/unpacked-origin.js'
@@ -74,6 +74,19 @@ describe('a folder added as an integration', () => {
     rig.put(score())
     const result = await rig.unpacked.add(rig.folder, undefined)
     expect(JSON.parse(readFileSync(storeFile(rig), 'utf8'))).toEqual({ version: 1, folders: [{ origin: rig.origin, path: rig.folder, bundleHash: result.outcome === 'loaded' ? result.bundleHash : '', addedAt: 1234 }] })
+  })
+
+  it('is refused under an origin that is held for a folder at another path, with nothing asked and the record kept', async () => {
+    const rig = start()
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+    rig.put(score())
+    const held = JSON.stringify({ version: 1, folders: [{ origin: rig.origin, path: `${rig.folder}-first`, bundleHash: 'held', addedAt: 1 }] })
+    mkdirSync(dirname(storeFile(rig)), { recursive: true })
+    writeFileSync(storeFile(rig), held)
+
+    expect(await rig.unpacked.add(rig.folder, undefined)).toMatchObject({ outcome: 'refused', origin: rig.origin })
+    expect(rowsOf(rig)).toEqual([])
+    expect(readFileSync(storeFile(rig), 'utf8')).toBe(held)
   })
 
   it('writes the folder down for no folder that was not loaded: a refusal leaves no file', async () => {

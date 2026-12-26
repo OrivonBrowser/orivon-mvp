@@ -1,4 +1,4 @@
-// The one line a host instance's refused dial leaves in the report (orivon://report). The broker refuses a name-bound dial as `denied` and tells the app nothing more, so what
+// The one line a host instance's refused dial leaves in the report (orivon://report). The broker answers a dial whose name led nowhere the grant reaches as a name that does not exist, any other as `denied`, and tells the app nothing more, so what
 // the person (or a tester) can read of why is this line: the broker's own reason in words, naming no host, address or origin, said once for each host since it started (and once more for an own address of a fake-IP proxy, which
 // is also what closes an open connection when a grant is replaced and this computer has come to hold its address), so a host that dials a refused name in a loop fills no log.
 import type { ConnectDenialReason } from '../../broker/policy/connect.js'

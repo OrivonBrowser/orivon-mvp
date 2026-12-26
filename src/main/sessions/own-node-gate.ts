@@ -3,33 +3,19 @@
 // and registered again when the person names another node or forgets it. Match patterns cannot say 127.0.0.0/8, so it takes every URL, lets the
 // owner's predicate drop all but the node's port, and decides the host from this computer's interfaces, read afresh at each decision.
 
-import { networkInterfaces } from 'node:os'
 import { app, session } from 'electron'
 import type { Session } from 'electron'
 import { forEachAppSession } from '../../loader/electron/serve.js'
 import { createCancelLog } from '../diagnostics/cancel-log.js'
 import type { Subsystem } from '../registry.js'
-import { interfaceAddresses, onOwnNodePlaceChanged, ownNodePlace, reachesOwnNode, requestsNodePort } from './own-node-place.js'
+import { onOwnNodePlaceChanged, ownNodePlace, reachesOwnNode, requestsNodePort } from './own-node-place.js'
+import { addressesHere, nameLeadsToOwnNode } from './own-port-question.js'
 import { webRequestOwnerFor } from './web-request-owner.js'
 import type { WebRequestHandlerHandle } from './web-request-owner.js'
 
 const installed = new WeakSet<Session>()
 const sessions = new Set<WeakRef<Session>>()
 const handles = new WeakMap<Session, WebRequestHandlerHandle>()
-let unreadSaid = false
-
-/** This computer's interface addresses now, or undefined when the system will not list them (said once: the gate then judges on the side of doubt). */
-function addressesHere (): readonly string[] | undefined {
-  try {
-    return interfaceAddresses(networkInterfaces())
-  } catch (error) {
-    if (!unreadSaid) {
-      unreadSaid = true
-      console.error('[own-node-gate] this computer\'s addresses could not be listed; a node named by a network address is taken to be on this computer', error)
-    }
-    return undefined
-  }
-}
 
 function apply (target: Session): void {
   handles.get(target)?.remove()
@@ -39,7 +25,8 @@ function apply (target: Session): void {
   const cancelled = createCancelLog('[own-node-gate] a request could not be judged, so it was cancelled')
   handles.set(target, webRequestOwnerFor(target).onBeforeRequest(0, { urls: ['<all_urls>'] }, (url) => requestsNodePort(url, place), async (details, current) => {
     try {
-      return reachesOwnNode(details.url, place, addressesHere()) ? { ...current, cancel: true } : current
+      const reaches = reachesOwnNode(details.url, place, addressesHere()) || await nameLeadsToOwnNode(target, details.url, place)
+      return reaches ? { ...current, cancel: true } : current
     } catch (error) {
       // The composer takes a failing handler for "no opinion", which is a pass: a gate that cannot tell cancels.
       cancelled(error)

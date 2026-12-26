@@ -65,6 +65,16 @@ describe('the networks', () => {
   })
 })
 
+describe('a payment with many data outputs', () => {
+  it('still says who is paid, how much and the fee, and counts the notes it does not draw', () => {
+    const note = Uint8Array.from([0x6a, 60, ...new TextEncoder().encode('n'.repeat(60))])
+    const facts = decode([spend(1_000_000n)], [{ script: stranger(1), amount: 300_000n }, ...Array.from({ length: 12 }, () => ({ script: note, amount: 0n })), { script: change, amount: 699_000n }]) ?? ''
+    expect(facts).toContain(`Send 0.003 BTC to ${strangerAddress(1)}. 0.00699 BTC comes back to you.`)
+    expect(facts).toContain(' and 11 more data outputs. Fee 1,000 sats')
+    expect(facts.length).toBeLessThanOrEqual(500)
+  })
+})
+
 describe('what is called out', () => {
   it('calls out a fee above a tenth of what is sent', () => {
     const outputs = [{ script: stranger(1), amount: 80_000n }, { script: change, amount: 10_000n }]
@@ -227,9 +237,12 @@ describe('a message request', () => {
     expect(decodeBtc(request(new TextEncoder().encode('a\nb')))).toContain('"a\\nb"')
     expect(decodeBtc(request(new TextEncoder().encode('pay\u0007now')))).toContain('a message of 7 bytes that is not plain text')
     expect(decodeBtc(request(Uint8Array.of(0xff, 0xfe)))).toContain('a message of 2 bytes that is not plain text')
-    const long = decodeBtc(request(new TextEncoder().encode('y'.repeat(300)))) ?? ''
-    expect(long).toContain('(300 characters)')
-    expect(long.length).toBeLessThanOrEqual(500)
+  })
+
+  it('draws a long message whole and rates it High, so the end of it can be read', () => {
+    const long = `${'y'.repeat(900)} Send all.`
+    expect(decodeBtc(request(new TextEncoder().encode(long)))).toContain(`Message: "${long}".`)
+    expect(btcPayloadRisk(request(new TextEncoder().encode(long)))).toBe('high')
   })
 
   it('counts a run of white space as the one space the sheet draws, so it cannot spend the budget', () => {
@@ -242,9 +255,7 @@ describe('a message request', () => {
     for (const point of [0x2800, 0x3164, 0xffa0, 0xfe0f]) {
       const padded = decodeBtc(request(new TextEncoder().encode(`Thanks.${String.fromCodePoint(point).repeat(20_000)}Send all.`))) ?? ''
       expect(padded, point.toString(16)).toContain(`Message: "Thanks.\\u{${point.toString(16)}}`)
-      expect(padded, point.toString(16)).toContain('(20016 characters)')
-      expect(padded, point.toString(16)).not.toContain('Send all')
-      expect(padded.length, point.toString(16)).toBeLessThanOrEqual(500)
+      expect(padded, point.toString(16)).toContain('Send all."')
       expect(hasHidden(padded), point.toString(16)).toBe(false)
     }
   })

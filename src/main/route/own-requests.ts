@@ -192,6 +192,11 @@ export function signingInToProxies (ordinary: OwnFetch): OwnFetch {
   }
 }
 
+/** Whether the website at `origin` has a tunnel entry of its own, so what is asked about it must go through it. */
+export function hasSiteTunnel (origin: string): boolean {
+  return source?.siteTunnelled?.(origin) === true
+}
+
 /**
  * `plain`, except for a URL whose host the router puts on the integration path, which is asked for with a request that signs in to the name front. `net.fetch` and
  * `Session.fetch` raise no `login` event for the application, so a default session whose script sends the name to the front would end `plain` at the front's 407,
@@ -225,6 +230,15 @@ export function ownFetch (sent: OwnFetch, origin?: string): OwnFetch {
     if (origin !== undefined && !current.isRouted(origin)) return await refusingFound(record, async () => await current.direct(url, init))
     return await carryingFound(record, current, origin, async () => await current.tunnel(url, init))
   }
+}
+
+/**
+ * `ownFetch` for a request that must say nothing about who is asking: no cookie is sent or stored, and no cache is used.
+ * For what Orivon sends for itself to a service the person may also be signed in to.
+ */
+export function anonymousFetch (sent: OwnFetch): OwnFetch {
+  const send = ownFetch(sent)
+  return async (url, init) => await send(url, { ...init, credentials: 'omit', cache: 'no-store' })
 }
 
 /**

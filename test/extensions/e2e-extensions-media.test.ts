@@ -108,7 +108,7 @@ async function queryState (page: Page, name: 'camera' | 'microphone' | 'geolocat
 }
 
 async function answerSheet (sheet: Page, button: 'Allow' | 'Block'): Promise<void> {
-  await sheet.waitForFunction(() => document.querySelector<HTMLButtonElement>('.btn.primary')?.disabled === false)
+  await sheet.waitForFunction(() => document.querySelector('.btn.primary:not([aria-disabled])') !== null)
   await sheet.click(`.btn-row .btn:text-is("${button}")`)
 }
 
@@ -175,6 +175,11 @@ it('asks in the window showing an options page, keeps Allow and Block per device
     expect(await sheet.locator('.sheet-title').textContent()).toBe(`${NAME} wants to use your camera`)
     expect(await sheet.locator('.perm-id').textContent()).toBe(`Extension ID ${id}`)
     expect(await sheet.locator('.perm-lines').count()).toBe(0)
+    // However wide the name, only it is cut: the request keeps a line of its own below it.
+    await sheet.locator('.perm-name').evaluate((el) => { el.textContent = 'W'.repeat(400) })
+    expect(await sheet.locator('.sheet-title').evaluate((el) => el.scrollHeight <= el.clientHeight)).toBe(true)
+    expect(await sheet.locator('.perm-wants').evaluate((el) => el.getBoundingClientRect().height > 0 && el.getBoundingClientRect().top >= (el.previousElementSibling?.getBoundingClientRect().bottom ?? Infinity) - 1)).toBe(true)
+    await sheet.locator('.perm-name').evaluate((el, name) => { el.textContent = name }, NAME)
     expect(await sheet.locator('.btn-row .btn').allTextContents()).toEqual(['Block', 'Allow'])
     expect(await sheet.locator('.btn.primary').isDisabled()).toBe(true)
     await delay(700)

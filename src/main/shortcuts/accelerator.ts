@@ -33,7 +33,7 @@ const NAMED_KEYS: Readonly<Record<string, string>> = {
 const NAME_VALUES = new Set(Object.values(NAMED_KEYS))
 const MODIFIER_KEYS = new Set(['Control', 'Shift', 'Alt', 'Meta', 'AltGraph', 'CapsLock', 'NumLock', 'ScrollLock', 'OS', 'Hyper', 'Super'])
 const FUNCTION_KEY = /^F([1-9]|1\d|2[0-4])$/
-const SYMBOLS = '`-=[]\;\',./+'
+const SYMBOLS = '`-=[]\\;\',./+'
 
 const isLetter = (character: string): boolean => /^[a-z]$/.test(character)
 const isDigit = (character: string): boolean => /^[0-9]$/.test(character)

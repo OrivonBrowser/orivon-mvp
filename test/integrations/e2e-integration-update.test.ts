@@ -178,13 +178,14 @@ it('[app:integration-update-reasks] [app:integration-update-keeps-old] [app:inte
       await closeElectron(app, { keepProfile: true })
       app = undefined
 
-      // A version that declares less than what was accepted asks nothing, and nothing changes.
+      // A version that declares less than what was accepted moves with no question.
       app = await launchPhase(rig, { names: { [SITE]: 'v4', [PROVIDER]: 'provider' }, owners: { [SITE]: ALICE }, reuse: userData })
       await stubNativeDialogs(app)
       userData = profileOf(app)
       const accepted3 = siteGrants(userData).map((record) => record.declarationHash)
       await call(app, 'update', ORIGIN)
-      check('a narrower version is not asked about', (await last(app, 'updated', 1)).outcome === 'none' && await questionGone(app) && JSON.stringify(siteGrants(userData).map((record) => record.declarationHash)) === JSON.stringify(accepted3))
+      const narrowed = await last(app, 'updated', 1)
+      check(`a narrower version moves and is not asked about (${JSON.stringify(narrowed)})`, narrowed.outcome === 'updated' && await questionGone(app) && JSON.stringify(siteGrants(userData).map((record) => record.declarationHash)) !== JSON.stringify(accepted3))
       await closeElectron(app, { keepProfile: true })
       app = undefined
 

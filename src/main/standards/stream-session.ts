@@ -30,8 +30,8 @@ export interface StreamSession {
   readonly stream: RoutedStream
   /** Settles when the provider's work for this stream has ended: its last read and its `return()` have settled, or it never answered and was let go. Never rejects. */
   readonly finished: Promise<void>
-  /** Settles when the stream is over for its asker, however it ended. Never rejects. */
-  readonly ended: Promise<void>
+  /** Settles when the stream is over for its asker, however it ended: true when the provider was cut off before it finished. Never rejects. */
+  readonly ended: Promise<boolean>
 }
 
 type Step = IteratorResult<unknown, unknown>
@@ -64,9 +64,9 @@ export function openStream (options: StreamSessionOptions): StreamSession {
   let returned = false
   /** The provider's calls not yet settled: its answer, each read, its `return()`. */
   let working = 1
-  let endStream: () => void = noop
+  let endStream: (cutOff: boolean) => void = noop
   let endWork: () => void = noop
-  const ended = new Promise<void>((resolve) => { endStream = resolve })
+  const ended = new Promise<boolean>((resolve) => { endStream = resolve })
   const finished = new Promise<void>((resolve) => { endWork = resolve })
 
   const settled = (): void => {
@@ -101,7 +101,7 @@ export function openStream (options: StreamSessionOptions): StreamSession {
       controller.abort()
       if (provided !== undefined) giveBack(provided)
     }
-    endStream()
+    endStream(cutOff)
     if (working === 0) endWork()
   }
 

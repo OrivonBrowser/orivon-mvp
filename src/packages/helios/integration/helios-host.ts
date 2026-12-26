@@ -16,11 +16,12 @@ import type { NetworkServers } from './checkpoints.js'
 import { ETHEREUM_CODE, GNOSIS_CODE, HOODI_CODE, SEPOLIA_CODE } from './declaration.js'
 import { pageEthereumFactory } from './ethereum-build.js'
 import { pageGnosisFactory } from './gnosis-build.js'
-import { choiceUnder, heldChains, keepHeld } from './held.js'
+import { choiceUnder, heldAnswer, heldChains, keepHeld } from './held.js'
 import { GNOSIS_SETTINGS_KEY, SETTINGS_KEY, ServersWaiting, effectiveServers, readSettings } from './servers.js'
 import type { ServerChain } from './servers.js'
 import { createFactsReporter } from './facts-report.js'
 import type { ChainFactsNotes } from './facts-report.js'
+import { routePaceOf } from './route.js'
 import { logReadReporter } from './log-read-report.js'
 import { createServerReporters } from './server-report.js'
 import { heliosTestFrom, offerRead, offerReading, offsetClock } from './test-seam.js'
@@ -53,9 +54,10 @@ const clientOf = createClientCondition((words) => {
 
 /** The chains the browser holds the choice of, asked of the host and kept for the package's page, which reaches nothing and reads it from the storage. */
 const holdNow = async (): Promise<ReadonlySet<ServerChain>> => {
-  const held = await heldChains(async (path) => await routed(path))
-  keepHeld(storage, held)
-  return held
+  const answer = await heldAnswer(async (path) => await routed(path))
+  // Only an answer that was read changes what is kept: a guess would delete the person's servers for good.
+  if (answer !== undefined) keepHeld(storage, answer)
+  return heldChains(answer)
 }
 void holdNow()
 
@@ -75,14 +77,16 @@ const serverNotes = createServerReporters({ ownFetch: async (url, init) => await
 const factsOf = (chain: ServerChain, reading: () => ReturnType<ReturnType<typeof createChainSource>['checkpointReading']>): ChainFactsNotes => createFactsReporter({ chain, reading, ownFetch: async (url, init) => await routed(url, init) })
 const ethereumFacts = factsOf('ethereum', () => ethereum.checkpointReading())
 const gnosisFacts = factsOf('gnosis', () => gnosis.checkpointReading())
+// Asked as each client starts: the person's setting for nodes moves the page's own host to a tunnel and back.
+const route = async () => await routePaceOf(async (path) => await routed(path))
 // Ethereum's WebAssembly is a file of this package, compiled when a first client of any of its three networks starts.
 const ethereumBuild = pageEthereumFactory(routed, initSync)
-const ethereum = createChainSource({ network: 'mainnet', factory: ethereumBuild('mainnet'), fetch, store, asked: askedSince(async (path) => await routed(path)), signedIn: askedSince(async (path) => await routed(path), SIGNED_IN_VALUE), onState: clientOf('mainnet'), ...(test === undefined ? {} : { test }), servers: serversOf('ethereum', { ...ETHEREUM_ENDPOINTS, ...test?.lightClient }), notes: serverNotes.ethereum, facts: ethereumFacts })
+const ethereum = createChainSource({ network: 'mainnet', route, factory: ethereumBuild('mainnet'), fetch, store, asked: askedSince(async (path) => await routed(path)), signedIn: askedSince(async (path) => await routed(path), SIGNED_IN_VALUE), onState: clientOf('mainnet'), ...(test === undefined ? {} : { test }), servers: serversOf('ethereum', { ...ETHEREUM_ENDPOINTS, ...test?.lightClient }), notes: serverNotes.ethereum, facts: ethereumFacts })
 // Gnosis Chain's client is Orivon's own build of Helios, served beside this page; a test build may set the instant it reads as the time, so answers recorded from the chain are replayed.
 const gnosisClock = test?.gnosisClockMs
 if (gnosisClock !== undefined) pinGnosisClock(gnosisClock)
 // The age a checkpoint may be is measured against the same instant, so a checkpoint recorded at it is a recent one.
-const gnosis = createChainSource({ network: 'gnosis', fetch, store, signedIn: askedSince(async (path) => await routed(path), SIGNED_IN_VALUE), onState: clientOf('gnosis'), factory: pageGnosisFactory(routed), servers: serversOf('gnosis', GNOSIS_ENDPOINTS), notes: serverNotes.gnosis, facts: gnosisFacts, ...(gnosisClock === undefined ? {} : { now: () => gnosisClock }) })
+const gnosis = createChainSource({ network: 'gnosis', route, fetch, store, signedIn: askedSince(async (path) => await routed(path), SIGNED_IN_VALUE), onState: clientOf('gnosis'), factory: pageGnosisFactory(routed), servers: serversOf('gnosis', GNOSIS_ENDPOINTS), notes: serverNotes.gnosis, facts: gnosisFacts, ...(gnosisClock === undefined ? {} : { now: () => gnosisClock }) })
 // The package's own page saves the person's choice in the storage this page shares: the next read starts a client on the new servers.
 offerReading(window, test, ethereum.checkpointReading)
 offerRead(window, test, async ({ method, params }) => await answerEthRpc({ kind: 'eth-rpc', method, params, network: 'gnosis' }, gnosis))
@@ -97,5 +101,5 @@ window.addEventListener('storage', (event) => {
 const noteLogRead = logReadReporter(async (url, init) => await routed(url, init))
 surface.provide(ETHEREUM_CODE, createChainImplementation({ host: surface, source: ethereum, noteLogRead }))
 surface.provide(GNOSIS_CODE, createChainImplementation({ host: surface, network: 'gnosis', source: gnosis, noteLogRead }))
-surface.provide(SEPOLIA_CODE, createChainImplementation({ host: surface, network: 'sepolia', source: createChainSource({ network: 'sepolia', factory: ethereumBuild('sepolia'), fetch, store, onState: clientOf('sepolia') }) }))
-surface.provide(HOODI_CODE, createChainImplementation({ host: surface, network: 'hoodi', source: createChainSource({ network: 'hoodi', factory: ethereumBuild('hoodi'), fetch, store, onState: clientOf('hoodi') }) }))
+surface.provide(SEPOLIA_CODE, createChainImplementation({ host: surface, network: 'sepolia', source: createChainSource({ network: 'sepolia', route, factory: ethereumBuild('sepolia'), fetch, store, onState: clientOf('sepolia') }) }))
+surface.provide(HOODI_CODE, createChainImplementation({ host: surface, network: 'hoodi', source: createChainSource({ network: 'hoodi', route, factory: ethereumBuild('hoodi'), fetch, store, onState: clientOf('hoodi') }) }))

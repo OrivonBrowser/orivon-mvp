@@ -1,6 +1,6 @@
 // What the install sheet says, as data: main decides every word and every row, and the sheet's page only draws them. Pure over what the
 // install found once the files were fetched and checked, so a page can neither add a row nor hide one.
-import type { IntegrationType } from '../../contracts/index.js'
+import type { CapabilityKind, IntegrationType } from '../../contracts/index.js'
 import { isVerifiedName } from '../../integrations/package-name.js'
 import { drawnLine } from '../../standards/decoders/hidden-characters.js'
 import { formatOriginForDisplay } from '../consent/grant-prompt-origin.js'
@@ -14,10 +14,11 @@ export const ADD_GUARD_MS = 500
 const MAX_NAME = 120
 const MAX_FACT = 200
 
-/** One line of "It can:". `type` rows say what the package is made of; `grant` rows say what each of them is let do, with the words and the chip the popup's rows use. */
+/** One line of "It can:". `type` rows say what the package is made of; `change` rows say what a held integration of an update does differently; `grant` rows say what each of them is let do, with the words and the chip the popup's rows use. */
 export type SheetRow =
   | { readonly kind: 'type', readonly type: IntegrationType, readonly names: readonly string[] }
-  | { readonly kind: 'grant', readonly icon: 'code-network' | 'devices.hid', readonly words: string, readonly detail: string | undefined, readonly risk: RiskLevel }
+  | { readonly kind: 'change', readonly words: string }
+  | { readonly kind: 'grant', readonly icon: CapabilityKind | 'code-network', readonly words: string, readonly detail: string | undefined, readonly risk: RiskLevel }
 
 export interface SheetView {
   readonly mode: 'add' | 'update'
@@ -38,6 +39,8 @@ export interface SheetView {
   /** An update that asks for nothing more: the sheet says so instead of listing. */
   readonly nothingNew: boolean
   readonly note: string | undefined
+  /** What an update deletes with the version it replaces, each a line of its own. */
+  readonly losses: readonly string[]
   /** The lines "Add from a site..." puts under its question, in its order: a provider's warning, the Web3 Score, the tests that passed, the node's integration level, why a row is shown softer. */
   readonly facts: readonly string[]
   readonly askedBy: string
@@ -65,6 +68,17 @@ export function shortened (text: string, head: number, tail: number): string {
 
 const countWords = (count: number): string => `${String(count)} ${count === 1 ? 'integration' : 'integrations'}`
 
+const names = (list: readonly string[]): string => list.map((name) => drawnLine(name, MAX_NAME, '…')).join(', ')
+
+/** An update is another origin to the browser: what the version held stored goes with it, and the sheet says so, the keys of an Account first. */
+function lossLines (update: NonNullable<PageSheetAsk['update']>): string[] {
+  return [
+    ...(update.losesKeys.length === 0 ? [] : [`Updating deletes the recovery phrases of ${names(update.losesKeys)}. Back them up first, or the keys and what they hold are lost.`]),
+    ...(update.dropped.length === 0 ? [] : [`Not in this version, so removed: ${names(update.dropped)}.`]),
+    'What the version you have has stored is deleted.'
+  ]
+}
+
 export function buildSheetView (ask: PageSheetAsk, facts: SheetFacts): SheetView {
   const { plan, content, update } = ask
   const record = plan.package?.record
@@ -76,15 +90,24 @@ export function buildSheetView (ask: PageSheetAsk, facts: SheetFacts): SheetView
   const grants = choices.flatMap((choice, index): SheetRow[] => {
     if (!granted(index) || !wanted(index)) return []
     const metered = choice.amount === undefined ? undefined : `${choice.amount.before} ${choice.amount.value === null ? (choice.amount.emptyWords ?? 'no limit') : String(choice.amount.value)} ${choice.amount.after}`
-    return [{ kind: 'grant', icon: choice.icon === 'devices.hid' ? 'devices.hid' : 'code-network', words: choice.message, detail: metered, risk: choice.risk ?? 'low' }]
+    // Every line the panel draws under a row is drawn here: it says which program runs, and what else an Add lets the integration do.
+    const lines = [choice.detail, metered].filter((line): line is string => line !== undefined)
+    return [{ kind: 'grant', icon: (choice.icon ?? 'code-network') as CapabilityKind | 'code-network', words: choice.message, detail: lines.length === 0 ? undefined : lines.join('\n'), risk: choice.risk ?? 'low' }]
   })
   const types = [...new Set(content.items.flatMap((item, position) => update === undefined || update.newItems.has(position) ? [item.type] : []))]
   const kinds = types.map((type): SheetRow => ({ kind: 'type', type, names: content.items.filter((item, position) => item.type === type && (update === undefined || update.newItems.has(position))).map((item) => drawnLine(item.name, MAX_NAME, '…')) }))
-  const rows = [...kinds, ...grants]
+  const changes = (update?.changes ?? []).map((change): SheetRow => {
+    const words = drawnLine(change.words, MAX_FACT, '…')
+    return change.risk === undefined ? { kind: 'change', words } : { kind: 'grant', icon: 'code-network', words, detail: change.detail, risk: change.risk }
+  })
+  const rows = [...changes, ...kinds, ...grants]
   const verified = isVerifiedName(id, facts.askedBy)
-  const highRow = grants.some((row) => row.kind === 'grant' && (row.risk === 'high' || row.risk === 'severe'))
+  const highRow = [...changes, ...grants].some((row) => row.kind === 'grant' && (row.risk === 'high' || row.risk === 'severe'))
   const warned = (plan.score.warnings ?? []).length > 0
   const button = update === undefined ? 'Add' : 'Update'
+  const losses = update === undefined ? [] : lossLines(update)
+  const losesKeys = (update?.losesKeys.length ?? 0) > 0
+  const twiceWhy = losesKeys ? 'it deletes recovery phrases' : highRow ? 'a high-risk row is on' : warned ? 'a Web3 Score provider warns about this package' : undefined
   const version = plan.read.manifest.version
   const from = update?.from
   return {
@@ -97,16 +120,17 @@ export function buildSheetView (ask: PageSheetAsk, facts: SheetFacts): SheetView
     badge: plan.score.badge,
     packageLine: `Package ${id} · version ${version} · ${countWords(plan.items.length)}`,
     change: update === undefined || from === undefined ? undefined : `${from} -> ${version}`,
-    heading: update === undefined ? 'It can:' : 'It can now also:',
+    heading: update === undefined ? 'It can:' : changes.length === 0 ? 'It can now also:' : 'What this update changes:',
     rows,
     nothingNew: update !== undefined && rows.length === 0,
+    losses,
     note: ask.turnsAgentsOn ? 'AI agents are off in your browser. Adding an AI agent turns them on.' : undefined,
     facts: (content.question.facts ?? []).slice(0, MAX_FACTS).map((fact) => drawnLine(fact, MAX_FACT, '…')),
     askedBy: `Asked by ${formatOriginForDisplay(facts.askedBy)}`,
     hashLine: `The package matches the hash the page gave: ${shortened(ask.bundleHash, 14, 6)}`,
     button,
-    risky: highRow || warned,
-    twice: highRow ? `Press ${button} twice: a high-risk row is on.` : warned ? `Press ${button} twice: a Web3 Score provider warns about this package.` : undefined,
+    risky: twiceWhy !== undefined,
+    twice: twiceWhy === undefined ? undefined : `Press ${button} twice: ${twiceWhy}.`,
     guardMs: ADD_GUARD_MS
   }
 }

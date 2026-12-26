@@ -17,11 +17,13 @@
 //      header for what is trusted on the read-back path; this file never
 //      reads a grant back, only ever writes one forward via broker.grant().
 
-import { decideGrantRequest, isCapabilityKind } from '../../broker/policy/request-grant.js'
-import { patternSetFromGrants, widensAuthority } from '../../broker/policy/update.js'
+import { decideGrantRequest, grantCovers, isCapabilityKind, mergedGrantPatterns } from '../../broker/policy/request-grant.js'
 import { isUnrecordedLocalFile } from '../local-files/local-file-apps.js'
 import type { Broker } from '../../broker/broker-contracts.js'
 import type { CapabilityRequest, Pattern, CapabilityKind } from '../../contracts/index.js'
+import { unlessAborted } from '../../protocols/resolution/timing.js'
+import { askShared } from './shared-question.js'
+import type { SharedQuestion } from './shared-question.js'
 
 /**
  * Asks a person whether `origin` may hold `capability` over `patterns` --
@@ -104,7 +106,7 @@ export interface DialogCaller {
  * settles, so nothing here outlives the request it was made for; an empty
  * inner map is removed too, so a tab that stops calling leaves no trace.
  */
-export type PendingGrantRequests = Map<unknown, Map<string, Promise<boolean>>>
+export type PendingGrantRequests = Map<unknown, Map<string, SharedQuestion>>
 
 function pendingKey (origin: string, capability: CapabilityKind, patterns: readonly Pattern[] | undefined): string {
   // Sorted: two calls requesting the same set of patterns in a different
@@ -152,8 +154,7 @@ export async function withOriginTurn<T> (origin: string, turns: PendingGrantProm
   const settled = ahead.then(() => mine)
   turns.set(origin, settled)
   try {
-    if (signal === undefined) await ahead
-    else await untilAborted(ahead, signal)
+    await unlessAborted(ahead, signal)
     return await task()
   } finally {
     release()
@@ -161,19 +162,9 @@ export async function withOriginTurn<T> (origin: string, turns: PendingGrantProm
   }
 }
 
-/** Settles when `work` does, or rejects with the reason of `signal` the moment it aborts (at once when it already has). */
-async function untilAborted (work: Promise<void>, signal: AbortSignal): Promise<void> {
-  signal.throwIfAborted()
-  let onAbort: (() => void) | undefined
-  const aborted = new Promise<never>((_resolve, reject) => {
-    onAbort = () => { reject(signal.reason) }
-    signal.addEventListener('abort', onAbort, { once: true })
-  })
-  try {
-    await Promise.race([work, aborted])
-  } finally {
-    if (onAbort !== undefined) signal.removeEventListener('abort', onAbort)
-  }
+/** The patterns `origin` holds of `capability`; undefined when it holds no such grant. */
+async function heldPatterns (broker: Broker, origin: string, capability: CapabilityKind): Promise<readonly Pattern[] | undefined> {
+  return (await broker.app.grants(origin)).find((grant) => grant.capability === capability)?.patterns
 }
 
 /**
@@ -208,6 +199,12 @@ async function requestGrantOnce (
   // patterns stay answerable. Only the key's switch turned on again, or an Allow elsewhere, retires the refusal.
   const declined = await broker.declinedCapabilitiesFor(origin)
   if (declined?.includes(request.capability) === true) return await heldCovers(broker, origin, request.capability, decision.patterns)
+
+  // An empty list names nothing to ask about, and a yes to it would empty the grant of a kind that has patterns.
+  if (request.patterns?.length === 0 && decideGrantRequest(manifest, request.capability, undefined).patterns.length > 0) return false
+
+  const already = await heldPatterns(broker, origin, request.capability)
+  if (already !== undefined && grantCovers(request.capability, already, decision.patterns)) return true
 
   // The caller's own IPC transport times out a call it has waited too long
   // for (A153) well before withOriginTurn's queue necessarily reaches this
@@ -266,7 +263,12 @@ async function requestGrantOnce (
   const revalidated = decideGrantRequest(currentManifest, request.capability, decision.patterns, origin)
   if (!revalidated.allowed) return false
 
-  await broker.grant(origin, request.capability, revalidated.patterns)
+  // Read after the question, so a grant taken away while it was open stays taken away.
+  const held = await heldPatterns(broker, origin, request.capability) ?? []
+  const merged = decideGrantRequest(currentManifest, request.capability, mergedGrantPatterns(currentManifest, request.capability, held, revalidated.patterns), origin)
+  if (!merged.allowed) return false
+
+  await broker.grant(origin, request.capability, merged.patterns)
   // This is a SECOND door to a grant -- install-consent.ts's own
   // all-or-nothing accept clears an origin's whole declined-consent record
   // because it just re-asked about everything the manifest declares
@@ -281,8 +283,8 @@ async function requestGrantOnce (
 /** True when the grant `origin` holds for `capability` already covers `patterns`: what a refusal does not take back. */
 async function heldCovers (broker: Broker, origin: string, capability: CapabilityKind, patterns: readonly Pattern[]): Promise<boolean> {
   try {
-    const held = patternSetFromGrants(await broker.app.grants(origin))
-    return Object.hasOwn(held, capability) && !widensAuthority(held, { [capability]: patterns })
+    const held = await heldPatterns(broker, origin, capability)
+    return held !== undefined && grantCovers(capability, held, patterns)
   } catch {
     return false
   }
@@ -361,21 +363,12 @@ export async function requestGrant (
   }
 
   const key = pendingKey(origin, request.capability, request.patterns)
-  const inFlight = byCaller.get(key)
-  if (inFlight !== undefined) return await inFlight
-
-  // Claimed SYNCHRONOUSLY, in the same tick as the `byCaller.get` check just
-  // above, with no `await` in between: calling an async function runs it
-  // synchronously up to its own first `await`, so a concurrent call arriving
-  // before this one yields control anywhere will still find this promise
-  // already in `byCaller` -- see PendingGrantRequests's own doc.
-  const ask = requestGrantOnce(broker, consent, origin, { ...request, capability: request.capability }, caller, prompts, abandoned)
-  byCaller.set(key, ask)
+  const capability = request.capability
   try {
-    return await ask
+    // Claimed in the same tick as the look for one already open, with no `await` between, so two calls never open two.
+    return await askShared(byCaller, key, abandoned, async (withdrawn) => await requestGrantOnce(broker, consent, origin, { ...request, capability }, caller, prompts, withdrawn))
   } finally {
-    byCaller.delete(key)
-    if (byCaller.size === 0) pending.delete(callerId)
+    if (byCaller.size === 0 && pending.get(callerId) === byCaller) pending.delete(callerId)
   }
 }
 

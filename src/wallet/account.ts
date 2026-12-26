@@ -131,6 +131,13 @@ export interface CallScope {
   readonly serving?: object
   /** Ends this call when it fires, as the end of the call it serves does: the person's Cancel on the sheet that waits for the Account, or the call the question is asked for ending. */
   readonly signal?: AbortSignal
+  /** Where a key read for a site's own program is held, in place of the Account's own table; `put` is false past the site's share. */
+  readonly sitePins?: SitePins
+}
+
+export interface SitePins {
+  readonly get: (name: string) => Uint8Array | undefined
+  readonly put: (name: string, key: Uint8Array) => boolean
 }
 
 /**

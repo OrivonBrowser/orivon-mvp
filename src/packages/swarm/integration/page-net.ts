@@ -6,6 +6,8 @@ import { socketNetOf } from 'orivon-shim/wasi-p2/addresses.js'
 import type { SocketNet } from 'orivon-shim/wasi-p2/addresses.js'
 import { WasiTerminated } from 'orivon-shim/wasi/termination.js'
 import type { Handle, OrivonNet } from '../../../contracts/index.js'
+import { fail } from '../../../broker/errors.js'
+import { isNonPublicAddressLiteral } from '../../../broker/policy/address.js'
 import { NODE_NET_LIMITS, limitNet, resolversOnly, watchPeers } from '../../../protocols/local-node/node-net-policy.js'
 import type { NetLimits } from '../../../protocols/local-node/node-net-policy.js'
 
@@ -18,10 +20,19 @@ export interface StoppableNet {
   readonly stop: () => Promise<void>
 }
 
+/**
+ * The node's dials are to addresses its peers announce, so none reaches this computer or a home network: the browser would answer such a dial with a question to the person, which is for
+ * the node they name themselves (`./own-node.ts` dials that one over the page's net, not this one).
+ */
+const publicOnly = (connect: SocketNet['connect']): SocketNet['connect'] => async (options) => {
+  if (options.host === 'localhost' || isNonPublicAddressLiteral(options.host)) throw fail('denied', 'the Swarm node dials public addresses only')
+  return await connect(options)
+}
+
 /** `noPeers` hears whether the node goes on with none of its peers reached (`watchPeers`). */
 export function swarmNodeNet (net: PageNet, limits: NetLimits = NODE_NET_LIMITS, noPeers: (noneReached: boolean) => void = () => {}): StoppableNet {
   const base = socketNetOf(net)
-  const limited = limitNet(watchPeers({ ...base, udpBind: async (options) => resolversOnly(await base.udpBind(options)) }, (noneReached) => { if (!stopped) noPeers(noneReached) }), limits)
+  const limited = limitNet(watchPeers({ ...base, connect: publicOnly(base.connect), udpBind: async (options) => resolversOnly(await base.udpBind(options)) }, (noneReached) => { if (!stopped) noPeers(noneReached) }), limits)
   const open = new Set<Handle>()
   let stopped = false
   const alive = async <T extends Handle>(make: () => Promise<T>): Promise<T> => {

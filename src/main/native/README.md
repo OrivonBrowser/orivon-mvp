@@ -18,7 +18,9 @@ The programs an integration's declaration names (`capabilities.native`), started
 
 ## Design notes
 
+- Nothing inside Orivon's own data or the downloads folder is started, by the file it leads to: a website can put files there (`webFolders`). A folder the person picked for a site is not on that list, and the install question names the folders a declaration searches first.
 - A program is judged by the file it leads to now, and started by that file's real path; nothing is remembered between starts, so a link moved since the last one is judged again.
+- On Windows a declared folder is searched only when it is under the person's home or on a named drive, a search-path folder with no drive is skipped, and a link from this computer to a share is not followed. A declaration that names a share is refused.
 - On Windows Node reports no owner and no access list, so a file there is judged by its header alone.
 - A program that detaches a child into a group of its own escapes the end of the tree.
 - The working folder is a fresh, empty, private one, removed once the program is gone, or at the next start when the browser crashed first. The sweep takes only folders of the name it gives, never through a link.

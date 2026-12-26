@@ -27,7 +27,7 @@ describe('a route that carries names', () => {
     const route = withoutIntegrationNames(() => ({ provider: provider(calls) }), pathOf)('app')?.provider
     await route?.connect('shop.example', 443, signal)
     await route?.connect('93.184.216.34', 443, signal)
-    await expect(route?.connect('shop.foo', 443, signal)).rejects.toMatchObject({ code: 'unreachable', message: 'could not resolve shop.foo' })
+    await expect(route?.connect('shop.foo', 443, signal)).rejects.toMatchObject({ code: 'unreachable', message: 'could not resolve shop.foo', platformCode: 'net::ERR_NAME_NOT_RESOLVED' })
     await expect(route?.connect('SHOP.FOO.', 443, signal)).rejects.toMatchObject({ code: 'unreachable' })
     expect(calls).toEqual(['connect shop.example:443', 'connect 93.184.216.34:443'])
   })

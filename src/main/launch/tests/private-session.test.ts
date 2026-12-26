@@ -6,7 +6,7 @@ import { join, sep } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { everywhereBeforeReady, readSettingBeforeReady, settingsFileProblem } from '../../settings/settings-file.js'
 import { MAX_PREFERENCE_BYTES, PACKAGE_PREFERENCES_DIR } from '../package-preferences.js'
-import { GRACE_MS, createPrivateDir, isPrivateDirName, markPrivate, privateDirAt, removeAfterExit, removePrivateDir, sweepPrivateDirs } from '../private-session.js'
+import { GRACE_MS, createPrivateDir, isPrivateDirName, markPrivate, privateDirAt, privateDirToRemove, removeAfterExit, removePrivateDir, sweepPrivateDirs } from '../private-session.js'
 
 let root: string
 let tmp: string
@@ -180,7 +180,7 @@ describe('a private session\'s directory', () => {
     const dir = createPrivateDir(home, home, tmp, 'nym')
     const written = JSON.parse(await readFile(join(dir, 'settings.json'), 'utf8')) as { version: number, values: Record<string, unknown> }
     expect(written.version).toBe(2)
-    expect(written.values).toEqual({ 'appearance.theme': 'dark', 'network.route.proxy': '', 'network.route.kind': 'nym', 'network.tunnel.everywhere': true, 'web3.ethServers': 'orivon', 'web3.ethRpcs': '', 'web3.ethBeacon': '', 'web3.gnosisServers': 'orivon', 'web3.gnosisRpcs': '', 'web3.gnosisBeacon': '' })
+    expect(written.values).toEqual({ 'appearance.theme': 'dark', 'network.route.proxy': '', 'network.route.kind': 'nym', 'network.tunnel.everywhere': true, 'network.tunnel.nodes': true, 'web3.ethServers': 'orivon', 'web3.ethRpcs': '', 'web3.ethBeacon': '', 'web3.gnosisServers': 'orivon', 'web3.gnosisRpcs': '', 'web3.gnosisBeacon': '' })
     // Orivon's Ethereum servers are asked in this window, and the person's own, with the key they may hold, are not even copied.
     expect(JSON.stringify(written)).not.toContain('FAKE-KEY')
     expect(JSON.stringify(written)).not.toContain('FAKE-GNOSIS-KEY')
@@ -329,10 +329,10 @@ describe('sweeping what a crash left', () => {
   it('removes a directory whose pid was reused after a reboot, even though the probe says it is alive', async () => {
     const dir = createPrivateDir(home, home, tmp)
     // Marked in one boot (an arbitrary now/uptime pair)...
-    markPrivate(dir, 111, 1_700_000_000_000, 3600)
+    markPrivate(dir, 111, 1_700_000_000_000, 3600, 'first')
     // ...swept in a later one: the same pid now belongs to something else,
     // and process.kill(pid, 0) -- alive(111) here -- cannot tell the difference.
-    const removed = sweepPrivateDirs({ tmp, now: 1_700_100_000_000, uptimeSec: 60, isAlive: alive(111), uid: undefined })
+    const removed = sweepPrivateDirs({ tmp, now: 1_700_100_000_000, uptimeSec: 60, bootId: 'second', isAlive: alive(111), uid: undefined })
 
     expect(removed).toEqual([dir.slice(tmp.length + 1)])
     expect(existsSync(dir)).toBe(false)
@@ -345,6 +345,14 @@ describe('sweeping what a crash left', () => {
     const removed = sweepPrivateDirs({ tmp, now: 1_700_000_010_000, uptimeSec: 3610, isAlive: alive(111), uid: undefined })
 
     expect(removed).toEqual([])
+    expect(existsSync(dir)).toBe(true)
+  })
+
+  it('keeps a running session\'s directory when the computer\'s clock is set, told by the boot id', async () => {
+    const dir = createPrivateDir(home, home, tmp)
+    markPrivate(dir, 111, 1_700_000_000_000, 3600, 'first')
+
+    expect(sweepPrivateDirs({ tmp, now: 1_700_007_200_000, uptimeSec: 3610, bootId: 'first', isAlive: alive(111), uid: undefined })).toEqual([])
     expect(existsSync(dir)).toBe(true)
   })
 
@@ -385,5 +393,21 @@ describe('sweeping what a crash left', () => {
 
   it('does not throw when there is no temp directory', () => {
     expect(sweepPrivateDirs({ tmp: join(root, 'no-such-dir'), uid: undefined })).toEqual([])
+  })
+})
+
+describe('the directory a private process removes as it ends', () => {
+  const session = { isPrivate: true, dir: '/tmp/orivon-private-abcdef' }
+
+  it('is its own, whether it made it or another browser did', () => {
+    expect(privateDirToRemove(session, false)).toBe(session.dir)
+    expect(privateDirToRemove({ ...session, madeDir: session.dir }, false)).toBe(session.dir)
+  })
+
+  it('is none for a profile, and none while a restart is about to open it again', () => {
+    expect(privateDirToRemove({ isPrivate: false, dir: '/home/x' }, false)).toBeUndefined()
+    expect(privateDirToRemove(session, true)).toBeUndefined()
+    // A session that made its directory restarts into a new one.
+    expect(privateDirToRemove({ ...session, madeDir: session.dir }, true)).toBe(session.dir)
   })
 })

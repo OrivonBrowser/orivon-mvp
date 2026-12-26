@@ -71,6 +71,14 @@ const provided = (id: string, level: number, names?: readonly string[]): Record<
   [`${BASE}/website/${bucketOf(id, 2)}.json`]: bucketFile(id, level, names)
 })
 
+describe('createPageScoreLookup -- a mark of a subject a page wrote', () => {
+  it('names nothing, and asks no provider, for a subject longer than the mark\'s limit', async () => {
+    const h = harness({})
+    expect(await h.lookup.markFor(CALLER_A, `cid:${'a'.repeat(4000)}`)).toMatchObject({ why: 'names-nothing' })
+    expect(h.asked).toEqual([])
+  })
+})
+
 describe('createPageScoreLookup -- the provider an app reads', () => {
   it('is the name the provider gave itself, never the qualified form the browser shows', async () => {
     const files = { ...provided(`cid:${CID}`, 2), [`${BASE}/provider.json`]: ok({ ...descriptor, name: 'Orivon Security Team' }) }

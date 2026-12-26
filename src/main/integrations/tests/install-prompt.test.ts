@@ -1,7 +1,7 @@
 import { CAMERA_DETAIL, HID_DETAIL } from '../capability-words.js'
 import { describe, expect, it } from 'vitest'
 import { providerNameShown, QUALIFIER } from '../../../trust/provider-name.js'
-import { MAX_FACTS, normaliseSpec } from '../../shell/question/question-spec.js'
+import { normaliseSpec } from '../../shell/question/question-spec.js'
 import type { QuestionResult } from '../../shell/question/question-spec.js'
 import { liveDoublePress } from '../../shell/question/question-rows.js'
 import { ADD_TO_BROWSER, CANCEL, describeInstall, fits, readInstallAnswer, scoreFact } from '../install-prompt.js'
@@ -248,7 +248,7 @@ describe('the question of a third-party Crypto', () => {
     id: 'https://crypto.example#test-nostr',
     name: 'Test Nostr',
     type: 'crypto',
-    grants: [{ id: 'crypto', risk: 8, words: 'Answers NOSTR_0_1 for every site: builds what your account signs', optional: false, own: true }],
+    grants: [{ id: 'crypto', risk: 8, words: 'Answers NOSTR_0_1 for every site: builds what your account signs, and writes what you read about it', optional: false, own: true }],
     uses: [],
     titles: {},
     conformance: undefined
@@ -256,7 +256,7 @@ describe('the question of a third-party Crypto', () => {
 
   it('says what the Crypto answers for every site as a sentence of its own, at a high level, with no type before it', () => {
     const { question } = describeInstall(model([crypto]))
-    expect(question.choices?.[0]).toMatchObject({ message: 'Answers NOSTR_0_1 for every site: builds what your account signs', risk: 'high', fixed: true })
+    expect(question.choices?.[0]).toMatchObject({ message: 'Answers NOSTR_0_1 for every site: builds what your account signs, and writes what you read about it', risk: 'high', fixed: true })
   })
 
   it('keeps the type before the words of a grant that is not a sentence of its own', () => {
@@ -288,12 +288,13 @@ describe('the connection of a network node', () => {
     expect(facts).toContain('Integration: Open node L4 by Orivon, Other node Not rated')
   })
 
-  it('keeps the connection and the line about softened risk through the panel\'s limit on facts, as the line that says nothing is used goes first', () => {
-    const risky: PromptItem = { ...node, grants: [{ id: 'network-node', risk: 7, words: 'Answers your Ethereum questions', optional: false }], connection: 'not rated', conformance: { passed: 2, answered: 0, ran: 2, skipped: 4, failed: [] } }
+  it('keeps the score, the node\'s level, the line about softened risk and each left-off use through the panel\'s limit on facts', () => {
+    const leftOff = [1, 2, 3, 4].map((n) => `A rule of this version refuses use ${String(n)}.`)
+    const risky: PromptItem = { ...node, grants: [{ id: 'network-node', risk: 7, words: 'Answers your Ethereum questions', optional: false }], connection: 'not rated', conformance: { passed: 2, answered: 0, ran: 2, skipped: 4, failed: [] }, leftOff }
     const shown = normaliseSpec(describeInstall(model([risky], { level: 4, by: 'Attila' }, 4)).question).facts ?? []
-    expect(shown).toHaveLength(MAX_FACTS)
-    expect(shown.some((fact) => fact.startsWith('Integration'))).toBe(true)
+    expect(shown).toEqual(expect.arrayContaining(['Web3 Score: L4 by Attila', 'Integration: Not rated', ...leftOff]))
     expect(shown.some((fact) => fact.startsWith('Shown as Medium'))).toBe(true)
+    expect(shown.indexOf('Integration: Not rated')).toBeLessThan(shown.indexOf(leftOff[0] ?? ''))
   })
 
   it('survives the panel\'s own cleaning whole', () => {

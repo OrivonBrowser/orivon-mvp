@@ -10,6 +10,7 @@ import { candidateRoots } from './browser-roots.js'
 import { detectSources } from './browser-profiles.js'
 import { importLocation } from './import-test-seam.js'
 import { nodeImportFs } from './import-fs.js'
+import { clearCopies } from './sqlite-copy.js'
 import { runHtmlImport, runImport } from './import-runner.js'
 import type { ImportDeps } from './import-runner.js'
 import type { ImportHost } from './import-domain.js'
@@ -25,6 +26,9 @@ async function detectHere (): Promise<ImportSource[]> {
 
 /** `publish` tells the page which part of an import is running. */
 export function importHost (services: ImportHostServices, publish: (phase: 'bookmarks' | 'history') => void): ImportHost {
+  // One browser runs per profile and nothing is imported yet: whatever is in the folder was left by a run that ended.
+  const tempDir = join(app.getPath('userData'), 'import-tmp')
+  const cleared = clearCopies(tempDir)
   const deps = (): ImportDeps => ({
     fs: nodeImportFs,
     bookmarks: services.bookmarks,
@@ -37,14 +41,14 @@ export function importHost (services: ImportHostServices, publish: (phase: 'book
     progress: publish,
     // On the profile's own disk, never the system's temporary folder, which may be held in memory: a browser's history
     // can be hundreds of megabytes, and the copy of it lives only while it is read.
-    tempDir: join(app.getPath('userData'), 'import-tmp')
+    tempDir
   })
   return {
     isPrivate: services.isPrivate,
     detect: detectHere,
     historyOn: () => services.settings.get('history.remember'),
     managerAvailable: () => commandById('bookmarks.open')?.pending !== true,
-    run: async (source, what, unreadable) => await runImport(source, what, { ...deps(), unreadable }),
+    run: async (source, what, unreadable) => { await cleared; return await runImport(source, what, { ...deps(), unreadable }) },
     runFile: async (contents, unreadable) => {
       const path = await pickOpenFile(services.windows.findOwner(contents)?.window, {
         title: 'Choose a bookmarks file',

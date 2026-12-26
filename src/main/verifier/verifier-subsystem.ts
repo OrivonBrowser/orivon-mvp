@@ -16,7 +16,7 @@ import { DEFAULT_LOAD_ORDER } from '../../protocols/resolution/load-order.js'
 import type { InstalledRows, LoadRow } from '../../protocols/resolution/load-order.js'
 import type { SiteIds } from './site-ids.js'
 import type { EndedIds } from '../integration-host/forget-ids.js'
-import { installDocumentLoadWatch, installFileFailureWatch, installPartitionStamp, installShellAnswerWatch, installWorkerScriptGuard } from './partition-stamp.js'
+import { installDocumentLoadWatch, installFileFailureWatch, installPartitionStamp, installSharedCookieGuard, installShellAnswerWatch, installWorkerScriptGuard } from './partition-stamp.js'
 import { forEachWebsiteSession, websiteSessions } from '../sessions/website-sessions.js'
 import { guardsWorkerScripts } from '../sessions/app-workers.js'
 import { noteUncheckedAnswer, takeUncheckedAnswer } from '../../loader/electron/unchecked-answers.js'
@@ -62,6 +62,7 @@ import type { HostConfigInputs } from './host-config.js'
 import { createSiteDataHold } from './site-data-hold.js'
 import type { SiteDataHold } from './site-data-hold.js'
 import { createStampedChoice } from './stamped-choice.js'
+import { answeringRequests, watchOpenRequests } from './open-requests-sessions.js'
 import { anyTabOnVerifiedOrigin } from './tab-on-verified-origin.js'
 import type { TabsOfWindow } from './tab-on-verified-origin.js'
 import { provideVerifierAccess } from './verifier-access.js'
@@ -369,7 +370,7 @@ export const verifierSubsystem: Subsystem = {
     ADDRESSES.learnSchemes((name) => verifierStore().nameScheme(name))
     installCertificateCheck(session.defaultSession, sessionHooks)
     // The shared session and each session of its own a website gets: any of them can load a `.eth` page.
-    forEachWebsiteSession((target) => { installPartitionStamp(target, stampedChoiceOf, sessionHooks.askRouteOf); installShellAnswerWatch(target); installWorkerScriptGuard(target); installFileFailureWatch(target); installDocumentLoadWatch(target, sessionHooks.askRouteOf); installListeningGate(target, sessionHooks) })
+    forEachWebsiteSession((target) => { installPartitionStamp(target, stampedChoiceOf, sessionHooks.askRouteOf); installShellAnswerWatch(target, sessionHooks.askRouteOf); installWorkerScriptGuard(target, sessionHooks.askRouteOf); installFileFailureWatch(target); installDocumentLoadWatch(target, sessionHooks.askRouteOf); installListeningGate(target, sessionHooks); installSharedCookieGuard(target); watchOpenRequests(target, sessionHooks.askRouteOf) })
     pageLoads.watch(app)
     const host = new HostSupervisor({
       fork: hostForker({ module: join(__dirname, 'verifier-host.js'), serviceName: 'Orivon verifier', prefix: '[verifier]', unlimited: process.env['ORIVON_VERIFIER_LOG'] === '1', ...HOST_LOGIN_FORK }),
@@ -439,6 +440,7 @@ export const verifierSubsystem: Subsystem = {
       start: () => { host.start() },
       idle: () => { host.idle() },
       tabShowsVerifiedOrigin: () => tabsOnVerifiedOrigin(),
+      held: answeringRequests,
       startDelayMs: verifierStartDelayMs
     })
     startHost = () => {

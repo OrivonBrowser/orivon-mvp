@@ -3,7 +3,7 @@ import { isChooserView } from '../../chooser/page.js'
 import { isCertificatePage, validityNote } from '../../certificate/page.js'
 import { isAuthView } from '../page.js'
 
-const AUTH = { id: 'c1', title: 'Sign in', origin: 'http://a.test', line: 'l', realm: null, mismatch: null, insecure: null, retry: false, username: '', saved: null, canRemember: false }
+const AUTH = { id: 'c1', title: 'Sign in', origin: 'http://a.test', line: 'l', realm: null, mismatch: null, insecure: null, retry: false, username: '', saved: null, canRemember: false, guardMs: 500 }
 
 describe('what the overlay pages accept from main', () => {
   it('takes a whole sign-in view and nothing less', () => {
@@ -13,7 +13,7 @@ describe('what the overlay pages accept from main', () => {
   })
 
   it('takes a chooser question with rows that have an id and a title', () => {
-    const view = { id: 'q', title: 'T', origin: null, line: null, warning: null, preselect: true, confirm: 'Go', empty: 'None', items: [{ id: 'a', title: 'A' }] }
+    const view = { id: 'q', title: 'T', origin: null, line: null, warning: null, preselect: true, guardMs: 500, confirm: 'Go', empty: 'None', items: [{ id: 'a', title: 'A' }] }
     expect(isChooserView(view)).toBe(true)
     expect(isChooserView({ ...view, items: [] })).toBe(true)
     for (const bad of [undefined, {}, { ...view, items: [{ id: 'a' }] }, { ...view, items: 'a' }, { ...view, confirm: 1 }]) expect(isChooserView(bad)).toBe(false)

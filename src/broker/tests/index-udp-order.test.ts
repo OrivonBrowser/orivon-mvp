@@ -34,6 +34,8 @@ async function sender (over: Partial<CreateBrokerOptions> = {}, patterns: readon
 }
 
 const DENIED = { sent: false, code: 'denied' }
+/** What a name that does not exist is answered with, and one whose addresses no grant reaches. */
+const MISSING = { sent: false, code: 'unreachable', platformCode: 'net::ERR_NAME_NOT_RESOLVED' }
 const numbers = (count: number, from = 0): number[] => Array.from({ length: count }, (_, i) => from + i)
 
 describe('udp.send -- a decision that is remembered', () => {
@@ -114,12 +116,29 @@ describe('udp.send -- a decision that is remembered', () => {
     expect(left).toHaveLength(1)
   })
 
+  it('refuses a peer it remembers once this computer has joined that peer\'s network, and never one the grant writes out', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    try {
+      let joined = false
+      const card = { address: PEER, family: 'IPv4', internal: false, mac: 'aa:bb:cc:dd:ee:ff', netmask: '255.255.255.0' }
+      const interfaces = (): Record<string, Array<typeof card>> => joined ? { eth0: [card] } : {}
+      const { socket, left } = await sender({ interfaces })
+      const written = await sender({ interfaces }, [`${PEER}:6881`])
+      for (const one of [socket, written.socket]) expect(await one.send(to(PEER))).toEqual({ sent: true })
+      joined = true
+      vi.setSystemTime(Date.now() + 5_000)
+      expect(await socket.send(to(PEER))).toEqual(DENIED)
+      expect(await written.socket.send(to(PEER))).toEqual({ sent: true })
+      expect(left).toHaveLength(1)
+    } finally { vi.useRealTimers() }
+  })
+
   it('never remembers a name: what it answers is asked and judged for each datagram (T12)', async () => {
     const answers = [PEER, '1.2.3.4', '127.0.0.1']
     const { socket, reached } = await sender({ resolve: async () => [answers.shift() as string] })
     expect(await socket.send(to('peer.example'))).toEqual({ sent: true })
     expect(await socket.send(to('peer.example'))).toEqual({ sent: true })
-    expect(await socket.send(to('peer.example'))).toEqual(DENIED)
+    expect(await socket.send(to('peer.example'))).toEqual(MISSING)
     expect(reached).toEqual([PEER, '1.2.3.4'])
   })
 
@@ -181,7 +200,7 @@ describe('udp.send -- the order datagrams leave in', () => {
       }
     })
     const outcomes = await Promise.all(numbers(3).map(async (n) => await socket.send(to('peer.example', n))))
-    expect(outcomes).toEqual([{ sent: true }, DENIED, { sent: true }])
+    expect(outcomes).toEqual([{ sent: true }, MISSING, { sent: true }])
     expect(left).toEqual([0, 2])
   })
 
@@ -211,7 +230,7 @@ describe('udp.send -- the order datagrams leave in', () => {
       }
     })
     const first = socket.send(to('peer.example', 0))
-    expect(await socket.send(to('peer.example', 1))).toEqual(DENIED)
+    expect(await socket.send(to('peer.example', 1))).toEqual(MISSING)
     await Promise.all([first, socket.send(to('peer.example', 2))])
     expect(left).toEqual([0, 2])
   })

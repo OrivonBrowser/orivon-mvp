@@ -19,7 +19,7 @@ export const TYPE_TITLE: Readonly<Record<PaymentType, string>> = {
 /** Fees are measured in dollars: the one currency a person can read at a glance next to a price. */
 export const FEE_UNIT = 'USD'
 
-export const RULES_INTRO = 'A rule applies to payments that leave from that kind of funds, and every rule is off until you turn it on. A route that breaks a rule is listed last, and you can pay without the rule once.'
+export const RULES_INTRO = 'A rule applies to payments that leave from that kind of funds, and every rule is off until you turn it on. A route that breaks a rule is listed last, and you can pay without the rule once. Who holds your funds is what each provider states of its own routes.'
 export const NO_SHIELDING = 'No shielding facilitator installed'
 export const PRIVATE_PAYMENTS = 'Payments are not available in a private window.'
 export const FEE_LIMIT_WORDS = 'Type the most you will spend in fees, above zero, such as 5 or 2.50.'

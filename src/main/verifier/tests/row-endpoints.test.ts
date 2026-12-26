@@ -89,7 +89,7 @@ describe('the transport of a route', () => {
 
   it("on a tunnel is that tunnel's fetch, resolved at its far end and never dialled or resolved here", async () => {
     const { transportOf, calls } = deps()
-    const transport = await transportOf('socks5')
+    const transport = await transportOf('socks5', 'https://gateway.example')
     expect(transport).toMatchObject({ farEnd: true, direct: false })
     await transport.fetch('https://gateway.example/x')
     expect(calls).toEqual(['socks5 https://gateway.example/x'])
@@ -100,8 +100,8 @@ describe('the transport of a route', () => {
 
   it("on this computer's own route is the browser's own request, pinned to the checked address when no proxy applies, and far-end resolved when the whole browser is tunnelled", async () => {
     const { transportOf } = deps()
-    expect(await transportOf(undefined)).toMatchObject({ farEnd: false, direct: true })
+    expect(await transportOf(undefined, 'https://gateway.example')).toMatchObject({ farEnd: false, direct: true })
     const tunnelled = rowTransportOf({ fetchOn: () => async () => new Response(''), resolveHost: async () => [], directFetch: async () => new Response(''), noProxy: async () => true, ownTunnelled: () => true })
-    expect(await tunnelled(undefined)).toMatchObject({ farEnd: true, direct: false })
+    expect(await tunnelled(undefined, 'https://gateway.example')).toMatchObject({ farEnd: true, direct: false })
   })
 })

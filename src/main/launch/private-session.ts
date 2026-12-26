@@ -6,7 +6,8 @@
 // and Windows will not delete a file that is open. The browser that opened the
 // session removes it when the process exits; a session that made its own directory
 // (no browser opened it) has `removeAfterExit` do it, and the next start of any
-// browser sweeps what a crash or Windows left.
+// browser sweeps what a crash or Windows left. A session another browser opened has the same cleaner beside its opener's
+// removal, since that browser may close first.
 import { spawn as nodeSpawn } from 'node:child_process'
 import { chmodSync, cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir, uptime } from 'node:os'
@@ -17,8 +18,9 @@ import { SHARED_INSTALLED_KEY, ownKeyOf } from '../route/tunnel-keys.js'
 import { forceSettingsFile, heldSettings, readSettingBeforeReady } from '../settings/settings-file.js'
 import { copyPackagePreferences } from './package-preferences.js'
 import { copyPublicSeed } from './public-seed.js'
+import { urlsFromArgv } from './launch-context.js'
 import type { PrivateTunnel } from './launch-context.js'
-import { bootTimeMs, isPidRecordAlive, processIsAlive } from './pid-liveness.js'
+import { isPidRecordAlive, machineBootId, pidRecordFor, pidRecordFrom, processIsAlive } from './pid-liveness.js'
 import type { PidRecord } from './pid-liveness.js'
 
 export const PRIVATE_PREFIX = 'orivon-private-'
@@ -78,12 +80,31 @@ function nameSharedTunnel (from: string, settings: string): void {
 /** The session says it is running, and which process it is. The boot time
  * recorded beside the pid is what lets a later sweep tell this process from
  * one the OS has since reused the pid for (pid-liveness.ts). */
-export function markPrivate (dir: string, pid: number, now = Date.now(), uptimeSec = uptime()): void {
+export function markPrivate (dir: string, pid: number, now = Date.now(), uptimeSec = uptime(), bootId = machineBootId()): void {
   try {
     mkdirSync(dir, { recursive: true, mode: 0o700 })
-    writeFileSync(join(dir, MARKER), JSON.stringify({ pid, startedAt: now, bootTime: bootTimeMs(now, uptimeSec) }))
+    writeFileSync(join(dir, MARKER), JSON.stringify({ ...pidRecordFor(pid, now, uptimeSec, bootId), startedAt: now }))
   } catch {
     // The sweep then treats it as a directory whose process has not said, and waits out the grace.
+  }
+}
+
+/** The addresses a new session is to open, left in its own directory: every account of the computer can read a command line. */
+const ADDRESSES = '.orivon-open.json'
+
+export function leaveAddresses (dir: string, addresses: readonly string[]): void {
+  if (addresses.length > 0) writeFileSync(join(dir, ADDRESSES), JSON.stringify(addresses), { mode: 0o600 })
+}
+
+/** Read once, and removed. */
+export function takeAddresses (dir: string): string[] {
+  const path = join(dir, ADDRESSES)
+  try {
+    const left: unknown = JSON.parse(readFileSync(path, 'utf8'))
+    rmSync(path, { force: true })
+    return urlsFromArgv(Array.isArray(left) ? left.filter((entry) => typeof entry === 'string') : [])
+  } catch {
+    return []
   }
 }
 
@@ -141,11 +162,21 @@ export function removeAfterExit (dir: string, pid: number, tmp = tmpdir(), platf
   }
 }
 
+/** The directory this process is to remove once it has ended: a private session's own, whoever made it, so that it goes
+ * when the browser that opened it has gone. None while a restart is about to start in it again (one handed this
+ * directory; a session that made its own restarts into a new one). */
+export function privateDirToRemove (runtime: { readonly isPrivate: boolean, readonly dir: string, readonly madeDir?: string }, restarting: boolean): string | undefined {
+  if (!runtime.isPrivate || (restarting && runtime.madeDir === undefined)) return undefined
+  return runtime.dir
+}
+
 export interface SweepOptions {
   readonly tmp?: string
   readonly now?: number
   /** The machine's uptime, for the boot-time check pid-liveness.ts does before trusting `isAlive`. */
   readonly uptimeSec?: number
+  /** This boot's id, for the same check: `undefined` where the system has none. */
+  readonly bootId?: string | undefined
   readonly isAlive?: (pid: number) => boolean
   /** The user id that must own a directory for it to be removed. Absent where there is none (Windows). */
   readonly uid?: number | undefined
@@ -158,6 +189,7 @@ export function sweepPrivateDirs (options: SweepOptions = {}): string[] {
   const now = options.now ?? Date.now()
   const uptimeSec = options.uptimeSec ?? uptime()
   const isAlive = options.isAlive ?? processIsAlive
+  const bootId = 'bootId' in options ? options.bootId : machineBootId()
   const uid = 'uid' in options ? options.uid : process.getuid?.()
   const removed: string[] = []
   let names: string[]
@@ -173,7 +205,7 @@ export function sweepPrivateDirs (options: SweepOptions = {}): string[] {
       const stat = lstatSync(dir)
       if (!stat.isDirectory() || (uid !== undefined && stat.uid !== uid)) continue
       const record = readMarker(dir)
-      if (record === null ? now - stat.mtimeMs < GRACE_MS : isPidRecordAlive(record, isAlive, now, uptimeSec)) continue
+      if (record === null ? now - stat.mtimeMs < GRACE_MS : isPidRecordAlive(record, isAlive, now, uptimeSec, bootId)) continue
       if (removePrivateDir(dir, tmp)) removed.push(name)
     } catch {
       // Gone already, or not ours to look at.
@@ -184,9 +216,7 @@ export function sweepPrivateDirs (options: SweepOptions = {}): string[] {
 
 function readMarker (dir: string): PidRecord | null {
   try {
-    const marker = JSON.parse(readFileSync(join(dir, MARKER), 'utf8')) as { pid?: unknown, bootTime?: unknown }
-    if (typeof marker.pid !== 'number') return null
-    return typeof marker.bootTime === 'number' ? { pid: marker.pid, bootTime: marker.bootTime } : { pid: marker.pid }
+    return pidRecordFrom(readFileSync(join(dir, MARKER), 'utf8'))
   } catch {
     return null
   }

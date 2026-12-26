@@ -2,7 +2,6 @@
 // there: a request waits for the session's first proxy setting before the host is looked up, and is cancelled while that
 // setting failed. The pages a page in a tunnel shows are in a session of that tunnel, whose requests wait for it the same way.
 
-import { EventEmitter } from 'node:events'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Session } from 'electron'
 import { forgetSystemSettings, systemSettingsAre } from '../../route/tests/mirror-status.test-helpers.js'
@@ -12,40 +11,12 @@ import type { GuestRoutes } from '../embed-host.js'
 beforeEach(() => { systemSettingsAre() })
 afterEach(() => { forgetSystemSettings(); vi.restoreAllMocks() })
 
-const fakeApp = Object.assign(new EventEmitter(), {})
-
-interface FakeSession {
-  on: ReturnType<typeof vi.fn>
-  webRequest: { onBeforeRequest: ReturnType<typeof vi.fn>, onBeforeSendHeaders: ReturnType<typeof vi.fn> }
-  resolveHost: ReturnType<typeof vi.fn>
-  resolveProxy: ReturnType<typeof vi.fn>
-  setDevicePermissionHandler: ReturnType<typeof vi.fn>
-}
-
-const sessionsByPartition = new Map<string, FakeSession>()
-
-vi.mock('electron', () => ({
-  app: fakeApp,
-  session: {
-    fromPartition: vi.fn((partition: string) => {
-      let made = sessionsByPartition.get(partition)
-      if (made === undefined) {
-        made = {
-          on: vi.fn(),
-          webRequest: { onBeforeRequest: vi.fn(), onBeforeSendHeaders: vi.fn() },
-          resolveHost: vi.fn(async () => ({ endpoints: [{ address: '93.184.216.34', family: 'ipv4' }] })),
-          resolveProxy: vi.fn(async () => 'DIRECT'),
-          setDevicePermissionHandler: vi.fn()
-        }
-        sessionsByPartition.set(partition, made)
-      }
-      return made
-    })
-  }
-}))
+vi.mock('electron', async () => (await import('./embed-host.test-helpers.js')).electronMock())
 vi.mock('../../shell/page-dialogs.js', () => ({ watchPageDialogs: vi.fn() }))
 
 const { installEmbedHost } = await import('../embed-host.js')
+const { fakeApp, fakeEmbedder, sessionsByPartition } = await import('./embed-host.test-helpers.js')
+type FakeSession = import('./embed-host.test-helpers.js').FakeSession
 const { holdNewSession } = await import('../../route/session-hold.js')
 const { trackProxySet } = await import('../../route/proxy-answers.js')
 
@@ -58,11 +29,12 @@ function configuredSession (route?: GuestRoutes): { session: FakeSession, listen
   sessionsByPartition.clear()
   const broker = { embed: { originsSync: () => ['*'], holdsListenerSync: () => false, onListenerClosed: () => () => {}, scriptSync: () => undefined, attach: vi.fn(), setScript: async () => {} } } as unknown as Broker
   installEmbedHost(broker, '/preload/embed.js', route)
-  const embedder = Object.assign(new EventEmitter(), { mainFrame: { url: `${ORIGIN}/tab`, send: vi.fn() }, getType: () => 'window', isDestroyed: () => false })
+  const embedder = fakeEmbedder(`${ORIGIN}/tab`)
   fakeApp.emit('web-contents-created', {}, embedder)
   embedder.emit('will-attach-webview', { preventDefault: vi.fn() }, {}, {})
   const [session] = sessionsByPartition.values()
   if (session === undefined) throw new Error('no session was configured')
+  session.resolveHost.mockImplementation(async () => ({ endpoints: [{ address: '93.184.216.34', family: 'ipv4' }] }))
   return { session, listener: session.webRequest.onBeforeRequest.mock.calls[0]?.[0] as never }
 }
 

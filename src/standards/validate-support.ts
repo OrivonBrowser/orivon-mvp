@@ -32,7 +32,7 @@ export function strictObject (
 
 /** A non-empty line of text of at most `max` characters with no control, format or bidi character. */
 export function checkText (value: unknown, path: string, max: number, errors: string[]): void {
-  if (typeof value !== 'string' || value.length === 0 || value.length > max || UNSAFE_TEXT.test(value)) {
+  if (typeof value !== 'string' || value.trim() === '' || value.length > max || UNSAFE_TEXT.test(value)) {
     errors.push(`${path}: must be text of 1 to ${max} characters with no control, format or bidi character`)
   }
 }

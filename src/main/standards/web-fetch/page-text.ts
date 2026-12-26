@@ -92,12 +92,21 @@ export function textKind (contentType: string): TextKind | undefined {
   return undefined
 }
 
+/** The most a page's link addresses may add to its text: past it the words stay and the addresses are left out. A short relative link is written as its whole address, so a page of them outgrows its own size many times over. */
+const MAX_LINK_TEXT = MAX_PAGE_TEXT * 2
+
 /** A link as the address it leads to from `base`, or none for one that is not a web address (a script, a data URL, a mail address), whose words are kept and whose target is not. The library hands over an `href` with a leading `mailto:` already taken off, so the address is worked out from the attribute itself. */
-function linkTo (base: string): (href: string, meta?: unknown, element?: { readonly attribs?: Readonly<Record<string, string>> }) => string {
+function linkTo (base: string, written: { left: number, cut: boolean }): (href: string, meta?: unknown, element?: { readonly attribs?: Readonly<Record<string, string>> }) => string {
   return (href, _meta, element) => {
+    if (written.left <= 0) {
+      written.cut = true
+      return ''
+    }
     try {
       const url = new URL(element?.attribs?.href ?? href, base)
-      return url.protocol === 'https:' || url.protocol === 'http:' ? url.href : ''
+      if (url.protocol !== 'https:' && url.protocol !== 'http:') return ''
+      written.left -= url.href.length
+      return url.href
     } catch {
       return ''
     }
@@ -107,6 +116,7 @@ function linkTo (base: string): (href: string, meta?: unknown, element?: { reado
 /** A page's markup as text. A relative link in it is written as the address it leads to from `base`, so a caller can read the page it points at. `cut` is true when `cutDeep` left the end of the page out. */
 function htmlText (markup: string, base: string): PageText {
   const read = cutDeep(markup)
+  const links = { left: MAX_LINK_TEXT, cut: false }
   const text = convert(read.markup, {
     wordwrap: false,
     limits: PARSE_LIMITS,
@@ -114,10 +124,10 @@ function htmlText (markup: string, base: string): PageText {
     selectors: [
       ...SKIPPED.map((selector) => ({ selector, format: 'skip' })),
       ...HEADINGS.map((selector) => ({ selector, format: 'heading', options: { uppercase: false } })),
-      { selector: 'a', options: { pathRewrite: linkTo(base), hideLinkHrefIfSameAsText: true, noAnchorUrl: true, linkBrackets: ['(', ')'] } }
+      { selector: 'a', options: { pathRewrite: linkTo(base, links), hideLinkHrefIfSameAsText: true, noAnchorUrl: true, linkBrackets: ['(', ')'] } }
     ]
   })
-  return { text, cut: read.cut }
+  return { text, cut: read.cut || links.cut }
 }
 
 /** A half of a pair on its own, which no encoder of a text accepts. */
@@ -128,7 +138,8 @@ function tidy (text: string): string {
   return text
     .replace(/\r\n?/gu, '\n')
     .replace(/[\p{Cc}‪-‮⁦-⁩]/gu, (char) => char === '\n' || char === '\t' ? char : '')
-    .replace(/[ \t]+\n/gu, '\n')
+    // Matched from the start of a run of blanks only: tried at each blank of a run that no line feed ends, it takes the square of its length.
+    .replace(/(?<![ \t])[ \t]+\n/gu, '\n')
     .replace(/\n{3,}/gu, '\n\n')
     .trim()
     .replace(LONE_SURROGATE, '\ufffd')
@@ -136,7 +147,7 @@ function tidy (text: string): string {
 
 export interface PageText {
   readonly text: string
-  /** The text was longer than one answer carries, or the markup was cut for how deep or how much quoting it holds. */
+  /** The text was longer than one answer carries, or the markup was cut for how deep or how much quoting it holds, or its later links have no address. */
   readonly cut: boolean
 }
 

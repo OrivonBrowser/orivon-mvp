@@ -33,6 +33,7 @@ import { restorePage } from './restore/page.js'
 import { sadTabPage } from './sad-tab/page.js'
 import { screenSharePickerPage } from './screen-share-picker/page.js'
 import { screenshotPage } from './screenshot/page.js'
+import { sandboxNoticePage } from './sandbox-notice/page.js'
 import { sharingBarPage } from './sharing-bar/page.js'
 import { shortcutSheetPage } from './shortcut-sheet/page.js'
 import { sidePanelPage } from './side-panel/page.js'
@@ -80,6 +81,7 @@ export const OVERLAY_PAGES: Readonly<Record<string, OverlayPage>> = {
   'sad-tab': sadTabPage,
   'screen-share-picker': screenSharePickerPage,
   screenshot: screenshotPage,
+  'sandbox-notice': sandboxNoticePage,
   'sharing-bar': sharingBarPage,
   'shortcut-sheet': shortcutSheetPage,
   'side-panel': sidePanelPage,

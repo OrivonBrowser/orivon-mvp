@@ -19,7 +19,7 @@ import { noteProblem } from '../diagnostics/problem-hook.js'
 import type { CarriedByBuild } from './carried-checks.js'
 import type { ConformanceDeps } from './conformance-at-install.js'
 import { answerOf, offered, titlesOf } from './code-grant-plan.js'
-import { installCarried, isCarried } from './carried-extensions.js'
+import { extensionsOnlyResult, installCarried, isCarried, type ExtensionsAsked } from './carried-extensions.js'
 import type { SiteExtensions } from './carried-extensions.js'
 import { buildInstallPlan } from './install-plan.js'
 import type { InstallPlan, InstallPlanDeps, InstallPlanRequest, PlanItem } from './install-plan.js'
@@ -32,7 +32,11 @@ import type { FetchedBundle, IntegrationBundles } from './integration-bundles.js
 import type { IntegrationsService } from './integrations-service.js'
 import { withAskEachTime } from './link-scheme-rows.js'
 import { connectionsOf } from './install-connections.js'
-import { askPage, pagePackageRefusal, replaceHeld } from './page-install.js'
+import type { ApplyDeps } from './update-apply.js'
+import { takePlaces } from '../../integrations/registry-replace.js'
+import { checksBeside, heldVersion, keepPackage, listsMovedBeside, nameCanMove, newToThePerson } from './replaced-version.js'
+import type { HeldVersion } from './replaced-version.js'
+import { answerForPage, askPage, pagePackageRefusal, replaceHeld } from './page-install.js'
 import type { PageInstall, PageWait } from './page-install.js'
 import { fetchFiles } from './fetch-files.js'
 import { stageForPage } from './page-stage.js'
@@ -63,6 +67,7 @@ import { acceptedKinds, clearHeldKinds, grantAtInstall } from './principal-grant
 import type { PrincipalBroker } from './principal-grants.js'
 import { refusedNow } from './rules-at-write.js'
 import { createTurns } from './turns.js'
+import { takeBack } from './take-back.js'
 import { usesBesideStandards } from './uses-beside.js'
 import type { Turn, Turns } from './turns.js'
 
@@ -99,6 +104,8 @@ export interface InstallRunDeps extends InstallPlanDeps {
   readonly connectionOf?: ((identity: IntegrationIdentity, origin: string) => Promise<ConnectionRating | 'not rated'>) | undefined
   /** Removes what `origin` holds, for an install that takes the place of that version of its package (`PlanPackage.replaces`); true when it is all gone. Absent, such an install is refused. */
   readonly replace?: (origin: string) => Promise<boolean>
+  /** The addresses the connected sites of a Crypto have now (`ApplyDeps.addressesHeld`): a version that takes its place from another origin may not move one. */
+  readonly addressesHeld?: ApplyDeps['addressesHeld']
   /** Where the files are from when no site offers them: the question names it in place of the site. Absent for an install from a site. */
   readonly source?: PromptSource
   /** Asks in the calling tab's panel (`askCaller`). */
@@ -124,9 +131,9 @@ export interface InstallRunRequest extends InstallPlanRequest {
 
 export type InstallRunResult =
   /** Every integration asked about is added, except an extension that was refused (the person is told so). `bundleHash` is set when the site's files were pinned for them. */
-  | { readonly outcome: 'installed', readonly ids: readonly string[], readonly bundleHash: string | undefined }
-  /** The person did not press 'Add to browser'. Nothing was written. */
-  | { readonly outcome: 'cancelled' }
+  | { readonly outcome: 'installed', readonly ids: readonly string[], readonly bundleHash: string | undefined, readonly extensionsAsked?: ExtensionsAsked }
+  /** The person did not press 'Add to browser'. Nothing was written. `declined`: a question or notice was closed with nothing added, and `refusals` is what a notice said. */
+  | { readonly outcome: 'cancelled', readonly declined?: true, readonly refusals?: readonly (Refusal | RunRefusal)[], readonly extensionsAsked?: ExtensionsAsked }
   /** Nothing was asked or written, for these reasons. */
   | { readonly outcome: 'refused', readonly refusals: readonly (Refusal | RunRefusal)[] }
 
@@ -161,15 +168,13 @@ interface Writing {
   readonly checked: Checked
   /** Who publishes the site now, when it was read. */
   readonly publisher: PublisherRead | undefined
+  /** What the person made of the version this one takes the place of, read before it went. */
+  readonly held: HeldVersion | undefined
 }
-
-/** Keeps the name the plan's site holds for its package, and answers what puts the list back; undefined when it cannot be kept, which refuses the install. */
-const keepPackage = (deps: InstallRunDeps, plan: InstallPlan): (() => void) | undefined =>
-  plan.package === undefined ? undefined : deps.packageNames.keep(plan.package.record, liveOriginsOf(deps.integrations).has)
 
 /** Writes in the order that leaves the least to take back: files, standards, code grants, records, and the rows last. `undo` holds what to take back, newest first. */
 async function write (deps: InstallRunDeps, work: Writing, undo: (() => void | Promise<void>)[]): Promise<InstallRunResult> {
-  const { plan, items, answers, bundle, pin, checked, publisher } = work
+  const { plan, items, answers, bundle, pin, checked, publisher, held } = work
   // Read before anything is written: the system may take a moment to say, and the registry's change must not wait for it.
   // The system is not asked about a row the build adds: no program of the system holds its schemes (`heldSchemesOfRow`).
   const apps = await readSystemApps(deps.systemApp, items.flatMap((item) => item.entries).flatMap((input) => 'declaration' in input && input.declaration.type === 'protocol' && input.row === undefined && deps.addedByBuild?.(input.origin, input.declaration.id, input.key) !== true ? [input.key] : []))
@@ -193,10 +198,10 @@ async function write (deps: InstallRunDeps, work: Writing, undo: (() => void | P
   for (const item of items) {
     const module = checked.modules.get(item.id)
     if (module === undefined) continue
-    const held = deps.standards.view.lookup(module.code) !== null
+    const known = deps.standards.view.lookup(module.code) !== null
     const installed = deps.registry.install(module, installer)
     if (!installed.ok) return refused(moduleInvalid(item.files[0] ?? module.code, installed.errors[0] ?? 'it cannot be added'))
-    if (!held) undo.push(() => { deps.registry.uninstall(module.code, installer) })
+    if (!known) undo.push(() => { deps.registry.uninstall(module.code, installer) })
   }
   const at = deps.now()
   for (const item of items) {
@@ -229,7 +234,7 @@ async function write (deps: InstallRunDeps, work: Writing, undo: (() => void | P
       scope: item.declaration.type === 'tunnel' ? scopeOfKey(item.entries[0]?.key ?? BROWSER_SCOPE) : BROWSER_SCOPE,
       grants: keptInRecord(given.grants),
       uses: given.uses,
-      providerOverrides: {},
+      providerOverrides: held?.providers.get(item.declaration.id) ?? {},
       declarationHash: item.declarationHash,
       ...(bundleHash === undefined ? {} : { bundleHash }),
       version: plan.read.manifest.version,
@@ -268,7 +273,7 @@ async function write (deps: InstallRunDeps, work: Writing, undo: (() => void | P
         }
         edit = add(edit.entries, startedBy(edit.entries, input, apps, deps.addedByBuild), own)
       }
-      return edit
+      return edit.ok && held !== undefined ? { ok: true, entries: takePlaces(edit.entries, held.places, held.from, plan.origin) } : edit
     })
     written = result.ok
     if (!result.ok) {
@@ -298,7 +303,7 @@ interface Done {
   readonly items: readonly PlanItem[]
   /** The items an update that ran first changed: the replace offer is made for them with the items, once the turn is released. */
   readonly updated: readonly PlanItem[]
-  /** Why an extension of the request was refused while the rest was added: the person is told once the turn is released. */
+  /** Why an extension was refused while the rest was added: the person is told once the turn is released. */
   readonly notAdded?: string
   /** What the person is told once the turn is released, when what was added is held off because its publisher was not proven. */
   readonly held?: QuestionSpec | undefined
@@ -334,6 +339,12 @@ async function installPlan (deps: InstallRunDeps, request: InstallRunRequest, st
   if (wrong !== undefined) return { result: refused(wrong), items: [], updated: [] }
   const carried = plan.items.filter(isCarried)
   if (carried.length === 0) return await installPlanned(deps, request, plan, step)
+  // A version that takes another's place keeps the name only once that one is gone, which one of extensions alone sees to here.
+  if (plan.package?.replaces !== undefined) {
+    const moved = await installWithCarried(deps, request, plan, carried, step)
+    if (moved.result.outcome === 'installed' && plan.items.every(isCarried) && nameCanMove(deps, plan) && await replaceHeld(deps, plan)) keepPackage(deps, plan)
+    return moved
+  }
   // An extension is added by the extension subsystem, which keeps no name of its own, so the site's package is kept first. It is put back
   // only when the site holds nothing afterwards: an extension that was added stays in the package.
   const restoreNames = keepPackage(deps, plan)
@@ -346,7 +357,8 @@ async function installPlan (deps: InstallRunDeps, request: InstallRunRequest, st
 /** The install of a plan that carries extensions: what asks nothing waits for the extension's yes, and what asks a question of its own goes first. */
 async function installWithCarried (deps: InstallRunDeps, request: InstallRunRequest, plan: InstallPlan, carried: readonly PlanItem[], step: Step): Promise<Done> {
   const rest = { ...plan, items: plan.items.filter((item) => !isCarried(item)) }
-  const quiet = rest.items.length > 0 && rest.items.every((item) => item.asksNothing)
+  // A version that replaces another moves its extensions last, once the person has said yes to the sheet.
+  const quiet = plan.package?.replaces === undefined && rest.items.length > 0 && rest.items.every((item) => item.asksNothing)
   if (quiet) {
     const extensions = await installCarried(deps, plan, carried, request)
     if (extensions.outcome !== 'installed') return { result: extensions, items: [], updated: [] }
@@ -358,8 +370,8 @@ async function installWithCarried (deps: InstallRunDeps, request: InstallRunRequ
   if (first !== undefined && first.result.outcome !== 'installed') return first
   const extensions = await installCarried(deps, plan, carried, request)
   if (first === undefined) {
-    if (extensions.outcome !== 'installed') return { result: extensions, items: [], updated: [] }
-    return { result: { outcome: 'installed', ids: extensions.ids, bundleHash: undefined }, items: [], updated: [], ...(extensions.notAdded === undefined ? {} : { notAdded: extensions.notAdded }) }
+    const notAdded = extensions.outcome === 'installed' && extensions.notAdded !== undefined ? { notAdded: extensions.notAdded } : {}
+    return { result: extensionsOnlyResult(plan, extensions, request.page !== undefined), items: [], updated: [], ...notAdded }
   }
   const base = first.result
   if (base.outcome !== 'installed') return first
@@ -375,9 +387,12 @@ function waitFor (deps: InstallRunDeps, request: InstallRunRequest, plan: Instal
     outside: turn.outside,
     fresh: items.map((item) => item.id),
     again: async () => {
-      const again = await buildInstallPlan(deps, { ...request, read: plan.read })
-      const next = again.ok ? newItems(deps, again.plan) : undefined
-      return again.ok && next !== undefined && next.refusals.length === 0 ? { plan: again.plan, fresh: next.items.map((item) => item.id) } : undefined
+      const built = await buildInstallPlan(deps, { ...request, read: plan.read })
+      if (!built.ok) return undefined
+      // An extension asks its own question, so the sheet's plan is made without it, both times.
+      const again = { ...built.plan, items: built.plan.items.filter((item) => !isCarried(item)) }
+      const next = newItems(deps, again)
+      return next.refusals.length === 0 ? { plan: again, fresh: next.items.map((item) => item.id) } : undefined
     }
   }
 }
@@ -393,7 +408,7 @@ async function installPlanned (deps: InstallRunDeps, request: InstallRunRequest,
   if ('refusal' in fetched && fetched.refusal.code === 'other-bundle' && deps.updates !== undefined) {
     const first = await deps.updates.beforeInstall(request.hintedUrl, request.caller, request.signal, updated)
     if (typeof first === 'object') return done(refused(first.refused))
-    if (first === 'cancelled') return done({ outcome: 'cancelled' })
+    if (first === 'cancelled') return done({ outcome: 'cancelled', declined: true })
     if (first === 'updated') fetched = await fetchFiles(deps, plan, items, request)
   }
   if ('refusal' in fetched) return done(refused(fetched.refusal))
@@ -401,7 +416,9 @@ async function installPlanned (deps: InstallRunDeps, request: InstallRunRequest,
   const pin = bundle === undefined ? undefined : pinEarly(deps, plan, bundle)
   let handedOver = false
   try {
-    const checked = await checkAll(deps, plan, items, bundle, pin)
+    const beforeChecks = await checksBeside(deps, plan, items)
+    if ('refusal' in beforeChecks) return done(refused(beforeChecks.refusal))
+    const checked = await checkAll(beforeChecks, plan, items, bundle, pin)
     if ('refusal' in checked) return done(refused(checked.refusal))
     const connections = await connectionsOf(deps, plan.origin, bundle?.tree.root, items)
     const beside = usesBesideStandards(deps.standards, items, checked.modules, plan.origin)
@@ -428,7 +445,7 @@ async function installPlanned (deps: InstallRunDeps, request: InstallRunRequest,
       return done(refused(alone === undefined ? tooMany(shown.map((item) => item.name)) : tooLarge(alone.name)))
     }
     // What asks nothing is added with the rest, or alone with no question at all.
-    const answer = request.page !== undefined ? await askPage(deps, request.page, plan, shown, bundle, waitFor(deps, request, plan, items, step.turn)) : shown.length === 0 ? { accepted: true as const, items: [] } : await askAbout(deps, request, plan, shown)
+    const answer = request.page !== undefined ? await askPage(deps, request.page, plan, shown, bundle, { ...waitFor(deps, request, plan, items, step.turn), listsMove: listsMovedBeside(deps.integrations, plan, items, checked.lists) }) : shown.length === 0 ? { accepted: true as const, items: [] } : await askAbout(deps, request, plan, shown)
     if ('refused' in answer) return done(refused(answer.refused))
     if (!answer.accepted || request.signal?.aborted === true) return done({ outcome: 'cancelled' })
     const undo: (() => void | Promise<void>)[] = []
@@ -437,17 +454,19 @@ async function installPlanned (deps: InstallRunDeps, request: InstallRunRequest,
     try {
       const publisher = deps.publisher === undefined ? undefined : await deps.publisher(plan.origin, request.signal)
       // Only now that everything is checked and the person said yes: the version this one takes the place of goes, and it is not put back.
-      if (!await replaceHeld(deps, plan)) {
+      const from = plan.package?.replaces
+      const previous = from === undefined ? undefined : heldVersion(deps.integrations, from)
+      if (!nameCanMove(deps, plan) || !await replaceHeld(deps, plan)) {
         handedOver = false
         return done(refused(notSaved()))
       }
-      const result = await write(deps, { plan, items: beside.items, answers: new Map(answer.items.map((given) => [given.id, given])), bundle, pin, checked, publisher }, undo)
+      const result = await write(deps, { plan, items: beside.items, answers: new Map(answer.items.map((given) => [given.id, given])), bundle, pin, checked, publisher, held: previous }, undo)
       if (result.outcome !== 'installed') await takeBack(undo)
       else {
         for (const item of items) if (item.principal !== null) reportLeftOff(item.principal, item.declaration.type, item.leftOff)
-        if (items.some((item) => item.declaration.type === 'ai-agent')) deps.agentSwitch?.turnOn() // whoever adds an agent has chosen to have one: the question said so, and its Add turns them on
+        if (from === undefined && items.some((item) => item.declaration.type === 'ai-agent')) deps.agentSwitch?.turnOn() // whoever adds an agent has chosen to have one: the question said so, and its Add turns them on
       }
-      return result.outcome === 'installed' ? { ...done(result, items), held: publisherNotice(plan.origin, items.map((item) => item.declaration.name), publisher) } : done(result, items)
+      return result.outcome === 'installed' ? { ...done(result, newToThePerson(items, previous)), held: publisherNotice(plan.origin, items.map((item) => item.declaration.name), publisher) } : done(result, items)
     } catch (error) {
       console.warn(`[integrations] an install was taken back: ${String(error)}`)
       await takeBack(undo)
@@ -459,21 +478,6 @@ async function installPlanned (deps: InstallRunDeps, request: InstallRunRequest,
     if (bundle !== undefined && !handedOver) {
       await pin?.takeBack()
       await bundle.discard()
-    }
-  }
-}
-
-/**
- * Takes back what an install put in place, newest first, each step tried whatever the one before did. A step that cannot be taken back is said in the log and noted where the person reads problems:
- * what it set up may remain, and the grants of an integration that no row lists are taken back at the next start. A private window adds nothing, so none of its lines reaches here.
- */
-async function takeBack (undo: readonly (() => void | Promise<void>)[]): Promise<void> {
-  for (const step of [...undo].reverse()) {
-    try {
-      await step()
-    } catch (error) {
-      console.warn(`[integrations] a step of an install could not be taken back: ${String(error)}`)
-      noteProblem({ area: 'integration', summary: 'A step of an install that was refused or cut short could not be taken back, so something it set up may remain.', code: 'install-take-back-failed' })
     }
   }
 }
@@ -490,7 +494,7 @@ export function createInstallRunner (deps: InstallRunDeps, turns: Turns = create
         return finished.result
       }
       if (finished.updated.length > 0) await offerReplace(deps.replaceOffer, request.caller, request.signal, finished.updated)
-      return finished.result
+      return await answerForPage(deps, request, finished.result)
     }
   }
 }

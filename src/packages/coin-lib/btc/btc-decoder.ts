@@ -6,7 +6,7 @@ import { clipDrawn, spellQuoted } from '../../../standards/decoders/hidden-chara
 import { encodeAddress, scriptKind, decodeAddress, type BtcNetwork } from './btc-address.js'
 import { readMessagePayload } from './message-frame.js'
 import { BTC_PSBT, BTC_SWAP_REFUND } from './payload-types.js'
-import { estimateVSize, readPsbt, signalsReplacement, viewInputsForFee, viewOutputs, type OutputView } from './psbt-inspect.js'
+import { estimateVSize, isMessageProof, readPsbt, signalsReplacement, viewInputsForFee, viewOutputs, type OutputView } from './psbt-inspect.js'
 
 export type BtcRisk = 'low' | 'medium' | 'high' | 'severe'
 
@@ -22,7 +22,8 @@ export const HIGH_FEE_RATE = 500
 const MAX_SHOWN_PAYMENTS = 3
 const MAX_FACTS = 500
 const MAX_NOTE = 60
-const MAX_MESSAGE_SHOWN = 160
+/** A message longer than this many drawn characters is rated High, with a caution that names its length. */
+const LONG_MESSAGE = 500
 const SATS_PER_BTC = 100_000_000n
 /** A control character makes a note or a message something other than text; any other character that draws as nothing or as a blank is spelled out. */
 const CONTROL = /\p{Cc}/u
@@ -88,7 +89,7 @@ function noteOf (script: Uint8Array): string {
   if (opcode > 0x4c || script.length !== start + length) return `${String(Math.max(script.length - 1, 0))} bytes of data`
   const data = script.subarray(start)
   try {
-    const text = new TextDecoder('utf-8', { fatal: true }).decode(data)
+    const text = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(data)
     if (text.length > 0 && !CONTROL.test(text)) return `the note ${quotedText(text, MAX_NOTE).quoted}`
   } catch { /* not text */ }
   return `${String(data.length)} bytes of data`
@@ -165,56 +166,83 @@ function warningsOf (found: Analysis): string[] {
   return warnings
 }
 
+/** The data outputs in words, the first `shown` of them said and the rest counted. */
+function notesText (notes: readonly string[], shown: number): string {
+  const rest = notes.length - shown
+  const counted = rest === 0 ? [] : [`${String(rest)}${shown > 0 ? ' more' : ''} data ${rest === 1 ? 'output' : 'outputs'}`]
+  return `Includes ${[...notes.slice(0, shown), ...counted].join(' and ')}`
+}
+
 function factsOf (found: Analysis): string | null {
   const warnings = warningsOf(found).map((text) => `Warning: ${text}`)
-  for (let shown = MAX_SHOWN_PAYMENTS; shown >= 1; shown -= 1) {
-    const parts = [
-      ...warnings,
-      found.payments.length > 0 ? paymentText(found.payments, shown) : found.toYou > 0n && found.scriptPath ? `Take back ${formatBtc(found.toYou)} BTC that a swap holds for you, through its time lock` : found.toYou > 0n ? 'Move coins between your own addresses' : 'Nothing is sent and nothing comes back to you, so the coins go to the fee',
-      ...(found.toYou > 0n && found.payments.length > 0 ? [`${formatBtc(found.toYou)} BTC comes back to you`] : []),
-      ...(found.notes.length > 0 ? [`Includes ${found.notes.join(' and ')}`] : []),
-      feeText(found),
-      ...(found.replaceable ? ['Can be replaced by a higher fee'] : []),
-      ...(found.lockTime > 0 ? [lockText(found.lockTime)] : [])
-    ]
-    const facts = `${parts.join('. ')}.`
-    if (facts.length <= MAX_FACTS) return facts
+  // Data outputs are whatever the page put there, as many as it likes: they give way before the payments, the total and the fee do.
+  for (const notesShown of [found.notes.length, 1, 0]) {
+    for (let shown = MAX_SHOWN_PAYMENTS; shown >= 1; shown -= 1) {
+      const parts = [
+        ...warnings,
+        found.payments.length > 0 ? paymentText(found.payments, shown) : found.toYou > 0n && found.scriptPath ? `Take back ${formatBtc(found.toYou)} BTC that a swap holds for you, through its time lock` : found.toYou > 0n ? 'Move coins between your own addresses' : 'Nothing is sent and nothing comes back to you, so the coins go to the fee',
+        ...(found.toYou > 0n && found.payments.length > 0 ? [`${formatBtc(found.toYou)} BTC comes back to you`] : []),
+        ...(found.notes.length > 0 ? [notesText(found.notes, Math.min(notesShown, found.notes.length))] : []),
+        feeText(found),
+        ...(found.replaceable ? ['Can be replaced by a higher fee'] : []),
+        ...(found.lockTime > 0 ? [lockText(found.lockTime)] : [])
+      ]
+      const facts = `${parts.join('. ')}.`
+      if (facts.length <= MAX_FACTS) return facts
+    }
   }
   return null
 }
 
-function messageFacts (payload: Uint8Array): string | null {
+export interface BtcMessageFacts {
+  /** Says which address the message proves, and holds nothing the page wrote. */
+  readonly headline: string
+  /** The message as the sheet draws it, or what it is when it is not text. */
+  readonly subject: string
+  /** What to take care about when the message is long. */
+  readonly caution?: string
+  readonly risk: 'medium' | 'high'
+}
+
+/** The facts of a BIP-322 or BIP-137 message request, or null for a payload that is none. */
+export function readBtcMessage (payload: Uint8Array): BtcMessageFacts | null {
   const frame = readMessagePayload(payload)
   const decoded = frame === null ? null : decodeAddress(frame.address)
   const kind = decoded === null ? null : scriptKind(decoded.script)
   if (frame === null || (kind !== 'p2wpkh' && kind !== 'p2tr')) return null
   let shown: string
   try {
-    const text = new TextDecoder('utf-8', { fatal: true }).decode(frame.message)
+    const text = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(frame.message)
     shown = CONTROL.test(text.replace(/[\n\r\t]/g, '')) ? '' : text
   } catch {
     shown = ''
   }
-  // The first sentence holds nothing the page wrote: the sheet draws it as its own headline, and the message follows as payload.
-  const { quoted, cut } = quotedText(shown, MAX_MESSAGE_SHOWN)
-  const subject = shown === '' && frame.message.length > 0
-    ? `It is a message of ${String(frame.message.length)} bytes that is not plain text.`
-    : `Message: ${quoted}${cut ? ` (${String(shown.length)} characters)` : ''}.`
-  return `Prove you control ${frame.address} by signing a message. ${subject} This moves no coins.`
+  const headline = `Prove you control ${frame.address} by signing a message.`
+  if (shown === '' && frame.message.length > 0) return { headline, subject: `It is a message of ${String(frame.message.length)} bytes that is not plain text.`, risk: 'medium' }
+  // Whole: the frame caps a message at 64 KiB, and no byte of it draws as more than five characters, which a row of the sheet holds.
+  const { quoted } = quotedText(shown, Number.MAX_SAFE_INTEGER)
+  const subject = `Message: ${quoted}.`
+  if (quoted.length - 2 > LONG_MESSAGE) return { headline, subject, caution: `The message is ${String(quoted.length - 2)} characters: read it to the end`, risk: 'high' }
+  return { headline, subject, risk: 'medium' }
+}
+
+function messageFacts (payload: Uint8Array): string | null {
+  const found = readBtcMessage(payload)
+  return found === null ? null : `${found.headline} ${found.subject} This moves no coins.`
 }
 
 /** The decoder behind the code's `decoder` field: facts for a PSBT or a BIP-322 request, or null when it is neither. */
 export function decodeBtc (payload: Uint8Array): string | null {
   const tx = readPsbt(payload)
-  if (tx !== null) return factsOf(analyse(tx, installed))
+  if (tx !== null) return isMessageProof(tx) ? null : factsOf(analyse(tx, installed))
   return messageFacts(payload)
 }
 
 /** How risky the payload is on what the decoder reads from it, with the wallet's own context; `severe` for anything it cannot make sense of. */
 export function btcPayloadRiskWith (payload: Uint8Array, context: BtcDecoderContext): BtcRisk {
   const tx = readPsbt(payload)
-  if (tx !== null) return analyse(tx, context).risk
-  return messageFacts(payload) === null ? 'severe' : 'medium'
+  if (tx !== null) return isMessageProof(tx) ? 'severe' : analyse(tx, context).risk
+  return readBtcMessage(payload)?.risk ?? 'severe'
 }
 
 /** What the browser's own reading of a PSBT warns of, each once and as the words of its `Warning: ` lines: nothing for a payload that is no PSBT. The sheet draws them as the browser's cautions, whatever an installed Crypto says of the same request. */
@@ -234,6 +262,7 @@ export function btcPayloadRisk (payload: Uint8Array): BtcRisk {
 export function createBtcDecoder (context: BtcDecoderContext): (payload: Uint8Array) => string | null {
   return (payload) => {
     const tx = readPsbt(payload)
-    return tx !== null ? factsOf(analyse(tx, context)) : messageFacts(payload)
+    if (tx === null) return messageFacts(payload)
+    return isMessageProof(tx) ? null : factsOf(analyse(tx, context))
   }
 }

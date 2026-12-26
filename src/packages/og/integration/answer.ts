@@ -131,6 +131,7 @@ function textOf (type: string, raw: string): string {
       return written === undefined ? raw : written.value
     }
     case 'bzz': return `bzz://${(rootOf(raw, 'bzz://') ?? '').toLowerCase()}`
+    case 'arw': return `ar://${rootOf(raw, 'ar://') ?? ''}`
     default: return raw
   }
 }

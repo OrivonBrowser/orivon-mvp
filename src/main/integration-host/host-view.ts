@@ -12,6 +12,7 @@ import { createHostConsoleLimit, relayedLevel } from './host-console.js'
 import { assertHostConfined, openHostSession } from './host-session.js'
 import type { HostSessionSpec } from './host-session.js'
 import type { OpenedHost } from './host-process.js'
+import { loadWithin } from './load-within.js'
 
 export interface HostViewSpec extends HostSessionSpec {
   /** The document to load: the declaration's own entry, so the first load never meets a redirect that the navigation lock refuses. */
@@ -39,6 +40,8 @@ export interface HostViewSpec extends HostSessionSpec {
   readonly beforeLoad?: (contents: WebContents) => void
   /** What a component's host document runs; the preload reads it from a launch argument. */
   readonly component?: ComponentLaunch
+  /** Calls off the load, for a host that is stopped while its document is still loading. */
+  readonly signal?: AbortSignal
   /** Written over every line the page's console is relayed as: a private session's host takes the site's addresses out of what a page quotes (a stack names its own script). */
   readonly hide?: (text: string) => string
 }
@@ -71,7 +74,7 @@ export function markIntegrationHost (contents: WebContents): void {
   hostContents.add(contents)
 }
 
-function reportFailures (label: string, contents: WebContents, hide: (text: string) => string = (text) => text): void {
+function reportFailures (label: string, contents: WebContents, hide: (text: string) => string = (text) => text): (text: string) => void {
   const say = createHostConsoleLimit((text, level) => { console[level](`[orivon][integration-host ${label}] ${text}`) })
   contents.on('console-message', (details) => {
     const level = relayedLevel(details)
@@ -81,6 +84,8 @@ function reportFailures (label: string, contents: WebContents, hide: (text: stri
   contents.on('render-process-gone', (_event, details) => {
     console.error(`[orivon][integration-host ${label}] ${hide(`the renderer died: ${details.reason} (exit ${String(details.exitCode)})`)}`)
   })
+  // For what the browser says of the page, which is within the page's own allowance of lines.
+  return (text) => { say(hide(text), 'warn') }
 }
 
 /** Watches for the preload's ready message from the main frame; the listener is in place before the load, which can finish first. */
@@ -144,13 +149,13 @@ export async function openHostView (spec: HostViewSpec): Promise<HostView> {
     webContents.setAudioMuted(true)
     // The other belt against a connection the handler and the seal never see: WebRTC's own dial.
     webContents.setWebRTCIPHandlingPolicy('disable_non_proxied_udp')
+    const note = reportFailures(spec.declarationId, webContents, spec.hide)
     // Before the first load: no popup, and no navigation away from the document it is loaded with.
-    lockNavigation(webContents)
-    reportFailures(spec.declarationId, webContents, spec.hide)
+    lockNavigation(webContents, undefined, (url) => { note(`refused a navigation to ${url}`) })
     spec.beforeLoad?.(webContents)
     const whenReady = spec.preload === undefined ? undefined : watchReady(webContents)
     await assertHostConfined(hostSession, spec.tunnelOf)
-    await webContents.loadURL(spec.entryUrl)
+    await loadWithin(async () => { await webContents.loadURL(spec.entryUrl) }, spec.signal)
     if (originFromUrl(webContents.getURL()) !== spec.origin) throw new Error('the host document did not settle at the integration\'s origin')
     if (webContents.getURL() !== new URL(spec.entryUrl).href) throw new Error('the host document is not the declared entry')
     await whenReady?.()

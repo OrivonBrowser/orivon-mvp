@@ -31,8 +31,8 @@ describe('TelemetryService', () => {
   let system: SystemStore
   let store: TelemetryStore
 
-  async function build (): Promise<void> {
-    store = new TelemetryStore(join(dir, 'profile', 'telemetry.json'), () => 'ab'.repeat(16))
+  async function build (profile = 'profile'): Promise<void> {
+    store = new TelemetryStore(join(dir, profile, 'telemetry.json'), () => 'ab'.repeat(16))
     await store.load()
     system = new SystemStore(join(dir, 'home'))
     service = new TelemetryService({
@@ -360,9 +360,10 @@ describe('TelemetryService', () => {
     expect(store.getAccountingState().perSite).toEqual({})
   })
 
-  it('turning it off mid-send discards the finishing send and never writes its history back', async () => {
+  it('turning it off mid-send still lists the message that went, and queues nothing more', async () => {
     await acceptAndSettle()
-    const settled = historyLength()
+    const messages = (): number => store.getHistoryState().entries.reduce((sum, entry) => sum + (entry.times ?? 1), 0)
+    const settled = messages()
     await browse(60, 'web3:vitalik.eth')
     const held = holdSends()
     const tick = service.sendNow()
@@ -373,7 +374,24 @@ describe('TelemetryService', () => {
     held.release()
     await Promise.all([tick, turningOff])
     expect(order.filter((entry) => entry === 'send-start')).toHaveLength(1)
-    expect(historyLength()).toBe(settled)
+    expect(messages()).toBe(settled + 1)
+  })
+
+  it('delete my data empties every profile, also one that was closed then', async () => {
+    await build('work')
+    await acceptAndSettle()
+    await browse(60, 'web3:vitalik.eth')
+    await service.stop()
+    await build('home')
+    now += 1_000
+    expect(await service.erase()).toBe('done')
+    await service.setOn(true, 'settings')
+    await service.sendNow()
+    sent = []
+    await build('work')
+    await service.sendNow()
+    expect(sent.filter((payload) => 'sites' in payload && Object.keys(payload.sites).length > 0)).toEqual([])
+    expect(store.getAccountingState().perSite).toEqual({})
   })
 
   it('withdrawal stops a send chained behind one in flight', async () => {

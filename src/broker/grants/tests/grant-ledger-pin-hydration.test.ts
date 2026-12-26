@@ -13,6 +13,7 @@ import { describe, expect, it } from 'vitest'
 import { GrantLedger } from '../grant-ledger.js'
 import { memoryLedgerStorage } from '../../tests/index.test-helpers.js'
 import type { Manifest } from '../../../contracts/index.js'
+import type { LedgerStorage } from '../ledger-storage.js'
 
 const APP = 'https://app.example'
 
@@ -130,5 +131,47 @@ describe('GrantLedger.hydrateFromPinnedManifest (A158)', () => {
     after.hydrateFromPinnedManifest(APP, manifestFor({ fs: { quotaBytes: 1 } }))
 
     expect(after.grantsFor(APP)).toHaveLength(1)
+  })
+})
+
+describe('a grant a registered manifest no longer covers leaves the disk too', () => {
+  const ORIGIN = 'https://app.example'
+  const WIDE = ['a.example:443', 'b.example:443']
+  const manifest = (hosts: readonly string[]): Manifest => ({
+    orivonApiVersion: 0, id: 'org.example.app', name: 'App', version: '1.0.0', entry: '/index.html', capabilities: { net: { tcp: { connect: hosts } } }
+  })
+  const granted = (): LedgerStorage => {
+    const storage = memoryLedgerStorage()
+    storage.writeGrants(ORIGIN, { 'tcp.connect': { patterns: WIDE, grantedAt: 1 } })
+    return storage
+  }
+  const restored = (storage: LedgerStorage, hosts: readonly string[]): number => {
+    const ledger = new GrantLedger(storage)
+    ledger.registerApp(ORIGIN, manifest(hosts))
+    return ledger.grantsFor(ORIGIN).length
+  }
+
+  it('so a later manifest asking for it again does not get it back unasked', () => {
+    const storage = granted()
+    expect(restored(storage, ['a.example:443'])).toBe(0)
+    expect(restored(storage, WIDE)).toBe(0)
+  })
+
+  it('also when only the pinned manifest has been seen to drop it, once a manifest is registered', () => {
+    const storage = granted()
+    const ledger = new GrantLedger(storage)
+    ledger.hydrateFromPinnedManifest(ORIGIN, manifest(['a.example:443']))
+    expect(storage.readGrants(ORIGIN)?.['tcp.connect']?.patterns).toEqual(WIDE)
+
+    ledger.registerApp(ORIGIN, manifest(WIDE))
+
+    expect(ledger.grantsFor(ORIGIN)).toHaveLength(0)
+    expect(restored(storage, WIDE)).toBe(0)
+  })
+
+  it('keeps a grant the manifest still covers, however much wider it grew', () => {
+    const storage = granted()
+    expect(restored(storage, [...WIDE, 'c.example:443'])).toBe(1)
+    expect(restored(storage, WIDE)).toBe(1)
   })
 })

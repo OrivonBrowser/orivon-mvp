@@ -231,8 +231,3 @@ export function forgetSite (state: TriageState, principal: string): TriageState 
 export function forgetAllSites (state: TriageState): TriageState {
   return { ...state, choices: [] }
 }
-
-/** Drops the choices that name an account. Groups and counters stay, so importing the same phrase again does not restart at 0. */
-export function forgetAccountChoices (state: TriageState, accountEntryId: string, accountId: string): TriageState {
-  return { ...state, choices: state.choices.filter((choice) => choice.accountEntryId !== accountEntryId || choice.accountId !== accountId) }
-}

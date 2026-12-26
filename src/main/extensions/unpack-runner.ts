@@ -9,6 +9,7 @@ import AdmZip from 'adm-zip'
 import { cpSync, lstatSync, mkdirSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join, resolve, sep as pathSep } from 'node:path'
 import { randomBytes } from 'node:crypto'
+import { parseManifestJson } from './manifest-json.js'
 
 /** Generous for any real extension, bounded so a zip bomb's entry count or
  * uncompressed size is refused before a single byte of it is written. */
@@ -185,8 +186,28 @@ export function peekManifest (archive: Buffer): Record<string, unknown> {
   if (size > 0 && (compressedSize <= 0 || size / compressedSize > MAX_ENTRY_RATIO)) {
     throw new Error("archive's manifest.json declares a compression ratio no archive can reach")
   }
-  const parsed: unknown = JSON.parse(entry.getData().toString('utf8'))
-  return readManifestObject(parsed, 'archive')
+  return readManifestObject(parseManifestJson(entry.getData().toString('utf8'), "archive's manifest.json"), 'archive')
+}
+
+const LOCALE_MESSAGES = /^_locales\/[^/]+\/messages\.json$/
+
+/** Every language's `messages.json` in the archive, each as message name (lower case) to text; one that is too big or does not parse is left out. */
+export function peekLocaleCatalogs (archive: Buffer): ReadonlyArray<ReadonlyMap<string, string>> {
+  const catalogs: Array<ReadonlyMap<string, string>> = []
+  for (const entry of new AdmZip(archive).getEntries()) {
+    const { size, compressedSize } = entry.header
+    if (!LOCALE_MESSAGES.test(entry.entryName) || size > MAX_MANIFEST_BYTES || size / Math.max(compressedSize, 1) > MAX_ENTRY_RATIO) continue
+    try {
+      const parsed = readManifestObject(parseManifestJson(entry.getData().toString('utf8'), entry.entryName), entry.entryName)
+      catalogs.push(new Map(Object.entries(parsed).flatMap(([key, value]) => {
+        const message = (value as { message?: unknown } | null)?.message
+        return typeof message === 'string' ? [[key.toLowerCase(), message] as const] : []
+      })))
+    } catch {
+      continue
+    }
+  }
+  return catalogs
 }
 
 /** A manifest value that is a reference into the extension's own message catalogue (`__MSG_extName__`), which only its pages resolve. */

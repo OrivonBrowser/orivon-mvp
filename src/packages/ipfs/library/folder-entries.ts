@@ -13,11 +13,11 @@ import type { Refusal } from '../../../protocols/resolution/providers.js'
 import { blockstoreFor } from './blockstore.js'
 import type { BlockSource } from './blockstore.js'
 import { inParallel } from './directory-entries.js'
+import { entryAt } from './path-walk.js'
 
 /** Entries typed at the same time. */
 const TYPING_CONCURRENCY = 6
 const RAW = 0x55
-const IDENTITY = 0x00
 
 function failureOf (error: unknown, path: string): ResolutionError {
   if (error instanceof ResolutionError) return error
@@ -31,7 +31,6 @@ async function typed (child: { readonly cid: CID, readonly name: string, readonl
   const name = child.name.length > MAX_FOLDER_NAME ? child.name.slice(0, MAX_FOLDER_NAME) : child.name
   const cut = name !== child.name
   if (child.cid.code === RAW) return { name, kind: cut ? 'other' : 'file', size: Number(child.size) }
-  if (child.cid.multihash.code === IDENTITY) return { name, kind: cut ? 'other' : 'file', size: child.cid.multihash.digest.length }
   let node: UnixFSEntry
   try {
     node = await exporter(child.cid.toString(), store, { signal })
@@ -52,7 +51,7 @@ export async function folderEntries (source: BlockSource, root: CID, pathname: s
   const store = blockstoreFor(source, { blocks: 0, bytes: 0 }, signal, onRefusal)
   let found: UnixFSEntry
   try {
-    found = await exporter([root.toString(), ...segments].join('/'), store, { signal })
+    found = await entryAt(root, segments, store, signal)
   } catch (error) {
     throw failureOf(error, pathname)
   }

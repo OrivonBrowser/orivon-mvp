@@ -27,8 +27,8 @@ with its own `fetch`, which the broker holds to the two servers it declares; the
 
 ## Design notes
 
-**The vaults are the one answer checked here.** The vaults are read from every operator and a chain has a vault only where all of them name the same address and router, at least two answering (`thornode-quorum.ts`); a quote and a
-deposit's status come from the first operator that answers and are checked against the vault and the destination chain by the facilitator. The quorum is code this package ships: an installed node that provides the code names the
+**The vaults and the price are checked across operators.** The vaults are read from every operator and a chain has a vault only where all of them name the same address and router, at least two answering (`thornode-quorum.ts`). A quote that names no destination sets what the person
+deposits, so every operator is asked: prices more than 3% apart, or one operator's alone, end it, and the one that pays out most is taken. A quote that names a destination, and a deposit's status, come from the first operator that answers and are checked against the vault and the destination chain by the facilitator. The quorum is code this package ships: an installed node that provides the code names the
 vaults on its own word, and stands after this one in the person's order unless the person moves it (`docs/architecture/security-model.md`, the row on a THORNode that redirects a swap).
 
 **A disagreement is a condition, not a failure.** While the operators name different vaults for a chain the build pays, the page reports the matter `vaults` in its own words; a read in which they agree clears it. Three reads in ten minutes

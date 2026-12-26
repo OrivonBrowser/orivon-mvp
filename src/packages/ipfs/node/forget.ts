@@ -9,6 +9,7 @@ import type { DurableList } from './durable-list.js'
 import type { Keeps } from './keep.js'
 import type { KeptCopies } from './kept-copies.js'
 import type { KeptSpaces } from './kept-spaces.js'
+import type { SequenceStore } from '../library/ipns.js'
 
 /** What the browser makes an id of: 43 characters of base64url. */
 const ID = /^[A-Za-z0-9_-]{43}$/u
@@ -28,6 +29,8 @@ export interface ForgetDeps {
   readonly pending: PendingStore
   /** The spaces this page asked the node to keep something in: written empty at a clear. */
   readonly kept?: KeptSpaces
+  /** The newest record seen of each name a site read, dropped at a clear. */
+  readonly sequences?: Pick<SequenceStore, 'clear'>
   /** The copies of kept folders made from a space are let go of with it, and at a clear their list is written empty. */
   readonly copies?: Pick<KeptCopies, 'retired' | 'cleared'>
   /** Stops the node, deletes its block and pin store and lets it start again (`clear-store.ts`); rejects when it could not, so the browser keeps owing the clear. */
@@ -127,6 +130,8 @@ export function createForget (deps: ForgetDeps): Forget {
   async function clear (): Promise<boolean> {
     try { deps.reader.forgetAll() } catch { deps.log?.('[ipfs-node] the reader could not drop what it kept') }
     try { await deps.emptyStore() } catch { deps.log?.('[ipfs-node] the node\'s store could not be deleted'); return false }
+    // The IPNS names sites read go too; a storage that keeps them leaves the clear owed.
+    try { deps.sequences?.clear?.() } catch { deps.log?.('[ipfs-node] the names read could not be dropped'); return false }
     return await serial(async () => await write([]) && (await deps.kept?.empty() ?? true) && (await deps.copies?.cleared() ?? true))
   }
 

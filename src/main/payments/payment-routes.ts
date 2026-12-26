@@ -1,5 +1,9 @@
 // The words of a payment sheet's rows: a ranked route as the person reads it, in Orivon's own voice. What a facilitator wrote (the sentence it
 // gives for a leg that fails) is carried apart as `providerSays`; everything else is composed here from the fields the browser checked.
+import type { IsOwn } from '../../integrations/claim-order.js'
+import type { IntegrationEntry } from '../../integrations/registry-model.js'
+import { providerNameShown } from '../../trust/provider-name.js'
+import { readDirectAsset } from '../../payments/assets.js'
 import { formatUnits } from '../../payments/units.js'
 import { feesOf, totalFee } from '../../payments/rules.js'
 import type { PaymentRules, Rule, RuleContext, RuleKind, RuleVerdict } from '../../payments/rules.js'
@@ -9,14 +13,19 @@ import { sameAsset } from '../../payments/types.js'
 import { ratingOf } from '../../payments/weakest-leg.js'
 import type { PaymentLegView, PaymentRouteView } from '../shell/confirm-sheet/payment-body.js'
 import { shortAddress } from '../wallet/wallet-popover-view.js'
+import type { PlanServices } from './payment-plan.js'
 
 export interface RouteWords {
   readonly facilitatorName: (facilitatorId: string) => string
   /** The decimals of an asset the planner knows, to write a fee in its own coin. */
   readonly decimalsOf: (asset: AssetRef) => number | undefined
   readonly rule: RuleContext
-  readonly account: string | undefined
+  /** The Account that pays from a coin's code, or undefined when none does. */
+  readonly account: (code: string) => string | undefined
 }
+
+/** The decimals of a coin, as the planner's own list of the assets it knows has them. */
+export const decimalsIn = (services: Pick<PlanServices, 'supportedAssets'>): RouteWords['decimalsOf'] => (asset) => services.supportedAssets().find((supported) => sameAsset(supported.asset, asset))?.decimals
 
 const NETWORK_WORDS: Readonly<Record<string, string>> = { ETH_0_1: 'Ethereum', BTC_0_1: 'Bitcoin', LN_0_1: 'Lightning' }
 
@@ -38,6 +47,10 @@ const CUSTODY_WORDS: Readonly<Record<Custody, string>> = {
   network: 'A network of validators holds your funds while it runs',
   custodial: 'The provider holds your funds while it runs'
 }
+
+/** Added to what a step's provider declares of it. A send is the browser's own, so it states its facts plainly; of any other step the browser cannot check them. */
+const AS_STATED = ', as the provider states'
+const stated = (leg: Leg, words: string): string => leg.mechanism === 'transfer' ? words : `${words}${AS_STATED}`
 
 const STOPPER_WORDS: Readonly<Record<Stopper, string>> = { nobody: 'nobody', you: 'you', provider: 'the provider', network: 'the network' }
 
@@ -112,7 +125,7 @@ function amountOf (units: bigint, decimals: number): string {
 export const priceWords = (value: string, unit: string): string => `${value} ${unit}`
 
 function feeWords (route: Route, words: RouteWords): string {
-  const priced = totalFee(route, words.rule.priceFee)
+  const priced = totalFee(route, words.rule)
   if (priced !== undefined) return priced === 0n ? 'fee none' : `fee ${amountOf(priced, words.rule.unit.decimals)} ${words.rule.unit.symbol}`
   const owed = new Map<string, { readonly fee: LegFee, total: bigint }>()
   for (const fee of route.legs.flatMap(feesOf)) {
@@ -127,6 +140,12 @@ function feeWords (route: Route, words: RouteWords): string {
     return decimals === undefined ? undefined : `${formatUnits(total, decimals)} ${fee.asset.asset.split('@')[0] ?? fee.asset.asset}`
   })
   return parts.length === 0 || parts.includes(undefined) ? 'fee not priced' : `fee ${parts.join(' + ')}`
+}
+
+/** What a leg takes or delivers, in its own coin with its network; only the coin when its decimals are not known. */
+export function coinWords (units: bigint, asset: AssetRef, words: Pick<RouteWords, 'decimalsOf'>): string {
+  const decimals = words.decimalsOf(asset)
+  return decimals === undefined ? assetWords(asset) : `${formatUnits(units, decimals)} ${assetWords(asset)}`
 }
 
 export function timeWords (seconds: number): string {
@@ -200,11 +219,12 @@ export function legView (leg: Leg, words: RouteWords): PaymentLegView {
   return {
     what: `${MECHANISM_WORDS[leg.mechanism]} via ${words.facilitatorName(leg.facilitator)}`,
     score: scoreWords(leg.score),
-    custody: CUSTODY_WORDS[leg.custody],
-    lock: blocks !== null && blocks > 0 ? `Time lock: ${String(blocks)} blocks` : undefined,
-    stoppers: stopperWords(leg),
+    custody: stated(leg, CUSTODY_WORDS[leg.custody]),
+    lock: blocks !== null && blocks > 0 ? stated(leg, `Time lock: ${String(blocks)} blocks`) : undefined,
+    stoppers: stated(leg, stopperWords(leg)),
     ifItStops: ifItStops(leg),
-    providerSays: leg.ifItFails === '' ? undefined : leg.ifItFails
+    providerSays: leg.ifItFails === '' ? undefined : leg.ifItFails,
+    amounts: `${coinWords(leg.input, leg.from, words)} in, ${coinWords(leg.output, leg.to, words)} out`
   }
 }
 
@@ -220,8 +240,9 @@ export function routeView (route: Route, verdict: RuleVerdict, at: number, sheet
   return {
     id: sheetId,
     number: at + 1,
-    account: words.account,
-    path: [assetWords(first.from), ...steps].join(' -> '),
+    account: words.account(first.from.code),
+    // What leaves the wallet is the figure the person agrees to, whatever the facilitator says of its fee.
+    path: [coinWords(first.input, first.from, words), ...steps].join(' -> '),
     to: shortAddress(destination.address),
     toFull: destination.address,
     score: scoreWords(route.score),
@@ -232,10 +253,28 @@ export function routeView (route: Route, verdict: RuleVerdict, at: number, sheet
   }
 }
 
+/**
+ * The name a payment service is shown by on the sheet and in the rule lines. It is text the service chose, so one that would pass for the browser's or for another service's says who gave
+ * it; a row of the browser's own (`isOwn`) is shown as it is.
+ */
+export function facilitatorNameOf (entries: readonly IntegrationEntry[], isOwn: IsOwn, facilitatorId: string): string {
+  const entry = entries.find((candidate) => candidate.id === facilitatorId)
+  if (entry === undefined) return facilitatorId
+  if (isOwn(entry)) return entry.name
+  return providerNameShown(entry.name, entries.filter((other) => other.type === 'payment' && other.origin !== entry.origin).map((other) => other.name))
+}
+
 /** The words over a signature of a payment that has several: `Step 1 of 2: sign the swap`. */
-export function stepWords (legs: readonly Pick<Leg, 'mechanism'>[], at: number): string | undefined {
+export function stepWords (legs: readonly (Pick<Leg, 'mechanism'> & Partial<Pick<Leg, 'to'>>)[], at: number): string | undefined {
   const leg = legs[at]
   if (legs.length < 2 || leg === undefined) return undefined
   const what = leg.mechanism === 'transfer' ? 'payment' : MECHANISM_WORDS[leg.mechanism]
-  return `Step ${String(at + 1)} of ${String(legs.length)}: sign the ${what}`
+  return `Step ${String(at + 1)} of ${String(legs.length)}: sign the ${what}${unchecked(legs[at - 1]) ? ` (arrival of step ${String(at)} not checked)` : ''}`
+}
+
+/** A payout in a chain's own coin is taken on a transaction being in a block: nothing reads that it reached the person's address, so the next signature says so. */
+function unchecked (before: Pick<Leg, 'mechanism'> & Partial<Pick<Leg, 'to'>> | undefined): boolean {
+  if (before?.to === undefined || before.mechanism === 'transfer') return false
+  const kind = readDirectAsset(before.to)?.kind
+  return kind !== undefined && kind !== 'token'
 }

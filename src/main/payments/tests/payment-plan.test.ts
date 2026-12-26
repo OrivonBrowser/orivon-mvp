@@ -37,6 +37,18 @@ describe('whether a quote taken at Pay is the sheet the person pressed Pay on', 
     }
   })
 
+  it('is not when the terms of a step changed or its score fell', () => {
+    for (const change of [{ custody: 'custodial' }, { mechanism: 'transfer' }, { ifItFails: 'y' }, { inputs: { custody: 'none', timelockBlocks: 144, whoCanStop: ['you'] } }, { inputs: { custody: 'none', timelockBlocks: null, whoCanStop: ['provider'] } }, { score: 3 }] as Array<Partial<Leg>>) {
+      expect(sameSheet(shown, [ranked('a', [leg(change)]), shown[1] as RankedRoute]), JSON.stringify(change)).toBe(false)
+    }
+  })
+
+  it('is the same when a score rose, or could not be read again', () => {
+    for (const change of [{ score: 'not-rated' }, { score: 5 }] as Array<Partial<Leg>>) {
+      expect(sameSheet(shown, [ranked('a', [leg(change)]), shown[1] as RankedRoute])).toBe(true)
+    }
+  })
+
   it('is not when a row a rule did not dim is dimmed now', () => {
     expect(sameSheet(shown, [ranked('a', [leg()], ['never-custodial']), shown[1] as RankedRoute])).toBe(false)
   })

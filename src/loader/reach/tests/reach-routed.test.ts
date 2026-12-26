@@ -48,7 +48,8 @@ describe('nodeReachDial over a route', () => {
 
   it('opens the connection through the route with the name as the app wrote it, and verifies the certificate against that name', async () => {
     const asked: string[] = []
-    const dial = nodeReachDial({ ca, routeProvider: () => routeToServer(asked) })
+    const route = routeToServer(asked)
+    const dial = nodeReachDial({ ca, routeProvider: () => route })
     // Nothing listens on port 9 here: a direct dial could not have answered.
     const request = new Request('https://localhost:9/x')
 
@@ -61,7 +62,8 @@ describe('nodeReachDial over a route', () => {
 
   it('still refuses a certificate that does not name the host', async () => {
     const asked: string[] = []
-    const dial = nodeReachDial({ ca, routeProvider: () => routeToServer(asked) })
+    const route = routeToServer(asked)
+    const dial = nodeReachDial({ ca, routeProvider: () => route })
 
     await expect(dial(new Request('https://wrong-name.test/x'), 'wrong-name.test', 443)).rejects.toThrow()
     expect(asked).toEqual(['wrong-name.test:443'])
@@ -103,6 +105,28 @@ describe('nodeReachDial over a route', () => {
       expect(own).toEqual([])
     })
 
+    it('goes on while the app\'s own route stays, though the way is made anew for each request, and ends once that route changes', async () => {
+      let own = routeToServer([])
+      let ended = false
+      const dial = nodeReachDial({ ca, routeProvider: () => own, integrationHost: () => true, integrationRoute: () => routeToServer([]) })
+      const kept = await dial(new Request('https://localhost:9/x'), 'localhost', 9)
+      expect(await kept.text()).toBe('through the route')
+      const silent = nodeReachDial({ ca, routeProvider: () => own, integrationHost: () => true, integrationRoute: () => ({ connect: async (_host, _port, signal) => await new Promise<never>((_resolve, reject) => { signal.addEventListener('abort', () => { ended = true; reject(new Error('given up')) }) }) }) })
+      const waiting = silent(new Request('https://localhost:9/x'), 'localhost', 9)
+      setTimeout(() => { own = routeToServer([]) }, 50)
+      await expect(waiting).rejects.toThrow(/way/)
+      expect(ended, 'the opening of the way goes on').toBe(true)
+    })
+
+    it('is judged again once the body is read: a name found meanwhile is not carried', async () => {
+      let found = false
+      const asked: string[] = []
+      const dial = nodeReachDial({ ca, routeProvider: () => routeToServer(asked), foundName: () => found })
+      const body = new ReadableStream<Uint8Array>({ pull (controller) { found = true; controller.enqueue(new Uint8Array(1)); controller.close() } }, { highWaterMark: 0 })
+      await expect(dial(new Request('https://localhost:9/x', { method: 'POST', body, duplex: 'half' } as RequestInit), 'localhost', 9)).rejects.toMatchObject({ code: 'ENOTFOUND' })
+      expect(asked).toEqual([])
+    })
+
     it('fails before anything is read, resolved or carried while main has given no way, in a routed reach and in a direct one', async () => {
       const before = connections
       const asked: string[] = []
@@ -119,7 +143,8 @@ describe('nodeReachDial over a route', () => {
     it('leaves every other host to the app\'s own route or the network, and reads the table for every request', async () => {
       let listed = true
       const asked: string[] = []
-      const dial = nodeReachDial({ ca, routeProvider: () => routeToServer(asked), integrationHost: (host) => listed && onPath(host), integrationRoute: () => undefined })
+      const route = routeToServer(asked)
+      const dial = nodeReachDial({ ca, routeProvider: () => route, integrationHost: (host) => listed && onPath(host), integrationRoute: () => undefined })
       expect((await dial(new Request('https://localhost:9/x'), 'localhost', 9)).status).toBe(200)
       expect(asked).toEqual(['localhost:9'])
       await expect(dial(new Request('https://shop.orv/x'), 'shop.orv', 443)).rejects.toThrow('no front carries it')
@@ -171,10 +196,12 @@ describe('nodeReachDial over a route', () => {
 
     it('leaves every other name to the route or the network, and is asked for every request', async () => {
       let judged = 0
-      const dial = nodeReachDial({ ca, routeProvider: () => routeToServer([]), foundName: (host) => { judged += 1; return refused(host) } })
+      const route = routeToServer([])
+      const dial = nodeReachDial({ ca, routeProvider: () => route, foundName: (host) => { judged += 1; return refused(host) } })
       expect((await dial(new Request('https://localhost:9/x'), 'localhost', 9)).status).toBe(200)
       expect((await dial(new Request('https://localhost:9/x'), 'localhost', 9)).status).toBe(200)
-      expect(judged).toBe(2)
+      // Each one before anything is read, and again where it is dialled.
+      expect(judged).toBe(4)
     })
   })
 })

@@ -51,6 +51,17 @@ function readOwnIndexes (value) {
   return [...new Set(value)]
 }
 
+/**
+ * Whether the transaction is what a signed message is made over (BIP-322): one output worth nothing that is a bare OP_RETURN, and an input
+ * worth nothing. A signature of it proves a message under this key, which the device shows as a payment and never as the message, so it is
+ * not signed as a payment; a message is asked for as one (btc-bip322.js).
+ */
+function isMessageProof (tx, views) {
+  if (tx.outputsLength !== 1) return false
+  const { amount, script } = tx.getOutput(0)
+  return amount === 0n && script?.length === 1 && script[0] === 0x6a && views.some((view) => view.amount === 0n)
+}
+
 const sighashAllowed = (kind, type) => type === undefined || (kind === 'tr' ? type === SigHash.DEFAULT || type === SigHash.ALL : type === SigHash.ALL)
 
 /**
@@ -113,6 +124,7 @@ export function prepareBtcPsbt (account, request) {
   if (inputs.some((input) => input.tapLeafScript !== undefined && input.tapLeafScript.length > 0)) return stop('unsupported', 'script-path')
   const views = inputs.map((_, at) => viewInput(tx, at))
   if (views.some((view) => view.contradictory)) return stop('failed', 'contradictory-prevout')
+  if (isMessageProof(tx, views)) return stop('unsupported', 'message-proof')
   // A Taproot signature commits to the amount and script of every input, so each must be there to be committed to.
   if (kind === 'tr' && views.some((view) => view.script === null)) return stop('failed', 'missing-prevout')
 

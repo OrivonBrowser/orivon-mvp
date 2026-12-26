@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process'
-import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs'
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
@@ -153,7 +153,7 @@ describe.skipIf(!withJq)('sync', () => {
       { tag_name: 'v0.0.12', draft: false, published_at: '2026-10-28T20:45:39Z', assets: [ipfsJson('v0.0.12')] },
       { tag_name: 'v0.1.0', draft: false, published_at: '2026-11-05T12:42:52Z', assets: [ipfsJson('v0.1.0')] }
     ])
-    const run = bash(['log', 'safe_name', 'sync'], `
+    const run = bash(['log', 'safe_name', 'own_work', 'sync'], `
       curl () {
         case \${*: -1} in
           */releases) echo "$RELEASES" ;;
@@ -180,7 +180,7 @@ describe.skipIf(!withJq)('sync', () => {
     const release = (tag: string, prerelease: boolean, at: string): object =>
       ({ tag_name: tag, draft: false, prerelease, published_at: at, assets: [{ name: 'ipfs.json', browser_download_url: `https://example.invalid/${tag}/ipfs.json` }] })
     const sync = (releases: object[]): string => {
-      const run = bash(['log', 'safe_name', 'sync'], `
+      const run = bash(['log', 'safe_name', 'own_work', 'sync'], `
         curl () {
           local url=\${*: -1}
           case $url in
@@ -300,5 +300,21 @@ describe.skipIf(!onUnix)('the newest-release folder as ipfs-status.sh reads it',
       files_of bafyfolder`, {}, STATUS)
     expect(run.status, run.stderr).toBe(0)
     expect(run.stdout).toBe('bafyA Orivon-Setup-0.1.0-x64.exe\nbafyB orivon_0.1.0_amd64.deb\n')
+  })
+})
+
+describe.skipIf(!onUnix)('own_work', () => {
+  const own = (work: string): { status: number | null, stdout: string } => bash(['log', 'own_work'], 'own_work', { WORK: work })
+
+  it('makes the work folder for its own user alone', () => {
+    const work = join(scratch(), 'state')
+    expect(own(work).status).toBe(0)
+    expect(statSync(work).mode & 0o077).toBe(0)
+  })
+
+  it('refuses a work folder that is a link', () => {
+    const dir = scratch()
+    symlinkSync(scratch(), join(dir, 'link'))
+    expect(own(join(dir, 'link')).status).not.toBe(0)
   })
 })

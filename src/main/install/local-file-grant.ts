@@ -22,7 +22,7 @@ import { grantChangedCapabilities } from '../consent/grant-changed-capabilities.
 import type { LocalFileConsentPrompt } from '../consent/local-file-consent.js'
 import type { DialogCaller } from '../consent/request-grant.js'
 import type { GrantWithoutInstallOutcome } from './grant-without-install.js'
-import { widensHeldGrants } from './grant-without-install.js'
+import { keepingLimits, raisedLimits, stillKept, widensHeldGrants } from './grant-without-install.js'
 
 export interface LocalFileGrantDeps {
   readonly broker: Broker
@@ -103,21 +103,32 @@ export async function grantLocalFile (deps: LocalFileGrantDeps, key: string, hin
   // Held and declined: the tab counts as the file's own from here, so the page is held where it is until the answer.
   const release = caller?.hold?.()
   try {
-    await broker.registerApp(key, manifest)
-    const declared = patternSetFromCapabilities(manifest.capabilities)
-    const capabilities = Object.keys(declared) as CapabilityKind[]
+    const previous = alreadyRegistered ? await broker.app.manifest(key).then((registered) => registered.capabilities, () => manifest.capabilities) : manifest.capabilities
+    // A limit no grant shows stays as this run last had it until the person has said yes to more. Across a restart
+    // there is nothing to compare with.
+    const raised = alreadyRegistered ? raisedLimits(previous, manifest, (await broker.app.grants(key)).map((grant) => grant.capability)) : []
+    await broker.registerApp(key, keepingLimits(manifest, previous, raised))
+    // Read after registering, which is what brings back the grants saved for this file.
     const held = await broker.app.grants(key)
     const heldKinds = held.map((grant) => grant.capability)
-    const asks = capabilities.length > 0 && (capabilities.some((capability) => !heldKinds.includes(capability)) || widensHeldGrants(patternSetFromGrants(held), declared))
+    const declared = patternSetFromCapabilities(manifest.capabilities)
+    const capabilities = Object.keys(declared) as CapabilityKind[]
+    const granted = patternSetFromGrants(held)
+    // A rise no yes could allow (a held capability the file no longer declares uses it) is not asked about.
+    const askable = raised.filter((section) => !stillKept({ held: heldKinds, raised: [section] }, capabilities).includes(section))
+    const asks = capabilities.length > 0 && (capabilities.some((capability) => !heldKinds.includes(capability)) || widensHeldGrants(granted, declared) || askable.length > 0)
     // Recorded files only: this tab, and any other tab on the same file, must end in the file's own session, and a
     // file registered for the first time this run is reloaded once so its page starts with its grants held.
     const settled = (): { readonly outcome: 'granted-without-install', readonly canonicalOrigin: string, readonly newlyRegistered: boolean } =>
       ({ outcome: 'granted-without-install', canonicalOrigin: key, newlyRegistered: records.has(key) && (!alreadyRegistered || !deps.inOwnSession(caller, key)) })
     if (!asks) return settled()
 
-    const refusal = `${key}\n${JSON.stringify(declared)}`
+    const refusal = `${key}\n${JSON.stringify([declared, manifest.capabilities.fs?.quotaBytes, manifest.capabilities.id?.curves, manifest.capabilities.net?.concurrentSockets])}`
     if (deps.refused.has(refusal)) return settled()
-    const accepted = await deps.consent(key, manifest, capabilities, heldKinds.filter((kind) => capabilities.includes(kind)), caller)
+    // Only what is held as far as the file now declares reads as already allowed: a wider one is part of the question.
+    const heldInFull = capabilities.filter((kind) => heldKinds.includes(kind) && !widensHeldGrants(granted, { [kind]: declared[kind] ?? [] }) &&
+      !raisedLimits(previous, manifest, [kind]).some((section) => askable.includes(section)))
+    const accepted = await deps.consent(key, manifest, capabilities, heldInFull, caller)
     if (caller !== undefined && !caller.stillOn(key)) return settled()
     if (!accepted) {
       deps.refused.add(refusal)
@@ -126,6 +137,7 @@ export async function grantLocalFile (deps: LocalFileGrantDeps, key: string, hin
     // The record first: a grant a restart could not find the session of would be a grant nobody could take back.
     if (!records.add(key)) return { outcome: 'rejected', reason: 'the file could not be recorded' }
     await broker.clearDeclinedConsent(key)
+    if (raised.length > 0) await broker.registerApp(key, keepingLimits(manifest, previous, stillKept({ held: heldKinds, raised }, capabilities)))
     await grantChangedCapabilities(broker, key, manifest, capabilities)
     return { outcome: 'granted-without-install', canonicalOrigin: key, newlyRegistered: true }
   } finally {

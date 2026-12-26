@@ -42,6 +42,8 @@ export interface CcipDeps {
   readonly direct: boolean
   /** The request goes through the tunnel (the host's `config.front`), whose far end resolves the name: no name is resolved on this computer. */
   readonly farEnd?: boolean
+  /** `FenceHost.frontCarries`: an internet name on the integration path is then asked for by name, through `fetch`. */
+  readonly frontCarries?: () => boolean
 }
 
 export interface CcipLimits {
@@ -69,8 +71,8 @@ async function requestOne (template: string, parameters: CcipRequestParameters, 
       ? { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ data: parameters.data, sender: parameters.sender }), signal }
       : { method: 'GET', signal }
     // The URL and address checks above run either way; only the transport
-    // differs, on a choice fixed for the whole run (CcipDeps.direct).
-    const response = deps.direct
+    // differs: a pinned dial also asks about its own server before it goes round a proxy (`proxy-asker.ts`).
+    const response = deps.direct && check.byFront !== true
       ? await deps.directFetch(url, init, check.addresses)
       : await deps.fetch(url, { ...init, redirect: 'manual', credentials: 'omit' })
     if (response.status >= 300 && response.status < 400) {

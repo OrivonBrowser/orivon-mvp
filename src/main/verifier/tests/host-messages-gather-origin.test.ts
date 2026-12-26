@@ -7,7 +7,7 @@ describe('isFromHost gather-call origin', () => {
   const ask = (call: Record<string, unknown>, over: Record<string, unknown> = {}): Record<string, unknown> =>
     ({ type: 'gather-call', id: 4, row: 'https://source.example#arw', onBehalfOf: 'load of bisq.eth', partition: KEY, deadlineMs: 5_000, call, ...over })
   const mount = { fn: 'mount', recordType: 'arw', value: 'A'.repeat(43), partition: KEY }
-  const read = { fn: 'read', mountId: 'm1', path: '/index.html', offset: 0, length: 1024 }
+  const read = { fn: 'read', value: 'A'.repeat(43), mountId: 'm1', path: '/index.html', offset: 0, length: 1024 }
 
   it('accepts a website\'s own origin and a tunnel the browser has, on a mount', () => {
     expect(isFromHost(ask(mount))).toBe(true)

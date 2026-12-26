@@ -34,7 +34,7 @@ beforeAll(async () => {
 
 describe('the files of the THORChain packet, made from the package folder', () => {
   it('lists the site `thorchain.orivon.eth` for the THORNode declaration, published by the account that controls the names under orivon.eth, and is named by its folder', () => {
-    expect(THORCHAIN_PACKET).toEqual({ name: 'thorchain', address: 'thorchain.orivon.eth', ids: ['thornode', 'swap'], later: ['swap'], carries: [expect.objectContaining({ payment: 'builtin:thorchain', executor: 'thorchain' })], publisher: { kind: 'owner', owner: '0x0c8b0442753e888b6261bc94a02cefed4c56b90c' } })
+    expect(THORCHAIN_PACKET).toEqual({ name: 'thorchain', address: 'thorchain.orivon.eth', ids: ['thornode', 'swap'], later: ['swap'], carries: [expect.objectContaining({ payment: 'builtin:thorchain', executor: 'thorchain' })], answeredAlone: ['THORNODE_NET_0_1.inboundAddresses', 'THORNODE_NET_0_1.quote'], publisher: { kind: 'owner', owner: '0x0c8b0442753e888b6261bc94a02cefed4c56b90c' } })
     expect(THORCHAIN_ADDRESS).toBe('thorchain.orivon.eth')
     expect(THORCHAIN_ORIGIN).toBe('https://thorchain.orivon.eth')
     expect(THORNODE_ROW_ID).toBe('https://thorchain.orivon.eth#thornode')

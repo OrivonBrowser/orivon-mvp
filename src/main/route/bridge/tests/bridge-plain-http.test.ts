@@ -83,6 +83,18 @@ describe('a plain http request whose road is an HTTP proxy', () => {
     expect(told).toEqual([true, true, false])
   })
 
+  it('passes a 407 on as the site\'s own when the proxy asks no sign-in of its own CONNECT: nothing is told and the bridge stays', async () => {
+    const proxy = await startPlainProxy({ status: 407, body: 'the site answers 407', challenges: ['NTLM'], connectAsks: false })
+    const { front, signedIn, counts } = await rig({ answer: `PROXY 127.0.0.1:${String(proxy.port)}` })
+    const { status, text } = await getThrough(front, 'http://shop.example/')
+    expect(status).toBe('HTTP/1.1 407 Proxy Authentication Required')
+    expect(text).toContain('the site answers 407')
+    expect(text.toLowerCase()).not.toContain('proxy-authenticate')
+    expect(proxy.connects).toEqual(['shop.example:443'])
+    expect(signedIn).toEqual([])
+    expect(counts.reading().signIns).toBe(0)
+  })
+
   it('is tried on the next proxy of the answer when the first cannot be reached', async () => {
     const proxy = await startPlainProxy()
     const { front } = await rig({ answer: `PROXY 127.0.0.1:1; PROXY 127.0.0.1:${String(proxy.port)}` })

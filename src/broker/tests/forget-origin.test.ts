@@ -67,4 +67,12 @@ describe('Broker.forgetOrigin', () => {
     const broker = createBroker(baseDeps())
     await expect(broker.forgetOrigin('https://nothing.example')).resolves.toBeUndefined()
   })
+
+  it('rejects when what is stored could not be deleted, leaving the registration', async () => {
+    const storage = memoryLedgerStorage()
+    const broker = createBroker(baseDeps({ ledgerStorage: { ...storage, deleteGrants: () => { throw new Error('EACCES') } } }))
+    await broker.registerApp(APP, manifestWith({ net: { tcp: { connect: ['*:*'] } } }))
+    await expect(broker.forgetOrigin(APP)).rejects.toMatchObject({ code: 'internal' })
+    expect(broker.app.isRegisteredSync(APP)).toBe(true)
+  })
 })

@@ -12,7 +12,9 @@ import type { RequestOptions } from 'node:https'
 import { Agent as HttpAgent, request as httpRequest } from 'node:http'
 import type { ClientRequest, IncomingMessage } from 'node:http'
 import type { LookupAddress } from 'node:dns'
+import { isIP } from 'node:net'
 import { Readable } from 'node:stream'
+import type { SecureContext } from 'node:tls'
 import { canonicalAddress, classifyAddress } from '../../broker/policy/address.js'
 
 export type DirectFetch = (url: string, init: RequestInit | undefined, addresses: readonly string[]) => Promise<Response>
@@ -36,6 +38,8 @@ export interface DirectFetchOptions {
   /** Off by default: a gateway is always https. A record that names a plain-http web server (the `http` row of the load order)
    * opts in so its request is pinned to the address already checked, exactly as an https one is: `http:` on port 80 only. */
   readonly allowHttp?: boolean
+  /** For a process whose default trust is Node's list alone (main): what to verify a server against, asked at each request; undefined keeps the default. */
+  readonly secureContext?: () => Promise<SecureContext | undefined>
 }
 
 /** The pinned address answered with a valid certificate for the name, and
@@ -187,6 +191,12 @@ export function pinnedLookup (hostname: string, addresses: readonly string[]): (
   }
 }
 
+/** What a connection for a URL's `hostname` is made to: an address literal without its brackets and with no TLS server name (RFC 6066 allows none), a name as both. */
+export function targetOf (hostname: string): { readonly hostname: string, readonly servername?: string } {
+  const bare = hostname.replace(/^\[|\]$/g, '')
+  return isIP(bare) === 0 ? { hostname: bare, servername: bare } : { hostname: bare }
+}
+
 /**
  * A direct connection to one of `addresses`, for `url`'s hostname and path
  * -- GET or HEAD only, unless `allowPost` opts a caller into a string-bodied
@@ -215,21 +225,25 @@ export function createDirectFetch (options: DirectFetchOptions = {}): DirectFetc
     const allowed = allowPost ? 'GET/HEAD/POST' : 'GET/HEAD'
     if (method !== 'GET' && method !== 'HEAD' && !(allowPost && method === 'POST')) throw new Error(`direct fetch only supports ${allowed}, not ${method}`)
     if (addresses.length === 0) throw new Error('direct fetch given no pinned address')
-    const refused = addresses.find((address) => !dialable(address, fixture))
+    const target = targetOf(parsed.hostname)
+    // A literal is dialled as it is, never looked up, so it is checked like any address.
+    const refused = [...addresses, ...(target.servername === undefined ? [target.hostname] : [])].find((address) => !dialable(address, fixture))
     if (refused !== undefined) throw new Error(`direct fetch refuses to dial ${refused}: not a canonical public unicast address`)
     const requestBody = method === 'POST' && typeof init?.body === 'string' ? init.body : undefined
     if (method === 'POST' && requestBody === undefined) throw new Error('direct fetch only sends a POST body given as a string')
 
+    const secureContext = secure && !fixture ? await options.secureContext?.() : undefined
     const requestOptions: RequestOptions = {
       method,
-      hostname: parsed.hostname,
-      ...(secure && { servername: parsed.hostname }),
+      hostname: target.hostname,
+      ...(secure && target.servername !== undefined && { servername: target.servername }),
       port: parsed.port !== '' ? parsed.port : defaultPort,
       path: `${parsed.pathname}${parsed.search}`,
       headers: collectHeaders(init),
       lookup: pinnedLookup(parsed.hostname, addresses),
       agent: agentFor(agents, parsed.origin, maxSockets),
       ...(secure && { ca: options.fixture?.ca }),
+      ...(secureContext !== undefined && { secureContext }),
       signal: init?.signal ?? undefined,
       timeout: idleTimeoutMs
     }

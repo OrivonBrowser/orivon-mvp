@@ -22,6 +22,7 @@ import { bindAskSite, createAskSite, createOfferRestart, restartOfferOpen } from
 import { siteKindById, type SiteKind } from './kinds.js'
 import { pageAccess } from './page-access.js'
 import { createSiteAsker } from './site-asker.js'
+import { committedPageOrigin } from '../sessions/top-frame-origin.js'
 import { createSiteAsksEngine } from './site-asks-engine.js'
 import { createWebGpuAsk } from './webgpu-ask.js'
 import { registerWebGpuAskIpc } from './webgpu-ask-ipc.js'
@@ -47,7 +48,7 @@ export const installSitePermissions: ShellInstaller = {
         return key !== undefined && services.settings.get(key) === 'block' ? 'block' : 'ask'
       },
       isTab: (contents) => services.windows.findTab(contents) !== null,
-      urlOf: (tab) => tab.getURL(),
+      urlOf: (tab) => committedPageOrigin(tab) ?? '',
       showing: (tab) => windowShowing(tab) !== undefined,
       ask,
       access: pageAccess

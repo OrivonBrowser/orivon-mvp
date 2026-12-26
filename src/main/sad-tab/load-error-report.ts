@@ -34,12 +34,12 @@ function originOf (url: string): string {
   return originFromUrl(url) ?? url.split(/[/?#]/, 3).join('/')
 }
 
-/** The failure the sheet shows, as a note: its words without the address, and the origin and the error's name for the log. `name` is empty or one of Chromium's. */
-export function loadErrorProblem (text: LoadErrorText, failure: { readonly code: number, readonly name: string, readonly url: string }): NewProblem {
+/** The failure the sheet shows, as a note: its words without the address, and the origin and the error's name for the log, which names no site in a private session. `name` is empty or one of Chromium's. */
+export function loadErrorProblem (text: LoadErrorText, failure: { readonly code: number, readonly name: string, readonly url: string }, isPrivate: boolean): NewProblem {
   return {
     area: 'load',
     summary: sheetWords(text.title, text.body),
     code: failure.name === '' ? `net:${String(failure.code)}` : failure.name,
-    detail: `${originOf(failure.url)} ${failure.name === '' ? 'error' : failure.name} (${String(failure.code)})`
+    detail: `${isPrivate ? '(private window)' : originOf(failure.url)} ${failure.name === '' ? 'error' : failure.name} (${String(failure.code)})`
   }
 }

@@ -57,6 +57,22 @@ async function readOne (socket: Socket): Promise<string> {
 const NEVER = new AbortController().signal
 
 describe('CONNECT', () => {
+  it('refuses a name SOCKS5 cannot carry before it opens anything to the proxy', async () => {
+    let accepted = 0
+    const open = new Set<Socket>()
+    const server = createTcpServer((socket) => { accepted += 1; open.add(socket); socket.on('error', () => {}) })
+    await new Promise<void>((resolve) => { server.listen(0, '127.0.0.1', resolve) })
+    cleanups.push(async () => {
+      for (const socket of open) socket.destroy()
+      await new Promise<void>((resolve) => { server.close(() => { resolve() }) })
+    })
+    const provider = createSocks5Provider({ host: '127.0.0.1', port: (server.address() as AddressInfo).port })
+
+    await expect(provider.connect(`${'a'.repeat(300)}.example`, 80, NEVER)).rejects.toMatchObject({ code: 'invalid' })
+    await new Promise<void>((resolve) => { setTimeout(resolve, 50) })
+    expect(accepted).toBe(0)
+  })
+
   it('reaches a target by a name only the proxy knows, sending the name unresolved', async () => {
     const target = await echoServer()
     const proxy = await fixture({ names: { 'only-the-proxy-knows.test:8443': { host: '127.0.0.1', port: target } } })

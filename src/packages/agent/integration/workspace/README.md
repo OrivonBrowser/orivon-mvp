@@ -58,7 +58,8 @@ that must clean up after itself would settle whether a sixth tool earns its plac
 
 **A pattern is checked, not timed out.** A page cannot interrupt a regular expression that has begun, so a search pattern is read
 before it runs: a limited length, no back-reference, lookaround or named group, no repeat of a group that holds a repeat or an
-alternative, a fixed number of repeats and of unbounded ones, and counts at most 100. A plain string is the default. The scan is
+alternative, a fixed number of repeats and of unbounded ones, counts at most 100, and a bound on what the counts and the choices
+multiply to. A plain string is the default. The scan is
 also cut at 1 MiB of text and 1.5 seconds, and says it stopped.
 
 **Every result is data.** A tool returns words; `request.ts` wraps each in the untrusted-data marker before the model reads it, so a

@@ -4,6 +4,7 @@
 import type { CapabilityKind, Manifest, Pattern } from '../../contracts/index.js'
 import { decideGrantRequest } from '../../broker/policy/request-grant.js'
 import { summaryAtLevel } from './grant-level.js'
+import { withDiskNote } from './grant-prompt-disk.js'
 import { describeCapabilityGrant } from './grant-prompt-render.js'
 import type { ScoreLevel } from '../../trust/website-level.js'
 
@@ -28,6 +29,6 @@ export function capabilityDetail (capability: CapabilityKind): string | undefine
 export function offerCapability (manifest: Manifest, capability: CapabilityKind, level?: ScoreLevel, holder?: string): OfferedCapability | undefined {
   const decision = decideGrantRequest(manifest, capability, undefined, holder)
   if (!decision.allowed) return undefined
-  const { warning, message, explanation } = summaryAtLevel(describeCapabilityGrant(capability, decision.patterns), level)
+  const { warning, message, explanation } = withDiskNote(summaryAtLevel(describeCapabilityGrant(capability, decision.patterns), level), capability, manifest)
   return { warning, message, explanation, patterns: decision.patterns }
 }

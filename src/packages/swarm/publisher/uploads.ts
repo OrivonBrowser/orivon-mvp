@@ -68,6 +68,11 @@ export class UploadJobs {
     this.#changed = options.changed ?? (() => {})
   }
 
+  /** Whether an upload is going through the browser's own node, which must not be stopped under it. One through a node the person named does not need it. */
+  sendingThroughBuiltIn (): boolean {
+    return [...this.#running.values()].some((job) => (job.meta.node ?? 'builtin') === 'builtin')
+  }
+
   running (key: string): UploadJob | undefined {
     return this.#running.get(key)
   }

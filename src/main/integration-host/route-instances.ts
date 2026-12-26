@@ -16,6 +16,7 @@ import { callsInFlight } from './calls-in-flight.js'
 import type { CallsInFlight } from './calls-in-flight.js'
 import type { HostSource } from './host-handler.js'
 import type { AcquireResult, HostPool, HostSpec } from './host-pool.js'
+import { ROUTE_VALUE } from '../../integrations/host-offer-wire.js'
 
 /** The route a host is on, for the loopback rule: a tunnel's, or `own`, the route its offering site has. */
 export type RouteLabel = TunnelKind | 'own'
@@ -120,6 +121,17 @@ const realTimer = (run: () => void, ms: number): (() => void) => {
   return () => { clearTimeout(timer) }
 }
 
+/** The spec of an integration's own host, told the tunnel it leaves by (`routeOf`, read at each ask: the nodes setting moves it) beside the values its package lends; one lent none is told nothing. */
+export function toldItsRoute (spec: HostSpec | null, routeOf: () => TunnelKind | undefined): HostSpec | null {
+  const lent = spec?.source.values
+  if (spec === null || lent === undefined) return spec
+  const values = (): Readonly<Record<string, string>> => {
+    const route = routeOf()
+    return route === undefined ? lent() : { ...lent(), [ROUTE_VALUE]: route }
+  }
+  return { ...spec, source: { ...spec.source, values } }
+}
+
 export function createRouteInstances (deps: RouteInstancesDeps): RouteInstances {
   const now = deps.now ?? Date.now
   const calls = deps.calls ?? callsInFlight
@@ -138,7 +150,7 @@ export function createRouteInstances (deps: RouteInstancesDeps): RouteInstances 
     if (own === null || own.kind !== 'installed' || own.tunnel || deps.oneRoute?.(principal) === true) return null
     const { storage, bundleHash, component } = own.source
     const source: HostSource = { storage, bundleHash, ...(component === undefined ? {} : { component }) }
-    return { ...own, source, route, background: false }
+    return { ...own, source: { ...source, values: () => ({ [ROUTE_VALUE]: route }) }, route, background: false }
   }
 
   /** Puts the instance to sleep once it has gone unused for the idle time; a call in the meantime moves the moment back. */

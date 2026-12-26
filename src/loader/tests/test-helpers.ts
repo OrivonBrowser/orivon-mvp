@@ -224,6 +224,7 @@ export function memoryStorage (): MemoryStorage {
         close: async () => { staged.set(`${origin} ${id}`, concatBytes(chunks)) }
       }
     }),
+    discardStaged: vi.fn(async (origin: string, id: string) => { staged.delete(`${origin} ${id}`) }),
     readStaged: vi.fn(async (origin: string, id: string) => {
       const bytes = staged.get(`${origin} ${id}`)
       return bytes === undefined ? undefined : streamOf(bytes)

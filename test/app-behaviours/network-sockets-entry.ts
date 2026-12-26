@@ -195,6 +195,16 @@ async function steadySends (port: number): Promise<{ sent?: boolean, error?: str
   }
 }
 
+/** Binds `port` and keeps the socket, as an app that stays on one port does: 'bound', or why it could not. */
+async function bindFixed (port: number): Promise<string> {
+  const socket = dgram.createSocket('udp4')
+  return await new Promise((resolve) => {
+    socket.once('error', (error: Error) => { resolve(error.message) })
+    socket.once('listening', () => { resolve('bound') })
+    socket.bind(port)
+  })
+}
+
 ;(globalThis as unknown as { networkSocketsE2e: unknown }).networkSocketsE2e = {
   roundTrip,
   refusal,
@@ -203,6 +213,7 @@ async function steadySends (port: number): Promise<{ sent?: boolean, error?: str
   ttlSends,
   localAddresses,
   steadySends,
+  bindFixed,
   listenAnywhere,
   close: async () => { const current = server; if (current !== undefined) await new Promise<void>((resolve) => { current.close(() => { resolve() }) }) }
 }

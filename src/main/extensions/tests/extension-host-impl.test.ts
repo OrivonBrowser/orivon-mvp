@@ -68,6 +68,16 @@ describe('buildHostImpl: pages the extension opens count as its own', () => {
   })
 })
 
+describe('buildHostImpl: tabs.update', () => {
+  it('answers once the load has started, whether it then finishes, hangs or fails', async () => {
+    const host = buildHostImpl(() => undefined)
+    for (const loadURL of [vi.fn(async () => await new Promise<void>(() => {})), vi.fn(async () => { throw new Error('ERR_ABORTED') })]) {
+      await host.navigateTab?.({ on: vi.fn(), loadURL } as unknown as WebContents, 'https://example.com/')
+      expect(loadURL).toHaveBeenCalledWith('https://example.com/')
+    }
+  })
+})
+
 describe('buildHostImpl: windowOf', () => {
   it('names the window whose chrome view is the page asked about', () => {
     const chromeA = {}
@@ -206,6 +216,33 @@ describe('buildHostImpl: windows an extension opens and changes', () => {
     const opened = await buildHostImpl(() => bridge2).createTab?.({ url: `chrome-extension://${ID}/welcome.html` } as never)
     expect(opened?.[1]).toBe(ordinary)
     expect(openTrusted).toHaveBeenCalled()
+  })
+
+  it('leaves the tab in front where it is for a tab asked for with active: false, and takes it otherwise', async () => {
+    const win = { id: 1, isDestroyed: () => false, isFocused: () => true }
+    const openTrusted = vi.fn((): [string, WebContents] => ['t', { on: vi.fn(), loadURL: vi.fn(async () => undefined) } as unknown as WebContents])
+    const bridge = { services: { windows: { all: () => [{ window: win, tabs: { openTrusted } }], focused: () => undefined } } } as unknown as ShellBridge
+    const host = buildHostImpl(() => bridge)
+
+    await host.createTab?.({ url: `chrome-extension://${ID}/welcome.html`, active: false } as never)
+    expect(openTrusted).toHaveBeenLastCalledWith(`chrome-extension://${ID}/welcome.html`, undefined, undefined, false)
+
+    await host.createTab?.({ url: `chrome-extension://${ID}/welcome.html` } as never)
+    expect(openTrusted).toHaveBeenLastCalledWith(`chrome-extension://${ID}/welcome.html`)
+  })
+
+  it('opens a private window for incognito: true, and never an ordinary one in its place', async () => {
+    const openPrivate = vi.fn(() => true)
+    const bridge = { services: { isPrivate: false, profiles: { openPrivate }, windows: { all: () => [], focused: () => undefined } } } as unknown as ShellBridge
+    const host = buildHostImpl(() => bridge)
+    const made = vi.mocked(createShellWindow).mock.calls.length
+
+    await expect(host.createWindow?.({ url: 'https://example.com/', incognito: true } as never)).resolves.toBeUndefined()
+    expect(openPrivate).toHaveBeenLastCalledWith(['https://example.com/'])
+    await expect(host.createWindow?.({ url: `chrome-extension://${ID}/page.html`, incognito: true } as never)).rejects.toThrow(/web addresses/)
+    openPrivate.mockReturnValueOnce(false)
+    await expect(host.createWindow?.({ incognito: true } as never)).rejects.toThrow(/private window/)
+    expect(vi.mocked(createShellWindow).mock.calls.length).toBe(made)
   })
 
   it('opens behind the others for focused: false, and in front otherwise', async () => {

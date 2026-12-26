@@ -136,6 +136,19 @@ describe.skipIf(process.platform === 'win32')('the start after the computer stop
     expect(readdirSync(grants)).toEqual([])
   })
 
+  it('keeps nothing of a file the browser removed and wrote again before the disk confirmed it', async () => {
+    const { write } = await run()
+    write('a grant')
+    await confirmOne()
+    write('a second grant')
+    rmSync(path)
+    write('after it was taken back')
+    await confirmOne()
+    await confirmOne()
+    expect((await run()).restored).toBe(0)
+    expect([read(), besides()]).toEqual(['after it was taken back', []])
+  })
+
   it('lets nothing an earlier run left speak for a file written since', async () => {
     const { write } = await run()
     write('first')

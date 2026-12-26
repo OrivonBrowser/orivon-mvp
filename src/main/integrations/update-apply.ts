@@ -8,12 +8,11 @@ import type { BrokerUseMethods, BudgetHolding } from '../../broker/use-contracts
 import type { Principal } from '../../broker/policy/principal.js'
 import type { GrantedUse, IntegrationGrant, IntegrationGrantItem } from '../../integrations/grant-record.js'
 import type { Integration } from '../../contracts/index.js'
-import { BROWSER_CALLS_GRANT_ID } from '../../standards/risk-table.js'
 import { updateDeclaration } from '../../integrations/registry-edit.js'
 import { ownRowsOf } from './listed-origins.js'
 import type { ListedNames } from './listed-origins.js'
 import type { RegistryEdit } from '../../integrations/registry-edit.js'
-import { BROWSER_SCOPE, isPackagePage, isPageKey, keysOf, scopeOfKey, type IntegrationEntry } from '../../integrations/registry-model.js'
+import { isPackagePage, isPageKey, keysOf, type IntegrationEntry } from '../../integrations/registry-model.js'
 import type { ConformanceReport } from '../../standards/conformance.js'
 import type { StandardModule } from '../../standards/module-format.js'
 import type { LiveRegistry } from '../standards/live-registry.js'
@@ -35,9 +34,8 @@ import { withAskEachTime } from './link-scheme-rows.js'
 import { addressUnchecked, bundleUnavailable, fileMissing, filesChanged, inUpdate, keptOtherBundle, moduleInvalid } from './run-refusals.js'
 import type { RunRefusal } from './run-refusals.js'
 import { createUpdatePin } from './update-pin.js'
+import { droppedUses, recordAfter, relisted, retiredCode, revokeLeftOff } from './update-record.js'
 import type { UpdatePin } from './update-pin.js'
-import { GATEWAYS_GRANT_ID } from './gateway-words.js'
-import { keptInRecord } from './planned-grants.js'
 import { acceptedKinds, moveAtUpdate } from './principal-grants.js'
 import type { PrincipalBroker } from './principal-grants.js'
 import { noteProblem } from '../diagnostics/problem-hook.js'
@@ -55,7 +53,12 @@ export interface ApplyDeps extends CheckDeps {
   readonly broker: PrincipalBroker
   readonly now: () => number
   /** Stops the host of an integration and keeps what its session stored, or, `end`, clears the session as well. Both resolve once the process has left. */
-  readonly hosts: { readonly sleep: (principal: Principal) => Promise<void>, readonly end: (principal: Principal) => Promise<void> }
+  readonly hosts: {
+    readonly sleep: (principal: Principal) => Promise<void>
+    readonly end: (principal: Principal) => Promise<void>
+    /** Nothing starts the host of `principal` until what it returns is called: a call that arrives while another host stops would start the version being replaced. */
+    readonly hold?: (principal: Principal) => () => void
+  }
   /** Starts again the hosts that run in the background. Never rejects. */
   readonly relaunch: () => Promise<void>
   /** The address each connected site has under the Crypto of a row that answers its coin now. An update of its files that would change one, or that cannot be compared, is refused before anything is written. */
@@ -79,62 +82,6 @@ export type ApplyResult =
 
 const failed = (words: string): ApplyResult => ({ ok: false, refusal: { code: 'not-saved', words } })
 
-function mergedGrants (held: readonly IntegrationGrantItem[], given: readonly IntegrationGrantItem[]): readonly IntegrationGrantItem[] {
-  return [...held.filter((grant) => !given.some((answer) => answer.id === grant.id)), ...given]
-}
-
-function mergedUses (held: readonly GrantedUse[], given: readonly GrantedUse[]): readonly GrantedUse[] {
-  const codes = new Set([...held, ...given].map((use) => use.code))
-  return [...codes].map((code) => ({ code, groups: [...new Set([...(held.find((use) => use.code === code)?.groups ?? []), ...(given.find((use) => use.code === code)?.groups ?? [])])] }))
-}
-
-/** A `name-gateways` row stays only while the offered declaration still lists gateways: a row for hosts it no longer lists would be a grant the person cannot explain. */
-export function withoutDroppedGateways (grants: readonly IntegrationGrantItem[], declaration: Integration): readonly IntegrationGrantItem[] {
-  return declaration.type === 'name-resolution' && (declaration.gateways ?? []).length > 0 ? grants : grants.filter((grant) => grant.id !== GATEWAYS_GRANT_ID)
-}
-
-/** A `browser-calls` row stays only while the offered declaration still provides a code only the browser calls: a row for an answer the node no longer gives would be a grant the person cannot explain. */
-export function withoutDroppedBrowserCalls (grants: readonly IntegrationGrantItem[], offered: readonly PlannedGrant[]): readonly IntegrationGrantItem[] {
-  return offered.some((grant) => grant.id === BROWSER_CALLS_GRANT_ID) ? grants : grants.filter((grant) => grant.id !== BROWSER_CALLS_GRANT_ID)
-}
-
-/** The record of what the person accepted, after the update: what they said yes to now added to what they had, or, for another type, replacing it. */
-function recordAfter (held: IntegrationGrant, item: UpdateItem, given: ItemAnswer | undefined, bundleHash: string | undefined, at: number, report: ConformanceReport | undefined, pins: Readonly<Record<string, string>> | undefined, version: string): IntegrationGrant {
-  const withBundle = bundleHash === undefined ? held : { ...held, bundleHash }
-  const next = item.next
-  if (next === undefined) return withBundle
-  const typeChanged = item.kind === 'type-changed'
-  const { conformance: _kept, listPins: _pins, ...rest } = withBundle
-  const base = typeChanged ? rest : withBundle
-  return {
-    ...base,
-    type: next.declaration.type,
-    scope: next.declaration.type === 'tunnel' ? scopeOfKey(next.entries[0]?.key ?? BROWSER_SCOPE) : BROWSER_SCOPE,
-    declarationHash: next.declarationHash,
-    version,
-    // What the ledger holds for a kind, and the row that asks again for a declaration that holds keys, are not the record's.
-    grants: typeChanged ? keptInRecord(given?.grants ?? []) : withoutDroppedGateways(withoutDroppedBrowserCalls(mergedGrants(held.grants, keptInRecord(given?.grants ?? [])), next.grants), next.declaration),
-    // A use the new declaration leaves off is not held, whatever the record held of it before: the report and the question say it is off.
-    uses: (typeChanged ? given?.uses ?? [] : mergedUses(held.uses, given?.uses ?? [])).filter((use) => !next.leftOff.some((left) => left.code === use.code)),
-    providerOverrides: typeChanged ? {} : held.providerOverrides,
-    ...(report === undefined ? {} : { conformance: { ...report, at } }),
-    ...(pins === undefined ? {} : { listPins: pins })
-  }
-}
-
-/** Takes from the broker the groups `held` records of each use `leftOff` names: they go from it as they go from the record, and the answer given is only for the uses that stay. */
-function revokeLeftOff (use: Pick<BrokerUseMethods, 'revokePrincipal'>, principal: Principal, held: IntegrationGrant | undefined, leftOff: readonly LeftOffUse[]): void {
-  for (const left of leftOff) for (const group of held?.uses.find((each) => each.code === left.code)?.groups ?? []) use.revokePrincipal(principal, left.code, group)
-}
-
-/** The code of a standard the integration defined that the new declaration no longer defines under that code, or undefined. */
-function retiredCode (item: UpdateItem): string | undefined {
-  const old = item.installed
-  if (old.type !== 'standard' || item.next === undefined) return undefined
-  const next = item.next.declaration
-  return next.type === 'standard' && next.code === old.code ? undefined : old.code
-}
-
 interface HostStopper {
   /** The words of what did not stop, or undefined once every host has. Every host sleeps, its session kept. */
   readonly stop: () => Promise<string | undefined>
@@ -144,11 +91,14 @@ interface HostStopper {
   readonly failure: () => string | undefined
   /** Whether a host was asked to stop, so that the ones that run in the background are started again when the update does not go on. */
   readonly touched: () => boolean
+  /** Lets the hosts start again, once what the update wrote, or put back, is final. */
+  readonly release: () => void
 }
 
 /** Stops the host of each integration being moved, once each. Before the checks they only sleep; a host of an integration of another type ends, and its session is cleared, only once the update is going on. */
 function hostStopper (deps: ApplyDeps, origin: string, items: readonly UpdateItem[]): HostStopper {
   const stopped = new Set<string>()
+  const holds = new Map<string, () => void>()
   let touched = false
   let failure: string | undefined
   const stopEach = async (end: boolean): Promise<string | undefined> => {
@@ -156,6 +106,8 @@ function hostStopper (deps: ApplyDeps, origin: string, items: readonly UpdateIte
       const done = end && item.kind === 'type-changed' ? `end:${item.id}` : item.id
       if (stopped.has(done)) continue
       touched = true
+      const release = holds.has(item.principal) ? undefined : deps.hosts.hold?.(item.principal)
+      if (release !== undefined) holds.set(item.principal, release)
       try {
         await (end && item.kind === 'type-changed' ? deps.hosts.end(item.principal) : deps.hosts.sleep(item.principal))
         stopped.add(done)
@@ -171,22 +123,26 @@ function hostStopper (deps: ApplyDeps, origin: string, items: readonly UpdateIte
     stop: async () => await stopEach(false),
     stopForGood: async () => await stopEach(true),
     failure: () => failure,
-    touched: () => touched
+    touched: () => touched,
+    release: () => {
+      for (const release of holds.values()) release()
+      holds.clear()
+    }
   }
 }
 
 /** The addresses the connected sites have under each Crypto of `items` that answers its coin, asked of the copy in place while it still runs; the refusal when one cannot be compared now. */
-async function addressesBefore (deps: ApplyDeps, items: readonly UpdateItem[]): Promise<{ readonly held: NonNullable<CheckDeps['heldAddresses']> } | { readonly refusal: RunRefusal }> {
-  const held = new Map<string, (code: string) => HeldAddresses['addresses']>()
+export async function addressesBefore (deps: Pick<ApplyDeps, 'addressesHeld' | 'integrations'>, items: ReadonlyArray<Pick<UpdateItem, 'next' | 'principal'>>): Promise<{ readonly held: NonNullable<CheckDeps['heldAddresses']> } | { readonly refusal: RunRefusal }> {
+  const held = new Map<string, (code: string) => HeldAddresses['addresses']>(), found = new Map<string, Map<string, HeldAddresses['addresses']>>()
   if (deps.addressesHeld === undefined) return { held }
   for (const { next, principal } of items) {
     if (next?.declaration.type !== 'crypto') continue
-    const byCode = new Map<string, HeldAddresses['addresses']>()
+    const byCode = found.get(next.id) ?? found.set(next.id, new Map<string, HeldAddresses['addresses']>()).get(next.id) as Map<string, HeldAddresses['addresses']>
     for (const row of deps.integrations.entries()) {
       if (row.principal !== principal || row.type !== 'crypto' || row.state !== 'on') continue
       const { addresses, unchecked } = await deps.addressesHeld(row)
       if (unchecked?.[0] !== undefined) return { refusal: addressUnchecked(next.declaration.name, unchecked[0]) }
-      byCode.set(row.key, addresses)
+      byCode.set(row.key, [...byCode.get(row.key) ?? [], ...addresses])
     }
     held.set(next.id, (code) => byCode.get(code) ?? [])
   }
@@ -212,10 +168,14 @@ export async function applyUpdate (deps: ApplyDeps, update: UpdatePlan, answers:
     completed = result.ok
     return result
   } finally {
-    if (!completed) {
-      await pin?.rollback()
-      if (hosts.touched()) await deps.relaunch().catch((error: unknown) => { console.error('[integrations] starting the background hosts again failed:', error) })
+    const failedRelaunch = (error: unknown): void => { console.error('[integrations] starting the background hosts again failed:', error) }
+    try {
+      if (!completed) await pin?.rollback()
+    } finally {
+      hosts.release()
     }
+    if (completed) deps.relaunch().catch(failedRelaunch)
+    else if (hosts.touched()) await deps.relaunch().catch(failedRelaunch)
     if (staged !== undefined && pin?.pinned() !== true) await staged.discard()
   }
 }
@@ -246,6 +206,8 @@ async function attempt (deps: ApplyDeps, update: UpdatePlan, answers: ReadonlyMa
   // A host that would not stop is what kept a page integration from being tested, whatever the refusal says.
   const running = hosts.failure()
   if ('refusal' in checked) return running === undefined ? { ok: false, refusal: inUpdate(checked.refusal) } : failed(running)
+  const moves = update.listsAccepted === true ? undefined : relisted((principal) => deps.integrations.grants.get(principal), items, checked.lists)
+  if (moves !== undefined) return { ok: false, refusal: moves }
   if (signal?.aborted === true) return failed('The update was withdrawn, so nothing was updated.')
   const stillRunning = await hosts.stop() ?? await hosts.stopForGood()
   if (stillRunning !== undefined) return failed(stillRunning)
@@ -261,15 +223,17 @@ function heldStandards (deps: ApplyDeps, codes: readonly string[]): ReadonlyMap<
 interface Touched {
   /** Set once the write of the new records is made: a write that threw changed nothing, so there is nothing to put back, and nothing to stop if the put-back cannot be written either. */
   before: readonly IntegrationGrant[] | undefined
-  readonly written: UpdateItem[]
+  readonly written: Array<Pick<UpdateItem, 'principal' | 'installed'>>
   /** The daily limits the ledger held, read before anything was changed (a standard put in its place changes what is metered): a put-back gives each metered group the figure its row held. */
   limits: ReadonlyMap<Principal, readonly BudgetHolding[] | undefined>
   /** Why the registry could not keep the rows as they were, when it could not. */
   rowsStayed: string | undefined
+  /** How each website that lost rows on a code the update changes is given them again. */
+  readonly sites: Array<() => void>
 }
 
 /** What the ledger and the record of one item's principal come to when `listed` is what the record lists: judged as the install of the declaration being put back would be now. Undefined when the ledger cannot be read. */
-function planBack (deps: ApplyDeps, item: UpdateItem, listed: readonly GrantedUse[], limits: readonly BudgetHolding[] | undefined): Reconciled | undefined {
+function planBack (deps: ApplyDeps, item: Pick<UpdateItem, 'principal' | 'installed'>, listed: readonly GrantedUse[], limits: readonly BudgetHolding[] | undefined): Reconciled | undefined {
   try {
     return reconcile(listed, deps.use.grantedPrincipal(item.principal), limits, deps.standards, refusedCodesNow(item.installed, deps.standards))
   } catch (error) {
@@ -283,7 +247,7 @@ function planBack (deps: ApplyDeps, item: UpdateItem, listed: readonly GrantedUs
  * it carries stay. A group the record does not list is taken away, as the off switch does; a group it lists that the ledger lacks is given again with the figure its row held (`limits`, read before the update), except a metered one whose figure is not known: it
  * stays off and the log names it, since a group given back with none would read as no limit. A use the rules refuse now is neither held nor listed. Answers the groups it could not give back.
  */
-function putCodeGrantsBack (deps: ApplyDeps, written: readonly UpdateItem[], limits: ReadonlyMap<Principal, readonly BudgetHolding[] | undefined>, said: Set<string>): { readonly left: readonly string[] } {
+function putCodeGrantsBack (deps: ApplyDeps, written: Touched['written'], limits: ReadonlyMap<Principal, readonly BudgetHolding[] | undefined>, said: Set<string>): { readonly left: readonly string[] } {
   const left: string[] = []
   for (const item of written) {
     const { principal } = item
@@ -310,7 +274,7 @@ async function write (deps: ApplyDeps, update: UpdatePlan, answers: ReadonlyMap<
   const installer = { official: false, host: origin }
   const retired = items.flatMap((item) => retiredCode(item) ?? [])
   const held = heldStandards(deps, [...retired, ...[...checked.modules.values()].map((module) => module.code)])
-  const touched: Touched = { before: undefined, written: [], limits: new Map(), rowsStayed: undefined }
+  const touched: Touched = { before: undefined, written: [], limits: new Map(), rowsStayed: undefined, sites: [] }
   // Once: the put-back of the code grants needs the standards as they were, and a second call must not install them again.
   let standardsBack = false
   const putStandardsBack = (): void => {
@@ -353,6 +317,13 @@ async function write (deps: ApplyDeps, update: UpdatePlan, answers: ReadonlyMap<
     }
     // Whichever records the store holds now, the broker holds what they list and no more: the record, the entry and the broker agree.
     const told = putCodeGrantsBack(deps, touched.written, touched.limits, said)
+    for (const giveBack of touched.sites) {
+      try {
+        giveBack()
+      } catch (error) {
+        console.warn(`[integrations] the grants a website held before an update of ${origin} were not saved again: ${String(error)}`)
+      }
+    }
     const notPutBack = [...new Set([...told.left, ...[...plans.values()].flatMap((plan) => plan?.left ?? [])])]
     const refusedLeft = new Map<string, number>()
     for (const plan of plans.values()) for (const [code, count] of plan?.refusedLeft ?? []) refusedLeft.set(code, (refusedLeft.get(code) ?? 0) + count)
@@ -384,7 +355,7 @@ async function commit (deps: ApplyDeps, update: UpdatePlan, answers: ReadonlyMap
   const { origin, items } = update
   const installer = { official: false, host: origin }
   // The daily limits the ledger holds, read before anything is changed (a standard put in its place changes what is metered): a put-back gives each metered group the figure its row held.
-  touched.limits = new Map(items.map((item) => [item.principal, readHeldBudgets(deps.use, item.principal)] as const))
+  touched.limits = new Map([...items, ...deps.integrations.grants.list()].map(({ principal }) => [principal, readHeldBudgets(deps.use, principal)] as const))
   // Read before anything is changed: the system may take a moment to say, and the registry's change must not wait for it.
   const apps = await readSystemApps(deps.systemApp, items.flatMap((item) => {
     const declaration = item.next?.declaration
@@ -415,7 +386,16 @@ async function commit (deps: ApplyDeps, update: UpdatePlan, answers: ReadonlyMap
     const held = deps.integrations.grants.get(item.principal)
     if (held === undefined) continue
     before.push(held)
-    after.push(recordAfter(held, item, answers.get(item.id), bundleHash, at, checked.reports.get(item.id), checked.lists.get(item.id), update.offered.read.manifest.version))
+    after.push(recordAfter(held, item, answers.get(item.id), bundleHash, at, checked.reports.get(item.id), checked.lists.get(item.id), update.offered.read.manifest.version, forgotten))
+  }
+  // Another site's integration that used a code which is lost gets its record moved in the same write, so it and the broker agree.
+  const others: Touched['written'] = []
+  for (const record of deps.integrations.grants.list()) {
+    if (items.some((item) => item.principal === record.principal) || !record.uses.some((use) => forgotten.has(use.code))) continue
+    const installed = deps.integrations.entries().find((entry) => entry.principal === record.principal)?.declaration
+    before.push(record)
+    after.push({ ...record, uses: record.uses.map((use) => forgotten.has(use.code) ? { ...use, groups: [] } : use) })
+    if (installed !== undefined) others.push({ principal: record.principal, installed })
   }
   // Kept only once the write is made: a write that threw changed nothing, so there is nothing to put back, and nothing to stop if the put-back cannot be written either.
   deps.integrations.grants.putAll(after)
@@ -448,6 +428,10 @@ async function commit (deps: ApplyDeps, update: UpdatePlan, answers: ReadonlyMap
   const written = touched.written
   const putBack: Array<() => Promise<void>> = []
   try {
+    // Everyone who holds a code that is lost is noted first, so an undone update gives it back.
+    written.push(...items.filter((item) => before.some((record) => record.principal === item.principal && record.uses.some((use) => forgotten.has(use.code)))), ...others)
+    // A lost code's grants go before the answers are written, so a yes in this question holds.
+    for (const code of forgotten) deps.use.forgetCodeEverywhere(code, touched.sites)
     for (const item of items) {
       const given = answers.get(item.id)
       const record = after.find((candidate) => candidate.principal === item.principal)
@@ -456,9 +440,10 @@ async function commit (deps: ApplyDeps, update: UpdatePlan, answers: ReadonlyMap
       // Every item that moves is judged, one nobody was asked about as well: its declaration is written to the record and the rows, and its groups stay live, whatever the person said.
       const refusal = item.next !== undefined ? refusedNow(item.next.declaration, deps.standards, item.next.leftOff)[0] : undefined
       if (refusal !== undefined) throw new RefusedAtWrite(refusal)
-      written.push(item)
+      if (!written.includes(item)) written.push(item)
       if (item.kind === 'type-changed') deps.use.forgetPrincipal(item.principal)
-      revokeLeftOff(deps.use, item.principal, before.find((candidate) => candidate.principal === item.principal), item.next?.leftOff ?? [])
+      const earlierRecord = before.find((candidate) => candidate.principal === item.principal)
+      revokeLeftOff(deps.use, item.principal, earlierRecord, [...(item.next?.leftOff ?? []), ...droppedUses(earlierRecord, item)])
       if (given !== undefined && item.next !== undefined) deps.use.grantPrincipal(item.principal, offered(item.uses, origin), answerOf(given), { askedAtInstall: true })
       // The capability kinds: the new declaration is registered only now, after the answer, and a kind asked about again is granted as it was accepted.
       if (item.next !== undefined) {
@@ -474,7 +459,6 @@ async function commit (deps: ApplyDeps, update: UpdatePlan, answers: ReadonlyMap
         }))
       }
     }
-    for (const code of forgotten) deps.use.forgetCodeEverywhere(code)
   } catch (error) {
     const refused = error instanceof RefusedAtWrite ? error : undefined
     console.warn(`[integrations] the grants of ${origin} were not written, so the update is undone: ${String(error)}`)
@@ -492,9 +476,8 @@ async function commit (deps: ApplyDeps, update: UpdatePlan, answers: ReadonlyMap
     }
     return refused === undefined ? failed('Orivon could not save the change, so the integrations were not updated.') : { ok: false, refusal: refused.refusal }
   }
-  for (const item of written) if (item.next !== undefined) reportLeftOff(item.principal, item.next.declaration.type, item.next.leftOff)
+  for (const item of items) if (item.next !== undefined && written.includes(item)) reportLeftOff(item.principal, item.next.declaration.type, item.next.leftOff)
   // No record names the files that were replaced now.
   await deps.bundles.prune(origin).catch((error: unknown) => { console.warn(`[integrations] the earlier files of ${origin} were not cleared: ${String(error)}`) })
-  deps.relaunch().catch((error: unknown) => { console.error('[integrations] starting the background hosts again failed:', error) })
   return { ok: true, bundleHash }
 }

@@ -44,6 +44,7 @@ import { TUNNEL_HOLDS } from '../integration-host/tunnel-holds.js'
 import { firstAnswering, followedCodeOf } from './followed-code.js'
 import { createIntegrationProvider } from './integration-provider.js'
 import type { IntegrationProviderOptions } from './integration-provider.js'
+import { onlyReads } from './only-reads.js'
 import type { CodeProvider, ServedParties } from './standard-router.js'
 import type { StandardsService } from './standards-service.js'
 
@@ -377,6 +378,7 @@ export function createHostedProviders (ctx: SubsystemContext, standards: Standar
         where: `${hosting === 'page' ? 'a hidden page of' : 'a hidden program of'} ${entry.origin === undefined ? 'its site' : new URL(entry.origin).host}`,
         codes,
         groups: groupsProvided(provided, standards.view),
+        onlyReads: onlyReads(declaration, standards.view),
         channelFor: hub.channelFor,
         partiesOf: (context) => standards.router.partiesOf(context),
         ...(partitionOf === undefined ? {} : { partitionOf: unowedPartitionOf(partitionOf, forgets.owes, (line) => { log(line) }), siteOf: hostedSiteOf, handed: (who: Principal, space: string, call: { readonly code: string, readonly writes: boolean, readonly site?: string }, route?: TunnelKind) => { forgets.handed(who, space, { keeping: keepsThrough(call), ...(call.site === undefined ? {} : { site: call.site }), ...(route === undefined ? {} : { route }) }) } }),

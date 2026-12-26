@@ -24,7 +24,7 @@ export interface PaymentActions {
 const row = (label: string, value: string): HTMLElement[] => [h('dt', null, label), h('dd', null, value)]
 
 function legBlock (leg: PaymentLegView, at: number): HTMLElement {
-  const rows = [...row('Holds your funds', leg.custody), ...(leg.lock === undefined ? [] : row('Time limit', leg.lock)), ...row('Who can stop it', leg.stoppers), ...row('If it stops', leg.ifItStops)]
+  const rows = [...(leg.amounts === undefined ? [] : row('Amounts', leg.amounts)), ...row('Holds your funds', leg.custody), ...(leg.lock === undefined ? [] : row('Time limit', leg.lock)), ...row('Who can stop it', leg.stoppers), ...row('If it stops', leg.ifItStops)]
   return h('li', { className: 'cs-leg' },
     h('p', { className: 'cs-leg-head' }, h('span', { className: 'cs-leg-num' }, `Step ${String(at + 1)}`), h('span', null, leg.what), h('span', { className: 'cs-leg-score' }, leg.score)),
     h('dl', { className: 'cs-rows' }, ...rows),

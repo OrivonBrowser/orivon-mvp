@@ -28,3 +28,5 @@ This page holds why the Bitcoin folder is built as it is, and is read only when 
 is inverted), so a BIP-322 transaction uses version 0 without the flag; `preimageWitnessV0` and `preimageWitnessV1` already return
 the digest to sign, so no second hash is taken; and `tx.id` throws on a transaction that is not final. Each of these is pinned by a
 test that reproduces a published vector byte for byte.
+
+**A message is never signed as a transaction.** A PSBT with an input worth nothing and one bare OP_RETURN output is what a BIP-322 signature is made over (`isMessageProof`); the sheet of a payment would not show the message, so the prepare step, the page's screen, the decoder and the signer each refuse it. `signMessage` is the way to sign one.

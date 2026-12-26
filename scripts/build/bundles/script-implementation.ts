@@ -27,7 +27,8 @@ export function scriptImplementation (script: string, code: string): ScriptImple
     refusal: coded('invalid'),
     limit: coded('limit'),
     unavailable: coded('unavailable'),
-    unsent: coded('unavailable')
+    unsent: coded('unavailable'),
+    onForget: () => {}
   }
   // A hidden page's script finds its surface on `window`, a Worker's on `self`.
   new Function('window', 'self', script)({ orivonIntegration }, { orivonIntegration })

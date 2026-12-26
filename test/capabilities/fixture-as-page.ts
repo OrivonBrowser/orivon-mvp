@@ -12,10 +12,11 @@
 import { unlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
-const AS_PAGE_SCRIPT_PATH = join(process.cwd(), 'test', 'apps', 'fixture', '__as-page-script.js')
+/** The path component every e2e file using this fixture serves the script at, relative to `FIXTURE_ORIGIN`. One
+ * name a process: spec files run side by side from the same folder, and one must not read another's half-written script. */
+export const AS_PAGE_SCRIPT_URL = `__as-page-script-${process.pid}.js`
 
-/** The path component every e2e file using this fixture serves the script at, relative to `FIXTURE_ORIGIN`. */
-export const AS_PAGE_SCRIPT_URL = '__as-page-script.js'
+const AS_PAGE_SCRIPT_PATH = join(process.cwd(), 'test', 'apps', 'fixture', AS_PAGE_SCRIPT_URL)
 
 export function setFixtureAsPageScript (js: string): void { writeFileSync(AS_PAGE_SCRIPT_PATH, js, 'utf8') }
 

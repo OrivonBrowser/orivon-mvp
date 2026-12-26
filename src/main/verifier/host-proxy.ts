@@ -11,19 +11,15 @@ import { answersFront, unproxiedGateways } from './proxy-check.js'
 import { RefusedToStart } from './process-supervisor.js'
 
 /**
- * Whether the default session has no proxy in front of it at all, checked
- * against a generic https URL rather than a real gateway: a CCIP-Read
- * destination is a name's own resolver contract's choice, not known until
- * long after the host has already started, so nothing narrower exists to
- * check yet. Reuses `unproxiedGateways`'s own timeout and fail-closed
- * (proxied) direction -- a check that cannot answer must never make
- * `guardedCcipRequest` go around a proxy that is actually there. `false`
- * (treated as proxied) under the test seam: a hermetic run has no real
- * host to check a proxy against.
+ * Whether the default session has no proxy in front of `url`. A caller that knows the server it will dial names it. Without one it is
+ * a generic https URL, which says whether the host may dial around the proxy setting at all: a CCIP-Read gateway is a name's own
+ * resolver contract's choice, not known when the host starts. Each server is asked about again before it is dialled (`answerProxyLookup`,
+ * through `proxy-lookup`). `false` (treated as proxied) when the check cannot answer, and under the test seam, whose hermetic run has no
+ * real host to check a proxy against.
  */
-export async function ccipDirectFor (seamActive: boolean): Promise<boolean> {
+export async function ccipDirectFor (seamActive: boolean, url = 'https://example.com/'): Promise<boolean> {
   if (seamActive) return false
-  const unproxied = await unproxiedGateways(['https://example.com/'], async (url) => await app.resolveProxy(url))
+  const unproxied = await unproxiedGateways([url], async (url) => await app.resolveProxy(url))
   return unproxied.length > 0
 }
 

@@ -32,7 +32,7 @@ export const installLoadingScreen: ShellInstaller = {
     }
     services.tabLifecycle.subscribe({
       tabCreated: (contents) => { watchLoadingScreen(contents, deps) },
-      viewReplaced: (_old, contents) => { watchLoadingScreen(contents, deps) }
+      viewReplaced: (old, contents) => { watchLoadingScreen(contents, deps, old) }
     })
   }
 }

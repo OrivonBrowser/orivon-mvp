@@ -126,7 +126,10 @@ function readQuery (query: string | undefined, rule: QueryRule, form: LinkForm, 
     const name = rule.names === 'any-case' ? raw.toLowerCase() : raw
     if (rule.name !== undefined && readValue(name, { pattern: rule.name }) === undefined) return 'bad parameter name'
     if (rule.refuse?.some((prefix) => name.startsWith(prefix)) === true) return 'required parameter not understood'
-    grouped.set(name, [...grouped.get(name) ?? [], value])
+    // Added to in place: a page chooses how often a name repeats, and a copy at each repeat costs the square of it.
+    const values = grouped.get(name)
+    if (values === undefined) grouped.set(name, [value])
+    else values.push(value)
   }
   for (const [name, values] of grouped) {
     present.add(name)

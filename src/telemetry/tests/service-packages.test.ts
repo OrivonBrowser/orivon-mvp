@@ -26,8 +26,8 @@ describe('the packages report of TelemetryService', () => {
   let store: TelemetryStore
   let system: SystemStore
 
-  async function build (): Promise<void> {
-    store = new TelemetryStore(join(dir, 'profile', 'telemetry.json'), () => 'ab'.repeat(16))
+  async function build (profile = 'profile'): Promise<void> {
+    store = new TelemetryStore(join(dir, profile, 'telemetry.json'), () => 'ab'.repeat(16))
     await store.load()
     system = new SystemStore(join(dir, 'home'))
     service = new TelemetryService({
@@ -174,6 +174,20 @@ describe('the packages report of TelemetryService', () => {
     const reloaded = new TelemetryStore(join(dir, 'profile', 'telemetry.json'))
     await reloaded.load()
     expect(reloaded.getPackageUse()).toEqual({ '2026-10': { [FEATURED]: { installed: true, days: [6] } } })
+  })
+
+  it('forgets the days of a profile that was closed when another one asked to delete the data', async () => {
+    await build('work')
+    await acceptAndSettle()
+    service.notePackageUsed(FEATURED)
+    await service.stop()
+    await build('home')
+    now += 1_000
+    expect(await service.erase()).toBe('done')
+    await build('work')
+    await service.setOn(true, 'settings')
+    await service.sendNow()
+    expect(lastReport().packages).toEqual({ [FEATURED]: { installed: true, daysUsed: 0 } })
   })
 
   it('is erased with the rest: delete my data forgets every day and every package', async () => {

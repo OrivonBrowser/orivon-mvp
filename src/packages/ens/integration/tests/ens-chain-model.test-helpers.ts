@@ -10,7 +10,7 @@ import type { Address, Hex } from 'viem'
 import { namehash } from 'viem/ens'
 import type { ChainCall, ChainRead, ChainReply } from '../chain-read.js'
 import type { Eip1193Provider } from '../../../../protocols/resolution/eth-net-selection.js'
-import { ENS_REGISTRY, ENSV1_GRAVEYARD, ENSV2_ROOT_REGISTRY, NAME_WRAPPER } from '../owner.js'
+import { ENS_REGISTRY, ENSV1_GRAVEYARD, ENSV1_RESOLVER, ENSV2_ROOT_REGISTRY, NAME_WRAPPER } from '../owner.js'
 import { UNIVERSAL_RESOLVER } from '../resolver.js'
 
 export const ZERO = `0x${'00'.repeat(20)}` as Address
@@ -24,7 +24,7 @@ export const ETH_REGISTRY = `0x${'e1'.repeat(20)}` as Address
 export const PERMISSIONED = `0x${'c3'.repeat(20)}` as Address
 export const LEGACY = `0x${'c4'.repeat(20)}` as Address
 export const PUBLIC_V2 = `0x${'c5'.repeat(20)}` as Address
-export const MIRROR = `0x${'c6'.repeat(20)}` as Address
+export const MIRROR: Address = ENSV1_RESOLVER
 export const BLOCK = 100
 
 const IDS = { erc165: '0x01ffc9a7', extended: '0x9061b923', setter: '0xc5d7badd', composite: '0xeea330f9', contenthash: '0xbc1c58d1' }
@@ -105,9 +105,9 @@ const REVERT: Answer = { kind: 'revert' }
 
 /** The labels of a DNS-encoded name, leaf first. */
 export function labelsOfDns (dns: Hex): string[] {
-  const bytes = Buffer.from(dns.slice(2), 'hex')
+  const bytes = hexToBytes(dns)
   const labels: string[] = []
-  for (let at = 0; bytes[at] !== undefined && bytes[at] !== 0; at += bytes[at]! + 1) labels.push(bytes.subarray(at + 1, at + 1 + bytes[at]!).toString('utf8'))
+  for (let at = 0; bytes[at] !== undefined && bytes[at] !== 0; at += bytes[at]! + 1) labels.push(new TextDecoder().decode(bytes.subarray(at + 1, at + 1 + bytes[at]!)))
   return labels
 }
 

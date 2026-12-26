@@ -82,8 +82,8 @@ it('[app:ipfs-pinning-service-connect] [app:package-gui-calls-the-codes-its-draw
   // The form is drawn once the pinning integration has answered what is kept; it starts when the page first asks.
   expect(await waitFor(async () => await page.locator('#pinning-connect').isVisible())).toBe(true)
   const words = await page.locator('body').innerText()
-  expect(words).toMatch(/copy of everything in that folder/)
-  expect(words).toMatch(/you pay it|for as long as you pay/)
+  expect(words).toMatch(/Publishing a site sends the service nothing/)
+  expect(words).toMatch(/you pay it/)
   expect(await page.locator('#pinning-connect').isVisible()).toBe(true)
 
   // An address that is not an address, and a token with a space in it, are refused before the service is asked anything.

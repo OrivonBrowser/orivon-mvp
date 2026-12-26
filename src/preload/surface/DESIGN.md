@@ -84,3 +84,10 @@ the code really is running as the page by the time it calls `window.orivon`, the
 other case where an extension changes what a page's own script does (ADR-0045's Consequences).
 It is stated here because the sourceURL rule above closes a nearby, easily-confused route
 (extension code claiming to BE the page) and this one is easy to mistake for the same thing.
+
+**A function sent to the main world is strict there.** `executeInMainWorld` sends a function's text
+alone, and a sloppy function can be reached by code it calls (`.caller`, a stack's `CallSite`), which
+would hand page or extension code what the caller check wraps. So each installer says `'strict in the
+page'` first in its body, which `scripts/build/bundles/strict-in-page-plugin.ts` turns into a
+`'use strict'` the built text carries. A new installer says it too, and joins `SURFACE_BUILDERS` or the list in
+`tests/main-world-socket.test.ts`.

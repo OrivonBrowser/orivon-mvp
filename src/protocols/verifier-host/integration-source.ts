@@ -2,6 +2,9 @@
 // main (`gather-asker.ts`), and nothing the source says is taken on trust beyond what the core's checks (`standards/record-identity.ts`) allow.
 // Rationale: README.md's Design notes.
 
+import { MountEnded } from './mount-ended.js'
+import { MAX_GATHER_FILE_BYTES, accountOf, chunkOf, fault, mountedOf, unavailable } from './gather-replies.js'
+import type { Chunk, Mounted } from './gather-replies.js'
 import { randomBytes } from 'node:crypto'
 import { canonicalAssetPath } from '../../broker/policy/canonical-path.js'
 import { bundleTreeFromLeaves } from '../../broker/policy/bundle-hash.js'
@@ -16,6 +19,7 @@ import { firstStep } from '../resolution/pointer-chain.js'
 import type { StepReport } from '../resolution/progress.js'
 import { recordTypeOf } from '../resolution/walk.js'
 import type { DataGatherer, DdocReport, GatherRange, GatheredFile, MountedSite, Refusal } from '../resolution/providers.js'
+import { CallTurns, RowBusy } from './call-turns.js'
 import { GatherCallFailed } from './gather-asker.js'
 import { askedWhileArriving } from './moving-call.js'
 import type { GatherAsker } from './gather-asker.js'
@@ -28,16 +32,11 @@ import { inertContentType, servedContentType } from './served-type.js'
 import type { ByteBudget } from './record-source.js'
 import { BufferBudget, MAX_BUFFERED_BYTES } from './serve/buffer-budget.js'
 import {
-  MAX_ENDPOINT_SOURCES, MAX_ENDPOINT_SOURCE_NAME, MAX_GATHER_HOPS, MAX_GATHER_MS, MAX_GATHER_PATH, MAX_GATHER_READ_BYTES, MAX_GATHER_REFUSALS, MAX_GATHER_VALUE, MAX_MOUNT_ID, PAGE_SOURCE_RECORD_TYPES,
+  MAX_ENDPOINT_SOURCES, MAX_ENDPOINT_SOURCE_NAME, MAX_GATHER_MS, MAX_GATHER_PATH, MAX_GATHER_READ_BYTES, MAX_GATHER_REFUSALS, MAX_GATHER_VALUE, PAGE_SOURCE_RECORD_TYPES,
   clipMessage
 } from './protocol.js'
 import type { FetchRoute, GatherCall, GatherSource, HostConfig, PageSourceRecordType } from './protocol.js'
 
-/** The most one file may weigh, whichever way it is read: 512 MiB is 512 chunks, which one load's bucket of internal calls (1024) holds with room for the calls around it. */
-export const MAX_GATHER_FILE_BYTES = 512 * 1024 * 1024
-
-/** How many calls one row has outstanding at once, so a page loading many files at once cannot fill the calls in flight main allows one provider of the code. */
-const CALLS_AT_ONCE = 8
 /** The chunks one mount keeps for the request that follows the one that read them (a size query, then a range), and for how long. */
 const KEPT_CHUNKS = 4
 const KEPT_MS = 10_000
@@ -47,8 +46,6 @@ const BUDGET_WAIT_MS = 10_000
 const MOUNT_DEADLINE_MS = 30_000
 const READ_DEADLINE_MS = 30_000
 const REPORT_DEADLINE_MS = 10_000
-const MOUNT_ID = /^[\x21-\x7e]{1,64}$/
-const SHOWN_TEXT = /^[\x20-\x7e]{1,1024}$/
 const INDEX = 'index.html'
 
 /** What the person is told when a source that runs as a page would serve a site whose tunnel has no address to leave by. */
@@ -56,9 +53,6 @@ export const INTEGRATION_NOT_TUNNELLED = 'this source runs as a page, and the tu
 
 /** What the person is told when an integration reads a program on this computer (a node), which keeps the route it was started with, for a website that has a tunnel on by itself. */
 export const NODE_NOT_TUNNELLED = 'this source reads a program on this computer that runs outside the tunnel, and a website that has a tunnel on by itself is not read through it; turn the tunnel off for the site, or put the whole browser on that tunnel and turn on "Use tunnel to run network nodes" in Settings, to load it from this source'
-
-const unavailable = (message: string): ResolutionError => new ResolutionError('unavailable', clipMessage(message))
-const fault = (message: string): ResolutionError => new ResolutionError('unverifiable', clipMessage(message), true)
 
 /** The value of `pointer` in the one spelling the record type's identifiers use, which a source is mounted with; undefined when the type does not load this pointer. */
 export function gatherValueOf (type: PageSourceRecordType, pointer: ContentPointer): string | undefined {
@@ -72,100 +66,7 @@ function partyOf (name: string): string {
   return `load of ${name.toLowerCase().replace(/[^a-z0-9.-]/g, '-').slice(0, 253) || 'site'}`
 }
 
-interface Shaped { readonly [key: string]: unknown }
-const isObject = (value: unknown): value is Shaped => typeof value === 'object' && value !== null && !Array.isArray(value)
-
-/** What a source said of how it checked its files, as far as the host reads it. */
-interface SourceAccount {
-  readonly status: 'met' | 'unchecked' | 'failed'
-  readonly resource?: string
-  readonly refusals: readonly string[]
-}
-
-function accountOf (value: unknown): SourceAccount {
-  if (!isObject(value)) throw fault('it reported on its files in a shape that is not one')
-  const { status, resource, refusals } = value
-  if (status !== 'met' && status !== 'unchecked' && status !== 'failed') throw fault('it reported a status that is not one')
-  if (resource !== undefined && (typeof resource !== 'string' || !SHOWN_TEXT.test(resource))) throw fault('it named a resource that is not text a path can be')
-  if (!Array.isArray(refusals) || refusals.length > MAX_GATHER_REFUSALS || !refusals.every((item) => typeof item === 'string' && SHOWN_TEXT.test(item))) throw fault('it listed refusals that are not a short list of paths')
-  return { status, ...(resource !== undefined && { resource }), refusals: refusals as string[] }
-}
-
-interface Mounted {
-  readonly mountId: string
-  readonly identity: string | undefined
-  readonly account: SourceAccount
-}
-
-function mountedOf (value: unknown): Mounted {
-  if (!isObject(value)) throw fault('it answered a mount in a shape that is not one')
-  const { mountId, identity, pointers, ddoc } = value
-  if (typeof mountId !== 'string' || !MOUNT_ID.test(mountId) || mountId.length > MAX_MOUNT_ID) throw fault('it chose a mount id that is not a short word')
-  if (identity !== null && (typeof identity !== 'string' || !IDENTITY_TEXT.test(identity))) throw fault('it reported an identity that is not text a score provider files content under')
-  if (!Array.isArray(pointers) || pointers.length > MAX_GATHER_HOPS || !pointers.every(isObject)) throw fault('it reported hops in a shape that is not a short list')
-  return { mountId, identity: identity ?? undefined, account: accountOf(ddoc) }
-}
-
-interface Chunk {
-  readonly found: boolean
-  readonly servedPath: string
-  readonly size: number
-  readonly contentType: string | undefined
-  readonly bytes: Uint8Array
-}
-
-const NOT_FOUND: Chunk = { found: false, servedPath: '', size: 0, contentType: undefined, bytes: new Uint8Array(0) }
-
-/** A read's answer: whole and in bounds, or a source fault. `asked` is what was asked, so a source cannot hand back more. */
-function chunkOf (value: unknown, asked: { readonly offset: number, readonly length: number }): Chunk {
-  if (!isObject(value)) throw fault('it answered a read in a shape that is not one')
-  if (value['found'] === false) return NOT_FOUND
-  const { servedPath, size, contentType, bytes } = value
-  if (value['found'] !== true || typeof servedPath !== 'string' || typeof size !== 'number' || !Number.isSafeInteger(size) || size < 0 || !(bytes instanceof Uint8Array)) throw fault('it answered a read in a shape that is not one')
-  if (servedPath.length > MAX_GATHER_PATH || servedPath.endsWith('/') || canonicalAssetPath(`https://site.invalid${servedPath}`) !== servedPath) throw fault('it served a file under a path that is not one')
-  if (contentType !== undefined && (typeof contentType !== 'string' || contentType.length > 128)) throw fault('it typed a file with text that is not a type')
-  if (size > MAX_GATHER_FILE_BYTES) throw unavailable(`${servedPath} is larger than the ${String(MAX_GATHER_FILE_BYTES)} bytes read of one file`)
-  if (bytes.length > asked.length || bytes.length > Math.max(0, size - asked.offset)) throw fault(`it sent more of ${servedPath} than was asked for or than the file holds`)
-  return { found: true, servedPath, size, contentType, bytes }
-}
-
 const hasExtension = (path: string): boolean => (path.split('/').pop() ?? '').includes('.')
-
-/** At most `max` jobs run at once; the rest wait their turn, and one that stops waiting leaves the line. */
-function limiter (max: number): <T>(job: () => Promise<T>, signal: AbortSignal | undefined) => Promise<T> {
-  let running = 0
-  const waiting: (() => void)[] = []
-  const next = (): void => {
-    const waiter = waiting.shift()
-    if (waiter === undefined) running--
-    else waiter()
-  }
-  return async (job, signal) => {
-    signal?.throwIfAborted()
-    if (running >= max) {
-      await new Promise<void>((resolve, reject) => {
-        const turn = (): void => {
-          signal?.removeEventListener('abort', leave)
-          resolve()
-        }
-        const leave = (): void => {
-          const at = waiting.indexOf(turn)
-          if (at >= 0) waiting.splice(at, 1)
-          reject(signal?.reason)
-        }
-        waiting.push(turn)
-        signal?.addEventListener('abort', leave, { once: true })
-      })
-    } else {
-      running++
-    }
-    try {
-      return await job()
-    } finally {
-      next()
-    }
-  }
-}
 
 export interface IntegrationSourceOptions {
   readonly source: GatherSource
@@ -186,7 +87,8 @@ export function createIntegrationSource (options: IntegrationSourceOptions): Dat
   const mountMs = callDeadlineMs(pace, MOUNT_DEADLINE_MS, true)
   const budget = options.budget ?? new BufferBudget()
   const wholeMax = MAX_BUFFERED_BYTES
-  const turn = limiter(CALLS_AT_ONCE)
+  // Shared out by profile space, as an address scheme's calls are: a page that asks for a great deal holds a share of them and a bounded queue, never all of them.
+  const turns = new CallTurns()
 
   const record = (records: readonly NameRecord[]): NameRecord | undefined =>
     records.find((candidate) => recordTypeOf(candidate) === source.record && gatherValueOf(source.record, candidate.pointer) !== undefined)
@@ -196,7 +98,7 @@ export function createIntegrationSource (options: IntegrationSourceOptions): Dat
    * Every call names the tunnel the source's profile uses, so main asks the source on that tunnel and no call leaves by another.
    */
   const ask = async (call: GatherCall, onBehalfOf: string, partition: string, deadlineMs: number, signal: AbortSignal | undefined, report?: StepReport, origin?: string, unspaced = false, longestMs?: number): Promise<unknown> => {
-    return await turn(async () => {
+    return await turns.run(source.row, partition, async () => {
       try {
         return await asker.ask({ row: source.row, call, onBehalfOf, partition, deadlineMs, ...(origin === undefined ? {} : { origin }), ...(unspaced ? { unspaced: true as const } : {}), ...(route === 'direct' ? {} : { route }), ...(report === undefined ? {} : { report }), ...(longestMs === undefined ? {} : { longestMs }) }, signal)
       } catch (error) {
@@ -204,11 +106,14 @@ export function createIntegrationSource (options: IntegrationSourceOptions): Dat
           const failed = unavailable(`${source.name}: ${error.code === 'timeout' ? 'did not answer in time' : `could not answer (${error.code})`}`)
           // A mount that is refused is a source switched off or gone: no reload of the page would be answered differently.
           if (error.code === 'denied' && call.fn === 'mount') failed.lasting = true
-          throw failed
+          throw error.code === 'denied' && call.fn === 'read' ? new MountEnded(failed) : failed
         }
         throw error
       }
-    }, signal)
+    }, signal).catch((error: unknown) => {
+      if (error instanceof RowBusy) throw unavailable(`${source.name} is answering as many calls for this page as it can`)
+      throw error
+    })
   }
 
   return {
@@ -227,12 +132,25 @@ export function createIntegrationSource (options: IntegrationSourceOptions): Dat
 
       // A mount somebody waits on may go on while the source says what it is doing (`moving-call.ts`): a call is then given the longest one takes, and silence still ends it at `mountMs`.
       const moves = currentMount() !== undefined && hints?.report !== undefined
+      const mount = async (signal: AbortSignal | undefined, lines?: StepReport, longestMs?: number): Promise<unknown> => await ask({ fn: 'mount', recordType: source.record, value, partition: key }, party, key, mountMs, signal, lines, pageOriginOf(partition), partition === undefined, longestMs)
       const mounted = mountedOf(await askedWhileArriving({
-        call: async (lines) => await ask({ fn: 'mount', recordType: source.record, value, partition: key }, party, key, mountMs, mountSignal, lines, pageOriginOf(partition), partition === undefined, moves ? MAX_GATHER_MS : undefined),
+        call: async (lines) => await mount(mountSignal, lines, moves ? MAX_GATHER_MS : undefined),
         callMs: moves ? MAX_GATHER_MS : mountMs,
         signal: mountSignal,
         report: hints?.report
       }))
+      /** The id the source holds the mount under now: a page that slept starts again with none of the ones it handed out. */
+      let mountId = mounted.mountId
+      let remaking: Promise<void> | undefined
+      const remake = async (ended: string, signal: AbortSignal | undefined): Promise<void> => {
+        if (mountId !== ended) return
+        remaking ??= (async () => {
+          const again = mountedOf(await mount(signal))
+          if (again.identity !== mounted.identity) throw unavailable(`${source.name} reads another content of ${name} than it did`)
+          mountId = again.mountId
+        })().finally(() => { remaking = undefined })
+        await remaking
+      }
       // A record of these types names its content by hash, which fixes the identity: a hop the source says it followed would only let it choose, and is dropped.
       const pointers: PointerStep[] = [firstStep(name, named)]
 
@@ -242,7 +160,7 @@ export function createIntegrationSource (options: IntegrationSourceOptions): Dat
       const refresh = (): void => {
         reporting ??= (async () => {
           try {
-            account = accountOf(await ask({ fn: 'report', mountId: mounted.mountId }, party, key, REPORT_DEADLINE_MS, undefined))
+            account = accountOf(await ask({ fn: 'report', mountId }, party, key, REPORT_DEADLINE_MS, undefined))
           } catch {
             // A source that cannot be asked has said nothing new.
           } finally {
@@ -263,9 +181,16 @@ export function createIntegrationSource (options: IntegrationSourceOptions): Dat
 
       const read = async (path: string, offset: number, length: number, signal: AbortSignal | undefined, report?: StepReport): Promise<Chunk> => {
         const id = `${path}\n${String(offset)}\n${String(length)}`
-        const held = kept.get(id)
-        if (held !== undefined) return held
-        const chunk = chunkOf(await ask({ fn: 'read', mountId: mounted.mountId, path, offset, length }, party, key, callDeadlineMs(pace, READ_DEADLINE_MS), signal, report), { offset, length })
+        const before = kept.get(id)
+        if (before !== undefined) return before
+        const asked = async (): Promise<unknown> => await ask({ fn: 'read', value, mountId, path, offset, length }, party, key, callDeadlineMs(pace, READ_DEADLINE_MS), signal, report)
+        const used = mountId
+        const answer = await asked().catch(async (error: unknown) => {
+          if (!(error instanceof MountEnded)) throw error
+          await remake(used, signal)
+          return await asked().catch((again: unknown) => { throw again instanceof MountEnded ? again.refusal : again })
+        })
+        const chunk = chunkOf(answer, { offset, length })
         if (chunk.found) remember(id, chunk)
         return chunk
       }
@@ -486,3 +411,5 @@ export function gatherRows (config: Pick<HostConfig, 'gather' | 'endpointSources
     gatherer: refusal === undefined ? createIntegrationSource({ source, asker, salt: gather.partitionSalt, budget, route, ...(pace === undefined ? {} : { pace }) }) : refusedSource(source, refusal)
   }))
 }
+
+export { MAX_GATHER_FILE_BYTES }

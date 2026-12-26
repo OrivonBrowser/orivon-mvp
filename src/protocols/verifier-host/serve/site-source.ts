@@ -17,12 +17,12 @@ export interface SiteSource {
    */
   get: (host: string, partition: string | undefined, route?: FetchRoute, retry?: boolean, fresh?: boolean | 'app', choice?: LoadChoice, lane?: SiteLane, signal?: AbortSignal, unspaced?: boolean) => Promise<SiteRecord>
   /** The mount held to one record that serves `root`, when there is one (`Sites.held`). */
-  held?: (host: string, partition: string, route: FetchRoute | undefined, root: string) => Promise<SiteRecord | undefined>
+  held?: (host: string, partition: string, route: FetchRoute | undefined, root: string, version?: string) => Promise<SiteRecord | undefined>
 }
 
 /** What a page's fetch of a record reads: the records it names, mounted in the partition of the code that asked. */
 export interface FixedSites {
-  getRecords: (label: string, load: FixedLoad, partition: string, route?: FetchRoute) => Promise<SiteRecord>
+  getRecords: (label: string, load: FixedLoad, partition: string, route?: FetchRoute, signal?: AbortSignal) => Promise<SiteRecord>
 }
 
 /** What the server reads: also `latest`, for a request that names the root it reads (an install's), which asks where the name points now. */

@@ -4,9 +4,10 @@
 import type { EthReading } from '../../coin-lib/eth/eth-facts.js'
 import { readEthPayload } from '../../coin-lib/eth/eth-decoder.js'
 import { knownToken, PERMIT2 } from '../../coin-lib/eth/eth-known.js'
-import { parseSignIn, signInUriIsOnDomain } from '../../coin-lib/eth/eth-siwe.js'
+import { parseSignIn, signInHeader, signInUriIsOnDomain } from '../../coin-lib/eth/eth-siwe.js'
 import type { SignIn } from '../../coin-lib/eth/eth-siwe.js'
 import { ethBody, isEthPayloadType } from '../../coin-lib/sign-payloads/eth.js'
+import { parseUnsignedTransaction } from '../../coin-lib/sign-payloads/eth-transaction.js'
 
 export type Risk = 'low' | 'medium' | 'high' | 'severe'
 
@@ -76,10 +77,10 @@ function authorityOf (origin: string | undefined): { readonly scheme: string, re
   }
 }
 
-/** The sign-in message in `body`, or null when the bytes are not one. */
-function signInOf (body: Uint8Array): SignIn | null {
+/** What `read` makes of the text in `body`, or null when the bytes are not text or not one. */
+function textOf<T> (body: Uint8Array, read: (text: string) => T | null): T | null {
   try {
-    return parseSignIn(new TextDecoder('utf-8', { fatal: true }).decode(body))
+    return read(new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(body))
   } catch {
     return null
   }
@@ -93,7 +94,7 @@ function addressOf (signIn: SignIn, origin: string | undefined): 'on-site' | 'ot
 }
 
 /** Whether `signIn` is written for the site that asks: the same `host[:port]`, and no other scheme than the origin's. */
-function signInIsForOrigin (signIn: SignIn, origin: string | undefined): boolean {
+function signInIsForOrigin (signIn: Pick<SignIn, 'scheme' | 'domain'>, origin: string | undefined): boolean {
   const authority = authorityOf(origin)
   if (authority === null) return false
   if (signIn.scheme !== null && signIn.scheme.toLowerCase() !== authority.scheme) return false
@@ -119,7 +120,7 @@ export function screenEth (payloadType: string, payload: Uint8Array, origin: str
     ...(reading.unclaimed === undefined ? {} : { call: reading.unclaimed })
   }
   if (reading.kind === 'sign-in') {
-    const signIn = signInOf(body)
+    const signIn = textOf(body, parseSignIn)
     const forSite = signIn !== null && signInIsForOrigin(signIn, origin)
     // The reading warns, from the message alone, of an address on no site the message names; the asker's own scheme is the one thing only this layer knows.
     const address = signIn === null ? 'elsewhere' : addressOf(signIn, origin)
@@ -127,10 +128,17 @@ export function screenEth (payloadType: string, payload: Uint8Array, origin: str
     // The reading is the one that cannot name it in full, so it is rated at the top; an address off the asking site is rated as a message written for another site is.
     if (reading.severe === true) return { risk: 'severe', warnings, ...named }
     // A statement too long to read at a glance is rated High as well: the length is a way to push the clause that matters out of sight.
-    return { risk: forSite && address === 'on-site' && reading.longStatement !== true ? 'medium' : 'high', warnings, ...named }
+    return { risk: forSite && address === 'on-site' && reading.longText !== true ? 'medium' : 'high', warnings, ...named }
   }
   if (reading.unlimited === true || reading.severe === true) return { risk: 'severe', warnings: [], ...named }
-  return { risk: KIND_RISK[reading.kind], warnings: [], ...named }
+  // A message that opens as a sign-in and is not one is compared with the asking site all the same, and rated High.
+  if (reading.kind === 'message' && reading.signInDomain !== undefined) {
+    const header = textOf(body, signInHeader)
+    return { risk: 'high', warnings: header === null || !signInIsForOrigin(header, origin) ? [DIFFERENT_SITE] : [], ...named }
+  }
+  // A transaction that sends coin is never rated below the plain transfer of it, whatever else it calls; a long text is rated High.
+  const sendsCoin = payloadType === 'eth-transaction' && (parseUnsignedTransaction(body)?.value ?? 0n) > 0n
+  return { risk: worstRisk([reading.longText === true ? 'high' : KIND_RISK[reading.kind], sendsCoin ? 'high' : 'low']), warnings: [], ...named }
 }
 
 const idOf = (subject: ChainAddress): string => `caip10:eip155:${String(subject.chainId)}:${subject.address.toLowerCase()}`

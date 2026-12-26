@@ -52,7 +52,7 @@ describe('what a claimed scheme\'s integration is filed under', () => {
     const entries = [...seeded(installed(declaration, 'mynet'), installed(declaration, 'arw', { row: { record: 'arw' } }))].map((entry) => ({ ...entry, principal: PRINCIPAL }) as IntegrationEntry)
     const source = { entries: () => entries, revocationOf: () => undefined, onChange: () => () => {} }
     const [row] = rowSourcesOf(source)
-    expect(row?.handle).toMatch(/^p[0-9a-f]{12}$/)
+    expect(row?.handle).toMatch(/^p[0-9a-f]{31}$/)
     expect(protocolRowsOf([source], grantOf)(row?.handle as string)).toEqual({ identity: { kind: 'pinned', bundleHash: BUNDLE, declarationId: 'mynet' } })
     const off = { ...source, entries: () => entries.map((entry) => entry.type === 'protocol' ? { ...entry, state: 'off' as const } : entry) }
     expect(protocolRowsOf([off], grantOf)(row?.handle as string)).toBeUndefined()

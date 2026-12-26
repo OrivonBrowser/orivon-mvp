@@ -11,7 +11,7 @@ import { DEFAULT_ENDPOINTS } from './endpoints.js'
 import { ccipDirectFor, proxyAsksNow, recordHttpDirectFor, tunnelFront, tunnelProfileFronts } from './host-proxy.js'
 import type { InstalledSources } from './installed-sources.js'
 import { localNodeStandsIn } from './local-nodes.js'
-import { loopbackPort, routePort } from './loopback-port.js'
+import { LISTENER_KEY, loopbackPort, routePort } from './loopback-port.js'
 import { knownTunnels } from '../route/tunnel-keys.js'
 import type { TunnelKind } from '../route/route-state.js'
 import { integrationsMayServeTunnelSites, logRoutes, nodesMayServeTunnelSites, nodesRunThroughTunnel } from './node-route.js'
@@ -68,7 +68,6 @@ export async function buildHostConfig (inputs: HostConfigInputs): Promise<HostCo
   const front = await tunnelFront(routesOf())
   inputs.throughTunnel(front !== undefined)
   const stored = inputs.store()
-  const loadOrder = effectiveLoadOrder(inputs.loadOrder(), seam)
   const ccipDirect = front === undefined && await ccipDirectFor(seam !== undefined)
   const recordHttpDirect = front === undefined && await recordHttpDirectFor(seam !== undefined)
   const profileFronts = await tunnelProfileFronts(routesOf())
@@ -77,6 +76,7 @@ export async function buildHostConfig (inputs: HostConfigInputs): Promise<HostCo
   const gatherSources = inputs.installedSources.gatherForHost()
   const protocolRows = inputs.installedSources.rowsForHost()
   // Read last, with nothing awaited after them: the host is told of a change from the moment it is forked, and a list read before an await could miss one that arrives before 'start'.
+  const loadOrder = effectiveLoadOrder(inputs.loadOrder(), seam)
   const nameResolvers = inputs.nameResolvers()
   const namePaths = inputs.namePaths()
   const requestsCarried = inputs.requestsCarried()
@@ -85,6 +85,7 @@ export async function buildHostConfig (inputs: HostConfigInputs): Promise<HostCo
   return {
     port: loopbackPort(),
     routePorts: forEachTunnel(routePort),
+    listenerKey: LISTENER_KEY,
     ...(inputs.tunnelNames && { tunnelNames: inputs.tunnelNames() }),
     nameResolvers,
     namePaths,

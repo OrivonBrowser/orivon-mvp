@@ -17,6 +17,8 @@ export interface TabPromptState {
   /** The person clicked, tapped or pressed a key in the page since the
    * last question. True for a fresh tab, so its first ask needs nothing. */
   touched: boolean
+  /** When the person last did so, unused since; undefined for a tab they have not touched. */
+  pressedAt?: number | undefined
   /** "Not now" was the answer during this page load. */
   notificationsDismissed: boolean
   /** How many page loads the tab has had: a question answered across a change of this was about another page. */
@@ -33,7 +35,7 @@ export function tabPromptState (tab: PromptingTab): TabPromptState {
   const existing = states.get(tab)
   if (existing !== undefined) return existing
   const state: TabPromptState = { prompting: false, touched: true, notificationsDismissed: false, loads: 0 }
-  tab.on('input-event', (_event, input) => { if (INTERACTIONS.has(input.type)) state.touched = true })
+  tab.on('input-event', (_event, input) => { if (INTERACTIONS.has(input.type)) { state.touched = true; state.pressedAt = Date.now() } })
   // Main frame only, and not for in-page (hash or history) navigations:
   // exactly a new page load.
   tab.on('did-navigate', () => { state.notificationsDismissed = false; state.loads += 1 })

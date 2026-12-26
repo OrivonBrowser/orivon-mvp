@@ -17,8 +17,9 @@ characters. An app that lists a scheme with no grant is not offered.
 **How the person decides.** The first time a page opens a link of such a scheme (a click or a `window.open`), the
 external-link question lists each app that lists it (at most two, *provisional*: the panel's row holds four buttons),
 "Open with your system's app" and Cancel. A box, "Always use the app I pick for magnet links", makes the app picked the
-default; it never applies to the system's app, which is asked about every time. With a default, a later link reaches
-the app with no question, and the existing rule that a page needs a click between two questions applies to the
+default; it never applies to the system's app, which is asked about every time. With a default, a later link that
+follows a click or key press made in the tab in the last five seconds reaches the app with no question (without one
+the person is asked), and the existing rule that a page needs a click between two questions applies to the
 delivery as well. Settings, under Apps, lists "Opens magnet links" on the app's card with Stop. Ending an app's last
 grant ends its defaults, so a default does not come back with the next grant.
 

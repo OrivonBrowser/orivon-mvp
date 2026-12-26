@@ -1,10 +1,12 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { CHROME_ACTIONS, runChromeAction } from '../../shell/chrome-actions.js'
 import type { ChromeActionContext } from '../../shell/chrome-actions.js'
 import { createOmniboxOverlay } from '../omnibox-overlay.js'
 import { SHELL_EVENT_CHANNEL } from '../../channels.js'
 import { provideVerifierAccess } from '../../verifier/verifier-access.js'
 import { suggestFetchFor } from '../suggest-net.js'
+import { useEngineSource } from '../../browsing/search-engines.js'
+import { SHIPPED_WEB2 } from '../../browsing/tests/shipped-engines.js'
 import { profilePartitionFor } from '../../route/site-partition.js'
 import { setSiteRoutes } from '../../route/site-routes.js'
 import { routeDomains, routeNothing } from '../../../protocols/tests/name-router.test-helpers.js'
@@ -77,13 +79,17 @@ describe('the omnibox chrome actions', () => {
       expect(here.overlays.send).toHaveBeenCalledWith('omnibox', expect.objectContaining({ type: 'rows', selected: 0 }))
     })
 
-    it('asks for suggestions through the tunnel choice of the tab in front, and with none for a tab that has none', () => {
+    it('asks for suggestions through the tunnel choice of the tab in front, and with none for a tab that has none, naming the site the engine open searches', () => {
       const { run, here, anchor } = setup()
+      run('omnibox.query', { text: 'ex', typing: true, anchor })
+      expect(suggestFetchFor).toHaveBeenLastCalledWith(undefined, undefined)
+      const stop = useEngineSource({ web2: () => SHIPPED_WEB2, web3: () => [] })
+      onTestFinished(stop)
       run('omnibox.query', { text: 'exa', typing: true, anchor })
-      expect(suggestFetchFor).toHaveBeenLastCalledWith(undefined)
+      expect(suggestFetchFor).toHaveBeenLastCalledWith(undefined, expect.stringMatching(/^https:/))
       here.manager.activeTunnelChoice = () => 'nym'
       run('omnibox.query', { text: 'exam', typing: true, anchor })
-      expect(suggestFetchFor).toHaveBeenLastCalledWith('nym')
+      expect(suggestFetchFor).toHaveBeenLastCalledWith('nym', expect.stringMatching(/^https:/))
     })
 
     it('starts the verifier host as soon as the text names a .eth host, and for no other text', () => {

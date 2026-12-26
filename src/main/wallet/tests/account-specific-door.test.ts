@@ -380,3 +380,13 @@ describe('a grant held while the files were checked, used by a page that came ov
     expect(main.provider.keys).toHaveLength(1)
   })
 })
+
+describe('the site\'s share of keys', () => {
+  it('answers limit to a site that has read its share, and names the share by the site and the Account', async () => {
+    const named: string[] = []
+    const { call, main } = setup({ sitePins: (principal, entryId) => { named.push(`${principal} ${entryId}`); return { get: () => undefined, put: () => false } } })
+    main.provider.accountGetKey = async (_id, _request, scope) => { scope?.sitePins?.put('name', KEY); return { ok: false, reason: 'failed' } }
+    await expect(call('accountGetKey', getKey())).rejects.toMatchObject({ code: 'limit' })
+    expect(named).toEqual([`${PRINCIPAL} entry:main`])
+  })
+})

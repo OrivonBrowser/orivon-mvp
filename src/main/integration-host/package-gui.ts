@@ -6,6 +6,7 @@
 // A link the person presses on such a page opens a tab, as far as that declaration's grants cover it (`package-gui-links.ts`).
 // A package whose page is one of its dashboard integrations (`packageGuiOf`'s `dashboard`) is no view over the tab: it runs as its site, so the browser opens it as a tab of its own, in the session its
 // dashboard rows have, where it asks and the person answers as in any tab of a site.
+import { onDocumentReplaced } from '../../broker/transport/page-leaving.js'
 import { join } from 'node:path'
 import { MessageChannelMain, session as electronSession } from 'electron'
 import type { BaseWindow, View, WebContents } from 'electron'
@@ -200,9 +201,9 @@ export function createPackageGui (deps: PackageGuiDeps): PackageGuiHost {
     const { owner } = entry
     // A new page in the tab ends what the old one drew once it commits; a move inside the page does not fire this event.
     const left = (): void => { end(entry, false) }
-    owner.on('did-navigate', left)
+    const unwatch = onDocumentReplaced(owner, left)
     owner.once('destroyed', left)
-    entry.unwatch.push(() => { owner.off('did-navigate', left); owner.off('destroyed', left) })
+    entry.unwatch.push(() => { unwatch(); owner.off('destroyed', left) })
     entry.unwatch.push(deps.integrations.onChange(() => { if (!stillHeld(entry)) end(entry, true) }))
     backstop ??= setInterval(() => { for (const each of shown.values()) sync(each) }, BACKSTOP_MS)
     backstop.unref()

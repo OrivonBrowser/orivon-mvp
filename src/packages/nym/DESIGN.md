@@ -21,7 +21,8 @@ process, and each packet would go there and back.
 **Names are looked up in the Worker, not by the client.** The client resolves a name inside `connectTcp` under one lock it holds for the whole query, so every new name
 would wait behind the one before it (about a second each through the mixnet) and a lost datagram would stall them all for 30 s. `dns.ts` asks `8.8.8.8` and, after three
 quiet seconds, `1.1.1.1`, any number at once, over the tunnel's own datagram socket: the resolver sees the exit and nothing is looked up on this computer. Answers are
-kept 30 seconds to five minutes. The cache belongs to one tunnel.
+kept 30 seconds to five minutes. The cache belongs to one tunnel. A query says it takes 1232 bytes (EDNS0); an answer still cut short is used for the whole addresses it
+holds, and one that holds none counts as that resolver failing the name.
 
 **What counts against a tunnel.** A lookup no resolver answered, a datagram socket that cannot be bound, or a stream that does not open in 45 s is a stall. A name that
 does not exist is `notFound`, and a name the resolvers fail for or a destination the client's own connect gave up on is `reset`: neither counts. A tunnel that has
@@ -30,6 +31,7 @@ dropped for another, under a new identity, three times; a request waits 95 s.
 
 **A client's end is not passed on.** The client cannot close one direction alone: closing its stream ends its reading too. So closing the writing side of a stream
 passes nothing on, and the stream closes when the far end ends or after ten quiet seconds. Cancelling or aborting closes it at once.
+A client of the browser's SOCKS server that ends before it is answered is closed at once and gives back its place and its tunnel.
 
 **The level and private windows.** The page keeps the level in its storage and tells the browser, which keeps it in `package-preferences/nym-privacy.json`, copied into a
 private window, whose storage starts empty. Balanced, the default, passes `disablePoissonTraffic`: the steady stream of packets is off and the loop cover traffic stays.

@@ -103,3 +103,28 @@ describe('where a key goes', () => {
     atItsOwnService(seen)
   }, 30_000)
 })
+
+describe('a model server of the person\'s own that sends little', () => {
+  const chunk = (delta: unknown, finish: string | null = null): string => `data: ${JSON.stringify({ id: 'c', object: 'chat.completion.chunk', created: 1, model: 'small', choices: [{ index: 0, delta, finish_reason: finish }] })}\n\n`
+  const answering = (...chunks: string[]): EngineCall['fetch'] => async () => new Response(`${chunks.join('')}data: [DONE]\n\n`, { headers: { 'content-type': 'text/event-stream' } })
+  const LOCAL = { id: 'model-0123456789ab', kind: 'openai-compatible', name: 'Local', baseUrl: 'http://127.0.0.1:1234/v1', models: [model('small')] } as const
+  const ask = async (fetch: EngineCall['fetch']) => await read(engineNow().answer(call({ ...ASK, tools: [TOOL] }, { connection: LOCAL, fetch }, model('small'))))
+
+  it('has its answer counted when it sends no usage', async () => {
+    const answer = await ask(answering(chunk({ content: 'hello' }), chunk({}, 'stop')))
+    expect(answer.final?.usage.inputTokens).toBeGreaterThan(0)
+    expect(answer.final?.usage.outputTokens).toBe(5)
+  }, 60_000)
+
+  it('has a tool call with no id carried to the caller with one', async () => {
+    const answer = await ask(answering(chunk({ tool_calls: [{ index: 0, type: 'function', function: { name: 'get_time', arguments: '{}' } }] }), chunk({}, 'tool_calls')))
+    expect(answer.error).toBeUndefined()
+    const made = answer.items.find((item: EngineItem) => item.type === 'toolCall')
+    expect(made?.id).not.toBe('')
+  }, 60_000)
+
+  it('is told apart from a road that failed when what it sends is no item', async () => {
+    const answer = await ask(answering(chunk({ tool_calls: [{ index: 0, id: 'a', type: 'function', function: { arguments: '{}' } }] }), chunk({}, 'tool_calls')))
+    expect(answer.error).toMatchObject({ kind: 'rejected' })
+  }, 60_000)
+})

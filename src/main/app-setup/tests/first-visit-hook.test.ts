@@ -175,6 +175,14 @@ describe('firstVisitBeforeRequest', () => {
     expect(run.mock.calls[0]!.slice(0, 2)).toEqual([ORIGIN, URL_])
     expect(run.mock.calls[0]![4]).toBeInstanceOf(AbortSignal)
   })
+
+  it('follows the tab before the origin is looked up, and asks nothing of a tab that already left', async () => {
+    const { handler, screens, run } = rig()
+    screens.moved = () => true
+    await handler(details(), CONTINUE)
+    await vi.waitFor(() => { expect(screens.calls).toEqual(['end']) })
+    expect(run).not.toHaveBeenCalled()
+  })
 })
 
 describe('what the visit is told of the page the question is put on', () => {

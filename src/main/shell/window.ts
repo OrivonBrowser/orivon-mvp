@@ -45,7 +45,7 @@ import { bookmarksBarShown as barShown } from './bookmarks-bar/bar-visibility.js
 import { SHELL_PARTITION } from './shell-session.js'
 import { NATIVE_TAB_DRAG_ARGUMENT } from '../channels.js'
 import { pointerIsLocal } from './local-pointer.js'
-import { showFailure } from '../page-tools/toast.js'
+import { showFailure, showToast } from '../page-tools/toast.js'
 import { relayoutOnSizeChange } from './window-size-settle.js'
 import { markStartup } from '../startup/startup-marks-runner.js'
 import { noteWindowSystemEnd } from '../diagnostics/diagnostics-runner.js'
@@ -203,15 +203,15 @@ export function createShellWindow (ctx: SubsystemContext, services: ShellService
     // Recurses into this same function for the new window, so it is made from
     // the same `services` -- a private window's `services.profiles.isPrivate`
     // stays true for whatever it opens (a shift-click, popups.ts).
-    openWindow: (url, loadOptions, tunnelChoice) => {
+    openWindow: (url, loadOptions, tunnelChoice, held) => {
       let contents
-      createShellWindow(ctx, services, { first: (newTabs) => { contents = newTabs.liveWebContents(newTabs.createTab(url, undefined, loadOptions, tunnelChoice)) } })
+      createShellWindow(ctx, services, { first: (newTabs) => { contents = newTabs.liveWebContents(held === undefined ? newTabs.createTab(url, undefined, loadOptions, tunnelChoice) : newTabs.openBlobTab(url, held.partition, undefined, loadOptions, tunnelChoice, held)) } })
       if (contents === undefined) throw new Error('openWindow: the new window made no tab')
       return contents
     },
-    adoptWindow: (view, partition, tunnelChoice) => {
+    adoptWindow: (view, partition, tunnelChoice, held) => {
       try {
-        createShellWindow(ctx, services, { first: (newTabs) => { newTabs.adoptPopup(view, partition, undefined, tunnelChoice) } })
+        createShellWindow(ctx, services, { first: (newTabs) => { newTabs.adoptPopup(view, partition, undefined, tunnelChoice, held) } })
       } catch (error) {
         if (!view.webContents.isDestroyed()) view.webContents.close()
         throw error
@@ -221,6 +221,7 @@ export function createShellWindow (ctx: SubsystemContext, services: ShellService
     runCommand: (id) => { services.commands.run(id, entry) },
     coveredByIntro: () => introCovers(win),
     localFilesRefused: () => { showFailure(entry, 'localFilesUnsafe') },
+    formNotSent: () => { showToast(entry, 'formNotSent') },
     focusChrome: () => { if (!chrome.webContents.isDestroyed() && !chrome.webContents.isFocused()) chrome.webContents.focus() }
   })
   if (tabs instanceof PageWindowTabs) {
@@ -231,6 +232,8 @@ export function createShellWindow (ctx: SubsystemContext, services: ShellService
     win, contentView: win.contentView, dirname: import.meta.dirname, defs: OVERLAYS,
     context: () => context, area: tabBounds, paneArea: () => tabs.activePaneBounds(), activeContents: () => tabs.activeWebContents()
   })
+  // An answer guard starts over when the window comes back in front: the run of clicks may have been aimed at what covered it.
+  for (const event of ['focus', 'restore', 'show', 'leave-full-screen'] as const) win.on(event as 'focus', () => { overlays.uncovered() })
   wireSidePanel(win, { adopt: overlays.adopt, area: tabBounds })
   const entry: ShellWindow = {
     window: win, chrome, tabs, overlays, chromeHeight, shortcutsSuspended: () => fullscreen.tabId !== null, relayout: layoutAll,

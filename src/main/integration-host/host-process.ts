@@ -36,7 +36,8 @@ export interface OpenedHost {
 }
 
 export interface HostProcessDeps {
-  readonly open: () => Promise<OpenedHost>
+  /** `stopped` is aborted when the host is killed before it opened, so a document still loading can be closed. */
+  readonly open: (stopped: AbortSignal) => Promise<OpenedHost>
   readonly channel: () => HostChannel
   /** Told every failed open as it happens, with no bound: where the pool counts failed starts (it does), leave it out. */
   readonly log?: (message: string) => void
@@ -81,6 +82,7 @@ export function createHostProcess (deps: HostProcessDeps): HostProcessAdapter {
   let killed = false
   let closing = false
   let openFailure: string | undefined
+  const stopped = new AbortController()
 
   /** Closes the view once, however many of the ways to end reach it. */
   const closeHost = (): void => {
@@ -121,7 +123,7 @@ export function createHostProcess (deps: HostProcessDeps): HostProcessAdapter {
 
   const hidden = (text: string): string => deps.hide?.(text) ?? text
 
-  const result = deps.open().then(
+  const result = deps.open(stopped.signal).then(
     async (host): Promise<HostOpened> => {
       opened = host
       host.onGone((code) => { finish(code) })
@@ -138,6 +140,11 @@ export function createHostProcess (deps: HostProcessDeps): HostProcessAdapter {
       return { ok: false, reason: openFailure }
     },
     (error: unknown): HostOpened => {
+      // A host the pool stopped while it opened did not fail to open: no line, no strike.
+      if (killed) {
+        finish(0)
+        return { ok: false, reason: 'the host was stopped before it opened' }
+      }
       const reason = hidden(error instanceof Error ? error.message : String(error))
       openFailure = reason
       deps.log?.(`[integration-host] a host could not be opened: ${reason}`)
@@ -170,6 +177,7 @@ export function createHostProcess (deps: HostProcessDeps): HostProcessAdapter {
     kill: () => {
       if (exited || killed) return false
       killed = true
+      stopped.abort()
       if (opened === undefined) return true
       try { closeHost() } catch { finish(0) }
       return true

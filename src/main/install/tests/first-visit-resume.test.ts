@@ -153,6 +153,55 @@ describe('an app that was allowed and is not yet pinned', () => {
       await settled(result)
     })
 
+    it('leaves nothing of a new version behind when the site is forgotten while the version is taken on', async () => {
+      const h = moving(nextRead(WIDER))
+      const result = await runFirstVisit({ ...depsOf(h), backgroundDelayMs: LATE }, h.origin, h.url, present, h.host)
+      if (result.outcome !== 'entered' || result.keeper === undefined) throw new Error(`the app was not let in: ${result.outcome}`)
+      const next = await asNext(h)
+      const register = h.broker.registerApp
+      let registered = (): void => {}
+      const meanwhile = new Promise<void>((resolve) => { registered = resolve })
+      let go = (): void => {}
+      h.broker.registerApp = async (origin, manifest) => { registered(); await new Promise<void>((resolve) => { go = resolve }); return await register(origin, manifest) }
+      const kept = vi.mocked(h.loader.rememberConsent).mock.calls.length
+      const adopting = h.hooks()?.adopt?.(next as NonNullable<typeof next>)
+      const refused = expect(adopting).rejects.toThrow()
+      await meanwhile
+      let over = false
+      const cancelled = result.keeper.cancel().then(() => { over = true })
+      await new Promise((resolve) => setTimeout(resolve, 20))
+      expect(over, 'the cancel waits for the step').toBe(false)
+      go()
+      await cancelled
+      await refused
+      expect(vi.mocked(h.loader.rememberConsent).mock.calls).toHaveLength(kept)
+      expect(await grantsOf(h)).not.toContain('tcp.connect')
+    })
+
+    it('withdraws the question and grants nothing when the app is stopped while it is open', async () => {
+      const h = moving(nextRead(WIDER))
+      let answer = (_value: boolean): void => {}
+      h.answerWidening.current = async () => await new Promise<boolean>((resolve) => { answer = resolve })
+      let withdrawn: AbortSignal | undefined
+      const deps = { ...depsOf(h), backgroundDelayMs: LATE, askerFor: () => present }
+      h.capabilityPrompt.mockImplementationOnce(async (_origin, _manifest, _patterns, caller) => {
+        withdrawn = caller?.signal
+        return await new Promise<boolean>((resolve) => { answer = resolve })
+      })
+      const result = await runFirstVisit(deps, h.origin, h.url, present, h.host)
+      const next = await asNext(h)
+      const adopting = h.hooks()?.adopt?.(next as NonNullable<typeof next>)
+      await vi.waitFor(() => { expect(h.capabilityPrompt).toHaveBeenCalledTimes(1) })
+      h.badData()?.({ differing: ['/app.js'] })
+      expect(withdrawn?.aborted).toBe(true)
+      answer(true)
+      await expect(adopting).rejects.toThrow()
+      await settled(result)
+      expect(await grantsOf(h)).toEqual([])
+      expect(h.broker.app.isRegisteredSync(h.origin)).toBe(false)
+      expect(h.state.pending).toBe(false)
+    })
+
     it('grants what the person accepted of a widened version, and asks nothing for a version that widens nothing', async () => {
       const wider = moving(nextRead(WIDER))
       const result = await run(wider, present, undefined, LATE)
@@ -237,6 +286,20 @@ describe('an app that was allowed and is not yet pinned', () => {
     await vi.waitFor(() => { expect(h.loader.endLive).toHaveBeenCalled() })
     expect(h.broker.app.isRegisteredSync(h.origin)).toBe(false)
     await vi.waitFor(() => { expect(h.blocked).toHaveBeenCalled() })
+  })
+
+  it('registers a resumed app whose session is not ready yet: its stopped page tries again at a later load', async () => {
+    const pending: PendingConsent = { read: readOf(VERIFIED) as PendingConsent['read'], declaration: undefined }
+    const h = harness({ pending: [pending], live: 'throws' })
+    await createFirstVisit({ deps: depsOf(h), untouched: () => false, servedFromCache: () => false }).resume()
+    expect(h.broker.app.isRegisteredSync(h.origin)).toBe(true)
+    expect(h.loader.endLive).not.toHaveBeenCalled()
+  })
+
+  it('takes away what a failed first visit left on the partition, so the site is an ordinary page', async () => {
+    const h = harness({ live: 'throws' })
+    expect((await run(h, present, undefined, LATE)).outcome).toBe('failed')
+    expect(h.loader.endLive).toHaveBeenCalledWith(h.origin)
   })
 
   it('does not serve again an app that is already registered this run, or one that cannot be served', async () => {

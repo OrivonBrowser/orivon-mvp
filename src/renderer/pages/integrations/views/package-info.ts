@@ -60,11 +60,14 @@ const WORDS = {
   notAdded: 'Orivon could not add it.'
 }
 
-/** What the package's extensions rows share between draws: the ones being added now, and the words of the last refusal. */
+/** What the package's extensions rows share between draws: the ones being added now, and the words of each refusal, both by package and declaration. */
 interface ExtensionState {
   readonly adding: Set<string>
-  refused: string | undefined
+  readonly refused: Map<string, string>
 }
+
+/** A declaration id is unique inside its package alone. */
+const carriedKey = (name: string, id: string): string => `${name}\n${id}`
 
 /** The key under which a redraw gives the keyboard back to a link of the page. */
 export const infoKey = (part: string): string => `info:${part}`
@@ -190,13 +193,14 @@ function groupView (group: InfoGroup, types: ReadonlyMap<IntegrationType, TypeFa
 
 /** Presses Add for the extension `id` of the package `name`: the install question is asked in this tab, and a refusal is worded under the rows. Declining it changes nothing. */
 function addExtension (name: string, id: string, ctx: PageContext, state: ExtensionState): void {
-  state.adding.add(id)
-  state.refused = undefined
+  const key = carriedKey(name, id)
+  state.adding.add(key)
+  state.refused.delete(key)
   ctx.repaint()
   void ctx.request<Reply | undefined>('addCarried', { name, id })
-    .then((answer) => { if (answer !== undefined && !answer.ok) state.refused = answer.detail ?? WORDS.notAdded })
-    .catch(() => { state.refused = WORDS.notAdded })
-    .finally(() => { state.adding.delete(id); ctx.refresh() })
+    .then((answer) => { if (answer !== undefined && !answer.ok) state.refused.set(key, answer.detail ?? WORDS.notAdded) })
+    .catch(() => { state.refused.set(key, WORDS.notAdded) })
+    .finally(() => { state.adding.delete(key); ctx.refresh() })
 }
 
 function addButton (name: string, id: string, pressed: boolean, ctx: PageContext, state: ExtensionState): HTMLElement {
@@ -209,14 +213,17 @@ function addButton (name: string, id: string, pressed: boolean, ctx: PageContext
 function carriedCard (title: string, intro: string, kind: string, carried: readonly CarriedMember[], name: string, ctx: PageContext, state: ExtensionState): HTMLElement | null {
   if (carried.length === 0) return null
   const rows = carried.map((each) => {
-    const pressed = state.adding.has(each.id)
+    const pressed = state.adding.has(carriedKey(name, each.id))
     const action = each.added ? h('span', { className: 'muted', textContent: WORDS.added }) : addButton(name, each.id, pressed, ctx, state)
     return h('div', { className: 'pwo-irow' }, h('div', { className: 'pwo-it' }, h('b', { textContent: each.name }), h('span', { textContent: kind })), action)
   })
   return card(title,
     h('p', { className: 'muted pwo-intro', textContent: intro }),
     ...rows,
-    state.refused === undefined ? null : h('p', { className: 'muted pwo-intro', role: 'status', textContent: state.refused }))
+    ...carried.flatMap((each) => {
+      const words = state.refused.get(carriedKey(name, each.id))
+      return words === undefined ? [] : [h('p', { className: 'muted pwo-intro', role: 'status', textContent: words })]
+    }))
 }
 
 /** The programs' integrations first, then the extensions. */
@@ -276,8 +283,8 @@ export function packageInfoView (items: ReadonlyArray<IndexItem | 'separator'>):
   let shown: { readonly name: string, readonly ctx: PageContext } | null = null
   /** The slots of the Web3 marks in what is drawn. */
   let slots: MarkSlots = { hero: null, members: new Map() }
-  /** The extensions being added and the last refusal: kept across the draws a press causes. */
-  const extensions: ExtensionState = { adding: new Set(), refused: undefined }
+  /** The extensions being added and the refusals: kept across the draws a press causes. */
+  const extensions: ExtensionState = { adding: new Set(), refused: new Map() }
 
   /** Puts the marks `detail` carries in the slots that stand, as a verdict that lands has changed them and nothing else. */
   function showMarks (detail: PackageDetail): void {
@@ -323,6 +330,6 @@ export function packageInfoView (items: ReadonlyArray<IndexItem | 'separator'>):
       load(shown.name, shown.ctx)
       return true
     },
-    leave: () => { held = null; shown = null; latest += 1; slots = { hero: null, members: new Map() } }
+    leave: () => { held = null; shown = null; latest += 1; slots = { hero: null, members: new Map() }; extensions.refused.clear() }
   }
 }

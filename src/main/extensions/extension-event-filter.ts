@@ -22,6 +22,20 @@ export function stripSensitiveTabFields (value: unknown): unknown {
   return copy
 }
 
+/** `tab` (a `chrome.tabs.Tab`) as `extensionId` may see it: the address it holds, with its title and icon, and the
+ * one it is loading are each judged on their own. The same object when nothing is taken out. */
+function visibleTab (extensionId: string, manifest: unknown, tab: { url?: string, pendingUrl?: string } | undefined): unknown {
+  if (tab === undefined) return tab
+  const may = (url: string | undefined): boolean => apiOrHostAccessFor(extensionId, manifest, 'tabs', url)
+  const document = may(tab.url)
+  const pending = tab.pendingUrl === undefined || may(tab.pendingUrl)
+  if (document && pending) return tab
+  const copy = (document ? { ...tab } : stripSensitiveTabFields(tab)) as { pendingUrl?: string }
+  if (tab.pendingUrl !== undefined && may(tab.pendingUrl)) copy.pendingUrl = tab.pendingUrl
+  else delete copy.pendingUrl
+  return copy
+}
+
 /** A URL standing in for a broadcast `cookies.onChanged` event's own
  * cookie, for the same host-permission check `api/cookies.ts`'s own
  * `cookieUrl` applies to a direct `cookies.getAll` result -- duplicated
@@ -72,23 +86,22 @@ export function eventListenerFilter (extensionId: string, eventName: string, arg
   }
 
   if (eventName === 'tabs.onCreated') {
-    const details = args[0] as { url?: string } | undefined
-    if (apiOrHostAccessFor(extensionId, manifest, 'tabs', details?.url)) return args
-    return [stripSensitiveTabFields(details)]
+    const details = args[0] as { url?: string, pendingUrl?: string } | undefined
+    const seen = visibleTab(extensionId, manifest, details)
+    return seen === details ? args : [seen]
   }
 
   if (eventName === 'tabs.onUpdated') {
-    const [tabId, changeInfo, tab] = args as [unknown, unknown, { url?: string } | undefined]
-    if (apiOrHostAccessFor(extensionId, manifest, 'tabs', tab?.url)) return args
-    return [tabId, stripSensitiveTabFields(changeInfo), stripSensitiveTabFields(tab)]
+    const [tabId, changeInfo, tab] = args as [unknown, unknown, { url?: string, pendingUrl?: string } | undefined]
+    const seen = visibleTab(extensionId, manifest, tab)
+    if (seen === tab) return args
+    return [tabId, apiOrHostAccessFor(extensionId, manifest, 'tabs', tab?.url) ? changeInfo : stripSensitiveTabFields(changeInfo), seen]
   }
 
   if (eventName === 'windows.onCreated' || eventName === 'windows.onBoundsChanged') {
     const details = args[0] as { tabs?: Array<{ url?: string }> } | undefined
     if (details?.tabs === undefined) return args
-    const tabs = details.tabs.map((tab) =>
-      apiOrHostAccessFor(extensionId, manifest, 'tabs', tab?.url) ? tab : stripSensitiveTabFields(tab)
-    )
+    const tabs = details.tabs.map((tab) => visibleTab(extensionId, manifest, tab))
     return [{ ...details, tabs }]
   }
 

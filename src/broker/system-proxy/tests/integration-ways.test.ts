@@ -5,8 +5,10 @@ import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { createServer as createTlsServer, getCACertificates, setDefaultCACertificates } from 'node:tls'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { Datagram, LookupAddress } from '../../../contracts/index.js'
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
+import type { Datagram, LookupAddress, SecureConnectOptions } from '../../../contracts/index.js'
+import { generateClientCertFixture, pfxCarryingCa } from '../../adapters/tests/tls-adapter.test-helpers.js'
+import type { ClientCertFixture } from '../../adapters/tests/tls-adapter.test-helpers.js'
 import { closeAll, listening, startConnectProxy, startEcho } from '../../route/tests/proxy-upstream-fixtures.test-helpers.js'
 import type { FailableSecureTcpSocket } from '../../broker-contracts.js'
 import type { ConnectProxy } from '../../route/tests/proxy-upstream-fixtures.test-helpers.js'
@@ -68,6 +70,14 @@ describe('who the rule is for', () => {
     await failure(w.broker.net.connect(NODE, { host: PEER, port: 4001 }))
     expect(carried).toEqual([`${PEER}:4001`])
     expect(w.asked).toEqual([])
+  })
+
+  it('says which integration a connection is for, to the system and to the resolver', async () => {
+    const said: Array<string | undefined> = []
+    const w = await world((host, _port, asker) => { if (host !== PEER) said.push(asker); return { kind: 'direct' } }, { deps: { resolve: async (_host, asker) => { said.push(asker); return [PEER] }, resolveLookup: async (_host, asker) => { said.push(asker); return [v4(PEER)] } } })
+    await w.broker.net.connect(NODE, { host: 'a.test', port: 4001 }).catch(() => {})
+    await w.broker.net.lookup(OTHER, { hostname: 'b.test' })
+    expect(new Set(said)).toEqual(new Set([NODE, OTHER]))
   })
 
   it('has an integration refused behind a proxy where the browser gives the broker no such rule', async () => {
@@ -185,8 +195,12 @@ describe('a name', () => {
   it('that DNS-over-HTTPS answers with a private address is refused whole, and nothing is put to the proxy', async () => {
     const proxy = await startConnectProxy({})
     const w = await world(via(http(proxy.port)), { names: doh({ 'rebind.test': [PEER, '192.168.1.1'], 'loop.test': ['127.0.0.1'] }) })
-    for (const host of ['rebind.test', 'loop.test']) expect((await failure(w.broker.net.connect(NODE, { host, port: 443 }))).code).toBe('denied')
-    expect((await failure(w.broker.net.lookup(NODE, { hostname: 'loop.test' }))).code).toBe('unreachable')
+    for (const host of ['rebind.test', 'loop.test']) {
+      expect(await failure(w.broker.net.connect(NODE, { host, port: 443 })), host).toMatchObject({ code: 'unreachable', message: `could not resolve ${host}`, platformCode: 'net::ERR_NAME_NOT_RESOLVED' })
+    }
+    for (const hostname of ['loop.test', 'missing.test']) {
+      expect(await failure(w.broker.net.lookup(NODE, { hostname })), hostname).toMatchObject({ code: 'unreachable', message: `could not resolve ${hostname}`, platformCode: 'net::ERR_NAME_NOT_RESOLVED' })
+    }
     expect(proxy.seen).toEqual([])
   })
 })
@@ -410,16 +424,25 @@ describe('a secure connection to a name the grant writes out', () => {
 
   describe.skipIf(!HAS_OPENSSL)('once the proxy opened it', () => {
     const roots = getCACertificates('default')
+    let client: ClientCertFixture
+    beforeAll(() => { client = generateClientCertFixture() })
     afterEach(() => { setDefaultCACertificates(roots) })
     /** `NODE`'s connection to `NAMED` through a proxy that takes it to a server whose certificate, from a root this browser trusts, is for `subject`. */
-    async function carried (subject: string): Promise<{ w: Awaited<ReturnType<typeof world>>, connecting: Promise<FailableSecureTcpSocket> }> {
+    async function carried (subject: string, options: Pick<SecureConnectOptions, 'pfx' | 'passphrase'> = {}, trusted = true): Promise<{ w: Awaited<ReturnType<typeof world>>, connecting: Promise<FailableSecureTcpSocket> }> {
       const server = await secureServer(subject)
-      setDefaultCACertificates([server.cert])
+      if (trusted) setDefaultCACertificates([server.cert])
+      const given = options.pfx === undefined ? {} : { ...(options.passphrase === undefined ? {} : { passphrase: options.passphrase }), pfx: pfxCarryingCa(client, server.cert) }
       const proxy = await startConnectProxy({ byName: true, targets: { [`${NAMED}:443`]: server.port } })
       const w = await world(via(http(proxy.port)))
       await w.broker.grant(NODE, 'https.connect', ['*:443', `${NAMED}:443`])
-      return { w, connecting: w.broker.net.connectSecure(NODE, { host: NAMED, port: 443 }) }
+      return { w, connecting: w.broker.net.connectSecure(NODE, { host: NAMED, port: 443, ...given }) }
     }
+
+    it('holds a client certificate\'s bundle to the roots this browser trusts: what the bundle carries vouches for no server', async () => {
+      expect((await (await carried(NAMED, client)).connecting).authorized).toBe(true)
+      setDefaultCACertificates(roots)
+      expect(await failure((await carried(NAMED, client, false)).connecting)).toMatchObject({ code: 'denied' })
+    })
 
     it('ends at a certificate for another name', async () => {
       expect(await failure((await carried('elsewhere.com')).connecting)).toMatchObject({ code: 'unreachable', platformCode: 'ERR_TLS_CERT_ALTNAME_INVALID' })

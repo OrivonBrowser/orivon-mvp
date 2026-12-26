@@ -29,6 +29,12 @@ describe('the challenge a proxy asks with', () => {
     }
   })
 
+  it('knows only the algorithms it names, whatever an object inherits', () => {
+    for (const algorithm of ['constructor', 'toString', '__proto__', 'hasOwnProperty-sess']) {
+      expect(readProxyChallenge([`Digest realm="corp", nonce="n", algorithm=${algorithm}`]), algorithm).toBeUndefined()
+    }
+  })
+
   it('says when the proxy offers a kind a browser takes first', () => {
     expect(readProxyChallenge(['Negotiate', 'NTLM', 'Basic realm="corp"'])).toMatchObject({ kind: 'basic', stronger: true })
     expect(readProxyChallenge(['Negotiate, Basic realm="corp"'])).toMatchObject({ kind: 'basic', stronger: true })

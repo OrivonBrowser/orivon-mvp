@@ -17,4 +17,8 @@ describe('the spelling of a host', () => {
     expect(spellHost('localhost')).toEqual({ kind: 'engine' })
     expect(spellHost('93.184.216.34')).toEqual({ kind: 'engine' })
   })
+
+  it('reads a host with an underscore as a name, as the engine opens it', () => {
+    expect(spellHost('my_shop.example.com')).toEqual({ kind: 'name', name: 'my_shop.example.com', namespace: '.com' })
+  })
 })

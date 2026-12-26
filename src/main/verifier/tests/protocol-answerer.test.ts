@@ -39,12 +39,27 @@ const mount = (over: Partial<Message> = {}): Message => ({
 })
 const read = (over: Partial<Message> = {}, mountId = 'm1'): Message => ({
   type: 'protocol-call', id: 2, row: HANDLE, scheme: 'fixproto', onBehalfOf: 'load of fixproto://hello', partition: 'space-a', deadlineMs: 1000,
-  call: { fn: 'read', mountId, path: '/a', query: 'x=1', offset: 5, length: 1024 },
+  call: { fn: 'read', name: 'hello', mountId, path: '/a', query: 'x=1', offset: 5, length: 1024 },
   ...over
 })
 const canonical = (over: Partial<Message> = {}): Message => ({ ...mount(over), id: 3, call: { fn: 'canonical', name: 'Hello' } })
 
 const failure = (code: string): Error => Object.assign(new Error(code), { code })
+
+/** An answerer whose row runs as a host: each call says which start of it answers, and `read` is what a read answers. */
+function hosted (read: () => unknown) {
+  const running: { host: object } = { host: {} }
+  const answerer = createProtocolAnswerer({
+    call: async (_principal, _code, fn, _args, options) => {
+      await options.hostAsked?.(undefined, running.host)
+      const answer = fn === 'mount' ? { mountId: 'm1' } : read()
+      if (answer instanceof Error) throw answer
+      return answer
+    },
+    providerOf: () => PRINCIPAL
+  })
+  return { answerer, running }
+}
 
 describe('answering the verifier host about the row of an address scheme', () => {
   it('asks the row\'s own provider, as the verifier, under PROTOCOL_0_1, on behalf of the load, with the arguments of each function', async () => {
@@ -62,7 +77,7 @@ describe('answering the verifier host about the row of an address scheme', () =>
   it('hands the row the form of a read as its last argument, and no argument at all where the read asks for bytes', async () => {
     const { answerer, seen } = harness()
     await answerer.answer(mount(), 1)
-    for (const form of ['list', 'stat'] as const) expect(await answerer.answer(read({ call: { fn: 'read', mountId: 'm1', path: '/docs', query: '', offset: 0, length: 0, form } }), 1)).toMatchObject({ ok: true })
+    for (const form of ['list', 'stat'] as const) expect(await answerer.answer(read({ call: { fn: 'read', name: 'hello', mountId: 'm1', path: '/docs', query: '', offset: 0, length: 0, form } }), 1)).toMatchObject({ ok: true })
     expect(seen.filter((call) => call.fn === 'read').map((call) => call.args)).toEqual([['m1', '/docs', '', 0, 0, 'list'], ['m1', '/docs', '', 0, 0, 'stat']])
   })
 
@@ -192,11 +207,12 @@ describe('answering the verifier host about the row of an address scheme', () =>
     expect(await direct.answerer.answer(read(), 1)).toMatchObject({ ok: true })
   })
 
-  it('keeps the first route of an id a row hands to a mount on another route in the same space', async () => {
+  it('holds an id apart on each route, since the instance on each route has ids of its own', async () => {
     const { answerer } = harness()
     await answerer.answer(mount({ route: 'nym' }), 1)
-    expect(await answerer.answer(mount({ id: 3, route: 'socks5' }), 1)).toEqual({ ok: false, code: 'invalid' })
+    expect(await answerer.answer(mount({ id: 3, route: 'socks5' }), 1)).toMatchObject({ ok: true })
     expect(await answerer.answer(read({ route: 'nym' }), 1)).toMatchObject({ ok: true })
+    expect(await answerer.answer(read({ route: 'socks5' }), 1)).toMatchObject({ ok: true })
   })
 
   it('asks for a scope the integration of that scope alone, with no row at all, and refuses a call carrying a token that is not live or that no row is for', async () => {
@@ -224,7 +240,7 @@ describe('answering the verifier host about the row of an address scheme', () =>
     expect(seen.filter((call) => call.fn === 'read')).toHaveLength(1)
   })
 
-  it('binds a mount id again for the next scope of the same row, since the token the first one was made for is no longer live, and never for a second space', async () => {
+  it('binds a mount id again for the next scope of the same row, since the token the first one was made for is no longer live, and a second space takes it over', async () => {
     const { answerer, scopes } = harness()
     scopes.set('s0123456789ab\nfixproto\nTOKENtokenTOKENtokenAA', PRINCIPAL)
     const first = { row: 's0123456789ab', scope: 'TOKENtokenTOKENtokenAA' }
@@ -236,7 +252,8 @@ describe('answering the verifier host about the row of an address scheme', () =>
     expect(await answerer.answer(mount({ ...next, id: 4 }), 1)).toMatchObject({ ok: true })
     expect(await answerer.answer(read(next), 1)).toMatchObject({ ok: true })
     expect(await answerer.answer(read(first), 1)).toEqual({ ok: false, code: 'denied' })
-    expect(await answerer.answer(mount({ ...next, id: 5, partition: 'space-b', call: { fn: 'mount', name: 'hello', partition: 'space-b' } }), 1)).toEqual({ ok: false, code: 'invalid' })
+    expect(await answerer.answer(mount({ ...next, id: 5, partition: 'space-b', call: { fn: 'mount', name: 'hello', partition: 'space-b' } }), 1)).toMatchObject({ ok: true })
+    expect(await answerer.answer(read(next), 1)).toEqual({ ok: false, code: 'denied' })
   })
 
   it('binds a mount id again for the next scope under a new handle and for the row of the integration once it is added, and refuses it for a second row of one scope', async () => {
@@ -263,11 +280,12 @@ describe('answering the verifier host about the row of an address scheme', () =>
     expect(await answerer.answer(mount({ row: 's0123456789ae', scope: 'BOTHtokenBOTHtokenBOTHA', id: 7 }), 1)).toEqual({ ok: false, code: 'invalid' })
   })
 
-  it('refuses a mount id the provider hands to a second space, since the first space\'s files would be read through it', async () => {
+  it('gives a mount id the provider hands to a second space to the newer mount, and the earlier space reads nothing through it', async () => {
     const { answerer } = harness()
     await answerer.answer(mount(), 1)
-    expect(await answerer.answer(mount({ id: 4, partition: 'space-b', call: { fn: 'mount', name: 'hello', partition: 'space-b' } }), 1)).toEqual({ ok: false, code: 'invalid' })
-    expect(await answerer.answer(mount({ id: 5 }), 1)).toMatchObject({ ok: true })
+    expect(await answerer.answer(mount({ id: 4, partition: 'space-b', call: { fn: 'mount', name: 'hello', partition: 'space-b' } }), 1)).toMatchObject({ ok: true })
+    expect(await answerer.answer(read(), 1)).toEqual({ ok: false, code: 'denied' })
+    expect(await answerer.answer(read({ partition: 'space-b' }), 1)).toMatchObject({ ok: true })
   })
 
   it('binds nothing for a mount that answers with a problem', async () => {
@@ -359,7 +377,7 @@ describe('the mounts and the calls of one row among the others\'', () => {
 
   it('keeps the mount a page is reading while another row mints more mounts than the table holds', async () => {
     const { answerer, call } = twoRows()
-    const readVideo = call(VICTIM, { call: { fn: 'read', mountId: 'video', path: '/v.mp4', query: '', offset: 0, length: 1024 } })
+    const readVideo = call(VICTIM, { call: { fn: 'read', name: 'x', mountId: 'video', path: '/v.mp4', query: '', offset: 0, length: 1024 } })
     expect(await answerer.answer(call(VICTIM, {}), 1)).toMatchObject({ ok: true })
     for (let index = 0; index < MAX_BOUND_PROTOCOL_MOUNTS; index++) {
       await answerer.answer(call(HOSTILE, { id: 10 + index, partition: 'space-evil', call: { fn: 'mount', name: `n${String(index)}`, partition: 'space-evil' } }), 1)
@@ -499,17 +517,59 @@ describe('the spaces a mount hands a provider', () => {
     expect(reached).toBe(false)
   })
 
-  it('are told to no host when the provider asked none, and a call that hands no space is given no way to say one', async () => {
+  it('records nothing for a call that hands no space, whichever host it says it asked', async () => {
     const handed: string[] = []
-    const seen: Array<boolean> = []
     const answerer = createProtocolAnswerer({
-      call: async (_principal, _code, _fn, _args, options) => { seen.push(options.hostAsked !== undefined); return { mountId: 'm1', identity: 'fixproto:hello', problem: null, detail: null } },
+      call: async (_principal, _code, fn, _args, options) => { if (fn === 'read') await options.hostAsked?.('nym', {}); return { mountId: 'm1', identity: 'fixproto:hello', problem: null, detail: null } },
       providerOf: (handle, scheme) => handle === HANDLE && scheme === 'fixproto' ? PRINCIPAL : undefined,
       handed: (_provider, space) => { handed.push(space) }
     })
     await answerer.answer(mount({ route: 'nym' }), 1)
     await answerer.answer(read({ route: 'nym' }), 1)
     expect(handed).toEqual([])
-    expect(seen).toEqual([true, false])
+  })
+})
+
+describe('a read of a mount whose host was started afresh', () => {
+  it('is refused as a mount nobody holds, so the verifier host mounts it again', async () => {
+    let held = true
+    const { answerer, running } = hosted(() => held ? { bytes: 1 } : failure('unavailable'))
+    await answerer.answer(mount(), 1)
+    expect(await answerer.answer(read(), 1)).toMatchObject({ ok: true })
+    running.host = {}
+    held = false
+    expect(await answerer.answer(read(), 1)).toEqual({ ok: false, code: 'denied' })
+    await answerer.answer(mount(), 1)
+    expect(await answerer.answer(read(), 1)).toEqual({ ok: false, code: 'unavailable' })
+  })
+
+  it('is told as it failed while the host that answered the mount still runs', async () => {
+    let held = true
+    const { answerer } = hosted(() => held ? { bytes: 1 } : failure('timeout'))
+    await answerer.answer(mount(), 1)
+    held = false
+    expect(await answerer.answer(read(), 1)).toEqual({ ok: false, code: 'timeout' })
+  })
+
+  it('is read all the same when the new start holds the mount', async () => {
+    const { answerer, running } = hosted(() => ({ bytes: 1 }))
+    await answerer.answer(mount(), 1)
+    running.host = {}
+    expect(await answerer.answer(read(), 1)).toMatchObject({ ok: true })
+  })
+})
+
+describe('a mount id a row hands out again after its host started again', () => {
+  it('reads only for the address it was last mounted for, so a read of another is mounted anew', async () => {
+    let host: object = {}
+    const answerer = createProtocolAnswerer({
+      call: async (_principal, _code, fn, _args, options) => { await options.hostAsked?.(undefined, host); return fn === 'mount' ? { mountId: 'm1' } : { found: false } },
+      providerOf: () => 'integration:https://fix.example#proto'
+    })
+    await answerer.answer(mount(), 1)
+    host = {}
+    await answerer.answer(mount({ id: 3, onBehalfOf: 'load of fixproto://other', call: { fn: 'mount', name: 'other', partition: 'space-a' } }), 1)
+    expect(await answerer.answer(read(), 1)).toEqual({ ok: false, code: 'denied' })
+    expect(await answerer.answer(read({ id: 4, call: { fn: 'read', name: 'other', mountId: 'm1', path: '/a', query: '', offset: 0, length: 8 } }), 1)).toMatchObject({ ok: true })
   })
 })

@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import { DECISION_TTL_MS, MAX_DECISIONS, NameRouter, foundDomainIn, topLevelDomainOf } from '../name-router.js'
+import { LOCAL_NETWORK_TOP_LEVELS } from '../reserved-names.js'
 import type { NameGroup, NameRow } from '../name-router.js'
 
 const integration = (id: string, state: NameRow['state'] = 'on'): NameRow => ({ kind: 'integration', id, state })
@@ -96,7 +97,7 @@ describe('the path of every other name', () => {
     expect(router.pathOf('example.com')).toBe('engine')
     expect(router.pathOf('example.net')).toBe('integration')
     expect(router.integrationDomains()).toEqual(['orivon', 'orv'])
-    expect(router.engineDomains()).toEqual(['com'])
+    expect(router.engineDomains()).toEqual(['com', ...LOCAL_NETWORK_TOP_LEVELS].sort())
   })
 
   it('never takes a single label or an address', () => {
@@ -612,7 +613,7 @@ describe('the snapshot', () => {
     const { router } = rig(group('.orv', integration('a')), group('.com', engine()), group('*', integration('x')))
     router.record('secret-name.orv', 'content', undefined)
     const snapshot = router.snapshot()
-    expect(snapshot).toEqual({ integration: ['orivon', 'orv'], engine: ['com'], other: 'integration', decisions: 1, table: 'fed' })
+    expect(snapshot).toEqual({ integration: ['orivon', 'orv'], engine: ['com', ...LOCAL_NETWORK_TOP_LEVELS].sort(), other: 'integration', decisions: 1, table: 'fed' })
     expect(JSON.stringify(snapshot)).not.toContain('secret-name')
   })
 

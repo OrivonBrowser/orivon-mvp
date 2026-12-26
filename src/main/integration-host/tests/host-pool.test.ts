@@ -602,3 +602,38 @@ describe('the log line of a host that is gone', () => {
     expect(logs).toEqual([`[integration-host] ${principalOf('check')}: the integration host exited with code 1`])
   })
 })
+
+describe('a host whose document never finishes loading', () => {
+  const stuckPool = () => {
+    const forks = forkRig()
+    const hang = createHostProcess({
+      open: async (stopped) => await new Promise<never>((_resolve, reject) => { stopped.addEventListener('abort', () => { reject(new Error('closed')) }) }),
+      channel: () => ({ port1: fakePort(), port2: 'port2' })
+    })
+    const pool = createHostPool({ privateSession: false, fork: (spec) => spec.principal === STUCK ? hang : forks.fork(spec), clearStorage: async () => {}, exitWaitMs: 50 })
+    return { pool, hang }
+  }
+  const STUCK = 'integration:https://slow.example#node'
+  const OTHER = 'integration:https://other.example#node'
+  const specFor = (principal: string): HostSpec => ({ principal, origin: principal.slice(12, principal.indexOf('#')), declarationId: 'node', kind: 'installed', allowedInPrivate: true, background: false, egress: false, tunnel: false, entryUrl: 'https://other.example/n.html', source: { storage: undefined as never, bundleHash: 'h' } })
+
+  it('keeps no other integration waiting, and can be ended', async () => {
+    const { pool } = stuckPool()
+    const slow = pool.acquire(STUCK, () => specFor(STUCK))
+    await expect(pool.acquire(OTHER, () => specFor(OTHER))).resolves.toMatchObject({ ok: true })
+    await pool.end(STUCK)
+    await expect(slow).resolves.toMatchObject({ ok: false, reason: 'failed', stopped: true })
+  })
+
+  it('leaves at once when it is put to sleep, and counts no failed open', async () => {
+    const { pool, hang } = stuckPool()
+    const slow = pool.acquire(STUCK, () => specFor(STUCK))
+    await pool.sleepAtOnce(OTHER)
+    await new Promise<void>((resolve) => { setImmediate(resolve) })
+    await pool.sleepAtOnce(STUCK)
+    // Put to sleep by the pool: the start is told so, apart from a host that could not open.
+    await expect(slow).resolves.toMatchObject({ ok: false, stopped: true })
+    expect(hang.exited).toBe(true)
+    expect(hang.openFailure).toBeUndefined()
+  })
+})

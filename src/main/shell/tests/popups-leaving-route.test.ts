@@ -1,6 +1,8 @@
+import { EventEmitter } from 'node:events'
 import { describe, expect, it, vi } from 'vitest'
 
-vi.mock('electron', () => ({ WebContentsView: vi.fn() }))
+vi.mock('../page-started-load.js', async (importOriginal) => ({ ...await importOriginal<typeof import('../page-started-load.js')>(), loadForPage: () => {}, noteStarter: () => {} }))
+vi.mock('electron', () => ({ WebContentsView: class { webContents: unknown; constructor (options: { webContents?: unknown }) { this.webContents = options.webContents } } }))
 
 const { windowOpenHandler, processWindowBudget } = await import('../popups.js')
 
@@ -144,5 +146,30 @@ describe('a page in a temporary routed session opening a window', () => {
     windowOpenHandler(plain, () => TEMPORARY)(details('https://other.example/'))
     expect(openBlobTab).not.toHaveBeenCalled()
     expect(openTab).toHaveBeenCalledOnce()
+  })
+})
+
+describe('a popup held in a routed session opening a window', () => {
+  const HELD = { url: SITE, partition: 'persist:tunnel-profile', route: { origin: 'https://routed.example', partition: 'persist:tunnel-profile' } }
+
+  it('opens a link to another website in the same session, never in the shared one', () => {
+    processWindowBudget.reset()
+    const { host, openTab, openBlobTab } = setup({ kind: 'cancel' })
+    const plain: Host = { ...host, leaveFor: () => undefined }
+    windowOpenHandler(plain, () => HELD)(details('https://other.example/'))
+    expect(openBlobTab).toHaveBeenCalledWith('https://other.example/', 'persist:tunnel-profile', true, undefined)
+    expect(openTab).not.toHaveBeenCalled()
+  })
+
+  it.each([['held', HELD], ['temporary', { url: SITE, partition: 'orivon-route-tab-9' }]])('leaves a noopener open of a %s page to Chromium, which loads it there as the page\'s own', (_name, from) => {
+    processWindowBudget.reset()
+    const { host, openTab, openBlobTab } = setup({ kind: 'cancel' })
+    const plain: Host = { ...host, leaveFor: () => undefined }
+    const answer = windowOpenHandler(plain, () => from)(details('https://other.example/', 'noopener'))
+    if (answer.action !== 'allow') throw new Error('not adopted')
+    answer.createWindow?.({ webContents: new EventEmitter() } as never)
+    expect(plain.adoptPopup).toHaveBeenCalledWith(expect.anything(), from.partition, 'https://other.example/', true)
+    expect(openBlobTab).not.toHaveBeenCalled()
+    expect(openTab).not.toHaveBeenCalled()
   })
 })

@@ -280,6 +280,7 @@ export function healthWords (health: RowHealth): string {
 
 /** What the page says when an integration was removed but its files folder could not be deleted. */
 export const FOLDER_REMAINS_WORDS = 'The integration was removed, but its files folder on this computer could not be deleted.'
+export const KEPT_REMAINS_WORDS = 'The integration was removed, but Orivon could not make what its code kept unreachable. Clearing Cached files under Privacy removes it, along with everything else kept for other sites and integrations.'
 
 /** The words for a refusal from main. A reason this page has no words for is said plainly, never as a code. */
 export function refusalWords (reason: string, detail?: string): string {

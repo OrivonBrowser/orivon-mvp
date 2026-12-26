@@ -81,6 +81,44 @@ describe('the Swarm gatherer', () => {
     expect(swarm.requests).toEqual([])
   })
 
+  it('leaves slots of the node for other partitions while one partition\'s reads get no answer', async () => {
+    const store = new Map<string, Uint8Array>()
+    const root = buildSite(SITE, store)
+    const swarm = fakeSwarm(store)
+    const unanswered = new AbortController()
+    const fetch: SwarmGathererOptions['fetch'] = async (url, init) => store.has(url.slice(url.lastIndexOf('/') + 1))
+      ? await swarm.fetch(url, init)
+      : await new Promise<Response>((_resolve, reject) => { init.signal.addEventListener('abort', () => { reject(new Error('aborted')) }) })
+    const gatherer = createSwarmGatherer({ fetch, endpoints: [A], feedIndexes: memoryFeeds(), limits: { perEndpointConcurrency: 6 } })
+    const hung = Array.from({ length: 8 }, (_, index) => gatherer.mount('x', [recordFor(String(index).repeat(64))], unanswered.signal, 'one').catch(() => undefined))
+    const site = await gatherer.mount('x', [recordFor(root)], undefined, 'other')
+    expect(await read(site, '/')).toBe('<h1>home</h1>')
+    unanswered.abort()
+    await Promise.all(hung)
+  }, 10_000)
+
+  it('asks the node for as many chunks at once as it has slots while one site loads alone', async () => {
+    const store = new Map<string, Uint8Array>()
+    const root = buildSite({ 'big.bin': new Uint8Array(64 * 4096).map((_, index) => index / 4096) }, store)
+    const swarm = fakeSwarm(store)
+    swarm.bytesRoute = false
+    let running = 0
+    let peak = 0
+    const fetch: SwarmGathererOptions['fetch'] = async (url, init) => {
+      peak = Math.max(peak, ++running)
+      await new Promise((resolve) => setImmediate(resolve))
+      try {
+        return await swarm.fetch(url, init)
+      } finally {
+        running--
+      }
+    }
+    const gatherer = createSwarmGatherer({ fetch, endpoints: [A], feedIndexes: memoryFeeds(), limits: { perEndpointConcurrency: 6 } })
+    const site = await gatherer.mount('x', [recordFor(root)], undefined, 'one')
+    for await (const part of (await site.open('/big.bin')).body) expect(part.length).toBeGreaterThan(0)
+    expect(peak).toBe(6)
+  }, 10_000)
+
   it('mounts a reference, serves its files, and meets DDOC', async () => {
     const store = new Map<string, Uint8Array>()
     const root = buildSite(SITE, store)
@@ -243,6 +281,16 @@ describe('the Swarm gatherer', () => {
       }
       return { store, feedRoot, roots }
     }
+
+    it('follows a mount with no space by the floors of the space it names, and leaves the shared ones alone', async () => {
+      const { store, feedRoot } = await feedSite(2)
+      const spaces = new Map<string, ReturnType<typeof memoryFeeds>>()
+      const of = (space: string): ReturnType<typeof memoryFeeds> => spaces.get(space) ?? spaces.set(space, memoryFeeds()).get(space)!
+      const { gatherer, feeds } = harness(store, { feedIndexesFor: of })
+      await gatherer.mount('x', [recordFor(feedRoot)], undefined, undefined, undefined, 'space-1')
+      expect([...of('space-1').saved.values()]).toEqual([1n])
+      expect(feeds.saved.size).toBe(0)
+    })
 
     it('mounts what the newest update names, recording the signed hop and the floor', async () => {
       const { store, feedRoot, roots } = await feedSite(3)

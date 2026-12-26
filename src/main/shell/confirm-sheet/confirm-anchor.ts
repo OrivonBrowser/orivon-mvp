@@ -1,6 +1,6 @@
 // A confirmation whose asking tab is gone or never existed: a background payment leg, a refund at the next launch, an
-// integration's nested call that has no site at its root. It is asked on the wallet's activity page, opened or brought
-// to the front in the window the person last used, and nowhere else. Only a signature that is due opens a tab: a site's
+// integration's nested call that has no site at its root. It is asked on the wallet's page, brought to the front where it
+// is open and opened on its activity place where it is not, in the window the person last used, and nowhere else. Only a signature that is due opens a tab: a site's
 // own call asks on the site's tab, and answers `cancelled` when that tab is gone. Nothing is ever signed without an
 // answered sheet, and a private session has no wallet page to anchor on.
 import type { ShellWindow, WindowRegistry } from '../window-registry.js'
@@ -81,22 +81,23 @@ export function createAskAnchored (deps: AnchorDeps): AskAnchored {
 
 const OPEN_TIMEOUT_MS = 15_000
 
+const isWalletPage = (url: string): boolean => url === 'orivon://wallet' || url.startsWith('orivon://wallet/')
+
 /**
- * The real opener: an existing tab of the anchor page is brought to the front, else the shell's own call opens the page (`createTab` refuses an
- * `orivon:` address and leaves a blank tab), and the page is waited for. A window too full to open it leaves another page in front, which is no place
- * to ask.
+ * The real opener: a tab of the anchor page is brought to the front, else any other wallet tab, asked where it stands (a load of another document would lose what the person typed there
+ * and end what they were confirming), else the shell's own call opens the page (`createTab` refuses an `orivon:` address and leaves a blank tab), and the page is waited for. A window too
+ * full to open it leaves another page in front, which is no place to ask.
  */
 export async function openAnchorTab (window: ShellWindow): Promise<string | undefined> {
   const { tabs } = window
   const before = tabs.getState().tabs
-  const existing = before.find((tab) => tab.displayUrl === ANCHOR_URL || tab.url === ANCHOR_URL)
+  const existing = before.find((tab) => tab.displayUrl === ANCHOR_URL || tab.url === ANCHOR_URL) ?? before.find((tab) => isWalletPage(tab.displayUrl) || isWalletPage(tab.url))
   if (existing !== undefined) tabs.activateTab(existing.id)
   else tabs.openInternal('wallet', '/activity')
   const now = tabs.getState()
   const shown = now.tabs.find((tab) => tab.id === now.activeTabId)
   if (shown === undefined) return undefined
-  const was = before.find((tab) => tab.id === shown.id)
-  if (existing === undefined && was !== undefined && !was.displayUrl.startsWith('orivon://wallet/')) return undefined
+  if (existing === undefined && before.some((tab) => tab.id === shown.id)) return undefined
   const tabId = shown.id
   const contents = tabs.liveWebContents(tabId)
   if (contents === undefined) return undefined
@@ -119,7 +120,7 @@ export async function openAnchorTab (window: ShellWindow): Promise<string | unde
 let bound: AskAnchored | undefined
 
 /** What the wallet calls. Until the shell binds the real one the answer is `cancelled`: nothing is asked and nothing signed. */
-export const askConfirmationAnchored: AskAnchored = (spec, caller) => bound === undefined ? refusedAnchored('cancelled') : bound(spec, caller)
+export const askConfirmationAnchored: AskAnchored = (spec, caller, options) => bound === undefined ? refusedAnchored('cancelled') : bound(spec, caller, options)
 
 export function bindAskAnchored (ask: AskAnchored | undefined): void {
   bound = ask

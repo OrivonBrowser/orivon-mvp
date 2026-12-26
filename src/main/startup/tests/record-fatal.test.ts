@@ -66,3 +66,16 @@ describe('a critical failure that ends the start', () => {
     expect(exits).toEqual(['exit'])
   })
 })
+
+describe('a start that threw', () => {
+  it('is recorded and stops nothing while a window is there, and stops the integration hosts once before the process ends', async () => {
+    const { recordFailedStart, stopAfterFailedStart } = await load()
+    recordFailedStart(new Error('no window'))
+    expect(seen.calls).toEqual(['x11', 'record a failed start: no window'])
+    const stopped = stopAfterFailedStart()
+    expect(stopAfterFailedStart()).toBe(stopped)
+    expect(seen.calls.slice(2)).toEqual(['quit integration-host'])
+    seen.stops[0]?.()
+    await stopped
+  })
+})

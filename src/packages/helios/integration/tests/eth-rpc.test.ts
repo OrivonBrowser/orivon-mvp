@@ -79,12 +79,12 @@ describe('answerEthRpc', () => {
 
   it('asks for the head when a page leaves out the block, which is the block it reports', async () => {
     const asked: unknown[][] = []
-    const light = source({ provider: { request: async ({ method, params }) => { asked.push([method, ...(params as unknown[])]); return '0x1' } } })
-    expect(await answerEthRpc(read('eth_getBalance', [ACCOUNT]), light)).toMatchObject({ ok: true, answeredBy: { block: 256 } })
+    const light = source({ provider: { request: async ({ method, params }) => { if (method === 'eth_getBlockByNumber') return { number: '0x101' }; asked.push([method, ...(params as unknown[])]); return '0x1' } } })
+    expect(await answerEthRpc(read('eth_getBalance', [ACCOUNT]), light)).toMatchObject({ ok: true, answeredBy: { block: 257 } })
     await answerEthRpc(read('eth_getStorageAt', [ACCOUNT, '0x0']), light)
     await answerEthRpc(read('eth_getBalance', [ACCOUNT, '0x20']), light)
     await answerEthRpc(read('eth_chainId'), light)
-    expect(asked).toEqual([['eth_getBalance', ACCOUNT, 'latest'], ['eth_getStorageAt', ACCOUNT, '0x0', 'latest'], ['eth_getBalance', ACCOUNT, '0x20'], ['eth_chainId']])
+    expect(asked).toEqual([['eth_getBalance', ACCOUNT, '0x101'], ['eth_getStorageAt', ACCOUNT, '0x0', '0x101'], ['eth_getBalance', ACCOUNT, '0x20'], ['eth_chainId']])
   })
 
   describe('a log query', () => {

@@ -81,7 +81,7 @@ it('opens the wallet at the vault when Manage in Wallet is pressed', async () =>
   }
 }, QA_TEST_TIMEOUT_MS)
 
-it('reads Default for the Crypto that answers, Idle with Make default for a rival, and offers no way back to a built-in the wallet does not have', async () => {
+it('reads Default for the Crypto that answers, Idle with Make default for a rival, and offers the way back to the Crypto the browser ships', async () => {
   const { app, chrome } = await launchWithRivals({ env: FAKE_KEYRING })
   try {
     const page = await openIntegrations(app, chrome, '/type/crypto')
@@ -106,11 +106,13 @@ it('reads Default for the Crypto that answers, Idle with Make default for a riva
     expect(await row(page, 'Orivon Nostr').locator('.row-idle').textContent()).toBe('Idle')
     expect(await makeDefault(page, 'Orivon Nostr').count()).toBe(1)
 
-    // The wallet's own rules are an installed row like the rival, not a built-in: the group has nothing to go back to, and Make default on the wallet's row asks as it does for the rival, then hands the code back to it.
-    expect(await nostr.locator('.back-to').count()).toBe(0)
-    await makeDefault(page, 'Orivon Nostr').click()
+    // The wallet's own rules are a row of a package the browser ships: with a rival active the group offers the way back to them, pressed twice, which then asks as Make default does, and nothing changes until Replace is pressed.
+    expect(await nostr.locator('.back-to').textContent()).toBe('Back to built-in')
+    await nostr.locator('.back-to').click()
+    await nostr.locator('.back-to.armed').click()
     await answerQuestion(app, 'Replace')
     expect(await waitFor(async () => (await row(page, 'Orivon Nostr').locator('.default-badge').count()) === 1)).toBe(true)
+    expect(await nostr.locator('.back-to').count()).toBe(0)
     expect(await row(page, 'Other Nostr').locator('.row-idle').textContent()).toBe('Idle')
     expect(mainOutput(app)).not.toContain('uncaught exception')
   } finally {

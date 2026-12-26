@@ -201,8 +201,11 @@ export function createKeeper (deps: FirstVisitDeps, origin: string, hintedUrl: s
   /** What the person is asked when a new version declares more: the question a pinned app's update asks, with its answer "keep the current version". */
   const askWidening = async (next: Held, { held, asked }: { readonly held: PatternSet, readonly asked: PatternSet }): Promise<boolean> => {
     if (deps.capabilityPrompt === undefined) return false
+    const asker = deps.askerFor?.(origin)
     try {
-      return await deps.capabilityPrompt(origin, next.read.manifest, asked, deps.askerFor?.(origin), heldInFull(held, current.read.manifest.capabilities, next.read.manifest.capabilities, asked))
+      // A block withdraws the question, and an answer given after one, or from a tab that left, is not used.
+      const yes = await deps.capabilityPrompt(origin, next.read.manifest, asked, asker === undefined ? undefined : { ...asker, signal: stopped.signal }, heldInFull(held, current.read.manifest.capabilities, next.read.manifest.capabilities, asked))
+      return yes && !ended && !cancelled && (asker === undefined || asker.stillOn(origin))
     } catch (error) {
       console.error('[first-visit] the question about a new version threw; the current version is kept', origin, error)
       return false
@@ -228,16 +231,21 @@ export function createKeeper (deps: FirstVisitDeps, origin: string, hintedUrl: s
         const widening = need === 'ask' ? await askedFor(next) : undefined
         const asked = Object.keys(widening?.asked ?? {}) as readonly CapabilityKind[]
         if (widening !== undefined && asked.length > 0 && !await askWidening(next, widening)) return false
-        current = next
-        console.log(`[orivon] ${origin} has a new version; it is followed`)
-        await deps.broker.registerApp(origin, next.read.manifest).catch((error: unknown) => { console.error('[first-visit] a new version could not be registered', origin, error) })
-        if (asked.length > 0) {
-          // The kinds shown were accepted, so a refusal of one of them is stale (as for a pinned update); a refusal of any other stands.
-          await clearDeclinedCapabilities(deps.broker, origin, asked)
-          await grantChangedCapabilities(deps.broker, origin, next.read.manifest, asked)
-        }
-        await deps.loader.rememberConsent(next.read, next.declaration).catch((error: unknown) => { console.error('[first-visit] the consent could not be kept for a new version', origin, error) })
-        return true
+        // As one step for a block and a cancel: each waits for the end and what was done is taken away, and nothing begins after it.
+        return await exclusive(async () => {
+          if (ended || cancelled) return false
+          current = next
+          console.log(`[orivon] ${origin} has a new version; it is followed`)
+          await deps.broker.registerApp(origin, next.read.manifest).catch((error: unknown) => { console.error('[first-visit] a new version could not be registered', origin, error) })
+          if (asked.length > 0 && !ended && !cancelled) {
+            // The kinds shown were accepted, so a refusal of one of them is stale (as for a pinned update); a refusal of any other stands.
+            await clearDeclinedCapabilities(deps.broker, origin, asked)
+            await grantChangedCapabilities(deps.broker, origin, next.read.manifest, asked)
+          }
+          if (ended || cancelled) return false
+          await deps.loader.rememberConsent(next.read, next.declaration).catch((error: unknown) => { console.error('[first-visit] the consent could not be kept for a new version', origin, error) })
+          return true
+        })
       })()
       considering.set(key, settled)
     }
@@ -358,6 +366,8 @@ export function createKeeper (deps: FirstVisitDeps, origin: string, hintedUrl: s
     if (step?.kind === 'whole') await step.bundle.discard()
     // A download already running is aborted above; one whose pin is being written ends first, so nothing lands after this returns.
     await started?.catch(() => undefined)
+    // A new version being taken on is one step (`consider`): it ends before what it registered is forgotten.
+    await turn
   }
 
   const start = (): Promise<BackgroundOutcome> => { started ??= run(); return started }

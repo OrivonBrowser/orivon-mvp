@@ -34,6 +34,17 @@ describe('blockedByLists: which requests a block list cancels', () => {
     expect(blockedByLists(request({ fromPage: false, resourceType: 'other' }), matcher)).toBe(false)
   })
 
+  it('cancels what a website asked for with no tab behind it, as its service worker does', () => {
+    expect(blockedByLists(request({ fromPage: false, initiatorOrigin: 'https://news.example' }), matcher)).toBe(true)
+    expect(blockedByLists(request({ fromPage: false, initiatorOrigin: 'http://127.0.0.1:8080' }), matcher)).toBe(true)
+  })
+
+  it('leaves a request with no tab whose initiator is no website', () => {
+    for (const initiatorOrigin of ['null', 'chrome-extension://abcdefghijklmnopabcdefghijklmnop', 'orivon://settings', '']) {
+      expect(blockedByLists(request({ fromPage: false, initiatorOrigin }), matcher), initiatorOrigin).toBe(false)
+    }
+  })
+
   it('leaves a request an extension made, and cancels the same request a page made', () => {
     expect(blockedByLists(request({ initiatorOrigin: 'chrome-extension://abcdefghijklmnopabcdefghijklmnop' }), matcher)).toBe(false)
     expect(blockedByLists(request({ initiatorOrigin: 'https://news.example' }), matcher)).toBe(true)

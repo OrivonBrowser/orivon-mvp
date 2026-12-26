@@ -110,7 +110,7 @@ export function createWeb3Row (options: RowOptions = {}): Web3Row {
         const answer = await clientFor(context, budget, options.ethstorage).read(mount, String(path), String(query), Number(offset), Number(length), { signal: context.signal })
         return { status: answer.status, headers: answer.headers, size: answer.size, bytes: answer.bytes, end: answer.end }
       } catch (error) {
-        if (!(error instanceof Web3Error) || error.code === 'aborted' || error.code === 'chain-unavailable') throw error
+        if (!(error instanceof Web3Error) || error.code === 'aborted' || error.code === 'chain-unavailable' || error.code === 'ethstorage-unavailable') throw error
         const body = text(wordsFor(error))
         return { status: failureStatus(error), headers: [{ name: 'content-type', value: 'text/plain; charset=utf-8' }], size: body.length, bytes: body, end: true }
       }

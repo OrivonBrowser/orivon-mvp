@@ -16,7 +16,7 @@ import { readExtensionFacts } from './extensions-view-runner.js'
 import { PRIVATE_INSTALL_REASON, refusePrivateInstall } from './install-private.js'
 import { DECLINED_REASON, DISMISSED_REASON, finishInstall, scoreForFile } from './install-runner.js'
 import type { InstallContext, InstallWhere, PendingInstall } from './install-runner.js'
-import { describeWhatIsNew } from './install-store-runner.js'
+import { describeWhatIsNew, withRemoved } from './install-store-runner.js'
 import { patchSiteUpdater, readRegistry } from './registry-runner.js'
 import type { InstalledExtension } from './registry.js'
 import { isMessageReference, peekManifest, peekMessage, unpackZip, writeManifestOver } from './unpack-runner.js'
@@ -36,6 +36,8 @@ export interface SiteCrx {
   readonly score?: ExtensionInstallScore
   /** Who publishes the site now, recorded at the add as the baseline every later version is compared with. Absent: none is recorded and no later version is taken. */
   readonly publisher?: Publisher
+  /** The origin whose version of this package this site takes the place of: the copy it carried is moved here as an update of it, keeping its id and data. */
+  readonly movesFrom?: string
   /**
    * Set only by the first-start install of the packages this build carries (`../preinstalled/start.ts`), never by a request: the question is answered as Add answers it and is not
    * drawn, the copy is pinned to the toolbar as the default profile pinned one, and a copy the browser carried unpacked from before (`source.kind === 'bundled'`, from the same file, under a
@@ -117,6 +119,10 @@ const takenOver = (held: InstalledExtension, site: SiteCrx): boolean =>
   site.preinstall !== undefined && held.source.kind === 'bundled' && held.source.package !== undefined && held.source.declaration === site.declarationId && held.source.hash === site.hash &&
   site.preinstall.holds(held.source.package, site.origin)
 
+/** Whether `held` is the copy the version this one replaces carried under the same declaration. */
+const movesOn = (held: InstalledExtension, site: SiteCrx): boolean =>
+  held.source.kind === 'site' && held.source.origin === site.movesFrom && held.source.declarationId === site.declarationId
+
 /**
  * Adds the extension a site carries, asking the person the install question first. The bytes must be the file the declaration
  * pins, and an extension already installed (from anywhere) is never replaced: its updates stay with whoever delivers them. The one
@@ -129,6 +135,12 @@ export async function installFromSite (ctx: InstallContext, site: SiteCrx, where
   const read = readCarried(site)
   if (!read.ok) return refused(read.reason)
   const held = readRegistry(ctx.userDataPath).find((entry) => entry.id === read.crx.id)
+  if (held !== undefined && movesOn(held, site)) {
+    const moved = await applyFile(ctx, held, site, read, where)
+    return moved.kind === 'updated'
+      ? { installed: true, entry: moved.entry }
+      : { installed: false, declined: moved.kind === 'declined' || moved.kind === 'dismissed', reason: moved.kind === 'refused' ? moved.reason : DECLINED_REASON }
+  }
   const adopts = held !== undefined && takenOver(held, site)
   if (held !== undefined && !adopts) {
     return refused(`install refused: ${held.name} is installed already. Remove it before adding the copy ${site.origin} carries.`)
@@ -174,21 +186,30 @@ export async function updateFromSite (ctx: InstallContext, site: SiteCrx, where?
   if (entry.updater.kind === 'site' && entry.updater.declinedHash === site.hash) return { kind: 'kept' }
   const read = readCarried(site)
   if (!read.ok) return { kind: 'refused', reason: read.reason }
+  return await applyFile(ctx, entry, site, read, where)
+}
+
+/** Moves `entry` to the file `read`: asked only when it may do more than the installed version. */
+async function applyFile (ctx: InstallContext, entry: InstalledExtension, site: SiteCrx, read: Extract<Read, { ok: true }>, where?: InstallWhere): Promise<Extract<SiteUpdateOutcome, { kind: 'updated' | 'declined' | 'dismissed' | 'refused' }>> {
   if (read.crx.id !== entry.id) return { kind: 'refused', reason: `install refused: ${site.crxPath} is another extension than ${entry.name}, so it is not an update of it` }
   const next = readExtensionManifest(read.rawManifest)
   if (!next.ok) return { kind: 'refused', reason: `manifest refused: ${next.reason}` }
   if (compareVersions(next.facts.version, entry.version) === -1) return { kind: 'refused', reason: `install refused: ${site.crxPath} is an older version than the ${entry.version} installed` }
   const baseText = readBaseManifestText(dirname(entry.path))
   const approved = baseText === undefined ? undefined : readExtensionManifest(JSON.parse(baseText))
-  const widens = approved === undefined || !approved.ok || updateRequiresConsent(approved.facts, next.facts)
-  const outcome = await finishInstall(ctx, pendingOf(site, read, !widens, `updated to ${next.facts.version}`, entry.updater.kind === 'site' ? entry.updater.publisher : undefined), where)
+  // The kept manifest lacks the permissions removed from the loaded copy, which the person approved too.
+  const before = approved?.ok === true ? withRemoved(approved.facts, entry.stripped.permissions) : undefined
+  const widens = before === undefined || updateRequiresConsent(before, next.facts)
+  // A copy that moves to another site is compared with who publishes that site from now on.
+  const publisher = movesOn(entry, site) ? site.publisher : entry.updater.kind === 'site' ? entry.updater.publisher : undefined
+  const outcome = await finishInstall(ctx, pendingOf(site, read, !widens, `updated to ${next.facts.version}`, publisher), where)
   if (outcome.installed) {
     const { resolvedName } = await readExtensionFacts(outcome.entry)
     return { kind: 'updated', entry: outcome.entry, name: resolvedName === '' ? outcome.entry.name : resolvedName, from: entry.version, to: next.facts.version, asked: widens }
   }
   if (outcome.reason === DISMISSED_REASON) return { kind: 'dismissed' }
   if (outcome.reason !== DECLINED_REASON) return { kind: 'refused', reason: outcome.reason }
-  const added = approved?.ok === true ? describeWhatIsNew(approved.facts, next.facts, ctx) : 'more access'
+  const added = before === undefined ? 'more access' : describeWhatIsNew(before, next.facts, ctx)
   await patchSiteUpdater(ctx.userDataPath, entry.id, { lastCheckedAt: Date.now(), lastResult: `version ${next.facts.version} needs your approval: ${added}`, declinedHash: site.hash })
   return { kind: 'declined', version: next.facts.version }
 }

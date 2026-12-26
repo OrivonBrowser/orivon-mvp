@@ -31,11 +31,11 @@ import { NoIntegrationNow, OpensOnlyFrom } from '../scheme-answerer.js'
 import { renderOpensOnlyFrom } from './opens-only-page.js'
 import { originOfAddress } from './scheme-endpoint.js'
 import type { CanonicalOf } from './scheme-endpoint.js'
-import { entityTagOf, missingUnder, notModifiedHeaders, withAnswerHeaders } from './answer-headers.js'
+import { entityTagOf, missingUnder, notModifiedHeaders, withAnswerHeaders, taggedRootOf, movedRefusal, versionAsked } from './answer-headers.js'
 import type { ErrorPage, PageFacts, SourceOffer } from './error-pages.js'
-import { CONSENT_PATH, SourceConsent } from '../gateway-consent.js'
+import { CONSENT_PATH, SourceConsent, consentKey } from '../gateway-consent.js'
 import { inLoad } from '../tunnel-latch.js'
-import { answerConsent, gatewayOffer, isDocumentLoad } from './gateway-offer.js'
+import { answerConsent, gatewayOffer, isDocumentLoad, offerHeaders } from './gateway-offer.js'
 import { clientLeft, cutOff, watchResponse } from './client-left.js'
 import { asksForPage, isNavigation, isPageFile, opensPage } from './page-files.js'
 import { BufferBudget, MAX_BUFFERED_BYTES } from './buffer-budget.js'
@@ -43,6 +43,7 @@ import { expectedLeafOf, workerRefusal } from './leaf-check.js'
 import type { ServedSites } from './sites.js'
 import { loadChoiceOf, scopeOnly } from './load-choice-of.js'
 import { reheldOnWord } from './scheme-mount.js'
+import { mountedFirst, refusalOf } from './refused.js'
 import { ReloadSchedule } from './reload-schedule.js'
 import { failedLoadingContent, timedOutLoadingContent } from './sites.js'
 import type { ShellRelay } from './shell-relay.js'
@@ -157,7 +158,7 @@ function sendError (res: ServerResponse, shown: string, error: unknown, servedRo
   const asks = proxyAsks ? renderProxyAsksPage(page, shown) : undefined
   const reloadAfter = asks !== undefined ? undefined : retryInMs !== undefined ? reloadSeconds(retryInMs) : passes ? again?.() : undefined
   const { status, html } = asks ?? renderErrorPage(page, shown, detail, offer, error instanceof RecordsNotLoaded ? error.records : [], says, installed, reloadAfter)
-  res.writeHead(status, errorPageHeaders(page, { ...(reloadAfter === undefined ? {} : { reloadAfter }), sourceFault: error instanceof ResolutionError && error.sourceFault, ...(servedRoot === undefined ? {} : { servedRoot, ...readFacts }) })).end(html)
+  res.writeHead(status, { ...errorPageHeaders(page, { ...(reloadAfter === undefined ? {} : { reloadAfter }), sourceFault: error instanceof ResolutionError && error.sourceFault, ...(servedRoot === undefined ? {} : { servedRoot, ...readFacts }) }), ...offerHeaders(offer) }).end(html)
 }
 
 /**
@@ -246,18 +247,16 @@ async function handle (reloads: ReloadSchedule, registry: ProtocolRegistry, site
     else shell.relay(req, res, target, SERVED_CONTENT_CSP, () => registry.addresses.displayOrigin(`https://${host}`))
     return
   }
-  if (req.method !== 'GET' && req.method !== 'HEAD') {
-    res.writeHead(405, { allow: 'GET, HEAD', 'content-type': 'text/plain' }).end('only GET and HEAD')
-    return
-  }
-  // A protocol switch is never taken, so a page cannot open a socket to a name, and it is never carried on to a record's server, which the host asks with none of the page's headers.
-  if (req.headers.upgrade !== undefined) {
-    res.writeHead(400, { 'content-type': 'text/plain', connection: 'close' }).end('this server does not switch protocols')
-    return
-  }
   const url = pathOf(req.url, host)
-  if (url === undefined) {
-    res.writeHead(400, { 'content-type': 'text/plain' }).end('not a path this server serves')
+  // Read by every answer made for a page: whose space it is mounted in, and the choice of source that holds there only.
+  const partition = partitionOf(req, host)
+  // The choice made for this site holds in its own partition only: another site's page that embeds it would otherwise load it through a source the person never agreed to there, and learn from the result that they chose one. The scope of a tab is the exception: the shell stamps it on every request of that tab to a host of its scheme.
+  const choice = partition === `https://${host}` ? loadChoiceOf(req) : scopeOnly(loadChoiceOf(req))
+  const settled = async (): Promise<void> => { if (registry.addresses.servedName(host) !== undefined) await mountedFirst(sites, host, partition, route, choice, res) }
+  const refusal = refusalOf(req, url)
+  if (refusal !== undefined || url === undefined) {
+    await settled()
+    res.writeHead(refusal?.status ?? 400, refusal?.headers).end(refusal?.text)
     return
   }
   // A scheme no integration is on for has a page of its own. One that has a row is served through it: its endpoint is redirected once the row has spelled the name, and its hosts are mounted below as any host is.
@@ -277,7 +276,10 @@ async function handle (reloads: ReloadSchedule, registry: ProtocolRegistry, site
     return
   }
   if (url.pathname === CONSENT_PATH) {
-    answerConsent(consent, req.headers, url, partitionOf(req, host), res, `${ERROR_PAGE_CSP}; ${PUBLIC_ADDRESS_CSP}`)
+    // Only the person's own click in this browser can be a yes; anything else is refused.
+    const fromBrowser = shell?.fromBrowser(host, req.headers)
+    if (fromBrowser === false || req.headers['sec-fetch-mode'] !== 'navigate' || req.headers['sec-fetch-user'] !== '?1') await settled()
+    answerConsent(consent, req.headers, url, consentKey(partition, route), res, `${ERROR_PAGE_CSP}; ${PUBLIC_ADDRESS_CSP}`, fromBrowser)
     return
   }
   const expectedLeaf = expectedLeafOf(req.headers)
@@ -308,10 +310,7 @@ async function handle (reloads: ReloadSchedule, registry: ProtocolRegistry, site
   let protocolStatus: number | undefined
   /** The document is answered by a redirect to its folder's slash form: the request that follows it reads the file and ends the load. */
   let redirected = false
-  const partition = partitionOf(req, host)
   const unspaced = partition !== undefined && namedPartition(req.headers) === undefined && shell?.isOwnRead(req.headers) === true // a read the shell makes for itself, no page named: `Sites.get` mounts it in no space when there is none to join
-  // The choice made for this site holds in its own partition only: another site's page that embeds it would otherwise load it through a source the person never agreed to there, and learn from the result that they chose one. The scope of a tab is the exception: the shell stamps it on every request of that tab to a host of its scheme.
-  const choice = partition === `https://${host}` ? loadChoiceOf(req) : scopeOnly(loadChoiceOf(req))
   const reloadKey = `${partition ?? ''} ${host}${url.pathname}`
   try {
     if (isPageFile(req, host, partition)) counted = openFile(sites.documentLoad?.(host, partition, route), url.pathname)
@@ -319,7 +318,7 @@ async function handle (reloads: ReloadSchedule, registry: ProtocolRegistry, site
     // while a page's own requests go on being served from the root its document came from.
     const expected = req.headers[CONTENT_ROOT_HEADER]
     // An update check of an installed app held its mount to the record the app came from, and the reads of that release name its root.
-    const named = typeof expected === 'string' && partition !== undefined ? await sites.held?.(host, partition, route, expected) : undefined
+    const named = typeof expected === 'string' && partition !== undefined ? await sites.held?.(host, partition, route, expected, versionAsked(req.headers)) : undefined
     // Only the shell's own reads for no page (no fetch metadata, no partition named) may ask where the name points now: a page's request, its own or the one the shell makes for an app's page, is held to the root its document came from.
     const fromShell = (req.headers['sec-fetch-site'] === undefined || req.headers['sec-fetch-site'] === 'none') && namedPartition(req.headers) === undefined
     const found = named ?? (typeof expected === 'string' && fromShell
@@ -352,7 +351,7 @@ async function handle (reloads: ReloadSchedule, registry: ProtocolRegistry, site
     if (reheld !== undefined) throw reheld
     const loadedUnder: Record<string, string> = { [LOADED_UNDER_HEADER]: loadedUnderWord, ...(readerNamed === undefined ? {} : { [CHECKED_BY_HEADER]: encodeURIComponent(readerNamed) }) }
     // A worker outlives the load that registered it and answers later loads: only bytes a check covered may become one (`workerRefusal`).
-    const refusal = req.headers[SERVICE_WORKER_HEADER] === 'script' ? workerRefusal(site.servedFrom?.checks, wordCounts, integration !== undefined, expectedLeaf) : undefined
+    const refusal = req.headers[SERVICE_WORKER_HEADER] === 'script' ? workerRefusal(loadedUnderWord === 'checked', integration !== undefined || (reader !== undefined && registry.installedRows()[reader]?.checksIdentity !== true), expectedLeaf) : undefined
     if (refusal !== undefined) {
       res.writeHead(403, { 'content-type': 'text/plain', 'cache-control': 'no-store' }).end(refusal)
       return
@@ -365,11 +364,9 @@ async function handle (reloads: ReloadSchedule, registry: ProtocolRegistry, site
     // A row a protocol brought reads a name's page through its integration: that integration names the tag, so its answer's policy is not widened by a 304, and it must still be one this table holds.
     if (via !== undefined && !registry.readers.has(via.id)) throw new ResolutionError('unavailable', `${host} is now read through another integration: reload the page`)
     const servedBy = via?.id ?? claim?.by.row
-    const etag = root === undefined ? undefined : entityTagOf(root, servedBy, site)
-    if (typeof expected === 'string' && expected !== root) {
-      res.writeHead(409, { 'content-type': 'text/plain', 'cache-control': 'no-store' }).end(root === undefined ? `${host} now loads from a source that names no content root, not ${expected}` : `${host} now points to ${root}, not ${expected}`)
-      return
-    }
+    const etag = root === undefined ? undefined : entityTagOf(taggedRootOf(root, servedBy, site, registry.installedRows()), servedBy, site)
+    const moved = movedRefusal(host, req.headers, root, site)
+    if (moved !== undefined) { res.writeHead(409, { 'content-type': 'text/plain', 'cache-control': 'no-store' }).end(moved); return }
     // Before any file is opened: an unchanged root answers with no gateway asked.
     const unchanged = etag !== undefined && req.headers['if-none-match'] === etag
     // A site being compared with a second source is sent a file whole the first time, even to a browser that has it, since only a file sent is compared.
@@ -422,7 +419,9 @@ async function handle (reloads: ReloadSchedule, registry: ProtocolRegistry, site
       ...missingUnder(root, answered),
       ...loadedUnder
     }
-    const range = file.listing === true || !plain ? { kind: 'none' as const } : parseRange(req.headers.range ?? null, file.size)
+    // A range asked for another version (a download resumed after the site changed) gets the whole of this one.
+    const resumesAnother = req.headers['if-range'] !== undefined && req.headers['if-range'] !== etag
+    const range = file.listing === true || !plain || resumesAnother ? { kind: 'none' as const } : parseRange(req.headers.range ?? null, file.size)
     if (range.kind === 'unsatisfiable') {
       await release(file)
       res.writeHead(416, { ...common, 'content-range': `bytes */${String(file.size)}` }).end()
@@ -469,7 +468,7 @@ async function handle (reloads: ReloadSchedule, registry: ProtocolRegistry, site
     else {
       // Told to the shell before the page is sent, so the question is on its way as the holding page arrives.
       if (error instanceof SourceHeld) onHeld({ host, row: error.row, ...(error.server !== undefined && { server: error.server }), ...(error.node !== undefined && { node: error.node }), ...(error.resolver === true && { resolver: true as const }), ...(error.through?.row !== undefined && { resolverRow: error.through.row }), ...(error.through !== undefined && error.through.nodes.length > 0 && { readThrough: error.through.nodes }), navigation: asksForPage(req) })
-      sendError(res, shownNow(), error, root, gatewayOffer(consent, req.headers, url, partition, error, askAfter, route !== 'direct'), integration?.claim?.by, registry.installedRows(), req.headers[FETCH_READ_HEADER] === '1' ? { ...(checkedBy === undefined ? {} : { checkedBy }), ...(loadedUnderWord === undefined ? {} : { loadedUnder: loadedUnderWord }) } : undefined, isDocumentLoad(req) ? () => reloads.next(reloadKey) : undefined, route === 'direct' && routes.proxyAsks?.() === true)
+      sendError(res, shownNow(), error, root, gatewayOffer(consent, req.headers, url, consentKey(partition, route), error, askAfter, route !== 'direct'), integration?.claim?.by, registry.installedRows(), req.headers[FETCH_READ_HEADER] === '1' ? { ...(checkedBy === undefined ? {} : { checkedBy }), ...(loadedUnderWord === undefined ? {} : { loadedUnder: loadedUnderWord }) } : undefined, isDocumentLoad(req) ? () => reloads.next(reloadKey) : undefined, route === 'direct' && routes.proxyAsks?.() === true)
     }
   } finally {
     const unsent = failed || res.statusCode >= 400

@@ -27,6 +27,8 @@ export class ExtensionStore extends EventEmitter {
   windows = new Set<Electron.BaseWindow>()
 
   lastFocusedWindowId?: number
+  /** Orivon patch (UPSTREAM.md patch 91): the last focused window that is no popup, where a new tab goes. */
+  private lastNormalWindowId?: number
 
   /**
    * Map of tabs to their parent window.
@@ -40,7 +42,6 @@ export class ExtensionStore extends EventEmitter {
   private windowToActiveTab = new WeakMap<Electron.BaseWindow, Electron.WebContents>()
 
   tabDetailsCache = new Map<number, Partial<chrome.tabs.Tab>>()
-  windowDetailsCache = new Map<number, Partial<chrome.windows.Window>>()
 
   urlOverrides: Record<string, string> = {}
 
@@ -71,6 +72,7 @@ export class ExtensionStore extends EventEmitter {
     if (typeof this.lastFocusedWindowId !== 'number') {
       this.lastFocusedWindowId = window.id
     }
+    if (this.lastNormalWindowId === undefined) this.noteFocus(window)
 
     this.emit('window-added', window)
   }
@@ -82,7 +84,8 @@ export class ExtensionStore extends EventEmitter {
 
     const win = await this.impl.createWindow(details)
 
-    this.addWindow(win)
+    // Orivon patch (UPSTREAM.md patch 84).
+    if (win) this.addWindow(win)
 
     return win
   }
@@ -175,14 +178,19 @@ export class ExtensionStore extends EventEmitter {
     this.emit('tab-moved', tab, from, window)
   }
 
+  noteFocus(window: Electron.BaseWindow) {
+    if (this.impl.windowType?.(window) !== 'popup') this.lastNormalWindowId = window.id
+  }
+
   async createTab(details: chrome.tabs.CreateProperties) {
     if (typeof this.impl.createTab !== 'function') {
       throw new Error('createTab is not implemented')
     }
 
-    // Fallback to current window
-    if (!details.windowId) {
-      details.windowId = this.lastFocusedWindowId
+    // Orivon patch (UPSTREAM.md patch 91): with no such window left, the host's own rule decides.
+    const last = this.lastNormalWindowId
+    if (!details.windowId && last !== undefined && this.getWindowById(last)) {
+      details.windowId = last
     }
 
     const result = await this.impl.createTab(details)

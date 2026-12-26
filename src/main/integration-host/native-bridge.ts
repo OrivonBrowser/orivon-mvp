@@ -31,6 +31,8 @@ export interface NativeHostsDeps {
   readonly limiter: ControlLimiter | undefined
   readonly privateSession: boolean
   readonly home: string
+  /** The folders a website can put a file into, asked at each look for a program; no program is started from inside one. */
+  readonly webFolders: () => readonly string[]
   readonly workRoot: string
   readonly log: (line: string) => void
 }
@@ -50,7 +52,7 @@ export function nativeDoorOf (deps: NativeHostsDeps, spec: Pick<HostSpec, 'princ
     },
     // A host that tests an install, or one a site brings for itself, runs no program; a private window runs one only where the row says it may.
     runs: () => spec.kind === 'installed' && integrationRuns(deps.integrations.entries(), spec.principal, agentsOn()) && (!deps.privateSession || rows().every(allowedInPrivateWindows)),
-    finder: { platform: process.platform, env: process.env, home: deps.home },
+    finder: { platform: process.platform, env: process.env, home: deps.home, get webFolders () { return deps.webFolders() } },
     workRoot: deps.workRoot,
     log: deps.log
   })
@@ -64,9 +66,14 @@ export async function answerNative (door: NativeDoor, deps: Pick<NativeHostsDeps
   const payload = envelope.payload as { id?: unknown, line?: unknown } | null
   try {
     if (!UNMETERED.has(method) && !(await admitControlCall(deps.limiter, principal, method, payload))) throw fail('limit', 'this integration is calling too frequently; wait and retry')
-    const work = async (): Promise<unknown> => {
+    const work = async (abandoned: AbortSignal): Promise<unknown> => {
       switch (method) {
-        case 'native.connect': return await door.connect(envelope.payload)
+        case 'native.connect': {
+          const made = await door.connect(envelope.payload)
+          // Started after the caller was told it failed: nobody holds its id, so it ends here.
+          if (abandoned.aborted) await door.close(made.id)
+          return made
+        }
         case 'native.read': return await door.read(payload?.id)
         case 'native.wait': return await door.wait(payload?.id)
         case 'native.send': await door.send(payload?.id, payload?.line); return null

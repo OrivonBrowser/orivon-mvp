@@ -6,7 +6,7 @@ import type { OrivonUse } from '../../../../../contracts/index.js'
 import { isEvmcode } from '../../../../../trust/operation-subject.js'
 import { codeId, COPY_READ_MS } from '../code-id.js'
 import { codeShapeHash } from '../code-shape.js'
-import { ERC1967_IMPLEMENTATION_SLOT } from '../code-walk.js'
+import { ERC1967_BEACON_SLOT, ERC1967_IMPLEMENTATION_SLOT } from '../code-walk.js'
 import { evmcodeFor } from '../evmcode.js'
 
 const COPY = '0x4C0A1b6f5d6a8E9bB2f2A57C7E5F0c9b3D5E1a77'
@@ -19,15 +19,19 @@ const PLAIN = hexToBytes('6080604052348015600e575f5ffd5b50'.repeat(8))
 
 interface Asked { readonly fn: string, readonly args: readonly unknown[], readonly code: string, readonly proof: string | undefined }
 interface Answer { readonly value: unknown, readonly proven: boolean, readonly block?: number }
+interface Answers { readonly getCode?: Answer | Error, readonly getStorageAt?: Answer | Error, readonly beacon?: Answer | Error }
 
 /** A light client that answers each read as `answers` says, and keeps what it was asked. */
-function rig (answers: Partial<Record<string, Answer | Error>>, known: readonly string[] = ['ETH_NET_0_1_READONLY', 'SEPOLIA_NET_0_1_READONLY']) {
+/** `getStorageAt` answers the implementation slot; the beacon slot reads as zero at the same block unless `beacon` says otherwise. */
+function rig (answers: Answers, known: readonly string[] = ['ETH_NET_0_1_READONLY', 'SEPOLIA_NET_0_1_READONLY']) {
   const asked: Asked[] = []
   const use = (async (code: string, options?: { proof?: string }) => {
     if (!known.includes(code)) return null
     const read = (fn: string) => async (...args: unknown[]) => {
       asked.push({ fn, args, code, proof: options?.proof })
-      const answer = answers[fn] ?? new Error('no answer')
+      const slot = answers.getStorageAt
+      const zero: Answer | Error = slot === undefined || slot instanceof Error ? new Error('no answer') : { ...slot, value: new Uint8Array(32) }
+      const answer = (fn === 'getStorageAt' && args[1] === ERC1967_BEACON_SLOT ? answers.beacon ?? zero : answers[fn as keyof Answers]) ?? new Error('no answer')
       if (answer instanceof Error) throw answer
       return answer
     }
@@ -64,13 +68,14 @@ describe('the identifier of a contract copy, read through the light client', () 
     expect(await copyOf(target)).toBe(VECTOR)
   })
 
-  it('reads the slot at the block the code was read at, and the code at latest, asking for a proven answer only', async () => {
+  it('reads both slots at the block the code was read at, and the code at latest, asking for a proven answer only', async () => {
     const { copyOf, asked } = rig({ getCode: proven(CLONE, 0x1312d00), getStorageAt: proven(SLOT_WORD, 0x1312d00) })
     await copyOf(target)
-    expect(asked.map((each) => each.fn)).toEqual(['getCode', 'getStorageAt'])
+    expect(asked.map((each) => each.fn)).toEqual(['getCode', 'getStorageAt', 'getStorageAt'])
     expect(asked[0]?.args).toEqual([COPY.toLowerCase(), 'latest'])
     expect(asked[1]?.args).toEqual([COPY.toLowerCase(), ERC1967_IMPLEMENTATION_SLOT, '0x1312d00'])
-    expect(asked.map((each) => each.proof)).toEqual(['only', 'only'])
+    expect(asked[2]?.args).toEqual([COPY.toLowerCase(), ERC1967_BEACON_SLOT, '0x1312d00'])
+    expect(asked.map((each) => each.proof)).toEqual(['only', 'only', 'only'])
   })
 
   it('reads a test chain through its own code, and keeps the chain in the identifier', async () => {
@@ -101,6 +106,18 @@ describe('a read that names no copy', () => {
   it('names nothing when the slot and the code were answered at different blocks', async () => {
     const { copyOf } = rig({ getCode: proven(CLONE, 20_000_000), getStorageAt: proven(SLOT_WORD, 20_000_001) })
     expect(await copyOf(target)).toBeNull()
+  })
+
+  it('names nothing for a contract whose beacon slot is not zero, since its logic is another contract\'s', async () => {
+    const beacon = proven(SLOT_WORD)
+    expect(await rig({ getCode: proven(PLAIN), getStorageAt: proven(new Uint8Array(32)), beacon }).copyOf(target)).toBeNull()
+  })
+
+  it('names nothing when the beacon slot is unproven, unread or read at another block', async () => {
+    const zero = new Uint8Array(32)
+    for (const beacon of [{ value: zero, proven: false, block: 20_000_000 }, new Error('unavailable'), proven(zero, 20_000_001)]) {
+      expect(await rig({ getCode: proven(CLONE), getStorageAt: proven(SLOT_WORD), beacon }).copyOf(target)).toBeNull()
+    }
   })
 
   it('names nothing when an answer is not bytes, or the node cannot answer, or no node is there', async () => {

@@ -27,7 +27,9 @@ optional `@definer`.
 **Which code serves which.** A provided code serves a requested one when name, definer and MAJOR are
 the same and: at MAJOR 0 the MINOR is equal (MAJOR 0 is provisional, any change may break), above it the
 provided MINOR is at least the requested one. A code with no profile serves the codes that name one of
-its profiles; a profile serves only itself.
+its profiles; a profile serves only itself. Where several installed modules serve a code, the one with
+the nearest MINOR defines it, so a newer one added beside it changes nothing that was granted; the
+providers of the newer ones answer it too, after its own.
 
 **Who may define a code.** A bare code only from Orivon's own registry. `CODE@definer` only from an
 installer whose https origin is the definer: `TRADE_0_1@bisq.eth` from `https://bisq.eth`, never from
@@ -194,7 +196,11 @@ The core enforces, whatever a module says:
 | `protocol` | 6 | no |
 
 The risk shown and asked at is the module's, raised to the floor of its section, never lowered. Any
-function with effect `account` is confirmed on every call, in any section.
+function with effect `account` is confirmed on every call, in any section. Where no sheet of the browser asks (a code neither the wallet nor the core answers),
+the router puts the question itself before any provider is asked: every time, with no answer kept and none given by an agent's mode. An AI agent's own call is already asked about by
+the agent's floor. An official standard's function with effect `account` outside those sections signs through the wallet, whose sheet is the confirmation. The router puts no question when every provider that could answer
+only reads: a `worker` integration (no document, storage or network of its own, and no `capabilities`) whose every used code is one of reads can do nothing the person would confirm, so its refusal is
+told at once. It is read from the pinned declaration (`src/main/standards/only-reads.ts`), and one provider that may do more is enough for the question.
 
 ## The kind of a node
 
@@ -223,7 +229,7 @@ tells the node the answer.
 
 ## Decoders
 
-A decoder turns a payload into the plain facts the confirmation shows ("25 USDC to 0x12..ab, fee 0.40").
+A decoder turns a payload into the plain facts a confirmation can show ("25 USDC to 0x12..ab, fee 0.40").
 It is either:
 
 - **builtin**: `{ "kind": "builtin", "id": "..." }`, one of the decoders that ship in the browser; or
@@ -235,7 +241,10 @@ A decoder has no network, no storage and a time limit, and a third party's never
 process. A WebAssembly decoder runs in the decoder host (`src/main/standards/decoder-host/`), a utility
 process of its own, in a worker thread per decode; `decodeFacts` in
 `src/main/standards/builtin-decoders.ts` answers `unavailable` for one, and `createDecoderRunner`
-(`src/main/standards/decoder-runner.ts`) is what runs it. The WebAssembly ABI:
+(`src/main/standards/decoder-runner.ts`) is what runs it. In this build a WebAssembly decoder is run
+against its vectors when the integration is installed or updated, and no confirmation shows its facts:
+no rule says which bytes of a call it is given, so a third party's call is shown as its arguments.
+The WebAssembly ABI:
 
 - it imports nothing, and has no table whose maximum is missing or above 10,000 elements;
 - it exports `memory`, declared with a maximum of at most 256 pages, `alloc(length)` returning a
@@ -496,7 +505,7 @@ and fails with the new ones; `createLiveRegistry` throws on a module that differ
 | `BOLTZ_NET_0_1` | network-node | `quote` (read, risk 2): `pairs`; `swap` (write, risk 4): `createSubmarine`; `status` (read, risk 2): `swapStatus` | the browser's own payments call it, and a site may ask for it with the usual question; amounts are whole satoshis |
 | `THORNODE_NET_0_1` | network-node | `quote` (read, risk 2): `quote`; `status` (read, risk 2): `inboundAddresses`, `depositStatus` | the browser's own payments call it, and a site may ask for it with the usual question; amounts are strings in THORChain's eight decimals |
 | `PINNING_0_1` | network-node | `read` (read, risk 2): `name`, `states`; `keep` (write, risk 4): `keep`, `release`; `setup` (write, risk 6): `view`, `connect`, `forget` | `browserOnly`: only the browser asks it, to ask the pinning service the person chose to keep a folder, let it go, say what it holds and set the connection up; a publish asks it for nothing. The token is in no answer; a failure is told by a kind and never by the service's words |
-| `SEPOLIA_NET_0_1`, `HOODI_NET_0_1` | network-node | the groups and functions of `ETH_NET_0_1` | `browserOnly`: only the browser's own wallet and payments read a test network through them; `SEPOLIA_NET_0_1` is also `openToIntegrations`; chain ids 11155111 and 560048; `call` answers as `ETH_NET_0_1`'s does |
+| `SEPOLIA_NET_0_1`, `HOODI_NET_0_1` | network-node | the groups and functions of `ETH_NET_0_1` | `browserOnly`: only the browser's own wallet and payments read a test network through them; `SEPOLIA_NET_0_1` and `HOODI_NET_0_1` are also `openToIntegrations`; chain ids 11155111 and 560048; `call` answers as `ETH_NET_0_1`'s does |
 | `BTC_PRICE_0_1`, `ETH_PRICE_0_1` | network-node | `read` (risk 2): `price` | the built-in provider answers `USD` only, as one source |
 | `NAMES_0_1` | name-resolution | `resolve` (name-resolution, risk 2): `resolve` | `keyedBy` the `name` argument, kind `namespace` |
 | `NAMES_0_2` | name-resolution | `resolve` (name-resolution, risk 2): `resolve`, as in `NAMES_0_1`; `manage` (account, risk 8): `setRecord` | `keyedBy` the `name` argument, kind `namespace`. `setRecord(name, recordType, value)` is the `contenthash` record to an `ipfs://`, `ipns://` or `bzz://` address and nothing else; its answer is a status (`sent`, `seen`, `declined`, `not-manager`, `no-resolver`, `failed`) with the transaction, the value, the value before and the verified block. No shipped integration serves it: a resolver that answers sites holds no key (the ENS resolver reads only and answers `unavailable`), and the change is made by the record page of the ENS package, which answers no code. Its behaviour vectors are refusals only, so a conformance run never sends a transaction |
@@ -591,7 +600,7 @@ that tunnel.
   name offers, are left out. `provenance` names the node that answered and whether it proved the answer, at the oldest block
   any record was read at; a name with no record answers none, from `Orivon`, unproven, and a name that cannot be one is
   `invalid`. A test build's fixture names say `fixture` and are never proven.
-- **`NAMES_0_2`** answers `resolve` as `NAMES_0_1` does. `setRecord` is served by no shipped integration: an integration that answers sites is refused the person's keys, so the ENS resolver only reads and answers a site's `setRecord` `unavailable` in fixed words (`src/packages/ens/integration/answers.ts`). A `.eth` name is changed on the record page of the ENS package (`src/packages/ens/records/`), a `dashboard` integration that answers no code: it reads who controls the name and which resolver it has from the person's Ethereum nodes (`manager.ts`), builds `setContenthash` in the form that resolver takes, and asks the person's wallet to sign it as the site it is, on the sheet that reads the call as the resolver's declared one (`contracts` of the resolver's declaration). The signed bytes are compared with the transaction built before they are sent through `ETH_NET_0_1`. A name the account does not control answers `not-manager`, a name with no resolver `no-resolver`, Not now `declined`, each as a value with nothing sent; a name it cannot judge is `unavailable` in one of five fixed sentences (`src/packages/ens/records/manager-words.ts`).
+- **`NAMES_0_2`** answers `resolve` as `NAMES_0_1` does. `setRecord` is served by no shipped integration: an integration that answers sites is refused the person's keys, so the ENS resolver only reads. No question is put for a site's `setRecord` while every resolver that could answer only reads, as this one does: it is answered `unavailable` at once, in fixed words (`src/packages/ens/integration/answers.ts`). A `.eth` name is changed on the record page of the ENS package (`src/packages/ens/records/`), a `dashboard` integration that answers no code: it reads who controls the name and which resolver it has from the person's Ethereum nodes (`manager.ts`), builds `setContenthash` in the form that resolver takes, and asks the person's wallet to sign it as the site it is, on the sheet that reads the call as the resolver's declared one (`contracts` of the resolver's declaration). The signed bytes are compared with the transaction built before they are sent through `ETH_NET_0_1`. A name the account does not control answers `not-manager`, a name with no resolver `no-resolver`, Not now `declined`, each as a value with nothing sent; a name it cannot judge is `unavailable` in one of five fixed sentences (`src/packages/ens/records/manager-words.ts`).
 - **`CRYPTO_ACCESS_0_1.supported`** lists the codes of the cryptocurrencies the browser has an active integration for,
   and is empty while it has none. The provider is a core one, so a provider an integration adds under the code is
   never asked, whatever order the person chose.

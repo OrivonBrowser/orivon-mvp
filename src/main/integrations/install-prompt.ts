@@ -291,16 +291,16 @@ export function describeInstall (model: PromptModel, list: readonly PromptItem[]
   const single = list.length === 1 ? list[0] : undefined
   const checked = checkedFact(list)
   const connection = connectionFact(list)
-  // The panel keeps the first MAX_FACTS: what a person decides on comes before the line that says nothing is used.
+  // The panel keeps the first MAX_FACTS: what a person decides on comes first, and the left-off uses, the one list a declaration can lengthen, after the ratings.
   const facts = [
     ...(model.source === undefined ? [] : [UNPACKED_SOURCE_FACT]),
     ...warningFacts(model.score.warnings ?? []),
     ...walletAndWebFacts(list),
-    ...leftOffFacts(list),
     scoreFact(model.score),
     ...(checked === undefined ? [] : [checked]),
     ...(connection === undefined ? [] : [connection]),
     ...(built.some((entry) => entry.shown !== entry.base) ? [softenedLine(display, model.score.badge)] : []),
+    ...leftOffFacts(list),
     ...(list.some((item) => item.uses.length > 0) ? [] : ['Uses from your browser: none'])
   ]
   const choices = built.map((entry, index): QuestionChoice => {

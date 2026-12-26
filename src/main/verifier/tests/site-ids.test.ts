@@ -634,6 +634,27 @@ describe('whether an integration was handed the site\'s id', () => {
   })
 })
 
+describe('the salt the ids are made with, unreadable', () => {
+  const broken = (): SiteIds => new SiteIds(dir, () => { throw new Error('the salt cannot be read') }, () => {})
+
+  it('stops no Delete and no removal, since no id can be named, and refuses a call for one', () => {
+    const ids = broken()
+    expect(() => { ids.end(SITE) }).not.toThrow()
+    expect(() => { ids.endOwn(MIDDLE) }).not.toThrow()
+    expect(() => ids.hand(HOST, { owner: SITE })).toThrow(expect.objectContaining({ code: 'unavailable' }))
+  })
+
+  it('leaves a Delete of a site retiring its partition, telling the stamps and writing it down', () => {
+    writeFileSync(join(dir, 'key-scope-salt'), 'not a salt')
+    const store = new VerifierStore(dir)
+    const told: string[] = []
+    store.codePartitions.onRetired = (stamp) => { told.push(stamp) }
+    store.codePartitions.retire(SITE)
+    expect(told.length).toBeGreaterThan(0)
+    expect(new VerifierStore(dir).codePartitions.generationOf(SITE)).toBe(1)
+  })
+})
+
 describe('a Delete on which the person unticked the id box', () => {
   const retiredKeeping = (store: VerifierStore): void => { store.codePartitions.retire(SITE, undefined, { keepId: true }) }
 

@@ -14,6 +14,7 @@ import { isQuiet, withQuiet } from '../../loader/update-offer.js'
 import { canonicalContentId } from '../../standards/content-id.js'
 import { updateTrust } from '../../trust/app-update-trust.js'
 import type { UnverifiedReason } from '../../trust/app-update-trust.js'
+import type { MixWarning } from '../../trust/score-mix.js'
 import { originHost } from '../../trust/home-line.js'
 import { scoreIdOf } from '../../trust/score-provider.js'
 import type { ProviderVerdict } from '../../trust/score-provider.js'
@@ -41,6 +42,8 @@ export interface UpdateOffer {
   readonly level: number | undefined
   readonly verified: boolean
   readonly reasons: readonly UnverifiedReason[]
+  /** What the Web3 Score providers warn of the offered version, shown with every question about it. */
+  readonly warnings?: readonly MixWarning[]
   /** The `domain` the new manifest names: information, and the check only when the evaluation lists no names. */
   readonly newDomain: string | undefined
   /** The name the app is shown at, which the offered version's evaluation must list to be verified. */
@@ -73,11 +76,14 @@ export interface UpdateCover {
   reloadThenEnd: () => void
 }
 
+/** The first provider's verdict, with what every provider that is on warns about the same content. */
+export type OfferedVerdict = ProviderVerdict & { readonly warnings?: readonly MixWarning[] }
+
 export interface AppUpdatesDeps {
   /** What installing an applied update goes through: the three questions an update can still raise. `offerUpdate` is this file's own, set by the caller. */
   readonly outcome: UpdateOutcomeDeps
   /** The chosen provider's verdict on a page identifier of the app at `origin`, asked with no wait, and by the way that app's own requests take. */
-  readonly verdictFor: (id: string | undefined, origin: string) => Promise<ProviderVerdict>
+  readonly verdictFor: (id: string | undefined, origin: string) => Promise<OfferedVerdict>
   readonly prompts: UpdatePrompts
   /** Covers every tab showing `origin`, in any window, the moment the person has said yes (`UpdateCover`). */
   readonly coverTabs: (origin: string, offer: UpdateOffer) => UpdateCover
@@ -153,7 +159,8 @@ export function createAppUpdates (deps: AppUpdatesDeps): AppUpdates {
       shownAt: at,
       newDomain: result.manifest.domain,
       originHost: originHost(origin),
-      pointersVerified: result.pointersVerified
+      pointersVerified: result.pointersVerified,
+      ...(verdict.warnings === undefined ? {} : { warnings: verdict.warnings })
     })
     return {
       origin,
@@ -166,6 +173,7 @@ export function createAppUpdates (deps: AppUpdatesDeps): AppUpdates {
       level: verdict.status === 'judged' ? verdict.evaluation.trustlessity.level : undefined,
       verified: trust.verified,
       reasons: trust.verified ? [] : trust.reasons,
+      ...(verdict.warnings === undefined || verdict.warnings.length === 0 ? {} : { warnings: verdict.warnings }),
       newDomain: result.manifest.domain,
       shownName: at.kind === 'name' ? at.name : originHost(origin),
       ...(unproven === undefined ? {} : { unprovenBy: unproven })

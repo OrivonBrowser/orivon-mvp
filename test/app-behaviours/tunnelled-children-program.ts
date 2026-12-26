@@ -24,6 +24,9 @@ process.on('message', (message: unknown) => {
     const told: ChildTold = {
       fetch: await outcome(async () => await (await fetch(`${ask.site}/from-the-child`, { method: 'POST', body: 'sent by the child' })).text()),
       third: await outcome(async () => await (await fetch(ask.third)).text()),
+      ungranted: await outcome(async () => String((await fetch(ask.ungranted)).status)),
+      moved: await outcome(async () => await (await fetch(`${ask.site}/moved`)).text()),
+      away: await outcome(async () => String((await fetch(`${ask.site}/away`)).status)),
       webSocket: await outcome(async () => await viaWebSocket(ask)),
       socket: await outcome(async () => await viaSocket(ask))
     }

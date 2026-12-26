@@ -219,8 +219,12 @@ export interface UseAuthorization {
   release (): void
 }
 
-/** A call the router started under a daily budget: it says what the call used when the call is over. */
+/** A call the router started under a daily budget: it says what the call may use while it runs, and what it used when the call is over. */
 export interface BudgetTicket {
+  /** The most this call may use, held against the budget until it is counted or released: a further call is refused once the day and the held amounts reach it. */
+  hold (amount: number): void
+  /** Lets go of what is held: the call used nothing, or is over. */
+  release (): void
   /** Adds what the call used to today's total, once: a second call does nothing. A call that is never counted used nothing. */
   count (amount: number): void
 }
@@ -394,10 +398,10 @@ export interface BrokerUseMethods {
    * Every row any site, integration or extension holds on `code`, on a profile of it or on a lower minor it serves, for a
    * standard whose definition is removed: a grant remembered on it would otherwise meet whatever module later defines the same
    * code. Main's alone, no transport calls it. Every principal is tried; throws `internal`, after the last, when the disk
-   * refused one or could not list the stored ones, and a second call finishes the rest.
+   * refused one or could not list the stored ones, and a second call finishes the rest. `givenBack` is filled with how to give each website its rows again.
    */
-  forgetCodeEverywhere (code: string): void
-  /** The sites that hold a grant of exactly `code`, remembered or this-time. Main's alone, for finding what an Account's removal reaches; no transport calls it. */
+  forgetCodeEverywhere (code: string, givenBack?: Array<() => void>): void
+  /** The sites that hold a grant of `code` or of a profile of it, remembered or this-time. Main's alone, for finding what an Account's removal reaches; no transport calls it. */
   holders (code: string): readonly string[]
   /**
    * Changes the daily budget of a metered group a holder has been granted: a site's, given by its origin, or an integration's, given by
@@ -408,7 +412,7 @@ export interface BrokerUseMethods {
   readonly budgets: UseBudgets
   /** The principals of the integrations that hold a code grant now, remembered or this-time, whether or not any record names them. Main's alone, for finding what a set-aside of records this version cannot read frees; no transport calls it. Throws `internal` when the stored ones could not be listed. */
   integrationPrincipals (): readonly Principal[]
-  /** One group, or every group of the code when `group` is absent; whether anything was removed. */
+  /** One group, or every group of the code and of its profiles when `group` is absent; whether anything was removed. */
   revoke (origin: string, code: string, group?: string): boolean
   /**
    * The person let a page that came over `under` keep a grant they gave while the files were checked: the row is kept as it is, with that word, so a load over that

@@ -1,7 +1,7 @@
 // The first request a session makes for a name on the integration path is stamped before Chromium connects, and only a name a front decided as the
 // verifier's may carry the verifier's marks: with no decision yet that request would go out unmarked and be read as the shared identity's. The gate
 // has the front decide first: it opens a connection to the host (which the session's front answers by asking the name chain), and waits until the decision
-// is recorded or the front noted why it refused. Pure over the calls it is handed; the Electron-bound wiring is in `partition-stamp.ts`.
+// is recorded or the front noted why it refused; where no front could be asked, it does not wait. Pure over the calls it is handed; the Electron-bound wiring is in `partition-stamp.ts`.
 
 /** The longest a request waits for its host's first decision: a name chain may take seconds, and a connection waits as long. */
 export const DECISION_WAIT_MS = 30_000
@@ -14,8 +14,8 @@ const GIVEN_UP_MS = 10_000
 export const canBeDecided = (host: string): boolean => !host.startsWith('.') && !host.endsWith('.') && !host.includes('..')
 
 export interface DecisionGateDeps {
-  /** Has the front the session's setting names for `host` decide it, by asking it for a connection; resolves when the front answered or the attempt failed. */
-  readonly connect: (session: object, host: string) => Promise<void>
+  /** Has the front the session's setting names for `host` decide it, by asking it for a connection; resolves when the front answered or the attempt failed, and with `false` when no front was asked, so that no decision is coming. */
+  readonly connect: (session: object, host: string) => Promise<boolean | void>
   /** Whether a front noted a refusal for `host`, which no decision follows. */
   readonly refused: (host: string) => boolean
   readonly now?: () => number
@@ -60,7 +60,7 @@ export function createDecisionGate (deps: DecisionGateDeps): DecisionGate {
       if (wait === undefined) {
         wait = (async () => {
           const until = now() + DECISION_WAIT_MS
-          await deps.connect(session, host).catch(() => undefined)
+          if (await deps.connect(session, host).catch(() => undefined) === false) return
           while (decided() === undefined && !deps.refused(host) && now() < until) await sleep(POLL_MS)
           if (decided() === undefined) { sweep(gave); gave.set(key, now()) }
         })().finally(() => { own.delete(key) })

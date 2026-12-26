@@ -16,8 +16,8 @@ import { ipfsContent, swarmContent } from '../../../resolution/tests/content-poi
 
 const P = 'https://top.example'
 const ON: LoadChoice = { crossCheck: true }
-const ipfsRecord: NameRecord = { type: 'contenthash', pointer: ipfsContent('bafkqaaa'), provenance: { via: 'fixture' } }
-const swarmRecord: NameRecord = { type: 'bzz', key: 'content.bzz', pointer: swarmContent('bafkqaab'), provenance: { via: 'fixture' } }
+const ipfsRecord: NameRecord = { type: 'contenthash', pointer: ipfsContent('bafkreigh2akiscaildcqabsyg3dfr6chu3fgpregiymsck7e7aqa4s52zy'), provenance: { via: 'fixture' } }
+const swarmRecord: NameRecord = { type: 'bzz', key: 'content.bzz', pointer: swarmContent('bafkreigh2akiscaildcqabsyg3dfr6chu3fgpregiymsck7e7aqa4s52zy'), provenance: { via: 'fixture' } }
 const httpsRecord: NameRecord = { type: 'https', key: 'content.https', pointer: { kind: 'url', scheme: 'https', url: 'https://site.example/' }, provenance: { via: 'fixture' } }
 const sitesWithSwarm = (registry: ProtocolRegistry, now?: () => number): Sites => sitesOf(registry, now, undefined, undefined, undefined, undefined, WITH_SWARM)
 const digestOf = (text: string): string => createHash('sha256').update(text).digest('hex')
@@ -35,9 +35,11 @@ function rig (records: readonly NameRecord[], rows: readonly string[]) {
     supports: () => true,
     mount: async (_name, mounted, _signal, partition) => {
       state.mounts.push({ row, record: mounted[0] as NameRecord, partition })
+      const pointer = mounted[0]?.pointer
       const site: MountedSite = {
         gatherer: row,
-        root: undefined,
+        // Content read through its row is named by the record; a server's files are not.
+        root: pointer?.kind === 'content' ? { identity: pointer.identity } : undefined,
         pointers: [],
         ddoc: () => ({ status: 'met', refusals: [] }),
         open: async (path): Promise<GatheredFile> => ({ servedPath: path, size: 3, body: (async function * () { yield new TextEncoder().encode(state.files[row]?.[path] ?? '') })() })

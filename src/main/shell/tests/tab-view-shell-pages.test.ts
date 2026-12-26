@@ -153,3 +153,25 @@ describe('a tab asked to go to the shell\'s own scheme', () => {
     }
   })
 })
+
+describe('a tab whose page is replaced by an error page', () => {
+  it('ends the visit of the origin it left', () => {
+    const dropOrigin = vi.fn(async () => {})
+    const endVisit = vi.fn(async () => {})
+    const broker = { dropOrigin, endVisit, app: { isRegisteredSync: () => false, hasGrantsSync: () => false } }
+    const contentView = { children: [] as unknown[], addChildView: vi.fn(), removeChildView: vi.fn() }
+    const manager = new TabManager(contentView as never, () => ({ x: 0, y: 0, width: 800, height: 600 }), vi.fn(), DASHBOARD_URL, { broker } as unknown as SubsystemContext)
+    manager.createTab('https://visit.example/')
+    const view = createdViews[0] as FakeView
+    view.webContents.emit('did-navigate', {}, 'https://visit.example/')
+
+    // A cancelled load leaves the page where it was.
+    view.webContents.emit('did-fail-load', {}, -3, '', 'https://gone.example/', true)
+    expect(dropOrigin).not.toHaveBeenCalled()
+
+    view.webContents['getURL'] = vi.fn(() => 'https://gone.example/')
+    view.webContents.emit('did-fail-load', {}, -105, '', 'https://gone.example/', true)
+    expect(dropOrigin).toHaveBeenCalledWith('https://visit.example')
+    expect(endVisit).toHaveBeenCalledWith('https://visit.example')
+  })
+})

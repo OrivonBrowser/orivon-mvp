@@ -21,6 +21,7 @@ export function installRoutedCore (
   isAppTab: boolean,
   target: FetchRouteTarget = typeof window === 'undefined' ? {} : window as unknown as FetchRouteTarget
 ): void {
+  'strict in the page'
   if (!isAppTab) return
   const slot = (target as Record<symbol, RoutedSlot | undefined>)[Symbol.for('orivon.routed-network')]
   if (slot?.wire === undefined || slot.dial === undefined) return
@@ -120,23 +121,28 @@ export function installRoutedCore (
     return { bytes: new Uint8Array(await carrier.arrayBuffer()), type: carrier.headers.get('content-type') ?? undefined }
   }
 
-  async function send (socket: RoutedSocket, request: RoutedRequest, head: Uint8Array, body: ExtractedBody | undefined, host: string): Promise<void> {
+  /** Writes one request. A refused write is answered, not thrown, with whether the peer took anything before it: an answer may be there to read. */
+  async function send (socket: RoutedSocket, request: RoutedRequest, head: Uint8Array, body: ExtractedBody | undefined, host: string): Promise<{ readonly error: unknown, readonly began: boolean } | undefined> {
     const bytes = body?.bytes ?? new Uint8Array(0)
-    if (head.byteLength + bytes.byteLength <= UPLOAD_PIECE_BYTES) {
-      const whole = new Uint8Array(head.byteLength + bytes.byteLength)
-      whole.set(head)
-      whole.set(bytes, head.byteLength)
-      await guarded(socket, request, socket.write(whole), host)
-    } else {
-      await guarded(socket, request, socket.write(head), host)
-      for (let at = 0; at < bytes.byteLength; at += UPLOAD_PIECE_BYTES) {
-        const piece = bytes.slice(at, at + UPLOAD_PIECE_BYTES)
-        await guarded(socket, request, socket.write(piece), host)
-        request.onUploadProgress?.(at + piece.byteLength, bytes.byteLength)
+    let began = false
+    const put = async (piece: Uint8Array): Promise<void> => { await guarded(socket, request, socket.write(piece), host); began = true }
+    try {
+      if (head.byteLength + bytes.byteLength <= UPLOAD_PIECE_BYTES) {
+        const whole = new Uint8Array(head.byteLength + bytes.byteLength)
+        whole.set(head)
+        whole.set(bytes, head.byteLength)
+        await put(whole)
+        if (bytes.byteLength > 0) request.onUploadProgress?.(bytes.byteLength, bytes.byteLength)
+      } else {
+        await put(head)
+        for (let at = 0; at < bytes.byteLength; at += UPLOAD_PIECE_BYTES) {
+          const piece = bytes.slice(at, at + UPLOAD_PIECE_BYTES)
+          await put(piece)
+          request.onUploadProgress?.(at + piece.byteLength, bytes.byteLength)
+        }
       }
-      return
-    }
-    if (bytes.byteLength > 0) request.onUploadProgress?.(bytes.byteLength, bytes.byteLength)
+    } catch (error) { return { error, began } }
+    return undefined
   }
 
   async function read (socket: RoutedSocket, request: RoutedRequest, host: string): Promise<Uint8Array | undefined> {
@@ -213,17 +219,46 @@ export function installRoutedCore (
     const response = new Response(body, { status: head.status, statusText: head.statusText, headers })
     const finalUrl = new URL(url.href)
     finalUrl.hash = ''
-    Object.defineProperty(response, 'url', { value: finalUrl.href, configurable: true })
+    return keeping(response, finalUrl.href, redirected)
+  }
+
+  /** Puts what a routed response adds on it and on every clone of it: the platform's clone copies none of these. */
+  function keeping (response: Response, url: string, redirected: boolean, type?: ResponseType): Response {
+    Object.defineProperty(response, 'url', { value: url, configurable: true })
     Object.defineProperty(response, 'redirected', { value: redirected, configurable: true })
+    if (type !== undefined) Object.defineProperty(response, 'type', { value: type, configurable: true })
+    const platformClone = response.clone
+    Object.defineProperty(response, 'clone', { value: () => keeping(platformClone.call(response), url, redirected, type), writable: true, configurable: true })
     return response
   }
 
   /** A `redirect: 'manual'` answer, shaped like the platform's opaque-redirect response: status 0, no headers, no body. */
   function opaqueRedirect (url: URL): Response {
-    const response = Response.error()
-    Object.defineProperty(response, 'type', { value: 'opaqueredirect', configurable: true })
-    Object.defineProperty(response, 'url', { value: url.href.replace(/#.*$/, ''), configurable: true })
-    return response
+    return keeping(Response.error(), url.href.replace(/#.*$/, ''), false, 'opaqueredirect')
+  }
+
+  /**
+   * Subresource Integrity, as the platform's fetch applies it: of the hashes listed, those of the strongest algorithm
+   * count, and the whole body must match one of them before the app gets the response. Text naming no known hash checks
+   * nothing.
+   */
+  async function verified (request: RoutedRequest, response: Response): Promise<Response> {
+    let bits = 0
+    let digests: string[] = []
+    for (const item of (request.integrity ?? '').split(/\s+/)) {
+      const match = /^sha-?(256|384|512)-([A-Za-z0-9+/_-]+)={0,2}(?:\?.*)?$/i.exec(item)
+      if (match === null || Number(match[1]) < bits) continue
+      if (Number(match[1]) > bits) { bits = Number(match[1]); digests = [] }
+      digests.push(match[2]!.replace(/-/g, '+').replace(/_/g, '/'))
+    }
+    if (bits === 0) return response
+    if (response.type === 'opaqueredirect') throw wire.networkError(`${request.url.host}: a redirect cannot be checked against integrity`)
+    const { url, redirected } = response
+    const bodiless = response.body === null
+    const content = await response.arrayBuffer()
+    const digest = btoa(String.fromCharCode(...new Uint8Array(await crypto.subtle.digest(`SHA-${bits}`, content)))).replace(/=+$/, '')
+    if (!digests.includes(digest)) throw wire.networkError(`${request.url.host}: the content does not match the integrity given`)
+    return keeping(new Response(bodiless ? null : content, response), url, redirected)
   }
 
   async function exchange (req: RoutedRequest): Promise<Response | undefined> {
@@ -241,13 +276,18 @@ export function installRoutedCore (
         // app was never granted fails here rather than going native mid-chain.
         // A pooled connection was checked when it was dialled, and the broker
         // closes it when the grant or the route that allowed it ends.
-        const socket = await dial.open(url, req.signal, hop === 0, keeps && !again)
+        const socket = await dial.open(url, req.signal, hop === 0, keeps && !again, req.unresolved)
         if (socket === undefined) return undefined
         try {
           if (bodySource !== undefined && bodySource !== null && body === undefined) body = await extract(bodySource)
-          await send(socket, req, wire.requestHead(method, url, headers, body), body, url.host)
+          const refused = await send(socket, req, wire.requestHead(method, url, headers, body), body, url.host)
+          // A server may answer and close while the body is still being sent: its answer is read before the write's error counts.
+          // A request with no body, or one a kept connection took nothing of, has no such answer.
+          if (refused !== undefined && ((body?.bytes.byteLength ?? 0) === 0 || (socket.stale && !refused.began))) throw refused.error
           const received = await wire.readHead(async () => await read(socket, req, url.host), new Uint8Array(0))
-          const head = { ...received, keepAlive: received.keepAlive && keeps }
+            .catch((error: unknown) => { throw refused === undefined ? error : refused.error })
+          // A connection whose request was cut short carries no other.
+          const head = { ...received, keepAlive: received.keepAlive && keeps && refused === undefined }
           if (!REDIRECT_STATUSES.includes(head.status)) return respond(socket, req, head, method, url, hop > 0)
           if (req.redirect === 'error') throw wire.networkError(`${url.host} redirected, and the request said redirect: 'error'`)
           if (req.redirect === 'manual') { conclude(socket, head, bodyEnded(head)); return opaqueRedirect(url) }
@@ -283,7 +323,8 @@ export function installRoutedCore (
   /** Every entry point (fetch, XHR, EventSource) comes through here, the dial included. */
   async function request (req: RoutedRequest): Promise<Response | undefined> {
     try {
-      return await exchange(req)
+      const response = await exchange(req)
+      return response === undefined ? undefined : await verified(req, response)
     } catch (error) {
       reportFailure(req, error)
       throw error

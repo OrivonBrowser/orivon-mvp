@@ -386,15 +386,17 @@ describe('the loading-screen overlay', () => {
       expect(showing(handler, { url: `https://ipfs.orivon/${labelOf(25)}/`, startedAt: 7000, route: 'nym' })).toMatchObject(OPENING)
     })
 
-    it('does not show the failed end of the load it followed once a newer navigation covers: that load was aborted', () => {
+    it('goes back to the page being opened when the load it followed was aborted by the newer navigation it covers, and never says it failed', () => {
       const { handler, send } = rig()
       showing(handler, { url: urlOf(24), startedAt: 1000 })
       recordLoadProgress(hostOf(24), `https://${hostOf(24)}`, 'direct', steps(1100))
       showing(handler, { url: urlOf(24), startedAt: 5000 })
       recordLoadProgress(hostOf(24), `https://${hostOf(24)}`, 'direct', steps(1100, { ended: 'failed' }))
-      expect(send).toHaveBeenCalledTimes(1)
-      recordLoadProgress(hostOf(24), `https://${hostOf(24)}`, 'direct', steps(5100))
       expect(send).toHaveBeenCalledTimes(2)
+      expect(send).toHaveBeenLastCalledWith({ type: 'steps', steps: expect.objectContaining({ steps: OPENING.steps.steps }) })
+      recordLoadProgress(hostOf(24), `https://${hostOf(24)}`, 'direct', steps(5100))
+      expect(send).toHaveBeenCalledTimes(3)
+      expect(send).toHaveBeenLastCalledWith({ type: 'steps', steps: steps(5100) })
     })
 
     it('shows no steps again for a newer navigation when none had been told, and takes the load that started with it', () => {

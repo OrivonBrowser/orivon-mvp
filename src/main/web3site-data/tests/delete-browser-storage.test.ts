@@ -6,7 +6,7 @@ vi.mock('electron', () => ({ app: { getPath: vi.fn(() => '/nowhere') }, session:
 
 const { removeHostCookies } = await import('../../site-storage/site-storage-runner.js')
 import type { CopySession } from '../../site-storage/site-storage-runner.js'
-import { browserStorageStep, deleteSiteData } from '../delete-site-data.js'
+import { browserStorageStep, deleteSiteData, ownPartitions } from '../delete-site-data.js'
 
 const ORIGIN = 'https://docs.example.com'
 
@@ -111,5 +111,45 @@ describe('the step that clears a site\'s browser storage', () => {
     expect(cleared).not.toHaveBeenCalled()
     await deleteSiteData({ refusals: [], steps: [step([fakeSession()], undefined, cleared)] }, ORIGIN)
     expect(cleared).toHaveBeenCalledExactlyOnceWith(ORIGIN)
+  })
+})
+
+describe('the storage step, for the pages the site showed inside itself', () => {
+  it('clears each of their sessions whole', async () => {
+    const shown = fakeSession([cookie('signed-in', 'mail.example.com')])
+    const step = browserStorageStep({ ownSession: () => undefined, sharedSessions: () => [], shownSessions: () => [shown], removeCookies: removeHostCookies, cleared: () => {} })
+    await step.run(ORIGIN)
+    expect(shown.clears).toEqual([undefined])
+    expect(shown.jar).toEqual([])
+  })
+})
+
+describe('which origins have a partition of their own to clear', () => {
+  const none = { onDisk: () => false, pinned: async () => [] as string[] }
+
+  it('is still known when the clear is tried again, after the pin that said so is gone', async () => {
+    let pinned = [ORIGIN]
+    const partitions = ownPartitions({ ...none, pinned: async () => pinned })
+    expect(await partitions.has(ORIGIN)).toBe(true)
+    pinned = []
+    expect(await partitions.has(ORIGIN)).toBe(true)
+    partitions.cleared(ORIGIN)
+    expect(await partitions.has(ORIGIN)).toBe(false)
+  })
+
+  it('keeps an origin a handler was serving until it is cleared', async () => {
+    const partitions = ownPartitions(none)
+    partitions.served(ORIGIN)
+    expect(await partitions.has(ORIGIN)).toBe(true)
+    expect(await partitions.has(ORIGIN)).toBe(true)
+  })
+
+  it('finds a partition on disk whether or not the pins can be read', async () => {
+    const partitions = ownPartitions({ onDisk: () => true, pinned: async () => { throw new Error('unreadable') } })
+    expect(await partitions.has(ORIGIN)).toBe(true)
+  })
+
+  it('has none for an origin nothing names, so none is made to be cleared', async () => {
+    expect(await ownPartitions(none).has(ORIGIN)).toBe(false)
   })
 })

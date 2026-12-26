@@ -5,13 +5,14 @@ import { FIXTURE_ACCOUNT_ID } from './test-account.js'
 import { describe, expect, it } from 'vitest'
 import type { AccountIntegration } from '../../../contracts/index.js'
 import type { IntegrationEntry } from '../../../integrations/registry-model.js'
-import { choiceFor } from '../../../wallet/address-groups.js'
+import { choiceFor, setSiteChoice } from '../../../wallet/address-groups.js'
 
 import { addressText, shortAddress } from '../address-views.js'
 import { createConnections } from '../connections.js'
 import { createIntegrationAccount } from '../integration-account.js'
 import { ACCOUNT_DESCRIPTORS } from '../../../packages/wallet/integration/declaration.js'
 import { applyChoices } from '../site-choice.js'
+import { createDoorAlso } from '../page-door-also.js'
 import { createWalletConnect } from '../wallet-connect.js'
 import { createWalletEvents } from '../wallet-events.js'
 import { createWalletService } from '../wallet-service.js'
@@ -66,6 +67,16 @@ describe('the question when more than one Account could answer', () => {
     expect(new Set(offer?.accounts?.offers.map((choice) => choice.address)).size).toBe(2)
     expect(offer?.lines).toEqual([])
     expect(offer?.lists).toBeUndefined()
+  })
+
+  it('still names an address a door adds, as that of the account picked', async () => {
+    const { deps, connections } = await twoAccounts()
+    const also = createDoorAlso()
+    const connect = createWalletConnect({ ...deps, connections, also })
+    also.note(SITE, 'ETH_0_1', 'Ethereum', [{ label: 'Ordinals address', address: 'bc1pexampleordinalsaddress' }])
+    const offer = await connect.offer(SITE, 'shop.example', ROWS, ASKED)
+    expect(offer?.accounts).toBeDefined()
+    expect(offer?.lines).toEqual([expect.stringMatching(/^Ethereum.* also gives the Ordinals address of the account picked$/)])
   })
 
   it('names each account by a word of its own that is the same in every offer, and never by the Account\'s own id', async () => {
@@ -159,5 +170,32 @@ describe('what is kept when the Account was picked', () => {
     expect(await applyChoices(deps, SITE, new Map([['ETH_0_1', { account: { entryId: 'https://nobody.example#x', accountId: 'one' } }]]), 'x')).toBe('refused')
     expect(await applyChoices(deps, SITE, new Map([['ETH_0_1', { dropList: true as const }]]), 'x')).toBe('refused')
     expect(choiceFor(triage.state(), SITE, 'ETH_0_1')).toBeUndefined()
+  })
+})
+
+describe('a site whose chosen Account is not installed any more', () => {
+  it('is offered the Accounts that are there, and asked rather than answered unasked', async () => {
+    const { connect, triage } = await twoAccounts()
+    expect(triage.edit((state) => setSiteChoice(state, { principal: SITE, code: 'ETH_0_1', groupId: 'main', accountEntryId: 'https://gone.example#acct', accountId: 'one' })).ok).toBe(true)
+    const offer = await connect.offer(SITE, 'shop.example', ROWS, { unlock: true, autoConnectOn: true })
+    expect(offer?.accounts?.offers).toHaveLength(2)
+    expect(offer?.silent).toBe(false)
+  })
+
+  it('keeps that choice while the question is open or refused, and lets go of it once the person allows', async () => {
+    const { connect, triage } = await twoAccounts()
+    expect(triage.edit((state) => setSiteChoice(state, { principal: SITE, code: 'ETH_0_1', groupId: 'main', accountEntryId: 'https://gone.example#acct', accountId: 'one' })).ok).toBe(true)
+    const offer = await connect.offer(SITE, 'shop.example', ROWS, ASKED)
+    await offer?.settle('asked', { codes: [], separate: false })
+    expect(choiceFor(triage.state(), SITE, 'ETH_0_1')?.accountEntryId).toBe('https://gone.example#acct')
+    await offer?.settle('asked', { codes: ['ETH_0_1'], separate: false })
+    expect(choiceFor(triage.state(), SITE, 'ETH_0_1')?.accountEntryId).not.toBe('https://gone.example#acct')
+  })
+
+  it('keeps the choice of an Account that is installed', async () => {
+    const { connect, triage } = await twoAccounts()
+    expect(triage.edit((state) => setSiteChoice(state, { principal: SITE, code: 'ETH_0_1', groupId: 'main', accountEntryId: ENTRY, accountId: 'one' })).ok).toBe(true)
+    await connect.offer(SITE, 'shop.example', ROWS, ASKED)
+    expect(choiceFor(triage.state(), SITE, 'ETH_0_1')?.accountEntryId).toBe(ENTRY)
   })
 })

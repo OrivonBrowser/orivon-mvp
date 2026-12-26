@@ -55,12 +55,13 @@ export const setupSheetOverlay: OverlayDef = {
   surface: 'panel',
   focus: 'take',
   layer: 'bar',
+  question: true,
   // The address in the bar is the app that was not opened, so it changing is not the person leaving: the
   // tab's screens take the sheet away when the tab starts a navigation of its own.
   closeOn: { blur: false, tabSwitch: true, navigation: false, layout: false },
   keep: 'fresh',
   height: { min: 220, max: 420 },
-  attach: ({ window }: OverlayWindow): OverlayHandler => {
+  attach: ({ window, services }: OverlayWindow): OverlayHandler => {
     let shown: SetupSheetView | undefined
     /** The note of the failure the sheet on screen is about. */
     let problem: string | undefined
@@ -72,7 +73,8 @@ export const setupSheetOverlay: OverlayDef = {
         problem = undefined
         if (!isBody(payload)) return undefined
         const { problem: failure, ...body } = payload
-        problem = failure === undefined ? undefined : noted.once(body.token, () => noteProblem(failure))
+        // A kiosk opens no page of Orivon's own, so no report is offered there.
+        problem = failure === undefined || services.kiosk ? undefined : noted.once(body.token, () => noteProblem(failure))
         shown = { ...body, canReport: problem !== undefined }
         return shown
       },

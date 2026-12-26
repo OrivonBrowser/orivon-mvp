@@ -2,6 +2,7 @@
 // each searches, is the registry's, handed in once through `useEngineSource`: the engines the browser ships and the ones a site added are search
 // integrations, and nothing here tells one from the other. With no engine open nothing is searched. Pure: no Electron, no Node.
 import { parsePrincipal } from '../../broker/policy/principal.js'
+import { queryChoosesServer } from '../../loader/manifest/integration-types.js'
 
 /** An engine of a search integration whose row is on: the browser's own or a site's, read from the same declaration. */
 export interface OpenEngine {
@@ -103,8 +104,7 @@ export function isValidSearchTemplate (template: string): boolean {
   if (template.length > MAX_TEMPLATE_LENGTH || !template.includes('%s')) return false
   const schemeEnd = template.indexOf('://')
   if (schemeEnd === -1) return false
-  const authority = template.slice(schemeEnd + 3).split(/[/?#]/, 1)[0] ?? ''
-  if (authority.includes('%s')) return false
+  if (queryChoosesServer(template)) return false
   let url: URL
   try {
     url = new URL(template.split('%s').join('x'))

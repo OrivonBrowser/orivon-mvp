@@ -77,7 +77,7 @@ export interface ProtocolIntegration extends IntegrationBase {
   readonly type: 'protocol'
   /** Each a lower-case letter, then lower-case letters and digits, at most 31 characters in all (it becomes a host label). */
   readonly schemes: readonly string[]
-  /** A name under a top-level domain the browser serves (`.eth`) written after the scheme opens that name's own site, never asking this integration. `true` is the only accepted value. */
+  /** A name under a top-level domain the browser serves (`.eth`) written after the scheme opens that name's own site, never asking this integration; a name with a number after it (`name.eth:1`) is this integration's. `true` is the only accepted value. */
   readonly followsNames?: true
   /** Shown over a tab while one of its pages loads, as this integration's words under its name. */
   readonly loadingScreen?: { readonly title: string, readonly detail?: string }

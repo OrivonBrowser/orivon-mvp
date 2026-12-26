@@ -74,7 +74,11 @@ function readRows (db: DatabaseSync): PlaceRow[] {
 export function readFirefoxBookmarks (db: DatabaseSync): SourceBookmarks {
   const rows = readRows(db)
   const kids = new Map<number, PlaceRow[]>()
-  for (const row of rows) kids.set(row.parent, [...kids.get(row.parent) ?? [], row])
+  for (const row of rows) {
+    const siblings = kids.get(row.parent)
+    if (siblings === undefined) kids.set(row.parent, [row])
+    else siblings.push(row)
+  }
   const childrenOf = (row: PlaceRow): readonly PlaceRow[] => kids.get(row.id) ?? []
   const isPage = (row: PlaceRow): boolean => row.type === TYPE_PAGE
   const pageOf = (row: PlaceRow): BookmarkTreeInput => ({ kind: 'url', title: clipTitle(row.title), url: row.url, ...(row.added === undefined || row.added <= 0 ? {} : { added: row.added }) })

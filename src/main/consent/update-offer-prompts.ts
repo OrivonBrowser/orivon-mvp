@@ -10,6 +10,7 @@ import { formatOriginForDisplay } from './grant-prompt-origin.js'
 import type { DialogCaller } from './request-grant.js'
 import { describeFailedUpdate, describeForceUpdate, describeUnverifiedUpdate, describeVerifiedUpdate } from './update-available-render.js'
 import type { UpdateContent } from './update-available-render.js'
+import { warningFacts } from '../../trust/warning-words.js'
 
 const TICK = 'Don\'t ask again for this version'
 
@@ -17,6 +18,7 @@ const TICK = 'Don\'t ask again for this version'
 async function ask (caller: DialogCaller | undefined, offer: UpdateOffer, content: UpdateContent, extra: Pick<QuestionSpec, 'kind' | 'buttons' | 'cancelId'> & Partial<QuestionSpec>, hold: boolean): Promise<{ response: number, checked: boolean } | null> {
   if (caller !== undefined && !caller.stillOn(offer.origin)) return null
   const release = hold ? holdCaller(caller) : () => {}
+  const facts = warningFacts(offer.warnings ?? [])
   try {
     const result = await askCaller(caller, {
       origin: formatOriginForDisplay(offer.origin),
@@ -24,6 +26,7 @@ async function ask (caller: DialogCaller | undefined, offer: UpdateOffer, conten
       title: content.title,
       message: content.message,
       detail: content.detail,
+      ...(facts.length === 0 ? {} : { facts }),
       ...extra
     })
     if (caller !== undefined && !caller.stillOn(offer.origin)) return null

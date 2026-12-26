@@ -1,3 +1,4 @@
+import { readEthPayload } from '../../../coin-lib/eth/eth-decoder.js'
 // The cases of how a signature of ETH_0_1 is rated, run on the Crypto as the browser calls it: `read` with the asking site in `about`. A request the Crypto cannot read is refused,
 // which the browser draws as one it cannot read at Severe.
 import { hexToBytes } from '@noble/hashes/utils.js'
@@ -62,6 +63,11 @@ describe('an Ethereum transaction', () => {
   it('rates a limited approval high and a revoke medium', async () => {
     expect((await eth(call(USDC, '095ea7b3', addressWord(SPENDER), word(5_000_000n)), 'eth-transaction')).risk).toBe('high')
     expect((await eth(call(USDC, '095ea7b3', addressWord(SPENDER), word(0n)), 'eth-transaction')).risk).toBe('medium')
+  })
+
+  it('rates a call that also sends coin no lower than the transfer of it', async () => {
+    const revoke = `0x095ea7b3${addressWord(SPENDER)}${word(0n)}` as const
+    expect((await eth(transaction({ to: USDC, data: revoke, value: 10n ** 18n }), 'eth-transaction')).risk).toBe('high')
   })
 
   it('rates a transferFrom at a contract it does not know severe, since it may move an NFT, and one at a known token high', async () => {
@@ -165,6 +171,13 @@ describe('Permit2 transfers that carry a witness, and a token\'s own authorisati
     expect(screening).toMatchObject({ risk: 'severe', power: idOf(SPENDER) })
   })
 
+  it('does not read a transfer permit of zero as ending an allowance, and keeps the spender rated high', async () => {
+    const request = witnessRequest('PermitWitnessTransferFrom', false)
+    const zero = typed({ ...request, message: { ...request.message, permitted: { token: USDC, amount: '0' } } })
+    expect(readEthPayload(zero)).toMatchObject({ kind: 'permit', headline: expect.stringMatching(/^Let .* spend up to 0 USDC$/) })
+    expect(await eth(zero, 'eth-typed-data')).toMatchObject({ risk: 'high', power: idOf(SPENDER) })
+  })
+
   it('names no contract for typed data it cannot read at Permit2 or at a known token, so neither lends its level', async () => {
     const authorisation = {
       types: { EIP712Domain: [{ name: 'chainId', type: 'uint256' }, { name: 'verifyingContract', type: 'address' }], TransferWithAuthorization: [{ name: 'from', type: 'address' }, { name: 'to', type: 'address' }, { name: 'value', type: 'uint256' }, { name: 'validAfter', type: 'uint256' }, { name: 'validBefore', type: 'uint256' }, { name: 'nonce', type: 'bytes32' }] },
@@ -243,8 +256,9 @@ describe('an Ethereum message', () => {
     }
   })
 
-  it('reads a text that only resembles a sign-in as a message', async () => {
-    expect((await eth(message('app.example wants you to sign in with your Ethereum account:\nnot an address'), 'eth-personal-message')).risk).toBe('medium')
+  it('asks High for a text that opens as a sign-in and is not one, and leaves a mention of signing in as a message', async () => {
+    expect((await eth(message('app.example wants you to sign in with your Ethereum account:\nnot an address'), 'eth-personal-message')).risk).toBe('high')
+    expect((await eth(message('Note: the shop wants you to read this.'), 'eth-personal-message')).risk).toBe('medium')
   })
 })
 

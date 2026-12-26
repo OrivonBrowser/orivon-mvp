@@ -320,6 +320,71 @@ describe('the loading-screen watcher: a first visit owns the cover', () => {
   })
 })
 
+describe('the loading-screen watcher: a tab whose view is replaced while its page loads', () => {
+  /** The view the tab began in, its cover up unless `covered` is false, and the one that replaces it, watched as the shell tells of the swap. */
+  function replaced (covered = true): { s: ReturnType<typeof setup>, next: EventEmitter, begin: (url: string) => void, retire: () => void } {
+    const s = setup()
+    const next = Object.assign(new EventEmitter(), { id: 43 })
+    const deps = { ...s.deps, findTab: () => ({ window: WINDOW, tabId: 't1' }) }
+    watchLoadingScreen(s.contents as unknown as WebContents, deps)
+    start(s, IPFS)
+    s.contents.emit('did-navigate', {}, IPFS)
+    vi.advanceTimersByTime(covered ? SHOW_AFTER_MS : SHOW_AFTER_MS - 1)
+    watchLoadingScreen(next as unknown as WebContents, deps, s.contents as unknown as WebContents)
+    return {
+      s,
+      next,
+      begin: (url) => { next.emit('did-start-navigation', { url, isMainFrame: true, isSameDocument: false }) },
+      retire: () => { start(s, 'about:blank') }
+    }
+  }
+
+  it.each(['before', 'after'])('covers the new view\'s load at once, with its page and its start, when the old one is emptied %s it starts', (order) => {
+    const { s, next, begin, retire } = replaced()
+    if (order === 'before') retire()
+    vi.advanceTimersByTime(20)
+    begin(IPFS)
+    if (order === 'after') retire()
+    expect(s.asks).toHaveLength(2)
+    expect(s.asks[1]?.payload).toEqual({ url: IPFS, startedAt: NAV + SHOW_AFTER_MS + 20, route: 'direct', page: 43 })
+    s.asks[0]?.closed('replaced')
+    expect(s.cancels.every((cancel) => cancel.mock.calls.length === 0)).toBe(true)
+    next.emit('did-navigate', {}, IPFS)
+    next.emit('dom-ready')
+    expect(s.cancels[1]).toHaveBeenCalledTimes(1)
+  })
+
+  it('takes the cover away when the new view goes to an address with no screen', () => {
+    const { s, begin } = replaced()
+    begin(OTHER)
+    expect(s.cancels[0]).toHaveBeenCalledTimes(1)
+    vi.advanceTimersByTime(1000)
+    expect(s.asks).toHaveLength(1)
+  })
+
+  it('takes the cover away when the new view loads nothing: a tab put to sleep', () => {
+    const { s } = replaced()
+    vi.advanceTimersByTime(SHOW_AFTER_MS)
+    expect(s.cancels[0]).toHaveBeenCalledTimes(1)
+  })
+
+  it('waits as for any load when no cover was up, or it had ended by the time the new view starts', () => {
+    const none = replaced(false)
+    none.retire()
+    none.begin(IPFS)
+    expect(none.s.asks).toHaveLength(0)
+    vi.advanceTimersByTime(SHOW_AFTER_MS)
+    expect(none.s.asks).toHaveLength(1)
+
+    const ended = replaced()
+    ended.s.asks[0]?.closed('request')
+    ended.begin(IPFS)
+    expect(ended.s.asks).toHaveLength(1)
+    vi.advanceTimersByTime(SHOW_AFTER_MS)
+    expect(ended.s.asks).toHaveLength(2)
+  })
+})
+
 describe('the loading-screen watcher: why the cover went away', () => {
   function shown (): ReturnType<typeof setup> {
     const s = watched()

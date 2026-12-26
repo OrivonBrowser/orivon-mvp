@@ -4,6 +4,7 @@
 // with no size; it does not decide who may define the code (mayDefine) or
 // whether an integration implements it (conformance).
 
+import { spellHidden } from './decoders/hidden-characters.js'
 import { USE_LIMITS } from '../contracts/index.js'
 import { isGroupId, parseStandardCode } from '../broker/policy/standard-code.js'
 import { SECTIONS, SHARE_GROUP } from './floors.js'
@@ -31,11 +32,11 @@ const MAX_ARGS = 8
 const TOP_REQUIRED = ['format', 'code', 'kind', 'title', 'waitWords', 'description', 'groups', 'functions', 'behaviour']
 const TOP_OPTIONAL = ['browserOnly', 'openToIntegrations', 'coreAnswered', 'keyedBy', 'profiles', 'decoder', 'nodeKind']
 
-/** Checks `input` (parsed JSON) as a module; every problem found is named, with its path. */
+/** Checks `input` (parsed JSON) as a module; every problem found is named, with its path. The names are the declaration's own, so their hidden characters are spelled. */
 export function validateModule (input: unknown): ModuleValidation {
   const errors: string[] = []
   const module = strictObject(input, 'module', TOP_REQUIRED, TOP_OPTIONAL, errors)
-  if (module === null) return { ok: false, errors }
+  if (module === null) return { ok: false, errors: errors.map(spellHidden) }
 
   if (module.format !== MODULE_FORMAT) errors.push(`format: must be ${JSON.stringify(MODULE_FORMAT)}`)
   const code = typeof module.code === 'string' ? parseStandardCode(module.code) : null
@@ -61,7 +62,7 @@ export function validateModule (input: unknown): ModuleValidation {
   }
   checkBehaviour(module.behaviour, argCounts, errors)
 
-  return errors.length === 0 ? { ok: true, module: input as StandardModule } : { ok: false, errors }
+  return errors.length === 0 ? { ok: true, module: input as StandardModule } : { ok: false, errors: errors.map(spellHidden) }
 }
 
 /** `nodeKind` is one of `NODE_KINDS` and only a network node has one. */
@@ -147,12 +148,17 @@ function checkFunctions (module: Json, groups: ReadonlyMap<string, Json>, argCou
 /** The arguments `sends` names are arguments of the function that are text, its scheme is a scheme and its receiver is said in words. */
 function checkSends (value: unknown, args: readonly Json[], path: string, errors: string[]): void {
   if (value === undefined) return
-  const sends = strictObject(value, path, ['address', 'to'], ['path', 'scheme'], errors)
+  const sends = strictObject(value, path, ['address', 'to'], ['path', 'scheme', 'schemeArg'], errors)
   if (sends === null) return
   for (const member of ['address', 'path']) {
     if (member === 'path' && sends.path === undefined) continue
     const arg = args.find((each) => each.name === sends[member])
     if ((arg?.type as Json | undefined)?.kind !== 'string') errors.push(`${path}.${member}: must name an argument of this function that is text`)
+  }
+  if (sends.schemeArg !== undefined) {
+    const type = args.find((each) => each.name === sends.schemeArg)?.type as Json | undefined
+    const values = type?.kind === 'enum' && Array.isArray(type.values) ? type.values : []
+    if (sends.scheme !== undefined || values.length === 0 || !values.every((value) => typeof value === 'string' && SCHEME.test(value))) errors.push(`${path}.schemeArg: must name, in place of scheme, an argument of this function whose words are all schemes`)
   }
   if (sends.scheme !== undefined && !(typeof sends.scheme === 'string' && SCHEME.test(sends.scheme))) errors.push(`${path}.scheme: must be a scheme, such as https`)
   checkText(sends.to, `${path}.to`, 80, errors)

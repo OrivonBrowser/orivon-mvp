@@ -25,6 +25,7 @@ export function testValuesOf (env: Readonly<Record<string, string | undefined>>,
  * one thing on `target`, `orivon.integration-test-value`, which `installHostApi` takes as `orivonIntegration.testValue` in the same synchronous preload turn and removes, so no script of the page gets a turn while it is there.
  */
 export function installHostTestValue (values: Readonly<Record<string, string>>, target: object = typeof window === 'undefined' ? {} : window): void {
+  'strict in the page'
   const testValue = (name?: unknown): string | undefined => typeof name === 'string' && Object.hasOwn(values, name) ? values[name] : undefined
   Reflect.defineProperty(target, Symbol.for('orivon.integration-test-value'), { value: testValue, writable: false, configurable: true, enumerable: false })
 }

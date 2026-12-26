@@ -3,6 +3,7 @@
 // two. The rule for cookies, HTTPS-only exemptions and the per-site data list.
 // Pure: no `electron` import.
 import { parse } from 'tldts'
+import { ADDRESS_SUFFIX } from '../../protocols/protocol.js'
 
 /**
  * The registrable domain of `url` (`shop.example` for `https://www.shop.example/a`),
@@ -11,7 +12,7 @@ import { parse } from 'tldts'
  * service hands out to its customers (`name.github.io`) is one site, not many:
  * the public-suffix list's private section is not consulted.
  */
-export function siteOf (url: string): string | null {
+export function registrableDomain (url: string): string | null {
   const parsed = parse(url, { allowPrivateDomains: false })
   if (parsed.hostname === null || parsed.hostname === '') return null
   if (parsed.isIp === true) return parsed.hostname
@@ -25,6 +26,12 @@ export function siteOf (url: string): string | null {
 export function registrableDomainOf (url: string): string | null {
   const parsed = parse(url, { allowPrivateDomains: false })
   return parsed.isIp === true ? null : parsed.domain
+}
+
+/** The site `url` belongs to: its registrable domain, except that an address Orivon serves content at (`<content>.<scheme>.orivon`) is its whole host, as the domain above it is shared by every site of that kind. */
+export function siteOf (url: string): string | null {
+  const domain = registrableDomain(url)
+  return domain !== null && domain.endsWith(`.${ADDRESS_SUFFIX}`) ? (parse(url).hostname ?? domain) : domain
 }
 
 /** Whether two addresses are the same site. False when either has no host. */

@@ -186,13 +186,13 @@ describe('Ollama', () => {
 })
 
 describe('an OpenAI-compatible server', () => {
-  it('lists every model it names, with the window it states or the stated default', async () => {
+  it('lists every model it names, with the window it states or the stated default; what it calls is unknown, so tools are sent and the server answers', async () => {
     const { fetch, sent } = service({ '/v1/models': { object: 'list', data: [{ id: 'qwen-local', object: 'model', owned_by: 'me', max_model_len: 32768 }, { id: 'plain-local', object: 'model' }] } })
     const found = models(await list('openai-compatible', 'http://127.0.0.1:1234/v1', fetch, { key: undefined }))
     expect(sent[0]?.headers.authorization).toBeUndefined()
     expect(found).toEqual([
-      { id: 'qwen-local', name: 'qwen-local', contextTokens: 32768, outputTokens: 4096, tools: false, images: false },
-      { id: 'plain-local', name: 'plain-local', contextTokens: 8192, outputTokens: 4096, tools: false, images: false }
+      { id: 'qwen-local', name: 'qwen-local', contextTokens: 32768, outputTokens: 4096, tools: true, images: false },
+      { id: 'plain-local', name: 'plain-local', contextTokens: 8192, outputTokens: 4096, tools: true, images: false }
     ])
   })
 })

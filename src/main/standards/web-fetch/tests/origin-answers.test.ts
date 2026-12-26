@@ -248,3 +248,17 @@ describe('the answers about reading a website', () => {
     })
   })
 })
+
+describe('an Allow of a caller whose origin another server may hold next', () => {
+  it.each(['http://localhost:3000', 'http://site.example', 'integration:http://127.0.0.1:8080#reader'])('holds for the run and is never written or read back: %s', (caller) => {
+    let file: unknown = { version: 1, allowed: [{ caller, origin: 'https://old.example', at: 1 }] }
+    const storage = { load: () => file, save: (next: unknown) => { file = next }, setAside: () => {} }
+    const answers = createOriginAnswers(storage, () => 1)
+    expect(answers.get(caller, 'https://old.example')).toBeUndefined()
+    answers.allow(caller, 'https://new.example')
+    expect(answers.get(caller, 'https://new.example')).toBe('allow')
+    answers.allow('https://kept.example', 'https://new.example')
+    expect(JSON.stringify(file)).not.toContain(caller)
+    expect(JSON.stringify(file)).toContain('kept.example')
+  })
+})

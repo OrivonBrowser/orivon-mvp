@@ -16,6 +16,11 @@ import { dataOutputText } from './thorchain-memo.js'
 
 /** Blocks a Bitcoin payout needs before it counts. */
 export const BITCOIN_CONFIRMATIONS = 1
+/**
+ * A refund counts when it is at least this fraction of the deposit, since anyone can send a smaller one that names it. THORChain takes its outbound fee from a refund, and a
+ * deposit is made only above the node's minimum, which is several times that fee (*provisional*: a real refund settles the margin).
+ */
+const LEAST_REFUND_DIVISOR = 2n
 
 /** What `status` answers. */
 export type LegStatus =
@@ -58,14 +63,15 @@ async function bitcoinSeen (reads: SwapReads, id: string, watched: Watched): Pro
   const memos = tx.outputs.map((output) => dataOutputText(output.script)).filter((text): text is string => text !== null)
   const memo = memos.length === 1 ? memos[0] : undefined
   const seen = memo === undefined ? undefined : kindOf(memo, watched)
-  const { payout, source } = watched.keep
+  const { payout, source, sent } = watched.keep
   if (seen === 'paid' && payout.chain === 'BTC') {
     const to = decodeAddress(payout.to)?.script
     const least = BigInt(payout.min)
     const paid = to === undefined ? undefined : tx.outputs.find((output) => sameBytes(output.script, to) && output.amount >= least)
     return paid === undefined ? undefined : { kind: 'paid', amount: paid.amount }
   }
-  return seen === 'refunded' && source === 'BTC' ? { kind: 'back', scripts: tx.outputs.filter((output) => output.amount > 0n).map((output) => output.script) } : undefined
+  const least = sent === undefined ? 1n : BigInt(sent) / LEAST_REFUND_DIVISOR
+  return seen === 'refunded' && source === 'BTC' ? { kind: 'back', scripts: tx.outputs.filter((output) => output.amount > 0n && output.amount >= least).map((output) => output.script) } : undefined
 }
 
 async function ethereumSeen (reads: SwapReads, id: string, watched: Watched): Promise<Seen | undefined> {
@@ -81,7 +87,7 @@ async function ethereumSeen (reads: SwapReads, id: string, watched: Watched): Pr
     const seen = out === null ? undefined : kindOf(out.memo, watched)
     if (out === null || seen === undefined || bounced.some((failure) => failure.to === out.to && failure.memo === out.memo)) continue
     if (seen === 'paid' && payout.chain === 'ETH' && sameText(out.to, payout.to) && out.asset === (payout.token?.toLowerCase() ?? null) && out.amount >= BigInt(payout.min)) return { kind: 'paid', amount: out.amount }
-    if (seen === 'refunded' && source === 'ETH' && watched.refundSender !== null && sameText(watched.refundSender, out.to) && out.asset === (deposit?.asset?.toLowerCase() ?? null) && out.amount > 0n) return { kind: 'refunded' }
+    if (seen === 'refunded' && source === 'ETH' && watched.refundSender !== null && sameText(watched.refundSender, out.to) && out.asset === (deposit?.asset?.toLowerCase() ?? null) && out.amount > 0n && deposit !== undefined && out.amount >= BigInt(deposit.amount) / LEAST_REFUND_DIVISOR) return { kind: 'refunded' }
   }
   return undefined
 }

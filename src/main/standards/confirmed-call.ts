@@ -3,8 +3,13 @@
 // (the router does not call this for it). With nothing to ask through, the call is refused: nothing marked goes through unasked.
 import { fail, isOrivonErrorLike } from '../../broker/errors.js'
 import type { CallContext } from '../../standards/call-context.js'
+import { effectiveRisk, RISK_FLOORS } from '../../standards/floors.js'
+import type { GroupSpec } from '../../standards/module-format.js'
+import { OFFICIAL_MODULE_SHA256 } from '../../standards/official/index.js'
+import { hasOwnSheet } from '../../standards/own-sheet.js'
+import { refusalIn } from '../../standards/registry.js'
 import type { ConfirmedCall, StandardRegistryView } from '../../standards/registry.js'
-import type { AskConfirmEachCall, ConfirmVerdict } from './router-types.js'
+import type { AskConfirmEachCall, CodeProvider, ConfirmVerdict } from './router-types.js'
 import { wordsFor } from './router-words.js'
 
 /**
@@ -14,17 +19,18 @@ import { wordsFor } from './router-words.js'
  * not marked is not delayed, and the router asks before it counts the call as asking anyone: the calls that outlive their page count on the order they run in. `refused` is told when the call ends here, for the meter to take the call back.
  */
 export function confirmedCall (
-  registry: Pick<StandardRegistryView, 'confirmFor' | 'isCoreAnswered'>,
+  registry: Pick<StandardRegistryView, 'confirmFor' | 'isCoreAnswered' | 'needsConfirmation' | 'lookup'>,
   ask: AskConfirmEachCall | undefined,
   code: string,
   fn: string,
   args: readonly unknown[],
   group: string,
+  answering: ReadonlyArray<Pick<CodeProvider, 'onlyReads'>>,
   context: CallContext,
   wait: (work: Promise<unknown>, controller: AbortController) => Promise<unknown>,
   refused: () => void
 ): Promise<ConfirmAnswer | undefined> | undefined {
-  const marked = registry.confirmFor(code, fn, args)
+  const marked = registry.confirmFor(code, fn, args) ?? floorQuestion(registry, code, fn, answering)
   if (marked === null || registry.isCoreAnswered(code, group)) return undefined
   if (ask === undefined) {
     refused()
@@ -38,6 +44,21 @@ export function confirmedCall (
     refused()
     throw error
   })
+}
+
+/**
+ * The floor: what pays or reaches an Account is confirmed whatever its module says; the question put here where no sheet of the browser's own asks it. A function of an official standard that only
+ * reaches an Account, in a section that does not pay or sign by itself, signs through the wallet, whose sheet is the confirmation. When every provider that could answer (`answering`) only reads, the
+ * call can come to nothing but a refusal, so nothing is asked and the refusal is told at once.
+ */
+function floorQuestion (registry: Pick<StandardRegistryView, 'needsConfirmation' | 'lookup'>, code: string, fn: string, answering: ReadonlyArray<Pick<CodeProvider, 'onlyReads'>>): ConfirmedCall | null {
+  if (!registry.needsConfirmation(code, fn) || answering.every((provider) => provider.onlyReads === true)) return null
+  const module = registry.lookup(code)
+  const spec = module?.functions[fn]
+  if (module === null || spec === undefined || hasOwnSheet(module, spec.group)) return null
+  const group = module.groups[spec.group] as GroupSpec
+  if (!RISK_FLOORS[group.section].confirmEachCall && Object.hasOwn(OFFICIAL_MODULE_SHA256, module.code)) return null
+  return { moduleCode: module.code, title: module.title, group: spec.group, words: group.words, learns: group.learns, privacy: group.privacy, risk: effectiveRisk(group.risk, group.section), address: undefined, floor: true, ...refusalIn(spec.result) }
 }
 
 /** The value a call of a function that says its refusals as verdicts ends with, in place of an error. */

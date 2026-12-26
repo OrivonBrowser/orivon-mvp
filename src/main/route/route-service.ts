@@ -65,6 +65,8 @@ export interface RouteService {
    * (`running`), since a call it began on the old route carries the tunnel it was handed then, which the move made untrue: none when the node left directly, so a read inside it would follow the profile of the node's site, or the tunnel the person left. Returns the removal.
    */
   onHostsMoved: (listener: (match: (principal: string) => boolean, ends: HostsEnded) => Promise<void>) => () => void
+  /** Hears which tunnel a page's open connections can no longer be on: the address of the person's proxy changed, went or was switched off, or the integration that supplies a tunnel came or went. */
+  onTunnelGone: (listener: (kind: TunnelKind) => void) => void
   /** An app was taken away: its route is cleared, and its front and sessions are let go. A route that cannot be cleared stays. */
   forget: (origin: string) => void
   /** Reads the proxy from the settings store from now on, and tells the hub when it changes. Call once the settings are read. */
@@ -198,6 +200,17 @@ export function createRouteService (options: RouteServiceOptions): RouteService 
     return () => { movedListeners.delete(listener) }
   }
   const hub = createRouteHub({ store: options.store, targetOf, defaultKind, providerFor, everywhere, tunnelPrincipal: principalOfKey, unavailableWords: (which) => unavailableTunnel(which), ownOff, ...(options.integrationOpen === undefined ? {} : { integrationOpen: options.integrationOpen }), ...(options.isolationSecret === undefined ? {} : { isolationSecret: options.isolationSecret }), lookupEndpoints: options.lookupEndpoints ?? DEFAULT_ENDPOINTS.dnsOverHttps, ...(options.nodeHost === undefined ? {} : { nodeHost: options.nodeHost }), nodesFollow, ...(options.systemProxyApplies === undefined ? {} : { systemProxyApplies: options.systemProxyApplies }), note: (line) => { console.error(line) }, ...(options.electron.isApp === undefined ? {} : { isApp: options.electron.isApp }), ...(options.installed === undefined ? {} : { installed: options.installed }) })
+  const goneListeners = new Set<(kind: TunnelKind) => void>()
+  /** Tells the hub that the address of the person's proxy moved, and whoever holds connections of its own through the proxy. */
+  const addressMovedNow = (): void => {
+    hub.addressChanged()
+    for (const listener of [...goneListeners]) listener('socks5')
+  }
+  /** The same for a tunnel an integration supplies. */
+  const tunnelMovedNow = (which: TunnelKind): void => {
+    hub.tunnelChanged(which)
+    for (const listener of [...goneListeners]) listener(which)
+  }
   const controller = createRouteController({ ...options.electron, hub })
   const hostListeners = new Set<(match: (principal: string) => boolean, ends: HostsEnded) => Promise<void>>()
   const onHostsMoved = (listener: (match: (principal: string) => boolean, ends: HostsEnded) => Promise<void>): (() => void) => {
@@ -351,7 +364,7 @@ export function createRouteService (options: RouteServiceOptions): RouteService 
         const off = ownOff()
         if (off === offWas) return
         offWas = off
-        hub.addressChanged()
+        addressMovedNow()
         options.onTunnelMoved?.()
         for (const listener of [...movedListeners]) listener()
       }
@@ -359,7 +372,7 @@ export function createRouteService (options: RouteServiceOptions): RouteService 
         readOwn()
         const before = activeTunnel()
         const moved = takeTunnels(tunnels.on())
-        for (const which of moved) hub.tunnelChanged(which)
+        for (const which of moved) tunnelMovedNow(which)
         // Which tunnels have an address to leave by is read once when the verifier host's config is built.
         if (moved.length > 0) options.onTunnelMoved?.()
         // A server a node was given belongs to an integration that was on; the node asks again.
@@ -373,11 +386,12 @@ export function createRouteService (options: RouteServiceOptions): RouteService 
       }
       // What chose a tunnel was waiting on the registry, and now goes where it says, or is refused.
       takeTunnels(tunnels.on())
-      for (const which of new Set([...up.map((tunnel) => tunnel.key), ...hub.kindsInUse()])) if (which !== 'socks5') hub.tunnelChanged(which)
+      for (const which of new Set([...up.map((tunnel) => tunnel.key), ...hub.kindsInUse()])) if (which !== 'socks5') tunnelMovedNow(which)
       readOwn()
       tunnels.onChange(read)
       announceActive()
     },
+    onTunnelGone: (listener) => { goneListeners.add(listener) },
     forget: (origin) => {
       try {
         // An unreadable list holds no entry to clear, and cannot be written to.
@@ -400,7 +414,7 @@ export function createRouteService (options: RouteServiceOptions): RouteService 
         // An empty choice reads as the build's default, so the choice may move without the default moving.
         if (defaultKind() !== previous) tellTunnelSwitch(previous, () => { hub.defaultKindChanged(previous) })
         // Only what goes through the proxy hears of its address; an address typed while another tunnel is the only one in use changes no route.
-        if (addressMoved) hub.addressChanged()
+        if (addressMoved) addressMovedNow()
         options.onTunnelMoved?.()
       }
       const readEverywhere = (): void => {

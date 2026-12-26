@@ -11,6 +11,8 @@ import { PLAN_ADDED_TOKENS } from './plan-connection.js'
  */
 export const BYTES_PER_OUTPUT_TOKEN = 3
 const MOST_TOKENS = 1_000_000_000
+/** What a call that was cut counts for the reasoning a model of the plan writes and never streams, which no byte received shows. Provisional. */
+export const PLAN_HIDDEN_TOKENS = 2048
 
 const encoder = new TextEncoder()
 const bytesOf = (text: string): number => encoder.encode(text).byteLength
@@ -67,9 +69,10 @@ export function createOutputCut (limit: number): OutputCut {
  * What a call that was cut is recorded as using. The route reports no usage for a stream that is not read to its end, so it is counted as the router counts
  * a call that ends with no report: the request as input with what the route adds, and as output the limit, or the bytes the service sent when they are more.
  * A token of any model covers at least one byte, so the bytes received, those the cut dropped included, are an upper bound on the tokens the service wrote
- * for them, whatever the model; where the stream is cut (`BYTES_PER_OUTPUT_TOKEN`) is a choice about the answer, and this count is not.
+ * for them, whatever the model; where the stream is cut (`BYTES_PER_OUTPUT_TOKEN`) is a choice about the answer, and this count is not. Reasoning that is not
+ * streamed is in none of those bytes and may come before the first of them, so `PLAN_HIDDEN_TOKENS` is added for it.
  */
 export function cutUsage (request: unknown, limit: number, received: number): ModelUsage {
   const blob = createOfficialRegistry().meterOf('LLM_0_1', 'respond')?.input?.perBlob ?? MOST_TOKENS
-  return { inputTokens: Math.min(MOST_TOKENS, inputWeight(request, blob) + PLAN_ADDED_TOKENS), outputTokens: Math.min(MOST_TOKENS, Math.max(limit, received)) }
+  return { inputTokens: Math.min(MOST_TOKENS, inputWeight(request, blob) + PLAN_ADDED_TOKENS), outputTokens: Math.min(MOST_TOKENS, Math.max(limit, received) + PLAN_HIDDEN_TOKENS) }
 }

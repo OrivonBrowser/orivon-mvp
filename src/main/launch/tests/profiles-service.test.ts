@@ -6,7 +6,7 @@ import { EventEmitter } from 'node:events'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ProfilesService } from '../profiles-service.js'
 import { ProfileStore } from '../profile-store.js'
-import { isPrivateDirName } from '../private-session.js'
+import { isPrivateDirName, takeAddresses } from '../private-session.js'
 import type { Runtime } from '../start-launch.js'
 import { createIntegrationsService } from '../../integrations/integrations-service.js'
 import { ORIGIN, OTHER_ORIGIN, cryptoDeclaration, installed } from '../../integrations/tests/support.js'
@@ -253,7 +253,7 @@ describe('the profiles service', () => {
       const args = argsOf(spawn)
       expect(args).toContain('--orivon-private')
       expect(args).toContain('--orivon-private-tunnel=nym')
-      expect(args.at(-1)).toBe('https://a.example/')
+      expect(takeAddresses(dirOf(args))).toEqual(['https://a.example/'])
       const written = JSON.parse(readFileSync(join(dirOf(args), 'settings.json'), 'utf8')) as { version: number, values: Record<string, unknown> }
       expect(written.version).toBe(2)
       expect(written.values).toMatchObject({ 'network.tunnel.everywhere': true, 'network.route.kind': 'nym', 'appearance.theme': 'dark' })
@@ -319,23 +319,27 @@ describe('the profiles service', () => {
     for (const child of [...normal.children, ...chained.children, ...bare.children]) child.emit('exit')
   })
 
-  it('hands a private session an http or https address, and drops anything else', () => {
+  const handedTo = (spawn: ReturnType<typeof vi.fn>, call: number): string[] => {
+    const args = (spawn.mock.calls[call] as [unknown, string[]])[1]
+    expect(args.filter((argument) => !argument.startsWith('--orivon-private'))).toEqual([])
+    return takeAddresses(String(args.find((argument) => argument.startsWith('--orivon-private-dir='))).replace('--orivon-private-dir=', ''))
+  }
+
+  it('hands a private session an http or https address off the command line, and drops anything else', () => {
     const { service: s, spawn, children } = service()
     s.openPrivate('https://a.example/x?y=1')
     s.openPrivate('file:///etc/passwd')
     s.openPrivate('--inspect=9229')
-    const addressesOf = (call: number): string[] => (spawn.mock.calls[call] as [unknown, string[]])[1].filter((argument) => !argument.startsWith('--'))
-    expect(addressesOf(0)).toEqual(['https://a.example/x?y=1'])
-    expect(addressesOf(1)).toEqual([])
-    expect(addressesOf(2)).toEqual([])
+    expect(handedTo(spawn, 0)).toEqual(['https://a.example/x?y=1'])
+    expect(handedTo(spawn, 1)).toEqual([])
+    expect(handedTo(spawn, 2)).toEqual([])
     for (const child of children) child.emit('exit')
   })
 
   it('hands a private session every address it was given, as a cold start of the same command line would open them', () => {
     const { service: s, spawn, children } = service()
     s.openPrivate(['https://a.example/', 'file:///etc/passwd', 'https://b.example/'])
-    const args = (spawn.mock.calls[0] as [unknown, string[]])[1]
-    expect(args.filter((argument) => !argument.startsWith('--'))).toEqual(['https://a.example/', 'https://b.example/'])
+    expect(handedTo(spawn, 0)).toEqual(['https://a.example/', 'https://b.example/'])
     for (const child of children) child.emit('exit')
   })
 

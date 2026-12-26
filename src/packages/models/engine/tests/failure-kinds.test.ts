@@ -57,3 +57,18 @@ describe('the kind of a failed call', () => {
     expect(classifyFailure({ status: 400, body: late })).toBe('rejected')
   })
 })
+
+describe('a refusal that quotes the request', () => {
+  const quoting = (words: string): string => JSON.stringify({ error: { type: 'invalid_request_error', code: 'invalid_function_parameters', message: `Invalid schema for function 'f': ${words}` } })
+
+  it('is not read as a spent plan for the words it quotes', () => {
+    for (const words of ['usage limit', 'insufficient_quota', 'subscription_sharing_usage_limit_exceeded', 'your credit balance is too low']) {
+      expect(classifyFailure({ status: 400, body: quoting(words), message: `400 ${quoting(words)}` }), words).toBe('rejected')
+      expect(classifyFailure({ status: 422, body: quoting(words) }), words).toBe('rejected')
+    }
+  })
+
+  it('still is one when the service names it in its code', () => {
+    expect(classifyFailure({ status: 400, body: JSON.stringify({ error: { code: 'billing_hard_limit_reached', message: 'no' } }) })).toBe('usage-limit')
+  })
+})

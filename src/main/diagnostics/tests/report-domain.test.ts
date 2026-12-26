@@ -461,3 +461,18 @@ describe('what integrations say of themselves', () => {
     expect(await h.handle({ type: 'send', choices: { ...CHOICES, description: ' ', details: ['1'] } })).toMatchObject({ ok: false, why: 'empty' })
   })
 })
+
+describe('a page whose reading was let go', () => {
+  it('sends and copies nothing until it has been shown the report again', async () => {
+    const h = setup()
+    await h.handle({ type: 'state' }, 1)
+    await h.handle({ type: 'preview', choices: CHOICES }, 1)
+    for (const id of [2, 3, 4, 5]) await h.handle({ type: 'state' }, id)
+    expect(await h.handle({ type: 'send', choices: CHOICES }, 1)).toMatchObject({ ok: false, why: 'stale' })
+    expect(await h.handle({ type: 'copy', choices: CHOICES }, 1)).toMatchObject({ ok: false, why: 'stale' })
+    expect(h.posts).toHaveLength(0)
+    expect(h.copied).toHaveLength(0)
+    await h.handle({ type: 'preview', choices: CHOICES }, 1)
+    expect((await h.handle({ type: 'send', choices: CHOICES }, 1))['ok']).toBe(true)
+  })
+})

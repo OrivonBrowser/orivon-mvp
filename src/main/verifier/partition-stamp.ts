@@ -5,7 +5,7 @@
 import { webContents } from 'electron'
 import type { Session, WebFrameMain, WebRequestFilter } from 'electron'
 import { createCancelLog } from '../diagnostics/cancel-log.js'
-import { APP_PAGE_READ_HEADER, FETCH_PARTITION_HEADER, FETCH_READ_HEADER, FETCH_SECRET, NAVIGATION_HEADER, NAVIGATION_SECRET, PARTITION_HEADER, SHELL_ANSWERED_HEADER } from '../../loader/fetch/content-root.js'
+import { APP_PAGE_READ_HEADER, FETCH_PARTITION_HEADER, FETCH_READ_HEADER, FETCH_SECRET, NAVIGATION_HEADER, NAVIGATION_SECRET, SHELL_ANSWERED_HEADER } from '../../loader/fetch/content-root.js'
 import { isAppPageRead } from '../../loader/fetch/own-read.js'
 import { ADDRESSES } from '../../protocols/address.js'
 import { NAME_ROUTER } from '../../protocols/name-router.js'
@@ -22,13 +22,16 @@ import { protocolScopes } from './protocol-scopes-store.js'
 import { settledOrigin } from '../sessions/worker-settle.js'
 import { failedFiles } from './failed-files-store.js'
 import { noteCompletedFile } from './failed-files.js'
-import { originOf, requestPartition, shellReadPartition, withHeader, withLoadChoice, withNavigation, withoutHttpCache, withoutVerifierMarks, withPartition } from './partition.js'
+import { originOf, requestPartition, shellReadPartition, stampForVerifier, withHeader, withLoadChoice, withNavigation, withoutHttpCache, withoutVerifierMarks } from './partition.js'
 import { canBeDecided } from './decision-gate.js'
 import type { DecisionGate } from './decision-gate.js'
 import { answerOnSession, decisionOnSession } from './session-decision.js'
 import type { AskRouteOf } from './session-decision.js'
 import { loadsInFlight } from './loads-in-flight.js'
+import { withoutCookieHeader } from './shared-cookies.js'
 import { isHandedToShell } from './shell-serves.js'
+
+export { installSharedCookieGuard } from './shared-cookies.js'
 
 /** The sessions the stamp was installed on, counted so a request is noted under its session as well as its id. */
 let stampedSessions = 0
@@ -104,6 +107,8 @@ export function verifiedHostFilter (): WebRequestFilter {
  * site's own partition alone, so a frame of another site's page follows the person's order.
  * `choiceOf` may wait, for what a site keeps in this browser to be read, on a page load only: every other request is stamped from the
  * last answer, so the key an open page mounts under does not move when the answer goes stale. The handler is one the owner already awaits.
+ * The same handler puts the proof that the browser made the request (`partition.ts`'s `stampForVerifier`), and takes the cookies off it (`shared-cookies.ts`): the verifier
+ * reads none. A request to a server the front answered with an address, or for the engine, carries no proof and keeps its cookies, as any other site's does.
  * A request the verifier hands to the shell (`shell-serves.ts`'s `isHandedToShell`) is also kept out of the
  * HTTP cache, read and write: the session's cache may hold bytes from before the site was served that the shell's check never
  * saw (see README.md's Design notes).
@@ -127,9 +132,9 @@ export function installPartitionStamp (target: Session, choiceOf: (origin: strin
     // every mark is stripped there, the page's and the loader's own, and none is set.
     const { decision, gate } = await settledDecision(target, askRouteOf, host)
     const carries = ADDRESSES.mayCarryVerifierMarks(host, decision)
-    // A wait that no front answered, for a site the person holds back from a source nothing can check, cancels the request: the connection Chromium makes next reaches the verifier,
-    // which would load the site from that source. Every other request that ends so goes out stripped.
-    const unanswered = !carries && gate !== undefined && decision === undefined && !gate.refused(host)
+    // A wait that ended with no decision, for a site the person holds back from a source nothing can check, cancels the request: the connection Chromium makes next asks the name again,
+    // which may answer this time, and the verifier would load the site from that source. Every other request that ends so goes out stripped.
+    const unanswered = !carries && gate !== undefined && decision === undefined
     if (!carries && !unanswered) return { ...current, requestHeaders: withoutVerifierMarks(current.requestHeaders) }
     let frame: WebFrameMain | null | undefined
     try {
@@ -147,7 +152,7 @@ export function installPartitionStamp (target: Session, choiceOf: (origin: strin
     const own = forPage === undefined && origin !== undefined && (partition === undefined || partition === origin)
     const chosen = own ? await choiceOf(origin, details.resourceType === 'mainFrame' || details.resourceType === 'subFrame') : { crossCheck: false }
     if (!carries) return (chosen.holdUnchecked ?? []).length > 0 ? { ...current, cancel: true } : { ...current, requestHeaders: withoutVerifierMarks(headers) }
-    const partitioned = withPartition(headers, PARTITION_HEADER, partition)
+    const partitioned = stampForVerifier(withoutCookieHeader(headers), details.url, partition)
     // A read made for a page is marked as one, which is how the server knows it may tell the read which reader checked the bytes; any other request has the mark removed, whatever a page set.
     const marked = withHeader(partitioned, FETCH_READ_HEADER, forPage === undefined ? undefined : '1')
     const stamped = forPage === undefined ? withNavigation(marked, NAVIGATION_HEADER, NAVIGATION_SECRET) : withHeader(marked, NAVIGATION_HEADER, undefined)
@@ -181,17 +186,26 @@ function carriesShellMark (headers: Record<string, string[]> | undefined): boole
 }
 
 /**
+ * Whether the front on `target`'s own route answered the host of `url` with an address or for the engine. A third party's server is what a request reaches there, and it can write any mark, so none of
+ * its responses is the shell's, whatever the host's own road decided for the name (`targetsShellServedHost` reads that road alone).
+ */
+export function answeredElsewhere (target: Session, askRouteOf: AskRouteOf<Session>, url: string): boolean {
+  const decision = answerOnSession(NAME_ROUTER, askRouteOf, target, new URL(url).hostname)?.decision
+  return decision === 'address' || decision === 'engine'
+}
+
+/**
  * Notes, for each page of the session, whether the shell answered the main-frame response of its document
  * (`../sessions/shell-answered.ts`): the verifier's server puts the mark on every answer it relays and on none it gives
  * itself, and a response read from the HTTP cache is none of the shell's.
  */
-export function installShellAnswerWatch (target: Session): void {
+export function installShellAnswerWatch (target: Session, askRouteOf: AskRouteOf<Session>): void {
   // The mark is read where the network's headers arrive, before any extension's rule or listener can change them: an extension
   // may rewrite a response, but what the host said stays what decides whether the shell answered it.
   const given = new Map<number, boolean>()
   webRequestOwnerFor(target).onHeadersReceived(0, verifiedHostFilter(), targetsShellServedHost, (details, current) => {
     if (details.resourceType === 'mainFrame' && details.webContents !== undefined && details.webContents !== null) {
-      given.set(details.id, carriesShellMark(details.responseHeaders))
+      given.set(details.id, carriesShellMark(details.responseHeaders) && !answeredElsewhere(target, askRouteOf, details.url))
       // A request that never reaches a response started leaves its entry; the oldest go first.
       if (given.size > MAIN_FRAME_MARKS_KEPT) given.delete(given.keys().next().value as number)
     }
@@ -218,11 +232,11 @@ const MAIN_FRAME_MARKS_KEPT = 256
  * the shell did answer waits until the origin has settled (`../sessions/worker-settle.ts`), so the registration it starts
  * comes after the removal of what a website left; one that settles never is cancelled.
  */
-export function installWorkerScriptGuard (target: Session, holdMs: number = SCRIPT_HOLD_MS): void {
+export function installWorkerScriptGuard (target: Session, askRouteOf: AskRouteOf<Session>, holdMs: number = SCRIPT_HOLD_MS): void {
   const guardFailed = createCancelLog('[verifier] a service worker script could not be judged, so it was cancelled')
   webRequestOwnerFor(target).onHeadersReceived(RUN_LAST, verifiedHostFilter(), targetsShellServedHost, async (details, current) => {
     try {
-      const response = { url: details.url, resourceType: details.resourceType, hasPage: details.webContents !== undefined && details.webContents !== null, answeredByShell: carriesShellMark(details.responseHeaders), ...(details.initiatorOrigin === undefined ? {} : { initiatorOrigin: details.initiatorOrigin }) }
+      const response = { url: details.url, resourceType: details.resourceType, hasPage: details.webContents !== undefined && details.webContents !== null, answeredByShell: carriesShellMark(details.responseHeaders) && !answeredElsewhere(target, askRouteOf, details.url), ...(details.initiatorOrigin === undefined ? {} : { initiatorOrigin: details.initiatorOrigin }) }
       if (refusesWorkerScript(response)) {
         console.warn('[verifier] refused a service worker script the shell did not serve:', details.url)
         return { ...current, cancel: true }

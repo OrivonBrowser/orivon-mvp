@@ -3,11 +3,13 @@
 **What lives here.** [ADR-0046](../../../docs/decisions/ADR-0046-an-app-s-children-live-until-its-last-page-closes.md)'s
 Electron half. `page-tracker.ts`: a pure count of live pages per origin, with a one-shot
 "this origin just went to zero" subscription, no `electron` import. `watch-pages.ts`: feeds
-it from every real `WebContents` the process makes (`did-navigate`, `destroyed`,
-`render-process-gone`). `child-host.ts`: one offscreen, never-attached `WebContentsView` per
+it from every real `WebContents` the process makes (`did-navigate`, a load that failed to its error page, `destroyed`,
+`render-process-gone`). `built-hosts.ts`: the origin each host was built for, which the broker's attribution and the question panel read (a host's question is drawn in a tab of its site, and in none when the site has no tab). `child-host.ts`: one offscreen, never-attached `WebContentsView` per
 app origin (and, for a website, per way its pages leave, `../sessions/page-way.ts`), in an in-memory session that answers
 the host's own document with the app's live CSP and every other request with `child-requests.ts`:
-the session the page itself loads from, a tunnel's profile among them;
+the session the page itself loads from, a tunnel's profile among them, for the child's own origin, and the page's grant
+check, with no cookies, for any other (a child is not held to CORS; a redirect goes back to the child and is judged like any
+request);
 rebuilds it, rather than reusing it, once the origin's live grants have moved on from what it
 was built with, and clears the session's own storage once closed.
 `registry.ts`: the one entry point a tab's IPC request reaches -- derives the origin from
@@ -53,7 +55,8 @@ its host -- lives in `orivon-shim`'s [`src/shim/worker/`](https://github.com/Ori
 **A routed page's host session is pointed at its front before the host loads.** A child's own `WebSocket` leaves through the
 host's session whatever the document does, so `build` awaits `ChildHostRoutes.prepare`: an app's proxy (`../route/`), or the
 profile of the tunnel the page is in, for good. The host's own WebRTC policy stays this file's. Pages that leave by two ways are
-counted apart (`watch-pages.ts`'s `pagesKey`) and share no host, since a session has one proxy. A website that follows the
+counted apart (`watch-pages.ts`'s `pagesKey`) and share no host, since a session has one proxy. A page is
+counted again under the way it connects by (an integration's dashboard takes its site's tunnel), so its children end with it. A website that follows the
 whole browser onto a tunnel, or off it, has its host closed (`closeRerouted`): the next child starts on the new route.
 
 **Why the page tracker and the host pool are two files, not one.** `page-tracker.ts` answers

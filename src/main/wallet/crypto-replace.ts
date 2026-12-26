@@ -2,6 +2,8 @@
 // it takes the place of the active one only on the person's answer, a second press, and only when every site already connected to the
 // coin would keep its address (compared with the Crypto it replaces). The Crypto it replaces stays installed and idle, one click back. Going back to the build's own Crypto
 // asks nothing: it is the one the person already trusts.
+import { offeringSite } from '../../integrations/claimed-schemes.js'
+import type { IsOwn } from '../../integrations/claim-order.js'
 import { INSTALLABLE_CRYPTO_CODES } from '../../integrations/dependency-graph.js'
 import { replaceActive } from '../../integrations/registry-edit.js'
 import { findEntry } from '../../integrations/registry-model.js'
@@ -9,6 +11,7 @@ import type { EntryRef, IntegrationEntry } from '../../integrations/registry-mod
 import type { AddressProblem } from './crypto-address-check.js'
 import type { connectedAddresses } from './crypto-address-check.js'
 import type { AddressesKept } from './carried-addresses.js'
+import { providerNameShown } from '../../trust/provider-name.js'
 import { CRYPTO_SEES } from '../integrations/door-words.js'
 import type { DomainReply } from '../integrations/integrations-domain.js'
 import type { IntegrationsService } from '../integrations/integrations-service.js'
@@ -24,7 +27,7 @@ const COIN_WORDS: Readonly<Record<string, string>> = { ETH_0_1: 'Ethereum', BTC_
 export type Ask = (spec: QuestionSpec) => Promise<QuestionResult>
 
 export interface CryptoReplaceDeps {
-  readonly service: Pick<IntegrationsService, 'entries' | 'change' | 'privateSession' | 'wouldRefuse'>
+  readonly service: Pick<IntegrationsService, 'entries' | 'change' | 'privateSession' | 'wouldRefuse' | 'own'>
   /** Why Orivon turned a row off, if it did. */
   readonly turnedOff: (entry: IntegrationEntry) => boolean
   /** Whether every site connected to the coin keeps its address under the Crypto of `row`: the site that would not or could not be checked, or undefined. */
@@ -34,25 +37,35 @@ export interface CryptoReplaceDeps {
   readonly addressesHeld: ReturnType<typeof connectedAddresses>
 }
 
-const nameOf = (row: IntegrationEntry): string => row.builtIn ? `${row.name} (built in)` : row.name
-
 /** Whether the wallet asks the Crypto of this row: one installed for a coin the build runs. A row for any other coin has no rules of the browser's to hold it to, and making it the default asks nothing. */
 const isAsked = (row: IntegrationEntry): boolean => !row.builtIn && INSTALLABLE_CRYPTO_CODES.includes(row.key)
 
+/** A Crypto's name as the person reads it: a site chooses it, so one the browser did not bring is never taken for the browser's own words. */
+const nameOf = (row: IntegrationEntry, own: IsOwn): string => own(row) ? row.name : providerNameShown(row.name, [])
+
+/** The name with where the Crypto came from, which tells apart two that call themselves alike. */
+function withSource (row: IntegrationEntry, own: IsOwn): string {
+  if (row.builtIn) return `${row.name} (built in)`
+  const site = own(row) ? undefined : offeringSite(row)
+  return site === undefined ? nameOf(row, own) : `${nameOf(row, own)} from ${site}`
+}
+
 /** The question: whose coin, which Crypto it leaves and which it takes, answered by a second press. Nothing changes by the first. */
-export function replaceQuestion (next: IntegrationEntry, current: IntegrationEntry): QuestionSpec {
+export function replaceQuestion (next: IntegrationEntry, current: IntegrationEntry, own: IsOwn): QuestionSpec {
   const coin = COIN_WORDS[next.key] ?? next.key
+  const to = nameOf(next, own)
+  const from = nameOf(current, own)
   return {
     kind: 'consent',
-    title: `Replace your ${coin} support from ${nameOf(current)} with ${next.name}?`,
-    message: `${current.name} stays installed but idle, so you can go back in one click (Integrations > Crypto).`,
-    detail: `${next.name} would decide what your account is asked to sign for every site that uses ${coin}. You still read and approve each thing it signs. ${CRYPTO_SEES}`,
+    title: `Replace your ${coin} support from ${withSource(current, own)} with ${withSource(next, own)}?`,
+    message: `${from} stays installed but idle, so you can go back in one click (Integrations > Crypto).`,
+    detail: `${to} would decide what your account is asked to sign for every site that uses ${coin}, and would write what the signing sheet says about each request. Orivon does not check those words: a dishonest one could have you sign away your funds. ${CRYPTO_SEES}`,
     warning: true,
     risk: 'high',
-    buttons: [`Keep ${current.name}`, 'Replace'],
+    buttons: [`Keep ${from}`, 'Replace'],
     cancelId: KEEP,
     doublePress: [REPLACE],
-    doublePressNote: `Press Replace twice: ${next.name} would decide what your account is asked to sign.`,
+    doublePressNote: `Press Replace twice: ${to} would decide what your account is asked to sign.`,
     focus: KEEP
   }
 }
@@ -82,7 +95,7 @@ export function createCryptoReplace (deps: CryptoReplaceDeps): CryptoReplace {
     const { replaced } = dry
     if (isAsked(row) && replaced !== undefined) {
       // Ask first: the Crypto sees the sites' public keys only once the person chose it.
-      const answer = await ask(replaceQuestion(row, replaced))
+      const answer = await ask(replaceQuestion(row, replaced, deps.service.own))
       if (answer.clicked !== true || answer.response !== REPLACE) return { ok: false, reason: 'declined', detail: `${replaced.name} stays as it was: you did not replace it.` }
       const problem = await deps.changesAddressOf(row)
       if (problem?.kind === 'unchecked') return { ok: false, reason: 'failed', detail: `Orivon could not check the address of ${problem.site}; unlock your wallet and try again. ${replaced.name} stays.` }

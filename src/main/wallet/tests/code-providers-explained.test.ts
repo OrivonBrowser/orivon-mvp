@@ -53,7 +53,7 @@ describe('the sheet of a call to a contract no reader of the wallet\'s own claim
     expect(spec.explained).toMatchObject({
       by: 'Attila',
       signature: 'register(label, owner, resolver, secret)',
-      params: [{ name: 'label', value: 'qaregister' }, { name: 'owner', value: '0x9858...da94 (you)' }, { name: 'resolver', value: '0x7099...79C8' }, { name: 'secret', value: '0x8c1f...02de' }],
+      params: [{ name: 'label', value: 'qaregister' }, { name: 'owner', value: `${ETH_ADDRESS_0} (you)` }, { name: 'resolver', value: RESOLVER }, { name: 'secret', value: SECRET }],
       note: 'Takes the price from the allowance you gave.',
       movesValue: true,
       grantsPower: false

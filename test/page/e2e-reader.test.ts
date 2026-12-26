@@ -22,6 +22,8 @@ let server: Server
 let origin = ''
 /** The pictures of the odd-answer article the server was asked for: the address, and what the request said it was for (the tab's own load says `image`, main's fetch for the Reader says `empty`). */
 const oddRequests: string[] = []
+/** The `Referer` of each picture main fetched for the Reader. */
+const readerReferers: Array<string | undefined> = []
 
 const PARAGRAPH = 'The quick brown fox jumps over the lazy dog while the afternoon light moves slowly across the quiet valley, and everyone who passes the old mill stops to listen to the water, which has run the same way for longer than anyone in the village can remember.'
 
@@ -55,6 +57,7 @@ beforeAll(async () => {
     }
     if (request.url === '/pic-odd-header.png') {
       oddRequests.push(`${request.url} ${String(request.headers['sec-fetch-dest'])}`)
+      if (request.headers['sec-fetch-dest'] === 'empty') readerReferers.push(request.headers.referer)
       // Node writes a header value as Latin-1, so these are the bytes of a server that does not mind its encoding: a euro sign in UTF-8, and a lone byte that is no UTF-8 at all.
       response.setHeader('x-note', Buffer.from('price \u20ac5', 'utf8').toString('latin1'))
       response.setHeader('content-disposition', 'inline; filename="caf\xe9.png"')
@@ -346,6 +349,7 @@ it('[app:odd-response-from-a-website-never-stops-the-browser] a picture answered
     expect([...oddRequests].sort(), 'each odd picture was asked for by the tab and by the Reader').toEqual([
       '/pic-odd-header.png empty', '/pic-odd-header.png image', '/pic-status-600.png empty', '/pic-status-600.png image'
     ])
+    expect(readerReferers, 'the picture host is told the article it is asked for').toEqual([`${origin}/article-odd-pictures`])
 
     // The browser is still the one that was started.
     expect(typeof await app.evaluate(() => process.pid)).toBe('number')

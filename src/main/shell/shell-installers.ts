@@ -23,6 +23,7 @@ import { installMarks } from '../marks/install-marks.js'
 import { installMediaGrants } from '../display-capture/install-media-grants.js'
 import { installMemorySaver } from '../memory-saver/install-memory-saver.js'
 import { installTabSlots } from '../overlays/install-tab-slots.js'
+import { installSandboxNotice } from './sandbox-notice.js'
 import { installPageDoorsList } from './page-doors-list.js'
 import { installPageInstall } from '../page-install/install-page-install.js'
 import { installPageTabs } from './install-page-tabs.js'
@@ -90,6 +91,7 @@ export const SHELL_INSTALLERS: readonly ShellInstaller[] = [
   installQuestions,
   installReader,
   installReferrerPolicyWatch,
+  installSandboxNotice,
   installScoreFilterGate,
   installScoreMarks,
   installSessionStorageHandoff,

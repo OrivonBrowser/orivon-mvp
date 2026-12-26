@@ -161,3 +161,14 @@ describe('the card in each mode', () => {
     expect(normaliseSpec(spec)).toMatchObject({ buttons: spec.buttons, cancelId: NOT_NOW, guarded: [GO_AHEAD, GO_AHEAD_EDITS], message: spec.message })
   })
 })
+
+describe('a long plan with a step added to it', () => {
+  it('always shows the added step, and counts the older ones it left out', () => {
+    const older = Array.from({ length: 20 }, (_, at) => step({ fn: `old${String(at)}`, why: 'w'.repeat(160) }))
+    const spec = planCardSpec(card({ changed: true, steps: [...older, step({ fn: 'theNewOne', added: true })] }))
+    const detail = spec.detail ?? ''
+    expect(detail).toContain('21. Keep files on this computer through IPFS (theNewOne)')
+    expect(detail).toMatch(/\.\.\. and \d+ more\n21\. /)
+    expect(detail.length).toBeLessThanOrEqual(3600)
+  })
+})

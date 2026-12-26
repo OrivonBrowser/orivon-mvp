@@ -134,7 +134,7 @@ export function addedServers (into: readonly ServerCounts[], from: readonly Serv
 export interface FactsReporterDeps {
   readonly chain: ServerChain
   /** The page's own `fetch`. */
-  readonly ownFetch: (url: string, init: RequestInit) => Promise<{ readonly ok?: boolean }>
+  readonly ownFetch: (url: string, init: RequestInit) => Promise<{ readonly ok?: boolean, readonly status?: number }>
   /** The checkpoint at hand now (`ChainSource.checkpointReading`). */
   readonly reading: () => CheckpointReading
   readonly now?: () => number
@@ -164,6 +164,8 @@ export function createFactsReporter (deps: FactsReporterDeps): ChainFactsNotes {
   let waiting = false
   let sending = false
   let changedSince = false
+  /** A page on a tunnel's route is lent no report door, which answers 404: nothing there is ever taken. */
+  let doorless = false
 
   const facts = (lead: ClockLead | null | undefined): ChainFacts => {
     const checkpoint = deps.reading()
@@ -199,6 +201,7 @@ export function createFactsReporter (deps: FactsReporterDeps): ChainFactsNotes {
     try {
       const reply = await deps.ownFetch(OFFER_REPORT, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ report: factsReport(facts(lead)) }), signal: AbortSignal.timeout(FACTS_WAIT_MS) })
       taken = reply.ok !== false
+      doorless = reply.status === 404
     } catch {
       // The facts are for the report: nothing else fails for one that was not delivered.
     }
@@ -212,7 +215,7 @@ export function createFactsReporter (deps: FactsReporterDeps): ChainFactsNotes {
   }
   const soon = (): void => {
     changedSince = true
-    if (waiting) return
+    if (waiting || doorless) return
     waiting = true
     after(() => {
       // orivon:floating-ok -- `say` catches the failure of its own report, and nothing after the catch can throw

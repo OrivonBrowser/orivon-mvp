@@ -125,6 +125,25 @@ export function replaceHydratedGrants (
   return superseded
 }
 
+/**
+ * Rewrites `origin`'s stored grants without those `manifest` no longer covers,
+ * once it is the registered one: a grant left on disk would come back, with no
+ * question, under a later manifest that asks for it again. Nothing is written
+ * when nothing was read. A failed write is logged, not thrown: the grant is
+ * already left out of memory, and the next registration tries again.
+ */
+export function dropUnfitting (storage: LedgerStorage | undefined, origin: string, manifest: Manifest, newId: () => GrantId): void {
+  if (storage === undefined || !isPersistableKey(origin)) return
+  const stored = Object.keys(storage.readGrants(origin) ?? {})
+  const kept = hydrateGrants(storage, origin, manifest, newId)
+  if (!stored.some((key) => isCapabilityKind(key) && !kept.has(key))) return
+  try {
+    persistGrants(storage, origin, kept)
+  } catch (error) {
+    console.error('[broker] a grant the manifest no longer covers could not be removed from disk', origin, error)
+  }
+}
+
 /** `GrantLedger`'s live `grants` map, reshaped for `LedgerStorage.writeGrants` -- `id` and `origin` are dropped, since `hydrateGrants` never reads either back. */
 export function grantsToPersist (grants: ReadonlyMap<CapabilityKind, Grant>): Readonly<Record<string, PersistedGrant>> {
   const result: Record<string, PersistedGrant> = {}

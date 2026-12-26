@@ -26,7 +26,7 @@ import { onSystemProxyAppliesChanged, setSystemProxyProbe, systemProxyAppliesNow
 import { noteHostRoad } from './host-road.js'
 import { HOST_LOGIN, setHostLoginCredentials } from '../verifier/host-login-fork.js'
 import { hostFrontCredentials } from './host-front-credentials.js'
-import { noteSystemPass, setSystemRefresh } from './system-ways.js'
+import { noteSystemPass, setSystemLook, setSystemRefresh } from './system-ways.js'
 import { createRequestFetch } from '../../loader/electron/request-fetch.js'
 import { prepareProfileSession, wakeProfileSession } from '../extensions/extensions-subsystem.js'
 import { servedOrigin } from './served-origin.js'
@@ -355,7 +355,7 @@ export const routeSubsystem: Subsystem = {
     await integrationFronts.start().catch((error: unknown) => { console.error('[route]', error instanceof Error ? error.message : 'a front did not start') })
     installFrontEndpointsSeam({ name: integrationFronts.nameFront, bridge: integrationFronts.bridge, tunnel: async (origin) => await routes.hub.front(origin) })
     mirror.onPass((pass) => { relay.onPass(pass); noteSystemPass(pass) })
-    setSystemRefresh(mirror.refresh)
+    setSystemRefresh(mirror.refresh); setSystemLook(mirror.look)
     setDirectLookupSource(() => routes.everywhere() ? systemMirrorSession() : undefined)
     const tunnelFetch = createRequestFetch({ net, session: session.defaultSession, answer: answerRouteChallenge })
     const onIntegrationPath = (url: string): boolean => {
@@ -439,6 +439,7 @@ export const routeSubsystem: Subsystem = {
       controller: routes.controller,
       targetOf: routes.targetOf,
       providerFor: routes.providerFor,
+      onTunnelGone: routes.onTunnelGone,
       sessionFor: (partition) => session.fromPartition(partition),
       announce: (target, tunnel) => { announceWebsiteSession(target as unknown as Session, tunnel) },
       liveContentsIn: (inside) => webContents.getAllWebContents().filter((contents) => !contents.isDestroyed() && contents.session === inside).length,
@@ -485,8 +486,7 @@ export const routeSubsystem: Subsystem = {
     app.once('will-quit', () => {
       void Promise.all([routes.hub.dispose(), temporary.dispose(), deadEnd.close(), integrationFronts.dispose()]).catch((error: unknown) => { console.error('[route] stopping the fronts failed:', error) })
     })
-    // The first read of the system's settings comes before the sessions are waited for, so whatever loads next (the person's extensions, the first page) finds the sessions copied and following it;
-    // the first set of the system sessions waits for the stop its adoption gave it, so it is awaited too.
+    // The first read of the system's settings comes before the sessions are waited for, so whatever loads next (the person's extensions, the first page) finds the sessions copied and following it; the first set of the system sessions waits for the stop its adoption gave it, so it is awaited too.
     const settle = async (): Promise<void> => { await mirror.start(); await relay.settled(); await routes.controller.settled(); await systemSessions.mirrorSet() }
     let settling: Promise<void> | undefined
     settleSessions = async () => { await (settling ??= settle()) }

@@ -1,5 +1,6 @@
 // When the name relay runs, and what turning it on and off does, in the order that keeps this computer's address from showing:
-// the listener first, then Chromium's resolver held at this computer's DNS (so none of its probes goes to a DNS provider), then the
+// the listener first, then Chromium's resolver held at this computer's DNS (so none of its probes goes to a DNS provider; not
+// held while a search for a proxy finds none), then the
 // pages of the sessions that follow the system confined (a peer connection reads the policy when it is made), then the callers that
 // check addresses pointed at the relay's lookup (setting a session can take seconds, and a check made meanwhile must not ask this
 // computer's DNS), then the sessions set to the relay, then the pages loaded again, so no peer connection made before survives.
@@ -40,6 +41,12 @@ export interface ActivationFacts {
   /** Chromium's own answer for each of the mirror's two ordinary addresses at its last pass, `unanswered` for one that did not come; undefined before a pass, or when no reader exists. */
   readonly answers: readonly string[] | undefined
   readonly environment: Environment
+}
+
+/** Whether the search for a proxy found none, by the rule the verified names follow: detection alone is set and every answer is `DIRECT`. Lookups then go out as they would with no proxy, so the resolver keeps the person's Secure DNS choice. */
+export function foundNoProxy (facts: ActivationFacts): boolean {
+  const { mirror, answers } = facts
+  return mirror.mode === 'detect' && !environmentNamesProxy(facts.environment, mirror.source) && answers !== undefined && answers.length > 0 && answers.every((answer) => answer === 'DIRECT')
 }
 
 /** `on` and `off` are decided; `keep` says the facts do not settle it and the relay stays as it is. */
@@ -122,6 +129,8 @@ export function createRelaySwitch (deps: RelaySwitchDeps): RelaySwitch {
   let seen: MirrorStatus | undefined
   /** Whether the sessions are, or are being, on the relay. */
   let active = false
+  /** Whether Chromium's resolver is held: while active, unless the search found no proxy. */
+  let holding = false
   /** The listener Chromium is pointed at while one is up; every one that still accepts or carries a connection is in `alive`. */
   let listener: RelayListener | undefined
   const alive = new Set<RelayListener>()
@@ -135,7 +144,7 @@ export function createRelaySwitch (deps: RelaySwitchDeps): RelaySwitch {
   const mirrorNow = (): MirrorStatus => seen ?? deps.mirrorStatus()
 
   const status = (): NameRelayStatus => nameRelayStatus({
-    enabled, heldToTunnel: deps.heldToTunnel, active, listening: listener !== undefined, resolverHeld: active, provider: deps.provider(), refused: deps.refused()
+    enabled, heldToTunnel: deps.heldToTunnel, active, listening: listener !== undefined, resolverHeld: holding, provider: deps.provider(), refused: deps.refused()
   })
 
   const say = (): void => {
@@ -148,6 +157,13 @@ export function createRelaySwitch (deps: RelaySwitchDeps): RelaySwitch {
   const bypass = (): string => {
     const copied = deps.mirrorStatus().state === 'mirrored' ? deps.mirrorConfig() : undefined
     return copied?.mode === 'fixed_servers' && copied.proxyBypassRules !== undefined ? withoutIntegrationNames(copied.proxyBypassRules) : ''
+  }
+
+  const facts = (): ActivationFacts => ({ enabled, heldToTunnel: deps.heldToTunnel, mirror: mirrorNow(), answers, environment: deps.environment })
+
+  const hold = (next: boolean): void => {
+    holding = next
+    deps.holdResolver(next)
   }
 
   const link: NameRelayLink = {
@@ -215,7 +231,7 @@ export function createRelaySwitch (deps: RelaySwitchDeps): RelaySwitch {
     if (active || disposed) return
     // A listener that cannot start does not leave the sessions where they were: that would be the proxy's own lookup. They are pointed at the dead end, the state reads `down`, and the listener is tried again.
     const listening = await startListening()
-    deps.holdResolver(true)
+    hold(!foundNoProxy(facts()))
     active = true
     // Before the sessions take the relay's config, so a peer connection made from now on is already confined.
     deps.confine()
@@ -234,7 +250,7 @@ export function createRelaySwitch (deps: RelaySwitchDeps): RelaySwitch {
     active = false
     await apply()
     deps.confine()
-    deps.holdResolver(false)
+    hold(false)
     await deps.forgetLookups().catch((error: unknown) => { console.error('[route] the name relay could not forget its lookups:', error instanceof Error ? error.message : 'unexpected error') })
     const stopping = listener
     listener = undefined
@@ -244,11 +260,12 @@ export function createRelaySwitch (deps: RelaySwitchDeps): RelaySwitch {
   }
 
   async function evaluate (): Promise<void> {
-    const decided = activation({ enabled, heldToTunnel: deps.heldToTunnel, mirror: mirrorNow(), answers, environment: deps.environment })
+    const decided = activation(facts())
     const want = decided === 'keep' ? active : decided === 'on'
     if (want && !active) await turnOn()
     else if (!want && active) await turnOff()
     else if (!taken) await apply()
+    if (active && holding === foundNoProxy(facts())) hold(!holding)
     say()
   }
 
@@ -283,7 +300,7 @@ export function createRelaySwitch (deps: RelaySwitchDeps): RelaySwitch {
       active = false
       listener = undefined
       await queue.catch(() => {})
-      deps.holdResolver(false)
+      hold(false)
       await Promise.allSettled([...alive].map(async (one) => { await one.close() }))
       alive.clear()
     }
