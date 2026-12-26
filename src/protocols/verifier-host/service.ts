@@ -45,7 +45,7 @@ import { codeOrderOf } from './code-order.js'
 import { byRows } from './code-rows.js'
 import { failingClosed } from './reader-counts.js'
 import { noteOutcome } from './serve/tunnel-decided.js'
-import { listenOnRoutes } from './serve/route-listeners.js'
+import { listenOnRoutes, requireKey } from './serve/route-listeners.js'
 import type { RoutePorts } from './serve/route-listeners.js'
 import { ListenerRoutes } from './serve/route-of.js'
 import { nameRecords } from './name-records.js'
@@ -80,6 +80,8 @@ export interface HostDeps {
    * for (`relayed-addresses.ts`), and `resolveHost` while it does not. Left out, the check uses `resolveHost`.
    */
   readonly resolveForCheck?: (host: string) => Promise<readonly string[]>
+  /** Whether `fetch` leaves by a front that decides a name on the integration path now. Left out: it does not. */
+  readonly namesCarried?: () => boolean
   /** Whether the word of the installed reader behind row `row` counts as the check of its bytes, which only main knows (`readerWordCounts`); asked for the files of a page, from the answer kept a few seconds (`reader-word-asker.ts`). Left out, none counts. */
   readonly readerCounts?: (row: string) => Promise<boolean>
   /** The same question asked afresh, for what outlives the read it answers (a document's word, a frame's, a service worker's script) and each time a principal's code is read through a row (`byRows`: when it chooses the row, and at every read of the mount it made); left out, `readerCounts` is used. */
@@ -298,6 +300,7 @@ export async function startHost (config: HostConfig, deps: HostDeps): Promise<Ru
   let proxyAsks = config.proxyAsks === true
   const server = createVerifierServer(registry, sites, certificate, undefined, { direct: route, tunnel: (tunnel) => tunnelSet(tunnel).route, listeners, proxyAsks: () => proxyAsks }, consent, (held) => { deps.post({ type: 'source-held', ...held }) }, shell, async (scheme, written, signal, scope, partition, route) => await schemesIn(route === undefined || route === 'direct' ? undefined : route).canonical(scheme, written, signal, scope, partition), buffered, readerCounts, readerCountsNow)
   server.once('close', () => { shell.dispose() })
+  requireKey(server, config.listenerKey)
   await new Promise<void>((resolve, reject) => {
     server.once('error', reject)
     server.listen(config.port, '127.0.0.1', () => {

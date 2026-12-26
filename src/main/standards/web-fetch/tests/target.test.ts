@@ -84,6 +84,13 @@ describe('an address as written', () => {
     expect(refusal('https://shop.ox/')).toBeUndefined()
   })
 
+  it('takes an internet name a resolver above the engine decides, and refuses a name of the browser\'s own all the same', () => {
+    NAME_ROUTER.setPaths({ integration: ['eth'], engine: [], other: 'integration' })
+    expect(refusal('https://example.com/')).toBeUndefined()
+    expect(refusal('https://vitalik.eth/')).toBe('not-public')
+    expect(refusal('https://abc.ipfs.orivon/')).toBe('not-public')
+  })
+
   it('resolves a redirect against the address it came from, and judges the result', () => {
     expect(parseTarget('/next?x=1', ['443'], 'https://example.com/a')).toMatchObject({ ok: true, url: { href: 'https://example.com/next?x=1' } })
     expect(parseTarget('//other.example/', ['443'], 'https://example.com/a')).toMatchObject({ ok: true, url: { href: 'https://other.example/' } })

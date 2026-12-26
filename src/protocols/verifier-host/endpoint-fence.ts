@@ -49,7 +49,7 @@ export function fencedEndpoint (endpoint: string, transport: EndpointTransport, 
     if (!URL.canParse(url) || new URL(url).origin !== origin) throw new EgressRefused(`${options.label} may not reach ${URL.canParse(url) ? new URL(url).origin : url}`)
     const check = await checkUrl(url, transport, policy)
     if (!check.ok) throw new EgressRefused(check.refusal)
-    const send: WebFetch = direct
+    const send: WebFetch = direct && check.byFront !== true
       ? async (target, request) => await directFetch(target, request, check.addresses)
       : async (target, request) => await fetch(target, request)
     return await allowlisted([origin], send, options.label)(url, init)

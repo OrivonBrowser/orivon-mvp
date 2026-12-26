@@ -132,3 +132,15 @@ describe('isInternetHost', () => {
     for (const host of ['127.0.0.1.nip.io', 'localtest.me']) expect(isInternetHost(host), host).toBe(true)
   })
 })
+
+describe('a server on the internet while a resolver above the engine decides every name', () => {
+  afterEach(() => { NAME_ROUTER.setPaths({ integration: [], engine: [], other: 'engine' }) })
+
+  it('is still a server on the internet, and a name of the browser\'s own still is not', () => {
+    NAME_ROUTER.setPaths({ integration: ['eth'], engine: [], other: 'integration' })
+    expect(isInternetHost('rpc.example.com')).toBe(true)
+    expect(serverAddressProblem('https://rpc.example.com', 'execution')).toBeUndefined()
+    expect(isInternetHost('vitalik.eth')).toBe(false)
+    expect(isInternetHost('abc.ipfs.orivon')).toBe(false)
+  })
+})

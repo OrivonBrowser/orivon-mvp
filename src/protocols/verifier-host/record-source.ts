@@ -137,10 +137,10 @@ export function createRecordSource (options: RecordSourceOptions): DataGatherer 
   // An https request goes by name only under a proxy, which must keep doing the resolving; a plain-HTTP request is never sent by name.
   const pinned = transport.direct
 
-  const fenced = async (url: string): Promise<readonly string[]> => {
+  const fenced = async (url: string): Promise<{ readonly addresses: readonly string[], readonly byFront?: true }> => {
     const check = await checkUrl(url, transport, policy)
     if (!check.ok) throw new EgressRefused(check.refusal)
-    return check.addresses
+    return check
   }
 
   /** One GET, with the fence applied to every hop and a redirect followed only within the origin. No cookie, no credentials, none of the page's headers. */
@@ -149,9 +149,9 @@ export function createRecordSource (options: RecordSourceOptions): DataGatherer 
     for (let hops = 0; ; hops++) {
       let response: Response
       try {
-        const addresses = await fenced(url)
+        const { addresses, byFront } = await fenced(url)
         const init: RequestInit = { method: 'GET', headers, signal }
-        response = pinned ? await directFetch(url, init, addresses) : await fetch(url, { ...init, redirect: 'manual', credentials: 'omit' })
+        response = pinned && byFront !== true ? await directFetch(url, init, addresses) : await fetch(url, { ...init, redirect: 'manual', credentials: 'omit' })
       } catch (error) {
         if (error instanceof ResolutionError) throw error
         if (signal.aborted) throw signal.reason instanceof Error && signal.reason.name === 'TimeoutError' ? unavailable(`${new URL(first).host} did not answer in time`) : error

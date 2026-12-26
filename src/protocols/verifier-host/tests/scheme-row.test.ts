@@ -311,6 +311,11 @@ describe('a row that serves content by id', () => {
       await expect(mountWith(unserved(), published, true)).rejects.toMatchObject({ failure: 'unavailable', message: `no source served the root of its DNSLink value ${short} (no gateway had it)` })
     })
 
+    it('is taken as it is when its integration cannot say what a path is, which says nothing against the value', async () => {
+      const site = await mountWith(unserved(async () => { throw new ResolutionError('unsupported', 'this source cannot say what a path is, or list a folder') }), published, true)
+      expect(site.root).toEqual({ identity: `cid:${CID}` })
+    })
+
     it('is taken, though nobody serves its root, when the walk has nothing to go on to, and fails at its first read as any record does', async () => {
       expect((await mountWith(unserved(), published, false)).root).toEqual({ identity: `cid:${CID}` })
       expect((await mountWith(unserved(), published, undefined)).root).toEqual({ identity: `cid:${CID}` })

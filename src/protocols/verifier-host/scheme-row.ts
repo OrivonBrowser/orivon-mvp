@@ -80,6 +80,8 @@ async function servedOrPassedOver (site: MountedSite, record: NameRecord, signal
   try {
     await site.stat('/', signal)
   } catch (error) {
+    // An integration that leaves the optional form out cannot say, which is nothing against the value: the mount is taken.
+    if (error instanceof ResolutionError && error.failure === 'unsupported') return
     if (!(error instanceof ResolutionError) || error.failure !== 'unavailable') throw error
     throw passedOverWords(value, error)
   }

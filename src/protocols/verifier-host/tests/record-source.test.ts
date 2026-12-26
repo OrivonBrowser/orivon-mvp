@@ -8,6 +8,7 @@ import type { NameRecord } from '../../resolution/records.js'
 import type { GatheredFile, MountedSite } from '../../resolution/providers.js'
 import { MAX_SOURCE_MESSAGE } from '../protocol.js'
 import { MAX_BUFFERED_BYTES } from '../serve/buffer-budget.js'
+import { NAME_ROUTER } from '../../name-router.js'
 import { createRecordSource, loopbackAllowed } from '../record-source.js'
 import { inertContentType } from '../served-type.js'
 import type { ByteBudget, RecordSourceLimits, RecordTransport } from '../record-source.js'
@@ -668,5 +669,19 @@ describe('the files a record source reads whole', () => {
     const site = await open.mount('site.eth', [urlRecord('https://site.example')], undefined, PARTITION)
     expect(await textOf(await site.open('/big'))).toHaveLength(2048)
     expect(budget.asked).toEqual([])
+  })
+})
+
+describe('a server whose name a resolver above the engine decides', () => {
+  afterEach(() => { NAME_ROUTER.setPaths({ integration: [], engine: [], other: 'engine' }) })
+
+  it('is asked for by name, through the front, never dialled from here', async () => {
+    NAME_ROUTER.setPaths({ integration: [], engine: [], other: 'integration' })
+    const url = 'https://files.example.com/site/index.html'
+    const fetch = server({ [url]: new Response('page') })
+    const source = createRecordSource({ row: 'https', transport: transport(fetch, { direct: true, frontCarries: () => true }) })
+    const site = await source.mount('site.eth', [urlRecord('https://files.example.com/site/')])
+    expect(await textOf(await site.open('/index.html'))).toBe('page')
+    expect(fetch.calls.map((call) => call.url)).toContain(url)
   })
 })

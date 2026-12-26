@@ -25,6 +25,35 @@ const MAX_REFUSED = 16
 const unavailable = (message: string): ResolutionError => new ResolutionError('unavailable', clipMessage(message))
 const fault = (message: string): ResolutionError => new ResolutionError('unverifiable', clipMessage(message), true)
 
+/** A status that says to ask again later. */
+const isTemporary = (status: number): boolean => status === 429 || (status >= 500 && status <= 504)
+
+/** The later reads of one answer say what its first did; one that turned into a temporary error is a source that could not be reached, not one that lied. */
+function sameAnswer (first: AnswerHead, next: AnswerHead): void {
+  if (next.status !== first.status && isTemporary(next.status)) throw unavailable(`it answered ${String(next.status)} while the answer was read`)
+  sameHead(first, next)
+}
+
+/** A map whose entries each last `KEPT_MS` from when they were set, however often others are read. */
+function expiring<V> (): { get: (key: string) => V | undefined, set: (key: string, value: V) => void } {
+  const held = new Map<string, { readonly value: V, readonly until: number }>()
+  return {
+    get (key) {
+      const entry = held.get(key)
+      return entry === undefined || entry.until <= Date.now() ? undefined : entry.value
+    },
+    set (key, value) {
+      // Set in time order, so what has run out is at the front.
+      for (const [other, entry] of held) {
+        if (entry.until > Date.now()) break
+        held.delete(other)
+      }
+      held.delete(key)
+      held.set(key, { value, until: Date.now() + KEPT_MS })
+    }
+  }
+}
+
 /** The part of `BufferBudget` a site needs: room taken at once for what it keeps, taken with a wait for an answer held whole, and given back. */
 export type SiteBudget = Pick<BufferBudget, 'reserve' | 'reserveWithin' | 'release'>
 
@@ -88,10 +117,10 @@ export function createProtocolSite (mount: { readonly mountId: string, readonly 
   let newer = false
   /** The reads of the row under way, by the chunk each is for: a second ask for a chunk being read waits on that read instead of making its own. */
   const reading = new Map<string, SharedRead<Chunk>>()
-  /** What the first read of an answer said, until `KEPT_MS` after the last one: the later reads of it must say the same. */
-  const heads = new Map<string, AnswerHead>()
+  /** What a good answer's first read said, for `KEPT_MS`: another open of it, such as a range, must say the same. */
+  const heads = expiring<AnswerHead>()
   /** The size an answer with none turned out to have, held to the same rule. */
-  const totals = new Map<string, number>()
+  const totals = expiring<number>()
   let forget: ReturnType<typeof setTimeout> | undefined
   /** Takes `id` out of what is kept and gives back what it was charged. */
   const drop = (id: string): void => {
@@ -117,7 +146,7 @@ export function createProtocolSite (mount: { readonly mountId: string, readonly 
   }
   const remember = (): void => {
     clearTimeout(forget)
-    forget = setTimeout(() => { for (const id of [...kept.keys()]) drop(id); heads.clear(); totals.clear() }, KEPT_MS)
+    forget = setTimeout(() => { for (const id of [...kept.keys()]) drop(id) }, KEPT_MS)
     forget.unref()
   }
 
@@ -126,12 +155,15 @@ export function createProtocolSite (mount: { readonly mountId: string, readonly 
     const answer = readOf(await deps.read(call, signal, report, claim), call)
     if (answer.newer) newer = true
     const head = headOf(answer, deps.served)
-    const first = heads.get(answered)
-    if (first === undefined) heads.set(answered, head)
-    else sameHead(first, head)
+    // Only a good answer is held to: an error page is the source's word of one moment, and a later good answer is not tampering.
+    if (head.status === 200) {
+      const first = heads.get(answered)
+      if (first === undefined) heads.set(answered, head)
+      else sameHead(first, head)
+    }
     const chunk = { answer, head }
     // A chunk the budget has no room for is not kept: the next request asks the row again.
-    if (deps.budget.reserve(deps.partition, answer.bytes.length)) {
+    if (!isTemporary(head.status) && deps.budget.reserve(deps.partition, answer.bytes.length)) {
       // Two reads of one chunk that overlapped: the one that finished last is the one kept.
       drop(id)
       if (kept.size >= KEPT_CHUNKS) drop(kept.keys().next().value as string)
@@ -176,6 +208,7 @@ export function createProtocolSite (mount: { readonly mountId: string, readonly 
       for (;;) {
         const { answer, head: said } = await chunkAt({ path, query, offset: total, length: MAX_READ_BYTES }, signal, report, behind)
         head ??= said
+        sameAnswer(head, said)
         if (total + answer.bytes.length > MAX_UNSIZED_BYTES) throw fault(`it gave an answer with no size that is longer than the ${String(MAX_UNSIZED_BYTES)} bytes held whole`)
         if (answer.bytes.length > 0) {
           if (!await deps.budget.reserveWithin(deps.partition, answer.bytes.length, BUDGET_WAIT_MS)) throw unavailable(`${path}: the verifier is holding too many files right now`)
@@ -220,6 +253,7 @@ export function createProtocolSite (mount: { readonly mountId: string, readonly 
         offset += chunk.answer.bytes.length
         if (following === undefined) break
         chunk = await following
+        sameAnswer(first.head, chunk.head)
         if (chunk.answer.bytes.length === 0) throw fault(`${path} stopped while it was read`)
       }
     } catch (error) {

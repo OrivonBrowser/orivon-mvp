@@ -13,6 +13,7 @@ import { createRequestFetch } from '../../loader/electron/request-fetch.js'
 import { electronResolveHost } from '../../loader/electron/resolve.js'
 import { exposeWebFetchForTests } from '../dev/dev-web-fetch.js'
 import { setWebFetchReader } from '../diagnostics/web-fetch-hook.js'
+import { hostRoadCarried } from '../route/host-road.js'
 import { ownDirectSession, ownFetch, ownFetchForTab, ownRouteFor, type OwnFetch } from '../route/own-requests.js'
 import { createConnectLedger } from '../route/public-read/connection-watch.js'
 import { mainPinnedRoad } from '../route/public-read/main-pinned-road.js'
@@ -82,7 +83,8 @@ export function installWebFetch (ctx: SubsystemContext, standards: StandardsServ
       judgeProxyWith: electronResolveHost,
       ledger: connections,
       openRoad: fixtureOpensProxyRoad,
-      pinned
+      pinned,
+      namesCarried: hostRoadCarried
     })
   }
   const webFetch = createWebFetch({

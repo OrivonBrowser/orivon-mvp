@@ -8,7 +8,8 @@ import { systemRoots } from '../../protocols/system-roots.js'
 import { createDirectFetch } from '../../protocols/verifier-host/direct-fetch.js'
 import type { IntegrationEntry } from '../../integrations/registry-model.js'
 import { integrationRuns } from '../integration-host/integration-off.js'
-import { ownFetchForTab, ownRequestsTunnelled } from '../route/own-requests.js'
+import { hostRoadCarried } from '../route/host-road.js'
+import { fetchSigningInToNames, ownFetchForTab, ownRequestsTunnelled } from '../route/own-requests.js'
 import { onSystemProxyAppliesChanged } from '../route/system-proxy.js'
 import { ccipDirectFor } from './host-proxy.js'
 import { rowEndpointsOf } from './row-endpoints.js'
@@ -49,11 +50,12 @@ export function installRowEndpoints (entries: () => readonly IntegrationEntry[])
   }
   return rowEndpointsOf({
     transportOf: rowTransportOf({
-      fetchOn: (route) => ownFetchForTab(async (url, init) => await net.fetch(url, init), route),
+      fetchOn: (route) => ownFetchForTab(fetchSigningInToNames(async (url, init) => await net.fetch(url, init)), route),
       resolveHost: electronResolveSite,
       directFetch,
       noProxy,
-      ownTunnelled: ownRequestsTunnelled
+      ownTunnelled: ownRequestsTunnelled,
+      namesCarried: hostRoadCarried
     }),
     allowLoopback: () => ethTestSeam()?.recordUrlsOnLoopback === true,
     runs: (principal: Principal) => integrationRuns(entries(), principal, false),

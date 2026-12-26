@@ -11,7 +11,7 @@ import { DEFAULT_ENDPOINTS } from './endpoints.js'
 import { ccipDirectFor, proxyAsksNow, recordHttpDirectFor, tunnelFront, tunnelProfileFronts } from './host-proxy.js'
 import type { InstalledSources } from './installed-sources.js'
 import { localNodeStandsIn } from './local-nodes.js'
-import { loopbackPort, routePort } from './loopback-port.js'
+import { LISTENER_KEY, loopbackPort, routePort } from './loopback-port.js'
 import { knownTunnels } from '../route/tunnel-keys.js'
 import type { TunnelKind } from '../route/route-state.js'
 import { integrationsMayServeTunnelSites, logRoutes, nodesMayServeTunnelSites, nodesRunThroughTunnel } from './node-route.js'
@@ -85,6 +85,7 @@ export async function buildHostConfig (inputs: HostConfigInputs): Promise<HostCo
   return {
     port: loopbackPort(),
     routePorts: forEachTunnel(routePort),
+    listenerKey: LISTENER_KEY,
     ...(inputs.tunnelNames && { tunnelNames: inputs.tunnelNames() }),
     nameResolvers,
     namePaths,

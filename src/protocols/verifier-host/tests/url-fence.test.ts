@@ -209,3 +209,26 @@ describe('a name under a top-level domain on the integration path of the table t
     expect(await checkUrl('https://id.ox/x', h, HTTPS)).toMatchObject({ ok: true })
   })
 })
+
+describe('an internet name a resolver above the engine decides', () => {
+  beforeEach(() => { NAME_ROUTER.setPaths({ integration: ['eth'], engine: [], other: 'integration' }) })
+  afterEach(() => { NAME_ROUTER.setPaths({ integration: [], engine: [], other: 'engine' }) })
+
+  it('is allowed by name, resolved by no one here, where a front carries the request', async () => {
+    const h = host()
+    expect(await checkUrl('https://site.example.com/x', { ...h, frontCarries: () => true }, HTTPS)).toEqual({ ok: true, addresses: [], byFront: true })
+    expect(await checkUrl('http://site.example.com/x', { ...h, frontCarries: () => true }, HTTP)).toMatchObject({ ok: true, byFront: true })
+    expect(h.asked).toEqual([])
+  })
+
+  it('is refused where no front carries the request', async () => {
+    expect(await refusal('https://site.example.com/', host(), HTTPS)).toBe('site.example.com is not a public name')
+    expect(await refusal('https://site.example.com/', { ...host(), frontCarries: () => false }, HTTPS)).toBe('site.example.com is not a public name')
+  })
+
+  it('leaves the names of the browser\'s own refused, front or none', async () => {
+    for (const url of ['https://vitalik.eth/', 'https://abc.ipfs.orivon/', 'https://localhost/', 'https://printer.local/']) {
+      expect(await refusal(url, { ...host(), frontCarries: () => true }, HTTPS), url).toContain('is not a public')
+    }
+  })
+})
