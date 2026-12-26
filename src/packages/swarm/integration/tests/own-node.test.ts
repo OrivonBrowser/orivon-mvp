@@ -96,6 +96,44 @@ describe('the node the person named, kept by the page', () => {
     expect(secrets.has(TOKEN_ID)).toBe(false)
   })
 
+  it('leaves the node and the token it held when the token of another cannot be stored, or the setting cannot be saved', async () => {
+    const { deps, secrets, saved } = world()
+    const fail = { put: false, write: 0, writes: 0 }
+    const keeper = createOwnNodeKeeper({
+      ...deps,
+      storage: { ...deps.storage, set: (text) => { fail.writes += 1; if (fail.writes === fail.write) throw new Error('full'); deps.storage.set(text) } },
+      vault: { ...deps.vault, put: async (id, secret) => fail.put ? false : await deps.vault.put(id, secret) }
+    })
+    await keeper.check({ url: ADDRESS, token: TOKEN })
+    const held = async (): Promise<void> => {
+      expect(settingOf(saved.at(-1) ?? null).url).toBe(ADDRESS)
+      expect(secrets.get(TOKEN_ID)).toBe(TOKEN)
+    }
+    fail.put = true
+    expect(await keeper.check({ url: 'http://127.0.0.1:41634', token: 'tok-other' })).toMatchObject({ ok: false, words: KEEP_WORDS.token })
+    await held()
+    fail.put = false
+    // The first write of a change of address, then the one that names the new address.
+    for (const [token, nth] of [['tok-other', 1], ['tok-other', 2], [undefined, 1], [undefined, 2]] as const) {
+      fail.writes = 0
+      fail.write = nth
+      expect(await keeper.check({ url: 'http://127.0.0.1:41634', token })).toMatchObject({ ok: false, words: KEEP_WORDS.setting })
+      await held()
+    }
+  })
+
+  it('leaves no sealed token of the node before behind a new one kept for this run only', async () => {
+    const store = createMemoryStore()
+    const sealing: SecretsApi = { available: async () => true, encrypt: async (plain) => plain.slice(), decrypt: async (sealed) => sealed.slice() }
+    const { deps } = world()
+    await createOwnNodeKeeper({ ...deps, vault: createPageVault({ store, secrets: sealing }) }).check({ url: ADDRESS, token: TOKEN })
+    expect(await store.keys()).toHaveLength(1)
+    const keyless = createOwnNodeKeeper({ ...deps, vault: createPageVault({ store, secrets: { ...sealing, available: async () => false } }) })
+    expect((await keyless.check({ url: 'http://127.0.0.1:41634', token: 'tok-other' })).ok).toBe(true)
+    expect(await store.keys()).toEqual([])
+    expect((await keyless.view()).tokenKept).toBe(true)
+  })
+
   it('never reads a token it could not read as no token: a check is not made, no request is sent, and the token stays kept', async () => {
     const { deps, seen, secrets, refusing } = world({ token: TOKEN })
     const ended: string[] = []

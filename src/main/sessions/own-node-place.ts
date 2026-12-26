@@ -73,6 +73,19 @@ export function requestsNodePort (url: string, place: OwnNodePlace): boolean {
   return parsed !== undefined && networkPort(parsed) === place.port
 }
 
+/** The host of `url` when it is a name a resolver is asked for: not an address, and not a `localhost` name, which `reachesOwnNode` judges as written. */
+export function nameAsked (url: string): string | undefined {
+  const host = parse(url)?.hostname
+  if (host === undefined || host === '' || host.startsWith('[') || LOCALHOST_NAME.test(host) || classifyAddress(host) !== 'unparseable') return undefined
+  return host
+}
+
+/** True when `address`, which a name resolved to, is the node's on `place`'s port, judged as `reachesOwnNode` judges an address written out. */
+export function answerReachesOwnNode (address: string, place: OwnNodePlace, here: readonly string[] | undefined): boolean {
+  const bare = address.replace(/%.*$/, '')
+  return reachesOwnNode(`http://${bare.includes(':') ? `[${bare}]` : bare}:${String(place.port)}/`, place, here)
+}
+
 /**
  * True for a request that names the node. The node's own address, on any spelling, always does. When the node is on this computer (named by a loopback
  * address, or by one of `here`'s) it listens, for all this can tell, on every interface, so every address of the loopback class and of `here` does too.

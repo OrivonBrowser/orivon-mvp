@@ -235,6 +235,14 @@ export function structuredCodec (): StructuredCodec {
       for (const pair of list(value, what)) if (!Array.isArray(pair) || pair.length !== 2) throw bad(what)
       return value as ReadonlyArray<readonly [Encoded, Encoded]>
     }
+    /** An array of `length` holes with no memory set aside for them: a few bytes of data may declare any length. A place far past the end makes it sparse before the length is set. */
+    function sparse (length: number): unknown[] {
+      const out: unknown[] = []
+      out[5000] = undefined
+      delete out[5000]
+      out.length = length
+      return out
+    }
     function decodeBuffer (node: Encoded, depth: number): ArrayBuffer {
       const buffer = read(node, depth)
       if (!isBuffer(buffer)) throw bad('a view of something that is not a buffer')
@@ -293,8 +301,10 @@ export function structuredCodec (): StructuredCodec {
           return set
         }
         case 'arr': {
-          const out = keep(new Array<unknown>(whole(node.n, 0, MAX_ARRAY_LENGTH, 'an array length')))
-          for (const [index, item] of pairs(node.i, 'array items')) out[whole(index, 0, out.length - 1, 'an array index')] = read(item, depth)
+          const length = whole(node.n, 0, MAX_ARRAY_LENGTH, 'an array length')
+          const items = pairs(node.i, 'array items')
+          const out = keep(length > 2 * items.length + 16 ? sparse(length) : new Array<unknown>(length))
+          for (const [index, item] of items) out[whole(index, 0, out.length - 1, 'an array index')] = read(item, depth)
           for (const [key, item] of pairs(node.p, 'array properties')) {
             if (typeof key !== 'string' || key === 'length' || /^(0|[1-9]\d*)$/.test(key)) throw bad('an array property')
             put(out, key, read(item, depth))

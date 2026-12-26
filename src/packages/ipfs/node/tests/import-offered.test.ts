@@ -202,6 +202,16 @@ describe('importing what the browser offers', () => {
     expect(why).toEqual(['storage-not-empty'])
   })
 
+  it('redoes the copy again when a quit cuts the clearing of an interrupted one short', async () => {
+    const { fs, deps } = page()
+    await (await fs.open(IMPORTING_MARK, 'w')).close()
+    for (const name of ['blocks.db', 'other.db']) await (await fs.open(name, 'w')).close()
+    let removals = 0
+    const cut = { ...fs, rm: async (...args: Parameters<typeof fs.rm>) => { if (++removals > 1) throw new Error('quit'); await fs.rm(...args) } }
+    expect(await importOffered({ ...deps({ offered, files, words: [] }), fs: cut })).toBe('failed')
+    expect(await importOffered(deps({ offered, files, words: [] }))).toBe('imported')
+  })
+
   it('redoes a copy a quit cut short, from nothing', async () => {
     const { backend, fs, deps } = page()
     await (await fs.open(IMPORTING_MARK, 'w')).close()

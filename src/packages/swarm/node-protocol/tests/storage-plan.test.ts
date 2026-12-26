@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
-  BATCH_STATES, MIN_DEPTH, batchStateOf, daysLeftWords, effectiveBytes, fillOf, parseStamps, sizeWords, stateWords
+  BATCH_STATES, MAX_LISTED_DEPTH, MIN_DEPTH, batchStateOf, daysLeftWords, effectiveBytes, fillOf, parseStamps, sizeWords, stateWords
 } from '../storage-plan.js'
 import type { Stamp } from '../storage-plan.js'
 
@@ -28,6 +28,19 @@ describe('what a batch holds', () => {
       expect(reaches(chunks * 1.01, capacity), `depth ${String(depth)} past it`).toBeLessThan(0.95)
     }
   })
+
+  it('holds a larger share of the batch\'s whole size at each depth, up to the deepest listed', () => {
+    let share = 0
+    for (let depth = MIN_DEPTH; depth <= MAX_LISTED_DEPTH; depth += 1) {
+      const next = effectiveBytes(depth) / (2 ** depth * 4096)
+      expect(next, `depth ${String(depth)}`).toBeGreaterThan(share)
+      expect(next).toBeLessThan(1)
+      share = next
+    }
+    const chunks = effectiveBytes(30) / 4096
+    expect(reaches(chunks, 2 ** 14)).toBeGreaterThan(0.949)
+    expect(reaches(chunks * 1.01, 2 ** 14)).toBeLessThan(0.95)
+  }, 30_000)
 
   it('grows with the depth and never reaches the batch\'s whole size', () => {
     let last = 0

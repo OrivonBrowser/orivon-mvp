@@ -337,3 +337,16 @@ describe('forgetting the feeds of a site', () => {
     expect(await keys.count('code:https://nobody.example')).toBe(0)
   })
 })
+
+describe('two changes of one feed\'s record at once', () => {
+  it('keeps both: the manifest recorded while an update is noted does not undo the note', async () => {
+    const inner = sealedVault()
+    const slow: FeedVault = { ...inner, put: async (id, secret) => { await new Promise((resolve) => setTimeout(resolve, 5)); return await inner.put(id, secret) } }
+    const keys = createFeedKeys(slow)
+    await keys.create(SITE, 'site')
+    await keys.advance(SITE, 'site', 0n)
+    await Promise.all([keys.advance(SITE, 'site', 1n), keys.setManifest(SITE, 'site', 'ab'.repeat(32))])
+    const found = await keys.find(SITE, 'site')
+    expect(found.state === 'ok' && { next: found.record.next, manifest: found.record.manifest }).toEqual({ next: 2n, manifest: 'ab'.repeat(32) })
+  })
+})

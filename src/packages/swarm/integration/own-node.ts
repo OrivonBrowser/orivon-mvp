@@ -179,21 +179,39 @@ export function createOwnNodeKeeper (deps: OwnNodeKeeperDeps): OwnNodeKeeper {
   }
   const reply = async (ok: boolean, words: string): Promise<OwnNodeReply> => ({ ok, words, view: await view() })
 
-  /** Keeps `address` and the token typed for it, or says why not. The token of the node before is gone before the address of another is written, so it never reaches the new one. */
+  /**
+   * Keeps `address` and the token typed for it, or says why not and leaves the node and token held before. No address is written while the vault changes, so no token ever goes to an address it was
+   * not typed for.
+   */
   async function keep (address: Kept, typed: string | undefined, same: boolean): Promise<string | undefined> {
     if (same) return typed !== undefined && !(await vault.put(TOKEN_ID, typed)) ? KEEP_WORDS.token : undefined
     const before = setting
+    const earlier = await vault.read(TOKEN_ID)
+    if (!write({ chosen: before.chosen, url: undefined })) return KEEP_WORDS.setting
+    if (!(await replaceToken(typed))) {
+      write(before)
+      return KEEP_WORDS.token
+    }
+    if (write({ chosen: before.chosen, url: address.url })) return undefined
+    if (await replaceToken(earlier.state === 'ok' ? earlier.secret : undefined)) write(before)
+    return KEEP_WORDS.setting
+  }
+
+  /** Puts `secret` where the token is kept, or removes the token for none. A put that fails leaves the token that was there. */
+  async function replaceToken (secret: string | undefined): Promise<boolean> {
     try {
+      if (secret === undefined) {
+        await vault.remove(TOKEN_ID)
+        return true
+      }
+      if (!(await vault.put(TOKEN_ID, secret))) return false
+      // A secret kept for this run only leaves the sealed one in the store, where a later start would read it as this address's.
+      if (await vault.persistent()) return true
       await vault.remove(TOKEN_ID)
+      return await vault.put(TOKEN_ID, secret)
     } catch {
-      return KEEP_WORDS.token
+      return false
     }
-    if (!write({ chosen: before.chosen, url: address.url })) return KEEP_WORDS.setting
-    if (typed !== undefined && !(await vault.put(TOKEN_ID, typed))) {
-      write({ chosen: before.chosen, url: undefined })
-      return KEEP_WORDS.token
-    }
-    return undefined
   }
 
   async function checkOnce (input: { readonly url?: unknown, readonly token?: unknown }): Promise<{ readonly ok: boolean, readonly words: string }> {

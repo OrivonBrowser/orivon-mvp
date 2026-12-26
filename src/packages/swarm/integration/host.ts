@@ -127,6 +127,7 @@ clock.watch()
 let standstill: string | undefined
 
 const lifecycle = createNodeLifecycle({
+  busy: () => jobs.sendingThroughBuiltIn(),
   start: tracked(facts, async () => {
     // A port another program held when the page loaded may be free now: the node takes it, or fails saying which port is not its own.
     await api.ensure()

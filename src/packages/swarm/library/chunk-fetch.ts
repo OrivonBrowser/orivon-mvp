@@ -29,12 +29,16 @@ export interface ChunkDeps {
   /** Where a content-addressed chunk is checked against its address. Unset, in the thread that asks. */
   readonly checker?: ChunkChecker
   readonly claim?: SlotClaim | undefined
+  /** The partition the read is for, whose share of an endpoint's slots its requests take. */
+  readonly partition?: string
 }
 
 /** What a kind of chunk is checked against: its size cap, and a check returning what the bytes mean, or undefined when they are not the chunk at `address`. */
 interface Acceptance<T> {
   readonly maxBytes: number
   readonly verify: (address: string, bytes: Uint8Array) => Promise<T | undefined> | T | undefined
+  /** Whether `bytes` are a chunk of the other kind that is at `address`: what the address names is then not of the kind asked for, and the endpoint that sent it told the truth. */
+  readonly otherKind?: (address: string, bytes: Uint8Array) => Promise<boolean>
 }
 
 const ADDRESS = /^[0-9a-f]{64}$/
@@ -50,7 +54,7 @@ async function attemptEndpoint<T> (endpoint: string, address: string, accept: Ac
   try {
     bytes = await askGateway(
       deps.pool, deps.fetch, endpoint,
-      { url: `${endpoint}/chunks/${address}`, accept: 'application/octet-stream', timeoutMs: deps.limits.chunkTimeoutMs, maxBytes: accept.maxBytes, claim: deps.claim },
+      { url: `${endpoint}/chunks/${address}`, accept: 'application/octet-stream', timeoutMs: deps.limits.chunkTimeoutMs, maxBytes: accept.maxBytes, claim: deps.claim, ...(deps.partition !== undefined && { partition: deps.partition }) },
       async (response, progress) => await readCapped(response, accept.maxBytes, progress),
       signal
     )
@@ -62,6 +66,7 @@ async function attemptEndpoint<T> (endpoint: string, address: string, accept: Ac
   unwell.delete(endpoint)
   const verified = await accept.verify(address, bytes)
   if (verified === undefined) {
+    if (await accept.otherKind?.(address, bytes) === true) return { kind: 'fatal', error: new ResolutionError('unsupported', `${address} names a single-owner chunk, which this read cannot use`) }
     onRefusal({ source: endpoint, resource: address })
     deps.pool.quarantine(endpoint, QUARANTINE_MS, address)
     return { kind: 'lied', reason: `${endpoint} sent bytes that failed their address` }
@@ -85,7 +90,7 @@ async function fetchChunk<T> (address: string, accept: Acceptance<T>, deps: Chun
 
 function cacOf (deps: ChunkDeps): Acceptance<Uint8Array> {
   const checker = deps.checker ?? CHECK_HERE
-  return { maxBytes: MAX_CHUNK_BYTES, verify: async (address, bytes) => await checker.verify(address, bytes) ? bytes : undefined }
+  return { maxBytes: MAX_CHUNK_BYTES, verify: async (address, bytes) => await checker.verify(address, bytes) ? bytes : undefined, otherKind: async (address, bytes) => await verifySoc(address, bytes) !== undefined }
 }
 const SOC: Acceptance<VerifiedSoc> = { maxBytes: MAX_SOC_BYTES, verify: verifySoc }
 
@@ -287,7 +292,7 @@ export class ChunkSource {
     const bulkRead = async (): Promise<void> => {
       await askGateway(
         this.deps.pool, this.deps.fetch, endpoint,
-        { url: `${endpoint}/bytes/${parent}`, accept: 'application/octet-stream', timeoutMs: this.deps.limits.chunkTimeoutMs, maxBytes: from + body.length, unnoted: true, claim },
+        { url: `${endpoint}/bytes/${parent}`, accept: 'application/octet-stream', timeoutMs: this.deps.limits.chunkTimeoutMs, maxBytes: from + body.length, unnoted: true, claim, ...(this.deps.partition !== undefined && { partition: this.deps.partition }) },
         async (response, progress) => {
           let skip = from
           stopped = 'the answer ended early'

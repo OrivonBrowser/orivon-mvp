@@ -43,7 +43,8 @@ const same = (a: Uint8Array, b: Uint8Array): boolean => a.length === b.length &&
 function readMetadata (bytes: Uint8Array): Record<string, string> {
   let parsed: unknown
   try {
-    parsed = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes).replace(/\n+$/, ''))
+    // The newlines a writer pads the metadata with are whitespace to the JSON parser, so none is stripped first.
+    parsed = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes))
   } catch {
     throw malformed('fork metadata that is not JSON')
   }

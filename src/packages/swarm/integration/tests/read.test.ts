@@ -98,6 +98,12 @@ describe('feedGet of the node page', () => {
     expect((mount.mock.calls[0] as unknown[])[3]).toBeUndefined()
   })
 
+  it('follows the feed by the floors of the site that asks, never by ones another site\'s reads left', async () => {
+    const mount = feed(1)
+    await feedGetWith(mount)(context, 'ab'.repeat(32), 'note.txt')
+    expect((mount.mock.calls[0] as unknown[])[5]).toBe('space-1')
+  })
+
   it('refuses a reference that is not the manifest of a feed, and a path that leaves the content', async () => {
     await expect(feedGetWith(feed(0))(context, 'ab'.repeat(32))).rejects.toMatchObject({ kind: 'refusal' })
     const mount = feed(1)

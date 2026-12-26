@@ -52,6 +52,18 @@ const rig = (received: readonly Datagram[] = []): { net: PageNet, sockets: Array
 const code = async (work: Promise<unknown>): Promise<unknown> => await work.then(() => undefined, (error: { code?: unknown }) => error.code)
 
 describe('the node\'s sockets over the page\'s net', () => {
+  it('dials public addresses only: the node\'s peers are never put to the person as a question about this computer or the home network', async () => {
+    const world = rig()
+    const { net } = swarmNodeNet(world.net)
+    for (const host of ['127.0.0.1', '192.168.1.10', '10.0.0.1', '169.254.169.254', '::1', 'fd00::1', '::ffff:127.0.0.1', 'localhost']) {
+      expect([host, await code(net.connect({ host, port: 1633 }))]).toEqual([host, 'denied'])
+    }
+    expect(world.sockets).toHaveLength(0)
+    await net.connect({ host: '1.1.1.1', port: 1634 })
+    await net.connect({ host: '2606:4700:4700::1111', port: 1634 })
+    expect(world.sockets).toHaveLength(2)
+  })
+
   it('refuses a listener past four, a lookup answers at most 64 addresses, and a connect past the limit is refused `limit`', async () => {
     const { net } = swarmNodeNet(rig().net, { sockets: 2, accepted: 128, listeners: 4, answers: 64 })
     expect((await net.lookup({ hostname: 'bootnode.example' })).length).toBe(64)

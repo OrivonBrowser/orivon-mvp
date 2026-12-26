@@ -153,15 +153,19 @@ export interface SwarmRoot {
 /** What this gatherer mounts: a site rooted at the CID of the reference it was read from, with, besides the chain the host reports (`pointers`), the signed update of each feed it followed on the way, which only the Swarm package reads. */
 export type SwarmSite = Omit<MountedSite, 'root'> & { readonly root: SwarmRoot, readonly feeds: readonly SwarmFeedStep[] }
 
+/** The slots of an endpoint one partition may hold at once: two in three, so requests that get no answer in one leave the rest of the sites a third. */
+const shareOf = (slots: number): number => Math.max(1, slots - Math.ceil(slots / 3))
+
 /** What `createSwarmGatherer` makes: a gatherer whose mounts are rooted at the reference they read and report the feeds they followed. */
-export type SwarmGatherer = Omit<DataGatherer, 'mount'> & { readonly mount: (...args: Parameters<DataGatherer['mount']>) => Promise<SwarmSite> }
+/** `floors` names the partition whose feed floors a mount with no partition follows by: it keeps no chunk and no update there. */
+export type SwarmGatherer = Omit<DataGatherer, 'mount'> & { readonly mount: (...args: [...Parameters<DataGatherer['mount']>, floors?: string]) => Promise<SwarmSite> }
 
 export function createSwarmGatherer (options: SwarmGathererOptions): SwarmGatherer {
   const limits: SwarmLimits = { ...DEFAULT_LIMITS, ...options.limits }
   /** No pool without an endpoint: the host starts with none configured, and each mount then says why nothing loads. */
   const deps: ChunkDeps | undefined = options.endpoints.length === 0
     ? undefined
-    : { fetch: options.fetch, pool: new GatewayPool(options.endpoints, limits.perEndpointConcurrency, Date.now, options.route === undefined ? {} : { route: options.route }), limits, ...(options.log !== undefined && { log: options.log }) }
+    : { fetch: options.fetch, pool: new GatewayPool(options.endpoints, limits.perEndpointConcurrency, Date.now, { partitionShare: shareOf(limits.perEndpointConcurrency), ...(options.route !== undefined && { route: options.route }) }), limits, ...(options.log !== undefined && { log: options.log }) }
   const memory: BlockMemory = options.memory ?? new BlockCache()
   /** The indexes a mount in `partition` follows feeds by. */
   const indexesOf = (partition: string | undefined): FeedIndexStore => partition === undefined || options.feedIndexesFor === undefined ? options.feedIndexes : options.feedIndexesFor(partition)
@@ -170,7 +174,7 @@ export function createSwarmGatherer (options: SwarmGathererOptions): SwarmGather
   return {
     id: 'swarm',
     supports: (records) => swarmRecord(records) !== undefined,
-    async mount (name, records, signal = new AbortController().signal, partition?: string, hints?: MountHints): Promise<SwarmSite> {
+    async mount (name, records, signal = new AbortController().signal, partition?: string, hints?: MountHints, floors?: string): Promise<SwarmSite> {
       const record = swarmRecord(records)
       if (record === undefined) throw new ResolutionError('unsupported', `no record of ${name} names Swarm content`)
       if (deps === undefined) throw Object.assign(new ResolutionError('unavailable', 'this build has no Swarm node to load from yet, so Swarm content cannot be opened'), { lasting: true })
@@ -196,12 +200,15 @@ export function createSwarmGatherer (options: SwarmGathererOptions): SwarmGather
         sayWaiting(node)
         await node.ready(signal, fromDisk)
       }
+      /** The requests of this mount, held to its partition's share of the slots. */
+      const space = partition ?? floors
+      const of: ChunkDeps = space === undefined ? deps : { ...deps, partition: space }
       const sourceOf = (tally: Tally, waitingOn: NodeStart, counting: PieceTally | undefined, say: (on: NodeStart) => void): ChunkSource => {
         const ready = async (reader: AbortSignal): Promise<void> => {
           say(waitingOn)
           await waitingOn.ready(reader, tally)
         }
-        const checking: ChunkDeps = { ...deps, checker: tallied(options.checker ?? CHECK_HERE, tally.checks) }
+        const checking: ChunkDeps = { ...of, checker: tallied(options.checker ?? CHECK_HERE, tally.checks) }
         return partition === undefined ? new ChunkSource(checking, NO_BLOCK_MEMORY, '', ready, counting) : new ChunkSource(checking, counted(memory, tally), partition, ready, counting)
       }
       const source = sourceOf(fromDisk, node, pieces, sayWaiting)
@@ -235,7 +242,7 @@ export function createSwarmGatherer (options: SwarmGathererOptions): SwarmGather
         report?.(`Asking ${sourceNamed} for the newest update of a feed`)
         sayWaiting(node)
         await node.ready(signal, fromDisk)
-        const resolved = await resolveFeed(feed, deps, indexesOf(partition), signal, onRefusal)
+        const resolved = await resolveFeed(feed, of, indexesOf(space), signal, onRefusal)
         if (keeping !== undefined && partition !== undefined) keeping.keep(feed, partition, resolved)
         return resolved
       }

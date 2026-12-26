@@ -32,7 +32,7 @@ The Swarm package page asks the node's page itself, over the channel of its orig
   computer or a home network before it connects. The package's registration tells the gate where the node is as soon as the Swarm node's page reports it. A node the
   person runs may listen on every interface, so for a node on this computer the gate refuses the node's port at every host of the class (127.0.0.0/8, `::1`,
   `::ffff:127.0.0.0/104`, `0.0.0.0`, `::`, `localhost`, any name under `.localhost`, and every address of this computer's interfaces). A node on another machine of
-  the network is refused at its own address alone. Not covered: a name that leads to this computer, which a URL filter cannot see (`docs/architecture/security-model.md` T12).
+  the network is refused at its own address alone. A request for the port on a name is cancelled when the session's resolver answers the node's address. Not covered: a rebinding answer and a name a proxy resolves (`docs/architecture/security-model.md` T12).
 
 **Tied to Electron?** No.
 
