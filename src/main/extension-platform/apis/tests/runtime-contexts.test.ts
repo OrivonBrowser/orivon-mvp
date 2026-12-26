@@ -29,7 +29,7 @@ function setup (world: (session: unknown) => World) {
 }
 
 const page = (session: unknown, id: number, url: string, more: Record<string, unknown> = {}): any =>
-  ({ id, session, mainFrame: { url }, isDestroyed: () => false, ...more })
+  ({ id, session, mainFrame: { url }, getURL: () => url, isDestroyed: () => false, ...more })
 const window4 = { id: 4, isDestroyed: () => false }
 const popupOf = (session: unknown, extensionId: string, tabId: number): any =>
   ({ tabId, popup: { extensionId, parent: window4, isDestroyed: () => false, webContents: page(session, 12, own('popup.html')) } })
@@ -69,6 +69,15 @@ describe('chrome.runtime.getContexts', () => {
     const contents = (s: unknown, url: string): any => ({ contextType: 'SIDE_PANEL', contents: page(s, 9, url), windowId: 1 })
     expect(await setup(() => ({ panels: [contents({}, own('p.html'))] }))()).toEqual([])
     expect(await setup((s) => ({ panels: [contents(s, ''), contents(s, `${origin}x/p.html`)] }))()).toEqual([])
+  })
+
+  it('counts a page with no document yet by the extension address it is loading', async () => {
+    const loading = (s: unknown, id: number, to: string): any => page(s, id, '', { getURL: () => to })
+    const contexts = await setup((s) => ({
+      offscreen: loading(s, 11, own('off.html')),
+      tabs: [loading(s, 20, own('tab.html')), loading(s, 21, 'https://example.com/'), page(s, 22, 'https://example.com/', { getURL: () => own('next.html') })]
+    }))()
+    expect(contexts.map((c) => [c.contextId, c.documentUrl])).toEqual([['offscreen:11', own('off.html')], ['tab:20', own('tab.html')]])
   })
 
   it('lists no side panel when the host reports none or cannot', async () => {

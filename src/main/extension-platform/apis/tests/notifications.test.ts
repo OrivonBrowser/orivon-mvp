@@ -19,7 +19,7 @@ vi.mock('electron', () => ({
   }
 }))
 
-const { installNotifications } = await import('../notifications.js')
+const { installNotifications, UPDATE_SHOW_MS } = await import('../notifications.js')
 
 const root = mkdtempSync(join(tmpdir(), 'orivon-notification-'))
 mkdirSync(join(root, 'icons'))
@@ -42,7 +42,9 @@ function setup () {
   return { ...fake, as: fake.call, call }
 }
 
-beforeEach(() => { made.length = 0 })
+beforeEach(() => { made.length = 0; vi.useRealTimers() })
+
+const later = (ms: number = UPDATE_SHOW_MS): void => { vi.advanceTimersByTime(ms) }
 
 describe('chrome.notifications: permission', () => {
   it('asks for it on every call', () => {
@@ -77,9 +79,17 @@ describe('chrome.notifications.create', () => {
     await call('create', { ...OPTS, priority: 2, requireInteraction: true })
     await call('create', { ...OPTS, priority: -1 })
     await call('create', { ...OPTS, type: 'list', items: [{ title: 'a', message: 'b' }, { title: 'c', message: 'd' }] })
-    expect(made[0].options).toMatchObject({ title: 't', body: 'm', subtitle: 'Orivon', silent: true, urgency: 'critical', timeoutType: 'never' })
+    expect(made[0].options).toMatchObject({ title: 't', body: 'm', subtitle: 'Orivon', silent: false, urgency: 'critical', timeoutType: 'never' })
     expect(made[1].options).toMatchObject({ urgency: 'low', timeoutType: 'default' })
     expect(made[2].options).toMatchObject({ body: 'a - b\nc - d', urgency: 'normal' })
+  })
+
+  it('is silent only when the extension asks', async () => {
+    const { call } = setup()
+    await call('create', OPTS)
+    await call('create', { ...OPTS, silent: true })
+    await call('create', { ...OPTS, silent: 'yes' })
+    expect(made.map((n) => n.options.silent)).toEqual([false, true, false])
   })
 
   it.each([5, [], true])('refuses a first argument that is %s', async (first) => {
@@ -193,16 +203,63 @@ describe('chrome.notifications.update', () => {
   })
 
   it('shows again what the person sees differently, and nothing else', async () => {
+    vi.useFakeTimers()
     const { call, send } = setup()
     await call('create', 'n1', OPTS)
+    later()
     expect(await call('update', 'n1', { progress: 50, silent: true })).toBe(true)
     expect(made).toHaveLength(1)
     expect(await call('update', 'n1', { message: 'new', priority: 2 })).toBe(true)
-    expect(made[1].options).toMatchObject({ title: 't', body: 'new', urgency: 'critical' })
-    await settle()
+    expect(made[1].options).toMatchObject({ title: 't', body: 'new', urgency: 'critical', silent: true })
+    await Promise.resolve()
     expect(send).not.toHaveBeenCalled()
     made[1].handlers.get('click')()
     expect(send).toHaveBeenCalledWith(EXT, 'notifications.onClicked', 'n1')
+  })
+
+  it('replaces a changing text silently, at most once in a while, the last one winning', async () => {
+    vi.useFakeTimers()
+    const { call, send } = setup()
+    await call('create', 'n1', OPTS)
+    for (const message of ['1%', '2%', '3%']) expect(await call('update', 'n1', { message, silent: false })).toBe(true)
+    later(UPDATE_SHOW_MS - 1)
+    expect(made).toHaveLength(1)
+    later(1)
+    expect(made.map((n) => [n.options.body, n.options.silent])).toEqual([['m', false], ['3%', true]])
+    await call('update', 'n1', { message: '4%' })
+    later(UPDATE_SHOW_MS - 1)
+    expect(made).toHaveLength(2)
+    later(1)
+    expect(made[2].options.body).toBe('4%')
+    made[2].handlers.get('click')()
+    expect(send).toHaveBeenCalledWith(EXT, 'notifications.onClicked', 'n1')
+    expect(vi.getTimerCount()).toBe(0)
+  })
+
+  it('raises nothing when the text goes back to what is on screen', async () => {
+    vi.useFakeTimers()
+    const { call } = setup()
+    await call('create', 'n1', OPTS)
+    await call('update', 'n1', { message: 'x' })
+    await call('update', 'n1', { message: 'm' })
+    later()
+    expect(made).toHaveLength(1)
+  })
+
+  it.each([
+    ['cleared', async (s: ReturnType<typeof setup>) => { await s.call('clear', 'n1') }],
+    ['closed by the system', async () => { made[0].handlers.get('close')({}) }],
+    ['of an unloaded extension', async (s: ReturnType<typeof setup>) => { s.unload(EXT) }],
+    ['created again', async (s: ReturnType<typeof setup>) => { await s.call('create', 'n1', OPTS) }]
+  ])('drops the text that waits for a notification %s', async (_what, end) => {
+    vi.useFakeTimers()
+    const s = setup()
+    await s.call('create', 'n1', OPTS)
+    await s.call('update', 'n1', { message: 'held' })
+    await end(s)
+    expect(vi.getTimerCount()).toBe(0)
+    later()
+    expect(made.every((n) => n.options.body === 'm')).toBe(true)
   })
 
   it('keeps the notification it did not replace listening', async () => {

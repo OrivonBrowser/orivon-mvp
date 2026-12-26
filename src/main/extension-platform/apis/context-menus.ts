@@ -177,9 +177,8 @@ export function installContextMenus (core: PlatformCore, details: TabDetailsSour
       return items
     },
 
-    actionItems: (extensionId) => {
+    actionItems: (extensionId, window) => {
       try {
-        const window = record.currentWindow()
         const tab = window === undefined ? undefined : record.frontTab(window)
         const extension = extensions.getExtension(extensionId)
         if (tab === undefined || extension === null || extension === undefined) return []

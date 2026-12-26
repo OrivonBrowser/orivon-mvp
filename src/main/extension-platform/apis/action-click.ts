@@ -97,11 +97,8 @@ export function createClicks (core: PlatformCore, details: TabDetailsSource, act
       current = { popup, tabId }
       parents.set(popup.webContents, window)
       popup.onClosed(() => { if (current?.popup === popup) current = undefined })
-      try {
-        popupCreated(popup)
-      } catch (error) {
-        console.error('[extensions] a popup listener failed:', error)
-      }
+      // A throw closes the popup: it must not load without what the browser puts on it.
+      popupCreated(popup)
     })
   }
 

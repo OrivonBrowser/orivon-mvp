@@ -79,7 +79,7 @@ export function installTabs (core: PlatformCore, callerWindow: CallerWindow): Ta
 
   router.handle('tabs.create', async (call, props: unknown) => {
     const asked: Record<string, unknown> = { ...properties(props) }
-    if (asked['url'] === undefined || asked['url'] === null) delete asked['url']
+    if (asked['url'] === undefined || asked['url'] === null || asked['url'] === '') delete asked['url']
     else asked['url'] = openableUrl(call.extension, asked['url'])
     let windowId = asked['windowId']
     if (windowId === WINDOW_CURRENT) {
@@ -113,19 +113,28 @@ export function installTabs (core: PlatformCore, callerWindow: CallerWindow): Ta
     const props = properties(typeof first === 'number' ? second : first ?? second)
     const tab = tabId === undefined ? frontOfLastFocused() : record.tabById(tabId)
     if (tab === undefined) return undefined
-    if (props['url'] !== undefined && props['url'] !== null) {
-      const url = openableUrl(call.extension, props['url'])
-      try {
-        const loading = host.navigateTab === undefined ? tab.loadURL(url) : host.navigateTab(tab, url)
-        void Promise.resolve(loading).catch(logLoadFailure)
-      } catch (error) {
-        logLoadFailure(error)
-      }
+    const answer = (): TabDetails | undefined => {
+      // It may have been closed while the load was starting.
+      if (tab.isDestroyed()) return undefined
+      if (typeof props['muted'] === 'boolean') tab.setAudioMuted(props['muted'])
+      if (props['active'] === true) record.select(tab)
+      events.refresh(tab)
+      return shown(call, tab)
     }
-    if (typeof props['muted'] === 'boolean') tab.setAudioMuted(props['muted'])
-    if (props['active'] === true) record.select(tab)
-    events.refresh(tab)
-    return shown(call, tab)
+    if (props['url'] === undefined || props['url'] === null || props['url'] === '') return answer()
+    const url = openableUrl(call.extension, props['url'])
+    try {
+      if (host.navigateTab === undefined) {
+        // Settles when the page has loaded, which the answer does not wait for.
+        void tab.loadURL(url).catch(logLoadFailure)
+      } else {
+        // Settles once the navigation is under way: the answer then shows the tab leaving.
+        return Promise.resolve(host.navigateTab(tab, url)).catch(logLoadFailure).then(answer)
+      }
+    } catch (error) {
+      logLoadFailure(error)
+    }
+    return answer()
   })
 
   router.handle('tabs.reload', (_call, first: unknown, second: unknown) => {

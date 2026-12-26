@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import type { ContextMenuParams, Extension, WebContents } from 'electron'
+import type { BaseWindow, ContextMenuParams, Extension, WebContents } from 'electron'
 import { matchesExtensionUrlPattern } from '../../../extensions/url-pattern.js'
 import { resetExtensionPolicy, setExtensionPolicy } from '../../policy.js'
 import type { PlatformCore, TabDetailsSource } from '../../types.js'
@@ -35,7 +35,8 @@ function setup (manifests: Record<string, object> = {}) {
   }
   const tab = { id: 3, session, isDestroyed: () => false } as unknown as WebContents
   const host = { menuItemClicked: (id: string, contents: unknown) => { order.push(['hook', id, contents === tab]) } }
-  const record = { currentWindow: () => ({}), frontTab: () => tab as WebContents | undefined }
+  const window = {} as BaseWindow
+  const record = { currentWindow: () => ({}), frontTab: (_window: BaseWindow) => tab as WebContents | undefined }
   const router = {
     handle: (name: string, run: never, options: unknown) => { handlers.set(name, { run, options }) },
     send: (id: string, event: string, ...args: unknown[]) => { order.push(['event', id, event, ...args]) }
@@ -45,7 +46,7 @@ function setup (manifests: Record<string, object> = {}) {
   const call = (name: string, id: string, ...args: unknown[]): void => { handlers.get(`contextMenus.${name}`)?.run({ extension: { id } }, ...args) }
   const params = (more: Partial<ContextMenuParams> = {}): ContextMenuParams => ({ pageURL: 'https://a.example/', frameURL: '', linkURL: '', srcURL: '', selectionText: '', mediaType: 'none', isEditable: false, frame: { parent: null }, ...more }) as ContextMenuParams
   return {
-    api, handlers, order, record, host, tab, session, params,
+    api, handlers, order, record, host, tab, session, params, window,
     create: (id: string, props: object) => { call('create', id, props) },
     call,
     unload: (id: string) => { unload({}, { id }) },
@@ -238,7 +239,7 @@ describe("the button's menu", () => {
     s.create(A, { id: 'd', title: 'd', contexts: ['all'], parentId: 'a' })
     s.create(A, { id: 'e', title: 'e' })
     s.create(A, { id: 'f', title: 'f', contexts: ['action'], visible: false })
-    const items: any[] = s.api.actionItems(A)
+    const items: any[] = s.api.actionItems(A, s.window)
     expect(labels(items)).toEqual([['a %s', ['d']], 'b', 'c'])
     expect(items[1].icon).toBeUndefined()
   })
@@ -246,15 +247,25 @@ describe("the button's menu", () => {
   it('is empty with no tab in front or for an unknown extension', () => {
     const s = setup()
     s.create(A, { id: 'a', title: 'a', contexts: ['action'] })
-    expect(s.api.actionItems('c'.repeat(32))).toEqual([])
+    expect(s.api.actionItems('c'.repeat(32), s.window)).toEqual([])
     s.record.frontTab = () => undefined
-    expect(s.api.actionItems(A)).toEqual([])
+    expect(s.api.actionItems(A, s.window)).toEqual([])
+  })
+
+  it("is for the tab in front of the button's own window, and none without one", () => {
+    const s = setup()
+    s.create(A, { id: 'a', title: 'a', contexts: ['action'] })
+    const other = {} as BaseWindow
+    s.record.frontTab = (window) => window === s.window ? s.tab : undefined
+    expect(s.api.actionItems(A, other)).toEqual([])
+    expect(s.api.actionItems(A, undefined)).toEqual([])
+    expect(s.api.actionItems(A, s.window)).toHaveLength(1)
   })
 
   it('acts on the tab in front when it was built, with no page facts', () => {
     const s = setup()
     s.create(A, { id: 'a', title: 'a', contexts: ['action'] })
-    const [item]: any[] = s.api.actionItems(A)
+    const [item]: any[] = s.api.actionItems(A, s.window)
     item.click()
     expect(s.order[1]?.[3]).toMatchObject({ menuItemId: 'a', editable: false })
     expect(s.order[1]?.[3]).not.toHaveProperty('frameId')

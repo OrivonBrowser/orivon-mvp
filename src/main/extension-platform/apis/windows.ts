@@ -67,7 +67,6 @@ export function installWindows (core: PlatformCore, details: TabDetailsSource, c
     }
     window.on('resize', bounds)
     window.on('move', bounds)
-    window.once('closed', () => { guarded('windows.onRemoved', () => { removed(id) }) })
     send('windows.onCreated', { ...describeWindow(core, window), tabs: windowTabs(core, details, window) })
   }
 
@@ -96,7 +95,7 @@ export function installWindows (core: PlatformCore, details: TabDetailsSource, c
 
   router.handle('windows.create', async (call, props) => {
     const request = fields(props)
-    const url = request.url === undefined || request.url === null ? undefined : openedUrls(request.url, call.extension.url)
+    const url = request.url === undefined || request.url === null || request.url === '' ? undefined : openedUrls(request.url, call.extension.url)
     if (core.host.createWindow === undefined) throw new Error('createWindow is not implemented')
     const window = live(await record.createWindow(createDetails(request, url)))
     if (window === undefined) return null

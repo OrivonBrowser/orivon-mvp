@@ -24,6 +24,7 @@ let currentPopup: {
   destroy: () => void
   readonly parent?: BaseWindow | undefined
   readonly webContents: WebContents
+  readonly onClosed: (listener: () => void) => void
 } | undefined
 
 /** The shell window the open popup was opened over, when `contents` is that popup's page. */
@@ -107,7 +108,8 @@ export function installPopupPolicy (host: ExtensionPlatform, deps: PopupPolicyDe
       if (!popup.isDestroyed()) popup.destroy()
     }
     activeTabWc?.on('did-start-navigation', closePopup)
-    popup.webContents.once('destroyed', () => {
+    // The popup's own end, not its page's: a crashed page is never closed, so it sends no `destroyed`.
+    popup.onClosed(() => {
       if (currentPopup === popup) currentPopup = undefined
       activeTabWc?.removeListener('did-start-navigation', closePopup)
     })

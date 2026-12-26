@@ -42,7 +42,7 @@ function ownMenu (core: PlatformCore, extension: Extension, items: MenuItem[], w
 export function showActionMenu (core: PlatformCore, menus: Pick<ContextMenus, 'actionItems'>, extensionId: string, anchor: Rectangle, window: BaseWindow | undefined): void {
   const extension = core.session.extensions.getExtension(extensionId)
   if (extension == null) throw new Error(`Unregistered extension '${extensionId}'`)
-  const items = menus.actionItems(extensionId)
+  const items = menus.actionItems(extensionId, window)
   const build = extensionPolicy().buildActionMenu
   const template = build === undefined ? ownMenu(core, extension, items, window) : build(extensionId, items, core.session)
   const at = { x: Math.floor(anchor.x), y: Math.floor(anchor.y + anchor.height) }

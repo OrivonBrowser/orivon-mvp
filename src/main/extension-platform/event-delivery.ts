@@ -7,15 +7,27 @@ import type { Subscriber } from './subscriptions.js'
 
 export type Deliver = (subscriber: Subscriber, event: string, args: readonly unknown[]) => void
 
+/** How long an event waits for the one sent before it. A worker starts in well under this; a start that never answers
+ * would otherwise hold every later event of its extension. */
+const EARLIER_EVENT_WAIT_MS = 5000
+
+/** Resolves when `earlier` has, or when it has taken too long. */
+async function inTurn (earlier: Promise<void>): Promise<void> {
+  let timer: NodeJS.Timeout | undefined
+  await Promise.race([earlier, new Promise<void>((resolve) => { timer = setTimeout(resolve, EARLIER_EVENT_WAIT_MS) })])
+  clearTimeout(timer)
+}
+
 export function createEventDelivery (session: Session): Deliver {
   // One queue a worker: waking it takes a turn, and its events must still arrive in the order sent.
   const queues = new Map<string, Promise<void>>()
+  session.extensions.on('extension-unloaded', (_event, extension) => { queues.delete(extension.id) })
 
   const toWorker = (extensionId: string, channel: string, args: readonly unknown[]): void => {
-    const before = queues.get(extensionId) ?? Promise.resolve()
+    const before = queues.get(extensionId)
     const started = session.serviceWorkers.startWorkerForScope(`chrome-extension://${extensionId}/`)
     // Settled, not all: a start that fails must not let a later event pass one still waiting.
-    const sent = Promise.allSettled([started, before]).then(([woken]) => {
+    const sent = Promise.allSettled([started, before === undefined ? undefined : inTurn(before)]).then(([woken]) => {
       if (woken.status === 'rejected') throw woken.reason
       if (!woken.value.isDestroyed()) woken.value.send(channel, ...args)
     }).catch((error: unknown) => {

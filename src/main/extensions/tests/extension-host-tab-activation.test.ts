@@ -282,19 +282,33 @@ describe('extension-host: window-open policy for popups and MV2 background pages
     expect(onPopupCreated).toBeInstanceOf(Function)
 
     const setWindowOpenHandler = vi.fn()
-    const once = vi.fn()
     const isDestroyed = vi.fn(() => false)
     const destroy = vi.fn()
-    onPopupCreated({ webContents: { setWindowOpenHandler, once, on: vi.fn() }, isDestroyed, destroy })
+    onPopupCreated({ webContents: { setWindowOpenHandler, on: vi.fn() }, isDestroyed, destroy, onClosed: vi.fn() })
 
     expect(setWindowOpenHandler).toHaveBeenCalledTimes(1)
     const handler = setWindowOpenHandler.mock.calls[0]?.[0]
     expect(handler({ url: 'https://example.com/', referrer: { url: '' } })).toEqual({ action: 'deny' })
-    // The popup-lifecycle wiring (tab switch/navigation closing it) also
-    // registers a one-shot cleanup on the popup's own webContents
-    // 'destroyed' -- this fake models enough of a real WebContents for
-    // that registration to succeed, the same as setWindowOpenHandler above.
-    expect(once).toHaveBeenCalledWith('destroyed', expect.any(Function))
+  })
+
+  it('leaves the tab under a popup when the popup closes, though a crashed page never ends', () => {
+    getExtension.mockReturnValue(null)
+    createExtensionHost('preload.js')
+    const under = { on: vi.fn(), removeListener: vi.fn() }
+    const shell = { window: { id: 1 }, tabs: { activeWebContents: () => under } }
+    const services = {
+      windows: { all: () => [shell], focused: () => shell, findTab: vi.fn() },
+      tabLifecycle: { subscribe: vi.fn() },
+      settings: { onChange: () => () => {} }
+    } as unknown as ShellServices
+    attachExtensionShell({} as unknown as SubsystemContext, services, {} as any)
+
+    const onClosed = vi.fn()
+    const page = { setWindowOpenHandler: vi.fn(), once: vi.fn(), on: vi.fn() }
+    lastInstance.onPopupCreated.mock.calls[0]?.[0]({ webContents: page, parent: shell.window, isDestroyed: () => false, destroy: vi.fn(), onClosed })
+    expect(under.on).toHaveBeenCalledWith('did-start-navigation', expect.any(Function))
+    onClosed.mock.calls[0]?.[0]()
+    expect(under.removeListener).toHaveBeenCalledWith('did-start-navigation', under.on.mock.calls[0]?.[1])
   })
 
   it('opens what a popup\'s page opens in the window the popup hangs under, not the newest or the focused one', () => {
@@ -313,7 +327,7 @@ describe('extension-host: window-open policy for popups and MV2 background pages
     const onPopupCreated = lastInstance.onPopupCreated.mock.calls[0]?.[0]
     const setWindowOpenHandler = vi.fn()
     const popupPage = { setWindowOpenHandler, once: vi.fn(), on: vi.fn(), getURL: () => 'chrome-extension://abcdefghijklmnopabcdefghijklmnop/popup.html' }
-    onPopupCreated({ webContents: popupPage, parent: older.window, isDestroyed: () => false, destroy: vi.fn() })
+    onPopupCreated({ webContents: popupPage, parent: older.window, isDestroyed: () => false, destroy: vi.fn(), onClosed: vi.fn() })
     setWindowOpenHandler.mock.calls[0]?.[0]({ url: 'chrome-extension://abcdefghijklmnopabcdefghijklmnop/help.html', referrer: { url: '' } })
 
     expect(older.tabs.openTrusted).toHaveBeenCalledTimes(1)

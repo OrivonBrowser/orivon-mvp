@@ -23,6 +23,7 @@ describe('the menu of a button', () => {
     r.menus.actionItems.mockReturnValue([{ label: 'own' }])
     r.tab(10)
     rightClick(r)
+    expect(r.menus.actionItems).toHaveBeenCalledWith(A, r.main)
     expect(build).toHaveBeenCalledWith(A, [{ label: 'own' }], r.session)
     expect(shown).toEqual([{ template: [{ label: 'Mine' }], at: { x: 10, y: 25, window: r.main } }])
     expect(recorder).not.toHaveBeenCalled()

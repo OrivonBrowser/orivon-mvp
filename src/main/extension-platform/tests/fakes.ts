@@ -12,9 +12,11 @@ function gone (): never {
 
 export class FakeWindow extends EventEmitter {
   destroyed = false
+  focused = false
   readonly #id = nextId++
   get id (): number { return this.destroyed ? gone() : this.#id }
   isDestroyed (): boolean { return this.destroyed }
+  isFocused (): boolean { return this.destroyed ? gone() : this.focused }
   readonly destroy = vi.fn(() => { this.destroyed = true; this.emit('closed') })
   /** Ends with no event at all. */
   vanish (): void { this.destroyed = true }

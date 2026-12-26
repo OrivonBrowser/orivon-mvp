@@ -17,6 +17,17 @@ const open = (r: any): any => r.actions.openPopup()
 
 beforeEach(() => { recorder.mockClear(); interceptor.mockClear(); interceptor.mockImplementation(() => false) })
 
+describe('a popup the browser could not give its rules', () => {
+  it('does not open', () => {
+    const r = make()
+    r.popupCreated.mockImplementationOnce(() => { throw new Error('no rules') })
+    r.tab(10)
+    expect(() => { r.press() }).toThrow('no rules')
+    expect(popups.at(-1)!.isDestroyed()).toBe(true)
+    expect(open(r)).toBeUndefined()
+  })
+})
+
 describe('a click over a tab of the session', () => {
   it('acts on the tab now in front, whatever tab the button names', () => {
     const r = make()

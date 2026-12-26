@@ -50,6 +50,19 @@ describe('closing a popup', () => {
     expect(crashed.popup.isDestroyed()).toBe(true)
   })
 
+  it('takes a crashed page out of its window and never asks it to close', async () => {
+    const { popup, host, page } = await open()
+    const told = vi.fn()
+    popup.onClosed(told)
+    page.crashed = true
+    page.emit('render-process-gone', {}, { reason: 'oom' })
+    await turn()
+    expect(popup.isDestroyed()).toBe(true)
+    expect(unmounts(host)).toBe(1)
+    expect(page.closed).toBe(0)
+    expect(told).toHaveBeenCalledTimes(1)
+  })
+
   it('unmounts once, closes the page and tells once, however many triggers fire', async () => {
     const { popup, parent, host, page } = await open()
     const told = vi.fn()

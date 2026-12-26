@@ -28,6 +28,7 @@ export function mergedOptions (current: Options, changes: Options): Options {
   if (Array.isArray(changes['items'])) merged['items'] = changes['items']
   if (typeof changes['priority'] === 'number') merged['priority'] = changes['priority']
   if (typeof changes['requireInteraction'] === 'boolean') merged['requireInteraction'] = changes['requireInteraction']
+  if (typeof changes['silent'] === 'boolean') merged['silent'] = changes['silent']
   return merged
 }
 
@@ -78,7 +79,7 @@ export function systemOptions (options: Options, icon: string | NativeImage | un
     title: text(options['title']),
     subtitle: app.name,
     body: body(options),
-    silent: true,
+    silent: options['silent'] === true,
     urgency: urgency(options['priority']),
     timeoutType: options['requireInteraction'] === true ? 'never' : 'default',
     ...(icon === undefined ? {} : { icon })

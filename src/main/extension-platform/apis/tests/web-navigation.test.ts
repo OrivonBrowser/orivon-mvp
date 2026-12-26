@@ -53,6 +53,23 @@ describe('chrome.webNavigation events', () => {
     expect(s.named('onCompleted')[0].timeStamp).toBeGreaterThan(0)
   })
 
+  it.each(['onDOMContentLoaded', 'onCompleted'])('names the frame and its process in %s', (event) => {
+    const s = navigation()
+    s.tab.emit('frame-created', {}, { frame: inner })
+    if (event === 'onCompleted') {
+      s.tab.emit('did-frame-finish-load', {}, true, 9, 1)
+      s.tab.emit('did-frame-finish-load', {}, false, 9, 2)
+    } else {
+      s.tab.emit('dom-ready')
+      inner.emit('dom-ready')
+    }
+    const common = { tabId: s.tab.id, documentLifecycle: 'active', processId: 9, timeStamp: expect.any(Number) }
+    expect(s.named(event)).toEqual([
+      { ...common, frameId: 0, parentFrameId: -1, frameType: 'outermost_frame', url: 'https://a.example/' },
+      { ...common, frameId: 2, parentFrameId: 0, frameType: 'sub_frame', url: 'https://player.example/' }
+    ])
+  })
+
   it('tells a same-document change as a history update and no new navigation', () => {
     const s = navigation()
     s.tab.emit('did-start-navigation', { url: 'https://a.example/#x', isSameDocument: true, frame: main })

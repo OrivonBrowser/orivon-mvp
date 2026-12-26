@@ -23,11 +23,11 @@ export function contextsOf (core: PlatformCore, offscreen: OffscreenDocuments, a
   const origin = `chrome-extension://${extension.id}`
   const found: Context[] = []
 
-  // A page is listed only while the document it holds is this extension's own.
+  // A page is listed by the document it holds, and one that has none yet by the address it is loading.
   const page = (kind: Context['contextType'], prefix: string, contents: WebContents | undefined, tabId: number, window: number): void => {
     if (contents === undefined || contents.isDestroyed() || contents.session !== core.session) return
-    const url = committedUrl(contents)
-    if (url === undefined || !url.startsWith(`${origin}/`)) return
+    const url = committedUrl(contents) ?? contents.getURL()
+    if (!url.startsWith(`${origin}/`)) return
     found.push({
       contextId: `${prefix}:${contents.id}`, contextType: kind, documentOrigin: origin, documentUrl: url,
       frameId: 0, incognito: false, tabId, windowId: window

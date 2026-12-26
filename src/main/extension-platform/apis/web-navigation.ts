@@ -35,9 +35,10 @@ export function installWebNavigation (core: PlatformCore): WebNavigation {
       if (frame === undefined) return
       send(event, { tabId, url, ...frameFields(frame), processId: frame.processId, transitionType: '', transitionQualifiers: [] })
     }
-    const loaded = (frame: WebFrameMain): void => {
-      send('onDOMContentLoaded', { tabId, frameId: frameFields(frame).frameId, url: frame.url })
+    const finished = (event: string, frame: WebFrameMain): void => {
+      send(event, { tabId, url: frame.url, ...frameFields(frame), processId: frame.processId })
     }
+    const loaded = (frame: WebFrameMain): void => { finished('onDOMContentLoaded', frame) }
 
     tab.on('did-start-navigation', guarded(tab, (details) => {
       const { frame, url, isSameDocument } = details
@@ -52,7 +53,7 @@ export function installWebNavigation (core: PlatformCore): WebNavigation {
     }))
     tab.on('did-frame-finish-load', guarded(tab, (_event, _isMainFrame, processId, routingId) => {
       const frame = frameAt(processId, routingId)
-      if (frame !== undefined) send('onCompleted', { tabId, frameId: frameFields(frame).frameId, url: frame.url })
+      if (frame !== undefined) finished('onCompleted', frame)
     }))
     tab.on('did-fail-provisional-load', guarded(tab, (_event, code, description, url, isMainFrame, processId, routingId) => {
       if (code === 0) return

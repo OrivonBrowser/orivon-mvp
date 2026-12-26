@@ -103,6 +103,15 @@ describe('tabs.onUpdated', () => {
     expect(call('tabs.get', tab.tabId).favIconUrl).toBeUndefined()
   })
 
+  it('names no field without a value: an icon that went away is not told', () => {
+    const { named, tab } = one()
+    tab.emit('page-favicon-updated', ['https://a.example/i.png'])
+    const before = named('tabs.onUpdated').length
+    tab.state.committed = tab.state.url = 'https://b.example/'
+    tab.emit('did-navigate', 'https://b.example/')
+    expect(named('tabs.onUpdated').slice(before).map(([, changes]) => Object.keys(changes))).toEqual([['url']])
+  })
+
   it('does not let a listener change what is kept', () => {
     const { named, call, tab } = one()
     named('tabs.onCreated')[0]?.[0] && delete named('tabs.onCreated')[0]?.[0].url

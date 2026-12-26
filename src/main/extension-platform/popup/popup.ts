@@ -93,7 +93,8 @@ class Popup implements ExtensionPopup {
     }
     // Also for a window that says it is destroyed: the shell keeps its own note of the view.
     if (this.#mounted) guarded('be taken from its window', () => { this.#host.unmount(parent, this.#view) })
-    if (!page.isDestroyed()) page.close()
+    // Closing a crashed page hangs, and Chromium then ends the process.
+    if (!page.isDestroyed() && !page.isCrashed()) page.close()
     for (const listener of this.#closedListeners.splice(0)) guarded('tell that it closed', listener)
   }
 

@@ -168,8 +168,8 @@ export interface OffscreenDocuments {
 export interface ContextMenus {
   /** The items extensions add to the menu of a right-click in `tab`. */
   readonly pageItems: (tab: WebContents, params: ContextMenuParams) => MenuItem[]
-  /** The items one extension adds to the menu of its own toolbar button. */
-  readonly actionItems: (extensionId: string) => MenuItem[]
+  /** The items one extension adds to the menu of its own toolbar button, for the tab in front of that button's window. */
+  readonly actionItems: (extensionId: string, window: BaseWindow | undefined) => MenuItem[]
 }
 
 export interface Commands {

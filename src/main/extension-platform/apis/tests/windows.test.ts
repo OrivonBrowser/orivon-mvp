@@ -154,6 +154,12 @@ describe('chrome.windows.create', () => {
     expect(s.sent('windows.onCreated')).toHaveLength(1)
   })
 
+  it('takes an empty address for none', async () => {
+    const s = creating()
+    await s.call('windows.create', { url: '' })
+    expect(s.asked[0]).not.toHaveProperty('url')
+  })
+
   it.each(['javascript:alert(1)', 'chrome://settings', 'http://[', 4, ['a.html', 'javascript:1']])('refuses %j before any window exists', async (url) => {
     const s = creating()
     await expect(s.call('windows.create', { url })).rejects.toThrow('Invalid URL')
@@ -268,7 +274,8 @@ describe('chrome.windows events', () => {
     const s = two()
     s.notice('window-added', s.a)
     expect(s.a.listenerCount('resize')).toBe(1)
-    expect(s.a.listenerCount('closed')).toBe(1)
+    // The record says when a window has closed: a second listener on it would count towards Node's warning.
+    expect(s.a.listenerCount('closed')).toBe(0)
   })
 
   it('tells of the focused window by id, and nothing for a destroyed one', () => {

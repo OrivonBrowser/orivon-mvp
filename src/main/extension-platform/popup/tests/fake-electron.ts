@@ -7,11 +7,13 @@ export class FakePage extends EventEmitter {
   private gone = false
   focused = false
   closed = 0
+  crashed = false
   devTools = false
   loaded: string[] = []
   load: () => Promise<void> = async () => {}
   measure: () => Promise<unknown> = async () => ({ width: 0, height: 0 })
   isDestroyed (): boolean { return this.gone }
+  isCrashed (): boolean { return this.crashed }
   isDevToolsOpened (): boolean { return this.devTools }
   closeDevTools (): void { this.devTools = false }
   isFocused (): boolean { return this.focused }

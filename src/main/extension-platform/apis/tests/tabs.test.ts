@@ -222,6 +222,43 @@ describe('tabs.update, reload and remove', () => {
     expect(plain.tabB.loadURL).toHaveBeenCalledWith('https://c.example/')
   })
 
+  it("answers once the shell's load is under way, with the tab as it is then", async () => {
+    let start = (): void => {}
+    const s = twoWindows({ host: { navigateTab: async (tab: any) => { await new Promise<void>((resolve) => { start = () => { Object.assign(tab.state, { loading: true, url: 'https://c.example/' }); resolve() } }) } } })
+    let answer: any
+    const done = Promise.resolve(s.call('tabs.update', s.tabB.tabId, { url: 'https://c.example/', muted: true })).then((seen) => { answer = seen })
+    await Promise.resolve()
+    expect(answer).toBeUndefined()
+    expect(s.tabB.audioMuted).toBe(false)
+    start()
+    await done
+    expect(answer).toMatchObject({ status: 'loading', pendingUrl: 'https://c.example/', mutedInfo: { muted: true } })
+  })
+
+  it('still answers, and logs only the code, when the shell refuses the load', async () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const s = twoWindows({ host: { navigateTab: async () => { throw Object.assign(new Error('secret address'), { code: 'ERR_X' }) } } })
+    expect(await s.call('tabs.update', s.tabB.tabId, { url: 'https://c.example/' })).toMatchObject({ id: s.tabB.tabId })
+    expect(JSON.stringify(error.mock.calls)).toContain('ERR_X')
+    expect(JSON.stringify(error.mock.calls)).not.toContain('secret')
+    error.mockRestore()
+  })
+
+  it('does not wait for a load it starts itself', () => {
+    const s = twoWindows()
+    s.tabB.loadURL.mockReturnValue(new Promise(() => {}))
+    expect(s.call('tabs.update', s.tabB.tabId, { url: 'https://c.example/' })).toMatchObject({ id: s.tabB.tabId })
+  })
+
+  it('takes an empty address for none', async () => {
+    const navigateTab = vi.fn()
+    const s = twoWindows({ host: { navigateTab } })
+    s.call('tabs.update', s.tabB.tabId, { url: '' })
+    expect(navigateTab).not.toHaveBeenCalled()
+    await s.call('tabs.create', { url: '' })
+    expect(s.created.at(-1)).not.toHaveProperty('url')
+  })
+
   it('applies nothing when the address is refused', () => {
     const { call, tabA } = twoWindows()
     expect(() => call('tabs.update', tabA.tabId, { url: 'javascript:1', muted: true })).toThrow('Invalid URL')

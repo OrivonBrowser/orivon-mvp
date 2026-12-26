@@ -13,7 +13,7 @@ function openedUrl (url: unknown, base: string): string {
   return resolved.href
 }
 
-/** One address or a list of them, keeping the shape it came in. */
+/** One address or a list of them, keeping the shape it came in; an empty one in a list is none. */
 export function openedUrls (url: unknown, base: string): string | string[] {
-  return Array.isArray(url) ? url.map((one: unknown) => openedUrl(one, base)) : openedUrl(url, base)
+  return Array.isArray(url) ? url.filter((one: unknown) => one !== '').map((one: unknown) => openedUrl(one, base)) : openedUrl(url, base)
 }

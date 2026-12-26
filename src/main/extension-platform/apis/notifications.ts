@@ -7,11 +7,28 @@ import type { ExtensionCall, PlatformCore } from '../types.js'
 import { asOptions, iconOf, mergedOptions, requiredOptions, systemOptions } from './notification-options.js'
 import type { Options } from './notification-options.js'
 
+/** An update replaces what is on screen at most this often: a download or a timer changes its text many times a second. */
+export const UPDATE_SHOW_MS = 3000
+
+/** What the person sees of a notification. */
+interface Look {
+  readonly built: NotificationConstructorOptions
+  readonly iconUrl: unknown
+}
+
 interface Entry {
   readonly notification: Notification
-  readonly options: Options
-  readonly built: NotificationConstructorOptions
+  /** When it was raised, and as what. */
+  readonly at: number
+  readonly raised: Look
+  /** The latest the extension asked for, which may still wait to be raised. */
+  options: Options
+  built: NotificationConstructorOptions
+  waiting?: NodeJS.Timeout | undefined
 }
+
+const differs = (entry: Entry): boolean => entry.options['iconUrl'] !== entry.raised.iconUrl ||
+  (['title', 'body', 'urgency', 'timeoutType'] as const).some((key) => entry.built[key] !== entry.raised.built[key])
 
 const permission = 'notifications'
 
@@ -21,7 +38,13 @@ export function installNotifications (core: PlatformCore): void {
   const entryOf = (extensionId: string, id: unknown): Entry | undefined =>
     typeof id === 'string' ? all.get(extensionId)?.get(id) : undefined
 
+  const stopWaiting = (entry: Entry): void => {
+    clearTimeout(entry.waiting)
+    entry.waiting = undefined
+  }
+
   const close = (entry: Entry): void => {
+    stopWaiting(entry)
     try {
       entry.notification.close()
     } catch (error) {
@@ -35,7 +58,7 @@ export function installNotifications (core: PlatformCore): void {
     const list = all.get(extensionId) ?? new Map<string, Entry>()
     all.set(extensionId, list)
     const replaced = list.get(id)
-    const entry: Entry = { notification, options, built }
+    const entry: Entry = { notification, at: Date.now(), raised: { built, iconUrl: options['iconUrl'] }, options, built }
     list.set(id, entry)
     if (replaced !== undefined) close(replaced)
     // Asked of the notification, not the id: an `update` that shows nothing keeps the same notification.
@@ -45,6 +68,7 @@ export function installNotifications (core: PlatformCore): void {
     })
     notification.on('close', (details) => {
       if (!current()) return
+      stopWaiting(list.get(id)!)
       list.delete(id)
       const reason = details?.reason
       core.router.send(extensionId, 'notifications.onClosed', id, reason !== 'timedOut' && reason !== 'applicationHidden')
@@ -66,7 +90,16 @@ export function installNotifications (core: PlatformCore): void {
     return id
   }
 
-  // Shown again only when something the person sees differs, so a stream of progress updates raises nothing.
+  /** Raises the latest look in place of the one on screen, without sound. */
+  const replace = (extensionId: string, id: string, entry: Entry): void => {
+    try {
+      show(extensionId, id, entry.options, { ...entry.built, silent: true })
+    } catch (error) {
+      console.error('[extensions] an updated notification did not show:', error)
+    }
+  }
+
+  // Raised again only when something the person sees differs, and then no more often than `UPDATE_SHOW_MS`.
   const update = ({ extension }: ExtensionCall, id?: unknown, changes?: unknown): boolean => {
     const entry = entryOf(extension.id, id)
     if (entry === undefined) return false
@@ -81,10 +114,18 @@ export function installNotifications (core: PlatformCore): void {
         options['iconUrl'] = entry.options['iconUrl']
       }
     }
-    const built = systemOptions(options, icon)
-    const same = (['title', 'body', 'urgency', 'timeoutType'] as const).every((key) => built[key] === entry.built[key])
-    if (!same || options['iconUrl'] !== entry.options['iconUrl']) show(extension.id, id as string, options, built)
-    else all.get(extension.id)?.set(id as string, { ...entry, options })
+    entry.options = options
+    entry.built = systemOptions(options, icon)
+    if (!differs(entry)) stopWaiting(entry)
+    else if (entry.waiting === undefined) {
+      const wait = entry.at + UPDATE_SHOW_MS - Date.now()
+      if (wait <= 0) replace(extension.id, id as string, entry)
+      else {
+        // Dropped with the notification; it must not hold the browser open either.
+        entry.waiting = setTimeout(() => { replace(extension.id, id as string, entry) }, wait)
+        entry.waiting.unref?.()
+      }
+    }
     return true
   }
 

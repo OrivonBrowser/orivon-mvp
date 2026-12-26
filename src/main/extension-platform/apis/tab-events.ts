@@ -14,7 +14,8 @@ const COMPARED = ['audible', 'autoDiscardable', 'discarded', 'favIconUrl', 'froz
 /** What differs between two looks at a tab, with the new values; undefined when nothing does. */
 export function changesBetween (before: TabDetails, after: TabDetails): Record<string, unknown> | undefined {
   const changes: Record<string, unknown> = {}
-  for (const key of COMPARED) if (before[key] !== after[key]) changes[key] = after[key]
+  // A value that went away is not named: `changeInfo` never holds a field without one.
+  for (const key of COMPARED) if (before[key] !== after[key] && after[key] !== undefined) changes[key] = after[key]
   if (before.mutedInfo?.muted !== after.mutedInfo?.muted) changes['mutedInfo'] = { ...after.mutedInfo }
   return Object.keys(changes).length === 0 ? undefined : changes
 }

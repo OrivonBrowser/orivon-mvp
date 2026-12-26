@@ -24,6 +24,11 @@ export function fakeCreatePopup (request: PopupRequest, created: (popup: Extensi
     onClosed: (listener) => { closed.push(listener) }
   }
   popups.push(popup)
-  created(popup)
+  try {
+    created(popup)
+  } catch (error) {
+    popup.destroy()
+    throw error
+  }
   return popup
 }

@@ -33,6 +33,7 @@ export function createWindowList (host: HostCallbacks, notices: Notices, closed:
   /** Windows in the order they last had focus, the latest at the end; the first one recorded stands at the start. */
   let focused: BaseWindow[] = []
   let ordinary: BaseWindow | undefined
+  let everRecorded = false
   let toldFocus: number | undefined
 
   const isPopup = (window: BaseWindow): boolean => known.get(window)?.popup ?? host.windowType?.(window) === 'popup'
@@ -43,7 +44,8 @@ export function createWindowList (host: HostCallbacks, notices: Notices, closed:
     focused = [...focused.filter((other) => other !== window && !other.isDestroyed()), window]
     if (!isPopup(window)) ordinary = window
     const id = known.get(window)?.id
-    if (id === undefined || !recorded.has(window) || id === toldFocus) return
+    // A window with no tab just now is told of too: it was announced, and is not yet closed.
+    if (id === undefined || id === toldFocus) return
     toldFocus = id
     notices.tell('window-focused', window)
   }
@@ -72,12 +74,21 @@ export function createWindowList (host: HostCallbacks, notices: Notices, closed:
     if (first) watch(window)
     recorded.add(window)
     const own = known.get(window)!
-    if (focused.length === 0) {
-      focused = [window]
-      toldFocus = own.id
-    }
+    if (focused.length === 0) focused = [window]
     if (ordinary === undefined && !own.popup) ordinary = window
+    // The first window a session has is where the person already is: no change of focus to tell.
+    if (!everRecorded) toldFocus = own.id
+    everRecorded = true
     if (first) notices.tell('window-added', window)
+    // A window that has the focus already sends no event for it.
+    if (window.isFocused()) focus(window)
+  }
+
+  /** The window last focused, while it is open: none when it holds no tab. Only its closing gives way to the one before. */
+  function current (): BaseWindow | undefined {
+    const last = [...focused].reverse().find((window) => !window.isDestroyed())
+    if (last === undefined) return [...recorded].reverse().find(live)
+    return live(last) ? last : undefined
   }
 
   return {
@@ -89,7 +100,7 @@ export function createWindowList (host: HostCallbacks, notices: Notices, closed:
     record,
     forget: (window) => { recorded.delete(window) },
     focus,
-    current: () => [...focused].reverse().find(live) ?? [...recorded].reverse().find(live),
+    current,
     lastOrdinary: () => ordinary !== undefined && live(ordinary) ? ordinary : undefined
   }
 }
