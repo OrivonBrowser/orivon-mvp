@@ -18,7 +18,7 @@ vi.mock('electron', async () => {
     }
   }
 })
-vi.mock('../../popup/popup.js', async () => ({ createPopup: (await import('./action-fixtures.js')).fakeCreatePopup }))
+vi.mock('../../popup/popup.js', async () => ({ createPopup: (await import('./action-fake-popup.js')).fakeCreatePopup }))
 
 const base = mkdtempSync(join(tmpdir(), 'action-icon-'))
 const root = join(base, 'extension')
@@ -31,7 +31,7 @@ afterAll(() => { rmSync(base, { recursive: true, force: true }) })
 
 const MAP = { 16: 'icons/16.png', 48: 'icons/48.png', 128: 'icons/128.png' }
 
-function make (manifest: object = { action: { default_icon: MAP } }): any {
+function make (manifest: Record<string, unknown> = { action: { default_icon: MAP } }): any {
   return rig({ extensions: [{ ...extensionOf(A, manifest), path: root }] })
 }
 

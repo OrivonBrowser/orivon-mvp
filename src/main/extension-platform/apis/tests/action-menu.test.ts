@@ -8,7 +8,7 @@ vi.mock('electron', () => ({
   nativeImage: {},
   session: {}
 }))
-vi.mock('../../popup/popup.js', async () => ({ createPopup: (await import('./action-fixtures.js')).fakeCreatePopup }))
+vi.mock('../../popup/popup.js', async () => ({ createPopup: (await import('./action-fake-popup.js')).fakeCreatePopup }))
 
 const rightClick = (r: any, extensionId = A): void => { r.press({ kind: 'contextmenu', extensionId, anchor: { x: 10.7, y: 20, width: 30, height: 5 } }) }
 const labels = (): unknown[] => shown[0]!.template.map((item) => item.label ?? item.type)

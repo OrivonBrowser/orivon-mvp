@@ -4,7 +4,7 @@ import { A, B, extensionOf, rig } from './action-fixtures.js'
 import { cssColor } from '../action-values.js'
 
 vi.mock('electron', () => ({ Menu: {}, nativeImage: {}, session: {} }))
-vi.mock('../../popup/popup.js', async () => ({ createPopup: (await import('./action-fixtures.js')).fakeCreatePopup }))
+vi.mock('../../popup/popup.js', async () => ({ createPopup: (await import('./action-fake-popup.js')).fakeCreatePopup }))
 
 describe('chrome.action values', () => {
   it('keeps a value set for one tab, and one set for every tab', () => {
