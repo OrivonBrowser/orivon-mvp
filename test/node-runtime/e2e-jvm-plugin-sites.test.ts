@@ -10,7 +10,7 @@ import { cpSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } 
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { ElectronApplication, Page } from 'playwright'
-import { serveFolder, type SiteServer } from '../app-loading/built-site-support.js'
+import { installFolder, serveFolder, type SiteServer } from '../app-loading/built-site-support.js'
 import { assertNoElectronSurvivors } from '../support/launch-electron.mjs'
 import { closeElectronApp } from '../support/e2e-helpers.js'
 import { launchShell, visit } from '../support/qa-helpers.js'
@@ -94,6 +94,12 @@ function altered (name: string, change: (folder: string) => void): string {
   return folder
 }
 
+/** ORIVON_JVM_PICTURES names a folder for what the sites look like. */
+async function picture (view: Page, name: string): Promise<void> {
+  const folder = process.env['ORIVON_JVM_PICTURES']
+  if (folder !== undefined) await view.screenshot({ path: join(folder, `${name}.png`) })
+}
+
 const red = (said: Opened['said']): string[] => said.filter(({ type }) => type === 'error' || type === 'pageerror').map(({ text }) => text)
 
 interface Run { out: string, err: string, first?: number, spawned?: number, ended?: number, code?: number | null, signal?: string | null, error?: string, pid?: number }
@@ -124,6 +130,7 @@ describe.skipIf(MISSING)(`sites the plugin built, with Java itself${MISSING ? ' 
     console.log(`asked: ${JSON.stringify(asked)}`)
     expect(await until(view, '#output', 'What is your name? ')).toContain('What is your name? ')
     expect(await shown(view, '#status')).toBe('Java is running.')
+    await picture(view, 'console')
     await view.fill('#line', 'Zoe \u00e9')
     await view.press('#line', 'Enter')
     expect(await until(view, '#output', 'letters.')).toContain('Hello, Zoe \u00e9, 5 letters.')
@@ -164,6 +171,7 @@ describe.skipIf(MISSING)(`sites the plugin built, with Java itself${MISSING ? ' 
       return frame === null ? '' : await frame.executeJavaScript('`${document.title}: ${document.querySelector("h1")?.textContent}`')
     })
     expect(await heading()).toBe('page of the program: served by the program')
+    await picture(view, 'page')
     expect(red(said).filter((text) => !text.includes('ERR_CONNECTION_REFUSED'))).toEqual([])
   }, TEST_MS)
 
@@ -189,6 +197,10 @@ describe.skipIf(MISSING)(`sites the plugin built, with Java itself${MISSING ? ' 
       await view.mouse.click(box.x + box.width / 2, box.y + box.height / 2)
       expect(await until(view, '#output', `pressed ${String(times)} times`, 30_000)).toContain(`pressed ${String(times)} times`)
     }
+    await picture(view, 'window')
+    await view.click('#show .orv-close')
+    expect(await until(view, '#status', 'ended', 30_000)).toBe('Java ended.')
+    expect(await shown(view, '#output')).toMatch(/closed\n$/)
     expect(red(said)).toEqual([])
   }, TEST_MS)
 
@@ -214,6 +226,38 @@ describe.skipIf(MISSING)(`sites the plugin built, with Java itself${MISSING ? ' 
     expect(await run(view, 'fail', ['fail'], { how: 'spawn' })).toMatchObject({ code: 1, err: expect.stringMatching(/^Exception in thread "main" java\.lang\.IllegalStateException: on purpose\n\tat Main\.main\(Main\.java:\d+\)\n$/) })
     expect(await run(view, 'end', ['end', '4'])).toMatchObject({ code: 4, out: 'ending by itself\n' })
     expect(red(said)).toEqual([])
+  }, TEST_MS * 2)
+
+  it.skipIf(process.env['ORIVON_JVM_MEASURE'] === undefined)('what a visit costs, printed for a person', async () => {
+    const folder = siteOf('code')
+    const tab = async (view: Page): Promise<number> => {
+      const url = view.url()
+      return await app.evaluate(({ app: electronApp, webContents }, url) => {
+        const pid = webContents.getAllWebContents().find((one) => one.getURL() === url)?.getOSProcessId()
+        return Math.round((electronApp.getAppMetrics().find((one) => one.pid === pid)?.memory.workingSetSize ?? 0) / 1024)
+      }, url)
+    }
+    const visits: Array<Record<string, unknown>> = []
+    const visit3 = async (view: Page, what: string): Promise<void> => {
+      await until(view, '#ready', 'Ready')
+      const before = await tab(view)
+      for (const start of [1, 2, 3]) {
+        const name = `${what} ${String(start)}`
+        const state = await run(view, name, ['hello'])
+        visits.push({ what, start, 'first line, ms': Math.round(state.first ?? 0), 'ended, ms': Math.round(state.ended ?? 0), 'tab before, MB': before, 'tab after, MB': await tab(view), out: state.out.trim() })
+      }
+      await view.evaluate(() => { (globalThis as unknown as { run: (...a: unknown[]) => void }).run('waiting', 'java', 'site', [], ['talk']) })
+      await waitFor(async () => (await view.evaluate(() => (globalThis as unknown as { stateOf: (name: string) => Run }).stateOf('waiting'))).out !== '', JAVA_MS)
+      visits.push({ what, start: 'one waiting', 'tab after, MB': await tab(view) })
+    }
+    const { view } = await open(folder)
+    await visit3(view, 'first visit')
+    await view.reload()
+    await visit3(view, 'loaded again')
+    const installed = 'https://java-code.orivon.test'
+    expect(await installFolder(app, installed, folder)).toMatchObject({ pinned: true, registered: true, granted: true })
+    await visit3(await visit(app, chrome, `${installed}/`), 'installed')
+    console.table(visits)
   }, TEST_MS * 2)
 
   const JAVA = 'orivon-plugins/orivon-jvm-wasm'
@@ -256,6 +300,7 @@ describe.skipIf(MISSING)(`sites the plugin built, with Java itself${MISSING ? ' 
     const status = await until(view, '#status', /ended|could not/)
     console.log(`says: ${JSON.stringify(status)}`)
     expect(status).toMatch(says)
+    await picture(view, says.source.replace(/\W+/g, '-').slice(0, 60))
     expect(await view.evaluate(() => document.querySelector('#status')?.className)).toBe('failed')
   }, TEST_MS)
 })
