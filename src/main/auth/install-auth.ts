@@ -35,7 +35,11 @@ export const installAuth: ShellInstaller = {
     certificates.keepHosts(() => hostsOfTabs(services.windows.all()))
     const certErrors = { findTab, ask: requestSlot, claimed: (id: number, url: string, code: number) => upgradeTracker.claims(id, url, code) }
     const focusWatched = new WeakSet<BaseWindow>()
+    // A view set aside comes back to its tab, and is announced again.
+    const ending = new WeakSet<WebContents>()
     const endOnCommit = (contents: WebContents): void => {
+      if (ending.has(contents)) return
+      ending.add(contents)
       contents.on('did-navigate', () => {
         const found = findTab(contents)
         if (found !== null) challenges.leave(found.window, found.tabId)
