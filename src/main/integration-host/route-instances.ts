@@ -121,6 +121,17 @@ const realTimer = (run: () => void, ms: number): (() => void) => {
   return () => { clearTimeout(timer) }
 }
 
+/** The spec of an integration's own host, told the tunnel it leaves by (`routeOf`, read at each ask: the nodes setting moves it) beside the values its package lends; one lent none is told nothing. */
+export function toldItsRoute (spec: HostSpec | null, routeOf: () => TunnelKind | undefined): HostSpec | null {
+  const lent = spec?.source.values
+  if (spec === null || lent === undefined) return spec
+  const values = (): Readonly<Record<string, string>> => {
+    const route = routeOf()
+    return route === undefined ? lent() : { ...lent(), [ROUTE_VALUE]: route }
+  }
+  return { ...spec, source: { ...spec.source, values } }
+}
+
 export function createRouteInstances (deps: RouteInstancesDeps): RouteInstances {
   const now = deps.now ?? Date.now
   const calls = deps.calls ?? callsInFlight

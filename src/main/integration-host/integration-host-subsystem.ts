@@ -71,7 +71,7 @@ import { nodesMayServeTunnelSites, onNodeServingChanged } from '../verifier/node
 import { systemProxyAppliesNow } from '../route/system-proxy.js'
 import { onSystemProxyMoved, systemProxyKnown } from '../route/system-ways.js'
 import { createAnswerRefusalLine } from './answer-refusal-line.js'
-import { createLoopbackRule, createRouteInstances, hostNetOptions } from './route-instances.js'
+import { createLoopbackRule, createRouteInstances, hostNetOptions, toldItsRoute } from './route-instances.js'
 import { routeNet } from './route-net.js'
 import { createNodeStarts, dialNodesThatStart, nodeStageOf } from './node-starts.js'
 import type { NodeStarts } from './node-starts.js'
@@ -291,7 +291,7 @@ export function createIntegrationHostSubsystem (): Subsystem {
       const { specOf, lifetimeSpecOf } = heldSpecs({
         hold: removal,
         testing,
-        installed: (principal) => installedHostSpec(integrations, bundles, principal, (code) => functionsOf(code), agentsOn(), saySplit),
+        installed: (principal) => toldItsRoute(installedHostSpec(integrations, bundles, principal, (code) => functionsOf(code), agentsOn(), saySplit), () => routes.hub.hostKindOf(principal)),
         onTheFly: (principal) => onTheFlySpec(principal)
       })
       const installedPrincipals = (): Principal[] => [...new Set(integrations.entries().flatMap((entry) => entry.principal === undefined ? [] : [entry.principal]))]

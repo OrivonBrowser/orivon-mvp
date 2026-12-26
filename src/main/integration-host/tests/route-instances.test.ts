@@ -5,7 +5,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { integrationPrincipal } from '../../../broker/policy/principal.js'
 import type { AcquireResult, HostPool, HostSpec } from '../host-pool.js'
 import { createCallsInFlight } from '../calls-in-flight.js'
-import { createLoopbackRule, createRouteInstances, holdsAddress, hostNetOptions } from '../route-instances.js'
+import { createLoopbackRule, createRouteInstances, holdsAddress, hostNetOptions, toldItsRoute } from '../route-instances.js'
 import type { RouteFor } from '../../../broker/route/provider.js'
 import type { TunnelKind } from '../../route/route-state.js'
 
@@ -363,5 +363,21 @@ describe('how long an instance is kept', () => {
     expect(slept).toEqual([])
     pass(1)
     expect(slept).toEqual([NODE])
+  })
+})
+
+describe('what an integration\'s own host is told of its route', () => {
+  it('names the tunnel it leaves by, as it is at each ask, beside what its package lends', () => {
+    let route: TunnelKind | undefined
+    const values = toldItsRoute(own({ source: { storage: undefined as never, bundleHash: 'h', values: () => ({ lent: 'a' }) } }), () => route)?.source.values
+    expect(values?.()).toEqual({ lent: 'a' })
+    route = 'nym'
+    expect(values?.()).toEqual({ lent: 'a', 'orivon-route': 'nym' })
+  })
+
+  it('leaves a host that is lent nothing as it is', () => {
+    const spec = own()
+    expect(toldItsRoute(spec, () => 'nym')).toBe(spec)
+    expect(toldItsRoute(null, () => 'nym')).toBeNull()
   })
 })

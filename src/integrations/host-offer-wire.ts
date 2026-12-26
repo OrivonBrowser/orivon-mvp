@@ -15,7 +15,7 @@ export const OFFER_DONE = `${OFFER_PATH}done`
  * (`OFFER_DONE`) does not close it, so a page reads a switch of the person's at any moment of its run, whatever it did with the offer.
  */
 export const OFFER_VALUES = `${OFFER_PATH}values`
-/** The name of the value the browser itself lends an instance on a tunnel's route: the route, so the page can wait as long as that route needs. A host on a direct connection is lent none. */
+/** The name of the value the browser itself lends an instance on a tunnel's route, and an integration's own host that is lent values, while it leaves by a tunnel: the route, so the page can wait as long as that route needs. A host on a direct connection is lent none. */
 export const ROUTE_VALUE = 'orivon-route'
 /**
  * POST: `{ report }`, an object of a few short texts, numbers and switches the page tells its package about itself (`OfferReport`), at any moment of its run: what the page keeps and the browser's own
