@@ -26,9 +26,12 @@ describe('wildcardMatches', () => {
     expect(wildcardMatches(pattern, text)).toBe(matches)
   })
 
-  it('answers a long near miss at once', () => {
+  it.each([
+    ['many stars', 'a*'.repeat(200) + 'b', 'a'.repeat(20_000)],
+    ['one long piece', `*${'a'.repeat(5000)}b*`, 'a'.repeat(100_000)]
+  ])('answers a long near miss at once: %s', (_name, pattern, text) => {
     const started = performance.now()
-    expect(wildcardMatches('a*'.repeat(200) + 'b', 'a'.repeat(20_000))).toBe(false)
-    expect(performance.now() - started).toBeLessThan(1000)
+    expect(wildcardMatches(pattern, text)).toBe(false)
+    expect(performance.now() - started).toBeLessThan(500)
   })
 })

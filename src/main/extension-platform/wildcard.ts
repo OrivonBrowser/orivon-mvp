@@ -2,28 +2,19 @@
 
 /**
  * Whether the whole of `text` matches `pattern`, where `*` stands for any run of characters and the rest for itself.
- * Walks both once, and after a mismatch goes back only to the last star: an extension writes the pattern, so its worst
- * case must stay cheap, and a regular expression's would not.
+ * Each piece between two stars is looked for once, with the engine's own text search: an extension writes both sides, so
+ * neither a regular expression nor a walk that starts again at each character would keep its worst case cheap.
  */
 export function wildcardMatches (pattern: string, text: string): boolean {
-  let p = 0
-  let t = 0
-  let star = -1
-  let resume = 0
-  while (t < text.length) {
-    if (pattern[p] === '*') {
-      star = p++
-      resume = t
-    } else if (p < pattern.length && pattern[p] === text[t]) {
-      p++
-      t++
-    } else if (star >= 0) {
-      p = star + 1
-      t = ++resume
-    } else {
-      return false
-    }
+  const [head = '', ...pieces] = pattern.split('*')
+  const tail = pieces.pop()
+  if (tail === undefined) return text === head
+  if (!text.startsWith(head) || !text.endsWith(tail)) return false
+  let reached = head.length
+  for (const piece of pieces) {
+    const at = text.indexOf(piece, reached)
+    if (at === -1) return false
+    reached = at + piece.length
   }
-  while (pattern[p] === '*') p++
-  return p === pattern.length
+  return reached <= text.length - tail.length
 }
