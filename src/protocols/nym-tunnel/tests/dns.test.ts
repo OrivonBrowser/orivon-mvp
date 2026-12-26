@@ -149,21 +149,55 @@ describe('the tunnel resolver', () => {
     resolver.close()
   })
 
-  it('does not take a truncated response, or one that answers another type, for the answer', async () => {
+  it('does not take a response that answers another type for the answer', async () => {
     const udp = fakeChannel()
     const resolver = createResolver({ bind: async () => udp.channel, totalMs: 5_000 })
     const failed = resolver.resolve('picky.example').catch((error: unknown) => error)
     await vi.advanceTimersByTimeAsync(10)
     const query = udp.sent[0]?.bytes as Buffer
-    const truncated = respond(query, '8.8.8.8', [[6, 6, 6, 6]])
-    Buffer.from(truncated.data.buffer, truncated.data.byteOffset, truncated.data.length)[2] = 0x83
-    udp.deliver(truncated)
     const other = respond(query, '8.8.8.8', [[6, 6, 6, 6]])
     const otherBytes = Buffer.from(other.data.buffer, other.data.byteOffset, other.data.length)
     otherBytes[otherBytes.indexOf(Buffer.from([0, 0, 1, 0, 1])) + 2] = 28
     udp.deliver(other)
     await vi.advanceTimersByTimeAsync(5_000)
     expect((await failed as DnsError).kind).toBe('timeout')
+    resolver.close()
+  })
+
+  it('says in its query that it takes an answer longer than 512 bytes', async () => {
+    const udp = fakeChannel()
+    const resolver = createResolver({ bind: async () => udp.channel })
+    void resolver.resolve('long.example').catch(() => {})
+    await vi.advanceTimersByTimeAsync(10)
+    const query = udp.sent[0]?.bytes as Buffer
+    expect(query.readUInt16BE(10)).toBe(1)
+    expect([...query.subarray(query.length - 11)]).toEqual([0, 0, 41, 0x04, 0xd0, 0, 0, 0, 0, 0, 0])
+    resolver.close()
+  })
+
+  it('uses the whole addresses of a truncated answer', async () => {
+    const udp = fakeChannel()
+    const resolver = createResolver({ bind: async () => udp.channel })
+    const found = resolver.resolve('many.example')
+    await vi.advanceTimersByTimeAsync(10)
+    const answer = respond(udp.sent[0]?.bytes as Buffer, '8.8.8.8', [[10, 1, 1, 1], [10, 2, 2, 2]])
+    const bytes = Buffer.from(answer.data.buffer, answer.data.byteOffset, answer.data.length)
+    bytes[2] = 0x83
+    udp.deliver({ ...answer, data: new Uint8Array(bytes.subarray(0, bytes.length - 3)) })
+    expect(await found).toBe('10.1.1.1')
+    resolver.close()
+  })
+
+  it('counts a truncated answer with no address against the name, not the tunnel', async () => {
+    const udp = fakeChannel()
+    const resolver = createResolver({ bind: async () => udp.channel, totalMs: 5_000 })
+    const failed = resolver.resolve('cut.example').catch((error: unknown) => error)
+    await vi.advanceTimersByTimeAsync(10)
+    const answer = respond(udp.sent[0]?.bytes as Buffer, '8.8.8.8', [])
+    Buffer.from(answer.data.buffer, answer.data.byteOffset, answer.data.length)[2] = 0x83
+    udp.deliver(answer)
+    await vi.advanceTimersByTimeAsync(5_000)
+    expect((await failed as DnsError).kind).toBe('failed')
     resolver.close()
   })
 

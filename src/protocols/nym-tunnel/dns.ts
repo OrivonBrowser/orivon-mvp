@@ -33,6 +33,9 @@ export interface ResolverOptions {
 }
 
 const DNS_PORT = 53
+/** The answer a query says it takes (EDNS0): without it a resolver cuts one at 512 bytes, and much past this a datagram is split on its way. */
+const ANSWER_BYTES = 1232
+const TYPE_OPT = 41
 const TYPE_A = 1
 const TYPE_AAAA = 28
 const RCODE_NXDOMAIN = 3
@@ -61,11 +64,13 @@ interface Answer {
   readonly rcode: number
   readonly addresses: readonly string[]
   readonly ttl: number
+  /** The resolver cut the answer short: the addresses are the whole ones it still holds. */
+  readonly truncated: boolean
 }
 
 function encodeQuery (id: number, name: string, type: number): Buffer {
   const labels = name.replace(/\.$/, '').split('.')
-  const parts: Buffer[] = [Buffer.from([id >> 8, id & 0xff, 0x01, 0x00, 0, 1, 0, 0, 0, 0, 0, 0])]
+  const parts: Buffer[] = [Buffer.from([id >> 8, id & 0xff, 0x01, 0x00, 0, 1, 0, 0, 0, 0, 0, 1])]
   let length = 0
   for (const label of labels) {
     const bytes = Buffer.from(label, 'utf8')
@@ -75,6 +80,8 @@ function encodeQuery (id: number, name: string, type: number): Buffer {
   }
   if (length > 253) throw new DnsError('invalid', `${name} is not a name that can be looked up`)
   parts.push(Buffer.from([0, type >> 8, type & 0xff, 0, 1]))
+  // The additional record: the root name, OPT, the size taken, no flags and no data.
+  parts.push(Buffer.from([0, 0, TYPE_OPT, ANSWER_BYTES >> 8, ANSWER_BYTES & 0xff, 0, 0, 0, 0, 0, 0]))
   return Buffer.concat(parts)
 }
 
@@ -100,8 +107,9 @@ function formatAddress (bytes: Buffer): string {
 
 /** What a response says of the question it answers: its id, the name it asks, its code, and every address of `type` it holds; undefined for bytes that are not a response. */
 export function parseResponse (message: Buffer, type: number): { id: number, name: string, answer: Answer } | undefined {
-  // A response (QR set) that is not truncated (TC clear): a truncated one is not the answer to ask for again over TCP, which a tunnel's datagrams do not carry.
-  if (message.length < 12 || ((message[2] ?? 0) & 0x80) === 0 || ((message[2] ?? 0) & 0x02) !== 0) return undefined
+  // A response (QR set). A truncated one (TC) is not asked for again over TCP, which a tunnel's datagrams do not carry: what it holds whole is what there is.
+  if (message.length < 12 || ((message[2] ?? 0) & 0x80) === 0) return undefined
+  const truncated = ((message[2] ?? 0) & 0x02) !== 0
   const id = message.readUInt16BE(0)
   const rcode = (message[3] ?? 0) & 0x0f
   const questions = message.readUInt16BE(4)
@@ -128,19 +136,19 @@ export function parseResponse (message: Buffer, type: number): { id: number, nam
   let ttl = MAX_TTL_S
   for (let i = 0; i < answers; i += 1) {
     const end = skipName(message, at)
-    if (end < 0 || end + 10 > message.length) return undefined
+    if (end < 0 || end + 10 > message.length) { if (truncated) break; return undefined }
     const kind = message.readUInt16BE(end)
     const lifetime = message.readUInt32BE(end + 4)
     const size = message.readUInt16BE(end + 8)
     const data = message.subarray(end + 10, end + 10 + size)
-    if (data.length !== size) return undefined
+    if (data.length !== size) { if (truncated) break; return undefined }
     if (kind === type && size === (type === TYPE_A ? 4 : 16)) {
       addresses.push(formatAddress(data))
       ttl = Math.min(ttl, lifetime)
     }
     at = end + 10 + size
   }
-  return { id, name, answer: { rcode, addresses, ttl } }
+  return { id, name, answer: { rcode, addresses, ttl, truncated } }
 }
 
 export function createResolver (options: ResolverOptions): Resolver {
@@ -227,7 +235,9 @@ export function createResolver (options: ResolverOptions): Resolver {
         fail,
         accept: (answer, from) => {
           if (finished) return
-          if (answer.rcode === 0 || answer.rcode === RCODE_NXDOMAIN) { end(); resolve(answer); return }
+          // An answer cut down to no address says nothing of the name's addresses: that resolver could not answer.
+          const usable = !answer.truncated || answer.addresses.length > 0
+          if (answer.rcode === RCODE_NXDOMAIN || (answer.rcode === 0 && usable)) { end(); resolve(answer); return }
           failedBy.add(from)
           if (failedBy.has(primary) && failedBy.has(fallback)) fail(new DnsError('failed', `the resolvers could not answer for ${name}`))
         }
