@@ -23,7 +23,7 @@ interface Rig {
   vault: PasswordVault
   /** The vault Accounts the password code asks; the built-in one first. */
   refs: ReturnType<typeof vaultCodeRig>['refs']
-  frame: { url: string }
+  frame: { url: string, origin?: string }
   sends: unknown[]
   shows: Array<{ name: string, payload: unknown }>
   closes: string[]
@@ -34,7 +34,7 @@ interface Rig {
 
 function rig (): Rig {
   const { vault, code, refs } = vaultCodeRig()
-  const frame = { url: `${ORIGIN}/login` }
+  const frame: { url: string, origin?: string } = { url: `${ORIGIN}/login` }
   const sends: unknown[] = []
   const shows: Rig['shows'] = []
   const closes: string[] = []
@@ -43,7 +43,7 @@ function rig (): Rig {
   const contents = {
     id: 5,
     isDestroyed: () => false,
-    mainFrame: { get url () { return frame.url }, send: (channel: string, command: unknown) => { expect(channel).toBe(FORM_FILL_CHANNEL); sends.push(command) } }
+    mainFrame: { get url () { return frame.url }, get origin () { return frame.origin ?? new URL(frame.url).origin }, send: (channel: string, command: unknown) => { expect(channel).toBe(FORM_FILL_CHANNEL); sends.push(command) } }
   } as unknown as WebContents
   const window = {
     tabs: {
@@ -237,6 +237,14 @@ describe('the chooser', () => {
     expect(view.logins.map((row) => row.username).sort()).toEqual(['ada', 'grace'])
     expect(view.generated).toBeNull()
     expect(JSON.stringify(view)).not.toMatch(/pw-/)
+  })
+
+  it('lists nothing for a document that keeps the site\'s address and is no part of the site', async () => {
+    const r = rig()
+    const { handler } = attach(passwordFillOverlay, r)
+    await onLoginPage(r)
+    r.frame.origin = 'null'
+    expect(await handler.show?.(undefined)).toBeUndefined()
   })
 
   it('offers a strong password for a sign-up form, with or without saved logins', async () => {

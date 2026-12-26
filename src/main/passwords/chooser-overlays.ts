@@ -4,7 +4,7 @@
 // password is read in main from that Account for the active tab's origin and sent to the page's box only while
 // the page is still at that origin (`fill-login.ts`). Two defs share one handler: the popup under the
 // password button, which takes the keyboard, and the one under a focused box, which never does.
-import { originFromUrl } from '../../broker/policy/origin.js'
+import { originFromSenderFrame, originFromUrl } from '../../broker/policy/origin.js'
 import { CLOSE_LIKE_POPUP } from '../overlays/overlay-types.js'
 import type { OverlayDef, OverlayHandler, OverlayWindow } from '../overlays/overlay-types.js'
 import { fillGenerated, fillLogin } from './fill-login.js'
@@ -40,7 +40,7 @@ function chooserHandler (win: OverlayWindow, mode: ChooserView['mode']): Overlay
   async function loginsFor (tab: string): Promise<readonly SiteLogin[]> {
     if (services.isPrivate || services.passwords.state() !== 'ready') return []
     const contents = window.tabs.liveWebContents(tab)
-    const origin = contents === undefined ? null : originFromUrl(contents.mainFrame.url)
+    const origin = contents === undefined ? null : originFromSenderFrame(contents.mainFrame)
     return origin === null ? [] : await services.passwordCode.listForSite(origin)
   }
 
