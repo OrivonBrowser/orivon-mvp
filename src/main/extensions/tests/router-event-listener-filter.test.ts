@@ -48,6 +48,21 @@ describe('router event-listener filter (UPSTREAM.md patch 15)', () => {
     expect(host.send).toHaveBeenCalledWith('crx-cookies.onChanged', { cookie: 'unfiltered' })
   })
 
+  it('still delivers to the listeners after one whose page is gone', () => {
+    const router = new ExtensionRouter(fakeSession())
+    const gone = fakeHost('gone')
+    const later = fakeHost('later')
+    router.addListener({ type: 'frame', host: gone, extensionId: 'gone' }, 'gone', 'tabs.onUpdated')
+    router.addListener({ type: 'frame', host: later, extensionId: 'later' }, 'later', 'tabs.onUpdated')
+    gone.isDestroyed = () => true
+    vi.spyOn(console, 'error').mockImplementationOnce(() => {})
+
+    router.broadcastEvent('tabs.onUpdated', 1)
+
+    expect(gone.send).not.toHaveBeenCalled()
+    expect(later.send).toHaveBeenCalledWith('crx-tabs.onUpdated', 1)
+  })
+
   it('skips a listener the filter refuses, while still delivering to one it allows', () => {
     const session = fakeSession()
     const router = new ExtensionRouter(session)
