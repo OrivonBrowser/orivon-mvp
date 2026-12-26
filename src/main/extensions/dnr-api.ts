@@ -1,13 +1,11 @@
 // Main-side handlers for chrome.declarativeNetRequest, registered on the
-// same ExtensionRouter the library's own APIs use (UPSTREAM.md patch 43's
-// `getRouter()`), reached from the renderer's real `invokeExtension`
-// calls (`vendor/electron-chrome-extensions/src/renderer/index.ts`, patch 10's
-// `declarativeNetRequest` factory). `extension-permission-check.ts` is what
+// platform's router beside its own APIs, reached from the extension preload's
+// calls. `extension-permission-check.ts` is what
 // lets `{ permission: 'declarativeNetRequest' }` below gate on the ORIGINAL
 // permission Orivon recorded in `registry.ts`'s `StrippedRecord`, since the
 // loaded manifest no longer has it.
 
-import type { ExtensionRouterHandle } from 'orivon:crx-extensions'
+import type { MessageRouter } from '../extension-platform/types.js'
 import { regexFilterProblem } from '../../../vendor/firefox-dnr/adapters/dnr-regex.mjs'
 import { getCachedStrippedPermissions, getDnrEngine, slotDirForLoadedExtension } from './extensions-dnr.js'
 import { parseActionOptions } from './dnr-action-options.js'
@@ -30,8 +28,8 @@ import type { DnrRequest, DnrResourceType, DnrRule, DnrUpdateRuleOptions, DnrUpd
 const DNR_PERMISSION = 'declarativeNetRequest'
 
 /** The one method `registerDnrApiHandlers`'s badge wiring needs from
- * `ElectronChromeExtensions` (`setBadgeText`, UPSTREAM.md patch 44) --
- * narrowed to this rather than importing the whole ambient class type, so
+ * `ExtensionPlatform` (`setBadgeText`) --
+ * narrowed to this rather than importing the whole class type, so
  * a test can fake it with a plain object instead of a real extension host. */
 export interface BadgeHost {
   readonly setBadgeText: (extensionId: string, tabId: number, text: string) => void
@@ -108,7 +106,7 @@ export interface TabLookup {
 
 /**
  * Registers every `declarativeNetRequest.*` main-side handler on `router`
- * (the session's own, via `ElectronChromeExtensions.getRouter()`). Returns
+ * (the session's own, via `ExtensionPlatform.router`). Returns
  * the two callbacks `dnr-webrequest.ts`'s handlers should call: `onRuleMatched`
  * per matched rule (the action-count badge and `onRuleMatchedDebug`) and
  * `onTabNavigated` per `main_frame` request (zeroes the count a fresh page
@@ -117,12 +115,12 @@ export interface TabLookup {
  * two -- e.g. a unit test -- does not have to fake a whole router.
  */
 export function registerDnrApiHandlers(
-  router: ExtensionRouterHandle,
+  router: MessageRouter,
   badgeHost: BadgeHost,
   userDataPath: string,
   tabs?: TabLookup
 ): { readonly onRuleMatched: OnRuleMatched, readonly onTabNavigated: OnTabNavigated } {
-  const handle = router.apiHandler()
+  const handle = router.handle
   const gated = { permission: DNR_PERMISSION }
   // A count kept for a tab goes when the tab does, so a long session never accumulates them.
   const watched = new Set<number>()
@@ -255,8 +253,7 @@ export function registerDnrApiHandlers(
           timeStamp: entry.timestamp,
         })),
       }
-    },
-    { extensionContext: true }
+    }
   )
 
   handle(
@@ -286,7 +283,7 @@ export function registerDnrApiHandlers(
     // strippedPermissionsFor above does not read it, so this event reaches
     // every extension holding the permission, not only an unpacked one.
     if (permissions.includes('declarativeNetRequestFeedback')) {
-      router.sendEvent(info.extensionId, 'declarativeNetRequest.onRuleMatchedDebug', {
+      router.send(info.extensionId, 'declarativeNetRequest.onRuleMatchedDebug', {
         rule: { ruleId: info.ruleId, rulesetId: info.rulesetId },
         request: { tabId },
       })

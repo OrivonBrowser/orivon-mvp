@@ -20,7 +20,7 @@ function deps () {
   const value = {
     prefs,
     extensions: { list: () => [entry], applyManifest },
-    host: () => ({ getRouter: () => ({ sendEvent }) })
+    host: () => ({ router: { send: sendEvent } })
   } as unknown as ExtensionsDomainDeps
   return { prefs, sendEvent, applyManifest, deps: value }
 }

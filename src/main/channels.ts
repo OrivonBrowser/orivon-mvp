@@ -151,7 +151,7 @@ export const SPLIT_STATE_CHANNEL = 'orivon-split:state'
 export const INTERNAL_EVENT_CHANNEL = 'orivon-internal:event'
 
 /** Main -> an extension service worker, once it first reaches 'running':
- * asks whether the library's own chrome.tabs/chrome.windows/chrome.action
+ * asks whether the platform's chrome.tabs/chrome.windows/chrome.action
  * actually arrived (extension-sw-preload-recovery.ts's own header). The
  * worker's own preload (src/preload/extension-sw-verify.ts) answers on
  * EXTENSION_SW_HEALTH_REPLY_CHANNEL below -- both names live here, rather
@@ -195,8 +195,8 @@ export const CHILD_HOST_PAGE_CHANNEL = 'orivon-children:host-page'
  * with no `orivon:child-host:page` listener at all (W2). */
 export const CHILD_HOST_READY_CHANNEL = 'orivon-children:host-ready'
 
-/** A `chrome-extension://` frame's own preload (the vendored library's
- * `preload.ts`) -> main, synchronous (`ipcRenderer.sendSync`/
+/** A `chrome-extension://` frame's own preload (the extension preload)
+ * -> main, synchronous (`ipcRenderer.sendSync`/
  * `event.returnValue`): is THIS frame one of its own extension's manifest
  * `sandbox.pages`? Real Chrome gives such a page no `chrome.*` at all
  * (extensions put untrusted code there precisely because it cannot reach
@@ -204,12 +204,7 @@ export const CHILD_HOST_READY_CHANNEL = 'orivon-children:host-ready'
  * to inject any, so a sandboxed page's own document_start script never
  * sees one even briefly. Main derives the answer entirely from
  * `event.senderFrame`'s own URL (never a payload) --
- * `src/main/extensions/extension-host.ts`. The literal string is
- * duplicated in `vendor/electron-chrome-extensions/src/preload.ts` rather
- * than imported: `vendor/` may not depend on anything under `src/`
- * (`src/main/extensions/README.md`'s own boundary), the same reason that
- * file's `extension-host.ts` duplicates `EXTENSIONS_DEFAULT_PARTITION`
- * instead of importing it. */
+ * `src/main/extensions/extension-sandbox-page-query.ts`. */
 export const EXTENSION_SANDBOX_PAGE_QUERY_CHANNEL = 'orivon-extensions:sandbox-page-query'
 
 /** Main -> an app's page: a shown page asked for a window or started a download (ADR-0047). The page's preload turns it into an event on the `<webview>` element. */

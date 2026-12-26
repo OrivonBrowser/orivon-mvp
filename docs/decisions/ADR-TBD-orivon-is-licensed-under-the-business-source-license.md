@@ -54,10 +54,8 @@ clause, and meets BSL's covenant that the Change License be compatible with GPL 
   AppStream file and the AUR package say `BUSL-1.1`.
 - Every package carries `LICENSE` as `resources/LICENSE.orivon.txt`, because the licence's Terms ask every copy to display
   it; the AUR package links it into `/usr/share/licenses/orivon-bin/`.
-- `vendor/electron-chrome-extensions` is GPL-3.0, which cannot be combined into a program distributed under BSL. Its
-  other licence, the Patron License, holds only while the Licensor sponsors its author. A build that includes it cannot
-  be released under BSL until one of three is done: take the Patron License, replace the library, or ship Chrome
-  extension support apart from the BSL program.
+- No code under a licence that cannot be combined into a BSL program is part of the build: `chrome.*` for extensions is
+  Orivon's own code ([ADR-TBD](ADR-TBD-orivon-runs-chrome-extensions-on-a-platform-of-its-own.md)).
 - A pull request is merged only under the inbound licence in `CONTRIBUTING.md`.
 - The ported apps live in their own repository under their own licensing ([ADR-0020](ADR-0020-ported-apps-live-in-a-separate-repository.md)).
 - Provisional: the Additional Use Grant and the contribution clause have not been read by a lawyer. A lawyer's read
@@ -68,4 +66,4 @@ clause, and meets BSL's covenant that the Change License be compatible with GPL 
 - **Cost to reverse:** cheap toward more freedom: the Licensor can grant AGPL-3.0-only, or any wider licence, for any
   version at any time. Narrowing a version already released under BSL is not possible.
 - **What would make us revisit:** a lawyer's read of the grant or the contribution clause; a contributor who will not
-  contribute under those terms; the GPL-3.0 library still in the build when the first BSL version is due.
+  contribute under those terms.

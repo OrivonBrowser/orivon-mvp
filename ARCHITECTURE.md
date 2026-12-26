@@ -75,8 +75,8 @@ on, what it must never import.
 | [`src/packages/`](src/packages/) | every service the browser ships (the Ethereum light client, ENS and `.og`, IPFS, Swarm, EthFS, web3://, the wallet, the network nodes, search, the Web3 Score provider, the default extensions), one folder each, installed at a profile's first start as an added integration is; not core: core reaches a package through two doors, and a package never imports another | `main/` is; `renderer/` is durable DOM code over the bridge |
 | [`src/trust/`](src/trust/) | the Website level | No |
 | [`src/telemetry/`](src/telemetry/) | opt-in statistics: consent, accounting, what is sent | mostly no |
-| [`src/main/`](src/main/) | the main process: windows, tabs and every browser feature | entirely |
-| [`src/preload/`](src/preload/) | the privilege boundary | entirely |
+| [`src/main/`](src/main/) | the main process: windows, tabs and every browser feature, Chrome extensions included (`extension-platform/`, `extensions/`) | entirely |
+| [`src/preload/`](src/preload/) | the privilege boundary, `chrome.*` for extension pages and workers included (`extension-platform/`) | entirely |
 | [`src/renderer/`](src/renderer/) | the browser's own UI | entirely |
 
 A new component is labelled the same way, by whether it would outlive a change of the engine beneath

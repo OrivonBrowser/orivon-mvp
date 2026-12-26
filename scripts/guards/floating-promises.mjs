@@ -34,7 +34,7 @@ export const PROJECTS = [
   { tsconfig: 'tsconfig.json', entries: MAIN_ENTRIES },
   {
     tsconfig: 'vendor/tsconfig.json',
-    entries: ['vendor/electron-chrome-extensions/src/browser/index.ts', 'vendor/electron-chrome-web-store/src/browser/index.ts']
+    entries: ['vendor/electron-chrome-web-store/src/browser/index.ts']
   }
 ]
 

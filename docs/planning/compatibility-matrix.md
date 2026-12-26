@@ -593,8 +593,8 @@ Check the code, do not trust the tables above.
 | Table 3, Status | Mostly absence; verify by looking for the module, not for a mention of it |
 | Table 3, Class | Not observable in the tree; derived. `dup` if Table 2's families name the surface at all, `needs T1` if they do but Table 1 has no entry the adapter could be built on, `outside` if no Node/`electron`/web API expresses the problem. Re-derive the row when Table 1 or the shim README's declared scope changes, not when a status flips |
 | Table 4 | When a blocker is resolved, **delete the row**. This table lists only what is still open |
-| Table 7a/7b | `ls src/main/extensions/` for lifecycle (Orivon's own code); `src/broker/policy/extension-manifest.ts` for manifest-key handling, split with `vendor/electron-chrome-extensions` |
-| Table 7c | `grep -rn "handle('" vendor/electron-chrome-extensions/src/browser/api/` for what a namespace's own handler registers, plus a real load's own `typeof chrome.<namespace>` check -- a namespace can exist and still be a no-op, so read the handler body, not just its presence |
+| Table 7a/7b | `ls src/main/extensions/` for lifecycle (Orivon's own code); `src/broker/policy/extension-manifest.ts` for manifest-key handling, split with `src/main/extension-platform/` |
+| Table 7c | `grep -rn "handle('" src/main/extension-platform/apis/` for what a namespace's own handler registers, plus a real load's own `typeof chrome.<namespace>` check -- a namespace can exist and still be a no-op, so read the handler body, not just its presence |
 | Table 7d | `src/main/extensions/extension-host.ts` for session wiring, popup and toolbar behaviour; `docs/decisions/ADR-0044-*.md`/`ADR-0045-*.md` for the granted-app carve-out |
 | Table 8 | Grep the area's own directory under `src/main/` or `src/renderer/`; a feature's absence is confirmed by an exhaustive keyword search, not by reading one file |
 | Every cell | **State the current state and nothing else.** No "what changed since the last derivation", no "moved from ❌ to ✅", no PR numbers, no struck-through rows, no "this pass". A reader needs to know what works now; what changed and when is git history and [`../decisions/decision-log.md`](../decisions/decision-log.md) |
@@ -620,7 +620,7 @@ fixture called it in the running browser.
 |---|---|---|
 | Install: unpacked folder | ✅ | The Extensions view of `orivon://settings/integrations` with Developer mode (`install-runner.ts`) |
 | Install: `.zip` | ✅ | Symlink entries and path-traversal entries refused |
-| Install: `.crx` (CRX3) | ✅ | Needs the developer's own signature; Orivon's own verifier, not the library's |
+| Install: `.crx` (CRX3) | ✅ | Needs the developer's own signature; Orivon's own verifier |
 | Install and update from the Chrome Web Store | ✅ | The store's own "Add to Chrome" button, driven from the store page; developer signature and the store's publisher proof both checked before any bytes are kept (`ADR-0043`). The page keeps its own store API through every extension load beside it, and a private window's store page refuses installs, as does the store page of a tab with a tunnel or a session of its own, which says so |
 | Install and update from a Web3site that carries the extension | ✅ | The site's manifest names a CRX3 file among its own files and that file's SHA-256; it is installed only when the verified bytes match and carry the developer's proof, and follows the versions the site declares. One that asks for more asks again, and none is taken once another account controls the site's name (`install-site-runner.ts`) |
 | A held-back update that would widen host access or add a warned permission | ✅ | Shown as pending, not installed silently (T19 subset rule) |
@@ -660,7 +660,7 @@ fixture called it in the running browser.
 | `options_page` | ✅ | Opens in a tab |
 | `options_ui` | ⚠️ | Opens in a tab, same as `options_page`; the embedded (`open_in_new_tab: false`) mode is not implemented |
 | `chrome_url_overrides` (`newtab`, `history`, `bookmarks`) | ❌ | Not honoured: a new tab shows Orivon's own dashboard, History and Bookmarks their own pages; an extension's page can still be opened as a tab with `chrome.tabs.create` |
-| `devtools_page` | ✅ | Runs in the DevTools frame and `chrome.devtools.panels.create` calls back (`vendor/electron-chrome-extensions/UPSTREAM.md`, `test/extensions/e2e-extensions-sweep.test.ts`) |
+| `devtools_page` | ✅ | Runs in the DevTools frame and `chrome.devtools.panels.create` calls back (`test/extensions/e2e-extensions-sweep.test.ts`) |
 | `web_accessible_resources` | ✅ | Tracked for the install prompt; Chromium enforces the resource list itself |
 | `externally_connectable` | ✅ | Chromium's own: a page whose address matches gets `chrome.runtime.sendMessage` and `connect`, and the extension's `onMessageExternal` and `onConnectExternal` fire; no Orivon code; the sender's `tab` carries `windowId` 0 |
 | `commands` | ✅ | Suggested keys are bound when free; `_execute_action` activates the extension; rebinding at `orivon://settings/integrations/type/extension/shortcuts`; Orivon's own shortcuts win; macOS key names are not run on a Mac; `"global": true` is not read, so a key works only while an Orivon window has the keyboard (`extension-commands.ts`, `extension-commands-runner.ts`) |
@@ -672,7 +672,7 @@ fixture called it in the running browser.
 | `storage.managed_schema` | ❌ | No enterprise policy delivery in this build |
 | `declarative_net_request` (ruleset key) | ✅ | Each `rule_resources` ruleset is read and applied by Orivon, enabled or not as the manifest says (`dnr/dnr-runner.ts`, `extensions-dnr.ts`) |
 | `content_security_policy` | ✅ | Chromium enforces an `extension_pages` policy (measured: inline script, `eval` and remote scripts blocked); a policy with `'unsafe-eval'` makes the load fail |
-| `sandbox` (sandboxed pages) | ⚠️ | No `chrome.*` from the library and Chrome's own CSP `sandbox`, an opaque origin (`d-0208`); a doubled-slash spelling of the page still answers `chrome.tabs.query` (A303) |
+| `sandbox` (sandboxed pages) | ⚠️ | No `chrome.*` and Chrome's own CSP `sandbox`, an opaque origin (`d-0208`); a doubled-slash spelling of the page still answers `chrome.tabs.query` (A303) |
 | `file_browser_handlers`, `file_handlers`, `file_system_provider_capabilities`, `input_components` | ➖ | ChromeOS / native file-handler surfaces with no equivalent here |
 | `default_locale`, `_locales/*/messages.json` (`__MSG_...`) | ✅ | The extensions page resolves a name/description/icon reference the same way Chrome does |
 | `oauth2` | ❌ | No `chrome.identity` (Table 7c), so this key drives nothing |
@@ -844,7 +844,7 @@ Chrome's reference, so there is nothing to call.
 | i18n / `_locales` | ✅ | Name/description/icon resolution on the extensions page; `chrome.i18n` answers from Electron's own implementation (Table 7c) |
 | Toolbar: pin/unpin, badge, icon, title | ✅ | Pinned per extension from the Extensions menu or the icon's right-click menu; an extension added from now on is not pinned unless "Pin new extensions to the toolbar" (`extensions.pinInstalled`, off) is on, and one with no recorded pin follows `extensions.pinNew`; an unpinned extension runs from the menu and its badge shows on its row (`action-pins-runner.ts`, `extensions-menu-overlay.ts`) |
 | Toolbar: the Extensions button and its menu | ✅ | Lists every extension with its badge, pin and a More list (options, pin, manage, remove); shown always by default, or only while an extension is loaded, or never, as chosen in Appearance; never in a private window (`extensions-button.ts`, `extensions-menu-overlay.ts`) |
-| Toolbar: enable/disable a button per tab | ❌ | `action.enable` and `action.disable` do nothing, so a button is never greyed out for a tab (`vendor/electron-chrome-extensions/src/renderer/index.ts`) |
+| Toolbar: enable/disable a button per tab | ❌ | `action.enable` and `action.disable` do nothing, so a button is never greyed out for a tab (`src/preload/extension-platform/`) |
 | Site access controls: "on click" / "on specific sites" / "on all sites" picker | ⚠️ | The details page's "Site access" card offers all sites and only the sites the person lists: the extension reloads with its host permissions and content-script matches cut down to the list (`views/details-site-access.ts`, `manifest-stage-site-access.ts`). "On click" is not offered, since the next row has no grant to give; host access otherwise is the manifest's declared patterns plus the sites the person allows an extension to ask for (Table 7b) |
 | Site access controls: `activeTab` (temporary grant on click) | ❌ | Refused: `scripting.executeScript` with only `activeTab` is rejected with "Cannot access contents of the page", before and after a toolbar click, and `tabs.query` keeps hiding the tab's address; only `tabCapture` honours an invocation (Table 7c) |
 | Incognito / private windows | ⚠️ | The person's switch per extension decides, as Chrome's "Allow in Incognito" does; the `incognito` manifest key (`split`, `not_allowed`) drives nothing, and an allowed extension's `localStorage` and cookies do not carry over, its `chrome.storage` and IndexedDB do (`private-extensions.ts`) |

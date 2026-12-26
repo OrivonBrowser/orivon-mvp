@@ -244,7 +244,7 @@ export function boot (runtime: Runtime): void {
     // What the first window opens on, read now so that nothing waits for it later: both only read the profile. A private session has neither.
     const introRead = runtime.isPrivate ? undefined : planIntro(process.env['ORIVON_INTRO'], app.getPath('userData'), { offered: welcomeOffersTelemetry, renewal: telemetryRenewal, choose: async (on) => { await setTelemetryOn(on, 'welcome') } })
     const newsRead = runtime.isPrivate ? undefined : readWhatsNew(app.getPath('userData'))
-    // Wires every window's tab lifecycle into the extensions library (extensionsSubsystem.afterReady already constructed it, above) and
+    // Wires every window's tab lifecycle into the extension platform (extensionsSubsystem.afterReady already built it, above) and
     // hands its icon requests the chrome view's own session.
     attachExtensionShell(ctx, shell, session.fromPartition(SHELL_PARTITION))
     // Published here, not by a subsystem: every subsystem's afterReady ran

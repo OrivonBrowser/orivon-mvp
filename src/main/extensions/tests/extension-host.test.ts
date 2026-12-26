@@ -8,13 +8,11 @@ import { claimIpfsAndSwarm, releaseSchemes } from '../../../protocols/tests/pack
 // Web pages may load: the web-ready tests are the ones that hold the gate shut.
 openWebContent()
 
-// extension-host.ts imports 'electron' and the seven virtual specifiers
-// (electron-chrome-extensions-lib.d.ts's own header says why they exist)
-// at module scope -- all mocked, same reasoning as
-// extension-install-prompt.test.ts's own header. The mocked
-// 'orivon:crx-extensions' class captures the Impl object the real library
-// would otherwise have driven into `new ElectronChromeExtensions(...)`, so
-// this suite can call createTab directly, the way the library would.
+// extension-host.ts imports 'electron' and the extension platform at module
+// scope -- both mocked, same reasoning as extension-install-prompt.test.ts's
+// own header. The mocked platform class captures the options the real one
+// would have been built with, so this suite can call createTab directly, the
+// way the platform would.
 
 let capturedOptions: any
 
@@ -35,50 +33,19 @@ vi.mock('electron', () => ({
   }
 }))
 
-vi.mock('orivon:crx-extensions', () => ({
-  ElectronChromeExtensions: class {
-    static handleCRXProtocol = vi.fn()
-    on = vi.fn()
+vi.mock('../../extension-platform/platform.js', () => ({
+  ExtensionPlatform: class {
+    static serveIcons = vi.fn()
+    onPopupCreated = vi.fn()
     constructor (opts: any) { capturedOptions = opts }
   }
 }))
+vi.mock('../../extension-platform/calling-extension.js', () => ({ callingExtensionId: vi.fn() }))
+vi.mock('../../extension-platform/sandbox-pages.js', () => ({ isSandboxPageUrl: vi.fn() }))
 
-vi.mock('orivon:crx-extensions-partition', () => ({
-  setSessionPartitionResolver: vi.fn()
-}))
-
-vi.mock('orivon:crx-extensions-router', () => ({
-  callingExtensionId: vi.fn(),
-  setRemoteMessageSenderCheck: vi.fn(),
-  setMessageSenderIdCheck: vi.fn(),
-  setEventListenerFilter: vi.fn(),
-  isSandboxPageUrl: vi.fn()
-}))
-
-vi.mock('orivon:crx-extensions-cookies', () => ({
-  setCookieHostAccessCheck: vi.fn()
-}))
-
-vi.mock('orivon:crx-extensions-tabs', () => ({
-  setUrlPatternMatcher: vi.fn(),
-  setTabUrlAccessCheck: vi.fn(),
-  setTabHostAccessCheck: vi.fn()
-}))
-
-vi.mock('orivon:crx-extensions-browser-action', () => ({
-  setTabCaptureInvocationRecorder: vi.fn(),
-  setPopupHost: vi.fn(),
-  setOpenPopupAnchor: vi.fn()
-}))
-
-vi.mock('orivon:crx-extensions-tab-capture', () => ({
-  setTabCaptureInvocationCheck: vi.fn(),
-  setTabCaptureGrantRecorder: vi.fn(),
-  setTabCaptureConsumedCheck: vi.fn(),
-  setTabCaptureStateListener: vi.fn()
-}))
-
-const { createExtensionHost, attachExtensionShell, EXTENSIONS_LISTENER_ROOM } = await import('../extension-host.js')
+const { createExtensionHost, attachExtensionShell, EXTENSIONS_LISTENER_ROOM, EXTENSIONS_DEFAULT_PARTITION } = await import('../extension-host.js')
+const { extensionPolicy, resetExtensionPolicy } = await import('../../extension-platform/policy.js')
+const { session: mockedSession } = await import('electron')
 
 const AN_EXTENSION_ID = 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa'
 
@@ -171,5 +138,42 @@ describe('extension-host: createTab', () => {
     attachExtensionShell({} as unknown as SubsystemContext, services, {} as any)
     await capturedOptions.createTab({ windowId: 1, url: '  https://example.com/page  ' })
     expect(openTrusted).toHaveBeenCalledWith('https://example.com/page')
+  })
+})
+
+describe('extension-host: what it answers the platform', () => {
+  beforeEach(() => { resetExtensionPolicy() })
+
+  it('refuses the toolbar until a shell is attached, then admits a window\'s chrome view alone', async () => {
+    // A fresh copy of the module, with no shell attached by an earlier test.
+    vi.resetModules()
+    const { createExtensionHost, attachExtensionShell } = await import('../extension-host.js')
+    const { extensionPolicy } = await import('../../extension-platform/policy.js')
+    createExtensionHost('preload.js')
+    const chrome = {} as never
+    expect(extensionPolicy().isToolbar(chrome)).toBe(false)
+    const { services } = buildShell()
+    const win = services.windows.all()[0] as unknown as { chrome: unknown }
+    win.chrome = { webContents: chrome }
+    attachExtensionShell({} as unknown as SubsystemContext, services, {} as any)
+    expect(extensionPolicy().isToolbar(chrome)).toBe(true)
+    expect(extensionPolicy().isToolbar({} as never)).toBe(false)
+  })
+
+  it('names the default session for the toolbar\'s partition token, and refuses a sender that does not match the claimed id', () => {
+    createExtensionHost('preload.js')
+    expect(extensionPolicy().sessionNamed(EXTENSIONS_DEFAULT_PARTITION)).toBe(mockedSession.defaultSession)
+    const page = { type: 'frame', senderFrame: { url: `chrome-extension://${AN_EXTENSION_ID}/p.html` } } as const
+    expect(extensionPolicy().senderIs(page, AN_EXTENSION_ID)).toBe(true)
+    expect(extensionPolicy().senderIs(page, 'b'.repeat(32))).toBe(false)
+    expect(extensionPolicy().senderIs(page, undefined)).toBe(false)
+  })
+
+  it('hands the host callbacks and whether a tracked tab is in front to the platform', () => {
+    createExtensionHost('preload.js')
+    expect(typeof capturedOptions.createTab).toBe('function')
+    expect(typeof capturedOptions.frontTracked).toBe('function')
+    expect(capturedOptions.preloadPath).toBe('preload.js')
+    expect(capturedOptions.session).toBe(mockedSession.defaultSession)
   })
 })

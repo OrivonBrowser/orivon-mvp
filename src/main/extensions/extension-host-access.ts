@@ -3,7 +3,7 @@
 // covers a given URL. Reuses readExtensionManifest's hostPermissions
 // extraction (broker/policy/extension-manifest.ts) so a loaded extension's
 // runtime manifest (`event.extension.manifest`, read here as `unknown`
-// since it arrives through a vendored library's own type) is parsed the
+// since it arrives untyped) is parsed the
 // same way an install-time one is, then matched with Chrome's own
 // match-pattern grammar (broker/policy/extension-host-patterns.ts).
 //
@@ -12,7 +12,7 @@
 // extension inject a script there, not call a host-gated API.
 //
 // No electron import: this file is a thin, pure-ish adapter between the
-// two policy modules above and the vendored setters' own `unknown`-typed
+// two policy modules above and the policy questions' own `unknown`-typed
 // manifest parameter, so it needs none of Electron's own runtime.
 
 import { matchesAnyHostPattern } from '../../broker/policy/extension-host-patterns.js'

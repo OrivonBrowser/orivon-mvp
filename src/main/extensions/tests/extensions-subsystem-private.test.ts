@@ -20,7 +20,7 @@ const refreshBundledExtensions = vi.fn()
 let registryNow: any[] = []
 let listNow: { issued: number, entries: { kind: string, value: string, reason: string }[] } = { issued: 0, entries: [] }
 vi.mock('electron', () => ({ session: { defaultSession: { extensions: { loadExtension, getExtension: vi.fn(() => null), removeExtension } } } }))
-vi.mock('../extension-host.js', () => ({ createExtensionHost: () => ({ getRouter: () => ({}) }), extensionPagesAroundReload: {} }))
+vi.mock('../extension-host.js', () => ({ createExtensionHost: () => ({ router: {} }), extensionPagesAroundReload: {} }))
 vi.mock('../extensions-dnr.js', () => ({ attachExtensionsDnr: vi.fn(), getDnrEngine: vi.fn() }))
 vi.mock('../dnr-api.js', () => ({ registerDnrApiHandlers: () => ({ onRuleMatched: vi.fn(), onTabNavigated: vi.fn() }) }))
 vi.mock('../dnr-webrequest.js', () => ({ installDnrWebRequestHandlers: vi.fn() }))

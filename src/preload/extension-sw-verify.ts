@@ -2,7 +2,7 @@ import { contextBridge, ipcRenderer } from 'electron'
 import { EXTENSION_SW_HEALTH_CHECK_CHANNEL, EXTENSION_SW_HEALTH_REPLY_CHANNEL } from '../main/channels.js'
 
 // Called from src/preload/extension-api.ts, right after
-// vendor/electron-chrome-extensions/src/preload.ts's own injection code has
+// the extension preload's injection has
 // run (or would have -- docs/open-questions.md A289: under --no-sandbox
 // this preload script itself never runs for a worker at all, so this
 // function never runs either there). Installs a plain `ipcRenderer.on`

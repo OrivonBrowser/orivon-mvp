@@ -154,8 +154,8 @@ describe('readExtensionManifest', () => {
       wantOk: true
     },
     {
-      // isSandboxPageUrl (vendor/electron-chrome-extensions/src/browser/
-      // router.ts, UPSTREAM.md patch 41) never caps or truncates the pages
+      // isSandboxPageUrl (main/extension-platform/
+      // sandbox-pages.ts) never caps or truncates the pages
       // it matches against -- refusing an oversized manifest here, rather
       // than silently truncating which of its declared pages that matcher
       // recognises, is what keeps a page past some cut from ever being
