@@ -3,7 +3,6 @@
 // part is an ordinary Node app's: `child_process` and `http`.
 
 import { spawn } from 'child_process'
-import { mkdir, rm, writeFile } from 'fs/promises'
 import http from 'http'
 
 /** Where the shim has the site's files: a program sees what stands below it at `/`. */
@@ -39,19 +38,6 @@ async function addressOf (file: { readonly url: string, readonly gzip?: true }):
   return await found
 }
 
-/**
- * Lets the programs among the files be started by a program. The shim gives a start's files no execute bit, so `bin/java`
- * would be EACCES to Java itself: an empty file of the site's own at the same path, which nobody reads, carries the bit.
- * It has it from its making: a later `chmod` stays on the disk, where no program's `exec` looks.
- */
-async function markPrograms (paths: readonly string[]): Promise<void> {
-  for (const path of paths) {
-    await mkdir(path.slice(0, path.lastIndexOf('/')), { recursive: true })
-    await rm(path, { force: true })
-    await writeFile(path, '', { mode: 0o755 })
-  }
-}
-
 /** Starts Java under a name, `jar` being a file of the site a program sees at `/app.jar`. */
 async function start (name: string, jar: { url: string, sha256: string }, args: readonly string[], options: readonly string[] = []): Promise<void> {
   const jdk = await jdkOf()
@@ -60,7 +46,6 @@ async function start (name: string, jar: { url: string, sha256: string }, args: 
     ...await Promise.all(jdk.files.map(async (file) => ({ path: `${APP_FILES}${file.path}`, url: await addressOf(file), sha256: file.sha256 }))),
     { path: `${APP_FILES}/app.jar`, ...jar }
   ]
-  await markPrograms(files.map(({ path }) => path).filter((path) => /\/(bin\/java|lib\/jspawnhelper)$/.test(path)))
   const child = spawn(`${DIST}${jdk.program.url}`, ['-XX:+UseSerialGC', '-Xmx512m', '-Xss1m', '-XX:-UsePerfData', ...options, '-jar', '/app.jar', ...args], {
     argv0: `${jdk.home}/bin/java`,
     cwd: APP_FILES,
