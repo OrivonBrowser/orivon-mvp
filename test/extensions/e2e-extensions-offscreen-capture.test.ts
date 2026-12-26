@@ -95,7 +95,7 @@ describe('chrome.offscreen / chrome.runtime.getContexts / chrome.tabCapture', ()
         check('the fixture tab\'s oscillator is running', audible)
 
         // A freshly loaded extension's first service worker misses the
-        // library's own preload every time, sandboxed or not
+        // extension preload every time, sandboxed or not
         // (extension-sw-preload-recovery.ts's own doc, A289) -- its one-time
         // reload needs to settle before the very first chrome.runtime message
         // below, or a sendMessage can race the reload and reject with
