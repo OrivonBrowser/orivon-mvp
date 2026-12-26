@@ -4,26 +4,19 @@
 // its own name (`test/support/integration-servers.ts`), and the site it names is served by the fixture gateway.
 //
 //   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts src/packages/og/e2e/e2e-og-limo.test.ts
-import { createServer } from 'node:https'
-import type { Server } from 'node:https'
-import type { IncomingHttpHeaders } from 'node:http'
-import type { AddressInfo } from 'node:net'
-import { decodeFunctionData, encodeFunctionData, encodeFunctionResult, parseAbi } from 'viem'
+import { encodeFunctionData, parseAbi } from 'viem'
 import type { Hex } from 'viem'
 import { afterAll, expect, it } from 'vitest'
 import type { ElectronApplication } from 'playwright'
 import { integrationPrincipal } from '../../../broker/policy/principal.js'
 import { readInstalledEntries } from '../../../main/integrations/registry-store.js'
-import { keyOf } from '../integration/name.js'
-import { CENSUS_KEYS, REGISTRY, WRAPPER } from '../integration/pins.js'
-import { readName } from '../integration/state.js'
-import type { Chain } from '../integration/chain.js'
+import { REGISTRY, WRAPPER } from '../integration/pins.js'
+import { batchOf, ownerCall, ownerResult, startLimo } from './og-node-support.js'
+import type { LimoStandIn, NodeCalls } from './og-node-support.js'
 import { assertNoElectronSurvivors, closeElectron } from '../../../../test/support/launch-electron.mjs'
 import { ABSENCE_SETTLE_MS, delay, findChrome, waitFor } from '../../../../test/support/smoke-helpers.mjs'
 import { clickAddressBarRetrying, navigateToFixture, waitForAddressBarStable } from '../../../../test/support/e2e-helpers.js'
 import { QA_TEST_TIMEOUT_MS } from '../../../../test/support/qa-helpers.js'
-import { serverIdentity } from '../../../../test/support/integration-servers.js'
-import type { ServerIdentity } from '../../../../test/support/integration-servers.js'
 import { launchPhase, profileOf, rigsEnv, startRig } from '../../../../test/web3/app-update-support.js'
 import type { Rig } from '../../../../test/web3/app-update-support.js'
 import { withDeclaredTree } from '../../../../test/web3/first-visit-support.js'
@@ -41,46 +34,25 @@ const UNWRAPPED = 'mine'
 const PERSON = `0x${'11'.repeat(20)}` as const
 const ZERO = `0x${'00'.repeat(32)}` as const
 
-const registryAbi = parseAbi(['function owner(bytes32) view returns (address)', 'function nameToId(bytes32) view returns (uint256)'])
-const multicallAbi = parseAbi(['function aggregate3((address target, bool allowFailure, bytes callData)[] calls) payable returns ((bool success, bytes returnData)[] returnData)'])
+const nameToIdAbi = parseAbi(['function nameToId(bytes32) view returns (uint256)'])
+const NAME_TO_ID = encodeFunctionData({ abi: nameToIdAbi, functionName: 'nameToId', args: [ZERO] }).slice(0, 10)
 
-const ownerCall = (label: string): Hex => encodeFunctionData({ abi: registryAbi, functionName: 'owner', args: [keyOf(label)] })
-const ownerResult = (owner: Hex): Hex => encodeFunctionResult({ abi: registryAbi, functionName: 'owner', result: owner })
-
-/**
- * The calls a node is asked about `label`, held by `owner` with no token and no record: the second resolver's one read of the owner, and the first resolver's batch,
- * recorded from its own reader so that it asks what the resolver asks.
- */
-async function callsFor (label: string, owner: Hex): Promise<Record<string, { data: Hex }>> {
-  const calls: Record<string, { data: Hex }> = { [ownerCall(label)]: { data: ownerResult(owner) } }
-  const recording = {
-    call: async (_to: string, data: Hex) => {
-      const [batch] = decodeFunctionData({ abi: multicallAbi, data }).args
-      const results = batch.map(({ target, callData }) => {
-        if (target.toLowerCase() === REGISTRY.toLowerCase() && callData === ownerCall(label)) return { success: true, returnData: ownerResult(owner) }
-        if (callData.slice(0, 10) === encodeFunctionData({ abi: registryAbi, functionName: 'nameToId', args: [ZERO] }).slice(0, 10)) return { success: true, returnData: ZERO }
-        return { success: false, returnData: '0x' as const }
-      })
-      const answered = encodeFunctionResult({ abi: multicallAbi, functionName: 'aggregate3', result: results })
-      calls[data] = { data: answered }
-      return { data: answered, revert: null }
-    }
-  } as unknown as Chain
-  await readName(recording, keyOf(label), HEAD, CENSUS_KEYS)
-  return calls
+/** The calls a node is asked about `label`, held by `owner` with no token and no record: the second resolver's one read of the owner, and the first resolver's batch. */
+async function callsFor (label: string, owner: Hex): Promise<NodeCalls> {
+  const batch = await batchOf(HEAD, label, [], (target, callData) => {
+    if (target.toLowerCase() === REGISTRY.toLowerCase() && callData === ownerCall(label)) return ownerResult(owner)
+    return callData.startsWith(NAME_TO_ID) ? ZERO : null
+  })
+  return { [ownerCall(label)]: { data: ownerResult(owner) }, ...batch }
 }
-
-interface Asked { readonly url: string, readonly headers: IncomingHttpHeaders }
 
 let app: ElectronApplication | undefined
 let rig: Rig | undefined
-let limo: Server | undefined
-let identity: ServerIdentity | undefined
+let limo: LimoStandIn | undefined
 
 afterAll(async () => {
   if (app !== undefined) await closeElectron(app)
   limo?.close()
-  identity?.close()
   await rig?.close()
   expect(await assertNoElectronSurvivors()).toEqual([])
 })
@@ -94,17 +66,10 @@ it('[app:og-name-with-no-site-on-ethereum] a wrapped .og name with no record on 
   }, {})
   const root = rig.gateway.roots['site'] as string
 
-  const asked: Asked[] = []
-  identity = serverIdentity(['og.limo'])
-  limo = createServer({ cert: identity.cert, key: identity.key }, (request, response) => {
-    asked.push({ url: request.url ?? '', headers: request.headers })
-    const name = new URL(request.url ?? '/', 'https://og.limo').searchParams.get('name')
-    response.writeHead(200, { 'content-type': 'application/json', 'access-control-allow-origin': '*' })
-    response.end(JSON.stringify({ name, primary: false, active: true, premium: true, managed: `ipfs://${root}` }))
-  })
-  await new Promise<void>((resolve) => { limo?.listen(0, '127.0.0.1', resolve) })
+  limo = await startLimo(`ipfs://${root}`)
+  const { asked, identity } = limo
 
-  app = await launchPhase(rig, { names: {}, env: identity.env({ 'og.limo:443': (limo.address() as AddressInfo).port }, rigsEnv(rig)) })
+  app = await launchPhase(rig, { names: {}, env: identity.env(limo.ports, rigsEnv(rig)) })
   const running = app
   const origin = ethNodeOrigin(rig, 'node')
   await installEthNode(running, origin)
