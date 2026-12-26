@@ -469,6 +469,21 @@
             "kind": "string",
             "maxLength": 66
           }
+        },
+        {
+          "name": "options",
+          "type": {
+            "kind": "object",
+            "fields": {
+              "full": {
+                "kind": "boolean"
+              }
+            },
+            "optional": [
+              "full"
+            ]
+          },
+          "optional": true
         }
       ],
       "result": {
@@ -523,8 +538,327 @@
                 "maxLength": 66
               },
               "maxItems": 8192
+            },
+            "difficulty": {
+              "kind": "string",
+              "maxLength": 66,
+              "format": "quantity"
+            },
+            "totalDifficulty": {
+              "kind": "string",
+              "maxLength": 66,
+              "format": "quantity"
+            },
+            "extraData": {
+              "kind": "bytes",
+              "maxBytes": 1024
+            },
+            "logsBloom": {
+              "kind": "bytes",
+              "maxBytes": 256
+            },
+            "mixHash": {
+              "kind": "string",
+              "maxLength": 66
+            },
+            "nonce": {
+              "kind": "string",
+              "maxLength": 18
+            },
+            "receiptsRoot": {
+              "kind": "string",
+              "maxLength": 66
+            },
+            "sha3Uncles": {
+              "kind": "string",
+              "maxLength": 66
+            },
+            "size": {
+              "kind": "integer",
+              "min": 0,
+              "max": 9007199254740991
+            },
+            "stateRoot": {
+              "kind": "string",
+              "maxLength": 66
+            },
+            "transactionsRoot": {
+              "kind": "string",
+              "maxLength": 66
+            },
+            "withdrawalsRoot": {
+              "kind": "string",
+              "maxLength": 66
+            },
+            "withdrawals": {
+              "kind": "array",
+              "items": {
+                "kind": "object",
+                "fields": {
+                  "index": {
+                    "kind": "integer",
+                    "min": 0,
+                    "max": 9007199254740991
+                  },
+                  "validatorIndex": {
+                    "kind": "integer",
+                    "min": 0,
+                    "max": 9007199254740991
+                  },
+                  "address": {
+                    "kind": "string",
+                    "maxLength": 42
+                  },
+                  "amount": {
+                    "kind": "string",
+                    "maxLength": 66,
+                    "format": "quantity"
+                  }
+                }
+              },
+              "maxItems": 1024
+            },
+            "uncles": {
+              "kind": "array",
+              "items": {
+                "kind": "string",
+                "maxLength": 66
+              },
+              "maxItems": 64
+            },
+            "blobGasUsed": {
+              "kind": "integer",
+              "min": 0,
+              "max": 9007199254740991
+            },
+            "excessBlobGas": {
+              "kind": "integer",
+              "min": 0,
+              "max": 9007199254740991
+            },
+            "parentBeaconBlockRoot": {
+              "kind": "string",
+              "maxLength": 66
+            },
+            "requestsHash": {
+              "kind": "string",
+              "maxLength": 66
+            },
+            "fullTransactions": {
+              "kind": "array",
+              "items": {
+                "kind": "object",
+                "fields": {
+                  "hash": {
+                    "kind": "string",
+                    "maxLength": 66
+                  },
+                  "blockHash": {
+                    "kind": "nullable",
+                    "of": {
+                      "kind": "string",
+                      "maxLength": 66
+                    }
+                  },
+                  "blockNumber": {
+                    "kind": "nullable",
+                    "of": {
+                      "kind": "integer",
+                      "min": 0,
+                      "max": 9007199254740991
+                    }
+                  },
+                  "from": {
+                    "kind": "string",
+                    "maxLength": 42
+                  },
+                  "to": {
+                    "kind": "nullable",
+                    "of": {
+                      "kind": "string",
+                      "maxLength": 42
+                    }
+                  },
+                  "nonce": {
+                    "kind": "integer",
+                    "min": 0,
+                    "max": 9007199254740991
+                  },
+                  "value": {
+                    "kind": "string",
+                    "maxLength": 66,
+                    "format": "quantity"
+                  },
+                  "gas": {
+                    "kind": "integer",
+                    "min": 0,
+                    "max": 9007199254740991
+                  },
+                  "gasPrice": {
+                    "kind": "nullable",
+                    "of": {
+                      "kind": "string",
+                      "maxLength": 66,
+                      "format": "quantity"
+                    }
+                  },
+                  "maxFeePerGas": {
+                    "kind": "nullable",
+                    "of": {
+                      "kind": "string",
+                      "maxLength": 66,
+                      "format": "quantity"
+                    }
+                  },
+                  "maxPriorityFeePerGas": {
+                    "kind": "nullable",
+                    "of": {
+                      "kind": "string",
+                      "maxLength": 66,
+                      "format": "quantity"
+                    }
+                  },
+                  "input": {
+                    "kind": "bytes",
+                    "maxBytes": 1048576
+                  },
+                  "type": {
+                    "kind": "integer",
+                    "min": 0,
+                    "max": 255
+                  },
+                  "transactionIndex": {
+                    "kind": "integer",
+                    "min": 0,
+                    "max": 9007199254740991
+                  },
+                  "chainId": {
+                    "kind": "integer",
+                    "min": 0,
+                    "max": 9007199254740991
+                  },
+                  "v": {
+                    "kind": "string",
+                    "maxLength": 66,
+                    "format": "quantity"
+                  },
+                  "r": {
+                    "kind": "string",
+                    "maxLength": 66
+                  },
+                  "s": {
+                    "kind": "string",
+                    "maxLength": 66
+                  },
+                  "yParity": {
+                    "kind": "integer",
+                    "min": 0,
+                    "max": 9007199254740991
+                  },
+                  "accessList": {
+                    "kind": "array",
+                    "items": {
+                      "kind": "object",
+                      "fields": {
+                        "address": {
+                          "kind": "string",
+                          "maxLength": 42
+                        },
+                        "storageKeys": {
+                          "kind": "bytes",
+                          "maxBytes": 131072
+                        }
+                      }
+                    },
+                    "maxItems": 1024
+                  },
+                  "maxFeePerBlobGas": {
+                    "kind": "string",
+                    "maxLength": 66,
+                    "format": "quantity"
+                  },
+                  "blobVersionedHashes": {
+                    "kind": "array",
+                    "items": {
+                      "kind": "string",
+                      "maxLength": 66
+                    },
+                    "maxItems": 64
+                  },
+                  "authorizationList": {
+                    "kind": "array",
+                    "items": {
+                      "kind": "object",
+                      "fields": {
+                        "chainId": {
+                          "kind": "string",
+                          "maxLength": 66,
+                          "format": "quantity"
+                        },
+                        "address": {
+                          "kind": "string",
+                          "maxLength": 42
+                        },
+                        "nonce": {
+                          "kind": "string",
+                          "maxLength": 66,
+                          "format": "quantity"
+                        },
+                        "yParity": {
+                          "kind": "integer",
+                          "min": 0,
+                          "max": 9007199254740991
+                        },
+                        "r": {
+                          "kind": "string",
+                          "maxLength": 66
+                        },
+                        "s": {
+                          "kind": "string",
+                          "maxLength": 66
+                        }
+                      }
+                    },
+                    "maxItems": 256
+                  }
+                },
+                "optional": [
+                  "transactionIndex",
+                  "chainId",
+                  "v",
+                  "r",
+                  "s",
+                  "yParity",
+                  "accessList",
+                  "maxFeePerBlobGas",
+                  "blobVersionedHashes",
+                  "authorizationList"
+                ]
+              },
+              "maxItems": 8192
             }
-          }
+          },
+          "optional": [
+            "difficulty",
+            "totalDifficulty",
+            "extraData",
+            "logsBloom",
+            "mixHash",
+            "nonce",
+            "receiptsRoot",
+            "sha3Uncles",
+            "size",
+            "stateRoot",
+            "transactionsRoot",
+            "withdrawalsRoot",
+            "withdrawals",
+            "uncles",
+            "blobGasUsed",
+            "excessBlobGas",
+            "parentBeaconBlockRoot",
+            "requestsHash",
+            "fullTransactions"
+          ]
         }
       },
       "deadlineMs": 15000,
@@ -623,8 +957,114 @@
               "kind": "integer",
               "min": 0,
               "max": 255
+            },
+            "transactionIndex": {
+              "kind": "integer",
+              "min": 0,
+              "max": 9007199254740991
+            },
+            "chainId": {
+              "kind": "integer",
+              "min": 0,
+              "max": 9007199254740991
+            },
+            "v": {
+              "kind": "string",
+              "maxLength": 66,
+              "format": "quantity"
+            },
+            "r": {
+              "kind": "string",
+              "maxLength": 66
+            },
+            "s": {
+              "kind": "string",
+              "maxLength": 66
+            },
+            "yParity": {
+              "kind": "integer",
+              "min": 0,
+              "max": 9007199254740991
+            },
+            "accessList": {
+              "kind": "array",
+              "items": {
+                "kind": "object",
+                "fields": {
+                  "address": {
+                    "kind": "string",
+                    "maxLength": 42
+                  },
+                  "storageKeys": {
+                    "kind": "bytes",
+                    "maxBytes": 131072
+                  }
+                }
+              },
+              "maxItems": 1024
+            },
+            "maxFeePerBlobGas": {
+              "kind": "string",
+              "maxLength": 66,
+              "format": "quantity"
+            },
+            "blobVersionedHashes": {
+              "kind": "array",
+              "items": {
+                "kind": "string",
+                "maxLength": 66
+              },
+              "maxItems": 64
+            },
+            "authorizationList": {
+              "kind": "array",
+              "items": {
+                "kind": "object",
+                "fields": {
+                  "chainId": {
+                    "kind": "string",
+                    "maxLength": 66,
+                    "format": "quantity"
+                  },
+                  "address": {
+                    "kind": "string",
+                    "maxLength": 42
+                  },
+                  "nonce": {
+                    "kind": "string",
+                    "maxLength": 66,
+                    "format": "quantity"
+                  },
+                  "yParity": {
+                    "kind": "integer",
+                    "min": 0,
+                    "max": 9007199254740991
+                  },
+                  "r": {
+                    "kind": "string",
+                    "maxLength": 66
+                  },
+                  "s": {
+                    "kind": "string",
+                    "maxLength": 66
+                  }
+                }
+              },
+              "maxItems": 256
             }
-          }
+          },
+          "optional": [
+            "transactionIndex",
+            "chainId",
+            "v",
+            "r",
+            "s",
+            "yParity",
+            "accessList",
+            "maxFeePerBlobGas",
+            "blobVersionedHashes",
+            "authorizationList"
+          ]
         }
       },
       "deadlineMs": 15000,
@@ -721,12 +1161,81 @@
                   },
                   "removed": {
                     "kind": "boolean"
+                  },
+                  "blockHash": {
+                    "kind": "string",
+                    "maxLength": 66
+                  },
+                  "transactionIndex": {
+                    "kind": "integer",
+                    "min": 0,
+                    "max": 9007199254740991
+                  },
+                  "blockTimestamp": {
+                    "kind": "integer",
+                    "min": 0,
+                    "max": 9007199254740991
                   }
-                }
+                },
+                "optional": [
+                  "blockHash",
+                  "transactionIndex",
+                  "blockTimestamp"
+                ]
               },
               "maxItems": 1024
+            },
+            "from": {
+              "kind": "string",
+              "maxLength": 42
+            },
+            "to": {
+              "kind": "nullable",
+              "of": {
+                "kind": "string",
+                "maxLength": 42
+              }
+            },
+            "transactionIndex": {
+              "kind": "integer",
+              "min": 0,
+              "max": 9007199254740991
+            },
+            "cumulativeGasUsed": {
+              "kind": "integer",
+              "min": 0,
+              "max": 9007199254740991
+            },
+            "logsBloom": {
+              "kind": "bytes",
+              "maxBytes": 256
+            },
+            "type": {
+              "kind": "integer",
+              "min": 0,
+              "max": 9007199254740991
+            },
+            "blobGasUsed": {
+              "kind": "integer",
+              "min": 0,
+              "max": 9007199254740991
+            },
+            "blobGasPrice": {
+              "kind": "string",
+              "maxLength": 66,
+              "format": "quantity"
             }
-          }
+          },
+          "optional": [
+            "from",
+            "to",
+            "transactionIndex",
+            "cumulativeGasUsed",
+            "logsBloom",
+            "type",
+            "blobGasUsed",
+            "blobGasPrice"
+          ]
         }
       },
       "deadlineMs": 15000,
@@ -812,8 +1321,27 @@
             },
             "removed": {
               "kind": "boolean"
+            },
+            "blockHash": {
+              "kind": "string",
+              "maxLength": 66
+            },
+            "transactionIndex": {
+              "kind": "integer",
+              "min": 0,
+              "max": 9007199254740991
+            },
+            "blockTimestamp": {
+              "kind": "integer",
+              "min": 0,
+              "max": 9007199254740991
             }
-          }
+          },
+          "optional": [
+            "blockHash",
+            "transactionIndex",
+            "blockTimestamp"
+          ]
         },
         "maxItems": 10000
       },
@@ -933,7 +1461,7 @@
     }
   },
   "behaviour": {
-    "text": "Amounts of Sepolia test ether, in wei, and fee rates (balances, values, gas prices, fees) are hexadecimal quantities: 0x, then digits with no leading zero (0x0 for zero), at most 64 of them. An amount in any other form (a decimal string, 0x, 0x00, 0x01) is invalid, in an argument and in an answer alike, and an answer in another form is refused and never given to the page; counts, block numbers, gas, nonces and timestamps are integers; addresses and hashes are 0x followed by hexadecimal, and a block is a tag (latest, finalized, safe), a hexadecimal number or a block hash; left out, a block means latest. call and estimateGas take a transaction object. call answers exactly one of data (the return value), revert (the data of an ordinary revert) and offchainLookup. CCIP-Read is part of call: on an OffchainLookup revert the node itself follows EIP-3668 and answers the final result in data. It fetches over https only, from a public unicast address, on port 443, with no credentials, at most 1 MiB and 10 seconds per gateway, at most 4 lookups in one call, and only when the sender the revert names is the contract that was called. A lookup that names the batch gateway x-batch-gateway:true is ENSIP-21's local batch: the node reads the lookups inside it, never fetches that address, and fetches each of them under this same fence, each counting toward the 4. With options.ccipRead false it follows nothing and answers the revert data in offchainLookup. getLogs refuses a range over 1024 blocks with limit. feeHistory is not answered by the light client (the pinned Helios has no case for it, and the host answers refused), so only a test endpoint answers it. A READONLY profile keeps the read group. chainId answers 11155111, the id of Sepolia. With a verified node, an answer is proven against a block header; the Web3 Score provider's connection level says whether it is.",
+    "text": "Amounts of Sepolia test ether, in wei, and fee rates (balances, values, gas prices, fees) are hexadecimal quantities: 0x, then digits with no leading zero (0x0 for zero), at most 64 of them. An amount in any other form (a decimal string, 0x, 0x00, 0x01) is invalid, in an argument and in an answer alike, and an answer in another form is refused and never given to the page; counts, block numbers, gas, nonces and timestamps are integers; addresses and hashes are 0x followed by hexadecimal, and a block is a tag (latest, finalized, safe), a hexadecimal number or a block hash; left out, a block means latest. call and estimateGas take a transaction object. call answers exactly one of data (the return value), revert (the data of an ordinary revert) and offchainLookup. CCIP-Read is part of call: on an OffchainLookup revert the node itself follows EIP-3668 and answers the final result in data. It fetches over https only, from a public unicast address, on port 443, with no credentials, at most 1 MiB and 10 seconds per gateway, at most 4 lookups in one call, and only when the sender the revert names is the contract that was called. A lookup that names the batch gateway x-batch-gateway:true is ENSIP-21's local batch: the node reads the lookups inside it, never fetches that address, and fetches each of them under this same fence, each counting toward the 4. With options.ccipRead false it follows nothing and answers the revert data in offchainLookup. getLogs refuses a range over 1024 blocks with limit. The light client has no case for feeHistory: the answer is the execution servers' own, which nothing checks. A READONLY profile keeps the read group. chainId answers 11155111, the id of Sepolia. With a verified node, an answer is proven against a block header; the Web3 Score provider's connection level says whether it is. Beside the members a block, a transaction, a receipt and a log always have, a node may answer the optional ones of the JSON-RPC it was given; one it was not given is left out, never made up. With options.full, getBlock also answers fullTransactions, the block's transactions whole (hashes stay in transactions); an accessList names each address once with its storage keys joined into one byte string of 32 bytes each.",
     "vectors": [
       {
         "fn": "chainId",

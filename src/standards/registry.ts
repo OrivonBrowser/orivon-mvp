@@ -101,6 +101,12 @@ export interface StandardRegistry extends StandardRegistryView {
   asView (): StandardRegistryView
 }
 
+/** Whether the browser asks the person before each call of `fn` goes on. The call's time starts at their yes (`oncePermitted`, `call-context.ts`), so no clock runs on the question. */
+export function asksFirst (registry: Pick<StandardRegistryView, 'confirmFor' | 'isCoreAnswered'>, code: string, fn: string): boolean {
+  const marked = registry.confirmFor(code, fn, [])
+  return marked !== null && !registry.isCoreAnswered(code, marked.group)
+}
+
 /** A registry holding `modules`, which are already validated; throws on one that is not. */
 export function createStandardRegistry (modules: readonly StandardModule[] = []): StandardRegistry {
   const installed = new Map<string, StandardModule>()

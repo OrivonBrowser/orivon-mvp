@@ -258,7 +258,7 @@ function run (host: Host, net: NonNullable<Host['net']>): void {
   const lists = durableLists()
   const kept = createKeptSpaces(lists(KEPT_SPACES))
   const send = async (url: string, init: RequestInit): Promise<Response> => await fetch(url, init)
-  const keepDeps = { now: clock.now, endpoint: NODE_ENDPOINT, storeless: () => storeless, send, readBack: createReadBackReader(send), readied: () => { void forget.retry(); void sites.retry(); void copies.retry() }, kept: kept.note }
+  const keepDeps = { now: clock.now, endpoint: NODE_ENDPOINT, storeless: () => storeless, portTaken: () => !standIn && lifecycle.portTaken(), send, readBack: createReadBackReader(send), readied: () => { void forget.retry(); void sites.retry(); void copies.retry() }, kept: kept.note }
   const keeps = createKeeps(keepDeps)
   // One gate for the file reads by content id and by name, so a site's reads of both count against one figure.
   const mounts = new MountGate()

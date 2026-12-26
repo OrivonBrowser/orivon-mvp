@@ -201,7 +201,7 @@ export interface CodeHandleSpec {
   readonly functions: readonly string[]
   /** The functions among `functions` whose result is a stream, so the handle returns a `CodeStream` for them. Absent when none is. */
   readonly streams?: readonly string[]
-  /** The functions among `functions` that declare no deadline (an Account's, which waits for a person). The page sets no clock of its own on a call to one. Absent when every function has one. */
+  /** The functions among `functions` that declare no deadline (an Account's, which waits for a person) or ask the person before each call. The page sets no clock of its own on a call to one. Absent when there is none. */
   readonly noDeadline?: readonly string[]
 }
 
@@ -210,7 +210,7 @@ export interface UseAuthorization {
   readonly caller: Principal
   readonly code: string
   readonly fn: string
-  /** Milliseconds since the epoch: now plus the function's own deadline, never more than `USE_LIMITS.maxCallMs`; `NO_DEADLINE` (`Infinity`) for a function that declares none. */
+  /** Milliseconds since the epoch: now plus the function's own deadline, never more than `USE_LIMITS.maxCallMs`; `NO_DEADLINE` (`Infinity`) for a function that declares none, or that asks the person first. */
   readonly deadlineAt: number
   /** False once the group was revoked, so a result that arrives late can still be refused. */
   stillGranted (): boolean

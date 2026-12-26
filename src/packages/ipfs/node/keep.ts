@@ -9,7 +9,7 @@ import { PARTITION_HEADER } from './protocol.js'
 import type { IpfsGatherer } from '../library/gatherer.js'
 import { ipfsContentPointer } from '../library/pointers.js'
 import { Slots } from '../../../protocols/resolution/slots.js'
-import { CANNOT_KEEP_WORDS, NODE_BUSY_WORDS, NODE_DOWN_WORDS, NODE_FAULT_WORDS, NODE_FEATURES_HEADER, NOT_ON_NETWORK_WORDS, SPACE_FULL_WORDS, lacksWords } from '../integration/keep-words.js'
+import { CANNOT_KEEP_WORDS, NODE_BUSY_WORDS, NODE_DOWN_WORDS, NODE_FAULT_WORDS, NODE_FEATURES_HEADER, NOT_ON_NETWORK_WORDS, PORT_TAKEN_WORDS, SPACE_FULL_WORDS, lacksWords } from '../integration/keep-words.js'
 import type { NodeFeature } from '../integration/keep-words.js'
 import { MAX_ADD_BYTES, MAX_IMPORT_BYTES, MAX_PINS } from '../integration/keep-protocol.js'
 import type { IpfsImport, IpfsPin } from '../integration/keep-protocol.js'
@@ -76,10 +76,15 @@ export interface KeepDeps {
   readonly kept?: (space: string) => Promise<boolean>
   /** Whether the node that runs has no store (`store-recovery.ts`): what it were asked to keep would be gone with the run, so nothing is, and what it kept before is not let go of. */
   readonly storeless?: () => boolean
+  /** Whether another program has the node's port, so what answers at the endpoint is not this page's node. */
+  readonly portTaken?: () => boolean
 }
 
 /** What a node does with its store: refused as a fault of this computer, before anything is sent, while it has none. A node with none announces and names nothing by itself. */
 const NEEDS_STORE: ReadonlySet<NodeFeature> = new Set<NodeFeature>(['add', 'pin', 'car'])
+
+/** What any node may be asked, since its answer is only a hint or is checked: everything else is kept, announced or named by the node, which has to be this page's own. */
+const ASKED_OF_ANY_NODE: ReadonlySet<NodeFeature> = new Set<NodeFeature>(['providers', 'ipns-not-found-checked'])
 
 export const fail = (failure: CodeFailure, reason: string): CodeReply<never> => ({ ok: false, failure, reason: clipMessage(reason) })
 
@@ -121,6 +126,7 @@ const deadlineOf = (asked: number | undefined): number => asked !== undefined &&
 export async function prepare (deps: KeepDeps, space: string | undefined, features: NodeFeature | readonly NodeFeature[], cancelled: AbortSignal | undefined, deadlineMs?: number, options: PrepareOptions = {}): Promise<Prepared | CodeReply<never>> {
   const anonymous = options.anonymous === true
   if (!(anonymous && space === undefined) && (space === undefined || !SPACE.test(space))) return failUnsent('refused', 'a node keeps content only in the space of the site that asks')
+  if (deps.portTaken?.() === true && [features].flat().some((feature) => !ASKED_OF_ANY_NODE.has(feature))) return failUnsent('unavailable', PORT_TAKEN_WORDS)
   const timeout = AbortSignal.timeout(deadlineOf(deadlineMs))
   const signal = cancelled === undefined ? timeout : AbortSignal.any([cancelled, timeout])
   let advertised: readonly string[]

@@ -136,6 +136,35 @@ describe('a call of a function its group marks confirmEachCall', () => {
 })
 
 describe('the wait for the person', () => {
+  const FIVE_MINUTES = 5 * 60_000
+
+  it('is not the call\'s time: a page\'s call the person lets go on after minutes has the whole time its function declares, and is ended when that is over', async () => {
+    const handed: number[] = []
+    const node: CodeProvider = { ...provider(), call: async (_code, _fn, _args, context) => { handed.push(context.deadlineAt); return await new Promise(() => {}) } }
+    const router = build([module()], node, () => async () => await new Promise<ConfirmVerdict>((resolve) => { setTimeout(() => { resolve('go') }, FIVE_MINUTES) }))
+    const began = Date.now()
+    let ended = ''
+    // The broker gives a page's call of such a function no deadline: its time starts at the yes.
+    void codeOf(router.call({ ...topLevel(SITE, began, undefined, undefined, 7), code: CODE, fn: 'announce', args: ['bafy-one'] }, never)).then((code) => { ended = code })
+    await vi.advanceTimersByTimeAsync(FIVE_MINUTES + 29_000)
+    expect(handed).toEqual([began + FIVE_MINUTES + 30_000])
+    expect(ended).toBe('')
+    await vi.advanceTimersByTimeAsync(1_500)
+    expect(ended).toBe('timeout')
+  })
+
+  it('leaves a call made inside another what is left of that call\'s time', async () => {
+    const handed: number[] = []
+    const node: CodeProvider = { ...provider(), call: async (_code, _fn, _args, context) => { handed.push(context.deadlineAt); return true } }
+    const router = build([module()], node, () => async () => await new Promise<ConfirmVerdict>((resolve) => { setTimeout(() => { resolve('go') }, 4_000) }))
+    const inside = nested(topLevel(SITE, Date.now(), 10_000), TOOL, Date.now())
+    if (!inside.ok) throw new Error('the fixture call has time left')
+    const result = router.call({ ...inside.context, code: CODE, fn: 'announce', args: ['bafy-one'] }, never)
+    await vi.advanceTimersByTimeAsync(4_001)
+    await expect(result).resolves.toBe(true)
+    expect(handed).toEqual([inside.context.deadlineAt])
+  })
+
   it('ends with the call\'s own time: the call times out, the provider is asked nothing and the question is told to close', async () => {
     const node = provider()
     let seen: AbortSignal | undefined

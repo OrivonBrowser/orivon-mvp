@@ -137,7 +137,8 @@ const validPort = (value: unknown): value is number => typeof value === 'number'
 export function createPublishPort (deps: PublishPortDeps): PublishPort {
   const now = deps.now ?? Date.now
   const log = deps.log ?? (() => {})
-  const setTimer = deps.setTimer ?? ((callback: () => void, ms: number) => { const timer = setTimeout(callback, ms); timer.unref(); return timer })
+  // The page's timer is a number and has no `unref`: only a test in Node has one to call.
+  const setTimer = deps.setTimer ?? ((callback: () => void, ms: number) => { const timer = setTimeout(callback, ms); timer.unref?.(); return timer })
   const clearTimer = deps.clearTimer ?? ((timer: unknown) => { clearTimeout(timer as ReturnType<typeof setTimeout>) })
   let yesUntil = 0
   let timer: unknown
@@ -317,7 +318,7 @@ export function createPublishPort (deps: PublishPortDeps): PublishPort {
         ask(open)
         await waitForAnswer(open)
       } catch (error) {
-        log(`[ipfs-publish-port] asking the router failed: ${error instanceof Error ? error.message : 'unknown'}`)
+        console.error('[ipfs-publish-port] asking the router failed:', error)
       }
     },
 
@@ -336,7 +337,7 @@ export function createPublishPort (deps: PublishPortDeps): PublishPort {
         if (applied === open && appliedPunch === punches(open) && deps.node.state().state !== 'off') await deps.node.ensure()
         else await deps.node.restart()
       } catch (error) {
-        log(`[ipfs-publish-port] opening the port failed: ${error instanceof Error ? error.message : 'unknown'}`)
+        console.error('[ipfs-publish-port] opening the port failed:', error)
       }
     },
 
@@ -363,7 +364,7 @@ export function createPublishPort (deps: PublishPortDeps): PublishPort {
         await deps.mapper.check(asked)
         justChecked = !denied()
       } catch (error) {
-        log(`[ipfs-publish-port] asking the router again failed: ${error instanceof Error ? error.message : 'unknown'}`)
+        console.error('[ipfs-publish-port] asking the router again failed:', error)
       }
     },
 
@@ -373,7 +374,7 @@ export function createPublishPort (deps: PublishPortDeps): PublishPort {
       try {
         reconcile(false)
       } catch (error) {
-        log(`[ipfs-publish-port] changing the port failed: ${error instanceof Error ? error.message : 'unknown'}`)
+        console.error('[ipfs-publish-port] changing the port failed:', error)
       }
     },
 

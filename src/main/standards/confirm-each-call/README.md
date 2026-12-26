@@ -4,7 +4,7 @@
 [`docs/architecture/standard-boundary-module.md`](../../../../docs/architecture/standard-boundary-module.md) section Confirm each call), whoever the caller is but
 the browser's own code: a site's `orivon.use`, an integration's `use`, or an integration's call made inside a site's chain. The router does not send such a call to
 a provider at once: after the call has passed its shape, its grant and the check that some provider can answer it, the router hands it to the asker made here and
-waits for the answer, no longer than the call's own deadline and no longer than its asker waits. A call of a group the core answers itself (`coreAnswered`) is not
+waits for the answer for as long as its asker waits: the time a page's call has starts at the yes, and a call made inside another waits no longer than that call has left. A call of a group the core answers itself (`coreAnswered`) is not
 put here: the core's own answer asks, once, and a second question over it would ask twice.
 
 | File | What it is |

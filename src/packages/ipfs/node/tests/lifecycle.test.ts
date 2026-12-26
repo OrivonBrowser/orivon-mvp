@@ -166,6 +166,7 @@ describe('when the node runs', () => {
       const lifecycle = createNodeLifecycle({ net: rig({ refuse }).net, apiPort: API_PORT, start, idleMs: 1_000, condition: (id, text) => { said.push([id, text]) } })
       expect(await lifecycle.hold()).toBe(false)
       expect(said).toEqual([['port', expect.stringMatching(words) as string]])
+      expect(lifecycle.portTaken()).toBe(true)
       expect(start).not.toHaveBeenCalled()
     }
   })

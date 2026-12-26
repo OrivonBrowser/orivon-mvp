@@ -152,6 +152,12 @@ export function topLevel (caller: Principal, now: number, deadlineMs: number | u
 }
 
 /**
+ * `context` once the person let its call go on: the time the function declares starts at their yes, so the time they took is not the call's. A call made inside another keeps that call's time.
+ */
+export const oncePermitted = (context: CallContext, now: number, deadlineMs: number | undefined): CallContext =>
+  context.depth > 1 || deadlineMs === undefined ? context : { ...context, deadlineAt: now + Math.min(deadlineMs, USE_LIMITS.maxCallMs) }
+
+/**
  * The context of a call `caller` makes inside `parent`: one level deeper,
  * serving the same party, with the parent's deadline less `hopMarginMs`.
  * Refused as `'limit'` past `MAX_CALL_DEPTH` and as `'timeout'` when no time is left. A call with no deadline leaves its nested calls none to run

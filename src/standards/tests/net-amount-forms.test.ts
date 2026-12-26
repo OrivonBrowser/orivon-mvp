@@ -163,6 +163,11 @@ function stringsOfModule (code: string): Leaf[] {
   return out
 }
 
+/** The amounts of one transaction, wherever it stands. */
+const transactionAmounts = (at: string): readonly string[] => [
+  `${at}.value`, `${at}.gasPrice?`, `${at}.maxFeePerGas?`, `${at}.maxPriorityFeePerGas?`, `${at}.v`, `${at}.maxFeePerBlobGas`, `${at}.authorizationList[].chainId`, `${at}.authorizationList[].nonce`
+]
+
 describe('which strings of the two network modules are quantities', () => {
   const EXPECTED: Readonly<Record<string, readonly string[]>> = {
     ETH_NET_0_1: [
@@ -171,15 +176,16 @@ describe('which strings of the two network modules are quantities', () => {
       'estimateGas(transaction).gasPrice', 'estimateGas(transaction).maxFeePerGas', 'estimateGas(transaction).maxPriorityFeePerGas', 'estimateGas(transaction).value',
       'gasPrice=>', 'maxPriorityFeePerGas=>',
       'feeHistory=>.baseFeePerGas[]', 'feeHistory=>.reward?[][]',
-      'getBlock=>?.baseFeePerGas?',
-      'getTransaction=>?.value', 'getTransaction=>?.gasPrice?', 'getTransaction=>?.maxFeePerGas?', 'getTransaction=>?.maxPriorityFeePerGas?',
-      'getTransactionReceipt=>?.effectiveGasPrice',
+      'getBlock=>?.baseFeePerGas?', 'getBlock=>?.difficulty', 'getBlock=>?.totalDifficulty', 'getBlock=>?.withdrawals[].amount',
+      ...transactionAmounts('getBlock=>?.fullTransactions[]'),
+      ...transactionAmounts('getTransaction=>?'),
+      'getTransactionReceipt=>?.effectiveGasPrice', 'getTransactionReceipt=>?.blobGasPrice',
       'getProof=>.balance'
     ],
     GNOSIS_NET_0_1: [
       'getBalance=>',
       'call(transaction).gasPrice', 'call(transaction).maxFeePerGas', 'call(transaction).maxPriorityFeePerGas', 'call(transaction).value',
-      'getTransactionReceipt=>?.effectiveGasPrice'
+      'getTransactionReceipt=>?.effectiveGasPrice', 'getTransactionReceipt=>?.blobGasPrice'
     ]
   }
 

@@ -190,6 +190,8 @@ servers for data. None of them is trusted to be right; each of them sees what it
   `lodestar-mainnet.chainsafe.io` and `mainnet-checkpoint-sync.stakely.io` for a fresh one and uses it only if two give
   the same answer and none differs; if two cannot be reached, no `.eth` name loads until a newer release is installed
   or they answer. It also needs a beacon server that serves the light client's bootstrap.
+- **One Orivon at a time keeps files in IPFS.** The IPFS node has one fixed port on this computer. A second Orivon that is open with the first reads IPFS as usual, and refuses to keep, announce or name
+  anything (`another Orivon or program has the IPFS node's port`) until the first is closed and it is started again.
 - **Opening a name tells those RPCs the name.** The IPFS gateways (`ipfs.orbitor.dev`,
   `ipfs.filebase.io`, `trustless-gateway.link`) learn the content you fetch, and for some names
   `name.web3.storage`, a DNS-over-HTTPS resolver (`cloudflare-dns.com`, `dns.google`) or a server

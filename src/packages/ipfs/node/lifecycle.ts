@@ -47,6 +47,8 @@ export interface NodeLifecycle {
   readonly hold: () => Promise<boolean>
   /** Whether the component runs now. */
   readonly running: () => boolean
+  /** Whether the port was refused or lost, so that whatever answers on it is another program. False until `hold` was asked. */
+  readonly portTaken: () => boolean
   /** Starts the component without a connection, as a connection would; resolves once it runs, or once the attempt has failed. */
   readonly start: () => Promise<void>
   /**
@@ -68,6 +70,7 @@ export function createNodeLifecycle (deps: LifecycleDeps): NodeLifecycle {
   const waiters: Array<(connection: TcpSocket | undefined) => void> = []
   let pumping = false
   let ended = false
+  let taken = false
   let run: NodeRun | undefined
   let starting: Promise<void> | undefined
   let active = 0
@@ -139,7 +142,10 @@ export function createNodeLifecycle (deps: LifecycleDeps): NodeLifecycle {
 
   /** The port's listener ended while the page was open (the browser ends a page's listener when another integration's declaration names its port): nothing more arrives, and the person reads why the node is without its port. */
   function lost (): void {
-    if (!ended) deps.condition('port', portRefusal(deps.apiPort, false))
+    if (!ended) {
+      deps.condition('port', portRefusal(deps.apiPort, false))
+      taken = true
+    }
     ended = true
   }
 
@@ -226,7 +232,8 @@ export function createNodeLifecycle (deps: LifecycleDeps): NodeLifecycle {
           blockedUntil = now() + RESTART_BACKOFF_MS
           void stopNode()
         }, () => {})
-      } catch {
+      } catch (error) {
+        console.error('[ipfs-node] the node did not start:', error)
         blockedUntil = now() + RESTART_BACKOFF_MS
         for (const connection of queue.splice(0)) await connection.close().catch(() => {})
       }
@@ -241,6 +248,7 @@ export function createNodeLifecycle (deps: LifecycleDeps): NodeLifecycle {
       } catch (error) {
         const denied = (error as { code?: unknown } | null)?.code === 'denied'
         deps.condition('port', portRefusal(deps.apiPort, denied))
+        taken = true
         return false
       }
       deps.condition('port')
@@ -249,6 +257,7 @@ export function createNodeLifecycle (deps: LifecycleDeps): NodeLifecycle {
       return true
     },
     running: () => run !== undefined,
+    portTaken: () => taken,
     start: ensureStarted,
     rearm: armIdle,
     whileStopped: async (work) => {

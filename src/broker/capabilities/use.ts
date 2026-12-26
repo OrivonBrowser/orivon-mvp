@@ -5,6 +5,7 @@
 import { BUDGET_REASON, USE_LIMITS } from '../../contracts/index.js'
 import { topLevel } from '../../standards/call-context.js'
 import { streamingFunctions } from '../../standards/module-format.js'
+import { asksFirst } from '../../standards/registry.js'
 import { fail } from '../errors.js'
 import type { CodeGrantLedger } from '../grants/code-grant-ledger.js'
 import { NO_DAILY_LIMIT, budgetOfGrant, defaultBudgetOf, isBudgetSetting, isChosenBudget, isDailyBudget, isThroughBudget, largerBudget, reachedBudget, unaskedShareOf } from '../grants/code-grant-storage.js'
@@ -449,7 +450,7 @@ export function createUseCapability ({ ledger, standards, standardSwitch, now, c
     if (functions.length === 0) return null
     const module = standards.lookup(code)
     const streams = module === null ? [] : streamingFunctions(module, granted).filter((name) => functions.includes(name))
-    const unbounded = module === null ? [] : functions.filter((name) => !streams.includes(name) && module.functions[name]?.deadlineMs === undefined)
+    const unbounded = module === null ? [] : functions.filter((name) => !streams.includes(name) && (module.functions[name]?.deadlineMs === undefined || asksFirst(standards, code, name)))
     return {
       code,
       functions,
@@ -481,7 +482,7 @@ export function createUseCapability ({ ledger, standards, standardSwitch, now, c
       caller: principal,
       code,
       fn,
-      deadlineAt: topLevel(principal, now(), spec?.[fn]?.deadlineMs).deadlineAt,
+      deadlineAt: topLevel(principal, now(), asksFirst(standards, code, fn) ? undefined : spec?.[fn]?.deadlineMs).deadlineAt,
       stillGranted: () => ledger.has(principal, code, group) && !turnedOff(code),
       signal: held.controller.signal,
       release () {
