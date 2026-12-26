@@ -14,8 +14,10 @@ export function createEventDelivery (session: Session): Deliver {
   const toWorker = (extensionId: string, channel: string, args: readonly unknown[]): void => {
     const before = queues.get(extensionId) ?? Promise.resolve()
     const started = session.serviceWorkers.startWorkerForScope(`chrome-extension://${extensionId}/`)
-    const sent = Promise.all([started, before]).then(([worker]) => {
-      if (!worker.isDestroyed()) worker.send(channel, ...args)
+    // Settled, not all: a start that fails must not let a later event pass one still waiting.
+    const sent = Promise.allSettled([started, before]).then(([woken]) => {
+      if (woken.status === 'rejected') throw woken.reason
+      if (!woken.value.isDestroyed()) woken.value.send(channel, ...args)
     }).catch((error: unknown) => {
       console.error(`[extensions] could not send ${channel} to the worker of ${extensionId}:`, error)
     })
