@@ -84,7 +84,8 @@ export const SWARM_NODE_DECLARATION: NetworkNodeIntegration = {
         // The browser's own node, then a Bee of the person's own at its default port. A node of the person's own at any other address on this computer or a home network is asked about at the moment the page dials it, and held for that one address.
         connect: ['*:*', `localhost:${String(SWARM_API_PORT)}`, `localhost:${String(BEE_DEFAULT_API_PORT)}`],
         askConnect: true,
-        listen: { local: [`${String(SWARM_API_PORT)}-${String(SWARM_P2P_PORT)}`] }
+        // Each named alone: the API's moves when another program holds it (`src/broker/capabilities/package-ports.ts`), which no range does.
+        listen: { local: [String(SWARM_API_PORT), String(SWARM_P2P_PORT)] }
       },
       udp: { bind: { local: [SWARM_UDP_PORTS], network: [SWARM_UDP_PORTS] }, send: ['*:*', ...SWARM_RESOLVER_PATTERNS] },
       concurrentSockets: SWARM_CONCURRENT_SOCKETS

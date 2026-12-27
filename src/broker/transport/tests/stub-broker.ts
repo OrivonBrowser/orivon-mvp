@@ -163,6 +163,7 @@ export function stubBroker (
     embed: { originsSync: () => undefined, holdsListenerSync: () => false, onListenerClosed: () => () => {}, scriptSync: () => undefined, attach: notStubbedSync, setScript: notStubbed, forgetScript: () => {} },
     app: {
       ownsLoopbackPort: () => false,
+      movedPortSync: () => undefined,
       manifest: async (origin) => {
         calls.push({ method: 'app.manifest', origin, args: undefined })
         return await (overrides.manifest?.(origin) ?? notStubbed())

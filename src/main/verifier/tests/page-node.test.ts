@@ -254,6 +254,22 @@ describe('a node that runs as an integration\'s page is ready only on a port its
     expect(portHolderOf(undefined, NODE.principal, 24_451)).toBeUndefined()
   })
 
+  it('reads a moved listener as the page\'s own, and names where it really listens', () => {
+    const broker = { listenPortsSync: (principal: string) => new Set(principal === NODE.principal ? [50_000] : []), listenedPortsSync: () => new Set([50_000]), movedPortSync: (_principal: string, port: number) => port === 24_451 ? 50_000 : undefined }
+    expect(portHolderOf(broker, NODE.principal, 24_451)).toEqual({ movedTo: 50_000 })
+
+    let holder: PortHolder = 'nobody'
+    const node = createPageNode({ node: () => NODE, missing: MISSING, holder: () => holder })
+    const moved = vi.fn()
+    node.onEndpointChange(moved)
+    expect(node.endpoint()).toBe('http://127.0.0.1:24451')
+    holder = { movedTo: 50_000 }
+    expect(node.refresh()).toBe(true)
+    expect(node.state()).toEqual({ state: 'ready', peers: 0 })
+    expect(node.endpoint()).toBe('http://127.0.0.1:50000')
+    expect(moved).toHaveBeenCalledTimes(1)
+  })
+
   it('carries the principal of the row it found', () => {
     const rows = [{ ...row({ id: 'a' }), principal: 'integration:https://nodes.example#a' }]
     expect(declaredNodeOf(rows, CODE)).toEqual({ name: 'A node', port: 24_451, on: true, principal: 'integration:https://nodes.example#a' })
@@ -267,9 +283,13 @@ describe('where a node\'s API port stands, in the words the bug report states', 
     expect(apiPortWordOf('nobody')).toBe('not-held')
   })
 
-  it('says nothing while the broker is not up, and has no word beyond those three', () => {
+  it('says moved while the node\'s page listens on another port than the declared one', () => {
+    expect(apiPortWordOf({ movedTo: 50_000 })).toBe('moved')
+  })
+
+  it('says nothing while the broker is not up, and has no word beyond those four', () => {
     expect(apiPortWordOf(undefined)).toBeUndefined()
-    expect([...API_PORT_WORDS]).toEqual(['held', 'taken', 'not-held'])
+    expect([...API_PORT_WORDS]).toEqual(['held', 'taken', 'not-held', 'moved'])
   })
 
   it('names the port a node cannot take, in the words its state fails with, while another principal holds it', () => {

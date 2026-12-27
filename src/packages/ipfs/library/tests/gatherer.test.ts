@@ -160,7 +160,7 @@ describe('the IPFS gatherer over a node on this computer', () => {
   const nodeGatherer = (gw: ReturnType<typeof fakeGateways>, blockRetry = PATIENT): ReturnType<typeof createIpfsGatherer> =>
     createIpfsGatherer({ fetch: gw.fetch, gateways: [NODE], resolveTxt: async () => [], ipnsSequences: memorySequenceStore(), localNode: true, limits: { blockRetry } })
 
-  it('asks the node for an IPNS record again after its own wait, as it does for a block, when the first answer was a miss', async () => {
+  it.each([[502, 2], [404, 1]])('asks the node for an IPNS record again when its lookup failed with nobody saying there is none, and not when it said so: %i', async (status, tries) => {
     const key = await generateKeyPair('Ed25519')
     const name = CID.createV1(0x72, key.publicKey.toMultihash()).toString(base36)
     const record = marshalIPNSRecord(await createIPNSRecord(key, `/ipfs/${dag.root.toString()}`, 5n, 60 * 60 * 1000))
@@ -169,13 +169,14 @@ describe('the IPFS gatherer over a node on this computer', () => {
     const fetch: typeof gw.fetch = async (url, init) => {
       if (url.includes('/ipns/')) {
         asked += 1
-        return asked === 1 ? new Response('not found', { status: 404 }) : new Response(new Uint8Array(record))
+        return asked === 1 ? new Response('no', { status }) : new Response(new Uint8Array(record))
       }
       return await gw.fetch(url, init)
     }
-    const site = await nodeGatherer({ ...gw, fetch } as ReturnType<typeof fakeGateways>).mount('k.eth', [onChain(ipnsKey(name))])
-    expect(site.root.cid).toBe(dag.root.toString())
-    expect(asked).toBe(2)
+    const mounted = nodeGatherer({ ...gw, fetch } as ReturnType<typeof fakeGateways>).mount('k.eth', [onChain(ipnsKey(name))])
+    if (tries === 2) expect((await mounted).root.cid).toBe(dag.root.toString())
+    else await expect(mounted).rejects.toMatchObject({ failure: 'unavailable' })
+    expect(asked).toBe(tries)
   })
 
   it('asks the node again after its own wait, and reports it unavailable only once the retries are spent, when the node keeps answering 504', async () => {

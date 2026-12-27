@@ -4,7 +4,7 @@
 
 import { createHash } from 'node:crypto'
 import { describe, expect, it, vi } from 'vitest'
-import { MAX_ASSET_BYTES, MAX_BUNDLE_BYTES, bundleTree } from '../../../broker/policy/bundle-hash.js'
+import { MAX_ASSET_BYTES, bundleTree } from '../../../broker/policy/bundle-hash.js'
 import { FETCH_CONCURRENCY } from '../asset.js'
 import { fetchBundle } from '../bundle.js'
 import type { Fetch } from '../bundle.js'
@@ -12,7 +12,7 @@ import type { LibrarySource } from '../../library-modules.js'
 import { MANIFEST_URL, ORIGIN, PUBLIC_RESOLVER, manifestJson, memoryStorage, stubFetch, utf8 } from '../../tests/test-helpers.js'
 import type { MemoryStorage, RouteSpec } from '../../tests/test-helpers.js'
 
-const LIMITS = { assetBytes: MAX_ASSET_BYTES, bundleBytes: MAX_BUNDLE_BYTES, retryBackoffMs: [1, 1] }
+const LIMITS = { assetBytes: MAX_ASSET_BYTES, retryBackoffMs: [1, 1] }
 
 const CHUNKS = Array.from({ length: 24 }, (_, i) => `${String(1001 + i * 16)}.chunk.js`)
 const MAIN_URL = `${ORIGIN}/main.bundle.js`

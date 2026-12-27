@@ -11,7 +11,7 @@ import type { BlockMemory } from '../../../protocols/gateways/cache.js'
 import type { ResolveTxt } from '../../../protocols/resolution/dnslink.js'
 import { GatewayPool } from '../../../protocols/gateways/gateways.js'
 import type { Fetch } from '../../../protocols/gateways/gateways.js'
-import { resolveIpnsKey } from './ipns.js'
+import { IpnsLookupFailed, resolveIpnsKey } from './ipns.js'
 import type { SequenceStore, VerifiedIpnsRecord } from './ipns.js'
 import { recordOrKept } from './kept-record.js'
 import type { KeptRecords } from './kept-record.js'
@@ -93,20 +93,11 @@ export const LOCAL_NODE_QUARANTINE_MS = 30_000
  */
 export const LOCAL_NODE_BLOCK_TIMEOUT_MS = 45_000
 /**
- * How long the real node holds on to a failed lookup, and so how long a block it could not give is not asked for
- * again: it remembers an empty lookup for about 30 s and answers it again at once, and a peer that cuts the first
- * handshake makes it mark every provider bad for 30 s, answering a misleading instant 404 meanwhile. Two seconds
- * more than that, so the retry never lands on the last moment of the memory.
+ * A block the node could not give is asked for again, a file's page loading whole instead of missing its stylesheet: a server that stumbled or a peer that cut the handshake is asked afresh.
+ * The figures fit the 30 s a read has on a direct connection (`READ_DEADLINE_MS`, `../../../protocols/verifier-host/scheme-answerer.ts`), the last try starting with 10 s of it left. A wait past
+ * that end turns a failure known in a second into a file that hangs for half a minute. The node remembers an empty lookup for about 30 s, so a block nobody serves costs two short answers more.
  */
-export const LOCAL_NODE_MISS_MEMORY_MS = 32_000
-/**
- * A block the node could not give is asked for again, a file's page loading whole instead of missing its
- * stylesheet. Twice: a lookup the memory made fail instantly is cured by one wait; a second covers a network
- * that only just connected. A retry starts no later than 90 s after the first try began: two quick failures
- * (0 s, 32 s, 64 s) get both retries, a first try that spent its whole 45 s timeout gets one (45 s + 32 s),
- * and no file waits longer than about two minutes (77 s + a last 45 s) before it is called missing.
- */
-export const LOCAL_NODE_BLOCK_RETRY: PatientRetry = { waitMs: LOCAL_NODE_MISS_MEMORY_MS, maxRetries: 2, startByMs: 90_000 }
+export const LOCAL_NODE_BLOCK_RETRY: PatientRetry = { waitMs: 3_000, maxRetries: 2, startByMs: 20_000 }
 /** How long an IPNS record may take from a local node on a direct connection (about 10 s measured): short enough that a name service is asked within a mount's 45 s when the node has nothing. A slower route stretches it, as it does every wait here. */
 export const LOCAL_NODE_RECORD_TIMEOUT_MS = 15_000
 
@@ -170,8 +161,8 @@ export function createIpfsGatherer (options: IpfsGathererOptions): IpfsGatherer 
       report?.('Looking up the IPNS record')
       const named = options.ipnsNameServices
       const once = async (until: AbortSignal = signal): Promise<VerifiedIpnsRecord> => await resolveIpnsKey(key, fetch, { pool, nameServices: typeof named === 'function' ? named() : named ?? [], nameServicesAfter: local, ...(options.ipnsNow !== undefined && { now: options.ipnsNow }) }, options.ipnsSequences, waits, until, onRefusal)
-      // A node that found no record answers the same for as long as it remembers the miss, as it does for a block.
-      const patiently = async (): Promise<VerifiedIpnsRecord> => waits.blockRetry === undefined ? await once() : await retryWhileWanted(async () => await once(), retryOn(waits.blockRetry, pool.route), () => pool.now(), signal)
+      // A source that says there is no record has asked everybody it knows: only a lookup that ended with nobody saying so is made again.
+      const patiently = async (): Promise<VerifiedIpnsRecord> => waits.blockRetry === undefined ? await once() : await retryWhileWanted(async () => await once(), retryOn(waits.blockRetry, pool.route), () => pool.now(), signal, (error) => !(error instanceof IpnsLookupFailed && error.notFoundBy.length > 0))
       if (options.keptRecords === undefined) return await patiently()
       return await recordOrKept({ key, once, patiently, highest: options.ipnsSequences.highest(key), now: options.ipnsNow ?? Date.now, wait: (ms) => pool.route.wait(ms), recordMs: waits.recordTimeoutMs ?? waits.blockTimeoutMs, report, signal }, options.keptRecords)
     },

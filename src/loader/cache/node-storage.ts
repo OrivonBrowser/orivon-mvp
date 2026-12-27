@@ -22,6 +22,7 @@ import { beginArea, clearArea, openStagedFile, replaceByLink, stageCopyOf, stage
 import { listOriginsWithRecord, listRecords } from './list-records.js'
 import { noteIfEarlierForm, whenPinFormatSettled } from './pin-format.js'
 import { renameOver } from './rename-over.js'
+import { diskRoom } from './disk-room.js'
 import { makeRoom } from './make-room.js'
 import { parsePending } from '../pending-consent.js'
 
@@ -349,6 +350,7 @@ export function nodeLoaderStorageIn (appsDir: string): LoaderStorage {
       await makeRoom(root, resolved)
       await writeAtomically(appsDir, origin, resolved, content)
     },
+    room: async () => await diskRoom(appsDir),
     beginStaging: async (origin) => await beginArea(stagingFolder(appsDir, origin)),
     openStaged: async (origin, area) => await openStagedFile(stagingFolder(appsDir, origin), area),
     discardStaged: async (origin, id) => { await rm(stagedFilePath(stagingFolder(appsDir, origin), id), { force: true }) },

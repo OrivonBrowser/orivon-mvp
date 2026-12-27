@@ -49,6 +49,15 @@ describe('a declaration offered from a page served under a name', () => {
     expect(cycleRefusal(node('chain', 'ZED_NET_0_1'), 'https://my.zed', entries, [])?.words).toContain('INST')
   })
 
+  it('is let in as the newer version of one that is held and answers the code already, and refused when the held one did not answer it', () => {
+    const chain = node('chain', 'ZED_NET_0_1')
+    const held = (declaration: Integration, key: string, origin = 'https://my.zed') => [...rows, ...seeded(installed(declaration, key, origin))]
+    expect(cycleRefusal({ ...chain, name: 'Newer chain' }, 'https://my.zed', held(chain, 'ZED_NET_0_1'), [])).toBeNull()
+    expect(cycleRefusal(chain, 'https://my.zed', held(node('chain', 'OTHER_NET_0_1'), 'OTHER_NET_0_1'), [])?.code).toBe('cycle')
+    expect(cycleRefusal(chain, 'https://my.zed', held(node('other', 'ZED_NET_0_1'), 'ZED_NET_0_1'), [])?.code).toBe('cycle')
+    expect(cycleRefusal(chain, 'https://my.zed', held(chain, 'ZED_NET_0_1', 'https://another.zed'), [])?.code).toBe('cycle')
+  })
+
   it('counts the resolvers installed in the same step, and a row of the same id only as the declaration replaces it', () => {
     const joined = withUses(resolverDeclaration('joined', ['.zed']), 'ZED_NET_0_1')
     const chain = node('chain', 'ZED_NET_0_1')

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { bundleHash, bundleTree, MAX_ASSET_BYTES, MAX_BUNDLE_BYTES, type BundleEntry } from '../bundle-hash.js'
+import { bundleHash, bundleTree, bundleTreeFromLeaves, MAX_ASSET_BYTES, type BundleEntry } from '../bundle-hash.js'
 import { MANIFEST_PATH, MAX_BUNDLE_ENTRIES } from '../canonical-path.js'
 import { manifestEntry, utf8 } from './bundle-hash.test-helpers.js'
 
@@ -138,6 +138,15 @@ describe('frozen golden vectors', () => {
 // them apart, so no vector can either -- V5's re-expression removed the last
 // input that could. See compareUtf8Bytes in ../bundle-hash.ts for why the
 // stricter comparator is kept anyway.
+describe('the size of a bundle', () => {
+  it('has no largest one: files of 64 MiB that make 10 GiB have an identity', async () => {
+    const leaf = `sha256:${'0'.repeat(64)}`
+    const files = Array.from({ length: 160 }, (_, i) => ({ path: `/data/${String(i)}.bin`, leaf, byteLength: MAX_ASSET_BYTES }))
+    const tree = await bundleTreeFromLeaves([{ path: '/.well-known/orivon.json', leaf, byteLength: 1 }, ...files])
+    expect(tree.assets).toHaveLength(161)
+  })
+})
+
 describe('order independence', () => {
   it('is insensitive to input array order beyond the two frozen vectors', async () => {
     const a = manifestEntry()
@@ -173,19 +182,6 @@ describe('rejected before hashing (bundle structure, not path validity)', () => 
   it('an asset exceeding MAX_ASSET_BYTES', async () => {
     const oversized: BundleEntry = { path: '/big.bin', content: new Uint8Array(MAX_ASSET_BYTES + 1) }
     await expect(bundleHash([manifestEntry(), oversized])).rejects.toMatchObject({ code: 'invalid' })
-  })
-
-  it('a bundle exceeding MAX_BUNDLE_BYTES in aggregate', async () => {
-    const chunk = Math.floor(MAX_ASSET_BYTES / 2)
-    const entries: BundleEntry[] = [manifestEntry()]
-    let total = 0
-    let i = 0
-    while (total <= MAX_BUNDLE_BYTES) {
-      entries.push({ path: `/chunk-${i}.bin`, content: new Uint8Array(chunk) })
-      total += chunk
-      i += 1
-    }
-    await expect(bundleHash(entries)).rejects.toMatchObject({ code: 'invalid' })
   })
 
   // Direct coverage of bundleTree()'s own collision check, independent of

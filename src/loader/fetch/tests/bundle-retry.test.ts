@@ -3,13 +3,13 @@
 // definitive answer (404, a script served as HTML) rejects at once.
 
 import { describe, expect, it, vi } from 'vitest'
-import { MAX_ASSET_BYTES, MAX_BUNDLE_BYTES } from '../../../broker/policy/bundle-hash.js'
+import { MAX_ASSET_BYTES } from '../../../broker/policy/bundle-hash.js'
 import { fetchBundle } from '../bundle.js'
 import type { Fetch } from '../bundle.js'
 import { MANIFEST_URL, ORIGIN, PUBLIC_RESOLVER, manifestJson, memoryStorage, stubFetch, utf8 } from '../../tests/test-helpers.js'
 import type { RouteSpec } from '../../tests/test-helpers.js'
 
-const LIMITS = { assetBytes: MAX_ASSET_BYTES, bundleBytes: MAX_BUNDLE_BYTES, retryBackoffMs: [1, 1] }
+const LIMITS = { assetBytes: MAX_ASSET_BYTES, retryBackoffMs: [1, 1] }
 const APP_JS = `${ORIGIN}/app.js`
 
 const routes: Record<string, RouteSpec> = {

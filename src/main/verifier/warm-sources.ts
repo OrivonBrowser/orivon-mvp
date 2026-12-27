@@ -27,10 +27,10 @@ export interface WarmSources {
   readonly loadOrder: () => readonly LoadRow[]
 }
 
-/** A node is started by the first connection to its port (`page-node.ts`), so one is made and dropped. A port another program holds is left alone. */
-function startNode (row: string): void {
+/** A node is started by the first connection to its port (`page-node.ts`), so one is made and dropped. Only to a port its page holds: until then whoever answers there is not the node. */
+export function startNode (row: string): void {
   const node = localNodeOfRow(row)
-  if (node === undefined || node.state().state === 'failed') return
+  if (node === undefined || node.state().state !== 'ready') return
   const { hostname, port } = new URL(node.endpoint())
   if (port === '0') return
   const socket = connect(Number(port), hostname, () => { socket.destroy() })

@@ -206,7 +206,7 @@ async function stageHeldModule (ctx: AssetFetchContext, canonicalPath: string): 
     const stream = await ctx.storage.readStaged(ctx.canonicalOrigin, copy.id)
     if (stream === undefined || stream.byteLength > ctx.assetCap) return undefined
     // Before it is read: a bundle with no room left for it reads nothing of it.
-    if (!ctx.budget.take(stream.byteLength)) return tooLargeRejected(`asset ${canonicalPath} does not fit in the bundle's remaining byte budget (MAX_BUNDLE_BYTES)`)
+    if (!ctx.budget.take(stream.byteLength)) return tooLargeRejected(`asset ${canonicalPath} does not fit in the bundle's remaining byte budget`)
     taken = stream.byteLength
     const digest = createHash('sha256')
     const leaf = await leafOf(canonicalPath, stream.byteLength, hashing(stream.chunks, digest))

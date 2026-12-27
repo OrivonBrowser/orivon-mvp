@@ -53,18 +53,15 @@ export interface BundleEntry {
 export const BUNDLE_HASH_VERSION = 'orivon-bundle-v1'
 
 /**
- * Owner decision (A15): one asset may be up to 64 MiB, a whole bundle up to
- * 512 MiB -- sized for a real built frontend (a 31 MB wasm-heavy chunk, a
- * 37 MB bundle) with headroom. They bound download and disk, not memory: the
- * loader hashes each leaf streamingly (src/loader/leaf-hash.ts over
- * `leafPrefix`), never holding an asset whole. `bundleTree` below still
- * digests whole buffers, one leaf at a time, for callers already holding them.
- * MAX_ASSET_BYTES also sets how much the verifier holds for one read of a
- * checked file (src/protocols/verifier-host/serve/buffer-budget.ts), so raise
- * it knowingly.
+ * The largest one asset may be. A bound on memory: a file is held whole to be
+ * checked before a page is given a byte of it (src/loader/serve/live-serve.ts,
+ * src/protocols/verifier-host/serve/buffer-budget.ts), so raise it knowingly.
+ * The loader and `bundleTree` need no such bound of their own.
+ *
+ * A whole bundle has no largest size: what one takes is bounded where it is
+ * downloaded, by the room on the disk (src/loader/fetch/budget.ts).
  */
 export const MAX_ASSET_BYTES = 64 * 1024 * 1024
-export const MAX_BUNDLE_BYTES = 512 * 1024 * 1024
 
 /**
  * Ascending unsigned UTF-8 byte order. Deliberately NOT
@@ -170,7 +167,6 @@ function validateLeafSet (items: ReadonlyArray<{ readonly path: string, readonly
     throw fail('invalid', `bundle exceeds MAX_BUNDLE_ENTRIES (${items.length} > ${MAX_BUNDLE_ENTRIES})`)
   }
 
-  let totalBytes = 0
   let hasManifest = false
   const seenKeys = new Map<string, string>()
 
@@ -180,10 +176,6 @@ function validateLeafSet (items: ReadonlyArray<{ readonly path: string, readonly
     }
     if (item.byteLength > MAX_ASSET_BYTES) {
       throw fail('invalid', `asset exceeds MAX_ASSET_BYTES: ${describePath(item.path)}`)
-    }
-    totalBytes += item.byteLength
-    if (totalBytes > MAX_BUNDLE_BYTES) {
-      throw fail('invalid', 'bundle exceeds MAX_BUNDLE_BYTES')
     }
 
     if (item.path === MANIFEST_PATH) hasManifest = true

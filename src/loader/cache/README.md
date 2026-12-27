@@ -40,6 +40,10 @@ a crash left, once the next start has ended: no start serves a superseded file, 
 install does remove is one that stands where the new version needs a folder, or a folder where it
 needs a file (`make-room.ts`): both cannot exist, and a manifest that lists both is refused.
 
+**What stops a download is the disk, not a size.** `room()` (`disk-room.ts`) is what the disk has free less 1 GiB, and half of what is free on a
+disk nearly full, so a small app still fits. It is read once, when a download begins: two at once could each count on the same
+space, and the gibibyte left is what they would eat into before a write fails.
+
 **A library module is linked, never copied over, and nothing writes through the link.** `stageCopy` stages a file as a
 hard link to an existing one (a copy where the filesystem refuses links) and `linkAsset` replaces a pinned file by a
 link to one, by a rename that happens only if the pinned file is still the one that was checked. A staged or

@@ -5,7 +5,7 @@ import type { NameResolutionIntegration } from '../../../contracts/index.js'
 
 /** The package, as its manifest names it. */
 export const OG_PACKAGE = 'orivon.og'
-export const OG_VERSION = '1.1.0'
+export const OG_VERSION = '1.2.0'
 export const OG_TITLE = '.og names'
 export const OG_SUMMARY = 'Turns .og names, from the Linagee registry, into the records that say where a site is.'
 
