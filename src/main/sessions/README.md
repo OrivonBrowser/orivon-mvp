@@ -173,15 +173,12 @@ sender frame's own ([`top-frame-origin.ts`](top-frame-origin.ts)); any other fra
 nothing, and the engine's answer stands.
 [`notification-state-ipc.ts`](notification-state-ipc.ts) answers both for notifications.
 
-Which handler Electron routes each name to was measured, and each ADR records it. Three traps
+Which handler Electron routes each name to was measured, and each ADR records it. Two traps
 follow from it:
 
 - **File System Access reaches the check handler alone.** The request handler applies the same
   one-file predicate anyway, so a later Electron routing a call through it cannot open what the
   check handler refuses (`ADR-0024`).
-- **A place the engine never hands a page is asked about on its own event**, `file-system-access-restricted`: the home
-  folder, the system's folders, other programs' settings. With no listener the page's drop or picker never settles, so
-  the gate answers `deny` and the page's call rejects with an `AbortError`.
 - **Electron draws no notice for pointer or keyboard lock**, so
   [`../shell/exclusive-access-notice.ts`](../shell/exclusive-access-notice.ts) does. It learns a
   tab is in fullscreen from the tab's own events, watched from the `fullscreen` grant onward, so

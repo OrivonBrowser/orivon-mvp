@@ -49,3 +49,11 @@ service worker made carries none. The decision is
 A dedicated worker's socket names its page's frame and is judged with it; an extension's frame is left to its own policy.
 Electron (44, measured) shows a session no WebSocket of a shared or service worker, so only the policy of the worker's
 script, or of the page that made a `blob:` one, bounds those.
+
+## A place the engine never hands a page
+
+The home folder, the system's folders and other programs' settings are never given to a page, and Electron asks about them on
+an event of the session, `file-system-access-restricted`, not through the permission handlers. With no listener the page's
+call never settles: a drop of the home folder leaves the page waiting for ever. So `permission-gate.ts` answers `deny` for
+every one, and the call rejects with an `AbortError`, as in Chromium. Offering "allow" or another try would need a question of
+Orivon's own, which nothing asks for yet.
