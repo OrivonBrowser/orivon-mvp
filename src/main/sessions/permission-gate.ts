@@ -95,7 +95,13 @@ function noteForNotice (contents: WebContents, permission: string): void {
   }
 }
 
-/** Idempotent: installing the same three handlers on a session twice (the
+/**
+ * A place the engine never hands a page: the home folder, the system's own folders, another program's settings. Electron asks here when a drop or a picker names one,
+ * and with nothing listening the page's call never settles (./DESIGN.md). Refused, it rejects with an `AbortError`, as in Chromium.
+ */
+const refuseRestricted = (_event: unknown, _details: unknown, answer: (action: 'allow' | 'deny' | 'tryAgain') => void): void => { answer('deny') }
+
+/** Idempotent: installing the same handlers on a session twice (the
  * defensive `afterReady` call below, on top of whatever `session-created`
  * already covered) just overwrites each with an identical function. */
 function denyByDefault (target: Session): void {
@@ -144,6 +150,8 @@ function denyByDefault (target: Session): void {
   // source without one: the default answers nothing (the page's call fails), and the display-capture gate binds
   // the handler that answers for a share the person picked (src/main/display-capture/).
   target.setDisplayMediaRequestHandler(handleDisplayMedia)
+  target.off('file-system-access-restricted', refuseRestricted)
+  target.on('file-system-access-restricted', refuseRestricted)
 }
 
 export const permissionGateSubsystem: Subsystem = {
