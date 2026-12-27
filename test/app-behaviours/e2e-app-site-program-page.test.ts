@@ -131,7 +131,7 @@ it('[app:site-program-files-when-opened] files a start lists with their size are
   expect(lines).toEqual(expect.arrayContaining([
     '.: bad big small sub',
     'stat big: file 3000000 mtime 1600000000 mode 644',
-    'stat sub/run: file 10 mtime 1600000000 mode 555',
+    'stat sub/run: file 10 mtime 1600000000 mode 755',
     'write: Permission denied',
     'read small at 0: a small fi (10)',
     `read big at 2999990: ${new TextDecoder().decode(big.slice(2_999_990))} (10)`,
