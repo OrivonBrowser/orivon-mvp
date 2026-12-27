@@ -158,7 +158,7 @@ function noteForNotice (contents: WebContents, permission: string): void {
 
 /**
  * A place the engine never hands a page: the home folder, the system's own folders, another program's settings. Electron asks here when a drop or a picker names one,
- * and with nothing listening the page's call never settles. Refused, it rejects with an `AbortError`, as in Chromium.
+ * and with nothing listening the page's call never settles (./DESIGN.md). Refused, it rejects with an `AbortError`, as in Chromium.
  */
 const refuseRestricted = (_event: unknown, _details: unknown, answer: (action: 'allow' | 'deny' | 'tryAgain') => void): void => { answer('deny') }
 

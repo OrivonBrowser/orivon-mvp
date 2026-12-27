@@ -15,6 +15,15 @@ Each section below lists what that release carried; `[Unreleased]` is what has l
 Release, published 2026-12-26. [Release page](https://github.com/OrivonBrowser/orivon-mvp/releases/tag/v0.2.0).
 From this version on Orivon's source is not published. The package carries its licence, the Business Source License 1.1; versions up to 0.1.2 stay under AGPL-3.0-only.
 
+### Fixed
+
+- **A page is answered at once when you drop your home folder or a system folder on it.** Orivon never hands a page those places, and it now says so: the page's request fails with an `AbortError`, where it used to wait for ever.
+
+## [0.2.0] - 2026-12-26
+
+Release, published 2026-12-26. [Release page](https://github.com/OrivonBrowser/orivon-mvp/releases/tag/v0.2.0).
+From this version on Orivon's source is not published. The package carries its licence, the Business Source License 1.1; versions up to 0.1.2 stay under AGPL-3.0-only.
+
 ### Changed for apps
 
 What an app that runs on Orivon must now do differently. One line per behaviour, naming its id from

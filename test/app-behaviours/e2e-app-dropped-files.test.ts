@@ -2,13 +2,13 @@
 // everything else, a place the browser never hands a page among it (catalogue: Files and storage).
 //
 //   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/app-behaviours/e2e-app-dropped-files.test.ts
-import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { afterAll, beforeAll, expect, it } from 'vitest'
 import { runPhase } from '../support/e2e-helpers.js'
 import { assertNoElectronSurvivors, closeElectron } from '../support/launch-electron.mjs'
-import { pickableDir } from '../support/pickable-dir.js'
 import { launchShell, QA_TEST_TIMEOUT_MS, visit } from '../support/qa-helpers.js'
 import { startAppServer, type AppServer } from './app-behaviour-support.js'
 
@@ -33,12 +33,15 @@ addEventListener('drop', (event) => {
 })
 </script></body>`
 
+// Inside the repository, never the system's temporary folder: that can be under /dev/shm, a place the browser hands no page a folder of.
+const ROOT = fileURLToPath(new URL('../../qa-artifacts/dropped/', import.meta.url))
 let server: AppServer
 let scratch: string
 
 beforeAll(async () => {
   server = await startAppServer({ '/': { type: 'text/html; charset=utf-8', body: PAGE } })
-  scratch = pickableDir('orivon-dropped-')
+  mkdirSync(ROOT, { recursive: true })
+  scratch = mkdtempSync(join(ROOT, 'files-'))
 })
 afterAll(async () => {
   await server.close()
