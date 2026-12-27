@@ -63,7 +63,12 @@ export interface CreateBrokerOptions extends RouteBrokerOptions {
   readonly resolve: Resolver
   readonly proxyConfigured: ProxyProbe
   /**
-   * The proxy the system sets, for the connections of an integration that is on no tunnel: each goes the way the system sends it (./system-proxy/). Every other caller is refused while a proxy
+   * The ports of this computer the system's proxy is named on, read for each listen. Each is taken for a listener of every caller, whether or not the proxy's program runs: a site that listens there
+   * while it does not is sent what every other program hands the proxy (T20). Never rejects; without it none is held.
+   */
+  readonly proxyPorts?: () => Promise<ReadonlySet<number>>
+  /**
+   * The proxy the system sets, for the connections of an integration that is on no tunnel: each goes the way the system sends it (./system-proxy/). Every other caller is refused whatever leaves this computer while a proxy
    * applies (`proxyConfigured`), and so is an integration where this is left out.
    */
   readonly systemProxy?: SystemProxy
