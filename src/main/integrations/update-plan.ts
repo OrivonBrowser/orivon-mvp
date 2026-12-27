@@ -7,6 +7,7 @@ import { NETWORK_FREE_TYPES } from '../../contracts/index.js'
 import type { Integration } from '../../contracts/index.js'
 import { contentCid } from '../../broker/policy/pin.js'
 import type { Principal } from '../../broker/policy/principal.js'
+import { declarationIdOf } from '../../integrations/load-rows.js'
 import { keysOf } from '../../integrations/registry-model.js'
 import { integrationWideningFrom, newCalls } from '../../loader/update-route.js'
 import type { IntegrationWidening, LoadingChange } from '../../loader/load-result.js'
@@ -162,12 +163,13 @@ function factsOf (installed: Integration, next: Integration, widening: Integrati
   return schemes.length === 0 ? lines : [`It now serves the pages of ${schemes.map((scheme) => `${scheme}://`).join(', ')} addresses in your browser`, ...lines]
 }
 
-/** The installed integrations of `origin`, one for each declaration, from the snapshot their rows hold. */
+/** The installed integrations of `origin`, one for each declaration, from the snapshot their rows hold. A row a declaration brings under an id of its own (`declaredRowsOf`) is no integration beside it: the site declares it as part of that one. */
 export function installedOf (rows: readonly { readonly id: string, readonly principal?: Principal, readonly origin?: string, readonly builtIn: boolean, readonly declaration?: Integration, readonly declarationHash?: string }[], origin: string): readonly InstalledRow[] {
   const seen = new Map<string, InstalledRow>()
   for (const row of rows) {
-    if (row.builtIn || row.origin !== origin || row.principal === undefined || row.declaration === undefined || row.declarationHash === undefined || seen.has(row.id)) continue
-    seen.set(row.id, { id: row.id, principal: row.principal, declaration: row.declaration, declarationHash: row.declarationHash })
+    if (row.builtIn || row.origin !== origin || row.principal === undefined || row.declaration === undefined || row.declarationHash === undefined) continue
+    const id = declarationIdOf({ id: row.id, builtIn: false, origin, declaration: row.declaration })
+    if (!seen.has(id)) seen.set(id, { id, principal: row.principal, declaration: row.declaration, declarationHash: row.declarationHash })
   }
   return [...seen.values()]
 }
