@@ -21,7 +21,7 @@ import { join, resolve } from 'node:path'
 import { attachCollectors, holdEvidence } from './qa-evidence.mjs'
 import { CHROME_READY_TIMEOUT_MS, waitForChromeDrawn, waitForChromeReady, waitForChromeView } from './smoke-helpers.mjs'
 import { seedDefaultBrowserAskNotDue, seedNoScoreProvider, seedTheme } from './profile-seeds.mjs'
-import { defaultRowsOff, largerThanScreenDefault, noFocusDefault, SILENT_AUDIO_ENV, SILENT_AUDIO_SWITCH, visibleDesktopRefusal, withIpfsNodeStandIn, withIpfsTestValue, withWalletTestValue } from './launch-env.mjs'
+import { defaultRowsOff, largerThanScreenDefault, noFocusDefault, SILENT_AUDIO_ENV, SILENT_AUDIO_SWITCH, visibleDesktopRefusal, withIpfsNodeStandIn, withSwarmNodeStandIn, withIpfsTestValue, withWalletTestValue } from './launch-env.mjs'
 import { fixtureNodesOf } from './fixture-nodes-env.mjs'
 import { answerPacketProviders } from './packet-answers.mjs'
 import { canonicalPath, processesUnder, readProcessTable } from './process-table.mjs'
@@ -263,9 +263,10 @@ export async function launchElectron ({
   if (env['ORIVON_TEST_WINDOW_LARGER_THAN_SCREEN'] === undefined && larger !== undefined) env['ORIVON_TEST_WINDOW_LARGER_THAN_SCREEN'] = larger
   // The same for the Ethereum light client: off unless a caller turns it on, so no test run contacts a mainnet RPC or beacon API, and every real `.eth` name fails closed; fixture names
   // still load in a test build. Helios is a package, so its row starts off (`ORIVON_TEST_ROWS_OFF`, with the IPFS node's rows so no real node is asked first: launch-env.mjs `defaultRowsOff`);
-  // Gnosis Chain's client, still the browser's own, follows the variable. A spec's stand-in IPFS node answers the IPFS package's node port too (launch-env.mjs `withIpfsNodeStandIn`).
+  // Gnosis Chain's client, still the browser's own, follows the variable. A spec's stand-in IPFS or Swarm node answers its package's node port (launch-env.mjs `withIpfsNodeStandIn`, `withSwarmNodeStandIn`).
   if (env['ORIVON_TEST_ROWS_OFF'] === undefined) env['ORIVON_TEST_ROWS_OFF'] = defaultRowsOff(env)
-  const servers = withIpfsNodeStandIn(env['ORIVON_TEST_INTEGRATION_SERVERS'], env['ORIVON_TEST_IPFS_NODE'])
+  const servers = withSwarmNodeStandIn(withIpfsNodeStandIn(env['ORIVON_TEST_INTEGRATION_SERVERS'], env['ORIVON_TEST_IPFS_NODE']), env['ORIVON_TEST_SWARM_NODE'])
+  delete env['ORIVON_TEST_SWARM_NODE']
   if (servers !== undefined) env['ORIVON_TEST_INTEGRATION_SERVERS'] = servers
   // A suite that gives its chain as ORIVON_TEST_ETH_RPC reaches the router's fixture nodes too: the module code each network answers is named in fixture-nodes-env.mjs and nowhere in the core; one that sets ORIVON_TEST_NODE_RPC itself is left alone.
   const nodes = env['ORIVON_TEST_NODE_RPC'] ?? fixtureNodesOf(env)
