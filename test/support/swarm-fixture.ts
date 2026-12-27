@@ -47,10 +47,11 @@ function fixturePacket (): Promise<BuiltPacket> {
   return built
 }
 
-/** The listing a launch is given so the fixture packet takes the Swarm package's place and every other packet of the build is added as it is: spread `env` into the launch and call `dispose` after it. */
+/** The listing a launch is given so the fixture packet takes the Swarm package's place, with the fixture node as the node of the run, and every other packet of the build is added as it is: spread `env` into the launch and call `dispose` after it. */
 export async function listSwarmNode (): Promise<Listing> {
   const { site, files } = await fixturePacket()
-  return writeListing([], undefined, [{ site, files }])
+  const listing = writeListing([], undefined, [{ site, files }])
+  return { ...listing, env: { ...listing.env, ORIVON_TEST_SWARM_NODE: `http://127.0.0.1:${String(SWARM_FIXTURE_PORT)}` } }
 }
 
 /** How many chunks the Swarm reader's page has kept in its own storage for each space (the first element of a row's key); none while the page or its database is not there. */
