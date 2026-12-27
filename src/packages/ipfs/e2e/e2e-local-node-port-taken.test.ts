@@ -33,7 +33,7 @@ afterAll(async () => {
   expect(await assertNoElectronSurvivors()).toEqual([])
 })
 
-it('[local-node-port-taken] the package\'s node takes a free port when another program holds its declared one, and no load dials that program', async () => {
+it('[app:local-node-port-taken] the package\'s node takes a free port when another program holds its declared one, and no load dials that program', async () => {
   const holders = [await holdPort('127.0.0.1'), await holdPort('::1')]
   const node = await startFixtureGateway({ site: SITE })
   const root = node.roots['site']!
@@ -54,7 +54,7 @@ it('[local-node-port-taken] the package\'s node takes a free port when another p
   }
 }, QA_TEST_TIMEOUT_MS)
 
-it('[local-node-port-taken] a program that takes the number on ::1 after the node holds it on 127.0.0.1 is never dialled', async () => {
+it('[app:local-node-port-taken] a program that takes the number on ::1 after the node holds it on 127.0.0.1 is never dialled', async () => {
   const node = await startFixtureGateway({ site: SITE })
   const root = node.roots['site']!
   const listing = await listIpfsNodeAndReader(NODE_API_PORT, Number(new URL(node.url).port))
