@@ -72,8 +72,8 @@ it('[app:names-code-resolves] asks before answering, then answers the records of
   const rows = await readRows(panel)
   expect(rows).toHaveLength(1)
   expect(rows[0]).toMatchObject({ words: 'Look up names such as bisq.eth and what they point to', tag: 'NAMES_0_1', risk: 'Low', on: true })
-  // One line for each name resolver the packets hold, in the person's order: the ENS resolver for .eth, then the .og package's two for .og.
-  expect(rows[0]?.detail).toBe("Answered by Orivon's ENS resolver (a hidden program of ens.orivon.eth) for .eth · Integration not rated\nAnswered by Linagee .og names (a hidden program of og.orivon.eth) for .og · Integration not rated\nAnswered by OG.LIMO websites (a hidden page of og.orivon.eth) for .og · Integration not rated\nA name's ending picks who answers it, and a name system added later answers its own endings.\nWhat it learns: the names the site asks about")
+  // One line for each name resolver the packets hold, by its place among those of its ending: the first for .eth, for .og and for .wei, then the .og package's second.
+  expect(rows[0]?.detail).toBe("Answered by Orivon's ENS resolver (a hidden program of ens.orivon.eth) for .eth · Integration not rated\nAnswered by Linagee .og names (a hidden program of og.orivon.eth) for .og · Integration not rated\nAnswered by Wei Name Service (a hidden program of wei.orivon.eth) for .wei · Integration not rated\nAnswered by OG.LIMO websites (a hidden page of og.orivon.eth) for .og · Integration not rated\nA name's ending picks who answers it, and a name system added later answers its own endings.\nWhat it learns: the names the site asks about")
   await answerQuestion(app, 'Allow on this site')
   expect(await asked.outcome).toMatchObject({ handles: [{ code: 'NAMES_0_1', functions: ['resolve'] }] })
 
