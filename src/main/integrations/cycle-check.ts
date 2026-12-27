@@ -35,10 +35,13 @@ function resolversOf (namespace: string, entries: readonly IntegrationEntry[], r
 /**
  * The refusal when `declaration` answers a code that a resolver of the namespace its page's name belongs to cannot do without: the page could not be loaded before
  * that resolver had read its own name, so the integration would be needed to start itself. The resolvers are read from the registry's rows and from what is installed
- * in the same step, by the codes they use; no row, namespace or code is known here by name.
+ * in the same step, by the codes they use; no row, namespace or code is known here by name. A code that the copy installed from the same page answers already is not
+ * counted: that copy runs from the files the browser keeps, and its newer version takes their place, so no name is read to start it.
  */
 function servedFromItself (declaration: Integration, origin: string, entries: readonly IntegrationEntry[], replaced: ReadonlySet<string>, together: readonly { readonly name: string, readonly declaration: Integration }[]): Refusal | null {
-  const provided = providesOf(declaration)
+  const id = registryIdOf(origin, declaration)
+  const held = entries.flatMap((entry) => !entry.builtIn && entry.id === id && entry.declaration !== undefined ? providesOf(entry.declaration) : [])
+  const provided = providesOf(declaration).filter((code) => !held.includes(code))
   const named = namedAfter(origin)
   if (provided.length === 0 || named === undefined) return null
   const reader = resolversOf(named.namespace, entries, replaced, together).find((resolver) => resolver.needs.some((needed) => provided.some((code) => satisfiesCode(code, needed))))
