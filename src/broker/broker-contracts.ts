@@ -207,6 +207,8 @@ export interface Broker extends BrokerPresenceGrants {
     integrationListenPortsSync(): ReadonlySet<number>
     /** The TCP ports `principal`'s listeners hold now, at either scope: what a declared range that is too wide to hold whole is narrowed to. Read at each ask, allocates a set and nothing else. Never throws. */
     listenPortsSync(principal: string): ReadonlySet<number>
+    /** The port the listener of `principal`'s package on its declared `port` really holds, when another program held `port` and it took another; `listenPortsSync` names that one. Never throws. */
+    movedPortSync(principal: string, port: number): number | undefined
     /** The TCP ports held now by any principal, a site's as an integration's: who holds a port a page is to take. Read at each ask, allocates a set and nothing else. Never throws. */
     listenedPortsSync(): ReadonlySet<number>
     /** The TCP ports the listeners of every principal but `principal` and the integrations of its package (same origin) hold now: where a dial of `principal` to a port its declaration lists would reach a listener that is not its own. Read at each ask, allocates a set and nothing else. Never throws. */
