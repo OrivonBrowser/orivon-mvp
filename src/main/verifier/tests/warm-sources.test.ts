@@ -7,14 +7,16 @@ import { startNode } from '../warm-sources.js'
 
 afterEach(() => { resetLocalNodes() })
 
-it('connects to a node\'s port only while the node\'s page holds it: until then another program may be the one that answers', async () => {
+it('connects to a node\'s port once the node\'s page holds it, and not while it has yet to take it or cannot: another program may be the one that answers', async () => {
   let connections = 0
   const server = createServer((socket) => { connections += 1; socket.destroy() })
   await new Promise<void>((resolve) => { server.listen(0, '127.0.0.1', resolve) })
-  let state: 'starting' | 'ready' = 'starting'
+  let state: 'starting' | 'failed' | 'ready' = 'starting'
   const node = { state: () => ({ state }), endpoint: () => `http://127.0.0.1:${String((server.address() as AddressInfo).port)}`, refresh: () => false } as unknown as PageNode
   addLocalNode({ name: 'A node', node, row: 'row' })
 
+  startNode('row')
+  state = 'failed'
   startNode('row')
   await new Promise((resolve) => { setTimeout(resolve, 100) })
   expect(connections).toBe(0)
