@@ -107,11 +107,11 @@ export function createListen ({ deps, handleTable, ledger, canonical, socketAllo
       let listened: OpenedListener<S>
       let address: string | undefined
       try {
-        // T20, as `udpBind`'s own check (./net-udp.ts). A listener on loopback is reached from this computer alone, so an
-        // integration, whose connections go the system's own way, may hold one behind a proxy: a node serves its reads there.
-        const behindProxy = async (): Promise<boolean> => own === undefined ? await deps.proxyConfigured(GENERIC_PROXY_PROBE_URL) : scope === 'network' && await own.behindProxy()
-        if (!routed && await behindProxy()) {
-          throw fail('denied', 'a system proxy is configured; tcp.listen refuses to bypass it')
+        // T20, for a listener other devices reach. One on loopback is reached from this computer alone and sends nothing of its own,
+        // so nothing of it could go round a proxy: an app shows its own page there, and a node serves its reads.
+        const behindProxy = async (): Promise<boolean> => own === undefined ? await deps.proxyConfigured(GENERIC_PROXY_PROBE_URL) : await own.behindProxy()
+        if (!routed && scope === 'network' && await behindProxy()) {
+          throw fail('denied', 'a system proxy is configured; a listener other devices reach would go round it')
         }
         if (signal.aborted) throw fail('revoked', 'the grant authorising this listen was withdrawn')
         assertSameWay(stillRouted)

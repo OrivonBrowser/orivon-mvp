@@ -22,11 +22,11 @@ const DECLARED = 24_451
 const RANGE = ['24400-24500']
 const ownLoopbackPort = ownLoopbackPortCheck({ verifier: () => new Set(), nodes: () => new Set(), declared: () => [{ principal: NODE, lo: DECLARED, hi: DECLARED }], routeFront: () => false })
 
-async function holders (deps: Partial<CreateBrokerOptions>): Promise<Broker> {
+async function holders (deps: Partial<CreateBrokerOptions>, scope: 'local' | 'network' = 'local'): Promise<Broker> {
   const broker = createBroker(baseDeps({ ownLoopbackPort, ...deps }))
   for (const holder of [APP, NODE, PEER]) {
-    broker.registerApp(holder, manifestWith({ net: { tcp: { listen: { local: RANGE } }, udp: { bind: { local: RANGE } } } }))
-    await broker.grant(holder, 'tcp.listen.local', RANGE)
+    broker.registerApp(holder, manifestWith({ net: { tcp: { listen: { [scope]: RANGE } }, udp: { bind: { local: RANGE } } } }))
+    await broker.grant(holder, `tcp.listen.${scope}`, RANGE)
     await broker.grant(holder, 'udp.bind.local', RANGE)
   }
   return broker
@@ -307,11 +307,11 @@ describe('a held port goes through every check of a bind as any port does', () =
   it('answers a held port and a free one alike when a system proxy is configured, as denied, and opens nothing', async () => {
     const listen = vi.fn(async () => okListenedServer())
     const bind = vi.fn(async () => okUdpSocket())
-    const broker = await holders({ ownLoopbackPort: heldHere, proxyConfigured: async () => true, listen: skippingTaken.listen(listen), bind: skippingTaken.bind(bind) })
+    const broker = await holders({ ownLoopbackPort: heldHere, proxyConfigured: async () => true, listen: skippingTaken.listen(listen), bind: skippingTaken.bind(bind) }, 'network')
     for (const holder of [APP, PEER]) {
       const answers = [
-        await rejection(broker.net.listen(holder, { port: DECLARED })),
-        await rejection(broker.net.listen(holder, { port: FREE })),
+        await rejection(broker.net.listen(holder, { port: DECLARED, scope: 'network' })),
+        await rejection(broker.net.listen(holder, { port: FREE, scope: 'network' })),
         await rejection(broker.net.udpBind(holder, { port: DECLARED })),
         await rejection(broker.net.udpBind(holder, { port: FREE }))
       ].map(seenBy)
