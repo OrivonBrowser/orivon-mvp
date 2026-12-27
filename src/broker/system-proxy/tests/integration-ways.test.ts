@@ -46,16 +46,16 @@ describe('who the rule is for', () => {
   it('is every integration, by the kind of its principal, and no app: an app is refused behind a proxy as before', async () => {
     const proxy = await startConnectProxy({})
     const w = await world(via(http(proxy.port)), { deps: { proxyConfigured: async () => true } })
-    w.broker.registerApp(APP, manifestWith({ net: { tcp: { connect: ['*:*'], listen: { local: ['24000-24999'] } }, udp: { bind: { network: ['6881-6889'] } }, https: { connect: ['*:443'] } } }))
+    w.broker.registerApp(APP, manifestWith({ net: { tcp: { connect: ['*:*'], listen: { local: ['24000-24999'], network: ['24000-24999'] } }, udp: { bind: { network: ['6881-6889'] } }, https: { connect: ['*:443'] } } }))
     await w.broker.grant(APP, 'tcp.connect', ['*:*'])
     await w.broker.grant(APP, 'https.connect', ['*:443'])
-    await w.broker.grant(APP, 'tcp.listen.local', ['24000-24999'])
+    for (const scope of ['local', 'network'] as const) await w.broker.grant(APP, `tcp.listen.${scope}`, ['24000-24999'])
     await w.broker.grant(APP, 'udp.bind.network', ['6881-6889'])
     for (const attempt of [
       w.broker.net.connect(APP, { host: PEER, port: 4001 }),
       w.broker.net.connectSecure(APP, { host: 'a.test', port: 443 }),
       w.broker.net.lookup(APP, { hostname: 'a.test' }),
-      w.broker.net.listen(APP, { port: 24_001 }),
+      w.broker.net.listen(APP, { port: 24_001, scope: 'network' }),
       w.broker.net.udpBind(APP, { port: 6_881 })
     ]) expect((await failure(attempt)).code).toBe('denied')
     expect(w.asked).toEqual([])

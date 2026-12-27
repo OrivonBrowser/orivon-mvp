@@ -3,7 +3,7 @@
 **What lives here.** The way out of every connection of an integration that is on no tunnel: outside any proxy only where the system
 says so, through the proxy it names otherwise, and not at all when it cannot tell
 ([`ADR-0126`](../../../docs/decisions/ADR-0126-the-local-nodes-connect-the-way-the-systems-proxy-settings-say-and-ask-about-each-connection.md)).
-An app, a site and an extension are not here: behind a proxy their sockets are refused (`docs/architecture/security-model.md`, T20).
+An app, a site and an extension are not here: behind a proxy their sockets are refused, bar a TCP listener on loopback (`docs/architecture/security-model.md`, T20).
 
 | File | What it is |
 |---|---|
