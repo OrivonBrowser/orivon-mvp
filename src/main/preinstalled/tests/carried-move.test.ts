@@ -225,6 +225,28 @@ describe('a copy whose newer version runs a program on this computer', () => {
   })
 })
 
+describe('a copy that brings rows of its own to "Load sites from"', () => {
+  const reader = (name = 'Reader'): Integration => ({
+    type: 'protocol', id: 'reader', name, schemes: ['web3'], entry: 'reader.html',
+    loadRows: [{ record: 'web3', id: 'node', mode: 'on', source: 'Its node', note: 'checked' }, { record: 'web3', id: 'gateways', mode: 'ask', source: 'Its gateways', note: 'checked' }]
+  } as unknown as Integration)
+  const site = (version: string, name?: string) => ({ integrations: [reader(name)], files: { 'reader.html': `<!doctype html><title>${version}</title>` }, version })
+  const rows = (made: Rig) => made.integrations.entries().filter((entry) => !entry.builtIn).map((entry) => ({ id: entry.id, state: entry.state, name: entry.declaration?.name }))
+
+  it.each([['the same', undefined], ['another', 'Newer reader']])('moves to the build\'s files under %s declaration, each row in the mode the person gave it', async (_what, name) => {
+    const made = rig()
+    await firstStart(made, await build(['reader'], site('1.0.0')))
+    const held = rows(made)
+    expect(held.map((row) => row.id)).toEqual(['', '@web3.node', '@web3.gateways'].map((suffix) => `${ORIGIN}#reader${suffix}`))
+    made.integrations.change((entries) => setState(entries, { id: `${ORIGIN}#reader@web3.gateways`, key: 'web3' }, 'on', { enforced: true }))
+    const listed = await build(['reader'], site('1.1.0', name))
+    expect(await laterStart(made, listed)).toBe(true)
+    expect(noted).toEqual([])
+    expect(await made.bundles.pinnedHash(ORIGIN)).toBe(listed.site.bundleHash)
+    expect(rows(made)).toEqual(held.map((row) => ({ ...row, name: name ?? 'Reader', state: 'on' })))
+  })
+})
+
 describe('a copy whose newer version reaches the wallet as the held one did not', () => {
   const agent = (...codes: string[]): Integration => ({ type: 'ai-agent', id: 'helper', name: 'Helper', entry: 'agent.html', panel: 'panel.html', uses: codes.map((code) => ({ code, optional: code !== 'LLM_0_1', why: 'Needed.' })) }) as unknown as Integration
   const site = (declaration: Integration, version: string) => ({ integrations: [declaration], files: { 'agent.html': '<!doctype html>', 'panel.html': '<!doctype html>' }, version })
