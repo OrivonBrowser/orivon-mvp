@@ -317,7 +317,7 @@ export function createIntegrationHostSubsystem (): Subsystem {
       const nodes = createNodeStarts({
         entries: () => integrations.entries(),
         stageOf: (principal) => nodeStageOf({ runs: runsNow(principal), condition: kept.conditionOf(principal), state: kept.stateOf(principal), background: () => specOf(principal)?.background === true }),
-        listens: (principal, port) => ctx.broker?.app.listenPortsSync(principal).has(port) === true,
+        listens: (principal, port) => ctx.broker?.app.listenPortsSync(principal).has(ctx.broker.app.movedPortSync(principal, port) ?? port) === true,
         onUp: announceNodeUp,
         log: warn
       })

@@ -74,7 +74,7 @@ describe('the Swarm package\'s sockets', () => {
   const net = SWARM_NODE_DECLARATION.capabilities?.net
 
   it('asks to listen on loopback, on its API port and its peers\' port, and on no network port', () => {
-    expect(net?.tcp?.listen).toEqual({ local: [`${String(SWARM_API_PORT)}-${String(SWARM_P2P_PORT)}`] })
+    expect(net?.tcp?.listen).toEqual({ local: [String(SWARM_API_PORT), String(SWARM_P2P_PORT)] })
     const local = net?.tcp?.listen?.local ?? []
     for (const port of [SWARM_API_PORT, SWARM_P2P_PORT]) expect(checkBind(local, port).allowed, String(port)).toBe(true)
     for (const port of [22, 80, 8080, SWARM_API_PORT - 1, SWARM_P2P_PORT + 1]) expect(checkBind(local, port).allowed, String(port)).toBe(false)
