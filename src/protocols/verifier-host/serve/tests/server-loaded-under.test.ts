@@ -45,6 +45,7 @@ const mounted: Record<string, SiteRecord> = {
   'checked-lacking.eth': record(lacking({ servedFrom: { source: 'ipfs-node', checks: 'verified' } })),
   'secure-lacking.eth': record(lacking({ servedFrom: { source: 'https', checks: 'unchecked' } })),
   'unproven.eth': record(mount({ servedFrom: { source: 'ipfs-node', checks: 'verified' }, pointers: [{ step: 'contenthash', name: 'unproven.eth', pointer: ipfsContent(ROOT), provenance: { via: 'chain', block: 1, offchain: false, answeredBy: { id: 'n1', provider: 'Some node', proven: false } } }] })),
+  'keyed.eth': record(mount({ servedFrom: { source: READER, checks: 'unchecked', keyedBy: { id: READER, name: 'Reader' } } })),
   'mirror.eth': record(mount({ servedFrom: { source: MIRROR, checks: 'verified', checkedBy: { id: MIRROR, name: 'Mirror' } } })),
   'plain.eth': record(mount({ root: undefined, servedFrom: { source: 'http', checks: 'unprotected' }, ddoc: () => ({ status: 'unchecked', refusals: [] }) })),
   'secure.eth': record(mount({ root: undefined, servedFrom: { source: 'https', checks: 'unchecked' }, ddoc: () => ({ status: 'unchecked', refusals: [] }) }))
@@ -107,6 +108,16 @@ describe('how the files of a tab\'s page were served, said on the answers the ve
     expect((await get('reader.eth', { ...DOCUMENT, 'x-orivon-hold-unchecked': 'node' })).status).toBe(200)
     expect((await get('reader.eth', DOCUMENT)).status).toBe(200)
     expect((await get('checked.eth', hold)).status).toBe(200)
+  })
+
+  it('holds the page of a key its reader read in the same way, asking afresh at each document, and a document of it still says nothing of the host\'s own checked it', async () => {
+    const hold = { ...DOCUMENT, 'x-orivon-hold-unchecked': 'https' }
+    const shown = await get('keyed.eth', hold)
+    expect([shown.status, shown.headers[LOADED_UNDER_HEADER]]).toEqual([200, 'unchecked-https'])
+    ratedNow = () => false
+    expect((await get('keyed.eth', hold)).status).toBe(503)
+    expect((await get('keyed.eth', DOCUMENT)).status).toBe(200)
+    expect((await get('keyed.eth', { ...hold, 'sec-fetch-site': 'same-origin', 'sec-fetch-mode': 'no-cors', 'sec-fetch-dest': 'script' }, '/app.js')).status).toBe(200)
   })
 
   it('says it on the answer that tells the browser its copy is current, which is the page the tab then shows', async () => {
