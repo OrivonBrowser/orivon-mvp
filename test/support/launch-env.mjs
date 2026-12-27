@@ -153,6 +153,17 @@ export const withIpfsNodeStandIn = (current, node) => withStandIn(current, IPFS_
  */
 export const withSwarmNodeStandIn = (current, node) => withStandIn(current, SWARM_NODE_SERVER, node)
 
+/**
+ * The servers of a launch with the stand-in nodes its environment names in them. `ORIVON_TEST_SWARM_NODE` is for this alone and is taken out of `env`: the app reads no such variable.
+ * @param {Record<string, string | undefined>} env The environment the launch starts with; changed in place.
+ * @returns {string | undefined}
+ */
+export function takeNodeStandIns (env) {
+  const swarm = env['ORIVON_TEST_SWARM_NODE']
+  delete env['ORIVON_TEST_SWARM_NODE']
+  return withSwarmNodeStandIn(withIpfsNodeStandIn(env['ORIVON_TEST_INTEGRATION_SERVERS'], env['ORIVON_TEST_IPFS_NODE']), swarm)
+}
+
 /** @param {string | undefined} current @param {string} server @param {string | undefined} node @returns {string | undefined} */
 function withStandIn (current, server, node) {
   let servers = {}
