@@ -1,6 +1,6 @@
 import type { Hex } from 'viem'
 import { ZERO_ADDRESS, hashOf, sameAddress } from './hex.js'
-import { CHILD_CONTENT, FORWARD_KEY, LIMO_WRAPPER, OG_CONTENT_KEY, OG_FORWARD, REGISTRY_CONTENT, TOPICS, WRAPPER } from './pins.js'
+import { CHILD_CONTENT, FORWARD_KEY, LAUNCHERS, LIMO_WRAPPER, OG_CONTENT_KEY, OG_FORWARD, REGISTRY_CONTENT, TOPICS, WRAPPER } from './pins.js'
 import type { Position } from './pins.js'
 import { SETTERS } from './registry-calls.js'
 import type { RegistryCall } from './registry-calls.js'
@@ -8,7 +8,8 @@ import type { RegistryCall } from './registry-calls.js'
 // The freshness rule of a name's records, over the reads of one block and the logs of the name. A record counts only while no one but the
 // present holder could have written it, and no contract here says who did, so the logs say it. A text record of the 2022 resolver counts when
 // the controller is the holder (or there is none) and the latest log of that key carries the value now stored, after the latest change of
-// holder and after the latest controller change. The registry's own `content` slot counts when the latest direct `setContent` of the value now
+// holder and after the latest controller change; a write before that change of holder counts too when a pinned launcher handed the name over in
+// the write's own transaction. The registry's own `content` slot counts when the latest direct `setContent` of the value now
 // stored came after the latest change of holder or was sent by the holder, and for a name in the OG.LIMO wrapper also when the wrapper's own
 // write of that value came after the latest change of holder. A text of the OG Resolver counts when the name never changed hands, or its write
 // came after the latest change. A sub-name's registrar content counts when written after the holder took the parent. Every doubt refuses.
@@ -162,6 +163,21 @@ export function nameLogsOf (found: readonly LogLike[], moved: readonly LogLike[]
 export const latestWrite = (logs: NameLogs, name: string): LogLike | null =>
   latest(logs.setText.filter((log) => is(log.topics[0] ?? '', TOPICS.setTextRecord) && is(log.topics[2] ?? '', hashOf(name))))
 
+const TRANSACTION_HASH = /^0x[0-9a-f]{64}$/i
+
+/** The transfer by which a pinned launcher gave the name to `holder`, or null: the latest transfer of the token is to the holder and from a launcher. */
+export function launchOf (logs: NameLogs, holder: string): LogLike | null {
+  const moved = latest(logs.wrapperTransfers.filter((log) => is(log.topics[0] ?? '', TOPICS.transfer)))
+  if (moved === null || !is(moved.topics[2] ?? '', addressTopic(holder))) return null
+  return LAUNCHERS.some((launcher) => is(moved.topics[1] ?? '', addressTopic(launcher))) ? moved : null
+}
+
+/** Whether `written` is a log of the launch's own transaction. A log with no whole transaction hash is of none. */
+export function writtenInLaunch (written: LogLike, launch: LogLike | null): boolean {
+  const hash = launch?.transactionHash
+  return launch !== null && hash !== undefined && TRANSACTION_HASH.test(hash) && written.blockNumber === launch.blockNumber && written.transactionHash?.toLowerCase() === hash.toLowerCase()
+}
+
 /**
  * Who holds the name, by who the registry says owns the root key: an account holds its name and has no sub-names; the 2022 wrapper's name is
  * held by its token's holder, and so is the sub-name its child registrar serves; the OG.LIMO wrapper's names, root or sub, are held by the
@@ -303,6 +319,7 @@ export function evaluateFreshness (key: string, reads: NameReads, logs: NameLogs
   const controllerOk = reads.controller !== null && (sameAddress(reads.controller, ZERO_ADDRESS) || sameAddress(reads.controller, holder))
   const changes = wrapped ? transfers(holder) : logs.registryChanged.filter(changesHolder)
   const holderChange = latest(changes)
+  const launch = wrapped ? launchOf(logs, holder) : null
   const controllerChange = latest(logs.newController.filter((log) => is(log.topics[0] ?? '', TOPICS.newController)))
   for (const [name, value] of Object.entries(reads.values)) {
     if (value === null || value === '') {
@@ -316,7 +333,7 @@ export function evaluateFreshness (key: string, reads: NameReads, logs: NameLogs
     else if (written === null) reason = 'no-SetTextRecord-log'
     else if (!is(written.topics[3] ?? '', hashOf(value))) reason = 'latest-log-carries-another-value'
     else if (holderChange === null) reason = 'no-holder-change-log'
-    else if (place(written) <= place(holderChange)) reason = 'set-before-the-last-holder-change'
+    else if (place(written) <= place(holderChange) && !writtenInLaunch(written, launch)) reason = 'set-before-the-last-holder-change'
     else if (controllerChange !== null && place(written) <= place(controllerChange)) reason = 'set-before-the-last-NewController'
     keys[name] = { counts: reason === 'passes', reason, value, writtenAt: written === null ? null : { block: written.blockNumber, logIndex: written.logIndex } }
     if (reason === 'passes') records.push(name)

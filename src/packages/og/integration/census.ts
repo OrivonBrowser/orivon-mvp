@@ -2,8 +2,8 @@ import type { Hex } from 'viem'
 import { ZERO_ADDRESS, sameAddress, hashOf } from './hex.js'
 import { CENSUS_KEYS, TOPICS } from './pins.js'
 import type { Position } from './pins.js'
-import { addressTopic, evaluateFreshness, holderOf, idTopic, latest, latestContentWrite, latestWrite } from './freshness.js'
-import type { LimoLogs, LogPlace, NameLogs, NameReads } from './freshness.js'
+import { addressTopic, evaluateFreshness, holderOf, idTopic, latest, latestContentWrite, latestWrite, launchOf, writtenInLaunch } from './freshness.js'
+import type { LimoLogs, LogLike, LogPlace, NameLogs, NameReads } from './freshness.js'
 
 // The census: what a name's records and history looked like at the block the bundle was cut at (its checkpoint). Scanning a
 // name's logs from 2015 costs tens of thousands of node calls, so the bundle carries the answer up to the checkpoint and
@@ -49,6 +49,16 @@ export interface NameEntry {
   /** The registry's slot, null when it was empty. */
   readonly registry: RegistryEntry | null
   readonly keys: Readonly<Record<string, KeyEntry>>
+  /** For a name a launcher handed to its holder: that transfer, and the keys whose latest write was in its transaction. */
+  readonly launch?: LaunchEntry
+}
+
+/** The transfer of a name's token by a launcher, as far as the freshness rule needs it besides its place (`holderChange`). */
+export interface LaunchEntry {
+  /** The launcher's address. */
+  readonly from: string
+  readonly transactionHash: string
+  readonly keys: readonly string[]
 }
 
 /** A name of the OG.LIMO wrapper (`me.jblay`) with a record there at the checkpoint. */
@@ -146,7 +156,10 @@ export function mergedLogs ({ key, reads, entry, wrapped: limoEntry = null, chil
   const { holder, wrapped, limo, child: isChild } = holderOf(key, reads)
   if (holder === null) return logs
   const id = String(reads.nameToId)
-  const transfer = (at: Position | null | undefined): void => { logs.wrapperTransfers.push({ ...placeAt(at, checkpoint), topics: [TOPICS.transfer, ZERO_TOPIC, addressTopic(holder), idTopic(id)] }) }
+  const transfer = (at: Position | null | undefined, launch?: LaunchEntry): void => {
+    const from = launch === undefined ? { topic: ZERO_TOPIC } : { topic: addressTopic(launch.from), transactionHash: launch.transactionHash }
+    logs.wrapperTransfers.push({ ...placeAt(at, checkpoint), topics: [TOPICS.transfer, from.topic, addressTopic(holder), idTopic(id)], ...(from.transactionHash === undefined ? {} : { transactionHash: from.transactionHash }) })
+  }
   if (isChild) {
     if (child === null || sameAddress(child.holder, holder)) transfer(child?.transfer)
     // A record of another registrar than the one the name has now says nothing of this one.
@@ -158,7 +171,7 @@ export function mergedLogs ({ key, reads, entry, wrapped: limoEntry = null, chil
   else {
     const sameHolder = entry === null || (sameAddress(entry.holder, holder) && entry.wrapped === wrapped && (!wrapped || entry.id === id))
     if (sameHolder) {
-      if (wrapped) transfer(entry?.holderChange)
+      if (wrapped) transfer(entry?.holderChange, entry?.launch)
       else logs.registryChanged.push({ ...placeAt(entry?.holderChange, checkpoint), topics: [TOPICS.changed, key] })
     }
   }
@@ -169,7 +182,9 @@ export function mergedLogs ({ key, reads, entry, wrapped: limoEntry = null, chil
   }
   if (entry.newController !== null) logs.newController.push({ blockNumber: entry.newController.block, logIndex: entry.newController.logIndex, topics: [TOPICS.newController, key, ZERO_TOPIC] })
   for (const [name, one] of Object.entries(entry.keys)) {
-    if (one.log !== null) logs.setText.push({ blockNumber: one.log.block, logIndex: one.log.logIndex, topics: [TOPICS.setTextRecord, key, hashOf(name), one.log.valueHash] })
+    if (one.log === null) continue
+    const transactionHash = entry.launch?.keys.includes(name) === true ? entry.launch.transactionHash : undefined
+    logs.setText.push({ blockNumber: one.log.block, logIndex: one.log.logIndex, topics: [TOPICS.setTextRecord, key, hashOf(name), one.log.valueHash], ...(transactionHash === undefined ? {} : { transactionHash }) })
   }
   return logs
 }
@@ -203,6 +218,7 @@ export function censusEntryOf (key: Hex, reads: NameReads, logs: NameLogs): Name
     ? null
     : { value: slot.value, set, counts: slot.counts, reason: slot.reason }
   if (Object.keys(keys).length === 0 && registry === null) return null
+  const launch = launchEntryOf(verdict.wrapped ? launchOf(logs, verdict.holder) : null, logs, Object.keys(keys))
   return {
     holder: verdict.holder,
     wrapped: verdict.wrapped,
@@ -210,8 +226,19 @@ export function censusEntryOf (key: Hex, reads: NameReads, logs: NameLogs): Name
     holderChange: verdict.holderChange ?? null,
     newController: verdict.controllerChange ?? null,
     registry,
-    keys
+    keys,
+    ...(launch === null ? {} : { launch })
   }
+}
+
+/** What the census keeps of a launch: null when there is none, or no key's latest write was in it. */
+function launchEntryOf (launch: LogLike | null, logs: NameLogs, keys: readonly string[]): LaunchEntry | null {
+  const written = keys.filter((name) => {
+    const write = latestWrite(logs, name)
+    return write !== null && writtenInLaunch(write, launch)
+  })
+  if (launch === null || written.length === 0) return null
+  return { from: `0x${(launch.topics[1] ?? '').slice(-40).toLowerCase()}`, transactionHash: launch.transactionHash ?? '', keys: written }
 }
 
 const position = (log: LogPlace): Position => ({ block: log.blockNumber, logIndex: log.logIndex })
