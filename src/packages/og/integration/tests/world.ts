@@ -42,7 +42,7 @@ export interface RegistrarState { code: string, parent: string, content: Record<
 
 /** The transaction behind a log, as a node would give it: `to` is the registry unless said, `input` is hexadecimal. */
 export interface WorldCall { to?: string, from?: string, input: string }
-export interface WorldLog { address: string, blockNumber: number, logIndex: number, topics: string[], data?: string, call?: WorldCall }
+export interface WorldLog { address: string, blockNumber: number, logIndex: number, topics: string[], data?: string, call?: WorldCall, transactionHash?: string }
 export interface World {
   head: number
   names: Record<string, NameState>
@@ -80,7 +80,7 @@ const ogResolverAbi = parseAbi(['function recordVersion(bytes32) view returns (u
 const registrarAbi = parseAbi(['function parent() view returns (bytes32)', 'function content(bytes32) view returns (bytes32)'])
 
 /** The hash of the transaction behind a log: one transaction for each place in a block, as the world makes them. */
-export const transactionHashOf = (log: { blockNumber: number, logIndex: number }): string => `0x${log.blockNumber.toString(16).padStart(48, '0')}${log.logIndex.toString(16).padStart(16, '0')}`
+export const transactionHashOf = (log: { blockNumber: number, logIndex: number, transactionHash?: string }): string => log.transactionHash ?? `0x${log.blockNumber.toString(16).padStart(48, '0')}${log.logIndex.toString(16).padStart(16, '0')}`
 
 /** The first block of a world whose blocks were spread: after the resolver proxy's creation, so a census can be cut over it. */
 export const FIRST_BLOCK = 16_000_000
