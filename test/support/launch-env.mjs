@@ -131,6 +131,8 @@ export function defaultRowsOff (env) {
 
 /** The port the IPFS package's node listens on and its page and reader connect to (src/packages/ipfs/node/declaration.ts `NODE_API_PORT`). */
 const IPFS_NODE_SERVER = 'localhost:24451'
+/** The same for the Swarm package's node (src/packages/swarm/integration/declaration.ts `SWARM_API_PORT`). */
+const SWARM_NODE_SERVER = 'localhost:14633'
 
 /**
  * The value of `ORIVON_TEST_INTEGRATION_SERVERS` once a spec's stand-in IPFS node is in it: a spec that stands a node in for the verifier host (`ORIVON_TEST_IPFS_NODE`, a loopback URL) has it
@@ -140,14 +142,26 @@ const IPFS_NODE_SERVER = 'localhost:24451'
  * @param {string | undefined} node
  * @returns {string | undefined}
  */
-export function withIpfsNodeStandIn (current, node) {
+export const withIpfsNodeStandIn = (current, node) => withStandIn(current, IPFS_NODE_SERVER, node)
+
+/**
+ * The same for a spec's stand-in Swarm node (`ORIVON_TEST_SWARM_NODE`, a loopback URL). It listens on the very port the package's node would, as a program outside the browser, and the broker never lets a
+ * package's dial to its own port reach one (src/broker/capabilities/package-ports.ts): naming it here is what makes it the node of the run.
+ * @param {string | undefined} current
+ * @param {string | undefined} node
+ * @returns {string | undefined}
+ */
+export const withSwarmNodeStandIn = (current, node) => withStandIn(current, SWARM_NODE_SERVER, node)
+
+/** @param {string | undefined} current @param {string} server @param {string | undefined} node @returns {string | undefined} */
+function withStandIn (current, server, node) {
   let servers = {}
   try {
     const parsed = current === undefined || current === '' ? {} : JSON.parse(current)
     if (typeof parsed === 'object' && parsed !== null && !Array.isArray(parsed)) servers = parsed
   } catch { /* a value that is not JSON holds nothing */ }
   const port = loopbackPort(node)
-  if (port !== undefined && !Object.hasOwn(servers, IPFS_NODE_SERVER)) servers = { ...servers, [IPFS_NODE_SERVER]: port }
+  if (port !== undefined && !Object.hasOwn(servers, server)) servers = { ...servers, [server]: port }
   return Object.keys(servers).length === 0 ? current : JSON.stringify(servers)
 }
 
