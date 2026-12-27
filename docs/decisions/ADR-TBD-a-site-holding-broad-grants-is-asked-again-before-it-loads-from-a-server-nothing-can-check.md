@@ -31,8 +31,7 @@ cover scripts that only a server vouches for, and the server can change them at 
 - **Once per grant.** A grant the person confirmed is not asked about again, however often the site loads from a server.
   A confirmation names a grant by its kind and patterns and lasts until Delete or Clear browsing data, even across a
   revoke: a grant given since with other patterns or of another kind is new and is asked about when it is held, and one
-  revoked and given again with the same patterns is still confirmed. On a page of a claimed scheme, whose origin another
-  integration can come to serve, a confirmation also names the integration that served it and holds only while that one does.
+  revoked and given again with the same patterns is still confirmed. The hold is for a web server's own files: a page an integration serves is never held.
 - **When it asks.** Only in a tab showing the site. A background check of a site with no tab asks nothing and changes no
   grant, and is asked when the site is opened. A question being answered is not asked twice; a page load that starts under
   an open question closes it as Not now and is asked about once that is done.

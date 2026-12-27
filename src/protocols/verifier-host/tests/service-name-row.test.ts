@@ -41,7 +41,6 @@ function deps (reader: IpfsWorld): HostDeps & { posted: FromHost[] } {
     resolveHost: async () => ['93.184.216.34'],
     post: reader.post((message: FromHost) => { posted.push(message) }),
     fixturesAllowed: false,
-    readerCounts: async () => true,
     directFetch: async () => { throw new Error('no direct fetch in this test') },
     ccipFetch: async () => { throw new Error('no CCIP fetch in this test') },
     recordFetch: async () => { throw new Error('no record fetch in this test') },
@@ -69,9 +68,9 @@ function answering (host: RunningHost, posted: readonly FromHost[], reply: unkno
   }, 2))
 }
 
-async function get (running: Pick<RunningHost, 'port' | 'routePorts'>, host: string, route?: TunnelRoute): Promise<{ status: number, body: string }> {
+async function get (running: Pick<RunningHost, 'port' | 'routePorts'>, host: string, route?: TunnelRoute, headers: Record<string, string> = {}): Promise<{ status: number, body: string }> {
   return await new Promise((resolve, reject) => {
-    request({ host: '127.0.0.1', port: portFor(running, route), path: '/', servername: host, rejectUnauthorized: false, headers: { host, 'x-orivon-partition': `https://${host}` } }, (res) => {
+    request({ host: '127.0.0.1', port: portFor(running, route), path: '/', servername: host, rejectUnauthorized: false, headers: { host, 'x-orivon-partition': `https://${host}`, ...headers } }, (res) => {
       let body = ''
       res.on('data', (c: Buffer) => { body += c.toString() })
       res.on('end', () => { resolve({ status: res.statusCode ?? 0, body }) })
@@ -109,6 +108,17 @@ describe('the host reading a .eth name through its row', () => {
     const proven = await started({}, answerOf({ proven: true, block: 7 }))
     await get(proven.host, 'named.eth')
     expect(proofOfPointer(await provenanceOf(proven.host))).toMatchObject({ via: 'integration', provider: 'ENS (installed resolver)', proven: true, block: 7 })
+  })
+
+  it('asks main nothing about any row between the name\'s answer and the page\'s first byte, and takes the row\'s own word that it proved the name', async () => {
+    const { host, made } = await started({}, answerOf({ proven: true, block: 7 }))
+    // A site with a broad grant is held from a name nothing proves: this one the installed row proved, and that stands whatever anyone rates the row.
+    expect(await get(host, 'named.eth', undefined, { 'x-orivon-hold-unchecked': 'node' })).toEqual({ status: 200, body: '<h1>named</h1>' })
+    expect(codeCalls(made.posted)).toHaveLength(1)
+    // Everything the host said to main on the way: the name asked of its row, the pages that read its content, and what the host tells main to keep. None of it asks about a row.
+    const told = ['listening', 'code-call', 'code-wait', 'code-cancel', 'gather-call', 'gather-cancel', 'name-proved', 'name-scheme', 'load-progress', 'source-held']
+    expect(made.posted.map((message) => message.type).filter((type) => !told.includes(type))).toEqual([])
+    expect(made.posted.map((message) => message.type)).not.toContain('source-held')
   })
 
   it('drops a reply to a call that is not open, which a host that is not waiting cannot be confused by', async () => {

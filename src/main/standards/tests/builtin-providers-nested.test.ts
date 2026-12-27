@@ -37,7 +37,7 @@ async function failure (promise: Promise<unknown>): Promise<string> {
 function calls (verifier: ReturnType<typeof verifierOf>, env: BuiltinEnvironment): Array<{ name: string, run: () => Promise<unknown>, host: ReturnType<typeof vi.fn>, origin: (call: unknown[]) => unknown }> {
   const at = (index: number) => (call: unknown[]): unknown => call[index]
   return [
-    { name: 'record fetch', run: async () => await createDataFetchProvider(verifier, env, async () => true).call('DATA_GATHERING_0_1', 'fetch', ['arw', TXID], ctx), host: verifier.verifierRecordFetch, origin: at(6) }
+    { name: 'record fetch', run: async () => await createDataFetchProvider(verifier, env).call('DATA_GATHERING_0_1', 'fetch', ['arw', TXID], ctx), host: verifier.verifierRecordFetch, origin: at(6) }
   ]
 }
 
@@ -52,7 +52,7 @@ describe('a read an integration makes inside a call', () => {
 
   it('keeps the integration as the principal whose space the work happens in', async () => {
     const verifier = verifierOf()
-    await createDataFetchProvider(verifier, envFor({ caller: RESOLVER, onBehalfOf: SHOP }), async () => true).call('DATA_GATHERING_0_1', 'fetch', ['arw', TXID], ctx)
+    await createDataFetchProvider(verifier, envFor({ caller: RESOLVER, onBehalfOf: SHOP })).call('DATA_GATHERING_0_1', 'fetch', ['arw', TXID], ctx)
     expect(verifier.verifierRecordFetch.mock.calls[0]?.[0]).toBe(RESOLVER)
   })
 
@@ -81,7 +81,7 @@ describe('a read an integration makes inside a call', () => {
     const verifier = verifierOf()
     const asked: string[] = []
     const env = envFor({ caller: RESOLVER, onBehalfOf: SHOP }, (origin) => { asked.push(origin); return false })
-    await createDataFetchProvider(verifier, env, async () => true).call('DATA_GATHERING_0_1', 'fetch', ['arw', TXID], ctx)
+    await createDataFetchProvider(verifier, env).call('DATA_GATHERING_0_1', 'fetch', ['arw', TXID], ctx)
     expect(asked).toEqual(['https://resolver.example', SHOP])
   })
 

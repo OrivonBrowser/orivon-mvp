@@ -84,12 +84,10 @@ export interface OrivonFetchResponse extends Response {
    * True only when the bytes were checked against the content address the
    * name or the scheme named (an `ipfs://` or `bzz://` reference, or a name's
    * content record), by Orivon or by the reader that serves that kind of
-   * address, and no Web3 Score provider the person has on rates that reader
-   * Level 1. Orivon checks what its own sources read. For a kind of address
+   * address. Orivon checks what its own sources read. For a kind of address
    * whose reader is an integration, the reader's own check of the bytes is
-   * the check: it counts when nobody has rated the reader, or a provider
-   * rated it Level 2 or above, and never when a provider rated it Level 1.
-   * Either way every byte the body delivers was checked before it was
+   * the check, and how a Web3 Score provider rates the reader changes nothing
+   * here. Either way every byte the body delivers was checked before it was
    * delivered. A check that fails before the head
    * rejects the call. A file
    * too large for the browser to hold is checked block by block as it

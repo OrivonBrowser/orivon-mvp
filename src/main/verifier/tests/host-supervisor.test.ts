@@ -644,21 +644,6 @@ describe('HostSupervisor, for the questions the host asks about the addresses of
     hosts[0]?.answer({ type: 'address-lookup', id: 2 })
     expect(heard).toEqual([[1, 'gateway.example']])
   })
-
-  it('passes on a question about a reader\'s word with its number and row, and drops a malformed one', () => {
-    const hosts: FakeHost[] = []
-    const heard: Array<[number, string]> = []
-    const supervisor = new HostSupervisor({
-      fork: () => { const h = new FakeHost(); hosts.push(h); return h },
-      config: () => CONFIG,
-      events: { listening: () => {}, down: () => {}, nameScheme: () => {}, readerWord: (id, row) => heard.push([id, row]) }
-    })
-    supervisor.start()
-    hosts[0]?.answer({ type: 'reader-word', id: 1, row: 'https://reader.example#ipfs@ipfs' })
-    hosts[0]?.answer({ type: 'reader-word', id: 'one', row: 'https://reader.example#ipfs@ipfs' })
-    hosts[0]?.answer({ type: 'reader-word', id: 2 })
-    expect(heard).toEqual([[1, 'https://reader.example#ipfs@ipfs']])
-  })
 })
 
 describe('HostSupervisor: a host told to leave before it has spawned', () => {

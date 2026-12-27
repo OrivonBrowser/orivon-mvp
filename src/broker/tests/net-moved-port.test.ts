@@ -56,6 +56,16 @@ describe('a declared port another program holds is moved', () => {
     expect(broker.app.movedPortSync(NODE, PORT), 'forgotten with its listener').toBeUndefined()
   })
 
+  it('does so for a node on a tunnel too, whose package reaches it on this computer and not through the tunnel', async () => {
+    const throughRoute = vi.fn(async () => await Promise.reject(new Error('not used')))
+    const { broker, dial } = await world({ routeFor: () => ({ kind: 'test', connect: throughRoute }) as never })
+    expect((await broker.net.listen(NODE, { port: PORT, scope: 'local' })).localPort).toBe(PORT)
+    expect(broker.app.movedPortSync(NODE, PORT)).toBe(FREE)
+    await broker.net.connect(READER, { host: 'localhost', port: PORT })
+    expect(dialsOf(dial)).toEqual([[['127.0.0.1'], FREE]])
+    expect(throughRoute).not.toHaveBeenCalled()
+  })
+
   it.each([
     ['a range', nodeCaps([`${String(PORT)}-${String(PORT + 1)}`])],
     ['a port no principal of the package dials, which outsiders reach by its number', nodeCaps([String(PORT)], ['localhost:11434'])]

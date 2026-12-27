@@ -20,7 +20,6 @@ import type { RelayFromHost, RelayToHost } from './relay-protocol.js'
 import type { LoadProgressNotice, SourceHeldNotice } from './load-notices-protocol.js'
 import type { CallProgressMessage } from './call-progress-protocol.js'
 import type { AddressAnswer, AddressLookupAsk, ProxyAnswer, ProxyLookupAsk } from './address-lookup-protocol.js'
-import type { ReaderWordAnswer, ReaderWordAsk } from './reader-word-protocol.js'
 
 export * from './gather-protocol.js'
 export * from './code-call-protocol.js'
@@ -34,7 +33,6 @@ export * from './relay-protocol.js'
 export * from './load-notices-protocol.js'
 export * from './call-progress-protocol.js'
 export * from './address-lookup-protocol.js'
-export * from './reader-word-protocol.js'
 
 /** The longest URL a pointer may carry, as a browser's own address limit is. */
 export const MAX_POINTER_URL = 2048
@@ -332,8 +330,6 @@ export interface HostReplies {
     readonly identity: string
     /** The name of the row that served, for the person's Uses page; main strips it before a page is answered. */
     readonly servedBy?: string
-    /** The row of the installed reader whose word is the only check of the bytes (`ServedFrom.checkedBy`), when it is: main asks how that reader is rated before it tells the page the content was checked, and strips it with `servedBy`. */
-    readonly checkedBy?: string
   }>
 }
 
@@ -364,7 +360,6 @@ export type ToHost =
   | RelayToHost
   | AddressAnswer
   | ProxyAnswer
-  | ReaderWordAnswer
 
 export type FromHost =
   | { readonly type: 'listening', readonly fingerprint: string }
@@ -404,4 +399,3 @@ export type FromHost =
   | RelayFromHost
   | AddressLookupAsk
   | ProxyLookupAsk
-  | ReaderWordAsk

@@ -32,11 +32,4 @@ describe('isHostReplyValue, for the reader whose word checked a site\'s bytes', 
     const fits = { source: reader, checks: 'verified' as const, checkedBy: { id: reader, name: 'IPFS Mynet reader' } }
     expect(clampServedFrom(fits)).toBe(fits)
   })
-
-  it('takes the reader a read of a record names as a row id of the caps and nothing else, so a row too long to rate fails the read', () => {
-    const fetched = { ok: true, bytes: new Uint8Array(4), identity: 'cid:bafy' }
-    expect(isHostReplyValue('record-fetch', fetched)).toBe(true)
-    expect(isHostReplyValue('record-fetch', { ...fetched, checkedBy: reader })).toBe(true)
-    for (const checkedBy of ['', 'x'.repeat(513), 5]) expect(isHostReplyValue('record-fetch', { ...fetched, checkedBy }), String(checkedBy)).toBe(false)
-  })
 })

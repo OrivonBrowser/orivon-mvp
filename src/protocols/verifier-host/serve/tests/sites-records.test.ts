@@ -19,7 +19,7 @@ const CID = 'bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi'
 const PAGE = 'code:https://app.example'
 const OTHER = 'code:https://other.example'
 const record: NameRecord = { type: 'contenthash', pointer: ipfsContent(CID), provenance: { via: 'address' } }
-const load: FixedLoad = { names: { name: CID, resolver: 'address', records: [record] }, party: 'fetch for app.example', readerCounts: async () => true }
+const load: FixedLoad = { names: { name: CID, resolver: 'address', records: [record] }, party: 'fetch for app.example' }
 const LABEL = `record:ipfs:cid:${CID}`
 
 interface Mount { readonly name: string, readonly partition: string | undefined, readonly hints: MountHints | undefined }

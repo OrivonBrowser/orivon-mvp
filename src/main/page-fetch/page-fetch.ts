@@ -51,8 +51,6 @@ export interface PageFetchDeps<Session> {
   readonly decideBeforeSend: (session: Session, host: string) => Promise<NameDecision | undefined>
   /** The fence and the checked send for a hop on a name the engine decides (`createReadRoute`). */
   readonly publicRead: (hop: Hop<Session>) => ReadRoute
-  /** Whether the word of the installed reader behind `row`, which the verifier named as the only check of the bytes, counts as that check now: how the person's Web3 Score providers rate it (`readerWordCounts`). Asked on each read. */
-  readonly readerCounts: (row: string) => Promise<boolean>
   /** The ports beside the scheme's own the fence lets through: none outside a test build. */
   readonly extraPorts?: () => readonly string[]
   /** For a test: the head deadline and the body's silence, in place of the limits. */
@@ -144,13 +142,9 @@ export function createPageFetch<Session> (deps: PageFetchDeps<Session>): PageFet
           planned = planHop(location, planned.url, planDeps)
           continue
         }
-        // A reader's word is the check only while no provider rates that reader Level 1; a failure of the question ends the read as any other step of it does.
-        const checked = answer.checked && answer.checkedBy !== undefined
-          ? await raceAbort(deps.readerCounts(answer.checkedBy), reading.signal, () => new Error('the read was ended'))
-          : answer.checked
         clearTimeout(headTimer)
         const abort = (): void => { end.ended = true; reading.abort() }
-        const head = { status: answer.status, statusText: answer.statusText, headers: answer.headers, url: answer.url, redirected: answer.redirected, checked }
+        const head = { status: answer.status, statusText: answer.statusText, headers: answer.headers, url: answer.url, redirected: answer.redirected, checked: answer.checked }
         if (!answer.hasBody || response.body === null) {
           await response.body?.cancel().catch(() => undefined)
           release()

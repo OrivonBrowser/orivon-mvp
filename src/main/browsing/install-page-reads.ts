@@ -31,6 +31,6 @@ export function installPageReads (
   // `orivon.trust.mark` and the `<orivon-mark>` element read this same lookup, so one origin spends one allowance on both.
   publishWebsiteMark(ctx, async (origin, of, way) => resultOf(await websiteScore.markFor(origin, of, way)))
   publishPageMark(ctx, websiteScore.markFor)
-  installPageFetch(ctx, shell.settings, shell.scoreProvider)
+  installPageFetch(ctx, shell.settings)
   return websiteScore
 }

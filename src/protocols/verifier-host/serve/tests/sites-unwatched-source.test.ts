@@ -53,8 +53,8 @@ describe('Sites: which mounts an installed source is asked for lines', () => {
     await sites.get('b.eth', P)
     asks.length = 0
     await sites.proveNow('b.eth', P)
-    // A fixed load is answered only with content that was checked, and an installed reader's word counts as the check only where `readerCounts` says the person's providers rate it enough.
-    await sites.getRecords('e', { names: { name: 'e', records: [record], resolver: 'fixed' } as never, party: 'someone', readerCounts: async () => true }, P)
+    // A fixed load is answered only with content that was checked: an installed reader's word is the check.
+    await sites.getRecords('e', { names: { name: 'e', records: [record], resolver: 'fixed' } as never, party: 'someone' }, P)
     await sites.get('f.eth', undefined, false, true)
     await sites.latest('g.eth', undefined)
     expect(mounts(asks)).toHaveLength(4)

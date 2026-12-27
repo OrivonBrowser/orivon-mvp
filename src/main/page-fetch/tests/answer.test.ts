@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest'
-import { CHECKED_BY_HEADER, CONTENT_ROOT_HEADER, FAILURE_HEADER, LOADED_UNDER_HEADER, VERIFIER_PAGE_HEADER } from '../../../loader/fetch/content-root.js'
+import { CONTENT_ROOT_HEADER, FAILURE_HEADER, LOADED_UNDER_HEADER, VERIFIER_PAGE_HEADER } from '../../../loader/fetch/content-root.js'
 import { IPFS_DECLARATION } from '../../../packages/ipfs/integration/declaration.js'
 import { ADDRESSES } from '../../../protocols/address.js'
 import { errorPageHeaders } from '../../../protocols/verifier-host/serve/error-pages.js'
@@ -29,22 +29,6 @@ describe('an answer that is the content', () => {
     expect(readAnswer(head(), 'content')).toMatchObject({ checked: false })
     for (const decision of ['address', 'engine', undefined] as const) {
       expect(readAnswer(head({ headers: { [LOADED_UNDER_HEADER]: 'checked' } }), decision), String(decision)).toMatchObject({ kind: 'response', checked: false })
-    }
-  })
-
-  it('names the reader whose word is the check of the bytes, decoded, only for a checked answer under the decision content', () => {
-    const row = 'https://reader.example#ipfs@ipfs'
-    const named = { [LOADED_UNDER_HEADER]: 'checked', [CHECKED_BY_HEADER]: encodeURIComponent(row) }
-    expect(readAnswer(head({ headers: named }), 'content')).toMatchObject({ checked: true, checkedBy: row })
-    expect(readAnswer(head({ headers: { [LOADED_UNDER_HEADER]: 'checked' } }), 'content')).not.toHaveProperty('checkedBy')
-    expect(readAnswer(head({ headers: { ...named, [LOADED_UNDER_HEADER]: 'unchecked-https' } }), 'content')).toMatchObject({ checked: false })
-    expect(readAnswer(head({ headers: { ...named, [LOADED_UNDER_HEADER]: 'unchecked-https' } }), 'content')).not.toHaveProperty('checkedBy')
-    for (const decision of ['address', 'engine', undefined] as const) expect(readAnswer(head({ headers: named }), decision), String(decision)).toMatchObject({ checked: false })
-  })
-
-  it('is never checked under a reader the verifier named in a way that is no row', () => {
-    for (const bad of ['%E0%A4%A', '', 'x'.repeat(513)]) {
-      expect(readAnswer(head({ headers: { [LOADED_UNDER_HEADER]: 'checked', [CHECKED_BY_HEADER]: bad } }), 'content'), bad.slice(0, 12)).toMatchObject({ kind: 'response', checked: false })
     }
   })
 

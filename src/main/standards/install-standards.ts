@@ -51,7 +51,6 @@ import type { CredentialVault } from '../keyring/credential-vault.js'
 import { installWebFetch } from './install-web-fetch.js'
 import { createRegistryProviders } from './registry-providers.js'
 import { protocolRowsOfContext } from '../verifier/protocol-trust.js'
-import { readerWordCounts, useReaderWordRule } from '../verifier/reader-word.js'
 import { sourceLevelOf } from '../verifier/source-level.js'
 import type { StandardsService } from './standards-service.js'
 
@@ -143,11 +142,8 @@ export function installStandards (ctx: SubsystemContext, { websiteScore, integra
       return pick?.kind === 'integration' && pick.origin === origin && typeof session === 'object' && session !== null && isDashboardSessionFor(session, origin)
     }
   }), { core: true })
-  // How the person's providers rate a reader: a page's `fetch`, the host's reads of a principal's code and the record of a grant are held to the one rule.
-  const readerCounts = readerCountsOf(ctx, integrationScores)
-  useReaderWordRule(readerCounts)
   // Content a page fetches by its address is read by the browser through the person's rows for its type, never by a provider an integration adds.
-  standards.providers.add(createDataFetchProvider(verifier, env, readerCounts), { core: true })
+  standards.providers.add(createDataFetchProvider(verifier, env), { core: true })
   // A public page is read as text by the browser too, for an integration that asks, after the person said yes to its website.
   installWebFetch(ctx, standards, env, profileFolder)
   standards.connectionLevels.attach(connectionSourceOf(ctx, integrationScores))
@@ -199,16 +195,6 @@ export function installStandards (ctx: SubsystemContext, { websiteScore, integra
       return NO_SCORE
     }
   })
-}
-
-/** Whether the word of the installed reader behind a row counts as the check of the bytes it served: the person's Web3 Score providers rate it as they rate every source (`readerWordCounts`). */
-function readerCountsOf (ctx: SubsystemContext, scores: InstallStandardsInputs['integrationScores']): (row: string, settledFirst?: boolean) => Promise<boolean> {
-  const levelFor = sourceLevelOf(ctx, {
-    integrationFor: async (identity, waitMs, origin) => await scores.integrationFor(identity, waitMs, origin),
-    integrationKnown: (identity, origin) => scores.integrationKnown(identity, origin),
-    integrationPending: (identity, origin) => scores.integrationPending?.(identity, origin) === true
-  }, protocolRowsOfContext(ctx))
-  return async (row, settledFirst) => await readerWordCounts(row, levelFor, undefined, settledFirst === true)
 }
 
 /**

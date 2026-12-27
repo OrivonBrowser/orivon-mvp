@@ -18,7 +18,6 @@ import type { FromNode } from '../../protocols/local-node/protocol.js'
 import { MAX_ADDRESS_NAME, isShownScheme, ADDRESSES } from '../../protocols/address.js'
 import { isRowId } from '../../protocols/resolution/load-order.js'
 import { isContentPointer } from './content-pointer-check.js'
-import { isHeldAtClaimedPage } from './claimed-page.js'
 import { isGatherPage } from './gather-origin-check.js'
 import { isProtocolAsk } from './protocol-call-check.js'
 import { isCallRoute, isCount, isNodeHandles, isReadonlyArray, isRecord, isShortString } from './host-message-guards.js'
@@ -230,8 +229,7 @@ const isFileBytes = (reply: Record<string, unknown>): boolean => reply['bytes'] 
 const isFetched = (reply: Record<string, unknown>): boolean => isFileBytes(reply) &&
   (reply['contentType'] === undefined || (isShortString(reply['contentType'], MAX_CONTENT_TYPE) && /^[\x20-\x7e]+$/.test(reply['contentType']))) &&
   typeof reply['identity'] === 'string' && IDENTITY_TEXT.test(reply['identity']) &&
-  (reply['servedBy'] === undefined || (isShortString(reply['servedBy'], MAX_SOURCE_NAME) && !UNSHOWABLE.test(reply['servedBy']))) &&
-  (reply['checkedBy'] === undefined || isShortString(reply['checkedBy'], MAX_SOURCE_ID))
+  (reply['servedBy'] === undefined || (isShortString(reply['servedBy'], MAX_SOURCE_NAME) && !UNSHOWABLE.test(reply['servedBy'])))
 
 /** "load of <name>": the only party a wait of the host serves, and the name is a host in its punycode spelling. */
 export function isOnBehalfOfLoad (value: unknown): value is string {
@@ -302,9 +300,9 @@ function isHeldServer (value: unknown): boolean {
   return isShortString(value, MAX_HELD_SERVER) && !UNSHOWABLE.test(value)
 }
 
-/** The row of a load that was held and the name it was for: a row spelled as the table's are (a built-in id, or the id an installed integration brings; the table is not asked whether it holds it) with nothing in it that cannot be shown, since main writes it into lines its report keeps, and a name the host serves, or the integration of a claimed scheme and its page. */
+/** The row of a load that was held and the name it was for: a row spelled as the table's are (a built-in id, or the id an installed integration brings; the table is not asked whether it holds it) with nothing in it that cannot be shown, since main writes it into lines its report keeps, and a name the host serves. A page an integration serves is never held. */
 function isSourceHeld (message: Record<string, unknown>): boolean {
-  return (isHeldAtClaimedPage(message) ?? (isServedName(message['host']) && isRowId(message['row']) && !UNSHOWABLE.test(message['row']))) &&
+  return isServedName(message['host']) && isRowId(message['row']) && !UNSHOWABLE.test(message['row']) &&
     (message['server'] === undefined || isHeldServer(message['server'])) &&
     (message['node'] === undefined || (isShortString(message['node'], MAX_NODE_NAME) && !UNSHOWABLE.test(message['node']))) &&
     (message['resolver'] === undefined || (message['resolver'] === true && message['node'] !== undefined)) &&
@@ -400,7 +398,6 @@ export function isFromHost (message: unknown): message is FromHost {
     case 'relay-request': return isCount(message['id']) && typeof message['method'] === 'string' && message['method'].length <= MAX_METHOD && typeof message['url'] === 'string' && message['url'].length <= MAX_RELAYED_URL && isHeaderPairs(message['headers'])
     case 'proxy-lookup': return isCount(message['id']) && typeof message['origin'] === 'string' && /^https?:\/\//.test(message['origin']) && message['origin'].length <= MAX_ASKED_ORIGIN
     case 'address-lookup': return isCount(message['id']) && typeof message['host'] === 'string' && message['host'] !== '' && message['host'].length <= MAX_ASKED_HOST
-    case 'reader-word': return isCount(message['id']) && isShortString(message['row'], MAX_SOURCE_ID)
     case 'relay-abort': return isCount(message['id'])
     case 'relay-wrote': return isCount(message['id']) && isCount(message['bytes'])
     case 'reply':

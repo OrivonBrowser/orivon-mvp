@@ -239,7 +239,7 @@ function configureEmbedSession (embedSession: Session, appOrigin: string, tunnel
       frame = undefined
     }
     const partition = requestPartition({ url: details.url, resourceType: details.resourceType, topUrl: frame?.top?.url })
-    // Every mark a shown page set is dropped before the stamp, so none reaches the verifier unless this stamp set it: the verifier trusts the fetch-read mark, the navigation mark and the
+    // Every mark a shown page set is dropped before the stamp, so none reaches the verifier unless this stamp set it: the verifier trusts the navigation mark and the
     // fetch partition alone, and a page's own `fetch()` could otherwise forge them. An embed does not follow the person's choice of where a site loads from, whose marks go with the rest.
     callback({ requestHeaders: stampForVerifier(withoutVerifierMarks(withoutCookieHeader(details.requestHeaders)), details.url, partition) })
   })

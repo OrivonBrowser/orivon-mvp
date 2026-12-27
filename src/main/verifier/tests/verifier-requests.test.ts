@@ -8,7 +8,6 @@ import { IDLE_RETRIES, codePartition, createVerifierRequests } from '../verifier
 import { routeDomains, routeNothing } from '../../../protocols/tests/name-router.test-helpers.js'
 import { swarmContent } from '../../../protocols/resolution/tests/content-pointers.test-helpers.js'
 import type { SiteProvenance } from '../../../protocols/verifier-host/protocol.js'
-import { useReaderWordRule } from '../reader-word.js'
 import { checkedByReader } from './reader-checked.test-helpers.js'
 
 /** A CID written the one way a read of content by id spells it. */
@@ -164,25 +163,18 @@ describe('verifierNameContentCid', () => {
     const requests = createVerifierRequests({ startHost: () => {}, listeningGate: gate, supervisor: () => ({ request }) as unknown as HostSupervisor, choiceOf: () => ({}), profileOf: () => undefined, throughTunnel: () => false, generationOf: () => 0, noteKept: () => {} })
     return await requests.verifierNameContentCid('feed.eth', 'https://page.example')
   }
-  afterEach(() => { useReaderWordRule(async () => false) })
-
   it('is the content id the name records when it is the content\'s own hash', async () => {
-    useReaderWordRule(async () => true)
     expect(await cidOf(mounted())).toBe(FEED)
     expect(await cidOf(mounted({ version: FEED }))).toBe(FEED)
   })
 
   it('is the version the reader found when the name leads to a feed, so a score asked for the name is the update\'s and never the feed\'s', async () => {
-    useReaderWordRule(async () => true)
     expect(await cidOf(mounted({ version: UPDATE }))).toBe(UPDATE)
   })
 
-  it('names nothing for a version that is no content id, or whose reader\'s word does not count', async () => {
-    useReaderWordRule(async () => true)
+  it('names nothing for a version that is no content id', async () => {
     expect(await cidOf(mounted({ version: 'update-2' }))).toBeUndefined()
-    useReaderWordRule(async () => false)
-    expect(await cidOf(mounted({ version: UPDATE }))).toBeUndefined()
-    // A name that is the content's own hash does not rest on the version, so the reader's rating changes nothing there.
+    // A name that is the content's own hash does not rest on the version.
     expect(await cidOf(mounted())).toBe(FEED)
   })
 })
@@ -203,20 +195,12 @@ describe('verifierContentAddress, for the content a name leads to now', () => {
     const requests = createVerifierRequests({ startHost: () => {}, listeningGate: gate, supervisor: () => ({ request }) as unknown as HostSupervisor, choiceOf: () => ({}), profileOf: () => undefined, throughTunnel: () => false, generationOf: () => 0, noteKept: () => {} })
     return await requests.verifierContentAddress('https://feed.eth', undefined, latest)
   }
-  afterEach(() => { useReaderWordRule(async () => false) })
-
-  it('names the content id a version of a feed is scored under, beside the address, only for the check of the name and only while the reader\'s word counts', async () => {
-    useReaderWordRule(async () => true)
+  it('names the content id a version of a feed is scored under, beside the address, only for the check of the name', async () => {
     expect(await addressOf(mounted({ version: UPDATE }), true)).toMatchObject({ followed: true, version: UPDATE, scored: UPDATE })
     expect(await addressOf(mounted({ version: UPDATE }), false)).not.toHaveProperty('scored')
-    useReaderWordRule(async () => false)
-    const unscored = await addressOf(mounted({ version: UPDATE }), true)
-    expect(unscored).toMatchObject({ followed: true, version: UPDATE })
-    expect(unscored).not.toHaveProperty('scored')
   })
 
   it('names nothing beside the address of a version that is no content id, or of content the name records outright', async () => {
-    useReaderWordRule(async () => true)
     expect(await addressOf(mounted({ version: 'update-2' }), true)).not.toHaveProperty('scored')
     expect(await addressOf(mounted(), true)).not.toHaveProperty('scored')
   })

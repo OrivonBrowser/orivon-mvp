@@ -6,7 +6,7 @@ import type { DdocVerdict } from '../../../trust/ddoc.js'
 import { websiteLevel } from '../../../trust/website-level.js'
 import { buildSiteTrust } from '../../browsing/site-trust.js'
 import { protocolNameEvidence } from '../protocol-evidence.js'
-import { chooseNameEvidence, liveNameEvidence, loadedUnder, pinnedNameEvidence, withoutReadersCheck } from '../name-evidence.js'
+import { chooseNameEvidence, liveNameEvidence, loadedUnder, pinnedNameEvidence } from '../name-evidence.js'
 import { GATEWAYS_ROW_ID as IPFS_GATEWAYS, IPFS_INSTALLED_ROWS, IPFS_WORDS, NODE_ROW_ID as IPFS_NODE } from '../../../packages/ipfs/integration/tests/ipfs-rows.test-helpers.js'
 import { READER_ROW, checkedByReader } from './reader-checked.test-helpers.js'
 import { arweaveContent, dnslinkName, ethfsFile, ipfsContent, ipnsKey, magnetContent, swarmContent } from '../../../protocols/resolution/tests/content-pointers.test-helpers.js'
@@ -757,14 +757,13 @@ describe('liveNameEvidence, for a CID an installed reader reported', () => {
   it('never calls a name that leads to a key proven, live or kept offline, however its own record was proven', () => {
     const keyedServed = { source: 'ipfs', record: 'ipfs' as const, checks: 'unchecked' as const, keyedBy: { id: 'ipfs', name: 'IPFS' } }
     const read1 = read(ipnsKey(KEY), `cid:${CID}`, keyedServed)
-    for (const provenance of [read1, withoutReadersCheck(read1)]) {
-      const live = liveNameEvidence(provenance, NOW)
+    {
+      const live = liveNameEvidence(read1, NOW)
       expect(live.nameProven).toBe(false)
       expect(live.line).toBe('Name not verified: IPFS says what its key names, and Orivon did not check')
     }
     // Who may take the key's value as signed is told apart from a name nobody proved, and from one that names its content outright.
     expect(liveNameEvidence(read1, NOW)).toMatchObject({ keyProven: true, readBy: { row: 'ipfs' } })
-    expect(liveNameEvidence(withoutReadersCheck(read1), NOW)).not.toHaveProperty('readBy')
     expect(liveNameEvidence({ ...read1, pointers: [{ step: 'contenthash', name: 'site.eth', pointer: ipnsKey(KEY), provenance: { ...helios, answeredBy: { ...helios.answeredBy, proven: false } } }] }, NOW)).not.toHaveProperty('keyProven')
     expect(liveNameEvidence(read(ipfsContent(CID), `cid:${CID}`), NOW)).not.toHaveProperty('keyProven')
     expect(pinnedNameEvidence({ identity: `cid:${CID}` as const, type: 'ipfs', via: 'key', pointersVerified: false, reader: { row: 'ipfs' } }, false).nameProven).toBe(false)
@@ -777,15 +776,6 @@ describe('liveNameEvidence, for a CID an installed reader reported', () => {
       expect(level.because).toContain('said the key this name points to names')
       expect(level.because).not.toContain('DNSLink')
     }
-  })
-
-  it('keeps the reader named, and no longer as the one whose CID a provider is asked about, when the person\'s providers rate it Level 1', () => {
-    const keyedServed = { source: 'ipfs', record: 'ipfs' as const, checks: 'unchecked' as const, keyedBy: { id: 'ipfs', name: 'IPFS' } }
-    const held = withoutReadersCheck(read(ipnsKey(KEY), `cid:${CID}`, keyedServed))
-    expect(assessed(held)).toBeUndefined()
-    expect(held.servedFrom).toMatchObject({ checks: 'unchecked', checkedBy: { id: 'ipfs', name: 'IPFS' } })
-    expect(held.servedFrom).not.toHaveProperty('keyedBy')
-    expect(liveNameEvidence(held, NOW).loadedFrom?.checkedBy).toEqual({ row: 'ipfs', name: 'IPFS' })
   })
 
   it('words a pin of such a key as the reader\'s word, never as a DNSLink', () => {

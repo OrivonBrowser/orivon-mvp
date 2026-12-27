@@ -57,7 +57,6 @@ async function hostWith (configOverrides: Partial<HostConfig> = {}, answers: Rec
       queueMicrotask(() => { started?.codeReply(typeof answer === 'string' ? { type: 'code-reply', id: message.id, ok: false, code: answer as 'unavailable' } : { type: 'code-reply', id: message.id, ok: true, value: answer }) })
     },
     fixturesAllowed: true,
-    readerCounts: async () => true,
     directFetch: async () => { throw new Error('no direct fetch in this test') },
     ccipFetch: async () => { throw new Error('no CCIP fetch in this test') },
     recordFetch: async () => { throw new Error('no record fetch in this test') }

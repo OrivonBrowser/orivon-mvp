@@ -51,7 +51,7 @@ export interface World {
   readonly decided: string[]
 }
 
-export function world (script: Script, options: Partial<Pick<PageFetchDeps<FakeSession>, 'headMs' | 'bodyIdleMs' | 'readerCounts'>> = {}): World {
+export function world (script: Script, options: Partial<Pick<PageFetchDeps<FakeSession>, 'headMs' | 'bodyIdleMs'>> = {}): World {
   const sent: Sent[] = []
   const roads: string[] = []
   const state = { reported: PUBLIC, proxy: undefined as string | undefined, routed: false, decision: 'content' as NameDecision | undefined, choice: undefined as TabTunnelChoice | undefined, extraPorts: [] as string[] }
@@ -97,8 +97,6 @@ export function world (script: Script, options: Partial<Pick<PageFetchDeps<FakeS
         pinned: createPinnedRoad({ lookup: () => undefined, endpoint: () => undefined, through: async () => { throw new Error('the relay is not running') } })
       })(undefined, url.protocol === 'http:' ? 'http' : 'https')
     },
-    // A reader's word counts unless a test says otherwise: the rating of a reader is what `page-fetch-reader.test.ts` varies.
-    readerCounts: async () => true,
     extraPorts: () => state.extraPorts,
     ...options
   }

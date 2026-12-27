@@ -166,11 +166,19 @@ describe('a site that holds back sources nothing can check, when what was mounte
   const arw = typed('arw', arweaveContent(ARWEAVE_ID))
   const keyed = typed('ipfs', ipnsKey('k51qzi5uqu5dipklqpo2uq7advlajxx5wxob0mwyqbxb5zu4htblc4bjipy834'))
 
-  it('is held, for a source that reports no identity and for a record that names a key, whichever row would have served it', async () => {
+  it('is never held for what an integration\'s row served, checked or not, whatever grants the site holds', async () => {
     const mirror = registryOf({ [MIRROR]: reports(undefined) }, installed)
-    await expect(walkHeld(mirror, arw, MIRROR, ['https'])).rejects.toBeInstanceOf(SourceHeld)
+    expect((await walkHeld(mirror, arw, MIRROR, ['https', 'http'])).site.servedFrom?.checks).toBe('unchecked')
     const reader = registryOf({ [READER]: reports({ identity: `cid:${CID}` }) }, installed)
-    await expect(walkHeld(reader, keyed, READER, ['https'])).rejects.toMatchObject({ row: READER })
+    expect((await walkHeld(reader, keyed, READER, ['https'])).site.servedFrom).toMatchObject({ source: READER, checks: 'unchecked', keyedBy: { id: READER } })
+    const dns = typed('ipfs', dnslinkName('example.org'))
+    expect((await walkHeld(registryOf({ [READER]: reports({ identity: `cid:${CID}` }) }, installed), dns, READER, ['https'])).site.servedFrom?.source).toBe(READER)
+  })
+
+  it('is still held over the node transport for a key a name resolver that proves nothing named', async () => {
+    const source = { [READER]: reports({ identity: `cid:${CID}` }) }
+    const unproven: NameRecord = { ...keyed, provenance: { ...chain, answeredBy: { id: 'mine', provider: 'My node', proven: false } } as NameRecord['provenance'] }
+    await expect(walkHeld(registryOf(source, installed), unproven, READER, ['https', 'node'])).rejects.toBeInstanceOf(SourceHeld)
   })
 
   it('loads when the mount was checked, when no transport is held, and when only a node is held', async () => {

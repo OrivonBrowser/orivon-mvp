@@ -1,6 +1,5 @@
 // A service worker's script from a page of a scheme an integration claims: it outlives the load that registered it, and the integration's own word that it checked the bytes is
-// never what lets it install. It does only when the request names the leaf the app's declared tree gives that script and the server hashed the file to it, as for any file of the page,
-// and the reader's word counts as it does for a page (not rated Level 1, asked of main afresh).
+// never what lets it install. It does only when the request names the leaf the app's declared tree gives that script and the server hashed the file to it, as for any file of the page.
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest'
 import { request } from 'node:https'
 import type { AddressInfo } from 'node:net'
@@ -46,20 +45,18 @@ const sites: ServedSites = {
   latest: async (): Promise<SiteRecord> => await sites.get('', undefined)
 }
 
-let counts: (row: string) => boolean = () => true
-let countsNow: ((row: string) => boolean) | undefined
 const registry = new ProtocolRegistry([defineProtocol(ENS, { resolvers: [], sources: [] })])
 let server: Server
 let port: number
 
 beforeAll(async () => {
   registry.addresses.claimSchemes([claim])
-  server = createVerifierServer(registry, sites, createRunCertificate(), undefined, undefined, undefined, undefined, undefined, async (_scheme, written) => written, undefined, async (row) => counts(row), async (row) => (countsNow ?? counts)(row))
+  server = createVerifierServer(registry, sites, createRunCertificate(), undefined, undefined, undefined, undefined, undefined, async (_scheme, written) => written, undefined)
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
   port = (server.address() as AddressInfo).port
 })
 afterAll(() => { server.close() })
-afterEach(() => { checks = 'verified'; served = WORKER; counts = () => true; countsNow = undefined })
+afterEach(() => { checks = 'verified'; served = WORKER })
 
 interface Reply { status: number, headers: Record<string, string | string[] | undefined>, text: string }
 
@@ -110,20 +107,6 @@ describe('a service worker script from a page of a scheme an integration claims'
     checks = 'unchecked'
     const reply = await get('/sw.js', { ...worker, [EXPECT_LEAF_HEADER]: await leafFor('/sw.js', WORKER) })
     expect(reply.status).toBe(403)
-  })
-
-  it('is refused when the person\'s providers rate its reader Level 1, though the file matches the leaf', async () => {
-    counts = (row) => row !== ROW
-    const reply = await get('/sw.js', { ...worker, [EXPECT_LEAF_HEADER]: await leafFor('/sw.js', WORKER) })
-    expect(reply.status).toBe(403)
-  })
-
-  it('asks main afresh for the reader\'s word, so a rating that moved after the kept answer refuses it', async () => {
-    counts = () => true
-    countsNow = (row) => row !== ROW
-    const leaf = await leafFor('/sw.js', WORKER)
-    expect((await get('/sw.js', { ...worker, [EXPECT_LEAF_HEADER]: leaf })).status).toBe(403)
-    expect((await get('/app.js', { [EXPECT_LEAF_HEADER]: await leafFor('/app.js', WORKER) })).status).toBe(200)
   })
 
   it('is served as any file of the page when the request is not one for a worker', async () => {

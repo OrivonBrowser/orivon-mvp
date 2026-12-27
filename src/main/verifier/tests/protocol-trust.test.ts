@@ -1,6 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Integration } from '../../../contracts/index.js'
-import type { IntegrationIdentity } from '../../../trust/integration-subject.js'
 import type { IntegrationGrant } from '../../../integrations/grant-record.js'
 import type { IntegrationEntry } from '../../../integrations/registry-model.js'
 import { createProtocolScopes } from '../../../integrations/protocol-scopes.js'
@@ -9,7 +8,7 @@ import { ADDRESSES } from '../../../protocols/address.js'
 import { integrationIdOf } from '../../../trust/integration-subject.js'
 import { sourceCapNote } from '../../../trust/website-level.js'
 import { sourceCapFrom } from '../../browsing/site-trust.js'
-import { createProtocolCap, protocolRowsOf, scopedIdentityOf } from '../protocol-trust.js'
+import { protocolRowsOf, scopedIdentityOf } from '../protocol-trust.js'
 import { claimSchemesFrom, followSchemeClaims, rowSourcesOf } from '../scheme-claims.js'
 import { sourceLevelOf } from '../source-level.js'
 
@@ -56,103 +55,6 @@ describe('what a claimed scheme\'s integration is filed under', () => {
     expect(protocolRowsOf([source], grantOf)(row?.handle as string)).toEqual({ identity: { kind: 'pinned', bundleHash: BUNDLE, declarationId: 'mynet' } })
     const off = { ...source, entries: () => entries.map((entry) => entry.type === 'protocol' ? { ...entry, state: 'off' as const } : entry) }
     expect(protocolRowsOf([off], grantOf)(row?.handle as string)).toBeUndefined()
-  })
-})
-
-describe('whether the integration of a claimed scheme lowers its pages', () => {
-  afterEach(() => { ADDRESSES.claimSchemes([]) })
-  const ORIGIN = 'https://hello.mynet.orivon'
-
-  const scoresOf = (settled: { level: number, by: string } | undefined, asking = false) => ({
-    integrationFor: vi.fn(async () => ({}) as never),
-    integrationKnown: vi.fn(() => settled as never),
-    integrationPending: vi.fn(() => asking)
-  })
-
-  describe.each([['built in', BUILT_IN], ['installed', INSTALLED]] as const)('a row that is %s', (_how, entries) => {
-    const capOf = (settled: { level: number, by: string } | undefined, asking = false) => {
-      const { sources } = claimed(entries)
-      const scores = scoresOf(settled, asking)
-      return { cap: createProtocolCap(protocolRowsOf(sources, grantOf), scores), scores }
-    }
-
-    it.each([
-      ['unjudged', undefined, false, true],
-      ['judged Level 3', { level: 3, by: 'Attila' }, false, true],
-      ['judged Web3', { level: 4, by: 'Attila' }, false, false],
-      ['not answered by the first provider yet', undefined, true, true]
-    ] as const)('binds the same for one that is %s', (_state, settled, asking, binds) => {
-      expect(capOf(settled, asking).cap.bindsAt(ORIGIN)).toBe(binds)
-    })
-
-    it('binds while the first provider is asked and stops binding once it has said Web3', async () => {
-      let settled: { level: number, by: string } | undefined
-      let asking = true
-      const { sources } = claimed(entries)
-      const scores = { integrationFor: async () => ({}) as never, integrationKnown: () => settled as never, integrationPending: () => asking }
-      const cap = createProtocolCap(protocolRowsOf(sources, grantOf), scores)
-      expect(cap.bindsAt(ORIGIN)).toBe(true)
-      await cap.settle(ORIGIN, 10)
-      settled = { level: 4, by: 'Attila' }
-      asking = false
-      expect(cap.bindsAt(ORIGIN)).toBe(false)
-    })
-
-    it('asks the providers about the integration when settling, and about nothing else for another origin', async () => {
-      const { cap, scores } = capOf(undefined)
-      await cap.settle('https://vitalik.eth', 10)
-      expect(scores.integrationFor).not.toHaveBeenCalled()
-      await cap.settle(ORIGIN, 25)
-      expect(scores.integrationFor).toHaveBeenCalledWith(expect.objectContaining({ kind: expect.stringMatching(/^(builtin|pinned)$/) }), 25)
-    })
-  })
-
-  it('is undefined for an origin that is no page of a claimed scheme, a port, or a plain http one', () => {
-    const { sources } = claimed(INSTALLED)
-    const cap = createProtocolCap(protocolRowsOf(sources, grantOf), scoresOf(undefined))
-    for (const origin of ['https://vitalik.eth', 'https://hello.unclaimed.orivon', 'https://hello.mynet.orivon:8443', 'http://hello.mynet.orivon', 'not an origin']) expect(cap.bindsAt(origin)).toBeUndefined()
-  })
-
-  describe('for a page served by the integration a handle names, which the scheme may no longer name', () => {
-    const JUDGED = { kind: 'builtin', rowId: 'builtin:judged' } as const
-    const UNJUDGED = { kind: 'builtin', rowId: 'builtin:unjudged' } as const
-    const rows = (handle: string) => handle === 'pjudged00000' ? { identity: JUDGED } : handle === 'punjudged000' ? { identity: UNJUDGED } : undefined
-    const scores = () => ({
-      integrationFor: vi.fn(async () => ({}) as never),
-      integrationKnown: vi.fn((identity: IntegrationIdentity) => identity.kind === 'builtin' && identity.rowId === 'builtin:judged' ? { level: 4, by: 'Attila' } as never : undefined),
-      integrationPending: vi.fn(() => false)
-    })
-    const claim = (row: string): void => { ADDRESSES.claimSchemes([{ scheme: 'mynet', followsNames: false, by: { row, name: 'Row' } }]) }
-    afterEach(() => { ADDRESSES.claimSchemes([]) })
-
-    it('binds for an unjudged integration though the scheme names a judged one now, and the other way round', () => {
-      const cap = createProtocolCap(rows, scores())
-      claim('pjudged00000')
-      expect(cap.bindsAt(ORIGIN)).toBe(false)
-      expect(cap.bindsAt(ORIGIN, 'punjudged000')).toBe(true)
-      claim('punjudged000')
-      expect(cap.bindsAt(ORIGIN)).toBe(true)
-      expect(cap.bindsAt(ORIGIN, 'pjudged00000')).toBe(false)
-    })
-
-    it('binds for a handle no claim names any more, as for an integration nobody rates', () => {
-      claim('pjudged00000')
-      expect(createProtocolCap(rows, scores()).bindsAt(ORIGIN, 'pgone00000000')).toBe(true)
-    })
-
-    it('settles the rating of the integration the handle names, and says nothing for an origin no claimed scheme serves', async () => {
-      const asked = scores()
-      const cap = createProtocolCap(rows, asked)
-      claim('pjudged00000')
-      await cap.settle(ORIGIN, 40, 'punjudged000')
-      expect(asked.integrationFor).toHaveBeenCalledWith(UNJUDGED, 40)
-      expect(cap.bindsAt('https://vitalik.eth', 'pjudged00000')).toBeUndefined()
-    })
-  })
-
-  it('binds when no scores are up, as for an unjudged integration', () => {
-    const { sources } = claimed(INSTALLED)
-    expect(createProtocolCap(protocolRowsOf(sources, grantOf), undefined).bindsAt(ORIGIN)).toBe(true)
   })
 })
 
@@ -206,7 +108,7 @@ describe('the integration of a scope a site serves its scheme with on the fly', 
       const scores = { integrationFor: async () => ({}) as never, integrationKnown: () => settled as never, integrationPending: () => false }
       const rating = await sourceLevelOf({ integrations: undefined }, scores, rowOf)(handle, 10)
       const cap = sourceCapFrom('MYNET', rating)
-      return { binds: createProtocolCap(rowOf, scores).bindsAt(ORIGIN), level: cap.level, note: sourceCapNote(cap) }
+      return { level: cap.level, note: sourceCapNote(cap) }
     }
     const results: Array<[unknown, unknown]> = []
     for (const settled of verdicts) {
@@ -219,6 +121,5 @@ describe('the integration of a scope a site serves its scheme with on the fly', 
     }
     for (const [fly, installedOutcome] of results) expect(fly).toEqual(installedOutcome)
     expect(results.map(([fly]) => (fly as { level: number }).level)).toEqual([2, 3, 4])
-    expect(results.map(([fly]) => (fly as { binds: boolean }).binds)).toEqual([true, true, false])
   })
 })

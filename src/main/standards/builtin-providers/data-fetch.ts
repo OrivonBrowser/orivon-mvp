@@ -10,11 +10,7 @@ import { MAX_READ_BYTES, codeFailureCode, failedWith, msLeft, routeOriginOf, ser
 
 export const DATA_FETCH_PROVIDER_ID = 'builtin-data-fetch'
 
-/**
- * `readerCounts` says whether the word of the installed reader behind a row counts as the check of the bytes it served: the host names that row when the reader's word is the only check, and a
- * reader a provider rates Level 1 makes the read `unavailable`, as when no row's content was checked (`readerWordCounts`).
- */
-export function createDataFetchProvider (verifier: BuiltinVerifier, env: BuiltinEnvironment, readerCounts: (row: string) => Promise<boolean>): CodeProvider {
+export function createDataFetchProvider (verifier: BuiltinVerifier, env: BuiltinEnvironment): CodeProvider {
   return {
     id: DATA_FETCH_PROVIDER_ID,
     name: "Orivon's content sources",
@@ -27,8 +23,6 @@ export function createDataFetchProvider (verifier: BuiltinVerifier, env: Builtin
       const limit = typeof args[3] === 'number' ? Math.min(args[3], MAX_READ_BYTES) : MAX_READ_BYTES
       const reply = await verifier.verifierRecordFetch(caller, args[0] as GatherRecordType, args[1] as string, args[2] as string | undefined, limit, msLeft(env, context), routeOriginOf(parties), context.signal, parties.sender)
       if (!reply.ok) return failedWith(codeFailureCode(reply.failure))
-      // The page is told the content was checked, so the reader whose word that rests on must be one the person's providers do not rate Level 1.
-      if (reply.checkedBy !== undefined && !await readerCounts(reply.checkedBy)) return failedWith('unavailable')
       // The name goes to the person's Uses page and no further: the answer a page reads never says which source served it.
       if (reply.servedBy !== undefined) env.noteServed?.(caller, 'DATA_GATHERING_0_1', 'fetch', reply.servedBy)
       return { bytes: reply.bytes, ...(reply.contentType !== undefined && { contentType: reply.contentType }), identity: reply.identity }

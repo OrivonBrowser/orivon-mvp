@@ -6,10 +6,9 @@
 //   - an integration no provider rates caps the page at Level 2, and the Web3 Score page and the main page of the site info both say who served it,
 //     what the mount reads and that nobody rates it;
 //   - rated Level 3 it caps the page at Level 3, and rated Level 4 it caps nothing: the page shows the Level 4 its address was judged;
-//   - a site that holds a broad grant is held before its page loads while the integration is not rated Level 4, with the question naming the
-//     integration where the server is; once it is rated Level 4 the same page loads with no question;
-//   - a code grant a site is given while the integration is rated Level 4 is recorded as given under a checked load, so the site is held before
-//     its page runs once the integration is no longer rated Level 4, with the question naming the group.
+//   - a site that holds a broad grant loads with no question whatever the integration is rated, unrated included;
+//   - a code grant a site is given on a page the integration served is recorded as given under a checked load, and the page runs again with no question once
+//     the rating is withdrawn.
 //
 //   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-protocol-trust.test.ts
 import { existsSync, readFileSync } from 'node:fs'
@@ -25,14 +24,13 @@ import { ABSENCE_SETTLE_MS, findChrome, waitFor, waitForTab } from '../support/s
 import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, clickAddressBarRetrying, closeElectronApp, runPhase } from '../support/e2e-helpers.js'
 import { pressReject, waitConfirm } from '../support/confirm-support.js'
 import { answerQuestion, noNativeDialogs, readQuestion, stubNativeDialogs, waitQuestion } from '../support/question-support.js'
-import { heldQuestion, HOLDING_TITLE, LOAD_TIMEOUT_MS, onHoldingPage, pressHeld } from '../web3/reask-support.js'
+import { heldQuestion, LOAD_TIMEOUT_MS } from '../web3/reask-support.js'
 import { launchPhase, ownedByPublisher, profileOf, startRig } from '../web3/app-update-support.js'
 import { pageValue, withDeclaredTree } from '../web3/first-visit-support.js'
 import { readScore } from '../web3/score-provider-support.js'
 import { startInstall } from './install-seam-support.js'
 import { installedOutcomes, NAME_A, ORIGIN_A, SITE_A } from './protocol-support.js'
 import { FILES_KEPT_MS, HELD_BACK_MS, installedIntegrationId, readServedBy, seedBroadGrant, shieldNow, startTrustProvider } from './protocol-trust-support.js'
-import { readRows } from './use-support.js'
 
 const TEST_TIMEOUT_MS = ADDRESS_BAR_STABLE_TIMEOUT_MS * 8 + DEFAULT_ACTION_TIMEOUT_MS * 50 + APP_CLOSE_RACE_MS * 2 + LOAD_TIMEOUT_MS * 9 + HELD_BACK_MS * 4 + 300_000
 const PROVIDER_NAME = 'Protocol trust provider'
@@ -81,7 +79,7 @@ async function readUntil (app: ElectronApplication, level: string, wanted: strin
   return last
 }
 
-it('shows a page an integration served for its scheme no more trust than the integration is rated, holds one whose site has a broad grant until it is rated Level 4, and says who served it', async () => {
+it('shows a page an integration served for its scheme no more trust than the integration is rated, opens one whose site has a broad grant whatever it is rated, and says who served it', async () => {
   await runPhase('protocol-trust', async (check) => {
     const rig = await startRig({ a: await withDeclaredTree(fixtureProtocolSiteFiles({ appId: 'fixture.a.example', protocolId: 'fix', protocolName: NAME_A, table: TABLE })) }, {})
     const provider = await startTrustProvider(PROVIDER_NAME)
@@ -150,18 +148,11 @@ it('shows a page an integration served for its scheme no more trust than the int
       check(`the main page of the site info says the same, with the address and what the mount reads (${servedUnrated.main.text})`, servedUnrated.main.text.includes(`Served by ${SERVED_A}`) && servedUnrated.main.text.includes(`the address ${HELLO}`))
       check(`each page draws one block, and the integration's mark shows no level (${JSON.stringify([servedUnrated.score.count, servedUnrated.main.count, servedUnrated.score.mark, servedUnrated.main.mark])})`, servedUnrated.score.count === 1 && servedUnrated.main.count === 1 && servedUnrated.score.mark === null && servedUnrated.main.mark === null)
 
-      // ---- 4. the site that holds a broad grant is held while the integration is not rated Level 4 ----
+      // ---- 4. the site that holds a broad grant loads while nobody rates the integration ----
       await go(`${HELD}/`)
-      check('the tab shows the holding page', await onHoldingPage(chrome))
-      const asked = await heldQuestion(live, HELD_HOST)
-      check('and the question is on screen', asked !== undefined)
-      if (asked !== undefined) {
-        const said = await readQuestion(asked)
-        check(`it names the integration where the server is (${said.message})`, said.message.includes(`Orivon cannot check what ${SERVED_A} sends`))
-        await pressHeld(asked, 'Not now')
-      }
+      check('the page of the site that holds a broad grant loads', (await waitForTab(chrome, { title: 'held' }, LOAD_TIMEOUT_MS)).ok)
       await chrome.waitForTimeout(ABSENCE_SETTLE_MS)
-      check('the page stays held after Not now', (await waitForTab(chrome, { title: HOLDING_TITLE }, 1_000)).ok)
+      check('and the person is asked nothing', await heldQuestion(live, HELD_HOST, 1_000) === undefined)
 
       // ---- 5. rated Level 3 ----
       provider.judge('integration', integration, NAME_A, 3)
@@ -183,14 +174,14 @@ it('shows a page an integration served for its scheme no more trust than the int
       check(`the Web3 Score page says the integration lowers no page (${servedOwn.score.text})`, servedOwn.score.text.includes(`${SERVED_A} is rated Level 4 by ${PROVIDER_NAME}, so it lowers no page it serves.`))
       check(`its mark is drawn at Level 4 (${JSON.stringify([servedOwn.score.mark, servedOwn.main.mark])})`, servedOwn.score.mark === '4' && servedOwn.main.mark === '4')
 
-      // ---- 7. the site that holds the broad grant loads with no question once the integration is rated Level 4 ----
+      // ---- 7. and it loads with no question once the integration is rated Level 4 too ----
       await chrome.waitForTimeout(FILES_KEPT_MS + 500)
       await go(`${HELD}/`)
       check('the page of the site loads', (await waitForTab(chrome, { title: 'held' }, LOAD_TIMEOUT_MS)).ok)
       await chrome.waitForTimeout(ABSENCE_SETTLE_MS)
       check('and the person was asked nothing', await heldQuestion(live, HELD_HOST, 1_000) === undefined)
 
-      // ---- 8. a code grant given while the integration is rated Level 4 is asked about again once it is not ----
+      // ---- 8. a code grant given on a page of the integration is held by no rating of it ----
       // The page's own address is not judged, so the question about the code it asks for is drawn: a page rated Level 4 is answered unasked.
       provider.judge('integration', integration, NAME_A, 4)
       check('the page that asks to sign loads while the integration is rated Level 4', await visit(`${CODED}/`, 'coded'))
@@ -209,29 +200,14 @@ it('shows a page an integration served for its scheme no more trust than the int
       check(`the question is the page's own, about the signing it asks for (${signSaid.origin}: ${signSaid.choices.join(' | ')})`, signSaid.origin.includes(CODED) && signSaid.choices.length > 0)
       await answerQuestion(live, 'Allow on this site')
       const given = await waitFor(() => savedCodeGrants(userData, CODED_ORIGIN).length > 0, 30_000)
-      check(`the grant is saved as given under a checked load, since the integration was rated Level 4 then (${savedCodeGrants(userData, CODED_ORIGIN).join(', ')})`, given && savedCodeGrants(userData, CODED_ORIGIN).every((row) => row.endsWith(' checked')))
+      check(`the grant is saved as given under a checked load (${savedCodeGrants(userData, CODED_ORIGIN).join(', ')})`, given && savedCodeGrants(userData, CODED_ORIGIN).every((row) => row.endsWith(' checked')))
       await pressReject(await waitConfirm(live))
       check('the signature itself is turned down, which leaves the grant', await waitFor(async () => { const answer = await pageValue(live, `${CODED_ORIGIN}/`, 'JSON.stringify(window.__signed ?? null)'); return typeof answer === 'string' && answer.includes('denied') }, 30_000))
 
-      check('the same page loads again while the integration is rated Level 4', await visit(`${CODED}/`, 'coded'))
-      await chrome.waitForTimeout(ABSENCE_SETTLE_MS)
-      check('and the person was asked nothing about the grant', await heldQuestion(live, CODED_HOST, 1_000) === undefined)
-
       provider.withdraw('integration', integration)
-      await chrome.waitForTimeout(FILES_KEPT_MS + 500)
-      await go(`${CODED}/`)
-      check('once no provider rates the integration, the tab shows the holding page before the page runs', await onHoldingPage(chrome))
-      const codedAsked = await heldQuestion(live, CODED_HOST)
-      check('and the question is on screen', codedAsked !== undefined)
-      if (codedAsked !== undefined) {
-        const said = await readQuestion(codedAsked)
-        check(`it names the integration where the server is (${said.message})`, said.message.includes(`Orivon cannot check what ${SERVED_A} sends`))
-        const rows = await readRows(codedAsked)
-        check(`and lists the grant, by its code (${JSON.stringify(rows.map((row) => [row.tag, row.detail, row.words]))})`, rows.some((row) => `${row.tag} ${row.detail}`.includes('NOSTR_0_1')))
-        await pressHeld(codedAsked, 'Not now')
-      }
+      check('once no provider rates the integration, the page still loads', await visit(`${CODED}/`, 'coded'))
       await chrome.waitForTimeout(ABSENCE_SETTLE_MS)
-      check('the page stays held after Not now', (await waitForTab(chrome, { title: HOLDING_TITLE }, 1_000)).ok)
+      check('and the person is asked nothing about the grant', await heldQuestion(live, CODED_HOST, 1_000) === undefined)
 
       check(`the provider was asked for the integration (${provider.asked.join(', ')})`, provider.asked.some((path) => path.startsWith('/score/integration/')))
       check('no native dialog was asked', (await noNativeDialogs(live)).length === 0)

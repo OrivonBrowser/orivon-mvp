@@ -24,22 +24,14 @@ import type { GatewaySettings } from '../name-gateways/gateway-rule.js'
 import { partitionForTab } from '../shell/tab-partition.js'
 import { tabSessionFor } from '../shell/tab-session.js'
 import { settledDecision } from '../verifier/partition-stamp.js'
-import { readerWordCounts } from '../verifier/reader-word.js'
-import { protocolRowsOfContext } from '../verifier/protocol-trust.js'
-import { sourceLevelOf } from '../verifier/source-level.js'
-import type { MixedScoreClient } from '../browsing/mixed-score-client.js'
 import { decisionOnSession } from '../verifier/session-decision.js'
 import { hasRouteOfItsOwn, isOffItsRoute, isOutsideTunnelOfPage } from './own-route.js'
 import { createPageFetch } from './page-fetch.js'
 import { sessionRoute } from './session-route.js'
 import type { PageFetch } from '../../broker/transport/control-ctx.js'
 
-/**
- * Makes the reader of this process and publishes it as `ctx.pageFetch`; `settings` is read at each call, for the address bar's gateway rule. `scores` are the person's Web3 Score providers: they
- * rate the reader whose word checked a read's bytes, and a reader rated Level 1 makes no read `checked`.
- */
-export function installPageFetch (ctx: SubsystemContext, settings: GatewaySettings, scores: Pick<MixedScoreClient, 'integrationFor' | 'integrationKnown' | 'integrationPending'>): PageFetch {
-  const levelFor = sourceLevelOf(ctx, scores, protocolRowsOfContext(ctx))
+/** Makes the reader of this process and publishes it as `ctx.pageFetch`; `settings` is read at each call, for the address bar's gateway rule. */
+export function installPageFetch (ctx: SubsystemContext, settings: GatewaySettings): PageFetch {
   const pinned = mainPinnedRoad(net, (partition) => session.fromPartition(partition))
   // Each hop listens for the address its response came from in the hop's own session and only while a read is in flight there: a session's listener sees every request of every page in it.
   const ledgers = new WeakMap<Session, ConnectLedger>()
@@ -77,7 +69,6 @@ export function installPageFetch (ctx: SubsystemContext, settings: GatewaySettin
       openRoad: fixtureOpensProxyRoad,
       pinned
     })(undefined, url.protocol === 'http:' ? 'http' : 'https'),
-    readerCounts: async (row) => await readerWordCounts(row, levelFor),
     extraPorts: fixturePorts
   })
   publishPageFetch(ctx, pageFetch)

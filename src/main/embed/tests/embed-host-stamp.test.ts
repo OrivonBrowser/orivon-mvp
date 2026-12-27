@@ -83,7 +83,7 @@ describe('configureEmbedSession -- the verifier partition header is stripped and
     expect(callback).not.toHaveBeenCalledWith({ requestHeaders: { 'x-orivon-proof': 'made up' } })
   })
 
-  it('strips every mark the verifier trusts from a shown page\'s request, the fetch-read mark among them, so no page can have the reader that checked its bytes named to it', () => {
+  it('strips every mark the verifier trusts from a shown page\'s request, so no page can forge one', () => {
     const session = attachAndGetSession(ORIGIN_A)
     const onBeforeSendHeaders = session.webRequest.onBeforeSendHeaders.mock.calls[0]?.[1] as Listener
     const callback = vi.fn()
@@ -91,7 +91,6 @@ describe('configureEmbedSession -- the verifier partition header is stripped and
       url: 'https://shown.eth/',
       resourceType: 'xhr',
       requestHeaders: {
-        'x-orivon-fetch-read': '1',
         'X-Orivon-Navigation': 'forged',
         'x-orivon-fetch-partition': 'secret https://a.example',
         'x-orivon-own-read': 'forged',
