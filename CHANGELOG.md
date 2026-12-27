@@ -10,6 +10,10 @@ Each section below lists what that release carried; `[Unreleased]` is what has l
 
 ## [Unreleased]
 
+### Fixed
+
+- **A page is answered at once when you drop your home folder or a system folder on it.** Orivon never hands a page those places, and it now says so: the page's request fails with an `AbortError`, where it used to wait for ever.
+
 ## [0.2.0] - 2026-12-26
 
 Release, published 2026-12-26. [Release page](https://github.com/OrivonBrowser/orivon-mvp/releases/tag/v0.2.0).
