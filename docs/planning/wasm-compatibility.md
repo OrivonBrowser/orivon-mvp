@@ -49,7 +49,7 @@ measurements in section 2 are the evidence that sibling asked for.
   cross-origin subresources, is not charged on `protocol.handle` responses (measured), which is
   how every request in an app's partition is served. It is a manifest field and a serve-path
   change, so it is a `src/contracts/` PR and an ADR.
-- **What it does not do.** It does not turn a Qt, JVM or .NET desktop app into a tab: the
+- **What it does not do.** The WASI host does not turn a Qt or .NET desktop app into a tab: the
   runtimes that compile those to WebAssembly hard-wire their networking to a WebSocket or
   Tailscale proxy with no pluggable transport (read). Go cannot open sockets from WebAssembly on
   any target (read). No WASI target has both threads and sockets (read). And **no app on the
@@ -65,7 +65,7 @@ measurements in section 2 are the evidence that sibling asked for.
 | **L1** | **A WASI host over `orivon.*`**: WebAssembly that imports `wasi_snapshot_preview1` (or WASI 0.2 through jco) with no JavaScript around it | Not built (`compatibility-matrix.md` Table 4 row 12) | Rust, C, C++, Zig and TinyGo programs compiled to `wasm32-wasip1`/`wasip2`; a `node:wasi` shape for ported Node code | none for files and clocks; none for sockets either (`orivon.net` covers WASI 0.2's `tcp`, `udp`, `ip-name-lookup`) |
 | **L2** | Toolchain adapters over `orivon.net`: Emscripten's socket layer, Go's `wasm_exec.js` globals | Not built; app-side in `orivon-ports` unless a second app needs the same one | Emscripten builds that use POSIX sockets, Qt-for-WebAssembly included | none |
 | **L3** | Cross-origin isolation: COOP + COEP on the served bundle, so `SharedArrayBuffer` and threads exist | Not built; measured to work | Every threaded WebAssembly build; the worker-and-`Atomics.wait` synchrony route `A94` called Route B | a manifest field (section 5.7) |
-| **L4** | A whole runtime in WebAssembly: CheerpJ (Java), CheerpX (x86 Linux), Qt, Avalonia/.NET, Pyodide | Not a target | Nothing on the candidate list: their networking is not pluggable (read, section 3.6) | n/a |
+| **L4** | A whole runtime in WebAssembly: a Java virtual machine, CheerpX (x86 Linux), Qt, Avalonia/.NET, Pyodide | Java runs, as a program the site ships ([`orivon-jvm-wasm`](https://github.com/OrivonBrowser/orivon-jvm-wasm), on the WASIX host of `orivon-shim`); the others are not a target | Jars, Swing and JavaFX windows included, with real sockets and files. The others: nothing on the candidate list, their networking is not pluggable (read, section 3.6) | none |
 
 **"WASM compatibility" in the sense the owner means, an app running because Orivon can host its
 WebAssembly, is L1 plus L3.** L2 is a cheap follow-on that reuses the same `orivon.net` shim
@@ -243,7 +243,11 @@ detail the implementation turns on.
   do not become tabs through any WASM work here**; only a source-level swap of the dialer, which
   is a fork, would do it.
 
-### 3.6 Runtimes in WebAssembly (L4), and why none reaches tier 3
+### 3.6 Runtimes in WebAssembly (L4)
+
+Java is reached: OpenJDK built for the WASIX host of `orivon-shim`, where a program has threads, sockets, files and processes, runs a
+jar in the site's tab through `orivon.net` ([`orivon-jvm-wasm`](https://github.com/OrivonBrowser/orivon-jvm-wasm), a plugin of `orivon-sdk`,
+not part of this repository). The runtimes below are other builds, and none of them reaches tier 3.
 
 - **CheerpJ** 4.3: full Java SE with Swing/AWT and multithreading; JavaFX is nowhere in its docs;
   networking is same-origin `fetch` or Tailscale through a proxy the embedder hosts, with no hook
@@ -251,8 +255,7 @@ detail the implementation turns on.
   from Leaning Technologies' CDN, commercial licence for self-hosting
   ([overview](https://cheerpj.com/docs/overview), [networking](https://cheerpj.com/docs/guides/Networking),
   [licensing](https://cheerpj.com/docs/licensing)). Answers the container document's open
-  question: Bisq (JavaFX) has no path here, and even a Swing app would talk Tailscale, not
-  `orivon.net`.
+  Its JavaFX and networking limits are its own, not those of the OpenJDK build above.
 - **CheerpX / WebVM**: networking "always happens via Tailscale", no custom backend, engine under
   a community licence that forbids self-hosting without a commercial one
   ([networking](https://cheerpx.io/docs/guides/Networking), [webvm](https://github.com/leaningtech/webvm)).
@@ -282,7 +285,8 @@ Table 5. "Runs today" means L0 covers it and no work here is needed.
 | Zingo PC (`zingolib` Rust N-API, tokio, TLS to lightwalletd) | None published | Would need an upstream wasip2 build on tokio's current-thread runtime, and an addon that opens sockets, which Orivon does not load yet | Not a target through WASM |
 | Session, Signal (native protocol cores) | None published | n/a | Not a target, as listed |
 | Qt-for-WebAssembly builds (Monero GUI is Qt, an official wasm build is **not known** to exist) | Emscripten sockets over WebSocket | L2 adapter (section 5.8) + L3 | A spike, not a claim |
-| Bisq, Sparrow (JavaFX), Wasabi (.NET), Electrum (PyQt) | Runtime-in-WASM only | L4 | **Not reachable** (section 3.6) |
+| Bisq, Sparrow (JavaFX) | A Java virtual machine | L4 (`orivon-jvm-wasm`) | **Not tried** |
+| Wasabi (.NET), Electrum (PyQt) | Runtime-in-WASM only | L4 | **Not reachable** (section 3.6) |
 | Go daemons: kubo, bee, lnd, geth, and the wallets over them | None possible | n/a | **Not reachable** (section 3.5) |
 | **A standalone WASI program**: a Rust, C, Zig or TinyGo binary that reads files and, on wasip2, dials TCP | The program itself | **L1** | The host's actual consumer. **No app on the list is this shape today** |
 
