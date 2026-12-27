@@ -109,8 +109,8 @@ export function createListen ({ deps, handleTable, ledger, canonical, socketAllo
     // A loopback listener hears only this computer, so a route has nothing to say about it.
     const stillRouted = scope === 'network' ? sameWay(deps.routeFor, { key, way, route }) : undefined
 
-    // A plain loopback listener on the one port its package declares and dials may be given another (./package-ports.ts).
-    const movable = method === 'net.listen' && scope === 'local' && family === 'ipv4' && literal === undefined && !routed
+    // A plain loopback listener on the one port its package declares and dials may be given another (./package-ports.ts), on a route or not: it hears only this computer.
+    const movable = method === 'net.listen' && scope === 'local' && family === 'ipv4' && literal === undefined
 
     return await handleTable.run(key, { on: 'grant', grantId: current.id }, async (signal) => {
       let listened: OpenedListener<S>
