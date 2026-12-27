@@ -20,7 +20,7 @@ describe('the .og packet', () => {
     // A profile that already holds the first is given the second, which the version's move alone would not add.
     expect(OG_PACKET.later).toEqual([OG_LIMO_DECLARATION_ID])
     expect(OG_PACKET.optional).toEqual([OG_LIMO_DECLARATION_ID])
-    expect(manifest.version).toBe('1.1.0')
+    expect(manifest.version).toBe('1.2.0')
     expect(OG_PACKET.address).toBe('og.orivon.eth')
     expect(OG_PACKET.publisher).toMatchObject({ kind: 'owner' })
   })

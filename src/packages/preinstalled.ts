@@ -32,6 +32,7 @@ import { THORCHAIN_PACKET } from './thorchain/main/index.js'
 import { UNISWAP_PACKET } from './uniswap/main/index.js'
 import { WALLET_PACKET } from './wallet/main/index.js'
 import { WEB3_PACKET } from './web3/main/index.js'
+import { WEI_PACKET } from './wei/main/index.js'
 
 export const PREINSTALLED_PACKETS: readonly PacketListing[] = [
   NODES_PACKET,
@@ -48,6 +49,7 @@ export const PREINSTALLED_PACKETS: readonly PacketListing[] = [
   UNISWAP_PACKET,
   ENS_PACKET,
   OG_PACKET,
+  WEI_PACKET,
   SEARCH_PACKET,
   AGENT_PACKET,
   EXTENSIONS_PACKET,
