@@ -18,7 +18,7 @@ import type { PackagePorts } from './package-ports.js'
 import { checkBind } from '../policy/bind.js'
 import type { TakenPort } from '../policy/bind.js'
 import { GENERIC_PROXY_PROBE_URL } from '../policy/proxy-guard.js'
-import { bindGrantFor, familyArgument, heldPortRefusal, landedOnTaken, requestedScope, takenPorts } from './net-bind-grant.js'
+import { bindGrantFor, familyArgument, heldPortRefusal, landedOnTaken, requestedScope, takenAsWell, takenPorts } from './net-bind-grant.js'
 import { allowedAddress, requestedBind } from './chosen-endpoint.js'
 import { assertSocketRoom } from './socket-room.js'
 import type { ListenerRegistry } from './listener-registry.js'
@@ -54,6 +54,8 @@ interface OpenedListener<S extends DialedSocket> {
   accept: () => Promise<S | null>
   readonly destroy: DestroyResource
 }
+
+const NO_PORTS: ReadonlySet<number> = new Set()
 
 /** What `openListener` hands back: the handle, whose connections carry `S`'s extra fields (the handshake, for a secure one). */
 type OpenedServer<S extends DialedSocket> = Omit<FailableTcpServer, 'connections'> & {
@@ -114,13 +116,16 @@ export function createListen ({ deps, handleTable, ledger, canonical, socketAllo
       let listened: OpenedListener<S>
       let movedFrom: number | undefined
       let address: string | undefined
+      let proxyPorts: ReadonlySet<number>
       try {
-        // T20, as `udpBind`'s own check (./net-udp.ts). A listener on loopback is reached from this computer alone, so an
-        // integration, whose connections go the system's own way, may hold one behind a proxy: a node serves its reads there.
-        const behindProxy = async (): Promise<boolean> => own === undefined ? await deps.proxyConfigured(GENERIC_PROXY_PROBE_URL) : scope === 'network' && await own.behindProxy()
-        if (!routed && await behindProxy()) {
-          throw fail('denied', 'a system proxy is configured; tcp.listen refuses to bypass it')
+        // T20, for a listener other devices reach. One on loopback is reached from this computer alone and sends nothing of its own,
+        // so nothing of it could go round a proxy: an app shows its own page there, and a node serves its reads.
+        const behindProxy = async (): Promise<boolean> => own === undefined ? await deps.proxyConfigured(GENERIC_PROXY_PROBE_URL) : await own.behindProxy()
+        if (!routed && scope === 'network' && await behindProxy()) {
+          throw fail('denied', 'a system proxy is configured; a listener other devices reach would go round it')
         }
+        // The port of the person's own proxy is taken while its program is down as well: a listener there is sent what other programs hand the proxy.
+        proxyPorts = await deps.proxyPorts?.() ?? NO_PORTS
         if (signal.aborted) throw fail('revoked', 'the grant authorising this listen was withdrawn')
         assertSameWay(stillRouted)
         // After the proxy: behind one, no answer may say which addresses this computer has (./net-local-addresses.ts).
@@ -130,14 +135,15 @@ export function createListen ({ deps, handleTable, ledger, canonical, socketAllo
         assertSocketRoom(handleTable, key, socketAllowance(key))
         // The package's listener on this port is elsewhere already: the port is in use, whoever has let go of it since.
         if (packagePorts.movedFrom(key, opts.port) !== undefined) throw heldPortRefusal()
+        const inUse = takenAsWell(taken, proxyPorts)
         try {
-          listened = await start(ranges, signal, scope, taken, family, address)
+          listened = await start(ranges, signal, scope, inUse, family, address)
         } catch (error) {
           // Moved only where a program outside this browser holds it: a port taken for another principal, or one a principal of this browser listens on, is answered as it is.
-          const ours = taken?.(opts.port) === true || listeners.portsOf(() => true).has(opts.port)
+          const ours = inUse?.(opts.port) === true || listeners.portsOf(() => true).has(opts.port)
           if (!movable || ours || (mapIoError(error, 'net') as { platformCode?: unknown }).platformCode !== 'EADDRINUSE' || !packagePorts.movable(key, opts.port)) throw error
           // `ownLoopbackPort` read for no caller holds every declared range as well as the browser's own ports.
-          listened = await start(MOVED_PORT_RANGES, signal, scope, (port) => port === opts.port || taken?.(port) === true || deps.ownLoopbackPort?.(port, '') === true, family, address)
+          listened = await start(MOVED_PORT_RANGES, signal, scope, (port) => port === opts.port || inUse?.(port) === true || deps.ownLoopbackPort?.(port, '') === true, family, address)
           movedFrom = opts.port
         }
       } catch (error) {
@@ -156,7 +162,7 @@ export function createListen ({ deps, handleTable, ledger, canonical, socketAllo
       // A check that throws closes the listener too: it is bound, and nothing else holds it.
       let landedHeld: boolean
       try {
-        landedHeld = landedOnTaken(deps, listeners, listened.localPort, key, leaving)
+        landedHeld = proxyPorts.has(listened.localPort) || landedOnTaken(deps, listeners, listened.localPort, key, leaving)
       } catch (error) {
         await listened.destroy('failed')
         throw error

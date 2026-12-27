@@ -185,10 +185,22 @@ describe.each(FAMILIES)('$name -- scope picks the grant and the interface', (fam
   })
 
   describe('a configured system proxy (T20)', () => {
-    it('refuses a local bind too', async () => {
-      const { broker, calls } = await brokerHolding(family, ['local'], true)
-      expect((await rejection(family.open(broker, { port: 30006 }))).code).toBe('denied')
+    it('refuses a socket other computers reach', async () => {
+      const { broker, calls } = await brokerHolding(family, ['local', 'network'], true)
+      expect((await rejection(family.open(broker, { port: 30006, scope: 'network' }))).code).toBe('denied')
       expect(calls).not.toHaveBeenCalled()
+    })
+
+    // A TCP listener on loopback sends nothing anywhere by itself. A datagram socket there may send to any address.
+    it(family.kind === 'tcp.listen' ? 'opens a listener this computer alone reaches' : 'refuses a local socket too', async () => {
+      const { broker, calls } = await brokerHolding(family, ['local'], true)
+      if (family.kind === 'tcp.listen') {
+        await family.open(broker, { port: 30006 })
+        expect(calls).toHaveBeenCalledWith([{ lo: 30006, hi: 30006 }], 'local')
+      } else {
+        expect((await rejection(family.open(broker, { port: 30006 }))).code).toBe('denied')
+        expect(calls).not.toHaveBeenCalled()
+      }
     })
   })
 })

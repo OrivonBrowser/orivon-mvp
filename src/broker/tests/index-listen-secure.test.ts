@@ -65,10 +65,11 @@ describe('listenSecure -- the grant ledger decides, as for listen', () => {
     expect((await rejection(broker.net.listenSecure(APP, { port: 30000, scope: 'network', ...TLS }))).code).toBe('denied')
   })
 
-  it('refuses while a system proxy is configured, as listen does', async () => {
-    const broker = await listeningBroker(baseDeps({ proxyConfigured: async () => true }))
+  it('refuses a network listener while a system proxy is configured, and opens a local one, as listen does', async () => {
+    const broker = await listeningBroker(baseDeps({ proxyConfigured: async () => true }), ['local', 'network'])
 
     expect((await rejection(broker.net.listenSecure(APP, { port: 30000, scope: 'network', ...TLS }))).code).toBe('denied')
+    await expect(broker.net.listenSecure(APP, { port: 30000, ...TLS })).resolves.toMatchObject({ localPort: expect.any(Number) })
   })
 })
 
