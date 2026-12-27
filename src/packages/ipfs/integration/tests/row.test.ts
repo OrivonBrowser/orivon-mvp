@@ -7,6 +7,7 @@ import type { IntegrationCallContext } from '../../../../contracts/index.js'
 import { PARTITION_HEADER } from '../../node/protocol.js'
 import { buildDag, fakeGateways } from '../../library/tests/dag.test-helpers.js'
 import { GATEWAYS, GATEWAYS_ROW, IPFS_DECLARATION, NAME_SERVICES, NODE_ROW } from '../declaration.js'
+import { LOCAL_NODE_BLOCK_RETRY } from '../../library/gatherer.js'
 import { createIpfsRow } from '../row.js'
 
 const NODE = 'http://localhost:24451'
@@ -372,8 +373,8 @@ describe('the wait before the node is asked again for a block it could not give'
     expect(body).toBe('200 run()')
     expect(asked).toBe(2)
     expect(elapsed).toBeGreaterThanOrEqual(35)
-    // The node's own memory of an empty lookup is 32 s: a read that came back within a few seconds waited the lent wait and not that one.
-    expect(elapsed).toBeLessThan(5_000)
+    // Under the wait of an ordinary build, so the lent one was waited.
+    expect(elapsed).toBeLessThan(LOCAL_NODE_BLOCK_RETRY.waitMs)
   })
 })
 

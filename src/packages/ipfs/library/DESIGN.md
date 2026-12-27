@@ -64,20 +64,22 @@ answer. A DNSLink names no server, so in this build nothing under `ipns://` is c
 `content.ddoc` gives an ENS name, read whenever a name also has a server record, so a name that gains one is checked against it
 by the check that already exists.
 
-**A block the node could not give is asked for again, patiently.** The node remembers an empty lookup for
-about 30 s, and a handshake a peer cut makes it answer a misleading instant 404 for as long. A page's files hit
-that window together, and Chromium never asks again for a stylesheet, script or image that got an error page. So
-`block-fetch.ts` asks again after `LOCAL_NODE_MISS_MEMORY_MS` (32 s, the memory plus a margin), twice at most, a
-retry starting no later than 90 s after the first try began and only while the request is still wanted
-(`retryWhileWanted`, in [`../../../protocols/gateways/fetch-passes.ts`](../../../protocols/gateways/fetch-passes.ts); the figures and the worst wait
+**A block the node could not give is asked for again, inside the time its read has.** A server that stumbles or a peer
+that cuts a handshake fails a block another try gets, and Chromium never asks again for a stylesheet, script or image that
+got an error page. So `block-fetch.ts` asks again after 3 s, twice at most, a retry starting no later than 20 s after the
+first try began and only while the request is still wanted (`retryWhileWanted`, in
+[`../../../protocols/gateways/fetch-passes.ts`](../../../protocols/gateways/fetch-passes.ts)). The browser gives a read 30 s, so a longer pause would never be followed by a try:
+the file would hang to the read's end and fail as a timeout, whatever the node had said in its first second. The node
+remembers an empty lookup for about 30 s and answers it again at once, so a block nobody serves fails about 6 s after
+its lookup did. An IPNS name whose sources say it has no record is not asked for again: they have asked everybody they know (the figures
 are with `LOCAL_NODE_BLOCK_RETRY` in `gatherer.ts`). Only an `unavailable` failure is
 asked again: a lie or an unsupported block never is, and a block the node lacks is never asked of a public
 gateway. A refused connection (the node is not running, `connectionRefused`) is not waited on: it ends the node's try at once as a
 `SourceNotRunning`, so the next row is asked. A block a gateway forged and that is then read with that gateway dropped or sitting out is `unverifiable` as the first read was, not
 `unavailable` (the pool's rule, [`../../../protocols/gateways/README.md`](../../../protocols/gateways/README.md)'s Design notes). A mount keeps its own budget. The gateways' own passes are the retry for public gateways and set no
 `blockRetry`. All these figures are for a direct connection: on a slower route (`../../../protocols/route-pace.ts`) the waits are
-stretched by the route, the retries are up to three times as many (`retryOn`) and may start later, and the 32 s pause
-stays, since it is the node's own memory.
+stretched by the route, the retries are up to three times as many (`retryOn`) and may start later, and the pause between them
+stays.
 
 **What the gatherer reports of a load.** Handed `MountHints.report`, it says "Looking up the IPNS record" and "Reading the DNSLink of <domain>" while a pointer is followed, "Asking <source> for the first block" before the root check that a fallback row asks for, and then, from `BlockSource`, "<source>: 1.2 KB, 5 blocks checked" (a `PieceTally`, [`../../../protocols/resolution/piece-tally.ts`](../../../protocols/resolution/piece-tally.ts)). The source is the node by its row's name, the name an installed source was given (`sourceName`), or the host of the gateway that sent the last block (`block-fetch.ts` tells `FetchDeps.served` which one hashed right). A block taken from the cache is not counted again, and a line never carries an address, a path or a query. The mount's tally ends with the mount. A read of a file, which `open` is handed a report for only for a page's document, counts on a tally of its own (`BlockSource.counting`) and says to that report alone; a read handed none counts nowhere and keeps no reference to the mount's report, so the files the page asks for next are never counted as the document's and the load's progress is not held alive by the site.
 

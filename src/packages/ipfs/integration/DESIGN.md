@@ -24,7 +24,7 @@
 An `ipns://` address opens the version this device last saw when no newer record can be had, so a site whose files are here opens with the network gone ([`../library/kept-record.ts`](../library/kept-record.ts); the reader's page keeps the records in its own storage, [`kept-records.ts`](kept-records.ts)).
 
 - **It is no new trust.** The record kept is the one the key signed. It is checked again as a source's would be: the signature, the end it states, and the newest sequence seen. One that has ended opens nothing, and the page says the day it ended.
-- **The sources are asked first, always**, since the node on this computer may hold a newer record with no network at all. While the computer says it is offline they get `IPNS_SETTLE_GRACE_MS`; otherwise one source's own wait, so what is kept never takes the place of an answer that was only slow. A name with a kept record gets no patient retry: the node's wait before it (`LOCAL_NODE_MISS_MEMORY_MS`) is longer than a mount has.
+- **The sources are asked first, always**, since the node on this computer may hold a newer record with no network at all. While the computer says it is offline they get `IPNS_SETTLE_GRACE_MS`; otherwise one source's own wait, so what is kept never takes the place of an answer that was only slow. A name with a kept record gets no retry: the kept record opens the site instead.
 - **A source that lied is told**, and a source that offers only older records than the one kept is passed over.
 - **The load's step says so**, and nothing else does: the next load asks again.
 - **Only the reader does this.** The node's page, which answers a site that asks what a name points to now (`IPFS_0_3`), reads no kept record.
