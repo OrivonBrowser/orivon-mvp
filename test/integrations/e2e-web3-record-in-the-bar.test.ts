@@ -11,7 +11,7 @@
 //     integration's own, so one rating holds both of its names: a provider rates the contract Level 4; each limit in turn is the unrated one and the page shows Level 2,
 //     naming the limits that hold it, and once all are rated it shows Level 4. An installed resolver is judged on the integration subject as every integration is, so a
 //     provider can rate it Level 4: the Level 4 end is read at a name it chose, and the limit of the integration is read at a name of the built-in `.eth` resolver;
-//   - a page of a site that holds a broad grant is held before it loads, with the question naming the integration that reads the contract;
+//   - a page of a site that holds a broad grant opens from the integration with no question, though no provider rates it;
 //   - the address bar writes the name by what served it: `web3://<name>/` once the row that reads the contract was tried, and it stays so when the contract refuses the
 //     read; a name nothing was found for is the page "Nothing here" and the bar writes it bare, as the name.
 //
@@ -24,7 +24,7 @@ import { afterAll, beforeAll, expect, it } from 'vitest'
 import { MANUAL_SITE } from '../support/devnets/web3-sites.js'
 import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, clickAddressBarRetrying, closeElectronApp, runPhase } from '../support/e2e-helpers.js'
 import { assertNoElectronSurvivors, DEFAULT_ACTION_TIMEOUT_MS } from '../support/launch-electron.mjs'
-import { answerQuestion, noNativeDialogs, readQuestion, stubNativeDialogs, waitQuestion } from '../support/question-support.js'
+import { answerQuestion, noNativeDialogs, stubNativeDialogs, waitQuestion } from '../support/question-support.js'
 import { openIntegrations } from '../support/integrations-page-support.js'
 import { ABSENCE_SETTLE_MS, findChrome, findViewShowing, tabViews, waitFor, waitForTab } from '../support/smoke-helpers.mjs'
 import { startWeb3Chain } from '../support/web3-chain-fixture.js'
@@ -34,7 +34,7 @@ import { startFixtureGateway } from '../apps/ipfs-gateway/gateway.mjs'
 import { launchPhase, profileOf, SITE_PUBLISHER, startRig } from '../web3/app-update-support.js'
 import type { Rig } from '../web3/app-update-support.js'
 import { withDeclaredTree } from '../web3/first-visit-support.js'
-import { heldQuestion, HOLDING_TITLE, LOAD_TIMEOUT_MS, onHoldingPage, pressHeld, tracing } from '../web3/reask-support.js'
+import { heldQuestion, LOAD_TIMEOUT_MS, tracing } from '../web3/reask-support.js'
 import { readScore } from '../web3/score-provider-support.js'
 import { fixturensResolverFiles } from '../apps/integrations/fixturens-resolver/site.mjs'
 import { WEB3_ROW } from '../support/load-order-support.js'
@@ -303,15 +303,12 @@ it('[app:web3-record-opens-in-the-address-bar] a name whose chosen record is a c
       const loads = await pageSaying(running, chrome, `https://${SWITCHED}/`, 'manual mode')
       check(`with it on again, the name that was unavailable opens (${JSON.stringify(loads)})`, loads?.title === 'manual')
 
-      // ---- 6. a site with a broad grant is held ----
+      // ---- 6. a site with a broad grant opens, from an integration whatever is said of it ----
       await go(HELD)
-      const holding = await onHoldingPage(chrome)
-      const question = await heldQuestion(running, HELD)
-      const asked = question === undefined ? undefined : (await readQuestion(question)).message
-      if (question !== undefined) await pressHeld(question, 'Not now')
+      const heldPage = await pageSaying(running, chrome, `https://${HELD}/`, 'manual mode')
       await chrome.waitForTimeout(ABSENCE_SETTLE_MS)
-      const stays = (await waitForTab(chrome, { title: HOLDING_TITLE }, 1_000)).ok
-      check(`the page of the site that holds a broad grant is held, with the question naming the integration (${String(asked)})`, holding && asked !== undefined && asked.includes(`Orivon cannot check what the integration ${WEB3_ROW_NAME} sends`) && stays)
+      const asked = await heldQuestion(running, HELD, 1_000) !== undefined
+      check(`the page of the site that holds a broad grant opens with no question (${JSON.stringify(heldPage)}, ${String(asked)})`, heldPage?.title === 'manual' && !asked)
 
       check('no native message box was opened', (await noNativeDialogs(running)).length === 0)
       await closeElectronApp(running)

@@ -3,9 +3,8 @@
 // is added and made the one in use after the packet's row has been through the same run. A Web3 Score provider on loopback rates the addresses of two
 // contracts Level 4 and says nothing of either integration at first. Each row, in turn, is the one that serves:
 //   - the page of an address shows Level 2 and says it is capped by the integration, which nobody rates;
-//   - the page of a site that holds a broad grant is held before it loads, with the question naming the integration;
-//   - once the provider rates the integration Level 3 the page shows Level 3 and says so, and rated Level 4 it shows the Level 4 it was judged,
-//     with no cap, and the held page loads with no question.
+//   - the page of a site that holds a broad grant opens with no question, from an integration nobody rates and from one the provider rates Level 1;
+//   - rated Level 1 the page shows Level 1 and says so, rated Level 3 it shows Level 3, and rated Level 4 it shows the Level 4 it was judged, with no cap.
 // What the person sees is recorded for each row, and the two records are one, but for the site a row's name carries ("web3:// on Ethereum from <site>"). Each is filed under its code: the packet's row under the bundle
 // its site pinned at the first start (the build recorded it in out/main/shipped-integrations), the copy under the bundle its own site pinned. The provider rates the packet's row Level 4
 // before the site's row is added and never the copy until its own run says so: its files are not the packet's, so it starts unrated.
@@ -23,11 +22,11 @@ import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, clickAddressBarRetryi
 import { builtIn, describeBuiltIns, openIntegrations } from '../../../../test/support/integrations-page-support.js'
 import { assertNoElectronSurvivors, closeElectron, DEFAULT_ACTION_TIMEOUT_MS } from '../../../../test/support/launch-electron.mjs'
 import { installedRows } from '../../../../test/support/preinstalled-packets.js'
-import { answerQuestion, noNativeDialogs, readQuestion, stubNativeDialogs, waitQuestion } from '../../../../test/support/question-support.js'
-import { ABSENCE_SETTLE_MS, findChrome, findViewShowing, waitFor, waitForTab } from '../../../../test/support/smoke-helpers.mjs'
+import { answerQuestion, noNativeDialogs, stubNativeDialogs, waitQuestion } from '../../../../test/support/question-support.js'
+import { ABSENCE_SETTLE_MS, findChrome, findViewShowing, waitFor } from '../../../../test/support/smoke-helpers.mjs'
 import { startWeb3Chain } from '../../../../test/support/web3-chain-fixture.js'
 import type { RunningEthRpcFixture } from '../../../../test/support/eth-rpc-fixture.js'
-import { heldQuestion, HOLDING_TITLE, LOAD_TIMEOUT_MS, onHoldingPage, pressHeld } from '../../../../test/web3/reask-support.js'
+import { heldQuestion, LOAD_TIMEOUT_MS } from '../../../../test/web3/reask-support.js'
 import { launchPhase, ownedByPublisher, profileOf, startRig } from '../../../../test/web3/app-update-support.js'
 import type { Rig } from '../../../../test/web3/app-update-support.js'
 import { withDeclaredTree } from '../../../../test/web3/first-visit-support.js'
@@ -91,20 +90,20 @@ async function readUntil (running: ElectronApplication, level: string, wanted: s
   return { level: last.level, heading: last.heading, cap: /Capped at Level \d: [^\n]*/.exec(last.text)?.[0] ?? null, label: last.label, text: last.text }
 }
 
-/** The titles of the questions on screen now: what a held page's question is looked for among. */
-async function questionTitles (running: ElectronApplication): Promise<string[]> {
-  const titles: string[] = []
-  for (const candidate of running.windows().filter((window) => window.url().includes('overlay=question') && !window.isClosed())) titles.push(await candidate.locator('.q-title').textContent({ timeout: 1_000 }).then((text) => text ?? '', () => ''))
-  return titles
-}
-
 /** What each step of one run, with one row serving, put on screen: the record the two rows are compared by. */
 interface Run {
   readonly unrated: Shown
-  readonly held: { readonly holding: boolean, readonly asked: string | undefined, readonly stays: boolean }
+  readonly openedUnrated: Opened
+  readonly level1: Shown
+  readonly openedLevel1: Opened
   readonly level3: Shown
   readonly level4: Shown
-  readonly loadedAsked: boolean
+}
+
+/** What opening the site that holds a broad grant did: whether its page came up, and whether the person was asked anything. */
+interface Opened {
+  readonly loaded: boolean
+  readonly asked: boolean
 }
 
 /** One run of the trust steps with the integration filed under `integration` serving every web3:// page, which a page names `named`. */
@@ -121,18 +120,26 @@ async function runWith (running: ElectronApplication, chrome: Page, provider: Tr
     return shown
   }
 
+  // The site that holds the broad grant, opened from the integration as it is rated now. No tab is left on it for the next step.
+  const openHeldSite = async (rated: string): Promise<Opened> => {
+    await visit(`web3://${MANUAL_SITE}/`)
+    const loaded = await waitFor(() => findViewShowing(running, chrome, `${originOf(MANUAL_SITE)}/`) !== undefined, LOAD_TIMEOUT_MS)
+    await chrome.waitForTimeout(ABSENCE_SETTLE_MS)
+    const asked = await heldQuestion(running, HELD_HOST, 1_000) !== undefined
+    check(`${integration}: the site that holds a broad grant opens with no question from an integration ${rated} (${String(loaded)}, ${String(asked)})`, loaded && !asked)
+    await visit(resource)
+    await waitFor(() => findViewShowing(running, chrome, `${originOf(RESOURCE_SITE)}/`) !== undefined && findViewShowing(running, chrome, `${originOf(MANUAL_SITE)}/`) === undefined, LOAD_TIMEOUT_MS)
+    return { loaded, asked }
+  }
+
   const unrated = await shownAt(resource, '2', 'Capped at Level 2')
   check(`${integration}: the page shows Level 2 though its address was judged Level 4 (${JSON.stringify(unrated)})`, unrated.level === '2' && unrated.heading === 'Website level 2' && unrated.cap === `Capped at Level 2: loaded through ${named}, which is not rated by any Web3 Score provider.`)
+  const openedUnrated = await openHeldSite('nobody rates')
 
-  await visit(`web3://${MANUAL_SITE}/`)
-  const holding = await onHoldingPage(chrome)
-  const question = await heldQuestion(running, HELD_HOST)
-  const asked = question === undefined ? undefined : (await readQuestion(question)).message
-  const onScreen = question === undefined ? await questionTitles(running) : []
-  if (question !== undefined) await pressHeld(question, 'Not now')
-  await chrome.waitForTimeout(ABSENCE_SETTLE_MS)
-  const stays = (await waitForTab(chrome, { title: HOLDING_TITLE }, 1_000)).ok
-  check(`${integration}: the page of the site that holds a broad grant is held, with the question naming the integration (${String(asked)})`, holding && asked !== undefined && asked.includes(`Orivon cannot check what ${named} sends`) && stays, JSON.stringify(onScreen))
+  provider.judge('integration', integration, WEB3_ROW_NAME, 1)
+  const level1 = await shownAt(resource, '1', 'Capped at Level 1')
+  check(`${integration}: rated Level 1 it caps the page at Level 1 (${JSON.stringify(level1)})`, level1.level === '1' && level1.cap === `Capped at Level 1: loaded through ${named}, which is rated Level 1.`)
+  const openedLevel1 = await openHeldSite('rated Level 1')
 
   provider.judge('integration', integration, WEB3_ROW_NAME, 3)
   const level3 = await shownAt(resource, '3', 'Capped at Level 3')
@@ -141,19 +148,10 @@ async function runWith (running: ElectronApplication, chrome: Page, provider: Tr
   provider.judge('integration', integration, WEB3_ROW_NAME, 4)
   const level4 = await shownAt(resource, '4', 'judged by')
   check(`${integration}: rated Level 4 it caps nothing (${JSON.stringify(level4)})`, level4.level === '4' && level4.heading === 'Website level 4' && level4.cap === null && !level4.label.includes('capped'))
-
-  await visit(`web3://${MANUAL_SITE}/`)
-  const loaded = await waitFor(() => findViewShowing(running, chrome, `${originOf(MANUAL_SITE)}/`) !== undefined, LOAD_TIMEOUT_MS)
-  await chrome.waitForTimeout(ABSENCE_SETTLE_MS)
-  const loadedAsked = await heldQuestion(running, HELD_HOST, 1_000) !== undefined
-  check(`${integration}: the held page loads and the person is asked nothing (${String(loaded)}, ${String(loadedAsked)})`, loaded && !loadedAsked)
-  // The question of a held site is put in the first tab that shows it, so no tab is left on the site for the next run.
-  await visit(resource)
-  await waitFor(() => findViewShowing(running, chrome, `${originOf(RESOURCE_SITE)}/`) !== undefined && findViewShowing(running, chrome, `${originOf(MANUAL_SITE)}/`) === undefined, LOAD_TIMEOUT_MS)
-  return { unrated, held: { holding, asked, stays }, level3, level4, loadedAsked }
+  return { unrated, openedUnrated, level1, openedLevel1, level3, level4 }
 }
 
-it('shows a page the packet\'s web3:// row serves and one a site\'s copy of it serves the same level, the same note and the same hold, each judged under its own identifier', async () => {
+it('shows a page the packet\'s web3:// row serves and one a site\'s copy of it serves the same level and note, opens a site that holds a broad grant from either with no question, each judged under its own identifier', async () => {
   await runPhase('web3-protocol-trust', async (check) => {
     const provider = await startTrustProvider(PROVIDER_NAME)
     provider.judge('website', `address:web3://${RESOURCE_SITE}`, 'Resource page', 4)
@@ -207,7 +205,7 @@ it('shows a page the packet\'s web3:// row serves and one a site\'s copy of it s
       // ---- 4. what the person saw of one is what they saw of the other ----
       // The one difference is the name: each row carries the site it was added from.
       const withoutSite = (record: unknown): string => JSON.stringify(record).replaceAll(` from ${SITE}`, '').replaceAll(` from ${WEB3_PACKET_SITE}`, '')
-      for (const key of ['unrated', 'level3', 'level4', 'held', 'loadedAsked'] as const) check(`the packet's row and the copy show the same: ${key} (${JSON.stringify(packetRun[key])})`, withoutSite(twinRun[key]) === withoutSite(packetRun[key]), JSON.stringify([packetRun[key], twinRun[key]]))
+      for (const key of ['unrated', 'openedUnrated', 'level1', 'openedLevel1', 'level3', 'level4'] as const) check(`the packet's row and the copy show the same: ${key} (${JSON.stringify(packetRun[key])})`, withoutSite(twinRun[key]) === withoutSite(packetRun[key]), JSON.stringify([packetRun[key], twinRun[key]]))
       check('no native dialog was asked', (await noNativeDialogs(running)).length === 0)
     } finally {
       await provider.close()
