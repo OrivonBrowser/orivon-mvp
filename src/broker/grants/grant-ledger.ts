@@ -332,6 +332,11 @@ export class GrantLedger {
     return [...this.#origins].filter(([origin, { manifest }]) => manifest !== undefined && principalKind(origin) !== 'integration').map(([origin]) => origin)
   }
 
+  /** Every integration principal with a manifest this session, with it. */
+  integrationManifests (): ReadonlyArray<readonly [string, Manifest]> {
+    return [...this.#origins].flatMap(([origin, { manifest }]) => manifest !== undefined && principalKind(origin) === 'integration' ? [[origin, manifest] as const] : [])
+  }
+
   /** Whether the disk holds a record of `origin` as an app, whatever it still grants. */
   hasPersistedRecord (origin: string): boolean { return this.#storage?.readPersistedApp(origin) !== undefined }
 

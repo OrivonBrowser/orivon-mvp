@@ -13,10 +13,12 @@ import type { DestroyResource, FailableTcpServer, FailableTcpSocket, HandleEntry
 import type { GrantLedger } from '../grants/grant-ledger.js'
 import { fail } from '../errors.js'
 import { mapIoError } from '../io-errors.js'
+import { MOVED_PORT_RANGES } from './package-ports.js'
+import type { PackagePorts } from './package-ports.js'
 import { checkBind } from '../policy/bind.js'
 import type { TakenPort } from '../policy/bind.js'
 import { GENERIC_PROXY_PROBE_URL } from '../policy/proxy-guard.js'
-import { bindGrantFor, familyArgument, heldPortRefusal, landedOnTaken, requestedScope, takenPorts } from './net-bind-grant.js'
+import { bindGrantFor, familyArgument, heldPortRefusal, landedOnTaken, requestedScope, takenAsWell, takenPorts } from './net-bind-grant.js'
 import { allowedAddress, requestedBind } from './chosen-endpoint.js'
 import { assertSocketRoom } from './socket-room.js'
 import type { ListenerRegistry } from './listener-registry.js'
@@ -37,6 +39,8 @@ export interface ListenOptions {
   readonly listeners: ListenerRegistry
   /** The ports other principals' connections leave from (./chosen-endpoint.ts), which the system may let a listener sit beside. */
   readonly leaving: ListenerRegistry
+  /** Which declared ports move when another program holds them (./package-ports.ts). */
+  readonly packagePorts: PackagePorts
   /** ./net.ts's own wrapper, shared so an accepted connection gets the same handle-table escape hatches a dialled one does (Rule 3). */
   readonly toFailableSocket: (key: string, entry: HandleEntry, socketFields: Omit<DialedSocket, 'destroy'>) => FailableTcpSocket
   /** ./net.ts's own: how an integration on no tunnel leaves this computer. */
@@ -51,6 +55,8 @@ interface OpenedListener<S extends DialedSocket> {
   readonly destroy: DestroyResource
 }
 
+const NO_PORTS: ReadonlySet<number> = new Set()
+
 /** What `openListener` hands back: the handle, whose connections carry `S`'s extra fields (the handshake, for a secure one). */
 type OpenedServer<S extends DialedSocket> = Omit<FailableTcpServer, 'connections'> & {
   readonly connections: ReadableStream<FailableTcpSocket & Omit<S, keyof DialedSocket>>
@@ -61,7 +67,7 @@ export interface Listeners {
   readonly listenSecure: (origin: string, opts: SecureListenOptions, way?: CallWay) => Promise<FailableSecureTcpServer>
 }
 
-export function createListen ({ deps, handleTable, ledger, canonical, socketAllowance, listeners, leaving, toFailableSocket, ways }: ListenOptions): Listeners {
+export function createListen ({ deps, handleTable, ledger, canonical, socketAllowance, listeners, leaving, packagePorts, toFailableSocket, ways }: ListenOptions): Listeners {
   /**
    * `checkBind` is shared with `udpBind` (./net-udp.ts) -- its own header has
    * always anticipated a second caller (policy/bind.ts). What differs from
@@ -103,16 +109,23 @@ export function createListen ({ deps, handleTable, ledger, canonical, socketAllo
     // A loopback listener hears only this computer, so a route has nothing to say about it.
     const stillRouted = scope === 'network' ? sameWay(deps.routeFor, { key, way, route }) : undefined
 
+    // A plain loopback listener on the one port its package declares and dials may be given another (./package-ports.ts).
+    const movable = method === 'net.listen' && scope === 'local' && family === 'ipv4' && literal === undefined && !routed
+
     return await handleTable.run(key, { on: 'grant', grantId: current.id }, async (signal) => {
       let listened: OpenedListener<S>
+      let movedFrom: number | undefined
       let address: string | undefined
+      let proxyPorts: ReadonlySet<number>
       try {
-        // T20, as `udpBind`'s own check (./net-udp.ts). A listener on loopback is reached from this computer alone, so an
-        // integration, whose connections go the system's own way, may hold one behind a proxy: a node serves its reads there.
-        const behindProxy = async (): Promise<boolean> => own === undefined ? await deps.proxyConfigured(GENERIC_PROXY_PROBE_URL) : scope === 'network' && await own.behindProxy()
-        if (!routed && await behindProxy()) {
-          throw fail('denied', 'a system proxy is configured; tcp.listen refuses to bypass it')
+        // T20, for a listener other devices reach. One on loopback is reached from this computer alone and sends nothing of its own,
+        // so nothing of it could go round a proxy: an app shows its own page there, and a node serves its reads.
+        const behindProxy = async (): Promise<boolean> => own === undefined ? await deps.proxyConfigured(GENERIC_PROXY_PROBE_URL) : await own.behindProxy()
+        if (!routed && scope === 'network' && await behindProxy()) {
+          throw fail('denied', 'a system proxy is configured; a listener other devices reach would go round it')
         }
+        // The port of the person's own proxy is taken while its program is down as well: a listener there is sent what other programs hand the proxy.
+        proxyPorts = await deps.proxyPorts?.() ?? NO_PORTS
         if (signal.aborted) throw fail('revoked', 'the grant authorising this listen was withdrawn')
         assertSameWay(stillRouted)
         // After the proxy: behind one, no answer may say which addresses this computer has (./net-local-addresses.ts).
@@ -120,7 +133,19 @@ export function createListen ({ deps, handleTable, ledger, canonical, socketAllo
         // Before `start`, which parses a secure listener's credentials on the broker's thread: an origin at its allowance
         // spends none of that, and binds nothing it must then release (`acquire` stays the authority).
         assertSocketRoom(handleTable, key, socketAllowance(key))
-        listened = await start(ranges, signal, scope, taken, family, address)
+        // The package's listener on this port is elsewhere already: the port is in use, whoever has let go of it since.
+        if (packagePorts.movedFrom(key, opts.port) !== undefined) throw heldPortRefusal()
+        const inUse = takenAsWell(taken, proxyPorts)
+        try {
+          listened = await start(ranges, signal, scope, inUse, family, address)
+        } catch (error) {
+          // Moved only where a program outside this browser holds it: a port taken for another principal, or one a principal of this browser listens on, is answered as it is.
+          const ours = inUse?.(opts.port) === true || listeners.portsOf(() => true).has(opts.port)
+          if (!movable || ours || (mapIoError(error, 'net') as { platformCode?: unknown }).platformCode !== 'EADDRINUSE' || !packagePorts.movable(key, opts.port)) throw error
+          // `ownLoopbackPort` read for no caller holds every declared range as well as the browser's own ports.
+          listened = await start(MOVED_PORT_RANGES, signal, scope, (port) => port === opts.port || inUse?.(port) === true || deps.ownLoopbackPort?.(port, '') === true, family, address)
+          movedFrom = opts.port
+        }
       } catch (error) {
         throw mapIoError(error, 'net')
       }
@@ -137,7 +162,7 @@ export function createListen ({ deps, handleTable, ledger, canonical, socketAllo
       // A check that throws closes the listener too: it is bound, and nothing else holds it.
       let landedHeld: boolean
       try {
-        landedHeld = landedOnTaken(deps, listeners, listened.localPort, key, leaving)
+        landedHeld = proxyPorts.has(listened.localPort) || landedOnTaken(deps, listeners, listened.localPort, key, leaving)
       } catch (error) {
         await listened.destroy('failed')
         throw error
@@ -156,6 +181,12 @@ export function createListen ({ deps, handleTable, ledger, canonical, socketAllo
       // reaches (`close`, a revoked or narrowed grant, `fail`), so no path
       // can leave a port registered that nothing holds.
       const forgets: Array<() => void> = []
+      // Two listens of the port may have moved at once: the second is a port in use.
+      if (movedFrom !== undefined && packagePorts.movedFrom(key, movedFrom) !== undefined) {
+        await listened.destroy('failed')
+        throw heldPortRefusal()
+      }
+      const port = movedFrom ?? listened.localPort
       const entry = handleTable.acquire({
         origin: key,
         kind: 'tcpServer',
@@ -165,9 +196,14 @@ export function createListen ({ deps, handleTable, ledger, canonical, socketAllo
           await listened.destroy(reason)
         },
         socketLimit: socketAllowance(key),
-        stillCovered: (patterns) => checkBind(patterns, listened.localPort).allowed,
+        stillCovered: (patterns) => checkBind(patterns, port).allowed,
         ...(stillRouted === undefined ? {} : { stillRouted })
       })
+      // Before the listener is announced: who reads the port on that announcement finds where it went.
+      if (movedFrom !== undefined) {
+        forgets.push(packagePorts.record(key, movedFrom, listened.localPort))
+        console.log('[broker] another program holds a port a package declares: its listener took another')
+      }
       forgets.push(listeners.add(key, listened.localPort, () => { handleTable.fail(key, entry.id, 'denied') }, { family, scope, address }))
       if (track !== undefined) forgets.push(track(listened, scope))
       // One the network reaches was opened because no proxy applied: it goes when one appears, and what listens on loopback stays.
@@ -201,7 +237,9 @@ export function createListen ({ deps, handleTable, ledger, canonical, socketAllo
               return
             }
 
-            const { destroy, ...socketFields } = accepted
+            const { destroy, ...landed } = accepted
+            // The page is told the port it asked for.
+            const socketFields = movedFrom === undefined ? landed : { ...landed, localPort: movedFrom }
             try {
               const childEntry = handleTable.acquireDerived({
                 origin: key,
@@ -231,7 +269,7 @@ export function createListen ({ deps, handleTable, ledger, canonical, socketAllo
       return {
         connections,
         localAddress: listened.localAddress,
-        localPort: listened.localPort,
+        localPort: port,
         id: entry.id,
         closed: entry.closed,
         close: async (): Promise<void> => { await handleTable.release(key, entry.id) },
