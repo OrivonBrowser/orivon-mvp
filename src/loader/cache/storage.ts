@@ -120,6 +120,12 @@ export interface LoaderStorage {
   /** The pins `listPinnedOrigins` finds, each read and parsed once and handed back whole: the restore at a start reads every one of them next. */
   listPinned(): Promise<readonly PinRecord[]>
   /**
+   * How many more bytes a download may stage: what the disk has free, less
+   * what is left for the computer itself. `Infinity` where that cannot be
+   * read, and then a full disk fails the write. NEVER THROWS.
+   */
+  room(): Promise<number>
+  /**
    * STAGING: where a bundle's bytes wait between being fetched and being
    * installed, so no asset is ever held whole in memory and nothing
    * `readAsset` serves changes before `commitStaged`. Every fetch of an

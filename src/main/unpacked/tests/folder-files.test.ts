@@ -3,10 +3,10 @@ import type { BigIntStats } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
-import { MAX_ASSET_BYTES, MAX_BUNDLE_BYTES } from '../../../broker/policy/bundle-hash.js'
+import { MAX_ASSET_BYTES } from '../../../broker/policy/bundle-hash.js'
 import { MAX_BUNDLE_ENTRIES } from '../../../broker/policy/canonical-path.js'
 import { listedFiles } from '../../shipped-bundle/listed-files.js'
-import { readFolderFiles, readUnchanged } from '../folder-files.js'
+import { MAX_FOLDER_BYTES, readFolderFiles, readUnchanged } from '../folder-files.js'
 
 const folders: string[] = []
 afterEach(() => { for (const made of folders.splice(0)) rmSync(made, { recursive: true, force: true }) })
@@ -153,10 +153,10 @@ describe('a folder that is refused', () => {
     expect(await refusal(root)).toBe('big.bin is larger than 64 MiB')
   })
 
-  onPosix('holds files that together are larger than a bundle may be', async () => {
+  onPosix('holds files that together are more than is read into memory at once', async () => {
     const root = folderOf({})
     const each = MAX_ASSET_BYTES
-    for (let i = 0; i <= MAX_BUNDLE_BYTES / each; i += 1) {
+    for (let i = 0; i <= MAX_FOLDER_BYTES / each; i += 1) {
       writeFileSync(join(root, `part${String(i)}.bin`), '')
       truncateSync(join(root, `part${String(i)}.bin`), each)
     }

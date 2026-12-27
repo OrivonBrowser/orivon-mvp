@@ -65,7 +65,7 @@ function profile (served: Record<string, RouteSpec>, options: { readonly shared?
 async function pin (loaded: Profile, origin: string, kept: boolean): Promise<void> {
   const read = await loaded.loader.readManifest(origin)
   if (read.kind !== 'app') throw new Error(`no manifest at ${origin}: ${JSON.stringify(read)}`)
-  const bundle = await loaded.loader.fetchForInstall(read as FirstManifestApp, origin, undefined, kept)
+  const bundle = await loaded.loader.fetchForInstall(read as FirstManifestApp, origin, undefined, kept ? AbortSignal.abort() : undefined)
   if (!bundle.ok) throw new Error(bundle.reason)
   const installed = await loaded.loader.installFetched(bundle.canonicalOrigin, bundle.manifest, bundle.tree, bundle.entries, bundle.declaration, bundle.content)
   if (installed.outcome !== 'installed') throw new Error(JSON.stringify(installed))

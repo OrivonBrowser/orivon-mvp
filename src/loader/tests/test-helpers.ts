@@ -204,6 +204,7 @@ export function memoryStorage (): MemoryStorage {
     pins,
     assets,
     staged,
+    room: vi.fn(async () => Infinity),
     beginStaging: vi.fn(async () => {
       const area = `area-${String(nextArea++)}`
       areas.add(area)
