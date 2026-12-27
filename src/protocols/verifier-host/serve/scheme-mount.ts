@@ -71,12 +71,20 @@ export function schemeHold (at: SchemeHost, held: readonly HeldTransport[] | und
 export type WordCounts = (row: string, signal?: AbortSignal) => Promise<boolean>
 
 /**
- * Whether the row that checked `site` lifts `held`: only a page a row checked against its address (`checks: 'verified'`, which names the row), and only while main says that row's word counts (`counts`, the
- * question the server asks for the word a document loads under, so a reader the person's Web3 Score providers rate Level 1 lifts nothing). Asked only when a hold is on and a row checked the page. A host given no
+ * The row whose word stands behind the bytes of `served`: the one that checked them against the address (`checks: 'verified'`), or the one that read the key an address names, which checked the key's signature
+ * and every block (`keyedBy`). None for a page nothing checked.
+ */
+export function readerBehind (served: ServedFrom | undefined): { readonly id: string, readonly name: string } | undefined {
+  return served?.checks === 'verified' ? served.checkedBy : served?.checks === 'unchecked' ? served.keyedBy : undefined
+}
+
+/**
+ * Whether the row whose word stands behind `site` lifts `held` (`readerBehind`), and only while main says that row's word counts (`counts`, the
+ * question the server asks for the word a document loads under, so a reader the person's Web3 Score providers rate Level 1 lifts nothing). Asked only when a hold is on and there is such a row. A host given no
  * way to ask, an ask that failed and a mount stopped meanwhile are a word that does not count.
  */
 export async function wordLiftsHold (held: SourceHeld | undefined, site: MountedSite, counts: WordCounts | undefined, signal: AbortSignal): Promise<boolean> {
-  const checker = site.servedFrom?.checks === 'verified' ? site.servedFrom.checkedBy?.id : undefined
+  const checker = readerBehind(site.servedFrom)?.id
   return held !== undefined && checker !== undefined && counts !== undefined && await counts(checker, signal)
 }
 
@@ -94,7 +102,8 @@ export function schemeRecord (site: MountedSite, at: SchemeHost, mountedAt: numb
     : walked?.checks === 'unchecked' && walked.keyedBy !== undefined
       ? { source: at.claim.by.row, ...(walked.record === undefined ? {} : { record: walked.record }), checks: 'unchecked', keyedBy: walked.keyedBy }
       : { source: at.claim.by.row, checks: 'unchecked' }
-  if (held !== undefined && !(servedFrom.checks === 'verified' && wordCounts)) throw servedFrom.checks === 'verified' && servedFrom.checkedBy !== undefined ? heldForWord(held, `${at.scheme}://${at.name}`, servedFrom.checkedBy.name) : held
+  const reader = readerBehind(servedFrom)
+  if (held !== undefined && !(reader !== undefined && wordCounts)) throw reader === undefined ? held : heldForWord(held, `${at.scheme}://${at.name}`, reader.name)
   return { site: { ...site, servedFrom }, resolver: at.claim.by.row, mountedAt, candidates: [], recordTypes: [], ...(progress !== NO_PROGRESS && { progress }) }
 }
 
@@ -138,16 +147,17 @@ function heldForWord (held: SourceHeld, shown: string, checkedBy: string): Sourc
  */
 export function reheldOnWord (addresses: Pick<ProtocolAddresses, 'integrationHost'>, host: string, site: MountedSite, holdUnchecked: readonly HeldTransport[] | undefined): SourceHeld | undefined {
   const served = site.servedFrom
-  if (served?.source === undefined || served.checks !== 'verified' || served.checkedBy === undefined) return undefined
+  const reader = readerBehind(served)
+  if (served?.source === undefined || reader === undefined) return undefined
   const at = schemeHostOf(addresses, host)
   if (at !== undefined && served.via === undefined) {
     // A page of another row than the scheme's is refused by the server itself.
     if (served.source !== at.claim.by.row) return undefined
     const held = schemeHold(at, holdUnchecked)
-    return held === undefined ? undefined : heldForWord(held, `${at.scheme}://${at.name}`, served.checkedBy.name)
+    return held === undefined ? undefined : heldForWord(held, `${at.scheme}://${at.name}`, reader.name)
   }
   if (holdUnchecked?.includes(served.source === 'http' ? 'http' : 'https') !== true) return undefined
-  return heldForWord(new SourceHeld(served.source, ''), at === undefined ? host : `${at.scheme}://${at.name}`, served.checkedBy.name)
+  return heldForWord(new SourceHeld(served.source, ''), at === undefined ? host : `${at.scheme}://${at.name}`, reader.name)
 }
 
 /** Whether `host` is the scheme's endpoint (`<scheme>.orivon`) or a name under one of `schemes`: what a change of those claims makes the host forget. */

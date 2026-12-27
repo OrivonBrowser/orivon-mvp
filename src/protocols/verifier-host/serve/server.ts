@@ -42,7 +42,7 @@ import { BufferBudget, MAX_BUFFERED_BYTES } from './buffer-budget.js'
 import { expectedLeafOf, workerRefusal } from './leaf-check.js'
 import type { ServedSites } from './sites.js'
 import { loadChoiceOf, scopeOnly } from './load-choice-of.js'
-import { reheldOnWord } from './scheme-mount.js'
+import { readerBehind, reheldOnWord } from './scheme-mount.js'
 import { mountedFirst, refusalOf } from './refused.js'
 import { ReloadSchedule } from './reload-schedule.js'
 import { failedLoadingContent, timedOutLoadingContent } from './sites.js'
@@ -346,8 +346,11 @@ async function handle (reloads: ReloadSchedule, registry: ProtocolRegistry, site
     // The reader is named only to a read the main process made for a page: a page's own request, which a same-origin `fetch()` can make, is never told which reader the person installed and placed first.
     const readerNamed = req.headers[FETCH_READ_HEADER] === '1' ? checkedBy : undefined
     loadedUnderWord = wordCounts ? loadedUnderOf(site) : 'unchecked-https'
-    // A document whose hold a reader's check lifted is held again once that reader's word stops counting, not when the mount that lifted it runs out (`reheldOnWord`).
-    const reheld = opens && !wordCounts ? reheldOnWord(registry.addresses, host, site, choice.holdUnchecked) : undefined
+    // A document whose hold a reader's word lifted is held again once that word stops counting, not when the mount that lifted it runs out (`reheldOnWord`). The reader of a key's content is asked about only
+    // here, while a hold is on: its page loads under `unchecked-https` whatever its word is worth.
+    const keyer = opens && reader === undefined && (choice.holdUnchecked ?? []).length > 0 ? readerBehind(site.servedFrom)?.id : undefined
+    const holds = opens && (!wordCounts || (keyer !== undefined && !(askMain !== undefined && await askMain(keyer))))
+    const reheld = holds ? reheldOnWord(registry.addresses, host, site, choice.holdUnchecked) : undefined
     if (reheld !== undefined) throw reheld
     const loadedUnder: Record<string, string> = { [LOADED_UNDER_HEADER]: loadedUnderWord, ...(readerNamed === undefined ? {} : { [CHECKED_BY_HEADER]: encodeURIComponent(readerNamed) }) }
     // A worker outlives the load that registered it and answers later loads: only bytes a check covered may become one (`workerRefusal`).

@@ -472,9 +472,11 @@ export class Sites {
       }), this.readerCounts, stopped)
       stage = 'loading its content'
       watch.loadingContent()
+      const counts = fixed === undefined ? this.readerCounts : fixed.readerCounts
       const walked = await early.walk(resolved, progress, loading, async () => await this.registry.walk(resolved.name, resolved.records, {
         order, signal: stopped, deadlineAt, time, progress, loading,
-        ...(fixed !== undefined && { party: fixed.party, checkedOnly: true as const, ...(fixed.readerCounts !== undefined && { readerCounts: fixed.readerCounts }) }),
+        ...(counts !== undefined && { readerCounts: counts }),
+        ...(fixed !== undefined && { party: fixed.party, checkedOnly: true as const }),
         ...(choice.from !== undefined && { prefer: choice.from }),
         ...(choice.only !== undefined && { only: choice.only }),
         ...(choice.holdUnchecked !== undefined && { holdUnchecked: choice.holdUnchecked }),

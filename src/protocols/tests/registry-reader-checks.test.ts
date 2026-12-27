@@ -161,16 +161,33 @@ describe('a source that names the reader whose word its answer rests on', () => 
 
 describe('a site that holds back sources nothing can check, when what was mounted turns out unchecked', () => {
   const installed: Installed = { [READER]: { type: 'ipfs', name: 'Mynet reader', checksIdentity: true }, [MIRROR]: { type: 'arw', name: 'Arweave mirror' } }
-  const walkHeld = async (registry: ProtocolRegistry, record: NameRecord, row: string, held: readonly ('https' | 'http' | 'node')[]) =>
-    await registry.walk('a.eth', [record], { order: order(row), signal: new AbortController().signal, deadlineAt: Date.now() + 10_000, holdUnchecked: held })
+  const walkHeld = async (registry: ProtocolRegistry, record: NameRecord, row: string, held: readonly ('https' | 'http' | 'node')[], readerCounts?: (row: string) => Promise<boolean>) =>
+    await registry.walk('a.eth', [record], { order: order(row), signal: new AbortController().signal, deadlineAt: Date.now() + 10_000, holdUnchecked: held, ...(readerCounts !== undefined && { readerCounts }) })
   const arw = typed('arw', arweaveContent(ARWEAVE_ID))
   const keyed = typed('ipfs', ipnsKey('k51qzi5uqu5dipklqpo2uq7advlajxx5wxob0mwyqbxb5zu4htblc4bjipy834'))
 
-  it('is held, for a source that reports no identity and for a record that names a key, whichever row would have served it', async () => {
+  it('is held, for a source that reports no identity and for a record that names a key when no word of its reader counts, whichever row would have served it', async () => {
     const mirror = registryOf({ [MIRROR]: reports(undefined) }, installed)
-    await expect(walkHeld(mirror, arw, MIRROR, ['https'])).rejects.toBeInstanceOf(SourceHeld)
+    await expect(walkHeld(mirror, arw, MIRROR, ['https'], async () => true)).rejects.toBeInstanceOf(SourceHeld)
     const reader = registryOf({ [READER]: reports({ identity: `cid:${CID}` }) }, installed)
     await expect(walkHeld(reader, keyed, READER, ['https'])).rejects.toMatchObject({ row: READER })
+    await expect(walkHeld(reader, keyed, READER, ['https'], async () => false)).rejects.toMatchObject({ row: READER })
+  })
+
+  it('is not held for a record that names a key, read by a reader that hashes every block and whose word counts, asked about that row', async () => {
+    const asked: string[] = []
+    const walked = await walkHeld(registryOf({ [READER]: reports({ identity: `cid:${CID}` }) }, installed), keyed, READER, ['https'], async (row) => { asked.push(row); return true })
+    expect(walked.site.servedFrom).toMatchObject({ source: READER, checks: 'unchecked', keyedBy: { id: READER } })
+    expect(asked).toEqual([READER])
+  })
+
+  it('is held all the same for a key read by a reader that does not say it hashes every block, a key a name resolver that proves nothing named, and a DNS name the reader looked up itself', async () => {
+    const counts = async (): Promise<boolean> => true
+    const source = { [READER]: reports({ identity: `cid:${CID}` }) }
+    await expect(walkHeld(registryOf(source, { [READER]: { type: 'ipfs', name: 'Mynet reader' } }), keyed, READER, ['https'], counts)).rejects.toBeInstanceOf(SourceHeld)
+    const unproven: NameRecord = { ...keyed, provenance: { ...chain, answeredBy: { id: 'mine', provider: 'My node', proven: false } } as NameRecord['provenance'] }
+    await expect(walkHeld(registryOf(source, installed), unproven, READER, ['https', 'node'], counts)).rejects.toBeInstanceOf(SourceHeld)
+    await expect(walkHeld(registryOf(source, installed), typed('ipfs', dnslinkName('example.org')), READER, ['https'], counts)).rejects.toBeInstanceOf(SourceHeld)
   })
 
   it('loads when the mount was checked, when no transport is held, and when only a node is held', async () => {

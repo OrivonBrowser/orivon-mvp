@@ -55,11 +55,18 @@ describe('whether the word of the row that checked a claimed scheme\'s page lift
     expect(await wordLiftsHold(held, checked, async () => false, signal)).toBe(false)
   })
 
+  it('asks about the row that read the key an address names, whose word stands behind the page as a checker\'s does', async () => {
+    const keyed = siteOf({ source: 'x', checks: 'unchecked', keyedBy: { id: 'ipfs.node', name: 'the node' } } as MountedSite['servedFrom'])
+    expect(await wordLiftsHold(held, keyed, async (row) => row === 'ipfs.node', signal)).toBe(true)
+    expect(await wordLiftsHold(held, keyed, async () => false, signal)).toBe(false)
+    expect(schemeRecord(keyed, at, 1, NO_PROGRESS, held, true).site.servedFrom).toMatchObject({ checks: 'unchecked', keyedBy: { id: 'ipfs.node' } })
+    expect(() => schemeRecord(keyed, at, 1, NO_PROGRESS, held, false)).toThrow('the check the node made of the page is rated too low to count')
+  })
+
   it('asks no one when no hold is on, when the page was checked by no row, and when the host cannot ask', async () => {
     const counts = vi.fn(async () => true)
     expect(await wordLiftsHold(undefined, checked, counts, signal)).toBe(false)
     expect(await wordLiftsHold(held, siteOf(), counts, signal)).toBe(false)
-    expect(await wordLiftsHold(held, siteOf({ source: 'x', checks: 'unchecked', keyedBy: { id: 'ipfs.node', name: 'the node' } } as MountedSite['servedFrom']), counts, signal)).toBe(false)
     expect(await wordLiftsHold(held, siteOf({ source: 'x', checks: 'verified' } as MountedSite['servedFrom']), counts, signal)).toBe(false)
     expect(counts).not.toHaveBeenCalled()
     expect(await wordLiftsHold(held, checked, undefined, signal)).toBe(false)
@@ -84,9 +91,14 @@ describe('the hold a document of a claimed host is thrown again when the word of
     expect(reheldOnWord(addresses, 'hello.fixproto.orivon', mounted, [])).toBeUndefined()
   })
 
+  it('names the row that read the key an address names, for the page of a key', () => {
+    const held = reheldOnWord(addresses, 'hello.fixproto.orivon', siteOf({ source: claim.by.row, checks: 'unchecked', keyedBy: checkedBy } as MountedSite['servedFrom']), ['https'])
+    expect(held).toBeInstanceOf(SourceHeld)
+    expect(held?.message).toContain('the check the node made of the page is rated too low to count')
+  })
+
   it('is none for a page nothing checked, and a page the scheme\'s own mount did not make', () => {
     expect(reheldOnWord(addresses, 'hello.fixproto.orivon', siteOf(), ['https'])).toBeUndefined()
-    expect(reheldOnWord(addresses, 'hello.fixproto.orivon', siteOf({ source: claim.by.row, checks: 'unchecked', keyedBy: checkedBy } as MountedSite['servedFrom']), ['https'])).toBeUndefined()
     expect(reheldOnWord(addresses, 'hello.fixproto.orivon', siteOf({ source: 'another.row', checks: 'verified', checkedBy } as MountedSite['servedFrom']), ['https'])).toBeUndefined()
   })
 
