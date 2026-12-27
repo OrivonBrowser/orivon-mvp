@@ -282,7 +282,7 @@ export function createKeeper (deps: FirstVisitDeps, origin: string, hintedUrl: s
       const refreshed = async (): Promise<boolean> => allowed && refreshes++ < MAX_REFRESHES && await refresh()
       for (;;) {
         const { read, declaration } = current
-        const bundle = await deps.loader.fetchForInstall(read, hintedUrl, stopped.signal, allowed)
+        const bundle = await deps.loader.fetchForInstall(read, hintedUrl, stopped.signal, answeredYes.signal)
         if (ended || cancelled) {
           if (bundle.ok) await bundle.discard()
           return { kind: 'done', outcome: ended ? 'blocked' : 'unfinished' }
