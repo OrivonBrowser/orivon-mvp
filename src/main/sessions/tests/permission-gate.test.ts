@@ -16,15 +16,18 @@ interface FakeSession {
   setPermissionCheckHandler: ReturnType<typeof vi.fn>
   setDevicePermissionHandler: ReturnType<typeof vi.fn>
   setDisplayMediaRequestHandler: ReturnType<typeof vi.fn>
+  on: EventEmitter['on']
+  off: EventEmitter['off']
+  emit: EventEmitter['emit']
 }
 
 function makeFakeSession (): FakeSession {
-  return {
+  return Object.assign(new EventEmitter(), {
     setPermissionRequestHandler: vi.fn(),
     setPermissionCheckHandler: vi.fn(),
     setDevicePermissionHandler: vi.fn(),
     setDisplayMediaRequestHandler: vi.fn()
-  }
+  })
 }
 
 // The profile directory the notification decisions live in, seeded before
@@ -245,6 +248,17 @@ describe('permissionGateSubsystem', () => {
       expect(handlers.check('fileSystem', details)).toBe(false)
       expect(handlers.request('fileSystem', details)).toBe(false)
     }
+  })
+
+  it('refuses a place the engine never hands a page, once however often the gate is installed', () => {
+    const target = makeFakeSession()
+    fakeApp.emit('session-created', target)
+    const answer = vi.fn()
+    target.emit('file-system-access-restricted', {}, { origin: 'https://site.example', isDirectory: true, path: '/home/somebody' }, answer)
+    expect(answer.mock.calls).toEqual([['deny']])
+    fakeApp.emit('session-created', target)
+    target.emit('file-system-access-restricted', {}, { origin: 'https://site.example', isDirectory: false, path: '/etc/passwd' }, answer)
+    expect(answer.mock.calls).toEqual([['deny'], ['deny']])
   })
 
   // Guards the order of the predicate: file details must widen fileSystem
