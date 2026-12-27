@@ -17,6 +17,7 @@ import { closedPortRefusal, dialTimedOut, endedBeforePeer, mapTlsError, timedOut
 import { assertSocketRoom } from './socket-room.js'
 import { dialFromPort, noPortOfItsOwn, requestedLocalPort } from './chosen-endpoint.js'
 import type { HeldTcpPorts } from './chosen-endpoint.js'
+import type { PackagePorts } from './package-ports.js'
 import { localAddressTold } from './net-local-addresses.js'
 import { nameNotFound, refusedForItsAddresses } from './name-not-found.js'
 import { checkConnect, regrantDecision } from '../policy/connect.js'
@@ -44,6 +45,8 @@ export interface ConnectSecureOptions extends HeldTcpPorts {
   readonly toFailableSocket: (key: string, entry: HandleEntry, socketFields: Omit<DialedSocket, 'destroy'>) => FailableTcpSocket
   /** ./net.ts's own: how an integration on no tunnel leaves this computer. */
   readonly ways?: IntegrationWays | undefined
+  /** A moved listener is held against every caller but its package here too (./package-ports.ts). */
+  readonly packagePorts: PackagePorts
   /** Which public addresses are this computer's or its network's (./net-near.ts). */
   readonly near: NearAddress
 }
@@ -73,7 +76,7 @@ function isLiteral (host: string): boolean {
   return classifyAddress(host) !== 'unparseable'
 }
 
-export function createConnectSecure ({ deps, handleTable, ledger, canonical, socketAllowance, toFailableSocket, listeners, leaving, ways, near }: ConnectSecureOptions): (origin: string, opts: SecureConnectOptions, way?: CallWay) => Promise<FailableSecureTcpSocket> {
+export function createConnectSecure ({ deps, handleTable, ledger, canonical, socketAllowance, toFailableSocket, listeners, leaving, packagePorts, ways, near }: ConnectSecureOptions): (origin: string, opts: SecureConnectOptions, way?: CallWay) => Promise<FailableSecureTcpSocket> {
   /** Resolve once, require every answer to pass the same grant, dial only what was checked -- `connect`'s own T12 rule, on top of the name match. */
   async function addressCheckedTarget (patterns: readonly Pattern[], host: string, port: number, resolve: Resolver = deps.resolve, fakeIpAnswers = false): Promise<SecureDialTarget> {
     const decision = await checkConnect(patterns, host, port, resolve, undefined, { near, fakeIpAnswers, ...(deps.ownAddress === undefined ? {} : { ownAddress: deps.ownAddress }) })
@@ -175,7 +178,7 @@ export function createConnectSecure ({ deps, handleTable, ledger, canonical, soc
      * an integration's declaration holds, a port another route holds. The addresses are judged as well as the name, so a name that resolves to this computer is the destination its address is.
      */
     const holds = (hosts: readonly string[], at: number): boolean =>
-      (reachesThisComputer(hosts) && deps.loopbackGate?.(at) === false) || reachesOwnLoopbackPort(hosts, at, deps.ownLoopbackPort, key)
+      (reachesThisComputer(hosts) && (deps.loopbackGate?.(at) === false || packagePorts.heldAgainst(at, key))) || reachesOwnLoopbackPort(hosts, at, deps.ownLoopbackPort, key)
 
     return await handleTable.run(key, { on: 'grant', grantId: current.id }, async (signal) => {
       let dialed: DialedSecureSocket

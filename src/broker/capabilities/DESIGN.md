@@ -49,3 +49,13 @@ counter. A page's `readable()`/`writable()` are not these streams: no port carri
 so the page builds both from positional `read` and `write`
 (`../../preload/surface/main-world-files.ts`). The premature-close escapes `writable()` guards
 against: `../adapters/node-fs-adapter.ts`.
+
+## `package-ports.ts`: the port a package declares for itself and dials
+
+A package's node listens on one loopback port its declaration names, and the package's reader dials that number. Any program of the computer can hold it first (a second Orivon does), and a reader that dials the number reads through whatever answers. So for an integration's `tcp.listen.local` pattern that names one port, which a declaration of its package also names in a loopback `tcp.connect` pattern:
+
+- a plain loopback listen answered `EADDRINUSE` by the system takes a free port picked at random (never one the browser, a declaration or a listener holds). The page is told the port it asked for, on the listener and on each connection. A port this browser holds, a principal's listener or one of its own, is not moved around.
+- the package's own dials to the number go to that listener, over `127.0.0.1` alone (another program may hold the same number on `::1`, which a dial of `localhost` tries first), and are answered as a closed port while no principal of the package listens there.
+- the moved listener is held against every other caller's dial, as the declared port is. The registry holds the real port, so the gate that keeps pages off integration listeners covers it.
+
+A range is never moved: it says which ports, not which one a reader dials. A port no declaration of the package dials is never moved either: whoever connects to it knows it by its number, as a sign-in's redirect does, so the page is told the port is in use. The move is held in memory for as long as the listener lives.

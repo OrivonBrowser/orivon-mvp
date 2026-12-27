@@ -226,7 +226,7 @@ to a `.eth` name, such as [`gateway-rule.ts`](../name-gateways/gateway-rule.ts),
 works with one that cannot load.
 
 **A local node runs as its package's page, beside the verifier host.** Each node is an installed integration's
-page, read at the loopback port its declaration lists through the one [`page-node.ts`](page-node.ts): `PageNode` is the shape of asking (`ensure`), state and endpoint. A package that ships a node gives its own words (for a node that is switched off, and for one that is missing) and
+page, read at the loopback port its declaration lists (another one while a program outside the browser holds that, `../../broker/capabilities/package-ports.ts`) through the one [`page-node.ts`](page-node.ts): `PageNode` is the shape of asking (`ensure`), state and endpoint. A package that ships a node gives its own words (for a node that is switched off, and for one that is missing) and
 adds the node to [`local-nodes.ts`](local-nodes.ts), the list of nodes whose changes the shell follows (`follow-node.ts`), whose endpoint the popover shows and whose person's choice a load order change reads: a
 package's is its `main/node-subsystem.ts`; the list names no node of its own.
 The verifier forks no process for a node and neither restarts nor stops one: the node's page is an integration host, which [the integration host pool](../integration-host/README.md) starts, restarts on a backoff and keeps awake only while its "Runs while the browser runs" grant is on, else puts to sleep after ten idle minutes. The page holds the port from its own start and starts the node at its first connection,

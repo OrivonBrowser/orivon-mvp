@@ -19,8 +19,8 @@ export interface DeclaredNode {
   readonly principal?: string
 }
 
-/** Who listens on a node's port now: the node's own page, another principal (the page then cannot take it), or nobody (the page has not taken it yet). */
-export type PortHolder = 'page' | 'other' | 'nobody'
+/** Who listens on a node's port now: the node's own page, another principal (the page then cannot take it), nobody (the page has not taken it yet), or the node's page on another port, a program outside the browser holding the declared one. */
+export type PortHolder = 'page' | 'other' | 'nobody' | { readonly movedTo: number }
 
 const FIRST_PORT = /^\s*(\d{1,5})/u
 
@@ -124,8 +124,10 @@ export function declaredNodeOf (entries: readonly IntegrationEntry[], code: stri
 }
 
 /** Who listens on `port` now, read from the broker's listeners: undefined while the broker is not up, which leaves the node as ready as it is on. */
-export function portHolderOf (broker: { readonly listenPortsSync: (principal: string) => ReadonlySet<number>, readonly listenedPortsSync: () => ReadonlySet<number> } | undefined, principal: string, port: number): PortHolder | undefined {
+export function portHolderOf (broker: { readonly listenPortsSync: (principal: string) => ReadonlySet<number>, readonly listenedPortsSync: () => ReadonlySet<number>, readonly movedPortSync?: (principal: string, port: number) => number | undefined } | undefined, principal: string, port: number): PortHolder | undefined {
   if (broker === undefined) return undefined
+  const movedTo = broker.movedPortSync?.(principal, port)
+  if (movedTo !== undefined && broker.listenPortsSync(principal).has(movedTo)) return { movedTo }
   if (broker.listenPortsSync(principal).has(port)) return 'page'
   return broker.listenedPortsSync().has(port) ? 'other' : 'nobody'
 }
@@ -133,13 +135,14 @@ export function portHolderOf (broker: { readonly listenPortsSync: (principal: st
 /**
  * Where a node's API port stands at the broker, in the closed words a package's section of the bug report states it with: `held` when the node's own page listens on it, `taken` when another integration's page does (the node
  * cannot start), `not-held` when no integration's page does. `not-held` is not "free": the broker sees only the listeners of integrations' pages, so a program outside the browser may hold the port, the page not have
- * been given it yet or not have taken it; the page's condition says which refusal it met.
+ * been given it yet or not have taken it; the page's condition says which refusal it met. `moved` when the node's page listens on another port, a program outside the browser holding the declared one.
  */
-export const API_PORT_WORDS = ['held', 'taken', 'not-held'] as const
+export const API_PORT_WORDS = ['held', 'taken', 'not-held', 'moved'] as const
 export type ApiPortWord = typeof API_PORT_WORDS[number]
 
 /** `holder` as the word the report states, or none while the broker is not up. */
 export function apiPortWordOf (holder: PortHolder | undefined): ApiPortWord | undefined {
+  if (typeof holder === 'object') return 'moved'
   return holder === 'page' ? 'held' : holder === 'other' ? 'taken' : holder === 'nobody' ? 'not-held' : undefined
 }
 
@@ -168,7 +171,7 @@ export interface PageNode {
   ensure: () => Promise<LocalNodeState>
   /** What the node is doing; off while the integration is not installed or turned off. */
   state: () => LocalNodeState
-  /** The node's API origin, `http://127.0.0.1:<port>`. */
+  /** The node's API origin, `http://127.0.0.1:<port>`: the port its page listens on, which is the declared one unless a program outside the browser holds that. */
   endpoint: () => string
   /** Whether the node's spec names a stand-in now (`PageNodeSpec.standIn`), which a package gives only in a test build. */
   standsIn: () => boolean
@@ -199,7 +202,9 @@ export function createPageNode (spec: PageNodeSpec): PageNode {
     const standIn = spec.standIn?.()
     if (standIn !== undefined) return standIn.endpoint
     const node = spec.node()
-    return node === undefined ? NOWHERE : `http://127.0.0.1:${String(node.port)}`
+    if (node === undefined) return NOWHERE
+    const holder = !node.on || node.principal === undefined ? undefined : spec.holder?.(node.principal, node.port)
+    return `http://127.0.0.1:${String(typeof holder === 'object' ? holder.movedTo : node.port)}`
   }
   const state = (): LocalNodeState => {
     if (spec.standIn?.() !== undefined) return { state: 'ready', peers: 0 }

@@ -25,6 +25,7 @@ import { createNearAddresses } from './net-near.js'
 import { createUdpBind } from './net-udp.js'
 import { createLocalAddresses, localAddressTold } from './net-local-addresses.js'
 import type { ListenerRegistry } from './listener-registry.js'
+import type { PackagePorts } from './package-ports.js'
 import type { GrantsChangeEmitter } from '../grants/grant-events.js'
 import type { IntegrationWays } from '../system-proxy/integration-ways.js'
 import { nameNotFound, refusedForItsAddresses } from './name-not-found.js'
@@ -75,6 +76,8 @@ export interface NetCapabilityOptions {
   readonly udpSockets: ListenerRegistry
   /** The TCP ports connections were made to leave from (`ConnectOptions.localPort`), by who holds them (./chosen-endpoint.ts). */
   readonly leaving: ListenerRegistry
+  /** Where a package's dial to the port its own declaration names goes (./package-ports.ts). */
+  readonly packagePorts: PackagePorts
   /** The broker's grants-changed signal (../grants/grant-events.ts). */
   readonly onGrantsChanged: GrantsChangeEmitter['onChange']
   /** How an integration on no tunnel leaves this computer (../system-proxy/); absent, it is refused while a proxy applies, as every other caller is. */
@@ -82,7 +85,7 @@ export interface NetCapabilityOptions {
 }
 
 /** Builds `Broker['net']` -- see this file's header for why it takes the broker's own state rather than owning any of it. */
-export function createNetCapability ({ deps, handleTable, ledger, canonical, listeners, udpSockets, leaving, onGrantsChanged, ways, socketAllowance = (origin) => ledger.socketAllowance(origin) }: NetCapabilityOptions): Broker['net'] {
+export function createNetCapability ({ deps, handleTable, ledger, canonical, listeners, udpSockets, leaving, packagePorts, onGrantsChanged, ways, socketAllowance = (origin) => ledger.socketAllowance(origin) }: NetCapabilityOptions): Broker['net'] {
   /**
    * Builds a `FailableTcpSocket` over an already-registered handle entry --
    * shared by `connect`'s own direct acquisition and `listen`'s
@@ -176,14 +179,21 @@ export function createNetCapability ({ deps, handleTable, ledger, canonical, lis
           // server, and the grant is still judged by the address the check allowed. It never widens a pattern. A connection the system sends through a proxy has none, so a test sees what the proxy carried.
           const named = deps.testServer?.(`${opts.host}:${String(opts.port)}`)
           const standIn = named !== undefined && (leg === undefined || await leg.goesDirect()) ? named : undefined
+          // A package's dial to the port its own declaration names goes to its own listener, or nowhere (./package-ports.ts).
+          const thisComputerOnly = decision.addresses.every((address) => reachesThisComputer([address]))
+          const ownDial = (): ReturnType<PackagePorts['dial']> => standIn === undefined && thisComputerOnly ? packagePorts.dial(key, opts.port, decision.addresses) : undefined
+          const own = ownDial()
+          const port = typeof own === 'object' ? own.port : opts.port
+          const addresses = (typeof own === 'object' ? own.addresses : undefined) ?? decision.addresses
+          const same = (now: ReturnType<typeof ownDial>): boolean => typeof own === 'object' ? typeof now === 'object' && now.port === own.port : now === own
           // A port held for another principal (the loopback listeners Orivon runs, the ports an integration's declaration holds, a port another route's host holds) is no destination of
           // a connection a loopback grant covers. It is judged only for an address the grant covers, so a caller whose grant does not reach it is told what it is told of any
           // address, and it is answered as a closed port is, by dialling a port the broker keeps closed (`CreateBrokerOptions.closedPort`) in its place, on the addresses that reach this computer by the same call, at the
           // place the dial would have happened: after the checks a dial to a closed port passes, inside the same in-flight slot, so the system gives the code, the words, the system's word and the
           // time. With no such port picked it is `closedPortRefusal` at once. The addresses are what is judged, never the name asked: a name that resolves to this computer is the same
           // destination as the address.
-          const heldNow = (): boolean => (reachesThisComputer(decision.addresses) && deps.loopbackGate?.(opts.port) === false) ||
-            reachesOwnLoopbackPort(decision.addresses, opts.port, deps.ownLoopbackPort, key) ||
+          const heldNow = (): boolean => own === 'closed' || !same(ownDial()) || (reachesThisComputer(addresses) && (deps.loopbackGate?.(port) === false || packagePorts.heldAgainst(port, key))) ||
+            reachesOwnLoopbackPort(addresses, port, deps.ownLoopbackPort, key) ||
             (standIn !== undefined && reachesOwnLoopbackPort(['127.0.0.1'], standIn, deps.ownLoopbackPort, key))
           const held = heldNow()
           // Checked here too, not only after `dial` resolves below: without
@@ -197,7 +207,7 @@ export function createNetCapability ({ deps, handleTable, ledger, canonical, lis
           // A held port is dialled at the port kept closed, with only the port swapped (`decoy`), and only on the addresses that reach this computer: a name that also resolves a remote address never
           // sends anything there at that port, which would tell its owner the port and that the asked one is held. The remote addresses are not dialled at all, so a held port refuses as it did before.
           const decoy = held ? deps.closedPort?.current() : undefined
-          const decoyAddresses = standIn !== undefined ? ['127.0.0.1'] : decision.addresses.filter((address) => reachesThisComputer([address]))
+          const decoyAddresses = standIn !== undefined ? ['127.0.0.1'] : addresses.filter((address) => reachesThisComputer([address]))
           if (held && (decoy === undefined || decoyAddresses.length === 0)) throw closedPortRefusal()
           const onThisComputer = reachesThisComputer(decision.addresses)
           const dialWith = deps.nodeWay?.applies(key) === true && !onThisComputer ? deps.nodeWay.dial : deps.dial
@@ -209,7 +219,7 @@ export function createNetCapability ({ deps, handleTable, ledger, canonical, lis
           }
           // A dial that fails answers in the words of every failed dial (`dialRefusal`): the address it tried is not for a page, which could not read it of a held port.
           try {
-            dialed = await dialFromPort({ listeners, leaving }, key, localPort, deps, async () => await dialAt(decoy ?? standIn ?? opts.port, decoy === undefined ? decision.addresses : decoyAddresses))
+            dialed = await dialFromPort({ listeners, leaving }, key, localPort, deps, async () => await dialAt(decoy ?? standIn ?? port, decoy === undefined ? addresses : decoyAddresses))
           } catch (error) {
             // A closed loopback port never leaves a connection unanswered: a dial of the port kept closed that gave up waiting means something took it and holds the connection, and its words name that port.
             if (decoy !== undefined && dialTimedOut(error)) {
@@ -233,6 +243,8 @@ export function createNetCapability ({ deps, handleTable, ledger, canonical, lis
             await dialed.destroy('aborted')
             throw signal.aborted ? fail('revoked', 'the grant authorising this connection was withdrawn') : closedPortRefusal()
           }
+          // The page is told the port it asked for.
+          if (port !== opts.port) dialed = { ...dialed, remotePort: opts.port }
           const allowedAddress = standIn === undefined ? undefined : decision.addresses[0]
           stillCovered = (patterns) => connectStillAuthorised(patterns, opts.host, allowedAddress ?? dialed.remoteAddress, opts.port, { near })
         }
@@ -278,13 +290,13 @@ export function createNetCapability ({ deps, handleTable, ledger, canonical, lis
   }
 
   /** `orivon.net.connectSecure` (ADR-0017) -- ./net-connect-secure.ts, sharing this file's state and `toFailableSocket`. */
-  const connectSecure = createConnectSecure({ deps, handleTable, ledger, canonical, socketAllowance, toFailableSocket, listeners, leaving, ways, near })
+  const connectSecure = createConnectSecure({ deps, handleTable, ledger, canonical, socketAllowance, toFailableSocket, listeners, leaving, packagePorts, ways, near })
 
   /** `orivon.net.udpBind` -- ./net-udp.ts, sharing this file's state. */
   const udpBind = createUdpBind({ deps, handleTable, ledger, canonical, socketAllowance, sockets: udpSockets, onGrantsChanged, ways, near })
 
   /** `orivon.net.listen` and `listenSecure` -- ./net-listen.ts, sharing this file's state and `toFailableSocket`. */
-  const { listen, listenSecure } = createListen({ deps, handleTable, ledger, canonical, socketAllowance, listeners, leaving, toFailableSocket, ways })
+  const { listen, listenSecure } = createListen({ deps, handleTable, ledger, canonical, socketAllowance, listeners, leaving, packagePorts, toFailableSocket, ways })
 
   /**
    * `orivon.net.lookup` (d-0030, narrowed by d-0031). Reads across
