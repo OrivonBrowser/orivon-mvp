@@ -10,6 +10,7 @@ and its names under `orivon.` are the browser's alone. Core organises integratio
 | `helios/` | The Helios package: the Ethereum light client run as a page, a packet that answers the Ethereum read codes; the person's servers are set on its page, and an earlier version's servers and switch are carried into it once |
 | `ens/` | The ENS package, a packet: the `.eth` resolver, which only reads, and the record page that changes where a name points |
 | `og/` | The `.og` package, a packet: the Linagee `.og` resolver, reading Ethereum through the person's nodes |
+| `wei/` | The `.wei` package, a packet: the Wei Name Service resolver, reading Ethereum through the person's nodes |
 | `nodes/` | The network nodes package, a packet: the Bitcoin node (`BTC_NET_0_1`) and the prices node (`ETH_PRICE_0_1`, `BTC_PRICE_0_1`), two declarations of the site `nodes.orivon.eth`: the first with a hidden page, the second a Worker |
 | `thorchain/` | The THORChain package, a packet: the THORNode node (`THORNODE_NET_0_1`), one declaration of the site `thorchain.orivon.eth` with a hidden page, added to a profile at its first start from the files the build carries |
 | `boltz/` | The Boltz package, a packet: the Boltz node (`BOLTZ_NET_0_1`), one declaration with a hidden page, added to a profile at its first start from the files the build carries |

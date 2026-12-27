@@ -13,7 +13,7 @@
 // file's -- why this file exists on its own: README.md, Design notes.
 
 import type { Manifest } from '../../contracts/index.js'
-import { MAX_ASSET_BYTES, MAX_BUNDLE_BYTES, bundleTreeFromLeaves } from '../../broker/policy/bundle-hash.js'
+import { MAX_ASSET_BYTES, bundleTreeFromLeaves } from '../../broker/policy/bundle-hash.js'
 import type { BundleTree } from '../../broker/policy/bundle-hash.js'
 import { MANIFEST_PATH, MAX_BUNDLE_ENTRIES } from '../../broker/policy/canonical-path.js'
 import type { Resolver } from '../../broker/policy/connect.js'
@@ -22,7 +22,7 @@ import { ensurePublicUnicastOrigin } from './install-origin.js'
 import type { InstallOriginResult } from './install-origin.js'
 import { isOrivonErrorLike } from '../../broker/errors.js'
 import { MAX_MANIFEST_BYTES, describeValue, parseManifest } from '../manifest/manifest.js'
-import { BUNDLE_TIMEOUT_MS, ByteBudget, NOT_MODIFIED, fetchWithBudget, joinChunks, raceAbort, rejected, tooLargeRejected } from './budget.js'
+import { BUNDLE_TIMEOUT_MS, ByteBudget, LEAST_BYTES_PER_SECOND, NOT_MODIFIED, fetchWithBudget, joinChunks, raceAbort, rejected, tooLargeRejected } from './budget.js'
 import type { Fetch, FetchBundleRejected } from './budget.js'
 import { retryBackoffFor, retryTransient } from './retry.js'
 import { ReadOrder, collectForScan } from './read-order.js'
@@ -68,10 +68,14 @@ export interface FetchBundleNotModified {
 export type { FetchBundleRejected } from './budget.js'
 export type FetchBundleResult = FetchBundleOk | FetchBundleRejected | FetchBundleNotModified
 
-/** The byte caps one fetch enforces. Injectable only so a test can exercise them without hundreds of MiB of fixture. */
+/** The byte caps one fetch enforces, beside the room the disk has. */
 export interface FetchLimits {
+  /** Injectable only so a test can exercise it without tens of MiB of fixture. */
   readonly assetBytes: number
-  readonly bundleBytes: number
+  /** The most the whole bundle may take; absent, what the disk has room for. */
+  readonly bundleBytes?: number
+  /** Aborts when the person says yes to the app: `bundleBytes` no longer holds from then on, for a download already running too. */
+  readonly answer?: AbortSignal
   /** Pauses between attempts at a file that met a transient fault; `retryBackoffFor`'s when absent. */
   readonly retryBackoffMs?: readonly number[]
   /** The caller must judge the site's declared tree, so one that could not be downloaded fails the fetch instead of reading as "not published" (ADR-0074). */
@@ -82,7 +86,7 @@ export interface FetchLimits {
   readonly atFirst?: { readonly concurrency: number, readonly until: Promise<unknown> }
 }
 
-const DEFAULT_LIMITS: FetchLimits = { assetBytes: MAX_ASSET_BYTES, bundleBytes: MAX_BUNDLE_BYTES }
+const DEFAULT_LIMITS: FetchLimits = { assetBytes: MAX_ASSET_BYTES }
 
 /** Fetches the manifest into memory (it is bounded by MAX_MANIFEST_BYTES) and stages it like any other leaf. */
 async function fetchManifest (
@@ -181,12 +185,28 @@ export async function fetchBundle (
   const forwardLeft = (): void => { bundleController.abort() }
   if (limits.signal?.aborted === true) bundleController.abort()
   limits.signal?.addEventListener('abort', forwardLeft, { once: true })
-  const bundleTimer = setTimeout(() => { bundleController.abort() }, BUNDLE_TIMEOUT_MS)
+  const budget = new ByteBudget(limits.answer?.aborted === true ? Infinity : limits.bundleBytes ?? Infinity)
+  let room = Infinity
+  // Whichever is less from here on: the disk's room, or the caller's cap until the answer lifts it.
+  const settle = (): void => { budget.allow(Math.min(room, limits.answer?.aborted === true ? Infinity : limits.bundleBytes ?? Infinity)) }
+  limits.answer?.addEventListener('abort', settle, { once: true })
+  const startedAt = Date.now()
+  let bundleTimer: ReturnType<typeof setTimeout>
+  // The deadline moves with what has arrived, so it is looked at again each time it is reached.
+  const atDeadline = (): void => {
+    const left = startedAt + BUNDLE_TIMEOUT_MS + budget.taken / LEAST_BYTES_PER_SECOND * 1000 - Date.now()
+    if (left > 0) bundleTimer = setTimeout(atDeadline, left)
+    else bundleController.abort()
+  }
+  bundleTimer = setTimeout(atDeadline, BUNDLE_TIMEOUT_MS)
   try {
-    return await fetchStaged(fetchFn, canonicalOrigin, resolveFn, storage, limits, bundleController, validators, libraries)
+    room = await storage.room()
+    settle()
+    return await fetchStaged(fetchFn, canonicalOrigin, resolveFn, storage, limits, budget, bundleController, validators, libraries)
   } finally {
     clearTimeout(bundleTimer)
     limits.signal?.removeEventListener('abort', forwardLeft)
+    limits.answer?.removeEventListener('abort', settle)
   }
 }
 
@@ -196,6 +216,7 @@ async function fetchStaged (
   resolveFn: Resolver,
   storage: LoaderStorage,
   limits: FetchLimits,
+  budget: ByteBudget,
   bundleController: AbortController,
   validators: ManifestValidators | undefined,
   libraries: LibrarySource | undefined
@@ -226,7 +247,7 @@ async function fetchStaged (
   // SAME validated literals, never a fresh, unguarded re-resolution.
   let result: FetchBundleResult | undefined
   try {
-    result = await fetchIntoArea(fetchFn, canonicalOrigin, originResult.addresses, storage, area, limits, bundleController, validators, libraries)
+    result = await fetchIntoArea(fetchFn, canonicalOrigin, originResult.addresses, storage, area, limits, budget, bundleController, validators, libraries)
     return result
   } finally {
     if (result === undefined || !result.ok) {
@@ -244,11 +265,11 @@ async function fetchIntoArea (
   storage: LoaderStorage,
   area: string,
   limits: FetchLimits,
+  budget: ByteBudget,
   bundleController: AbortController,
   validators: ManifestValidators | undefined,
   libraries: LibrarySource | undefined
 ): Promise<FetchBundleResult> {
-  const budget = new ByteBudget(limits.bundleBytes)
   const fetchedManifest = await fetchManifest(fetchFn, canonicalOrigin, pinnedAddresses, storage, area, budget, bundleController.signal, validators, retryBackoffFor(canonicalOrigin, limits.retryBackoffMs))
   if ('ok' in fetchedManifest) return fetchedManifest
   const { manifest } = fetchedManifest

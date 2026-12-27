@@ -6,7 +6,7 @@
 
 import type { Manifest } from '../contracts/index.js'
 import type { BundleTree } from '../broker/policy/bundle-hash.js'
-import { MAX_ASSET_BYTES, MAX_BUNDLE_BYTES } from '../broker/policy/bundle-hash.js'
+import { MAX_ASSET_BYTES } from '../broker/policy/bundle-hash.js'
 import { MANIFEST_PATH } from '../broker/policy/canonical-path.js'
 import { originFromUrl } from '../broker/policy/origin.js'
 import { contentCid } from '../broker/policy/pin.js'
@@ -16,7 +16,7 @@ import type { DdocDeclaration } from './ddoc-declaration.js'
 import { fetchBundle } from './fetch/bundle.js'
 import type { LibrarySource } from './library-modules.js'
 import type { Fetch } from './fetch/budget.js'
-import { BUNDLE_TIMEOUT_MS, ByteBudget } from './fetch/budget.js'
+import { BUNDLE_TIMEOUT_MS, ByteBudget, UNANSWERED_BUNDLE_BYTES } from './fetch/budget.js'
 import type { FetchBundleRejected } from './fetch/budget.js'
 import { ensurePublicUnicastOrigin } from './fetch/install-origin.js'
 import { retryBackoffFor, retryTransient } from './fetch/retry.js'
@@ -127,7 +127,7 @@ export interface FirstVisitApi {
    * declared there that this computer holds is then not asked of the site (before the answer the site is asked
    * for every file, so it cannot tell what is held).
    */
-  fetchForInstall(read: FirstManifestApp, hintedUrl: string, signal?: AbortSignal, answered?: boolean): Promise<FirstBundle>
+  fetchForInstall(read: FirstManifestApp, hintedUrl: string, signal?: AbortSignal, answer?: AbortSignal): Promise<FirstBundle>
 }
 
 /** `read`, or an `unread` once `ms` have passed; the read is left running. */
@@ -171,14 +171,14 @@ export function createFirstVisit (
   /** The origins served live to a page that is loading them, until they stop being served: a download of one of them has a page to stand behind. */
   const servedToPage = new Set<string>()
 
-  async function fetchForInstall (read: FirstManifestApp, hintedUrl: string, signal?: AbortSignal, answered = false): Promise<FirstBundle> {
+  async function fetchForInstall (read: FirstManifestApp, hintedUrl: string, signal?: AbortSignal, answer?: AbortSignal): Promise<FirstBundle> {
     const origin = read.canonicalOrigin
     // Nothing is asked until the page it stands behind has asked for its first file: a read of the download that starts first holds a connection the page's own files then wait for.
     // Only an origin that is served to a page has one; a download of any other (a site's first look, an ordinary host) starts at once.
     if (servedToPage.has(origin)) await pageReadsOf(origin).began(signal)
     const besidePage = servedByVerifier(origin) ? { atFirst: { concurrency: BESIDE_PAGE_CONCURRENCY, until: pageReadsOf(origin).quiet } } : {}
-    const limits = { assetBytes: MAX_ASSET_BYTES, bundleBytes: MAX_BUNDLE_BYTES, strictDeclaration: true, ...besidePage, ...(signal === undefined ? {} : { signal }) }
-    const libraries: LibrarySource | undefined = answered ? options.libraries : undefined
+    const limits = { assetBytes: MAX_ASSET_BYTES, bundleBytes: UNANSWERED_BUNDLE_BYTES, strictDeclaration: true, ...besidePage, ...(answer === undefined ? {} : { answer }), ...(signal === undefined ? {} : { signal }) }
+    const libraries: LibrarySource | undefined = answer?.aborted === true ? options.libraries : undefined
     const fetched = await fetchBundle(behindThePage(pinnedToContent(options.fetch, read.content)), hintedUrl, options.resolve, options.storage, limits, undefined, libraries)
     if (!fetched.ok) {
       const kind: Partial<Pick<FetchBundleRejected, 'transient' | 'tooLarge' | 'integrity' | 'status'>> = 'notModified' in fetched ? {} : fetched

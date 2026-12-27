@@ -1,11 +1,11 @@
 // The files of a folder the person loaded as an unpacked integration, read into memory by canonical path, so the install serves them as a site
 // (`../shipped-bundle/files-fetch.ts`) and what is installed is a copy taken at one moment, never the live folder. Nothing is followed or guessed:
-// a link, a special file, a name no site could serve and a folder past the bundle's own caps are refused, in words that name the path.
+// a link, a special file, a name no site could serve and a folder past the caps below are refused, in words that name the path.
 import { constants } from 'node:fs'
 import type { BigIntStats } from 'node:fs'
 import { lstat, open, readdir } from 'node:fs/promises'
 import { join } from 'node:path'
-import { MAX_ASSET_BYTES, MAX_BUNDLE_BYTES } from '../../broker/policy/bundle-hash.js'
+import { MAX_ASSET_BYTES } from '../../broker/policy/bundle-hash.js'
 import { MAX_BUNDLE_ENTRIES, canonicalAssetPath } from '../../broker/policy/canonical-path.js'
 
 export type FolderFiles =
@@ -16,6 +16,9 @@ export type FolderFiles =
 
 /** The one hidden folder that is part of a site: the manifest lives in it. Anywhere else a name that starts with a dot is left out, as are `.git` and an editor's files. */
 const WELL_KNOWN = '.well-known'
+
+/** The most a folder's files may be together: they are held in memory at once, which a site's never are. */
+export const MAX_FOLDER_BYTES = 512 * 1024 * 1024
 
 /** Only to build an address from a name: it is never shown, never resolved and never leaves this file. */
 const BASE = 'https://folder.invalid'
@@ -72,7 +75,7 @@ async function walk (dir: string, segments: readonly string[], found: Found[], t
     if (found.length >= MAX_BUNDLE_ENTRIES) return `the folder holds more than ${String(MAX_BUNDLE_ENTRIES)} files`
     if (info.size > BigInt(MAX_ASSET_BYTES)) return `${shown(here)} is larger than ${mebibytes(MAX_ASSET_BYTES)}`
     total.bytes += Number(info.size)
-    if (total.bytes > MAX_BUNDLE_BYTES) return `the files of the folder are larger than ${mebibytes(MAX_BUNDLE_BYTES)} together`
+    if (total.bytes > MAX_FOLDER_BYTES) return `the files of the folder are larger than ${mebibytes(MAX_FOLDER_BYTES)} together`
     found.push({ segments: here, path: full, seen: info })
   }
   return undefined

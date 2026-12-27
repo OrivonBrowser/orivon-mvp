@@ -2,7 +2,7 @@
 // declaration that could not be downloaded, and a tab that left. Everything else is a plain failure.
 
 import { describe, expect, it } from 'vitest'
-import { MAX_ASSET_BYTES, MAX_BUNDLE_BYTES } from '../../../broker/policy/bundle-hash.js'
+import { MAX_ASSET_BYTES } from '../../../broker/policy/bundle-hash.js'
 import { DDOC_PATH } from '../../ddoc-declaration.js'
 import { fetchBundle } from '../bundle.js'
 import type { Fetch } from '../bundle.js'
@@ -37,7 +37,7 @@ function routes (extra: Record<string, RouteSpec> = {}): Record<string, RouteSpe
 
 describe('fetchBundle: what kind of failure it was', () => {
   it('marks a file over its cap, and a bundle over its budget, as too large', async () => {
-    const over = await fetchBundle(stubFetch(routes({ [APP_JS]: { body: utf8('x'.repeat(5000)) } })), ORIGIN, PUBLIC_RESOLVER, memoryStorage(), { assetBytes: 50, bundleBytes: MAX_BUNDLE_BYTES, ...FAST })
+    const over = await fetchBundle(stubFetch(routes({ [APP_JS]: { body: utf8('x'.repeat(5000)) } })), ORIGIN, PUBLIC_RESOLVER, memoryStorage(), { assetBytes: 50, ...FAST })
     expect(over).toMatchObject({ ok: false, tooLarge: true })
     const budget = await fetchBundle(stubFetch(routes({ [APP_JS]: { body: utf8('x'.repeat(5000)) } })), ORIGIN, PUBLIC_RESOLVER, memoryStorage(), { assetBytes: MAX_ASSET_BYTES, bundleBytes: 1000, ...FAST })
     expect(budget).toMatchObject({ ok: false, tooLarge: true })
@@ -51,7 +51,7 @@ describe('fetchBundle: what kind of failure it was', () => {
       asked += 1
       return { ok: false, status: 502, url, headers: { get: (name) => name === FAILURE_HEADER ? 'unverifiable' : null }, body: null, arrayBuffer: async () => new ArrayBuffer(0) }
     }
-    const result = await fetchBundle(fetchFn, VERIFIER_ORIGIN, PUBLIC_RESOLVER, memoryStorage(), { assetBytes: MAX_ASSET_BYTES, bundleBytes: MAX_BUNDLE_BYTES, ...FAST })
+    const result = await fetchBundle(fetchFn, VERIFIER_ORIGIN, PUBLIC_RESOLVER, memoryStorage(), { assetBytes: MAX_ASSET_BYTES, ...FAST })
     expect(result).toMatchObject({ ok: false, integrity: true })
     expect(result).not.toHaveProperty('transient')
     expect(asked).toBe(1)
@@ -65,14 +65,14 @@ describe('fetchBundle: what kind of failure it was', () => {
       asked += 1
       return { ok: false, status: 502, url, headers: { get: (name) => name === FAILURE_HEADER ? 'unverifiable' : null }, body: null, arrayBuffer: async () => new ArrayBuffer(0) }
     }
-    const result = await fetchBundle(fetchFn, ORIGIN, PUBLIC_RESOLVER, memoryStorage(), { assetBytes: MAX_ASSET_BYTES, bundleBytes: MAX_BUNDLE_BYTES, ...FAST })
+    const result = await fetchBundle(fetchFn, ORIGIN, PUBLIC_RESOLVER, memoryStorage(), { assetBytes: MAX_ASSET_BYTES, ...FAST })
     expect(result).toMatchObject({ ok: false, transient: true })
     expect(result).not.toHaveProperty('integrity')
     expect(asked).toBe(3)
   })
 
   it('records the status that refused a request', async () => {
-    const result = await fetchBundle(stubFetch(routes({ [APP_JS]: { status: 403, body: utf8('') } })), ORIGIN, PUBLIC_RESOLVER, memoryStorage(), { assetBytes: MAX_ASSET_BYTES, bundleBytes: MAX_BUNDLE_BYTES, ...FAST })
+    const result = await fetchBundle(stubFetch(routes({ [APP_JS]: { status: 403, body: utf8('') } })), ORIGIN, PUBLIC_RESOLVER, memoryStorage(), { assetBytes: MAX_ASSET_BYTES, ...FAST })
     expect(result).toMatchObject({ ok: false, status: 403 })
     expect(result).not.toMatchObject({ tooLarge: true })
     expect(result).not.toMatchObject({ integrity: true })
@@ -80,7 +80,7 @@ describe('fetchBundle: what kind of failure it was', () => {
 })
 
 describe('fetchBundle: a declaration that cannot be downloaded, when the caller must judge it', () => {
-  const strict = { assetBytes: MAX_ASSET_BYTES, bundleBytes: MAX_BUNDLE_BYTES, strictDeclaration: true, ...FAST }
+  const strict = { assetBytes: MAX_ASSET_BYTES, strictDeclaration: true, ...FAST }
 
   it('is a failed download, never "not published", for a timeout, a network error or a 5xx', async () => {
     for (const spec of [{ status: 502, body: utf8('') }, { status: 500, body: utf8('') }, { status: 503, body: utf8('') }] satisfies RouteSpec[]) {
@@ -131,7 +131,7 @@ describe('fetchBundle: a declaration that cannot be downloaded, when the caller 
       if (url === DDOC_URL) throw new TypeError('fetch failed')
       return await stubFetch(routes())(url, pinned, signal, headers)
     }
-    expect((await fetchBundle(down, ORIGIN, PUBLIC_RESOLVER, memoryStorage(), { assetBytes: MAX_ASSET_BYTES, bundleBytes: MAX_BUNDLE_BYTES, ...FAST })).ok).toBe(true)
+    expect((await fetchBundle(down, ORIGIN, PUBLIC_RESOLVER, memoryStorage(), { assetBytes: MAX_ASSET_BYTES, ...FAST })).ok).toBe(true)
   })
 })
 
@@ -143,7 +143,7 @@ describe('fetchBundle: a caller that leaves', () => {
       if (url === APP_JS) controller.abort()
       return await real(url, pinned, signal, headers)
     }
-    const result = await fetchBundle(fetchFn, ORIGIN, PUBLIC_RESOLVER, memoryStorage(), { assetBytes: MAX_ASSET_BYTES, bundleBytes: MAX_BUNDLE_BYTES, signal: controller.signal, ...FAST })
+    const result = await fetchBundle(fetchFn, ORIGIN, PUBLIC_RESOLVER, memoryStorage(), { assetBytes: MAX_ASSET_BYTES, signal: controller.signal, ...FAST })
     expect(result.ok).toBe(false)
   })
 
@@ -152,7 +152,7 @@ describe('fetchBundle: a caller that leaves', () => {
     controller.abort()
     let asked = 0
     const counting: Fetch = async (...args) => { asked += 1; return await stubFetch(routes())(...args) }
-    const result = await fetchBundle(counting, ORIGIN, PUBLIC_RESOLVER, memoryStorage(), { assetBytes: MAX_ASSET_BYTES, bundleBytes: MAX_BUNDLE_BYTES, signal: controller.signal, ...FAST })
+    const result = await fetchBundle(counting, ORIGIN, PUBLIC_RESOLVER, memoryStorage(), { assetBytes: MAX_ASSET_BYTES, signal: controller.signal, ...FAST })
     expect(result.ok).toBe(false)
     expect(asked).toBe(0)
   })

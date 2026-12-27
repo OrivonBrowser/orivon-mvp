@@ -48,10 +48,9 @@ export function failedAttempt (error: unknown, gateway: string, unwell: Set<stri
 }
 
 /**
- * For a source that remembers a failed lookup for a while and answers it again at once (a local node:
- * a miss, a 5xx or a timeout of its own is its answer, and asking within its memory gets the same
- * answer): how long to wait before asking again, how many more tries, and how late after the first
- * try began a retry may still start.
+ * For a source whose failure is its answer (a local node: a miss, a 5xx or a timeout of its own), which no
+ * other source is asked after: how long to wait before asking it again, how many more tries, and how late after
+ * the first try began a retry may still start.
  */
 export interface PatientRetry {
   readonly waitMs: number
@@ -63,16 +62,16 @@ export interface PatientRetry {
  * `attempt`, and again after `retry.waitMs` each time it ends `unavailable`, while the caller still
  * wants it (`signal`), within `retry.maxRetries` and starting no retry later than `retry.startByMs`
  * after the first try began. Any other failure (a lie, an unsupported CID, a bug) ends it at once, and
- * the last failure is the one thrown, as is a source that is not running (`SourceNotRunning`): the
- * source's memory of an empty lookup is what the wait is for, and a source that is down remembers nothing.
+ * the last failure is the one thrown, as is a source that is not running (`SourceNotRunning`), and a failure `again` says
+ * another try would not mend.
  */
-export async function retryWhileWanted<T> (attempt: () => Promise<T>, retry: PatientRetry, now: () => number, signal: AbortSignal): Promise<T> {
+export async function retryWhileWanted<T> (attempt: () => Promise<T>, retry: PatientRetry, now: () => number, signal: AbortSignal, again: (error: ResolutionError) => boolean = () => true): Promise<T> {
   const startedAt = now()
   for (let retries = 0; ; retries++) {
     try {
       return await attempt()
     } catch (error) {
-      if (!(error instanceof ResolutionError) || error.failure !== 'unavailable' || error instanceof SourceNotRunning || signal.aborted) throw error
+      if (!(error instanceof ResolutionError) || error.failure !== 'unavailable' || error instanceof SourceNotRunning || signal.aborted || !again(error)) throw error
       if (retries >= retry.maxRetries || now() - startedAt + retry.waitMs > retry.startByMs) throw error
       await sleepOrAbort(retry.waitMs, signal)
       if (signal.aborted) throw error

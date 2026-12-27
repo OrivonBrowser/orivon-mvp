@@ -26,6 +26,18 @@ So a record is read as an event, never as state alone: the answer is what the ho
 3. the latest `SetTextRecord` log of that key carries the value stored now;
 4. that log comes after the latest change of holder, and after the latest `NewController`.
 
+One write before the change of holder counts too: the one a launcher made while registering the name for that holder. A
+launcher ([`pins.ts`](pins.ts) `LAUNCHERS`) reserves a free name, writes the record its caller passed, wraps the name and
+transfers the token to the caller, in one transaction; it has no owner and no upgrade and holds no name between
+transactions, so what it wrote is the holder's own word. A controller left on the free name is cleared by the launcher
+before its write, in the same transaction. The rule needs all of: the latest transfer of the name's token is
+to the holder and from a pinned launcher; the key is `content.ipfs`, the one a launcher writes; the write is in the same
+transaction and block as that transfer; the controller conditions above. A write in any other transaction, a later transfer
+by anyone, or a log with no whole transaction hash is refused as before. The key is named because one transaction can carry
+the calls of several senders (an account-abstraction bundle): another key, left on the free name by another sender before
+the launch, is not the holder's word. For a write in the servers' stretch, the transaction hash is the server's word, as its
+place in the chain is.
+
 A name of the OG.LIMO wrapper never counts one: its holder cannot write there.
 
 **The registry's `content` slot** counts when the latest direct `setContent` of the value now stored either came after the
@@ -76,7 +88,9 @@ record, what its logs said at a checkpoint block T, cut by the census tool, `scr
 logs and applying the same rule: `names` (registry names: the latest text log of each key, the controller and holder changes,
 the latest direct write of the slot and who sent it), `wrapped` (OG.LIMO names: the latest generation, the latest write of
 the slot through the wrapper, each text key) and `children` (sub-names of 2022-wrapped names: the registrar, the parent's
-holder, the latest transfer and the latest record). [`census.ts`](census.ts) stands those entries in for the logs before
+holder, the latest transfer and the latest record). A name a launcher handed to its holder also carries `launch`: the
+launcher, the transaction and the keys written in it, so the launch still reads as one from the census. A file whose
+entries have no `launch` reads the same way, with no launch in it. [`census.ts`](census.ts) stands those entries in for the logs before
 T, so the resolver reads only what came after.
 
 The census is **trusted up to T and no further**: a reader of this repository must believe it as it believes the

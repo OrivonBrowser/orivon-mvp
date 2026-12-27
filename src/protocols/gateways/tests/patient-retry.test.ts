@@ -32,6 +32,14 @@ describe('retryWhileWanted', () => {
     expect(attempt.calls()).toBe(1)
   })
 
+  it('does not ask again after a failure the caller says another try would not mend', async () => {
+    const attempt = attempts([unavailable()])
+    const never = vi.fn(() => false)
+    await expect(retryWhileWanted(attempt.run, RETRY, Date.now, new AbortController().signal, never)).rejects.toMatchObject({ failure: 'unavailable' })
+    expect(attempt.calls()).toBe(1)
+    expect(never).toHaveBeenCalledTimes(1)
+  })
+
   it('asks again only after the wait, and serves what the node has by then', async () => {
     const attempt = attempts([unavailable()])
     const result = retryWhileWanted(attempt.run, RETRY, Date.now, new AbortController().signal)

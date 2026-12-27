@@ -32,7 +32,7 @@ import type { RoutePace } from '../route-pace.js'
 const MOUNT_DEADLINE_MS = 30_000
 /** A read no page step shows still asks for its lines, which say whether its bytes are arriving. */
 const NO_STEP: StepReport = () => {}
-const READ_DEADLINE_MS = 30_000
+export const READ_DEADLINE_MS = 30_000
 
 export { NoIntegrationNow }
 

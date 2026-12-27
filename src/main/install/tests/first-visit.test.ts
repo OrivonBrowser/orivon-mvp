@@ -26,7 +26,7 @@ describe('runFirstVisit, for an app a verifier serves', () => {
     await vi.waitFor(() => { expect(h.loader.fetchForInstall).toHaveBeenCalled() })
     expect(h.loader.readDeclaration).toHaveBeenCalled()
     // The question is still open.
-    expect(vi.mocked(h.loader.fetchForInstall).mock.calls[0]?.[3]).toBe(false)
+    expect(vi.mocked(h.loader.fetchForInstall).mock.calls[0]?.[3]?.aborted).toBe(false)
     expect(h.events).not.toContain('serve-live')
     expect(h.events).not.toContain('enter')
     expect(h.events).not.toContain('install')
@@ -166,7 +166,7 @@ describe('runFirstVisit, for an app a verifier serves', () => {
     await settled(result)
     const calls = vi.mocked(h.loader.fetchForInstall).mock.calls
     expect(calls.length).toBeGreaterThan(0)
-    expect(calls.at(-1)?.[3]).toBe(true)
+    expect(calls.at(-1)?.[3]?.aborted).toBe(true)
   })
 
   it('serves a site that declares nothing live all the same, on Orivon\'s own checks', async () => {
