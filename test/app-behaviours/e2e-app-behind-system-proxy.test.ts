@@ -3,6 +3,7 @@
 // and shows a page of its own on loopback, which no proxy would carry. `routed-app-keeps-its-loopback-listens` is the same app on a tunnel.
 //
 //   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/app-behaviours/e2e-app-behind-system-proxy.test.ts
+import { connect } from 'node:net'
 import { afterAll, beforeAll, expect, it } from 'vitest'
 import type { ElectronApplication, Page } from 'playwright'
 import { appManifest, grantApp, pageCall, startAppServer } from './app-behaviour-support.js'
@@ -13,6 +14,8 @@ import { launchShell, QA_TEST_TIMEOUT_MS, visit } from '../support/qa-helpers.js
 import { launchWithoutDesktop, proxyEnvironment, startLoggingProxy, type LoggingProxy } from '../web3/system-proxy-support.js'
 
 const RANGE = '47200-47300'
+/** Where the system names its proxy for plain addresses, with no program there: a person's own proxy that is not running. */
+const DOWN = 47_290
 /** The pages the app serves itself on loopback. */
 const OWN_PAGES = 'http://*.localhost:47200'
 
@@ -24,7 +27,7 @@ let view: Page
 beforeAll(async () => {
   proxy = await startLoggingProxy()
   // A desktop's own settings come before the environment: with them in the way nothing here is behind a proxy.
-  const launched = await launchWithoutDesktop(async () => await launchShell({ env: proxyEnvironment(proxy.url) }))
+  const launched = await launchWithoutDesktop(async () => await launchShell({ env: proxyEnvironment(proxy.url, { http_proxy: `http://127.0.0.1:${String(DOWN)}`, HTTP_PROXY: `http://127.0.0.1:${String(DOWN)}` }) }))
   app = launched.app
   server = await startAppServer()
   await grantApp(app, server.origin, appManifest('behind-system-proxy', {
@@ -103,4 +106,18 @@ it.skipIf(process.platform !== 'linux')('[app:system-proxy-leaves-an-apps-own-pa
   })
   expect(shown).toBe('its own page')
   expect(proxy.seen.filter((line) => /47200|localhost/.test(line)), 'nothing of the app\'s own page went to the proxy').toEqual([])
+}, QA_TEST_TIMEOUT_MS)
+
+it.skipIf(process.platform !== 'linux')('[app:system-proxy-port-is-taken] the port of a proxy that is not running is a port in use to a site, and the one beside it is free', async () => {
+  const nobody = await new Promise<string>((resolve) => {
+    const socket = connect(DOWN, '127.0.0.1', () => { socket.destroy(); resolve('somebody listens') })
+    socket.on('error', (error: NodeJS.ErrnoException) => { resolve(String(error.code)) })
+  })
+  expect(nobody, 'no program listens on the port').toBe('ECONNREFUSED')
+  const told = await pageCall(server, view, async (down: number) => {
+    const { net } = (globalThis as unknown as { orivon: Orivon }).orivon
+    const outcome = async (port: number): Promise<string> => await net.listen({ port, scope: 'local' }).then(async (own) => { await own.close(); return 'opened' }, (error: { code?: string, platformCode?: string }) => `${String(error.code)} ${String(error.platformCode)}`)
+    return { proxy: await outcome(down), beside: await outcome(down + 1) }
+  }, DOWN)
+  expect(told).toEqual({ proxy: 'limit EADDRINUSE', beside: 'opened' })
 }, QA_TEST_TIMEOUT_MS)

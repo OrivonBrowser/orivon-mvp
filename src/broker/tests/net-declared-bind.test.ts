@@ -324,6 +324,16 @@ describe('a held port goes through every check of a bind as any port does', () =
     expect(bind).not.toHaveBeenCalled()
   })
 
+  it('answers a held port as busy and opens a free one on loopback when a system proxy is configured, as with none', async () => {
+    for (const proxied of [true, false]) {
+      const listen = vi.fn(async (ranges: ReadonlyArray<{ lo: number }>) => okListenedServer({ localPort: ranges[0]!.lo }))
+      const broker = await holders({ ownLoopbackPort: heldHere, proxyConfigured: async () => proxied, listen: skippingTaken.listen(listen) })
+      expect(seenBy(await rejection(broker.net.listen(PEER, { port: DECLARED })))).toEqual(seenBy(noFreePort('EADDRINUSE')))
+      expect((await broker.net.listen(PEER, { port: FREE })).localPort).toBe(FREE)
+      expect(listen).toHaveBeenCalledTimes(1)
+    }
+  })
+
   it('answers a held port and a free one alike from an origin at its socket allowance, and opens nothing more', async () => {
     const listen = vi.fn(async (ranges: ReadonlyArray<{ lo: number }>) => okListenedServer({ localPort: ranges[0]!.lo }))
     const broker = createBroker(baseDeps({ ownLoopbackPort: heldHere, listen: skippingTaken.listen(listen) }))

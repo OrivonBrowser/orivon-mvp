@@ -26,6 +26,7 @@ import { cachingProxyProbe } from './proxy-probe.js'
 import { foundNameJudge } from '../../main/route/found-domain-reading.js'
 import { withoutIntegrationNames, withoutNames } from '../../main/route/integration-names.js'
 import { onSystemProxyAppliesChanged, systemProxyForApp } from '../../main/route/system-proxy.js'
+import { createSystemProxyPorts } from '../../main/route/system-proxy-ports.js'
 import { systemProxyForIntegrations } from '../../main/route/integration-system-proxy.js'
 import { dnsResolveOptions } from '../../main/privacy/dns-ask.js'
 import { chromiumResolvers } from '../../main/privacy/chromium-resolver.js'
@@ -124,6 +125,7 @@ export const brokerIpcSubsystem: Subsystem = {
       // proxy", refusing every app the person left off the tunnel. It is one
       // question for every net capability, not an app-scoped one.
       proxyConfigured: cachingProxyProbe(async (url) => await systemProxyForApp(url), undefined, onSystemProxyAppliesChanged),
+      proxyPorts: createSystemProxyPorts(),
       // An integration on no tunnel is not refused behind that proxy: each of its connections goes the way the system sends it.
       systemProxy: systemProxyForIntegrations({ privateSession: ctx.privateSession }),
       // Told at each change of the integration registry and at no other moment: a route front or a node port that came up on a port a page listens on ends that listener at the next change, not when it comes up.

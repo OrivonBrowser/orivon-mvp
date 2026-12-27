@@ -88,6 +88,11 @@ export function takenPorts (deps: Pick<CreateBrokerOptions, 'ownLoopbackPort'>, 
   }
 }
 
+/** `taken`, and the ports of `more` as well. */
+export function takenAsWell (taken: TakenPort | undefined, more: ReadonlySet<number>): TakenPort | undefined {
+  return more.size === 0 ? taken : (port) => more.has(port) || taken?.(port) === true
+}
+
 /** Whether a bind by `key` landed on a port taken for it, read live: a port Orivon's own listeners or the closed port hold, or another principal's listener holds. The landing check of `takenPorts`. */
 export function landedOnTaken (deps: Pick<CreateBrokerOptions, 'ownLoopbackPort'>, listeners: ListenerRegistry, port: number, key: string, leaving?: ListenerRegistry): boolean {
   return bindCheckOf(deps)?.(port, key) === true || listenedByOthers(listeners, key).has(port) || (leaving !== undefined && listenedByOthers(leaving, key).has(port))
