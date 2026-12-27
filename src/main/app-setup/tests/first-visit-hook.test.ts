@@ -4,10 +4,6 @@ import type { OnBeforeRequestListenerDetails, WebContents } from 'electron'
 import type { FirstVisit, FirstVisitResult, SetupHost } from '../../install/first-visit.js'
 import type { TabScreens } from '../tab-screens.js'
 
-const uncheckedRowShown = vi.fn<(origin: string, tab: number) => Promise<string | undefined>>(async () => undefined)
-vi.mock('../../verifier/loaded-under-origin.js', () => ({ uncheckedRowShown }))
-const confirmGiven = vi.fn(async () => {})
-vi.mock('../../verifier/verifier-subsystem.js', () => ({ uncheckedSourceNow: () => ({ confirmGiven }) }))
 
 const { firstVisitBeforeRequest } = await import('../first-visit-hook.js')
 
@@ -182,28 +178,5 @@ describe('firstVisitBeforeRequest', () => {
     await handler(details(), CONTINUE)
     await vi.waitFor(() => { expect(screens.calls).toEqual(['end']) })
     expect(run).not.toHaveBeenCalled()
-  })
-})
-
-describe('what the visit is told of the page the question is put on', () => {
-  const GIVEN = { capabilities: ['id' as const], codes: [] }
-
-  it('confirms the grants for the integration that served it unchecked, as the asking tab shows it', async () => {
-    uncheckedRowShown.mockResolvedValueOnce('p0123456789ab')
-    let done = false
-    const { handler, contents } = rig({ run: async (host) => { await (await host.uncheckedPage?.())?.(GIVEN); done = true; return { outcome: 'plain', why: 'website' } } })
-    await handler(details(), CONTINUE)
-    await vi.waitFor(() => { expect(done).toBe(true) })
-    expect(uncheckedRowShown).toHaveBeenLastCalledWith(ORIGIN, contents.id)
-    expect(confirmGiven).toHaveBeenCalledExactlyOnceWith(ORIGIN, 'p0123456789ab', GIVEN)
-  })
-
-  it('has nothing to confirm for any other page, nor for a tab that is gone', async () => {
-    for (const destroyed of [false, true]) {
-      let answer: unknown = 'not asked'
-      const { handler } = rig({ destroyed, run: async (host) => { answer = await host.uncheckedPage?.(); return { outcome: 'plain', why: 'website' } } })
-      await handler(details(), CONTINUE)
-      await vi.waitFor(() => { expect(answer).toBeUndefined() })
-    }
   })
 })

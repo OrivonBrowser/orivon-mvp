@@ -46,13 +46,10 @@ describe('the evidence of a typed address whose mount followed the content to a 
     }
   })
 
-  it('says it whether or not a reader checked the page, and whether or not its word counts', () => {
+  it('says it whether or not a reader checked the page', () => {
     const unchecked = protocolNameEvidence(feed({ version: UPDATE, servedFrom: { source: CLAIM, checks: 'unchecked' } }), page, NOW, false)
-    const held = protocolNameEvidence(feed({ version: UPDATE }), page, NOW, false, false)
-    for (const evidence of [unchecked, held]) {
-      expect(mountReads(evidence)).toBe(`cid:${CID}; the address ${FOLLOWED}`)
-      expect(evidence.loadedFrom).toMatchObject({ tone: 'warn', text: 'Swarm reader · not checked' })
-    }
+    expect(mountReads(unchecked)).toBe(`cid:${CID}; the address ${FOLLOWED}`)
+    expect(unchecked.loadedFrom).toMatchObject({ tone: 'warn', text: 'Swarm reader · not checked' })
   })
 
   it('is words only for an address that is no Swarm reference, which no reader\'s check files: both pages are known by the address, and the check, the reader that limits it and the rows are the same mount\'s without a version', () => {
@@ -84,8 +81,6 @@ describe('the evidence of a typed address whose mount followed the content to a 
     expect(followed.content).toEqual({ source: 'live', cid: UPDATE, pointersVerified: true })
     expect(mountReads(followed)).toBe(`cid:${SWARM}; the address ${FOLLOWED}`)
     expect(protocolNameEvidence(swarmFeed({}), swarmPage, NOW, false).content).toEqual({ source: 'live', cid: SWARM, pointersVerified: true })
-    // A reader whose word does not count checked nothing: the page is known by its address, which no update changes.
-    expect(protocolNameEvidence(swarmFeed({ version: UPDATE }), swarmPage, NOW, false, false).content).toMatchObject({ address: `bzz://${SWARM}` })
   })
 
   it('says nothing of it for a document another row served, which takes nothing of the mount, its version included', () => {

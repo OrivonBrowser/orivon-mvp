@@ -4,7 +4,7 @@
 import { describe, expect, it } from 'vitest'
 import { setMode } from '../resolution/load-order.js'
 import type { LoadRow } from '../resolution/load-order.js'
-import { NoIntegrationNow, ResolutionError, SourceHeld } from '../resolution/records.js'
+import { NoIntegrationNow, ResolutionError } from '../resolution/records.js'
 import type { ContentPointer, NameRecord, RecordType, ResolutionFailure } from '../resolution/records.js'
 import type { DataGatherer, MountedSite } from '../resolution/providers.js'
 import { defineProtocol } from '../protocol.js'
@@ -50,26 +50,12 @@ describe('the row the integration reading a contract declares', () => {
   const identity = { identity: `eip155:1:0x${'ab'.repeat(20)}@19000000` }
   const readsContract = (): Source => source(WEB3, async () => mounted(WEB3, identity))
 
-  it('ends in SourceHeld, naming that integration where a server would be, and asks it nothing', async () => {
-    const web3 = readsContract()
-    const error = await registryOf({ [WEB3]: web3 }).walk('a.eth', [contract], request({ holdUnchecked: ['https'] })).catch((e: unknown) => e)
-    expect(error).toBeInstanceOf(SourceHeld)
-    expect(error).toMatchObject({ failure: 'unavailable', row: WEB3, server: 'the integration Reader' })
-    expect(web3.calls).toEqual([])
-  })
-
-  it('is held by a DDOC record no more than a web server is: nothing in the record is the page\'s hash', async () => {
+  it('is never held back, whatever transports the site holds: an installed integration is trusted in what it does', async () => {
     const anchor = typed('ddoc', { kind: 'ddoc-root', bundleHash: `sha256:${'a'.repeat(64)}` })
-    const web3 = readsContract()
-    const error = await registryOf({ [WEB3]: web3 }).walk('a.eth', [contract, anchor], request({ holdUnchecked: ['https'] })).catch((e: unknown) => e)
-    expect(error).toBeInstanceOf(SourceHeld)
-    expect(web3.calls).toEqual([])
-  })
-
-  it('is held over https alone, not over http or a node', async () => {
-    for (const transport of ['http', 'node'] as const) {
+    for (const records of [[contract], [contract, anchor]]) {
       const web3 = readsContract()
-      expect((await registryOf({ [WEB3]: web3 }).walk('a.eth', [contract], request({ holdUnchecked: [transport] }))).site.servedFrom?.source).toBe(WEB3)
+      const walked = await registryOf({ [WEB3]: web3 }).walk('a.eth', records, request({ holdUnchecked: ['https', 'http', 'node'] }))
+      expect(walked.site.servedFrom).toMatchObject({ source: WEB3, checks: 'unchecked' })
       expect(web3.calls).toHaveLength(1)
     }
   })
@@ -94,13 +80,11 @@ describe('the row the integration reading a contract declares', () => {
     expect(walked.site.servedFrom?.failed?.map((failure) => failure.source)).toEqual([IPFS_NODE, IPFS_GATEWAYS])
   })
 
-  it('is held when it vouches for no identity of what it loaded, for a record type that promised a check', async () => {
+  it('is not held when it vouches for no identity of what it loaded, and its bytes read as unchecked', async () => {
     const reader = source(WEB3, async () => mounted(WEB3, undefined))
     const record = typed('arw', { kind: 'content', type: 'arw', identity: 'arw:x' })
     const rows = new ProtocolRegistry([defineProtocol({ id: 'test', schemes: [], topLevelDomains: ['eth'] }, { sources: [{ row: WEB3, gatherer: reader, installed: { ...DECLARED, type: 'arw' } }] })])
-    const error = await rows.walk('a.eth', [record], request({ holdUnchecked: ['https'] })).catch((e: unknown) => e)
-    expect(error).toBeInstanceOf(SourceHeld)
-    expect((await rows.walk('a.eth', [record], request())).site.servedFrom).toMatchObject({ checks: 'unchecked' })
+    expect((await rows.walk('a.eth', [record], request({ holdUnchecked: ['https'] }))).site.servedFrom).toMatchObject({ checks: 'unchecked' })
   })
 
   describe('with its integration not on', () => {

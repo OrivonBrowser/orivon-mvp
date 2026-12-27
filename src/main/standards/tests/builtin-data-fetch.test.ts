@@ -9,7 +9,6 @@ import { createDataFetchProvider } from '../builtin-providers/data-fetch.js'
 import type { BuiltinEnvironment, BuiltinVerifier } from '../builtin-providers/environment.js'
 import type { ProviderContext } from '../standard-router.js'
 import type { SourceRating } from '../../browsing/site-trust.js'
-import { readerWordCounts } from '../../verifier/reader-word.js'
 
 const SITE = 'https://app.example'
 const APP = 'https://routed.example'
@@ -19,8 +18,6 @@ const env: BuiltinEnvironment = { now: () => NOW, partiesOf: (context) => contex
 const TXID = 'A'.repeat(43)
 const registry = createStandardRegistry(OFFICIAL_MODULES)
 
-/** A reader whose word always counts: what the tests that are not about a reader's rating are run with. */
-const counted = async (): Promise<boolean> => true
 
 type Reply = HostReplies['record-fetch']
 const served = (over: Partial<Extract<Reply, { ok: true }>> = {}): Reply => ({ ok: true, bytes: new Uint8Array([1, 2, 3]), identity: `arw:${TXID}`, ...over })
@@ -43,7 +40,7 @@ async function codeOf (promise: Promise<unknown>): Promise<string> {
 describe('DATA_GATHERING_0_1 fetch over the browser\'s own sources', () => {
   it('asks the host for the file in the caller\'s own space, as the site that asked, and answers the bytes, the type and the identity', async () => {
     const { verifier, fetched } = verifierOf(served({ contentType: 'text/plain' }))
-    const answer = await createDataFetchProvider(verifier, env, counted).call('DATA_GATHERING_0_1', 'fetch', ['arw', TXID, '/doc.txt', 500], ctx)
+    const answer = await createDataFetchProvider(verifier, env).call('DATA_GATHERING_0_1', 'fetch', ['arw', TXID, '/doc.txt', 500], ctx)
     expect(fetched).toHaveBeenCalledWith(SITE, 'arw', TXID, '/doc.txt', 500, 20_000, SITE, ctx.signal, undefined)
     expect(answer).toEqual({ bytes: new Uint8Array([1, 2, 3]), contentType: 'text/plain', identity: `arw:${TXID}` })
     expect(registry.checkResult('DATA_GATHERING_0_1', 'fetch', answer).ok).toBe(true)
@@ -52,14 +49,14 @@ describe('DATA_GATHERING_0_1 fetch over the browser\'s own sources', () => {
   it('tells the person\'s Uses page which source served, and the page nothing of it', async () => {
     const { verifier } = verifierOf(served({ servedBy: 'Arweave example' }))
     const noted: unknown[][] = []
-    const answer = await createDataFetchProvider(verifier, { ...env, noteServed: (...note) => { noted.push(note) } }, counted).call('DATA_GATHERING_0_1', 'fetch', ['arw', TXID], ctx)
+    const answer = await createDataFetchProvider(verifier, { ...env, noteServed: (...note) => { noted.push(note) } }).call('DATA_GATHERING_0_1', 'fetch', ['arw', TXID], ctx)
     expect(noted).toEqual([[SITE, 'DATA_GATHERING_0_1', 'fetch', 'Arweave example']])
     expect(Object.keys(answer as object).sort()).toEqual(['bytes', 'identity'])
   })
 
   it('reads up to the most the module allows when the page names no limit, and never past it', async () => {
     const { verifier, fetched } = verifierOf(served())
-    const provider = createDataFetchProvider(verifier, env, counted)
+    const provider = createDataFetchProvider(verifier, env)
     await provider.call('DATA_GATHERING_0_1', 'fetch', ['arw', TXID], ctx)
     await provider.call('DATA_GATHERING_0_1', 'fetch', ['arw', TXID, undefined, 10 * 1024 * 1024], ctx)
     expect(fetched.mock.calls.map((call) => [call[3], call[4]])).toEqual([[undefined, 4 * 1024 * 1024], [undefined, 4 * 1024 * 1024]])
@@ -67,22 +64,22 @@ describe('DATA_GATHERING_0_1 fetch over the browser\'s own sources', () => {
 
   it('leaves the content type out when the source gave none, and names no source in the answer', async () => {
     const { verifier } = verifierOf(served())
-    const answer = await createDataFetchProvider(verifier, env, counted).call('DATA_GATHERING_0_1', 'fetch', ['arw', TXID], ctx)
+    const answer = await createDataFetchProvider(verifier, env).call('DATA_GATHERING_0_1', 'fetch', ['arw', TXID], ctx)
     expect(Object.keys(answer as object).sort()).toEqual(['bytes', 'identity'])
   })
 
   it('says invalid to a request the host refused, limit to a file over the limit, and unavailable to everything else, in words that give the host\'s reason to no one', async () => {
-    const answerOf = async (reply: Reply): Promise<string> => await codeOf(createDataFetchProvider(verifierOf(reply).verifier, env, counted).call('DATA_GATHERING_0_1', 'fetch', ['arw', TXID], ctx))
+    const answerOf = async (reply: Reply): Promise<string> => await codeOf(createDataFetchProvider(verifierOf(reply).verifier, env).call('DATA_GATHERING_0_1', 'fetch', ['arw', TXID], ctx))
     expect(await answerOf(failed('refused'))).toBe('invalid')
     expect(await answerOf(failed('limit'))).toBe('limit')
     for (const failure of ['unavailable', 'unverifiable', 'not-found'] as const) expect(await answerOf(failed(failure))).toBe('unavailable')
-    const error = await createDataFetchProvider(verifierOf(failed('unverifiable')).verifier, env, counted).call('DATA_GATHERING_0_1', 'fetch', ['arw', TXID], ctx).catch((thrown: Error) => thrown)
+    const error = await createDataFetchProvider(verifierOf(failed('unverifiable')).verifier, env).call('DATA_GATHERING_0_1', 'fetch', ['arw', TXID], ctx).catch((thrown: Error) => thrown)
     expect(String(error)).not.toContain('the host\'s own words')
   })
 
   it('answers unavailable for a function it does not have and for a call that serves no one', async () => {
     const { verifier, fetched } = verifierOf(served())
-    const provider = createDataFetchProvider(verifier, env, counted)
+    const provider = createDataFetchProvider(verifier, env)
     expect(await codeOf(provider.call('DATA_GATHERING_0_1', 'mount', ['arw', TXID, 'key'], ctx))).toBe('unavailable')
     expect(await codeOf(provider.call('DATA_GATHERING_0_1', 'fetch', ['arw', TXID], { ...ctx }))).toBe('unavailable')
     expect(fetched).not.toHaveBeenCalled()
@@ -92,49 +89,8 @@ describe('DATA_GATHERING_0_1 fetch over the browser\'s own sources', () => {
     const { verifier, fetched } = verifierOf(served())
     const routed: ProviderContext = { ...ctx }
     const routedEnv: BuiltinEnvironment = { ...env, partiesOf: (context) => context === routed ? { caller: APP } : undefined }
-    expect(await codeOf(createDataFetchProvider(verifier, routedEnv, counted).call('DATA_GATHERING_0_1', 'fetch', ['arw', TXID], routed))).toBe('unavailable')
+    expect(await codeOf(createDataFetchProvider(verifier, routedEnv).call('DATA_GATHERING_0_1', 'fetch', ['arw', TXID], routed))).toBe('unavailable')
     expect(fetched).not.toHaveBeenCalled()
-  })
-})
-
-describe('DATA_GATHERING_0_1 fetch and the rating of the reader whose word checked the bytes', () => {
-  const READER = 'https://reader.example#ipfs@ipfs'
-  const readOf = async (counts: (row: string) => Promise<boolean>, reply: Reply = served({ checkedBy: READER })): Promise<unknown> => await createDataFetchProvider(verifierOf(reply).verifier, env, counts).call('DATA_GATHERING_0_1', 'fetch', ['arw', TXID], ctx)
-  /** The reader's rating, as the providers last gave it; changed between reads by a test. */
-  const providers = (rating: SourceRating): { rating: SourceRating, counts: (row: string) => Promise<boolean>, asked: string[] } => {
-    const state = { rating, asked: [] as string[] }
-    return Object.defineProperties({ asked: state.asked, counts: async (row: string) => { state.asked.push(row); return await readerWordCounts(row, async () => state.rating) } }, {
-      rating: { get: () => state.rating, set: (value: SourceRating) => { state.rating = value } }
-    }) as ReturnType<typeof providers>
-  }
-
-  it('answers the content when nobody rated the reader, and tells the page nothing of the reader', async () => {
-    const rated = providers('not rated')
-    const answer = await readOf(rated.counts)
-    expect(Object.keys(answer as object).sort()).toEqual(['bytes', 'identity'])
-    expect(rated.asked).toEqual([READER])
-  })
-
-  it('answers unavailable, as for content no row checked, when a provider rates the reader Level 1', async () => {
-    const rated = providers({ level: 1, by: 'a provider' })
-    expect(await codeOf(readOf(rated.counts))).toBe('unavailable')
-  })
-
-  it('answers the content for a reader rated Level 2 or above', async () => {
-    for (const level of [2, 3, 4] as const) expect(await codeOf(readOf(providers({ level, by: 'a provider' }).counts)), `Level ${String(level)}`).toBe('resolved')
-  })
-
-  it('reads the rating at each fetch: a reader that moves to Level 1 between two reads serves the first and not the second', async () => {
-    const rated = providers({ level: 4, by: 'a provider' })
-    expect(await codeOf(readOf(rated.counts))).toBe('resolved')
-    rated.rating = { level: 1, by: 'a provider' }
-    expect(await codeOf(readOf(rated.counts))).toBe('unavailable')
-  })
-
-  it('asks no one about content the host hashed itself, which names no reader', async () => {
-    const rated = providers({ level: 1, by: 'a provider' })
-    expect(await codeOf(readOf(rated.counts, served()))).toBe('resolved')
-    expect(rated.asked).toEqual([])
   })
 })
 

@@ -32,7 +32,6 @@ import { ccipDirectFor } from './host-proxy.js'
 import type { RowCall } from './row-endpoints.js'
 import { retiredSpaces } from './retired-spaces.js'
 import type { HandedTo } from './retired-spaces.js'
-import { answerReaderWord, readerWordNow } from './reader-word.js'
 import type { RelayHostLookup } from '../route/name-relay/relay-lookup.js'
 import { createRepliedReaders } from './reader-claims.js'
 import type { RepliedClaims } from './reader-claims.js'
@@ -77,7 +76,6 @@ export interface HostAsks {
     gatherCancel: (id: number, overdue?: true) => void
     protocolCall: (message: Extract<FromHost, { type: 'protocol-call' }>) => void
     protocolCancel: (id: number) => void
-    readerWord: (id: number, row: string) => void
     addressLookup: (id: number, host: string) => void
     proxyLookup: (id: number, origin: string) => void
   }
@@ -182,15 +180,6 @@ export function createHostAsks (options: HostAsksOptions = {}): HostAsks {
         }).catch((error: unknown) => { console.error('[verifier] could not answer a protocol call:', error) })
       },
       protocolCancel: (id) => { protocols.cancel(id) },
-      // Whether the word of the reader behind a row counts, as a page's `fetch` is held to it: a read of a principal's code goes through a row only while main says so.
-      // A host makes its asks' ids from 1, so an answer that comes after the host was replaced would settle an ask of the next one: it is dropped, as every other answer here is.
-      readerWord: (id, row) => {
-        const asked = generation
-        // A name resolver's row arrives as the handle the host was told of it under; the providers rate it by its registry id, and the host is answered by the name it asked.
-        answerReaderWord(readerWordNow, id, nameResolvers.rowOf(row)?.row ?? row).then((answer) => {
-          if (asked === generation) reply({ ...answer, row })
-        }).catch(() => { console.error('[verifier] a reader answer could not be sent to the host') })
-      },
       // The addresses of a name as the name relay finds them. A host makes its asks' ids from 1, so an answer that comes after the host was replaced would settle an ask of the next one for another name: it is dropped.
       proxyLookup: (id, origin) => {
         const asked = generation

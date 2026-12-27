@@ -20,11 +20,10 @@ import { claimedPageOf } from './claimed-page.js'
 import { protocolScopes } from './protocol-scopes-store.js'
 import { ethTestSeam } from './test-seam.js'
 import type { ServingIntegration } from './document-loads.js'
-import { chooseNameEvidence, withoutReadersCheck } from './name-evidence.js'
+import { chooseNameEvidence } from './name-evidence.js'
 import type { Carried, HeldRowOf, NameEvidence, NodeRowOf, ResolverRowOf } from './name-evidence.js'
 import { lentEndpointNames } from './local-nodes.js'
 import { protocolNameEvidence, provenanceOfDocument } from './protocol-evidence.js'
-import { checkerWordCounts } from './reader-word.js'
 
 /** What the evidence reads from the subsystem. */
 export interface SiteEvidenceInputs {
@@ -115,16 +114,12 @@ export function createSiteEvidence (inputs: SiteEvidenceInputs): SiteEvidence {
     if (page !== undefined && live !== null && pin === null) {
       const document = tab === undefined ? undefined : inputs.documentServedBy?.(tab, origin)
       const mount = provenanceOfDocument(live, document)
-      return protocolNameEvidence(mount, { scheme: page.claim.scheme, name: page.name, integration: mount.source?.name ?? integrationLabel(page.claim.by), mountedBy: live.source?.name ?? integrationLabel(page.claim.by) }, Date.now(), kept, await checkerWordCounts(mount, true), inputs.installedRows?.())
+      return protocolNameEvidence(mount, { scheme: page.claim.scheme, name: page.name, integration: mount.source?.name ?? integrationLabel(page.claim.by), mountedBy: live.source?.name ?? integrationLabel(page.claim.by) }, Date.now(), kept, inputs.installedRows?.())
     }
     const address = ADDRESSES.servedName(hostname)?.namespace.endsWith(':') === true
     // An address needs no light client, so its state would explain nothing.
     const unanswered = address ? 'The verifier has not loaded it in this tab yet.' : inputs.summary()
-    // The words follow the rating now, asked at each question: a reader whose word does not count checked nothing, for a name's page and for a claimed page that has a pin as for any other, and one rated above Level 1
-    // again says it was checked again. A tab's grants are not drawn from this: they are recorded under the word its document loaded under (`loadedUnderOrigin`), which gates nothing on the page shown and only picks which
-    // grants a later load nobody checked asks about again, so after a rating moves Site info and a grant can say different things until the tab loads again.
-    const counted = live !== null && !await checkerWordCounts(live, true) ? withoutReadersCheck(live) : live
-    return chooseNameEvidence(pin?.content, servedFromCache, counted, unanswered, Date.now(), address, lentEndpointNames(ethTestSeam()), kept, inputs.installedRows?.(), inputs.nameRowOf, inputs.nodeRowOf, inputs.carriedRowOf, inputs.heldRowOf)
+    return chooseNameEvidence(pin?.content, servedFromCache, live, unanswered, Date.now(), address, lentEndpointNames(ethTestSeam()), kept, inputs.installedRows?.(), inputs.nameRowOf, inputs.nodeRowOf, inputs.carriedRowOf, inputs.heldRowOf)
   }
   const loadRouteOf = (origin: string, webContentsId: number): FetchRoute => routeOf(origin, webContentsId).route ?? 'direct'
   return { profileOf, routeOf, loadRouteOf, barredOf, siteProvenance, verifierNameEvidence }

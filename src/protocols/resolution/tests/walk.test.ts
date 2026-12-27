@@ -373,15 +373,14 @@ describe('what no check can vouch for: a record an Ethereum node said without pr
     expect(heldTransportOf(step([contenthash()]))).toBeUndefined()
   })
 
-  it('is held over https for the row an integration declared for a record nothing can check, whatever the row is called', () => {
+  it('is held over nothing for the row an integration declared for a record nothing can check, whatever the row is called', () => {
     const declared = 'https://reader.example#reader@web3'
     const options: WalkOptions = { gathered: new Set([...ALL_ROWS.gathered, declared]), installed: { ...IPFS_INSTALLED_ROWS, [declared]: { type: 'web3', name: 'Reader' } } }
     const order: readonly LoadRow[] = [...DEFAULT_WITH_IPFS.slice(0, 5), { id: declared, mode: 'on' }, ...DEFAULT_WITH_IPFS.slice(5)]
     const found = planWalk([record('web3', web3)], order, options).steps.find((each) => each.kind === 'try')
     if (found?.kind !== 'try') throw new Error('no try step')
     expect(found).toMatchObject({ row: declared, checked: false })
-    expect(heldTransportOf(found)).toBe('https')
-    expect(isHeldStep(found, ['https'])).toBe(true)
-    expect(isHeldStep(found, ['http'])).toBe(false)
+    expect(heldTransportOf(found)).toBeUndefined()
+    expect(isHeldStep(found, ['https', 'http', 'node'])).toBe(false)
   })
 })

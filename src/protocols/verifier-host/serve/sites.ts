@@ -25,8 +25,7 @@ import { forgetHost, forgetHostsWhere, forgetServedVia, holdFor, servesOwnRead, 
 import type { Entry } from './site-entry.js'
 import { mountClaimed, schemeHostOf } from './scheme-mount.js'
 import { dnsRecordOf, valuesOfDnsName } from '../typed-address.js'
-import type { DnsRecordsOf, SchemeMounter, WordCounts } from './scheme-mount.js'
-import { asCounted } from '../../resolution/walk.js'
+import type { DnsRecordsOf, SchemeMounter } from './scheme-mount.js'
 import type { SiteLane } from './site-source.js'
 import { SITE_TTL_MS, STALE_SERVE_MS, FAILURE_TTL_MS, MOUNT_TIMEOUT_MS, MAX_SITES, MAX_CONCURRENT_MOUNTS, PAGE_MOUNT_ROOM } from './site-limits.js'
 
@@ -71,8 +70,6 @@ export interface SiteRecord {
 export interface FixedLoad {
   readonly names: ResolvedName
   readonly party: string
-  /** Whether the word of the installed reader behind a row counts as the check of its bytes (`WalkRequest.readerCounts`), asked inside the walk so a row whose word does not count is passed over. */
-  readonly readerCounts?: (row: string, signal?: AbortSignal) => Promise<boolean>
 }
 
 export class Sites {
@@ -121,8 +118,6 @@ export class Sites {
     /** The names the table proves at once. */
     mounts = MAX_CONCURRENT_MOUNTS,
     private readonly dnsRecords?: DnsRecordsOf,
-    /** Asks main whether the word of the row that checked a claimed scheme's page counts, which is what lifts the hold on it (`wordLiftsHold`). Absent: it never does. */
-    private readonly readerCounts?: WordCounts,
     /** The records each name's last proof gave, whose reads a mount starts beside the new proof (`early-walk.ts`). Absent: every mount waits for its proof. */
     private readonly proved?: ProvedNames
   ) {
@@ -457,7 +452,7 @@ export class Sites {
       if (claimed !== undefined && this.schemes !== undefined && named === undefined) {
         stage = 'loading its content'
         watch.loadingContent()
-        return await mountClaimed(this.schemes, claimed, { partition, choice, order, deadlineAt, time, stopped, progress, now: this.now, counts: this.readerCounts, consent: (row) => partition !== undefined && this.takeConsent(partition, row) })
+        return await mountClaimed(this.schemes, claimed, { partition, choice, order, deadlineAt, time, stopped, progress, now: this.now, consent: (row) => partition !== undefined && this.takeConsent(partition, row) })
       }
       stage = 'proving the name'
       early = new EarlyLoad({ registry: this.registry, proved: this.proved, host, partition, choice, fixed: fixed !== undefined || claimed !== undefined, starts: asked.ahead, remembers: () => asked.page, order: () => this.order, generation: () => this.generation, now: this.now, signal: stopped, deadlineAt, time })
@@ -466,16 +461,14 @@ export class Sites {
       const unproved = early.servesAhead ? await early.serveAhead(progress, loading) : undefined
       if (unproved !== undefined) return { ...record(unproved.resolved, unproved.walked), unproved: true as const }
       const served = lane ?? (toPage?.aborted === true ? 'page' : undefined)
-      const resolved = await asCounted(fixed?.names ?? (claimed !== undefined && named !== undefined ? { name: claimed.name, resolver: claimed.claim.by.row, records: await valuesOfDnsName(named, claimed.scheme, stopped, this.dnsRecords) } : undefined) ?? await this.registry.resolve(host, stopped, progress, served === undefined ? undefined : { lane: served }).catch((error: unknown) => {
+      const resolved = fixed?.names ?? (claimed !== undefined && named !== undefined ? { name: claimed.name, resolver: claimed.claim.by.row, records: await valuesOfDnsName(named, claimed.scheme, stopped, this.dnsRecords) } : undefined) ?? await this.registry.resolve(host, stopped, progress, served === undefined ? undefined : { lane: served }).catch((error: unknown) => {
         if (!stopped.aborted) this.tellRow(host, undefined)
         throw error
-      }), this.readerCounts, stopped)
+      })
       stage = 'loading its content'
       watch.loadingContent()
-      const counts = fixed === undefined ? this.readerCounts : fixed.readerCounts
       const walked = await early.walk(resolved, progress, loading, async () => await this.registry.walk(resolved.name, resolved.records, {
         order, signal: stopped, deadlineAt, time, progress, loading,
-        ...(counts !== undefined && { readerCounts: counts }),
         ...(fixed !== undefined && { party: fixed.party, checkedOnly: true as const }),
         ...(choice.from !== undefined && { prefer: choice.from }),
         ...(choice.only !== undefined && { only: choice.only }),

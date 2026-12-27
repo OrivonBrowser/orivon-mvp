@@ -18,31 +18,11 @@ afterEach(() => { routeNothing() })
 
 describe('isFromHost source-held for a page of a claimed scheme', () => {
   afterEach(() => { ADDRESSES.claimSchemes([]) })
-  const claim = (): void => { ADDRESSES.claimSchemes([{ scheme: 'fixproto', followsNames: false, by: { row: 'p0123456789ab', name: 'Fixture protocol' } }]) }
-  const held = { type: 'source-held', host: 'hello.fixproto.orivon', row: 'p0123456789ab', server: 'Fixture protocol', navigation: true }
 
-  it('accepts the handle of the row that claims the scheme, for a name the integration serves', () => {
-    claim()
-    expect(isFromHost(held)).toBe(true)
-    expect(isFromHost({ ...held, server: undefined })).toBe(true)
-    expect(isFromHost({ ...held, navigation: false })).toBe(true)
-  })
-
-  it.each([
-    ['the handle of another row', { row: 'p000000000000' }],
-    ['a row of the load order, which no claimed page is read through', { row: 'https' }],
-    ['the scheme\'s endpoint, which serves no page', { host: 'fixproto.orivon' }],
-    ['a host of a scheme nobody claims', { host: 'hello.other.orivon' }],
-    ['a name with a capital', { host: 'Hello.fixproto.orivon' }],
-    ['a server with a control character in it', { server: 'a\u202eb' }],
-    ['a node, which only an Ethereum name is held for', { node: 'dRPC' }]
-  ])('refuses %s', (_what, fields) => {
-    claim()
-    expect(isFromHost({ ...held, ...fields })).toBe(false)
-  })
-
-  it('refuses it once the scheme is no longer claimed', () => {
-    expect(isFromHost(held)).toBe(false)
+  // A page an integration serves is never held, so no notice names a claim's handle.
+  it('refuses the handle of the row that claims the scheme', () => {
+    ADDRESSES.claimSchemes([{ scheme: 'fixproto', followsNames: false, by: { row: 'p0123456789ab', name: 'Fixture protocol' } }])
+    expect(isFromHost({ type: 'source-held', host: 'hello.fixproto.orivon', row: 'p0123456789ab', server: 'Fixture protocol', navigation: true })).toBe(false)
   })
 })
 

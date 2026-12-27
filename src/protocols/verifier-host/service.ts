@@ -43,7 +43,6 @@ import { recordTypeOf } from '../resolution/walk.js'
 import type { SiteRecord, TunnelOfTable } from './serve/sites.js'
 import { codeOrderOf } from './code-order.js'
 import { byRows } from './code-rows.js'
-import { failingClosed } from './reader-counts.js'
 import { noteOutcome } from './serve/tunnel-decided.js'
 import { listenOnRoutes, requireKey } from './serve/route-listeners.js'
 import type { RoutePorts } from './serve/route-listeners.js'
@@ -82,10 +81,6 @@ export interface HostDeps {
   readonly resolveForCheck?: (host: string) => Promise<readonly string[]>
   /** Whether `fetch` leaves by a front that decides a name on the integration path now. Left out: it does not. */
   readonly namesCarried?: () => boolean
-  /** Whether the word of the installed reader behind row `row` counts as the check of its bytes, which only main knows (`readerWordCounts`); asked for the files of a page, from the answer kept a few seconds (`reader-word-asker.ts`). Left out, none counts. */
-  readonly readerCounts?: (row: string) => Promise<boolean>
-  /** The same question asked afresh, for what outlives the read it answers (a document's word, a frame's, a service worker's script) and each time a principal's code is read through a row (`byRows`: when it chooses the row, and at every read of the mount it made); left out, `readerCounts` is used. */
-  readonly readerCountsNow?: (row: string) => Promise<boolean>
   readonly post: (message: FromHost) => void
   /** True only in a test build; fixture names are refused otherwise, whatever the config says. */
   readonly fixturesAllowed: boolean
@@ -207,11 +202,8 @@ export async function startHost (config: HostConfig, deps: HostDeps): Promise<Ru
   // The server's own budget, so what a row's answers hold in memory (the chunks kept, an answer held whole) counts against the partition's share with the files it sends.
   const buffered = new BufferBudget()
   const schemeAnswerer = createSchemeAnswerer({ asker: protocolAsker, claimOf: schemeRows.claimOf, ...(config.protocolPartitionSalt === undefined ? {} : { salt: config.protocolPartitionSalt }), served: (address) => registry.addresses.servedUrl(address), budget: buffered, paceOf: (travels) => travels === 'direct' ? route : tunnelSet(travels).route })
-  // Whether main says the word of the reader behind `row` counts: a host given no way to ask, a failed ask and a read stopped meanwhile are a word that does not count.
-  const readerCounts = failingClosed(deps.readerCounts)
   // What a row's mount is made with, for a website's walk (`throughRows`) and for a principal's code read (`byRows`).
   const rowDeps = { config, claimOf: schemeRows.claimOf, answerer: schemeAnswerer }
-  const readerCountsNow = failingClosed(deps.readerCountsNow ?? deps.readerCounts)
   const schemesIn = (tunnel: TunnelRoute | undefined): SchemeMounter & Pick<SchemeAnswerer, 'canonical'> => {
     if (tunnel === undefined && browserTunnel === undefined) return schemeAnswerer
     // The claim of the scheme says whether its integration reaches a node: the same rule as a row's (`tunnel-reads.ts`), asked before the integration is.
@@ -261,11 +253,9 @@ export async function startHost (config: HostConfig, deps: HostDeps): Promise<Ru
     // host the read mounts is built here from a content id the host parsed itself, so the principal's code names neither a host nor a scheme, and the row asked is the scheme's
     // own claim, never one it names. In which partition: only its own, `code:<principal>` (`codeReadRefusal`), whose hash is the key the row is told; a partition a website could
     // be in is refused before any mount, and this table's mounts and slots are its own, so a read warms no name for a page and takes no page's slot.
-    schemes === undefined ? undefined : code ? byRows({ ...rowDeps, readerCounts: readerCountsNow }, schemes, travels === 'direct' ? undefined : travels, () => codeOrderOf(order, of.installedRows())) : throughRows(rowDeps, schemes, travels === 'direct' ? undefined : travels),
+    schemes === undefined ? undefined : code ? byRows(rowDeps, schemes, travels === 'direct' ? undefined : travels, () => codeOrderOf(order, of.installedRows())) : throughRows(rowDeps, schemes, travels === 'direct' ? undefined : travels),
     code ? MAX_CONCURRENT_CODE_MOUNTS : undefined,
     dns,
-    // The word that lifts the hold on a claimed scheme's page is the one the server holds a document to: asked of main afresh, since the mount outlives the answer.
-    readerCountsNow,
     // A principal's read is no load of a page: it remembers and starts nothing.
     code ? undefined : proved)
     everySites.push({ sites: made, code, registry: of })
@@ -300,7 +290,7 @@ export async function startHost (config: HostConfig, deps: HostDeps): Promise<Ru
   shell.setServed(config.shell?.origins ?? [])
   const listeners = new ListenerRoutes()
   let proxyAsks = config.proxyAsks === true
-  const server = createVerifierServer(registry, sites, certificate, undefined, { direct: route, tunnel: (tunnel) => tunnelSet(tunnel).route, listeners, proxyAsks: () => proxyAsks }, consent, (held) => { deps.post({ type: 'source-held', ...held }) }, shell, async (scheme, written, signal, scope, partition, route) => await schemesIn(route === undefined || route === 'direct' ? undefined : route).canonical(scheme, written, signal, scope, partition), buffered, readerCounts, readerCountsNow)
+  const server = createVerifierServer(registry, sites, certificate, undefined, { direct: route, tunnel: (tunnel) => tunnelSet(tunnel).route, listeners, proxyAsks: () => proxyAsks }, consent, (held) => { deps.post({ type: 'source-held', ...held }) }, shell, async (scheme, written, signal, scope, partition, route) => await schemesIn(route === undefined || route === 'direct' ? undefined : route).canonical(scheme, written, signal, scope, partition), buffered)
   server.once('close', () => { shell.dispose() })
   requireKey(server, config.listenerKey)
   await new Promise<void>((resolve, reject) => {
@@ -356,7 +346,7 @@ export async function startHost (config: HostConfig, deps: HostDeps): Promise<Ru
         return await dnslinkValuesOf(request, dohTxtResolver(config.dnsOverHttps, allowlisted(config.dnsOverHttps, fetch, 'DNS-over-HTTPS'), request.route === undefined ? route : tunnelSet(request.route).route), cancelled)
       }
       case 'canonical': return await spelled(request, cancelled)
-      case 'record-fetch': return await recordFetch(request, codeSites, fetchSlots, registryOf(request.route).installedRows(), readerCounts, cancelled)
+      case 'record-fetch': return await recordFetch(request, codeSites, fetchSlots, registryOf(request.route).installedRows(), cancelled)
       case 'name-forget': {
         if (typeof request.host !== 'string' || request.host.length === 0 || request.host.length > MAX_HOST_CHARS) throw new Error('not a host name')
         forgetWalks(request.host)

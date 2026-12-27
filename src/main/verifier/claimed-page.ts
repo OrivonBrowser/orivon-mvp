@@ -12,12 +12,6 @@ export function claimedPageOf (host: unknown, addresses: Pick<ProtocolAddresses,
   return found?.name === undefined || found.claim === undefined ? undefined : { claim: found.claim, name: found.name }
 }
 
-/** Whether a held notice names the integration that serves the page it is for, and no node, which only a name a node answered is held for; undefined when its host is no claimed page. */
-export function isHeldAtClaimedPage (message: Record<string, unknown>): boolean | undefined {
-  const page = claimedPageOf(message['host'])
-  return page === undefined ? undefined : message['row'] === page.claim.by.row && message['node'] === undefined
-}
-
 /** The integration the address table names for the claimed scheme `url` is a page of, now, by the name every screen gives it; none for any other address. */
 export function servingIntegrationOf (url: string): ServingIntegration | undefined {
   const claim = URL.canParse(url) ? claimedPageOf(new URL(url).hostname)?.claim : undefined

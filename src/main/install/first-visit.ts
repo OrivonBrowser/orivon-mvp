@@ -19,7 +19,6 @@ import { noteProblem } from '../diagnostics/problem-hook.js'
 import { keepingAs } from '../route/read-way.js'
 import type { PageWay } from '../route/route-state.js'
 import type { CapabilityPromptPrompt } from '../consent/update-outcomes.js'
-import type { GivenGrants } from '../verifier/unchecked-source.js'
 import type { DeclinedApps } from './declined-apps.js'
 import { judgeBundle, visitKind } from './first-visit-decisions.js'
 import { outsideOriginQueue, withOriginQueue } from './origin-queue.js'
@@ -97,12 +96,7 @@ export interface SetupHost {
   tab?: () => object | undefined
   /** Resolves when the page the visit began on has finished loading, or can no longer finish (the tab moved on or was destroyed); at once when it is not loading. Never rejects. Without it the caching does not wait for the page. */
   pageLoaded?: () => Promise<void>
-  /**
-   * Read as the question is answered, while the page it was put on is still shown: what confirms the grants given there for the loads that follow, when nothing checked that page and an integration
-   * served it. Undefined for any other page, whose grants are asked about again as every grant is.
-   */
-  uncheckedPage?: () => Promise<((given: GivenGrants) => Promise<void>) | undefined>
-  /** Read at the same moment: what the page the question was answered on was served under, which the grants of its codes record. */
+  /** Read as the question is answered, while the page it was put on is still shown: what that page was served under, which the grants of its codes record. */
   servedUnder?: () => Promise<GivenUnder | undefined>
 }
 
@@ -186,9 +180,6 @@ export async function runFirstVisit (deps: FirstVisitDeps, hintingOrigin: string
     }
 
     // Asked now, beside the tree: what the page is counts at the answer, and the app replaces it below.
-    const confirm = ask.outcome === 'accepted'
-      ? host.uncheckedPage?.().catch((error: unknown) => { console.error('[first-visit] how the page was served could not be read; its grants are asked about again', origin, error); return undefined })
-      : undefined
     const under = ask.outcome === 'accepted'
       ? host.servedUnder?.().catch((error: unknown) => { console.error('[first-visit] what the page was served under could not be read', origin, error); return undefined })
       : undefined
@@ -205,7 +196,7 @@ export async function runFirstVisit (deps: FirstVisitDeps, hintingOrigin: string
     // A manifest its own tree contradicts, or content the verifier proved wrong, has already stopped the page (above).
     if (declaration.kind === 'mismatch' || declaration.kind === 'failed') return left()
 
-    const result = await letIn(deps, { origin, hintedUrl, read, ask, declaration: declaration.kind === 'declared' ? declaration.declaration : undefined, gone, host, keeper, confirm: await confirm, under: await under })
+    const result = await letIn(deps, { origin, hintedUrl, read, ask, declaration: declaration.kind === 'declared' ? declaration.declaration : undefined, gone, host, keeper, under: await under })
     entered = result.outcome === 'entered'
     return result
   } finally {
@@ -225,8 +216,6 @@ export interface Entry {
   readonly gone: () => boolean
   readonly host: SetupHost
   readonly keeper: Keeper
-  /** `SetupHost.uncheckedPage`'s answer for the page the question was answered on. */
-  readonly confirm: ((given: GivenGrants) => Promise<void>) | undefined
   readonly under: GivenUnder | undefined
 }
 
@@ -279,10 +268,6 @@ async function letInTab (deps: FirstVisitDeps, entry: Entry): Promise<FirstVisit
       }
       if (keeper.stopped()) return left()
       await applyInstallConsent(deps.broker, origin, read.manifest, entry.ask, entry.under)
-      if (entry.ask.outcome === 'accepted') {
-        const { capabilities } = entry.ask
-        await entry.confirm?.({ capabilities }).catch((error: unknown) => { console.error('[first-visit] the grants could not be confirmed; they are asked about again', origin, error) })
-      }
     } catch (error) {
       console.error('[first-visit] the app could not be granted what was accepted', origin, error)
       noteProblem({ area: 'app-install', summary: 'An app could not be granted what was accepted, so its site stays an ordinary page.', code: 'grant-failed', detail: `${origin} ${error instanceof Error ? error.message : String(error)}` })

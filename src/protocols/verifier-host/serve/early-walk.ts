@@ -100,9 +100,6 @@ export interface EarlyStart {
   readonly time: WalkTime
 }
 
-/** A page load serves what a reader checked on its own word and names the reader, which main rates for what the page shows: the walk ahead refuses only what nothing checked. */
-const WORD_IS_JUDGED_LATER = async (): Promise<boolean> => true
-
 export class EarlyLoad {
   private readonly stop = new AbortController()
   private readonly proved: ProvedNames | undefined
@@ -128,7 +125,7 @@ export class EarlyLoad {
     const signal = AbortSignal.any([from.signal, this.stop.signal])
     // Only the row that served last, and the person's "what the owner chose" row, which decides whether the owner's record is read at all.
     const order = from.order().filter((row) => row.id === 'owner' || row.id === entry.servedRow)
-    const request: WalkRequest = { order, signal, deadlineAt: from.deadlineAt, time: from.time, checkedOnly: true, readerCounts: WORD_IS_JUDGED_LATER, ...(partition !== undefined && { partition }), ...(entry.row !== undefined && { nameRow: entry.row }), ...(choice.holdsSiteData === true && { holdsSiteData: true }) }
+    const request: WalkRequest = { order, signal, deadlineAt: from.deadlineAt, time: from.time, checkedOnly: true, ...(partition !== undefined && { partition }), ...(entry.row !== undefined && { nameRow: entry.row }), ...(choice.holdsSiteData === true && { holdsSiteData: true }) }
     this.running = from.registry.walk(entry.name, entry.records, request)
       .catch(() => { this.failed = true; return undefined })
   }

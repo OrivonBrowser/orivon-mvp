@@ -6,7 +6,6 @@ import { installed, resolverDeclaration, seeded } from '../../integrations/tests
 import { createHostAsks } from '../host-asks.js'
 import { retiredSpaces } from '../retired-spaces.js'
 import { askNameOutcome, pendingNameAsks, setNameOutcomeAsker } from '../name-outcome-asker.js'
-import { useReaderWordRule } from '../reader-word.js'
 import type { NameRouterSource } from '../name-router-feed.js'
 
 type GatherCall = Extract<FromHost, { type: 'gather-call' }>
@@ -231,34 +230,6 @@ describe('what the verifier host asks of an installed name resolver main reaches
     asks.hostGone()
     await vi.waitFor(() => { expect(aborted).toBe(true) })
     expect(sent).toEqual([])
-  })
-})
-
-describe('a reader\'s word the host asks for', () => {
-  const READER_ROW = 'https://reader.example#ipfs@ipfs'
-
-  it('answers the host that asked, naming the row it answers for', async () => {
-    useReaderWordRule(async () => true)
-    const asks = createHostAsks()
-    const replies: ToHost[] = []
-    asks.hostStarting()
-    asks.events((reply) => { replies.push(reply) }).readerWord(1, READER_ROW)
-    await vi.waitFor(() => { expect(replies).toHaveLength(1) })
-    expect(replies[0]).toEqual({ type: 'reader-word-answer', id: 1, row: READER_ROW, counts: true })
-  })
-
-  it('drops the answer to a host that has been replaced meanwhile, so an ask of the new host (its ids start from 1 again) is never answered with the old one\'s word', async () => {
-    let rating: () => void = () => undefined
-    const waiting = new Promise<void>((resolve) => { rating = resolve })
-    useReaderWordRule(async () => { await waiting; return true })
-    const asks = createHostAsks()
-    const replies: ToHost[] = []
-    asks.hostStarting()
-    asks.events((reply) => { replies.push(reply) }).readerWord(1, READER_ROW)
-    asks.hostStarting()
-    rating()
-    await new Promise((resolve) => setTimeout(resolve, 20))
-    expect(replies).toEqual([])
   })
 })
 

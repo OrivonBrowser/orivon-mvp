@@ -15,7 +15,6 @@ import { writeFileAtomic } from '../../broker/adapters/atomic-write.js'
 import { isRowId } from '../../protocols/resolution/load-order.js'
 import type { TableSource } from '../../protocols/resolution/load-order.js'
 import { HELD_TRANSPORTS } from '../../protocols/resolution/walk.js'
-import { isRowHandle } from '../../protocols/scheme-claims.js'
 import type { HeldTransport } from '../../protocols/resolution/walk.js'
 import type { HostLoadChoice, LoadChoice } from '../../protocols/verifier-host/protocol.js'
 import { ALL_SITES, ForgetOwed, ForgetStuck, STILL_OWED_WORDS, UNPAID_REFUSES_CHOICES, createChoicesOwed, noteUnpaid, unfinishedWords } from '../integrations/choices-owed.js'
@@ -80,15 +79,15 @@ const isGrantKey = (value: unknown): value is string => typeof value === 'string
 
 const isTransport = (value: unknown): value is HeldTransport => (HELD_TRANSPORTS as readonly unknown[]).includes(value)
 
-const confirmationOf = (transport: HeldTransport, key: string, row?: string): string => `${row === undefined ? transport : `${transport}:${row}`} ${key}`
+const confirmationOf = (transport: HeldTransport, key: string): string => `${transport} ${key}`
 
-/** The transport, the row when it is held to one, and the `grantKey` a stored confirmation names, or undefined when it is no confirmation. */
-function parseConfirmation (value: unknown): { transport: HeldTransport, row: string | undefined, key: string } | undefined {
+/** The transport and the `grantKey` a stored confirmation names, or undefined when it is no confirmation. One held to an integration's row (`https:<row> <key>`) is none: the file keeps it as it was. */
+function parseConfirmation (value: unknown): { transport: HeldTransport, key: string } | undefined {
   if (typeof value !== 'string') return undefined
   const space = value.indexOf(' ')
-  const [transport, row, ...more] = value.slice(0, space).split(':')
+  const transport = value.slice(0, space)
   const key = value.slice(space + 1)
-  return space > 0 && more.length === 0 && isTransport(transport) && (row === undefined || isRowHandle(row)) && isGrantKey(key) ? { transport, row, key } : undefined
+  return space > 0 && isTransport(transport) && isGrantKey(key) ? { transport, key } : undefined
 }
 
 /** The confirmations of a stored list worth keeping: each once, the newest up to the cap. */
@@ -265,23 +264,23 @@ export class LoadChoicesStore {
     return true
   }
 
-  /** The grants the person let the site keep when it loads from a server over `transport`, by `grantKey`, oldest first: those held to no row, and those held to `row`, the integration serving the site now. A confirmation over https never covers a load over http. */
-  confirmedGrants (origin: string, transport: HeldTransport, row?: string): readonly string[] {
+  /** The grants the person let the site keep when it loads from a server over `transport`, by `grantKey`, oldest first. A confirmation over https never covers a load over http. */
+  confirmedGrants (origin: string, transport: HeldTransport): readonly string[] {
     this.load()
     const confirmed = this.sites.get(origin)?.confirmedGrants
     if (confirmed === undefined) return NO_GRANTS
-    return confirmed.flatMap((each) => { const parsed = parseConfirmation(each); return parsed?.transport === transport && (parsed.row === undefined || parsed.row === row) ? [parsed.key] : [] })
+    return confirmed.flatMap((each) => { const parsed = parseConfirmation(each); return parsed?.transport === transport ? [parsed.key] : [] })
   }
 
-  /** Adds the keys to what the site may keep when it loads over `transport`, only while the integration `row` serves it when one is given. A listener is not told: where the site loads from did not change. A site whose list of confirmations is no list is not written to; its confirmations are asked for again. */
-  confirmGrants (origin: string, keys: readonly string[], transport: HeldTransport, row?: string): void {
-    if (!isOrigin(origin) || !isTransport(transport) || (row !== undefined && !isRowHandle(row))) return
+  /** Adds the keys to what the site may keep when it loads over `transport`. A listener is not told: where the site loads from did not change. A site whose list of confirmations is no list is not written to; its confirmations are asked for again. */
+  confirmGrants (origin: string, keys: readonly string[], transport: HeldTransport): void {
+    if (!isOrigin(origin) || !isTransport(transport)) return
     this.load()
     if (this.refuses(origin)) return
     const stored = this.sites.get(origin) ?? {}
     if (stored.rest?.has(GRANTS) === true) return
     const known = stored.confirmedGrants ?? []
-    const added = [...new Set(keys.filter(isGrantKey))].map((key) => confirmationOf(transport, key, row)).filter((confirmation) => !known.includes(confirmation))
+    const added = [...new Set(keys.filter(isGrantKey))].map((key) => confirmationOf(transport, key)).filter((confirmation) => !known.includes(confirmation))
     if (added.length === 0) return
     this.keep(origin, withGrants(stored, [...known, ...added].slice(-MAX_CONFIRMED_GRANTS)), false)
   }

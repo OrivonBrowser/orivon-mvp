@@ -197,20 +197,6 @@ export function loadedUnder (provenance: SiteProvenance): GivenUnder {
   return loadedUnderOf(provenance)
 }
 
-/**
- * `provenance` as it reads when the word of the reader that checked its bytes does not count (`checkerWordCounts`): the words are those of bytes nothing checked, and the reader stays named, so that what it is
- * rated at still limits the page. A load no reader's word checked is returned as it is.
- */
-export function withoutReadersCheck (provenance: SiteProvenance): SiteProvenance {
-  const served = provenance.servedFrom
-  // The reader of a key's CID stays named as the one whose rating limits the page, and no longer as the one whose CID a provider is asked about.
-  if (served?.keyedBy !== undefined) {
-    const { keyedBy, ...rest } = served
-    return { ...provenance, servedFrom: { ...rest, checkedBy: keyedBy } }
-  }
-  return served?.checkedBy === undefined || served.checks !== 'verified' ? provenance : { ...provenance, servedFrom: { ...served, checks: 'unchecked' } }
-}
-
 /** A source by the name the Settings table gives its row, and for a web server also the host its record gave. `installed` names the rows installed integrations brought. */
 function rowLabel (row: string, installed: InstalledRows, host?: string): string {
   const name = rowNameOf(row, installed)

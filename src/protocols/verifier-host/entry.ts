@@ -24,8 +24,6 @@ import { RequestsInFlight, errorText } from './requests-in-flight.js'
 import { addressesBehindProxy } from './proxied-addresses.js'
 import { createRelayedAddresses } from './relayed-addresses.js'
 import type { RelayedAddresses } from './relayed-addresses.js'
-import { createReaderWordAsker } from './reader-word-asker.js'
-import type { ReaderWordAsker } from './reader-word-asker.js'
 import { startHost } from './service.js'
 import type { RunningHost } from './service.js'
 import { waitForSlowConnects } from '../slow-connects.js'
@@ -47,7 +45,6 @@ function main (): void {
   let host: Promise<RunningHost> | undefined
   const requests = new RequestsInFlight()
   let relayed: RelayedAddresses | undefined
-  let readers: ReaderWordAsker | undefined
   let proxies: ProxyAsker | undefined
   // The paths main sent, read by the host's own lookups, which never take a name on the integration path.
   let paths: LiveNamePaths | undefined
@@ -69,7 +66,6 @@ function main (): void {
       // both: a name the host may not look up is refused before either is asked.
       const forCheck = front !== undefined || message.config.ccipDirect ? own : addressesBehindProxy(own, message.config.dnsOverHttps, async (url, init) => await net.fetch(url, { ...init, cache: 'no-store', credentials: 'omit' }))
       relayed = createRelayedAddresses({ post, own: guardHostResolvers(paths, { own: forCheck }).resolveHost })
-      readers = createReaderWordAsker({ post })
       const asker = createProxyAsker(post)
       proxies = asker
       // Every pinned dial below goes by name instead while a proxy applies to the server it would reach: what `direct` in the start says is not about that server.
@@ -85,9 +81,6 @@ function main (): void {
         namesCarried: road.carried,
         // The check of a CCIP-Read gateway judges a name by the name relay's lookup while the relay runs, main's to give.
         resolveForCheck: relayed.resolve,
-        // Whether the word of the reader behind a row counts as the check of what it serves is main's to say: ratings live there.
-        readerCounts: readers.counts,
-        readerCountsNow: readers.countsNow,
         post,
         fixturesAllowed: FIXTURES_ALLOWED,
         directFetch: pinnedUnlessProxied(createDirectFetch()),
@@ -109,7 +102,6 @@ function main (): void {
       return
     }
     if (message.type === 'load-order') {
-      readers?.forget()
       host?.then((running) => { running.loadOrder(message.order) }, () => {})
       return
     }
@@ -135,7 +127,6 @@ function main (): void {
       return
     }
     if (message.type === 'protocol-schemes') {
-      readers?.forget()
       host?.then((running) => { running.protocolSchemes(message.schemes) }, () => {})
       return
     }
@@ -181,10 +172,6 @@ function main (): void {
     }
     if (message.type === 'proxy-answer') {
       proxies?.receive(message)
-      return
-    }
-    if (message.type === 'reader-word-answer') {
-      readers?.receive(message)
       return
     }
     const { id, request } = message

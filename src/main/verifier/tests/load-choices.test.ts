@@ -782,3 +782,15 @@ describe('LoadChoicesStore.choosingOrigins', () => {
     expect(store.choosingOrigins(SWARM_ROW)).toEqual([])
   })
 })
+
+describe('a confirmation a file holds for an integration\'s row', () => {
+  it('is read without failing, confirms nothing, and stays in the file beside the ones that count', async () => {
+    const file = tempFile(JSON.stringify({ version: 1, sites: { [SITE]: { confirmedGrants: ['https:p0123456789ab id:[]', 'https secrets:[]'] } } }))
+    const store = new LoadChoicesStore(file)
+    expect(store.confirmedGrants(SITE, 'https')).toEqual(['secrets:[]'])
+    store.confirmGrants(SITE, ['fs:[]'], 'https')
+    await store.flush()
+    expect(new LoadChoicesStore(file).confirmedGrants(SITE, 'https')).toEqual(['secrets:[]', 'fs:[]'])
+    expect(readFileSync(file, 'utf8')).toContain('https:p0123456789ab id:[]')
+  })
+})

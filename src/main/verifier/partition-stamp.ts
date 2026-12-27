@@ -5,7 +5,7 @@
 import { webContents } from 'electron'
 import type { Session, WebFrameMain, WebRequestFilter } from 'electron'
 import { createCancelLog } from '../diagnostics/cancel-log.js'
-import { APP_PAGE_READ_HEADER, FETCH_PARTITION_HEADER, FETCH_READ_HEADER, FETCH_SECRET, NAVIGATION_HEADER, NAVIGATION_SECRET, SHELL_ANSWERED_HEADER } from '../../loader/fetch/content-root.js'
+import { APP_PAGE_READ_HEADER, FETCH_PARTITION_HEADER, FETCH_SECRET, NAVIGATION_HEADER, NAVIGATION_SECRET, SHELL_ANSWERED_HEADER } from '../../loader/fetch/content-root.js'
 import { isAppPageRead } from '../../loader/fetch/own-read.js'
 import { ADDRESSES } from '../../protocols/address.js'
 import { NAME_ROUTER } from '../../protocols/name-router.js'
@@ -153,9 +153,7 @@ export function installPartitionStamp (target: Session, choiceOf: (origin: strin
     const chosen = own ? await choiceOf(origin, details.resourceType === 'mainFrame' || details.resourceType === 'subFrame') : { crossCheck: false }
     if (!carries) return (chosen.holdUnchecked ?? []).length > 0 ? { ...current, cancel: true } : { ...current, requestHeaders: withoutVerifierMarks(headers) }
     const partitioned = stampForVerifier(withoutCookieHeader(headers), details.url, partition)
-    // A read made for a page is marked as one, which is how the server knows it may tell the read which reader checked the bytes; any other request has the mark removed, whatever a page set.
-    const marked = withHeader(partitioned, FETCH_READ_HEADER, forPage === undefined ? undefined : '1')
-    const stamped = forPage === undefined ? withNavigation(marked, NAVIGATION_HEADER, NAVIGATION_SECRET) : withHeader(marked, NAVIGATION_HEADER, undefined)
+    const stamped = forPage === undefined ? withNavigation(partitioned, NAVIGATION_HEADER, NAVIGATION_SECRET) : withHeader(partitioned, NAVIGATION_HEADER, undefined)
     // The route is the front's of this session, which is the listener its requests reach the host on.
     if (partition !== undefined && pageOriginOf(partition) !== undefined) loadsInFlight.begin(requestOf(details.id), partition, route)
     // The scope is the tab's, not the site's: it is read from the tab and the host the request is for, and never from what the person chose for a site.

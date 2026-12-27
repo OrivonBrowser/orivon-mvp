@@ -4,7 +4,7 @@ import type { SiteProvenance } from '../../../protocols/verifier-host/protocol.j
 import type { DdocVerdict } from '../../../trust/ddoc.js'
 import { websiteLevel } from '../../../trust/website-level.js'
 import type { ContentEvidence } from '../../../trust/website-level.js'
-import { liveNameEvidence, withoutReadersCheck } from '../name-evidence.js'
+import { liveNameEvidence } from '../name-evidence.js'
 import { protocolNameEvidence, provenanceOfDocument } from '../protocol-evidence.js'
 import { ipfsContent, ipnsKey } from '../../../protocols/resolution/tests/content-pointers.test-helpers.js'
 
@@ -38,10 +38,7 @@ describe('the level of a name whose reader refused a file as failing its check',
     expect(websiteLevel(failed as ContentEvidence, none, undefined, false)).toMatchObject({ level: 1, because: expect.stringContaining('/app.js') })
   })
 
-  it('is Level 1 when the reader\'s word does not count, and for a key\'s CID', () => {
-    const held = withoutReadersCheck(read(ipfsContent(CID), `cid:${CID}`, checked, FAILED))
-    expect(liveNameEvidence(held, NOW).content).toMatchObject({ identity: `cid:${CID}`, failedResource: '/app.js' })
-    expect(levelOf(liveNameEvidence(held, NOW).content)).toBe(1)
+  it('is Level 1 for a key\'s CID too', () => {
     const keyed = read(ipnsKey(KEY), `cid:${CID}`, { source: 'ipfs', record: 'ipfs', checks: 'unchecked', keyedBy: READER }, FAILED)
     expect(liveNameEvidence(keyed, NOW).content).toMatchObject({ cid: CID, keyedBy: 'IPFS', failedResource: '/app.js' })
     expect(levelOf(liveNameEvidence(keyed, NOW).content)).toBe(1)

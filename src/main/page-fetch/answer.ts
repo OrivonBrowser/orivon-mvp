@@ -3,8 +3,7 @@
 // Pure over the head and the decision it is handed.
 import { ADDRESSES } from '../../protocols/address.js'
 import type { NameDecision } from '../../protocols/name-router.js'
-import { CHECKED_BY_HEADER, CONTENT_ROOT_HEADER, LOADED_CHECKED, LOADED_UNDER_HEADER, VERIFIER_PAGE_HEADER } from '../../loader/fetch/content-root.js'
-import { MAX_SOURCE_ID } from '../../protocols/verifier-host/protocol.js'
+import { CONTENT_ROOT_HEADER, LOADED_CHECKED, LOADED_UNDER_HEADER, VERIFIER_PAGE_HEADER } from '../../loader/fetch/content-root.js'
 
 /** The head of the last hop's answer, as the read has it. `url` is the address that answered, as it was requested. */
 export interface AnswerHead {
@@ -25,10 +24,8 @@ export type ReadAnswer =
     /** The address as a page writes it: `ipfs://<name>/x` for one a scheme serves, else the address that answered. */
     readonly url: string
     readonly redirected: boolean
-    /** True when the verifier says the bytes were checked. Where `checkedBy` is set it is only the verifier's word: the caller still asks how well that reader is rated (`readerWordCounts`). */
+    /** True when the verifier says the bytes were checked. */
     readonly checked: boolean
-    /** The row of the installed reader whose word is the only check of the bytes, when the verifier named one beside a `checked` answer. */
-    readonly checkedBy?: string
     /** False for a HEAD read, for status 204, 205 and 304, and for an answer with nothing to read. */
     readonly hasBody: boolean
   }
@@ -44,18 +41,6 @@ const PAGE_KIND = /^[a-z][a-z-]{0,31}$/
 
 const NO_BODY_STATUSES: ReadonlySet<number> = new Set([204, 205, 304])
 
-/** The reader the verifier named: its row, `undefined` when it named none, `null` when what it sent is no row, which no answer is checked under. */
-function readerOf (headers: Headers): string | undefined | null {
-  const value = headers.get(CHECKED_BY_HEADER)
-  if (value === null) return undefined
-  try {
-    const row = decodeURIComponent(value)
-    return row.length > 0 && row.length <= MAX_SOURCE_ID ? row : null
-  } catch {
-    return null
-  }
-}
-
 /**
  * `head` as the read answers it. `decision` is what the front recorded for the host that answered (`decisionOnSession`): the verifier's marks count only under `content`. `shownAt` is how a page
  * writes the address of an answer (`schemeAddressOf`, which says nothing for a name under a top-level domain, already in a page's terms).
@@ -68,9 +53,8 @@ export function readAnswer (head: AnswerHead, decision: NameDecision | undefined
   // A path the found content does not hold is an answer. The same page without the root says the name has no content, which is no answer.
   if (page === 'not-found' && !foundContent) return { kind: 'refused', code: 'unavailable', platformCode: 'not-found' }
   if (page !== null && page !== 'not-found') return { kind: 'refused', code: 'unavailable', ...(PAGE_KIND.test(page) ? { platformCode: page } : {}) }
-  const reader = trusted ? readerOf(head.headers) : undefined
   // The verifier's 404 for a path the found content lacks says how that content was loaded, as the answers that serve its files do: it is checked only as they are.
-  const checked = trusted && reader !== null && head.headers.get(LOADED_UNDER_HEADER) === LOADED_CHECKED
+  const checked = trusted && head.headers.get(LOADED_UNDER_HEADER) === LOADED_CHECKED
   return {
     kind: 'response',
     status: head.status,
@@ -79,7 +63,6 @@ export function readAnswer (head: AnswerHead, decision: NameDecision | undefined
     url: shownAt(head.url) ?? head.url,
     redirected: head.redirected,
     checked,
-    ...(checked && typeof reader === 'string' ? { checkedBy: reader } : {}),
     hasBody: page === null && head.method === 'GET' && !NO_BODY_STATUSES.has(head.status)
   }
 }

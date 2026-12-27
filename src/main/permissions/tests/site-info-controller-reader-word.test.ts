@@ -11,7 +11,7 @@ import type { SiteProvenance } from '../../../protocols/verifier-host/protocol.j
 import { mixedVerdict } from '../../../trust/score-mix.js'
 import type { SourceLevelFor } from '../../browsing/site-trust.js'
 import type { SubsystemContext } from '../../registry.js'
-import { liveNameEvidence, withoutReadersCheck } from '../../verifier/name-evidence.js'
+import { liveNameEvidence } from '../../verifier/name-evidence.js'
 import type { NameEvidence } from '../../verifier/name-evidence.js'
 import { createSiteInfoController } from '../site-info-controller.js'
 import type { SiteTrustSources } from '../site-info-controller.js'
@@ -115,9 +115,10 @@ describe('the CID a reader reported, which a provider is asked about only as far
     expect(trust?.displayedLevel).toBe(2)
   })
 
-  it('is no id at all once the reader\'s word does not count, since the providers rate it Level 1', async () => {
-    const { asked } = await asking(rated({ [READER]: 1 }), evidenceOfLoad(READER_ROW, withoutReadersCheck))
-    expect(asked).toEqual([undefined])
+  it('is the id a provider is asked whatever the reader is rated at: a rating of Level 1 caps the level shown and takes nothing back', async () => {
+    const { asked, trust } = await asking(rated({ [READER]: 1 }))
+    expect(asked).toEqual([`cid:${CID}`])
+    expect(trust?.displayedLevel).toBe(1)
   })
 
   it('is no id at all when no reader is named on the answer, whatever the walk said', async () => {

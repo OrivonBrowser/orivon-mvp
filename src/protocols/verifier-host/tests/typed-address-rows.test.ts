@@ -36,7 +36,7 @@ function config (overrides: Partial<HostConfig> = {}): HostConfig {
 }
 
 /** The package's reader in a host with the person's `order`: both rows answer from one fake network, `gw.requests` lists every server it was asked. `reaches`: the node's row reaches a node, as main marks it. */
-async function started (order: readonly LoadRow[], overrides: Partial<HostConfig> = {}, reaches = true, counts: ((row: string) => boolean | Promise<boolean>) | null = () => true, posted: FromHost[] = []) {
+async function started (order: readonly LoadRow[], overrides: Partial<HostConfig> = {}, reaches = true, posted: FromHost[] = []) {
   const gw = fakeGateways(dag.blocks)
   const reader = ipfsWorld({ fetch: gw.fetch, node: NODE, gateways: [GATEWAY], nameServices: [], limits: FAST }, order, reaches)
   const deps: HostDeps = {
@@ -47,8 +47,7 @@ async function started (order: readonly LoadRow[], overrides: Partial<HostConfig
     fixturesAllowed: true,
     directFetch: async () => { throw new Error('no direct fetch in this test') },
     ccipFetch: async () => { throw new Error('no CCIP fetch in this test') },
-    recordFetch: async () => { throw new Error('no record fetch in this test') },
-    ...(counts === null ? {} : { readerCounts: async (row: string) => await counts(row) })
+    recordFetch: async () => { throw new Error('no record fetch in this test') }
   }
   const host = await startHost(config({ ...reader.config, protocolPartitionSalt: SALT, tunnelSitesReadIntegrations: { nym: true, socks5: true, integration: true }, ...overrides }), deps)
   reader.attach(host)
@@ -164,89 +163,18 @@ describe('what a typed address read through the person\'s rows says of its bytes
     expect(await loadedUnder(host)).toBe('checked')
   })
 
-  it('is checked through a reader nobody has rated, which main says counts, and names that reader', async () => {
-    const { host } = await started(ipfsOrder('off', 'on'), {}, true, (row) => row === GATEWAYS_ROW_ID)
-    expect(await loadedUnder(host)).toBe('checked')
-  })
-
-  it('is not checked through a reader rated Level 1, which main says does not count, and names no reader', async () => {
-    const { host } = await started(ipfsOrder('off', 'on'), {}, true, () => false)
-    expect(await loadedUnder(host)).toBe('unchecked-https')
-  })
-
-  it('is not checked when main gives no answer about the reader', async () => {
-    const { host } = await started(ipfsOrder('off', 'on'), {}, true, null)
-    expect(await loadedUnder(host)).toBe('unchecked-https')
-  })
 })
 
-describe('the hold on a typed address\'s page, for a site that holds a broad grant nobody confirmed', () => {
-  const HELD_DOCUMENT = { ...DOCUMENT, 'x-orivon-hold-unchecked': 'https' }
-  const heldNotices = (posted: readonly FromHost[]): FromHost[] => posted.filter((message) => message.type === 'source-held')
-
-  it('is lifted by the reader that checked the page against its address, while main says its word counts', async () => {
+describe('a typed address\'s page, for a site that holds a broad grant', () => {
+  it('is never held back, over any transport, and the document is recorded as its reader\'s check says', async () => {
     const posted: FromHost[] = []
-    const { host } = await started(ipfsOrder('off', 'on'), {}, true, () => true, posted)
-    const answer = await get(host, undefined, HELD_DOCUMENT)
-    expect(answer).toMatchObject({ status: 200, body: SERVED.body })
-    expect(heldNotices(posted)).toEqual([])
-    expect(await loadedUnder(host, HELD_DOCUMENT)).toBe('checked')
-  })
-
-  it('is not lifted by a reader rated Level 1, whose word main says does not count: the shell is told, and no page is sent', async () => {
-    const posted: FromHost[] = []
-    const { host } = await started(ipfsOrder('off', 'on'), {}, true, () => false, posted)
-    const answer = await get(host, undefined, HELD_DOCUMENT)
-    expect(answer.status).toBe(503)
-    expect(answer.body).not.toContain(SERVED.body)
-    expect(heldNotices(posted)).toMatchObject([{ type: 'source-held', host: TYPED, navigation: true }])
-  })
-
-  it('holds the next document when the rating of the reader that lifted it falls, whatever the mount kept, and lifts again when it rises', async () => {
-    const posted: FromHost[] = []
-    let rated = true
-    const { host } = await started(ipfsOrder('off', 'on'), {}, true, () => rated, posted)
-    expect(await get(host, undefined, HELD_DOCUMENT)).toMatchObject(SERVED)
-    // The mount that lifted the hold is still fresh: nothing is mounted again, the document asks main afresh.
-    rated = false
-    const held = await get(host, undefined, HELD_DOCUMENT)
-    expect(held.status).toBe(503)
-    expect(held.body).not.toContain(SERVED.body)
-    expect(heldNotices(posted)).toMatchObject([{ type: 'source-held', host: TYPED, navigation: true }])
-    rated = true
-    expect(await get(host, undefined, HELD_DOCUMENT)).toMatchObject(SERVED)
-  })
-
-  it('holds a document and no file of the page whose reader\'s rating fell: a file takes the answer main gave a few seconds ago and says it was not checked', async () => {
-    const posted: FromHost[] = []
-    let rated = true
-    const { host } = await started(ipfsOrder('off', 'on'), {}, true, () => rated, posted)
-    expect((await get(host, undefined, HELD_DOCUMENT)).status).toBe(200)
-    rated = false
-    const file = { 'sec-fetch-mode': 'no-cors', 'sec-fetch-dest': 'image', 'sec-fetch-site': 'same-origin', 'x-orivon-hold-unchecked': 'https' }
-    expect(await get(host, undefined, file, '/index.html')).toMatchObject({ status: 200, body: SERVED.body })
-    expect(await loadedUnder(host, file)).toBe('unchecked-https')
-    expect(heldNotices(posted)).toEqual([])
-    expect((await get(host, undefined, HELD_DOCUMENT)).status).toBe(503)
-    expect(heldNotices(posted)).toHaveLength(1)
-  })
-
-  it('is not lifted when main gives no answer about the reader', async () => {
-    const posted: FromHost[] = []
-    const { host } = await started(ipfsOrder('off', 'on'), {}, true, null, posted)
-    expect((await get(host, undefined, HELD_DOCUMENT)).status).toBe(503)
-    expect(heldNotices(posted)).toHaveLength(1)
-  })
-
-  it('asks the one question the document\'s word is asked with: the rating that records a load as unchecked holds the page', async () => {
-    const asked: string[] = []
-    const { host } = await started(ipfsOrder('off', 'on'), {}, true, (row) => { asked.push(row); return false })
-    // With no hold on, the document is told it was not checked, by one question about the row that checked it.
-    expect(await loadedUnder(host)).toBe('unchecked-https')
-    expect(asked).toEqual([GATEWAYS_ROW_ID])
-    // With the hold on, a question about the same row, answered the same way, holds the page.
-    expect((await get(host, undefined, HELD_DOCUMENT)).status).toBe(503)
-    expect(asked).toEqual([GATEWAYS_ROW_ID, GATEWAYS_ROW_ID])
+    const { host } = await started(ipfsOrder('off', 'on'), {}, true, posted)
+    for (const transport of ['https', 'http', 'node']) {
+      const held = { ...DOCUMENT, 'x-orivon-hold-unchecked': transport }
+      expect(await get(host, undefined, held), transport).toMatchObject(SERVED)
+      expect(await loadedUnder(host, held), transport).toBe('checked')
+    }
+    expect(posted.filter((message) => message.type === 'source-held')).toEqual([])
   })
 })
 

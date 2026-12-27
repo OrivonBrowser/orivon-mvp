@@ -49,7 +49,7 @@ import { pinnedRecordOf } from './pinned-record.js'
 import { installCertificateCheck, installListeningGate } from './session-hooks.js'
 import { notePageAsked } from '../integration-host/pages-asked.js'
 import type { SessionHookInputs } from './session-hooks.js'
-import { askLoadsAbout, documentServedBy } from './document-loads-store.js'
+import { documentServedBy } from './document-loads-store.js'
 import { createSiteEvidence } from './site-evidence.js'
 import { createHostAsks, type ChosenProtocolRowOf, type SourceOf } from './host-asks.js'
 import { chosenForCall, type CallKey, type ChosenRow } from './chosen-for-call.js'
@@ -230,14 +230,13 @@ export const uncheckedSourceNow = (): UncheckedSource | undefined => uncheckedSo
 /** Hands the verifier what it needs to hold a site that holds a broad grant not yet confirmed for a server's files, and to ask the person about it. Called once the broker and the windows exist, which is after this subsystem has started. */
 export function configureUncheckedSource<Tab extends Reloadable> (deps: Omit<UncheckedSourceDeps<Tab>, 'choices'>): void {
   uncheckedSource = createUncheckedSource({ ...deps, choices: loadChoices(), heldWords: { carried: hostAsks.nameResolvers.carried, nodeRowOf: hostAsks.providerHandles.rowOf } })
-  askLoadsAbout(async (origin, row) => await uncheckedSource?.lowers(origin, row))
 }
 
 /** What the sites keep in this browser, read while the plain http row is On; none until the reader exists. */
 let siteData: SiteDataHold | undefined
 const { choiceOf, stampedChoiceOf } = createStampedChoice({
   chosen: (origin) => loadChoices().get(origin),
-  held: (origin) => uncheckedSource?.holds(origin) ?? [], settle: async (origin) => await uncheckedSource?.settle(origin),
+  held: (origin) => uncheckedSource?.holds(origin) ?? [],
   httpRowOn: () => hostLoadOrder().some((row) => row.id === 'http' && row.mode === 'on'),
   siteData: () => siteData
 })

@@ -6,25 +6,7 @@ import { servingIntegrationOf } from './claimed-page.js'
 import { DocumentLoads } from './document-loads.js'
 import type { ServingIntegration } from './document-loads.js'
 
-/** What `lowers` of the hold on unchecked sources answers (`unchecked-source.ts`): true while the integration's rating caps its page, undefined when it is not known to. */
-type LoweredBy = (origin: string, row: string) => Promise<boolean | undefined>
-let loweredBy: LoweredBy | undefined
-
-/**
- * Gives the store the question it asks, when a claimed scheme's page begins to load, of the integration serving it. The verifier sets it once it has the hold; until then no document is
- * recorded as free of a cap. A throw is no, as an unknown answer is.
- */
-export function askLoadsAbout (lowers: LoweredBy): void {
-  loweredBy = lowers
-}
-
-export const documentLoads = new DocumentLoads<WebContents>((tab) => tab.session, servingIntegrationOf, async (origin, row) => {
-  try {
-    return await loweredBy?.(origin, row) === false
-  } catch {
-    return false
-  }
-})
+export const documentLoads = new DocumentLoads<WebContents>((tab) => tab.session, servingIntegrationOf)
 
 /** Whether the document `tab` shows at `origin` was sent over HTTPS by a server nothing checked, or chosen by a node's unproven word: its own document only, since another tab's decides nothing for it. */
 export const uncheckedHttpsIn = (tab: WebContents, origin: string): boolean => {

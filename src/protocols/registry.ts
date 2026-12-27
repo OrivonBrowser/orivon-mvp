@@ -131,12 +131,6 @@ export interface WalkRequest {
   readonly party?: string
   /** A row whose content the core could not check is a failed row, and the next is tried: the answer is for a page, which is told the content's identity. */
   readonly checkedOnly?: true
-  /**
-   * For a `checkedOnly` walk, whether the word of the installed reader behind a row counts as the check of its bytes (main's answer: how the person's providers rate the reader). A row whose only
-   * check is that word, and whose word does not count, is a failed row like one that checked nothing, and the next is tried, so a reader rated Level 1 placed first never denies content a later row
-   * serves checked. Any walk asks it too of the reader of a key's content while a hold is on (`holdUnchecked`): its word lifts the hold. Absent: no reader's word counts.
-   */
-  readonly readerCounts?: (row: string, signal?: AbortSignal) => Promise<boolean>
 }
 
 export interface WalkedSite {
@@ -151,7 +145,7 @@ export interface WalkedSite {
  * An identity a source reported is verified once the core has checked it against the record: it is the identity the record names, so the source's own check of its bytes is
  * against the name's. Not for a record type whose content only a reader that hashes every block checks (`readerChecks` in the record types' data): a source's report of an identity says
  * nothing of bytes nobody checked, unless `declaresIdentity`: the row is read by a protocol that declares that record type its identity (`checksIdentity`), which hashes every block itself.
- * That is the reader's word and counts as a check only up to the reader's own level (`ADR-TBD-a-protocols-report-of-an-identity-is-believed-up-to-its-own-level`): `readersWord` says an
+ * That is the reader's word, and it counts as the check; the reader's own level caps only the level shown (`ADR-TBD-a-protocols-report-of-an-identity-is-believed-up-to-its-own-level`): `readersWord` says an
  * answer rests on it, and the walk names the reader on the answer (`ServedFrom.checkedBy`), so that what the reader is rated at limits what the answer shows.
  */
 function checksOf (root: ContentRoot | ContentIdentity | undefined, record: RecordType, report: ReportCheck, declaresIdentity = false): SourceChecks {
@@ -166,11 +160,6 @@ function checksOf (root: ContentRoot | ContentIdentity | undefined, record: Reco
  */
 export function keyedReader (root: ContentRoot | ContentIdentity | undefined, report: ReportCheck, row: string, installed: InstalledRows): boolean {
   return root !== undefined && 'identity' in root && report.ok && !report.fixed && Object.hasOwn(installed, row) && installed[row]?.checksIdentity === true
-}
-
-/** Whether an answer is what a reader that hashes every block read for a record that names a key: who holds the key signed the value, and the reader checked it. A record that names a DNS name is not one: nobody signs what DNS answers a reader. */
-function keySignedRead (root: ContentRoot | ContentIdentity | undefined, report: ReportCheck, step: { readonly row: string, readonly record: NameRecord }, installed: InstalledRows): boolean {
-  return step.record.pointer.kind === 'key' && keyedReader(root, report, step.row, installed)
 }
 
 /** Whether a verified answer rests on the word of the installed row that gave it: the check is the identity the row reported, and no hash of the host's own covers its bytes. */
@@ -445,10 +434,8 @@ export class ProtocolRegistry {
         const report = checkedReport(mounted, type, step.record)
         const checks = checksOf(mounted.root, type, report, Object.hasOwn(this.installed, step.row) && this.installed[step.row]?.checksIdentity === true)
         if (request.checkedOnly === true && checks !== 'verified') throw new ResolutionError('unavailable', 'it vouched for no identity of the content it loaded, and a page is answered only with content that was checked')
-        if (request.checkedOnly === true && readersWord(mounted.root, checks, step.row, this.installed) && !(await (request.readerCounts?.(step.row, signal) ?? false))) throw new ResolutionError('unavailable', 'the reader it was read through checked the content on its word alone, and the providers in use rate that word too low for a page to be told the content was checked')
         // The plan cannot tell of every step whether its mount will be checked (a source that reports no identity, a record that names a key): the hold is applied to what came back.
-        // A key's content is held to its key by the reader that checked the key's signature and every block, so that reader's word lifts the hold as it does for content a record names (`keySignedRead`).
-        if (checks !== 'verified' && checks !== 'ddoc' && isHeldStep({ ...step, checked: false }, request.holdUnchecked) && !(step.unprovenBy === undefined && keySignedRead(mounted.root, report, step, this.installed) && await (request.readerCounts?.(step.row, signal) ?? false))) {
+        if (checks !== 'verified' && checks !== 'ddoc' && isHeldStep({ ...step, checked: false }, request.holdUnchecked)) {
           unchecked = heldAt(name, step, this.installed, request.nameRow)
           listed?.asking(heldWords(step))
           throw unchecked

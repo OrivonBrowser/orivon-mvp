@@ -14,9 +14,7 @@ import { codePartition, everyPartition } from './code-partitions.js'
 import { nestedSpacePrincipal } from './nested-space.js'
 import { randomBytes } from 'node:crypto'
 import { pageOriginOf, partitionOnRoute, partitionStoreKey } from '../../protocols/verifier-host/partition-key.js'
-import { contentAddressOf, namesKey, scoredCidOf } from './content-address.js'
-import { withoutReadersCheck } from './name-evidence.js'
-import { checkerWordCounts } from './reader-word.js'
+import { contentAddressOf, scoredCidOf } from './content-address.js'
 import { HostIdleError } from './host-supervisor.js'
 import type { HostSupervisor } from './host-supervisor.js'
 import type { ListeningGate } from './listening-gate.js'
@@ -181,7 +179,7 @@ export function createVerifierRequests (inputs: VerifierRequestInputs): Verifier
    */
   async function verifierContentAddress (origin: string, partition?: string, latest = false): Promise<ContentRead | undefined> {
     const read = await mountedContent(origin, partition, latest)
-    // The content id a version is scored under rides beside the address of an update check, which asks the providers about it only while the reader's word counts; a pin never keeps it.
+    // The content id a version is scored under rides beside the address of an update check, which asks the providers about it; a pin never keeps it.
     return read?.address === undefined || !latest || read.address.followed !== true || read.scored === undefined ? read?.address : { ...read.address, scored: read.scored }
   }
 
@@ -200,11 +198,8 @@ export function createVerifierRequests (inputs: VerifierRequestInputs): Verifier
       if (noted !== undefined) inputs.loads?.begin(noted, mounting, routed.route ?? 'direct')
       try {
         const mounted = await supervisor.request({ kind: 'mount', host: new URL(origin).hostname, partition: mounting, ...routed, ...inputs.choiceOf(origin), ...(only !== undefined && { only }), ...(latest ? { latest } : {}), ...(partition === undefined && !latest ? { lane: 'page' as const } : {}) }, left(ceilingMs))
-        // The CID a key leads to is the reader's word alone, so a reader the person's providers rate Level 1 (`checkerWordCounts`) pins nothing; a CID a record names is the record's own, whoever read the bytes.
-        const read = namesKey(mounted) && !await checkerWordCounts(mounted) ? withoutReadersCheck(mounted) : mounted
-        const address = contentAddressOf(read, inputs.resolverRowOf)
-        // A followed version is the reader's word for the hash of the content, which counts only while the word of a reader the person's providers rate above Level 1 does (`checkerWordCounts`), as it does for a page's evidence.
-        return { address, scored: address === undefined || (address.followed === true && !await checkerWordCounts(read)) ? undefined : scoredCidOf(read, address) }
+        const address = contentAddressOf(mounted, inputs.resolverRowOf)
+        return { address, scored: address === undefined ? undefined : scoredCidOf(mounted, address) }
       } finally {
         if (noted !== undefined) inputs.loads?.end(noted)
       }

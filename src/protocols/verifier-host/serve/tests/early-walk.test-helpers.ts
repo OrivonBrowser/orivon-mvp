@@ -69,5 +69,5 @@ export function table (w: World, order: readonly LoadRow[] = DEFAULT_WITH_IPFS):
     }
   }
   const registry = new ProtocolRegistry([defineProtocol(ENS, { resolvers: [resolver], sources: [rowOf(gatherer)] })])
-  return sitesOf(registry, Date.now, undefined, undefined, undefined, undefined, order, undefined, () => {}, undefined, undefined, undefined, undefined, async () => false, w.proved)
+  return sitesOf(registry, Date.now, undefined, undefined, undefined, undefined, order, undefined, () => {}, undefined, undefined, undefined, undefined, w.proved)
 }

@@ -12,7 +12,7 @@ import { servingIntegrationOf } from '../claimed-page.js'
 import { DocumentLoads } from '../document-loads.js'
 import type { LoadingTab } from '../document-loads.js'
 import { protocolProviderOf, claimSchemesFrom } from '../scheme-claims.js'
-import { createProtocolCap, protocolRowsOf } from '../protocol-trust.js'
+import { protocolRowsOf } from '../protocol-trust.js'
 import { provenanceOfDocument } from '../protocol-evidence.js'
 
 // A tab keeps the document a row's version served after the row is updated to another version. What reads the row's handle meets that: the old
@@ -52,12 +52,6 @@ function registry () {
 }
 
 /** Providers that judged the files of version 2 Web3 and nothing of version 1. */
-const judgedV2 = {
-  integrationFor: async () => ({}) as never,
-  integrationKnown: (identity: IntegrationIdentity) => integrationIdOf(identity)?.startsWith(`integration:${'b'.repeat(64)}`) === true ? { level: 4, by: 'Attila' } as never : undefined,
-  integrationPending: () => false
-}
-
 afterEach(() => { ADDRESSES.claimSchemes([]) })
 
 describe('a row updated to other files while a tab shows what its older version served', () => {
@@ -73,17 +67,6 @@ describe('a row updated to other files while a tab shows what its older version 
     expect(loads.shown(tab)?.servedBy?.row).toBe(before)
     expect(protocolProviderOf([rig.source], before, 'mynet')).toBeUndefined()
     expect(protocolRowsOf([rig.source], rig.grantOf)(before)).toBeUndefined()
-  })
-
-  it('does not lend a page the older version served the level of the files that replaced them', () => {
-    const rig = registry()
-    const before = rig.handle()
-    const cap = createProtocolCap(protocolRowsOf([rig.source], rig.grantOf), judgedV2)
-    expect(cap.bindsAt(PAGE, before), 'version 1 is unjudged').toBe(true)
-    rig.update()
-    expect(cap.bindsAt(PAGE, rig.handle()), 'a page the new files serve is judged Web3 and capped by nothing').toBe(false)
-    expect(cap.bindsAt(PAGE, before), 'the page the old files served keeps no judgement of the new files').toBe(true)
-    expect(cap.bindsAt(PAGE), 'a page loaded now is the new files\'').toBe(false)
   })
 
   it('reads the site info of that document as the older version\'s, with none of the identity the new mount reads', () => {

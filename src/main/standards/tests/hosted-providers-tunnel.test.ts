@@ -447,7 +447,7 @@ describe('a call the tunnel of its party cannot carry', () => {
       verifierRecordFetch: async (...ask: unknown[]) => { reads.push({ origin: ask[6], tunnel: undefined }); return { ok: true, bytes: new Uint8Array([1]), identity: 'x' } }
     }
     const env = { now: Date.now, partiesOf: made.standards.router.partiesOf, routedApp: () => false }
-    made.standards.providers.add(createDataFetchProvider(verifier as never, env, async () => true), { core: true })
+    made.standards.providers.add(createDataFetchProvider(verifier as never, env), { core: true })
     const host = document()
     made.observers[0]?.(integrationPrincipal(OTHER_ORIGIN, 'asker') ?? '', host.adapter)
     host.deliver({ type: 'ready', provides: [] })

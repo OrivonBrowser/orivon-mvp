@@ -1,26 +1,19 @@
-// How well rated the integration behind a claimed scheme is, and so whether it lowers the pages it serves. A protocol row serves bytes nobody
-// checked, so the integration is the page's source: unjudged it lends Level 2, judged it lends its level, judged Web3 it caps nothing. A row
-// Orivon ships and one a site brought are one case: both are named to the providers by the code they run (`protocolRowOf`). Tied to the main process
-// through the registries and the grants it reads; the address table and the Web3 Score client come in.
-import { sourceCapBinds } from '../../trust/website-level.js'
+// What names the integration behind a claimed scheme, or behind a row a protocol brought, to the Web3 Score providers: a protocol row serves bytes nobody hashed, so the integration is
+// the page's source and its rating caps the level shown. A row Orivon ships and one a site brought are one case: both are named by the code they run (`protocolRowOf`). Tied to the
+// main process through the registries and the grants it reads.
 import type { IntegrationGrant } from '../../integrations/grant-record.js'
 import type { ProtocolScopes } from '../../integrations/protocol-scopes.js'
 import { identityOfInstalled } from '../../trust/integration-subject.js'
 import type { IntegrationIdentity } from '../../trust/integration-subject.js'
 import { integrationPrincipal } from '../../broker/policy/principal.js'
 import type { ClaimSource } from './claim-source.js'
-import type { Principal } from '../../broker/policy/principal.js'
-import type { ProtocolAddresses } from '../../protocols/address.js'
 import { ADDRESSES } from '../../protocols/address.js'
+import type { Principal } from '../../broker/policy/principal.js'
 import type { SchemeClaim } from '../../protocols/scheme-claims.js'
-import type { MixedScoreClient } from '../browsing/mixed-score-client.js'
-import { sourceCapFrom } from '../browsing/site-trust.js'
 import { identityOfEntry } from '../integrations/integration-verdicts.js'
 import type { OnTheFly } from '../integrations/on-the-fly.js'
-import { claimedPageOf } from './claimed-page.js'
 import { declaredRowReaderOf, protocolEntryOf } from './scheme-claims.js'
 import { protocolScopes } from './protocol-scopes-store.js'
-import { ratingOfIdentity, settledRating } from './source-level.js'
 import type { ProtocolRowOf } from './source-level.js'
 
 /** What names the integration of a scope a site serves a scheme with on the fly (`scopedIdentityOf`), or nothing when the handle is no live scope's. */
@@ -68,36 +61,4 @@ type RegistryOfIntegrations = ClaimSource & { readonly grants: NonNullable<Claim
 /** `protocolRowsOf` for the registry and the on-the-fly integrations the app context holds, read at each use because they are published after the windows' services are made. */
 export function protocolRowsOfContext (ctx: { readonly integrations: RegistryOfIntegrations | undefined, readonly onTheFly?: OnTheFly | undefined }): ProtocolRowOf {
   return (handle) => ctx.integrations === undefined ? undefined : protocolRowsOf([ctx.integrations], (principal) => ctx.integrations?.grants.get(principal), scopedIdentityOf(protocolScopes, ctx.onTheFly))(handle)
-}
-
-type Scores = Pick<MixedScoreClient, 'integrationFor' | 'integrationKnown' | 'integrationPending'>
-
-export interface ProtocolCap {
-  /**
-   * Whether the integration behind the claimed scheme `origin` is a page of lowers what the page shows, as the providers last settled it: true unless it is
-   * judged Web3. `row` names the integration a page was served by, which is not the scheme's now when the person switched rows or it was served before one did;
-   * a row no claim names any more counts as one nobody rates. Undefined for an origin that is no page of a claimed scheme. Asks no one, so the stamp of a request can read it.
-   */
-  readonly bindsAt: (origin: string, row?: string) => boolean | undefined
-  /** Asks the providers for the verdict on that integration, waiting for at most `waitMs`, so that `bindsAt` reads what they say. Never throws. */
-  readonly settle: (origin: string, waitMs: number, row?: string) => Promise<void>
-}
-
-export function createProtocolCap (protocolRowOf: ProtocolRowOf, scores: Scores | undefined, addresses: Pick<ProtocolAddresses, 'integrationHost'> = ADDRESSES): ProtocolCap {
-  const claimOf = (origin: string): SchemeClaim | undefined => {
-    if (!URL.canParse(origin)) return undefined
-    const url = new URL(origin)
-    return url.protocol === 'https:' && url.port === '' ? claimedPageOf(url.hostname, addresses)?.claim : undefined
-  }
-  return {
-    bindsAt (origin, row) {
-      const claim = claimOf(origin)
-      return claim === undefined ? undefined : sourceCapBinds(sourceCapFrom(claim.by.name, settledRating(scores, protocolRowOf(row ?? claim.by.row)?.identity)))
-    },
-    async settle (origin, waitMs, row) {
-      const claim = claimOf(origin)
-      if (claim === undefined) return
-      await ratingOfIdentity(scores, protocolRowOf(row ?? claim.by.row)?.identity, waitMs).catch(() => undefined)
-    }
-  }
 }

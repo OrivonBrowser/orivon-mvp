@@ -7,7 +7,7 @@ import { ProtocolRegistry } from '../../../registry.js'
 import { defineProtocol } from '../../../protocol.js'
 import { ENS } from '../../../tests/ens-descriptor.js'
 import { setMode } from '../../../resolution/load-order.js'
-import { ResolutionError, SourceHeld } from '../../../resolution/records.js'
+import { ResolutionError } from '../../../resolution/records.js'
 import type { NameRecord } from '../../../resolution/records.js'
 import type { DataGatherer, MountedSite } from '../../../resolution/providers.js'
 import type { SchemeClaim } from '../../../scheme-claims.js'
@@ -55,10 +55,10 @@ function harness (values: readonly string[], unserved: readonly string[] = [], r
 }
 
 describe('a typed DNS name of a claimed scheme', () => {
-  it('is held for a site that holds grants when nothing checked what was mounted, and loads when something did', async () => {
+  it('is never held back for a site that holds grants, checked or not: an integration reads it', async () => {
     const hold = { crossCheck: false, holdUnchecked: ['https'] as const }
     const load = async (identified: boolean) => await harness([CIDS.a], [], undefined, identified).sites.get(HOST, `https://${HOST}`, false, false, hold)
-    await expect(load(false)).rejects.toBeInstanceOf(SourceHeld)
+    await expect(load(false)).resolves.toBeDefined()
     await expect(load(true)).resolves.toBeDefined()
   })
 

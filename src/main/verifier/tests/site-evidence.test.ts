@@ -6,7 +6,6 @@ import type { TabTunnelChoice } from '../../route/tab-tunnel.js'
 import type { HostSupervisor } from '../host-supervisor.js'
 import { protocolScopes } from '../protocol-scopes-store.js'
 import { createSiteEvidence } from '../site-evidence.js'
-import { useReaderWordRule } from '../reader-word.js'
 import type { PinRecord } from '../../../broker/policy/pin.js'
 import { routeDomains, routeNothing } from '../../../protocols/tests/name-router.test-helpers.js'
 import { UNREPLIED_ROW } from '../../../protocols/verifier-host/protocol.js'
@@ -143,7 +142,7 @@ describe('verifierNameEvidence for a page an integration serves for its scheme',
 })
 
 describe('verifierNameEvidence for a page whose bytes only a reader\'s word checked', () => {
-  afterEach(() => { ADDRESSES.claimSchemes([]); useReaderWordRule(async () => false) })
+  afterEach(() => { ADDRESSES.claimSchemes([]) })
   const READER = 'https://reader.example#reader@ipfs'
   const CID = 'bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi'
   const checkedByReader = (host: string, source: string) => ({ host, resolver: 'address', root: { identity: `cid:${CID}` }, pointers: [{ step: 'contenthash', name: host, pointer: ipfsContent(CID), provenance: { via: 'address' } }], ddoc: { status: 'met', refusals: [] }, mountedAt: Date.now(), servedFrom: { source, checks: 'verified', checkedBy: { id: READER, name: 'Reader' } } })
@@ -151,38 +150,18 @@ describe('verifierNameEvidence for a page whose bytes only a reader\'s word chec
   /** A pin of the origin that records no content, so the live mount is what the evidence reads. */
   const pin = { schema: 1, origin: 'https://hello.fixproto.orivon', bundleHash: 'a'.repeat(64) } as unknown as PinRecord
 
-  it('says a name\'s page was checked while the reader\'s word counts, and not checked once the providers rate the reader Level 1, naming the reader either way', async () => {
-    const evidence = evidenceOf(checkedByReader('plain.eth', READER))
-    useReaderWordRule(async () => true)
-    const counted = await evidence.verifierNameEvidence('https://plain.eth', null, false)
+  it('says a name\'s page was checked by the reader it names', async () => {
+    const counted = await evidenceOf(checkedByReader('plain.eth', READER)).verifierNameEvidence('https://plain.eth', null, false)
     expect(counted?.loadedFrom).toMatchObject({ text: expect.stringContaining('verified'), checkedBy: { row: READER, name: 'Reader' } })
-    useReaderWordRule(async (row) => row !== READER)
-    const level1 = await evidence.verifierNameEvidence('https://plain.eth', null, false)
-    expect(level1?.loadedFrom).toMatchObject({ text: expect.stringContaining('not checked'), tone: 'warn', checkedBy: { row: READER, name: 'Reader' } })
-    expect(level1?.loadedFrom?.text).not.toContain('verified')
-  })
-
-  it('follows the rating in both directions, asked at each question: the words come back once the reader is rated above Level 1 again', async () => {
-    const evidence = evidenceOf(checkedByReader('plain.eth', READER))
-    useReaderWordRule(async (row) => row !== READER)
-    expect((await evidence.verifierNameEvidence('https://plain.eth', null, false))?.loadedFrom?.text).toContain('not checked')
-    useReaderWordRule(async () => true)
-    expect((await evidence.verifierNameEvidence('https://plain.eth', null, false))?.loadedFrom?.text).toContain('verified')
   })
 
   it('says the same of a page an integration serves for its scheme that has a pin, which the words of the live mount are still read for', async () => {
     ADDRESSES.claimSchemes([{ scheme: 'fixproto', followsNames: false, by: { row: 'p0123456789ab', name: 'Fixture protocol' } }])
     const evidence = evidenceOf(checkedByReader('hello.fixproto.orivon', 'p0123456789ab'))
-    useReaderWordRule(async () => true)
     expect((await evidence.verifierNameEvidence('https://hello.fixproto.orivon', pin, false))?.loadedFrom?.text).toContain('verified')
-    useReaderWordRule(async (row) => row !== READER)
-    const level1 = await evidence.verifierNameEvidence('https://hello.fixproto.orivon', pin, false)
-    expect(level1?.loadedFrom?.text).toContain('not checked')
-    expect(level1?.loadedFrom?.text).not.toContain('verified')
   })
 
-  it('leaves the words of a page no reader\'s word checked as they were, whatever the rule says', async () => {
-    useReaderWordRule(async () => false)
+  it('leaves the words of a page Orivon hashed itself as they were', async () => {
     const hashed = { ...checkedByReader('plain.eth', 'ipfs-node'), servedFrom: { source: 'ipfs-node', checks: 'verified' } }
     expect((await evidenceOf(hashed).verifierNameEvidence('https://plain.eth', null, false))?.loadedFrom?.text).toContain('verified')
   })
