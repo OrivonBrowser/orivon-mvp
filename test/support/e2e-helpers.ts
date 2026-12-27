@@ -353,10 +353,10 @@ export async function asPage<T> (
 
 /**
  * Every fixture name a spec serves from IPFS: once the page has loaded it is shown under `ipfs://`. The browser serves a top-level domain through the rows of the resolvers it
- * carries (no descriptor of core names `.eth` or `.og`), so the table this address model reads has one resolver row on for each, as the browser's has once its packets are added.
+ * carries (no descriptor of core names `.eth`, `.og` or `.wei`), so the table this address model reads has one resolver row on for each, as the browser's has once its packets are added.
  */
 const NAMES_ON_ROWS = new NameRouter()
-NAMES_ON_ROWS.setGroups(['.eth', '.og'].map((key) => ({ key, rows: [{ kind: 'integration' as const, id: 'resolver', state: 'on' as const }] })))
+NAMES_ON_ROWS.setGroups(['.eth', '.og', '.wei'].map((key) => ({ key, rows: [{ kind: 'integration' as const, id: 'resolver', state: 'on' as const }] })))
 const ADDRESSES_ON_IPFS = new ProtocolAddresses([], NAMES_ON_ROWS)
 ADDRESSES_ON_IPFS.learnSchemes(() => 'ipfs')
 

@@ -77,7 +77,8 @@ same block: the hash of it is in the file.
 3. For each name, its state at the block and its whole history of registry and resolver logs, and for a wrapped name the
    wrapper's transfers of its token; the freshness rule turns them into the entry. A name in the OG.LIMO wrapper also takes
    the logs of its node (step 4), which say when it changed hands. The registry entry keeps the sender of the last direct
-   `setContent` of the value in the slot, also when the name changed hands after it.
+   `setContent` of the value in the slot, also when the name changed hands after it. A name a launcher handed to its holder
+   also keeps the launcher, the transaction and the keys written in it (`launch`).
 4. The names of the OG.LIMO wrapper: one read of the wrapper and the OG Resolver by address, from their creation
    (`DEPLOY_BLOCKS.limo`), split by node. Every node the wrapper issued is named by its `NameWrapped` log; the name is read
    again with the resolver's own name rule, and its namehash must be the node. It has an entry when at the block it has an

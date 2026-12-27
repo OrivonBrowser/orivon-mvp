@@ -6,7 +6,7 @@ names, [`resolver.ts`](resolver.ts), and what it is made of:
 | File | What it does |
 |---|---|
 | [`name.ts`](name.ts) | A `.og` host to its name (the registry label and the labels before it), the key and the node it is filed under; what is refused as `invalid-name` |
-| [`pins.ts`](pins.ts) | The contracts, the one 2022 resolver implementation vouched for and its upgrade list, the child registrar codes read, the event topics, the text keys |
+| [`pins.ts`](pins.ts) | The contracts, the launchers whose own transaction's write counts, the one 2022 resolver implementation vouched for and its upgrade list, the child registrar codes read, the event topics, the text keys |
 | [`chain.ts`](chain.ts) | The reads over an EIP-1193 provider: the newest verified block, `eth_call`, `eth_getLogs`, `eth_getStorageAt`, a transaction by hash |
 | [`use-chain.ts`](use-chain.ts) | The same reads as one call's `use` makes them: state and the newest blocks' transactions asked `proof: 'only'`, the newest blocks' logs listed `'with'` and each held to a receipt asked `'only'`, older history `'with'` and a node's word |
 | [`declaration.ts`](declaration.ts), [`host.ts`](host.ts), [`pages.ts`](pages.ts) | The `name-resolution` declaration (`.og`, `NAMES_0_1`, `uses` the Ethereum read code), the script that provides the code, and the icon |
@@ -58,6 +58,9 @@ The registry's owner of the last label before `.og` (the registry key) says whic
 
 A child registrar is read only when its code is one this build knows (a minimal proxy to one implementation, or a standalone contract by
 the hash of its code) and its `parent()` is the parent's key. The registry's `register(bytes32)` is what reads the slot.
+
+A text record of the 2022 resolver counts when written by the holder's own word: after the holder took the name, or by a pinned
+launcher in the transaction that handed the name to them ([`DESIGN.md`](DESIGN.md) section C1).
 
 ### Records
 
