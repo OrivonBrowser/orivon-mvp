@@ -40,6 +40,9 @@ export const CHILD_STANDALONE_CODE_HASH: Hex = '0x3233a093a7aea1186a8a9c9c2595a2
  */
 export const LAUNCHERS: readonly Address[] = Object.freeze(['0xCeEd65944B60D67676411a8D3eC72eE38D022a93' as Address])
 
+/** The one text key a launcher writes. Any other key written in a launch's transaction is somebody else's call. */
+export const LAUNCH_KEY = 'content.ipfs'
+
 /** Multicall3, at the same address on every chain it is deployed to. Only its `aggregate3` is used, and only to read. */
 export const MULTICALL3: Address = '0xcA11bde05977b3631167028862bE2a173976CA11'
 

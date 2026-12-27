@@ -31,12 +31,12 @@ launcher ([`pins.ts`](pins.ts) `LAUNCHERS`) reserves a free name, writes the rec
 transfers the token to the caller, in one transaction; it has no owner and no upgrade and holds no name between
 transactions, so what it wrote is the holder's own word. A controller left on the free name is cleared by the launcher
 before its write, in the same transaction. The rule needs all of: the latest transfer of the name's token is
-to the holder and from a pinned launcher; the write is in the same transaction and block as that transfer; the controller
-conditions above. A write in any other transaction, a later transfer by anyone, or a log with no whole transaction hash is
-refused as before. *Provisional:* a transaction can carry the calls of several senders (an account-abstraction bundle), so
-a key the launcher does not write, set and left on the free name by another sender earlier in the launch's own transaction,
-would count. Naming the keys a launcher writes would close it. For a write in the servers' stretch, the transaction hash is
-the server's word, as its place in the chain is.
+to the holder and from a pinned launcher; the key is `content.ipfs`, the one a launcher writes; the write is in the same
+transaction and block as that transfer; the controller conditions above. A write in any other transaction, a later transfer
+by anyone, or a log with no whole transaction hash is refused as before. The key is named because one transaction can carry
+the calls of several senders (an account-abstraction bundle): another key, left on the free name by another sender before
+the launch, is not the holder's word. For a write in the servers' stretch, the transaction hash is the server's word, as its
+place in the chain is.
 
 A name of the OG.LIMO wrapper never counts one: its holder cannot write there.
 

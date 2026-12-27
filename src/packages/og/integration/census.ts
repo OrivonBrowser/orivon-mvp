@@ -235,7 +235,7 @@ export function censusEntryOf (key: Hex, reads: NameReads, logs: NameLogs): Name
 function launchEntryOf (launch: LogLike | null, logs: NameLogs, keys: readonly string[]): LaunchEntry | null {
   const written = keys.filter((name) => {
     const write = latestWrite(logs, name)
-    return write !== null && writtenInLaunch(write, launch)
+    return write !== null && writtenInLaunch(name, write, launch)
   })
   if (launch === null || written.length === 0) return null
   return { from: `0x${(launch.topics[1] ?? '').slice(-40).toLowerCase()}`, transactionHash: launch.transactionHash ?? '', keys: written }

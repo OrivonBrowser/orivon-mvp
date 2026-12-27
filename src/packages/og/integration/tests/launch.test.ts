@@ -50,6 +50,15 @@ describe('a record a launcher wrote while registering the name for its holder', 
     expect(verdictOf([written({ transactionHash: OTHER_TX })], [launch])).toMatchObject(REFUSED)
   })
 
+  it('is refused for a key the launcher does not write, left there by another call of the same transaction', () => {
+    const swarm = 'ab'.repeat(32)
+    const now = { ...reads, values: { ...reads.values, 'content.bzz': swarm } }
+    const other = written({ logIndex: 0, topics: [TOPICS.setTextRecord, KEY, hashOf('content.bzz'), hashOf(swarm)] })
+    const found = nameLogsOf([other, written()], [launch])
+    expect(evaluateFreshness(KEY, now, found)).toMatchObject({ records: ['content.ipfs'], keys: { 'content.bzz': REFUSED } })
+    expect(censusEntryOf(KEY, now, found)?.launch?.keys).toEqual(['content.ipfs'])
+  })
+
   it('is refused when the two logs name one transaction but two blocks', () => {
     expect(verdictOf([written({ blockNumber: BLOCK - 1 })], [launch])).toMatchObject(REFUSED)
   })
