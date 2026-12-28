@@ -249,10 +249,10 @@ describe('shards', () => {
     expect(packShards(files.slice(0, 2), { [files[0] as string]: 5, [files[1] as string]: 5 })).toHaveLength(1)
   })
 
-  it('splits the full load into at most ten shards, each file once, evenly', () => {
+  it('splits the full load into at most fourteen shards, each file once, evenly', () => {
     const weights = Object.fromEntries(files.map((file, i) => [file, 20 + (i % 7) * 10]))
     const shards = packShards(files, weights)
-    expect(shards.length).toBeLessThanOrEqual(10)
+    expect(shards.length).toBeLessThanOrEqual(14)
     expect(shards.flatMap((shard) => shard.files).sort()).toEqual([...files].sort())
     const seconds = shards.map((shard) => shard.seconds)
     expect(Math.max(...seconds) - Math.min(...seconds)).toBeLessThanOrEqual(70)

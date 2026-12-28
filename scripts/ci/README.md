@@ -49,7 +49,7 @@ spec. A new `src/` directory fails `check:impact-map` until it has a rule.
 
 ## Shards
 
-The selected specs are packed, longest first, onto the lightest of at most ten shards of about four minutes each
+The selected specs are packed, longest first, onto the lightest of at most fourteen shards of about four minutes each
 (`TARGET_SECONDS`, `MAX_SHARDS` in `select-e2e.mjs`), by the weights in `test/spec-weights.json`; a file with no
 weight counts as the median. Each shard runs on its own runner. Refresh the weights when the suite's shape
 changes enough that shards drift well apart.
