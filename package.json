@@ -1,6 +1,6 @@
 {
   "name": "orivon",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "private": true,
   "description": "Orivon Browser - runs applications impossible in Chrome, under user-granted per-app capabilities",
   "license": "BUSL-1.1",

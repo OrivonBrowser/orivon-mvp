@@ -531,7 +531,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           cp release/*-x64.dmg "$RUNNER_TEMP/intel-$GITHUB_RUN_ID.dmg"
-          gh release upload program-0.2.0 "$RUNNER_TEMP/intel-$GITHUB_RUN_ID.dmg" --clobber --repo "$GITHUB_REPOSITORY"
+          gh release upload program-0.2.1 "$RUNNER_TEMP/intel-$GITHUB_RUN_ID.dmg" --clobber --repo "$GITHUB_REPOSITORY"
 
       # The one-line Terminal install, on the package just built: no quarantine attribute, and it launches.
       - name: Install with the one-line installer and launch it
@@ -667,7 +667,7 @@ jobs:
       - name: Take the Intel package
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release download program-0.2.0 --pattern "intel-$GITHUB_RUN_ID.dmg" --dir "$RUNNER_TEMP" --repo "$GITHUB_REPOSITORY"
+        run: gh release download program-0.2.1 --pattern "intel-$GITHUB_RUN_ID.dmg" --dir "$RUNNER_TEMP" --repo "$GITHUB_REPOSITORY"
 
       - name: Install it and launch it
         run: |
@@ -684,7 +684,7 @@ jobs:
         if: always()
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release delete-asset program-0.2.0 "intel-$GITHUB_RUN_ID.dmg" --yes --repo "$GITHUB_REPOSITORY" || true
+        run: gh release delete-asset program-0.2.1 "intel-$GITHUB_RUN_ID.dmg" --yes --repo "$GITHUB_REPOSITORY" || true
 
   # Every entry of resources/flavours.json, the allowlist a package's tag selects from, must open the `domain`
   # its port declares on main; a wrong entry fails the release. Packages tagged for an app are not built here
@@ -833,7 +833,8 @@ jobs:
   # writes a warning and succeeds (packaging.md section winget). Run by hand with a tag, it offers that
   # published release instead (Actions > Release > Run workflow).
   winget:
-    if: ${{ !cancelled() && (needs.publish.result == 'success' || inputs.tag != '') }}
+    # By hand only: Komac keeps the licence of the version before, and that manifest says AGPL-3.0.
+    if: ${{ !cancelled() && inputs.tag != '' }}
     needs: publish
     runs-on: ubuntu-latest
     permissions:

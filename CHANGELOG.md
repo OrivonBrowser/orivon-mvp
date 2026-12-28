@@ -10,6 +10,39 @@ Each section below lists what that release carried; `[Unreleased]` is what has l
 
 ## [Unreleased]
 
+## [0.2.1] - 2026-12-28
+
+Release, published 2026-12-28. [Release page](https://github.com/OrivonBrowser/orivon-mvp/releases/tag/v0.2.1).
+
+### Changed for apps
+
+One line per behaviour, naming its id from [`test/app-behaviours/catalogue.md`](test/app-behaviours/catalogue.md).
+
+- **`local-node-port-taken`**: new. An integration that names one fixed loopback port in `tcp.listen.local` and also dials it is given a free port when another program holds that one, and its own dials follow. Apps change nothing. Recheck: none.
+- **`first-visit-grant-on-an-unchecked-key-is-asked-once`**: also holds for a name that leads to an `ipns://` key, and a permission given again is not asked about. Apps change nothing. Recheck: none.
+- **`orivon-fetch-says-when-content-was-checked`**, `contracts/fetch.ts`: `checked` no longer depends on the Web3 Score of the integration that read the content. Recheck: apps that read `checked`.
+- **`system-proxy-leaves-an-apps-own-page`**, **`system-proxy-refuses-sockets-and-hides-addresses`**: new. Behind a system proxy an app with `tcp.listen.local` may listen on this computer, where every listener was `denied`. The network, UDP and direct connections stay refused. Recheck: apps that serve a page of their own.
+- **`system-proxy-port-is-taken`**: new. The port the system's proxy is named on answers a listen with `EADDRINUSE`, whether or not a program listens there. Recheck: apps that listen on a port they choose.
+- **`dropped-file-is-held-and-a-folder-is-refused-at-once`**: now also says that a place Orivon never hands out is answered with an `AbortError`. Recheck: apps that take dropped files.
+
+### Added
+
+- **`.wei` names open in Orivon**: an address like `name.wei` opens the website its Wei Name Service record names, read through Orivon's Ethereum light client as a `.eth` name is.
+
+### Changed
+
+- **IPFS sites open faster.** A first visit no longer waits for computers that cannot send the site, and a site you opened before shows in well under a second.
+- **An integration you installed is trusted.** Its Web3 Score no longer delays a page, holds it back or brings up a question; the score is shown, and that is all it does.
+- **A site can be of any size.** What your disk has free is the limit, once you allow the download. One file may still be 64 MB at most, and a site may hold 4,096 files.
+
+### Fixed
+
+- **The IPFS, Swarm, Ethereum and `web3://` integrations take their updates again.** Version 0.2.0 kept the copies your profile first got, so an older IPFS node could stay in use. They are moved to the current version the first time you start this one.
+- **Two copies of Orivon can run at once.** The second one used the first one's IPFS or Swarm node; each now has its own.
+- **An IPFS file that cannot be read is asked for again after seconds**, where a page could wait half a minute for it.
+- **An app can show its own page when your computer uses a proxy.**
+- **A page is answered at once when you drop your home folder or a system folder on it.** Orivon never hands a page those places, and it now says so: the page's request fails with an `AbortError`, where it used to wait for ever.
+
 ## [0.2.0] - 2026-12-26
 
 Release, published 2026-12-26. [Release page](https://github.com/OrivonBrowser/orivon-mvp/releases/tag/v0.2.0).
