@@ -16,7 +16,7 @@ import type { Log } from './stored-file.js'
 export const FEEDS_DIR = 'feeds'
 /** A feed that could not be fetched is not asked for again sooner than this. */
 const RETRY_AFTER_MS = 10 * 60_000
-const CACHED_FILE = /^([a-z2-7A-Z0-9]{20,200})\.json$/
+const CACHED_FILE = /^([a-zA-Z0-9]{20,200})\.json$/
 
 /** One catalogue row of the registry, as the feeds need it. */
 export interface CatalogueRow {

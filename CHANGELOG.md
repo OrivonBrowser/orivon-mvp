@@ -14,6 +14,10 @@ Each section below lists what that release carried; `[Unreleased]` is what has l
 
 - **The source of Orivon 0.2 is public**, under the Business Source License 1.1: read it, change it and build it, for any use but a commercial product that competes with Orivon. Each version becomes AGPL-3.0-only a year after its release.
 
+### Fixed
+
+- **An address with very many dots is read at once**, where it could keep the browser waiting.
+
 ## [0.2.1] - 2026-12-28
 
 Release, published 2026-12-28. [Release page](https://github.com/OrivonBrowser/orivon-mvp/releases/tag/v0.2.1).

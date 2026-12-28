@@ -121,3 +121,10 @@ describe('a blob: address', () => {
     expect(formatAddress('blob:null/0b7c', { full: false })).toEqual([{ text: 'blob:null/0b7c', tone: 'strong' }])
   })
 })
+
+it('draws a text of many dots that is no name at once', () => {
+  const text = `a${'.a'.repeat(200)}:x`
+  const started = performance.now()
+  expect(formatAddress(text, { full: false }).map((part) => part.text).join('')).toContain('a.a.a')
+  expect(performance.now() - started).toBeLessThan(1000)
+})

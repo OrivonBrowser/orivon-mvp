@@ -233,6 +233,13 @@ describe('an address with no web link', () => {
     expect(webLinkFor('ipfs://vitalik.eth/\u0000')).toBeUndefined()
     expect(webLinkFor('ipfs://vitalik.eth/a\nb')).toBeUndefined()
   })
+
+  // The time must not double with each dot.
+  it('answers at once for an address of many dots that is no name', () => {
+    const started = performance.now()
+    expect(webLinkFor(`a${'.a'.repeat(200)}:x`)).toBeUndefined()
+    expect(performance.now() - started).toBeLessThan(1000)
+  })
 })
 
 describe('webLinkDiffering', () => {
