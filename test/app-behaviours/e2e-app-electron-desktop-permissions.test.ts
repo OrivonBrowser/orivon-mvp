@@ -183,8 +183,9 @@ it('[app:electron-badge-and-progress-mark-the-tab] app.setBadgeCount and win.set
 
 const toolsOpen = async (): Promise<boolean> => await app.evaluate(({ webContents }, origin) =>
   webContents.getAllWebContents().some((wc) => wc.getURL().startsWith(origin) && wc.isDevToolsOpened()), ORIGIN)
+// Closing one page's tools destroys their own page, which may come later in the list.
 const closeTools = async (): Promise<void> => {
-  await app.evaluate(({ webContents }, origin) => { for (const wc of webContents.getAllWebContents()) if (wc.getURL().startsWith(origin)) wc.closeDevTools() }, ORIGIN)
+  await app.evaluate(({ webContents }, origin) => { for (const wc of webContents.getAllWebContents()) if (!wc.isDestroyed() && wc.getURL().startsWith(origin)) wc.closeDevTools() }, ORIGIN)
   await expect.poll(toolsOpen).toBe(false)
 }
 
