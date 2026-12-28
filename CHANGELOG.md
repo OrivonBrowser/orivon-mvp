@@ -12,8 +12,11 @@ Each section below lists what that release carried; `[Unreleased]` is what has l
 
 ### Changed for apps
 
-What 0.2.0 and 0.2.1 already changed; the records come with their source. The lines on `orivon-shim` are new.
+What 0.2.0 and 0.2.1 already changed; the records come with their source. The lines on `orivon-shim` and the first three are new.
 
+- **`listener-takes-a-burst`**: new. A listener holds 511 connections the app has not read yet, where it held 64, and all of a site's listeners together no more than 512 less its open sockets; the rest are reset. Apps change nothing. Recheck: apps that serve many clients.
+- **`listening-app-tab-goes-on-to-loopback-pages`**: new. A tab that shows an app with a `tcp.listen` grant can go on to any other page on this computer. What the app's page may load from this computer's ports stays the same. Recheck: none.
+- **`routed-app-loads-from-a-server-that-answers-at-once`**: new. A file a page loads from a granted `https` host over a tunnel or a proxy no longer fails when the server answers very fast. Such a request ends after five minutes in which the server sends nothing, as one without a tunnel does. Recheck: apps that hold a silent request open over a tunnel.
 - **`orivon-shim`** 0.14.1, programs with threads: they no longer end by themselves on ARM computers, Macs with Apple's processors among them. An app that ships its own copy of the shim is built again to have it. Recheck: ports whose programs start threads.
 - **`orivon-shim`** 0.14.0, stricter answers: a path that ends in `/` is `ENOTDIR` for a file, two picks of one folder are one place, a socket's `blockList` is honoured, malformed HTTP and TLS answers end in an error, and a page of another site sends and sets `SameSite=None` cookies alone. Recheck: every port that bundles the shim.
 - **`orivon-shim`** 0.14.0, `inPage.sockets`, `inPage.devices` and `inPage.files` with a `size`: a page can serve a program's Unix sockets, feed its input devices and hand it files when it opens them. Apps change nothing. Recheck: none.
@@ -60,6 +63,10 @@ What 0.2.0 and 0.2.1 already changed; the records come with their source. The li
 ### Fixed
 
 - **An address with very many dots is read at once**, where it could keep the browser waiting.
+- **A tab that showed a program listening on this computer opens other pages again.** Another page on this computer was refused in that tab, however you went to it.
+- **An app that serves others takes 511 waiting connections**, as many as Node.js asks for. It took 64, and a burst of visitors past that was turned away.
+- **A click on Orivon's own pages is no longer lost.** Settings, Bookmarks, Profiles and Integrations could redraw while the button was down, and nothing happened.
+- **A request over a tunnel or a proxy no longer ends in "socket hang up"** when the server answers at once.
 
 ## [0.2.1] - 2026-12-28
 

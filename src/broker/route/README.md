@@ -8,6 +8,9 @@ Settings page's Test). [`proxy-upstream.ts`](proxy-upstream.ts) opens one connec
 person set for an app into `routeFor(key)`. [`routed-socket.ts`](routed-socket.ts) and
 [`routed-secure.ts`](routed-secure.ts) open a plain and a TLS stream through a route in the shape
 the broker hands an app.
+[`secured-stream.ts`](secured-stream.ts) does the TLS handshake over a stream a route opened, for every request Orivon sends with
+Node's own client or `undici`: such a stream is given to a request only once it is secure, because Node ends a request whose stream has bytes waiting
+and counts a handshake's.
 
 **What a route does to `orivon.net`.** For an app that has one, `connect`, `connectSecure`,
 `lookup` and `udp.send` go through the route and nothing else: no name is resolved on this

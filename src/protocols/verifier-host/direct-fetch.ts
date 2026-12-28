@@ -109,6 +109,11 @@ export function toWebHeaders (raw: Record<string, string | string[] | undefined>
   return headers
 }
 
+/** What a request that went quiet for too long is ended with, whether or not it was sent yet. */
+export function carriedNothing (label: string, hostname: string, idleTimeoutMs: number): Error {
+  return new Error(`${label} to ${hostname} carried no bytes for ${String(idleTimeoutMs)} ms`)
+}
+
 export interface NodeRequest {
   /** `https.request`, or `http.request` for a test fixture's plain-HTTP gateway. */
   readonly request: (options: RequestOptions, callback: (res: IncomingMessage) => void) => ClientRequest
@@ -162,7 +167,7 @@ export async function sendNodeRequest (send: NodeRequest): Promise<Response> {
       socket.destroy()
       fail(new DirectAnswerRefused(`${label} got 101 Switching Protocols`))
     })
-    req.once('timeout', () => { req.destroy(new Error(`${label} to ${hostname} carried no bytes for ${String(idleTimeoutMs)} ms`)) })
+    req.once('timeout', () => { req.destroy(carriedNothing(label, hostname, idleTimeoutMs)) })
     req.on('error', fail)
     // The last word: whatever ended the request without an answer or an error.
     req.once('close', () => { fail(new Error(`${label} to ${hostname} closed without an answer`)) })

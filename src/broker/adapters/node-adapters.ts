@@ -417,11 +417,12 @@ export function guardWaiting (socket: Socket, onClose: () => void): void {
 export const listenTcp: Listen = async (ranges: readonly PortRange[], signal, scope, taken, family, ownsIpv4, chosen) => {
   const { servers, address } = await bindTcpServer(ranges, signal, scope, {}, taken, family, ownsIpv4, chosen)
   const accepts = createAcceptQueue<Socket, DialedSocket>(wrapAccepted)
+  let hasRoom = (): boolean => true
 
   for (const bound of servers) {
     bound.on('connection', (socket) => {
       // A read already waiting takes it at once, with no queue to bound.
-      if (accepts.ended || (!accepts.reading && accepts.size >= LISTEN_ACCEPT_QUEUE_LIMIT)) { resetIncoming(socket); return }
+      if (accepts.ended || (!accepts.reading && (accepts.size >= LISTEN_ACCEPT_QUEUE_LIMIT || !hasRoom()))) { resetIncoming(socket); return }
       if (!accepts.reading) guardWaiting(socket, () => { accepts.drop(socket) })
       accepts.push(socket)
     })
@@ -444,5 +445,5 @@ export const listenTcp: Listen = async (ranges: readonly PortRange[], signal, sc
     await Promise.all(servers.map(closeServer))
   }
 
-  return { localAddress: address.address, localPort: address.port, accept: accepts.accept, destroy }
+  return { localAddress: address.address, localPort: address.port, accept: accepts.accept, destroy, waiting: { count: () => accepts.size, boundBy: (room) => { hasRoom = room } } }
 }

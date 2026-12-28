@@ -8,24 +8,18 @@ import { fail } from '../errors.js'
 
 /**
  * How many connections one listening socket holds that the app has not
- * claimed before it refuses new ones outright, rather than queueing them
- * without limit.
+ * claimed yet; a further one is reset. 511 is the backlog Node.js asks the
+ * system for, so a server in a tab takes the burst it takes natively.
  *
- * NOT THE SPECIFICATION'S OS-LEVEL BACKPRESSURE, and this is a real
- * deviation, flagged rather than smoothed over. handle-contracts.md's
- * conformance item 7 wants the OS listen backlog itself to apply pressure
- * once the app stops reading `connections` -- but vanilla Node `net` accepts
- * a connection and fires `'connection'` unconditionally the moment the OS
- * hands one over; there is no public API to defer the `accept()` syscall
- * itself independent of app readiness (checked against Node's own `lib/
- * net.js`, not assumed -- `pauseOnConnect` pauses an accepted SOCKET's data
- * flow, not the listener's accept loop). This bound is the fallback that
- * keeps an unread `connections` stream from pinning unbounded memory in the
- * main process regardless: past it, a new arrival is reset rather than
- * queued -- see ../README.md, Design notes, for the full reasoning and the
- * open question this is filed under.
+ * A QUEUE IN THE BROKER, NOT THE SYSTEM'S BACKLOG (handle-contracts.md,
+ * conformance item 7): Node's `net` accepts a connection the moment the
+ * system has one and offers no way to put that off (`pauseOnConnect` pauses
+ * the accepted socket's data, not the accepting). So an app that never reads
+ * `connections` costs the main process this many idle sockets, and what one
+ * origin's listeners hold together is bounded by `WaitingConnections`
+ * (../listen-contracts.ts).
  */
-export const LISTEN_ACCEPT_QUEUE_LIMIT = 64
+export const LISTEN_ACCEPT_QUEUE_LIMIT = 511
 
 /**
  * What a pending or future `accept()` resolves to for a given CloseReason --

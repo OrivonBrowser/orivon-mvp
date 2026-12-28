@@ -1,20 +1,25 @@
-// Holds the redraws that arrive from elsewhere while the page must keep its nodes: a row being dragged is a node
-// the pointer is moving, and a redraw would replace it under the gesture. The latest redraw asked for runs once
+// Holds the redraws that arrive while the page must keep its nodes: a row being dragged or a button being pressed
+// (press-hold.ts) is a node under the pointer, and a redraw would replace it under the gesture. The latest redraw asked for runs once
 // the last hold is released; one asked for with nothing held runs at once.
+
+export type Release = (later?: (flush: () => void) => void) => void
 
 export class RedrawGate {
   private holds = 0
   private pending: (() => void) | null = null
 
-  /** Holds redraws until the returned release is called. Releasing twice releases once. */
-  hold (): () => void {
+  /**
+   * Holds redraws until the returned release is called. Releasing twice releases once. `later` puts off the redraw that waited, and
+   * no other: one asked for after the release runs at once, in its place.
+   */
+  hold (): Release {
     this.holds += 1
     let released = false
-    return () => {
+    return (later = (flush) => { flush() }) => {
       if (released) return
       released = true
       this.holds -= 1
-      this.flush()
+      later(() => { this.flush() })
     }
   }
 
@@ -28,6 +33,7 @@ export class RedrawGate {
       this.pending = draw
       return
     }
+    this.pending = null
     draw()
   }
 

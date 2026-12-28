@@ -5,6 +5,8 @@ import { coalesce } from '../shared/coalesce.js'
 import { h, replaceChildren } from '../shared/dom.js'
 import { bookmarkIcon, moreIcon, plusIcon } from '../shared/icons.js'
 import * as selection from '../shared/list-selection.js'
+import { holdWhilePressed } from '../shared/press-hold.js'
+import { RedrawGate } from '../shared/redraw-gate.js'
 import { closeRowMenu, openRowMenu } from '../shared/row-menu.js'
 import { createActions } from './actions.js'
 import { installDrag } from './drag.js'
@@ -37,11 +39,14 @@ const bodyHost = h('div', { className: 'body-host' })
 const pane = h('div', { className: 'list-scroll' }, bodyHost)
 
 let reloadWanted = false
+/** For the redraws no click asked for: leaving the edit form saves it, and a change made elsewhere is pushed. */
+const gate = new RedrawGate()
+holdWhilePressed(gate)
 
 const busy = (): boolean => state.editing !== null || document.querySelector('.scrim') !== null || document.body.classList.contains('dragging')
 
 function settle (): void {
-  if (reloadWanted && !busy()) { reloadWanted = false; void refresh().then(() => { render() }) }
+  if (reloadWanted && !busy()) { reloadWanted = false; void refresh().then(() => { gate.request(render) }) }
 }
 
 const focusRow = (): void => { (rowElement(bodyHost, state.focusId) ?? bodyHost.querySelector<HTMLElement>('.bm-row[data-id]'))?.focus() }
@@ -97,7 +102,7 @@ async function saveEdit (id: string, title: string, url: string | null): Promise
 function stopEditing (): void {
   if (state.editing === null) return
   state.editing = null
-  void refresh().then(() => { render(true); settle() })
+  void refresh().then(() => { gate.request(() => { render(true) }); settle() })
 }
 
 const rowActions: RowActions = {
@@ -286,7 +291,7 @@ installDrag({
 // A change from elsewhere (the bar, the star, another window) shows up here too, never under a form being typed in.
 const reloadOnPush = coalesce(() => {
   if (document.visibilityState !== 'visible' || busy()) { reloadWanted = true; return }
-  void refresh().then(() => { render() })
+  void refresh().then(() => { gate.request(render) })
 }, 150)
 onEvent((topic) => { if (topic === 'bookmarks.changed') reloadOnPush() })
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && reloadWanted) settle() })

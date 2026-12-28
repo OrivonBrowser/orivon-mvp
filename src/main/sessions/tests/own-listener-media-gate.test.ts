@@ -2,12 +2,12 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 interface Registered {
   readonly filter: { urls: string[], types: string[] }
-  readonly run: (details: { url: string, resourceType: string }, current: object) => Promise<object>
+  readonly run: (details: { url: string, resourceType: string, frame?: { url: string, parent: null } }, current: object) => Promise<object>
 }
 const registered = vi.hoisted(() => ({ runs: [] as Registered[] }))
 
 vi.mock('electron', () => ({ webContents: { fromId: vi.fn() } }))
-vi.mock('../../../loader/electron/serve.js', () => ({ forEachAppSession: vi.fn(), holdsListenGrant: vi.fn(async () => false) }))
+vi.mock('../../../loader/electron/serve.js', () => ({ forEachAppSession: vi.fn(), holdsListenGrant: vi.fn(async () => true) }))
 vi.mock('../website-sessions.js', () => ({ forEachWebsiteSession: vi.fn() }))
 vi.mock('../web-request-owner.js', () => ({
   webRequestOwnerFor: () => ({
@@ -34,5 +34,22 @@ describe('a loopback image or media request the gate cannot judge', () => {
     const { run } = registered.runs[0]!
     const answer = await run({ url: 'https://example.com/a.png', resourceType: 'image' }, { marker: 2 })
     expect(answer).toEqual({ marker: 2 })
+  })
+})
+
+describe('a request to a loopback port that the page of an app that listens does not hold', () => {
+  const verdictOf = async (resourceType: string): Promise<object> => {
+    const { installOwnListenerMediaGate } = await import('../own-listener-media-gate.js')
+    installOwnListenerMediaGate({} as never, () => ({ embed: { holdsListenerSync: () => false } }) as never)
+    const { run } = registered.runs[0]!
+    return await run({ url: 'http://127.0.0.1:9999/', resourceType, frame: { url: 'http://127.0.0.1:8000/', parent: null } }, { marker: 3 })
+  }
+
+  it.each(['image', 'media', 'subFrame', 'xhr', 'other'])('is cancelled as %s', async (resourceType) => {
+    expect(await verdictOf(resourceType)).toEqual({ marker: 3, cancel: true })
+  })
+
+  it('is passed on when it is where the tab goes', async () => {
+    expect(await verdictOf('mainFrame')).toEqual({ marker: 3 })
   })
 })

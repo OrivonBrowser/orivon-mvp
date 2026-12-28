@@ -7,6 +7,17 @@ import type { PortRange, TakenPort } from './policy/bind.js'
 import type { DialedSocket } from './broker-contracts.js'
 
 /**
+ * The connections a listener holds that the app has not claimed: they are no
+ * handles yet, so the handle table does not count them. `boundBy` gives the
+ * listener a second bound beside its own, asked at each arrival: what the
+ * origin may hold over all its listeners (./capabilities/waiting-room.ts).
+ */
+export interface WaitingConnections {
+  readonly count: () => number
+  readonly boundBy: (hasRoom: () => boolean) => void
+}
+
+/**
  * A listening TCP server's own side of the `Listen` contract below: what
  * `orivon.net.listen` needs beyond the handle bookkeeping `createBroker`
  * supplies once the server is registered.
@@ -32,6 +43,8 @@ export interface ListenedServer {
   readonly localPort: number
   accept(): Promise<DialedSocket | null>
   readonly destroy: DestroyResource
+  /** Absent only on a listener that queues nothing of its own, as a test's stand-in. */
+  readonly waiting?: WaitingConnections
 }
 
 /**

@@ -13,22 +13,32 @@ export function indexView (items: ReadonlyArray<IndexItem | 'separator'>): PageV
   const types = typeFacts(items)
   const scroll: ShelfScroll = { left: 0 }
   let shelf: Shelf | undefined
+  /** The version of the cards the shelf shows (`PackagesFeed.version`). */
+  let shelfVersion = -1
+  let section: HTMLElement | undefined
   let drawnWith: PageContext | undefined
 
   return {
     render: (root, _place, ctx) => {
       drawnWith = ctx
-      shelf?.dispose()
       const groups = indexGroups(items, ctx.snapshot)
-      shelf = packageShelf(ctx, types, scroll)
       // Unpacked is where folders are loaded for testing, not a kind of integration: the count leaves it out, as it leaves out Health.
       const kinds = (groups[0] ?? []).filter((item) => item.place.view !== 'unpacked').length
-      const section = h('section', { className: 'pwo-section pwo-types' },
+      const tiles = [
         h('div', { className: 'pwo-sech' }, h('h2', { className: 'cond', id: 'pwo-types-h', textContent: 'Integration types' }), h('span', { textContent: `${String(kinds)} types` })),
-        typeTiles(groups, ctx))
-      section.setAttribute('aria-labelledby', 'pwo-types-h')
-      replaceChildren(root, h('div', { className: 'pwo-index' }, shelf.element, section))
-      shelf.restore()
+        typeTiles(groups, ctx)
+      ]
+      // A change main announced that no card shows leaves the shelf as it stands: it may be moving under the wheel.
+      if (ctx.keepRows && shelf !== undefined && section !== undefined && shelfVersion === ctx.packages.version) replaceChildren(section, ...tiles)
+      else {
+        shelf?.dispose()
+        shelf = packageShelf(ctx, types, scroll)
+        shelfVersion = ctx.packages.version
+        section = h('section', { className: 'pwo-section pwo-types' }, ...tiles)
+        section.setAttribute('aria-labelledby', 'pwo-types-h')
+        replaceChildren(root, h('div', { className: 'pwo-index' }, shelf.element, section))
+        shelf.restore()
+      }
       // The cards are read while the index is on show: a change that arrives meanwhile draws once more.
       void ctx.packages.refresh().then((changed) => { if (changed) ctx.repaint() })
     },
@@ -45,8 +55,9 @@ export function indexView (items: ReadonlyArray<IndexItem | 'separator'>): PageV
       if (ctx !== undefined) {
         void ctx.packages.refresh().then((changed) => {
           if (!changed || drawnWith !== ctx) return
-          if (ctx.packages.marksOnly) shelf?.showMarks(ctx.packages.cards)
-          else ctx.repaint()
+          if (!ctx.packages.marksOnly) { ctx.repaint(); return }
+          shelf?.showMarks(ctx.packages.cards)
+          shelfVersion = ctx.packages.version
         })
       }
       return true
