@@ -1,7 +1,8 @@
 // A page that fails to load gets a sheet over its tab that says so: why, the address, the error's name and Try again.
 // A server that comes back loads with nothing pressed, or on Try again; a form sent to a server that was down is not
-// sent again; a page that loads, an HTTP error page with a body of its own and the
-// tab's next navigation leave no sheet.
+// sent again; a page that loads, an HTTP error page with a body of its own and the tab's next navigation leave no
+// sheet. A failure that may be Orivon's also offers Report this problem, which opens the report form at that failure;
+// an ordinary unreachable web site is the site's problem and does not.
 import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import type { ElectronApplication, Page } from 'playwright'
@@ -158,6 +159,39 @@ it('leaves no sheet on an HTTP error page, and takes it away when the tab goes s
     await visit(app, chrome, `${server.origin}/`)
     await delay(ABSENCE_SETTLE_MS)
     expect(await sheetShown(app)).toBe(false)
+  } finally {
+    await closeElectron(app)
+  }
+}, QA_TEST_TIMEOUT_MS)
+
+const reportForm = (app: ElectronApplication): Page | undefined => app.windows().find((w) => w.url().startsWith('orivon://report/problem/') && !w.isClosed())
+
+it('offers Report this problem only for a failure that may be Orivon\'s, and opens the report form at that problem', async () => {
+  const { app, chrome } = await launchShell()
+  try {
+    // An ordinary unreachable web site is the site's problem: Try again alone.
+    await clickAddressBarRetrying(chrome, 'https://unresolvable.invalid/')
+    expect(await waitFor(async () => await sheetSays(app, 'ERR_NAME_NOT_RESOLVED'))).toBe(true)
+    expect(await sheetPage(app)?.locator('.load-error .btn').allTextContents()).toEqual(['Try again'])
+
+    // A port Chromium refuses has no words in the sheet's table, so the sheet says only that something went wrong: Orivon may be at fault.
+    await clickAddressBarRetrying(chrome, 'http://127.0.0.1:1/')
+    expect(await waitFor(async () => await sheetSays(app, 'ERR_UNSAFE_PORT'))).toBe(true)
+    const sheet = sheetPage(app) as Page
+    expect(await sheet.locator('.sheet-title').textContent()).toBe('This page couldn\'t be loaded')
+    expect(await sheet.locator('.load-error .btn').allTextContents()).toEqual(['Report this problem', 'Try again'])
+    expect(await waitForKeyboardAt(app, 'overlay=load-error')).toBe(true)
+    expect(await sheet.evaluate(() => document.activeElement?.textContent)).toBe('Try again')
+
+    await sheet.click('.load-error .btn:has-text("Report this problem")')
+    expect(await waitFor(() => reportForm(app) !== undefined)).toBe(true)
+    const form = reportForm(app) as Page
+    await form.waitForSelector('#report-what')
+    const id = form.url().replace('orivon://report/problem/', '')
+    expect(id).toMatch(/^[0-9a-f]{16}$/)
+    // The list of problems is read after the form is drawn.
+    let chosen = ''
+    expect(await waitFor(async () => { chosen = await form.inputValue('#report-crash'); return chosen === id }), `chosen ${chosen}, asked ${id}`).toBe(true)
   } finally {
     await closeElectron(app)
   }

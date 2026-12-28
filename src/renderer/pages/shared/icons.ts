@@ -2,13 +2,13 @@
 // Settings' own sidebar mark, and History's header/empty-state/remove marks.
 // Built on the shared primitives (./svg-primitives.js, also used by the
 // chrome's own icons.ts) so every hand-drawn icon in Orivon is assembled the
-// same way (code-guidelines.md Rule 3) -- never a copy of another
-// application's icon set, and never an icon font.
+// same way (code-guidelines.md Rule 3) -- drawn for these pages, except
+// gripIcon and gearIcon, hand-ported from lucide, and never an icon font.
 import { circle, line, path, rect, svg } from './svg-primitives.js'
 
 /** A 24x24 outline icon, sized by CSS (`.icon`) rather than an attribute, so a
  * caller can make one bigger (a page header) or smaller (a nav row) with one class. */
-function icon (build: (el: SVGSVGElement) => void): SVGSVGElement {
+export function icon (build: (el: SVGSVGElement) => void): SVGSVGElement {
   const el = svg('0 0 24 24')
   el.classList.add('icon')
   build(el)
@@ -27,19 +27,14 @@ function polygon (sides: number, radius: number, startAngle: number): string {
   return `${points.join(' ')} Z`
 }
 
-/** Settings' own mark: a ring with the sidebar's title beside it, and the
- * "Appearance" row's own icon shares no shape with it (rays vs. a split circle),
- * so the two are never mistaken for one another next to each other. */
+/** Settings' own mark, a toothed cog: lucide's `settings` (ISC licence, https://lucide.dev), its path hand-ported onto this file's attributes. The
+ * "Appearance" row's own icon shares no shape with it (a split circle), so the two are never mistaken for one another next to each other. */
 export function gearIcon (): SVGSVGElement {
   return icon((el) => {
-    el.append(circle(12, 12, 3))
-    for (let tooth = 0; tooth < 8; tooth += 1) {
-      const angle = (tooth * Math.PI) / 4
-      el.append(line(
-        Number((12 + Math.cos(angle) * 6.5).toFixed(2)), Number((12 + Math.sin(angle) * 6.5).toFixed(2)),
-        Number((12 + Math.cos(angle) * 9.5).toFixed(2)), Number((12 + Math.sin(angle) * 9.5).toFixed(2))
-      ))
-    }
+    el.append(
+      path('M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z', '2'),
+      circle(12, 12, 3)
+    )
   })
 }
 
@@ -96,6 +91,25 @@ export function developerIcon (): SVGSVGElement {
 
 export function infoIcon (): SVGSVGElement {
   return icon((el) => { el.append(circle(12, 12, 9), line(12, 11, 12, 16.5), line(12, 7.5, 12, 7.5)) })
+}
+
+/** A beetle seen from above, for the section about reporting a problem. */
+export function bugIcon (): SVGSVGElement {
+  return icon((el) => {
+    el.append(
+      path('m8 2 1.88 1.88', '2'),
+      path('M14.12 3.88 16 2', '2'),
+      path('M9 7.13v-1a3.003 3.003 0 1 1 6 0v1', '2'),
+      path('M12 20c-3.3 0-6-2.7-6-6v-3a4 4 0 0 1 4-4h4a4 4 0 0 1 4 4v3c0 3.3-2.7 6-6 6', '2'),
+      path('M12 20v-9', '2'),
+      path('M6.53 9C4.6 8.8 3 7.1 3 5', '2'),
+      path('M6 13H2', '2'),
+      path('M3 21c0-2.1 1.7-3.9 3.8-4', '2'),
+      path('M20.97 5c0 2.1-1.6 3.8-3.5 4', '2'),
+      path('M22 13h-4', '2'),
+      path('M17.2 17c2.1.1 3.8 1.9 3.8 4', '2')
+    )
+  })
 }
 
 export function clockIcon (): SVGSVGElement {
@@ -158,6 +172,10 @@ export function activityIcon (): SVGSVGElement {
 
 export function chevronRightIcon (): SVGSVGElement {
   return icon((el) => { el.append(path('M9 18l6-6-6-6', '2')) })
+}
+
+export function chevronLeftIcon (): SVGSVGElement {
+  return icon((el) => { el.append(path('M15 18l-6-6 6-6', '2')) })
 }
 
 export function chevronDownIcon (): SVGSVGElement {
@@ -261,6 +279,11 @@ export function panelLeftIcon (): SVGSVGElement {
   return icon((el) => { el.append(rect(3, 3, 18, 18, 2), path('M9 3v18', '2')) })
 }
 
+/** The AI agent: a four-pointed spark with a small one beside it. */
+export function agentIcon (): SVGSVGElement {
+  return icon((el) => { el.append(path('M10 3l1.9 5.6L17.5 10.5l-5.6 1.9L10 18l-1.9-5.6L2.5 10.5l5.6-1.9z', '2'), path('M19 3v4M17 5h4', '2'), path('M19 17v4M17 19h4', '2')) })
+}
+
 export function puzzleIcon (): SVGSVGElement {
   return icon((el) => {
     el.append(path('M19.4 7.9c-.05.32.06.65.29.88l1.57 1.57a2.4 2.4 0 0 1 0 3.4l-1.6 1.6a1 1 0 0 1-.84.28c-.47-.07-.8-.48-.97-.93a2.5 2.5 0 1 0-3.2 3.2c.45.17.86.5.93.97a1 1 0 0 1-.28.84l-1.6 1.6a2.4 2.4 0 0 1-3.4 0l-1.57-1.57a1 1 0 0 0-.88-.29c-.49.07-.84.5-1.02.97a2.5 2.5 0 1 1-3.24-3.24c.47-.18.9-.53.97-1.02a1 1 0 0 0-.29-.88L2.7 13.7a2.4 2.4 0 0 1 0-3.4l1.53-1.53c.24-.24.58-.35.92-.3.51.08.88.53 1.07 1.01a2.5 2.5 0 1 0 3.26-3.26c-.48-.2-.93-.56-1.01-1.07-.05-.34.06-.68.3-.92L10.3 2.7a2.4 2.4 0 0 1 3.4 0l1.57 1.57c.23.23.56.34.88.29.49-.07.84-.5 1.02-.97a2.5 2.5 0 1 1 3.24 3.24c-.47.18-.9.53-.97 1.02z', '2'))
@@ -359,5 +382,19 @@ export function typeIcon (): SVGSVGElement {
 export function languagesIcon (): SVGSVGElement {
   return icon((el) => {
     el.append(path('M5 8l6 6', '2'), path('M4 14l6-6 2-3', '2'), path('M2 5h12', '2'), path('M7 2h1', '2'), path('M22 22l-5-10-5 10', '2'), path('M14 18h6', '2'))
+  })
+}
+
+/** Two columns of three dots, the grip a list row is dragged by: lucide's `grip-vertical` (ISC licence, https://lucide.dev). */
+export function gripIcon (): SVGSVGElement {
+  return icon((el) => {
+    el.append(circle(9, 12, 1), circle(9, 5, 1), circle(9, 19, 1), circle(15, 12, 1), circle(15, 5, 1), circle(15, 19, 1))
+  })
+}
+
+/** An octagon with a bar and a dot inside, the mark of a severe risk: it reads as a stop sign where a colour alone would not. */
+export function stopIcon (): SVGSVGElement {
+  return icon((el) => {
+    el.append(path(polygon(8, 10, Math.PI / 8), '2'), line(12, 7.5, 12, 12.5), line(12, 16, 12.01, 16))
   })
 }

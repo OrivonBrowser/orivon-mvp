@@ -1,9 +1,9 @@
 // An `orivon:open?u=<target>` link handed to the browser by another program: what it may name, and the address it opens.
 // The text is untrusted input from outside the process, so every check fails closed and nothing here throws. Pure.
-import { BUILTIN_ADDRESSES } from '../../protocols/builtin.js'
+import { MAX_ADDRESS_NAME, MAX_QUALIFIER_DIGITS, ADDRESSES } from '../../protocols/address.js'
 
 export interface OrivonLink {
-  /** What would be typed in the address bar: `name.eth/path` or `name.og/path`, `ipfs://<name>/path` or `ipns://<name>/path`. */
+  /** What would be typed in the address bar: `name.eth/path` or `name.og/path`, or the address of a scheme an integration claims, `<scheme>://<name>/path`. */
   readonly target: string
   /** An id of the shape `FLAVOUR_ID`; absent when the link carries none, or one that is malformed or repeated. */
   readonly flavour?: string
@@ -21,8 +21,9 @@ const LINK_FORM = /^orivon:(?:\/\/open\/?|open)\?(.*)$/
 /** Whitespace, controls, bidirectional and invisible formatting, surrogates and unassigned or private-use code points, and the characters a path must not hold. */
 const FORBIDDEN_IN_TARGET = /[\p{Cc}\p{Cf}\p{Cs}\p{Co}\p{Cn}\p{Z}\\"<>]/u
 const SCHEME = /^([A-Za-z][A-Za-z0-9+.-]*):/
-const ADDRESS_SCHEMES: ReadonlySet<string> = new Set(['ipfs', 'ipns'])
-const NAME_SHAPE = /^[A-Za-z0-9._~-]{1,253}$/
+const NAME_SHAPE = new RegExp(`^[A-Za-z0-9._~-]{1,${String(MAX_ADDRESS_NAME)}}$`)
+/** What a claimed scheme's name may end in: a colon and digits, a qualifier the integration reads itself. */
+const QUALIFIED_NAME_SHAPE = new RegExp(`^[A-Za-z0-9._~-]{1,${String(MAX_ADDRESS_NAME)}}:[0-9]{1,${String(MAX_QUALIFIER_DIGITS)}}$`)
 const NAME_LABEL = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/
 /** A path segment that climbs or stays, as the URL parser reads it, and an escape of a separator or a dot that survived the one decoding. */
 const DOT_SEGMENT = /^(?:\.|\.\.|%2e|\.%2e|%2e\.|%2e%2e)$/i
@@ -50,28 +51,32 @@ function pathIsSafe (rest: string): boolean {
   return !path.split('/').some((segment) => DOT_SEGMENT.test(segment))
 }
 
-/** The target, in its one spelling, when it is a name under a built-in resolver's top-level domain (`.eth`, `.og`) or an ipfs:// or ipns:// address. */
+/** Whether a link of `scheme` may reach the browser from another program: an integration claims the scheme now, and not for one site's pages alone. */
+export const isOpenedFromOutside = (scheme: string): boolean => ADDRESSES.claimedSchemes().some((claim) => claim.scheme === scheme && claim.onlyFrom === undefined)
+
+/** The target, in its one spelling, when it is a name under a built-in resolver's top-level domain (`.eth`, `.og`) or the address of a scheme an installed or built-in integration claims now: the claims are read when the link is, since they come and go while the browser runs. */
 function canonicalTarget (target: string): string | undefined {
   if (target === '' || FORBIDDEN_IN_TARGET.test(target)) return undefined
   const scheme = SCHEME.exec(target)?.[1]?.toLowerCase()
   if (scheme !== undefined) {
-    if (!ADDRESS_SCHEMES.has(scheme)) return undefined
+    // A claim limited to one site's tabs is that site's own address, not one another program may hand to the browser.
+    if (!isOpenedFromOutside(scheme)) return undefined
     const match = /^[^:]+:\/\/([^/?#]+)([/?#][^]*)?$/.exec(target)
     const name = match?.[1]
     const rest = match?.[2] ?? ''
-    if (name === undefined || !NAME_SHAPE.test(name) || !pathIsSafe(rest)) return undefined
+    if (name === undefined || !(NAME_SHAPE.test(name) || QUALIFIED_NAME_SHAPE.test(name)) || !pathIsSafe(rest)) return undefined
     const canonical = `${scheme}://${name}${rest}`
-    return BUILTIN_ADDRESSES.servedUrl(canonical) === undefined ? undefined : canonical
+    return ADDRESSES.servedUrl(canonical) === undefined ? undefined : canonical
   }
   const match = /^([^/?#]+)([/?#][^]*)?$/.exec(target)
   const host = match?.[1]?.toLowerCase()
   const rest = match?.[2] ?? ''
-  if (host === undefined || BUILTIN_ADDRESSES.nameOrigin(host) === undefined || !pathIsSafe(rest)) return undefined
+  if (host === undefined || ADDRESSES.nameOrigin(host) === undefined || !pathIsSafe(rest)) return undefined
   const labels = host.split('.')
   return labels.length >= 2 && labels.every((label) => NAME_LABEL.test(label)) ? `${host}${rest}` : undefined
 }
 
-/** What the link names, or undefined when it is not an `orivon:open` link or names anything but a `.eth` or `.og` name, an ipfs:// address or an ipns:// address. */
+/** What the link names, or undefined when it is not an `orivon:open` link or names anything but a `.eth` or `.og` name or the address of a scheme an integration claims now. */
 export function parseOrivonLink (text: string): OrivonLink | undefined {
   if (typeof text !== 'string' || text.length > MAX_ORIVON_LINK || !LINK_ALPHABET.test(text)) return undefined
   // The scheme is read in any case, as every scheme is; the action after it is `open` and nothing else.
@@ -99,7 +104,7 @@ export function parseOrivonLink (text: string): OrivonLink | undefined {
 export function openableOrivonLink (text: string): { readonly url: string, readonly flavour?: string } | undefined {
   const link = parseOrivonLink(text)
   if (link === undefined) return undefined
-  const served = BUILTIN_ADDRESSES.servedUrl(link.target)
+  const served = ADDRESSES.servedUrl(link.target)
   let url: string
   try {
     url = served ?? new URL(`https://${link.target}`).toString()
@@ -109,13 +114,24 @@ export function openableOrivonLink (text: string): { readonly url: string, reado
   return link.flavour === undefined ? { url } : { url, flavour: link.flavour }
 }
 
-/** The addresses that the `orivon:` links among `argv` open, in order, at most `limit`. Every other argument is skipped. */
-export function orivonLinkAddresses (argv: readonly string[], limit = 8): string[] {
+/**
+ * The address a link of a scheme an integration serves opens (`<scheme>://<name>/<path>`) when the computer hands it to the browser as its app for the
+ * scheme. It is read as the target of an `orivon:open` link is, by the same rules and under the same claims, so a scheme nothing serves now, or one
+ * held for a site's pages alone, is refused; any other link is undefined.
+ */
+export function openableSchemeLink (text: string): string | undefined {
+  if (typeof text !== 'string' || text.length > MAX_ORIVON_LINK || !LINK_ALPHABET.test(text) || !SCHEME.test(text)) return undefined
+  const target = canonicalTarget(text)
+  return target === undefined ? undefined : ADDRESSES.servedUrl(target)
+}
+
+/** The addresses that the links among `argv` that another program hands over open, in order, at most `limit`: `orivon:` links and links of a scheme an integration serves. Every other argument is skipped. */
+export function handedLinkAddresses (argv: readonly string[], limit = 8): string[] {
   const urls: string[] = []
   for (const argument of argv) {
     if (urls.length >= limit) break
-    const open = openableOrivonLink(argument)
-    if (open !== undefined) urls.push(open.url)
+    const open = openableOrivonLink(argument)?.url ?? openableSchemeLink(argument)
+    if (open !== undefined) urls.push(open)
   }
   return urls
 }

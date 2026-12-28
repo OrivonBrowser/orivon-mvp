@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import {
-  CATALOGUE, CI_WORKFLOW, CONTRACT, capabilityKinds, checkCatalogue, findSuiteSwitches, findTests, findUnrecordedChanges, jobText, parseCatalogue, parseCoverage
+  CATALOGUE, CI_WORKFLOW, CONTRACT, OFFICIAL_DIR, capabilityKinds, checkCatalogue, findUnrecordedChanges, jobText, officialCodes, parseCatalogue, parseCodeCoverage, parseCoverage
 } from '../app-behaviours.mjs'
 
 const HEADER = '| Id | Behaviour | Apps | Ports | Proven by |\n|---|---|---|---|---|\n'
@@ -13,6 +13,9 @@ const spec = (name: string): string => `[\`test/${name}\`](../../test/${name})`
 /** The contract a fixture gets unless it brings its own: one kind, which the default coverage table covers. */
 const DEFAULT_CONTRACT = "export type CapabilityKind =\n  | 'fs'\n\nexport interface Next {}\n"
 const DEFAULT_COVERAGE = '\n## Capability coverage\n\n| Capability | Rows |\n|---|---|\n| `fs` | not covered: a fixture |\n'
+/** The module a fixture gets unless it brings its own, and the line the default code coverage gives it. */
+const DEFAULT_MODULE = { [`${OFFICIAL_DIR}/x-0-1.json`]: '{ "code": "X_0_1", "groups": {} }\n' }
+const DEFAULT_CODE_COVERAGE = '\n## Standard code coverage\n\n| Code | Rows |\n|---|---|\n| `X_0_1` | not covered: a fixture |\n'
 const kindsOf = (...kinds: string[]): string => `export type CapabilityKind =\n${kinds.map((kind) => `  /** doc */\n  | '${kind}'`).join('\n')}\n\nexport interface Next {}\n`
 
 const WORKFLOW = [
@@ -32,7 +35,9 @@ const WORKFLOW = [
 const fixture = (catalogue: string, files: Record<string, string> = {}, workflow = WORKFLOW): string => {
   const root = mkdtempSync(join(tmpdir(), 'orivon-behaviours-'))
   const withCoverage = catalogue.includes('## Capability coverage') ? catalogue : catalogue + DEFAULT_COVERAGE
-  const all: Record<string, string> = { [CATALOGUE]: withCoverage, [CI_WORKFLOW]: workflow, [CONTRACT]: DEFAULT_CONTRACT, ...files }
+  const withCodes = withCoverage.includes('## Standard code coverage') ? withCoverage : withCoverage + DEFAULT_CODE_COVERAGE
+  const modules = Object.keys(files).some((path) => path.startsWith(`${OFFICIAL_DIR}/`)) ? {} : DEFAULT_MODULE
+  const all: Record<string, string> = { [CATALOGUE]: withCodes, [CI_WORKFLOW]: workflow, [CONTRACT]: DEFAULT_CONTRACT, ...modules, ...files }
   for (const [path, body] of Object.entries(all)) {
     mkdirSync(join(root, dirname(path)), { recursive: true })
     writeFileSync(join(root, path), body)
@@ -75,45 +80,6 @@ describe('parseCatalogue', () => {
   it('does not let a unit test prove an entry on its own', () => {
     const { problems } = parseCatalogue(row('a-b', '[`x`](../../src/broker/tests/x.test.ts)'))
     expect(problems.join()).toContain('proven by no e2e spec')
-  })
-})
-
-describe('findTests', () => {
-  it('reads plain, gated, skipped and template-string titles with their modifiers and lines', () => {
-    const source = [
-      "it('plain', () => {})",
-      "it.skipIf(!ORDINARY_BUILD)(",
-      "  'gated',",
-      '  async () => {}',
-      ')',
-      "test.skip('off', () => {})",
-      'it(`tpl`, () => {})'
-    ].join('\n')
-    expect(findTests(source)).toEqual([
-      { title: 'plain', modifiers: '', line: 1, dynamic: false },
-      { title: 'gated', modifiers: '.skipIf(!ORDINARY_BUILD)', line: 3, dynamic: false },
-      { title: 'off', modifiers: '.skip', line: 6, dynamic: false },
-      { title: 'tpl', modifiers: '', line: 7, dynamic: false }
-    ])
-  })
-
-  it('keeps a nested call inside a skipIf condition as one modifier', () => {
-    expect(findTests("it.skipIf(!existsSync(join(a, 'b')))('x', () => {})")[0]?.modifiers).toBe(".skipIf(!existsSync(join(a, 'b')))")
-  })
-
-  it('does not count a call inside a comment or a string, or flags an interpolating title', () => {
-    const source = [
-      "// it('[app:a] in a line comment', () => {})",
-      "/* it('[app:b] in a block comment', () => {}) */",
-      "const text = \"it('[app:c] in a string', () => {})\"",
-      "it('[app:d] real', () => {})",
-      "it(`[app:e] ${x ? 'a' : 'b'} templated`, () => {})"
-    ].join('\n')
-    expect(findTests(source).map((t) => [t.title.slice(0, 9), t.dynamic])).toEqual([['[app:d] r', false], ['[app:e] $', true]])
-  })
-
-  it('finds a suite-level switch', () => {
-    expect(findSuiteSwitches("describe.skip('x', () => {})\ndescribe('y', () => {})")).toEqual(['describe.skip'])
   })
 })
 
@@ -325,5 +291,95 @@ describe('capability coverage in checkCatalogue', () => {
     const root = fixture(rows, proving)
     rmSync(join(root, CONTRACT))
     expect(checkCatalogue(root).problems.join()).toContain(`could not read ${CONTRACT}`)
+  })
+})
+
+describe('parseCodeCoverage', () => {
+  it('reads each backticked code with the ids that prove it, or its not-covered reason, and stops at the next section', () => {
+    const text = '# t\n\n## Standard code coverage\n\n| Code | Rows |\n|---|---|\n| `A_0_1` | `a-b`, `c-d` |\n| `B_0_1` | not covered: no page reaches `x-y` |\n\n## Something else\n\n| `C_0_1` | `e-f` |\n'
+    expect(parseCodeCoverage(text)).toEqual([
+      { code: 'A_0_1', ids: ['a-b', 'c-d'], covered: true, line: 7 },
+      { code: 'B_0_1', ids: [], covered: false, line: 8 }
+    ])
+    expect(parseCodeCoverage('no table')).toEqual([])
+  })
+
+  it('is not fooled by the capability table above it, and parseCoverage by the code table below', () => {
+    const text = '## Capability coverage\n\n| `fs` | `a-b` |\n\n## Standard code coverage\n\n| `A_0_1` | `c-d` |\n'
+    expect(parseCoverage(text).map((line) => line.kind)).toEqual(['fs'])
+    expect(parseCodeCoverage(text).map((line) => line.code)).toEqual(['A_0_1'])
+  })
+})
+
+describe('officialCodes', () => {
+  const module = (code: string): string => JSON.stringify({ code, groups: {}, errors: [{ code: 'invalid' }] })
+
+  it('reads the top-level code of every JSON file and nothing else in the folder', () => {
+    const root = fixture('', { [`${OFFICIAL_DIR}/a-0-1.json`]: module('A_0_1'), [`${OFFICIAL_DIR}/b-0-1.json`]: module('B_0_1'), [`${OFFICIAL_DIR}/index.ts`]: "export const x = '\"code\": \"NOT_A_MODULE\"'\n" })
+    expect(officialCodes(root)).toEqual({ codes: ['A_0_1', 'B_0_1'], problems: [] })
+  })
+
+  it('reports a folder it cannot read, a file that is not JSON and a file with no code', () => {
+    expect(officialCodes(join(fixture(''), 'nowhere')).problems.join()).toContain(`could not read ${OFFICIAL_DIR}`)
+    const root = fixture('', { [`${OFFICIAL_DIR}/bad-0-1.json`]: '{ not json', [`${OFFICIAL_DIR}/none-0-1.json`]: '{ "groups": {} }', [`${OFFICIAL_DIR}/empty-0-1.json`]: '{ "code": "" }' })
+    const { codes, problems } = officialCodes(root)
+    expect(codes).toEqual([])
+    expect(problems).toHaveLength(3)
+    expect(problems.join('\n')).toContain('bad-0-1.json: not valid JSON')
+    expect(problems.join('\n')).toContain('none-0-1.json: has no "code"')
+  })
+
+  it('reports a folder with no module in it', () => {
+    const root = fixture('', { [`${OFFICIAL_DIR}/index.ts`]: 'export {}\n' })
+    expect(officialCodes(root).problems.join()).toContain('holds no module')
+  })
+})
+
+describe('standard code coverage in checkCatalogue', () => {
+  const rows = HEADER + row('a-b', spec('e2e-plain.test.ts'))
+  const proving = { 'test/e2e-plain.test.ts': PROVING('a-b') }
+  const table = (lines: string[]): string => `\n## Standard code coverage\n\n| Code | Rows |\n|---|---|\n${lines.join('\n')}\n`
+  const modules = (...codes: string[]): Record<string, string> => Object.fromEntries(codes.map((code) => [`${OFFICIAL_DIR}/${code.toLowerCase().replaceAll('_', '-')}.json`, JSON.stringify({ code })]))
+
+  it('passes when every module has a line naming rows or a reason', () => {
+    const root = fixture(rows + table(['| `A_0_1` | `a-b` |', '| `B_0_1` | not covered: browser-only, no page reaches it |']), { ...proving, ...modules('A_0_1', 'B_0_1') })
+    expect(checkCatalogue(root)).toMatchObject({ ok: true, problems: [] })
+  })
+
+  it('fails a module with no line, so a new JSON file needs one', () => {
+    const root = fixture(rows + table(['| `A_0_1` | `a-b` |']), { ...proving, ...modules('A_0_1', 'NEW_0_1') })
+    const joined = checkCatalogue(root).problems.join('\n')
+    expect(joined).toContain('holds a module for `NEW_0_1`')
+    expect(joined).toContain('Standard code coverage')
+  })
+
+  it('fails a line for a code no module defines, a row that does not exist, a bare line and a repeated code', () => {
+    const root = fixture(rows + table(['| `GHOST_0_1` | `a-b` |', '| `A_0_1` | `no-such-row` |', '| `B_0_1` | |', '| `B_0_1` | `a-b` |']), { ...proving, ...modules('A_0_1', 'B_0_1') })
+    const joined = checkCatalogue(root).problems.join('\n')
+    expect(joined).toContain('`GHOST_0_1` is not the code of a module')
+    expect(joined).toContain('names `no-such-row`')
+    expect(joined).toContain('`B_0_1` names no row')
+    expect(joined).toContain('`B_0_1` has two lines')
+  })
+
+  it('fails a line that cites a row which is itself not covered', () => {
+    const root = fixture(rows + row('shaky', 'not covered: nothing proves it') + table(['| `A_0_1` | `shaky` |']), { ...proving, ...modules('A_0_1') })
+    expect(checkCatalogue(root).problems.join('\n')).toContain('names `shaky`, which is not a proven row')
+  })
+
+  it('does not read the code table as catalogue rows', () => {
+    const root = fixture(rows + table(['| `A_0_1` | `a-b` |']), { ...proving, ...modules('A_0_1') })
+    expect(checkCatalogue(root).entries.map((entry) => entry.id)).toEqual(['a-b'])
+  })
+
+  it('fails a catalogue with no code table at all, naming every module', () => {
+    const root = fixture(rows + '\n## Capability coverage\n\n| Capability | Rows |\n|---|---|\n| `fs` | not covered: a fixture |\n\n## Standard code coverage\n', { ...proving, ...modules('A_0_1') })
+    expect(checkCatalogue(root).problems.join('\n')).toContain('holds a module for `A_0_1`')
+  })
+
+  it('fails when the modules folder cannot be read', () => {
+    const root = fixture(rows, proving)
+    rmSync(join(root, OFFICIAL_DIR), { recursive: true })
+    expect(checkCatalogue(root).problems.join()).toContain(`could not read ${OFFICIAL_DIR}`)
   })
 })

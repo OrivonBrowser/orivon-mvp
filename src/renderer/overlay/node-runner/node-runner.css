@@ -1,0 +1,10 @@
+/* The node runner's sheet: a head with the integration's name, the status of its host and Close, and a body the runner page is laid over. */
+
+body[data-overlay='node-runner-sheet'] .runner-sheet { box-sizing: border-box; display: flex; flex-direction: column; gap: 12px; height: 100vh; padding: 16px 18px 18px; }
+body[data-overlay='node-runner-sheet'] .runner-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+body[data-overlay='node-runner-sheet'] .runner-heading { min-width: 0; }
+body[data-overlay='node-runner-sheet'] .runner-title { margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+body[data-overlay='node-runner-sheet'] .runner-status { margin: 2px 0 0; color: var(--wink-dim); font-size: 12.5px; }
+body[data-overlay='node-runner-sheet'] .runner-close { flex: none; }
+body[data-overlay='node-runner-sheet'] .runner-body { box-sizing: border-box; flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center; border: 1px solid var(--wborder); border-radius: 8px; }
+body[data-overlay='node-runner-sheet'] .runner-message { margin: 0; padding: 0 16px; color: var(--wink-dim); font-size: 13px; text-align: center; }

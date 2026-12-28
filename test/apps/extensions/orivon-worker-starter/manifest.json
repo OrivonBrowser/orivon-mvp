@@ -1,0 +1,14 @@
+{
+  "manifest_version": 3,
+  "name": "Orivon E2E Worker Starter",
+  "version": "1.0.0",
+  "description": "Fixture extension for test/integrations/e2e-use-extension-worker.test.ts: an isolated content script that starts a blob: worker and a data: worker on the page's origin and reports what each one is handed.",
+  "content_scripts": [
+    {
+      "matches": ["<all_urls>"],
+      "js": ["isolated.js"],
+      "run_at": "document_idle"
+    }
+  ],
+  "host_permissions": ["<all_urls>"]
+}

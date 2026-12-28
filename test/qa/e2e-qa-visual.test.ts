@@ -10,8 +10,7 @@
 // Run: npm run qa:visual      First run on a machine records baselines;
 //      ORIVON_QA_UPDATE_BASELINES=1 re-records after an intended change.
 
-import { mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { rmSync, writeFileSync } from 'node:fs'
 import { writeFile } from 'node:fs/promises'
 import { createRequire } from 'node:module'
 import { join } from 'node:path'
@@ -22,8 +21,8 @@ import { focusWebContents, underVirtualDisplay } from '../support/focus-helpers.
 import { clickAddressBarRetrying, runPhase } from '../support/e2e-helpers.js'
 import { assertNoElectronSurvivors, closeElectron } from '../support/launch-electron.mjs'
 import { answerQuestion, noNativeDialogs, readQuestion, stubNativeDialogs, waitQuestion } from '../support/question-support.js'
-import { html, launchShell, QA_TEST_TIMEOUT_MS, startServer, visit, type FixtureServer } from '../support/qa-helpers.js'
-import { captureState, checkState, panelFits, popupSized, prepareWindow, SCHEMES, type Check, type Rect, type StateSpec } from '../support/qa-visual.js'
+import { html, launchShell, QA_TEST_TIMEOUT_MS, startServer, systemTempFolder, visit, type FixtureServer } from '../support/qa-helpers.js'
+import { captureState, checkState, linkBubbleShown, panelFits, popupSized, prepareWindow, SCHEMES, type Check, type Rect, type StateSpec } from '../support/qa-visual.js'
 import { ABSENCE_SETTLE_MS, delay, evaluateRetrying, findChrome, findViewShowing, popoverShown, waitFor, waitForTab } from '../support/smoke-helpers.mjs'
 import { fuseFilePath, readFileProtocolFuse } from '../../src/main/local-files/file-fuse.js'
 
@@ -36,9 +35,6 @@ const PAGE_QUESTION_ORIGIN: Rect = { x: 190, y: 78, width: 240, height: 20 }
 
 /** The site popup's header, which names the fixture's origin and so its port. */
 const SITE_INFO_ORIGIN_LINE: Rect = { x: 224, y: 86, width: 220, height: 22 }
-
-/** Settings > Web3's line saying how old the light client's shipped checkpoint is: it reads a day more each day. */
-const CHECKPOINT_AGE: Rect = { x: 700, y: 586, width: 440, height: 24 }
 
 const MANIFEST = JSON.stringify({
   orivonApiVersion: 0,
@@ -93,6 +89,11 @@ async function openInternal (app: ElectronApplication, chrome: Page, name: strin
 
 const dashboardOf = (app: ElectronApplication): Page | undefined => app.windows().find((w) => w.url().endsWith('/newtab/index.html'))
 
+/** A virtual display leaves its own pointer over the middle of the new tab, which lights the tile under it: park the page's pointer where nothing is drawn. */
+async function parkNewTabPointer (app: ElectronApplication): Promise<void> {
+  await (dashboardOf(app) as Page).mouse.move(1230, 420)
+}
+
 it('prepareWindow sets the size the window keeps even when called the moment the shell is up', async () => {
   const { app } = await launchShell()
   try {
@@ -109,16 +110,22 @@ it('prepareWindow sets the size the window keeps even when called the moment the
 }, QA_TEST_TIMEOUT_MS)
 
 /** The Settings page draws all its rows again whenever one of its parts reports (the tunnel, the profiles, the sites), and a redraw drops the scroll and detaches the row. So the row is scrolled to once the page has been quiet for half a second, from the page itself, which holds no element across a redraw. */
-async function scrollToTunnelRow (settings: Page, rowId = 'row-route-kind'): Promise<void> {
-  await settings.evaluate(async (id) => {
+async function scrollToTunnelRow (settings: Page, target: { readonly group?: string, readonly row?: string } = {}): Promise<void> {
+  await settings.evaluate(async ({ group, row }) => {
     await new Promise<void>((resolve) => {
       let timer = setTimeout(done, 500)
       const watching = new MutationObserver(() => { clearTimeout(timer); timer = setTimeout(done, 500) })
       function done (): void { watching.disconnect(); resolve() }
       watching.observe(document.body, { subtree: true, childList: true, characterData: true, attributes: true })
     })
-    ;(document.getElementById(id) as (HTMLElement & { scrollIntoViewIfNeeded?: () => void }) | null)?.scrollIntoViewIfNeeded?.()
-  }, rowId)
+    if (group !== undefined) {
+      const heading = Array.from(document.querySelectorAll('h3.group-label')).find((candidate) => candidate.textContent === group)
+      if (heading === undefined) throw new Error(`no group heading ${group}`)
+      heading.scrollIntoView({ block: 'start' })
+      return
+    }
+    ;(document.getElementById(row ?? 'row-route-kind') as (HTMLElement & { scrollIntoViewIfNeeded?: () => void }) | null)?.scrollIntoViewIfNeeded?.()
+  }, target)
 }
 
 for (const scheme of SCHEMES) {
@@ -129,8 +136,9 @@ for (const scheme of SCHEMES) {
         expect(await waitFor(() => dashboardOf(app) !== undefined)).toBe(true)
         await (dashboardOf(app) as Page).waitForLoadState('load')
         await (dashboardOf(app) as Page).waitForSelector('html[data-settled="1"]')
+        await parkNewTabPointer(app)
         await state(check, app, `dashboard-startup-${scheme}`, {
-          expected: 'New-tab dashboard: wallpaper, the Orivon mark and name, a search box, then an "Orivon Featured" row of five tiles (Explore, WebTorrent, ASGARDEX, Ledger Wallet, The Lounge) that have icons and labels, with no other block under it; a small pill button with a bug icon and the text "Report a bug" in the bottom right corner of the page, over no tile, which in a window too short for the rows comes after the last row; in a window too short for the rows, the lower part is cut at the window edge and scrolls; one tab titled "New Tab" in the strip; toolbar with back, forward and reload dimmed.',
+          expected: 'New-tab dashboard: wallpaper, the Orivon mark and name, a search box, then an "Orivon Featured" row of six tiles (Explore, Orivon Store, WebTorrent, ASGARDEX, Ledger Wallet, The Lounge) that have icons and labels, the Orivon Store one a white shopping bag with a plus on a teal square, then a "Widgets" heading with the one dim sentence "No widgets yet. Web3sites can offer widgets: add one from the site\'s info panel." under it, and no other block under that; a small pill button with a bug icon and the text "Report a bug" in the bottom left corner of the page, under the rows and over none of them; in a window too short for the rows, the lower part is cut at the window edge and scrolls; one tab titled "New Tab" in the strip; toolbar with back and forward dimmed and reload enabled. No tile is lit as if the pointer were on it.',
           action: 'Launched a fresh profile and waited for the dashboard to load and draw its rows.'
         })
 
@@ -161,8 +169,9 @@ for (const scheme of SCHEMES) {
 
         await chrome.click('#web3-score-btn')
         expect(await popupSized(app, 'overlay=web3-score')).toBe(true)
+        await parkNewTabPointer(app)
         await state(check, app, `web3-score-card-${scheme}`, {
-          expected: 'A card under the shield at the left of the address bar, headed "Web3 Score" beside a grey shield: one sentence on what the shield shows, then four rows, Level 1 to Level 4, each with a shield in its colour (red, orange, yellow, green), a Web2, Web2.5, Web2.5 or Web3 mark and one line of meaning; a note led by a gray "Web?" mark on a Level 2 site no provider has scored yet; a note on which levels this computer checks, and two links, "Choose a score provider" and "How scores work". Nothing is cut and the card sits inside the window.',
+          expected: 'A card under the shield at the left of the address bar, headed "Web3 Score" beside a grey shield: one sentence on what the shield shows, then four rows, Level 1 to Level 4, each with a shield in its colour (red, orange, yellow, green), a Web2, Web2.5, Web2.5 or Web3 mark and one line of meaning; one note under the rows, "Orivon checks Levels 1 and 2 on this computer. Levels 3 and 4 come from the score provider you choose; until it has judged a site, the mark reads" followed by a small gray "Web?" mark and a full stop; and two links, "Choose a score provider" and "How scores work". Nothing is cut and the card sits inside the window. No tile of the row behind the card is lit as if the pointer were on it.',
           action: 'Clicked the shield button on the new tab.'
         })
         await chrome.click('#web3-score-btn')
@@ -176,7 +185,7 @@ for (const scheme of SCHEMES) {
         await tabList.waitForSelector('#tunnel-switch-nym')
         expect(await popupSized(app, '/site-info/')).toBe(true)
         await state(check, app, `tunnel-list-new-tab-${scheme}`, {
-          expected: 'The popup under the tunnel button on the new tab, headed "Tunnels", with a two-part control under the heading, "This tab" (selected) and "Browser-wide", and no address under the heading. The selected panel lists two tunnels, "Nym" with its logo and "Your proxy" with the generic tunnel icon, each with a switch that is off, one sentence under them that says to pick a tunnel and every site opened in this tab goes through it, and an "Open Tunnels settings" link; nothing is cut off, and the popup sits inside the window. The tunnel button at the right end of the address pill is open (pressed) and plain.',
+          expected: 'The popup under the tunnel button on the new tab, headed "Tunnels", with a two-part control under the heading, "This tab" (selected) and "Browser-wide", and no address under the heading. The selected panel lists two tunnels, "Nym" with its logo and "Your proxy" with the generic tunnel icon, each with a switch that is off (the Nym switch wears a focus ring), a small underlined "Test" link under the Nym row, a row under the Your proxy row made of the word "Address", a text field reading 127.0.0.1:9050 and a "Save" button, one sentence "Pick a tunnel for the sites you open in this tab, until it closes." and an "Open Tunnels settings" link; nothing is cut off, and the popup sits inside the window. The tunnel button at the right end of the address pill is open (pressed) and plain, and the pill is outlined in purple because it holds the focus.',
           action: 'Clicked the tunnel button on the new tab and waited for its list to be drawn.'
         })
         await tabList.click('#tunnel-tab-browser')
@@ -191,7 +200,7 @@ for (const scheme of SCHEMES) {
 
         const settingsPage = await openInternal(app, chrome, 'settings')
         await state(check, app, `settings-page-${scheme}`, {
-          expected: 'orivon://settings is open in a new tab: a titled page with a navigation of sections and the selected section shown in full.',
+          expected: 'orivon://settings is open in a new tab: a titled page with a navigation of sections and the selected section shown in full. The address pill is outlined in purple, as it holds the focus, and carries the Web3 switch and the tunnel button at its right end.',
           action: 'Opened orivon://settings from the shell.'
         })
         await settingsPage.waitForSelector('#row-new-tab-background select')
@@ -205,10 +214,11 @@ for (const scheme of SCHEMES) {
           expected: 'orivon://history is open with its search box and buttons, and an empty-state message because nothing was visited.',
           action: 'Opened orivon://history on a fresh profile.'
         })
-        await openInternal(app, chrome, 'extensions')
+        const extensionsPage = await openInternal(app, chrome, 'settings', '/integrations/type/extension')
+        await extensionsPage.waitForSelector('.ext-view .empty-state')
         await state(check, app, `extensions-page-empty-${scheme}`, {
-          expected: 'orivon://extensions is open, titled, with an empty-state message because no extension is installed.',
-          action: 'Opened orivon://extensions on a fresh profile.'
+          expected: 'The Extensions type of orivon://settings/integrations is open: the Settings sidebar with its one line "Integrations" marked and a small orange dot at its right end (this run keeps the light client off), the link "Integrations" over the title "Extensions" with the count "0" and a puzzle icon beside it, the button "Add from a site..." at the right and the line under the title, the tabs "My extensions" and "Keyboard shortcuts", the "Developer mode" switch and the "Install from file" button, and under them no card but the empty state: a grey puzzle piece, the bold line "No extensions installed" and under it "Install one from a file on this computer.", since no extension is installed on a fresh profile that has not been given the extension the Default Extensions package carries and Orivon holds no built-in row for any extension.',
+          action: 'Opened the Extensions type of orivon://settings/integrations on a fresh profile.'
         })
 
         const view = await visit(app, chrome, `${server.origin}/`)
@@ -221,8 +231,9 @@ for (const scheme of SCHEMES) {
 
         await chrome.click('#web3-score-btn')
         expect(await waitFor(async () => await popoverShown(app, '/site-info/'))).toBe(true)
+        expect(await popupSized(app, '/site-info/')).toBe(true)
         await state(check, app, `site-info-popup-${scheme}`, {
-          expected: 'The popup under the shield button is headed "Web3 Score" with a back arrow, lists levels L1 to L4 with L1 marked for this plain website, and explains why; it overlays the page, sits inside the window and scrolls inside itself.',
+          expected: 'The popup under the shield button is headed "Web3 Score" with a back arrow, shows "Website level 1" with the levels L1 to L4 (L1 marked for this plain website) and why, then "Delivery level D1" with D1 to D3 (D1 marked) and the rows DDOC, Connections and Operations, which read "Not checked: this site is not kept offline" or "Not observed yet"; it overlays the page, reaches the foot of the window and scrolls inside itself, with a scrollbar at its right edge.',
           action: 'Clicked the shield button on the fixture page.',
           ignore: [FIXTURE_ADDRESS]
         })
@@ -245,7 +256,7 @@ for (const scheme of SCHEMES) {
         expect(await waitFor(async () => await popoverShown(app, '/networks/'))).toBe(true)
         expect(await popupSized(app, '/networks/')).toBe(true)
         await state(check, app, `networks-popup-${scheme}`, {
-          expected: 'The popup under the Available networks button, the network icon at the top right, is headed "Available networks" with one plain line under it, and lists four cards in order: Ethereum light client, IPFS node, Swarm node and Nym tunnel. Each has a status word, a switch at the right (the light client\'s off and dimmed in a test run), one sentence and, where a node runs, figures; none is cut off or overlaps, and the popup sits inside the window.',
+          expected: 'The popup under the Available networks button, the network icon at the top right, is headed "Available networks" with one plain line under it, and lists three node cards in order: Orivon\'s IPFS node (status "Off", its switch off), Swarm node (status "Needs setup", with the grey note "no Gnosis node.") and Nym tunnel (status "Asleep"). There is no Helios card: the row that is off draws none. Each card has a status word, a switch at the right, one sentence and, where a node runs, figures. Under them a heading "Integrations" with the grey line "Installed from a site, and not working now." and its first cards, each with a name, a type in grey, "Needs setup: no Ethereum node" in bold amber and an "Open in Integrations" button; the popup reaches the window foot with its own scrollbar at the right edge, the last card shown is cut there, nothing overlaps and the popup sits inside the window.',
           action: 'Closed the shield popup and clicked the Available networks button on the fixture page.',
           ignore: [FIXTURE_ADDRESS]
         })
@@ -306,27 +317,27 @@ for (const scheme of SCHEMES) {
     }
   }, QA_TEST_TIMEOUT_MS)
 
-  it(`Settings > Tunnels looks right on Nym and on an address (${scheme})`, async () => {
+  it(`Settings > Tunnels looks right on the default tunnel and on an address (${scheme})`, async () => {
     const { app, chrome } = await launchShell({ scheme, seedProfile: async (dir) => { writeFileSync(join(dir, 'settings.json'), JSON.stringify({ version: 2, values: {} })) } })
     try {
       await runPhase('visual states of Settings > Tunnels', async (check) => {
         const settings = await openInternal(app, chrome, 'settings', '/tunnels')
-        await settings.waitForSelector('#row-route-nym-status:has-text("Starts when")')
-        await scrollToTunnelRow(settings)
-        check('the default tunnel is Nym (built in); the Nym rows, the address row and a Test for each tunnel are all shown', (await settings.locator('#row-route-kind select').inputValue()) === 'nym' && await settings.locator('#row-route-nym-status').isVisible() && await settings.locator('#row-route-nym-privacy select').inputValue() === 'balanced' && await settings.locator('#row-route-proxy').isVisible() && await settings.locator('#row-route-nym-test button').isVisible() && await settings.locator('#row-route-proxy-test button').isVisible())
+        await settings.waitForSelector('#row-route-proxy')
+        await scrollToTunnelRow(settings, { group: 'Your proxy' })
+        check('the default tunnel is Nym; the address row and its Test are shown', (await settings.locator('#row-route-kind select').inputValue()) === 'nym' && await settings.locator('#row-route-proxy').isVisible() && await settings.locator('#row-route-proxy-test button').isVisible())
         await state(check, app, `settings-tunnel-nym-${scheme}`, {
-          expected: 'orivon://settings/tunnels is open under the heading "Tunnels" with the "Default tunnel" row showing the choice "Nym (built in)" and the "Send all of Orivon\'s traffic through the default tunnel" row, then a "Nym" group with a "Let Nym run" switch, a "Nym" row saying "Starts when an app that uses it connects.", a "Nym privacy" row with a choice showing "Balanced" and one sentence for each of Balanced and Strongest, and a "Test Nym" row with a Test button; then a "Your proxy" group with a "SOCKS5 address" row holding an empty text field whose placeholder is 127.0.0.1:9050 and a "Test your proxy" row whose Test button is greyed out.',
-          action: 'Opened orivon://settings/tunnels on a fresh profile and scrolled to the tunnel rows.'
+          expected: 'orivon://settings/tunnels is open with the Tunnels section selected, scrolled down towards the "Your proxy" group; the "Default tunnel" row, whose choice is the installed Nym tunnel, is checked in the page. The "Your proxy" group holds a "SOCKS5 address" row with an empty text field whose placeholder is 127.0.0.1:9050 and a "Test your proxy" row whose Test button is greyed out. Nothing is cut off or overlapping.',
+          action: 'Opened orivon://settings/tunnels on a fresh profile and scrolled to its Your proxy group.'
         })
         await settings.locator('#row-route-kind select').selectOption('socks5')
         await settings.waitForFunction(() => (document.querySelector('#row-route-kind select') as HTMLSelectElement | null)?.value === 'socks5')
         await scrollToTunnelRow(settings)
-        check('choosing the address as the default hides nothing: Nym\'s rows and the address row are all still shown', await settings.locator('#row-route-proxy input').isVisible() && await settings.locator('#row-route-nym-status').isVisible() && await settings.locator('#row-route-nym-privacy').isVisible())
+        check('choosing the address as the default hides nothing: the address row is still shown', await settings.locator('#row-route-proxy input').isVisible())
         await state(check, app, `settings-tunnel-address-${scheme}`, {
-          expected: 'The "Default tunnel" row shows "Your own SOCKS5 address"; every other row is still there, Nym\'s and the proxy\'s, because a site or app can use either whichever is the default; the "Test your proxy" Test button is greyed out while the address is empty.',
+          expected: 'orivon://settings/tunnels is open at its top. The "Default tunnel" row shows "Your own SOCKS5 address" in its drop-down, with a "Changed" chip after its name and a "Reset" link at the right of the drop-down; under it stand the "Send all of Orivon\'s traffic through the default tunnel" row with its switch off and the start of the "Use tunnel to run network nodes" row. The rows of the Your proxy group, which a site or app can use whichever tunnel is the default, lie below the window\'s foot and are checked in the page, not in this picture.',
           action: 'Chose "Your own SOCKS5 address" in the default tunnel row.'
         })
-        await scrollToTunnelRow(settings, 'row-route-separate-sign-ins')
+        await scrollToTunnelRow(settings, { row: 'row-route-separate-sign-ins' })
         check('the sign-ins row is on by default, so tunneled sites stay separate', await settings.locator('#row-route-separate-sign-ins input[type=checkbox]').isChecked())
         await state(check, app, `settings-tunnel-sign-ins-${scheme}`, {
           expected: 'In the "Sites and apps" group of orivon://settings/tunnels, a row "Keep tunneled sites separate" with a switch that is on, and under the label help text that says sites in a tunnel get their own sign-ins, that turning it off keeps the same accounts in tunneled tabs, and that turning it back on clears the cookies it kept the same from the tunnel profiles. The row sits above the "Sites and apps with their own tunnel setting" row; nothing is cut off or overlapping.',
@@ -345,13 +356,16 @@ for (const scheme of SCHEMES) {
         expect(await waitFor(() => app.windows().some((w) => w.url().includes('/intro/index.html')))).toBe(true)
         const intro = app.windows().find((w) => w.url().includes('/intro/index.html')) as Page
         await intro.waitForLoadState('load')
+        // Settled before Enter, so the capture runs on an idle page. The capture still has its own time budget, and a picture it drops is reported by the check below, not by the pixel diff.
+        expect(await waitFor(async () => { const page = dashboardOf(app); return page !== undefined && await page.locator('html[data-settled="1"]').count() === 1 && await page.locator('#featured-grid .tile').count() > 0 }, 30_000)).toBe(true)
         await intro.click('#enter')
         await intro.waitForSelector('#consent:not([hidden])')
         // The card rises in, the welcome scene softens out of focus and the browser's picture fades in over it: wait until all three have finished.
         expect(await waitFor(async () => Number(await intro.locator('.consent-card').evaluate((el) => getComputedStyle(el).opacity)) === 1 && await intro.locator('#welcome').evaluate((el) => getComputedStyle(el).filter) === 'blur(18px)' && Number(await intro.locator('#welcome').evaluate((el) => getComputedStyle(el).opacity)) === 0.4)).toBe(true)
         expect(await waitFor(async () => Number(await intro.locator('#behind').evaluate((el) => getComputedStyle(el).opacity)) === 1, 10_000)).toBe(true)
-        // What shows blurred behind is the new tab. The popup's picture of it is taken once the page says every row is drawn (`data-settled`), so wait for that and for the rows it names.
-        expect(await waitFor(async () => { const page = dashboardOf(app); return page !== undefined && await page.locator('html[data-settled="1"]').count() === 1 && await page.locator('#featured-grid .tile').count() > 0 })).toBe(true)
+        // What shows blurred behind is the browser as two pictures, its toolbar and the new tab: a state with one of them missing is a different page, so it is named here and not left to the pixels.
+        const pictures = await intro.locator('#behind img').count()
+        check('the toolbar and the new tab are both pictured behind the popup', pictures >= 2, `${String(pictures)} pictures`)
         check('neither of the two buttons has the focus', await intro.evaluate(() => document.activeElement?.tagName) === 'BODY')
         await state(check, app, `welcome-telemetry-popup-${scheme}`, {
           expected: 'Behind, the browser (its toolbar and the new-tab page) blurred past reading and dimmed, filling the whole window. In the middle, a rounded dark-indigo card: the round Orivon logo with a soft glow, the title "Support us for free through telemetry", a short paragraph that starts "Orivon is free, has no ads, and keeps your history on your computer", a panel of four short promises in two columns each with a small green check, a "See exactly what is sent" link with a chevron, and two pill buttons of the same size and look side by side, "Accept" and "Deny", neither filled more than the other. All text is readable and the card stays inside the window.',
@@ -360,7 +374,7 @@ for (const scheme of SCHEMES) {
         await intro.click('.consent-details summary')
         await intro.waitForSelector('.consent-details[open]')
         await state(check, app, `welcome-telemetry-details-${scheme}`, {
-          expected: 'The same popup with "See exactly what is sent" open: the chevron points up and a darker rounded panel of four short bullets sits under the link, inside the card; the card grew downwards with the buttons still under it, and if it no longer fits the window it scrolls rather than being cut.',
+          expected: 'The same popup with "See exactly what is sent" open: the chevron points up and a darker rounded panel of five short bullets sits under the link, inside the card; the card grew downwards with the buttons still under it, and if it no longer fits the window it scrolls rather than being cut.',
           action: 'Opened "See exactly what is sent" on the telemetry popup.'
         })
       })
@@ -420,7 +434,7 @@ for (const scheme of SCHEMES) {
         const fit = await panelFits(panel)
         check('the question card sits inside its view, uncut and unscrolled', fit.fits, fit.detail)
         await state(check, app, `update-question-${scheme}`, {
-          expected: 'A question panel floats over the page, directly under the address pill: the title "Orivon 99.0.0 is available", the message "You have" followed by the running version, and three buttons, Not now as plain text on the left, then Download from GitHub (the filled one) and Download from latest.orivonstack.eth, wrapping onto a second row if they do not fit in one. Every label is whole and readable, nothing is cut, and the page and toolbar stay visible around it.',
+          expected: 'A question panel floats over the page, directly under the address pill: the title "Orivon 99.0.0 is available", the message "You have" followed by the running version, and three buttons: on the first row, right of the middle of the card, "Not now" as an outlined button and "Download from GitHub" (the filled one) beside it, and on a second row "Download from latest.orivonstack.eth" as an outlined button, which did not fit beside the others. Every label is whole and readable, nothing is cut, and the page and toolbar stay visible around it.',
           action: 'Pointed the update check at a release newer than the running one, focused a fixture page and ran the check.',
           ignore: [FIXTURE_ADDRESS]
         })
@@ -438,9 +452,11 @@ for (const scheme of SCHEMES) {
       await runPhase('visual state of a narrow window', async (check) => {
         expect(await waitFor(() => dashboardOf(app) !== undefined)).toBe(true)
         await (dashboardOf(app) as Page).waitForLoadState('load')
+        await (dashboardOf(app) as Page).waitForSelector('html[data-settled="1"]')
+        await parkNewTabPointer(app)
         expect(findChrome(app)).toBeDefined()
         await state(check, app, `dashboard-800x600-${scheme}`, {
-          expected: 'At 800x600 the toolbar controls and the address bar all fit on one row with nothing cut or overlapping, the dashboard content stays centred and inside the window.',
+          expected: 'At 800x600 the toolbar controls and the address bar all fit on one row with nothing cut or overlapping, the dashboard content stays centred and inside the window. No tile is lit as if the pointer were on it.',
           action: 'Resized the window content to 800x600 on the dashboard.'
         }, { width: 800, height: 600 })
         await state(check, app, `dashboard-500x400-${scheme}`, {
@@ -504,7 +520,7 @@ for (const scheme of SCHEMES) {
         const grantFit = await panelFits(grant)
         check('the consent card sits inside its view, uncut and unscrolled', grantFit.fits, grantFit.detail)
         await state(check, app, `question-consent-${scheme}`, {
-          expected: 'A question panel floats over the page, directly under the address pill with its top edge crossing into the toolbar: a header naming the 127.0.0.1 origin that is asking, a message about what the app wants, a switch row for each permission the app asks for, all off, the claimed name of the app and, because this is the first question of the profile, the line "This is a desktop app. It needs more than a web page may have, so it asks you once." just above two readable buttons, Close as plain text and Grant all, the filled one. Text and buttons are fully inside the panel in this colour scheme, nothing is cut, and the page and toolbar stay visible around it.',
+          expected: 'A question panel floats over the page, directly under the address pill with its top edge crossing into the toolbar: a header naming the 127.0.0.1 origin that is asking, the message "This Web3site wants to:", a switch row for each permission the Web3site asks for, all off, with a small grey Low chip left of its switch, the claimed name of the Web3site and, because this is the first question of the profile, the line "This Web3site needs more than a web page may have, so it asks you once." just above two readable buttons, Close as plain text and Grant all, the filled one. Text and buttons are fully inside the panel in this colour scheme, nothing is cut, and the page and toolbar stay visible around it.',
           action: 'Typed the address of a loopback app that advertises a manifest and waited for its grant question to arm.',
           ignore: [FIXTURE_ADDRESS, CONSENT_ORIGIN_LINE]
         })
@@ -521,7 +537,7 @@ for (const scheme of SCHEMES) {
         const panel = app.windows().find((w) => w.url().includes('/site-info/'))
         expect(await waitFor(async () => (await panel?.$$('#report-problem'))?.length === 1)).toBe(true)
         await state(check, app, `site-info-report-problem-${scheme}`, {
-          expected: 'The popup under the key starts with the connection card row (the Web3 Score line inside it), then lists the app\'s permission row with its switch off, a "Permissions" group saying the site has not asked for anything with an "Add a permission..." row, then the Cookies and site data and Site settings rows, and last a row reading "Report a problem with this site" with a chevron at the right, in the same type, spacing and colours as the rows above it. The row is fully inside the popup, uncut, and readable in this colour scheme.',
+          expected: 'The popup under the key starts with the connection card row (the Web3 Score line inside it), then lists the app\'s permission row with its switch off, a "Permissions" group saying no permissions are set for this site, with an "Add a permission..." row, then the Cookies and site data and Site settings rows, and last a row reading "Report a problem with this site" with a chevron at the right, in the same type, spacing and colours as the rows above it. The row is fully inside the popup, uncut, and readable in this colour scheme.',
           action: 'Clicked the key on the consent fixture, whose manifest names where problems are reported.',
           ignore: [FIXTURE_ADDRESS, SITE_INFO_ORIGIN_LINE]
         })
@@ -556,7 +572,7 @@ for (const scheme of SCHEMES) {
   }, QA_TEST_TIMEOUT_MS)
 
   it.skipIf(!localFilesServed)(`a local file's question and its mark look right (${scheme})`, async () => {
-    const folder = realpathSync(mkdtempSync(join(tmpdir(), 'orivon-visual-local-')))
+    const folder = systemTempFolder('orivon-visual-local-')
     writeFileSync(join(folder, 'orivon.json'), MANIFEST)
     writeFileSync(join(folder, 'app.html'), '<!doctype html><meta charset="utf-8"><title>Local fixture</title><link rel="orivon-manifest" href="orivon.json"><body style="font:16px sans-serif;margin:32px"><h1>Local fixture</h1><p>A file on this computer.</p>')
     const { app, chrome } = await launchShell({ scheme })
@@ -574,7 +590,7 @@ for (const scheme of SCHEMES) {
         const grantFit = await panelFits(grant)
         check('the card sits inside its view, uncut and unscrolled', grantFit.fits, grantFit.detail)
         await state(check, app, `local-file-question-${scheme}`, {
-          expected: 'A question panel in the warning style floats under the address pill: a header with the path of a file on this computer, the title "Let a file on this computer use Orivon permissions?", a message saying Orivon cannot check files on the computer and that whoever can change the file can change what it does, a list with one row for storing files, and two buttons, Don\'t allow and Allow (press twice), the second the filled one. Text is fully inside the panel in this colour scheme and nothing is cut.',
+          expected: 'A question panel in the warning style floats under the address pill: a header with the path of a file on this computer, the title "Let a file on this computer use Orivon permissions?", a message saying Orivon cannot check files on the computer, that the file cannot be kept offline, and that whoever can change the file can change what it does, a list with one row for storing files, and two buttons, Don\'t allow and Allow (press twice), the second the filled one. Text is fully inside the panel in this colour scheme and nothing is cut.',
           action: 'Typed the path of an HTML file that links a manifest and waited for its question to arm.',
           ignore: [{ x: 240, y: 44, width: 400, height: 24 }, { x: 188, y: 78, width: 320, height: 20 }]
         })
@@ -712,15 +728,14 @@ window.share = (options) => navigator.mediaDevices.getDisplayMedia(options).then
         }, { width: 700, height: 600 })
 
         const web3 = await openInternal(app, chrome, 'settings', '/web3')
-        await web3.waitForSelector('#row-web3-forced-off')
-        const toggle = web3.locator('#row-web3-light-client input[type=checkbox]')
-        const stateLine = (await web3.locator('#row-web3-state .value').textContent()) ?? ''
-        check('Settings > Web3: the light-client switch is off and disabled while this run forces it off, and its state line is a sentence', await toggle.isDisabled() && !(await toggle.isChecked()) && /^[A-Z]/.test(stateLine) && !/^[a-z]+: /.test(stateLine), stateLine)
+        await web3.waitForSelector('#row-web3-servers .value')
+        // The Ethereum light client is a package's integration: its switch, its state, its servers and its restart are the package's own page, so Settings holds none of them.
+        const lightClientRows = await web3.evaluate((ids) => ids.filter((id) => document.querySelector(`#row-${id}`) !== null), ['web3-light-client', 'web3-forced-off', 'web3-state', 'web3-eth-servers', 'web3-eth-rpcs', 'web3-eth-beacon', 'web3-restart'])
+        check('Settings > Web3: no light-client switch, state line, server list or restart row is drawn, as the Ethereum light client\'s rows are its package\'s own page', lightClientRows.length === 0, lightClientRows.join(', '))
         check('the key and the site\'s Web2 pill stay away from a Settings page, which shows the Web3 / Web2 switch and the tunnel button instead', !(await chrome.locator('#site-permissions-btn').isVisible()) && !(await chrome.locator('#web3-mark').isVisible()) && await chrome.locator('#search-mode').isVisible() && await chrome.locator('#tunnel-btn').isVisible())
         await state(check, app, `settings-web3-${scheme}`, {
-          expected: 'orivon://settings/web3 is open with Web3 selected in the navigation. A light-client row shows its switch OFF and greyed out, labelled "Off for this run" because this run forces it off; the state row below it is a full sentence beginning with a capital letter, not a "code: value" pair. No key button sits in the address field; the Web3 / Web2 switch and the tunnel button are at its right end.',
-          action: 'Opened orivon://settings/web3 in a run that forces the light client off.',
-          ignore: [CHECKPOINT_AGE]
+          expected: 'orivon://settings/web3 is open with Web3 selected in the navigation. The first row, "Web3 Score providers", holds no text field and no Reset link: its help says the providers and their order are set in Integrations and the words "Change in Integrations, under Scores" stand at its right edge. No row for the Ethereum light client is drawn: no switch, no state line and no server list, because the Ethereum light client\'s own page holds them. No key button sits in the address field; the Web3 / Web2 switch and the tunnel button are at its right end.',
+          action: 'Opened orivon://settings/web3.'
         })
 
         const profiles = await openInternal(app, chrome, 'profiles')
@@ -735,7 +750,7 @@ window.share = (options) => navigator.mediaDevices.getDisplayMedia(options).then
         const links = await visit(app, chrome, `${server.origin}/links`)
         await prepareWindow(app)
         await links.hover('#next')
-        expect(await waitFor(async () => await app.evaluate(({ BaseWindow }) => (BaseWindow.getAllWindows()[0]?.contentView.children ?? []).some((child) => (child as unknown as { webContents?: { getURL: () => string } }).webContents?.getURL().includes('overlay=link-status') === true && child.getVisible() && child.getBounds().width > 0)))).toBe(true)
+        expect(await waitFor(async () => await linkBubbleShown(app))).toBe(true)
         expect(await popupSized(app, 'overlay=link-status')).toBe(true)
         await state(check, app, `link-bubble-${scheme}`, {
           expected: 'A page headed "Links page" with one link under it fills the page area. In its bottom-left corner, flush against the window\'s left and bottom edges, is a one-line bubble in the panel colour with a thin border along its top and right edges, a rounded top-right corner and square other corners, which reads the link\'s address (http://127.0.0.1:<port>/next-page) in secondary-colour text, whole and unclipped. The bubble is no wider than its text and covers no control.',

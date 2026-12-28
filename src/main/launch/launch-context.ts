@@ -2,17 +2,19 @@
 // session. A process is exactly one of them for its whole life, because one
 // process holds one broker, one grant ledger and one set of stores, all under
 // one data directory. Pure: reading the command line, and no more.
-import { join } from 'node:path'
+import { basename, dirname, isAbsolute, join } from 'node:path'
+import { isTunnelKind } from '../route/route-state.js'
+import type { TunnelKind } from '../route/route-state.js'
 
 /** `home` is where the default profile keeps what it keeps: the directory Electron chose for the app. Other profiles sit inside it. */
 export type Launch =
   | { readonly kind: 'default', readonly home: string, readonly dir: string }
   | { readonly kind: 'profile', readonly id: string, readonly home: string, readonly dir: string }
   /** `dir` is a fresh directory the session owns, made by the browser that opened it (with a copy of its settings in it); null when nothing made one. */
-  | { readonly kind: 'private', readonly home: string, readonly dir: string | null, readonly tunnel?: PrivateTunnel }
+  | { readonly kind: 'private', readonly home: string, readonly dir: string | null, readonly tunnel?: PrivateTunnel, readonly identity?: string }
 
-/** What a private session is forced to send everything through, from its first instant to its end. Absent: the session follows the settings it began with. */
-export type PrivateTunnel = 'nym'
+/** The key of the tunnel a private session is forced to send everything through, from its first instant to its end. Absent: the session follows the settings it began with. */
+export type PrivateTunnel = TunnelKind
 
 export const DEFAULT_PROFILE_ID = 'default'
 /** The shape of an id this browser made: twelve random lowercase hexadecimal characters, never a path. Checked before any path is built from one. */
@@ -22,6 +24,10 @@ const PROFILE_FLAG = '--orivon-profile='
 const PRIVATE_FLAG = '--orivon-private'
 const PRIVATE_DIR_FLAG = '--orivon-private-dir='
 const PRIVATE_TUNNEL_FLAG = '--orivon-private-tunnel='
+/** The opening profile's identity seed file, which a private session may open its integrations' sealed bytes with and never write: an absolute path the opener names, never one the session works out. */
+const PRIVATE_IDENTITY_FLAG = '--orivon-private-identity='
+const IDENTITY_FILE_NAME = 'seed.json'
+const IDENTITY_DIR_NAME = 'identity'
 /** What a package tagged for an app passes on its first launch (`../flavour/`): the id of an allowlisted app, never an address. */
 export const FLAVOUR_FLAG = '--orivon-flavour='
 
@@ -47,13 +53,18 @@ export function parseLaunch (command: readonly string[], home: string): LaunchPa
   // The bare switch and a value given as a separate argument are tunnel requests that name none, and are refused with the rest.
   const tunnels = argv.filter((argument) => argument === PRIVATE_TUNNEL_FLAG.slice(0, -1) || argument.startsWith(PRIVATE_TUNNEL_FLAG))
   if (tunnels.length > 0 && !isPrivate) return { ok: false, problem: 'a tunnel for the whole session is only for a private session' }
+  const identities = argv.filter((argument) => argument.startsWith(PRIVATE_IDENTITY_FLAG) || argument === PRIVATE_IDENTITY_FLAG.slice(0, -1))
+  if (identities.length > 0 && !isPrivate) return { ok: false, problem: 'an identity to open sealed bytes with is only for a private session' }
+  if (identities.length > 1) return { ok: false, problem: 'more than one identity was named' }
+  const identity = identities[0]?.slice(PRIVATE_IDENTITY_FLAG.length)
+  if (identity !== undefined && (!isAbsolute(identity) || basename(identity) !== IDENTITY_FILE_NAME || basename(dirname(identity)) !== IDENTITY_DIR_NAME)) return { ok: false, problem: 'the identity to open sealed bytes with must be the absolute path of an identity/seed.json' }
   if (isPrivate) {
     const dir = argv.find((argument) => argument.startsWith(PRIVATE_DIR_FLAG))?.slice(PRIVATE_DIR_FLAG.length)
     if (tunnels.length > 1) return { ok: false, problem: 'more than one tunnel was named' }
     const named = tunnels[0]?.slice(PRIVATE_TUNNEL_FLAG.length)
-    // A tunnel this build does not know is refused, never read as none: the session was asked to stay inside one.
-    if (named !== undefined && named !== 'nym') return { ok: false, problem: `"${named}" is not a tunnel a private session can be held to` }
-    return { ok: true, launch: { kind: 'private', home, dir: dir === undefined || dir === '' ? null : dir, ...(named === undefined ? {} : { tunnel: 'nym' as const }) } }
+    // A value that is no tunnel's key is refused, never read as none: the session was asked to stay inside one. Whether this browser holds the tunnel is asked when the session starts. The person's own address is not one.
+    if (named !== undefined && (!isTunnelKind(named) || named === 'socks5')) return { ok: false, problem: `"${named}" is not a tunnel a private session can be held to` }
+    return { ok: true, launch: { kind: 'private', home, dir: dir === undefined || dir === '' ? null : dir, ...(named === undefined ? {} : { tunnel: named }), ...(identity === undefined ? {} : { identity }) } }
   }
   const named = profiles[0]?.slice(PROFILE_FLAG.length)
   if (named === undefined || named === DEFAULT_PROFILE_ID) return { ok: true, launch: { kind: 'default', home, dir: home } }
@@ -70,9 +81,9 @@ export function flavourSwitch (command: readonly string[]): string | undefined {
 }
 
 /** The flags that start another process as `launch`, for the peer spawn. */
-export function flagsFor (launch: { kind: 'profile', id: string } | { kind: 'private', dir: string, tunnel?: PrivateTunnel }): string[] {
+export function flagsFor (launch: { kind: 'profile', id: string } | { kind: 'private', dir: string, tunnel?: PrivateTunnel, identity?: string }): string[] {
   if (launch.kind === 'profile') return [`${PROFILE_FLAG}${launch.id}`]
-  return [PRIVATE_FLAG, `${PRIVATE_DIR_FLAG}${launch.dir}`, ...(launch.tunnel === undefined ? [] : [`${PRIVATE_TUNNEL_FLAG}${launch.tunnel}`])]
+  return [PRIVATE_FLAG, `${PRIVATE_DIR_FLAG}${launch.dir}`, ...(launch.tunnel === undefined ? [] : [`${PRIVATE_TUNNEL_FLAG}${launch.tunnel}`]), ...(launch.identity === undefined ? [] : [`${PRIVATE_IDENTITY_FLAG}${launch.identity}`])]
 }
 
 const ADDRESS_ARGUMENT = /^https?:\/\//i

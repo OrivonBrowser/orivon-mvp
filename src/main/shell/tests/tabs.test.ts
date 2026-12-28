@@ -3,175 +3,27 @@ import { EventEmitter } from 'node:events'
 import { originFromUrl } from '../../../broker/policy/origin.js'
 import { partitionFor } from '../../../broker/grants/origin-hash.js'
 import type { SubsystemContext } from '../../registry.js'
+import {
+  additionalArgumentsOf, ctxWithRegisteredOrigins, createdViews, DASHBOARD_URL, electronMock, fakeBounds, fakeContentView, fakeCtx,
+  makeFakeWebContents, makeNewManager, partitionOf, resetFakes, served, serveMock, withStubbedFaviconFetch
+} from './tabs.test-helpers.js'
+import type { RecordedView } from './tabs.test-helpers.js'
 import { openWebContent } from '../../startup/web-ready.js'
 
 // Web pages may load: tab-open-web-ready.test.ts is the one that holds the gate shut.
 openWebContent()
 
-// tabs.ts imports WebContentsView directly from 'electron' at module scope --
-// outside a real Electron process this cannot even be imported without
-// mocking it first (same reasoning as src/preload/surface/tests/orivon.test.ts).
-// The fake webContents is a REAL EventEmitter, not a bag of vi.fn() no-ops:
-// the swap-on-navigate behaviour below depends on which view's listeners act
-// for the tab (a swapped-out view's 'destroyed' must not reach forgetTab(),
-// and a kept one's events must not reach the tab at all), and that is only
-// observable by actually emitting events through it.
-/** A tab's history as a list of URLs, which a test sets directly. Removing
- * the active entry is refused, as Electron refuses it. */
-interface FakeHistory {
-  entries: string[]
-  active: number
-  canGoBack: () => boolean
-  canGoForward: () => boolean
-  getActiveIndex: () => number
-  length: () => number
-  getEntryAtIndex: (index: number) => { url: string }
-  getAllEntries: () => Array<{ url: string, title: string }>
-  removeEntryAtIndex: (index: number) => boolean
-}
-
-interface FakeWebContents extends EventEmitter {
-  loadURL: ReturnType<typeof vi.fn>
-  isDestroyed: ReturnType<typeof vi.fn>
-  isLoading: ReturnType<typeof vi.fn>
-  getURL: ReturnType<typeof vi.fn>
-  getTitle: ReturnType<typeof vi.fn>
-  navigationHistory: FakeHistory
-  setWindowOpenHandler: ReturnType<typeof vi.fn>
-  ipc: { on: ReturnType<typeof vi.fn> }
-  close: ReturnType<typeof vi.fn>
-}
-
-function makeFakeHistory (): FakeHistory {
-  const history: FakeHistory = {
-    entries: [],
-    active: -1,
-    canGoBack: () => false,
-    canGoForward: () => false,
-    getActiveIndex: () => history.active,
-    length: () => history.entries.length,
-    getEntryAtIndex: (index) => ({ url: history.entries[index] ?? '' }),
-    getAllEntries: () => history.entries.map((url) => ({ url, title: '' })),
-    removeEntryAtIndex: (index) => {
-      if (index === history.active || index < 0 || index >= history.entries.length) return false
-      history.entries.splice(index, 1)
-      if (index < history.active) history.active--
-      return true
-    }
-  }
-  return history
-}
-
-interface RecordedView {
-  options: { webPreferences?: Record<string, unknown> }
-  webContents: FakeWebContents
-  setBounds: ReturnType<typeof vi.fn>
-  setVisible: ReturnType<typeof vi.fn>
-  setBackgroundColor: ReturnType<typeof vi.fn>
-}
-const createdViews: RecordedView[] = []
-
-function makeFakeWebContents (): FakeWebContents {
-  const emitter = new EventEmitter() as FakeWebContents
-  let destroyed = false
-  emitter.loadURL = vi.fn(async () => {})
-  emitter.isDestroyed = vi.fn(() => destroyed)
-  emitter.isLoading = vi.fn(() => false)
-  Object.assign(emitter, { isCurrentlyAudible: () => false, setAudioMuted: () => {} })
-  emitter.getURL = vi.fn(() => '')
-  emitter.getTitle = vi.fn(() => '')
-  emitter.navigationHistory = makeFakeHistory()
-  emitter.setWindowOpenHandler = vi.fn()
-  emitter.ipc = { on: vi.fn() }
-  // Real Electron destruction can fire 'destroyed' synchronously from
-  // close() -- mirrored here so a repartitionView() that forgot to strip
-  // the OLD view's listener FIRST would be caught by this test file, not
-  // just in a real launch.
-  emitter.close = vi.fn(() => { destroyed = true; emitter.emit('destroyed') })
-  return emitter
-}
-
-vi.mock('electron', () => ({
-  nativeTheme: { shouldUseDarkColors: false },
-  WebContentsView: vi.fn().mockImplementation(function (this: RecordedView, options: RecordedView['options'] & { webContents?: FakeWebContents }) {
-    this.options = options
-    // An adopted popup arrives with Chromium's own webContents.
-    this.webContents = options.webContents ?? makeFakeWebContents()
-    this.setBounds = vi.fn()
-    this.setVisible = vi.fn()
-    this.setBackgroundColor = vi.fn()
-    createdViews.push(this)
-  })
-}))
-
-// F35 regression test below needs to force fetchFaviconDataUrlCached to
-// reject on demand -- everything else keeps the real favicon-fetch.ts (pure
-// functions like pickFaviconUrl are exercised for real elsewhere in this
-// file's tab-creation flow).
-vi.mock('../../browsing/favicon-fetch.js', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('../../browsing/favicon-fetch.js')>()
-  return { ...actual, fetchFaviconDataUrlCached: vi.fn().mockResolvedValue(null) }
-})
-
-// ONLY a cache-served origin gets its own partition: mocked the same way
-// tab-view.test.ts does, since the real registry is a module-level Set this
-// file never populates otherwise.
-const { served } = vi.hoisted(() => ({ served: new Set<string>() }))
-vi.mock('../../../loader/electron/serve.js', () => ({
-  isOriginServedFromCacheSync: (origin: string) => served.has(origin)
-}))
+// The fakes, the mocks and the helpers these tests build on are in tabs.test-helpers.ts. The fake webContents is a
+// real EventEmitter, so the swap-on-navigate behaviour below is observed through the events it emits.
+vi.mock('electron', () => electronMock())
+vi.mock('../../browsing/favicon-fetch.js', async (importOriginal) => withStubbedFaviconFetch(await importOriginal<typeof import('../../browsing/favicon-fetch.js')>()))
+vi.mock('../../../loader/electron/serve.js', () => serveMock())
 
 const { TabManager } = await import('../tabs.js')
 const { fetchFaviconDataUrlCached } = await import('../../browsing/favicon-fetch.js')
+const newManager = makeNewManager(TabManager)
 
-const fakeContentView = { children: [] as unknown[], addChildView: vi.fn(), removeChildView: vi.fn() }
-const fakeBounds = { x: 0, y: 0, width: 800, height: 600 }
-const fakeCtx = {} as SubsystemContext
-const DASHBOARD_URL = 'http://localhost:5999/newtab/'
-
-function newManager (ctx: SubsystemContext = fakeCtx): InstanceType<typeof TabManager> {
-  return new TabManager(
-    fakeContentView as never,
-    () => fakeBounds,
-    vi.fn(),
-    DASHBOARD_URL,
-    ctx
-  )
-}
-
-function partitionOf (view: RecordedView): unknown {
-  return view.options.webPreferences?.['partition']
-}
-
-function additionalArgumentsOf (view: RecordedView): string[] | undefined {
-  return view.options.webPreferences?.['additionalArguments'] as string[] | undefined
-}
-
-/** A fake `SubsystemContext` for a caller-supplied set of ORIGINS THAT ARE
- * REAL INSTALLED APPS: registered with the broker (ADR-0017's app-tab fetch
- * flag) and served from the pinned cache (the only thing that earns a
- * partition) -- what a real install always does at once, so these tests
- * keep exercising one installed app rather than the two questions
- * separately. `tab-view.test.ts` is where the registered/cache-served
- * DISTINCTION itself is proven. */
-function ctxWithRegisteredOrigins (...origins: string[]): SubsystemContext {
-  const registered = new Set(origins)
-  for (const origin of origins) served.add(origin)
-  return {
-    // dropOrigin fires on every navigation and close (tab-view.ts's own
-    // origin-liveness tracking), whether or not a test cares -- a no-op
-    // default keeps that side effect harmless here; a test asserting on it
-    // supplies its own broker instead.
-    broker: { app: { isRegisteredSync: (origin: string) => registered.has(origin) }, dropOrigin: async () => {} }
-  } as unknown as SubsystemContext
-}
-
-beforeEach(() => {
-  createdViews.length = 0
-  served.clear()
-  fakeContentView.addChildView.mockClear()
-  fakeContentView.removeChildView.mockClear()
-})
+beforeEach(resetFakes)
 
 // Only an INSTALLED APP is isolated -- owner, 2026-09-15, resolving A109.
 // Every test that wants a partition therefore has to say which origins are
@@ -292,12 +144,14 @@ describe('TabManager -- navigate() swaps a view only when entering or leaving an
     expect(partitionOf(createdViews[1] as RecordedView)).toBe(expected)
   })
 
-  it('closes the OLD view\'s webContents when a swap leaves the default session -- no leaked WebContentsView per navigation', () => {
+  it('keeps the OLD view when a swap leaves the default session, and closes it with the tab -- no leaked WebContentsView per navigation', () => {
     const manager = newManager(ctxWithRegisteredOrigins('https://b.example'))
     const id = manager.createTab('https://a.example/')
     manager.navigate(id, 'https://b.example/')
-
-    expect((createdViews[0] as RecordedView).webContents.close).toHaveBeenCalledTimes(1)
+    const old = createdViews[0] as RecordedView
+    expect(old.webContents.loadURL).toHaveBeenLastCalledWith('about:blank')
+    manager.closeTab(id)
+    expect(old.webContents.close).toHaveBeenCalledTimes(1)
   })
 
   it('does NOT forget the tab when the OLD (swapped-out) view is destroyed -- the tab is not closing', () => {
@@ -540,13 +394,14 @@ describe('TabManager -- did-navigate repartitions a tab for a redirect, link, fo
     expect(createdViews).toHaveLength(1)
   })
 
-  it('closes the OLD view\'s webContents on a did-navigate-triggered swap -- no leaked WebContentsView', () => {
+  it('keeps the OLD view on a did-navigate-triggered swap, and closes it with the tab -- no leaked WebContentsView', () => {
     const manager = newManager(ctxWithRegisteredOrigins('https://b.example'))
-    manager.createTab('https://a.example/')
+    const id = manager.createTab('https://a.example/')
     const view = createdViews[0] as RecordedView
 
     view.webContents.emit('did-navigate', {}, 'https://b.example/')
-
+    expect(view.webContents.loadURL).toHaveBeenLastCalledWith('about:blank')
+    manager.closeTab(id)
     expect(view.webContents.close).toHaveBeenCalledTimes(1)
   })
 
@@ -560,159 +415,6 @@ describe('TabManager -- did-navigate repartitions a tab for a redirect, link, fo
     const state = manager.getState()
     expect(state.tabs.map((t) => t.id)).toContain(id)
     expect(state.tabs).toHaveLength(1)
-  })
-})
-
-// A page's sessionStorage lives in its view, so a tab that left an app and
-// came back in a fresh view found it empty: an OIDC login keeps its state
-// there across the trip to the provider, and could never complete. The
-// did-navigate events below are that trip's shape: the app sends the tab to
-// the provider, and the provider sends it back.
-describe('TabManager -- a tab coming back to an app it left gets the app\'s own view back', () => {
-  const APP = 'https://app.example'
-  const APP_PARTITION = partitionFor(APP)
-
-  /** An app tab that has left for the provider: [0] is the app's kept view, [1] the provider's. */
-  function leftForProvider (ctx = ctxWithRegisteredOrigins(APP)): { manager: InstanceType<typeof TabManager>, id: string, app: RecordedView, provider: RecordedView } {
-    const manager = newManager(ctx)
-    const id = manager.createTab(`${APP}/start`)
-    const app = createdViews[0] as RecordedView
-    app.webContents.emit('did-navigate', {}, 'https://idp.example/authorize')
-    return { manager, id, app, provider: createdViews[1] as RecordedView }
-  }
-
-  it('keeps the app\'s view when the tab leaves it, emptied and off the window', () => {
-    const { manager, app, provider } = leftForProvider()
-
-    expect(app.webContents.close).not.toHaveBeenCalled()
-    expect(app.webContents.loadURL).toHaveBeenLastCalledWith('about:blank')
-    expect(fakeContentView.removeChildView).toHaveBeenCalledWith(app)
-    expect(manager.activeWebContents()).toBe(provider.webContents)
-    expect(partitionOf(provider)).toBeUndefined()
-  })
-
-  it('keeps it for a typed navigation away too', () => {
-    const manager = newManager(ctxWithRegisteredOrigins(APP))
-    const id = manager.createTab(`${APP}/`)
-    manager.navigate(id, 'https://news.example/')
-
-    const app = createdViews[0] as RecordedView
-    expect(app.webContents.close).not.toHaveBeenCalled()
-    expect(app.webContents.loadURL).toHaveBeenLastCalledWith('about:blank')
-  })
-
-  it('shows the kept view again when the provider sends the tab back, and closes the provider\'s', () => {
-    const { manager, app, provider } = leftForProvider()
-
-    provider.webContents.emit('did-navigate', {}, `${APP}/callback?code=1`)
-
-    expect(createdViews).toHaveLength(2)
-    expect(manager.activeWebContents()).toBe(app.webContents)
-    expect(app.webContents.loadURL).toHaveBeenLastCalledWith(`${APP}/callback?code=1`)
-    expect(fakeContentView.addChildView).toHaveBeenLastCalledWith(app)
-    expect(provider.webContents.close).toHaveBeenCalledTimes(1)
-    expect(manager.getState().tabs).toHaveLength(1)
-  })
-
-  it('keeps each app\'s view apart when a tab moves between two apps', () => {
-    const manager = newManager(ctxWithRegisteredOrigins('https://a.example', 'https://b.example'))
-    const id = manager.createTab('https://a.example/')
-    manager.navigate(id, 'https://b.example/')
-    manager.navigate(id, 'https://a.example/back')
-
-    const [a, b] = createdViews as [RecordedView, RecordedView]
-    expect(createdViews).toHaveLength(2)
-    expect(manager.activeWebContents()).toBe(a.webContents)
-    expect(b.webContents.loadURL).toHaveBeenLastCalledWith('about:blank')
-    expect(b.webContents.close).not.toHaveBeenCalled()
-  })
-
-  it('leaves the app\'s view holding only the page it came back to, and keeps the pages before it as the tab\'s Back', () => {
-    const { manager, app, provider } = leftForProvider()
-    provider.webContents.navigationHistory.entries = [`${APP}/start`, 'https://idp.example/authorize']
-    provider.webContents.navigationHistory.active = 1
-    provider.webContents.emit('did-navigate', {}, `${APP}/callback`)
-
-    const history = app.webContents.navigationHistory
-    // The blank page the view was parked on can commit after the tab is back: it is not the page it came back for.
-    history.entries = [`${APP}/start`, 'https://idp.example/authorize', 'about:blank']
-    history.active = 2
-    app.webContents.emit('did-navigate', {}, 'about:blank')
-    expect(history.entries).toHaveLength(3)
-
-    history.entries = [`${APP}/start`, 'https://idp.example/authorize', 'about:blank', `${APP}/callback`]
-    history.active = 3
-    app.webContents.emit('did-navigate', {}, `${APP}/callback`)
-
-    expect(history.entries).toEqual([`${APP}/callback`])
-    expect(history.active).toBe(0)
-    expect(manager.getState().tabs[0]?.canGoBack).toBe(true)
-  })
-
-  it('acts for the tab again once it is back: leaving a second time swaps as the first did', () => {
-    const { manager, app, provider } = leftForProvider()
-    provider.webContents.emit('did-navigate', {}, `${APP}/callback`)
-
-    app.webContents.emit('did-navigate', {}, 'https://idp.example/logout')
-
-    expect(createdViews).toHaveLength(3)
-    expect(manager.activeWebContents()).toBe((createdViews[2] as RecordedView).webContents)
-  })
-
-  it('ignores the kept view\'s own events while the tab is away', () => {
-    const { manager, id, app, provider } = leftForProvider()
-    const unload = { preventDefault: vi.fn() }
-
-    app.webContents.emit('did-navigate', {}, `${APP}/elsewhere`)
-    app.webContents.emit('will-prevent-unload', unload)
-    app.webContents.emit('destroyed')
-
-    expect(createdViews).toHaveLength(2)
-    expect(manager.activeWebContents()).toBe(provider.webContents)
-    expect(manager.getState().tabs.map((t) => t.id)).toEqual([id])
-    // Emptying a kept page is not the person leaving it: nobody is asked.
-    expect(unload.preventDefault).toHaveBeenCalledTimes(1)
-  })
-
-  it('builds a fresh view instead when the kept one no longer matches its origin\'s app-tab flag', () => {
-    // The partition must stay CONSTANT across the whole test (cache-served,
-    // from the start) while REGISTRATION alone flips mid-test -- that split
-    // is the scenario this test is about, so it cannot use
-    // ctxWithRegisteredOrigins, which ties both to the same origin set.
-    served.add(APP)
-    const registered = new Set<string>()
-    const ctx = {
-      broker: { app: { isRegisteredSync: (o: string) => registered.has(o) }, dropOrigin: async () => {} }
-    } as unknown as SubsystemContext
-    const { manager, app, provider } = leftForProvider(ctx)
-    registered.add(APP)
-
-    provider.webContents.emit('did-navigate', {}, `${APP}/callback`)
-
-    const fresh = createdViews[2] as RecordedView
-    expect(createdViews).toHaveLength(3)
-    expect(app.webContents.close).toHaveBeenCalledTimes(1)
-    expect(partitionOf(fresh)).toBe(APP_PARTITION)
-    expect(additionalArgumentsOf(fresh)).toEqual(['--orivon-app-tab'])
-    expect(manager.activeWebContents()).toBe(fresh.webContents)
-  })
-
-  it('closes the kept views when the tab closes', () => {
-    const { manager, id, app, provider } = leftForProvider()
-
-    manager.closeTab(id)
-
-    expect(app.webContents.close).toHaveBeenCalledTimes(1)
-    expect(provider.webContents.close).toHaveBeenCalledTimes(1)
-  })
-
-  it('closes the kept views when the tab\'s own view dies', () => {
-    const { manager, app, provider } = leftForProvider()
-
-    provider.webContents.emit('destroyed')
-
-    expect(manager.getState().tabs).toHaveLength(0)
-    expect(app.webContents.close).toHaveBeenCalledTimes(1)
   })
 })
 
@@ -786,8 +488,8 @@ describe('TabManager -- the search engine the person chose', () => {
     return view.webContents.loadURL.mock.calls.at(-1)?.[0] as string
   }
 
-  it('searches with the default engine when none was chosen', () => {
-    expect(urlLoadedBy('hello world')).toBe('https://duckduckgo.com/?q=hello+world')
+  it('searches with nothing when none was chosen and no engine is open: the tab stays blank', () => {
+    expect(urlLoadedBy('hello world')).toBe('about:blank')
   })
 
   it('searches with the chosen one', () => {

@@ -1,5 +1,6 @@
-// Copying a password to the clipboard without leaving it there: a minute later it is removed, but only if the
-// clipboard still holds it, so something the person copied since is never wiped. Pure over the clipboard it is given.
+// Copying a secret to the clipboard without leaving it there: after a time set per instance (a minute for a
+// password) it is removed, but only if the clipboard still holds it, so something the person copied since is never
+// wiped. Pure over the clipboard it is given.
 export interface ClipboardAccess {
   write: (text: string) => Promise<void>
   read: () => Promise<string>
@@ -14,13 +15,15 @@ export interface SecretClipboard {
 }
 
 export const WRITE_WAIT_MS = 1000
+/** What an instance waits before it clears, unless it is given a time of its own. */
 export const CLEAR_AFTER_MS = 60_000
 
 export function secretClipboard (
   clipboard: ClipboardAccess,
-  later: (run: () => Promise<void>, ms: number) => void = (run, ms) => { setTimeout(() => { void run().catch((error: unknown) => { console.error('[passwords] the delayed clipboard clear failed:', error) }) }, ms).unref() }
+  later: (run: () => Promise<void>, ms: number) => void = (run, ms) => { setTimeout(() => { void run().catch((error: unknown) => { console.error('[passwords] the delayed clipboard clear failed:', error) }) }, ms).unref() },
+  clearAfterMs: number = CLEAR_AFTER_MS
 ): SecretClipboard {
-  /** The newest secret that is still waiting for its minute to pass. */
+  /** The newest secret that is still waiting for its time to pass. */
   let waiting: string | null = null
 
   async function clearIfStillHeld (text: string): Promise<void> {
@@ -53,7 +56,7 @@ export function secretClipboard (
       later(async () => {
         if (waiting === text) waiting = null
         await clearIfStillHeld(text)
-      }, CLEAR_AFTER_MS)
+      }, clearAfterMs)
       return true
     }
   }

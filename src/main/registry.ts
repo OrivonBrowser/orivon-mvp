@@ -6,36 +6,54 @@
 // never an edit to shared logic. Git merges appends at different positions of
 // a list cleanly; it does not merge two edits to the same conditional.
 //
-// Without this, src/main/index.ts is the file every future stream must edit to
-// wire itself in, which makes it the repository's worst merge surface at
-// exactly the moment several streams are running at once. See
+// Without this, src/main/index.ts is the file every future stream must edit to wire itself in, which makes it
+// the repository's worst merge surface at exactly the moment several streams are running at once. See
 // docs/development/parallel-work.md.
 //
-// TWO PHASES, because Electron forces it: protocol.registerSchemesAsPrivileged
-// must be called BEFORE the app is ready, and a range-capable streaming
-// scheme, such as a torrent app's media path would use, needs it. A single
-// phase would make whichever stream adds one restructure index.ts --
-// exactly what this exists to prevent.
+// TWO PHASES, because Electron forces it: protocol.registerSchemesAsPrivileged must be called BEFORE the app is
+// ready, and a range-capable streaming scheme, such as a torrent app's media path would use, needs it. A single
+// phase would make whichever stream adds one restructure index.ts -- exactly what this exists to prevent.
 //
 // This module imports nothing from electron at runtime: `App` is a type-only
 // import, erased by verbatimModuleSyntax. That erasure is what makes the two
 // functions below unit testable without launching Electron.
 import type { App, BaseWindow, WebContents } from 'electron'
 import type { Broker } from '../broker/broker-contracts.js'
+import type { CodeGrantAsker } from '../broker/use-contracts.js'
 import type { Loader, LoadResult } from '../loader/index.js'
 import type { GrantedWithoutInstall } from './install/grant-without-install.js'
 import type { DialogCaller } from './consent/request-grant.js'
 import type { SchemeHost } from '../broker/transport/ipc-validation.js'
 import type { TabSurfaceHost } from '../broker/transport/tab-surface.js'
-import type { CapabilityRequest, WebsiteScore } from '../contracts/index.js'
+import type { CapabilityRequest } from '../contracts/index.js'
 import type { ExtensionsApi } from './extensions/extensions-subsystem.js'
 import type { AppUpdates } from './install/app-updates.js'
-import type { ProviderVerdict } from '../trust/score-provider.js'
+import type { MixedVerdict } from '../trust/score-mix.js'
+import type { SofteningLookup } from './consent/score-softening.js'
 import type { PrivateTunnel } from './launch/launch-context.js'
 import type { RouteService } from './route/route-service.js'
+import type { StandardsService } from './standards/standards-service.js'
+import type { BuiltinHealth } from './integrations/builtin-health.js'
+import type { IntegrationHost } from './integration-host/integration-host-subsystem.js'
+import type { CatalogueService } from './integrations/catalogue-service.js'
+import type { IntegrationInstall } from './integrations/integration-install.js'
+import type { IntegrationsService } from './integrations/integrations-service.js'
+import type { OnTheFly } from './integrations/on-the-fly.js'
+import type { PreinstalledAdd } from './integrations/preinstalled-adds.js'
 import { createPublishedSlot } from './published-slot.js'
+import { dashboardSlot, integrationHealthSlot, integrationHostSlot, integrationInstallSlot, integrationsSlot, catalogueSlot, librariesSlot, newTabWidgetsSlot, onTheFlySlot, preinstalledAddsSlot, standardsSlot } from './registry-integrations.js'
+import type { DashboardService } from './newtab/dashboard-service.js'
+import type { NewTabWidgets } from './newtab/newtab-widgets.js'
+import type { LibraryStore } from './libraries/library-store.js'
+import type { IntegrationsContext } from './registry-integrations.js'
+import { compatSlot, type CompatContext } from './registry-compat.js'
+import { payHostSlot, type PayContext } from './registry-pay.js'
+import { heldUseSlot, type HeldUseContext } from './registry-held-use.js'
+import { pageMarkSlot, websiteMarkSlot, websiteScoreSlot, type MarksContext } from './registry-marks.js'
+import { pageFetchSlot, type PageFetchContext } from './registry-page-fetch.js'
+import { clientIdSlot, installHostSlot, installedIntegrationsSlot, type BrowserReadsContext } from './registry-browser-reads.js'
 
-export interface SubsystemContext {
+export interface SubsystemContext extends IntegrationsContext, CompatContext, PayContext, HeldUseContext, MarksContext, PageFetchContext, BrowserReadsContext {
   readonly app: App
   /**
    * This process is a private session: it keeps nothing after it ends, so a subsystem that would
@@ -47,6 +65,11 @@ export interface SubsystemContext {
    * process may turn that off. Null when it is not held to one. Fixed for the life of the process.
    */
   readonly privateTunnel: PrivateTunnel | null
+  /**
+   * The opening profile's identity seed file, when this private session was lent one: it opens what its integrations' principals sealed in
+   * that profile with it, and never writes it or seals with it. Undefined in a profile's own process and when none was lent. Fixed for the life of the process.
+   */
+  readonly privateIdentity?: string | undefined
   /**
    * The running app's one `Broker`. Nothing else in the process may
    * construct a second one: two independently-constructed brokers mean two
@@ -135,12 +158,6 @@ export interface SubsystemContext {
    */
   readonly showNotice: ((notice: { readonly title: string, readonly message: string }) => void) | undefined
   /**
-   * `orivon.trust.websiteScore`'s lookup (ADR-0058), which asks the person's Web3 Score provider through the shell's
-   * settings and network stack. Published in `main/index.ts` once the shell exists, so a reader treats `undefined` as
-   * routine early in startup and reads it at the moment of the call, as `../broker/transport/ipc.ts` does.
-   */
-  readonly websiteScore: ((origin: string, address: string, way?: string) => Promise<WebsiteScore>) | undefined
-  /**
    * What an app's `orivon.app.onOpenUrl`, `requestSchemeHandler` and `isSchemeHandler` reach (d-0596): the routing of a
    * link scheme to an app, built with the shell. Published in `main/index.ts`, so a reader treats `undefined` as
    * routine early in startup and reads it at the moment of the call, as `../broker/transport/ipc.ts` does.
@@ -154,6 +171,13 @@ export interface SubsystemContext {
    * critical and listed above the broker: an app flagged as routed whose route did not start would go direct.
    */
   readonly routes: RouteService | undefined
+  /**
+   * The question `orivon.use` puts to the person before a site may use a standard (`./consent/code-grant-subsystem.ts`): drawn in
+   * the asking tab's panel, one per site at a time, and answered with the groups left on. Published by `codeGrantSubsystem`, which
+   * is listed after the broker; `../broker/transport/ipc.ts` reads it live on every `use.request`, so a request that arrives
+   * before it exists is answered `unavailable`.
+   */
+  readonly askCodeGrant: CodeGrantAsker | undefined
   /**
    * Whether the WebContents making a call is attributed to the origin it
    * claims -- `isAttributedSession`'s (`../broker/policy/origin.js`)
@@ -196,8 +220,10 @@ export interface SubsystemContext {
    * routine early in startup and reads it at the moment of use.
    */
   readonly openTabs: OpenTabs | undefined
-  /** The chosen Web3 Score provider's verdict on a page identifier (`./browsing/score-provider-client.ts`), asked by the way of the website at `origin`; published with `openTabs`. */
-  readonly scoreVerdictFor: ((id: string | undefined, waitMs?: number, origin?: string) => Promise<ProviderVerdict>) | undefined
+  /** The Web3 Score providers' mixed verdict on a page identifier (`./browsing/mixed-score-client.ts`), asked by the way of the website at `origin`; published with `openTabs`. */
+  readonly scoreVerdictFor: ((id: string | undefined, waitMs?: number, origin?: string) => Promise<MixedVerdict>) | undefined
+  /** Whether an origin's high-risk rows are shown softened, and the score badge a question draws for it, from one read of the shield (`./consent/score-softening.ts`), published with `openTabs`. */
+  readonly scoreSofteningFor: SofteningLookup | undefined
 }
 
 export interface OpenTabs {
@@ -205,10 +231,13 @@ export interface OpenTabs {
   readonly on: (origin: string) => WebContents[]
   /** The origins that have a live tab, each once. */
   readonly origins: () => string[]
+  /** Opens `url` in a new tab in front, in the window that holds `from` (a tab's contents), else in the window in use. Gives the new tab's contents when one opened. */
+  readonly open: (url: string, from: unknown) => WebContents | undefined
 }
 
 const brokerSlot = createPublishedSlot<Broker>('broker', 'a second Broker would create two disagreeing grant ledgers for one running app')
 const loaderSlot = createPublishedSlot<Loader>('loader', 'a second Loader would create two disagreeing ideas of what is installed for one running app')
+const askCodeGrantSlot = createPublishedSlot<CodeGrantAsker>('askCodeGrant', 'a second one could draw a question the first does not know is open, and a site could be asked twice at once')
 const requestGrantSlot = createPublishedSlot<(origin: string, request: CapabilityRequest, caller?: DialogCaller, abandoned?: AbortSignal) => Promise<boolean>>('requestGrant', 'a second one could close over a different Broker instance than the one every other subsystem reads')
 const installAppSlot = createPublishedSlot<(hintingOrigin: string, hintedUrl: string, caller?: DialogCaller) => Promise<LoadResult | GrantedWithoutInstall>>('installApp', 'a second one could close over a different Broker or Loader instance than the one every other subsystem reads')
 const senderAttributedSlot = createPublishedSlot<(sender: unknown, origin: string) => boolean>('senderAttributed', 'a second one could disagree with the first about which sender is attributed to which origin, and every broker channel must apply the same answer')
@@ -217,9 +246,9 @@ const windowForSenderSlot = createPublishedSlot<(sender: WebContents) => BaseWin
 
 const appUpdatesSlot = createPublishedSlot<AppUpdates>('appUpdates', 'a second one could close over a different Broker or Loader and offer updates the first never heard of')
 const openTabsSlot = createPublishedSlot<OpenTabs>('openTabs', 'a second one could disagree about which tabs are open')
-const scoreVerdictForSlot = createPublishedSlot<(id: string | undefined, waitMs?: number, origin?: string) => Promise<ProviderVerdict>>('scoreVerdictFor', 'a second one could ask a different provider than the one the person chose')
+const scoreVerdictForSlot = createPublishedSlot<(id: string | undefined, waitMs?: number, origin?: string) => Promise<MixedVerdict>>('scoreVerdictFor', 'a second one could ask different providers than the ones the person has on')
 
-const websiteScoreSlot = createPublishedSlot<(origin: string, address: string) => Promise<WebsiteScore>>('websiteScore', 'a second one would keep a second set of per-caller caches, and a page could tell them apart')
+const scoreSofteningForSlot = createPublishedSlot<SofteningLookup>('scoreSofteningFor', 'a second one could soften a prompt on the word of a different provider than the one the person chose')
 const schemeHostSlot = createPublishedSlot<SchemeHost>('schemeHost', 'a second one would keep a second queue of links, and an app would hear each link from only one of them')
 const tabSurfaceSlot = createPublishedSlot<TabSurfaceHost>('tabSurface', 'a second one would keep marks the first never clears')
 const routesSlot = createPublishedSlot<RouteService>('routes', 'a second one would keep a second set of fronts, and a session could be pointed at one the broker does not know')
@@ -229,11 +258,13 @@ class SubsystemContextImpl implements SubsystemContext {
   readonly app: App
   readonly privateSession: boolean
   readonly privateTunnel: PrivateTunnel | null
+  readonly privateIdentity: string | undefined
 
-  constructor (app: App, privateSession: boolean, privateTunnel: PrivateTunnel | null) {
+  constructor (app: App, privateSession: boolean, privateTunnel: PrivateTunnel | null, privateIdentity?: string) {
     this.app = app
     this.privateSession = privateSession
     this.privateTunnel = privateSession ? privateTunnel : null
+    this.privateIdentity = privateSession ? privateIdentity : undefined
   }
 
   get broker (): Broker | undefined {
@@ -246,6 +277,10 @@ class SubsystemContextImpl implements SubsystemContext {
 
   get requestGrant (): ((origin: string, request: CapabilityRequest, caller?: DialogCaller, abandoned?: AbortSignal) => Promise<boolean>) | undefined {
     return requestGrantSlot.get(this)
+  }
+
+  get askCodeGrant (): CodeGrantAsker | undefined {
+    return askCodeGrantSlot.get(this)
   }
 
   get installApp (): ((hintingOrigin: string, hintedUrl: string, caller?: DialogCaller) => Promise<LoadResult | GrantedWithoutInstall>) | undefined {
@@ -272,37 +307,90 @@ class SubsystemContextImpl implements SubsystemContext {
     return openTabsSlot.get(this)
   }
 
-  get scoreVerdictFor (): ((id: string | undefined, waitMs?: number, origin?: string) => Promise<ProviderVerdict>) | undefined {
+  get scoreVerdictFor (): ((id: string | undefined, waitMs?: number, origin?: string) => Promise<MixedVerdict>) | undefined {
     return scoreVerdictForSlot.get(this)
   }
 
-  get showNotice (): ((notice: { readonly title: string, readonly message: string }) => void) | undefined {
-    return showNoticeSlot.get(this)
+  get scoreSofteningFor (): SofteningLookup | undefined {
+    return scoreSofteningForSlot.get(this)
   }
 
-  get websiteScore (): ((origin: string, address: string) => Promise<WebsiteScore>) | undefined {
-    return websiteScoreSlot.get(this)
+  get standards (): StandardsService | undefined {
+    return standardsSlot.get(this)
   }
 
-  get schemeHost (): SchemeHost | undefined {
-    return schemeHostSlot.get(this)
+  get integrations (): IntegrationsService | undefined {
+    return integrationsSlot.get(this)
+  }
+
+  get integrationHost (): IntegrationHost | undefined {
+    return integrationHostSlot.get(this)
+  }
+
+  get integrationInstall (): IntegrationInstall | undefined {
+    return integrationInstallSlot.get(this)
   }
 
   get tabSurface (): TabSurfaceHost | undefined {
     return tabSurfaceSlot.get(this)
   }
 
-  get routes (): RouteService | undefined {
-    return routesSlot.get(this)
+  get catalogue (): CatalogueService | undefined {
+    return catalogueSlot.get(this)
   }
+
+  get integrationHealth (): BuiltinHealth | undefined {
+    return integrationHealthSlot.get(this)
+  }
+
+  get dashboard (): DashboardService | undefined {
+    return dashboardSlot.get(this)
+  }
+
+  get newTabWidgets (): NewTabWidgets | undefined {
+    return newTabWidgetsSlot.get(this)
+  }
+
+  get compat (): CompatContext['compat'] {
+    return compatSlot.get(this)
+  }
+
+  get onTheFly (): OnTheFly | undefined {
+    return onTheFlySlot.get(this)
+  }
+
+  get libraries (): LibraryStore | undefined {
+    return librariesSlot.get(this)
+  }
+
+  get preinstalledAdds (): readonly PreinstalledAdd[] | undefined {
+    return preinstalledAddsSlot.get(this)
+  }
+
+  get showNotice (): ((notice: { readonly title: string, readonly message: string }) => void) | undefined {
+    return showNoticeSlot.get(this)
+  }
+
+  get schemeHost (): SchemeHost | undefined { return schemeHostSlot.get(this) }
+  get payHost (): PayContext['payHost'] { return payHostSlot.get(this) }
+  get heldUse (): HeldUseContext['heldUse'] { return heldUseSlot.get(this) }
+  get websiteScore (): MarksContext['websiteScore'] { return websiteScoreSlot.get(this) }
+  get websiteMark (): MarksContext['websiteMark'] { return websiteMarkSlot.get(this) }
+  get pageMark (): MarksContext['pageMark'] { return pageMarkSlot.get(this) }
+  get pageFetch (): PageFetchContext['pageFetch'] { return pageFetchSlot.get(this) }
+  get installedIntegrations (): BrowserReadsContext['installedIntegrations'] { return installedIntegrationsSlot.get(this) }
+  get clientId (): BrowserReadsContext['clientId'] { return clientIdSlot.get(this) }
+  get installHost (): BrowserReadsContext['installHost'] { return installHostSlot.get(this) }
+
+  get routes (): RouteService | undefined { return routesSlot.get(this) }
 }
 
 /**
  * The one way to build a `SubsystemContext`. `main/index.ts` calls this
  * once, at startup, and threads the result through `runAfterReady`.
  */
-export function createSubsystemContext (app: App, privateSession = false, privateTunnel: PrivateTunnel | null = null): SubsystemContext {
-  return new SubsystemContextImpl(app, privateSession, privateTunnel)
+export function createSubsystemContext (app: App, privateSession = false, privateTunnel: PrivateTunnel | null = null, privateIdentity?: string): SubsystemContext {
+  return new SubsystemContextImpl(app, privateSession, privateTunnel, privateIdentity)
 }
 
 /**
@@ -326,6 +414,11 @@ export function publishLoader (ctx: SubsystemContext, loader: Loader): void {
 /** The one sanctioned way to set `ctx.requestGrant` -- see `publishBroker`'s own doc; same guarantee, same reason. */
 export function publishRequestGrant (ctx: SubsystemContext, requestGrant: (origin: string, request: CapabilityRequest, caller?: DialogCaller, abandoned?: AbortSignal) => Promise<boolean>): void {
   requestGrantSlot.publish(ctx, requestGrant)
+}
+
+/** The one sanctioned way to set `ctx.askCodeGrant` -- see `publishBroker`'s own doc; same guarantee, same reason. */
+export function publishAskCodeGrant (ctx: SubsystemContext, askCodeGrant: CodeGrantAsker): void {
+  askCodeGrantSlot.publish(ctx, askCodeGrant)
 }
 
 /** The one sanctioned way to set `ctx.installApp` -- see `publishBroker`'s own doc; same guarantee, same reason. */
@@ -359,18 +452,18 @@ export function publishOpenTabs (ctx: SubsystemContext, openTabs: OpenTabs): voi
 }
 
 /** The one sanctioned way to set `ctx.scoreVerdictFor` -- see `publishBroker`'s own doc; same guarantee, same reason. */
-export function publishScoreVerdictFor (ctx: SubsystemContext, verdictFor: (id: string | undefined, waitMs?: number, origin?: string) => Promise<ProviderVerdict>): void {
+export function publishScoreVerdictFor (ctx: SubsystemContext, verdictFor: (id: string | undefined, waitMs?: number, origin?: string) => Promise<MixedVerdict>): void {
   scoreVerdictForSlot.publish(ctx, verdictFor)
+}
+
+/** The one sanctioned way to set `ctx.scoreSofteningFor` -- see `publishBroker`'s own doc; same guarantee, same reason. */
+export function publishScoreSofteningFor (ctx: SubsystemContext, softeningFor: SofteningLookup): void {
+  scoreSofteningForSlot.publish(ctx, softeningFor)
 }
 
 /** The one sanctioned way to set `ctx.showNotice` -- see `publishBroker`'s own doc; same guarantee, same reason. */
 export function publishShowNotice (ctx: SubsystemContext, showNotice: (notice: { readonly title: string, readonly message: string }) => void): void {
   showNoticeSlot.publish(ctx, showNotice)
-}
-
-/** The one sanctioned way to set `ctx.websiteScore` -- see `publishBroker`'s own doc; same guarantee, same reason. */
-export function publishWebsiteScore (ctx: SubsystemContext, websiteScore: (origin: string, address: string) => Promise<WebsiteScore>): void {
-  websiteScoreSlot.publish(ctx, websiteScore)
 }
 
 /** The one sanctioned way to set `ctx.schemeHost` -- see `publishBroker`'s own doc; same guarantee, same reason. */
@@ -388,41 +481,20 @@ export function publishRoutes (ctx: SubsystemContext, routes: RouteService): voi
   routesSlot.publish(ctx, routes)
 }
 
-export interface Subsystem {
-  /** Used in failure reports. Keep it short and stream-shaped, e.g. 'broker'. */
-  readonly name: string
-  /**
-   * True if this subsystem failing means the browser is not safe to run,
-   * not just degraded -- reserved for a subsystem whose failure leaves a
-   * capability meant to be enforced enforcing nothing (handle-contracts.md
-   * SSWhat the shim must do, rule 2; `brokerIpcSubsystem` is the first and,
-   * for now, only example). Defaults to `false`: most subsystems (today,
-   * telemetry) can fail and leave the browser otherwise usable.
-   *
-   * `main/index.ts` reads this, via `criticalFailureMessage` below, to
-   * decide whether it may still open a shell window. Logging alone is not
-   * enough for a critical failure -- see that function's own doc.
-   */
-  readonly critical?: boolean
-  /** Runs before app ready, for registrations Electron requires that early. */
-  beforeReady?: () => void
-  /** Runs after app ready: the registrations the rest of the start reads, which must exist before the shell's services are built. */
-  afterReady?: (ctx: SubsystemContext) => void | Promise<void>
-  /** Runs from where the boot begins it, beside the shell's stores and the first window's making, and ends before any web page may load: the slow tail of a start. What `afterReady` published must tolerate a caller that arrives before this has finished. */
-  afterWindow?: (ctx: SubsystemContext) => void | Promise<void>
-  /**
-   * Runs when the browser quits, inside `main/index.ts`'s bounded wait: it must tolerate being cut
-   * off, and what it has not finished by then is lost, never retried.
-   */
-  beforeQuit?: () => Promise<void>
-}
-
-export interface SubsystemFailure {
-  readonly name: string
-  readonly phase: 'beforeReady' | 'afterReady' | 'afterWindow' | 'beforeQuit'
-  readonly error: unknown
-  /** Copied from the failing `Subsystem.critical` at the moment it threw. */
-  readonly critical: boolean
-}
-
-export * from './subsystem-runs.js'
+export {
+  publishCatalogue,
+  publishDashboard,
+  publishIntegrationHealth,
+  publishIntegrationHost,
+  publishIntegrationInstall,
+  publishIntegrations,
+  publishLibraries,
+  publishNewTabWidgets,
+  publishOnTheFly,
+  publishPreinstalledAdds,
+  publishStandards
+} from './registry-integrations.js'
+export type { IntegrationsContext } from './registry-integrations.js'
+export { publishCompat, type CompatContext } from './registry-compat.js'
+export { criticalFailureMessage, runAfterReady, runAfterWindow, runBeforeQuit, runBeforeReady } from './subsystem-runs.js'
+export type { HookTimed, Subsystem, SubsystemFailure } from './subsystem-runs.js'

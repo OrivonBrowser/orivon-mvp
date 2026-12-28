@@ -1,0 +1,44 @@
+{
+  "format": "orivon-record-type/2",
+  "recordType": "arw",
+  "name": "Arweave",
+  "textKey": "content.arw",
+  "addressWords": {
+    "refusal": "an Arweave record is a transaction id of 43 characters"
+  },
+  "identifierForms": [
+    {
+      "prefix": "arw",
+      "pattern": "^[A-Za-z0-9_-]{43}$",
+      "fixedByRecord": true
+    }
+  ],
+  "content": {
+    "spelling": "base64url",
+    "bytes": 32
+  },
+  "contenthash": [
+    {
+      "code": 11704592,
+      "reads": "content",
+      "word": "arweave"
+    }
+  ],
+  "text": [
+    {
+      "protocol": "arw",
+      "prefixes": [
+        "ar://"
+      ],
+      "reads": "content",
+      "bare": true,
+      "asDefault": true
+    }
+  ],
+  "dnslink": [
+    {
+      "namespace": "/arw/",
+      "checked": true
+    }
+  ]
+}

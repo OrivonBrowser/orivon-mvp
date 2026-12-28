@@ -129,6 +129,28 @@ export async function patchStoreUpdater (
   })
 }
 
+/**
+ * Merges `patch` into `id`'s own `updater` field, for an extension a site carries only: a no-op for any other entry. The
+ * counterpart of `patchStoreUpdater`, recording what a look at the site found and, when the person declined a version, which one.
+ */
+export async function patchSiteUpdater (
+  userDataPath: string,
+  id: string,
+  patch: { readonly lastCheckedAt?: number, readonly lastResult?: string, readonly declinedHash?: string | null, readonly refusedHash?: string | null }
+): Promise<void> {
+  await withRegistryLock(userDataPath, (registry) => {
+    const entry = registry.find((candidate) => candidate.id === id)
+    if (entry === undefined || entry.updater.kind !== 'site') return
+    const { declinedHash, refusedHash, ...rest } = patch
+    const kept = { ...entry.updater, ...rest, kind: 'site' as const }
+    // null clears a hash; absent leaves it.
+    const hashes = { declinedHash: declinedHash === undefined ? kept.declinedHash : declinedHash ?? undefined, refusedHash: refusedHash === undefined ? kept.refusedHash : refusedHash ?? undefined }
+    const { declinedHash: _d, refusedHash: _r, ...base } = kept
+    const updater: InstalledExtension['updater'] = { ...base, ...(hashes.declinedHash === undefined ? {} : { declinedHash: hashes.declinedHash }), ...(hashes.refusedHash === undefined ? {} : { refusedHash: hashes.refusedHash }) }
+    writeRegistry(userDataPath, registry.map((candidate) => candidate.id === id ? { ...candidate, updater } : candidate))
+  })
+}
+
 /** The slot (the first path segment under `<userDataPath>/extensions/`) of
  * the existing `source.kind === 'file'` entry whose id is `id` --
  * `undefined` if none matches. An entry's own `path` is

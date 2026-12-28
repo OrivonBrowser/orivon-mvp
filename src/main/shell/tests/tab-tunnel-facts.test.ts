@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { browserTunnelTabs, createOpenedThrough, kindShowing, noteTabVisit, tabChoiceCounts, tabsWithChoice, tunnelOfAsking } from '../tab-tunnel-facts.js'
+import { browserTunnelTabs, choiceShowing, createOpenedThrough, kindShowing, noteTabVisit, tabChoiceCounts, tabsWithChoice, tunnelOfAsking } from '../tab-tunnel-facts.js'
 import { setSiteRoutes } from '../../route/site-routes.js'
 
 const SITE = 'https://news.example'
@@ -79,6 +79,19 @@ describe('what the routes ask of the tabs', () => {
     expect(kindShowing(tabs, SITE, (origin) => origin === 'https://app.example')).toBe('nym')
   })
 
+  it('names the choice of a tab that shows the website, a direct one too, and a tunnel before direct when two tabs differ', () => {
+    expect(choiceShowing([shown('direct', `${SITE}/a`)], SITE)).toBe('direct')
+    expect(choiceShowing([shown('nym', 'https://other.example/', `${SITE}/b`)], SITE)).toBe('nym')
+    expect(choiceShowing([shown('direct', `${SITE}/a`), shown('socks5', `${SITE}/b`)], SITE)).toBe('socks5')
+    expect(choiceShowing([shown('socks5', `${SITE}/a`), shown('nym', `${SITE}/b`)], SITE)).toBe('socks5')
+  })
+
+  it('names no choice for a tab with none, a tab on another website, and an installed app', () => {
+    expect(choiceShowing([shown(undefined, `${SITE}/a`), shown('nym', 'https://other.example/')], SITE)).toBeUndefined()
+    expect(choiceShowing([], SITE)).toBeUndefined()
+    expect(choiceShowing([shown('nym', `${SITE}/a`), shown('direct', `${SITE}/b`)], SITE, (origin) => origin === SITE)).toBeUndefined()
+  })
+
   function windowsWith (...tabs: Array<{ id: string, choice?: 'nym' | 'socks5' | 'direct', url?: string, inflight?: string }>): never {
     const records = new Map(tabs.map((tab) => [tab.id, { ...(tab.choice === undefined ? {} : { tunnelChoice: tab.choice }), ...(tab.inflight === undefined ? {} : { inflightUrl: tab.inflight }) }]))
     const live = new Map(tabs.map((tab) => [tab.id, { getURL: () => tab.url ?? '' }]))
@@ -110,8 +123,9 @@ describe('what the routes ask of the tabs', () => {
 
   it('counts the choices, as numbers and nothing else', () => {
     const windows = windowsWith({ id: 'a', choice: 'nym' }, { id: 'b', choice: 'nym' }, { id: 'c', choice: 'socks5' }, { id: 'd' })
-    expect(tabChoiceCounts(windows)).toEqual({ nym: 2, socks5: 1, direct: 0 })
-    expect(tabChoiceCounts({ all: () => [] })).toEqual({ nym: 0, socks5: 0, direct: 0 })
+    const word = (choice: string): string => choice === 'socks5' ? 'proxy' : choice
+    expect(tabChoiceCounts(windows, word)).toEqual({ nym: 2, proxy: 1, direct: 0, installed: 0 })
+    expect(tabChoiceCounts({ all: () => [] }, word)).toEqual({ proxy: 0, direct: 0, installed: 0 })
   })
 })
 

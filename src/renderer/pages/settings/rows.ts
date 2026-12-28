@@ -3,11 +3,11 @@
 // value is.
 import { armEnded } from '../shared/armed.js'
 import { h } from '../shared/dom.js'
-import { renderApps } from './apps-view.js'
 import { renderClearData } from './clear-data.js'
 import { renderEngines } from './engines.js'
 import { renderPageList } from './controls/page-list.js'
 import { renderUsage } from './usage-view.js'
+import { renderWeb3sites } from './web3sites/web3sites-view.js'
 import type { Control, Row } from './model.js'
 import type { SettingsState } from './state.js'
 
@@ -16,7 +16,7 @@ let controlCount = 0
 const SEARCH_ADDRESS_PROBLEM = 'That is not an address this can search with. It must start with https:// and contain %s where the search goes.'
 
 function choiceOptions (control: Extract<Control, { type: 'choice' }>, state: SettingsState): Array<{ value: string, label: string }> {
-  if (control.options !== undefined) return [...control.options]
+  if (control.options !== undefined) return [...(typeof control.options === 'function' ? control.options(state) : control.options)]
   const description = state.description(control.key)
   if (description?.kind !== 'enum') return []
   return description.options.map((value) => ({ value, label: description.labels[value] ?? value }))
@@ -26,6 +26,8 @@ export function renderChoice (control: Extract<Control, { type: 'choice' }>, sta
   const select = h('select', { className: 'select', id, disabled: control.locked?.(state) === true })
   for (const option of choiceOptions(control, state)) select.append(h('option', { value: option.value, textContent: option.label }))
   select.value = String(state.value(control.key))
+  // A value no option stands for (an engine since removed) is read as the first option, as main reads it.
+  if (select.selectedIndex === -1) select.selectedIndex = 0
   select.addEventListener('change', () => {
     // A choice can change what the page shows (another row, this row's help): it is finished once chosen, though it keeps focus.
     select.dataset['settled'] = 'true'
@@ -195,12 +197,12 @@ export function renderRow (row: Row, state: SettingsState): HTMLElement {
       const button = renderAction(control, state)
       if (control.shows === undefined) { field = button; break }
       const shown = control.shows(state)
-      field = h('span', { className: 'action-value' }, h('span', { className: 'value', textContent: shown, title: shown }), button)
+      field = h('span', { className: 'action-value' }, h('span', { className: control.wrap === true ? 'value wrap' : 'value', textContent: shown, title: shown }), button)
       break
     }
     case 'shortcut': field = renderShortcut(control, state); break
     case 'clearData': field = renderClearData(state); break
-    case 'apps': field = renderApps(state); break
+    case 'web3sites': field = renderWeb3sites(state, control.list); break
     case 'engines': field = renderEngines(state); break
     case 'usage': field = renderUsage(state); break
     case 'custom': field = control.render(state); break
@@ -224,7 +226,7 @@ export function renderRow (row: Row, state: SettingsState): HTMLElement {
   // A control that is more than one compact field (several checkboxes, a
   // list of apps, the usage-statistics block) stacks under its own label
   // full width, rather than squeezed beside it at the row's right edge.
-  const isWide = control.type === 'apps' || control.type === 'engines' || control.type === 'usage' || control.type === 'clearData' || control.type === 'pageList' || (control.type === 'custom' && control.wide === true)
+  const isWide = control.type === 'web3sites' || control.type === 'engines' || control.type === 'usage' || control.type === 'clearData' || control.type === 'pageList' || (control.type === 'custom' && control.wide === true)
   return h('div', { className: isWide ? 'row wide' : 'row', id: `row-${row.id}` },
     h('div', { className: 'row-text' },
       labelsControl

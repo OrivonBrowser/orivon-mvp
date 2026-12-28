@@ -3,22 +3,41 @@
 // address bar, and spell checking following its setting. Native menus cannot be
 // seen, so Menu.prototype.popup is replaced to keep the last menu built, and
 // items are chosen by calling their click. No real clipboard is read or written
-// and no save dialog opens (a will-download listener names the file).
+// and no save dialog opens (a will-download listener names the file). The link to a name that another browser opens and the engine a
+// selection is searched with are the fixture integrations of test/apps/integrations/ (a name resolver that declares a web host, a site that
+// offers a search engine), installed with the one question an install asks.
 import { createServer, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { existsSync } from 'node:fs'
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { ElectronApplication, Page } from 'playwright'
 import { afterAll, beforeAll, expect, it } from 'vitest'
 import { assertNoElectronSurvivors, closeElectron, launchElectron, mainOutput } from '../support/launch-electron.mjs'
 import { clickAddressBarRetrying } from '../support/e2e-helpers.js'
+import { answerQuestion, waitQuestion } from '../support/question-support.js'
 import { findChrome, findViewShowing, HERMETIC_RESOLVER, tabIds, waitFor, waitForTab } from '../support/smoke-helpers.mjs'
+import { fixturensResolverFiles } from '../apps/integrations/fixturens-resolver/site.mjs'
+import { scoreSiteFiles } from '../apps/integrations/score-site/site.mjs'
+import { installResolver, SITE as RESOLVER_SITE } from '../integrations/resolver-install-support.js'
+import { launchPhase, ownedByPublisher, startRig } from '../web3/app-update-support.js'
+import type { Rig } from '../web3/app-update-support.js'
+import { withDeclaredTree } from '../web3/first-visit-support.js'
 
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64')
 const SELECTED = 'orivon context menu selection text for the search'
 const SHOTS = process.env['ORIVON_SHOTS_DIR']
+/** A name of the namespace the fixture resolver claims, and the web host its declaration lists as serving that namespace's names. */
+const NAME_ADDRESS = 'https://site.fixturens/docs?q=1#top'
+/** The same name written as an address of its content: the web link is the same. */
+const IPFS_NAME_ADDRESS = 'ipfs://site.fixturens/docs?q=1#top'
+const GATEWAY_HOST = 'names.gateway.test'
+const WEB_LINK = `https://site.${GATEWAY_HOST}/docs?q=1#top`
+/** The site that offers the search engine the selection is searched with, and the engine's id. */
+const ENGINE_SITE = 'scoresite.eth'
+const ENGINE_ORIGIN = `https://${ENGINE_SITE}`
+const ENGINE_ID = `${ENGINE_ORIGIN}#search`
 
 let server: Server
 let origin = ''
@@ -41,7 +60,8 @@ beforeAll(async () => {
       hits += 1
       response.end(`<!doctype html><title>Fixture</title><body style="margin:0">
         <p><a id="link" href="/target">A link to follow</a></p>
-        <p><a id="web3-link" href="ipfs://web-link-fixture.eth/docs?q=1#top">A .eth link</a></p>
+        <p><a id="name-link" href="${NAME_ADDRESS}">A link to a name</a></p>
+        <p><a id="ipfs-name-link" href="${IPFS_NAME_ADDRESS}">A link to a name as an address of its content</a></p>
         <p><a id="picture-link" href="/target"><img id="linked" src="/i.png" width="40" height="40"></a></p>
         <p><img id="img" src="/i.png" width="40" height="40"></p>
         <p id="text">${SELECTED}</p>
@@ -67,13 +87,45 @@ const TEST_TIMEOUT_MS = 120_000
 interface Item { label: string, type: string, enabled: boolean, checked: boolean }
 type MenuHolder = { __orivonLastMenu?: { items: Array<{ label: string, type: string, enabled: boolean, checked: boolean, click: () => void }> } | undefined }
 
-async function launched (seed?: (dir: string) => Promise<void>): Promise<{ app: ElectronApplication, chrome: Page }> {
-  const app = await launchElectron({ appPath: '.', args: [HERMETIC_RESOLVER], ...(seed === undefined ? {} : { seedProfile: seed }) })
-  expect(await waitFor(() => { try { findChrome(app); return true } catch { return false } })).toBe(true)
+/** Makes every context menu the shell builds the one `rightClick` reads, instead of a native menu on the screen. */
+async function holdMenus (app: ElectronApplication): Promise<void> {
   await app.evaluate(({ Menu }) => {
     Menu.prototype.popup = function () { (globalThis as MenuHolder).__orivonLastMenu = this as never }
   })
+}
+
+async function launched (seed?: (dir: string) => Promise<void>): Promise<{ app: ElectronApplication, chrome: Page }> {
+  const app = await launchElectron({ appPath: '.', args: [HERMETIC_RESOLVER], ...(seed === undefined ? {} : { seedProfile: seed }) })
+  expect(await waitFor(() => { try { findChrome(app); return true } catch { return false } })).toBe(true)
+  await holdMenus(app)
   return { app, chrome: findChrome(app) }
+}
+
+/** The shell on a rig that serves the sites `names` points at, the way the specs that install a site from a name launch it; `settings` is written into the profile's settings besides the rig's own. */
+async function launchedOn (rig: Rig, names: Record<string, string>, settings: Record<string, unknown> = {}): Promise<{ app: ElectronApplication, chrome: Page }> {
+  const app = await launchPhase(rig, {
+    names,
+    owners: ownedByPublisher(...Object.keys(names)),
+    seed: async (dir) => {
+      const file = join(dir, 'settings.json')
+      const held = JSON.parse(await readFile(file, 'utf8')) as { version: number, values: Record<string, unknown> }
+      await writeFile(file, JSON.stringify({ ...held, values: { ...held.values, ...settings } }))
+    }
+  })
+  await holdMenus(app)
+  return { app, chrome: findChrome(app) }
+}
+
+/** Installs the site at `origin` from its name at the one question an install asks, and answers how the install came out. */
+async function installSite (app: ElectronApplication, origin: string): Promise<string> {
+  const outcomes = async (): Promise<Array<{ outcome: string }>> => await app.evaluate(() => [...((globalThis as unknown as { __orivonDevIntegrationInstall: { outcomes: Array<{ outcome: string }> } }).__orivonDevIntegrationInstall.outcomes)])
+  await app.evaluate((_, url) => {
+    (globalThis as unknown as { __orivonDevIntegrationInstall: { install: (url: string) => void } }).__orivonDevIntegrationInstall.install(url as string)
+  }, `${origin}/`)
+  await waitQuestion(app, 90_000)
+  await answerQuestion(app, 'Add to browser')
+  expect(await waitFor(async () => (await outcomes()).length === 1, 90_000)).toBe(true)
+  return (await outcomes())[0]?.outcome ?? ''
 }
 
 async function visit (app: ElectronApplication, chrome: Page, path: string): Promise<Page> {
@@ -106,38 +158,59 @@ const labelsOf = (items: Item[]): string[] => {
   const labels = items.map((item) => item.type === 'separator' ? '|' : item.label)
   return labels.slice(-2).join() === '|,Inspect Element' ? labels.slice(0, -2) : labels
 }
+/** The address of every web contents but an integration's host: a host is hidden, started when a call reaches it (a fresh profile has some at once), and is no tab. */
 const tabUrls = async (app: ElectronApplication): Promise<string[]> =>
-  await app.evaluate(({ webContents }) => webContents.getAllWebContents().map((contents) => contents.getURL()))
+  await app.evaluate(({ webContents }) => {
+    const hosts = (globalThis as unknown as { __orivonDevIntegrationHosting?: { hosts: () => ReadonlyArray<{ url: string }> } }).__orivonDevIntegrationHosting?.hosts().map((host) => host.url) ?? []
+    return webContents.getAllWebContents().map((contents) => contents.getURL()).filter((url) => !hosts.includes(url))
+  })
 
-it('offers Copy web link beside Copy Link Address for a .eth link only, and copies the https address another browser opens', async () => {
-  const { app, chrome } = await launched()
+it('offers Copy web link beside Copy Link Address for a link to a name with a declared web host only, and copies the https address another browser opens', async () => {
+  const resolver = await withDeclaredTree(fixturensResolverFiles({ gateways: [{ host: GATEWAY_HOST, namespace: '.fixturens' }] }))
+  const rig = await startRig({ resolver }, {})
   try {
-    const page = await visit(app, chrome, '/')
-    await app.evaluate(({ clipboard }) => {
-      const g = globalThis as unknown as { __copied: string[], __copiedHtml: string[] }
-      g.__copied = []
-      g.__copiedHtml = []
-      clipboard.writeText = (async (text: string) => { g.__copied.push(text) }) as typeof clipboard.writeText
-      // An address with a web link is written as an item holding its text and a link.
-      const target = clipboard as unknown as { write: (items: Array<{ getType: (type: string) => Promise<Blob> }>) => Promise<void> }
-      target.write = async (items) => {
-        g.__copiedHtml.push(await (await items[0]?.getType('text/html'))?.text() ?? '')
-        g.__copied.push(await (await items[0]?.getType('text/plain'))?.text() ?? '')
-      }
-    })
-    const labels = labelsOf(await rightClick(app, page, '#web3-link'))
-    expect(labels).toContain('Copy Link Address')
-    expect(labels.indexOf('Copy web link (opens in any browser)')).toBe(labels.indexOf('Copy Link Address') + 1)
-    await choose(app, 'Copy web link (opens in any browser)')
-    expect(await app.evaluate(() => (globalThis as unknown as { __copied: string[] }).__copied)).toEqual(['https://web-link-fixture.eth.limo/docs?q=1#top'])
-    await choose(app, 'Copy Link Address')
-    expect(await waitFor(async () => (await app.evaluate(() => (globalThis as unknown as { __copied: string[] }).__copied)).length === 2)).toBe(true)
-    expect((await app.evaluate(() => (globalThis as unknown as { __copied: string[] }).__copied)).at(-1)).toBe('ipfs://web-link-fixture.eth/docs?q=1#top')
-    expect(await app.evaluate(() => (globalThis as unknown as { __copiedHtml: string[] }).__copiedHtml)).toEqual(['<a href="https://web-link-fixture.eth.limo/docs?q=1#top">ipfs://web-link-fixture.eth/docs?q=1#top</a>'])
-    expect(labelsOf(await rightClick(app, page, '#link'))).not.toContain('Copy web link (opens in any browser)')
-    expect(mainOutput(app)).not.toContain('uncaught exception')
+    const { app, chrome } = await launchedOn(rig, { [RESOLVER_SITE]: 'resolver' })
+    try {
+      const page = await visit(app, chrome, '/')
+      await app.evaluate(({ clipboard }) => {
+        const g = globalThis as unknown as { __copied: string[], __copiedHtml: string[] }
+        g.__copied = []
+        g.__copiedHtml = []
+        clipboard.writeText = (async (text: string) => { g.__copied.push(text) }) as typeof clipboard.writeText
+        // An address with a web link is written as an item holding its text and a link.
+        const target = clipboard as unknown as { write: (items: Array<{ getType: (type: string) => Promise<Blob> }>) => Promise<void> }
+        target.write = async (items) => {
+          g.__copiedHtml.push(await (await items[0]?.getType('text/html'))?.text() ?? '')
+          g.__copied.push(await (await items[0]?.getType('text/plain'))?.text() ?? '')
+        }
+      })
+      // No resolver of the namespace is installed yet, so no web host serves its names and no link opens in another browser.
+      expect(labelsOf(await rightClick(app, page, '#name-link'))).not.toContain('Copy web link (opens in any browser)')
+      expect(labelsOf(await rightClick(app, page, '#ipfs-name-link'))).not.toContain('Copy web link (opens in any browser)')
+
+      expect(await installResolver(app)).toBe('installed')
+      const labels = labelsOf(await rightClick(app, page, '#name-link'))
+      expect(labels).toContain('Copy Link Address')
+      expect(labels.indexOf('Copy web link (opens in any browser)')).toBe(labels.indexOf('Copy Link Address') + 1)
+      await choose(app, 'Copy web link (opens in any browser)')
+      expect(await app.evaluate(() => (globalThis as unknown as { __copied: string[] }).__copied)).toEqual([WEB_LINK])
+      await choose(app, 'Copy Link Address')
+      expect(await waitFor(async () => (await app.evaluate(() => (globalThis as unknown as { __copied: string[] }).__copied)).length === 2)).toBe(true)
+      expect((await app.evaluate(() => (globalThis as unknown as { __copied: string[] }).__copied)).at(-1)).toBe(NAME_ADDRESS)
+      expect(await app.evaluate(() => (globalThis as unknown as { __copiedHtml: string[] }).__copiedHtml)).toEqual([`<a href="${WEB_LINK}">${NAME_ADDRESS}</a>`])
+      expect(labelsOf(await rightClick(app, page, '#link'))).not.toContain('Copy web link (opens in any browser)')
+      // The name written as an ipfs:// link opens as the same web link.
+      const ipfsLabels = labelsOf(await rightClick(app, page, '#ipfs-name-link'))
+      expect(ipfsLabels.indexOf('Copy web link (opens in any browser)')).toBe(ipfsLabels.indexOf('Copy Link Address') + 1)
+      await choose(app, 'Copy web link (opens in any browser)')
+      expect(await waitFor(async () => (await app.evaluate(() => (globalThis as unknown as { __copied: string[] }).__copied)).length === 3)).toBe(true)
+      expect((await app.evaluate(() => (globalThis as unknown as { __copied: string[] }).__copied)).at(-1)).toBe(WEB_LINK)
+      expect(mainOutput(app)).not.toContain('uncaught exception')
+    } finally {
+      await closeElectron(app)
+    }
   } finally {
-    await closeElectron(app)
+    await rig.close()
   }
 }, TEST_TIMEOUT_MS)
 
@@ -184,23 +257,31 @@ it('offers the image set, the link set above it for a linked image, and the vide
 }, TEST_TIMEOUT_MS)
 
 it('searches a selection with the chosen engine in a tab put in front', async () => {
-  const { app, chrome } = await launched(async (dir) => {
-    await mkdir(dir, { recursive: true })
-    await writeFile(join(dir, 'settings.json'), JSON.stringify({ version: 1, values: { 'search.mode': 'web2' } }))
-  })
+  const site = await withDeclaredTree(scoreSiteFiles({ scoreAddress: 'ipfs://unused', feedUrl: 'ipfs://unused', declare: ['search'], searchUrl: `${ENGINE_ORIGIN}/?q=%s` }))
+  const rig = await startRig({ site }, {})
   try {
-    const page = await visit(app, chrome, '/')
-    await page.click('#text', { clickCount: 3 })
-    const items = await rightClick(app, page, '#text')
-    const labels = labelsOf(items)
-    expect(labels[0]).toBe('Copy')
-    expect(labels[1]).toBe('Search DuckDuckGo for “orivon context menu selection…”')
-    await choose(app, labels[1] as string)
-    // The hermetic resolver fails the load, so only the address is checked.
-    expect(await waitFor(async () => (await tabUrls(app)).some((url) => url.startsWith('https://duckduckgo.com/?q=orivon+context+menu+selection+text')))).toBe(true)
-    expect(mainOutput(app)).not.toContain('uncaught exception')
+    // The profile names the engine a site offers as the Web2 engine before the site is added, so the engine is the chosen one as soon as it exists.
+    const { app, chrome } = await launchedOn(rig, { [ENGINE_SITE]: 'site' }, { 'search.mode': 'web2', 'search.engine': ENGINE_ID })
+    try {
+      const page = await visit(app, chrome, '/')
+      await page.click('#text', { clickCount: 3 })
+      const before = labelsOf(await rightClick(app, page, '#text'))
+      expect(before[1], 'while the engine is not added the selection is searched with another').toMatch(/^Search .+ for “orivon context menu selection…”$/)
+      expect(before[1]).not.toContain('Site search')
+
+      expect(await installSite(app, ENGINE_ORIGIN)).toBe('installed')
+      await page.click('#text', { clickCount: 3 })
+      const labels = labelsOf(await rightClick(app, page, '#text'))
+      expect(labels[0]).toBe('Copy')
+      expect(labels[1]).toBe('Search Site search for “orivon context menu selection…”')
+      await choose(app, labels[1] as string)
+      expect(await waitFor(async () => (await tabUrls(app)).some((url) => url.startsWith(`${ENGINE_ORIGIN}/?q=orivon+context+menu+selection+text`)))).toBe(true)
+      expect(mainOutput(app)).not.toContain('uncaught exception')
+    } finally {
+      await closeElectron(app)
+    }
   } finally {
-    await closeElectron(app)
+    await rig.close()
   }
 }, TEST_TIMEOUT_MS)
 

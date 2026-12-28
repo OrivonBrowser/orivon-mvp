@@ -38,7 +38,7 @@ function joined (store, address, skip, seen) {
 }
 
 /**
- * @param {{ feedsRoute?: boolean, tamperAll?: boolean, holdChunks?: boolean, chunkDelayMs?: number }} [options] `feedsRoute`: answer `/feeds/...` with the newest index (default: a 501); `tamperAll`: flip a byte of every chunk served; `holdChunks`: keep every chunk answer back until `releaseChunks()`, as a node that is slow to answer does; `chunkDelayMs`: how long each chunk the store has waits before it is answered, as one a slow line brings does
+ * @param {{ feedsRoute?: boolean, tamperAll?: boolean, holdChunks?: boolean, port?: number, chunkDelayMs?: number }} [options] `feedsRoute`: answer `/feeds/...` with the newest index (default: a 501); `tamperAll`: flip a byte of every chunk served; `holdChunks`: keep every chunk answer back until `releaseChunks()`, as a node that is slow to answer does; `port`: the loopback port to listen on (default: one the OS picks), for a node the shell reaches at a port its declaration names
  */
 export async function startSwarmFixture (options = {}) {
   /** @type {Map<string, Uint8Array>} */
@@ -91,7 +91,7 @@ export async function startSwarmFixture (options = {}) {
     }
     res.writeHead(400).end('not a Bee request')
   })
-  await new Promise((resolve) => { server.listen(0, HOST, resolve) })
+  await new Promise((resolve) => { server.listen(options.port ?? 0, HOST, resolve) })
   const { port } = /** @type {import('node:net').AddressInfo} */ (server.address())
 
   return {
@@ -123,6 +123,8 @@ export async function startSwarmFixture (options = {}) {
     },
     /** How many chunks it has answered with their bytes so far, those joined into a `/bytes` answer included. */
     answeredChunks: () => answered,
+    /** From now on keep every chunk answer back until `releaseChunks()`, as a node that is slow to answer does. */
+    hold: () => { holding = true },
     /** Answer the chunks held back so far, and every later one at once. */
     releaseChunks: () => { holding = false; for (const answer of held.splice(0)) answer() },
     /** Stores one file and returns its reference. */

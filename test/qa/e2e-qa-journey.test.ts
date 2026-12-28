@@ -3,16 +3,26 @@
 // bookmarks.json on disk -> a relaunch on the same profile -> the bookmarks bar
 // and the bookmark's own link -> unstarring -> a second relaunch that must not
 // resurrect it. Every other bookmark spec stays inside one launch.
+//
+// A second journey opens a name that carries two records (an IPFS contenthash and a Swarm
+// record) and reads the Loaded from block of its site info: the source that loaded it, the
+// record, and the Load from button that leads to the other record.
 
 import { readFile, rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { ElectronApplication, Page } from 'playwright'
 import { afterAll, beforeAll, expect, it } from 'vitest'
+import { CHECK_WORDS, ROW_WORDS } from '../../src/protocols/resolution/load-order.js'
+import { startFixtureGateway } from '../apps/ipfs-gateway/gateway.mjs'
+import { listSwarmNode, startSwarmNode } from '../support/swarm-fixture.js'
 import { removeThroughBubble } from '../support/bookmark-bubble-helpers.js'
-import { runPhase } from '../support/e2e-helpers.js'
+import { clickAddressBarRetrying, runPhase, waitForAddressBarStable } from '../support/e2e-helpers.js'
 import { assertNoElectronSurvivors, closeElectron, profileDirOf } from '../support/launch-electron.mjs'
+import { openLoadedFrom } from '../support/site-info-support.js'
 import { html, launchShell, QA_TEST_TIMEOUT_MS, startServer, visit, type FixtureServer } from '../support/qa-helpers.js'
 import { ABSENCE_SETTLE_MS, bookmarksBarMatches, bookmarkUrls, delay, waitFor, waitForTab } from '../support/smoke-helpers.mjs'
+import { IPFS_WORDS } from '../../src/packages/ipfs/integration/tests/ipfs-rows.test-helpers.js'
+import { SWARM_ROW } from '../support/load-order-support.js'
 
 let server: FixtureServer
 beforeAll(async () => {
@@ -74,3 +84,42 @@ it('a bookmark starred through the toolbar is on disk, survives a restart, and u
     await rm(profile, { recursive: true, force: true })
   }
 }, QA_TEST_TIMEOUT_MS)
+
+const pairPage = (title: string): string => `<!doctype html><meta charset="utf-8"><title>${title}</title><body>${title}</body>`
+
+it('a name with two records opens from its owner record, and its site info says so and offers the other record', async () => {
+  const node = await startFixtureGateway({ pair: { 'index.html': pairPage('pair ipfs') } })
+  const swarm = await startSwarmNode()
+  const swarmListing = await listSwarmNode()
+  const pairSwarm = swarm.addSite({ 'index.html': pairPage('pair swarm') })
+  const { app, chrome } = await launchShell({
+    env: {
+      ORIVON_TEST_ETH_FIXTURES: JSON.stringify({ 'pair.eth': { contenthash: `ipfs://${node.roots['pair']!}`, 'content.bzz': `bzz://${pairSwarm}` } }),
+      ORIVON_TEST_IPFS_NODE: node.url,
+      ...swarmListing.env
+    }
+  })
+  try {
+    await runPhase('two-record name journey', async (check) => {
+      await waitForAddressBarStable(chrome)
+      await clickAddressBarRetrying(chrome, 'pair.eth')
+      const opened = await waitForTab(chrome, { address: 'ipfs://pair.eth/', title: 'pair ipfs' }, 90_000)
+      check('the name opens from its contenthash, shown at its ipfs address', opened.ok, JSON.stringify(opened.info))
+      if (!opened.ok) return
+      const popup = await openLoadedFrom(app, chrome)
+      const source = (await popup.locator('#loaded-from .loaded-text').textContent()) ?? ''
+      check('the site info reads that the IPFS node loaded it and that its bytes were verified', source.includes(`${IPFS_WORDS.node.name} · ${CHECK_WORDS.verified.words}`), source)
+      const record = (await popup.locator('#loaded-from .loaded-record').first().textContent()) ?? ''
+      check('and that the record was the owner\'s own', record === 'Site Owner Default record', record)
+      check('a Load from button leads to the name\'s other record', await popup.locator('#load-from-open').count() === 1)
+      await popup.locator('#load-from-open').click()
+      await popup.locator('#loading-page .radio-group').waitFor()
+      check('the Load from page lists the Swarm row for the name\'s content.bzz record', await popup.locator(`#loading-page [role="radio"][data-row="${SWARM_ROW}"]`).count() === 1)
+    })
+  } finally {
+    await closeElectron(app)
+    await node.close()
+    await swarm.close()
+    swarmListing.dispose()
+  }
+}, QA_TEST_TIMEOUT_MS * 2)

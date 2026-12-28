@@ -1,5 +1,5 @@
-// What the Settings page may ask about updates: to look now, what is on offer, and to see the page of the release
-// that was found. Whether Orivon looks by itself is a setting. It only reads whether a newer release exists, and
+// What the Settings page may ask about updates: to look now, what is on offer, to see the page of the release
+// that was found, and to report a look that failed. Whether Orivon looks by itself is a setting. It only reads whether a newer release exists, and
 // never installs one (`update-check.ts`). A private session looks at nothing.
 import type { InternalCaller, InternalDomain } from '../pages/internal-ipc.js'
 import type { UpdateAnswer, UpdateOffer } from './update-notice.js'
@@ -24,17 +24,23 @@ export function updatesDomain (
   /** A Microsoft Store install is updated by the Store, so it neither looks nor sends the person to GitHub. */
   fromStore = false,
   /** The newer release on offer, whichever look found it. The page never says which page to open: only that it wants this one. */
-  offered: () => UpdateOffer | null = () => null
+  offered: () => UpdateOffer | null = () => null,
+  /** Opens the report form about the look that failed, in the window `caller` is in. The page only says it wants a report: main knows which problem it is about. */
+  reportLook: (caller: InternalCaller) => void = () => {}
 ): InternalDomain {
   return {
     pages: ['settings'],
     handle: async (command, caller) => {
       const type = typeof command === 'object' && command !== null ? (command as { type?: unknown }).type : undefined
-      if (type !== 'check' && type !== 'openRelease' && type !== 'state') return undefined
+      if (type !== 'check' && type !== 'openRelease' && type !== 'state' && type !== 'report') return undefined
       // Nothing is on offer where nothing looks: the page shows nothing, which is not a refusal to explain.
       if (type === 'state') return { ok: true, answer: fromStore || isPrivate ? null : answerOfOffer(offered()) }
       if (fromStore) return { ok: false, reason: 'store' }
       if (isPrivate) return { ok: false, reason: 'private' }
+      if (type === 'report') {
+        reportLook(caller)
+        return { ok: true }
+      }
       if (type === 'openRelease') {
         const offer = offered()
         if (offer === null) return { ok: false, reason: 'none' }

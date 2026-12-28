@@ -1,42 +1,64 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { ipfsClaims } from '../../../packages/ipfs/integration/tests/host-world.test-helpers.js'
+import { ADDRESSES } from '../../../protocols/address.js'
+import { routeDomains, routeNothing } from '../../../protocols/tests/name-router.test-helpers.js'
 import { currentDefault, currentSearchUrl, engineNames, resolveCurrent, web3EngineNow } from '../search-current.js'
 import type { SearchSources } from '../search-current.js'
-import { SEARCH_ENGINES } from '../search-engines.js'
 import type { EngineView } from '../search-resolve.js'
-import { SITE_ENGINE_SEEDS } from '../site-engines.js'
+import { useEngineSource } from '../search-engines.js'
+import { SHIPPED_VIEWS, SHIPPED_WEB2, SHIPPED_WEB3, SITE_SEEDS, rowOf } from './shipped-engines.js'
 
-const builtIn: EngineView[] = SEARCH_ENGINES.map((engine) => ({ id: engine.id, name: engine.label, keyword: engine.keyword, template: engine.template, kind: 'builtin' }))
-const site: EngineView[] = SITE_ENGINE_SEEDS.map((seed) => ({ ...seed, kind: 'site' }))
+const EXPLORE = rowOf('explore')
+const DUCK = rowOf('duckduckgo')
+const BRAVE = rowOf('brave')
 
-function sources (values: Record<string, string> = {}): SearchSources {
-  const all = { 'search.mode': 'web3', 'search.web3Engine': 'explore', 'search.engine': 'duckduckgo', 'search.customUrl': '', ...values }
-  return { settings: { get: (key) => all[key] as string }, searchEngines: { all: () => [...builtIn, ...site] } }
+let stop: (() => void) | undefined
+// Explore is an `ipfs://` address of a `.eth` name: it is the name's own origin while the IPFS package claims the scheme and a name resolver of `.eth` is on the integration path.
+beforeEach(() => { stop = useEngineSource({ web2: () => SHIPPED_WEB2, web3: () => SHIPPED_WEB3 }); ADDRESSES.claimSchemes(ipfsClaims()); routeDomains('eth') })
+afterEach(() => { stop?.(); ADDRESSES.claimSchemes([]); routeNothing() })
+
+function sources (values: Record<string, string> = {}, engines: readonly EngineView[] = [...SHIPPED_VIEWS, ...SITE_SEEDS]): SearchSources {
+  const all = { 'search.mode': 'web3', 'search.web3Engine': EXPLORE, 'search.engine': DUCK, 'search.customUrl': '', ...values }
+  return { settings: { get: (key) => all[key] as string }, searchEngines: { all: () => engines } }
 }
 
 describe('the default engine of the address bar', () => {
   it('is Explore in Web3 mode, named so the dropdown can say it', () => {
-    expect(currentDefault(sources())).toEqual({ id: 'explore', name: 'Explore', template: 'ipfs://explore.orivonstack.eth/#/search?q=%s' })
+    expect(currentDefault(sources())).toEqual({ id: EXPLORE, name: 'Explore', template: 'ipfs://explore.orivonstack.eth/#/search?q=%s' })
   })
 
   it('is the Web2 engine in Web2 mode', () => {
-    expect(currentDefault(sources({ 'search.mode': 'web2' }))).toMatchObject({ id: 'duckduckgo', name: 'DuckDuckGo' })
-    expect(currentDefault(sources({ 'search.mode': 'web2', 'search.engine': 'brave' }))).toMatchObject({ id: 'brave', name: 'Brave Search' })
+    expect(currentDefault(sources({ 'search.mode': 'web2' }))).toMatchObject({ id: DUCK, name: 'DuckDuckGo' })
+    expect(currentDefault(sources({ 'search.mode': 'web2', 'search.engine': BRAVE }))).toMatchObject({ id: BRAVE, name: 'Brave Search' })
   })
 
   it('does not let the Web2 choice change the Web3 engine, nor the reverse', () => {
-    expect(currentDefault(sources({ 'search.engine': 'brave' })).id).toBe('explore')
-    expect(currentDefault(sources({ 'search.mode': 'web2', 'search.web3Engine': 'nonesuch' })).id).toBe('duckduckgo')
+    expect(currentDefault(sources({ 'search.engine': BRAVE }))?.id).toBe(EXPLORE)
+    expect(currentDefault(sources({ 'search.mode': 'web2', 'search.web3Engine': 'nonesuch' }))?.id).toBe(DUCK)
   })
 
-  it('falls back to the first Web3 engine for an id it does not know', () => {
-    expect(currentDefault(sources({ 'search.web3Engine': 'nonesuch' })).id).toBe('explore')
+  it('falls back to the first Web3 engine for an id it does not know, or none', () => {
+    expect(currentDefault(sources({ 'search.web3Engine': 'nonesuch' }))?.id).toBe(EXPLORE)
+    expect(currentDefault(sources({ 'search.web3Engine': '' }))?.id).toBe(EXPLORE)
+  })
+
+  it('is nothing while no engine of the mode is open: no shipped engine stands in', () => {
+    stop?.()
+    stop = useEngineSource({ web2: () => [], web3: () => [] })
+    expect(currentDefault(sources({}, SITE_SEEDS))).toBeUndefined()
+    expect(currentDefault(sources({ 'search.mode': 'web2' }, SITE_SEEDS))).toBeUndefined()
+    expect(resolveCurrent(sources(), 'cats')).toMatchObject({ url: undefined, byKeyword: false })
+    expect(currentSearchUrl(sources().settings, 'cats')).toBeUndefined()
+    expect(engineNames(sources({}, SITE_SEEDS))).toEqual({ web3: '', web2: '' })
+    // A keyword still searches the engine that holds it.
+    expect(resolveCurrent(sources({}, SITE_SEEDS), 'w cats')).toMatchObject({ engine: { name: 'Wikipedia' }, byKeyword: true })
   })
 })
 
 describe('resolveCurrent', () => {
   it('sends a plain query to Explore in Web3 mode, as the form a search box submits, at the address a tab loads Explore from', () => {
     expect(resolveCurrent(sources(), 'free speech')).toMatchObject({
-      engine: { id: 'explore', name: 'Explore' },
+      engine: { id: EXPLORE, name: 'Explore' },
       url: 'https://explore.orivonstack.eth/#/search?q=free+speech',
       byKeyword: false
     })
@@ -59,8 +81,8 @@ describe('resolveCurrent', () => {
 
 describe('the engine without the engine store', () => {
   it('names the Web3 engine in Web3 mode and none in Web2 mode', () => {
-    expect(web3EngineNow(sources().settings)).toMatchObject({ id: 'explore', label: 'Explore' })
-    expect(web3EngineNow(sources({ 'search.mode': 'web2' }).settings)).toBeNull()
+    expect(web3EngineNow(sources().settings)).toMatchObject({ id: EXPLORE, label: 'Explore' })
+    expect(web3EngineNow(sources({ 'search.mode': 'web2' }).settings)).toBeUndefined()
   })
 
   it('builds the same address the address bar does, for the menus and extensions that have only settings', () => {
@@ -72,7 +94,7 @@ describe('the engine without the engine store', () => {
 describe('engineNames', () => {
   it('names the engine of each mode whichever mode is on, so a control can say what a switch does', () => {
     expect(engineNames(sources())).toEqual({ web3: 'Explore', web2: 'DuckDuckGo' })
-    expect(engineNames(sources({ 'search.mode': 'web2', 'search.engine': 'brave' }))).toEqual({ web3: 'Explore', web2: 'Brave Search' })
+    expect(engineNames(sources({ 'search.mode': 'web2', 'search.engine': BRAVE }))).toEqual({ web3: 'Explore', web2: 'Brave Search' })
   })
 
   it('leaves the Web2 name empty for an address that is none of the engines', () => {

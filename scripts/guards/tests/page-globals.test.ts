@@ -67,6 +67,10 @@ describe('the rule', () => {
     expect(checkPageGlobals(repo({ 'src/preload/a.ts': source }))).toEqual(CLEAN)
   })
 
+  it('names orivonIntegration among Orivon\'s own globals, the one the sealed integration host gets', () => {
+    expect(ORIVON_OWN_GLOBALS.has('orivonIntegration')).toBe(true)
+  })
+
   it.each(['window', 'globalThis', 'self'])('recognises %s as a page global, not only `target`', (global) => {
     const result = checkPageGlobals(repo({ 'src/preload/a.ts': install('{ value: f }', global) }))
     expect(result.ok).toBe(false)

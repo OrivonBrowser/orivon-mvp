@@ -27,7 +27,8 @@ PIN_PREFIX=${PIN_PREFIX:-orivon-release-}
 # LATEST_DRAFT in the node's MFS.
 LATEST_PIN=${LATEST_PIN:-orivon-latest-release}
 LATEST_DRAFT=${LATEST_DRAFT:-/.orivon-latest-release}
-WORK=${WORK:-${TMPDIR:-/tmp}/orivon-release-pinner}
+# The downloads and the refused list are trusted as found, so the folder is this user's own, never one under /tmp.
+WORK=${WORK:-${STATE_DIRECTORY:-${XDG_STATE_HOME:-${HOME:-}/.local/state}/orivon-release-pinner}}
 
 ipfs () { command ipfs ${IPFS_API:+--api "$IPFS_API"} "$@"; }
 log () {
@@ -47,6 +48,13 @@ manifest () {
     kubo: $kubo,
     files: [split("\n")[] | select(length > 0) | capture("^(?<sha256>[0-9a-f]{64}) [ *](?<name>.+)$") | {name, sha256}]
   }'
+}
+
+# Makes the work folder, or takes the one there: a link, or a folder of another user, is refused.
+own_work () {
+  mkdir -p -m 0700 "$WORK"
+  if [ -L "$WORK" ] || [ ! -O "$WORK" ]; then log "the work folder $WORK is not this user's own; set WORK to one that is"; return 1; fi
+  chmod go-w "$WORK"
 }
 
 # A release refused for what it holds, as "<tag> <cid>": not downloaded again until its ipfs.json
@@ -94,7 +102,7 @@ keep_release () {
 
 sync () {
   local releases kept='' adding='' latest_cid='' latest_tag='' latest_manifest='' latest_full='' is_full tag cid manifest_url manifest name
-  mkdir -p "$WORK"
+  own_work || return 1
   # Newest first; a release counts once the workflow has attached its ipfs.json.
   releases=$(curl -fsSL --retry 3 "$RELEASES_URL" | jq -c '[.[] | select(.draft | not)
     | select(any(.assets[]; .name == "ipfs.json"))] | sort_by(.published_at) | reverse | .[]')

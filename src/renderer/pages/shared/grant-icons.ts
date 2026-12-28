@@ -1,5 +1,5 @@
 // One icon per permission a grant row can represent, for the left side of
-// every row in the site-info popup and the apps card in Settings.
+// every row in the site-info popup and the Web3sites rows in Settings.
 // Hand-drawn inline SVG, no icon library (Rule 8; README.md) -- path data
 // hand-ported from lucide's own icon set (ISC licence, https://lucide.dev,
 // v1.48.0) onto its default attributes, the same discipline `icons.ts` and
@@ -22,7 +22,13 @@ import { circle, line, path, rect, svg } from './svg-primitives.js'
 /** Every kind a grant row can represent: a capability, a picked file or
  * folder, or a site's remembered notification answer (permissions.ts's
  * `SiteNotificationRow`, the one row kind with no `CapabilityKind` at all). */
-export type GrantIconKind = CapabilityKind | PickedPathRow['kind'] | 'notifications'
+export type GrantIconKind = CapabilityKind | PickedPathRow['kind'] | 'notifications' | CodeIconKind | IntegrationIconKind
+
+/** The three rows of an `orivon.use` question: a network a site reads, a score it asks, a store of files it reaches. */
+export type CodeIconKind = 'code-network' | 'code-score' | 'code-storage'
+
+/** The two grants only an integration holds that no permission's glyph fits: running while the browser runs, and looking a name up. */
+export type IntegrationIconKind = 'grant-background' | 'grant-names'
 
 function monitorIcon (): SVGSVGElement {
   const el = svg('0 0 24 24')
@@ -131,6 +137,16 @@ function folderIcon (): SVGSVGElement {
   return el
 }
 
+/** The person's own network: a router with its signal. */
+function routerIcon (): SVGSVGElement {
+  const el = svg('0 0 24 24')
+  el.append(
+    rect(2, 14, 20, 8, 2), line(6, 18, 6.01, 18), line(10, 18, 10.01, 18), line(15, 10, 15, 14),
+    path('M17.84 7.17a4 4 0 0 0-5.66 0', '2'), path('M20.66 4.34a8 8 0 0 0-11.31 0', '2')
+  )
+  return el
+}
+
 function usbIcon (): SVGSVGElement {
   const el = svg('0 0 24 24')
   el.append(rect(7, 2, 10, 9, 1), line(10, 5, 10, 7), line(14, 5, 14, 7), path('M12 11v11', '2'))
@@ -156,12 +172,56 @@ function bellIcon (): SVGSVGElement {
   return el
 }
 
+export function networkIcon (): SVGSVGElement {
+  const el = svg('0 0 24 24')
+  el.append(
+    rect(16, 16, 6, 6, 1),
+    rect(2, 16, 6, 6, 1),
+    rect(9, 2, 6, 6, 1),
+    path('M5 16v-3a1 1 0 0 1 1-1h12a1 1 0 0 1 1 1v3', '2'),
+    path('M12 12V8', '2')
+  )
+  return el
+}
+
+export function shieldCheckIcon (): SVGSVGElement {
+  const el = svg('0 0 24 24')
+  el.append(
+    path('M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z', '2'),
+    path('m9 12 2 2 4-4', '2')
+  )
+  return el
+}
+
+function databaseIcon (): SVGSVGElement {
+  const el = svg('0 0 24 24')
+  el.append(
+    path('M3 5a9 3 0 1 0 18 0a9 3 0 1 0-18 0', '2'),
+    path('M3 5V19A9 3 0 0 0 21 19V5', '2'),
+    path('M3 12A9 3 0 0 0 21 12', '2')
+  )
+  return el
+}
+
+function activityIcon (): SVGSVGElement {
+  const el = svg('0 0 24 24')
+  el.append(path('M22 12h-2.48a2 2 0 0 0-1.93 1.46l-2.35 8.36a.25.25 0 0 1-.48 0L9.24 2.18a.25.25 0 0 0-.48 0l-2.35 8.36A2 2 0 0 1 4.49 12H2', '2'))
+  return el
+}
+
+function searchIcon (): SVGSVGElement {
+  const el = svg('0 0 24 24')
+  el.append(circle(11, 11, 8), path('m21 21-4.34-4.34', '2'))
+  return el
+}
+
 const BUILDERS: Record<GrantIconKind, () => SVGSVGElement> = {
   // Outbound reach -- `earth`, reusing the existing globe glyph rather than
   // a second copy of the same path data (code-guidelines.md Rule 3).
   'tcp.connect': globeIcon,
   'https.connect': globeIcon,
   'udp.send': globeIcon,
+  'udp.send.lan': routerIcon,
   // Finding other devices on the local network.
   'udp.discovery': radarIcon,
   // Inbound, this device only.
@@ -169,13 +229,18 @@ const BUILDERS: Record<GrantIconKind, () => SVGSVGElement> = {
   'udp.bind.local': monitorIcon,
   // Inbound, the network (and the internet if the router lets it in).
   'tcp.listen.network': radioTowerIcon,
+  'tcp.router': radioTowerIcon,
   'udp.bind.network': radioTowerIcon,
   fs: hardDriveIcon,
   id: fingerprintIcon,
   'web.context': appWindowIcon,
   'web.embed': appWindowIcon,
+  'native.run': appWindowIcon,
   secrets: lockKeyholeIcon,
   'trust.score': globeIcon,
+  fetch: globeIcon,
+  'integrations.list': databaseIcon,
+  'install.id': fingerprintIcon,
   'devices.hid': usbIcon,
   resources: gaugeIcon,
   'media.camera': cameraIcon,
@@ -184,7 +249,12 @@ const BUILDERS: Record<GrantIconKind, () => SVGSVGElement> = {
   'clipboard.read': clipboardIcon,
   file: fileIcon,
   directory: folderIcon,
-  notifications: bellIcon
+  notifications: bellIcon,
+  'code-network': networkIcon,
+  'code-score': shieldCheckIcon,
+  'code-storage': databaseIcon,
+  'grant-background': activityIcon,
+  'grant-names': searchIcon
 }
 
 /** The icon for one grant row's `kind`. Always a fresh element -- callers

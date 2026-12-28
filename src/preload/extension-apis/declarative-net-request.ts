@@ -1,7 +1,7 @@
 import type { Crx } from './crx.js'
 
 /**
- * The constants and enums of `chrome.declarativeNetRequest`, over the library's
+ * The constants and enums of `chrome.declarativeNetRequest`, over the
  * object of that name, which carries the methods and none of these. The values
  * are the engine's own: tests/declarative-net-request.test.ts compares them with
  * vendor/firefox-dnr/src/dnr-limits.mjs and src/main/extensions/dnr/types.ts, so

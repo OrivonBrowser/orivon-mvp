@@ -286,6 +286,19 @@ describe('createPortSink -- the writable independently ending underneath a write
     expect(onSinkFailed).not.toHaveBeenCalled()
   })
 
+  it('reports the writing side as over, so the socket is released once the reading side ends too', async () => {
+    const { writable, rejectNext } = controllableWritable()
+    const onEnded = vi.fn()
+    const sink = createPortSink({ handleId: HANDLE, writable, send: vi.fn(), windowBytes: 1_000, onEnded })
+
+    sink.handleWrite({ kind: 'write', handleId: HANDLE, chunk: chunk(4) })
+    await tick()
+    rejectNext(Object.assign(new Error('the writable already ended'), { code: WRITABLE_ALREADY_ENDED_CODE }))
+    await tick()
+
+    expect(onEnded).toHaveBeenCalledTimes(1)
+  })
+
   it('still maps a genuine transport failure (a real ECONNRESET) the ordinary way, unaffected by the A69 special case', async () => {
     const { writable, rejectNext } = controllableWritable()
     const send = vi.fn()

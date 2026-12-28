@@ -1,6 +1,6 @@
 # ADR-0083: Nym is the built-in tunnel for installed apps, and runs as WebAssembly in a utility process of its own
 
-- **Status:** accepted
+- **Status:** accepted. Superseded in part by [`ADR-0276`](ADR-0276-every-tunnel-has-a-key-of-its-own-and-nym-is-an-integration.md): Nym is a tunnel integration that ships with Orivon and runs in its package's page, not a built-in tunnel in a utility process. Its client, pin and privacy levels, and the person's own SOCKS5 address, hold.
 - **Date:** 2026-10-13
 - **Type:** architecture / security
 - **Decided by:** owner (Nym ships inside Orivon and is the default far end of the tunnel, a person can choose their own SOCKS5 address instead, and Nym is named plainly: `d-0621`); AI recommendation accepted by default for the process shape (`d-0622`); the privacy level, Balanced by default (`d-0639`)

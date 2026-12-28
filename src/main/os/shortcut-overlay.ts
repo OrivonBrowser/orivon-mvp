@@ -24,7 +24,7 @@ function asShown (payload: unknown): Shown | undefined {
   if (typeof payload !== 'object' || payload === null) return undefined
   const { url, title } = payload as Record<string, unknown>
   if (typeof url !== 'string' || typeof title !== 'string' || url.length > MAX_ADDRESS) return undefined
-  const address = shortcutAddressFor({ isNewTab: false, isInternal: false, displayUrl: url })
+  const address = shortcutAddressFor({ isNewTab: false, isInternal: false, displayUrl: url, url })
   return address === undefined ? undefined : { url: address, title }
 }
 

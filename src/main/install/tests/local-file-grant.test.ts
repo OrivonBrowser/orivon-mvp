@@ -23,13 +23,15 @@ beforeEach(async () => {
 })
 afterEach(async () => { await rm(dir, { recursive: true, force: true }) })
 
-interface Rig { deps: LocalFileGrantDeps, broker: Broker, consent: ReturnType<typeof vi.fn>, records: Set<string>, grants: Array<{ id: string, capability: string, patterns: readonly string[] }>, revokePersisted: ReturnType<typeof vi.fn>, registerApp: ReturnType<typeof vi.fn> }
+interface Rig { deps: LocalFileGrantDeps, broker: Broker, consent: ReturnType<typeof vi.fn>, records: Set<string>, grants: Array<{ id: string, capability: string, patterns: readonly string[] }>, revokePersisted: ReturnType<typeof vi.fn>, registerApp: ReturnType<typeof vi.fn>, forgetCodeGrants: ReturnType<typeof vi.fn> }
 
 function rig (over: { recorded?: boolean, answer?: boolean, held?: Array<{ capability: string, patterns: readonly string[] }>, persisted?: Record<string, unknown>, registered?: boolean, addFails?: boolean, inOwnSession?: boolean } = {}): Rig {
   const records = new Set<string>(over.recorded === true ? [key] : [])
   const grants = (over.held ?? []).map((entry, index) => ({ id: `g${String(index)}`, ...entry }))
   const revokePersisted = vi.fn(async (_origin: string, capability: string) => { const at = grants.findIndex((grant) => grant.capability === capability); if (at >= 0) grants.splice(at, 1); return true })
-  const registerApp = vi.fn(async () => {})
+  let registered: { capabilities: object } | undefined
+  const registerApp = vi.fn(async (_origin: string, manifest: { capabilities: object }) => { registered = manifest })
+  const forgetCodeGrants = vi.fn(async () => {})
   const broker = {
     registerApp,
     grant: vi.fn(async (_origin: string, capability: string, patterns: readonly string[]) => {
@@ -40,11 +42,14 @@ function rig (over: { recorded?: boolean, answer?: boolean, held?: Array<{ capab
     }),
     declinedCapabilitiesFor: async () => undefined,
     clearDeclinedConsent: vi.fn(async () => {}),
+    forgetCodeGrants,
     revokePersisted,
     revokeUserSelectedPath: vi.fn(async () => true),
     app: {
-      isRegisteredSync: () => over.registered === true,
-      grants: async () => grants,
+      isRegisteredSync: () => over.registered === true || registered !== undefined,
+      manifest: async () => { if (registered === undefined) throw new Error('not registered'); return registered },
+      // As the broker: saved grants are read back when the origin is first registered in a run.
+      grants: async () => over.registered === true || registered !== undefined ? grants : [],
       persistedAppsSync: () => over.persisted === undefined ? [] : [{ origin: key, appName: 'Notes', grants: over.persisted, pickedPaths: {} }]
     }
   } as unknown as Broker
@@ -56,7 +61,7 @@ function rig (over: { recorded?: boolean, answer?: boolean, held?: Array<{ capab
     inOwnSession: () => over.inOwnSession === true,
     refused: new Set<string>()
   }
-  return { deps, broker, consent, records, grants, revokePersisted, registerApp }
+  return { deps, broker, consent, records, grants, revokePersisted, registerApp, forgetCodeGrants }
 }
 
 describe('readFolderManifest', () => {
@@ -107,6 +112,16 @@ describe('grantLocalFile', () => {
     expect(r.records.has(key)).toBe(true)
     expect(r.grants.map((grant) => grant.capability)).toEqual(['fs'])
     expect(r.registerApp).toHaveBeenCalledOnce()
+  })
+
+  it('takes away the code grants a path nobody recorded holds, and leaves a recorded file\'s', async () => {
+    await writeManifest()
+    const unrecorded = rig()
+    await grantLocalFile(unrecorded.deps, key, hint)
+    expect(unrecorded.forgetCodeGrants).toHaveBeenCalledWith(key)
+    const recorded = rig({ recorded: true })
+    await grantLocalFile(recorded.deps, key, hint)
+    expect(recorded.forgetCodeGrants).not.toHaveBeenCalled()
   })
 
   it('records nothing and grants nothing on No, and does not ask again about the same manifest in this run', async () => {
@@ -195,6 +210,13 @@ describe('grantLocalFile', () => {
     expect(r.grants.find((grant) => grant.capability === 'https.connect')?.patterns).toEqual(['*:*'])
   })
 
+  it('does not tell the question a widened capability is already allowed, and does for one held as it is', async () => {
+    await writeManifest({ net: { https: { connect: ['*:*'] } }, fs: {} })
+    const r = rig({ recorded: true, held: [{ capability: 'https.connect', patterns: ['api.example.com:443'] }, { capability: 'fs', patterns: [] }] })
+    await grantLocalFile(r.deps, key, hint)
+    expect(r.consent.mock.calls[0]?.[3]).toEqual(['fs'])
+  })
+
   it('refuses a manifest the folder rule or the parser refuses, before anything is registered or asked', async () => {
     const r = rig()
     expect(await grantLocalFile(r.deps, key, hint)).toMatchObject({ outcome: 'rejected' })
@@ -242,5 +264,45 @@ describe('grantLocalFile', () => {
     expect(await grantLocalFile(r.deps, key, hint, caller)).toMatchObject({ outcome: 'granted-without-install' })
     expect(r.records.has(key)).toBe(false)
     expect(r.grants).toEqual([])
+  })
+
+  describe('a limit no pattern shows, raised while the browser runs', () => {
+    const tight = { fs: { quotaBytes: 1000 }, id: { curves: ['secp256k1'] } }
+    const roomy = { fs: { quotaBytes: 9000 }, id: { curves: ['secp256k1'] } }
+    const quota = (r: Rig): number | undefined => (r.registerApp.mock.calls.at(-1)?.[1] as unknown as { capabilities: { fs?: { quotaBytes?: number } } }).capabilities.fs?.quotaBytes
+
+    async function raised (answer: boolean): Promise<Rig> {
+      await writeManifest(tight)
+      const r = rig({ answer: true })
+      await grantLocalFile(r.deps, key, hint)
+      r.consent.mockImplementation(async () => answer)
+      await writeManifest(roomy)
+      await grantLocalFile(r.deps, key, hint)
+      return r
+    }
+
+    it('is asked about, and holds after a yes', async () => {
+      const r = await raised(true)
+      expect(r.consent).toHaveBeenCalledTimes(2)
+      expect(quota(r)).toBe(9000)
+    })
+
+    it('does not hold after a no, nor on the next load, which asks nothing again', async () => {
+      const r = await raised(false)
+      expect(quota(r)).toBe(1000)
+      await grantLocalFile(r.deps, key, hint)
+      expect(r.consent).toHaveBeenCalledTimes(2)
+      expect(quota(r)).toBe(1000)
+    })
+
+    it('is not asked about when it only shrinks', async () => {
+      await writeManifest(roomy)
+      const r = rig()
+      await grantLocalFile(r.deps, key, hint)
+      await writeManifest(tight)
+      await grantLocalFile(r.deps, key, hint)
+      expect(r.consent).toHaveBeenCalledOnce()
+      expect(quota(r)).toBe(1000)
+    })
   })
 })

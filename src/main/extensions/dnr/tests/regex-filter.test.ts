@@ -113,3 +113,21 @@ describe('regexFilter in the engine', () => {
     expect(decision.redirectUrl).toBe('https://to.test/b/a?w=http://from/a/b')
   })
 })
+
+describe('a regexFilter and a very long URL', () => {
+  it('is matched against the first 16 KiB, so the cost of a match does not grow with what a page asks for', () => {
+    const engine = createDnrEngine()
+    engine.updateDynamicRules('a'.repeat(32), { addRules: [blockRule(1, { regexFilter: 'needle' })] })
+    const blocked = (url: string): boolean => engine.evaluate(makeRequest({ url })).cancel === true
+
+    expect(blocked(`https://host.test/${'a'.repeat(15_000)}needle`)).toBe(true)
+    expect(blocked(`https://host.test/needle${'a'.repeat(100_000)}`)).toBe(true)
+    expect(blocked(`https://host.test/${'a'.repeat(17_000)}needle`)).toBe(false)
+  })
+
+  it('leaves urlFilter and the domain conditions the whole URL', () => {
+    const engine = createDnrEngine()
+    engine.updateDynamicRules('a'.repeat(32), { addRules: [blockRule(1, { urlFilter: 'needle', requestDomains: ['host.test'] })] })
+    expect(engine.evaluate(makeRequest({ url: `https://host.test/${'a'.repeat(100_000)}needle` })).cancel).toBe(true)
+  })
+})

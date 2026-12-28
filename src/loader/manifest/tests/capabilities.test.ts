@@ -148,3 +148,28 @@ describe('a wildcard host paired with a port', () => {
     expect(rejection({ tcp: { connect: ['*:99999'] } })).toContain('malformed port')
   })
 })
+
+describe('udp.sendLan -- the devices on the person\'s own network', () => {
+  it('is a list of ports beside udp.send, kept as written', () => {
+    expect(parsed({ udp: { send: ['*:*'], sendLan: ['*'] } }).udp).toEqual({ send: ['*:*'], sendLan: ['*'] })
+    expect(parsed({ udp: { sendLan: ['5683', '49152-65535'] } }).udp).toEqual({ sendLan: ['5683', '49152-65535'] })
+  })
+
+  it('is rejected as an empty list, and names no host', () => {
+    expect(rejection({ udp: { sendLan: [] } })).toContain('omit the field')
+    for (const pattern of ['*:*', '192.168.1.5:5683', 'lan', '192.168.0.0/16', ' *', '']) {
+      expect(rejection({ udp: { sendLan: [pattern] } }), pattern).toContain('it names no host')
+    }
+  })
+
+  it('is rejected for a port the grant never reaches, saying what to write', () => {
+    expect(rejection({ udp: { sendLan: ['53'] } })).toContain('ports below 1024')
+    expect(rejection({ udp: { sendLan: ['1-65535'] } })).toContain('a range from 1024')
+    expect(rejection({ udp: { sendLan: ['5351'] } })).toContain('udp.send')
+  })
+
+  it('has no counterpart for tcp or https', () => {
+    expect(rejection({ tcp: { connectLan: ['*'] } })).toContain('unrecognised field')
+    expect(rejection({ https: { connectLan: ['*'] } })).toContain('unrecognised field')
+  })
+})

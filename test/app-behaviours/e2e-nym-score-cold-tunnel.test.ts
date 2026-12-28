@@ -1,7 +1,7 @@
 // The Web3 Score shield for a page opened right after the whole browser was put on the tunnel, while the Nym tunnel is
 // still coming up: the lookup waits for the tunnel and the score is shown once Nym answers, and a provider that truly
 // cannot be reached is said so in the shield's label instead of "no score yet". The Nym module is the stand-in
-// `e2e-app-routed-nym` uses (nym-stand-in.ts); the provider is a loopback server only the tunnel's name reaches.
+// `e2e-app-routed-nym` uses (test/support/stand-in-tunnel.ts); the provider is a loopback server only the tunnel's name reaches.
 //
 //   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/app-behaviours/e2e-nym-score-cold-tunnel.test.ts
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
@@ -11,7 +11,7 @@ import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, expect, it } from 'vitest'
-import { EMPTY_WASM, FAKE_NYM_MODULE } from './nym-stand-in.js'
+import { standInTunnel } from '../support/stand-in-tunnel.js'
 import { assertNoElectronSurvivors } from '../support/launch-electron.mjs'
 import { navigateToFixture } from '../support/e2e-helpers.js'
 import { launchShell, QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'
@@ -39,15 +39,13 @@ async function listen (handler: Parameters<typeof createServer>[1]): Promise<{ s
 async function launched (fake: object) {
   const dir = mkdtempSync(join(tmpdir(), 'orivon-nym-score-e2e-'))
   cleanups.push(() => { rmSync(dir, { recursive: true, force: true }) })
-  const moduleDir = join(dir, 'module')
-  mkdirSync(moduleDir)
-  writeFileSync(join(moduleDir, 'smolmix_wasm.js'), FAKE_NYM_MODULE)
-  writeFileSync(join(moduleDir, 'smolmix_wasm_bg.wasm'), EMPTY_WASM)
   const files = new Map<string, string>([
     ['/score/provider.json', JSON.stringify({ standard: 'orivon-web3-score/1', name: PROVIDER_NAME, bucketHexChars: 2 })],
     [`/score/website/${bucketOf(SCORED)}.json`, bucketFile(SCORED, 3)]
   ])
   let directHits = 0
+  // The browser starts off the tunnel, and a request of its own made then leaves the ordinary way, as it should: Settings, opened here to switch the tunnel on, reads the integrations' ratings from the provider as it opens. Only what reaches the decoy once the browser is on the tunnel went around it.
+  let onTunnel = false
   // What the provider does to the next requests: `failFirst` answers a 503, and `holdMs` holds each answer back, as a provider behind a slow route does.
   const behaviour = { failFirst: 0, holdMs: 0 }
   const real = await listen((request, response) => {
@@ -65,7 +63,7 @@ async function launched (fake: object) {
     else answer()
   })
   // The same name and port on loopback, which only a fetch that skipped the tunnel would reach.
-  const decoy = await listen((_request, response) => { directHits += 1; response.writeHead(404).end() })
+  const decoy = await listen((_request, response) => { if (onTunnel) directHits += 1; response.writeHead(404).end() })
   const scored = await startSite('scored fixture', SCORED)
   cleanups.push(async () => { for (const each of [real.server, decoy.server, scored.server]) await new Promise<void>((resolve) => { each.close(() => { resolve() }); each.closeAllConnections() }) })
   const configFile = join(dir, 'fake.json')
@@ -73,12 +71,12 @@ async function launched (fake: object) {
   writeFileSync(logFile, '')
   writeFileSync(configFile, JSON.stringify({ ...fake, log: logFile, targets: { [`${PROVIDER}:${String(decoy.port)}`]: { host: '127.0.0.1', port: real.port } } }))
   const { app, chrome } = await launchShell({
-    env: { ORIVON_DEV_ORIGINS: '1', ORIVON_TEST_NYM_MODULE: moduleDir, ORIVON_TEST_NYM_FAKE: configFile },
+    env: { ORIVON_DEV_ORIGINS: '1', ...(await standInTunnel(configFile, { cleanups })).env },
     args: [`--host-resolver-rules=MAP ${PROVIDER} 127.0.0.1, MAP * ~NOTFOUND, EXCLUDE 127.0.0.1`],
     seedProfile: async (userDataDir) => { writeFileSync(join(userDataDir, 'settings.json'), JSON.stringify({ version: 2, values: { 'network.tunnel.everywhere': false, 'web3.scoreProvider': `http://${PROVIDER}:${String(decoy.port)}/score` } })) }
   })
   cleanups.push(async () => { await app.close().catch(() => {}) })
-  return { app, chrome, behaviour, scoredUrl: `http://127.0.0.1:${String(scored.port)}/`, directHits: () => directHits }
+  return { app, chrome, behaviour, scoredUrl: `http://127.0.0.1:${String(scored.port)}/`, directHits: () => directHits, browserIsOnTunnel: () => { onTunnel = true } }
 }
 
 /** Switches the whole browser onto the tunnel in Settings, as a person does. */
@@ -90,6 +88,7 @@ async function putBrowserOnTunnel (world: Awaited<ReturnType<typeof launched>>):
   await settings.locator('#row-route-everywhere input[type=checkbox]').click()
   await delay(300)
   await settings.close()
+  world.browserIsOnTunnel()
 }
 
 const shield = async (world: Awaited<ReturnType<typeof launched>>): Promise<{ level: string, label: string }> => await world.chrome.evaluate(() => {

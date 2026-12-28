@@ -1,7 +1,8 @@
-// Whether a judged score of some content counts at the address it is shown at (ADR-0056).
-// The manifest is a leaf of the content address, so a provider's judgement of the content
-// covers the `domain` its manifest names; the judgement counts only at that host. Pure:
-// the caller reads the manifest and hands over what it found.
+// Whether a judged score of some content counts at the address it is shown at, for an
+// evaluation that lists no names (ADR-0056). The manifest is a leaf of the content address,
+// so a provider's judgement of the content covers the `domain` its manifest names; the
+// judgement counts only at that host. An evaluation that lists names is `name-binding.ts`'s.
+// Pure: the caller reads the manifest and hands over what it found.
 
 /** What the caller found when it looked for the manifest of the content shown at an address. */
 export type HomeFacts =
@@ -32,22 +33,8 @@ export function judgedLevelCounts (binding: DomainBinding): boolean {
   return binding === 'bound' || binding === 'not-applicable'
 }
 
-/** The host of a canonical origin, or the empty string for text that is no URL. */
-export function originHost (origin: string): string {
-  try {
-    return new URL(origin).hostname
-  } catch {
-    return ''
-  }
-}
-
-/** What an app says about where it lives, when that is somewhere other than here. */
-export function homeLine (host: string, domain: string | undefined): string | undefined {
-  return domain === undefined || domain === host ? undefined : `This app names ${domain} as its home.`
-}
-
 /** Why a provider's judgement is not counted at this address, in words for the Web3 Score page. */
-export function judgedElsewhereNote (provider: string, binding: DomainBinding, domain: string | undefined): string {
+export function homeElsewhereNote (provider: string, binding: DomainBinding, domain: string | undefined): string {
   const where = binding === 'other-home' && domain !== undefined
     ? `its manifest names ${domain} as its home, not this address`
     : 'its manifest names no home, or could not be read'

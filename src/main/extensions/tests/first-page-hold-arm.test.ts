@@ -13,11 +13,12 @@ vi.mock('../../sessions/web-request-owner.js', () => ({
 const registry = vi.hoisted(() => ({ entries: [] as unknown[] }))
 vi.mock('../registry-runner.js', () => ({ readRegistry: () => registry.entries }))
 
-const { armFirstPageHold } = await import('../first-page-hold-runner.js')
+const { armFirstPageHold, firstPageHold } = await import('../first-page-hold-runner.js')
 
 const dir = mkdtempSync(join(tmpdir(), 'orivon-hold-'))
-writeFileSync(join(dir, 'bundled-extensions.json'), JSON.stringify([{ file: 'blocker.crx', name: 'Blocker', readyWhenListening: 'onResponseStarted' }]))
+writeFileSync(join(dir, 'bundled-extensions.json'), JSON.stringify([{ package: 'orivon.extensions', declaration: 'blocker', sha256: 'a'.repeat(64), file: 'blocker.crx', name: 'Blocker', readyWhenListening: 'onResponseStarted' }]))
 const bundled = (enabled: boolean): unknown => ({ enabled, source: { kind: 'bundled', folder: 'blocker' } })
+const added = (enabled: boolean): unknown => ({ enabled, path: '/profile/extensions/slot', source: { kind: 'site', declarationId: 'blocker', hash: 'a'.repeat(64) } })
 
 function armed (entries: unknown[], seeds: boolean): boolean {
   registry.entries = entries
@@ -34,7 +35,21 @@ describe('armFirstPageHold', () => {
 
   it('holds for a blocker that is on, and for a new profile about to get it', () => {
     expect(armed([bundled(true)], false)).toBe(true)
+    expect(armed([added(true)], false)).toBe(true)
     expect(armed([], true)).toBe(true)
+  })
+
+  it('waits for the blocker a new profile is given while the start runs, and for no other extension', () => {
+    // What the tests above expected and never loaded is still awaited.
+    firstPageHold.loadingEnded()
+    registry.entries = []
+    const installing = armFirstPageHold({ extensions: { on: () => {} } } as unknown as Session, '/profile', dir, true)
+    installing({ ...(added(true) as object), source: { kind: 'site', declarationId: 'other', hash: 'a'.repeat(64) } } as never)
+    expect(firstPageHold.wait()).toBeUndefined()
+    installing(added(true) as never)
+    expect(firstPageHold.wait()).toBeInstanceOf(Promise)
+    firstPageHold.loadingEnded()
+    expect(firstPageHold.wait()).toBeUndefined()
   })
 
   it('holds the blocker\'s own fetches until a web page of its session is whole, and no other extension\'s', async () => {
@@ -52,8 +67,14 @@ describe('armFirstPageHold', () => {
     expect(waiting).toBeInstanceOf(Promise)
 
     let finished: () => void = () => {}
-    tabs.created[0]?.({}, { getType: () => 'window', session: target, getURL: () => 'https://a.example/', on: (_name: string, listener: () => void) => { finished = listener } })
-    finished()
+    const loadWhole = (url: string): void => {
+      tabs.created[0]?.({}, { getType: () => 'window', session: target, getURL: () => url, on: (_name: string, listener: () => void) => { finished = listener } })
+      finished()
+    }
+    // The new tab page is Orivon's own, though it lives in this session.
+    loadWhole('orivon-shell://renderer/newtab/index.html')
+    expect(hold(from('chrome-extension://abc/background.html'))).toBeInstanceOf(Promise)
+    loadWhole('https://a.example/')
     await waiting
     expect(hold(from('chrome-extension://abc/background.html'))).toBeUndefined()
   })

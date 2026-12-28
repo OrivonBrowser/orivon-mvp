@@ -51,6 +51,13 @@ describe('the bookmarked state part', () => {
   const read = (ctx: WindowContext, tabs: Array<{ id: string, url: string }>, active: string | null): unknown =>
     bookmarkedStatePart.read(ctx, { tabs, activeTabId: active } as never)
 
+  it('says no while the bar names an address still loading, though the page the tab holds is bookmarked', () => {
+    const { ctx, store } = harness()
+    store.addUrl({ url: 'https://held.example/', title: 'Held', favicon: tiny })
+    expect(read(ctx, [{ id: 'a', url: 'https://held.example/', addressPending: true } as never], 'a')).toEqual({ bookmarked: false })
+    expect(read(ctx, [{ id: 'a', url: 'https://held.example/' }], 'a')).toEqual({ bookmarked: true })
+  })
+
   it('says whether the active tab is in the bar or Other bookmarks, at any depth', () => {
     const { ctx, store } = harness()
     const folder = store.addFolder({ title: 'F', parent: 'other' }) as NonNullable<ReturnType<typeof store.addFolder>>

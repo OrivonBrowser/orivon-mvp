@@ -26,7 +26,8 @@ export interface OverlayBridge {
   readonly platform: string
   ready: () => Promise<unknown>
   request: (command: unknown) => Promise<unknown>
-  size: (height: number) => void
+  /** `drawn`: this height is of the content of the show just told, laid out: main may put the view on screen. */
+  size: (height: number, drawn?: boolean) => void
   close: (reason: 'request' | 'escape' | 'blur') => void
   onEvent: (listener: (message: unknown) => void) => () => void
 }

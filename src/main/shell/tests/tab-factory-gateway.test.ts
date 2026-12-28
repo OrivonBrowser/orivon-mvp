@@ -1,4 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { GATEWAY_TABLE } from '../../name-gateways/gateway-table.js'
+import { routeDomains, routeNothing } from '../../../protocols/tests/name-router.test-helpers.js'
+
+// A `.eth` name is the browser's own while a name resolver of `.eth` is on the integration path.
+beforeEach(() => { routeDomains('eth') })
+afterEach(() => { routeNothing() })
+// The gateways in force for this file: the two a name resolver of `.eth` lists.
+GATEWAY_TABLE.set([{ host: 'eth.limo', namespace: '.eth' }, { host: 'eth.link', namespace: '.eth' }])
 
 const partitionForTarget = vi.fn((target: string) => (target.startsWith('https://site.eth') ? 'persist:site-eth' : undefined))
 const partitionForTab = vi.fn((target: string, _choice: unknown) => partitionForTarget(target))

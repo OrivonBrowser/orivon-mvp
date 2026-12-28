@@ -22,6 +22,13 @@
          of bookmark and app tiles, with no Wallet, App-Store or Network widgets,
          none of which exist in this repository. See
          src/renderer/README.md. -->
+    <div id="dashboard-notice" class="dashboard-notice" role="status" hidden>
+      <span id="dashboard-notice-text" class="dashboard-notice-text"></span>
+      <button id="dashboard-notice-again" class="dashboard-notice-button" type="button">Try again</button>
+      <button id="dashboard-notice-change" class="dashboard-notice-button" type="button">Change</button>
+    </div>
+    <button id="update-pill" class="update-pill" type="button" hidden>Update Orivon</button>
+
     <main class="dashboard">
       <div class="brand">
         <span class="mark" role="img" aria-label="Orivon"></span>
@@ -46,13 +53,20 @@
         <button id="featured-show-hidden" class="link-button" type="button" hidden></button>
       </section>
 
+      <!-- Hidden until main has said what the person added. Each widget's view is the browser's own, laid over the empty place in its
+           cell, so nothing is drawn here for it. -->
+      <section id="widgets-section" class="tile-section" hidden>
+        <h2 class="tile-section-title">Widgets</h2>
+        <p id="widgets-empty" class="widgets-empty" hidden>No widgets yet. Web3sites can offer widgets: add one from the site's info panel.</p>
+        <div id="widgets-grid" class="widgets-grid"></div>
+      </section>
+
       <section id="bookmarks-section" class="tile-section" hidden>
         <h2 class="tile-section-title">Bookmarks</h2>
         <div id="bookmarks-grid" class="tile-grid"></div>
       </section>
     </main>
 
-    <button id="update-pill" class="update-pill" type="button" hidden>Update Orivon</button>
     <button id="report-bug" class="report-bug" type="button" title="Report a bug" hidden>Report a bug</button>
     <script type="module" src="./main.ts"></script>
   </body>

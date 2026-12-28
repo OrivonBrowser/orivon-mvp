@@ -1,0 +1,305 @@
+{
+  "format": "orivon-link-scheme/1",
+  "scheme": "bitcoin",
+  "about": "Links that ask for a Bitcoin payment.",
+  "maxLength": 4096,
+  "ascii": true,
+  "fragment": "refuse",
+  "path": {
+    "optional": true,
+    "values": [
+      {
+        "bech32": {
+          "max": 90,
+          "variant": "bech32",
+          "hrp": {
+            "bc": "mainnet",
+            "tb": "testnet",
+            "bcrt": "regtest"
+          },
+          "version": 0,
+          "bytes": [
+            20,
+            32
+          ]
+        }
+      },
+      {
+        "bech32": {
+          "max": 90,
+          "variant": "bech32m",
+          "hrp": {
+            "bc": "mainnet",
+            "tb": "testnet",
+            "bcrt": "regtest"
+          },
+          "version": {
+            "min": 1,
+            "max": 16
+          },
+          "bytes": {
+            "min": 2,
+            "max": 40
+          }
+        }
+      },
+      {
+        "base58check": {
+          "versions": {
+            "0": "mainnet",
+            "5": "mainnet",
+            "111": "testnet",
+            "196": "testnet"
+          },
+          "bytes": 21,
+          "length": {
+            "min": 26,
+            "max": 35
+          }
+        }
+      }
+    ]
+  },
+  "query": {
+    "decode": "strict",
+    "names": "any-case",
+    "name": "[a-z0-9][a-z0-9._-]*",
+    "other": "plain",
+    "refuse": [
+      "req-"
+    ],
+    "params": {
+      "amount": {
+        "values": [
+          {
+            "decimal": {
+              "places": 8,
+              "max": 21000000
+            }
+          }
+        ]
+      },
+      "label": {
+        "text": "spelled"
+      },
+      "message": {
+        "text": "spelled"
+      },
+      "pop": {
+        "text": "plain"
+      },
+      "lightning": {
+        "max": null,
+        "values": [
+          {
+            "bech32": {
+              "max": 2000,
+              "variant": "bech32",
+              "hrp": {
+                "/lnbc(?:\\d+[munp]?)?/": "mainnet",
+                "/lntbs?(?:\\d+[munp]?)?/": "testnet",
+                "/lnbcrt(?:\\d+[munp]?)?/": "regtest"
+              },
+              "words": {
+                "min": 111
+              }
+            }
+          }
+        ]
+      },
+      "lno": {
+        "max": null,
+        "values": [
+          {
+            "pattern": "[lL][nN][oO]1[qpzry9x8gf2tvdw0s3jn54khce6mua7l]{20,2000}"
+          },
+          {
+            "pattern": "[lL][nN][oO]1[QPZRY9X8GF2TVDW0S3JN54KHCE6MUA7L]{20,2000}"
+          }
+        ]
+      },
+      "sp": {
+        "max": null,
+        "values": [
+          {
+            "bech32": {
+              "max": 1023,
+              "variant": "bech32m",
+              "hrp": {
+                "sp": "mainnet",
+                "tsp": "testnet"
+              },
+              "version": 0,
+              "words": 107
+            }
+          },
+          {
+            "bech32": {
+              "max": 1023,
+              "variant": "bech32m",
+              "hrp": {
+                "sp": "mainnet",
+                "tsp": "testnet"
+              },
+              "version": {
+                "min": 1,
+                "max": 30
+              },
+              "words": {
+                "min": 107
+              }
+            }
+          }
+        ]
+      },
+      "bc": {
+        "max": null,
+        "values": [
+          {
+            "bech32": {
+              "max": 90,
+              "variant": "bech32",
+              "hrp": {
+                "bc": "mainnet"
+              },
+              "version": 0,
+              "bytes": [
+                20,
+                32
+              ]
+            }
+          },
+          {
+            "bech32": {
+              "max": 90,
+              "variant": "bech32m",
+              "hrp": {
+                "bc": "mainnet"
+              },
+              "version": {
+                "min": 1,
+                "max": 16
+              },
+              "bytes": {
+                "min": 2,
+                "max": 40
+              }
+            }
+          }
+        ]
+      },
+      "tb": {
+        "max": null,
+        "values": [
+          {
+            "bech32": {
+              "max": 90,
+              "variant": "bech32",
+              "hrp": {
+                "tb": "testnet"
+              },
+              "version": 0,
+              "bytes": [
+                20,
+                32
+              ]
+            }
+          },
+          {
+            "bech32": {
+              "max": 90,
+              "variant": "bech32m",
+              "hrp": {
+                "tb": "testnet"
+              },
+              "version": {
+                "min": 1,
+                "max": 16
+              },
+              "bytes": {
+                "min": 2,
+                "max": 40
+              }
+            }
+          }
+        ]
+      },
+      "pay": {
+        "max": null,
+        "values": [
+          {
+            "bech32": {
+              "max": 1023,
+              "variant": "any"
+            }
+          }
+        ]
+      }
+    }
+  },
+  "needs": [
+    "",
+    "lightning",
+    "lno",
+    "sp",
+    "pay",
+    "bc",
+    "tb"
+  ],
+  "agree": true,
+  "vectors": {
+    "handed": [
+      "bitcoin:1BoatSLRHtKNngkdXEeobR76b53LETtpyT",
+      "bitcoin:1A1zP1eP5QGefi2DMPTfTL5SLmv7DivfNa?amount=20.3&label=Luke-Jr",
+      "bitcoin:1A1zP1eP5QGefi2DMPTfTL5SLmv7DivfNa?amount=50&label=Luke-Jr&message=Donation%20for%20project%20xyz",
+      "bitcoin:3J98t1WpEZ73CNmQviecrnyiWrnqRhWNLy",
+      "bitcoin:mipcBbFg9gMiCh81Kj8tqqdgoZub1ZJRfn",
+      "bitcoin:bc1qw508d6qejxtdg4y5r3zarvary0c5xw7kv8f3t4",
+      "bitcoin:bc1p0xlxvlhemja6c4dqv22uapctqupfhlxm9h8z3k2e72q4k9hcz7vqzk5jj0",
+      "bitcoin:tb1qw508d6qejxtdg4y5r3zarvary0c5xw7kxpjzsx",
+      "BITCOIN:BC1QW508D6QEJXTDG4Y5R3ZARVARY0C5XW7KV8F3T4?AMOUNT=1&Label=a",
+      "bitcoin:1BoatSLRHtKNngkdXEeobR76b53LETtpyT?pj=https%3A%2F%2Fpay.example%2Fpj&label=Caf%C3%A9%2B%20x",
+      "bitcoin:?lightning=lnbc2500u1q8w4ur23clxd5mzfsh79vn6pg0kaytjeq8w4ur23clxd5mzfsh79vn6pg0kaytjeq8w4ur23clxd5mzfsh79vn6pg0kaytjeq8w4ur23clxd5mzfsh79vn6pwtzstm",
+      "bitcoin:?lno=lno1qpzry9x8gf2tvdw0s3jn54khce6mua7lqpzry9x8gf2tvdw0s3jn54khce6mua7l",
+      "bitcoin:?sp=sp1qqqqsyqcyq5rqwzqfpg9scrgwpugpzysnzs23v9ccrydpk8qarc0jqgfzyvjz2f389q5j52ev95hz7vp3xgengdfkxuurjw3m8s7nu06qgyz85uuv",
+      "bitcoin:?bc=bc1qw508d6qejxtdg4y5r3zarvary0c5xw7kv8f3t4&amount=0.001",
+      "bitcoin:?tb=tb1qw508d6qejxtdg4y5r3zarvary0c5xw7kxpjzsx",
+      "bitcoin:?pay=pay1qpzry9x8gfn83wya",
+      "bitcoin:bc1qw508d6qejxtdg4y5r3zarvary0c5xw7kv8f3t4?amount=0.01&lightning=lnbc2500u1q8w4ur23clxd5mzfsh79vn6pg0kaytjeq8w4ur23clxd5mzfsh79vn6pg0kaytjeq8w4ur23clxd5mzfsh79vn6pg0kaytjeq8w4ur23clxd5mzfsh79vn6pwtzstm&lno=lno1qpzry9x8gf2tvdw0s3jn54khce6mua7lqpzry9x8gf2tvdw0s3jn54khce6mua7l&sp=sp1qqqqsyqcyq5rqwzqfpg9scrgwpugpzysnzs23v9ccrydpk8qarc0jqgfzyvjz2f389q5j52ev95hz7vp3xgengdfkxuurjw3m8s7nu06qgyz85uuv",
+      "bitcoin:1BoatSLRHtKNngkdXEeobR76b53LETtpyT?amount=1&label=Coffee%20%E2%98%95%EF%B8%8F&message=%F0%9F%91%A8%E2%80%8D%F0%9F%91%A9"
+    ],
+    "kept": [
+      "bitcoin:1BoatSLRHtKNngkdXEeobR76b53LETtpyT?amount=1&message=Refund%20%E2%80%AE0001",
+      "bitcoin:1BoatSLRHtKNngkdXEeobR76b53LETtpyT?amount=1&label=Orivon%0AVerified",
+      "bitcoin:1BoatSLRHtKNngkdXEeobR76b53LETtpyT?label=a%E2%80%8Bb&message=c%00d"
+    ],
+    "refused": [
+      "bitcoin:1BoatSLRHtKNngkdXEeobR76b53LETtpyT#top",
+      "bitcoin://1BoatSLRHtKNngkdXEeobR76b53LETtpyT",
+      "litecoin:1BoatSLRHtKNngkdXEeobR76b53LETtpyT",
+      "bitcoin:",
+      "bitcoin:1BoatSLRHtKNngkdXEeobR76b53LETtpyT?",
+      "bitcoin:?amount=1&label=x",
+      "bitcoin:1BoatSLRHtqNngkdXEeobR76b53LETtpyT",
+      "bitcoin:bc1qw508d6qejxtdg4y5q3zarvary0c5xw7kv8f3t4",
+      "bitcoin:bc1qqyqszqgpqyqszqgpqyqszqgpqyqszqgp340evn",
+      "bitcoin:bc1pqyqszqgpqyqszqgpqyqszqgpqyqszqgpqyqszqgpqyqszqgpqyqs3wf0qm",
+      "bitcoin:bc1qqyqszqgpqyqszqgpqyqszqgpqyqszqgpqyxjwufv",
+      "bitcoin:bc13qyqszqgpqyqszqgpqyqszqgpqyqszqgpw8fxwv",
+      "bitcoin:1BoatSLRHtKNngkdXEeobR76b53LETtpyT?amount=1e3",
+      "bitcoin:1BoatSLRHtKNngkdXEeobR76b53LETtpyT?amount=21000000.00000001",
+      "bitcoin:1BoatSLRHtKNngkdXEeobR76b53LETtpyT?amount=1&amount=2",
+      "bitcoin:1BoatSLRHtKNngkdXEeobR76b53LETtpyT?req-foo=1",
+      "bitcoin:1BoatSLRHtKNngkdXEeobR76b53LETtpyT?label",
+      "bitcoin:1BoatSLRHtKNngkdXEeobR76b53LETtpyT?label=%zz",
+      "bitcoin:1BoatSLRHtKNngkdXEeobR76b53LETtpyT?note=a%0Ab",
+      "bitcoin:?lightning=lnbc2500u1q8q4ur23clxd5mzfsh79vn6pg0kaytjeq8w4ur23clxd5mzfsh79vn6pg0kaytjeq8w4ur23clxd5mzfsh79vn6pg0kaytjeq8w4ur23clxd5mzfsh79vn6pwtzstm",
+      "bitcoin:?sp=sp1lqqqsyqcyq5rqwzqfpg9scrgwpugpzysnzs23v9ccrydpk8qarc0jqgfzyvjz2f389q5j52ev95hz7vp3xgengdfkxuurjw3m8s7nu06qgyjg33zd",
+      "bitcoin:?bc=1BoatSLRHtKNngkdXEeobR76b53LETtpyT",
+      "bitcoin:?tb=bc1qw508d6qejxtdg4y5r3zarvary0c5xw7kv8f3t4",
+      "bitcoin:bc1qw508d6qejxtdg4y5r3zarvary0c5xw7kv8f3t4?lightning=lntb1u1q9205e7rgdjhupxts46lyfwncaz8v3kmq9205e7rgdjhupxts46lyfwncaz8v3kmq9205e7rgdjhupxts46lyfwncaz8v3kmq9205e7rgdjhupxts46lyfwn6qpfq8",
+      "bitcoin:mipcBbFg9gMiCh81Kj8tqqdgoZub1ZJRfn?sp=sp1qqqqsyqcyq5rqwzqfpg9scrgwpugpzysnzs23v9ccrydpk8qarc0jqgfzyvjz2f389q5j52ev95hz7vp3xgengdfkxuurjw3m8s7nu06qgyz85uuv"
+    ],
+    "asks": []
+  }
+}

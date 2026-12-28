@@ -1,5 +1,5 @@
-// The new tab's "Report a bug" button: a small pill with a bug icon in the window's bottom right, which opens
-// orivon://report/ in a tab of its own.
+// The new tab's "Report a bug" button: a small pill with a bug icon in the window's bottom left, clear of every row of the
+// page, which opens orivon://report/ in a tab of its own.
 import type { ElectronApplication, Page } from 'playwright'
 import { afterAll, expect, it } from 'vitest'
 import { closeElectronApp } from '../support/e2e-helpers.js'
@@ -16,7 +16,7 @@ const dashboards = (app: ElectronApplication): Page[] => app.windows().filter((w
 const reportPages = (app: ElectronApplication): Page[] => app.windows().filter((w) => w.url().startsWith('orivon://report') && !w.isClosed())
 const tabCount = async (chrome: Page): Promise<number> => await chrome.locator('.tab').count()
 
-it('shows a small "Report a bug" button with a bug icon at the bottom right, and opens the bug report in a tab of its own', async () => {
+it('shows a small "Report a bug" button with a bug icon at the bottom left, clear of every row of the page, and opens the bug report in a tab of its own', async () => {
   const app = await launchElectron({ appPath: '.', args: [HERMETIC_RESOLVER] })
   try {
     expect(await waitFor(() => { try { findChrome(app); return true } catch { return false } })).toBe(true)
@@ -35,15 +35,21 @@ it('shows a small "Report a bug" button with a bug icon at the bottom right, and
     const placed = await dashboard.evaluate(() => {
       const box = (document.querySelector('#report-bug') as HTMLElement).getBoundingClientRect()
       const page = document.documentElement
-      return { right: page.clientWidth - box.right, bottom: page.scrollHeight - (box.bottom + window.scrollY), width: box.width, height: box.height }
+      // Every row of the dashboard that is drawn: the pill lies over none of them.
+      const overlaps = [...document.querySelectorAll<HTMLElement>('.dashboard > *')]
+        .map((row) => row.getBoundingClientRect())
+        .filter((row) => row.width > 0 && row.height > 0)
+        .filter((row) => row.left < box.right && box.left < row.right && row.top < box.bottom && box.top < row.bottom).length
+      return { left: box.left, bottom: page.scrollHeight - (box.bottom + window.scrollY), width: box.width, height: box.height, overlaps }
     })
-    // At the bottom right corner of the page, and small: a pill, not a banner.
-    expect(placed.right).toBeGreaterThanOrEqual(8)
-    expect(placed.right).toBeLessThanOrEqual(24)
+    // At the bottom left corner of the page, and small: a pill, not a banner.
+    expect(placed.left).toBeGreaterThanOrEqual(8)
+    expect(placed.left).toBeLessThanOrEqual(24)
     expect(placed.bottom).toBeGreaterThanOrEqual(8)
     expect(placed.bottom).toBeLessThanOrEqual(24)
     expect(placed.height).toBeLessThanOrEqual(36)
     expect(placed.width).toBeLessThanOrEqual(160)
+    expect(placed.overlaps).toBe(0)
 
     const before = await tabCount(chrome)
     await button.click()

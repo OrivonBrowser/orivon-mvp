@@ -14,7 +14,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, beforeAll, expect, it } from 'vitest'
 import type { ElectronApplication, Page } from 'playwright'
-import { EMPTY_WASM, FAKE_NYM_MODULE } from './nym-stand-in.js'
+import { standInTunnel } from '../support/stand-in-tunnel.js'
 import { assertNoElectronSurvivors, closeElectron } from '../support/launch-electron.mjs'
 import { shoot } from '../support/auth-support.js'
 import { clickAddressBarRetrying } from '../support/e2e-helpers.js'
@@ -49,7 +49,6 @@ let decoy: Hosted
 let real: Hosted
 let held: Held
 let nymLog: string
-let moduleDir: string
 let configFile: string
 const cleanups: Array<() => Promise<void> | void> = []
 const url = (): string => `http://${NAME}:${String(decoy.port)}/`
@@ -59,10 +58,6 @@ const askedOfNym = (): number => readFileSync(nymLog, 'utf8').split('\n').filter
 beforeAll(async () => {
   dir = mkdtempSync(join(tmpdir(), 'orivon-tab-tunnel-button-e2e-'))
   cleanups.push(() => { rmSync(dir, { recursive: true, force: true }) })
-  moduleDir = join(dir, 'module')
-  mkdirSync(moduleDir)
-  writeFileSync(join(moduleDir, 'smolmix_wasm.js'), FAKE_NYM_MODULE)
-  writeFileSync(join(moduleDir, 'smolmix_wasm_bg.wasm'), EMPTY_WASM)
   decoy = await host('direct')
   real = await host('tunnelled')
   held = await holdingHost()
@@ -81,7 +76,7 @@ afterAll(async () => {
 /** `settings` are the profile's settings; `nymSites` are websites that already carry their own Nym entry, as one saved with "Always use for this site" does. */
 async function start (settings: Record<string, unknown> = {}, nymSites: readonly string[] = []): Promise<{ app: ElectronApplication, chrome: Page }> {
   return await launchShell({
-    env: { ORIVON_TEST_NYM_MODULE: moduleDir, ORIVON_TEST_NYM_FAKE: configFile },
+    env: { ...(await standInTunnel(configFile, { cleanups })).env },
     args: [`--host-resolver-rules=MAP ${NAME} 127.0.0.1, MAP * ~NOTFOUND, EXCLUDE 127.0.0.1`],
     seedProfile: async (userDataDir) => {
       writeFileSync(join(userDataDir, 'settings.json'), JSON.stringify({ version: 1, values: settings }))
@@ -136,7 +131,7 @@ it('[app:tab-tunnel-button-first-address-leaves-through-the-chosen-tunnel] a tun
     expect(await attribute(chrome, 'aria-label')).toBe('Tunnels. Sites you open in this tab go through Nym')
     expect(await waitFor(async () => (await popover.locator('#tunnel-switch-nym').getAttribute('aria-checked')) === 'true')).toBe(true)
     expect(await notesOf(popover)).toContain('Sites in this tab go through Nym until the tab closes, with their sign-ins kept apart.')
-    expect(await stateOf(popover, 'nym')).toContain('This tab\'s traffic goes through Nym')
+    expect(await stateOf(popover, 'nym')).toContain('This tab\'s traffic goes through your tunnel.')
     await closeList(app, chrome)
     await shoot(app, chrome, chrome, 'tab-tunnel-button-new-tab-on')
 

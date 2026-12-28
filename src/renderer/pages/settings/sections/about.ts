@@ -50,6 +50,14 @@ export const about: Section = {
       visible: (state) => state.updates.words() !== '' && state.updates.available() === null
     },
     {
+      id: 'updates-report',
+      label: 'The look did not work',
+      help: 'Opens the report form with this problem chosen. Nothing is sent until you press Send.',
+      keywords: ['update', 'report', 'problem', 'bug', 'failed', 'offline'],
+      control: { type: 'action', label: 'Report this problem', run: async (state) => { await state.updates.report() } },
+      visible: (state) => state.updates.failed()
+    },
+    {
       id: 'about-whats-new',
       label: 'What\'s new in this version',
       help: 'The changes this version of Orivon brought.',

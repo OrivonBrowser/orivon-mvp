@@ -36,15 +36,16 @@ change belongs in their stream.
 |---|---|---|---|
 | `shell` | `src/main/index.ts`, `src/main/shell/window.ts`, `src/main/shell/tabs.ts`, `src/main/browsing/omnibox.ts`, `src/main/shell/chrome-ipc.ts`, `src/renderer/`, `src/preload/shell.ts`, **`scripts/qa/smoke.mjs`**, **`test/` except `test/apps/`** | 1 | **done**, maintenance only |
 | `contracts` | `src/contracts/` | n/a | **change-controlled**, see below |
-| `shared` | `src/shared/` | n/a | **change-controlled**, same rules as `contracts`. Empty by design; see its `README.md` |
+| `shared` | `src/shared/` | n/a | **change-controlled**, same rules as `contracts`. Small by design; see its `README.md` |
 | `broker` | `src/broker/` and its seven directories (`policy/`, `grants/`, `handles/`, `capabilities/`, `transport/`, `adapters/`, `route/`), `src/preload/app.ts`, `src/preload/surface/orivon.ts`, `src/preload/ports/socket-bridge.ts`, `src/preload/ports/socket.ts`, `src/preload/surface/main-world-*.ts` | 2 | critical path |
 | `shim` | the `orivon-shim` pin in `package.json`, the `renderer.resolve.alias` map in `electron.vite.config.ts`; the shim's source is its own repository, [`orivon-shim`](https://github.com/OrivonBrowser/orivon-shim) | 3 | |
 | `loader` | `src/loader/` | 4 | **done** |
 | `ports` | nothing here: the ports and their harness live in `orivon-ports` (`ADR-0020`). A gap a port finds is fixed by the stream that owns the path | 5 | under way |
 | `ens-ipfs` | `src/protocols/` (the registry, `resolution/`, `ens/`, `ipfs/`, `verifier-host/`), `src/main/verifier/` | 6 | **done**, maintenance only |
+| `packages` | `src/packages/`, `src/renderer/pages/package-gui/` | none | the built-in packages' own code and the page that draws it; `src/main/` and `src/protocols/` stay with their streams |
 | `fixture-app` | `test/apps/` | testing | the e2e fixture (also app #3 and the dev-mode example) and the Orivon-native demo |
 | `trust` | `src/trust/` | 7 | first to cut if the schedule slips |
-| `nostr` | `src/nostr/` | none | parked: Nostr identity is an idea, not a build step |
+| `nostr` | `src/packages/coin-lib/nostr/` | none | owned by the `broker` stream, as `src/wallet/` is |
 | `telemetry` | `src/telemetry/` | 8 | independent of the critical path |
 | `packaging` | `electron-builder` config, `scripts/` **except `smoke.mjs`** | 10 | independent of everything |
 | `docs` | `docs/`, root markdown, **`.github/`**, **`.claude/`** | n/a | always available |

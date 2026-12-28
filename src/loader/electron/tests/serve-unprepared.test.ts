@@ -78,4 +78,27 @@ describe('registerServingFor -- a session that cannot be prepared', () => {
     expect(text).toContain('the session it opens in could not be made ready')
     expect(text).not.toContain('tunnel')
   })
+
+  it('tries again at the next load, and serves the app once the session can be made ready', async () => {
+    const userData = await mkdtemp(join(tmpdir(), 'orivon-serving-again-'))
+    const storage = nodeLoaderStorage(userData)
+    await pinRealOrigin(storage, 'https://later.example')
+    const session = fakeSession()
+    vi.resetModules()
+    vi.doMock('electron', () => ({ session: { fromPartition: () => session } }))
+    const { registerServingFor, beforeAppSessionServes } = await import('../serve.js')
+    let broken = true
+    let attempts = 0
+    beforeAppSessionServes(async () => { attempts++; if (broken) throw new Error('not yet') })
+
+    await expect(registerServingFor(storage, 'https://later.example')).rejects.toThrow('not yet')
+    const load = async (): Promise<Response | undefined> => await session.handlers.get('https')?.(new Request('https://later.example/index.html'))
+    expect((await load())?.status).toBe(503)
+    broken = false
+    const answer = await load()
+    expect(answer?.status).toBe(200)
+    expect(await answer?.text()).toContain('<h1>hi</h1>')
+    await load()
+    expect(attempts, 'once served, nothing is prepared again').toBe(3)
+  })
 })

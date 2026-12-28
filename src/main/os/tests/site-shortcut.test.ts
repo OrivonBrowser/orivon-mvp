@@ -168,3 +168,23 @@ describe('Windows shortcuts', () => {
     expect(linkFileName('Console')).toBe('Console.lnk')
   })
 })
+
+describe('an address in a Windows shortcut', () => {
+  const link = (address: string, env: Record<string, string> = {}): string => linkArguments({ leading: [], address }, env)
+
+  it('writes a percent sign that opens no escape as %25, so no system variable is named', () => {
+    expect(link('https://example.com/?u=%USERNAME%&d=100%')).toBe('"https://example.com/?u=%25USERNAME%25&d=100%25"')
+  })
+
+  it('leaves the escapes of an ordinary address as they are', () => {
+    expect(link('https://example.com/a%20b%20c?q=%C3%A9', { USERNAME: 'x' })).toBe('"https://example.com/a%20b%20c?q=%C3%A9"')
+  })
+
+  it('breaks up a variable of this computer that reads as an escape and more', () => {
+    expect(link('https://example.com/%db_secret%', { DB_SECRET: 'x' })).toBe('"https://example.com/%db%5Fsecret%25"')
+  })
+
+  it('keeps a backslash at the end from escaping the closing quote', () => {
+    expect(link('https://example.com/?q=\\')).toBe('"https://example.com/?q=\\\\"')
+  })
+})

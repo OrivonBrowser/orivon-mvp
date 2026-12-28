@@ -94,7 +94,7 @@ a published release beside them.
    route that is not set up yet.
 4. Before any of that, the `preflight` job ([`scripts/release/release-preflight.mjs`](../../scripts/release/release-preflight.mjs))
    refuses, in seconds and naming every reason, a tag that is not `v<semver>` and an `.eth` light-client checkpoint
-   (`src/main/verifier/mainnet-checkpoint.json`) over 7 days old (`MAX_CHECKPOINT_AGE_DAYS` in the workflow): the app
+   (`src/packages/helios/integration/mainnet-checkpoint.json`) over 7 days old (`MAX_CHECKPOINT_AGE_DAYS` in the workflow): the app
    rejects one over 14, and an install of a release past that has to fetch a fresh one from two beacon servers, which
    it cannot when they are unreachable or disagree. `refresh-eth-checkpoint.yml` proposes a fresh one twice a week;
    merge it before tagging ([`release-checklist.md`](release-checklist.md)). It also warns when `CHANGELOG.md` has no
@@ -182,6 +182,8 @@ The Orivon node runs it from a systemd timer every 15 minutes:
 [Service]
 Type=oneshot
 User=<a user that can reach the Kubo API>
+# The downloads and the refused list; the script takes no folder another user owns.
+StateDirectory=orivon-release-pinner
 Environment=IPFS_API=/ip4/127.0.0.1/tcp/5001 KEEP=3 LATEST_KEY=latest-release
 ExecStart=/path/to/pin-releases.sh sync
 
@@ -257,7 +259,8 @@ buys nothing twice. A pointer batch that is new to the state is filled again fro
 signed update, so the feeds read as before. Sites are
 handled one at a time: the version is streamed from Kubo through `tar` into a folder in `WORK_DIR`, packed
 into one tar, the folder removed, and the tar streamed to Bee, so the disk holds one site (twice, for a moment)
-and memory holds none. Keep `WORK_DIR` on a disk with room for twice the largest site. A site whose upload has
+and memory holds none. `WORK_DIR` defaults to `work` under `STATE_DIR` and is never a folder another
+user owns or every user can write. Keep it on a disk with room for twice the largest site. A site whose upload has
 not finished syncing within `SYNC_TIMEOUT_MIN` gets no feed update that run, and the next run takes up the same
 upload. A run after days off finds the same state and carries on; one that starts while Bee is still starting or
 has no peers exits 1 and spends nothing.
@@ -630,8 +633,9 @@ from hours to days; the job does not wait for it.
 two launcher actions and the icon, and it puts `chrome-sandbox` on a filesystem where the SUID bit can be set. The
 template is [`packaging/aur/PKGBUILD`](../../packaging/aur/PKGBUILD): it unpacks the `.deb` into `/opt/Orivon`, links
 `/usr/bin/orivon`, sets `chrome-sandbox` to `4755`, drops Debian's AppArmor profile, moves the AppStream file to
-`/usr/share/metainfo`, and declares `provides=('orivon')`, `conflicts=('orivon')` and the license `AGPL-3.0-only`, the
-license `package.json` and the README state.
+`/usr/share/metainfo`, links Orivon's licence (`resources/LICENSE.orivon.txt`) into `/usr/share/licenses/orivon-bin/`,
+and declares `provides=('orivon')`, `conflicts=('orivon')` and the license `BUSL-1.1`, the license `package.json` and the
+README state.
 
 The `aur` job of `release.yml` runs after `publish`. It takes the `.deb`'s sha256 from the release's `ipfs.json`, reads what
 the AUR holds now over https, and runs [`packaging/aur/prepare.sh`](../../packaging/aur/prepare.sh) in an Arch container
@@ -783,7 +787,9 @@ time, the program starts from disk as the deb's does, with no FUSE at all, so it
 mount (section Caveats). The launcher starts the unpacked app's `AppRun`, not its `orivon` binary:
 electron-builder's `AppRun` sets the search paths the app's libraries need and adds `--no-sandbox` only where
 unprivileged user namespaces are unavailable (Ubuntu 24.04 restricts them), which the unpacked tree needs because its
-`chrome-sandbox` cannot be setuid root in a home folder. The unpacked app has no `APPIMAGE` in its environment: it is
+`chrome-sandbox` cannot be setuid root in a home folder. A person is told: the installer asks the same
+`unshare -Ur true` and warns, and a packaged Orivon started with `--no-sandbox` shows a bar in each window
+(`src/main/shell/sandbox-notice.ts`). The unpacked app has no `APPIMAGE` in its environment: it is
 a packaged program in a folder, and what must know it came from an AppImage finds the `AppRun` beside its executable
 (`src/main/launch/unpacked-app-image.ts`: a site shortcut's entry names that file, and a problem report calls it the
 `appimage` channel).
@@ -953,6 +959,14 @@ the computer for no library, but it does need `/dev/fuse` and a setuid `fusermou
 `APPIMAGE_EXTRACT_AND_RUN=1` does the same. The one-line install (the Linux one-line install
 paragraph of section Windows and macOS) unpacks the AppImage once and never mounts it.
 
+**The program inside an AppImage is not compressed.** The mount unpacks what it is asked for on one thread, and keeps
+nothing for the next start. Electron's program file is about 230 MB and most of what a start reads, so
+`scripts/build/appimage-program.mjs` packs the image again with that one file left as it is. A start then takes about
+0.5 s less when the file is already in memory, as it is from the second start on, and the same as before when it is
+read from the disk: there is more to read and less to unpack. The file is about 140 MB larger, near twice its size,
+and the one-line install downloads it as well. Leaving more files uncompressed gains little more. To go back, remove
+the `artifactBuildCompleted` line of `electron-builder.yml`.
+
 **The `chrome-sandbox` SUID error.** Chromium's sandbox needs a small helper binary,
 `chrome-sandbox`, owned by `root` with the SUID bit set (`4755`), so it can set up an
 unprivileged renderer's namespaces before dropping root. AppImages mount as a **read-only**
@@ -988,7 +1002,10 @@ and `package.json`. An allowlist cannot pick up `test/`, `scripts/`, `devlog/`,
 `.claude/`, `docs/` or root-level markdown the way a blocklist subtracted from `**/*` would have
 to remember to keep excluding. webtorrent and every app-side library are not shell dependencies:
 they are app assets fetched into `userData` (`ADR-0005`). `build/icon.png` is copied beside
-`app.asar` as `resources/icon.png`, for the window icon.
+`app.asar` as `resources/icon.png`, for the window icon, and `LICENSE` as `resources/LICENSE.orivon.txt`: the
+Business Source License asks every copy to display it. The sites the build pre-installs travel inside `out/` too:
+each has a folder of its own, `out/main/packets/<store>/`, which the main process reads from `app.asar` and checks
+against the bundle hash the main build embeds (`src/main/preinstalled/README.md`), so the list needs no line for them.
 
 ### Bundled dependencies
 
@@ -1059,8 +1076,8 @@ the main process forks start when something asks for one, never at every start, 
 ### Licence notices
 
 A bundled package's folder is not in the package, so its licence text travels in `resources/THIRD-PARTY-NOTICES.txt`.
-`scripts/build/bundles/licence-notices-plugin.ts` runs in the main, preload and renderer builds and in the two builds they start
-(the page buffer and the chunk check thread); each adds the npm packages and the `vendor/` folders it loaded to one
+`scripts/build/bundles/licence-notices-plugin.ts` runs in the main, preload and renderer builds and in the builds they start
+(the page buffer and the page scripts of the built-in integrations); each adds the npm packages and the `vendor/` folders it loaded to one
 set, and the renderer build, the last of the three, writes `out/THIRD-PARTY-NOTICES.txt` from it.
 `extraResources` copies that file beside `app.asar`, and `files` keeps it out of `app.asar` so it is not there twice.
 
@@ -1069,6 +1086,10 @@ set, and the renderer build, the last of the three, writes `out/THIRD-PARTY-NOTI
   generator writes from the bundler's metafile; the plugin finds each by its names, from the shim's folder, as Node
   does, since an install lays the shim's dependencies out its own way. It adds them, and a package that is not
   installed fails the build.
+- **The built-in integrations' page scripts** (the AI agent's and the `web3://` integration's, `scripts/build/bundles/page-script.ts`)
+  are bundled by builds of their own, and the main build embeds each result as text, so the packages inside them
+  ship. The agent's curated set (`preact`) is read from `node_modules` and embedded as text, never loaded as a
+  module, so `scripts/build/bundles/agent-build-data.ts` names its package folders itself (`noteEmbeddedPackage`).
 - **A package with no licence file** takes the standard text of the SPDX licence its `package.json` declares
   (`scripts/build/bundles/licence-texts.ts`: MIT, ISC, BSD-2-Clause, BSD-3-Clause), with its `author` as the copyright holder, or
   the project its `repository` names when it has none. For `A OR B` it reproduces the first alternative that has a

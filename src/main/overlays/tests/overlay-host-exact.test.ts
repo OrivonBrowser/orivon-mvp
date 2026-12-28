@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { OverlayViewSpec } from '../overlay-view.js'
+import { drawsAtOnce } from './draws-at-once.js'
 import type { OverlayDef } from '../overlay-types.js'
 
 interface FakeView { id: number, spec: OverlayViewSpec, bounds: unknown, log: string[] }
@@ -15,7 +16,7 @@ vi.mock('../overlay-view.js', () => ({
       attach: () => { view.log.push('attach') },
       detach: () => { view.log.push('detach') },
       hide: () => { view.log.push('hide') },
-      setBounds: (bounds: unknown) => { view.bounds = bounds },
+      setBounds: drawsAtOnce(spec, (bounds) => { view.bounds = bounds }),
       focusWhenReady: () => {},
       send: () => {},
       refreshBackground: () => {},

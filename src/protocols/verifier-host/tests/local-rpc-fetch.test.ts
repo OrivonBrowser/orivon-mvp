@@ -110,8 +110,18 @@ describe('createLocalRpcFetch', () => {
 
   it('refuses any other method', async () => {
     const fixture = await listening('127.0.0.1', ok)
-    await expect(createLocalRpcFetch()(`http://127.0.0.1:${String(fixture.port)}/`, { method: 'DELETE' })).rejects.toThrow(/GET, HEAD, OPTIONS and POST/)
+    await expect(createLocalRpcFetch()(`http://127.0.0.1:${String(fixture.port)}/`, { method: 'DELETE' })).rejects.toThrow(/GET, HEAD and POST/)
     expect(fixture.seen).toHaveLength(0)
+  })
+
+  it('lets a DELETE through only for a fetch made for it, with no body, and still refuses any other method', async () => {
+    const fixture = await listening('127.0.0.1', (_req, res) => { res.writeHead(202).end() })
+    const url = `http://127.0.0.1:${String(fixture.port)}/pins/req-1`
+    const made = createLocalRpcFetch({ deletes: true })
+    expect((await made(url, { method: 'DELETE', headers: { authorization: 'Bearer token' } })).status).toBe(202)
+    expect(fixture.seen).toEqual([expect.objectContaining({ method: 'DELETE', url: '/pins/req-1', body: '' })])
+    await expect(made(url, { method: 'PUT' })).rejects.toThrow(/GET, HEAD, POST and DELETE/)
+    expect(fixture.seen).toHaveLength(1)
   })
 
   it('reaches a server by the name localhost, on the loopback addresses only', async () => {

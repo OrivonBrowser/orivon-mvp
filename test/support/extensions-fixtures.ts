@@ -8,11 +8,13 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { loadableManifest, readExtensionManifest } from '../../src/broker/policy/extension-manifest.js'
 import { parseRegistry, serializeRegistry, type InstalledExtension } from '../../src/main/extensions/registry.js'
+import { readBundledRecord } from '../../src/main/extensions/bundled-folder.js'
 import { resolveSlotKey } from '../../src/main/extensions/install-runner.js'
-import { readRegistry } from '../../src/main/extensions/registry-runner.js'
+import { canonicalizeManifestKey, readRegistry } from '../../src/main/extensions/registry-runner.js'
 import { verifyCrx3 } from '../../src/main/extensions/crx.js'
 import { unpackZip } from '../../src/main/extensions/unpack-runner.js'
 import { generateId } from '../../vendor/electron-chrome-web-store/src/browser/id.js'
+import { keepDefaultExtensionOut } from './preinstalled-packets.js'
 
 export const FIXTURES_DIR = fileURLToPath(new URL('../apps/extensions/', import.meta.url)).replace(/[/\\]$/, '')
 
@@ -26,7 +28,8 @@ export const FIXTURES_DIR = fileURLToPath(new URL('../apps/extensions/', import.
  * produced, so the boot path under test (`extensions-subsystem.ts` reading the
  * registry and calling `session.defaultSession.extensions.loadExtension`) is
  * the real one, never a shortcut through `installFromFolder` itself. Several
- * calls on one profile add several extensions. `sourceDir` is
+ * calls on one profile add several extensions, and the profile holds those alone: the default extension the build carries is left out of its first start
+ * (`keepDefaultExtensionOut`). `sourceDir` is
  * `test/apps/extensions/<slot>/` unless a suite loads a folder from elsewhere.
  * Returns the extension's id.
  */
@@ -55,6 +58,7 @@ export function seedFixture (userDataDir: string, slot: string, sourceDir: strin
   }
   const others = readRegistry(userDataDir).filter((existing) => existing.id !== entry.id)
   writeFileSync(join(userDataDir, 'extensions', 'registry.json'), serializeRegistry([...others, entry]))
+  keepDefaultExtensionOut(userDataDir)
   return entry.id
 }
 
@@ -75,6 +79,36 @@ export async function startFixtureServer (): Promise<{ server: Server, origin: s
 
 /** The extension Orivon ships in a new profile, as a package file: uBlock Origin, the real one. */
 export const BUNDLED_UBLOCK_ORIGIN = fileURLToPath(new URL('../../resources/default-profile/extensions/ublock-origin.crx', import.meta.url))
+
+/** The folder the build unpacked uBlock Origin into, which a profile an earlier start filled loads it from. */
+const UBLOCK_ORIGIN_FOLDER = fileURLToPath(new URL('../../resources/default-profile/extensions/ublock-origin', import.meta.url))
+
+/** Registers the unpacked uBlock Origin in a profile's registry as a profile from before its package was recorded leaves it: the folder the build made, no copy of it in the profile, a source that names the folder alone (the next start records the package). `over` replaces fields of the entry. Returns the entry. */
+export function seedUnpackedUblockOrigin (userDataDir: string, over: Partial<InstalledExtension> = {}): InstalledExtension {
+  const record = readBundledRecord(join(UBLOCK_ORIGIN_FOLDER, '..'), 'ublock-origin')
+  if (record === undefined) throw new Error('uBlock Origin is not unpacked: run node scripts/build/fetch-bundled-extensions.mjs')
+  const parsed = readExtensionManifest(record.manifest)
+  if (!parsed.ok) throw new Error(`uBlock Origin's manifest was refused: ${parsed.reason}`)
+  const now = Date.now()
+  const entry: InstalledExtension = {
+    id: generateId(canonicalizeManifestKey(record.manifest['key'] as string) as string),
+    name: parsed.facts.name,
+    version: parsed.facts.version,
+    enabled: true,
+    installedAt: now,
+    updatedAt: now,
+    source: { kind: 'bundled', folder: 'ublock-origin' },
+    updater: { kind: 'none', reason: 'comes with Orivon' },
+    path: UBLOCK_ORIGIN_FOLDER,
+    stripped: loadableManifest(record.manifest).stripped,
+    ...over
+  }
+  mkdirSync(join(userDataDir, 'extensions'), { recursive: true })
+  const registryPath = join(userDataDir, 'extensions', 'registry.json')
+  const earlier = existsSync(registryPath) ? parseRegistry(readFileSync(registryPath, 'utf8')).entries : []
+  writeFileSync(registryPath, serializeRegistry([...earlier, entry]))
+  return entry
+}
 
 /**
  * Installs the package at `crxPath` into the registry of `userDataDir`, the way the installer leaves it (its own key in the

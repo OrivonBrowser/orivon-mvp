@@ -117,3 +117,35 @@ describe('lockNavigation', () => {
     })
   })
 })
+
+describe('a refused navigation', () => {
+  it('is told to the caller\'s own report in place of the log', () => {
+    const wc = fakeWebContents()
+    const said: string[] = []
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    lockNavigation(wc as unknown as Parameters<typeof lockNavigation>[0], undefined, (url) => { said.push(url) })
+    for (const listener of wc.listeners['will-navigate'] ?? []) listener({ url: 'https://elsewhere.example/', preventDefault: () => {} })
+    expect(said).toEqual(['https://elsewhere.example/'])
+    expect(warn).not.toHaveBeenCalled()
+    warn.mockRestore()
+  })
+})
+
+describe('a page that keeps trying to navigate', () => {
+  it('is refused every time and writes a few lines a minute, not one for each try', () => {
+    vi.useFakeTimers()
+    const wc = fakeWebContents()
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    lockNavigation(wc as unknown as Parameters<typeof lockNavigation>[0])
+    let refused = 0
+    const attempt = (): void => { for (const listener of wc.listeners['will-navigate'] ?? []) listener({ url: 'https://elsewhere.example/', preventDefault: () => { refused += 1 } }) }
+    for (let count = 0; count < 100; count += 1) attempt()
+    expect(refused).toBe(100)
+    expect(warn).toHaveBeenCalledTimes(20)
+    vi.advanceTimersByTime(60_000)
+    attempt()
+    expect(warn).toHaveBeenCalledTimes(21)
+    warn.mockRestore()
+    vi.useRealTimers()
+  })
+})

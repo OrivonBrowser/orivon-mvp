@@ -1,0 +1,117 @@
+/* The Web3 Score shield and the Web2 / Web2.5 / Web3 / Web? / Unprotected mark: the one definition of their colours and
+   shape. The address bar, the Web3 Score card, the confirmation sheet, the question panel, the site-info popup and
+   every internal page import this file, so a change here reaches all of them; no other stylesheet declares a level
+   colour or a mark rule (tests/web3-marks-css.test.ts). The ids, labels and level rule are src/trust/web3-mark.ts's.
+
+   The file is plain text on purpose: no @import, no url(), so it also imports as a string (`?raw`) into a document
+   that has none of the entry's stylesheets. The mark reads two custom properties and nothing else per mark: --tone
+   draws the dot and tints the plate, --ink is the text, darker than the tone in the light theme and lighter in the dark,
+   since the raw tone (yellow above all) is too faint as small text on either surface. Each graded ink reaches 4.5:1 on its
+   plate, at rest and under the pointer, over the darkest light surface and the lightest dark surface a mark is drawn on
+   (src/trust/mark-values.ts, which holds both tints). A data-mark
+   rule below sets them; a value set on the element itself wins over it. */
+
+/* Theme-invariant: a level's colour is the fact the level names, not a light or dark design choice. */
+:root {
+  --wlevel1: #b91c1c; /* red    -- Website L1, Delivery D1 */
+  --wlevel2: #ea580c; /* orange -- Website L2 only */
+  --wlevel3: #ca8a04; /* yellow -- Website L3, Delivery D2 */
+  --wlevel4: #15803d; /* green  -- Website L4, Delivery D3 */
+}
+
+/* The shield: with no data-level (a new tab, or a query still in flight) it keeps the colour its surroundings give an
+   icon. The colour sits on the svg itself, so a hovered button's own colour change never repaints a level. */
+.web3-shield { transition: color 500ms ease; }
+.web3-shield[data-level='1'] { color: var(--wlevel1); }
+.web3-shield[data-level='2'] { color: var(--wlevel2); }
+.web3-shield[data-level='3'] { color: var(--wlevel3); }
+.web3-shield[data-level='4'] { color: var(--wlevel4); }
+
+.web3-mark {
+  --tone: var(--wink-dim);
+  --ink: var(--wink-dim);
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 20px;
+  padding: 0 8px 0 7px;
+  border-radius: 999px;
+  flex: none;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  line-height: 1;
+  white-space: nowrap;
+  color: var(--ink);
+  background: color-mix(in srgb, var(--tone) 13%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--tone) 30%, transparent);
+  border: 0;
+  font-family: inherit;
+  cursor: default;
+}
+/* display above would otherwise override the attribute's own display: none. */
+.web3-mark[hidden] { display: none; }
+.web3-mark::before {
+  content: '';
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--tone);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--tone) 22%, transparent);
+}
+/* The card's size: the same mark, two pixels lower. */
+.web3-mark.small { height: 18px; padding: 0 7px 0 6px; }
+
+/* The address bar's mark is a button that opens the card on what the levels mean, and repaints as the level resolves. */
+button.web3-mark {
+  cursor: pointer;
+  transition: color 300ms ease, background-color 300ms ease, box-shadow 300ms ease;
+}
+/* 22% is the second of mark-values.ts's PLATE_TINTS: a provider's ink is measured on this plate too. */
+button.web3-mark:hover { background: color-mix(in srgb, var(--tone) 22%, transparent); }
+button.web3-mark:focus-visible { outline: 2px solid var(--tone); outline-offset: 1px; }
+
+.web3-mark[data-mark='Web2'] { --tone: #f97316; --ink: #9a3412; }
+.web3-mark[data-mark='Web2.5'] { --tone: #eab308; --ink: #854d0e; }
+.web3-mark[data-mark='Web3'] { --tone: #22c55e; --ink: #166534; }
+.web3-mark[data-mark='Web?'] { --tone: #9ca3af; --ink: #4b5563; }
+/* Unprotected is a solid red plate with white ink: the one mark that warns instead of grading. #dc2626 is --wdanger. */
+.web3-mark[data-mark='Unprotected'] { --tone: #dc2626; --ink: #fff; background: var(--tone); box-shadow: none; }
+.web3-mark[data-mark='Unprotected']::before { background: var(--ink); box-shadow: none; }
+button.web3-mark[data-mark='Unprotected']:hover { background: #b91c1c; }
+
+/* A provider warns about the page (paintMark's `warned`): a red "!" after the mark, whatever its level. */
+.web3-mark[data-warned]::after {
+  content: '!';
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 14px;
+  height: 14px;
+  margin-right: -2px;
+  border-radius: 50%;
+  background: #dc2626;
+  color: #fff;
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 1;
+}
+.web3-mark[data-mark='Unprotected'][data-warned]::after { box-shadow: 0 0 0 1.5px #fff; }
+
+@media (prefers-color-scheme: dark) {
+  .web3-mark[data-mark='Web2'] { --ink: #fdba74; }
+  .web3-mark[data-mark='Web2.5'] { --ink: #fde047; }
+  .web3-mark[data-mark='Web3'] { --ink: #86efac; }
+  .web3-mark[data-mark='Web?'] { --ink: #d1d5db; }
+}
+
+/* A mark a Web3 Score provider restyled or added (mark-look.ts): the painter sets --tone, --ink-light and --ink-dark on the
+   element itself, so they win over a data-mark rule above, and nothing else of the provider's reaches a style. The rules sit
+   after the dark block above so the provider's ink, in the theme shown, is the last word. */
+.web3-mark[data-look] { --ink: var(--ink-light); }
+.web3-mark-icon { width: 12px; height: 12px; flex: none; fill: var(--tone); }
+.web3-mark[data-icon]::before { display: none; }
+
+@media (prefers-color-scheme: dark) {
+  .web3-mark[data-look] { --ink: var(--ink-dark); }
+}

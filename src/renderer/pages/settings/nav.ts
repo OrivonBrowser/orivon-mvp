@@ -2,17 +2,16 @@
 // muted groups it falls under. Kept here, apart from main.ts's rendering and
 // sections/index.ts's ordering, so a new section only has to be added to one
 // list of icons and one map of groups, not worked into the drawing code.
-import { accessibilityIcon, appearanceIcon, appsIcon, compassIcon, developerIcon, downloadIcon, fileIcon, gaugeIcon, homeIcon, infoIcon, keyboardIcon, keyIcon, mapPinIcon, privacyIcon, profilesIcon, searchGlassIcon, slidersIcon, tabsIcon, tunnelIcon, webIcon } from '../shared/icons.js'
+import { h } from '../shared/dom.js'
+import { appearanceIcon, appsIcon, bugIcon, compassIcon, developerIcon, downloadIcon, gaugeIcon, infoIcon, keyboardIcon, keyIcon, mapPinIcon, privacyIcon, profilesIcon, searchGlassIcon, slidersIcon, tabsIcon, tunnelIcon, webIcon } from '../shared/icons.js'
+import { networkTreeIcon } from '../shared/integration-icons.js'
 import type { Section } from './model.js'
 
 export const NAV_ICON: Readonly<Record<string, () => SVGSVGElement>> = {
   appearance: appearanceIcon,
   search: searchGlassIcon,
   'default-browser': compassIcon,
-  startup: homeIcon,
-  content: fileIcon,
-  accessibility: accessibilityIcon,
-  tabs: tabsIcon,
+  behavior: tabsIcon,
   downloads: downloadIcon,
   profiles: profilesIcon,
   privacy: privacyIcon,
@@ -21,38 +20,38 @@ export const NAV_ICON: Readonly<Record<string, () => SVGSVGElement>> = {
   passwords: keyIcon,
   addresses: mapPinIcon,
   apps: appsIcon,
+  integrations: networkTreeIcon,
   web3: webIcon,
   performance: gaugeIcon,
   shortcuts: keyboardIcon,
   developer: developerIcon,
-  about: infoIcon
+  about: infoIcon,
+  report: bugIcon
 }
 
-/** Three groups over the sections: what you are browsing with, who and what
- * may act on your behalf, and everything past everyday use. Relies on
- * sections/index.ts keeping its sections in this order -- a section moved out
- * of its neighbours here would read as belonging to the wrong group. */
+/** Three groups over the sections: what you are browsing with, what keeps what is yours (privacy, the sites and integrations that act for you,
+ * accounts and names), and everything past everyday use. Relies on sections/index.ts keeping its sections in this order -- a section moved
+ * out of its neighbours here would read as belonging to the wrong group. */
 const NAV_GROUP: Readonly<Record<string, string>> = {
   appearance: 'Browsing',
   search: 'Browsing',
   'default-browser': 'Browsing',
-  startup: 'Browsing',
-  content: 'Browsing',
-  accessibility: 'Browsing',
-  tabs: 'Browsing',
+  behavior: 'Browsing',
   downloads: 'Browsing',
-  profiles: 'Privacy and accounts',
-  privacy: 'Privacy and accounts',
-  tunnels: 'Privacy and accounts',
-  sites: 'Privacy and accounts',
-  passwords: 'Privacy and accounts',
-  addresses: 'Privacy and accounts',
-  apps: 'Privacy and accounts',
-  web3: 'Privacy and accounts',
+  integrations: 'Privacy and owning',
+  apps: 'Privacy and owning',
+  tunnels: 'Privacy and owning',
+  privacy: 'Privacy and owning',
+  profiles: 'Privacy and owning',
+  passwords: 'Privacy and owning',
+  web3: 'Privacy and owning',
+  sites: 'Privacy and owning',
+  addresses: 'Privacy and owning',
   performance: 'Advanced',
   shortcuts: 'Advanced',
   developer: 'Advanced',
-  about: 'Advanced'
+  about: 'Advanced',
+  report: 'Advanced'
 }
 
 /** The group heading to draw above `section`, or null when it shares its group with the one before it. */
@@ -61,4 +60,9 @@ export function groupLabelFor (section: Section, previous: Section | undefined):
   if (group === undefined) return null
   const previousGroup = previous === undefined ? undefined : NAV_GROUP[previous.id]
   return group === previousGroup ? null : group
+}
+
+/** The amber dot at the end of a section's line when something in the section needs the person. */
+export function attentionDot (): HTMLElement {
+  return h('span', { className: 'dot warn', title: 'Something needs your attention' })
 }

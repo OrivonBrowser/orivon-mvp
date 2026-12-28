@@ -2,7 +2,7 @@
 // are not cooling, each a hedged race (race.ts), until one answer verifies,
 // a limit makes the answer fatal, or the passes run out.
 
-import { ResolutionError } from '../resolution/records.js'
+import { ResolutionError, SourceNotRunning } from '../resolution/records.js'
 import type { SlotClaim } from '../resolution/slots.js'
 import { sleepOrAbort } from '../resolution/timing.js'
 import { GatewayFailure } from './gateways.js'
@@ -15,8 +15,12 @@ import type { AttemptOutcome, PassResult } from './race.js'
 export const MAX_PASSES = 3
 
 export interface PassDeps {
+  /** The name the person knows the searched network by, for the words of a failure. */
+  readonly network: string
   readonly pool: GatewayPool
   readonly hedgeDelayMs: number
+  /** What the answer is of, as the pool was told when a gateway forged it (`GatewayPool.refuse`): a read that finds nobody left to answer it ends as that forgery. */
+  readonly resource?: string
   /** What the read waits for a slot as; in front when absent. */
   readonly claim?: SlotClaim | undefined
 }
@@ -27,12 +31,15 @@ export interface PassDeps {
  * another pass, and a 5xx marks the gateway `unwell`. A timeout earns
  * another pass only when the caller says so (`timeoutsEarnPass`) and every
  * gateway of the pass timed out (race.ts); a source whose timeout is its answer
- * (a local node) never does, and `retryWhileWanted` waits for it instead. Rethrows anything
+ * (a local node) never does, and `retryWhileWanted` waits for it instead. A refused connection
+ * to a source whose pool takes that as its answer (`PoolOptions.refusalIsAnswer`) ends the
+ * whole fetch at once as `SourceNotRunning`: no other pass or wait can start it. Rethrows anything
  * that is not a GatewayFailure.
  */
 export function failedAttempt (error: unknown, gateway: string, unwell: Set<string>, timeoutsEarnPass = false): AttemptOutcome<never> {
   if (!(error instanceof GatewayFailure)) throw error
   if (error.outcome.kind === 'cancelled') return { kind: 'failed', retryable: false, reason: `${gateway}: cancelled` }
+  if (error.refused) return { kind: 'fatal', error: new SourceNotRunning(`${gateway} refused the connection: it is not running`) }
   if (error.outcome.kind === 'server-error') unwell.add(gateway)
   else unwell.delete(gateway)
   const retryable = error.outcome.kind === 'rate-limited' || error.outcome.kind === 'unreachable' || error.outcome.kind === 'server-error'
@@ -41,10 +48,9 @@ export function failedAttempt (error: unknown, gateway: string, unwell: Set<stri
 }
 
 /**
- * For a source that remembers a failed lookup for a while and answers it again at once (a local node:
- * a miss, a 5xx or a timeout of its own is its answer, and asking within its memory gets the same
- * answer): how long to wait before asking again, how many more tries, and how late after the first
- * try began a retry may still start.
+ * For a source whose failure is its answer (a local node: a miss, a 5xx or a timeout of its own), which no
+ * other source is asked after: how long to wait before asking it again, how many more tries, and how late after
+ * the first try began a retry may still start.
  */
 export interface PatientRetry {
   readonly waitMs: number
@@ -56,15 +62,16 @@ export interface PatientRetry {
  * `attempt`, and again after `retry.waitMs` each time it ends `unavailable`, while the caller still
  * wants it (`signal`), within `retry.maxRetries` and starting no retry later than `retry.startByMs`
  * after the first try began. Any other failure (a lie, an unsupported CID, a bug) ends it at once, and
- * the last failure is the one thrown.
+ * the last failure is the one thrown, as is a source that is not running (`SourceNotRunning`), and a failure `again` says
+ * another try would not mend.
  */
-export async function retryWhileWanted<T> (attempt: () => Promise<T>, retry: PatientRetry, now: () => number, signal: AbortSignal): Promise<T> {
+export async function retryWhileWanted<T> (attempt: () => Promise<T>, retry: PatientRetry, now: () => number, signal: AbortSignal, again: (error: ResolutionError) => boolean = () => true): Promise<T> {
   const startedAt = now()
   for (let retries = 0; ; retries++) {
     try {
       return await attempt()
     } catch (error) {
-      if (!(error instanceof ResolutionError) || error.failure !== 'unavailable' || signal.aborted) throw error
+      if (!(error instanceof ResolutionError) || error.failure !== 'unavailable' || error instanceof SourceNotRunning || signal.aborted || !again(error)) throw error
       if (retries >= retry.maxRetries || now() - startedAt + retry.waitMs > retry.startByMs) throw error
       await sleepOrAbort(retry.waitMs, signal)
       if (signal.aborted) throw error
@@ -114,6 +121,8 @@ export async function fetchAcrossGateways<T> (
     const candidates = deps.pool.candidates()
     if (candidates.length === 0) {
       if (deps.pool.usable().length === 0) break
+      // The gateways left all forged this very resource and sit out for it: their quarantine is not waited out to be told what the first read was told, and the read ends `unverifiable` below.
+      if (deps.resource !== undefined && deps.pool.everyGatewaySitsOutFor(deps.resource)) break
       cooldownWaits++
       if (cooldownWaits > MAX_COOLDOWN_WAITS) break
       const waitMs = (deps.pool.nextReadyAt() ?? deps.pool.now()) - deps.pool.now()
@@ -132,7 +141,10 @@ export async function fetchAcrossGateways<T> (
       // own abort reason happens to be.
       throw error instanceof ResolutionError ? error : new ResolutionError('unavailable', error instanceof Error ? error.message : String(error))
     }
-    if (result.kind === 'verified') return result.value
+    if (result.kind === 'verified') {
+      if (deps.resource !== undefined) deps.pool.verified(deps.resource)
+      return result.value
+    }
     if (result.kind === 'fatal') throw result.error
     anyLied = anyLied || result.lied
     reasons.push(...result.reasons)
@@ -142,11 +154,13 @@ export async function fetchAcrossGateways<T> (
     if (!result.retryable && unwell.size === 0) break
   }
 
-  const network = what.startsWith('chunk ') ? 'Swarm' : 'IPFS'
   const dropped = deps.pool.usable().length === 0
+  const forgedBefore = !dropped && !anyLied && deps.resource !== undefined && deps.pool.forgedAbout(deps.resource)
+  if (forgedBefore) reasons.push('a gateway that is not asked now sent bytes that failed their hash')
+  const lied = anyLied || forgedBefore
   const error = dropped
     ? new ResolutionError('unverifiable', `${what}: every gateway was dropped this session for sending bytes that failed their hash`, true)
-    : new ResolutionError(anyLied ? 'unverifiable' : 'unavailable', `${what}: ${reasons.join('; ') || 'no gateway answered'}`, anyLied)
-  error.plain = plainFailure(network, deps.pool.sources(), reasons, anyLied || dropped ? what : undefined)
+    : new ResolutionError(lied ? 'unverifiable' : 'unavailable', `${what}: ${reasons.join('; ') || 'no gateway answered'}`, lied)
+  error.plain = plainFailure(deps.network, deps.pool.sources(), reasons, lied || dropped ? what : undefined)
   throw error
 }

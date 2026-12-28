@@ -30,6 +30,8 @@ export interface Socks5ProviderOptions {
 }
 
 const DEFAULT_TIMEOUT_MS = 30_000
+/** The protocol writes a name's length in one byte. */
+const MAX_NAME_BYTES = 255
 
 /**
  * Credentials that differ per app: the user name is an HMAC of the key under a secret of the profile, kept across runs (so an app
@@ -56,6 +58,31 @@ function reportCloseFailure (error: unknown): void {
  */
 export function routeAnswered (error: unknown): boolean {
   return error instanceof Error && error.message.startsWith('Socks5 proxy rejected connection')
+}
+
+/** The reply codes of RFC 1928 section 6 that refuse a CONNECT, by the names the `socks` package words them with. */
+export const SOCKS5_REPLY = {
+  Failure: 1,
+  NotAllowed: 2,
+  NetworkUnreachable: 3,
+  HostUnreachable: 4,
+  ConnectionRefused: 5,
+  TTLExpired: 6,
+  CommandNotSupported: 7,
+  AddressNotSupported: 8
+} as const
+
+const REFUSAL_WORDS = /^Socks5 proxy rejected connection - (\w+)$/
+
+/**
+ * The reply code of a proxy's refusal of a CONNECT, or undefined for an error that is not one, and for a code the package has no name for.
+ * The package exposes the code only through its message, so it is read from there and nowhere else; `socks5.test.ts` pins every name
+ * against the package itself.
+ */
+export function proxyReplyOf (error: unknown): number | undefined {
+  if (!(error instanceof Error)) return undefined
+  const name = REFUSAL_WORDS.exec(error.message)?.[1]
+  return name !== undefined && Object.hasOwn(SOCKS5_REPLY, name) ? SOCKS5_REPLY[name as keyof typeof SOCKS5_REPLY] : undefined
 }
 
 function abandoned (): Error {
@@ -137,10 +164,11 @@ async function handshake (
     existing_socket: socket,
     timeout: options.timeoutMs ?? DEFAULT_TIMEOUT_MS
   }
-  const client = new SocksClient(clientOptions)
   const onAbort = (): void => { socket.destroy() }
   signal.addEventListener('abort', onAbort, { once: true })
   try {
+    // Inside the try: the package refuses a destination by throwing, and the socket must not outlive that.
+    const client = new SocksClient(clientOptions)
     const info = await new Promise<Established>((resolve, reject) => {
       client.once('established', resolve)
       client.once('error', reject)
@@ -258,6 +286,7 @@ async function openUdp (options: Socks5ProviderOptions, signal: AbortSignal): Pr
 export function createSocks5Provider (options: Socks5ProviderOptions): RouteProvider {
   return {
     connect: async (host, port, signal) => {
+      if (Buffer.byteLength(host) > MAX_NAME_BYTES) throw fail('invalid', 'the host name is too long for a SOCKS5 proxy')
       const socket = await connectToProxy(options, signal)
       const established = await handshake(socket, options, 'connect', { host, port }, signal)
       return established.socket

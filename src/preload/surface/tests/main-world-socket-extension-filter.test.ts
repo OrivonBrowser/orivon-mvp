@@ -31,6 +31,9 @@ const applyOwn = Reflect.apply
 function hasSource (text: unknown, needles: readonly string[]): boolean {
   return typeof text === 'string' && applyOwn(someOwn, needles, [(needle: string) => applyOwn(indexOfOwn, text, [needle]) !== -1])
 }
+/** What the installers save of the platform as they run, which a bare realm lacks and every page has. */
+const PLATFORM = { ReadableStream, ByteLengthQueuingStrategy, Response, Headers, AbortSignal, EventTarget }
+
 interface CallerFrame { fileName?: string, scriptNameOrSourceURL?: string, evalOrigin?: string }
 // installOrivon's own is read from `window.location` when it runs; a test sets this one.
 let fileDocument = false
@@ -203,6 +206,14 @@ describe('installOrivon: real caller attribution', () => {
     await expect(asExtensionFrame(async () => await orivon.app.manifest())).rejects.toMatchObject({ name: 'OrivonError', code: 'denied' })
   })
 
+  it('an extension-frame caller is refused through orivon.site too, which is the very object orivon.app is', async () => {
+    const target: Record<string, unknown> = {}
+    installOrivon(fakeBridge(fakeSocketBridgeResult()), LIMITS, target)
+    const orivon = target.orivon as { site: { grants: () => Promise<unknown>, manifest: () => Promise<unknown> } }
+    await expect(asExtensionFrame(async () => await orivon.site.grants())).rejects.toMatchObject({ name: 'OrivonError', code: 'denied' })
+    await expect(asPageFrame(async () => await orivon.site.manifest())).resolves.toEqual({ orivonApiVersion: 0 })
+  })
+
   it('a caller with no attributable frame at all is refused (a plain Vitest test-file frame)', async () => {
     const target: Record<string, unknown> = {}
     installOrivon(fakeBridge(fakeSocketBridgeResult()), LIMITS, target)
@@ -318,14 +329,14 @@ describe('installOrivon: real caller attribution', () => {
           fsReadFile: ok, fsWriteFile: ok, fsSync: () => ({ id: '', ok: true, result: new Uint8Array() }),
           fsMkdir: ok, fsReaddir: async () => [], fsStat: ok, fsRm: ok, fsRename: ok, fsOpen: ok,
           fsUserSelected: async () => [], fsUserSelectedDirectory: async () => null,
-          idPublicKey: ok, idSign: ok, secretsAvailable: async () => false, secretsEncrypt: ok, secretsDecrypt: ok, trustWebsiteScore: ok,
+          idPublicKey: ok, idSign: ok, secretsAvailable: async () => false, secretsEncrypt: ok, secretsDecrypt: ok, trustWebsiteScore: ok, trustMark: ok,
           webOpenContext: ok, webSetEmbedScript: ok, netConnect: ok, netConnectSecure: ok, netUdpBind: ok,
           netListen: ok, netLookup: async () => [], netResolve: async () => [], netLocalAddresses: async () => [] }
       }
     `
 
     function tamperedCall (): unknown {
-      const context = vm.createContext({})
+      const context = vm.createContext({ ...PLATFORM })
       // Compiled AS an https: URL itself, so every top-level statement here
       // -- including the final call -- already carries a real page frame,
       // with no nested script needed: a script's OWN frame is attributed to
@@ -356,7 +367,7 @@ describe('installOrivon: real caller attribution', () => {
     // unrefused. The real rule: any limit that cannot be raised to Infinity
     // is a tamper, whatever value it was frozen at.
     function stackLimitTamperedCall (): unknown {
-      const context = vm.createContext({})
+      const context = vm.createContext({ ...PLATFORM })
       const script = new vm.Script(`
         ${FAKE_BRIDGE_SRC}
         const installOrivon = ${installerSource()}
@@ -380,7 +391,7 @@ describe('installOrivon: real caller attribution', () => {
     // to these methods AT INSTALL, before this tamper runs, and always
     // calls those; a live/saved mismatch is itself treated as tamper.
     function callSitePrototypeTamperedCall (): unknown {
-      const context = vm.createContext({})
+      const context = vm.createContext({ ...PLATFORM })
       // Compiled as chrome-extension:, so the bare (untampered) rule would
       // already refuse it on isExtension alone -- the point of this test is
       // that the tamper cannot flip that outcome to 'allowed' by making
@@ -417,7 +428,7 @@ describe('installOrivon: real caller attribution', () => {
     // every intrinsic the decision path calls is saved at install, before
     // this tamper runs, and read only through those saved references.
     function corePrototypeTamperedCall (): unknown {
-      const context = vm.createContext({})
+      const context = vm.createContext({ ...PLATFORM })
       const script = new vm.Script(`
         ${FAKE_BRIDGE_SRC}
         const installOrivon = ${installerSource()}
@@ -475,7 +486,7 @@ describe('installOrivon: real caller attribution', () => {
     }
 
     function tamperedRealm (tamper: string): { call: (filename: string, expression: string) => unknown } {
-      const context = vm.createContext({})
+      const context = vm.createContext({ ...PLATFORM })
       new vm.Script(`
         ${FAKE_BRIDGE_SRC}
         const installOrivon = ${installerSource()}

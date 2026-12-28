@@ -1,0 +1,208 @@
+import { describe, expect, it } from 'vitest'
+import { decodeFunctionData, encodeErrorResult, encodeFunctionResult, parseAbi, toHex } from 'viem'
+import type { Hex } from 'viem'
+import { CID } from 'multiformats/cid'
+import { sha256 } from 'multiformats/hashes/sha2'
+import { ResolutionError } from '../../../../protocols/resolution/records.js'
+import { createEnsResolver, UNIVERSAL_RESOLVER } from '../resolver.js'
+import type { Eip1193Provider } from '../../../../protocols/resolution/eth-net-selection.js'
+import { HELIOS, heliosEntry } from './node-entries.test-helpers.js'
+import type { EthNetEntry } from '../../../../protocols/resolution/eth-net-selection.js'
+import { ipfsContent } from '../../../../protocols/resolution/tests/content-pointers.test-helpers.js'
+
+// The path of a node that follows offchain lookups itself (an installed node, reached through main): the resolver asks it not to for
+// all the records at once, and for each record on its own, told to follow, only when the one call needed a lookup.
+
+const universalResolverAbi = parseAbi([
+  'function resolveWithGateways(bytes name, bytes data, string[] gateways) view returns (bytes result, address resolver)',
+  'error OffchainLookup(address sender, string[] urls, bytes callData, bytes4 callbackFunction, bytes extraData)',
+  'error HttpError(uint16 status, string message)',
+  'error ResolverNotFound(bytes name)'
+])
+const profileAbi = parseAbi([
+  'function contenthash(bytes32 node) view returns (bytes)',
+  'function text(bytes32 node, string key) view returns (string)',
+  'function multicall(bytes[] data) view returns (bytes[] results)'
+])
+
+const RESOLVER_ADDRESS = '0x231b0ee14048e9dccd1d247744d114a4eb5e8e63'
+const BLOCK = 19_000_000n
+const cid = CID.createV1(0x70, await sha256.digest(new TextEncoder().encode('site')))
+const IPFS_CONTENTHASH = toHex(new Uint8Array([0xe3, 0x01, ...cid.bytes]))
+const LOOKUP = encodeErrorResult({ abi: universalResolverAbi, errorName: 'OffchainLookup', args: [UNIVERSAL_RESOLVER, ['x-batch-gateway:true'], '0x1234', '0x12345678', '0x99'] })
+
+function revert (data: Hex): Error {
+  return Object.assign(new Error('execution reverted'), { code: 3, data })
+}
+
+interface Asked { readonly method: string, readonly params: unknown, readonly ccipRead: boolean | undefined, readonly deadlineAt: number | undefined, readonly block?: unknown }
+
+const wrap = (result: Hex): Hex => encodeFunctionResult({ abi: universalResolverAbi, functionName: 'resolveWithGateways', result: [result, RESOLVER_ADDRESS] })
+
+/** What the name's resolver answers for one item: the contenthash it holds, and no text record. */
+function item (inner: Hex): Hex {
+  const decoded = decodeFunctionData({ abi: profileAbi, data: inner })
+  return decoded.functionName === 'contenthash'
+    ? encodeFunctionResult({ abi: profileAbi, functionName: 'contenthash', result: IPFS_CONTENTHASH })
+    : encodeFunctionResult({ abi: profileAbi, functionName: 'text', result: '' })
+}
+
+/** A node as the host reaches one: the newest block it has, and `eth_call`, which `answer` serves knowing whether the call told it to follow lookups. */
+function node (answer: (innerOf: Hex, ccipRead: boolean | undefined) => Hex): Eip1193Provider & { readonly asked: Asked[] } {
+  const asked: Asked[] = []
+  return {
+    asked,
+    async request ({ method, params, ccipRead, deadlineAt, signal }) {
+      signal?.throwIfAborted()
+      const [tx, block] = (Array.isArray(params) ? params : []) as [{ data: Hex }?, unknown?]
+      asked.push({ method, params, ccipRead, deadlineAt, ...(block === undefined ? {} : { block }) })
+      if (method === 'eth_getBlockByNumber') return { number: toHex(BLOCK) }
+      if (method === 'eth_call' && tx !== undefined) {
+        const { args } = decodeFunctionData({ abi: universalResolverAbi, data: tx.data })
+        return answer((args as readonly [Hex, Hex, readonly string[]])[1], ccipRead)
+      }
+      throw new Error(`unexpected ${method}`)
+    }
+  }
+}
+
+/** The answer of a node whose resolver reads the records offchain: told to follow nothing, a multicall reverts with the lookup; each item on its own is answered. */
+function offchainAnswers (inner: Hex, ccipRead: boolean | undefined): Hex {
+  const decoded = decodeFunctionData({ abi: profileAbi, data: inner })
+  if (decoded.functionName === 'multicall') {
+    if (ccipRead !== true) throw revert(LOOKUP)
+    return wrap(encodeFunctionResult({ abi: profileAbi, functionName: 'multicall', result: (decoded.args[0] as readonly Hex[]).map(item) }))
+  }
+  if (ccipRead !== true) throw revert(LOOKUP)
+  return wrap(item(inner))
+}
+
+/** The same node when its resolver holds the records onchain: one call answers all of them. */
+function onchainAnswers (inner: Hex): Hex {
+  const decoded = decodeFunctionData({ abi: profileAbi, data: inner })
+  if (decoded.functionName !== 'multicall') throw new Error('an onchain name is read in one call')
+  return wrap(encodeFunctionResult({ abi: profileAbi, functionName: 'multicall', result: (decoded.args[0] as readonly Hex[]).map(item) }))
+}
+
+const installed = (provider: Eip1193Provider): EthNetEntry => ({ id: 'n1', name: 'dRPC', proven: false, followsOffchain: 'each-record', provider })
+const UNPROVEN = { id: 'n1', provider: 'dRPC', proven: false }
+
+describe('the ENS resolver, reading through a node that follows offchain lookups itself', () => {
+  it('reads every record in one call that tells the node not to follow a lookup, and says the node answered, unproven', async () => {
+    const dRPC = node(onchainAnswers)
+    const records = await createEnsResolver({ ethNet: () => [installed(dRPC)] }).resolve('plain.eth')
+    expect(records).toEqual([{ type: 'contenthash', pointer: ipfsContent(cid.toString()), provenance: { via: 'chain', block: Number(BLOCK), offchain: false, answeredBy: UNPROVEN } }])
+    const calls = dRPC.asked.filter((each) => each.method === 'eth_call')
+    expect(calls).toHaveLength(1)
+    expect(calls[0]?.ccipRead).toBe(false)
+  })
+
+  it('reads each record in a call of its own, told to follow, when the one call needed a lookup, and marks the records offchain', async () => {
+    const dRPC = node(offchainAnswers)
+    const records = await createEnsResolver({ ethNet: () => [installed(dRPC)] }).resolve('offchain.eth')
+    expect(records).toEqual([{ type: 'contenthash', pointer: ipfsContent(cid.toString()), provenance: { via: 'chain', block: Number(BLOCK), offchain: true, answeredBy: UNPROVEN } }])
+    const calls = dRPC.asked.filter((each) => each.method === 'eth_call')
+    // One call for all, then one for the contenthash and each of the ten text keys: a node follows at most 4 lookups in one call.
+    expect(calls.map((each) => each.ccipRead)).toEqual([false, ...Array.from({ length: 11 }, () => true)])
+  })
+
+  it('pins every call to the newest block the node reports, and gives each the time it has left', async () => {
+    const dRPC = node(offchainAnswers)
+    const before = Date.now()
+    await createEnsResolver({ ethNet: () => [installed(dRPC)] }).resolve('offchain.eth')
+    const calls = dRPC.asked.filter((each) => each.method === 'eth_call')
+    expect(calls.every((each) => each.block === toHex(BLOCK))).toBe(true)
+    const deadlines = dRPC.asked.map((each) => each.deadlineAt)
+    expect(deadlines.every((at) => typeof at === 'number' && at > before)).toBe(true)
+  })
+
+  it('sends an entry that follows no lookup no flag about them', async () => {
+    const helios = node(onchainAnswers)
+    await createEnsResolver({ ethNet: () => [heliosEntry(helios)] }).resolve('plain.eth')
+    expect(helios.asked.every((each) => each.ccipRead === undefined)).toBe(true)
+  })
+
+  it('passes the name to the next node when the first could not answer, and the record then says the light client proved it', async () => {
+    const down = node(() => { throw new ResolutionError('unavailable', 'your Ethereum node, dRPC, could not answer') })
+    const helios = node(onchainAnswers)
+    const records = await createEnsResolver({ ethNet: () => [installed(down), heliosEntry(helios)] }).resolve('plain.eth')
+    expect(records[0]?.provenance).toMatchObject({ answeredBy: HELIOS })
+  })
+
+  it('gives the first node a share of the time only, so a node that never answers leaves the light client time', async () => {
+    const silent: Eip1193Provider = {
+      request: async ({ signal }) => await new Promise<never>((_resolve, reject) => { signal?.addEventListener('abort', () => { reject(new ResolutionError('unavailable', 'stopped')) }, { once: true }) })
+    }
+    const helios = node(onchainAnswers)
+    const records = await createEnsResolver({ ethNet: () => [installed(silent), heliosEntry(helios)], budgetMs: () => 400 }).resolve('plain.eth')
+    expect(records[0]?.provenance).toMatchObject({ answeredBy: HELIOS })
+  })
+
+  it('ends on a node\'s failed proof as on any, rather than ask a node that would hide it', async () => {
+    const lies = node(() => { throw new ResolutionError('unverifiable', 'the proof failed') })
+    const helios = node(onchainAnswers)
+    await expect(createEnsResolver({ ethNet: () => [installed(lies), heliosEntry(helios)] }).resolve('plain.eth')).rejects.toMatchObject({ failure: 'unverifiable' })
+    expect(helios.asked).toEqual([])
+  })
+
+  it('reads a failed gateway behind the node as unavailable, never as a name with no records', async () => {
+    const failing = node((inner, ccipRead) => {
+      const decoded = decodeFunctionData({ abi: profileAbi, data: inner })
+      if (decoded.functionName === 'multicall' && ccipRead !== true) throw revert(LOOKUP)
+      throw revert(encodeErrorResult({ abi: universalResolverAbi, errorName: 'HttpError', args: [500, 'down'] }))
+    })
+    await expect(createEnsResolver({ ethNet: () => [installed(failing)] }).resolve('offchain.eth')).rejects.toMatchObject({ failure: 'unavailable' })
+  })
+
+  it('is cancelled with the load: no call is made for a load that was cancelled before it began', async () => {
+    const dRPC = node(onchainAnswers)
+    const stopped = new AbortController()
+    stopped.abort()
+    await expect(createEnsResolver({ ethNet: () => [installed(dRPC)] }).resolve('plain.eth', stopped.signal)).rejects.toBeDefined()
+    expect(dRPC.asked).toEqual([])
+  })
+})
+
+describe('the ENS resolver, saying whose word an answer of no records is', () => {
+  /** The answer of a node for a name whose resolver holds no record: every item is empty. */
+  function emptyAnswers (inner: Hex): Hex {
+    const decoded = decodeFunctionData({ abi: profileAbi, data: inner })
+    if (decoded.functionName !== 'multicall') throw new Error('an onchain name is read in one call')
+    const empty = (each: Hex): Hex => decodeFunctionData({ abi: profileAbi, data: each }).functionName === 'contenthash'
+      ? encodeFunctionResult({ abi: profileAbi, functionName: 'contenthash', result: '0x' })
+      : encodeFunctionResult({ abi: profileAbi, functionName: 'text', result: '' })
+    return wrap(encodeFunctionResult({ abi: profileAbi, functionName: 'multicall', result: (decoded.args[0] as readonly Hex[]).map(empty) }))
+  }
+  const noResolver = (): never => { throw revert(encodeErrorResult({ abi: universalResolverAbi, errorName: 'ResolverNotFound', args: [toHex(new Uint8Array([0]))] })) }
+
+  it('names an installed node for an empty list and for a name it found no resolver for, which are its word alone', async () => {
+    const empty = createEnsResolver({ ethNet: () => [installed(node(emptyAnswers))] })
+    const records = await empty.resolve('empty.eth')
+    expect(records).toEqual([])
+    expect(empty.unprovenAnswerBy?.(records)).toBe('dRPC')
+    const missing = createEnsResolver({ ethNet: () => [installed(node(noResolver))] })
+    const error = await missing.resolve('missing.eth').catch((caught: unknown) => caught)
+    expect(error).toMatchObject({ failure: 'not-found' })
+    expect(missing.unprovenAnswerBy?.(error as ResolutionError)).toBe('dRPC')
+  })
+
+  it('names nobody for what the light client proved, for a list another node filled, and for a list it did not make', async () => {
+    const proven = createEnsResolver({ ethNet: () => [heliosEntry(node(emptyAnswers))] })
+    const records = await proven.resolve('empty.eth')
+    expect(records).toEqual([])
+    expect(proven.unprovenAnswerBy?.(records)).toBeUndefined()
+    const missing = createEnsResolver({ ethNet: () => [heliosEntry(node(noResolver))] })
+    const error = await missing.resolve('missing.eth').catch((caught: unknown) => caught)
+    expect(missing.unprovenAnswerBy?.(error as ResolutionError)).toBeUndefined()
+    const filled = createEnsResolver({ ethNet: () => [installed(node(onchainAnswers))] })
+    expect(filled.unprovenAnswerBy?.(await filled.resolve('plain.eth'))).toBeUndefined()
+    expect(filled.unprovenAnswerBy?.([])).toBeUndefined()
+  })
+
+  it('names nobody when the light client answered after a node that could not', async () => {
+    const down = node(() => { throw new ResolutionError('unavailable', 'your Ethereum node, dRPC, could not answer') })
+    const resolver = createEnsResolver({ ethNet: () => [installed(down), heliosEntry(node(emptyAnswers))] })
+    const records = await resolver.resolve('empty.eth')
+    expect(resolver.unprovenAnswerBy?.(records)).toBeUndefined()
+  })
+})

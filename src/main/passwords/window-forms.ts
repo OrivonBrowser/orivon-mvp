@@ -4,7 +4,7 @@
 // No `electron` import: the watcher's messages, the vault, settings and the overlay slot come in as
 // dependencies, so the rules are tested with fakes.
 import type { WebContents } from 'electron'
-import { originFromUrl } from '../../broker/policy/origin.js'
+import { originFromSenderFrame } from '../../broker/policy/origin.js'
 import type { OverlayAnchor } from '../overlays/overlay-types.js'
 import type { SlotAsk } from '../overlays/tab-slots.js'
 import type { ShellWindow } from '../shell/window-registry.js'
@@ -25,10 +25,12 @@ export const BLUR_GRACE_MS = 50
 
 export interface FormsDeps {
   readonly vault: PasswordVault
+  /** Whether the built-in Account's switch is on. */
+  readonly vaultOn: () => boolean
   readonly settings: { get: (key: 'passwords.offerToSave' | 'passwords.autofill') => boolean }
   /** This process is a private session: nothing is offered and nothing is kept. */
   readonly isPrivate: boolean
-  /** A registered app's tab runs its own sign-in; the watcher stays out of it. */
+  /** An app served in a partition of its own runs its own sign-in; the watcher stays out of it. */
   readonly isAppTab: (tabId: string) => boolean
   readonly now: () => number
   readonly schedule: (run: () => void, ms: number) => () => void
@@ -79,7 +81,7 @@ interface TabForms {
 }
 
 /** Who reads the keys while the chooser under a box is open: it never has the keyboard, so main offers each key first. */
-export interface KeyHandler { readonly tabId: string, handle: (key: string) => boolean }
+export interface KeyHandler { readonly tabId: string, handle: (key: string, repeat?: boolean) => boolean }
 
 export interface WindowForms {
   config: (tabId: string, origin: string) => FormConfig
@@ -92,14 +94,13 @@ export interface WindowForms {
   chooserPressed: () => void
   setKeys: (handler: KeyHandler | null) => void
   /** Whether the chooser under a box took this key of this tab; the key then never reaches the page. */
-  keyFor: (tabId: string, key: string) => boolean
+  keyFor: (tabId: string, key: string, repeat?: boolean) => boolean
   submit: (sender: FormSender, message: Extract<FormMessage, { type: 'submit' }>) => void
   navigated: (tabId: string, navigation: Omit<Navigation, 'at'>) => void
   tabGone: (tabId: string) => void
   /** The settings or the vault changed: every tab's watcher is told what it may do now. */
   configChanged: () => void
   loginState: (tabId: string | null) => LoginState
-  logins: (tabId: string) => Login[]
   /** Whether the chooser would open under a focused box of this tab now: the one rule `focus` applies. */
   chooserWanted: (tabId: string) => boolean
   dismissChooser: (tabId: string) => void
@@ -220,13 +221,13 @@ export function createWindowForms (window: ShellWindow, deps: FormsDeps): Window
   function wantsSuggest (tabId: string, tab: TabForms): boolean {
     if (!ready() || tab.origin === null || tab.chooserDismissed) return false
     if (!deps.settings.get('passwords.autofill') || deps.isAppTab(tabId) || !deps.isActive(tabId)) return false
-    return tab.signUp || deps.vault.list(tab.origin).length > 0
+    return tab.signUp || (deps.vaultOn() && deps.vault.list(tab.origin).length > 0)
   }
 
   function broadcast (): void {
     for (const [tabId, tab] of tabs) {
       const contents = deps.liveContents(tabId)
-      const origin = contents === undefined ? null : originFromUrl(contents.mainFrame.url)
+      const origin = contents === undefined ? null : originFromSenderFrame(contents.mainFrame)
       if (contents !== undefined && origin !== null) sendConfig(tabId, contents, origin)
       // With the feature off nothing is kept waiting.
       if (!ready() || !deps.settings.get('passwords.offerToSave')) clearPending(tab)
@@ -319,7 +320,7 @@ export function createWindowForms (window: ShellWindow, deps: FormsDeps): Window
 
     setKeys: (handler) => { keys = handler },
 
-    keyFor: (tabId, key) => keys !== null && keys.tabId === tabId && keys.handle(key),
+    keyFor: (tabId, key, repeat) => keys !== null && keys.tabId === tabId && keys.handle(key, repeat),
 
     submit (sender, message) {
       const config = configFor(sender.tabId, sender.origin)
@@ -372,16 +373,10 @@ export function createWindowForms (window: ShellWindow, deps: FormsDeps): Window
       const offer = tab.pending?.kind != null && deps.settings.get('passwords.offerToSave')
       const fill = tab.hasPassword && tab.origin !== null && deps.settings.get('passwords.autofill') && !deps.isAppTab(tabId)
       return {
-        count: fill ? deps.vault.list(tab.origin as string).length : 0,
+        count: fill && deps.vaultOn() ? deps.vault.list(tab.origin as string).length : 0,
         offer,
         signUp: fill && tab.signUp
       }
-    },
-
-    logins (tabId) {
-      const origin = tabs.get(tabId)?.origin
-      if (origin === null || origin === undefined || !ready()) return []
-      return [...deps.vault.list(origin)].sort((a, b) => b.used - a.used || b.created - a.created)
     },
 
     chooserWanted: (tabId) => {

@@ -7,6 +7,14 @@ import { withTimeout } from './with-timeout.js'
 export const MAX_FULL_PAGE_PIXELS = 16_384
 /** The most device pixels a full-page picture holds in all: a page that is both tall and wide is cut before the bitmap gets huge. */
 export const MAX_FULL_PAGE_AREA = 64_000_000
+/** What a whole-page picture may hold: a longest side and a pixel count in all, in device pixels. */
+export interface FullPageLimits {
+  readonly side: number
+  readonly area: number
+}
+
+const PAGE_LIMITS: FullPageLimits = { side: MAX_FULL_PAGE_PIXELS, area: MAX_FULL_PAGE_AREA }
+
 /** The pixel density is measured on this side, never asked of the page, and kept to what a screen and a zoom can make. */
 const MIN_DENSITY = 0.25
 const MAX_DENSITY = 8
@@ -38,15 +46,15 @@ const RETRY_WAIT_MS = 300
 export const fullPageAvailable = (wc: Pick<CaptureContents, 'isDevToolsOpened' | 'isCrashed'>): boolean => !wc.isDevToolsOpened() && !wc.isCrashed()
 
 /**
- * The size to capture, in CSS pixels, cut so the picture is at most `MAX_FULL_PAGE_PIXELS` on a side and
- * `MAX_FULL_PAGE_AREA` in all, at the pixel density of the page.
+ * The size to capture, in CSS pixels, cut so the picture is at most `limits.side` (`MAX_FULL_PAGE_PIXELS` unless a caller names less) on a
+ * side and `limits.area` in all, at the pixel density of the page.
  */
-export function fullPageClip (content: { width: number, height: number }, density: number): { width: number, height: number, truncated: boolean } {
+export function fullPageClip (content: { width: number, height: number }, density: number, limits: FullPageLimits = PAGE_LIMITS): { width: number, height: number, truncated: boolean } {
   const scale = Number.isFinite(density) && density > 0 ? Math.min(MAX_DENSITY, Math.max(MIN_DENSITY, density)) : 1
-  const side = Math.max(1, Math.floor(MAX_FULL_PAGE_PIXELS / scale))
+  const side = Math.max(1, Math.floor(limits.side / scale))
   const wanted = { width: Math.max(1, Math.ceil(content.width)), height: Math.max(1, Math.ceil(content.height)) }
   const width = Math.min(wanted.width, side)
-  const tallest = Math.max(1, Math.min(side, Math.floor(MAX_FULL_PAGE_AREA / (width * scale * scale))))
+  const tallest = Math.max(1, Math.min(side, Math.floor(limits.area / (width * scale * scale))))
   const height = Math.min(wanted.height, tallest)
   return { width, height, truncated: height < wanted.height || width < wanted.width }
 }
@@ -76,26 +84,36 @@ export async function captureVisible (wc: CaptureContents, wait: (ms: number) =>
   throw failure
 }
 
+async function command (wc: CaptureContents, method: string, params?: unknown): Promise<Record<string, unknown>> {
+  const reply = await withTimeout(wc.debugger.sendCommand(method, params), CAPTURE_MS, 'the page')
+  return isRecord(reply) ? reply : {}
+}
+
+function pictureOf (shot: Record<string, unknown>, truncated: boolean): Shot {
+  if (typeof shot['data'] !== 'string' || shot['data'].length === 0) throw new Error('the capture was empty')
+  return { png: Buffer.from(shot['data'], 'base64'), truncated }
+}
+
+/** The whole page, through a debugger that is attached already. */
+async function wholePage (wc: CaptureContents, displayScale: number, limits: FullPageLimits): Promise<Shot> {
+  const metrics = await command(wc, 'Page.getLayoutMetrics')
+  const size = isRecord(metrics['cssContentSize']) ? metrics['cssContentSize'] : metrics['contentSize']
+  if (!isRecord(size) || typeof size['width'] !== 'number' || typeof size['height'] !== 'number') throw new Error('the page reported no size')
+  const clip = fullPageClip({ width: size['width'], height: size['height'] }, densityOf(wc, displayScale), limits)
+  const shot = await command(wc, 'Page.captureScreenshot', {
+    format: 'png',
+    captureBeyondViewport: true,
+    clip: { x: 0, y: 0, width: clip.width, height: clip.height, scale: 1 }
+  })
+  return pictureOf(shot, clip.truncated)
+}
+
 /** `displayScale` is the scale factor of the screen the window is on. */
-export async function captureFullPage (wc: CaptureContents, displayScale = 1): Promise<Shot> {
+export async function captureFullPage (wc: CaptureContents, displayScale = 1, limits: FullPageLimits = PAGE_LIMITS): Promise<Shot> {
   if (!fullPageAvailable(wc)) throw new Error('the page cannot be captured whole while developer tools are open')
   wc.debugger.attach('1.3')
   try {
-    const send = async (method: string, params?: unknown): Promise<Record<string, unknown>> => {
-      const reply = await withTimeout(wc.debugger.sendCommand(method, params), CAPTURE_MS, 'the page')
-      return isRecord(reply) ? reply : {}
-    }
-    const metrics = await send('Page.getLayoutMetrics')
-    const size = isRecord(metrics['cssContentSize']) ? metrics['cssContentSize'] : metrics['contentSize']
-    if (!isRecord(size) || typeof size['width'] !== 'number' || typeof size['height'] !== 'number') throw new Error('the page reported no size')
-    const clip = fullPageClip({ width: size['width'], height: size['height'] }, densityOf(wc, displayScale))
-    const shot = await send('Page.captureScreenshot', {
-      format: 'png',
-      captureBeyondViewport: true,
-      clip: { x: 0, y: 0, width: clip.width, height: clip.height, scale: 1 }
-    })
-    if (typeof shot['data'] !== 'string' || shot['data'].length === 0) throw new Error('the capture was empty')
-    return { png: Buffer.from(shot['data'], 'base64'), truncated: clip.truncated }
+    return await wholePage(wc, displayScale, limits)
   } finally {
     try { wc.debugger.detach() } catch { /* already detached: the page went away */ }
   }

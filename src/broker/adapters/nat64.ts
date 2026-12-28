@@ -4,6 +4,7 @@
 // (RFC 7050), and writes an IPv4 address inside it. No Electron.
 
 import { createSocket } from 'node:dgram'
+import type { Socket } from 'node:dgram'
 import { lookup } from 'node:dns/promises'
 import { networkInterfaces } from 'node:os'
 import type { NetworkInterfaceInfo } from 'node:os'
@@ -52,10 +53,18 @@ export function untranslated (address: string, prefix: string | undefined): stri
 }
 
 /** Whether the routing table has a way to a public IPv4 address. Any failure but "no route" counts as one. */
-export async function routesIpv4 (): Promise<boolean> {
+export async function routesIpv4 (open: () => Socket = () => createSocket('udp4')): Promise<boolean> {
   return await new Promise((done) => {
-    const socket = createSocket('udp4')
-    const end = (routed: boolean): void => { socket.close(); done(routed) }
+    const socket = open()
+    let ended = false
+    const end = (routed: boolean): void => {
+      if (ended) return
+      ended = true
+      try { socket.close() } catch { /* never bound */ }
+      done(routed)
+    }
+    // Node reports a failed bind, with no descriptor or port left, as an event and not to the callback: unheard, it would end the process.
+    socket.on('error', () => { end(true) })
     try {
       // Node passes the error to the callback, which its types do not say.
       socket.connect(53, ROUTE_PROBE, ((error?: NodeJS.ErrnoException) => { end(!['ENETUNREACH', 'EHOSTUNREACH', 'EADDRNOTAVAIL'].includes(error?.code ?? '')) }) as () => void)

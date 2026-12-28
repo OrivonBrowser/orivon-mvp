@@ -6,7 +6,7 @@ import {
   MAX_HISTORY_ENTRIES,
   type HistoryEntry
 } from '../history.js'
-import type { UsagePayload } from '../disclosure.js'
+import type { PackagesPayload, UsagePayload } from '../disclosure.js'
 import { attemptSend, enqueue, initialTransportState, type Clock, type Sender } from '../transport.js'
 import { PAYLOAD_SCHEMA } from '../disclosure.js'
 
@@ -57,6 +57,22 @@ describe('recordSent -- append-only', () => {
     const entry = entryFor('2026-09', 12_345)
     const state = recordSent(initialHistoryState, entry)
     expect(state.entries[0]).toEqual(entry)
+  })
+})
+
+describe('recordSent -- one entry per report and month', () => {
+  it('keeps the newest message of a month and counts them all', () => {
+    let state = recordSent(initialHistoryState, entryFor('2026-08', 1))
+    for (let i = 2; i <= 50; i++) state = recordSent(state, entryFor('2026-09', i))
+
+    expect(state.entries).toEqual([entryFor('2026-08', 1), { ...entryFor('2026-09', 50), times: 49 }])
+  })
+
+  it('keeps the packages report of a month beside its usage report', () => {
+    const payload: PackagesPayload = { schema: PAYLOAD_SCHEMA, installId: '4c2f2f3a111144448888abcde1234567', stream: 'ab'.repeat(16), version: '0.1.0', period: '2026-09', packages: {} }
+    const usage = entryFor('2026-09', 1)
+    const packages = { payload, sentAtMs: 2 }
+    expect(recordSent(recordSent(initialHistoryState, usage), packages).entries).toEqual([usage, packages])
   })
 })
 

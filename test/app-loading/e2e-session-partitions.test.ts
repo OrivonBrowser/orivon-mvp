@@ -36,7 +36,8 @@ import {
 } from '../support/smoke-helpers.mjs'
 import {
   ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, clickAddressBarRetrying, closeElectronApp, runPhase,
-  waitForAddressBarStable
+  waitForAddressBarStable,
+  shellWindowCount
 } from '../support/e2e-helpers.js'
 import { DEFAULT_ACTION_TIMEOUT_MS } from '../support/launch-electron.mjs'
 import { originFromUrl } from '../../src/broker/policy/origin.js'
@@ -121,8 +122,8 @@ it('two tabs opened against two GRANTED, network-served origins share the shell\
     try {
       app = await launchElectron({ appPath: '.', args: [HERMETIC_RESOLVER] })
 
-      const windowsReady = await waitFor(() => (app as NonNullable<typeof app>).windows().length === 2)
-      check('the shell reaches its launch-time window count', windowsReady, windowsReady ? undefined : `saw ${app.windows().length} window(s)`)
+      const windowsReady = await waitFor(async () => await shellWindowCount(app as NonNullable<typeof app>) === 2)
+      check('the shell reaches its launch-time window count', windowsReady, windowsReady ? undefined : `saw ${String(await shellWindowCount(app))} window(s)`)
 
       // ---- Grant both origins: a HELD GRANT is exactly the case this file
       // exists to prove does not earn a partition ----

@@ -1,0 +1,32 @@
+{
+  "format": "orivon-standard/1",
+  "code": "ECHO_0_1@component-logic.eth",
+  "kind": "network-node",
+  "title": "Echo",
+  "waitWords": "Echoing a text",
+  "description": "Answers a text with the same text behind a prefix, done on this computer and sent nowhere. A fixture of Orivon's own tests: it answers nothing a person would ask.",
+  "groups": {
+    "echo": {
+      "words": "Echo a text back",
+      "risk": 1,
+      "section": "read",
+      "learns": "the text you pass in",
+      "privacy": "nothing leaves this computer"
+    }
+  },
+  "functions": {
+    "echo": {
+      "group": "echo",
+      "args": [
+        { "name": "text", "type": { "kind": "string", "maxLength": 250 } }
+      ],
+      "result": { "kind": "string", "maxLength": 256 },
+      "deadlineMs": 5000,
+      "effect": "none"
+    }
+  },
+  "behaviour": {
+    "text": "echo answers the text it was given behind the prefix echo: ; the text refuse fails invalid.",
+    "vectors": []
+  }
+}

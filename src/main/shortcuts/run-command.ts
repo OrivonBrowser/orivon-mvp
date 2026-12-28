@@ -27,6 +27,7 @@ import { openQr } from '../qr/qr-open.js'
 import { copyLinkCommand, copyWebLinkCommand, emailLinkCommand } from '../os/share-commands.js'
 import { realShareDeps } from '../os/share-runner.js'
 import { openShortcutSheet } from '../os/shortcut-open.js'
+import { AGENT_ENTRY } from '../agent-panel/agent-entry.js'
 import { sidePanelFor } from '../side-panel/side-panel-host.js'
 import { TAB_SEARCH_OVERLAY } from '../tab-search/tab-search-overlay.js'
 import { dismissRestoreOffer } from '../session-restore/restore-offer.js'
@@ -35,6 +36,7 @@ import type { CommandId } from './commands.js'
 import { pdfCommand, pipCommand, printCommand, saveCommand, screenshotCommand, viewSourceCommand } from '../page-tools/page-commands.js'
 import { realDeps } from '../page-tools/real-deps.js'
 import { readerCommand } from '../reader/reader-command.js'
+import { extensionsPath } from '../pages/internal-pages.js'
 
 /** A new dependency of a command is a `ShellServices` member, never a field here. */
 export interface CommandDeps {
@@ -138,7 +140,7 @@ export function runCommand (id: CommandId, target: ShellWindow, deps: CommandDep
     case 'tab.sleep': if (active !== undefined) void sleepFrontTab(target, active.id).catch((error: unknown) => { console.error('[shortcuts] sleep front tab failed:', error) }); return
     case 'tab.search': target.overlays.toggle(TAB_SEARCH_OVERLAY); return
     case 'window.newPrivate': services.profiles.openPrivate(); return
-    case 'window.newPrivateNym': services.profiles.openPrivateNym(); return
+    case 'window.newPrivateTunnel': services.profiles.openPrivateTunnel(); return
     case 'profiles.open': tabs.openInternal('profiles'); return
     case 'downloads.open': tabs.openInternal('downloads'); return
     case 'window.close': window.close(); return
@@ -146,12 +148,13 @@ export function runCommand (id: CommandId, target: ShellWindow, deps: CommandDep
     case 'bookmarks.toggleBar': toggleBookmarksBar(services); return
     case 'window.alwaysOnTop': window.setAlwaysOnTop(!window.isAlwaysOnTop()); return
     case 'sidePanel.toggle': sidePanelFor(target).toggle(); return
+    case 'aiAgent.toggle': sidePanelFor(target).toggle(AGENT_ENTRY); return
     case 'settings.open': tabs.openInternal('settings'); return
     case 'passwords.open': tabs.openInternal('settings', '/passwords'); return
     case 'siteSettings.open': tabs.openInternal('settings', '/sites'); return
     case 'about.open': tabs.openInternal('about'); return
     case 'report.open': tabs.openInternal('report'); return
-    case 'extensions.open': tabs.openInternal('extensions'); return
+    case 'extensions.open': tabs.openInternal('settings', extensionsPath()); return
     case 'extensions.menu': toggleExtensionsMenu(target, services.isPrivate && services.extensionsLoaded.count() === 0); return
     case 'import.open': tabs.openInternal('import'); return
     case 'app.quit': deps.quit(); return

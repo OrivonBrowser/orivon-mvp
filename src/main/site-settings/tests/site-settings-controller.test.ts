@@ -196,6 +196,22 @@ describe('resetting', () => {
     expect(store.entries()).toEqual([])
     expect(notifications.map.size).toBe(0)
   })
+
+  it('tells what else keeps answers about a site, for one site and for all of them', () => {
+    const alsoForget = { site: vi.fn(), all: vi.fn() }
+    const { controller } = setup({ alsoForget })
+    controller.resetSite(SHOP)
+    expect(alsoForget.site).toHaveBeenCalledWith(SHOP)
+    expect(alsoForget.all).not.toHaveBeenCalled()
+    controller.resetAll()
+    expect(alsoForget.all).toHaveBeenCalledOnce()
+  })
+
+  it('does not tell it about an origin that is not a website', () => {
+    const alsoForget = { site: vi.fn(), all: vi.fn() }
+    setup({ alsoForget }).controller.resetSite('javascript:alert(1)')
+    expect(alsoForget.site).not.toHaveBeenCalled()
+  })
 })
 
 describe('the sites with answers of their own', () => {

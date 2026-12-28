@@ -14,7 +14,8 @@ import {
 } from './context-menu-groups.js'
 import type { ContextMenuActions, ContextMenuContext, MenuParams } from './context-menu-groups.js'
 import { togglePictureInPictureAt } from '../page-tools/pip.js'
-import { currentSearchUrl, web3EngineNow } from '../browsing/search-current.js'
+import { currentSearchUrl, searchesWeb3 } from '../browsing/search-current.js'
+import { web3EngineFor } from '../browsing/search-engines.js'
 
 export type { ContextMenuActions, ContextMenuContext } from './context-menu-groups.js'
 
@@ -145,11 +146,14 @@ export function showContextMenu (wc: WebContents, params: ContextMenuParams, hos
     context.readable = host.page.readable?.() ?? false
     if (settings !== undefined) {
       context.spellcheckOn = settings.get('spellcheck.enabled')
-      context.engineLabel = web3EngineNow(settings)?.label ?? engineLabelFor(settings.get('search.engine'))
+      context.engineLabel = searchesWeb3(settings) ? web3EngineFor(settings.get('search.web3Engine'))?.label ?? 'the Web' : engineLabelFor(settings.get('search.engine'))
       actions.toggleSpellcheck = () => { settings.set('spellcheck.enabled', !context.spellcheckOn) }
       const open = openInFront ?? (kiosk ? undefined : host.openInNewTab)
       if (open !== undefined) {
-        actions.search = (query) => { open(currentSearchUrl(settings, query)) }
+        actions.search = (query) => {
+          const url = currentSearchUrl(settings, query)
+          if (url !== undefined) open(url)
+        }
       }
     }
   }

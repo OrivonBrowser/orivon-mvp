@@ -63,6 +63,14 @@ Exempt: `CHANGELOG.md`, `docs/decisions/`, `docs/open-questions.md`, the readabi
 22. **New apps should use the advanced capabilities of window.orivon**
 23. **Attila Web3 Score evaluations should be always done independently by the web3-score-manager watcher**
 24. **When a permission to run something lacks, let owner run in one-line command**, and possibly, propose also a way to keep such permission permanent for you in the future, always in a one-line command
+25. **All integrations code should live outside of the core**, the core just keeps the logic to make the integrations work in a browser-wide level together, no integration-specific code should live on core
+26. **One review, one fix, then land.** we must avoid review-fix loops unless requested, instead after one pass store further findings in a TO-DO list (unless urgent to make that component work in the first place)
+27. **Spawn Claude Cloud instances to keep working even when heavy gate is full, NEVER let heavy gate be blocker while you have access to Claude Clout**, extremely speed up and parallelize your work.
+Ensure that Claude Cloud resources are not wasted dangling without being fully 90% productive, we don't want to waste usage limits on something that's not being actually intensively used
+Ensure you are using it as a method to not let this laptop run out of resources and crash
+(27. is just a temporary rule)
+28. **/media/jhon/Backup/AI_FOLDER for extra and intensive storage work**, its a temporary media folder for you to work be aware
+29. **Use ~/.claude/orivon-fleet/bin/win-turn if you need a Windows laptop for testing**, to free up disk space I tell you that only Orivon related files can be removed on that system
 
 ## Commands
 

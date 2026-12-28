@@ -54,7 +54,7 @@ function revoke (field: 'permissions' | 'origins'): (body: Readonly<Record<strin
     if (!granted[field].includes(value)) return undefined
     const removed = { permissions: field === 'permissions' ? [value] : [], origins: field === 'origins' ? [value] : [] }
     deps.prefs.update(id, { granted: subtractGranted(granted, removed) })
-    deps.host()?.getRouter().sendEvent(id, 'permissions.onRemoved', removed)
+    deps.host()?.router.send(id, 'permissions.onRemoved', removed)
     // The page's reply must not wait for the reload, which can be held back by an open page of the extension.
     void deps.extensions.applyManifest(id, 'now').catch((error: unknown) => {
       console.error(`[extensions] applying the permissions of ${id} failed:`, error)

@@ -1,17 +1,23 @@
 // What the person set for the tunnel, per origin, kept across restarts in `routes.json` under the profile (memory only in
-// a private session): the origins that go through a tunnel (Nym, or the person's proxy), the ones that are `off`, and the
-// websites that have storage in each of the three profiles.
+// a private session): the origins that go through a tunnel (a tunnel integration's or the person's proxy's), the ones that are `off`, and the
+// websites that have storage in each profile.
 // The proxy itself lives in the settings. Disposable: plain JSON, tied to nothing but Node. A file that is there but
 // cannot be trusted is not "nothing set": see `unreadable`.
 //
-// The file stays at version 1 so that an older build still reads it: `origins` lists every origin that goes through either
-// tunnel (an older build routes them all, never direct), and `via` names the ones that use the proxy (absent: Nym).
+// The file stays at version 1 so that an older build still reads it: `origins` lists every origin that goes through a
+// tunnel (an older build routes them all, never direct), and `via` names the key of the ones that use another than the build's own
+// (absent: the build's own, which is also what an older build reads a key it does not know as). `tunnels` records, once, which
+// installed integration the shared key `integration` stands for, read from the registry's list beside the file.
 import { copyFileSync, readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { writeFileAtomic } from '../../broker/adapters/atomic-write.js'
 import { isPersistableOrigin, originFromUrl } from '../../broker/policy/origin.js'
+import type { Principal } from '../../broker/policy/principal.js'
 import { isTunnelKind } from './route-state.js'
 import type { TunnelEntry, TunnelKind } from './route-state.js'
-import { PROFILES, profileOf } from './site-partition.js'
+import { allProfiles, profileOf } from './site-partition.js'
+import { NO_TUNNEL, sharedTunnelBeside } from './tunnels-beside.js'
+import { SHARED_INSTALLED_KEY, SOCKS5_KEY, defaultTunnelOfBuild, followRecordedTunnels, keepTunnelKey } from './tunnel-keys.js'
 import type { Profile } from './site-partition.js'
 
 const FILE_VERSION = 1
@@ -30,17 +36,46 @@ export interface ParsedRoutes {
   readonly profiles: boolean
   /** False for a file written before each origin named its own tunnel: every origin it lists then goes through the tunnel that was the choice. */
   readonly kinds: boolean
-  /** How many starts have tried to move the proxy-era storage out of Nym's profile folder and failed; the file stays unmarked until one succeeds or `MOVE_ATTEMPTS` is reached. */
+  /** How many starts have tried to move the proxy-era storage out of the tunnel profile's folder and failed; the file stays unmarked until one succeeds or `MOVE_ATTEMPTS` is reached. */
   readonly moveAttempts: number
-  /** The websites whose storage in Nym's profile is the proxy's (a move that could not be made), so Nym is never handed those cookies: moving one to Nym clears it first. */
+  /** The websites whose storage in the tunnel profile is the proxy's (a move that could not be made), so its tunnel is never handed those cookies: moving one there clears it first. */
   readonly foreign: ReadonlySet<string>
+  /** Which integration each earlier key stands for (`NO_TUNNEL` for a key no tunnel answers to); a key that is not listed is refused too. Undefined for a file written before this was decided. */
+  readonly tunnels?: Readonly<Record<string, string>>
 }
 
-/** Starts that try to move the proxy-era storage before it is given up as foreign to Nym's profile. */
+/** A key no tunnel has: what a stored value that is no key is read as, so the routes refuse it rather than pick another tunnel. */
+const UNUSABLE_KEY: TunnelKind = 'unknown'
+
+/** Starts that try to move the proxy-era storage before it is given up as foreign to the tunnel profile. */
 export const MOVE_ATTEMPTS = 3
 
-/** The file's key for the websites that have storage in each profile. */
-const APART_KEY: Readonly<Record<Profile, string>> = { nym: 'apart', socks5: 'apartProxy', direct: 'apartDirect' }
+/** The file's own field for the websites that have storage in `profile`, or undefined for one listed under `apartIn`. */
+function fieldOf (profile: Profile): string | undefined {
+  if (profile === defaultTunnelOfBuild()) return 'apart'
+  if (profile === SOCKS5_KEY) return 'apartProxy'
+  if (profile === SHARED_INSTALLED_KEY) return 'apartIntegration'
+  return profile === 'direct' ? 'apartDirect' : undefined
+}
+
+const recordOf = (value: unknown): Record<string, unknown> | undefined => typeof value === 'object' && value !== null && !Array.isArray(value) ? value as Record<string, unknown> : undefined
+
+/** The lists of the file, those of tunnels that are gone among them; undefined when any of them cannot be trusted. */
+function apartOfFile (file: Record<string, unknown>): Record<Profile, Set<string>> | undefined {
+  const kept = emptyApart()
+  const further = file.apartIn === undefined ? {} : recordOf(file.apartIn)
+  if (further === undefined) return undefined
+  const fields: Array<readonly [Profile, unknown]> = [
+    ...[defaultTunnelOfBuild(), SOCKS5_KEY, SHARED_INSTALLED_KEY, 'direct'].map((profile) => [profile, file[fieldOf(profile) ?? '']] as const),
+    ...Object.entries(further).filter(([key]) => isTunnelKind(key) && fieldOf(key) === undefined)
+  ]
+  for (const [profile, value] of fields) {
+    const listed = originsOf(value)
+    if (listed === undefined) return undefined
+    kept[profile] = listed
+  }
+  return kept
+}
 
 /** The origins of `listed` that are exactly the origin the broker would derive; undefined when `listed` is present but not a list. */
 function originsOf (listed: unknown): Set<string> | undefined {
@@ -55,9 +90,9 @@ function originsOf (listed: unknown): Set<string> | undefined {
  * The file is user-writable, so every entry is untrusted: kept only under the exact origin the broker would derive. An
  * origin listed both ways is on a tunnel. A file without the `kinds` marker names no tunnel for its origins: they take
  * `legacyKind`, the tunnel that was the choice when it was written. With the marker, an origin goes through the proxy only
- * when `via` says so, and through Nym otherwise. Undefined when the file is not a routes file at all.
+ * when `via` says so, and through the build's tunnel otherwise. Undefined when the file is not a routes file at all.
  */
-export function parseRoutes (raw: string, legacyKind: TunnelKind = 'nym'): ParsedRoutes | undefined {
+export function parseRoutes (raw: string, legacyKind: TunnelKind = defaultTunnelOfBuild()): ParsedRoutes | undefined {
   let data: unknown
   try {
     data = JSON.parse(raw)
@@ -69,12 +104,8 @@ export function parseRoutes (raw: string, legacyKind: TunnelKind = 'nym'): Parse
   if (file.version !== FILE_VERSION || !Array.isArray(file.origins)) return undefined
   const on = originsOf(file.origins)
   const off = originsOf(file.off)
-  const kept = {} as Record<Profile, Set<string>>
-  for (const profile of PROFILES) {
-    const listed = originsOf(file[APART_KEY[profile]])
-    if (listed === undefined) return undefined
-    kept[profile] = listed
-  }
+  const kept = apartOfFile(file)
+  if (kept === undefined) return undefined
   if (on === undefined || off === undefined) return undefined
   const kinds = file.kinds === KINDS_VERSION
   const via = typeof file.via === 'object' && file.via !== null && !Array.isArray(file.via) ? file.via as Record<string, unknown> : {}
@@ -83,10 +114,32 @@ export function parseRoutes (raw: string, legacyKind: TunnelKind = 'nym'): Parse
   // A file still waiting for its migration names, in `pendingVia`, the tunnel of each origin a switch made since; every other origin took the legacy choice.
   const pending = typeof file.pendingVia === 'object' && file.pendingVia !== null && !Array.isArray(file.pendingVia) ? file.pendingVia as Record<string, unknown> : {}
   const named = kinds ? via : pending
-  for (const origin of on) entries.set(origin, Object.hasOwn(named, origin) && isTunnelKind(named[origin]) ? named[origin] : kinds ? 'nym' : legacyKind)
+  const unnamed = kinds ? defaultTunnelOfBuild() : legacyKind
+  const keyOf = (value: unknown): TunnelKind => isTunnelKind(value) ? value : UNUSABLE_KEY
+  for (const origin of on) entries.set(origin, Object.hasOwn(named, origin) ? keyOf(named[origin]) : unnamed)
   const foreign = originsOf(file.apartForeign) ?? new Set<string>()
   const attempts = typeof file.moveAttempts === 'number' && Number.isInteger(file.moveAttempts) && file.moveAttempts > 0 ? Math.min(file.moveAttempts, MOVE_ATTEMPTS) : 0
-  return { entries, apart: kept, profiles: file.profiles === PROFILES_VERSION, kinds, moveAttempts: attempts, foreign }
+  const recorded = recordOf(file.tunnels)
+  const tunnels = recorded === undefined ? undefined : Object.fromEntries(Object.entries(recorded).filter((pair): pair is [string, string] => isTunnelKind(pair[0]) && typeof pair[1] === 'string'))
+  return { entries, apart: kept, profiles: file.profiles === PROFILES_VERSION, kinds, moveAttempts: attempts, foreign, ...(tunnels === undefined ? {} : { tunnels }) }
+}
+
+/**
+ * The integration the shared key stands for in the profile folder `dir`, as that profile's next start would read it: what its routes file records, else what the registry's list beside it says. Undefined when no
+ * tunnel answers to the key there or the files do not say. For a session that keeps no record of its own; it reads and writes nothing.
+ */
+export function sharedTunnelIn (dir: string): Principal | undefined {
+  const path = join(dir, 'routes.json')
+  let recorded: ParsedRoutes['tunnels']
+  try {
+    const routes = parseRoutes(readFileSync(path, 'utf8'))
+    if (routes === undefined) return undefined
+    recorded = routes.tunnels
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') return undefined
+  }
+  const principal = recorded === undefined ? sharedTunnelBeside(path) : recorded[SHARED_INSTALLED_KEY]
+  return principal === NO_TUNNEL ? undefined : principal
 }
 
 /** What a switch reports when it could not be kept. */
@@ -114,7 +167,8 @@ export class RouteStore {
   constructor (path: string | null, options: RouteStoreOptions = {}) {
     this.#path = path
     this.#onlyKind = options.onlyKind
-    this.#legacyKind = options.legacyKind ?? 'nym'
+    this.#legacyKind = options.legacyKind ?? defaultTunnelOfBuild()
+    followRecordedTunnels(() => this.#recordedKeys())
   }
 
   /** Whether the origin goes through a tunnel by an entry of its own: the answer for an installed app, whose default is off. */
@@ -140,16 +194,16 @@ export class RouteStore {
 
   /** The websites that have storage in `profile`, whether or not they have an entry now. */
   apart (profile: Profile): string[] {
-    return [...this.#loaded().apart[profile]]
+    return [...apartOf(this.#loaded(), profile)]
   }
 
   isApart (origin: string, profile: Profile): boolean {
-    return this.#loaded().apart[profile].has(origin)
+    return apartOf(this.#loaded(), profile).has(origin)
   }
 
   /** Whether the website has storage in any profile. */
   isApartAnywhere (origin: string): boolean {
-    return PROFILES.some((profile) => this.isApart(origin, profile))
+    return allProfiles().some((profile) => this.isApart(origin, profile))
   }
 
   /**
@@ -164,7 +218,7 @@ export class RouteStore {
   /** The websites whose old sessions of their own hold data: every one the old file listed as having storage. */
   legacySites (): string[] {
     const routes = this.#loaded()
-    return routes.profiles ? [] : [...routes.apart.nym]
+    return routes.profiles ? [] : [...apartOf(routes, defaultTunnelOfBuild())]
   }
 
   /**
@@ -176,9 +230,9 @@ export class RouteStore {
     if (routes.profiles || this.#unreadable) return
     // A website that had an entry now lives in the profile the entry names, so the notice about its storage is not asked again; one with no entry left has nothing.
     const apart = emptyApart()
-    for (const origin of routes.apart.nym) {
+    for (const origin of apartOf(routes, defaultTunnelOfBuild())) {
       const profile = profileOf(routes.entries.get(origin))
-      if (profile !== undefined) apart[profile].add(origin)
+      if (profile !== undefined) listOf(apart, profile).add(origin)
     }
     const next: ParsedRoutes = { ...routes, apart, profiles: true }
     this.#save(next)
@@ -198,23 +252,24 @@ export class RouteStore {
 
   /**
    * Records that every origin the file lists goes through `legacyKind`, and marks the file. With `storageMoved`, the storage
-   * the websites had in Nym's profile was moved to the proxy's profile (the profile of the tunnel that carried them), so the
+   * the websites had in the tunnel profile was moved to the proxy's profile (the profile of the tunnel that carried them), so the
    * list of websites that have storage there moves with it; without it, when the proxy carried them, that storage stays in
-   * Nym's profile and is recorded as the proxy's, so Nym is never handed it unannounced. Throws `RouteStoreError` when it cannot
+   * the tunnel profile and is recorded as the proxy's, so its tunnel is never handed it unannounced. Throws `RouteStoreError` when it cannot
    * be saved, and then the migration runs again next start.
    */
   migrateToKinds (storageMoved: boolean): void {
     const routes = this.#loaded()
     if (routes.kinds || this.#unreadable) return
     const apart = emptyApart()
-    for (const profile of PROFILES) for (const origin of routes.apart[profile]) apart[profile].add(origin)
+    for (const profile of allProfiles()) for (const origin of apartOf(routes, profile)) listOf(apart, profile).add(origin)
     const foreign = new Set<string>()
-    if (this.#legacyKind === 'socks5' && routes.profiles) {
+    const own = defaultTunnelOfBuild()
+    if (this.#legacyKind === SOCKS5_KEY && routes.profiles) {
       if (storageMoved) {
-        for (const origin of routes.apart.nym) apart.socks5.add(origin)
-        apart.nym.clear()
+        for (const origin of apartOf(routes, own)) listOf(apart, SOCKS5_KEY).add(origin)
+        listOf(apart, own).clear()
       } else {
-        for (const origin of routes.apart.nym) foreign.add(origin)
+        for (const origin of apartOf(routes, own)) foreign.add(origin)
       }
     }
     const next: ParsedRoutes = { ...routes, apart, kinds: true, moveAttempts: 0, foreign }
@@ -239,16 +294,16 @@ export class RouteStore {
   }
 
   /**
-   * Whether the storage the website has in Nym's profile is the proxy's: from a move that could not be made, or one still to be
-   * made. Moving the website to Nym must clear it first, and tell the person.
+   * Whether the storage the website has in the tunnel profile is the proxy's: from a move that could not be made, or one still to be
+   * made. Moving the website to that tunnel must clear it first, and tell the person.
    */
-  isForeignToNym (origin: string): boolean {
+  isForeignToEarlier (origin: string): boolean {
     const routes = this.#loaded()
     if (this.#unreadable) return false
-    return routes.foreign.has(origin) || (!routes.kinds && this.#legacyKind === 'socks5' && routes.profiles && routes.apart.nym.has(origin))
+    return routes.foreign.has(origin) || (!routes.kinds && this.#legacyKind === SOCKS5_KEY && routes.profiles && apartOf(routes, defaultTunnelOfBuild()).has(origin))
   }
 
-  /** The storage the website has in Nym's profile was cleared, so it is Nym's own again. */
+  /** The storage the website has in the tunnel profile was cleared, so it is that tunnel's own again. */
   dropForeign (origin: string): void {
     const routes = this.#loaded()
     if (!routes.foreign.has(origin) || this.#unreadable) return
@@ -276,13 +331,13 @@ export class RouteStore {
    */
   setEntry (origin: string, entry: TunnelEntry | undefined): boolean {
     if (this.#onlyKind !== undefined && entry !== undefined && entry !== this.#onlyKind) {
-      throw new RouteStoreError(entry === 'off' ? 'This private window always goes through the tunnel, so nothing in it can be switched off.' : 'This private window always goes through Nym, so nothing in it can use another tunnel.')
+      throw new RouteStoreError(entry === 'off' ? 'This private window always goes through the tunnel, so nothing in it can be switched off.' : 'This private window always goes through one tunnel, so nothing in it can use another tunnel.')
     }
     const routes = this.#loaded()
     const previous = this.stateOf(origin)
     if (this.#unreadable) {
       if (entry !== undefined && entry !== 'off') return false
-      throw new RouteStoreError('The list of tunnel settings could not be read, so every site and app stays on the tunnel until it is mended.')
+      throw new RouteStoreError('The list of tunnel settings could not be read, so every site stays on the tunnel until it is mended.')
     }
     if (previous === entry || (entry !== undefined && originFromUrl(origin) !== origin)) return false
     const entries = new Map(routes.entries)
@@ -313,13 +368,13 @@ export class RouteStore {
 
   #changeApart (origin: string, profile: Profile, apart: boolean): void {
     const routes = this.#loaded()
-    if (routes.apart[profile].has(origin) === apart || originFromUrl(origin) !== origin) return
+    if (apartOf(routes, profile).has(origin) === apart || originFromUrl(origin) !== origin) return
     const kept = emptyApart()
-    for (const each of PROFILES) for (const listed of routes.apart[each]) kept[each].add(listed)
-    if (apart) kept[profile].add(origin)
-    else kept[profile].delete(origin)
+    for (const each of allProfiles()) for (const listed of apartOf(routes, each)) listOf(kept, each).add(listed)
+    if (apart) listOf(kept, profile).add(origin)
+    else listOf(kept, profile).delete(origin)
     const foreign = new Set(routes.foreign)
-    if (!apart && profile === 'nym') foreign.delete(origin)
+    if (!apart && profile === defaultTunnelOfBuild()) foreign.delete(origin)
     const next: ParsedRoutes = { ...routes, apart: kept, foreign }
     // What the person set is not known while the file is unreadable, so nothing is written over it.
     if (!this.#unreadable) this.#save(next)
@@ -327,8 +382,42 @@ export class RouteStore {
   }
 
   #loaded (): ParsedRoutes {
-    this.#routes ??= this.#read()
+    if (this.#routes === undefined) {
+      this.#routes = this.#read()
+      this.#recordTunnels()
+    }
     return this.#routes
+  }
+
+  /**
+   * Decides once which integration the shared key stands for, before the person can change which is on: the websites stored
+   * under it keep that tunnel and no other. A list that cannot be read now is asked again at the next start.
+   */
+  #recordTunnels (): void {
+    let routes = this.#routes
+    if (routes === undefined || this.#path === null || this.#unreadable) return
+    if (routes.tunnels === undefined) {
+      const holder = sharedTunnelBeside(this.#path)
+      if (holder === undefined) return
+      // Recorded when there is none too: what was kept under the shared key must not pass to whichever tunnel is added next.
+      routes = { ...routes, tunnels: { [SHARED_INSTALLED_KEY]: holder } }
+      this.#routes = routes
+      try {
+        this.#save(routes)
+      } catch {
+        // Kept for this run, and written with the next change; `#save` has said why.
+      }
+    }
+    for (const [key, principal] of Object.entries(routes.tunnels ?? {})) keepTunnelKey(principal, key)
+  }
+
+  /** The keys the file names, from what is loaded and never by loading it. */
+  #recordedKeys (): TunnelKind[] {
+    const routes = this.#routes
+    if (routes === undefined) return []
+    const entries = [...routes.entries.values()].filter((entry) => entry !== 'off')
+    const lists = Object.entries(routes.apart).filter(([profile, origins]) => profile !== 'direct' && origins.size > 0).map(([profile]) => profile)
+    return [...new Set([...entries, ...lists])]
   }
 
   /** A file that is not there is nothing set; a file that is there and cannot be used is kept aside and reported. */
@@ -360,28 +449,32 @@ export class RouteStore {
     }
   }
 
-  /** A loopback or plain-http origin is not written (T13c): its setting holds until the next start. */
+  /**
+   * A loopback or plain-http origin is not written (T13c), but for the tunnel chosen for a plain-http website, which grants nothing and, forgotten, would send the site directly after a restart.
+   */
   #save (routes: ParsedRoutes): void {
     if (this.#path === null) return
     const written = (origins: Iterable<string>): string[] => [...origins].filter(isPersistableOrigin)
     const entries = [...routes.entries]
+    const keptEntry = (origin: string, entry: TunnelEntry): boolean => isPersistableOrigin(entry === 'off' ? origin : origin.replace(/^http:/, 'https:'))
+    const listed = (off: boolean): string[] => entries.filter(([origin, entry]) => (entry === 'off') === off && keptEntry(origin, entry)).map(([origin]) => origin)
     const via: Record<string, TunnelKind> = {}
-    for (const [origin, entry] of entries) if (entry === 'socks5' && isPersistableOrigin(origin)) via[origin] = entry
+    for (const [origin, entry] of entries) if (entry !== defaultTunnelOfBuild() && entry !== 'off' && keptEntry(origin, entry)) via[origin] = entry
     // A file still waiting for its migration would read every origin as the legacy choice, so it says outright which tunnel each picked.
     const pendingVia: Record<string, TunnelKind> = {}
-    if (!routes.kinds) for (const [origin, entry] of entries) if (entry !== 'off' && isPersistableOrigin(origin)) pendingVia[origin] = entry
+    if (!routes.kinds) for (const [origin, entry] of entries) if (entry !== 'off' && keptEntry(origin, entry)) pendingVia[origin] = entry
     try {
       writeFileAtomic(this.#path, JSON.stringify({
         version: FILE_VERSION,
         profiles: routes.profiles ? PROFILES_VERSION : undefined,
         kinds: routes.kinds ? KINDS_VERSION : undefined,
-        origins: written(entries.filter(([, entry]) => entry !== 'off').map(([origin]) => origin)),
+        origins: listed(false),
         via,
         pendingVia: routes.kinds ? undefined : pendingVia,
-        off: written(entries.filter(([, entry]) => entry === 'off').map(([origin]) => origin)),
-        apart: written(routes.apart.nym),
-        apartProxy: written(routes.apart.socks5),
-        apartDirect: written(routes.apart.direct),
+        off: listed(true),
+        ...Object.fromEntries([defaultTunnelOfBuild(), SOCKS5_KEY, SHARED_INSTALLED_KEY, 'direct'].map((profile) => [fieldOf(profile), written(apartOf(routes, profile))])),
+        apartIn: furtherLists(routes, written),
+        tunnels: routes.tunnels,
         apartForeign: routes.foreign.size === 0 ? undefined : written(routes.foreign),
         moveAttempts: routes.moveAttempts === 0 ? undefined : routes.moveAttempts
       }, null, 2))
@@ -393,5 +486,15 @@ export class RouteStore {
 }
 
 function emptyApart (): Record<Profile, Set<string>> {
-  return { nym: new Set(), socks5: new Set(), direct: new Set() }
+  return Object.fromEntries(allProfiles().map((profile) => [profile, new Set<string>()]))
 }
+
+/** The lists of the profiles that have no field of their own; undefined when there is none. */
+function furtherLists (routes: ParsedRoutes, written: (origins: Iterable<string>) => string[]): Record<string, string[]> | undefined {
+  const lists = Object.entries(routes.apart).filter(([profile]) => fieldOf(profile) === undefined).map(([profile, origins]) => [profile, written(origins)] as const).filter(([, origins]) => origins.length > 0)
+  return lists.length === 0 ? undefined : Object.fromEntries(lists)
+}
+
+const NONE: ReadonlySet<string> = new Set()
+const apartOf = (routes: ParsedRoutes, profile: Profile): ReadonlySet<string> => routes.apart[profile] ?? NONE
+const listOf = (apart: Record<Profile, Set<string>>, profile: Profile): Set<string> => (apart[profile] ??= new Set())

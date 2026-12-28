@@ -1,21 +1,331 @@
-import { describe, expect, it } from 'vitest'
-import { appSocketReadings, buildDiagnostics, channelOf, REPORTED_APPS, REPORTED_SETTINGS, REPORTED_TLS_LISTENERS, reportedSettings, siteAnswerCounts, tlsListenerReadings } from '../diagnostics-facts.js'
+import { afterAll, describe, expect, it } from 'vitest'
+import { buildDiagnostics, REPORTED_SETTINGS, reportedSettings, siteAnswerCounts } from '../diagnostics-facts.js'
+import { NO_DAILY_LIMIT } from '../../../broker/grants/code-grant-storage.js'
+import { appSocketReadings, budgetChangeReadings, meteredReadings, REPORTED_APPS, REPORTED_METERED, REPORTED_TLS_LISTENERS, tlsListenerReadings } from '../metered-readings.js'
 import type { DiagnosticsFacts } from '../diagnostics-facts.js'
 import type { CrashRecord } from '../crash-records.js'
+import { MAX_AGENT_MODES } from '../agent-summary.js'
+import { clearReportSections, registerReportSection } from '../package-sections.js'
 import { CRASH, FACTS, STARTUP } from './report-fixtures.js'
 
 describe('buildDiagnostics', () => {
+  registerReportSection('example', () => ({}), ['calls', 'answered', 'failed', 'state', 'ready'])
   const diagnostics = buildDiagnostics(FACTS)
+  afterAll(() => { clearReportSections() })
 
   it('has the groups the notice describes, in order, and nothing else', () => {
-    expect(Object.keys(diagnostics)).toEqual(['app', 'system', 'gpu', 'displays', 'processes', 'browser', 'ethNames', 'startup', 'recentCrashes'])
+    expect(Object.keys(diagnostics)).toEqual(['app', 'system', 'gpu', 'displays', 'processes', 'browser', 'networks', 'tunnels', 'integrationScores', 'integrationHosts', 'webFetch', 'packages', 'integrationReports', 'loads', 'startup', 'recentCrashes', 'problems'])
     expect(Object.keys(diagnostics.app)).toEqual(['commit', 'channel', 'electron', 'chromium', 'node', 'v8', 'packaged', 'uptimeSec'])
     expect(Object.keys(diagnostics.system)).toEqual(['platform', 'release', 'arch', 'cpus', 'cpuModel', 'memoryMb', 'freeMemoryMb', 'locale', 'session', 'desktop', 'ozone'])
-    expect(Object.keys(diagnostics.browser)).toEqual(['windows', 'tabs', 'privateSession', 'tunnels', 'networkService', 'mainStalls', 'systemProxy', 'nameRelay', 'signIns', 'extensions', 'appSockets', 'tlsListeners', 'settings'])
+    expect(Object.keys(diagnostics.browser)).toEqual(['windows', 'tabs', 'privateSession', 'tunnels', 'networkService', 'mainStalls', 'systemProxy', 'nameRelay', 'nameRouter', 'signIns', 'extensions', 'appSockets', 'metered', 'budgetChanges', 'siteLimits', 'confirmCalls', 'aiAgent', 'tlsListeners', 'settings', 'nameChanges', 'nameJudgements', 'nameLookups', 'walletSends', 'pinFormat', 'promptApi', 'systemSchemeApps', 'installedPins', 'secureDnsAnswering', 'secureDnsSince', 'extraRoots'])
+  })
+
+  it('states which DNS answers as a fixed word, whatever it is handed', () => {
+    expect(diagnostics.browser.secureDnsAnswering).toBe('quad9')
+    expect(buildDiagnostics({ ...FACTS, browser: { ...FACTS.browser, secureDnsAnswering: 'https://dns.example/query' } }).browser.secureDnsAnswering).toBe('other')
+  })
+
+  it('states how many installed apps\' pins are followed, how many are fixed and how many were left unread, as three whole counts, and nothing a wider reading holds', () => {
+    expect(diagnostics.browser.installedPins).toEqual({ followed: 1, fixed: 2, unread: 0 })
+    const wider = { ...FACTS.browser.installedPins, origin: 'https://private.example', cid: 'bafyprivate', fixed: -3, followed: 1.5, unread: Number.NaN }
+    const report = buildDiagnostics({ ...FACTS, browser: { ...FACTS.browser, installedPins: wider } })
+    expect(report.browser.installedPins).toEqual({ followed: 0, fixed: 0, unread: 0 })
+    expect(Object.keys(report.browser.installedPins)).toEqual(['followed', 'fixed', 'unread'])
+    expect(JSON.stringify(report.browser.installedPins)).not.toMatch(/private|bafy/)
+  })
+
+  it('lists the problems noted in the run as they were noted: the words shown, the code, the times and the count, and nothing else', () => {
+    expect(diagnostics.problems).toEqual(FACTS.problems)
+    expect(Object.keys(diagnostics.problems[0] ?? {})).toEqual(['id', 'area', 'summary', 'code', 'at', 'lastAt', 'count'])
+  })
+
+  it('states where each node Orivon runs stood: its id, the word on its card, its tone and its switch, and nothing else', () => {
+    expect(diagnostics.networks).toEqual(FACTS.networks)
+    for (const reading of diagnostics.networks) expect(Object.keys(reading)).toEqual(['id', 'status', 'tone', 'on'])
+  })
+
+  it('states what the providers said of each integration: the row for a built-in and none for an installed one, the type, what it is filed under, the outcome, and the lead, level and time when judged', () => {
+    expect(diagnostics.integrationScores).toEqual(FACTS.integrationScores)
+    expect(Object.keys(diagnostics.integrationScores[0] ?? {})).toEqual(['row', 'type', 'filedBy', 'outcome', 'lead', 'level', 'at'])
+    expect(Object.keys(diagnostics.integrationScores[1] ?? {})).toEqual(['row', 'type', 'filedBy', 'outcome', 'at'])
+  })
+
+  it('copies only those fields of an integration\'s reading, so a reader that knows more cannot put a site, a name or an identifier in a report', () => {
+    const wider = { row: 'installed', type: 'catalogue', filedBy: 'declaration', outcome: 'no-score', origin: 'https://private.example', name: 'My feed', id: `integration:decl:${'ab'.repeat(32)}`, by: 'My provider' }
+    expect(buildDiagnostics({ ...FACTS, integrationScores: [wider] }).integrationScores).toEqual([{ row: 'installed', type: 'catalogue', filedBy: 'declaration', outcome: 'no-score' }])
+  })
+
+  it('states each load that ended as the kind of name, how it went and how long each step took, and nothing the load named or said', () => {
+    expect(diagnostics.loads).toEqual(FACTS.loads)
+    expect(Object.keys(diagnostics.loads[0] ?? {})).toEqual(['namespace', 'outcome', 'ms', 'steps'])
+    expect(Object.keys(diagnostics.loads[0]?.steps[0] ?? {})).toEqual(['stage', 'by', 'state', 'ms'])
+  })
+
+  it('copies only those fields of a load, so a reader that knows more cannot put a name, a page or a line a step said in a report', () => {
+    const wider = { namespace: '.eth', outcome: 'loaded' as const, ms: 10, host: 'vitalik.eth', partition: 'https://vitalik.eth', steps: [{ stage: 'name', by: 'ENS', state: 'done', ms: 10, label: 'Finding where vitalik.eth points', detail: 'Found 2 records' }] }
+    expect(buildDiagnostics({ ...FACTS, loads: [wider] }).loads).toEqual([{ namespace: '.eth', outcome: 'loaded', ms: 10, steps: [{ stage: 'name', by: 'ENS', state: 'done', ms: 10 }] }])
+  })
+
+  it('keeps the time a load\'s page was shown, a whole number of milliseconds and nothing else, and none for a load that has none', () => {
+    const shown = { namespace: 'ipfs:', outcome: 'loaded' as const, ms: 10, steps: [], shownMs: 3400 }
+    expect(buildDiagnostics({ ...FACTS, loads: [shown] }).loads).toEqual([shown])
+    expect(buildDiagnostics({ ...FACTS, loads: [{ ...shown, files: { asked: 1, served: 1, failed: 0, bytes: 5 } }] }).loads[0]).toMatchObject({ shownMs: 3400, files: { asked: 1 } })
+    const wider = { ...shown, host: 'vitalik.eth', shownAt: '/private/page.html' }
+    expect(buildDiagnostics({ ...FACTS, loads: [wider] }).loads[0]).toEqual(shown)
+    expect(buildDiagnostics({ ...FACTS, loads: [{ namespace: 'ipfs:', outcome: 'loaded', ms: 10, steps: [] }] }).loads[0]).not.toHaveProperty('shownMs')
+  })
+
+  it('keeps the counts of the files a load\'s page asked for, and only the counts: never a path, a name or a field it was not told to copy', () => {
+    const counted = { namespace: '.eth', outcome: 'loaded' as const, ms: 10, steps: [], files: { asked: 7, served: 5, failed: 1, bytes: 120_000, lastMs: 3200 } }
+    expect(buildDiagnostics({ ...FACTS, loads: [counted] }).loads).toEqual([counted])
+    expect(buildDiagnostics({ ...FACTS, loads: [{ ...counted, files: { asked: 1, served: 1, failed: 0, bytes: 5 } }] }).loads[0]?.files).toEqual({ asked: 1, served: 1, failed: 0, bytes: 5 })
+    const wider = { ...counted, files: { ...counted.files, waiting: '/private/page.js', path: '/private/page.js' } }
+    const files = buildDiagnostics({ ...FACTS, loads: [wider] }).loads[0]?.files
+    expect(Object.keys(files ?? {})).toEqual(['asked', 'served', 'failed', 'bytes', 'lastMs'])
+    expect(JSON.stringify(buildDiagnostics({ ...FACTS, loads: [wider] }))).not.toContain('/private/page.js')
+    expect(buildDiagnostics({ ...FACTS, loads: [{ namespace: '.eth', outcome: 'loaded', ms: 10, steps: [] }] }).loads[0]).not.toHaveProperty('files')
+  })
+
+  it('keeps the count of files the page\'s own client cancelled beside the others, and none when none was', () => {
+    const left = { namespace: '.eth', outcome: 'loaded' as const, ms: 10, steps: [], files: { asked: 12, served: 7, failed: 0, cancelled: 5, bytes: 120_000, lastMs: 3200 } }
+    expect(buildDiagnostics({ ...FACTS, loads: [left] }).loads).toEqual([left])
+    expect(Object.keys(buildDiagnostics({ ...FACTS, loads: [left] }).loads[0]?.files ?? {})).toEqual(['asked', 'served', 'failed', 'cancelled', 'bytes', 'lastMs'])
+  })
+
+  it('copies only those four fields of a reading, so a reader that knows more cannot put it in a report', () => {
+    const wider = { id: 'ipfs', status: 'Not running', tone: 'bad', on: true, note: 'it stopped at http://127.0.0.1:5001', reason: 'exit 1' }
+    expect(buildDiagnostics({ ...FACTS, networks: [wider] }).networks).toEqual([{ id: 'ipfs', status: 'Not running', tone: 'bad', on: true }])
+  })
+
+  it('states the AI agent as the switch, the declaration id in use, whether its panel is open and how its work last ended, and nothing else', () => {
+    expect(diagnostics.browser.aiAgent).toEqual({ switchOn: true, inUse: 'helper', panelOpen: true, lastEnd: { by: 'stop', calls: 2, secondsAgo: 30 } })
+    expect(Object.keys(diagnostics.browser.aiAgent)).toEqual(['switchOn', 'inUse', 'panelOpen', 'lastEnd'])
+    expect(Object.keys(diagnostics.browser.aiAgent.lastEnd ?? {})).toEqual(['by', 'calls', 'secondsAgo'])
+  })
+
+  it('copies only those fields of the agent, so a reader that knows more cannot put it in a report', () => {
+    const wider = { switchOn: false, inUse: null, panelOpen: false, lastEnd: { by: 'switch-off' as const, calls: 0, secondsAgo: 5, asked: 'what is my balance?' }, conversation: ['hello'] }
+    const report = buildDiagnostics({ ...FACTS, browser: { ...FACTS.browser, aiAgent: wider } })
+    expect(report.browser.aiAgent).toEqual({ switchOn: false, inUse: null, panelOpen: false, lastEnd: { by: 'switch-off', calls: 0, secondsAgo: 5 } })
+  })
+
+  it('writes no kind of agent a reader invented, and none when the reader gave none', () => {
+    const wrong = { switchOn: true, inUse: 'agent', type: 'trusted-friend', panelOpen: false, lastEnd: null } as unknown as DiagnosticsFacts['browser']['aiAgent']
+    expect('type' in buildDiagnostics({ ...FACTS, browser: { ...FACTS.browser, aiAgent: wrong } }).browser.aiAgent).toBe(false)
+  })
+
+  it('states how the questions about an agent ended as counts by section, and leaves out what a reader added', () => {
+    const none = { accepted: {}, declined: {}, closed: {} }
+    const asks = {
+      plan: { accepted: { write: 2, 'ipfs add note.txt': 1 }, declined: { write: 1 }, closed: {} },
+      confirm: { accepted: { write: 2, payments: 0 }, declined: { write: 1, account: 1 }, closed: { write: Number.NaN }, said: 'keep my notes' }
+    }
+    const reading = { switchOn: true, inUse: 'helper', panelOpen: true, lastEnd: null, asks }
+    const report = buildDiagnostics({ ...FACTS, browser: { ...FACTS.browser, aiAgent: reading } })
+    expect(report.browser.aiAgent.asks).toEqual({ plan: { accepted: { write: 2 }, declined: { write: 1 }, closed: {} }, confirm: { accepted: { write: 2 }, declined: { write: 1, account: 1 }, closed: {} } })
+    expect(JSON.stringify(report.browser.aiAgent)).not.toMatch(/note\.txt|keep my notes/)
+    expect(buildDiagnostics({ ...FACTS, browser: { ...FACTS.browser, aiAgent: { ...reading, asks: { plan: none, confirm: none } } } }).browser.aiAgent.asks).toEqual({ plan: none, confirm: none })
+  })
+
+  it('states how the questions about an address the agent composed ended as counts by kind of read, and nothing else', () => {
+    const none = { accepted: {}, declined: {}, closed: {} }
+    const read = { accepted: { page: 2, ipfs: 1, 'https://evil.example/?d=secret': 5 }, declined: { bzz: 1, page: 0 }, closed: { page: Number.NaN } }
+    const reading = { switchOn: true, inUse: 'helper', panelOpen: true, lastEnd: null, asks: { plan: none, confirm: none, read } }
+    const report = buildDiagnostics({ ...FACTS, browser: { ...FACTS.browser, aiAgent: reading } })
+    expect(report.browser.aiAgent.asks).toEqual({ plan: none, confirm: none, read: { accepted: { page: 2, ipfs: 1 }, declined: { bzz: 1 }, closed: {} } })
+    expect(JSON.stringify(report.browser.aiAgent)).not.toContain('evil.example')
+    expect('read' in (buildDiagnostics({ ...FACTS, browser: { ...FACTS.browser, aiAgent: { ...reading, asks: { plan: none, confirm: none } } } }).browser.aiAgent.asks ?? {})).toBe(false)
+  })
+
+  it('states the calls refused for an address that cannot be read as one as counts by kind of read when the reading holds them, and nothing else', () => {
+    const none = { accepted: {}, declined: {}, closed: {} }
+    const read = { ...none, malformed: { page: 2, bzz: 1, 'https://evil.example/?d=secret': 5, ipfs: 0 } }
+    const reading = { switchOn: true, inUse: 'helper', panelOpen: true, lastEnd: null, asks: { plan: none, confirm: none, read } }
+    const report = buildDiagnostics({ ...FACTS, browser: { ...FACTS.browser, aiAgent: reading } })
+    expect(report.browser.aiAgent.asks?.read).toEqual({ accepted: {}, declined: {}, closed: {}, malformed: { page: 2, bzz: 1 } })
+    expect(JSON.stringify(report.browser.aiAgent)).not.toContain('evil.example')
+  })
+
+  it('states what each mode answered with no question as counts by section, for the four modes only, and drops what a reader added', () => {
+    const none = { accepted: {}, declined: {}, closed: {} }
+    const byMode = {
+      auto: { went: { write: 3, account: 1, 'https://evil.example/?d=secret': 9 }, refused: {} },
+      plan: { went: {}, refused: { write: 2, payments: Number.NaN } },
+      edits: { went: {}, refused: {} },
+      bypass: { went: { write: 5 }, refused: {} }
+    }
+    const reading = { switchOn: true, inUse: 'helper', panelOpen: true, lastEnd: null, asks: { plan: none, confirm: none, byMode } } as unknown as DiagnosticsFacts['browser']['aiAgent']
+    const report = buildDiagnostics({ ...FACTS, browser: { ...FACTS.browser, aiAgent: reading } })
+    expect(report.browser.aiAgent.asks?.byMode).toEqual({ plan: { went: {}, refused: { write: 2 } }, auto: { went: { write: 3, account: 1 }, refused: {} } })
+    expect(JSON.stringify(report.browser.aiAgent)).not.toMatch(/evil\.example|bypass/)
+    expect('byMode' in (buildDiagnostics({ ...FACTS, browser: { ...FACTS.browser, aiAgent: { ...reading, asks: { plan: none, confirm: none } } } }).browser.aiAgent.asks ?? {})).toBe(false)
+  })
+
+  it('states how often the mode was changed by where it came from, the two origins only, as counts above zero', () => {
+    const none = { accepted: {}, declined: {}, closed: {} }
+    const modeChanges = { frame: 3, 'plan-card': 1, 'https://evil.example/?d=secret': 9, agent: 4 }
+    const reading = { switchOn: true, inUse: 'helper', panelOpen: true, lastEnd: null, asks: { plan: none, confirm: none, modeChanges } } as unknown as DiagnosticsFacts['browser']['aiAgent']
+    const report = buildDiagnostics({ ...FACTS, browser: { ...FACTS.browser, aiAgent: reading } })
+    expect(report.browser.aiAgent.asks?.modeChanges).toEqual({ frame: 3, 'plan-card': 1 })
+    expect(JSON.stringify(report.browser.aiAgent)).not.toMatch(/evil\.example|agent\"/)
+    const odd = { ...reading, asks: { plan: none, confirm: none, modeChanges: { frame: Number.NaN, 'plan-card': 0 } } } as unknown as DiagnosticsFacts['browser']['aiAgent']
+    expect(buildDiagnostics({ ...FACTS, browser: { ...FACTS.browser, aiAgent: odd } }).browser.aiAgent.asks?.modeChanges).toEqual({})
+    expect('modeChanges' in (buildDiagnostics({ ...FACTS, browser: { ...FACTS.browser, aiAgent: { ...reading, asks: { plan: none, confirm: none } } } }).browser.aiAgent.asks ?? {})).toBe(false)
+  })
+
+  it('states the questions Auto answered by the two fixed words, as counts above zero, and no other word', () => {
+    const none = { accepted: {}, declined: {}, closed: {} }
+    const autoAnswers = { 'website-read': 4, 'confirmed-call': 1, 'swarm-publish': 2, 'ipfs-publish': 3, 'https://evil.example/?d=secret': 9, 'ask-the-person': 5 }
+    const reading = { switchOn: true, inUse: 'helper', panelOpen: true, lastEnd: null, asks: { plan: none, confirm: none, autoAnswers } } as unknown as DiagnosticsFacts['browser']['aiAgent']
+    const report = buildDiagnostics({ ...FACTS, browser: { ...FACTS.browser, aiAgent: reading } })
+    expect(report.browser.aiAgent.asks?.autoAnswers).toEqual({ 'website-read': 4, 'confirmed-call': 1 })
+    expect(JSON.stringify(report.browser.aiAgent)).not.toMatch(/evil\.example|ask-the-person/)
+    const odd = { ...reading, asks: { plan: none, confirm: none, autoAnswers: { 'website-read': Number.NaN, 'confirmed-call': 0 } } } as unknown as DiagnosticsFacts['browser']['aiAgent']
+    expect(buildDiagnostics({ ...FACTS, browser: { ...FACTS.browser, aiAgent: odd } }).browser.aiAgent.asks?.autoAnswers).toEqual({})
+    expect('autoAnswers' in (buildDiagnostics({ ...FACTS, browser: { ...FACTS.browser, aiAgent: { ...reading, asks: { plan: none, confirm: none } } } }).browser.aiAgent.asks ?? {})).toBe(false)
+  })
+
+  it('states the reads Auto let go as counts by kind, beside the others', () => {
+    const none = { accepted: {}, declined: {}, closed: {} }
+    const read = { ...none, went: { page: 2, bzz: 1, 'https://evil.example/?d=secret': 4 } }
+    const reading = { switchOn: true, inUse: 'helper', panelOpen: true, lastEnd: null, asks: { plan: none, confirm: none, read } }
+    const report = buildDiagnostics({ ...FACTS, browser: { ...FACTS.browser, aiAgent: reading } })
+    expect(report.browser.aiAgent.asks?.read).toEqual({ accepted: {}, declined: {}, closed: {}, went: { page: 2, bzz: 1 } })
+    expect(JSON.stringify(report.browser.aiAgent)).not.toContain('evil.example')
+  })
+
+  it('states the mode of each agent by its declaration id, as one of the four words, and leaves out an id or a mode a reader made up', () => {
+    const modes = [{ id: 'helper', mode: 'plan' }, { id: 'second', mode: 'auto' }, { id: 'https://evil.example/', mode: 'auto' }, { id: 'third', mode: 'bypass' }, { id: 'Upper', mode: 'edits' }]
+    const reading = { switchOn: true, inUse: 'helper', panelOpen: true, lastEnd: null, modes } as unknown as DiagnosticsFacts['browser']['aiAgent']
+    const report = buildDiagnostics({ ...FACTS, browser: { ...FACTS.browser, aiAgent: reading } })
+    expect(report.browser.aiAgent.modes).toEqual([{ id: 'helper', mode: 'plan' }, { id: 'second', mode: 'auto' }])
+    expect('modes' in diagnostics.browser.aiAgent).toBe(false)
+  })
+
+  it('states the mode of no more agents than a report holds', () => {
+    const modes = Array.from({ length: 40 }, (_unused, index) => ({ id: `agent-${String(index)}`, mode: 'manual' as const }))
+    const report = buildDiagnostics({ ...FACTS, browser: { ...FACTS.browser, aiAgent: { switchOn: true, inUse: 'agent-0', panelOpen: true, lastEnd: null, modes } } })
+    expect(report.browser.aiAgent.modes).toHaveLength(MAX_AGENT_MODES)
+  })
+
+  it('lists the sections packages add under their names, in order, and states each again within the limits of a section and the words its package registered', () => {
+    expect(diagnostics.packages).toEqual({ example: { calls: { answered: 3, failed: 1 }, state: 'ready' } })
+    for (const name of ['zeta', 'alpha', 'beta']) registerReportSection(name, () => ({}), ['reads', 'site', 'list'])
+    const wider = { zeta: { reads: 1 }, alpha: { reads: 2, site: 'https://bank.example/account', list: [1] }, beta: { reads: 3 }, gamma: { reads: 4 } }
+    const report = buildDiagnostics({ ...FACTS, packages: wider as never })
+    expect(Object.keys(report.packages)).toEqual(['beta', 'zeta'])
+    expect(JSON.stringify(report.packages)).not.toContain('bank.example')
+    expect(buildDiagnostics({ ...FACTS, packages: {} }).packages).toEqual({})
+  })
+
+  it('states what became of the requests with declared calls as one count for each outcome, and nothing else', () => {
+    expect(diagnostics.browser.nameChanges).toEqual({ told: 4, named: 2, unnamed: 1, refused: 1 })
+    const wider = { ...FACTS.browser.nameChanges, name: 'site.eth', value: 'ipns://k51qzi5', transaction: '0x00' }
+    const report = buildDiagnostics({ ...FACTS, browser: { ...FACTS.browser, nameChanges: wider } })
+    expect(Object.keys(report.browser.nameChanges)).toEqual(['told', 'named', 'unnamed', 'refused'])
+    expect(JSON.stringify(report.browser.nameChanges)).not.toContain('site.eth')
+  })
+
+  it('states the name router as the domains on each path and a count of decisions, and never a host', () => {
+    expect(diagnostics.browser.nameRouter).toEqual({ integration: ['orivon', 'orv'], engine: ['com'], other: 'engine', decisions: 3, table: 'fed', fronts: [{ label: 'name', content: 4, address: 1, engine: 2, refused: 1, lastRefusal: 'no-public-address' }] })
+    const wider = { ...FACTS.browser.nameRouter, hosts: ['secret.orv'], fronts: [{ ...FACTS.browser.nameRouter.fronts[0], host: 'secret.orv' }] }
+    const report = buildDiagnostics({ ...FACTS, browser: { ...FACTS.browser, nameRouter: wider as typeof FACTS.browser.nameRouter } })
+    expect(Object.keys(report.browser.nameRouter)).toEqual(['integration', 'engine', 'other', 'decisions', 'table', 'fronts'])
+    expect(Object.keys(report.browser.nameRouter.fronts[0] ?? {})).toEqual(['label', 'content', 'address', 'engine', 'refused', 'lastRefusal'])
+    expect(JSON.stringify(report.browser.nameRouter)).not.toContain('secret')
+  })
+
+  it('states whether signed name changes landed as a count for each fixed word, and nothing else', () => {
+    expect(diagnostics.browser.nameJudgements).toEqual(FACTS.browser.nameJudgements)
+    const wider = { ...FACTS.browser.nameJudgements, name: 'site.eth', landed: { ...FACTS.browser.nameJudgements.landed, '0x2553c09b': 7 } }
+    const report = buildDiagnostics({ ...FACTS, browser: { ...FACTS.browser, nameJudgements: wider as never } })
+    expect(Object.keys(report.browser.nameJudgements)).toEqual(['landed'])
+    expect(report.browser.nameJudgements.landed).toEqual({ seen: 2, 'not-seen-yet': 1 })
+    expect(JSON.stringify(report.browser.nameJudgements)).not.toMatch(/site\.eth|0x2553/)
+  })
+
+  it('states how the name lookups ended as one count for each ending, and nothing else', () => {
+    expect(diagnostics.browser.nameLookups).toEqual({ answered: 5, refusedOffchain: 2, failed: 1 })
+    const wider = { ...FACTS.browser.nameLookups, name: 'site.eth', gateway: 'https://gateway.example' }
+    const report = buildDiagnostics({ ...FACTS, browser: { ...FACTS.browser, nameLookups: wider } })
+    expect(Object.keys(report.browser.nameLookups)).toEqual(['answered', 'refusedOffchain', 'failed'])
+    expect(JSON.stringify(report.browser.nameLookups)).not.toMatch(/site\.eth|gateway/)
+  })
+
+  it('states what became of the question a site\'s spent daily limit raises as one count for each ending, and nothing else', () => {
+    expect(diagnostics.browser.siteLimits).toEqual({ shown: 4, kept: 1, raised: 2, settings: 1, closed: 1, notApplied: 0, wentOn: 3 })
+    const wider = { ...FACTS.browser.siteLimits, site: 'https://private.example', budget: 200_000 }
+    const report = buildDiagnostics({ ...FACTS, browser: { ...FACTS.browser, siteLimits: wider } })
+    expect(Object.keys(report.browser.siteLimits)).toEqual(['shown', 'kept', 'raised', 'settings', 'closed', 'notApplied', 'wentOn'])
+    expect(JSON.stringify(report.browser.siteLimits)).not.toMatch(/private|200000/)
+  })
+
+  it('states how the calls of a confirm-each-call group ended as four whole counts for each standard and group, the pairs asked about most first, and nothing a reader that knows more could add', () => {
+    expect(diagnostics.browser.confirmCalls).toEqual([{ code: 'FIXTURE_PUBLISH_0_1', group: 'publish', allowed: 3, remembered: 2, 'by-mode': 0, declined: 1 }])
+    expect(Object.keys(diagnostics.browser.confirmCalls[0] ?? {})).toEqual(['code', 'group', 'allowed', 'remembered', 'by-mode', 'declined'])
+    const wider = [
+      { code: 'FIXTURE_PUBLISH_0_1', group: 'publish', allowed: 1, remembered: 0, 'by-mode': 0, declined: 0, site: 'https://private.example', address: 'bafy-private-folder' },
+      { code: 'https://private.example', group: 'Some Site Text', allowed: 9, remembered: 9, 'by-mode': 0, declined: -4 },
+      // An installed standard with a group any word: stated under `other` as a pair, whatever the reader says.
+      { code: 'ACME_0_1@alice.example', group: 'alice-example-com', allowed: 5, remembered: 0, 'by-mode': 0, declined: 0 },
+      ...Array.from({ length: 30 }, (_, at) => ({ code: `FIXTURE${String(at)}_0_1`, group: 'publish', allowed: 2, remembered: 0, 'by-mode': 0, declined: 0 }))
+    ]
+    const stated = buildDiagnostics({ ...FACTS, browser: { ...FACTS.browser, confirmCalls: wider } }).browser.confirmCalls
+    expect(stated).toHaveLength(16)
+    expect(stated.every((entry) => JSON.stringify(Object.keys(entry)) === JSON.stringify(['code', 'group', 'allowed', 'remembered', 'by-mode', 'declined']))).toBe(true)
+    expect(JSON.stringify(stated)).not.toMatch(/private|bafy|Some Site|acme|alice/i)
+    // Fifteen pairs asked about most are stated by name; the rest and the pairs of no standard of the build are one row, so no count is dropped and none is stated twice.
+    expect(stated.filter((entry) => entry.code === 'other')).toHaveLength(1)
+    expect(stated.filter((entry) => entry.group === 'other')).toHaveLength(1)
+    const sum = (entries: ReadonlyArray<{ allowed: number }>): number => entries.reduce((total, entry) => total + entry.allowed, 0)
+    expect(sum(stated)).toBe(1 + 9 + 5 + 60)
+    // The row of `other` holds the reader's own `other` (9 and 5), the fifteen pairs of two that did not fit and the pair of one.
+    expect(stated[0]).toEqual({ code: 'other', group: 'other', allowed: 9 + 5 + 15 * 2 + 1, remembered: 9, 'by-mode': 0, declined: 0 })
+  })
+
+  it('states how the wallet\'s send form did as one count for each ending, and nothing else', () => {
+    expect(diagnostics.browser.walletSends).toEqual(FACTS.browser.walletSends)
+    const wider = { ...FACTS.browser.walletSends, name: 'shop.alt', account: '0xd8dA6BF26964aF9D7eEd9e03E53415D37aA96045' }
+    const report = buildDiagnostics({ ...FACTS, browser: { ...FACTS.browser, walletSends: wider } })
+    expect(Object.keys(report.browser.walletSends)).toEqual(Object.keys(FACTS.browser.walletSends))
+    expect(JSON.stringify(report.browser.walletSends)).not.toMatch(/shop\.alt|0xd8dA/)
+  })
+
+  it('states where the rewrite of the stored pins stands as a state, tries, one closed word, counts and the kinds of file that fit no form, and nothing else', () => {
+    expect(diagnostics.browser.pinFormat).toEqual({ state: 'done', attempts: 1, rewritten: 12, skipped: 1, earlierRead: 3 })
+    const wider = { state: 'failed', attempts: 2, reason: 'unfit', rewritten: 0, skipped: 2, unfit: { pin: 1, kept: 2, bundle: 0, 'https://shop.alt': 3, '/home/someone/apps/ab/pin.json': 1 }, earlierRead: 4, origin: 'https://shop.alt', file: '/home/someone/apps/ab/pin.json' }
+    const report = buildDiagnostics({ ...FACTS, browser: { ...FACTS.browser, pinFormat: wider as never } })
+    expect(report.browser.pinFormat).toEqual({ state: 'failed', attempts: 2, reason: 'unfit', rewritten: 0, skipped: 2, unfit: { pin: 1, kept: 2 }, earlierRead: 4 })
+    expect(JSON.stringify(report.browser.pinFormat)).not.toMatch(/shop\.alt|someone/)
+    // A word outside the closed lists and a count that is no whole number are not stated.
+    const odd = buildDiagnostics({ ...FACTS, browser: { ...FACTS.browser, pinFormat: { state: 'https://shop.alt', attempts: -1, reason: 'a path /x', rewritten: 1.5, skipped: 'many', unfit: { pin: -1, pending: 0.5, kept: Number.NaN }, earlierRead: Number.NaN } as never } })
+    expect(odd.browser.pinFormat).toEqual({ state: 'idle', attempts: 0, rewritten: 0, skipped: 0, earlierRead: 0 })
+  })
+
+  it('states for how many link schemes the computer opens Orivon, as a count and nothing else', () => {
+    expect(diagnostics.browser.systemSchemeApps).toBe(2)
+    for (const wider of [['fixproto', 'fixdocs'], 'fixproto', -1, 1.5, Number.NaN]) {
+      const report = buildDiagnostics({ ...FACTS, browser: { ...FACTS.browser, systemSchemeApps: wider as unknown as number } })
+      expect(report.browser.systemSchemeApps, JSON.stringify(wider)).toBe(0)
+      expect(JSON.stringify(report.browser)).not.toContain('fixproto')
+    }
+  })
+
+  it('states the pages read for integrations by the website, who asked, how each read ended and the bytes, and nothing past the website', () => {
+    const reading = { caller: 'integration:ai-agent', origin: 'https://pages.example', reads: 3, outcomes: { read: 2, denied: 1 }, bytes: 4096 }
+    const wider = { ...reading, address: 'https://pages.example/private?token=abc', text: 'the page said this' }
+    const stated = buildDiagnostics({ ...FACTS, webFetch: { answers: { allowed: 2, unreadable: 0, blocked: false, refusedAll: 1 }, reads: [wider], roads: {} } }).webFetch
+    expect(stated).toEqual({ answers: { allowed: 2, unreadable: 0, blocked: false, refusedAll: 1 }, reads: [reading], roads: {} })
+    expect(JSON.stringify(stated)).not.toMatch(/token=abc|the page said|private/)
+  })
+
+  it('states how many reads each road carried, above zero only', () => {
+    const stated = buildDiagnostics({ ...FACTS, webFetch: { answers: { allowed: 0, unreadable: 0, blocked: false, refusedAll: 0 }, reads: [], roads: { pinned: 3, 'inside-proxy': 1, server: 0 } } }).webFetch
+    expect(stated.roads).toEqual({ pinned: 3, 'inside-proxy': 1 })
   })
 
   it('states how many tabs carry each tunnel choice, as counts and nothing else', () => {
-    expect(diagnostics.browser.tunnels).toEqual({ tabs: { nym: 1, socks5: 0, direct: 0 } })
+    expect(diagnostics.browser.tunnels).toEqual({ tabs: { nym: 1, socks5: 0, direct: 0, integration: 0 } })
     expect(Object.keys(diagnostics.browser.tunnels)).toEqual(['tabs'])
     expect(Object.values(diagnostics.browser.tunnels.tabs).every((count) => Number.isInteger(count))).toBe(true)
   })
@@ -193,6 +503,62 @@ describe('appSocketReadings', () => {
   })
 })
 
+describe('meteredReadings', () => {
+  const reading = { kind: 'site' as const, code: 'METER_0_1', group: 'spend', used: 0, budget: 200, refused: 0 }
+
+  it('lists the groups that counted or refused a call today, the most refused first, and leaves out an idle one', () => {
+    expect(meteredReadings([
+      reading,
+      { ...reading, used: 30 },
+      { ...reading, kind: 'integration', used: 10, refused: 2 },
+      { ...reading, kind: 'extension', used: 0, refused: 2 }
+    ]).map(({ kind, used, refused }) => `${kind}:${used}:${refused}`)).toEqual(['integration:10:2', 'extension:0:2', 'site:30:0'])
+  })
+
+  it('states a vanished budget as null and lists at most the busiest few, with only the six fields of each', () => {
+    const many = Array.from({ length: 20 }, (_, index) => ({ ...reading, used: index + 1, budget: null, origin: 'https://private.example', content: 'a prompt' }))
+    const listed = meteredReadings(many)
+    expect(listed).toHaveLength(REPORTED_METERED)
+    expect(listed[0]?.used).toBe(20)
+    expect(listed[0]?.budget).toBeNull()
+    expect(Object.keys(listed[0] ?? {})).toEqual(['kind', 'code', 'group', 'used', 'budget', 'refused'])
+  })
+
+  it('reaches the report as it was read', () => {
+    expect(buildDiagnostics(FACTS).browser.metered).toEqual(FACTS.browser.metered)
+  })
+
+  it('states what a site used through an integration against the figure it is held to, as a kind of its own and with whether the person set the figure', () => {
+    const through = { ...reading, kind: 'site-through-integration' as const, used: 120, budget: 300, figure: 'set' as const }
+    const listed = meteredReadings([{ ...through, origin: 'https://private.example', integration: 'integration:https://private.example#desk' } as typeof through, { ...through, used: 30, budget: 100, figure: 'unasked' }])
+    expect(listed).toEqual([
+      { kind: 'site-through-integration', code: 'METER_0_1', group: 'spend', used: 120, budget: 300, refused: 0, figure: 'set' },
+      { kind: 'site-through-integration', code: 'METER_0_1', group: 'spend', used: 30, budget: 100, refused: 0, figure: 'unasked' }
+    ])
+    expect(JSON.stringify(buildDiagnostics({ ...FACTS, browser: { ...FACTS.browser, metered: listed } }).browser.metered)).not.toMatch(/private|integration:/)
+  })
+
+  it('states, for each holder, whether the person set its figure or it is the default of its kind, a number or no limit either way', () => {
+    const listed = meteredReadings([
+      { ...reading, kind: 'integration' as const, used: 9, budget: NO_DAILY_LIMIT, figure: 'unasked' as const },
+      { ...reading, kind: 'integration' as const, used: 8, budget: 50_000, figure: 'set' as const },
+      { ...reading, kind: 'site' as const, used: 7, budget: 200_000, figure: 'unasked' as const }
+    ])
+    expect(listed.map(({ kind, budget, figure }) => [kind, budget, figure])).toEqual([['integration', 'no limit', 'unasked'], ['integration', 50_000, 'set'], ['site', 200_000, 'unasked']])
+    expect(buildDiagnostics({ ...FACTS, browser: { ...FACTS.browser, metered: listed } }).browser.metered).toEqual(listed)
+  })
+
+  it('leaves the figure out of a reading that has none, so a holder\'s own reading keeps its six fields', () => {
+    expect(Object.keys(meteredReadings([{ ...reading, used: 5 }])[0] ?? {})).toEqual(['kind', 'code', 'group', 'used', 'budget', 'refused'])
+  })
+
+  it('states a holder with no limit as no limit, beside what it used, and never as a number or as null', () => {
+    const facts = { ...FACTS, browser: { ...FACTS.browser, metered: meteredReadings([{ ...reading, kind: 'integration' as const, used: 4_200_000, budget: NO_DAILY_LIMIT }]) } }
+    expect(buildDiagnostics(facts).browser.metered).toEqual([{ kind: 'integration', code: 'METER_0_1', group: 'spend', used: 4_200_000, budget: 'no limit', refused: 0 }])
+    expect(JSON.stringify(buildDiagnostics(facts).browser.metered)).toContain('"budget":"no limit"')
+  })
+})
+
 describe('tlsListenerReadings', () => {
   const LISTENER = { port: 8443, scope: 'network' as const, subject: 'CN=app.example', validTo: 'Dec  1 00:00:00 2027 GMT', handshakesFailed: 2, lastErrorCode: 'ERR_SSL_HTTP_REQUEST' }
 
@@ -226,35 +592,18 @@ describe('tlsListenerReadings', () => {
   })
 })
 
-describe('channelOf', () => {
-  const base = { development: false, packaged: true, platform: 'linux', appImage: false }
-  it('names how this copy runs', () => {
-    expect(channelOf({ ...base, development: true })).toBe('development')
-    expect(channelOf({ ...base, packaged: false })).toBe('source')
-    expect(channelOf({ ...base, appImage: true })).toBe('appimage')
-    expect(channelOf(base)).toBe('linux-package')
-    expect(channelOf({ ...base, platform: 'win32' })).toBe('windows')
-    expect(channelOf({ ...base, platform: 'darwin' })).toBe('macos')
-  })
-})
-
-describe('reportedSettings', () => {
-  it('lists the allowlist, and every web3 switch or choice, and no setting that is an address or text', () => {
-    for (const key of ['appearance.theme', 'privacy.secureDns', 'web3.lightClient', 'web3.ethServers', 'web3.ethGatewayRedirect', 'updates.check', 'developer.tools', 'network.route.kind', 'network.nym.enabled', 'network.tunnel.everywhere']) expect(REPORTED_SETTINGS).toContain(key)
-    for (const key of ['web3.scoreProvider', 'web3.ethRpcs', 'web3.ethBeacon', 'home.url', 'startup.pages', 'downloads.folder', 'performance.keepAwake']) expect(REPORTED_SETTINGS).not.toContain(key)
+describe('budgetChangeReadings', () => {
+  it('lists the kinds of holder that had a budget set, with a count each, and leaves out a kind nobody set one for', () => {
+    expect(budgetChangeReadings([{ kind: 'site', changes: 3 }, { kind: 'integration', changes: 0 }, { kind: 'extension', changes: 1 }])).toEqual([{ kind: 'site', changes: 3 }, { kind: 'extension', changes: 1 }])
+    expect(budgetChangeReadings([{ kind: 'site', changes: 0 }])).toEqual([])
   })
 
-  it('states how the new tab picture is chosen and how bright it is drawn, a number only for a setting that is one', () => {
-    const values = reportedSettings((key) => key === 'appearance.newTabBrightness' ? 60 : key === 'appearance.newTabBackground' ? 'custom' : 'x')
-    expect(values['appearance.newTabBrightness']).toBe(60)
-    expect(values['appearance.newTabBackground']).toBe('custom')
-    expect(reportedSettings(() => 60)).not.toHaveProperty('appearance.theme')
+  it('says a kind and a count and nothing else, even of a reading that carries more', () => {
+    const listed = budgetChangeReadings([{ kind: 'site', changes: 2, origin: 'https://private.example', budget: 5000 } as never])
+    expect(Object.keys(listed[0] ?? {})).toEqual(['kind', 'changes'])
   })
 
-  it('reads values only, and skips anything that is not a string or a flag', () => {
-    const values = reportedSettings((key) => key === 'privacy.secureDns' ? 'quad9' : key === 'appearance.theme' ? 3 : true)
-    expect(values['privacy.secureDns']).toBe('quad9')
-    expect(values).not.toHaveProperty('appearance.theme')
-    expect(values['web3.lightClient']).toBe(true)
+  it('reaches the report as it was read', () => {
+    expect(buildDiagnostics(FACTS).browser.budgetChanges).toEqual(FACTS.browser.budgetChanges)
   })
 })

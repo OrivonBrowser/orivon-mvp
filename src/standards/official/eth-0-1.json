@@ -1,0 +1,1072 @@
+{
+  "format": "orivon-standard/1",
+  "code": "ETH_0_1",
+  "kind": "crypto",
+  "title": "Ethereum",
+  "waitWords": "your Ethereum wallet",
+  "description": "Ethereum addresses, and signatures of messages, typed data and transactions made with the key of the address a site was given.",
+  "profiles": {
+    "PLAN": [
+      "plan"
+    ]
+  },
+  "groups": {
+    "addresses": {
+      "words": "See your Ethereum address",
+      "risk": 3,
+      "section": "addresses",
+      "learns": "the address given to this site and the network the browser uses",
+      "privacy": "your Ethereum address, which links everything it has done on the chain"
+    },
+    "sign": {
+      "words": "Ask you to sign Ethereum messages and transactions",
+      "risk": 8,
+      "section": "account",
+      "learns": "the messages, typed data and transactions you are asked to sign, and the signatures you give",
+      "privacy": "that you hold this address, and what you sign with it"
+    },
+    "series": {
+      "words": "Ask you to confirm a series of Ethereum transactions once, which your browser then signs and sends one after another",
+      "risk": 8,
+      "section": "write",
+      "learns": "the transactions of each series you confirm, and how each ended: its hash, its block, what it cost, and which of the site's conditions no longer held",
+      "privacy": "your Ethereum address, which the transactions you send show to everyone for good, and what you send from it",
+      "coreAnswered": true
+    },
+    "plan": {
+      "words": "Store data on Ethereum: a planned series of transactions, confirmed once, which your browser signs and sends",
+      "risk": 8,
+      "section": "write",
+      "learns": "the transactions of each plan you confirm, and how each ended: its hash, its block and what it cost",
+      "privacy": "your Ethereum address, which the transactions you send show to everyone for good, and the data they store, which anyone can read and nobody can remove",
+      "coreAnswered": true
+    }
+  },
+  "functions": {
+    "getAddresses": {
+      "group": "addresses",
+      "args": [],
+      "result": {
+        "kind": "array",
+        "items": {
+          "kind": "string",
+          "maxLength": 42
+        },
+        "maxItems": 20
+      },
+      "deadlineMs": 5000,
+      "effect": "local"
+    },
+    "chainId": {
+      "group": "addresses",
+      "args": [],
+      "result": {
+        "kind": "integer",
+        "min": 1,
+        "max": 9007199254740991
+      },
+      "deadlineMs": 15000,
+      "effect": "network"
+    },
+    "signMessage": {
+      "group": "sign",
+      "args": [
+        {
+          "name": "message",
+          "type": {
+            "kind": "bytes",
+            "maxBytes": 65536
+          }
+        }
+      ],
+      "result": {
+        "kind": "bytes",
+        "maxBytes": 65
+      },
+      "effect": "account"
+    },
+    "signTypedData": {
+      "group": "sign",
+      "args": [
+        {
+          "name": "typedData",
+          "type": {
+            "kind": "string",
+            "maxLength": 65536
+          }
+        }
+      ],
+      "result": {
+        "kind": "bytes",
+        "maxBytes": 65
+      },
+      "effect": "account"
+    },
+    "signTransaction": {
+      "group": "sign",
+      "args": [
+        {
+          "name": "transaction",
+          "type": {
+            "kind": "object",
+            "fields": {
+              "from": {
+                "kind": "string",
+                "maxLength": 42
+              },
+              "to": {
+                "kind": "string",
+                "maxLength": 42
+              },
+              "gas": {
+                "kind": "integer",
+                "min": 0,
+                "max": 9007199254740991
+              },
+              "gasPrice": {
+                "kind": "string",
+                "maxLength": 66
+              },
+              "maxFeePerGas": {
+                "kind": "string",
+                "maxLength": 66
+              },
+              "maxPriorityFeePerGas": {
+                "kind": "string",
+                "maxLength": 66
+              },
+              "value": {
+                "kind": "string",
+                "maxLength": 66
+              },
+              "data": {
+                "kind": "bytes",
+                "maxBytes": 65536
+              },
+              "nonce": {
+                "kind": "integer",
+                "min": 0,
+                "max": 9007199254740991
+              },
+              "chainId": {
+                "kind": "integer",
+                "min": 1,
+                "max": 9007199254740991
+              }
+            },
+            "optional": [
+              "from",
+              "to",
+              "gas",
+              "gasPrice",
+              "maxFeePerGas",
+              "maxPriorityFeePerGas",
+              "value",
+              "data",
+              "nonce",
+              "chainId"
+            ]
+          }
+        }
+      ],
+      "result": {
+        "kind": "bytes",
+        "maxBytes": 66560
+      },
+      "effect": "account"
+    },
+    "sendSeries": {
+      "group": "series",
+      "args": [
+        {
+          "name": "series",
+          "type": {
+            "kind": "object",
+            "fields": {
+              "chainId": {
+                "kind": "integer",
+                "min": 1,
+                "max": 9007199254740991
+              },
+              "title": {
+                "kind": "string",
+                "maxLength": 80
+              },
+              "steps": {
+                "kind": "array",
+                "items": {
+                  "kind": "object",
+                  "fields": {
+                    "to": {
+                      "kind": "string",
+                      "maxLength": 42
+                    },
+                    "data": {
+                      "kind": "bytes",
+                      "maxBytes": 65536
+                    },
+                    "value": {
+                      "kind": "string",
+                      "maxLength": 66
+                    },
+                    "gas": {
+                      "kind": "integer",
+                      "min": 21000,
+                      "max": 30000000
+                    },
+                    "label": {
+                      "kind": "string",
+                      "maxLength": 80
+                    },
+                    "checks": {
+                      "kind": "array",
+                      "items": {
+                        "kind": "object",
+                        "fields": {
+                          "to": {
+                            "kind": "string",
+                            "maxLength": 42
+                          },
+                          "data": {
+                            "kind": "bytes",
+                            "maxBytes": 4096
+                          },
+                          "result": {
+                            "kind": "bytes",
+                            "maxBytes": 4096
+                          }
+                        }
+                      },
+                      "maxItems": 4
+                    }
+                  },
+                  "optional": [
+                    "data",
+                    "value",
+                    "gas",
+                    "label",
+                    "checks"
+                  ]
+                },
+                "maxItems": 8
+              }
+            },
+            "optional": [
+              "title"
+            ]
+          }
+        }
+      ],
+      "result": {
+        "kind": "object",
+        "fields": {
+          "id": {
+            "kind": "string",
+            "maxLength": 64
+          },
+          "state": {
+            "kind": "enum",
+            "values": [
+              "sending",
+              "done",
+              "failed",
+              "cancelled",
+              "stopping"
+            ]
+          },
+          "chainId": {
+            "kind": "integer",
+            "min": 1,
+            "max": 9007199254740991
+          },
+          "steps": {
+            "kind": "array",
+            "items": {
+              "kind": "object",
+              "fields": {
+                "state": {
+                  "kind": "enum",
+                  "values": [
+                    "waiting",
+                    "sent",
+                    "mined",
+                    "failed",
+                    "skipped"
+                  ]
+                },
+                "hash": {
+                  "kind": "nullable",
+                  "of": {
+                    "kind": "string",
+                    "maxLength": 66
+                  }
+                },
+                "block": {
+                  "kind": "nullable",
+                  "of": {
+                    "kind": "integer",
+                    "min": 0,
+                    "max": 9007199254740991
+                  }
+                },
+                "cost": {
+                  "kind": "nullable",
+                  "of": {
+                    "kind": "string",
+                    "maxLength": 66
+                  }
+                },
+                "reason": {
+                  "kind": "nullable",
+                  "of": {
+                    "kind": "enum",
+                    "values": [
+                      "reverted",
+                      "no-status",
+                      "check-failed",
+                      "check-unreadable",
+                      "not-mined",
+                      "replaced",
+                      "refused",
+                      "unanswered",
+                      "network-changed",
+                      "revoked"
+                    ]
+                  }
+                },
+                "check": {
+                  "kind": "nullable",
+                  "of": {
+                    "kind": "integer",
+                    "min": 0,
+                    "max": 3
+                  }
+                },
+                "error": {
+                  "kind": "nullable",
+                  "of": {
+                    "kind": "string",
+                    "maxLength": 200
+                  }
+                }
+              }
+            },
+            "maxItems": 8
+          }
+        }
+      },
+      "effect": "account"
+    },
+    "seriesStatus": {
+      "group": "series",
+      "args": [
+        {
+          "name": "id",
+          "type": {
+            "kind": "string",
+            "maxLength": 64
+          }
+        }
+      ],
+      "result": {
+        "kind": "nullable",
+        "of": {
+          "kind": "object",
+          "fields": {
+            "id": {
+              "kind": "string",
+              "maxLength": 64
+            },
+            "state": {
+              "kind": "enum",
+              "values": [
+                "sending",
+                "done",
+                "failed",
+                "cancelled",
+                "stopping"
+              ]
+            },
+            "chainId": {
+              "kind": "integer",
+              "min": 1,
+              "max": 9007199254740991
+            },
+            "steps": {
+              "kind": "array",
+              "items": {
+                "kind": "object",
+                "fields": {
+                  "state": {
+                    "kind": "enum",
+                    "values": [
+                      "waiting",
+                      "sent",
+                      "mined",
+                      "failed",
+                      "skipped"
+                    ]
+                  },
+                  "hash": {
+                    "kind": "nullable",
+                    "of": {
+                      "kind": "string",
+                      "maxLength": 66
+                    }
+                  },
+                  "block": {
+                    "kind": "nullable",
+                    "of": {
+                      "kind": "integer",
+                      "min": 0,
+                      "max": 9007199254740991
+                    }
+                  },
+                  "cost": {
+                    "kind": "nullable",
+                    "of": {
+                      "kind": "string",
+                      "maxLength": 66
+                    }
+                  },
+                  "reason": {
+                    "kind": "nullable",
+                    "of": {
+                      "kind": "enum",
+                      "values": [
+                        "reverted",
+                        "no-status",
+                        "check-failed",
+                        "check-unreadable",
+                        "not-mined",
+                        "replaced",
+                        "refused",
+                        "unanswered",
+                        "network-changed",
+                        "revoked"
+                      ]
+                    }
+                  },
+                  "check": {
+                    "kind": "nullable",
+                    "of": {
+                      "kind": "integer",
+                      "min": 0,
+                      "max": 3
+                    }
+                  },
+                  "error": {
+                    "kind": "nullable",
+                    "of": {
+                      "kind": "string",
+                      "maxLength": 200
+                    }
+                  }
+                }
+              },
+              "maxItems": 8
+            }
+          }
+        }
+      },
+      "deadlineMs": 10000,
+      "effect": "local"
+    },
+    "seriesCancel": {
+      "group": "series",
+      "args": [
+        {
+          "name": "id",
+          "type": {
+            "kind": "string",
+            "maxLength": 64
+          }
+        }
+      ],
+      "result": {
+        "kind": "boolean"
+      },
+      "deadlineMs": 10000,
+      "effect": "local"
+    },
+    "sendPlan": {
+      "group": "plan",
+      "args": [
+        {
+          "name": "plan",
+          "type": {
+            "kind": "object",
+            "fields": {
+              "chainId": {
+                "kind": "integer",
+                "min": 1,
+                "max": 9007199254740991
+              },
+              "steps": {
+                "kind": "array",
+                "items": {
+                  "kind": "object",
+                  "fields": {
+                    "to": {
+                      "kind": "string",
+                      "maxLength": 42
+                    },
+                    "data": {
+                      "kind": "bytes",
+                      "maxBytes": 65536
+                    },
+                    "gas": {
+                      "kind": "integer",
+                      "min": 21000,
+                      "max": 30000000
+                    }
+                  },
+                  "optional": [
+                    "data"
+                  ]
+                },
+                "maxItems": 256
+              }
+            }
+          }
+        }
+      ],
+      "result": {
+        "kind": "object",
+        "fields": {
+          "id": {
+            "kind": "string",
+            "maxLength": 64
+          },
+          "state": {
+            "kind": "enum",
+            "values": [
+              "sending",
+              "done",
+              "failed",
+              "cancelled",
+              "stopping"
+            ]
+          },
+          "chainId": {
+            "kind": "integer",
+            "min": 1,
+            "max": 9007199254740991
+          },
+          "steps": {
+            "kind": "array",
+            "items": {
+              "kind": "object",
+              "fields": {
+                "state": {
+                  "kind": "enum",
+                  "values": [
+                    "waiting",
+                    "sent",
+                    "mined",
+                    "failed",
+                    "skipped"
+                  ]
+                },
+                "hash": {
+                  "kind": "nullable",
+                  "of": {
+                    "kind": "string",
+                    "maxLength": 66
+                  }
+                },
+                "block": {
+                  "kind": "nullable",
+                  "of": {
+                    "kind": "integer",
+                    "min": 0,
+                    "max": 9007199254740991
+                  }
+                },
+                "cost": {
+                  "kind": "nullable",
+                  "of": {
+                    "kind": "string",
+                    "maxLength": 66
+                  }
+                },
+                "reason": {
+                  "kind": "nullable",
+                  "of": {
+                    "kind": "enum",
+                    "values": [
+                      "reverted",
+                      "no-status",
+                      "check-failed",
+                      "check-unreadable",
+                      "not-mined",
+                      "replaced",
+                      "refused",
+                      "unanswered",
+                      "network-changed",
+                      "revoked"
+                    ]
+                  }
+                },
+                "check": {
+                  "kind": "nullable",
+                  "of": {
+                    "kind": "integer",
+                    "min": 0,
+                    "max": 3
+                  }
+                },
+                "error": {
+                  "kind": "nullable",
+                  "of": {
+                    "kind": "string",
+                    "maxLength": 200
+                  }
+                }
+              }
+            },
+            "maxItems": 256
+          }
+        }
+      },
+      "effect": "account"
+    },
+    "planStatus": {
+      "group": "plan",
+      "args": [
+        {
+          "name": "id",
+          "type": {
+            "kind": "string",
+            "maxLength": 64
+          }
+        }
+      ],
+      "result": {
+        "kind": "nullable",
+        "of": {
+          "kind": "object",
+          "fields": {
+            "id": {
+              "kind": "string",
+              "maxLength": 64
+            },
+            "state": {
+              "kind": "enum",
+              "values": [
+                "sending",
+                "done",
+                "failed",
+                "cancelled",
+                "stopping"
+              ]
+            },
+            "chainId": {
+              "kind": "integer",
+              "min": 1,
+              "max": 9007199254740991
+            },
+            "steps": {
+              "kind": "array",
+              "items": {
+                "kind": "object",
+                "fields": {
+                  "state": {
+                    "kind": "enum",
+                    "values": [
+                      "waiting",
+                      "sent",
+                      "mined",
+                      "failed",
+                      "skipped"
+                    ]
+                  },
+                  "hash": {
+                    "kind": "nullable",
+                    "of": {
+                      "kind": "string",
+                      "maxLength": 66
+                    }
+                  },
+                  "block": {
+                    "kind": "nullable",
+                    "of": {
+                      "kind": "integer",
+                      "min": 0,
+                      "max": 9007199254740991
+                    }
+                  },
+                  "cost": {
+                    "kind": "nullable",
+                    "of": {
+                      "kind": "string",
+                      "maxLength": 66
+                    }
+                  },
+                  "reason": {
+                    "kind": "nullable",
+                    "of": {
+                      "kind": "enum",
+                      "values": [
+                        "reverted",
+                        "no-status",
+                        "check-failed",
+                        "check-unreadable",
+                        "not-mined",
+                        "replaced",
+                        "refused",
+                        "unanswered",
+                        "network-changed",
+                        "revoked"
+                      ]
+                    }
+                  },
+                  "check": {
+                    "kind": "nullable",
+                    "of": {
+                      "kind": "integer",
+                      "min": 0,
+                      "max": 3
+                    }
+                  },
+                  "error": {
+                    "kind": "nullable",
+                    "of": {
+                      "kind": "string",
+                      "maxLength": 200
+                    }
+                  }
+                }
+              },
+              "maxItems": 256
+            }
+          }
+        }
+      },
+      "deadlineMs": 10000,
+      "effect": "local"
+    },
+    "planCancel": {
+      "group": "plan",
+      "args": [
+        {
+          "name": "id",
+          "type": {
+            "kind": "string",
+            "maxLength": 64
+          }
+        }
+      ],
+      "result": {
+        "kind": "boolean"
+      },
+      "deadlineMs": 10000,
+      "effect": "local"
+    }
+  },
+  "behaviour": {
+    "text": "getAddresses answers the EIP-55 addresses the browser gives this site, at most 20, one by default. chainId answers the chain id of the network the browser uses (1 for Ethereum mainnet). signMessage signs the bytes under the EIP-191 personal message prefix and answers 65 bytes: r, s, then v as 27 or 28. signTypedData takes the JSON text of an EIP-712 request (types, primaryType, domain, message), refuses one whose domain names another chain, and answers the same 65 bytes. signTransaction takes the fields of a transaction and answers the signed transaction, ready for sendRawTransaction of ETH_NET_0_1: EIP-1559 (type 2), or legacy with EIP-155 when the network has no base fee, never for a chainId other than the network's, and without an access list. It fills a missing nonce, gas limit and fees through the read-only profile of ETH_NET_0_1. Amounts are hexadecimal strings starting 0x. sendSeries is answered by the browser alone, never by an integration that provides this code. It takes the chainId of the network the browser uses (another is invalid) and at most eight transactions (to, data, value, an optional gas limit, the site's label and up to four conditions, each a call and the exact bytes it must answer; never a nonce, a fee or a sender). One confirmation shows every transaction with its reading, its conditions, the site's words for it and the most the series can cost, and Confirm signs all or none of them. The call answers an id once they are signed, and the browser sends them in order: each only after the one before is in a block with status 1 and its conditions hold, read through the person's Ethereum node from the signing address at a block that includes the one before (a revert does not hold). The first transaction that reverts, is not mined within 15 minutes, is refused or replaced, or whose condition fails ends the series: nothing after it is sent, and the nonces it held are free for the address's next transaction. A transaction is sent once, and a condition that held can stop holding before its transaction is mined. Fees are the browser's, fixed at Confirm. A transaction that depends on earlier ones needs its gas limit: give gas for it, since an estimate made before they ran can fall short, and one that cannot be estimated and has none is invalid. The answer is never a signed transaction and has no field that could carry one: it is the id, the state of the series and, for each transaction, its state, hash, block, cost (hexadecimal wei), why it stopped and which condition did. The series goes on when its tab closes. seriesStatus answers a series of this site, kept an hour after its end, or null for an id that is unknown, forgotten or lost at a restart; seriesCancel stops what is unsent, waits for a transaction already out and answers false when nothing was left to stop. An empty series, another chainId, a bad address or quantity are invalid; an address that another series, a payment or a transaction of the site holds is limit. A conformance run signs with the key keccak256(\"cow\") (the key of the EIP-712 specification's example) at m/44'/60'/0'/0/0 on a network with chain id 1, and every vector gives all the fields of its transaction, so none depends on a node's answers. The facts a person confirms are written by the decoder eth-0-1 over the payload the Crypto hands to the Account: one byte naming its kind (1 transaction, 2 message, 3 typed data), then the unsigned transaction, the message bytes or the typed-data JSON. sendPlan is answered by the browser alone, never by an integration that provides this code. It stores data on a network: it takes the chainId of the network the browser uses (another is invalid) and at most 256 transactions (to, an optional data and a gas limit; never a value, a nonce, a fee or a sender) that carry at most 960000 bytes of data in all. The browser asks the person only for a plan that stores and nothing else: read from the bytes it will sign, every transaction creates content through a contract it knows to be content-addressed or registers it, none sends a value, and the chain is one that has those contracts; any other plan is invalid and nothing is asked. One confirmation shows the whole plan, with the address that signs, which is the address the site the work serves was given (a call with no site at its root is denied before any sheet), and Confirm signs all or none of it. The call answers an id once they are signed, and the browser sends them in order, each only after the one before is in a block with status 1 (a data contract that another transaction created meanwhile counts as mined), by the route of the site. The first transaction that reverts, is not mined within 15 minutes, is refused or replaced ends the plan: nothing after it is sent. A transaction is sent once. The answer is never a signed transaction and has no field that could carry one: it is the id, the state of the plan and, for each transaction, its state, hash, block, cost (hexadecimal wei) and why it stopped. The plan goes on when the page that asked closes. planStatus answers a plan of this caller and the site it works for, kept an hour after its end, or null for an id that is unknown, forgotten or lost at a restart; planCancel stops what is unsent, waits for a transaction already out and answers false when nothing was left to stop. An empty plan, another chainId or a bad address are invalid; an address that another series, plan, payment or transaction holds is limit.",
+    "vectors": [
+      {
+        "fn": "getAddresses",
+        "args": [],
+        "expect": {
+          "kind": "equals",
+          "value": [
+            "0xCD2a3d9F938E13CD947Ec05AbC7FE734Df8DD826"
+          ]
+        }
+      },
+      {
+        "fn": "chainId",
+        "args": [],
+        "expect": {
+          "kind": "equals",
+          "value": 1
+        }
+      },
+      {
+        "fn": "signMessage",
+        "args": [
+          "48656c6c6f20576f726c64"
+        ],
+        "expect": {
+          "kind": "equals",
+          "value": "b48cbb7331343e0d831876892f1eac6b4fbec2e3f5177a4790f4bed0a9e586af246b639027d0ade24c0219595b5fa30857b3b75dc64b6d52017b6e39365892071b"
+        }
+      },
+      {
+        "fn": "signMessage",
+        "args": [
+          "00ff10c3281ee2808e41"
+        ],
+        "expect": {
+          "kind": "equals",
+          "value": "baa23c99e9a859d34f3bb4c45e4ccad7589f1541179017acd64d4c60a19aa7367936488d148fdffba6e8e5b2d88ac7f23bc080f297a58b2f8b995eed3540b3551c"
+        }
+      },
+      {
+        "fn": "signTypedData",
+        "args": [
+          "{\"types\":{\"EIP712Domain\":[{\"name\":\"name\",\"type\":\"string\"},{\"name\":\"version\",\"type\":\"string\"},{\"name\":\"chainId\",\"type\":\"uint256\"},{\"name\":\"verifyingContract\",\"type\":\"address\"}],\"Person\":[{\"name\":\"name\",\"type\":\"string\"},{\"name\":\"wallet\",\"type\":\"address\"}],\"Mail\":[{\"name\":\"from\",\"type\":\"Person\"},{\"name\":\"to\",\"type\":\"Person\"},{\"name\":\"contents\",\"type\":\"string\"}]},\"primaryType\":\"Mail\",\"domain\":{\"name\":\"Ether Mail\",\"version\":\"1\",\"chainId\":1,\"verifyingContract\":\"0xCcCCccccCCCCcCCCCCCcCcCccCcCCCcCcccccccC\"},\"message\":{\"from\":{\"name\":\"Cow\",\"wallet\":\"0xCD2a3d9F938E13CD947Ec05AbC7FE734Df8DD826\"},\"to\":{\"name\":\"Bob\",\"wallet\":\"0xbBbBBBBbbBBBbbbBbbBbbbbBBbBbbbbBbBbbBBbB\"},\"contents\":\"Hello, Bob!\"}}"
+        ],
+        "expect": {
+          "kind": "equals",
+          "value": "4355c47d63924e8a72e509b65029052eb6c299d53a04e167c5775fd466751c9d07299936d304c153f6443dfa05f40ff007d72911b6f72307f996231605b915621c"
+        }
+      },
+      {
+        "fn": "signTransaction",
+        "args": [
+          {
+            "chainId": 1,
+            "nonce": 0,
+            "maxPriorityFeePerGas": "0x0",
+            "maxFeePerGas": "0x1",
+            "gas": 21000
+          }
+        ],
+        "expect": {
+          "kind": "equals",
+          "value": "02f84e01808001825208808080c001a02a64d34c75994de862676e452529802c1db357d3a73bfec132d5791214dae54ea0698374f7b0a76c22fde10bd90f96ec033632eadf7b8210a6a324bbee0a1a63f8"
+        }
+      },
+      {
+        "fn": "signTransaction",
+        "args": [
+          {
+            "chainId": 1,
+            "nonce": 9,
+            "gasPrice": "0x4a817c800",
+            "gas": 21000,
+            "to": "0x3535353535353535353535353535353535353535",
+            "value": "0xde0b6b3a7640000"
+          }
+        ],
+        "expect": {
+          "kind": "equals",
+          "value": "f86c098504a817c800825208943535353535353535353535353535353535353535880de0b6b3a76400008025a0593639b44bc0be39da0567e83d8b3746bfc3a99f5bfc7dbfabcb71fa3c153bf0a02365eebe38785cb1fca37f0bc574b2851405c493b953bd3317a99a283db5a41c"
+        }
+      },
+      {
+        "fn": "signTransaction",
+        "args": [
+          {
+            "chainId": 1,
+            "nonce": 3,
+            "maxPriorityFeePerGas": "0x59682f00",
+            "maxFeePerGas": "0x6fc23ac00",
+            "gas": 65000,
+            "to": "0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48",
+            "value": "0x0",
+            "data": "a9059cbb0000000000000000000000003fc91a3afd70395cd496c647d5a6cc9d4b2b7fad00000000000000000000000000000000000000000000000000000000017d7840"
+          }
+        ],
+        "expect": {
+          "kind": "equals",
+          "value": "02f8b001038459682f008506fc23ac0082fde894a0b86991c6218b36c1d19d4a2e9eb0ce3606eb4880b844a9059cbb0000000000000000000000003fc91a3afd70395cd496c647d5a6cc9d4b2b7fad00000000000000000000000000000000000000000000000000000000017d7840c001a0bee9c3d533df3bd818dfbac31a166592546ba545cab80974556c09ec852d9ccaa04714b556ab383b873eab5a5ac7c73b89dc0003cb9d6e6de4d9a3ead8403bd8e4"
+        }
+      },
+      {
+        "fn": "signMessage",
+        "args": [
+          "not hex"
+        ],
+        "expect": {
+          "kind": "error",
+          "code": "invalid"
+        }
+      },
+      {
+        "fn": "signTypedData",
+        "args": [
+          "{"
+        ],
+        "expect": {
+          "kind": "error",
+          "code": "invalid"
+        }
+      },
+      {
+        "fn": "signTypedData",
+        "args": [
+          "{\"types\":{\"EIP712Domain\":[{\"name\":\"name\",\"type\":\"string\"},{\"name\":\"version\",\"type\":\"string\"},{\"name\":\"chainId\",\"type\":\"uint256\"},{\"name\":\"verifyingContract\",\"type\":\"address\"}],\"Person\":[{\"name\":\"name\",\"type\":\"string\"},{\"name\":\"wallet\",\"type\":\"address\"}],\"Mail\":[{\"name\":\"from\",\"type\":\"Person\"},{\"name\":\"to\",\"type\":\"Person\"},{\"name\":\"contents\",\"type\":\"string\"}]},\"primaryType\":\"Mail\",\"domain\":{\"name\":\"Ether Mail\",\"version\":\"1\",\"chainId\":137,\"verifyingContract\":\"0xCcCCccccCCCCcCCCCCCcCcCccCcCCCcCcccccccC\"},\"message\":{\"from\":{\"name\":\"Cow\",\"wallet\":\"0xCD2a3d9F938E13CD947Ec05AbC7FE734Df8DD826\"},\"to\":{\"name\":\"Bob\",\"wallet\":\"0xbBbBBBBbbBBBbbbBbbBbbbbBBbBbbbbBbBbbBBbB\"},\"contents\":\"Hello, Bob!\"}}"
+        ],
+        "expect": {
+          "kind": "error",
+          "code": "invalid"
+        }
+      },
+      {
+        "fn": "signTransaction",
+        "args": [
+          {
+            "chainId": 5,
+            "nonce": 0,
+            "maxPriorityFeePerGas": "0x0",
+            "maxFeePerGas": "0x1",
+            "gas": 21000
+          }
+        ],
+        "expect": {
+          "kind": "error",
+          "code": "invalid"
+        }
+      },
+      {
+        "fn": "signTransaction",
+        "args": [
+          {
+            "chainId": 1,
+            "nonce": 9,
+            "gasPrice": "0x4a817c800",
+            "gas": 21000,
+            "to": "0x3535353535353535353535353535353535353535",
+            "value": "0xde0b6b3a7640000",
+            "maxFeePerGas": "0x1"
+          }
+        ],
+        "expect": {
+          "kind": "error",
+          "code": "invalid"
+        }
+      },
+      {
+        "fn": "signTransaction",
+        "args": [
+          {
+            "chainId": 1,
+            "nonce": 0,
+            "maxPriorityFeePerGas": "0x0",
+            "maxFeePerGas": "0x1",
+            "gas": 21000,
+            "to": "0x3535353535353535353535353535353535353536",
+            "from": "0x3535353535353535353535353535353535353535"
+          }
+        ],
+        "expect": {
+          "kind": "error",
+          "code": "invalid"
+        }
+      },
+      {
+        "fn": "signTransaction",
+        "args": [
+          {
+            "chainId": 1,
+            "nonce": 0,
+            "maxPriorityFeePerGas": "0x0",
+            "maxFeePerGas": "0x1",
+            "gas": 21000,
+            "accessList": []
+          }
+        ],
+        "expect": {
+          "kind": "error",
+          "code": "invalid"
+        }
+      },
+      {
+        "fn": "sendSeries",
+        "args": [
+          {
+            "chainId": 1,
+            "steps": []
+          }
+        ],
+        "expect": {
+          "kind": "error",
+          "code": "invalid"
+        }
+      },
+      {
+        "fn": "sendSeries",
+        "args": [
+          {
+            "chainId": 5,
+            "steps": [
+              {
+                "to": "0x3535353535353535353535353535353535353535"
+              }
+            ]
+          }
+        ],
+        "expect": {
+          "kind": "error",
+          "code": "invalid"
+        }
+      },
+      {
+        "fn": "seriesStatus",
+        "args": [
+          "0"
+        ],
+        "expect": {
+          "kind": "equals",
+          "value": null
+        }
+      },
+      {
+        "fn": "seriesCancel",
+        "args": [
+          "0"
+        ],
+        "expect": {
+          "kind": "equals",
+          "value": false
+        }
+      },
+      {
+        "fn": "sendPlan",
+        "args": [
+          {
+            "chainId": 1,
+            "steps": []
+          }
+        ],
+        "expect": {
+          "kind": "error",
+          "code": "invalid"
+        }
+      },
+      {
+        "fn": "sendPlan",
+        "args": [
+          {
+            "chainId": 5,
+            "steps": [
+              {
+                "to": "0x3535353535353535353535353535353535353535",
+                "gas": 21000
+              }
+            ]
+          }
+        ],
+        "expect": {
+          "kind": "error",
+          "code": "invalid"
+        }
+      },
+      {
+        "fn": "planStatus",
+        "args": [
+          "0"
+        ],
+        "expect": {
+          "kind": "equals",
+          "value": null
+        }
+      },
+      {
+        "fn": "planCancel",
+        "args": [
+          "0"
+        ],
+        "expect": {
+          "kind": "equals",
+          "value": false
+        }
+      }
+    ]
+  }
+}

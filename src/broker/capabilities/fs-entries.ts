@@ -18,13 +18,14 @@ export interface Listed {
   readonly root: string
   readonly path: string
   readonly realpath: (path: string) => string
+  readonly readLink?: ((path: string) => string | undefined) | undefined
 }
 
 const NEITHER = { isFile: false, isDirectory: false }
 
 /** The confined path `name` in `listed` is opened by, or `undefined` where a call naming it would be refused. */
 function linkTarget (listed: Listed, name: string): string | undefined {
-  const confined = confinePath(listed.root, posix.join(listed.path, name), listed.realpath)
+  const confined = confinePath(listed.root, posix.join(listed.path, name), listed.realpath, { readLink: listed.readLink })
   return confined.ok ? confined.resolved : undefined
 }
 
@@ -110,6 +111,34 @@ export function pickedFile (opened: OpenedFile): OpenedFile {
   return { ...opened, stat: async () => withoutMode(await opened.stat()) }
 }
 
+/** What a system answers when a file cannot be opened for writing and may still be read. */
+const NO_WRITE: ReadonlySet<string> = new Set(['EACCES', 'EPERM', 'EROFS'])
+
+function refuseWrite (): never {
+  throw fail('denied', 'the picked file cannot be written')
+}
+
+/**
+ * A picked file, open for reading and writing, or for reading alone where the person can only read it: every write on
+ * it is then 'denied'.
+ */
+export async function openPickedFile (open: (path: string, flags: string) => Promise<OpenedFile>, path: string): Promise<OpenedFile> {
+  try {
+    return pickedFile(await open(path, 'r+'))
+  } catch (error) {
+    if (!NO_WRITE.has(errnoOf(error) ?? '')) throw error
+  }
+  return pickedFile({
+    ...await open(path, 'r'),
+    write: async () => refuseWrite(),
+    truncate: async () => refuseWrite(),
+    writable: () => new WritableStream<Uint8Array>({ write: () => refuseWrite() })
+  })
+}
+
+/** The most names a blocking listing returns: about a tenth of a second of the main thread. The asynchronous call has no such limit. */
+export const SYNC_LIST_ENTRY_LIMIT = 100_000
+
 /** `readdir` and `stat` alone may name the app's files folder itself. */
 export const READS_ROOT = { allowRoot: true }
 
@@ -123,17 +152,18 @@ export interface FsEntriesOptions {
   readonly confineForOrigin: (key: string, path: string, options?: { allowRoot?: boolean }) => ConfinedForOrigin
   readonly runFsIo: <T>(key: string, grant: Grant, io: () => Promise<T>) => Promise<T>
   readonly syncIo: () => BrokerFsSync
+  readonly tooLargeForSync: () => Error
 }
 
 type EntryCall = 'readdirKinds' | 'rmdir' | 'utimes' | 'chmod'
 
-export function createFsEntries ({ deps, canonical, confineForOrigin, runFsIo, syncIo }: FsEntriesOptions):
+export function createFsEntries ({ deps, canonical, confineForOrigin, runFsIo, syncIo, tooLargeForSync }: FsEntriesOptions):
 Pick<BrokerFsMethods, EntryCall> & { sync: Pick<BrokerFsSyncMethods, EntryCall> } {
   async function readdirKinds (origin: string, path: string): Promise<readonly DirectoryEntry[]> {
     const key = canonical(origin)
     const { root, resolved, grant } = confineForOrigin(key, path, READS_ROOT)
     return await runFsIo(key, grant, async () => await describeEntries(
-      await deps.fs.readdirKinds(resolved), { root, path, realpath: deps.fs.realpathSync }, async (target) => await deps.fs.stat(target)))
+      await deps.fs.readdirKinds(resolved), { root, path, realpath: deps.fs.realpathSync, readLink: deps.fs.readLink }, async (target) => await deps.fs.stat(target)))
   }
 
   /** An empty folder holds no bytes, so the quota does not move. */
@@ -173,7 +203,8 @@ Pick<BrokerFsMethods, EntryCall> & { sync: Pick<BrokerFsSyncMethods, EntryCall> 
     readdirKinds: (origin, path) => {
       const { root, resolved } = confineForOrigin(canonical(origin), path, READS_ROOT)
       const io = syncIo()
-      return describeEntries.sync(io.readdirKinds(resolved), { root, path, realpath: deps.fs.realpathSync }, (target) => io.stat(target))
+      if (io.holdsMoreThan?.(resolved, SYNC_LIST_ENTRY_LIMIT) === true) throw tooLargeForSync()
+      return describeEntries.sync(io.readdirKinds(resolved), { root, path, realpath: deps.fs.realpathSync, readLink: deps.fs.readLink }, (target) => io.stat(target))
     },
     rmdir: (origin, path) => {
       const { resolved } = confineForOrigin(canonical(origin), path)

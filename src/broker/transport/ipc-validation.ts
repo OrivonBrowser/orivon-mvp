@@ -10,66 +10,17 @@
 // trusted because the preload is well-behaved -- not the payload, and not
 // the envelope carrying it.
 
-import type { DnsRecordType } from '../../contracts/index.js'
-import type { BindScope, CapabilityRequest, IpFamily, Pattern, RequestEnvelope, WebsiteScore } from '../../contracts/index.js'
+import type { BindScope, DnsRecordType, IpFamily, Pattern, RequestEnvelope } from '../../contracts/index.js'
 import { LIMITS } from '../../contracts/index.js'
 import { isBindScope, isIpFamily } from '../policy/bind-scope.js'
 import { MAX_PATTERNS } from '../policy/connect.js'
-import type { TabSurfaceCtx } from './tab-surface.js'
+import { NO_BUDGET } from '../../main/channels.js'
+import { mayCarryNoBudget } from './control-methods.js'
 
-/**
- * The wired control operations. Anything else is 'invalid'.
- *
- * The `fs.dir*` eight (A195) are `DirectoryHandle`'s own method set
- * (`contracts/handles.ts`) reaching CONTROL_CHANNEL -- one case per member,
- * each carrying the picked folder's handle `id` the same way `fs.read`/
- * `fs.write`/... already carry a file's. `fs.dirOpen` is the one that does
- * NOT get a matching `fs.dir*` sibling of its own for what it returns: it
- * resolves a `FileHandle`, so every subsequent call against it is `fs.read`/
- * `fs.write`/`fs.fstat`/`fs.truncate`/`fs.sync`/`fs.close` -- fs.open's own
- * six, reused for free (A194's own transport/dispatch/fs.ts comment on why that is
- * the correct reuse, not a second mechanism).
- */
-export type ControlMethod =
-  | 'app.manifest' | 'app.grants' | 'app.requestGrant' | 'app.nextOpenUrl' | 'app.requestSchemeHandler' | 'app.isSchemeHandler' | 'app.setProgress' | 'app.setBadge' | 'app.openDevTools' | 'fs.readFile' | 'fs.writeFile'
-  | 'fs.mkdir' | 'fs.readdir' | 'fs.stat' | 'fs.rm' | 'fs.rename' | 'fs.rmdir' | 'fs.utimes' | 'fs.chmod'
-  | 'fs.open' | 'fs.read' | 'fs.write' | 'fs.fstat' | 'fs.truncate' | 'fs.sync' | 'fs.close'
-  | 'fs.userSelected'
-  | 'fs.dirReaddir' | 'fs.dirStat' | 'fs.dirMkdir' | 'fs.dirRm' | 'fs.dirRename'
-  | 'fs.dirReadFile' | 'fs.dirWriteFile' | 'fs.dirOpen' | 'fs.dirRmdir' | 'fs.dirWatch' | 'fs.watchNext'
-  | 'id.publicKey' | 'id.sign'
-  | 'net.connect' | 'net.connectSecure' | 'net.udpBind' | 'net.listen' | 'net.listenSecure' | 'net.close'
-  | 'net.setNoDelay' | 'net.setKeepAlive' | 'net.lookup' | 'net.resolve' | 'net.cancel' | 'net.localAddresses'
-  | 'net.udpJoinGroup' | 'net.udpLeaveGroup' | 'net.udpMulticastInterface' | 'net.udpMulticastLoopback'
-  | 'web.openContext' | 'web.evaluate' | 'web.close' | 'web.awaitClose' | 'web.setEmbedScript'
-  | 'secrets.available' | 'secrets.encrypt' | 'secrets.decrypt'
-  | 'trust.websiteScore'
-
-export function isControlMethod (method: string): method is ControlMethod {
-  return method === 'app.manifest' || method === 'app.grants' || method === 'app.requestGrant' ||
-    method === 'app.nextOpenUrl' || method === 'app.requestSchemeHandler' || method === 'app.isSchemeHandler' || method === 'app.setProgress' || method === 'app.setBadge' || method === 'app.openDevTools' ||
-    method === 'fs.readFile' || method === 'fs.writeFile' ||
-    method === 'fs.mkdir' || method === 'fs.readdir' || method === 'fs.stat' ||
-    method === 'fs.rm' || method === 'fs.rename' || method === 'fs.rmdir' || method === 'fs.utimes' || method === 'fs.chmod' ||
-    method === 'fs.open' || method === 'fs.read' || method === 'fs.write' ||
-    method === 'fs.fstat' || method === 'fs.truncate' || method === 'fs.sync' || method === 'fs.close' ||
-    method === 'fs.userSelected' ||
-    method === 'fs.dirReaddir' || method === 'fs.dirStat' || method === 'fs.dirMkdir' ||
-    method === 'fs.dirRm' || method === 'fs.dirRename' || method === 'fs.dirReadFile' ||
-    method === 'fs.dirWriteFile' || method === 'fs.dirOpen' || method === 'fs.dirRmdir' ||
-    method === 'fs.dirWatch' || method === 'fs.watchNext' ||
-    method === 'id.publicKey' || method === 'id.sign' ||
-    method === 'net.connect' || method === 'net.connectSecure' ||
-    method === 'net.udpBind' || method === 'net.listen' || method === 'net.listenSecure' || method === 'net.close' ||
-    method === 'net.setNoDelay' || method === 'net.setKeepAlive' ||
-    method === 'net.lookup' || method === 'net.resolve' || method === 'net.cancel' || method === 'net.localAddresses' ||
-    method === 'net.udpJoinGroup' || method === 'net.udpLeaveGroup' ||
-    method === 'net.udpMulticastInterface' || method === 'net.udpMulticastLoopback' ||
-    method === 'web.openContext' || method === 'web.evaluate' || method === 'web.close' || method === 'web.awaitClose' ||
-    method === 'web.setEmbedScript' ||
-    method === 'secrets.available' || method === 'secrets.encrypt' || method === 'secrets.decrypt' ||
-    method === 'trust.websiteScore'
-}
+export { type ControlMethod, isControlMethod } from './control-methods.js'
+export type { BrowserReadsCtx, ControlCtx, RequestGrantCaller, RequestGrantCtx, SchemeCtx, SchemeHost, TrustCtx } from './control-ctx.js'
+export type { InstallBegin, InstallHost } from './install-host.js'
+export type { PayBegin, PayCtx, PayGrant, PayHost, PayStatusAnswer, PayStatusCall } from './pay-host.js'
 
 export interface FsReadFileParams { readonly path: string }
 export interface FsWriteFileParams { readonly path: string, readonly data: Uint8Array }
@@ -104,6 +55,8 @@ export interface SecretsEncryptParams { readonly plaintext: Uint8Array }
 export interface SecretsDecryptParams { readonly ciphertext: Uint8Array }
 /** `trust.websiteScore` (ADR-0058). Whether the string names content is the lookup's to decide, never a shape error. */
 export interface TrustWebsiteScoreParams { readonly address: string }
+/** `trust.mark`: the same one string as `trust.websiteScore`, named for what the element reads it as. */
+export interface TrustMarkParams { readonly of: string }
 /** `web.openContext` (ADR-0019) -- `origin` is the CONTEXT's own origin, never this call's caller (that one is derived from the sender frame, T3, same as every other control method); `width`/`height` optional, `WebContextOptions`'s own default. */
 export interface WebOpenContextParams { readonly origin: string, readonly width?: number, readonly height?: number }
 export interface WebEvaluateParams { readonly id: string, readonly script: string, readonly timeoutMs?: number }
@@ -113,6 +66,8 @@ export interface WebCloseParams { readonly id: string }
 export interface WebSetEmbedScriptParams { readonly source: string }
 /** net.connect's payload. net.connectSecure's adds TLS options and has its own validator, ./secure-connect-params.ts. */
 export interface NetConnectParams { readonly host: string, readonly port: number, readonly localPort?: number }
+/** `router.open` and `router.close` (an integration host's own control channel, never a page's): the one port the router is asked about. */
+export interface RouterPortParams { readonly port: number }
 /**
  * Shared by net.udpBind and net.listen -- both take `{ port }` and an optional
  * `scope` (ADR-0034) and `family`, and
@@ -129,6 +84,11 @@ export interface NetCloseParams { readonly id: string }
 export interface NetCancelParams { readonly requestId: string }
 /** `net.lookup` (d-0030) -- no port, unlike NetConnectParams: a lookup is bounded by the origin's held network grants, never by a port of its own. */
 export interface NetLookupParams { readonly hostname: string }
+/**
+ * `orivon.fetch`'s one call over the control channel: the address as the page wrote it, and the two things its `init` may carry
+ * (`contracts/fetch.ts`). What the address means is the reader's to judge; only its size is bounded here.
+ */
+export interface FetchOpenParams { readonly input: string, readonly method?: 'GET' | 'HEAD', readonly range?: string }
 export interface NetSetNoDelayParams { readonly id: string, readonly on: boolean }
 export interface NetSetKeepAliveParams { readonly id: string, readonly on: boolean, readonly initialDelayMs?: number }
 /**
@@ -138,76 +98,6 @@ export interface NetSetKeepAliveParams { readonly id: string, readonly on: boole
 export interface AppSchemeParams { readonly scheme: string }
 /** The wire shape of `CapabilityRequest` (capability-api.ts) -- untrusted, including `capability`, which `main/request-grant.ts` narrows against the manifest; this file only checks shape. */
 export interface AppRequestGrantParams { readonly capability: string, readonly patterns?: readonly Pattern[] }
-
-/**
- * What `app.requestGrant`'s own dialog needs to know about the calling tab
- * -- the same shape as `../../main/consent/request-grant.js`'s
- * `DialogCaller`, declared again here rather than imported so this module
- * stays free of any dependency on `../../main/`: the two are kept in sync by
- * `ipc.test.ts` and `request-grant.test.ts` both exercising the same
- * `ConsentPrompt` contract, the same way `SenderFrameLike` and
- * `ManifestHintEvent` (`../../main/install/manifest-hint.js`) stay in sync
- * without either importing the other.
- */
-export interface RequestGrantCaller {
-  readonly window: () => unknown
-  readonly stillOn: (origin: string) => boolean
-  /** An opaque per-tab identity -- `../../main/consent/request-grant.js`'s `DialogCaller.id`, same doc, same reason. */
-  readonly id?: unknown
-  /** The calling tab's `WebContents`, opaque here: `../../main/consent/request-grant.js`'s `DialogCaller.contents`. */
-  readonly contents?: () => unknown
-  /** Whether the calling frame is the tab's own top document. */
-  readonly topFrame?: () => boolean
-}
-
-/**
- * The one field of `SubsystemContext` (../../main/registry.js)
- * `transport/dispatch/app.ts`'s 'app.requestGrant' case needs, read via THIS object's
- * own live getter on every call rather than captured once: `registerBrokerIpc`
- * runs before request-grant-subsystem publishes it (subsystems.ts's own
- * ordering comment), so grabbing the value at wiring time would freeze it at
- * `undefined` forever. A real `SubsystemContext` satisfies this shape
- * structurally; ipc.test.ts needs only a plain object with this one field.
- * Lives here, alongside the payload shape it pairs with, rather than in
- * transport/dispatch/app.ts: both ipc.ts's `handleControlRequest` and transport/dispatch/app.ts's
- * `dispatchApp` need this same type, so it lives in the shared validation
- * module rather than in either one.
- */
-export interface RequestGrantCtx {
-  readonly requestGrant: ((origin: string, request: CapabilityRequest, caller: RequestGrantCaller, abandoned?: AbortSignal) => Promise<boolean>) | undefined
-}
-
-/**
- * `trust.websiteScore`'s lookup (ADR-0058), read lazily from the same context object for `RequestGrantCtx`'s
- * reason: the score client is built with the shell's services, long after the broker is wired. Optional, so a
- * context that carries only `requestGrant` still satisfies `ControlCtx`. `way` is the asking page's `CallWay`: what is read for it leaves by it.
- */
-export interface TrustCtx {
-  readonly websiteScore?: ((origin: string, address: string, way?: string) => Promise<WebsiteScore>) | undefined
-}
-
-/**
- * What an app's `orivon.app.onOpenUrl`, `requestSchemeHandler` and `isSchemeHandler` reach (d-0596): the shell's
- * routing of a link scheme to an app. Read live like `TrustCtx`, because the shell is built after the broker is wired.
- */
-export interface SchemeHost {
-  /**
-   * The next link routed to `origin`'s app, or null after a wait with none (the page asks again). Ends, answering
-   * null, when `abandoned` fires or the page that asked (`contents`, the sending tab) leaves: a link must never be
-   * handed to a document that is gone.
-   */
-  readonly nextUrl: (origin: string, abandoned: AbortSignal, contents: unknown) => Promise<string | null>
-  /** Asks the person whether `origin`'s app becomes the default for `scheme`; false when it may not or they decline. */
-  readonly requestHandler: (origin: string, scheme: string, caller: RequestGrantCaller) => Promise<boolean>
-  readonly isHandler: (origin: string, scheme: string) => Promise<boolean>
-}
-
-export interface SchemeCtx {
-  readonly schemeHost?: SchemeHost | undefined
-}
-
-/** What the control channel reads, live, from the subsystem context. */
-export type ControlCtx = RequestGrantCtx & TrustCtx & SchemeCtx & TabSurfaceCtx
 
 /** A URI scheme name, lower case as the manifest holds it (RFC 3986), short enough that no honest caller is refused. */
 export function isAppSchemeParams (payload: unknown): payload is AppSchemeParams {
@@ -363,6 +253,10 @@ export function isTrustWebsiteScoreParams (payload: unknown): payload is TrustWe
   return typeof payload === 'object' && payload !== null && typeof (payload as { address?: unknown }).address === 'string'
 }
 
+export function isTrustMarkParams (payload: unknown): payload is TrustMarkParams {
+  return typeof payload === 'object' && payload !== null && typeof (payload as { of?: unknown }).of === 'string'
+}
+
 /** `width`/`height` bounded to a safe finite number when present -- broker/capabilities/web.ts clamps to 1..7680 regardless, so this is shape hygiene, not the real range check. */
 export function isWebOpenContextParams (payload: unknown): payload is WebOpenContextParams {
   if (typeof payload !== 'object' || payload === null) return false
@@ -394,11 +288,18 @@ export function isWebSetEmbedScriptParams (payload: unknown): payload is WebSetE
   return typeof source === 'string' && source.length <= LIMITS.embedScriptBytes
 }
 
+/** A port a holder may name as its own: a whole number from 1024 to 65535, what `tcp.router`'s patterns can ever cover. */
+const isOwnPort = (value: unknown): value is number => typeof value === 'number' && Number.isInteger(value) && value >= 1024 && value <= 65_535
+
 export function isNetConnectParams (payload: unknown): payload is NetConnectParams {
-  return typeof payload === 'object' && payload !== null &&
-    typeof (payload as { host?: unknown }).host === 'string' &&
-    typeof (payload as { port?: unknown }).port === 'number' &&
-    ['undefined', 'number'].includes(typeof (payload as { localPort?: unknown }).localPort)
+  if (typeof payload !== 'object' || payload === null) return false
+  const { host, port, localPort } = payload as { host?: unknown, port?: unknown, localPort?: unknown }
+  // What a port to leave from may be is the broker's to say (../capabilities/chosen-endpoint.ts).
+  return typeof host === 'string' && typeof port === 'number' && (localPort === undefined || typeof localPort === 'number')
+}
+
+export function isRouterPortParams (payload: unknown): payload is RouterPortParams {
+  return typeof payload === 'object' && payload !== null && isOwnPort((payload as { port?: unknown }).port)
 }
 
 export function isNetSetNoDelayParams (payload: unknown): payload is NetSetNoDelayParams {
@@ -423,6 +324,25 @@ export function isNetCloseParams (payload: unknown): payload is NetCloseParams {
 export function isNetCancelParams (payload: unknown): payload is NetCancelParams {
   return typeof payload === 'object' && payload !== null &&
     typeof (payload as { requestId?: unknown }).requestId === 'string'
+}
+
+/** The longest address `orivon.fetch` takes, in characters (`OrivonFetch`'s doc in `contracts/fetch.ts`). */
+const FETCH_INPUT_MAX_CHARS = 2048
+
+/**
+ * One byte range as HTTP writes it: `bytes=0-99`, `bytes=100-` or `bytes=-500`, each number of at most fifteen digits (below
+ * 2^53). The reader sends this text as the request's `range` header as it is given, so nothing outside the grammar, and no
+ * control character, may pass this check.
+ */
+const FETCH_BYTE_RANGE = /^bytes=(?:\d{1,15}-\d{0,15}|-\d{1,15})$/
+
+/** Only `input`, `method` and `range` are read: any other key is ignored, and none of them can name an origin, a tab or a deadline. */
+export function isFetchOpenParams (payload: unknown): payload is FetchOpenParams {
+  if (typeof payload !== 'object' || payload === null || Array.isArray(payload)) return false
+  const { input, method, range } = payload as { input?: unknown, method?: unknown, range?: unknown }
+  if (typeof input !== 'string' || input.length > FETCH_INPUT_MAX_CHARS) return false
+  if (method !== undefined && method !== 'GET' && method !== 'HEAD') return false
+  return range === undefined || (typeof range === 'string' && FETCH_BYTE_RANGE.test(range))
 }
 
 export function isNetLookupParams (payload: unknown): payload is NetLookupParams {
@@ -468,6 +388,13 @@ export function envelopeId (value: unknown): string {
     : ''
 }
 
+/** A budget a timer can hold, or `NO_BUDGET` on a method that waits for a person or a wallet (`mayCarryNoBudget`); no other infinite or oversized number is a budget. */
+function isBudget (method: string, timeoutMs: unknown): boolean {
+  if (typeof timeoutMs !== 'number') return false
+  if (timeoutMs === NO_BUDGET) return mayCarryNoBudget(method)
+  return Number.isFinite(timeoutMs) && timeoutMs > 0 && timeoutMs <= MAX_TIMEOUT_MS
+}
+
 const ENVELOPE_KEYS: ReadonlySet<string> = new Set(['id', 'method', 'payload', 'timeoutMs'])
 /** Far longer than the ids the page's side makes. */
 const MAX_REQUEST_ID_LENGTH = 128
@@ -477,7 +404,5 @@ export function isRequestEnvelope (value: unknown): value is RequestEnvelope<unk
   // Kept whole while its call waits (./file-calls.ts), so it holds nothing beside its payload that could be large.
   if (!Object.keys(value).every((key) => ENVELOPE_KEYS.has(key))) return false
   const { id, method, timeoutMs } = value as { id?: unknown, method?: unknown, timeoutMs?: unknown }
-  return typeof id === 'string' && id.length <= MAX_REQUEST_ID_LENGTH && typeof method === 'string' &&
-    typeof timeoutMs === 'number' && Number.isFinite(timeoutMs) &&
-    timeoutMs > 0 && timeoutMs <= MAX_TIMEOUT_MS
+  return typeof id === 'string' && id.length <= MAX_REQUEST_ID_LENGTH && typeof method === 'string' && isBudget(method, timeoutMs)
 }

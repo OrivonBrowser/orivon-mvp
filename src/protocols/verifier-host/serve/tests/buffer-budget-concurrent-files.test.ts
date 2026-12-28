@@ -2,7 +2,7 @@
 // than one partition's share of the buffer budget, so every one of them must still be sent. A file larger than an app
 // may carry is answered as a mismatch without being read, and no way out of a request leaves its read in the line.
 
-import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { request } from 'node:https'
 import type { AddressInfo } from 'node:net'
 import type { Server } from 'node:https'
@@ -11,15 +11,20 @@ import { ResolutionError } from '../../../resolution/records.js'
 import type { DataGatherer, GatheredFile, MountedSite, NameResolver } from '../../../resolution/providers.js'
 import { ProtocolRegistry } from '../../../registry.js'
 import { defineProtocol } from '../../../protocol.js'
-import { ENS } from '../../../ens/descriptor.js'
-import { IPFS } from '../../../ipfs/descriptor.js'
-import { createIpfsAddressResolvers } from '../../../ipfs/address-resolver.js'
+import { ENS } from '../../../tests/ens-descriptor.js'
+import { IPFS, createIpfsAddressResolvers } from '../../../../packages/ipfs/reader/tests/ipfs-protocol.test-helpers.js'
 import { MAX_ASSET_BYTES } from '../../../../broker/policy/bundle-hash.js'
 import { DDOC_MISMATCH, EXPECT_LEAF_HEADER, FAILURE_HEADER } from '../../../../loader/fetch/content-root.js'
 import { leafOf } from '../../../../loader/leaf-hash.js'
 import { createRunCertificate } from '../certificate.js'
 import { createVerifierServer } from '../server.js'
-import { RoutedSites, Sites } from '../sites.js'
+import { RoutedSites } from '../routed-sites.js'
+import { routeDomains, routeNothing } from '../../../tests/name-router.test-helpers.js'
+import { rowOf, sitesOf } from './ipfs-row.test-helpers.js'
+import { ipfsContent } from '../../../resolution/tests/content-pointers.test-helpers.js'
+
+beforeEach(() => { routeDomains('eth') })
+afterEach(() => { routeNothing() })
 
 const ROOT = 'bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi'
 const FILE_BYTES = 24 * 1024 * 1024
@@ -93,23 +98,23 @@ function openFile (path: string, signal: AbortSignal | undefined): GatheredFile 
 
 const site: MountedSite = {
   gatherer: 'stub',
-  root: { kind: 'ipfs', cid: ROOT },
+  root: { identity: `cid:${ROOT}` },
   pointers: [],
   open: async (path, _range, signal) => openFile(path, signal),
   ddoc: () => ({ status: 'met', refusals: [] })
 }
-const record: NameRecord = { type: 'contenthash', pointer: { kind: 'ipfs', cid: ROOT }, provenance: { via: 'fixture' } }
+const record: NameRecord = { type: 'contenthash', pointer: ipfsContent(ROOT), provenance: { via: 'fixture' } }
 const resolver: NameResolver = { id: 'stub', namespaces: ['.eth'], resolve: async () => [record] }
 const gatherer: DataGatherer = { id: 'stub', supports: () => true, mount: async () => site }
 const registry = new ProtocolRegistry([
-  defineProtocol(ENS, { resolvers: [resolver], gatherers: [gatherer] }),
-  defineProtocol(IPFS, { resolvers: createIpfsAddressResolvers() })
+  defineProtocol(ENS, { resolvers: [resolver], sources: [rowOf(gatherer)] }),
+  defineProtocol(IPFS, { resolvers: createIpfsAddressResolvers({ resolveTxt: async () => { throw new Error('this test resolves no DNS name') } }) })
 ])
 
 let server: Server
 let port: number
 beforeAll(async () => {
-  server = createVerifierServer(registry, new RoutedSites(new Sites(registry), () => new Sites(registry)), createRunCertificate())
+  server = createVerifierServer(registry, new RoutedSites(sitesOf(registry), () => sitesOf(registry)), createRunCertificate())
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
   port = (server.address() as AddressInfo).port
 })

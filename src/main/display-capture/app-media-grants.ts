@@ -16,7 +16,7 @@ interface Denied {
 }
 
 export function createAppMediaGrants (deps: AppMediaGrantsDeps): AppMediaGrants {
-  /** What the person refused on the page a tab shows now: a page that asks again meets the same no until it loads again. */
+  /** What was refused without a pressed Deny (Escape, a closed question) on the page a tab shows now: a page that asks again meets the same no until it loads again. A pressed Deny is in the declined record and outlives the page. */
   const denied = new WeakMap<WebContents, Denied>()
 
   /** The tabs that already carry the navigation listener: one per tab, however often a page is refused. */

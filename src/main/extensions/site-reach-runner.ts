@@ -8,6 +8,17 @@ import { readExtensionFacts } from './extensions-view-runner.js'
 import { extensionsReachingOrigin } from './site-reach.js'
 import type { ExtensionSiteCandidate } from './site-reach.js'
 import type { InstalledExtension } from './registry.js'
+import { oneLine } from '../os/one-line.js'
+
+// An extension writes its own name, and a permission question has room for a name, not a paragraph.
+const MAX_NAME_LENGTH = 60
+
+/** An extension's name as one line of bounded length, so it cannot add lines of its own to a question. */
+function nameOnOneLine (name: string): string {
+  const line = oneLine(name)
+  if (line === '') return 'an unnamed extension'
+  return line.length > MAX_NAME_LENGTH ? `${line.slice(0, MAX_NAME_LENGTH)}...` : line
+}
 
 /** The one method this file needs off `ExtensionsApi` (`./extensions-
  * subsystem.js`) -- `Pick`, not the whole interface, the same narrowing
@@ -37,7 +48,7 @@ export async function extensionNamesForOrigin (
   const enabled = extensions.list().filter((entry) => entry.enabled)
   const candidates: ExtensionSiteCandidate[] = await Promise.all(enabled.map(async (entry) => {
     const facts = await readExtensionFacts(entry)
-    return { name: facts.resolvedName, hostPatterns: facts.manifestFacts?.hostPatterns ?? [] }
+    return { name: nameOnOneLine(facts.resolvedName), hostPatterns: facts.manifestFacts?.hostPatterns ?? [] }
   }))
   return extensionsReachingOrigin(origin, candidates, runsApart)
 }

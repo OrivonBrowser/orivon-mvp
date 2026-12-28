@@ -1,6 +1,6 @@
 // The names a tab set to a tunnel has to do with are proved, and read, through that tunnel or not at all: a `.eth` website it
 // opens for the first time (Orivon reads its manifest and tree beside the page, and keeps its files after the tab has gone
-// elsewhere), a name a page in it opens a WebSocket to, and one it asks the Web3 Score of. The gateway's name leads a direct request to a decoy that
+// elsewhere), a name a page in it opens a WebSocket to, and one it asks the Web3 Score of. The gateway's names and the DNS server's lead a direct request to a decoy that
 // serves the same sites, and the SOCKS5 fixture sends a tunnelled one to the real one, so each block is counted where it was asked.
 //
 //   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/app-behaviours/e2e-tab-tunnel-names.test.ts
@@ -10,8 +10,9 @@ import { afterAll, beforeAll, expect, it } from 'vitest'
 import type { ElectronApplication, Page } from 'playwright'
 import { startSocks5Fixture } from '../../src/broker/route/tests/socks5-fixture.test-helpers.js'
 import type { Socks5Fixture } from '../../src/broker/route/tests/socks5-fixture.test-helpers.js'
-import { startFixtureGateway } from '../apps/ipfs-gateway/gateway.mjs'
+import type { startFixtureGateway } from '../apps/ipfs-gateway/gateway.mjs'
 import { clickAddressBarRetrying } from '../support/e2e-helpers.js'
+import { ipfsGatewayEnv, startNamedGateway, tunnelGatewayNames } from '../support/ipfs-gateway-names.js'
 import { assertNoElectronSurvivors, closeElectron } from '../support/launch-electron.mjs'
 import { answerQuestion, stubNativeDialogs, waitQuestion } from '../support/question-support.js'
 import { launchShell, QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'
@@ -24,6 +25,7 @@ import { appManifest, grantApp } from './app-behaviour-support.js'
 import { giveProxy, newTab, openSite, website } from './tab-tunnel-support.js'
 import type { Website } from './tab-tunnel-support.js'
 
+/** The DNS server's name; the gateway's are the ones the reader declares. */
 const GATEWAY = 'gw.socks.test'
 const SITE = 'site.socks.test'
 /** The files of an app are kept this long after the person let it in: time for the tab to go elsewhere first. */
@@ -49,7 +51,7 @@ const lookupsAsked = (gateway: Gateway): number => gateway.requests.filter((requ
 beforeAll(async () => {
   const sites = { visited: await withDeclaredTree(APP_FILES), asked: page('asked about') }
   const options = { dnslinks: { 'linked.example': 'visited' } }
-  ;[decoy, real] = [await startFixtureGateway(sites, options), await startFixtureGateway(sites, options)]
+  ;[decoy, real] = [await startNamedGateway(sites, options), await startNamedGateway(sites, options)]
   site = await website((request, response) => {
     // The Web3 Score provider the person chose, which judges the website asked about. Orivon then reads that website's manifest.
     if (request.url?.startsWith('/score/') === true) {
@@ -69,7 +71,7 @@ beforeAll(async () => {
   const decoyPort = Number(new URL(decoy.url).port)
   socks = await startSocks5Fixture({
     preferAuth: true,
-    names: { [`${GATEWAY}:${String(decoyPort)}`]: { host: '127.0.0.1', port: Number(new URL(real.url).port) }, [`${SITE}:${String(site.port)}`]: { host: '127.0.0.1', port: site.port } }
+    names: { ...tunnelGatewayNames(real), [`${GATEWAY}:${String(decoyPort)}`]: { host: '127.0.0.1', port: Number(new URL(real.url).port) }, [`${SITE}:${String(site.port)}`]: { host: '127.0.0.1', port: site.port } }
   })
 }, 60_000)
 
@@ -84,7 +86,7 @@ async function start (): Promise<{ app: ElectronApplication, chrome: Page }> {
   const launched = await launchShell({
     env: {
       ORIVON_TEST_ETH_FIXTURES: JSON.stringify({ 'visited.eth': `ipfs://${real.roots['visited']}`, 'asked.eth': `ipfs://${real.roots['asked']}` }),
-      ORIVON_TEST_IPFS_GATEWAYS: `http://${GATEWAY}:${new URL(decoy.url).port}`,
+      ...ipfsGatewayEnv(decoy),
       ORIVON_TEST_DOH: `http://${GATEWAY}:${new URL(decoy.url).port}/dns-query`,
       ORIVON_TEST_BACKGROUND_PIN_DELAY_MS: String(KEEP_DELAY_MS)
     },
@@ -123,15 +125,15 @@ it('[app:tab-tunnel-proves-names-through-the-tunnel] a .eth website first opened
   }
 }, 2 * QA_TEST_TIMEOUT_MS)
 
-it('[app:tab-tunnel-proves-names-through-the-tunnel] an ipns:// name first opened in a tab set to a tunnel is asked of DNS-over-HTTPS through that tunnel only, by the page and by Orivon', async () => {
+it('[app:tab-tunnel-proves-names-through-the-tunnel] an ipns:// name first opened in a tab set to a tunnel is asked of DNS-over-HTTPS, and read, through that tunnel only', async () => {
   const { app, chrome } = await start()
   try {
     await giveProxy(app, chrome)
     const before = { decoy: lookupsAsked(decoy), real: lookupsAsked(real), blocks: blocksAsked(decoy) }
     await clickAddressBarRetrying(chrome, 'ipns://linked.example')
-    // The question comes once Orivon has proved the name again for the website's manifest.
-    await waitQuestion(app, 90_000)
-    await delay(1000)
+    expect((await waitForTab(chrome, { title: 'visited app' }, 90_000)).ok, 'the website shows').toBe(true)
+    // Time for what Orivon asks about the website once its page is there.
+    await delay(3000)
     expect(lookupsAsked(real) - before.real, 'the name was asked through the tunnel').toBeGreaterThan(0)
     expect({ lookups: lookupsAsked(decoy) - before.decoy, blocks: blocksAsked(decoy) - before.blocks }, 'and never directly').toEqual({ lookups: 0, blocks: 0 })
   } finally {

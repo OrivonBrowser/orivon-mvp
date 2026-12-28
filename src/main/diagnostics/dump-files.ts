@@ -31,12 +31,17 @@ export function listDumps (crashDumpsDir: string): DumpFile[] {
   return found
 }
 
-/** Deletes the dumps `dumpsToDelete` names, with the report file Crashpad keeps beside each. */
-export function pruneDumps (crashDumpsDir: string, nowMs: number): void {
-  for (const dump of dumpsToDelete(listDumps(crashDumpsDir), nowMs)) {
+/** Deletes dumps, with the report file Crashpad keeps beside each. */
+export function removeDumps (dumps: readonly DumpFile[]): void {
+  for (const dump of dumps) {
     rmSync(dump.path, { force: true })
     rmSync(dump.path.replace(/\.dmp$/, '.meta'), { force: true })
   }
+}
+
+/** Deletes the dumps `dumpsToDelete` names. */
+export function pruneDumps (crashDumpsDir: string, nowMs: number): void {
+  removeDumps(dumpsToDelete(listDumps(crashDumpsDir), nowMs))
 }
 
 /** The dump's bytes as standard base64, for a report. */

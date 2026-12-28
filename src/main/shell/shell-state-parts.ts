@@ -6,6 +6,7 @@ import { contain } from './contain.js'
 import { bookmarkedStatePart } from './bookmarks-bar/bar-state.js'
 import { contentBlockedStatePart } from './state/content-blocked.js'
 import { addressBarStatePart } from './state/address-bar.js'
+import { aiAgentStatePart } from './state/ai-agent.js'
 import { groupsStatePart } from './state/groups.js'
 import { downloadsStatePart } from './state/downloads.js'
 import { entryChangesStatePart } from './state/entry-changes.js'
@@ -13,8 +14,10 @@ import { extensionsStatePart } from './state/extensions.js'
 import { filesFailedStatePart } from './state/files-failed.js'
 import { fullScreenStatePart } from './state/full-screen.js'
 import { homeStatePart } from './state/home.js'
+import { integrationWaitStatePart } from './state/integration-wait.js'
 import { loginsStatePart } from '../passwords/logins-state.js'
 import { networksStatePart } from './state/networks.js'
+import { paymentsStatePart } from './state/payments.js'
 import { popupsBlockedStatePart } from './state/popups-blocked.js'
 import { sharingStatePart } from './state/sharing.js'
 import { shortcutsStatePart } from './state/shortcuts.js'
@@ -36,6 +39,7 @@ export interface ShellStatePart {
 /** One line per feature, alphabetical by name. */
 export const SHELL_STATE_PARTS: readonly ShellStatePart[] = [
   addressBarStatePart,
+  aiAgentStatePart,
   bookmarkedStatePart,
   contentBlockedStatePart,
   downloadsStatePart,
@@ -45,8 +49,10 @@ export const SHELL_STATE_PARTS: readonly ShellStatePart[] = [
   fullScreenStatePart,
   groupsStatePart,
   homeStatePart,
+  integrationWaitStatePart,
   loginsStatePart,
   networksStatePart,
+  paymentsStatePart,
   popupsBlockedStatePart,
   sharingStatePart,
   shortcutsStatePart,

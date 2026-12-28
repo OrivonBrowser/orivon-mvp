@@ -10,6 +10,7 @@ export function installSurfaceAttribution (
   /** False only where the object never enters a main world (the child host's preload): there is no page frame to attribute a call to, and no script but the preload's own can reach it. README.md's Design notes. */
   attributeCallers = true
 ): void {
+  'strict in the page'
   const builders = (target as Record<symbol, SurfaceBuilders>)[Symbol.for('orivon.surface-builders')] as SurfaceBuilders
   const { toOrivonError } = builders
 

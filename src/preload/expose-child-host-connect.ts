@@ -92,6 +92,19 @@ function requestHostPort (): Promise<MessagePort> {
   })
 }
 
+function typeOf (message: unknown): unknown {
+  return typeof message === 'object' && message !== null ? (message as { type?: unknown }).type : undefined
+}
+
+/**
+ * What a child's host would have said, had it lived to: one that ran was killed
+ * from outside, as Node reports it; one that never ran failed to start.
+ */
+function lostChild (started: boolean): unknown {
+  if (started) return { type: 'exit', code: null, signal: 'SIGKILL' }
+  return { type: 'failed', error: { name: 'Error', message: 'orivon: the child host went away', code: 'ENOEXEC' } }
+}
+
 /**
  * Builds the isolated-world closures `installChildrenBridge` hands to the
  * main world. Everything a raw `MessagePort` would have let the page do
@@ -115,6 +128,8 @@ export function buildChildrenBridge (): ChildrenPageBridge {
         // message. Only reset the cache if THIS attempt is still the
         // current one: a newer attempt's own 'close' must not clobber it.
         port.addEventListener('close', () => { if (hostPort === attempt) hostPort = undefined })
+        // Chromium raises 'close' only on a started port.
+        port.start()
         return port
       }).catch((error: unknown) => {
         if (hostPort === attempt) hostPort = undefined
@@ -133,12 +148,24 @@ export function buildChildrenBridge (): ChildrenPageBridge {
       const port = await connectedHostPort()
       const childId = String(nextChildId++)
       const { port1: local, port2: remote } = new MessageChannel()
-      local.onmessage = (event: MessageEvent) => { onMessage(event.data) }
+      let started = false
+      let over = false
+      local.onmessage = (event: MessageEvent) => {
+        const type = typeOf(event.data)
+        if (type === 'started') started = true
+        else if (type === 'exit' || type === 'failed') over = true
+        onMessage(event.data)
+      }
       // The host closes ITS end once the child is truly over (shim finding
       // 16); a host crash closes every per-child port it held the same way
       // (measured, orivon-shim/worker/host.ts's own header) -- either way,
-      // 'close' here is this child's own end of the story, always.
-      local.addEventListener('close', () => { children.delete(childId) })
+      // 'close' here is this child's own end of the story, always. A child
+      // the page did not kill and nobody reported as over was lost with its
+      // host, so the page is told.
+      local.addEventListener('close', () => {
+        if (!children.delete(childId) || over) return
+        onMessage(lostChild(started))
+      })
       local.start()
       children.set(childId, local)
       port.postMessage({ type: 'start-child', port: remote, start, extra: [] }, [remote])
@@ -173,6 +200,7 @@ export function installChildrenBridge (
   bridge: ChildrenPageBridge,
   target: object = typeof window === 'undefined' ? {} : window
 ): void {
+  'strict in the page'
   // ADR-0045's page-caller check, read from the slot `installOrivon` shares (an extension's
   // main-world script must not start, message or kill an app's children). Fail closed: no slot,
   // or no check in it, refuses every entry. Everything here stays inside this function's body.

@@ -1,7 +1,7 @@
 # `src/main/os/`: what the operating system is told about Orivon: links opened from other programs, the default-browser registration and its ask, launcher menus, shortcuts and sharing
 
-**What lives here.** The decisions and the runners of seven things, and `windows-store.ts` (what a Microsoft Store install is: its AUMID read from the folder it runs from, and the registry text that says whether a packaged handler is this one). A link another program hands to a running macOS
-app (`open-url.ts`: an http(s) address or an `orivon:open` link, read by `../launch/orivon-link.ts`), and a file the system hands it (`open-file.ts`: the open-file event joins the same queue as a second start's operands). Whether Orivon is the default browser and the call that makes it so (`default-browser.ts`, which on Linux also registers the three document types in `LINUX_DOCUMENT_TYPES`, its
+**What lives here.** The decisions and the runners of seven things, and `windows-store.ts` (what a Microsoft Store install is: its AUMID read from the folder it runs from, and the registry text that says whether a packaged handler is this one), and `windows-scheme-class.ts` (whether a scheme's registry key may be written over: only a key that is a URL scheme's, never a file type's). A link another program hands to a running macOS
+app (`open-url.ts`: an http(s) address, a link of a scheme an integration serves, or an `orivon:open` link, read by `../launch/orivon-link.ts` once the start has ended), and a file the system hands it (`open-file.ts`: the open-file event joins the same queue as a second start's operands). Whether Orivon is the default browser and the call that makes it so (`default-browser.ts`, which on Linux also registers the three document types in `LINUX_DOCUMENT_TYPES`, its
 runner, `os-domain.ts` for the Settings page). When Orivon asks to be the default browser (`default-browser-ask.ts`
 is the rule over three facts and the clock; `install-default-browser-ask.ts` looks at it every hour). The entries a
 dock or a taskbar shows for Orivon's icon (`launcher-tasks.ts`, `install-launcher-menu.ts`, set after the start, and
@@ -9,9 +9,9 @@ dock or a taskbar shows for Orivon's icon (`launcher-tasks.ts`, `install-launche
 `share-commands.ts`, `share-runner.ts`; `web-link.ts` is the rewrite Copy web link copies). What the clipboard gets when any address is copied from Orivon's own UI (`address-clipboard.ts`: the address as text, and as a link to its web form where it has one; `address-clipboard-runner.ts` is the write: `copyAddress` and `copyAddresses` reject when it fails, for the share commands, the address bar's copy and the QR sheet, which tell the person; `copyAddressLogged` and `copyAddressesLogged` log a failure for the menus and pages that wait for nothing). A site's shortcut: the file's text (`site-shortcut.ts`), where it is
 written (`site-shortcut-runner.ts`), and the sheet that asks for it (`shortcut-open.ts`, `shortcut-overlay.ts`,
 `shortcut-real.ts`). `menu-state.ts` says when the main menu greys those rows. `default-browser-test-seam.ts` is the
-recording host a test build uses in place of the system.
+recording host a test build uses in place of the system. `scheme-app.ts` is the call that makes Orivon the computer's app for the links of a scheme an integration serves, on the person's press alone, and `scheme-app-domain.ts` (wired by `scheme-app-runner.ts`) is what the Integrations page asks it through; `DESIGN.md` beside this file says why. `system-link-apps.ts` reads the program the system hands the links of a scheme to, which a protocol integration is asked about before it takes them into the browser, and `linux-link-handler.ts` is its Linux half (`xdg-mime` run apart from the main thread, the answer named by its desktop file's `Name`); a system that cannot answer rejects, and the caller counts the scheme as held. A test build reads pairs from its environment instead (`?` as a name stands in a system that cannot say, and no pairs stand in no program), so a run never depends on the machine.
 
-**Tied to Electron, in the runners and the installers.** `default-browser-runner.ts`, `share-runner.ts`, `address-clipboard-runner.ts`,
+**Tied to Electron, in the runners and the installers.** `default-browser-runner.ts`, `scheme-app-runner.ts`, `share-runner.ts`, `address-clipboard-runner.ts`,
 `shortcut-real.ts`, `windows-taskbar-real.ts`, `install-launcher-menu.ts` and `install-default-browser-ask.ts` import
 `electron` or a module bound to it; every other file takes what it needs through a host interface, so a unit test
 never touches the machine. `createDefaultBrowserCheck` and `askPlace` are the parts of the ask that a test drives.
@@ -25,6 +25,7 @@ go), [`../page-tools/toast.ts`](../page-tools/toast.ts), [`../launch/launch-cont
 [`../launch/peer-spawn.ts`](../launch/peer-spawn.ts) (the command that starts Orivon again, one home for it)
 and [`../launch/unpacked-app-image.ts`](../launch/unpacked-app-image.ts) (the AppRun a site shortcut starts an unpacked AppImage through),
 [`../../broker/adapters/atomic-write.ts`](../../broker/adapters/atomic-write.ts) (the ask's file).
+[`../integrations/scheme-holder.ts`](../integrations/scheme-holder.ts) (`scheme-app-runner.ts` words the program that holds a scheme as the questions do), [`../launch/orivon-link.ts`](../launch/orivon-link.ts) (which schemes a link may reach the browser by).
 
 **What it must never import.** [`../shell/tabs.ts`](../shell/tabs.ts) or [`../shell/tab-view.ts`](../shell/tab-view.ts).
 Nothing a page or a link supplies reaches a command line or a file path unvalidated.
@@ -75,12 +76,15 @@ control characters from the name (a line break would start a new line of the fil
 address. The places it writes come from the host, which a test points at a temporary directory.
 
 **Copy web link copies an address another browser opens, and is offered only where that differs from Copy link.** A `.eth`
-name (`ipfs://name.eth/x`, `ipns://name.eth`, or the plain `https://name.eth` shown before the network is learned)
-becomes `https://name.eth.limo/x`; an `ipfs://<cid>` becomes `https://<cidv1-base32>.ipfs.dweb.link/` (a CIDv0 is
-converted, since a subdomain is lowercase); an `ipns://<key>` becomes `https://<key>.ipns.dweb.link/`. Path, query
-and fragment are kept as written. A name or CID that cannot be one host label, a DNSLink domain, `bzz://`, Orivon
-pages and `file:` have no web link, and their row is not offered (greyed with the reason in the main menu). Nothing is
-requested: the address is only copied, and it says nothing of the page being verified, which only Orivon does. The
+name (`<scheme>://name.eth/x`, or the plain `https://name.eth` shown before the network is learned)
+becomes `https://name.eth.limo/x`, for a scheme that follows names and whose integration lists a host for its addresses;
+an address `<scheme>://<label>/x` of a scheme an integration serves becomes `https://<label>.<host>/x` with the first host
+that integration, while it is the one in use for the scheme, lists for it (`ProtocolIntegration.gateways`, read from
+`LINK_GATEWAY_TABLE`, never from the table that opens addresses as names). Path, query and fragment are kept as written.
+The label is built into a fixed `https://` address through the URL parser, and only a name that is one lower-case DNS label of
+at most 63 characters has one: a name in another spelling (an upper-case or a legacy form of an identifier) or with a dot (a domain written as the name), a scheme
+with no host listed, Orivon pages and `file:` have no web link, and their row is not offered (greyed with the reason in the
+main menu). Nothing is requested: the address is only copied, and it says nothing of the page being verified, which only Orivon does. The
 tab menu, the main menu and a link's right-click menu carry it, labelled `WEB_LINK_LABEL`.
 
 **Email link asks first.** The address and the title are a page's words. They are percent-encoded into a `mailto:`

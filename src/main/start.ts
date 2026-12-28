@@ -3,6 +3,7 @@ import { stopStartupProfile } from './startup/startup-profile-runner.js'
 import { app, dialog } from 'electron'
 import { createRequire } from 'node:module'
 import { settleCompileCacheLater, startCompileCache } from './launch/compile-cache.js'
+import { createFatalExit } from './startup/fatal-exit.js'
 import { loadShippedCode } from './launch/shipped-code.js'
 import { startLaunch } from './launch/start-launch.js'
 import { sayCannotWrite } from './launch/unwritable-profile.js'
@@ -11,21 +12,28 @@ import { markStartup, noteStartupCompiled, onStartupLine } from './startup/start
 // The process entry. It reads nothing but the launch code, so a second start of a profile that is already open asks
 // for the single-instance lock and exits before the rest of the browser (index.ts, most of this build) is loaded:
 // loading it is about half of what such a start costs. Imports here stay within electron, node:module,
-// launch/start-launch.js, launch/unwritable-profile.js, launch/compile-cache.js, launch/shipped-code.js, the start-up marks and the start-up
-// profile, which load nothing unless asked (tests/start.test.ts holds that).
+// launch/start-launch.js, launch/unwritable-profile.js, launch/compile-cache.js, launch/shipped-code.js, the fatal exit, the start-up marks and the
+// start-up profile, which load nothing unless asked (tests/start.test.ts holds that).
 
-// The browser's crash recorder, handed over once index.js is loaded; an error before that has no record.
-let onFatal: ((kind: string, error: unknown) => void) | undefined
+// The browser's crash recorder, handed over once index.js is loaded; an error before that has no record. What it returns is what the browser stops before the process ends.
+let onFatal: ((kind: string, error: unknown) => Promise<void> | void) | undefined
+
+const endProcess = createFatalExit({ exit: () => { app.exit(1) }, later: (run, ms) => { setTimeout(run, ms) } })
 
 // An uncaught main-process error is logged and the process exits. Electron's default is a modal error dialog, which
 // keeps its process alive until someone clicks it: on an unattended run, a window left on the screen and a process
 // tree that never exits. Registered above every other statement, because a throw before this line still gets the
 // dialog. Nothing is hidden: the error is printed in full, and the non-zero exit is what a test runner reads.
+let ending = false
 function exitOnUncaught (kind: string, error: unknown): void {
   console.error(`[orivon] ${kind} in the main process:`, error)
-  // The crash record the next start offers a report for.
-  try { onFatal?.(kind, error) } catch { /* the exit below must happen whatever this does */ }
-  app.exit(1)
+  // The first error is the one that is recorded and the one the exit waits on; what follows it while the process ends is only printed.
+  if (ending) return
+  ending = true
+  // The crash record the next start offers a report for, and the integration hosts stopped: an exit that leaves them running can end in a segmentation fault (startup/fatal-exit.ts).
+  let stopping: Promise<void> | void = undefined
+  try { stopping = onFatal?.(kind, error) } catch { /* the exit below must happen whatever this does */ }
+  endProcess(stopping)
 }
 
 process.on('uncaughtException', (error) => { exitOnUncaught('uncaught exception', error) })

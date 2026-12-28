@@ -2,7 +2,6 @@
 
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { setTabTunnelSource, tabKindShowing } from '../../route/tab-tunnel.js'
-import type { TunnelKind } from '../../route/route-state.js'
 import { createFirstVisit } from '../first-visit.js'
 import { bundle, depsOf, harness, LATE, present, settled } from './first-visit.test-helpers.js'
 
@@ -10,8 +9,8 @@ afterEach(() => { setTabTunnelSource(undefined) })
 
 describe('the reads of a first visit', () => {
   it.each([['socks5', undefined, 'socks5'], ['own', 'socks5', undefined]] as const)('leave by the way of the page the visit is in (%s) while tabs show the site otherwise, the download after its answer too', async (way, shown, expected) => {
-    let showing: TunnelKind | undefined = way === 'own' ? undefined : way
-    setTabTunnelSource({ choiceOfContents: () => undefined, kindShowing: () => showing })
+    let showing: string | undefined = way === 'own' ? undefined : way
+    setTabTunnelSource({ choiceOfContents: () => undefined, choiceOfPage: () => undefined, isInTab: () => true, kindShowing: () => showing, choiceShowing: () => undefined } as Parameters<typeof setTabTunnelSource>[0])
     const h = harness()
     const ways: Array<string | undefined> = []
     vi.mocked(h.loader.fetchForInstall).mockImplementation(async () => { ways.push(tabKindShowing(h.origin)); return bundle(h.origin) })

@@ -133,4 +133,57 @@ describe('carryHistory', () => {
       expect(to.loadURL).toHaveBeenCalledExactlyOnceWith('https://app.example/')
     })
   })
+
+  describe('an address that has committed, loaded again with the referrer its first load carried', () => {
+    const referrer = { url: 'https://a.example/', policy: 'default' as const }
+    const loading = (): { wc: WebContents, loadURL: ReturnType<typeof vi.fn>, calls: string[], restore: ReturnType<typeof vi.fn> } => {
+      const loadURL = vi.fn(async () => {})
+      const made = contents()
+      return { wc: Object.assign(made.wc, { loadURL }), loadURL, calls: made.calls, restore: made.restore }
+    }
+    const pages = [{ url: 'https://a.example/1', title: 'One' }, { url: 'https://b.example/2', title: 'Two' }, { url: 'https://c.example/3', title: 'Three' }]
+
+    it('carries the pages before it and loads it last, a restored entry having no referrer to send', () => {
+      const to = loading()
+      expect(carryHistory(contents(pages, 2).wc, to.wc, 'https://c.example/3', undefined, referrer)).toBe(true)
+      expect(to.restore).toHaveBeenCalledExactlyOnceWith({ entries: [{ url: 'https://a.example/1', title: 'One' }, { url: 'https://b.example/2', title: 'Two' }], index: 1 })
+      expect(to.loadURL).toHaveBeenCalledExactlyOnceWith('https://c.example/3', { httpReferrer: referrer })
+      expect(to.calls).toEqual(['stop', 'restore'])
+    })
+
+    it('leaves the shell\'s own pages out of what it carries before it', () => {
+      const to = loading()
+      const list = [{ url: 'https://a.example/1', title: 'One' }, DASHBOARD, { url: 'https://c.example/3', title: 'Three' }]
+      expect(carryHistory(contents(list, 2).wc, to.wc, 'https://c.example/3', undefined, referrer)).toBe(true)
+      expect(to.restore).toHaveBeenCalledExactlyOnceWith({ entries: [{ url: 'https://a.example/1', title: 'One' }], index: 0 })
+    })
+
+    it('carries nothing for the first page of a tab: the caller loads it with the referrer in a view of its own', () => {
+      const to = loading()
+      expect(carryHistory(contents([pages[2] as { url: string, title: string }], 0).wc, to.wc, 'https://c.example/3', undefined, referrer)).toBe(false)
+      expect(to.calls).toEqual([])
+      expect(to.loadURL).not.toHaveBeenCalled()
+    })
+
+    it('carries nothing when only shell pages come before it', () => {
+      const to = loading()
+      expect(carryHistory(contents([DASHBOARD, pages[2] as { url: string, title: string }], 1).wc, to.wc, 'https://c.example/3', undefined, referrer)).toBe(false)
+      expect(to.calls).toEqual([])
+    })
+
+    it('restores the whole list and reloads the entry when pages lie after it, which have no new load to take their place', () => {
+      const to = loading()
+      expect(carryHistory(contents(pages, 1).wc, to.wc, 'https://b.example/2', undefined, referrer)).toBe(true)
+      expect(to.restore).toHaveBeenCalledExactlyOnceWith({ entries: pages, index: 1 })
+      expect(to.calls).toEqual(['stop', 'restore', 'reload'])
+      expect(to.loadURL).not.toHaveBeenCalled()
+    })
+
+    it('restores the whole list as before when the caller has no referrer', () => {
+      const to = loading()
+      expect(carryHistory(contents(pages, 2).wc, to.wc, 'https://c.example/3')).toBe(true)
+      expect(to.restore).toHaveBeenCalledExactlyOnceWith({ entries: pages, index: 2 })
+      expect(to.calls).toEqual(['stop', 'restore', 'reload'])
+    })
+  })
 })

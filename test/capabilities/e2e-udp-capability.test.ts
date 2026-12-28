@@ -37,7 +37,8 @@ import { join } from 'node:path'
 import { assertNoElectronSurvivors, launchElectron } from '../support/launch-electron.mjs'
 import {
   ADDRESS_BAR_STABLE_TIMEOUT_MS, clickAddressBarRetrying, closeElectronApp, forwardOutput, killChild, runPhase,
-  waitForAddressBarStable, waitForTcpReady
+  waitForAddressBarStable, waitForTcpReady,
+  shellWindowCount
 } from '../support/e2e-helpers.js'
 import {
   evaluateRetrying, findChrome, findViewShowing, HERMETIC_RESOLVER, waitFor, waitForTab
@@ -134,9 +135,9 @@ it('Phase 1: window.orivon.net.udpBind exists on a real page and is correctly de
   await runPhase('Phase 1 (udp)', async (check) => {
     const app = await launchElectron({ appPath: '.', args: [HERMETIC_RESOLVER] })
     try {
-      const windowsReady = await waitFor(() => app.windows().length === 2)
+      const windowsReady = await waitFor(async () => await shellWindowCount(app) === 2)
       check('the real shell reaches its launch-time window count', windowsReady,
-        windowsReady ? undefined : `saw ${String(app.windows().length)} window(s)`)
+        windowsReady ? undefined : `saw ${String(await shellWindowCount(app))} window(s)`)
 
       const chrome = findChrome(app)
       const addressBarStable = await waitForAddressBarStable(chrome)
@@ -290,7 +291,7 @@ it('Phase 2: the real broker binds a real UDP socket, round-trips a datagram, an
       const afterRefusal = await socket.send({
         data: new TextEncoder().encode(payload), address: HOST, port: UDP_ECHO_PORT, family: 'IPv4'
       })
-      check('the socket still works after a refused datagram -- one excluded peer must not end a swarm (A87)',
+      check('the socket still works after a refused datagram -- one excluded peer must not end the exchange with the other peers (A87)',
         afterRefusal.sent, JSON.stringify(afterRefusal))
       const echoedAgain = await readOneDatagram(socket.readable)
       check('and it still round-trips real bytes afterwards',

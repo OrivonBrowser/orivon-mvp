@@ -7,15 +7,16 @@ import type { ElectronApplication, Page } from 'playwright'
 import { afterAll, beforeAll, expect, it } from 'vitest'
 import { assertNoElectronSurvivors, closeElectron, mainOutput } from '../support/launch-electron.mjs'
 import { clickAddressBarRetrying } from '../support/e2e-helpers.js'
+import { focusedContents } from '../support/focus-helpers.js'
 import { hoverWithoutPage, html, launchShell, startServer, visit } from '../support/qa-helpers.js'
 import type { FixtureServer } from '../support/qa-helpers.js'
 import { ABSENCE_SETTLE_MS, delay, findViewShowing, popoverShown, tabIds, waitFor, waitForTab } from '../support/smoke-helpers.mjs'
+import { seedFixtureProtocol } from '../integrations/seed-support.js'
 
 const TEST_TIMEOUT_MS = 90_000
 const LONG_PATH = `/${'long-segment/'.repeat(80)}`
 /** What a page can make of its host: its beginning reads as a bank's, its end is what it is. */
 const SPOOF_HOST = `www.paypal.com.${'a'.repeat(50)}.${'b'.repeat(50)}.evil.example`
-const CID = 'bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi'
 /** A little longer than the time a bubble holds the corner it dodged to. */
 const SIDE_GRACE_WAIT_MS = 2000
 
@@ -29,7 +30,7 @@ const PAGE = (name: string): string => `<!doctype html><title>${name}</title>
 <a id="long" href="${LONG_PATH}" style="position:fixed;left:300px;top:300px">long link</a>
 <a id="spoof" href="https://${SPOOF_HOST}/login" style="position:fixed;left:600px;top:100px">spoof link</a>
 <a id="userinfo" href="https://accounts.google.com@evil.example/" style="position:fixed;left:600px;top:200px">userinfo link</a>
-<a id="ipfs" href="https://${CID}.ipfs.orivon/a" style="position:fixed;left:600px;top:300px">ipfs link</a>
+<a id="claimed" href="https://hello.fixproto.orivon/a" style="position:fixed;left:600px;top:300px">claimed link</a>
 <a id="corner" href="/${name}/corner-link" style="position:fixed;left:0;bottom:0;width:260px;height:80px;background:#cde">corner</a>
 <input id="field" style="position:fixed;left:300px;top:400px">
 </body>`
@@ -113,8 +114,12 @@ const bottom = (box: Box): number => box.y + box.height
 const right = (box: Box): number => box.x + box.width
 
 /** The window as the owner uses it: maximized first, then a page loaded, then the pointer on a link. */
-async function launchMaximized (): Promise<{ app: ElectronApplication, chrome: Page, tab: Page, url: string }> {
-  const { app, chrome } = await launchShell({ env: { PULSE_SERVER: 'unix:/nonexistent' }, args: ['--alsa-output-device=null'] })
+async function launchMaximized (options: { readonly protocolAdded?: true } = {}): Promise<{ app: ElectronApplication, chrome: Page, tab: Page, url: string }> {
+  const { app, chrome } = await launchShell({
+    env: { PULSE_SERVER: 'unix:/nonexistent' },
+    args: ['--alsa-output-device=null'],
+    ...(options.protocolAdded === true ? { seedProfile: (dir: string) => { seedFixtureProtocol(dir) } } : {})
+  })
   await app.evaluate(({ BaseWindow }) => { BaseWindow.getAllWindows()[0]?.maximize() })
   await delay(600)
   const url = `${server.origin}/one`
@@ -241,15 +246,15 @@ it('cuts the path of a long address, not its host, inside a bubble of at most 60
 }, TEST_TIMEOUT_MS)
 
 it('reads an address as the address bar does, and keeps the end of a long host in view', async () => {
-  const { app, tab } = await launchMaximized()
+  const { app, tab } = await launchMaximized({ protocolAdded: true })
   try {
     // The name before an @ is not shown: it reads as the host.
     await tab.hover('#userinfo')
     expect((await bubbleUp(app, 'https://evil.example/')).rect.width).toBeGreaterThan(0)
 
-    // A link on a site from IPFS reads as its ipfs address, not the host that serves it.
-    await tab.hover('#ipfs')
-    await bubbleUp(app, `ipfs://${CID}/a`)
+    // A link on a site a protocol integration serves reads as that protocol's address, not the host that serves it.
+    await tab.hover('#claimed')
+    await bubbleUp(app, 'fixproto://hello/a')
 
     // A host too long for the room loses its middle, never its end.
     await tab.hover('#spoof')
@@ -373,7 +378,7 @@ it('does not close an open menu, lies under it, and leaves the keyboard in the p
     await tab.click('#field')
     await chrome.click('#menu')
     expect(await waitFor(async () => await popoverShown(app, 'overlay=menu'))).toBe(true)
-    const focusedBefore = await app.evaluate(({ webContents }) => webContents.getAllWebContents().find((wc) => wc.isFocused())?.id)
+    const focusedBefore = (await focusedContents(app))[0]?.id
 
     await tab.hover('#top')
     await bubbleUp(app, `${server.origin}/one/top-link`)
@@ -387,7 +392,7 @@ it('does not close an open menu, lies under it, and leaves the keyboard in the p
     expect(menuIndex).toBeGreaterThan((await bubbleView(app))?.index ?? Number.POSITIVE_INFINITY)
     // The keyboard is where it was: in the page's field, never in the bubble.
     expect(await tab.evaluate(() => document.activeElement?.id)).toBe('field')
-    expect(await app.evaluate(({ webContents }) => webContents.getAllWebContents().find((wc) => wc.isFocused())?.id)).toBe(focusedBefore)
+    expect((await focusedContents(app))[0]?.id).toBe(focusedBefore)
     expect(await app.evaluate(({ webContents }) => webContents.getAllWebContents().find((wc) => wc.getURL().includes('overlay=link-status'))?.isFocused())).toBe(false)
 
     // The menu closes as it always did, and the bubble still works after it.

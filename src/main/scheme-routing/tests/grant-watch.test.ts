@@ -1,11 +1,23 @@
-import { describe, expect, it } from 'vitest'
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterEach, describe, expect, it } from 'vitest'
+import { askEachTimeRow } from '../../integrations/builtins/link-schemes.js'
+import { createIntegrationsService } from '../../integrations/integrations-service.js'
 import { forgetChoicesWhenGrantEnds } from '../grant-watch.js'
 import { SchemeChoices } from '../scheme-choices.js'
 
 const APP = 'https://torrent.example'
 
-function setup (state: { live?: boolean, registered?: boolean, persisted?: 'grants' | 'record-only' | 'none' } = {}) {
-  const choices = new SchemeChoices(null)
+const dirs: string[] = []
+afterEach(() => { for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true }) })
+
+function setup (state: { live?: boolean, registered?: boolean, persisted?: 'grants' | 'record-only' | 'none', inRegistry?: boolean } = {}) {
+  const dir = mkdtempSync(join(tmpdir(), 'orivon-grant-watch-'))
+  dirs.push(dir)
+  const service = createIntegrationsService({ userData: dir, privateSession: false, log: () => {} })
+  service.seedBuiltIns(['magnet', 'bitcoin'].map(askEachTimeRow))
+  const choices = new SchemeChoices(state.inRegistry === true ? service : null)
   choices.set('magnet', APP)
   choices.set('bitcoin', APP)
   choices.set('mailto', 'https://mail.example')
@@ -50,6 +62,25 @@ describe('forgetChoicesWhenGrantEnds', () => {
     status.live = false
     status.registered = false
     status.persisted = 'none'
+    fire(APP)
+    expect(choices.get('magnet')).toBe(APP)
+  })
+})
+
+describe('forgetChoicesWhenGrantEnds over the registry', () => {
+  it('takes every scheme the app was default for back to asking each time, and the row the choice made goes with it', () => {
+    const { choices, status, fire } = setup({ inRegistry: true })
+    expect(choices.schemesOf(APP).sort()).toEqual(['bitcoin', 'magnet'])
+    status.live = false
+    status.persisted = 'record-only'
+    fire(APP)
+    expect(choices.schemesOf(APP)).toEqual([])
+    expect(choices.get('mailto')).toBe('https://mail.example')
+    expect(choices.get('magnet')).toBeUndefined()
+  })
+
+  it('keeps the default while the app holds a grant', () => {
+    const { choices, fire } = setup({ inRegistry: true })
     fire(APP)
     expect(choices.get('magnet')).toBe(APP)
   })

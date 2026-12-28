@@ -26,6 +26,7 @@ async function ask (adapter: boolean): Promise<boolean> {
  * compartments scuttle their globals (LavaMoat) still gets its answer.
  */
 function wrapRequestAdapter (askMain: (adapter: boolean) => Promise<unknown>): void {
+  'strict in the page'
   // The interface exists for a secure context only: an insecure page and a blank page have none, and nothing to wrap.
   if (typeof GPU === 'undefined') return
   const owner = GPU.prototype

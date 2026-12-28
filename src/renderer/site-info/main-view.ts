@@ -1,14 +1,19 @@
 import type { SiteInfo, SiteCapabilityRow } from '../../main/permissions/site-info.js'
 import type { SiteTrust } from '../../main/browsing/site-trust.js'
-import { createSwitch } from './switch.js'
+import { createSwitch, grantRow } from '../pages/shared/grant-rows.js'
 import { plainPath } from '../pages/shared/plain-path.js'
 import { chevronIcon } from './icons.js'
 import { paintShield, web3Shield } from '../web3-shield.js'
-import { grantIcon } from '../grant-icons.js'
+import { providerMarks } from './marks-view.js'
 import { renderSitePermissions } from './permissions-view.js'
 import type { PermissionsCallbacks, PermissionsModel } from './permissions-view.js'
-import { homeLine, originHost } from '../../trust/domain-binding.js'
+import { homeLine, originHost } from '../../trust/home-line.js'
+import { mixWords, shortName } from '../../trust/mix-words.js'
+import { blockedLine } from '../../trust/filter-words.js'
+import { warningLine } from '../../trust/warning-words.js'
 import { renderUpdateCard } from './update-card.js'
+import { renderLoadedFrom } from './loaded-from.js'
+import { bringsWords, summaryWords, usesOn } from './uses-model.js'
 
 // The site-info popup's main page -- Chrome's own layout (a connection
 // row, then one switch per permission the site actually asked for), with
@@ -36,58 +41,84 @@ export interface MainPageCallbacks {
   readonly onApplyUpdate: (cid: string) => void
   readonly onOpenHome: () => void
   readonly onOpenSupport: () => void
+  readonly onOpenLoadFrom: () => void
+  readonly onUseMyOrder: () => void
+  readonly onOpenUses: () => void
   readonly permissions: PermissionsCallbacks
 }
 
-function connectionLabel (connection: SiteTrust['connection']): string {
+/** `httpsOrigin`: an `insecure` connection under an https origin can only be a page the verifier fetched over plain HTTP. */
+export function connectionLabel (connection: SiteTrust['connection'], httpsOrigin: boolean): string {
   switch (connection) {
     case 'cached': return 'Running from local cache, pinned'
     case 'secure': return 'Connection is secure'
-    case 'insecure': return 'Connection is not secure'
+    case 'insecure': return httpsOrigin ? 'Connection is not secure: this page came over plain HTTP' : 'Connection is not secure'
   }
+}
+
+/** The certificate is Orivon's own for a name the verifier serves, so a page that came over plain HTTP has none to show. */
+export function showsCertificate (origin: string, trust: SiteTrust | null): boolean {
+  return origin.startsWith('https://') && trust?.connection !== 'insecure'
+}
+
+/** A piece of the glance line. `amber` marks the words that say providers judged different levels. */
+export interface GlancePart {
+  readonly text: string
+  readonly amber?: true
 }
 
 /** One short line naming the displayed Website level and Delivery level;
  * per-app connections are never observed, so they stay `?`
  * (`src/trust/README.md`). Names a developer override, a provider's
  * judgement, or a DDOC counted only in developer mode, rather than letting
- * any of them read as observed (ADR-0006). */
-function trustGlance (trust: SiteTrust | null): string {
-  if (trust === null) return 'Web3 Score'
+ * any of them read as observed (ADR-0006). Right of the level it says who
+ * judged it: the one provider, or the provider shown with how many agree, or
+ * in amber how many of those that judged say another level, which it also
+ * says when the level shown is one this browser observes that the first
+ * provider happens to share. */
+export function trustGlance (trust: SiteTrust | null): readonly GlancePart[] {
+  if (trust === null) return [{ text: 'Web3 Score' }]
   const overridden = trust.levelOverride !== undefined || trust.deliveryOverride !== undefined
-  const judgedBy = trust.judgedShown && trust.judged.status === 'judged' ? ` (judged by ${trust.judged.provider.name})` : ''
-  const glance = `Web3 Score · Website L${String(trust.displayedLevel)}${judgedBy} · Delivery D${String(trust.displayedDelivery)} · Connections ?`
-  if (overridden) return `${glance} (developer override)`
-  return trust.ddoc.status === 'local-dev' ? `${glance} (developer mode)` : glance
+  const byProvider = trust.judgedShown && trust.judged.status === 'judged'
+  const agreesWithShown = trust.judged.status === 'judged' && trust.levelOverride === undefined && trust.mix.shown?.level === trust.displayedLevel
+  const mixed = byProvider || agreesWithShown ? mixWords(trust.mix) : undefined
+  const words = byProvider || mixed?.differs === true ? mixed : undefined
+  const judgedBy = byProvider && words === undefined ? ` (judged by ${shortName(trust.judged.provider.name)})` : ''
+  const before = `Web3 Score · Website L${String(trust.displayedLevel)}${judgedBy}`
+  const suffix = overridden ? ' (developer override)' : trust.ddoc.status === 'local-dev' ? ' (developer mode)' : ''
+  const after = ` · Delivery D${String(trust.displayedDelivery)} · Connections ?${suffix}`
+  if (words === undefined) return [{ text: `${before}${after}` }]
+  return words.differs
+    ? [{ text: `${before} · ` }, { text: words.text, amber: true }, { text: after }]
+    : [{ text: `${before} · ${words.text}${after}` }]
 }
 
-/** `kind` is a sibling appended BEFORE `.row-message`, never inside it --
- * matching `../settings/permissions-view.ts`'s own row icon. */
-function row (kind: Parameters<typeof grantIcon>[0], message: string, warning: boolean, control: HTMLElement): HTMLElement {
-  const li = document.createElement('li')
-  li.className = 'row'
-  li.classList.toggle('warning', warning)
-  const text = document.createElement('span')
-  text.className = 'row-message'
-  text.textContent = message
-  li.append(grantIcon(kind), text, control)
-  return li
+/** The red line under the glance when any provider warns about the page: the first warning, named by its provider, and how many more follow. Never softened by a level, a developer override or a mix that agrees. */
+export function warningGlance (trust: SiteTrust | null): string | undefined {
+  return trust === null ? undefined : warningLine(trust.mix.warnings)
 }
 
-/** An app that asked for permissions and was never let in: what that means for the page, and the way back to the question. */
-function renderReviewCard (onReview: () => void): HTMLElement {
+/** A Web3site that asked for permissions and was never let in: what that means for the page, and the way back to the question. */
+function renderReviewCard (codes: readonly string[], onReview: () => void): HTMLElement {
   const card = document.createElement('div')
   card.className = 'review-card'
   const text = document.createElement('p')
   text.className = 'review-text'
-  text.textContent = 'This site is an app that asked for permissions. They are not granted, so parts of it may not work.'
+  text.textContent = 'This Web3site asked for permissions. They are not granted, so parts of it may not work.'
+  card.append(text)
+  if (codes.length > 0) {
+    const asks = document.createElement('p')
+    asks.className = 'review-text review-codes'
+    asks.textContent = `It also asks to use: ${codes.join(', ')}`
+    card.append(asks)
+  }
   const button = document.createElement('button')
   button.type = 'button'
   button.id = 'review-permissions'
   button.className = 'btn-primary'
   button.textContent = 'Review permissions'
   button.addEventListener('click', onReview)
-  card.append(text, button)
+  card.append(button)
   return card
 }
 
@@ -109,7 +140,7 @@ function localFileNote (): HTMLElement {
   label.textContent = 'Local file'
   const glance = document.createElement('span')
   glance.className = 'connection-glance'
-  glance.textContent = 'Orivon cannot check files on your computer: no Web3 Score, no pinned copy.'
+  glance.textContent = 'Orivon cannot check files on your computer: no Web3 Score, and it cannot be kept offline.'
   note.append(label, glance)
   return note
 }
@@ -156,7 +187,7 @@ export function renderMainPage (
     }
   }
   container.append(header)
-  if (info.notLetIn !== undefined) container.append(renderReviewCard(callbacks.onReviewPermissions))
+  if (info.notLetIn !== undefined) container.append(renderReviewCard(info.notLetInCodes ?? [], callbacks.onReviewPermissions))
   if (info.update !== undefined) container.append(renderUpdateCard(info.update, updateFailure, { onApply: callbacks.onApplyUpdate }))
 
   if (isFile) {
@@ -172,18 +203,37 @@ export function renderMainPage (
     connectionText.className = 'connection-text'
     const connectionLabelEl = document.createElement('span')
     connectionLabelEl.className = 'connection-label'
-    connectionLabelEl.textContent = trust === null ? 'Web3 Score' : connectionLabel(trust.connection)
+    connectionLabelEl.textContent = trust === null ? 'Web3 Score' : connectionLabel(trust.connection, info.origin.startsWith('https://'))
     const connectionGlanceEl = document.createElement('span')
     connectionGlanceEl.className = 'connection-glance'
-    connectionGlanceEl.textContent = trustGlance(trust)
+    connectionGlanceEl.append(...trustGlance(trust).map((part) => {
+      if (part.amber !== true) return document.createTextNode(part.text)
+      const differs = document.createElement('span')
+      differs.className = 'mix-differs'
+      differs.textContent = part.text
+      return differs
+    }))
     connectionText.append(connectionLabelEl, connectionGlanceEl)
+    const warned = warningGlance(trust)
+    if (warned !== undefined) {
+      const warning = document.createElement('span')
+      warning.className = 'connection-warning'
+      warning.textContent = warned
+      connectionText.append(warning)
+    }
+    const marks = providerMarks(trust)
+    if (marks !== undefined) connectionText.append(marks)
     connectionRow.append(connectionText, chevronIcon())
     connectionRow.addEventListener('click', callbacks.onOpenWeb3)
     container.append(connectionRow)
   }
 
+  // Which source loaded the page, for a page the verifier served.
+  const loadedFrom = isFile ? undefined : renderLoadedFrom(trust, { onOpenLoadFrom: callbacks.onOpenLoadFrom, onUseMyOrder: callbacks.onUseMyOrder })
+  if (loadedFrom !== undefined) container.append(loadedFrom)
+
   // The certificate only exists for a page that came over https.
-  if (info.origin.startsWith('https://')) {
+  if (showsCertificate(info.origin, trust)) {
     const certificateRow = document.createElement('button')
     certificateRow.type = 'button'
     certificateRow.className = 'nav-row certificate-row'
@@ -201,12 +251,22 @@ export function renderMainPage (
     container.append(nameLine)
   }
 
+  const blocked = blockedLine(info.blockedByLists)
+  if (blocked !== undefined) {
+    const blockedEl = document.createElement('p')
+    blockedEl.className = 'blocked-line'
+    blockedEl.textContent = blocked
+    container.append(blockedEl)
+  }
+
   container.append(document.createElement('hr'))
 
-  if (info.capabilityRows.length === 0 && permissions === null) {
+  const brings = info.brings?.length ?? 0
+  const widgets = info.brings?.filter((row) => row.widget === true).length ?? 0
+  if (info.capabilityRows.length === 0 && permissions === null && info.uses.length === 0 && brings === 0) {
     const empty = document.createElement('p')
     empty.className = 'empty-state'
-    empty.textContent = isFile ? "This file hasn't been allowed to use Orivon permissions." : "This site hasn't asked for any permissions."
+    empty.textContent = isFile ? "This file hasn't been allowed to use Orivon permissions." : 'No permissions are set for this site.'
     container.append(empty)
   } else {
     const list = document.createElement('ul')
@@ -214,11 +274,11 @@ export function renderMainPage (
     for (const capRow of info.capabilityRows) {
       const on = staged.get(capRow.capability) ?? capRow.on
       const control = createSwitch(on, !capRow.on && !capRow.canTurnOn, (next) => { callbacks.onToggle(capRow.capability, next) })
-      const li = row(capRow.capability, capRow.message, capRow.warning, control)
+      const li = grantRow(capRow.capability, capRow.message, capRow.warning, control, capRow.detail)
       if (pendingStaleCapabilities.has(capRow.capability)) {
         const note = document.createElement('span')
         note.className = 'row-note'
-        note.textContent = "This app's request changed -- try again"
+        note.textContent = "This Web3site's request changed -- try again"
         li.append(note)
       }
       list.append(li)
@@ -236,6 +296,19 @@ export function renderMainPage (
     }
   }
 
+  // What the site borrows from the browser by standard code, and what it brings of its own: one row that leads to the page with a switch for each.
+  if (info.uses.length > 0 || brings > 0) {
+    const usesRow = document.createElement('button')
+    usesRow.type = 'button'
+    usesRow.id = 'uses-summary'
+    usesRow.className = 'nav-row'
+    const usesLabel = document.createElement('span')
+    usesLabel.textContent = info.uses.length > 0 ? summaryWords(usesOn(info.uses)) : bringsWords(brings - widgets, widgets)
+    usesRow.append(usesLabel, chevronIcon())
+    usesRow.addEventListener('click', callbacks.onOpenUses)
+    container.append(usesRow)
+  }
+
   if (permissions !== null) container.append(renderSitePermissions(permissions, callbacks.permissions))
 
   if (staged.size > 0) {
@@ -245,7 +318,7 @@ export function renderMainPage (
     if (anyOff && info.consentGranularity !== 'per-capability') {
       const warn = document.createElement('p')
       warn.className = 'staged-warning'
-      warn.textContent = 'This app asked for these together; turning one off may break it.'
+      warn.textContent = 'This Web3site asked for these together; turning one off may break it.'
       footer.append(warn)
     }
     const buttons = document.createElement('div')
@@ -287,7 +360,7 @@ export function renderMainPage (
     picks.className = 'row-list'
     for (const pick of info.pickedPathRows) {
       const control = createSwitch(true, false, () => { callbacks.onRevokePickedPath(pick.pickId) })
-      picks.append(row(pick.kind, pick.message, pick.warning, control))
+      picks.append(grantRow(pick.kind, pick.message, pick.warning, control))
     }
     container.append(picks)
   }
@@ -336,7 +409,7 @@ export function renderMainPage (
   allSitesRow.addEventListener('click', callbacks.onOpenSiteSettings)
   container.append(allSitesRow)
 
-  // The publisher's own word for where problems go: shown for any site whose manifest names it, installed or not.
+  // The publisher's own word for where problems go: shown for any site whose manifest names it, kept offline or not.
   if (info.supportIssues !== undefined) {
     const support = document.createElement('button')
     support.type = 'button'

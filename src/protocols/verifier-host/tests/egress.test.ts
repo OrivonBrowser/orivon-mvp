@@ -1,8 +1,13 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { EgressRefused, allowlisted, guardedCcipRequest, isInternetHost } from '../egress.js'
+import { unlessProxied } from '../proxy-asker.js'
 import { RedirectRefused } from '../../gateways/gateways.js'
 import type { CcipDeps, WebFetch } from '../egress.js'
 import type { DirectFetch } from '../direct-fetch.js'
+import { routeDomains, routeFound, routeNothing } from '../../tests/name-router.test-helpers.js'
+
+beforeEach(() => { routeDomains('eth') })
+afterEach(() => { routeNothing() })
 
 const SENDER = '0xABCDEF0000000000000000000000000000000001'
 const DATA = '0x1234'
@@ -110,11 +115,12 @@ describe('guardedCcipRequest', () => {
     expect(fetch.calls).toEqual([])
   })
 
-  it('refuses an onion name without resolving it', async () => {
+  it('refuses a name under a domain found for a proxy without resolving it', async () => {
+    routeFound('tunnelled')
     const fetch = recordingDirect(() => json({ data: '0xfeed' }))
     const asked: string[] = []
     const resolving: CcipDeps = { directFetch: fetch, fetch: NO_FETCH, resolveHost: async (host) => { asked.push(host); return ['93.184.216.34'] }, direct: true }
-    await expect(guardedCcipRequest({ data: DATA, sender: SENDER, urls: ['https://abc.onion/{data}'] }, resolving)).rejects.toThrow(/no offchain gateway answered/)
+    await expect(guardedCcipRequest({ data: DATA, sender: SENDER, urls: ['https://abc.tunnelled/{data}'] }, resolving)).rejects.toThrow(/no offchain gateway answered/)
     expect(asked).toEqual([])
     expect(fetch.calls).toEqual([])
   })
@@ -154,6 +160,28 @@ describe('guardedCcipRequest', () => {
   it('reports every URL that failed', async () => {
     const fetch = recordingDirect(() => new Response('down', { status: 503 }))
     await expect(guardedCcipRequest({ data: DATA, sender: SENDER, urls: ['https://gateway.example/a', 'http://gateway.example/b'] }, deps(fetch))).rejects.toThrow(/503.*only https/)
+  })
+
+  it('throws a refusal when the fence refused every URL, and a plain error when a gateway merely failed', async () => {
+    const fetch = recordingDirect(() => new Response('down', { status: 503 }))
+    await expect(guardedCcipRequest({ data: DATA, sender: SENDER, urls: ['http://gateway.example/a', 'https://127.0.0.1/b'] }, deps(fetch))).rejects.toBeInstanceOf(EgressRefused)
+    const mixed = guardedCcipRequest({ data: DATA, sender: SENDER, urls: ['https://gateway.example/a', 'http://gateway.example/b'] }, deps(fetch))
+    await expect(mixed).rejects.toThrow(/no offchain gateway answered/)
+    await expect(mixed).rejects.not.toBeInstanceOf(EgressRefused)
+  })
+})
+
+// A proxy rule can answer for one host and not another.
+describe('guardedCcipRequest, with a proxy for this host alone', () => {
+  it('fetches it over the ordinary path, and dials a host no proxy applies to', async () => {
+    const through = recording(() => json({ data: '0xfeed' }))
+    const direct = async (url: string): Promise<boolean> => new URL(url).hostname !== 'gateway.example'
+    const behind: CcipDeps = { ...deps(NO_DIRECT_FETCH), fetch: through, directFetch: unlessProxied(NO_DIRECT_FETCH, through, direct) }
+    expect(await guardedCcipRequest({ data: DATA, sender: SENDER, urls: ['https://gateway.example/{data}'] }, behind)).toBe('0xfeed')
+    expect(through.calls).toHaveLength(1)
+    const dialled = recordingDirect(() => json({ data: '0xbeef' }))
+    const open: CcipDeps = { ...deps(dialled, { 'other.example': ['93.184.216.34'] }), directFetch: unlessProxied(dialled, through, direct) }
+    expect(await guardedCcipRequest({ data: DATA, sender: SENDER, urls: ['https://other.example/{data}'] }, open)).toBe('0xbeef')
   })
 })
 
@@ -227,9 +255,10 @@ describe('guardedCcipRequest, through the tunnel (farEnd)', () => {
     expect(fetch.calls).toEqual([])
   })
 
-  it('refuses an onion name, which no resolver is asked about, here or at the far end', async () => {
+  it('refuses a name under a domain found for a proxy, which no resolver is asked about, here or at the far end', async () => {
+    routeFound('tunnelled')
     const fetch = recording(() => json({ data: '0xfeed' }))
-    for (const url of ['https://abc.onion/{data}', 'https://ABC.onion./{data}']) {
+    for (const url of ['https://abc.tunnelled/{data}', 'https://ABC.tunnelled./{data}']) {
       await expect(guardedCcipRequest({ data: DATA, sender: SENDER, urls: [url] }, tunnelled(fetch)), url).rejects.toThrow(/no offchain gateway answered/)
     }
     expect(fetch.calls).toEqual([])

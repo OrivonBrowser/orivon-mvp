@@ -3,6 +3,7 @@ import type { Manifest } from '../../../contracts/index.js'
 import type { FirstManifest, PendingConsent } from '../../../loader/index.js'
 import type { LiveHooks } from '../../../loader/serve/live-serve.js'
 import { createFirstVisit, runFirstVisit } from '../first-visit.js'
+import { addDeclinedCapability } from '../../consent/request-grant.js'
 import { VERIFIED, WEBSITE, leaf, MANIFEST, DECLARED, readOf, bundle, harness, present, depsOf, run, LATE, settled, grantsOf } from './first-visit.test-helpers.js'
 import type { Harness } from './first-visit.test-helpers.js'
 
@@ -21,7 +22,7 @@ describe('an app that was allowed and is not yet pinned', () => {
   })
 
   describe('a new version of the app', () => {
-    const NEXT_CONTENT = { cid: 'bafynext', via: 'ipns-key' as const, pointersVerified: true }
+    const NEXT_CONTENT = { identity: 'cid:bafynext' as const, type: 'ipfs', via: 'key' as const, pointersVerified: true }
     const NEXT_TREE = { bundleHash: leaf('n'), leaves: [{ path: '/index.html', leaf: leaf('m') }] }
     const nextRead = (manifest: Manifest = MANIFEST): FirstManifest => ({ kind: 'app', canonicalOrigin: VERIFIED, manifest, bytes: new Uint8Array([2]), content: NEXT_CONTENT })
     const WIDER: Manifest = { ...MANIFEST, version: '1.1.0', capabilities: { fs: { quotaBytes: 1024 }, net: { tcp: { connect: ['a.example:443'] } } } }
@@ -115,6 +116,92 @@ describe('an app that was allowed and is not yet pinned', () => {
       })
     }
 
+    it('asks about what the person holds and leaves a capability they refused out of the question, the grant and the record', async () => {
+      const before: Manifest = { ...MANIFEST, capabilities: { net: { tcp: { connect: ['a.example:443'] } }, fs: { quotaBytes: 1024 } } }
+      const after: Manifest = { ...MANIFEST, version: '1.1.0', capabilities: { net: { tcp: { connect: ['*:*'] } }, fs: { quotaBytes: 1024 } } }
+      const h = harness({ reads: [{ ...readOf(VERIFIED), manifest: before } as FirstManifest, nextRead(after)], declarations: [DECLARED, { kind: 'declared', declaration: NEXT_TREE }] })
+      const result = await run(h, present, undefined, LATE)
+      // The person switched fs off after allowing the app.
+      await h.broker.revokePersisted(h.origin, 'fs')
+      await addDeclinedCapability(h.broker, h.origin, 'fs')
+
+      await h.hooks()?.adopt?.((await asNext(h, before)) as NonNullable<Awaited<ReturnType<typeof asNext>>>)
+
+      expect(h.capabilityPrompt).toHaveBeenCalledTimes(1)
+      expect(Object.keys(h.capabilityPrompt.mock.calls[0]?.[2] ?? {})).toEqual(['tcp.connect'])
+      expect(h.capabilityPrompt.mock.calls[0]?.[4]).toEqual([])
+      expect(await grantsOf(h)).toEqual(['tcp.connect'])
+      expect(await h.broker.declinedCapabilitiesFor(h.origin)).toEqual(['fs'])
+      h.hooks()?.onBadData({ differing: [] })
+      await settled(result)
+    })
+
+    it('follows a version with no question when the only thing that grew is a limit on a capability the person refused', async () => {
+      const before: Manifest = { ...MANIFEST, capabilities: { net: { tcp: { connect: ['a.example:443'] } }, fs: { quotaBytes: 1024 } } }
+      const after: Manifest = { ...MANIFEST, version: '1.1.0', capabilities: { net: { tcp: { connect: ['a.example:443'] } }, fs: { quotaBytes: 4096 } } }
+      const h = harness({ reads: [{ ...readOf(VERIFIED), manifest: before } as FirstManifest, nextRead(after)], declarations: [DECLARED, { kind: 'declared', declaration: NEXT_TREE }] })
+      const result = await run(h, present, undefined, LATE)
+      await h.broker.revokePersisted(h.origin, 'fs')
+      await addDeclinedCapability(h.broker, h.origin, 'fs')
+
+      await h.hooks()?.adopt?.((await asNext(h, before)) as NonNullable<Awaited<ReturnType<typeof asNext>>>)
+
+      expect(h.capabilityPrompt).not.toHaveBeenCalled()
+      expect(await grantsOf(h)).toEqual(['tcp.connect'])
+      expect(await h.broker.declinedCapabilitiesFor(h.origin)).toEqual(['fs'])
+      h.hooks()?.onBadData({ differing: [] })
+      await settled(result)
+    })
+
+    it('leaves nothing of a new version behind when the site is forgotten while the version is taken on', async () => {
+      const h = moving(nextRead(WIDER))
+      const result = await runFirstVisit({ ...depsOf(h), backgroundDelayMs: LATE }, h.origin, h.url, present, h.host)
+      if (result.outcome !== 'entered' || result.keeper === undefined) throw new Error(`the app was not let in: ${result.outcome}`)
+      const next = await asNext(h)
+      const register = h.broker.registerApp
+      let registered = (): void => {}
+      const meanwhile = new Promise<void>((resolve) => { registered = resolve })
+      let go = (): void => {}
+      h.broker.registerApp = async (origin, manifest) => { registered(); await new Promise<void>((resolve) => { go = resolve }); return await register(origin, manifest) }
+      const kept = vi.mocked(h.loader.rememberConsent).mock.calls.length
+      const adopting = h.hooks()?.adopt?.(next as NonNullable<typeof next>)
+      const refused = expect(adopting).rejects.toThrow()
+      await meanwhile
+      let over = false
+      const cancelled = result.keeper.cancel().then(() => { over = true })
+      await new Promise((resolve) => setTimeout(resolve, 20))
+      expect(over, 'the cancel waits for the step').toBe(false)
+      go()
+      await cancelled
+      await refused
+      expect(vi.mocked(h.loader.rememberConsent).mock.calls).toHaveLength(kept)
+      expect(await grantsOf(h)).not.toContain('tcp.connect')
+    })
+
+    it('withdraws the question and grants nothing when the app is stopped while it is open', async () => {
+      const h = moving(nextRead(WIDER))
+      let answer = (_value: boolean): void => {}
+      h.answerWidening.current = async () => await new Promise<boolean>((resolve) => { answer = resolve })
+      let withdrawn: AbortSignal | undefined
+      const deps = { ...depsOf(h), backgroundDelayMs: LATE, askerFor: () => present }
+      h.capabilityPrompt.mockImplementationOnce(async (_origin, _manifest, _patterns, caller) => {
+        withdrawn = caller?.signal
+        return await new Promise<boolean>((resolve) => { answer = resolve })
+      })
+      const result = await runFirstVisit(deps, h.origin, h.url, present, h.host)
+      const next = await asNext(h)
+      const adopting = h.hooks()?.adopt?.(next as NonNullable<typeof next>)
+      await vi.waitFor(() => { expect(h.capabilityPrompt).toHaveBeenCalledTimes(1) })
+      h.badData()?.({ differing: ['/app.js'] })
+      expect(withdrawn?.aborted).toBe(true)
+      answer(true)
+      await expect(adopting).rejects.toThrow()
+      await settled(result)
+      expect(await grantsOf(h)).toEqual([])
+      expect(h.broker.app.isRegisteredSync(h.origin)).toBe(false)
+      expect(h.state.pending).toBe(false)
+    })
+
     it('grants what the person accepted of a widened version, and asks nothing for a version that widens nothing', async () => {
       const wider = moving(nextRead(WIDER))
       const result = await run(wider, present, undefined, LATE)
@@ -175,7 +262,7 @@ describe('an app that was allowed and is not yet pinned', () => {
     const pending: PendingConsent = { read: readOf(VERIFIED) as PendingConsent['read'], declaration: DECLARED.declaration }
     const h = harness({ pending: [pending], bundles: [bundle(VERIFIED)] })
     const visit = createFirstVisit({ deps: depsOf(h), untouched: () => false, servedFromCache: () => false })
-    await visit.resume()
+    expect(await visit.resume()).toBe(1)
     expect(vi.mocked(h.loader.serveLive).mock.calls[0]?.[0]).toBe(pending.read)
     expect(vi.mocked(h.loader.serveLive).mock.calls[0]?.[1]).toBe(DECLARED.declaration)
     expect(h.broker.app.isRegisteredSync(h.origin)).toBe(true)
@@ -201,14 +288,28 @@ describe('an app that was allowed and is not yet pinned', () => {
     await vi.waitFor(() => { expect(h.blocked).toHaveBeenCalled() })
   })
 
+  it('registers a resumed app whose session is not ready yet: its stopped page tries again at a later load', async () => {
+    const pending: PendingConsent = { read: readOf(VERIFIED) as PendingConsent['read'], declaration: undefined }
+    const h = harness({ pending: [pending], live: 'throws' })
+    await createFirstVisit({ deps: depsOf(h), untouched: () => false, servedFromCache: () => false }).resume()
+    expect(h.broker.app.isRegisteredSync(h.origin)).toBe(true)
+    expect(h.loader.endLive).not.toHaveBeenCalled()
+  })
+
+  it('takes away what a failed first visit left on the partition, so the site is an ordinary page', async () => {
+    const h = harness({ live: 'throws' })
+    expect((await run(h, present, undefined, LATE)).outcome).toBe('failed')
+    expect(h.loader.endLive).toHaveBeenCalledWith(h.origin)
+  })
+
   it('does not serve again an app that is already registered this run, or one that cannot be served', async () => {
     const pending: PendingConsent = { read: readOf(VERIFIED) as PendingConsent['read'], declaration: undefined }
     const registered = harness({ pending: [pending] })
     await registered.broker.registerApp(VERIFIED, MANIFEST)
-    await createFirstVisit({ deps: depsOf(registered), untouched: () => false, servedFromCache: () => false }).resume()
+    expect(await createFirstVisit({ deps: depsOf(registered), untouched: () => false, servedFromCache: () => false }).resume()).toBe(0)
     expect(registered.loader.serveLive).not.toHaveBeenCalled()
     const unable = harness({ pending: [pending], live: false })
-    await createFirstVisit({ deps: depsOf(unable), untouched: () => false, servedFromCache: () => false }).resume()
+    expect(await createFirstVisit({ deps: depsOf(unable), untouched: () => false, servedFromCache: () => false }).resume()).toBe(0)
     expect(unable.broker.app.isRegisteredSync(VERIFIED)).toBe(false)
   })
 })

@@ -15,19 +15,22 @@ const PAGE = 'https://site.example/page'
 
 const settle = async (): Promise<void> => { await new Promise((resolve) => setImmediate(resolve)) }
 
-function setup (over: { tab?: boolean, pageUrl?: string, waiting?: boolean, byPage?: boolean } = {}): {
+function setup (over: { integration?: WebContents, tab?: boolean, pageUrl?: string, waiting?: boolean, byPage?: boolean, started?: string | null } = {}): {
   deps: Parameters<typeof handleLogin>[0]
   challenges: AuthChallenges
   asks: SlotAsk[]
   cancel: ReturnType<typeof vi.fn>
   contents: WebContents
   pending: Array<string | null>
+  /** The address the browser started the tab's last navigation with: null for one a page started, undefined for the one asked for. */
+  start: { url: string | null | undefined, asked: string }
 } {
   let n = 0
   const challenges = new AuthChallenges({ schedule: () => () => undefined, newId: () => `c${String(++n)}` })
   const asks: SlotAsk[] = []
   const cancel = vi.fn()
   const pending: Array<string | null> = []
+  const start = { url: over.started, asked: '' }
   const contents = { id: 7, getURL: () => over.pageUrl ?? PAGE } as unknown as WebContents
   const sheet = { challenges, ask: (ask: SlotAsk) => { asks.push(ask); return { cancel } }, loadOf: () => 1 }
   const signIns = new ProxySignIns<ProxyTab>({
@@ -44,10 +47,12 @@ function setup (over: { tab?: boolean, pageUrl?: string, waiting?: boolean, byPa
     deps: {
       ...sheet,
       findTab: (candidate) => candidate === contents && over.tab !== false ? { window: WINDOW, tabId: 't1' } : null,
+      ofIntegration: (candidate) => candidate === over.integration,
       pending: (_contents, url) => { pending.push(url) },
+      startedByBrowser: () => start.url === undefined ? start.asked : start.url,
       proxies: { signIns, transport: async () => 'http', requests: new AskedRequests(), openedByPerson: () => over.byPage !== true }
     },
-    challenges, asks, cancel, contents, pending
+    challenges, asks, cancel, contents, pending, start
   }
 }
 
@@ -58,6 +63,7 @@ const info = (patch: Partial<AuthInfo> = {}): AuthInfo => ({ isProxy: false, sch
 function run (s: ReturnType<typeof setup>, d = details(), i = info(), contents: WebContents | null = s.contents): { prevented: boolean, callback: ReturnType<typeof vi.fn> } {
   const callback = vi.fn()
   let prevented = false
+  s.start.asked = d.url
   handleLogin(s.deps, { preventDefault: () => { prevented = true } }, contents, d, i, callback)
   return { prevented, callback }
 }
@@ -88,6 +94,32 @@ describe('handleLogin', () => {
     expect(s.pending).toEqual(['http://127.0.0.1:8080/secret'])
     s.challenges.answer('c1', { username: 'u', password: 'p' })
     expect(s.pending).toEqual(['http://127.0.0.1:8080/secret', null])
+  })
+
+  it('keeps the address of the page on screen when that page, and not the person, asked for another site\'s sign-in', () => {
+    const s = setup({ pageUrl: PAGE, started: null })
+    run(s, details({ url: 'https://other.example/secret' }), info({ host: 'other.example', port: 443 }))
+    expect(s.asks).toHaveLength(1)
+    expect(s.pending).toEqual([])
+  })
+
+  it('keeps it too when a page\'s reload is sent on to another site, or a proxy asks for a page a page asked for', async () => {
+    const sent = setup({ pageUrl: PAGE, started: PAGE })
+    run(sent, details({ url: 'https://other.example/secret' }), info({ host: 'other.example', port: 443 }))
+    expect(sent.pending).toEqual([])
+    const proxied = setup({ pageUrl: PAGE, started: null })
+    run(proxied, details({ url: 'http://other.example/' }), info({ isProxy: true, host: 'proxy.lan', port: 3128 }))
+    await settle()
+    expect(proxied.pending.filter((url) => url !== null)).toEqual([])
+  })
+
+  it('names the page a site asks of itself, whoever started it, and the one the person typed under its secure address', () => {
+    const same = setup({ pageUrl: PAGE, started: null })
+    run(same, details({ url: 'https://site.example/admin' }), info({ host: 'site.example', port: 443 }))
+    expect(same.pending).toEqual(['https://site.example/admin'])
+    const upgraded = setup({ pageUrl: PAGE, started: 'http://other.example/' })
+    run(upgraded, details({ url: 'https://other.example/' }), info({ host: 'other.example', port: 443 }))
+    expect(upgraded.pending).toEqual(['https://other.example/'])
   })
 
   it('shows no address for a part of the page, which is not the page the tab is loading', () => {
@@ -262,6 +294,29 @@ describe('a proxy\'s challenge', () => {
     run(s, details({ ...HOST, firstAuthAttempt: false }), info({ ...PROXY, host: 'other.lan' }), null)
     await settle()
     expect(s.challenges.get('c2')).toMatchObject({ first: true, username: '', server: { host: 'other.lan' } })
+  })
+
+  it('from the hidden page of an integration\'s host is Orivon\'s own: asked over a tab that waits, answered to the proxy, and to no server that asks', async () => {
+    const page = { id: 9, getURL: () => 'https://nodes.example/node.html' } as unknown as WebContents
+    const s = setup({ waiting: true, integration: page })
+    const { prevented, callback } = run(s, details(HOST), PROXY, page)
+    await settle()
+    expect(prevented).toBe(true)
+    expect(s.asks).toMatchObject([{ tabId: 'waiting' }])
+    submit(s, 'c1', 'right')
+    await settle()
+    expect(callback.mock.calls).toEqual([['ann', 'right']])
+    expect(s.pending, 'the tab shows no address for it').toEqual([])
+    expect(run(s, details(HOST), info(), page).prevented, 'a server\'s own challenge keeps Electron\'s no').toBe(false)
+  })
+
+  it('from the hidden page of an integration\'s host while no tab waits ends the request, with no sheet', async () => {
+    const page = { id: 9, getURL: () => 'https://nodes.example/node.html' } as unknown as WebContents
+    const s = setup({ integration: page })
+    const { callback } = run(s, details(HOST), PROXY, page)
+    await settle()
+    expect(callback.mock.calls).toEqual([[]])
+    expect(s.asks).toEqual([])
   })
 
   it('from web contents that are no tab gets an answer already given, and never a sheet', async () => {

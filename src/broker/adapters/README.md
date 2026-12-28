@@ -6,7 +6,11 @@ down. This is the only place in the broker a real address is dialled or a real p
 ([`ADR-0015`](../../../docs/decisions/ADR-0015-the-broker-is-organised-by-job.md)), so an
 auditor asking what the program can reach starts here. `atomic-write.ts` is the plain-Node I/O
 helper every store under `src/main/` and `src/broker/grants/` writes its small JSON files
-through: a sync `writeFileAtomic` and an async `writeFileAtomicAsync`, both temp-file-then-rename.
+through: a sync `writeFileAtomic` and an async `writeFileAtomicAsync`, both temp-file-then-rename. `groupNewFiles` makes the new files a caller names durable together when it closes ([`DESIGN.md`](DESIGN.md)). `write-behind.ts` has `writeFileBehind`, the same whole file with the disk's confirmation off the main thread, and what a start puts right after a power cut.
+
+`closed-port.ts` keeps one loopback port free of every listener, which a connection to a port held for another principal is dialled at in its place.
+
+`open-regular.ts` opens the path an app named without waiting on it, and refuses what is neither a file nor a folder.
 
 `folder-watcher.ts` is the system half of `DirectoryHandle.watch` ([`DESIGN.md`](DESIGN.md) section Watching a folder).
 
@@ -39,6 +43,9 @@ success or at one 30 s deadline. A deadline per address multiplies: four address
 packets would cost 120 s, past the renderer's 35 s budget for a `net` call, and the app would
 get a bare transport timeout instead of the broker's `timeout`. A TLS dial stops at a failure
 past the connect, because the next address would answer the same.
+
+**A dial can leave from a chosen port, and the adapter does not decide whether it may.** `Dial`'s optional fourth argument is that port, and `dialTcp` binds every attempt to it. The
+addresses still race; one refused the port because another attempt holds it (Windows lets one socket have it at a time) is tried again once that attempt is over. A port in use fails as `limit`, `EADDRINUSE`.
 
 **`nodeFs.readFile` copies rather than views its buffer.** A Node Buffer can be a window into a
 shared pool slab, and structured clone (the path this value takes to the renderer) sends a
@@ -73,7 +80,7 @@ and read when the packet leaves, after Node's address lookup and any queue.
 decided above it.
 
 **Clean closes.** `destroySocket`'s drain deadline and the reason a file's `destroy` has none:
-`CLOSE_DRAIN_TIMEOUT_MS`'s doc in `node-adapters.ts`, and `node-fs-adapter.ts`'s `openFile` doc.
+`CLOSE_DRAIN_TIMEOUT_MS`'s doc in `node-adapters.ts`, and `open-file.ts`'s `openFile` doc.
 
 **TCP and TLS sockets are wrapped in WHATWG streams by hand (`socket-streams.ts`), not by
 `node:stream`'s `Duplex.toWeb`.** That adapter's own `finished()`-driven bookkeeping has a

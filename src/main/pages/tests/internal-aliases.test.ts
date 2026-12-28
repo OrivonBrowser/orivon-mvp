@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { aliasToInternal, viewSourceTarget } from '../internal-aliases.js'
+import { parseInternalUrl } from '../internal-pages.js'
 
 describe('aliasToInternal', () => {
   it.each([
@@ -13,11 +14,34 @@ describe('aliasToInternal', () => {
     ['about:task-manager', 'tasks', '/'],
     ['about:settings', 'settings', '/'],
     ['chrome://history', 'history', '/'],
-    ['chrome://extensions/', 'extensions', '/'],
+    ['chrome://extensions/', 'settings', '/integrations/type/extension'],
+    ['chrome://extensions', 'settings', '/integrations/type/extension'],
+    ['about:extensions', 'settings', '/integrations/type/extension'],
+    ['CHROME://Extensions/Shortcuts', 'settings', '/integrations/type/extension/shortcuts'],
+    ['chrome://integrations', 'settings', '/integrations'],
+    ['about:integrations', 'settings', '/integrations'],
+    ['chrome://integrations/type/web3-score', 'settings', '/integrations/type/web3-score'],
     ['chrome://settings/search', 'settings', '/search'],
     ['about:tasks', 'tasks', '/']
   ])('reads %s as orivon://%s%s', (input, page, path) => {
     expect(aliasToInternal(input)).toEqual({ page, path })
+  })
+
+  it.each([
+    ['orvint://GUI/orivon.ipfs', 'orivon.ipfs'],
+    ['orvint://gui/com.example.prices/', 'com.example.prices'],
+    ['  ORVINT://Gui/orivon.swarm  ', 'orivon.swarm']
+  ])('reads a typed %s as the GUI page of the package, as orivon://integrations/GUI/%s is read', (input, name) => {
+    expect(aliasToInternal(input)).toEqual({ page: 'package-gui', path: `/GUI/${name}` })
+    expect(parseInternalUrl(`orivon://integrations/GUI/${name}`)).toEqual(aliasToInternal(input))
+  })
+
+  it.each([
+    'orvint://settings', 'orvint://GUI', 'orvint://GUI/', 'orvint://GUI/../x', 'orvint://GUI/a.b?x=1', 'orvint://GUI/a.b#x',
+    'orvint://GUI/%6Frivon.ipfs', 'orvint://GUI/orivon.ipfs/x', 'orvint://GUI/Orivon.Ipfs', 'orvint://GUI/ipfs', 'orvint:GUI/orivon.ipfs',
+    'orvint://history', 'orvint://integrations/GUI/orivon.ipfs', 'orvints://GUI/orivon.ipfs', 'orvint://GUI/orivon.ipfs\n/x'
+  ])('leaves a typed %j to behave as it did: only the one link is a door', (input) => {
+    expect(aliasToInternal(input)).toBeNull()
   })
 
   it('ignores capitals and surrounding space', () => {

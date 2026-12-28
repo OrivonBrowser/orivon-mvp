@@ -29,10 +29,9 @@
 //
 // 3. ANYTHING NODE EXPOSES SYNCHRONOUSLY IS RESOLVED BEFORE THE ACQUISITION
 //    PROMISE SETTLES, and handed over as a plain, already-populated value.
-//    Never a cache that starts empty and fills in from a later event. This is
-//    the fix for the problem the week-0 spike's dgram shim had to work around
-//    (docs/planning/spike-verdict.md), where `address()` was backed by a cache
-//    the 'listening' event filled.
+//    Never a cache that starts empty and fills in from a later event. The
+//    week-0 spike's dgram shim had to work around an `address()` backed by a
+//    cache the 'listening' event filled (docs/planning/spike-verdict.md).
 //
 // 4. EVERYTHING IS ASYNC. Node constructs sockets synchronously; across an IPC
 //    boundary nothing can be. There is no 'connect' event and no observable
@@ -118,12 +117,11 @@ export interface TcpSocket extends Handle {
 }
 
 /**
- * The peer's certificate as a secure connection's handshake received it (the
- * server's, or the client's on a connection a listener accepted): plain data,
- * captured once when the handshake completed (rule 3 above). The field names
- * and formats are Node's own `tlsSocket.getPeerCertificate()` ones, so a
- * ported app's pinning or identity-checking code reads them unchanged. Public
- * data the peer sent; no key material is ever here.
+ * The peer's certificate as a secure connection's handshake received it (the server's, or the client's on
+ * a connection a listener accepted): plain data, captured once when the handshake completed (rule 3
+ * above). The field names and formats are Node's own `tlsSocket.getPeerCertificate()` ones, so a ported
+ * app's pinning or identity-checking code reads them unchanged. Public data the peer sent; no key
+ * material is ever here.
  */
 export interface PeerCertificate {
   /** Distinguished-name fields (`CN`, `O`, `OU`, ...). A field the certificate repeats is an array. */
@@ -248,9 +246,9 @@ export interface UdpSocket extends Handle, UdpMulticast {
   /** Count of inbound datagrams discarded because the app was not reading. */
   readonly droppedInbound: number
   /**
-   * Count of OUTBOUND datagrams the broker did not send -- a destination the
-   * origin's `udp.send` grant does not authorise, an oversized payload, or a
-   * send the OS refused.
+   * Count of OUTBOUND datagrams the broker did not send -- a destination
+   * neither the origin's `udp.send` grant nor its `udp.send.lan` grant
+   * authorises, an oversized payload, or a send the OS refused.
    *
    * A COUNTER RATHER THAN A REJECTED WRITE, and the asymmetry with every other
    * failure in this file is deliberate. A denied destination is ORDINARY
@@ -346,7 +344,7 @@ export interface LookupAddress {
 export interface FileHandle extends Handle {
   /** The basename of the file (for a pick, the name the person's file has): never a path or separator. Optional, provisionally, until every implementation sets it; absent means unknown. */
   readonly name?: string
-  /** Short read at EOF. */
+  /** Short read at EOF, and of a `length` past `LIMITS.fileReadBytes`. */
   read(opts: { position: number, length: number }): Promise<Uint8Array>
   /** Returns bytes written. A handle opened to append (`a`, `a+` and the like) writes at the end of the file, whatever `position` says. */
   write(opts: { position: number, data: Uint8Array }): Promise<number>
@@ -421,36 +419,38 @@ export interface DirectoryHandle extends Handle {
 }
 
 /**
- * A named identity the user has connected to this origin.
+ * A named identity the user has connected to this origin. No readable/writable:
+ * it is not a byte channel, only revocable and origin-scoped like every other capability.
  *
- * No readable/writable -- this is not a byte channel. It is modelled as a
- * handle because it is revocable and origin-scoped like every other
- * capability, not because it streams anything.
+ * NO RAW-BYTES SIGNING ORACLE. Binding contract rule: signEvent takes and
+ * returns a structured event OBJECT, and the broker performs the
+ * serialisation. An interface accepting pre-serialised bytes would let a
+ * compromised client sign literally anything under the user's identity -- wipe
+ * the follow list (kind 3), delete posts (kind 5), replace the profile (kind
+ * 0), or authenticate to relays (NIP-42, kind 22242) -- and ADR-0003 excludes
+ * export, so the user could not rotate away from it.
  *
- * NO RAW-BYTES SIGNING ORACLE. Binding contract rule, so it cannot be quietly
- * reintroduced by an implementation detail: signEvent takes and returns a
- * structured event OBJECT, and the broker performs the serialisation. An
- * interface accepting pre-serialised bytes would let a compromised client sign
- * literally anything under the user's identity -- wipe the follow list (kind
- * 3), delete posts (kind 5), replace the profile (kind 0), or authenticate to
- * relays (NIP-42, kind 22242) -- and ADR-0003 excludes export, so the user
- * could not rotate away from it.
+ * EVERY signEvent SHOWS THE CONFIRMATION, kinds 1, 6 and 7 included: the
+ * Account confirms each call that reaches it, and the kind sets only the tone
+ * of the question (0, 3, 5, 10002, 22242 and any delegation event loudest).
+ * The question that opened the handle covers 'public-key' and 'sign'; NIP-44
+ * is a grant of its own and not a member of this handle.
  *
- * Event-kind screening: kinds 1/6/7 sign silently after the initial connect;
- * kinds 0, 3, 5, 22242 and any delegation event prompt every time.
- *
- * close() releases THIS APP'S reference. It does NOT disconnect the named
- * identity from the origin -- disconnecting is a user action in browser
- * chrome. Without this rule an app could force a fresh connect prompt on
- * demand by closing and immediately re-requesting, which is exactly the
- * prompt-fatigue outcome named identities exist to avoid.
+ * close() releases THIS APP'S reference and does NOT disconnect the identity
+ * from the origin (a user action in browser chrome): otherwise an app could
+ * force a fresh connect prompt by closing and re-requesting. `closed` resolves
+ * on close(). A site switched off is not pushed to the page: the next call
+ * rejects 'revoked', and `closed` rejects 'revoked' with it. A single refused
+ * call -- the person's Reject, only the right to sign taken back, a function
+ * never given -- rejects 'denied' and leaves the handle open; 'denied' is
+ * uniform, so the page cannot tell which of these it was.
  */
 export interface IdentityHandle extends Handle {
   /** e.g. 'nostr'. */
   readonly kind: string
-  /** The SAME key on every origin the user has connected this identity to. */
+  /** The Account's Nostr key for this origin, the one `window.nostr.getPublicKey()` answers: the same key on every site given the shared one, and another on a site the person gave a key of its own. */
   publicKey(): Promise<Uint8Array>
-  /** Structured; the broker serialises and screens `kind`. */
+  /** Structured, with NIP-01's `created_at`, `kind`, `tags` and `content` and no other field; the Account serialises it, computes the id and signs, and the person confirms. Answers the event with `id`, `pubkey` and `sig`. */
   signEvent(event: object): Promise<object>
 }
 

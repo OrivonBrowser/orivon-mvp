@@ -66,6 +66,16 @@ export const LIMITS = {
    */
   watchedFolders: 4096,
   /**
+   * The most bytes one `FileHandle.read` answers with: the browser's own process holds them all at once. A longer
+   * `length` is answered short, so read again from where it ended.
+   */
+  fileReadBytes: 64 * 1024 * 1024,
+  /**
+   * The largest file `readFile` takes whole, for the same reason; a larger one rejects 'limit' and is read in pieces
+   * through a `FileHandle` or its stream.
+   */
+  wholeFileReadBytes: 512 * 1024 * 1024,
+  /**
    * At most this many of one origin's operations run at once. Past it an
    * operation waits for a slot in a per-origin FIFO bounded in length
    * (another `inFlightOperations`) and in time (10 s), then rejects 'limit'.
@@ -110,8 +120,13 @@ export const LIMITS = {
    * handle-contracts.md SSUdpSocket makes loss the specified behaviour, because
    * UDP has none of TCP's delivery guarantee to preserve and buffering to avoid
    * a drop is how a loss-tolerant protocol becomes an unbounded memory path.
+   *
+   * Large enough that packets of an ordinary size (1.2 to 1.5 kB) meet the byte
+   * bound below first: a smaller count drops them while the memory they may use
+   * stands empty, and a protocol with a window of its own (WireGuard, QUIC)
+   * takes each burst of drops for a congested network.
    */
-  inboundDatagramWindow: 256,
+  inboundDatagramWindow: 1024,
   /**
    * Bytes an inbound UDP socket may hold unacknowledged -- the second bound on
    * the same window, and the one that makes the count above safe to set for
@@ -193,6 +208,32 @@ export const LIMITS = {
   secretBytes: 64 * 1024,
   /** The most `capabilities.devices.hid` filters one manifest may declare (ADR-0068). */
   hidFilters: 16,
+  /**
+   * `orivon.fetch` reads of one origin that hold an open head or an open body
+   * at once; past it a call rejects `'limit'`. A read counts from the call
+   * until its body ends, errors or is cancelled (a read with no body, until
+   * its head). PROVISIONAL: AI-chosen, awaiting owner confirmation. Sized above
+   * what a page that lists a few dozen items fetches in parallel and well
+   * below `inFlightOperations`; a run of real pages, which opens how many at
+   * once, would settle it.
+   */
+  concurrentFetches: 16,
+  /**
+   * How long an `orivon.fetch` read waits for its head before it rejects
+   * `'timeout'`, in milliseconds. It covers the 30 s the browser may hold a
+   * name while it decides how to load it, and then a read through a verifier.
+   * PROVISIONAL: AI-chosen, awaiting owner confirmation. Measuring a cold
+   * light-client name against real networks would settle it.
+   */
+  fetchHeadMs: 90_000,
+  /**
+   * How long the body of an `orivon.fetch` read may send nothing before it
+   * errors `'timeout'`, in milliseconds. A body that keeps sending never times
+   * out, however large. PROVISIONAL: AI-chosen, awaiting owner confirmation,
+   * and the number a routed read already waits on an idle connection; a run of
+   * real streams (a long download behind a slow tunnel) would settle it.
+   */
+  fetchBodyIdleMs: 300_000,
   /**
    * The longest a client may take to finish the handshake on a `listenSecure`
    * listener before the broker resets the connection, so a client that never

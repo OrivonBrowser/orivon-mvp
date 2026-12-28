@@ -1,0 +1,258 @@
+/* The confirmation sheet: the shell's frame (who asks, the operation's score), the facts strip with its risk stripe, the
+   body, and the two buttons that answer. Whatever came out of the payload sits in a dashed box in a monospace face,
+   a style no row of the shell's own has. */
+
+/* The sheet is as tall as its content, up to 600px and up to the room main says the window leaves it (--cs-room, from the window alone: a
+   bound from the view's own height would make the size the page reports chase itself). Past that only the rows of the facts scroll. In a
+   window with too little room for that (data-tight), the headline, the chips, the lines of the shell and the buttons would leave the rows (and a payment's routes)
+   no height at all, so the sheet scrolls as a whole instead and nothing is cut off. */
+body[data-overlay='confirm-sheet'] .cs { display: flex; flex-direction: column; max-height: min(600px, var(--cs-room, 600px)); overflow-y: auto; padding: 0; outline: none; }
+body[data-overlay='confirm-sheet'] .cs[data-tight] .cs-facts, body[data-overlay='confirm-sheet'] .cs[data-tight] .cs-facts-main > .cs-facts-scroll, body[data-overlay='confirm-sheet'] .cs[data-tight] .cs-body { flex: none; overflow: visible; }
+body[data-overlay='confirm-sheet'] .cs > * { flex: none; }
+body[data-overlay='confirm-sheet'] .cs-facts, body[data-overlay='confirm-sheet'] .cs-body { flex: 0 1 auto; min-height: 0; overflow-y: auto; }
+
+body[data-overlay='confirm-sheet'] .cs-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; padding: 14px 18px 12px; }
+body[data-overlay='confirm-sheet'] .cs-head-main { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+body[data-overlay='confirm-sheet'] .cs-head p { margin: 0; }
+/* The asker is the mark and origin, then the badge. A badge that does not fit beside them takes a line of its own, so the origin never gives its room to a long name. */
+body[data-overlay='confirm-sheet'] .cs-asker { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; min-width: 0; }
+body[data-overlay='confirm-sheet'] .cs-who { display: flex; align-items: center; gap: 8px; min-width: 0; max-width: 100%; }
+body[data-overlay='confirm-sheet'] .cs-mark { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 20px; height: 20px; border-radius: 50%; background: var(--wborder); color: var(--wink); font-size: 11px; font-weight: 700; }
+body[data-overlay='confirm-sheet'] .cs-origin { min-width: 0; font-size: 15px; font-weight: 700; color: var(--wink); overflow-wrap: anywhere; }
+body[data-overlay='confirm-sheet'] .cs-internal { font-weight: 600; }
+/* The badge's words wrap inside the sheet, a provider's name before its qualifier, and the qualifier is never broken. */
+body[data-overlay='confirm-sheet'] .cs-badge { flex: 0 1 auto; min-width: 0; max-width: 100%; display: inline-flex; align-items: center; gap: 4px; font-size: 12px; font-weight: 600; color: var(--wink); overflow-wrap: anywhere; }
+body[data-overlay='confirm-sheet'] .cs-badge-text { min-width: 0; }
+body[data-overlay='confirm-sheet'] .cs-badge .provider-qualifier, body[data-overlay='confirm-sheet'] .cs-op .provider-qualifier { white-space: nowrap; }
+body[data-overlay='confirm-sheet'] .cs-badge .web3-mark { flex-shrink: 0; }
+body[data-overlay='confirm-sheet'] .cs-badge .web3-shield { width: 16px; height: 16px; flex: none; }
+body[data-overlay='confirm-sheet'] .cs-badge .web3-shield:not([data-level]) { color: var(--wink-dim); }
+body[data-overlay='confirm-sheet'] .cs-asks { font-size: 13.5px; color: var(--wink); overflow-wrap: anywhere; }
+body[data-overlay='confirm-sheet'] .cs-onbehalf { font-size: 12.5px; color: var(--wink-dim); overflow-wrap: anywhere; }
+body[data-overlay='confirm-sheet'] .cs-op { max-width: 100%; font-size: 12.5px; font-weight: 600; color: var(--wink-dim); overflow-wrap: anywhere; }
+
+/* The facts strip: a 4px stripe in the risk colour, the headline, the risk in words, the rows. When they are longer than the room the sheet
+   leaves them, the rows scroll inside the strip, beside a stripe that stays, and the two buttons below never move. */
+body[data-overlay='confirm-sheet'] .cs-facts { display: flex; margin: 0 18px; border-radius: 8px; background: var(--wsurface); overflow: hidden; }
+body[data-overlay='confirm-sheet'] .cs-stripe { flex: none; width: 4px; background: var(--wrisk-low-fg); }
+body[data-overlay='confirm-sheet'] .cs-facts[data-risk='medium'] .cs-stripe { background: var(--wrisk-medium-fg); }
+body[data-overlay='confirm-sheet'] .cs-facts[data-risk='high'] .cs-stripe { background: var(--wrisk-high-fg); }
+body[data-overlay='confirm-sheet'] .cs-facts[data-risk='severe'] .cs-stripe { background: var(--wrisk-severe-bg); }
+body[data-overlay='confirm-sheet'] .cs-facts-main { flex: 1; min-width: 0; padding: 12px 14px; display: flex; flex-direction: column; gap: 10px; min-height: 0; }
+body[data-overlay='confirm-sheet'] .cs-facts-main > * { flex: none; }
+body[data-overlay='confirm-sheet'] .cs-facts-main > .cs-facts-scroll { flex: 0 1 auto; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; }
+body[data-overlay='confirm-sheet'] .cs-facts-scroll > * { flex: none; }
+body[data-overlay='confirm-sheet'] .cs-headline-row { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+body[data-overlay='confirm-sheet'] .cs-headline { margin: 0; font-size: 16px; font-weight: 600; line-height: 1.35; overflow-wrap: anywhere; }
+body[data-overlay='confirm-sheet'] .cs-quoted { font-style: italic; font-weight: 500; }
+body[data-overlay='confirm-sheet'] .cs-quoted::before { content: '\201C'; }
+body[data-overlay='confirm-sheet'] .cs-quoted::after { content: '\201D'; }
+body[data-overlay='confirm-sheet'] .cs-readby { margin: 0; font-size: 12px; color: var(--wink-dim); overflow-wrap: anywhere; }
+body[data-overlay='confirm-sheet'] .cs-readby-name { font-weight: 600; }
+body[data-overlay='confirm-sheet'] .cs-risk { flex: none; display: inline-flex; align-items: center; gap: 4px; padding: 2px 10px; border-radius: 999px; font-size: 12px; font-weight: 700; white-space: nowrap; background: var(--wrisk-low-bg); color: var(--wrisk-low-fg); }
+body[data-overlay='confirm-sheet'] .cs-risk .icon { width: 13px; height: 13px; flex: none; }
+body[data-overlay='confirm-sheet'] .cs-facts[data-risk='medium'] .cs-risk { background: var(--wrisk-medium-bg); color: var(--wrisk-medium-fg); }
+body[data-overlay='confirm-sheet'] .cs-facts[data-risk='high'] .cs-risk { background: var(--wrisk-high-bg); color: var(--wrisk-high-fg); }
+body[data-overlay='confirm-sheet'] .cs-facts[data-risk='severe'] .cs-risk { background: var(--wrisk-severe-bg); color: var(--wrisk-severe-fg); }
+
+body[data-overlay='confirm-sheet'] .cs-rows { margin: 0; display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 4px 14px; font-size: 13px; }
+body[data-overlay='confirm-sheet'] .cs-rows dt { color: var(--wink-dim); }
+body[data-overlay='confirm-sheet'] .cs-rows dd { margin: 0; overflow-wrap: anywhere; }
+
+/* What came out of the signed bytes: a dashed box, a monospace face and a caption, so it never reads as a row of the shell's. */
+body[data-overlay='confirm-sheet'] .cs-payload { padding: 8px 10px; border: 1px dashed var(--wink-off); border-radius: 6px; background: color-mix(in srgb, var(--wsurface) 70%, transparent); }
+body[data-overlay='confirm-sheet'] .cs-payload-caption { margin: 0 0 6px; font-size: 11px; letter-spacing: 0.04em; text-transform: uppercase; color: var(--wink-dim); }
+body[data-overlay='confirm-sheet'] .cs-payload-rows { font: 12.5px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+body[data-overlay='confirm-sheet'] .cs-payload-rows dt { color: var(--wink-dim); }
+body[data-overlay='confirm-sheet'] .cs-said-chips { padding: 0; list-style: none; }
+body[data-overlay='confirm-sheet'] .cs-said-chips li { grid-column: 1 / -1; overflow-wrap: anywhere; }
+body[data-overlay='confirm-sheet'] .cs-payload-rows + .cs-said-chips { margin-top: 4px; }
+body[data-overlay='confirm-sheet'] .cs-agent { border-style: solid; }
+body[data-overlay='confirm-sheet'] .cs-agent-words { margin: 0; font-size: 13px; font-style: italic; overflow-wrap: anywhere; }
+
+/* What a provider says a call does: a solid frame under the provider's name, so it never reads as a row of the shell's or as the request's dashed box. The values in
+   it are the data's, in the request's monospace face. In a tight window the sentence stays and the parameters move into the request's box (the rows marked cs-fold). */
+body[data-overlay='confirm-sheet'] .cs-explain { display: flex; flex-direction: column; gap: 6px; padding: 8px 10px; border: 1px solid var(--wink-off); border-radius: 6px; }
+body[data-overlay='confirm-sheet'] .cs-explain > * { margin: 0; }
+body[data-overlay='confirm-sheet'] .cs-explain-caption { font-size: 11px; letter-spacing: 0.04em; text-transform: uppercase; color: var(--wink-dim); }
+body[data-overlay='confirm-sheet'] .cs-explain-fn { font: 12.5px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; overflow-wrap: anywhere; }
+body[data-overlay='confirm-sheet'] .cs-explain-does { font-size: 13.5px; line-height: 1.4; overflow-wrap: anywhere; }
+body[data-overlay='confirm-sheet'] .cs-explain-items { display: flex; flex-direction: column; gap: 4px; padding-left: 18px; font-size: 13px; line-height: 1.4; overflow-wrap: anywhere; }
+body[data-overlay='confirm-sheet'] .cs-explain-items-more { list-style: none; margin-left: -18px; font-size: 12px; color: var(--wink-dim); }
+body[data-overlay='confirm-sheet'] .cs-explain-value { padding: 0 3px; border-radius: 3px; background: color-mix(in srgb, var(--wink) 9%, transparent); font: 12.5px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+body[data-overlay='confirm-sheet'] .cs-explain-params { display: flex; flex-wrap: wrap; gap: 4px 16px; font: 12.5px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+body[data-overlay='confirm-sheet'] .cs-explain-params > div { display: flex; gap: 6px; min-width: 0; }
+body[data-overlay='confirm-sheet'] .cs-explain-params dt { color: var(--wink-dim); }
+body[data-overlay='confirm-sheet'] .cs-explain-params dd { margin: 0; overflow-wrap: anywhere; }
+body[data-overlay='confirm-sheet'] .cs-explain-more { font-size: 12px; color: var(--wink-dim); }
+body[data-overlay='confirm-sheet'] .cs-tags { list-style: none; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; }
+body[data-overlay='confirm-sheet'] .cs-tag { padding: 2px 9px; border-radius: 999px; font-size: 11.5px; font-weight: 700; background: var(--wrisk-medium-bg); color: var(--wrisk-medium-fg); }
+body[data-overlay='confirm-sheet'] .cs-explain-note { font-size: 12px; color: var(--wink-dim); overflow-wrap: anywhere; }
+body[data-overlay='confirm-sheet'] .cs-explain-note-label { font-weight: 600; }
+body[data-overlay='confirm-sheet'] .cs .cs-fold { display: none; }
+body[data-overlay='confirm-sheet'] .cs[data-tight] .cs-fold { display: block; }
+body[data-overlay='confirm-sheet'] .cs[data-tight] .cs-explain-params, body[data-overlay='confirm-sheet'] .cs[data-tight] .cs-explain-more { display: none; }
+body[data-overlay='confirm-sheet'] .cs:not([data-tight]) .cs-fold-only { display: none; }
+
+/* A page whose files nothing checked: the address bar's solid red plate with white ink (pages/shared/web3-marks.css), and the words that say what it means. */
+body[data-overlay='confirm-sheet'] .cs-unprotected { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
+body[data-overlay='confirm-sheet'] .cs-unprotected-line { flex: 1 1 260px; min-width: 0; margin: 0; font-size: 12.5px; font-weight: 600; overflow-wrap: anywhere; }
+
+body[data-overlay='confirm-sheet'] .cs-chips { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; }
+body[data-overlay='confirm-sheet'] .cs-chip { display: inline-flex; align-items: center; gap: 4px; padding: 3px 10px; border-radius: 999px; font-size: 12px; font-weight: 700; }
+body[data-overlay='confirm-sheet'] .cs-chip .icon { width: 13px; height: 13px; flex: none; }
+body[data-overlay='confirm-sheet'] .cs-chip.danger { background: var(--wrisk-severe-bg); color: var(--wrisk-severe-fg); }
+body[data-overlay='confirm-sheet'] .cs-chip.caution { background: var(--wrisk-medium-bg); color: var(--wrisk-medium-fg); }
+
+body[data-overlay='confirm-sheet'] .cs-body { margin: 12px 18px 0; min-height: 0; }
+/* The shell's own lines about who asks keep their room: when the facts are longer than the sheet, the facts scroll and these do not shrink. */
+body[data-overlay='confirm-sheet'] .cs-body-details { flex-shrink: 0; }
+body[data-overlay='confirm-sheet'] .cs-body-title { margin: 0 0 6px; font-size: 12px; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; color: var(--wink-dim); }
+body[data-overlay='confirm-sheet'] .cs-details { margin: 0; display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 3px 14px; font-size: 12.5px; }
+body[data-overlay='confirm-sheet'] .cs-details dt { color: var(--wink-dim); }
+body[data-overlay='confirm-sheet'] .cs-details dd { margin: 0; overflow-wrap: anywhere; }
+body[data-overlay='confirm-sheet'] .cs-body-slot { min-height: 160px; border-radius: 6px; background: var(--wsurface); }
+
+body[data-overlay='confirm-sheet'] .cs-foot { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 14px 18px 16px; }
+body[data-overlay='confirm-sheet'] .cs-note { margin: 0; font-size: 12px; color: var(--wink-dim); }
+body[data-overlay='confirm-sheet'] .cs-foot .btn-row { margin: 0; flex: none; }
+body[data-overlay='confirm-sheet'] .cs-waiting { justify-content: space-between; gap: 10px; color: var(--wink-dim); font-size: 13px; }
+body[data-overlay='confirm-sheet'] .cs-wait { display: flex; align-items: center; gap: 10px; min-width: 0; overflow-wrap: anywhere; }
+body[data-overlay='confirm-sheet'] .cs-spinner { width: 14px; height: 14px; border: 2px solid var(--wborder); border-top-color: var(--waccent-text); border-radius: 50%; animation: cs-spin 0.9s linear infinite; }
+body[data-overlay='confirm-sheet'] .cs-failed { align-items: flex-start; }
+body[data-overlay='confirm-sheet'] .cs-failure { margin: 0; font-size: 13px; font-weight: 600; color: var(--wrisk-high-fg); overflow-wrap: anywhere; }
+
+/* The first half second: the buttons look not ready, so a press that does nothing is not a surprise. */
+body[data-overlay='confirm-sheet'] .arming .cs-reject, body[data-overlay='confirm-sheet'] .arming .cs-confirm, body[data-overlay='confirm-sheet'] .arming .cs-cancel { opacity: 0.6; }
+body[data-overlay='confirm-sheet'] .cs-confirm.pressed { outline: 2px solid var(--wwarn-mark, #c2410c); outline-offset: 2px; }
+
+@keyframes cs-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) {
+  body[data-overlay='confirm-sheet'] .cs-spinner { animation: none; }
+}
+
+/* A sheet that carries an Account's panel has the height main works out from the window and fixed bands, all handed over by main: the asker
+   and the facts on top (scrolling inside their band when longer), a line saying whose page this is, the box the panel is laid over, which
+   takes every pixel the height has beyond the bands, and the buttons in a foot that never moves. Nothing in the panel or in a payload changes
+   where Reject and Confirm are. */
+body[data-overlay='confirm-sheet'] .cs[data-panel] { display: grid; grid-template-rows: var(--cs-top) var(--cs-label) minmax(0, 1fr) var(--cs-foot); height: var(--cs-height); max-height: none; overflow: hidden; }
+body[data-overlay='confirm-sheet'] .cs[data-panel] > * { min-height: 0; }
+body[data-overlay='confirm-sheet'] .cs-top { display: flex; flex-direction: column; overflow-y: auto; }
+body[data-overlay='confirm-sheet'] .cs-top > * { flex: none; }
+/* In the band the head stays, and so do the facts' headline, pill and chips: the facts take what the head leaves and their rows scroll inside; a band too short for
+   that scrolls as a whole. The floor below is the least for a strip of one headline line and a few rows: the page raises it to the strip's own lines and three lines of
+   rows when they are taller (facts-floor.ts), so a long head, headline or run of chips never leaves the rows no height. */
+body[data-overlay='confirm-sheet'] .cs-top .cs-facts { flex: 0 1 auto; min-height: 120px; margin-bottom: 8px; }
+/* The steps of a series that carries a panel follow the facts in this band, which scrolls as a whole: the totals keep their height (see the series rules below) and the steps
+   are what the person scrolls to, never a box of their own inside a band. */
+body[data-overlay='confirm-sheet'] .cs-top .cs-series { flex: none; overflow: visible; margin: 0 18px 12px; padding-right: 0; }
+/* Every line of the head and of the facts in the band is as tall as main counts it (panel-layout.ts, BAND_CSS: a test holds the two equal), whichever font the system draws
+   with, so the band main lays for a spec is as tall as what the page draws and nothing in it scrolls while it is under its cap. */
+body[data-overlay='confirm-sheet'] .cs-top .cs-origin { line-height: 21px; }
+body[data-overlay='confirm-sheet'] .cs-top .cs-badge { line-height: 17px; }
+body[data-overlay='confirm-sheet'] .cs-top .cs-asks { line-height: 19px; }
+body[data-overlay='confirm-sheet'] .cs-top .cs-onbehalf, body[data-overlay='confirm-sheet'] .cs-top .cs-step, body[data-overlay='confirm-sheet'] .cs-top .cs-op { line-height: 18px; }
+body[data-overlay='confirm-sheet'] .cs-top .cs-headline { line-height: 22px; }
+body[data-overlay='confirm-sheet'] .cs-top .cs-risk, body[data-overlay='confirm-sheet'] .cs-top .cs-chip { line-height: 16px; }
+body[data-overlay='confirm-sheet'] .cs-top .cs-facts .cs-rows { line-height: 18px; }
+body[data-overlay='confirm-sheet'] .cs-top .cs-facts .cs-readby { line-height: 16px; }
+body[data-overlay='confirm-sheet'] .cs-top .cs-facts .cs-payload-rows { line-height: 15px; }
+body[data-overlay='confirm-sheet'] .cs-top .cs-facts .cs-payload-caption { line-height: 15px; }
+body[data-overlay='confirm-sheet'] .cs-top .cs-facts .cs-unprotected-line, body[data-overlay='confirm-sheet'] .cs-top .cs-facts .cs-agent-words { line-height: 18px; }
+body[data-overlay='confirm-sheet'] .cs-top .cs-facts .cs-explain-caption, body[data-overlay='confirm-sheet'] .cs-top .cs-facts .cs-explain-fn, body[data-overlay='confirm-sheet'] .cs-top .cs-facts .cs-explain-params { line-height: 15px; }
+body[data-overlay='confirm-sheet'] .cs-top .cs-facts .cs-explain-does { line-height: 19px; }
+body[data-overlay='confirm-sheet'] .cs-top .cs-facts .cs-explain-items { line-height: 18px; }
+body[data-overlay='confirm-sheet'] .cs-top .cs-facts .cs-explain-items-more, body[data-overlay='confirm-sheet'] .cs-top .cs-facts .cs-explain-more, body[data-overlay='confirm-sheet'] .cs-top .cs-facts .cs-explain-note { line-height: 17px; }
+body[data-overlay='confirm-sheet'] .cs-top .cs-facts .cs-tag { line-height: 15px; }
+body[data-overlay='confirm-sheet'] .cs-shownby { margin: 0; padding: 8px 18px 0; box-sizing: border-box; display: flex; gap: 0.4em; overflow: hidden; white-space: nowrap; font-size: 11px; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; color: var(--wink-dim); }
+body[data-overlay='confirm-sheet'] .cs-shownby-name { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+body[data-overlay='confirm-sheet'] .cs-shownby-origin { flex: none; }
+/* Never cut by a long name: it sits against the name, over the gap the parts keep, in the sheet's full-strength text where the rest of the line is dim. */
+body[data-overlay='confirm-sheet'] .cs-shownby-camera { flex: none; margin-left: -0.4em; color: var(--wink); }
+body[data-overlay='confirm-sheet'] .cs-body-panel { margin: 0 18px; padding-bottom: 0; overflow: hidden; display: flex; flex-direction: column; gap: 8px; }
+body[data-overlay='confirm-sheet'] .cs-body-panel .cs-body-slot { box-sizing: border-box; flex: 1 1 0; min-height: 0; display: flex; align-items: center; justify-content: center; padding: 12px; }
+body[data-overlay='confirm-sheet'] .cs-body-wait { margin: 0; font-size: 12.5px; text-align: center; color: var(--wink-dim); }
+body[data-overlay='confirm-sheet'] .cs[data-panel] .cs-foot { box-sizing: border-box; height: var(--cs-foot); padding: 10px 18px 12px; overflow-y: auto; }
+
+/* An Account's setup: a title over the panel, and one Close in the foot. */
+body[data-overlay='confirm-sheet'] .cs-setup-head { align-items: center; }
+body[data-overlay='confirm-sheet'] .cs-setup-gone { margin: 0; font-size: 13px; color: var(--wink-dim); }
+
+/* The question about a USB device, above the panel's box: it takes room from the box, so the panel is laid again over what is left. */
+body[data-overlay='confirm-sheet'] .cs-strip-host:empty { display: none; }
+body[data-overlay='confirm-sheet'] .cs-strip { flex: none; display: flex; flex-direction: column; gap: 6px; padding: 8px 10px; border-radius: 6px; background: var(--wsurface); border: 1px solid var(--wborder); }
+body[data-overlay='confirm-sheet'] .cs-strip-line { margin: 0; font-size: 13px; font-weight: 600; overflow-wrap: anywhere; }
+body[data-overlay='confirm-sheet'] .cs-strip-rows { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; font-size: 12.5px; max-height: 72px; overflow-y: auto; }
+body[data-overlay='confirm-sheet'] .cs-strip-row { display: flex; align-items: baseline; gap: 8px; cursor: pointer; }
+body[data-overlay='confirm-sheet'] .cs-strip-title { font-weight: 600; overflow-wrap: anywhere; }
+body[data-overlay='confirm-sheet'] .cs-strip-sub { color: var(--wink-dim); overflow-wrap: anywhere; }
+body[data-overlay='confirm-sheet'] .cs-strip .btn-row { margin: 0; justify-content: flex-end; }
+body[data-overlay='confirm-sheet'] .cs-strip.arming .btn { opacity: 0.6; }
+
+/* A payment: the rule on the right of the head, the routes ranked, a dimmed row for a rule it breaks, the steps of a row opened under it. */
+/* The side column never shrinks below what cannot break in it, the qualifier of the operation's provider, so it has no `min-width: 0`: the main column gives way to it. */
+body[data-overlay='confirm-sheet'] .cs-head-side { flex: 0 1 45%; display: flex; flex-direction: column; align-items: flex-end; gap: 2px; text-align: right; }
+body[data-overlay='confirm-sheet'] .cs-head-side p { margin: 0; }
+body[data-overlay='confirm-sheet'] .cs-rule { font-size: 12.5px; color: var(--wink-dim); overflow-wrap: anywhere; }
+body[data-overlay='confirm-sheet'] .cs-step { font-size: 12.5px; font-weight: 600; color: var(--waccent-text); }
+
+body[data-overlay='confirm-sheet'] .cs-pay { display: flex; flex-direction: column; gap: 8px; }
+body[data-overlay='confirm-sheet'] .cs-routes { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+body[data-overlay='confirm-sheet'] .cs-route { border: 1px solid var(--wborder); border-radius: 8px; background: var(--wsurface); }
+body[data-overlay='confirm-sheet'] .cs-route[data-selected] { border-color: var(--waccent-text); box-shadow: 0 0 0 1px var(--waccent-text); }
+body[data-overlay='confirm-sheet'] .cs-route-top { display: flex; align-items: center; gap: 8px; padding: 6px 8px 6px 10px; }
+body[data-overlay='confirm-sheet'] .cs-route-line { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 10px; font-size: 13px; cursor: pointer; }
+body[data-overlay='confirm-sheet'] .cs-route[data-broken] .cs-route-line { opacity: 0.55; cursor: default; }
+body[data-overlay='confirm-sheet'] .cs-route-line input { align-self: center; margin: 0; }
+body[data-overlay='confirm-sheet'] .cs-route-num { font-weight: 700; }
+body[data-overlay='confirm-sheet'] .cs-route-account { font-weight: 600; }
+body[data-overlay='confirm-sheet'] .cs-route-path { overflow-wrap: anywhere; }
+body[data-overlay='confirm-sheet'] .cs-route-meta { display: inline-flex; gap: 10px; color: var(--wink-dim); white-space: nowrap; }
+body[data-overlay='confirm-sheet'] .cs-route-broken { margin: 0; padding: 0 10px 8px 34px; font-size: 12.5px; font-weight: 600; color: var(--wrisk-high-fg); }
+body[data-overlay='confirm-sheet'] .cs-legs-toggle { flex: none; padding: 2px 10px; font-size: 12px; }
+body[data-overlay='confirm-sheet'] .cs-legs { list-style: none; margin: 0; padding: 0 10px 10px 34px; display: flex; flex-direction: column; gap: 8px; }
+body[data-overlay='confirm-sheet'] .cs-leg { display: flex; flex-direction: column; gap: 4px; padding-top: 8px; border-top: 1px solid var(--wborder); }
+body[data-overlay='confirm-sheet'] .cs-leg-head { margin: 0; display: flex; gap: 10px; align-items: baseline; font-size: 13px; font-weight: 600; }
+body[data-overlay='confirm-sheet'] .cs-leg-num { color: var(--wink-dim); }
+body[data-overlay='confirm-sheet'] .cs-leg-score { margin-left: auto; color: var(--wink-dim); }
+body[data-overlay='confirm-sheet'] .cs-leg .cs-rows { font-size: 12.5px; }
+body[data-overlay='confirm-sheet'] .cs-notice { margin: 0; font-size: 13px; font-weight: 600; overflow-wrap: anywhere; }
+body[data-overlay='confirm-sheet'] .cs-waived { margin: 0; font-size: 12.5px; font-weight: 600; color: var(--wrisk-high-fg); }
+body[data-overlay='confirm-sheet'] .cs-earlier { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 4px; font-size: 12.5px; font-weight: 600; color: var(--wrisk-high-fg); overflow-wrap: anywhere; }
+body[data-overlay='confirm-sheet'] .cs-waive { align-self: flex-start; }
+body[data-overlay='confirm-sheet'] .cs-pay .cs-details { margin-top: 4px; }
+body[data-overlay='confirm-sheet'] .cs-pay-foot { gap: 12px; }
+body[data-overlay='confirm-sheet'] .cs-confirm:disabled { opacity: 0.5; }
+body[data-overlay='confirm-sheet'] .cs-pay > * { flex: none; }
+/* The facts of a payment keep their height whole: the rows below them are what scrolls. */
+body[data-overlay='confirm-sheet'] .cs:has(.cs-pay) .cs-facts { flex: none; }
+
+/* A series: every step as a card with a stripe in its own risk colour, the shell's lines in plain type, the request's rows in the dashed monospace box and the site's
+   words in a dashed box under a caption of their own. The totals above keep their height whole and the steps are what scrolls (as a payment's routes are). */
+body[data-overlay='confirm-sheet'] .cs:has(.cs-series) .cs-facts { flex: none; }
+body[data-overlay='confirm-sheet'] .cs-series { display: flex; flex-direction: column; gap: 8px; padding-right: 8px; }
+body[data-overlay='confirm-sheet'] .cs-series > * { flex: none; }
+body[data-overlay='confirm-sheet'] .cs-sstep-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+body[data-overlay='confirm-sheet'] .cs-sstep { display: flex; flex-direction: column; gap: 6px; padding: 8px 10px 10px; border: 1px solid var(--wborder); border-left: 4px solid var(--wrisk-low-fg); border-radius: 8px; background: var(--wsurface); }
+body[data-overlay='confirm-sheet'] .cs-sstep[data-risk='medium'] { border-left-color: var(--wrisk-medium-fg); }
+body[data-overlay='confirm-sheet'] .cs-sstep[data-risk='high'] { border-left-color: var(--wrisk-high-fg); }
+body[data-overlay='confirm-sheet'] .cs-sstep[data-risk='severe'] { border-left-color: var(--wrisk-severe-bg); }
+body[data-overlay='confirm-sheet'] .cs-sstep > * { margin: 0; }
+body[data-overlay='confirm-sheet'] .cs-sstep-head { display: flex; align-items: flex-start; gap: 8px; }
+body[data-overlay='confirm-sheet'] .cs-sstep-num { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 20px; height: 20px; border-radius: 50%; background: var(--wborder); color: var(--wink); font-size: 11px; font-weight: 700; }
+body[data-overlay='confirm-sheet'] .cs-sstep-headline { flex: 1; min-width: 0; margin: 0; font-size: 13.5px; font-weight: 600; line-height: 1.35; overflow-wrap: anywhere; }
+body[data-overlay='confirm-sheet'] .cs-sstep-risk { flex: none; display: inline-flex; align-items: center; gap: 4px; padding: 1px 8px; border-radius: 999px; font-size: 11.5px; font-weight: 700; white-space: nowrap; background: var(--wrisk-low-bg); color: var(--wrisk-low-fg); }
+body[data-overlay='confirm-sheet'] .cs-sstep-risk .icon { width: 12px; height: 12px; flex: none; }
+body[data-overlay='confirm-sheet'] .cs-sstep[data-risk='medium'] .cs-sstep-risk { background: var(--wrisk-medium-bg); color: var(--wrisk-medium-fg); }
+body[data-overlay='confirm-sheet'] .cs-sstep[data-risk='high'] .cs-sstep-risk { background: var(--wrisk-high-bg); color: var(--wrisk-high-fg); }
+body[data-overlay='confirm-sheet'] .cs-sstep[data-risk='severe'] .cs-sstep-risk { background: var(--wrisk-severe-bg); color: var(--wrisk-severe-fg); }
+body[data-overlay='confirm-sheet'] .cs-sstep-meta { display: flex; flex-wrap: wrap; gap: 0 14px; font-size: 12px; font-weight: 600; color: var(--wink-dim); overflow-wrap: anywhere; }
+body[data-overlay='confirm-sheet'] .cs-sstep .cs-rows { font-size: 12.5px; }
+body[data-overlay='confirm-sheet'] .cs-sstep .cs-payload-rows { font-size: 12px; }
+body[data-overlay='confirm-sheet'] .cs-site-words { margin: 0; overflow-wrap: anywhere; }
+body[data-overlay='confirm-sheet'] .cs-sstep-checks { list-style: none; padding: 0; display: flex; flex-direction: column; gap: 3px; font-size: 12.5px; overflow-wrap: anywhere; }
+body[data-overlay='confirm-sheet'] .cs-sstep-checks li { padding-left: 8px; border-left: 2px solid var(--wink-off); }
+body[data-overlay='confirm-sheet'] .cs-series-closing { margin: 0; font-size: 12px; color: var(--wink-dim); }
+/* A provider's parameters are drawn in the block of every step, also in a window with little room: a step has no other box to fold them into. */
+body[data-overlay='confirm-sheet'] .cs[data-tight] .cs-series .cs-explain-params { display: flex; }
+body[data-overlay='confirm-sheet'] .cs[data-tight] .cs-series .cs-explain-more { display: block; }

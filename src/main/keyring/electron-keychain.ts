@@ -6,9 +6,9 @@
 
 import { join } from 'node:path'
 import { safeStorage } from 'electron'
-import { SeedStore } from './seed-store.js'
+import { LentSeed, SeedStore } from './seed-store.js'
 import type { SafeStorageLike } from './seed-store.js'
-import type { Keychain } from '../../broker/secrets-contracts.js'
+import type { Keychain, LentSeedReader } from '../../broker/secrets-contracts.js'
 
 /** The one keychain of this process, for Settings to say whether the identity key is kept: it is made by the broker at start. */
 let current: Keychain | undefined
@@ -39,4 +39,15 @@ export function createElectronKeychain (userDataPath: string, storage: SafeStora
   }
   current = keychain
   return keychain
+}
+
+/**
+ * What a private session reads the identity seed of the profile that opened it with, `path` being that profile's `identity/seed.json` (none
+ * when nothing was lent: the reader then answers `undefined`). The file is only read: `LentSeed` has no way to write it, and the keyring is asked on the first
+ * read, not at start.
+ */
+export function createLentSeedReader (path: string | undefined, storage: SafeStorageLike = safeStorage): LentSeedReader {
+  if (path === undefined) return async () => undefined
+  const lent = new LentSeed(path, storage)
+  return async () => await lent.read()
 }

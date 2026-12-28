@@ -8,7 +8,7 @@ import type { ConsentState } from './disclosure.js'
  * under an older version no longer counts, so nothing is sent until the person chooses again. The
  * notice's bug-report section is not under it: a report is agreed to one at a time, in full view.
  */
-export const NOTICE_VERSION = 5
+export const NOTICE_VERSION = 6
 
 export type ConsentSource = 'welcome' | 'settings'
 
@@ -19,6 +19,8 @@ export interface ConsentRecord {
   readonly source: ConsentSource
   /** Whether the person ever accepted: only then can anything have been sent under an install ID, and so be deleted. */
   readonly everAccepted: boolean
+  /** When "Delete my data" was last asked: every profile forgets what it counted before reading on. Absent until then. */
+  readonly erasedAtMs?: number
 }
 
 export const UNDECIDED: ConsentRecord = { state: 'undecided', atMs: 0, noticeVersion: 0, source: 'welcome', everAccepted: false }
@@ -42,7 +44,8 @@ export function parseConsentRecord (raw: string | undefined): ConsentRecord {
   if (typeof obj['noticeVersion'] !== 'number') return UNDECIDED
   const source: ConsentSource = obj['source'] === 'settings' ? 'settings' : 'welcome'
   const everAccepted = obj['state'] === 'accepted' || obj['everAccepted'] === true
-  return { state: obj['state'], atMs: obj['atMs'], noticeVersion: obj['noticeVersion'], source, everAccepted }
+  const erasedAtMs = typeof obj['erasedAtMs'] === 'number' && Number.isFinite(obj['erasedAtMs']) ? obj['erasedAtMs'] : undefined
+  return { state: obj['state'], atMs: obj['atMs'], noticeVersion: obj['noticeVersion'], source, everAccepted, ...(erasedAtMs === undefined ? {} : { erasedAtMs }) }
 }
 
 export function serializeConsentRecord (record: ConsentRecord): string {
@@ -56,7 +59,7 @@ export function effectiveConsent (record: ConsentRecord, noticeVersion: number =
 }
 
 export function recordChoice (state: 'accepted' | 'declined', atMs: number, source: ConsentSource, noticeVersion: number = NOTICE_VERSION, previous: ConsentRecord = UNDECIDED): ConsentRecord {
-  return { state, atMs, noticeVersion, source, everAccepted: state === 'accepted' || previous.everAccepted }
+  return { state, atMs, noticeVersion, source, everAccepted: state === 'accepted' || previous.everAccepted, ...(previous.erasedAtMs === undefined ? {} : { erasedAtMs: previous.erasedAtMs }) }
 }
 
 /** Whether any surface may put the question to the person now. */
@@ -75,7 +78,8 @@ export function shouldOfferAtWelcome (record: ConsentRecord, nowMs: number, noti
 /** One plain sentence for each notice version that changed what is sent, shown to a person who agreed to an older one. */
 export const NOTICE_CHANGES: Readonly<Record<number, string>> = {
   4: 'The usage report names your country, from your time zone, instead of EU, US or other, and both reports are also sent when Orivon starts.',
-  5: 'The usage report also names the app your installer was named for, if it was named for one, such as freetube.'
+  5: 'The usage report also names the app your installer was named for, if it was named for one, such as freetube.',
+  6: 'A new packages report names the integration packages you added through a Featured site, whether each is still installed, and on how many days of the month you used it. A site you allow can also get an id for this computer, made from your install ID and different for every site.'
 }
 
 /**

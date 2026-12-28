@@ -51,6 +51,26 @@ describe('describeUpdater', () => {
   })
 })
 
+describe('describeUpdater for an extension a site carries', () => {
+  const carried: InstalledExtension = {
+    ...BASE,
+    source: { kind: 'site', origin: 'https://bisq.eth', declarationId: 'blocker', crxPath: 'blocker.crx', hash: 'a'.repeat(64) },
+    updater: { kind: 'site', lastCheckedAt: 1000 }
+  }
+
+  it('says the site updates it, checked against the hash the site declares, and that more access asks again', () => {
+    const description = describeUpdater(carried)
+    expect(description).toContain('https://bisq.eth')
+    expect(description).toContain('hash')
+    expect(description).toContain('asks again')
+    expect(description).toContain('Last checked 1970-01-01T00:00:01.000Z.')
+  })
+
+  it('says why a version was held back, as a sentence', () => {
+    expect(describeUpdater({ ...carried, updater: { kind: 'site', lastResult: 'needs your approval: more access' } })).toContain('needs your approval: more access.')
+  })
+})
+
 describe('parseRegistry / serializeRegistry round-trip', () => {
   it('round-trips an empty registry', () => {
     expect(parseRegistry(serializeRegistry([]))).toEqual({ entries: [], corrupt: false })
@@ -60,18 +80,63 @@ describe('parseRegistry / serializeRegistry round-trip', () => {
     const entries: InstalledExtension[] = [
       BASE,
       { ...BASE, id: 'b', source: { kind: 'file', fileName: 'x.zip' } },
-      { ...BASE, id: 'd', source: { kind: 'bundled', folder: 'ublock-origin' }, updater: { kind: 'none', reason: 'comes with Orivon' } },
+      { ...BASE, id: 'd', source: { kind: 'bundled', folder: 'blocker' }, updater: { kind: 'none', reason: 'comes with Orivon' } },
+      { ...BASE, id: 'e', source: { kind: 'bundled', folder: 'blocker', package: 'orivon.extensions', declaration: 'blocker', hash: 'a'.repeat(64) }, updater: { kind: 'none', reason: 'comes with Orivon' } },
       {
         ...BASE,
         id: 'c',
         source: { kind: 'store', storeId: 'c' },
         updater: { kind: 'store', lastCheckedAt: 5, lastResult: 'up to date' },
         stripped: { permissions: ['webRequest'], optionalPermissions: ['nativeMessaging'], declarativeNetRequest: { rule_resources: [] } }
+      },
+      {
+        ...BASE,
+        id: 'd',
+        source: { kind: 'site', origin: 'https://bisq.eth', declarationId: 'blocker', crxPath: 'blocker.crx', hash: 'b'.repeat(64) },
+        updater: { kind: 'site', lastCheckedAt: 7, lastResult: 'installed', declinedHash: 'c'.repeat(64), publisher: { kind: 'owner', owner: `0x${'a1'.repeat(20)}` } }
       }
     ]
     const result = parseRegistry(serializeRegistry(entries))
     expect(result.corrupt).toBe(false)
     expect(result.entries).toEqual(entries)
+  })
+})
+
+describe('parseRegistry: a publisher stored under its earlier kind', () => {
+  it('is read as the publisher of kind owner it stood for', () => {
+    const entry = { ...BASE, source: { kind: 'site', origin: 'https://bisq.eth', declarationId: 'blocker', crxPath: 'blocker.crx', hash: 'a'.repeat(64) }, updater: { kind: 'site', publisher: { kind: 'ens', owner: `0x${'a1'.repeat(20)}` } } }
+    const parsed = parseRegistry(JSON.stringify({ extensions: [entry] }))
+    expect(parsed.entries[0]?.updater).toEqual({ kind: 'site', publisher: { kind: 'owner', owner: `0x${'a1'.repeat(20)}` } })
+  })
+})
+
+describe('parseRegistry: a publisher the model does not write', () => {
+  it('is read as none, which holds the extension\'s updates back rather than taking them from an unknown publisher', () => {
+    // An owner is any account as its namespace wrote it, so the publishers below are ones no read writes: not text, empty, too long, or
+    // holding a character that would reorder what a sheet shows.
+    for (const owner of [7, '', 'a'.repeat(91), 'abc\u202edef', 'abc\ndef']) {
+      const entry = { ...BASE, source: { kind: 'site', origin: 'https://bisq.eth', declarationId: 'blocker', crxPath: 'blocker.crx', hash: 'a'.repeat(64) }, updater: { kind: 'site', publisher: { kind: 'owner', owner } } }
+      const parsed = parseRegistry(JSON.stringify({ extensions: [entry] }))
+      expect(parsed.corrupt).toBe(false)
+      expect(parsed.entries[0]?.updater).toEqual({ kind: 'site' })
+    }
+  })
+})
+
+describe('parseRegistry: the judgement kept with an extension', () => {
+  const carried = { ...BASE, source: { kind: 'site', origin: 'https://bisq.eth', declarationId: 'blocker', crxPath: 'blocker.crx', hash: 'a'.repeat(64) }, updater: { kind: 'site' } } as const
+
+  it('round-trips the level and the provider, and an entry with none stays without', () => {
+    const entries: InstalledExtension[] = [{ ...carried, judgement: { level: 3, by: 'Attila' } }, BASE]
+    expect(parseRegistry(serializeRegistry(entries))).toEqual({ entries, corrupt: false })
+  })
+
+  it('is read as none when it is not a level from 1 to 4 and a provider\'s name, rather than as a level nobody gave', () => {
+    for (const judgement of [{ level: 0, by: 'Attila' }, { level: 5, by: 'Attila' }, { level: 3.5, by: 'Attila' }, { level: '3', by: 'Attila' }, { level: 3 }, { level: 3, by: '' }, { level: 3, by: 7 }, 'L3', null, []]) {
+      const parsed = parseRegistry(JSON.stringify({ extensions: [{ ...carried, judgement }] }))
+      expect(parsed.corrupt).toBe(false)
+      expect(parsed.entries[0]).toEqual(carried)
+    }
   })
 })
 
@@ -91,6 +156,10 @@ describe('parseRegistry: corrupt input fails closed to empty, never throws', () 
       raw: JSON.stringify({ extensions: [{ ...BASE, source: { kind: 'bundled', folder } }] })
     })),
     {
+      label: 'a site source missing its hash',
+      raw: JSON.stringify({ extensions: [{ ...BASE, source: { kind: 'site', origin: 'https://bisq.eth', declarationId: 'blocker', crxPath: 'blocker.crx' } }] })
+    },
+    {
       label: 'one good entry alongside one malformed entry -- the whole file fails closed',
       raw: JSON.stringify({ extensions: [BASE, { id: 'only-an-id' }] })
     }
@@ -99,5 +168,20 @@ describe('parseRegistry: corrupt input fails closed to empty, never throws', () 
   it.each(cases)('$label', ({ raw }) => {
     expect(() => parseRegistry(raw)).not.toThrow()
     expect(parseRegistry(raw)).toEqual({ entries: [], corrupt: true })
+  })
+})
+
+describe('the package a bundled extension is recorded as carried by', () => {
+  const read = (source: object): unknown => parseRegistry(JSON.stringify({ extensions: [{ ...BASE, source }] })).entries[0]?.source
+
+  it('is kept with its declaration and the file it pins, and left out of an entry written before it was recorded', () => {
+    expect(read({ kind: 'bundled', folder: 'a', package: 'orivon.extensions', declaration: 'blocker', hash: 'a'.repeat(64) })).toEqual({ kind: 'bundled', folder: 'a', package: 'orivon.extensions', declaration: 'blocker', hash: 'a'.repeat(64) })
+    expect(read({ kind: 'bundled', folder: 'a' })).toEqual({ kind: 'bundled', folder: 'a' })
+  })
+
+  it('is not kept without its declaration or its file, nor when it is not text, so a half-written record reads as none', () => {
+    expect(read({ kind: 'bundled', folder: 'a', package: 'orivon.extensions' })).toEqual({ kind: 'bundled', folder: 'a' })
+    expect(read({ kind: 'bundled', folder: 'a', package: 'orivon.extensions', declaration: 'blocker' })).toEqual({ kind: 'bundled', folder: 'a' })
+    expect(read({ kind: 'bundled', folder: 'a', package: 5, declaration: 'blocker', hash: 'a'.repeat(64) })).toEqual({ kind: 'bundled', folder: 'a' })
   })
 })

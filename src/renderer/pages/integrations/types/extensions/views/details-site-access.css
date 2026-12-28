@@ -1,0 +1,14 @@
+.integrations-body {
+  /* The site-access card: the choice, a line saying what it means, the list of sites with the field that adds one, and the reload note. */
+  .site-access { display: grid; gap: 12px; padding: 14px 18px; }
+  .site-access .segmented { justify-self: start; max-width: 100%; }
+  .site-access-note { margin: 0; color: var(--wink-dim); font-size: 13px; line-height: 1.45; }
+  .site-editor { display: grid; gap: 10px; }
+  .site-list { border: 1px solid var(--wborder); border-radius: 8px; overflow: hidden; }
+  .site-editor > .grant-empty { padding: 0; }
+  .site-add-row { display: flex; gap: 8px; }
+  .site-add-row .text { flex: 1 1 auto; min-width: 0; max-width: none; }
+  .site-add-row .btn { flex: none; }
+  .site-access-problem { margin: 6px 0 0; color: var(--wdanger-text); font-size: 13px; }
+  .site-access-problem:empty { display: none; }
+}

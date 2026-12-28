@@ -39,14 +39,29 @@ describe('the fetch the store library is given', () => {
     expect(supplied.mock.calls.map((call) => call[0])).toEqual(['https://store.example/x.crx'])
   })
 
-  it('carries the icon read of a store page install', async () => {
+  async function beginWithIcon (iconUrl: string): Promise<unknown> {
     setFetch(supplied)
     const session = { extensions: { getAllExtensions: () => [] } }
     registerWebStoreApi({ session, installing: new Set(), minimumManifestVersion: 3 } as never)
     const frame: Record<string, unknown> = { origin: 'https://chromewebstore.google.com', isDestroyed: () => false }
     frame['top'] = frame
     const begin = handlers.get('chromeWebstore.beginInstall')
-    await begin?.({ sender: { session }, senderFrame: frame }, { id: ID, manifest: '{"manifest_version":3}', iconUrl: 'https://store.example/icon.png' })
-    expect(supplied.mock.calls.map((call) => call[0])).toContain('https://store.example/icon.png')
+    return await begin?.({ sender: { session }, senderFrame: frame }, { id: ID, manifest: '{"manifest_version":3}', iconUrl })
+  }
+
+  it('carries the icon read of a store page install, following no redirect', async () => {
+    await beginWithIcon('https://lh3.googleusercontent.com/icon=s128')
+    expect(supplied).toHaveBeenCalledWith('https://lh3.googleusercontent.com/icon=s128', { redirect: 'error' })
+  })
+
+  it.each([
+    'https://store.example/icon.png',
+    'https://googleusercontent.com.example/icon.png',
+    'http://lh3.googleusercontent.com/icon.png',
+    'http://127.0.0.1:8080/icon.png',
+    'file:///etc/hostname'
+  ])('asks nothing for an icon outside the store\'s own hosts: %s', async (iconUrl) => {
+    expect(await beginWithIcon(iconUrl)).toEqual({ result: 'invalid_icon_url' })
+    expect(supplied).not.toHaveBeenCalled()
   })
 })

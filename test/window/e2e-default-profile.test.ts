@@ -1,5 +1,5 @@
-// What a new profile starts with: five bookmarks with icons, uBlock Origin installed and pinned, the
-// Extensions button shown, and "Orivon Featured" on the new tab; and that none of it comes back once the person
+// What a new profile starts with: the bookmarks the build ships, with icons, the Extensions button shown, and "Orivon Featured" on the new tab
+// (both lists are the build's, read from it); and that none of it comes back once the person
 // removed it; and that a Featured tile can be hidden and brought back, and that the app a profile was given first shows first until
 // the person removes it. Set ORIVON_UI_SHOTS_DIR to also write a screenshot of the window. Every other spec runs with ORIVON_DEFAULT_PROFILE=off (test/support/launch-electron.mjs).
 import { existsSync, mkdirSync } from 'node:fs'
@@ -9,20 +9,20 @@ import type { ElectronApplication, Locator, Page } from 'playwright'
 import { afterAll, expect, it } from 'vitest'
 import { assertNoElectronSurvivors, closeElectron, launchElectron, mainOutput, profileDirOf } from '../support/launch-electron.mjs'
 import { evaluateRetrying, findChrome, HERMETIC_RESOLVER, waitFor } from '../support/smoke-helpers.mjs'
+import { DEFAULT_BOOKMARKS } from '../../src/main/default-profile/default-profile.js'
 import { readRegistry } from '../../src/main/extensions/registry-runner.js'
 import { serializeRegistry } from '../../src/main/extensions/registry.js'
+import { FEATURED_APPS } from '../../src/packages/featured-apps.js'
 
 const TEST_TIMEOUT_MS = 240_000
-const UBLOCK_ORIGIN_FOLDER = join(import.meta.dirname, '../../resources/default-profile/extensions/ublock-origin')
-const UBLOCK_ORIGIN_ID = 'fkgkibajhfbepljeaefdnfnegdcjomkh'
-const BAR = ['Uniswap', 'James Carnley', 'ENS Interviews', 'Web3 Compass', 'Vitalik Buterin']
-const FEATURED = [
-  ['Explore', 'ipfs://explore.orivonstack.eth'],
-  ['WebTorrent', 'ipfs://webtorrent.orivonstack.eth'],
-  ['ASGARDEX', 'ipfs://asgardex.orivonstack.eth'],
-  ['Ledger Wallet', 'ipfs://ledgerwallet.orivonstack.eth'],
-  ['The Lounge', 'ipfs://thelounge.orivonstack.eth']
-]
+/** The bar and the Featured row the build ships, as the titles and the addresses a profile shows. */
+const BAR = DEFAULT_BOOKMARKS.map((bookmark) => bookmark.title)
+const FEATURED = FEATURED_APPS.map((app) => [app.name, `ipfs://${app.host}`])
+/** The Featured tile a person hides, the one a profile is given first, and the one that takes the hidden tile's place. */
+const HIDDEN = FEATURED_APPS[2] as typeof FEATURED_APPS[number]
+const GIVEN = FEATURED_APPS[4] as typeof FEATURED_APPS[number]
+const NEXT = FEATURED_APPS[3] as typeof FEATURED_APPS[number]
+const namesWithout = (...left: Array<typeof FEATURED_APPS[number]>): string[] => FEATURED_APPS.filter((app) => !left.includes(app)).map((app) => app.name)
 
 afterAll(async () => { expect(await assertNoElectronSurvivors()).toEqual([]) })
 
@@ -44,13 +44,9 @@ const barItems = async (chrome: Page): Promise<Array<{ title: string, image: str
     image: el.querySelector('img')?.getAttribute('src')?.slice(0, 22) ?? null
   })))
 
-const toolbarIds = async (chrome: Page): Promise<string[]> => await evaluateRetrying(chrome, () =>
-  Array.from(document.querySelector('browser-action-list')?.shadowRoot?.querySelectorAll('.action') ?? []).map((el) => el.id))
-
 const dashboardOf = (app: ElectronApplication): Page | undefined => app.windows().find((w) => w.url().includes('/newtab/'))
 
-it('starts a new profile with the bookmarks, uBlock Origin pinned, the Extensions button and Orivon Featured', async () => {
-  expect(existsSync(join(UBLOCK_ORIGIN_FOLDER, 'manifest.json')), 'run node scripts/build/fetch-bundled-extensions.mjs').toBe(true)
+it('starts a new profile with the bookmarks, the Extensions button and Orivon Featured', async () => {
   const { app, chrome } = await launched()
   const dir = profileDirOf(app) as string
   try {
@@ -58,24 +54,27 @@ it('starts a new profile with the bookmarks, uBlock Origin pinned, the Extension
     const items = await barItems(chrome)
     expect(items.map((item) => item.title)).toEqual(BAR)
     for (const item of items) expect(item.image, item.title).toBe('data:image/png;base64,')
+    // The defaults are written in the form the store keeps (`https://vitalik.eth/`), so the bar is written whether or not a package has been added yet.
+    const written = async (): Promise<Array<string | undefined>> => {
+      try {
+        return (JSON.parse(await readFile(join(dir, 'bookmarks.json'), 'utf8')) as { roots: { bar: Array<{ url?: string }> } }).roots.bar.map((node) => node.url)
+      } catch {
+        return []
+      }
+    }
+    const KEPT = DEFAULT_BOOKMARKS.map((bookmark) => new URL(bookmark.url).href)
+    expect(await waitFor(async () => (await written()).length === KEPT.length)).toBe(true)
+    expect(await written()).toEqual(KEPT)
 
-    expect(await waitFor(() => readRegistry(dir).some((entry) => entry.id === UBLOCK_ORIGIN_ID && entry.enabled))).toBe(true)
-    // It is loaded from the folder the build unpacked it into, where it is: the profile holds its registry entry and nothing of its files.
-    const entry = readRegistry(dir).find((candidate) => candidate.id === UBLOCK_ORIGIN_ID)
-    expect(entry?.source).toEqual({ kind: 'bundled', folder: 'ublock-origin' })
-    expect(entry?.path).toBe(UBLOCK_ORIGIN_FOLDER)
-    expect(existsSync(join(dir, 'extensions', UBLOCK_ORIGIN_ID))).toBe(false)
-    const prefsFile = join(dir, 'extensions', 'prefs.json')
-    const pinnedOnDisk = async (): Promise<unknown> => { try { return (JSON.parse(await readFile(prefsFile, 'utf8')) as { extensions: Record<string, { pinned: boolean }> }).extensions[UBLOCK_ORIGIN_ID]?.pinned } catch { return undefined } }
-    expect(await waitFor(async () => await pinnedOnDisk() === true)).toBe(true)
-    expect(await waitFor(async () => (await toolbarIds(chrome)).includes(UBLOCK_ORIGIN_ID))).toBe(true)
-
-    // The start-up line says it was the first start of a profile and times the seeding of the bundled extension.
+    // The start-up line says it was the first start of a profile and times the adding of the packages the build carries.
     const startupLine = (): string | undefined => /^\[orivon\]\[startup\] (\{.*\})$/m.exec(mainOutput(app))?.[1]
     expect(await waitFor(() => startupLine() !== undefined)).toBe(true)
     const startup = JSON.parse(startupLine() as string) as { firstRun: boolean, marks: Record<string, number> }
     expect(startup.firstRun).toBe(true)
-    expect(Number.isInteger(startup.marks['extensionsSeedStart']) && Number.isInteger(startup.marks['extensionsSeeded'])).toBe(true)
+    expect(Number.isInteger(startup.marks['packetsStart']) && Number.isInteger(startup.marks['packetsAdded'])).toBe(true)
+    // The window waits for none of the packages; web pages wait for them.
+    expect(startup.marks['windowShown']).toBeLessThanOrEqual(startup.marks['packetsStart'] as number)
+    expect(startup.marks['packetsAdded']).toBeLessThanOrEqual(startup.marks['webContentReady'] as number)
 
     expect(await evaluateRetrying(chrome, () => {
       const button = document.getElementById('extensions-menu-btn')
@@ -155,35 +154,37 @@ it('hides a Featured tile and brings it back, and shows the app a profile was gi
 
     // The controls are on the keyboard's path: a tile that is not hovered or focused shows none, and once the tile has the
     // keyboard the next Tab reaches them.
-    const hideWebTorrent = control(dashboard, 'Hide WebTorrent')
-    const controlsShown = async (): Promise<string> => await hideWebTorrent.evaluate((el) => getComputedStyle(el.parentElement as HTMLElement).visibility)
+    // The pointer rests where the display put it, which can be over a tile: park it in a corner so that none is hovered.
+    await dashboard.mouse.move(2, 2)
+    const hideHidden = control(dashboard, `Hide ${HIDDEN.name}`)
+    const controlsShown = async (): Promise<string> => await hideHidden.evaluate((el) => getComputedStyle(el.parentElement as HTMLElement).visibility)
     expect(await controlsShown()).toBe('hidden')
-    await dashboard.locator('.tile[data-id="webtorrent"]').focus()
+    await dashboard.locator(`.tile[data-id="${HIDDEN.id}"]`).focus()
     expect(await controlsShown()).toBe('visible')
     await dashboard.keyboard.press('Tab')
-    expect(await dashboard.evaluate(() => document.activeElement?.getAttribute('aria-label'))).toBe('Hide WebTorrent')
+    expect(await dashboard.evaluate(() => document.activeElement?.getAttribute('aria-label'))).toBe(`Hide ${HIDDEN.name}`)
     await dashboard.keyboard.press('Enter')
-    expect(await waitFor(async () => (await featuredNames(dashboard)).join() === ['Explore', 'ASGARDEX', 'Ledger Wallet', 'The Lounge'].join())).toBe(true)
+    expect(await waitFor(async () => (await featuredNames(dashboard)).join() === namesWithout(HIDDEN).join())).toBe(true)
     expect(await dashboard.locator('#featured-show-hidden').innerText()).toBe('Show hidden (1)')
     // The keyboard stays in the row, on the tile that took the place.
-    expect(await dashboard.evaluate(() => document.activeElement?.closest('.tile')?.querySelector('.tile-label')?.textContent ?? null)).toBe('ASGARDEX')
+    expect(await dashboard.evaluate(() => document.activeElement?.closest('.tile')?.querySelector('.tile-label')?.textContent ?? null)).toBe(NEXT.name)
   } finally {
     await closeElectron(first, { keepProfile: true })
   }
 
   // Given at first run by a later change; here the file says so. The pin shows first, and the hidden tile stays hidden.
   const file = join(dir, 'new-tab.json')
-  expect(JSON.parse(await readFile(file, 'utf8'))).toMatchObject({ version: 1, hidden: ['webtorrent'], newcomerPin: null, given: false })
-  await writeFile(file, JSON.stringify({ version: 1, newcomerPin: 'ledgerwallet', given: true, unpinned: [], hidden: ['webtorrent'] }))
+  expect(JSON.parse(await readFile(file, 'utf8'))).toMatchObject({ version: 1, hidden: [HIDDEN.id], newcomerPin: null, given: false })
+  await writeFile(file, JSON.stringify({ version: 1, newcomerPin: GIVEN.id, given: true, unpinned: [], hidden: [HIDDEN.id] }))
   const second = await launchElectron({ appPath: '.', args: [HERMETIC_RESOLVER], sandbox: true, reuseProfile: dir })
   try {
     expect(await waitFor(() => dashboardOf(second) !== undefined)).toBe(true)
     const dashboard = dashboardOf(second) as Page
-    expect(await waitFor(async () => (await featuredNames(dashboard)).length === 4)).toBe(true)
-    expect(await featuredNames(dashboard)).toEqual(['Ledger Wallet', 'Explore', 'ASGARDEX', 'The Lounge'])
+    expect(await waitFor(async () => (await featuredNames(dashboard)).length === FEATURED.length - 1)).toBe(true)
+    expect(await featuredNames(dashboard)).toEqual([GIVEN.name, ...namesWithout(HIDDEN, GIVEN)])
 
-    await pressControl(dashboard, 'Unpin Ledger Wallet')
-    expect(await waitFor(async () => (await featuredNames(dashboard)).join() === ['Explore', 'ASGARDEX', 'Ledger Wallet', 'The Lounge'].join())).toBe(true)
+    await pressControl(dashboard, `Unpin ${GIVEN.name}`)
+    expect(await waitFor(async () => (await featuredNames(dashboard)).join() === namesWithout(HIDDEN).join())).toBe(true)
     await dashboard.locator('#featured-show-hidden').click()
     expect(await waitFor(async () => (await featuredNames(dashboard)).join() === FEATURED.map(([title]) => title).join())).toBe(true)
     expect(await dashboard.locator('#featured-show-hidden').isHidden()).toBe(true)
@@ -192,7 +193,7 @@ it('hides a Featured tile and brings it back, and shows the app a profile was gi
   }
 
   // Removed for good: the file keeps that a pin was given, and the next start shows the plain row.
-  expect(JSON.parse(await readFile(file, 'utf8'))).toMatchObject({ newcomerPin: null, given: true, unpinned: ['ledgerwallet'], hidden: [] })
+  expect(JSON.parse(await readFile(file, 'utf8'))).toMatchObject({ newcomerPin: null, given: true, unpinned: [GIVEN.id], hidden: [] })
   const third = await launchElectron({ appPath: '.', args: [HERMETIC_RESOLVER], sandbox: true, reuseProfile: dir })
   try {
     expect(await waitFor(() => dashboardOf(third) !== undefined)).toBe(true)
@@ -216,7 +217,7 @@ it('hides a Featured tile and brings it back, and shows the app a profile was gi
     const shots = process.env['ORIVON_UI_SHOTS_DIR']
     if (shots !== undefined) {
       mkdirSync(shots, { recursive: true })
-      await control(dashboard, 'Hide ASGARDEX').evaluate((el) => { el.parentElement?.style.setProperty('visibility', 'visible') })
+      await control(dashboard, `Hide ${NEXT.name}`).evaluate((el) => { el.parentElement?.style.setProperty('visibility', 'visible') })
       await dashboard.screenshot({ path: join(shots, 'featured-pinned-outsider.png') })
     }
     await pressControl(dashboard, 'Hide newapp')

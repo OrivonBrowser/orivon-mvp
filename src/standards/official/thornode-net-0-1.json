@@ -1,0 +1,433 @@
+{
+  "format": "orivon-standard/1",
+  "code": "THORNODE_NET_0_1",
+  "kind": "network-node",
+  "nodeKind": "chain",
+  "title": "THORChain network",
+  "waitWords": "your THORChain node",
+  "description": "Quote a swap, read the vaults and follow a deposit on THORChain.",
+  "groups": {
+    "quote": {
+      "words": "Ask THORChain for the price of a swap",
+      "risk": 2,
+      "section": "read",
+      "learns": "the pair and the amount to swap; the destination and the refund address only once the person has paid",
+      "privacy": "the price of a swap, which every visitor sees"
+    },
+    "status": {
+      "words": "Read THORChain's vaults and follow a deposit",
+      "risk": 2,
+      "section": "read",
+      "learns": "that the browser follows a deposit, and its transaction id",
+      "privacy": "the state of THORChain's vaults, and of a deposit that anyone with its id can read"
+    }
+  },
+  "functions": {
+    "quote": {
+      "group": "quote",
+      "args": [
+        {
+          "name": "request",
+          "type": {
+            "kind": "object",
+            "fields": {
+              "fromAsset": {
+                "kind": "string",
+                "maxLength": 80
+              },
+              "toAsset": {
+                "kind": "string",
+                "maxLength": 80
+              },
+              "amount": {
+                "kind": "string",
+                "maxLength": 24
+              },
+              "destination": {
+                "kind": "string",
+                "maxLength": 100
+              },
+              "refundAddress": {
+                "kind": "string",
+                "maxLength": 100
+              },
+              "toleranceBps": {
+                "kind": "integer",
+                "min": 0,
+                "max": 10000
+              }
+            },
+            "optional": [
+              "destination",
+              "refundAddress",
+              "toleranceBps"
+            ]
+          }
+        }
+      ],
+      "result": {
+        "kind": "object",
+        "fields": {
+          "expectedAmountOut": {
+            "kind": "string",
+            "maxLength": 24
+          },
+          "fees": {
+            "kind": "object",
+            "fields": {
+              "asset": {
+                "kind": "string",
+                "maxLength": 80
+              },
+              "affiliate": {
+                "kind": "string",
+                "maxLength": 24
+              },
+              "outbound": {
+                "kind": "string",
+                "maxLength": 24
+              },
+              "liquidity": {
+                "kind": "string",
+                "maxLength": 24
+              },
+              "total": {
+                "kind": "string",
+                "maxLength": 24
+              },
+              "slippageBps": {
+                "kind": "integer",
+                "min": 0,
+                "max": 1000000
+              },
+              "totalBps": {
+                "kind": "integer",
+                "min": 0,
+                "max": 1000000
+              }
+            }
+          },
+          "expiresAt": {
+            "kind": "integer",
+            "min": 0,
+            "max": 9007199254740991
+          },
+          "inboundAddress": {
+            "kind": "nullable",
+            "of": {
+              "kind": "string",
+              "maxLength": 100
+            }
+          },
+          "router": {
+            "kind": "nullable",
+            "of": {
+              "kind": "string",
+              "maxLength": 42
+            }
+          },
+          "memo": {
+            "kind": "nullable",
+            "of": {
+              "kind": "string",
+              "maxLength": 250
+            }
+          },
+          "dustThreshold": {
+            "kind": "nullable",
+            "of": {
+              "kind": "string",
+              "maxLength": 24
+            }
+          },
+          "recommendedMinAmountIn": {
+            "kind": "nullable",
+            "of": {
+              "kind": "string",
+              "maxLength": 24
+            }
+          },
+          "recommendedGasRate": {
+            "kind": "nullable",
+            "of": {
+              "kind": "string",
+              "maxLength": 24
+            }
+          },
+          "gasRateUnits": {
+            "kind": "nullable",
+            "of": {
+              "kind": "string",
+              "maxLength": 32
+            }
+          },
+          "inboundConfirmationSeconds": {
+            "kind": "integer",
+            "min": 0,
+            "max": 31536000
+          },
+          "outboundDelaySeconds": {
+            "kind": "integer",
+            "min": 0,
+            "max": 31536000
+          },
+          "totalSwapSeconds": {
+            "kind": "integer",
+            "min": 0,
+            "max": 31536000
+          }
+        }
+      },
+      "deadlineMs": 20000,
+      "effect": "network"
+    },
+    "inboundAddresses": {
+      "group": "status",
+      "args": [],
+      "result": {
+        "kind": "array",
+        "maxItems": 64,
+        "items": {
+          "kind": "object",
+          "fields": {
+            "chain": {
+              "kind": "string",
+              "maxLength": 8
+            },
+            "address": {
+              "kind": "nullable",
+              "of": {
+                "kind": "string",
+                "maxLength": 100
+              }
+            },
+            "router": {
+              "kind": "nullable",
+              "of": {
+                "kind": "string",
+                "maxLength": 42
+              }
+            },
+            "halted": {
+              "kind": "boolean"
+            },
+            "globalTradingPaused": {
+              "kind": "boolean"
+            },
+            "chainTradingPaused": {
+              "kind": "boolean"
+            },
+            "chainLpActionsPaused": {
+              "kind": "boolean"
+            },
+            "gasRate": {
+              "kind": "nullable",
+              "of": {
+                "kind": "string",
+                "maxLength": 24
+              }
+            },
+            "gasRateUnits": {
+              "kind": "nullable",
+              "of": {
+                "kind": "string",
+                "maxLength": 32
+              }
+            },
+            "outboundFee": {
+              "kind": "nullable",
+              "of": {
+                "kind": "string",
+                "maxLength": 24
+              }
+            },
+            "dustThreshold": {
+              "kind": "nullable",
+              "of": {
+                "kind": "string",
+                "maxLength": 24
+              }
+            },
+            "agreedBy": {
+              "kind": "array",
+              "maxItems": 8,
+              "items": {
+                "kind": "string",
+                "maxLength": 64
+              }
+            }
+          }
+        }
+      },
+      "deadlineMs": 15000,
+      "effect": "network"
+    },
+    "depositStatus": {
+      "group": "status",
+      "args": [
+        {
+          "name": "hash",
+          "type": {
+            "kind": "string",
+            "maxLength": 66
+          }
+        }
+      ],
+      "result": {
+        "kind": "nullable",
+        "of": {
+          "kind": "object",
+          "fields": {
+            "inboundObserved": {
+              "kind": "boolean"
+            },
+            "inboundFinalised": {
+              "kind": "boolean"
+            },
+            "swapPending": {
+              "kind": "boolean"
+            },
+            "swapFinalised": {
+              "kind": "boolean"
+            },
+            "outboundSigned": {
+              "kind": "boolean"
+            },
+            "plannedOutTxs": {
+              "kind": "array",
+              "maxItems": 16,
+              "items": {
+                "kind": "object",
+                "fields": {
+                  "chain": {
+                    "kind": "string",
+                    "maxLength": 8
+                  },
+                  "toAddress": {
+                    "kind": "string",
+                    "maxLength": 100
+                  },
+                  "asset": {
+                    "kind": "string",
+                    "maxLength": 80
+                  },
+                  "amount": {
+                    "kind": "string",
+                    "maxLength": 24
+                  },
+                  "refund": {
+                    "kind": "boolean"
+                  }
+                }
+              }
+            },
+            "outTxs": {
+              "kind": "array",
+              "maxItems": 16,
+              "items": {
+                "kind": "object",
+                "fields": {
+                  "id": {
+                    "kind": "string",
+                    "maxLength": 128
+                  },
+                  "chain": {
+                    "kind": "string",
+                    "maxLength": 8
+                  },
+                  "toAddress": {
+                    "kind": "string",
+                    "maxLength": 100
+                  },
+                  "asset": {
+                    "kind": "string",
+                    "maxLength": 80
+                  },
+                  "amount": {
+                    "kind": "string",
+                    "maxLength": 24
+                  },
+                  "kind": {
+                    "kind": "enum",
+                    "values": [
+                      "out",
+                      "refund",
+                      "other"
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "deadlineMs": 15000,
+      "effect": "network"
+    }
+  },
+  "behaviour": {
+    "text": "Amounts are strings of whole units in THORChain's own eight decimals whatever the asset, and an asset is in THORChain's notation in capitals (BTC.BTC, ETH.ETH, ETH.USDC-0X followed by the contract). quote asks what a swap of amount units of fromAsset into toAsset would pay: the amount out, the fees, the vault to send to, the router of an Ethereum vault, and expiresAt, the moment the quote lapses in milliseconds since the epoch. Named with only the pair and the amount it carries no memo and sends nothing of who pays; given a destination (and a refund address) it adds the memo, and the destination is sent only then. inboundAddresses lists the vault of each chain the node offers with its pauses and fee rates; a vault the node lists in a shape this module does not describe is left out. depositStatus answers what the node says of the deposit with transaction id hash, or null before it has seen one; it is the node's word and is to be checked on the destination chain. A request that is not well formed, or that the node refuses, is invalid; a node that cannot answer, or answers what is not an answer, is unavailable. Only the browser's own payments call this code.",
+    "vectors": [
+      {
+        "fn": "quote",
+        "args": [
+          {
+            "fromAsset": "not an asset",
+            "toAsset": "ETH.ETH",
+            "amount": "1000000"
+          }
+        ],
+        "expect": {
+          "kind": "error",
+          "code": "invalid"
+        }
+      },
+      {
+        "fn": "quote",
+        "args": [
+          {
+            "fromAsset": "BTC.BTC",
+            "toAsset": "BTC.BTC",
+            "amount": "1000000"
+          }
+        ],
+        "expect": {
+          "kind": "error",
+          "code": "invalid"
+        }
+      },
+      {
+        "fn": "quote",
+        "args": [
+          {
+            "fromAsset": "BTC.BTC",
+            "toAsset": "ETH.ETH",
+            "amount": "0"
+          }
+        ],
+        "expect": {
+          "kind": "error",
+          "code": "invalid"
+        }
+      },
+      {
+        "fn": "depositStatus",
+        "args": [
+          "not a hash"
+        ],
+        "expect": {
+          "kind": "error",
+          "code": "invalid"
+        }
+      },
+      {
+        "fn": "inboundAddresses",
+        "args": [],
+        "expect": {
+          "kind": "shape"
+        },
+        "live": true
+      }
+    ]
+  }
+}

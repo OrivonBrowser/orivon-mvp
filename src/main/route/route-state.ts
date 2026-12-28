@@ -1,14 +1,15 @@
 // The rule that says whether, and through which tunnel, an origin is sent. Pure.
 //
-// Every origin is `nym`, `socks5` (the person's own proxy) or `off`. The browser's default says which when the origin has
+// Every origin goes through one tunnel, named by its key (`tunnel-keys.ts`), or is `off`. The browser's default says which when the origin has
 // no entry of its own: `off` while the whole browser is not on a tunnel, else the default tunnel. An entry overrides it.
 // Where a website lives follows its entry alone (`site-partition.ts`'s `profileOf`), never the default, so that turning the
 // default over moves no website's storage; a tunnel picked is always an entry, even when it is the default's.
 
-/** The tunnels an origin can be sent through. */
-export type TunnelKind = 'nym' | 'socks5'
+/** A tunnel's key. A key no tunnel answers to is refused by the routes, never read as no tunnel. */
+export type TunnelKind = string
 
-export const TUNNEL_KINDS: readonly TunnelKind[] = ['nym', 'socks5']
+/** Words that stand for something else where a key is stored, so no tunnel may have one. */
+const TAKEN: ReadonlySet<string> = new Set(['off', 'direct', 'held', 'own', 'browser', 'unknown'])
 
 /** What a person set for one origin: a tunnel, or `off` for none. */
 export type TunnelEntry = TunnelKind | 'off'
@@ -19,9 +20,9 @@ export type TunnelEntry = TunnelKind | 'off'
  */
 export type PageWay = TunnelKind | 'own' | 'unknown'
 
-/** Whether `value` is one of the tunnels. */
+/** Whether `value` can be a tunnel's key, known or not. */
 export function isTunnelKind (value: unknown): value is TunnelKind {
-  return value === 'nym' || value === 'socks5'
+  return typeof value === 'string' && /^[a-z0-9][a-z0-9-]{0,63}$/.test(value) && !TAKEN.has(value)
 }
 
 /** The state an origin has: its entry, else the browser's default (`defaultKind` while the whole browser is on a tunnel, else off). */

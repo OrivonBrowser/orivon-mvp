@@ -201,12 +201,13 @@ it('shows the six privacy rows and the seven tunnel rows in Settings, saves a ch
     expect(await page.locator('#row-secure-dns option').allTextContents()).toEqual(['Quad9, or this computer\'s DNS if Quad9 cannot be reached', 'Off (use this computer\'s DNS)', 'Automatic (use secure DNS when the provider offers it)', 'Cloudflare only (1.1.1.1)', 'Quad9 only (9.9.9.9)'])
     await page.evaluate(() => { document.querySelector('.group-label')?.scrollIntoView() })
     await shoot(page, 'settings-privacy-rows')
-    await page.locator('#row-resolve-behind-proxy').scrollIntoViewIfNeeded()
+    // The page draws its rows again as main's first answers land (the profile's words, the history the visit adds), so one evaluation finds the row at the moment it scrolls: a handle held across the scroll's wait for the row to be stable is detached by a redraw.
+    await page.locator('#row-resolve-behind-proxy').evaluate((row) => { row.scrollIntoView({ block: 'nearest' }) })
     await shoot(page, 'settings-privacy-relay-row')
 
     await page.locator('a.nav-item[href="/tunnels"]').click()
     await page.waitForSelector('#row-route-kind')
-    for (const id of ['route-kind', 'route-nym-enabled', 'route-nym-status', 'route-nym-privacy', 'route-nym-test', 'route-proxy', 'route-proxy-test', 'route-everywhere', 'route-separate-sign-ins', 'route-sites']) expect(await page.locator(`#row-${id}`).count()).toBe(1)
+    for (const id of ['route-kind', 'route-proxy', 'route-proxy-test', 'route-everywhere', 'route-separate-sign-ins', 'route-sites']) expect(await page.locator(`#row-${id}`).count()).toBe(1)
     // Both tunnels have their rows whichever is the default: a site or app can use either.
     await page.locator('a.nav-item[href="/privacy"]').click()
     await page.waitForSelector('#row-do-not-track')
@@ -275,6 +276,8 @@ it('upgrades a named http address, offers the way through when that fails, and n
     // Continue opens the http page, and the host is not asked about again.
     await visit(chrome, `http://up.test/third`)
     warning = await sheet()
+    // Main ignores Continue until the sheet has been still for a moment.
+    await warning.waitForTimeout(800)
     await warning.click('.https-continue').catch((error: unknown) => { if (!/Target page, context or browser has been closed/.test(String(error))) throw error })
     expect(await waitFor(() => hasSeen(plainSeen, '/third'))).toBe(true)
     expect(seenWith(plainSeen, '/third')?.headers['host']).toBe('up.test')
@@ -293,13 +296,12 @@ it('upgrades a named http address, offers the way through when that fails, and n
   }
 }, TEST_TIMEOUT_MS)
 
-it('leaves a named host with an explicit port alone, since port 443 is usually another service', async () => {
+it('upgrades a named host with an explicit port on that port, and asks before loading it in plain text', async () => {
   const { app, chrome } = await launched({ 'privacy.httpsOnly': true })
   try {
     await visit(chrome, `http://down.test:8080/kept`)
-    expect(await waitFor(() => hasSeen(plainSeen, '/kept'))).toBe(true)
-    expect((await waitForTab(chrome, { title: 'plain /kept' })).ok).toBe(true)
-    expect(await popoverShown(app, 'overlay=https-warning')).toBe(false)
+    expect(await waitFor(async () => await popoverShown(app, 'overlay=https-warning'), 20_000)).toBe(true)
+    expect(hasSeen(plainSeen, '/kept')).toBe(false)
   } finally {
     await closeElectron(app)
   }

@@ -500,3 +500,83 @@ describe('a cover', () => {
     error.mockRestore()
   })
 })
+
+describe('a cover that holds the tab\'s cover', () => {
+  const hold = (fake: FakeWindow, overrides: Partial<SlotAsk> = {}): ReturnType<typeof ask> => ask(fake, { slot: 'cover', overlay: 'confirm-cover', payload: {}, holdsCover: true, ...overrides })
+  const loading = (fake: FakeWindow, overrides: Partial<SlotAsk> = {}): ReturnType<typeof ask> => ask(fake, { slot: 'cover', overlay: 'loading-screen', payload: { url: 'ipfs://x' }, ...overrides })
+
+  it('ends a newer cover of the tab at once as replaced, and never shows it', () => {
+    const { slots } = slotsWithQueue()
+    const fake = fakeWindow()
+    const wash = hold(fake)
+    slots.requestSlot(wash.ask)
+    const screen = loading(fake)
+    slots.requestSlot(screen.ask)
+    expect(screen.closed).toEqual(['replaced'])
+    expect(wash.closed).toEqual([])
+    expect(fake.shows.map((s) => s.overlay)).toEqual(['confirm-cover'])
+    expect(fake.closes).toEqual([])
+  })
+
+  it('keeps the wash and the sheet in place when a loading screen is asked while the sheet is up, and for a second sheet', () => {
+    const { slots } = slotsWithQueue()
+    const fake = fakeWindow()
+    slots.requestSlot(hold(fake).ask)
+    const sheet = ask(fake, { slot: 'center', overlay: 'confirm-sheet', payload: 1 })
+    const second = ask(fake, { slot: 'center', overlay: 'confirm-sheet', payload: 2 })
+    slots.requestSlot(sheet.ask)
+    slots.requestSlot(second.ask)
+    slots.requestSlot(loading(fake).ask)
+    expect(fake.shows.map((s) => s.overlay)).toEqual(['confirm-cover', 'confirm-sheet'])
+    // The first sheet is answered: the next shows and the wash is still the tab's.
+    slots.slotClosed(fake.window, 'confirm-sheet', 'request')
+    expect(fake.shows.map((s) => s.payload)).toEqual([{}, 1, 2])
+    expect(fake.closes).toEqual([])
+  })
+
+  it('refuses a newer cover of that tab only: another tab\'s cover still shows', () => {
+    const { slots } = slotsWithQueue()
+    const fake = fakeWindow('a')
+    slots.requestSlot(hold(fake).ask)
+    const other = loading(fake, { tabId: 'b' })
+    slots.requestSlot(other.ask)
+    expect(other.closed).toEqual([])
+  })
+
+  it('replaces a cover that was already up when the hold arrives, and takes a cover again once it is withdrawn', () => {
+    const { slots } = slotsWithQueue()
+    const fake = fakeWindow()
+    const screen = loading(fake)
+    slots.requestSlot(screen.ask)
+    const wash = hold(fake)
+    const handle = slots.requestSlot(wash.ask)
+    expect(screen.closed).toEqual(['replaced'])
+    handle.cancel()
+    expect(wash.closed).toEqual(['request'])
+    const later = loading(fake)
+    slots.requestSlot(later.ask)
+    expect(later.closed).toEqual([])
+    expect(fake.shows.at(-1)?.overlay).toBe('loading-screen')
+  })
+
+  it('lets a second hold replace the first, as any newer cover replaces an older one', () => {
+    const { slots } = slotsWithQueue()
+    const fake = fakeWindow()
+    const first = hold(fake)
+    slots.requestSlot(first.ask)
+    slots.requestSlot(hold(fake).ask)
+    expect(first.closed).toEqual(['replaced'])
+  })
+
+  it('ends with the tab, and a cover asked for the tab afterwards is not refused', () => {
+    const { slots } = slotsWithQueue()
+    const fake = fakeWindow()
+    const wash = hold(fake)
+    slots.requestSlot(wash.ask)
+    slots.tabClosed(fake.window, 'a')
+    expect(wash.closed).toEqual(['tab-closed'])
+    const later = loading(fake)
+    slots.requestSlot(later.ask)
+    expect(later.closed).toEqual([])
+  })
+})

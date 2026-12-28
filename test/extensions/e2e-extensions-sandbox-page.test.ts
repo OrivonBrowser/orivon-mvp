@@ -1,8 +1,8 @@
 // A manifest sandbox.pages document gets no chrome.* API at all in real
 // Chrome, AND runs at an opaque ("null") origin -- extensions put
 // untrusted code (templates, eval) there precisely because it cannot reach
-// extension APIs or the rest of the extension's own world. Proves
-// UPSTREAM.md patches 37 and 40 end to end, against the real shell: the
+// extension APIs or the rest of the extension's own world. Proves both
+// halves end to end, against the real shell: the
 // fixture (test/apps/extensions/sandbox-page/) opens its own sandbox.html
 // as a tab, AND a framer.html that puts the SAME sandbox page inside an
 // iframe, from its own service worker on load (a sandboxed page has no
@@ -12,9 +12,9 @@
 // copy is read through Playwright's own per-frame evaluate (CDP), not the
 // framer page's own script -- same-origin policy blocks the framer's OWN
 // JS from reading a genuinely opaque-origin iframe's DOM, which is exactly
-// what patch 40 is for. A forged crx-msg claiming to be this same
+// what the sandbox CSP is for. A forged call claiming to be this same
 // sandboxed frame is refused by the router itself --
-// src/main/extensions/tests/router-sandbox-page-refusal.test.ts covers
+// the router's own tests (src/main/extension-platform/tests/) cover
 // that directly, deterministically, since a real sandboxed page has no way
 // to reach ipcRenderer at all once this fixture's own popup-less, chrome-
 // less page proves the preload correctly refused to expose anything.
@@ -33,13 +33,13 @@ import { readRegistry } from '../../src/main/extensions/registry-runner.js'
 
 function seedSandboxPage (userDataDir: string): string {
   const id = seedFixture(userDataDir, 'sandbox-page')
-  // UPSTREAM.md patch 41: framer.html's own variant iframes need the real
+  // framer.html's own variant iframes need the real
   // generated id, not known until here -- substituted into the SEEDED
   // copy only, so the tracked fixture keeps the literal placeholder.
   // Static at initial parse, like the canonical #f iframe, rather than set
   // by a script afterward: measured to matter (a script-driven src
   // assignment's own frame.url is not yet visible to the main process at
-  // the exact moment the vendored preload's synchronous sandbox-page query
+  // the exact moment the extension preload's synchronous sandbox-page query
   // runs, so it always answered false, regardless of isSandboxPageUrl's
   // own correctness -- a document present in the page's own initial HTML
   // does not have this race).
@@ -68,7 +68,7 @@ function findFrameByName (page: Page, name: string): Frame | undefined {
  * CDP evaluate reaches it regardless, the same pattern the framed-sandbox
  * assertions above already use) -- undefined for an iframe whose src never
  * actually loaded the real sandbox.html (a 404/network-error page runs no
- * extension script at all, UPSTREAM.md patch 41's own e2e measurement). */
+ * extension script at all, this spec's own measurement). */
 async function frameSandboxReport (frame: Frame): Promise<Record<string, string | undefined> | undefined> {
   const settled = await waitFor(async () => await frame.evaluate(() =>
     document.documentElement.dataset.hasChrome !== undefined
@@ -133,14 +133,14 @@ it('gives a manifest sandbox.pages document no chrome.tabs, the way real Chrome 
         // (parent.chrome below throws "Blocked a frame with origin
         // \"null\"..." -- the real security property holds; only the
         // location.origin GETTER does not reflect it). window.origin does.
-        check('the sandboxed page has an opaque ("null") origin, the way real Chrome\'s CSP sandbox gives it one (UPSTREAM.md patch 40)', report.windowOrigin === 'null', JSON.stringify(report))
+        check('the sandboxed page has an opaque ("null") origin, the way real Chrome\'s CSP sandbox gives it one', report.windowOrigin === 'null', JSON.stringify(report))
         check('chrome.storage is unusable in the sandboxed page', report.storageOutcome === 'no-chrome-storage', JSON.stringify(report))
         check('chrome.runtime.connect is unusable in the sandboxed page', report.runtimeConnectOutcome === 'no-chrome-runtime-connect', JSON.stringify(report))
 
-        // Main-process side: router.ts's own opaque-origin refusal
-        // (UPSTREAM.md patch 37) reads WebFrameMain.origin, a different
+        // Main-process side: the router's own opaque-origin refusal
+        // reads WebFrameMain.origin, a different
         // property than the renderer's window.origin/location.origin --
-        // confirms it is genuinely live post patch 40, not dead defence.
+        // confirms it is genuinely live with the sandbox CSP, not dead defence.
         const mainFrameOrigin = await (app as NonNullable<typeof app>).evaluate(({ webContents }, url: string) => {
           const wc = webContents.getAllWebContents().find((c) => c.getURL() === url)
           return wc?.mainFrame.origin
@@ -168,7 +168,7 @@ it('gives a manifest sandbox.pages document no chrome.tabs, the way real Chrome 
           }))
           check('the framed sandbox page also has an opaque origin', framedReport.windowOrigin === 'null', JSON.stringify(framedReport))
           check(
-            'a sandboxed iframe cannot reach parent.chrome (framer.html\'s own, non-sandboxed chrome.*) -- the bypass UPSTREAM.md patch 40 closes',
+            'a sandboxed iframe cannot reach parent.chrome (framer.html\'s own, non-sandboxed chrome.*) -- the bypass the sandbox CSP closes',
             framedReport.parentChrome === 'undefined' || framedReport.parentChrome?.startsWith('threw:') === true,
             JSON.stringify(framedReport)
           )
@@ -179,7 +179,7 @@ it('gives a manifest sandbox.pages document no chrome.tabs, the way real Chrome 
           )
         }
 
-        // ---- UPSTREAM.md patch 41: real Chromium's
+        // ---- Real Chromium's
         // ExtensionURLToRelativeFilePath strips ALL leading '/' and '\'
         // before resolving the file it serves -- framer.html's own four
         // more (static) iframes request the SAME sandbox.html through URL
@@ -224,23 +224,22 @@ it('gives a manifest sandbox.pages document no chrome.tabs, the way real Chrome 
         if (doubledSlashFrame !== undefined) {
           const doubledSlashReport = await frameSandboxReport(doubledSlashFrame)
           check('Chromium serves the real sandbox.html for a doubled leading slash (measured)', doubledSlashReport !== undefined, JSON.stringify(doubledSlashReport))
-          check('a doubled leading slash has an opaque origin, the same as the canonical sandbox.html (isSandboxPageUrl\'s own fix, UPSTREAM.md patch 41)', doubledSlashReport?.windowOrigin === 'null', JSON.stringify(doubledSlashReport))
+          check('a doubled leading slash has an opaque origin, the same as the canonical sandbox.html (isSandboxPageUrl normalises it)', doubledSlashReport?.windowOrigin === 'null', JSON.stringify(doubledSlashReport))
           // A residual, not yet closed: chrome.tabs still answers real
           // data here (verified independently of Playwright, through
           // Electron's own WebFrameMain.executeJavaScript, ruling out a
-          // harness artifact) even though every layer this fork controls
-          // correctly refuses it -- the preload's own injectExtensionAPIs()
+          // harness artifact) even though every layer Orivon controls
+          // correctly refuses it -- the preload's own installExtensionApis()
           // is provably never called for this exact document, and a forged
-          // crx-msg from this same url IS refused by the router
-          // (router-sandbox-page-refusal.test.ts's own
-          // "doubled-leading-slash bypass shape" case). A303 tracks this as
-          // open: the remaining source is outside this vendored fork's own
+          // call from this same url IS refused by the router
+          // (its own tests cover the doubled-leading-slash shape). A303 tracks this as
+          // open: the remaining source is outside Orivon's own
           // code (most likely Electron's own native extensions bindings),
           // so it is reported here, not silently asserted away.
         }
 
         // Windows and macOS match file names without regard to case, and the router lowercases there
-        // (vendor/electron-chrome-extensions/src/browser/router.ts), so the differently-cased request serves the real page.
+        // (src/main/extension-platform/sandbox-pages.ts), so the differently-cased request serves the real page.
         const caseInsensitive = process.platform === 'win32' || process.platform === 'darwin'
         if (caseInsensitive) {
           const casedFrame = findFrameByName(framerTab, 'cased')
@@ -254,7 +253,7 @@ it('gives a manifest sandbox.pages document no chrome.tabs, the way real Chrome 
             return findFrameByName(framerTab, 'cased')
           })()
           check(
-            'measured: a case-sensitive filesystem does NOT serve the real file for a differently-cased request -- shows a network-error page instead, not a bypass (the case-insensitive systems are asserted in the branch above, and their router matching at the unit level in router-sandbox-page-refusal.test.ts)',
+            'measured: a case-sensitive filesystem does NOT serve the real file for a differently-cased request -- shows a network-error page instead, not a bypass (the case-insensitive systems are asserted in the branch above, and their router matching at the unit level)',
             casedFrame?.url() === 'chrome-error://chromewebdata/',
             casedFrame?.url()
           )

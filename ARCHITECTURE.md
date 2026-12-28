@@ -56,8 +56,9 @@ An app's children run in a hidden page of its own origin, whose own preload reac
 broker: `spawn` runs a WebAssembly program, `fork` a Web Worker
 ([`ADR-0046`](docs/decisions/ADR-0046-an-app-s-children-live-until-its-last-page-closes.md),
 [`ADR-0040`](docs/decisions/ADR-0040-native-shaped-node-features-run-as-webassembly.md)). Orivon's
-own services (the verifier host, the IPFS and Swarm nodes, the Nym tunnel) run in utility processes
-apart from this path, and a page never reaches a node's port.
+own services are integrations, whose pages and components run in hosts that reach the same broker
+under the grants their declarations name (section Where things live); the verifier host is the one service that runs in a utility process apart from this path, and a page never
+reaches a node's port.
 
 ## Where things live
 
@@ -70,16 +71,29 @@ on, what it must never import.
 | [`src/contracts/`](src/contracts/) | the `orivon.*` surface, as types; imports nothing outside itself (`npm run check:contracts`) | **No: the asset** |
 | [`src/broker/`](src/broker/) | the capability broker: pure decisions in `policy/`, grants, handles, tunnel routes, real I/O in `adapters/` | only `transport/` |
 | [`src/loader/`](src/loader/) | how an address becomes an app: manifest, fetch, hash, cache, serve | only `electron/` |
-| [`src/protocols/`](src/protocols/) | names and content beyond DNS and HTTP: ENS, `.og`, IPFS, Swarm, gateways, Orivon's own nodes, the verifier | only `verifier-host/`, `local-node/`, `nym-tunnel/` |
+| [`src/protocols/`](src/protocols/) | how a name or address becomes a page beyond DNS and HTTP: the registry and the load walk, address forms, the verifying readers and gateway scheduling the packages share, the verifier host, the node library | only `verifier-host/`, `local-node/` |
+| [`src/packages/`](src/packages/) | every service the browser ships (the Ethereum light client, ENS and `.og`, IPFS, Swarm, EthFS, web3://, the wallet, the network nodes, search, the Web3 Score provider, the default extensions), one folder each, installed at a profile's first start as an added integration is; not core: core reaches a package through two doors, and a package never imports another | `main/` is; `renderer/` is durable DOM code over the bridge |
 | [`src/trust/`](src/trust/) | the Website level | No |
 | [`src/telemetry/`](src/telemetry/) | opt-in statistics: consent, accounting, what is sent | mostly no |
-| [`src/nostr/`](src/nostr/) | `window.nostr` (NIP-07), parked: nothing wires it in | No |
-| [`src/main/`](src/main/) | the main process: windows, tabs and every browser feature | entirely |
-| [`src/preload/`](src/preload/) | the privilege boundary | entirely |
+| [`src/main/`](src/main/) | the main process: windows, tabs and every browser feature, Chrome extensions included (`extension-platform/`, `extensions/`) | entirely |
+| [`src/preload/`](src/preload/) | the privilege boundary, `chrome.*` for extension pages and workers included (`extension-platform/`) | entirely |
 | [`src/renderer/`](src/renderer/) | the browser's own UI | entirely |
 
 A new component is labelled the same way, by whether it would outlive a change of the engine beneath
 it ([`CLAUDE.md`](CLAUDE.md) Rule 5): the label says where care is worth spending.
+
+**Core holds no service.** A service the browser ships is an integration of one of the types in
+[`docs/architecture/integrations.md`](docs/architecture/integrations.md), in a package under `src/packages/`
+that the first start of a profile installs through the install an added integration takes. It holds the grants a
+website holds, in the one grant ledger, and an integration says whether its answer is proven, which core believes
+([`ADR-0252`](docs/decisions/ADR-0252-every-built-in-service-is-an-integration-and-core-holds-none.md)). What
+core keeps is the machinery between them: the registry, the standards, the code router, the broker, the
+integration host, the name router and the load walk, the Wallet System's generic layers, trust and the Web3
+Score, and the pages that draw what integrations declare. AI models, Claude Code, tunnels and swap services are packages. Of a coin, core
+reads nothing: the installed Crypto says what a request is and whether an answer is the signature, and the browser sends the bytes the person signed. What core still holds of a service, each planned
+to leave, is the AI agent's built-in row and the coin codecs in `src/wallet/`, which only an integration's code is to import;
+the ADR lists them, with the files that keep a service's name until the step that moves them, and the service code
+no step names yet.
 
 The Node shim is the package [`orivon-shim`](https://github.com/OrivonBrowser/orivon-shim), built
 in its own repository, pinned to an exact version
@@ -127,18 +141,19 @@ address, keeps a session of its own, *provisionally*, until those hosts are serv
 **`.eth` and `.og` names are origins**, `https://<name>.eth` and `https://<name>.og`
 ([`ADR-0030`](docs/decisions/ADR-0030-a-eth-name-is-an-origin-served-by-a-verifier.md),
 [`ADR-0116`](docs/decisions/ADR-0116-a-og-name-opens-from-the-linagee-registry-with-only-records-its-holder-wrote.md),
-proposed). The [Helios](https://github.com/a16z/helios) light client proves what a `.eth` name's
-record points to ([`ADR-0031`](docs/decisions/ADR-0031-helios-is-the-light-client.md)). A `.og`
-name is read from the Linagee registry through the same client, and only partly proven
-([`src/protocols/og/README.md`](src/protocols/og/README.md) says which parts). Without the light
-client, either name fails as unavailable.
+proposed). The [Helios](https://github.com/a16z/helios) light client, the package `orivon.helios`, proves what a `.eth`
+name's record points to ([`ADR-0031`](docs/decisions/ADR-0031-helios-is-the-light-client.md)); the ENS
+package reads through it, and an answer is proven when the integration that gave it says so. A `.og`
+name is read from the Linagee registry by the `.og` package through the same Ethereum code, and only partly proven
+([`src/packages/og/integration/README.md`](src/packages/og/integration/README.md) says which parts). With no
+node answering, either name fails as unavailable.
 
 **Content is checked, not trusted.** Every IPFS block and Swarm chunk is hashed against its
-address. IPFS is read from Orivon's own node, and from public gateways only when the person says yes
+address by its package's reader. IPFS is read from Orivon's own node, a package's page, and from public gateways only when the person says yes
 ([`ADR-0079`](docs/decisions/ADR-0079-ipfs-content-is-read-from-orivons-own-node-by-default.md),
 [`ADR-0087`](docs/decisions/ADR-0087-the-nodes-follow-the-tunnel-only-when-the-person-asks-and-no-gateway-is-read-without-the-persons-yes.md)).
-The verifier host, a utility process, runs every untrusted parser and serves tabs only bytes that
-passed, from a loopback TLS server.
+No untrusted parser runs in the main process: the readers and the light client run in their packages' sandboxed pages,
+and the verifier host, a utility process, serves tabs only bytes that passed, from a loopback TLS server.
 
 **A scheme is shown as itself and served over https**
 ([`ADR-0038`](docs/decisions/ADR-0038-an-address-scheme-is-shown-as-itself-and-served-over-https.md)):
@@ -146,11 +161,13 @@ passed, from a loopback TLS server.
 `bzz://<name>` once this install has learned where its content lives, and as `https://<name>.eth`
 before that.
 
-**The protocols are data.** ENS, `.og`, IPFS (`ipfs://`, `ipns://`) and Swarm (`bzz://`) are
-descriptors registered through one function, and [`src/protocols/README.md`](src/protocols/README.md)
-says how to add one. Every scheme shares the `.orivon` suffix and each name's top-level domain is
-its own, all routed to the verifier once, at launch. Registering a protocol while Orivon runs is
-not part of this build.
+**The protocols are data.** ENS, `.og`, IPFS (`ipfs://`, `ipns://`), Swarm (`bzz://`), EthFS (`eth://`) and
+`web3://` are integrations of their packages, whose declarations name the schemes and top-level domains they
+serve, and [`src/protocols/README.md`](src/protocols/README.md) says how the registry reads them. Every scheme shares the `.orivon` suffix and each name's top-level domain is
+its own, all routed to the verifier once, at launch, so a scheme added while Orivon runs needs no
+route of its own. The schemes `protocol` integrations claim, the browser's own packages' among them, join the
+table while the browser runs and leave it when the integration is turned off or removed, and every part
+that reads the table (the address bar, links, history, the verifier host) follows it live.
 
 ## Settled decisions
 
@@ -184,9 +201,10 @@ Each ADR holds the whole case and the objections already answered.
   ([`ADR-0029`](docs/decisions/ADR-0029-sites-publish-their-bundle-hash-tree.md)). Levels 3 and 4
   are the judgement of a Web3 Score provider, Orivon's own unless the person picks another or none,
   asked only about a site observed at Level 2, and by hash bucket, which names a group of sites,
-  never the site. A level drops only on evidence against it. Only a developer-only override's
-  Level 4 shows a site's grants without warnings
-  ([`ADR-0037`](docs/decisions/ADR-0037-a-level-4-site-s-grants-are-shown-without-warnings.md)).
+  never the site. A level drops only on evidence against it. A developer-only override's Level 4,
+  or the first provider's Level 4 with no provider warning, shows a site's high-risk requests softer
+  (amber, no double press), never what the broker allows
+  ([`ADR-0156`](docs/decisions/ADR-0156-four-risk-levels-and-softening-by-web3-score.md)).
 - **Handles are WHATWG streams**, for real backpressure; the shim rebuilds Node's shapes
   ([`ADR-0008`](docs/decisions/ADR-0008-handles-are-whatwg-streams.md)).
 

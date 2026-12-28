@@ -33,7 +33,7 @@ export function installSearch (ctx: ExtensionApiContext): void {
   ctx.handle('search.query', (event: ApiEvent, properties) => {
     const { text, disposition, tabId } = parseQuery(properties)
     const shell = ctx.shell() ?? fail('Search is not available yet.')
-    const url = currentSearchUrl(shell.settings, text)
+    const url = currentSearchUrl(shell.settings, text) ?? fail('Search is not available: no search engine is on.')
 
     if (tabId !== undefined) {
       const found = ctx.tab(tabId)

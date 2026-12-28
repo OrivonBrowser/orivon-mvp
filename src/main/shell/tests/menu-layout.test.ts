@@ -9,10 +9,16 @@ import { ClosedStack } from '../../session-restore/closed-stack.js'
 import { MENU_LAYOUT, menuItems, runnableIds } from '../menu-layout.js'
 import type { MenuEntry, MenuItemView } from '../menu-layout.js'
 import type { WindowContext } from '../window-context.js'
+import { GATEWAY_TABLE } from '../../name-gateways/gateway-table.js'
+import { claimIpfsWithLinks, releaseIpfsLinks } from '../../os/tests/ipfs-links.test-helpers.js'
+
+// The gateways in force for this file: the two a name resolver of `.eth` lists, so a `.eth` page has a web link.
+GATEWAY_TABLE.set([{ host: 'eth.limo', namespace: '.eth' }, { host: 'eth.link', namespace: '.eth' }])
 
 let dir: string
-beforeEach(async () => { dir = await mkdtemp(join(tmpdir(), 'orivon-menu-layout-')) })
-afterEach(async () => { await rm(dir, { recursive: true, force: true }) })
+// A tab shown as `ipfs://` has an address to share while the IPFS package's claim is in the address table, and a web link while the link hosts it declares are in force.
+beforeEach(async () => { dir = await mkdtemp(join(tmpdir(), 'orivon-menu-layout-')); claimIpfsWithLinks() })
+afterEach(async () => { releaseIpfsLinks(); await rm(dir, { recursive: true, force: true }) })
 
 interface Setup { shortcuts: ShortcutService, ctx: WindowContext, closedTabs: ClosedStack, bar: { mode: string, items: number } }
 
@@ -27,7 +33,7 @@ async function setup (url = 'https://a.example/', zoomPercent = 100, onTop = fal
       window: { isAlwaysOnTop: () => onTop },
       tabs: { getState: () => ({ tabs: [{ id: 'a', url, displayUrl: url, isNewTab: url === 'orivon://newtab/', isInternal: false }], activeTabId: 'a' }) }
     },
-    services: { shortcuts, closedTabs, settings: { get: () => bar.mode }, bookmarks: { children: () => new Array(bar.items).fill({}) }, zoom: { percentFor: (origin: string | null) => origin === null ? 100 : zoomPercent } }
+    services: { shortcuts, closedTabs, settings: { get: () => bar.mode }, bookmarks: { children: () => new Array(bar.items).fill({}) }, zoom: { percentFor: (origin: string | null) => origin === null ? 100 : zoomPercent }, profiles: { tunnelChoiceName: () => 'Nym mixnet' } }
   } as unknown as WindowContext
   return { shortcuts, ctx, closedTabs, bar }
 }
@@ -48,11 +54,11 @@ describe('the main menu layout', () => {
     for (const id of commandsIn(MENU_LAYOUT)) expect(commandById(id), id).toBeDefined()
   })
 
-  it('lists the private window with Nym right after the private window, with its label and its key', async () => {
+  it('lists the private window with a tunnel right after the private window, with its label and its key', async () => {
     const order = commandsIn(MENU_LAYOUT)
-    expect(order.indexOf('window.newPrivateNym')).toBe(order.indexOf('window.newPrivate') + 1)
+    expect(order.indexOf('window.newPrivateTunnel')).toBe(order.indexOf('window.newPrivate') + 1)
     const { ctx } = await setup()
-    expect(find(menuItems(ctx), 'window.newPrivateNym')).toMatchObject({ label: 'Open a private window with Nym', keys: ['Alt', 'Shift', 'N'] })
+    expect(find(menuItems(ctx), 'window.newPrivateTunnel')).toMatchObject({ label: 'Private window with Nym mixnet', keys: ['Alt', 'Shift', 'N'] })
   })
 
   it('never starts, ends or doubles a separator, at any depth', async () => {

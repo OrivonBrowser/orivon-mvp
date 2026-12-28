@@ -41,21 +41,61 @@ vi.mock('../../../loader/electron/app-partitions.js', () => ({ servingHandlerFor
 const { childRequestsFor } = await import('../child-requests.js')
 const { reachOnlyHandlerFor } = await import('../../../loader/electron/serve.js')
 
-const broker = {} as Broker
+const granted: Array<{ capability: string, patterns: string[] }> = []
+const broker = { app: { grants: async () => granted } } as unknown as Broker
 const profile = { name: 'profile' }
-const routes = (routed = false): Parameters<typeof childRequestsFor>[3] => ({ profileSession: vi.fn(() => profile) as never, isRouted: () => routed })
+const routes = (): Parameters<typeof childRequestsFor>[3] => ({ profileSession: vi.fn(() => profile) as never })
 
 beforeEach(() => {
   made.length = 0
+  granted.length = 0
   served.clear()
   for (const mock of [partitionFetch, defaultFetch, reach, own]) mock.mockClear()
 })
 
 describe('childRequestsFor', () => {
-  it('has a page with no tunnel answered by the default session, as the page itself is', async () => {
+  it('has a page with no tunnel answered by the default session, as the page itself is, with its cookies', async () => {
     const answer = childRequestsFor(SITE, 'own', broker, routes())
-    expect(await (await answer(new Request(`${SITE}/child.js`))).text()).toBe('from the default session')
+    expect(await (await answer(new Request(`${SITE}/child.js`))).text()).toBe('through the front')
+    expect(made[0]?.options).toMatchObject({ session: defaultSession, credentials: 'include' })
+  })
+
+  it('hands a redirect back to the child instead of following it, so where it points is asked for on its own', async () => {
+    const answer = childRequestsFor(SITE, 'own', broker, routes())
+    await answer(new Request(`${SITE}/moved`))
+    expect(made[0]?.options).toMatchObject({ redirect: 'manual' })
+  })
+
+  it.each(['own', 'nym'] as const)('sends a request for another origin of an unserved site (%s) to the grant check, never to the session with the person\'s cookies', async (way) => {
+    const answer = childRequestsFor(SITE, way, broker, routes())
+    expect(await (await answer(new Request('https://other.example/api'))).text()).toBe('a granted third party')
     expect(made).toEqual([])
+    expect(defaultFetch).not.toHaveBeenCalled()
+  })
+
+  it('reaches a host a grant names by the page\'s own way, with no cookies and no redirect followed', async () => {
+    granted.push({ capability: 'tcp.connect', patterns: ['api.example:80', 'api.example:443'] }, { capability: 'https.connect', patterns: ['cdn.example:443'] })
+    const answer = childRequestsFor(SITE, 'own', broker, routes())
+    for (const url of ['http://api.example/a', 'https://api.example/a', 'https://cdn.example/a']) {
+      expect(await (await answer(new Request(url))).text()).toBe('through the front')
+    }
+    expect(made.map((one) => one.options.credentials)).toEqual(['omit', 'omit', 'omit'])
+    expect(made[0]?.options).toMatchObject({ session: defaultSession, redirect: 'manual' })
+    expect(reach).not.toHaveBeenCalled()
+  })
+
+  it('takes a host no grant names, another port, or plain http under an https grant to the grant check', async () => {
+    granted.push({ capability: 'tcp.connect', patterns: ['api.example:80'] }, { capability: 'https.connect', patterns: ['cdn.example:443', '*:443'] })
+    const answer = childRequestsFor(SITE, 'own', broker, routes())
+    for (const url of ['http://api.example:81/', 'http://cdn.example/', 'https://anything.example/']) await answer(new Request(url))
+    expect(reach).toHaveBeenCalledTimes(3)
+    expect(made).toEqual([])
+  })
+
+  it('keeps a request that asks for no cookies without them', async () => {
+    const answer = childRequestsFor(SITE, 'own', broker, routes())
+    await answer(new Request(`${SITE}/child.js`, { credentials: 'omit' }))
+    expect(made[0]?.options).toMatchObject({ credentials: 'omit' })
   })
 
   it.each(['nym', 'socks5'] as const)('has a page in the %s profile answered in that profile\'s session, signing in to its front, never by the default one', async (way) => {
@@ -72,14 +112,8 @@ describe('childRequestsFor', () => {
     expect(defaultFetch).not.toHaveBeenCalled()
   })
 
-  it('sends no cookies to another origin than the child\'s', async () => {
-    const answer = childRequestsFor(SITE, 'nym', broker, routes())
-    await answer(new Request('https://other.example/api', { headers: { origin: SITE } }))
-    expect(made[0]?.options).toMatchObject({ credentials: 'omit' })
-  })
-
   it('signs in to the browser\'s own tunnel for a page that follows the browser onto it', async () => {
-    const answer = childRequestsFor(SITE, 'own', broker, routes(true))
+    const answer = childRequestsFor(SITE, 'own', broker, routes())
     await answer(new Request(`${SITE}/child.js`))
     expect(made[0]?.options).toMatchObject({ session: defaultSession })
     expect(defaultFetch).not.toHaveBeenCalled()

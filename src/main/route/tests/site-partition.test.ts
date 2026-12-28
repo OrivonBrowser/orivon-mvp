@@ -1,10 +1,13 @@
-import { describe, expect, it } from 'vitest'
-import { canTunnel, isProfilePartition, kindOfProfile, profileOf, profileOfPartition, profilePartition, profilePartitionFor, profilePartitionsToClear } from '../site-partition.js'
+import { afterEach, describe, expect, it } from 'vitest'
+import { followRecordedTunnels } from '../tunnel-keys.js'
+import { isHostPartition } from '../../integration-host/host-partition.js'
+import { canTunnel, isProfilePartition, kindOfProfile, allProfiles, profileOf, profileOfPartition, profilePartition, profilePartitionFor, profilePartitionsHolding, profilePartitionsToClear } from '../site-partition.js'
 
 describe('the profile an entry puts a website in', () => {
   it('is the profile of its tunnel for a tunnel entry, the direct profile for an off one, and none for a website with no entry', () => {
     expect(profileOf('nym')).toBe('nym')
     expect(profileOf('socks5')).toBe('socks5')
+    expect(profileOf('integration')).toBe('integration')
     expect(profileOf('off')).toBe('direct')
     expect(profileOf(undefined)).toBeUndefined()
   })
@@ -12,6 +15,7 @@ describe('the profile an entry puts a website in', () => {
   it('says which tunnel a profile sends through, none for the direct one', () => {
     expect(kindOfProfile('nym')).toBe('nym')
     expect(kindOfProfile('socks5')).toBe('socks5')
+    expect(kindOfProfile('integration')).toBe('integration')
     expect(kindOfProfile('direct')).toBeUndefined()
   })
 })
@@ -22,12 +26,14 @@ describe('the session of a profile', () => {
     expect(profilePartitionFor('nym', 'https://other.example')).toBe('persist:tunnel-profile')
     expect(profilePartitionFor('socks5', 'https://news.example')).toBe('persist:proxy-profile')
     expect(profilePartitionFor('direct', 'https://news.example')).toBe('persist:direct-profile')
+    expect(profilePartitionFor('integration', 'https://news.example')).toBe('persist:third-party-tunnel-profile')
   })
 
   it('is kept in memory for an origin that may not be written to disk, which a name with no persist: prefix is', () => {
     expect(profilePartitionFor('nym', 'http://news.example')).toBe('tunnel-profile-memory')
     expect(profilePartitionFor('socks5', 'http://news.example')).toBe('proxy-profile-memory')
     expect(profilePartitionFor('direct', 'http://news.example')).toBe('direct-profile-memory')
+    expect(profilePartitionFor('integration', 'http://news.example')).toBe('third-party-tunnel-profile-memory')
     expect(profilePartition('nym', false)).toBe('tunnel-profile-memory')
   })
 
@@ -41,7 +47,33 @@ describe('the session of a profile', () => {
       expect(profileOfPartition(name), name).toBe('socks5')
     }
     for (const name of ['persist:direct-profile', 'direct-profile-memory']) expect(profileOfPartition(name), name).toBe('direct')
+    for (const name of ['persist:third-party-tunnel-profile', 'third-party-tunnel-profile-memory']) {
+      expect(isProfilePartition(name), name).toBe(true)
+      expect(profileOfPartition(name), name).toBe('integration')
+    }
     for (const other of [undefined, 'persist:app-abc', 'persist:embed-abc', 'orivon-route-tab-abc', 'persist:orivon-local-files', 'persist:site-abc', 'site-abc']) expect(isProfilePartition(other), String(other)).toBe(false)
+  })
+})
+
+describe('the third-party tunnel\'s profile and the sessions of integration hosts', () => {
+  const HOST = `integration-${'a'.repeat(32)}`
+
+  it('is never taken for a host\'s session, and a host\'s session is never taken for a profile: the two matchers tell them apart by the exact name', () => {
+    const profiles = ['persist:third-party-tunnel-profile', 'third-party-tunnel-profile-memory']
+    const hosts = [`persist:${HOST}`, HOST]
+    for (const name of profiles) {
+      expect(profileOfPartition(name), name).toBe('integration')
+      expect(isHostPartition(name), name).toBe(false)
+    }
+    for (const name of hosts) {
+      expect(profileOfPartition(name), name).toBeUndefined()
+      expect(isProfilePartition(name), name).toBe(false)
+      expect(isHostPartition(name), name).toBe(true)
+    }
+  })
+
+  it('has no name that starts with integration-, which only a host\'s session may', () => {
+    for (const profile of allProfiles()) for (const persistable of [true, false]) expect(profilePartition(profile, persistable).replace(/^persist:/, ''), `${profile} ${String(persistable)}`).not.toMatch(/^integration-/)
   })
 })
 
@@ -70,5 +102,19 @@ describe('the profile sessions a clear of site data reaches', () => {
   it('names no session that was not made, and ignores any made session that is not a profile\'s', () => {
     expect(profilePartitionsToClear(() => false, [])).toEqual([])
     expect(profilePartitionsToClear(() => false, ['persist:tunnel-profile', 'orivon-route-tab-x'])).toEqual([])
+  })
+})
+
+describe('the storage of a removed tunnel', () => {
+  const GONE = 't-ffffffffffffffff'
+  afterEach(() => { followRecordedTunnels(() => []) })
+
+  it('is still reached by a Delete and by Clear browsing data: its session is named from what the routes recorded', () => {
+    followRecordedTunnels(() => [GONE])
+    const session = profilePartition(GONE, true)
+    expect(allProfiles()).toContain(GONE)
+    expect(profilePartitionsToClear((profile) => profile === GONE, [])).toEqual([session])
+    expect(profilePartitionsHolding('https://site.example', (_origin, profile) => profile === GONE)).toEqual([session])
+    expect(profileOfPartition(session)).toBe(GONE)
   })
 })

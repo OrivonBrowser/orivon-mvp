@@ -13,10 +13,13 @@ export interface ChildHostE2eResults {
 }
 
 let child: ReturnType<typeof fork> | undefined
+let ending: string | undefined
 
 async function start (): Promise<ChildHostE2eResults> {
   try {
+    ending = undefined
     child = fork('/heartbeat.js', [], { silent: true })
+    child.once('exit', (code, signal) => { ending = `exit ${String(code)} ${String(signal)}` })
     await new Promise<void>((resolve, reject) => {
       child?.once('spawn', () => resolve())
       child?.once('error', (error: Error) => reject(error))
@@ -26,6 +29,9 @@ async function start (): Promise<ChildHostE2eResults> {
     return { error: String(error) }
   }
 }
+
+/** How the last child ended, as the page heard it; null while it runs. */
+function ended (): string | null { return ending ?? null }
 
 /** The heartbeat file's current tick count, or -1 before it exists yet (the
  * forked child has not written its first tick). */
@@ -38,4 +44,4 @@ async function readCount (): Promise<number> {
   }
 }
 
-;(globalThis as unknown as { childHostE2e: { start: typeof start, readCount: typeof readCount } }).childHostE2e = { start, readCount }
+;(globalThis as unknown as { childHostE2e: { start: typeof start, readCount: typeof readCount, ended: typeof ended } }).childHostE2e = { start, readCount, ended }

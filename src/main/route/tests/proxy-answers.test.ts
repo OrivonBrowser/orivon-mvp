@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { configRunsSystemCode, createProxyAnswers, PROXY_ASK_DRAIN_MS, PROXY_ASK_TIMEOUT_MS, PROXY_SETTLE_MS, proxyAnswerFor, proxyEpoch, proxyMayRunSystemCode, proxySetInFlight, proxySetOverran, proxySettled, trackProxySet } from '../proxy-answers.js'
+import { configRunsSystemCode, createProxyAnswers, lastProxyConfig, PROXY_ASK_DRAIN_MS, PROXY_ASK_TIMEOUT_MS, PROXY_SETTLE_MS, proxyAnswerFor, proxyEpoch, proxyMayRunSystemCode, proxySetInFlight, proxySetOverran, proxySettled, onProxySetEnd, trackProxySet } from '../proxy-answers.js'
 
 describe('a session that does not answer', () => {
   it('is given up on after the time allowed, long enough for automatic detection, and asked again by the next request', async () => {
@@ -290,6 +290,13 @@ describe('which configs hand a name to the system\'s own code', () => {
     for (const mode of ['direct', 'fixed_servers', 'pac_script']) expect(configRunsSystemCode({ mode }), mode).toBe(false)
     expect(configRunsSystemCode({}), 'no mode: Electron takes rules or a script from the other fields').toBe(false)
   })
+
+  it('include a script at an address that is not Orivon\'s own, such as the one the start names, which runs with the name it is asked about', () => {
+    expect(configRunsSystemCode({ mode: 'pac_script', pacScript: 'http://127.0.0.1:9/proxy.pac' })).toBe(true)
+    expect(configRunsSystemCode({ mode: 'pac_script', pacScript: 'file:///etc/proxy.pac' })).toBe(true)
+    expect(configRunsSystemCode({ mode: 'pac_script', pacScript: 'data:text/plain;base64,AAAA' }), 'a data address that is not the one Orivon makes').toBe(true)
+    expect(configRunsSystemCode({ mode: 'pac_script', pacScript: 'data:application/x-ns-proxy-autoconfig;base64,AAAA' }), 'Orivon\'s own').toBe(false)
+  })
 })
 
 describe('whether a session may hand a name to the system\'s own code', () => {
@@ -365,5 +372,90 @@ describe('whether a session may hand a name to the system\'s own code', () => {
     } finally {
       vi.useRealTimers()
     }
+  })
+})
+
+describe('whoever listens for the end of a change of a session\'s proxy', () => {
+  it('hears of every change that ends, with the session and whether the call went through', async () => {
+    const heard: Array<[object, boolean]> = []
+    const listener = (target: object, ok: boolean): void => { heard.push([target, ok]) }
+    const stop = onProxySetEnd(listener)
+    try {
+      const good = {}
+      const bad = {}
+      await trackProxySet(good, async () => {})
+      await expect(trackProxySet(bad, async () => { throw new Error('refused') })).rejects.toThrow('refused')
+      expect(heard).toEqual([[good, true], [bad, false]])
+    } finally {
+      stop()
+    }
+  })
+
+  it('hears of a change when the call itself ends, not when whoever applied it gave up waiting', async () => {
+    vi.useFakeTimers()
+    const heard: boolean[] = []
+    const stop = onProxySetEnd((_target, ok) => { heard.push(ok) })
+    try {
+      let end: () => void = () => {}
+      const slow = trackProxySet({}, async () => { await new Promise<void>((done) => { end = done }) }, 1_000)
+      await vi.advanceTimersByTimeAsync(5_000)
+      expect(heard, 'still under way').toEqual([])
+      end()
+      await slow
+      expect(heard).toEqual([true])
+    } finally {
+      stop()
+      vi.useRealTimers()
+    }
+  })
+
+  it('hears it after the session counts as settled, so what it then asks of the session sees the new setting', async () => {
+    const session = {}
+    let inFlight: boolean | undefined
+    const stop = onProxySetEnd((target) => { inFlight = proxySetInFlight(target) })
+    try {
+      await trackProxySet(session, async () => {})
+      await Promise.resolve()
+      expect(inFlight).toBe(false)
+    } finally {
+      stop()
+    }
+  })
+
+  it('stops hearing when it is told to, and one that throws does not stop the others or the change', async () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const heard: boolean[] = []
+    const stopThrowing = onProxySetEnd(() => { throw new Error('a listener failed') })
+    const stopHearing = onProxySetEnd((_target, ok) => { heard.push(ok) })
+    try {
+      await trackProxySet({}, async () => 'done')
+      expect(heard).toEqual([true])
+      expect(error).toHaveBeenCalledTimes(1)
+      stopHearing()
+      await trackProxySet({}, async () => {})
+      expect(heard).toEqual([true])
+    } finally {
+      stopThrowing()
+      stopHearing()
+      error.mockRestore()
+    }
+  })
+})
+
+describe('the config a session was last set to', () => {
+  it('is the one a change that went through gave, and stays when a later one fails', async () => {
+    const session = {}
+    expect(lastProxyConfig(session)).toBeUndefined()
+    const first = { mode: 'fixed_servers', proxyRules: 'http://127.0.0.1:1' }
+    await trackProxySet(session, async () => {}, undefined, first)
+    expect(lastProxyConfig(session)).toBe(first)
+    await expect(trackProxySet(session, async () => { throw new Error('no') }, undefined, { mode: 'direct' })).rejects.toThrow('no')
+    expect(lastProxyConfig(session)).toBe(first)
+  })
+
+  it('is not kept for a change that names no config', async () => {
+    const session = {}
+    await trackProxySet(session, async () => {})
+    expect(lastProxyConfig(session)).toBeUndefined()
   })
 })

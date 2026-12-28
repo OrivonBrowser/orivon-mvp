@@ -1,0 +1,8 @@
+body { margin: 0; font: 14px/1.4 system-ui, sans-serif; background: #f4f1ea; color: #1b1b1b; }
+main { padding: 12px 16px; min-height: 1000px; }
+h1 { margin: 0 0 8px; font-size: 16px; }
+.note { margin: 6px 0; color: #555; }
+.row { display: flex; gap: 8px; margin: 12px 0; }
+button { font: inherit; padding: 6px 12px; }
+.tail { margin-top: 700px; }
+@media (prefers-color-scheme: dark) { body { background: #202225; color: #eee; } .note { color: #aaa; } }

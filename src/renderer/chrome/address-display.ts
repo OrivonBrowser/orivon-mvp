@@ -16,6 +16,9 @@ const INSECURE_TITLE = 'This site does not use a secure connection. Do not enter
 
 const FILE_TITLE = 'A file on this computer. It was not fetched from the web, and Orivon cannot check it.'
 
+/** What follows an address the tab is still loading (`TabState.addressPending`): the page below it is not that address's yet. */
+export const PENDING_NOTE = 'Loading'
+
 /** The connection mark, or nothing: a warning only for plain http to a public host. A secure connection is not drawn as
  * a third glyph beside the shield and the site button: the site button's title says it, and so does its popover. */
 function markFor (tab: TabState): HTMLElement | undefined {
@@ -52,6 +55,9 @@ export function createAddressDisplay (): ChromeModule {
     if (display === undefined || field === undefined) return
     const tab = ctx.activeTab()
     if (tab !== undefined && inPageWindow()) { renderPageWindow(tab, field, display); return }
+    // An address a typed search is still loading is drawn in the dim tone, with a note: the page below it is the one the tab is leaving.
+    const pending = tab?.addressPending === true
+    display.dataset['pending'] = String(pending)
     if (tab === undefined || tab.isNewTab || tab.displayUrl === '') {
       field.dataset['elided'] = 'false'
       display.replaceChildren()
@@ -67,7 +73,8 @@ export function createAddressDisplay (): ChromeModule {
         if (nameAt !== -1 && index < nameAt) return h('span', { className: 'address-rest lead' }, h('bdo', { dir: 'ltr' }, part.text))
         return h('span', { className: 'address-rest' }, part.text)
       }))
-    display.replaceChildren(...[markFor(tab), text].filter((node): node is HTMLElement => node !== undefined))
+    const note = pending ? h('span', { className: 'address-note' }, PENDING_NOTE) : undefined
+    display.replaceChildren(...[markFor(tab), text, note].filter((node): node is HTMLElement => node !== undefined))
     field.dataset['elided'] = 'true'
   }
 

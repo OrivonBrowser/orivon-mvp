@@ -1,0 +1,107 @@
+{
+  "format": "orivon-standard/1",
+  "code": "ASK_0_1@scripted-model.eth",
+  "kind": "network-node",
+  "title": "Ask a model",
+  "waitWords": "Asking a scripted model",
+  "description": "Asks LLM_0_1 one question on its own behalf and reports every item the answer streamed and its final value as text. A fixture of Orivon's own tests: it answers nothing a person would ask.",
+  "groups": {
+    "ask": {
+      "words": "Ask a scripted model",
+      "risk": 1,
+      "section": "read",
+      "learns": "the question you pass in",
+      "privacy": "nothing leaves this computer"
+    }
+  },
+  "functions": {
+    "chat": {
+      "group": "ask",
+      "args": [
+        {
+          "name": "prompt",
+          "type": {
+            "kind": "string",
+            "maxLength": 4000
+          }
+        },
+        {
+          "name": "options",
+          "type": {
+            "kind": "object",
+            "fields": {
+              "model": {
+                "kind": "string",
+                "maxLength": 128
+              },
+              "tool": {
+                "kind": "boolean"
+              },
+              "image": {
+                "kind": "boolean"
+              },
+              "maxOutputTokens": {
+                "kind": "integer",
+                "min": 1,
+                "max": 1000000
+              },
+              "conversationId": {
+                "kind": "string",
+                "maxLength": 64
+              },
+              "stopAfter": {
+                "kind": "integer",
+                "min": 1,
+                "max": 100
+              },
+              "input": {
+                "kind": "string",
+                "maxLength": 20000
+              }
+            },
+            "optional": [
+              "model",
+              "tool",
+              "image",
+              "maxOutputTokens",
+              "conversationId",
+              "stopAfter",
+              "input"
+            ]
+          },
+          "optional": true
+        }
+      ],
+      "result": {
+        "kind": "string",
+        "maxLength": 65536
+      },
+      "deadlineMs": 30000,
+      "effect": "none"
+    },
+    "describeModels": {
+      "group": "ask",
+      "args": [],
+      "result": {
+        "kind": "string",
+        "maxLength": 65536
+      },
+      "deadlineMs": 30000,
+      "effect": "none"
+    },
+    "holds": {
+      "group": "ask",
+      "args": [],
+      "result": {
+        "kind": "string",
+        "maxLength": 1024
+      },
+      "deadlineMs": 30000,
+      "effect": "none"
+    }
+  },
+  "behaviour": {
+    "text": "chat asks LLM_0_1 for an answer to the prompt, reads it with for await and answers a JSON text of { items, final, error }: the items in the order they came, the final value, and the code of the error that ended the stream. describeModels answers the JSON text of what models() listed, and holds the names of the functions on the handle LLM_0_1 gave.",
+    "vectors": []
+  }
+}

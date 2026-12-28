@@ -1,7 +1,12 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { MAX_SUBJECT, mailtoFor, shareAddressFor, subjectFrom } from '../share.js'
+import { claimIpfsAndSwarm, releaseSchemes } from '../../../protocols/tests/package-schemes.test-helpers.js'
 
-const tab = (displayUrl: string, over: { isNewTab?: boolean, isInternal?: boolean } = {}): Parameters<typeof shareAddressFor>[0] => ({ isNewTab: false, isInternal: false, displayUrl, ...over })
+// A tab shown as `ipfs://` has an address to share while the IPFS package's claim is in the address table.
+beforeEach(() => { claimIpfsAndSwarm() })
+afterEach(() => { releaseSchemes() })
+
+const tab = (displayUrl: string, over: { isNewTab?: boolean, isInternal?: boolean, url?: string, addressPending?: true } = {}): Parameters<typeof shareAddressFor>[0] => ({ isNewTab: false, isInternal: false, displayUrl, url: displayUrl, ...over })
 
 describe('shareAddressFor', () => {
   it('is the address the person sees, for a page that has one', () => {
@@ -13,6 +18,11 @@ describe('shareAddressFor', () => {
     expect(shareAddressFor(tab('ipfs://bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi/'))).toBe('ipfs://bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi/')
   })
 
+  it('is the https address of a name the bar shows with no scheme, which is no address another program opens', () => {
+    expect(shareAddressFor(tab('vitalik.eth/blog', { url: 'https://vitalik.eth/blog' }))).toBe('https://vitalik.eth/blog')
+    expect(shareAddressFor(tab('vitalik.eth', { url: 'https://vitalik.eth/' }))).toBe('https://vitalik.eth/')
+  })
+
   it('refuses the new-tab page, a shell page, and anything the address bar would not load', () => {
     expect(shareAddressFor(undefined)).toBeUndefined()
     expect(shareAddressFor(tab('https://example.com/', { isNewTab: true }))).toBeUndefined()
@@ -20,6 +30,14 @@ describe('shareAddressFor', () => {
     for (const url of ['', 'orivon://settings', 'chrome-extension://abcdefghijklmnopabcdefghijklmnop/page.html', 'file:///etc/passwd', 'view-source:https://example.com/', 'javascript:alert(1)', 'data:text/html,x', 'about:blank']) {
       expect(shareAddressFor(tab(url)), url).toBeUndefined()
     }
+  })
+})
+
+describe('shareAddressFor while the bar names an address still loading', () => {
+  it('is no address, for a name the bar shows with no scheme as for one it shows with a scheme: the tab\'s own page is not the address the bar names', () => {
+    expect(shareAddressFor(tab('explore.example.eth/#/search?q=cats', { url: 'https://held.example/', addressPending: true }))).toBeUndefined()
+    expect(shareAddressFor(tab('https://explore.example.eth/#/search?q=cats', { url: 'https://held.example/', addressPending: true }))).toBeUndefined()
+    expect(shareAddressFor(tab('explore.example.eth/', { url: 'https://explore.example.eth/' }))).toBe('https://explore.example.eth/')
   })
 })
 

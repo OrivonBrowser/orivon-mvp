@@ -20,8 +20,12 @@ import { NEWTAB_BACKGROUND_CHANGED_CHANNEL, NEWTAB_BRIGHTNESS_CHANGED_CHANNEL, N
 import type { BackgroundStore, PageBackground } from './background-store.js'
 import type { FeaturedState } from './featured-state.js'
 import type { FeaturedStore } from './featured-store.js'
+import type { DashboardNotice } from './dashboard-choice.js'
+import type { DashboardService } from './dashboard-service.js'
+import type { NewTabWidgetAnswer, NewTabWidgetCommand, NewTabWidgets } from './newtab-widgets.js'
 import type { NewTabUpdate, UpdatePill } from '../self-update/update-pill.js'
 import type { WindowRegistry } from '../shell/window-registry.js'
+import { createWidgetWatch } from './newtab-widget-watch.js'
 
 /** The dashboard's grid holds no more than this many tiles. */
 const DASHBOARD_TILES = 24
@@ -40,6 +44,10 @@ export type NewTabCommand =
   | { type: 'unpinFeatured'; id: string }
   | { type: 'showHiddenFeatured' }
   | { type: 'navigate'; input: string }
+  | { type: 'getDashboardNotice' }
+  | { type: 'tryDashboardAgain' }
+  | { type: 'changeDashboard' }
+  | NewTabWidgetCommand
 
 function prefsOf (featured: FeaturedStore): FeaturedPrefs {
   const { newcomerPin, newcomerName, unpinned, hidden } = featured.get()
@@ -53,7 +61,18 @@ function isFromDashboard (event: IpcMainInvokeEvent, dashboardUrl: string): bool
 }
 
 /** Once per process: `ipcMain.handle` refuses a second registration of a channel. */
-export function registerNewTabIpc (dashboardUrl: string, windows: WindowRegistry, bookmarks: BookmarkStore, featured: FeaturedStore, background: BackgroundStore, update: NewTabUpdate): void {
+export function registerNewTabIpc (
+  dashboardUrl: string,
+  windows: WindowRegistry,
+  bookmarks: BookmarkStore,
+  featured: FeaturedStore,
+  background: BackgroundStore,
+  update: NewTabUpdate,
+  /** Read at each call: the dashboard's choice is published after this runs. Absent, the page is never told its dashboard fell back. */
+  dashboard: () => Pick<DashboardService, 'notice' | 'tryAgain' | 'settled'> | undefined = () => undefined,
+  /** Read at each call: the widgets are published after the shell's installers have run. Absent, the page lists none. */
+  widgets: () => NewTabWidgets | undefined = () => undefined
+): void {
   // The dashboards that asked for the picture, its brightness or the update button, to be told when any changes (a page asks for all three).
   // A page that has left the dashboard is dropped.
   const following = new Set<WebContents>()
@@ -78,9 +97,10 @@ export function registerNewTabIpc (dashboardUrl: string, windows: WindowRegistry
   background.onChange(() => { tellFollowers(NEWTAB_BACKGROUND_CHANGED_CHANNEL) })
   background.onBrightnessChange(() => { tellFollowers(NEWTAB_BRIGHTNESS_CHANGED_CHANNEL) })
   update.onChange(() => { tellFollowers(NEWTAB_UPDATE_CHANGED_CHANNEL) })
+  const widgetWatch = createWidgetWatch(dashboardUrl, widgets)
   ipcMain.handle(
     NEWTAB_COMMAND_CHANNEL,
-    async (event: IpcMainInvokeEvent, command: NewTabCommand): Promise<Bookmark[] | FeaturedPrefs | PageBackground | number | UpdatePill | null | undefined> => {
+    async (event: IpcMainInvokeEvent, command: NewTabCommand): Promise<Bookmark[] | FeaturedPrefs | PageBackground | DashboardNotice | NewTabWidgetAnswer | number | UpdatePill | null | undefined> => {
       if (!isFromDashboard(event, dashboardUrl)) {
         // Not the dashboard's own frame -- refuse silently, same
         // non-committal response ipc.ts's isFromChrome() gives, rather
@@ -118,6 +138,31 @@ export function registerNewTabIpc (dashboardUrl: string, windows: WindowRegistry
         case 'showHiddenFeatured':
           featured.showHidden()
           return prefsOf(featured)
+        case 'getDashboardNotice':
+          return dashboard()?.notice() ?? null
+        case 'tryDashboardAgain': {
+          // The tab that asked shows the dashboard again, or the built-in with the reason if it still does not load.
+          dashboard()?.tryAgain()
+          await dashboard()?.settled()
+          const found = windows.findTab(event.sender)
+          if (found !== null) found.window.tabs.refreshDashboard(found.tabId)
+          return undefined
+        }
+        case 'changeDashboard': {
+          const found = windows.findTab(event.sender)
+          if (found !== null) found.window.tabs.openInternal('settings', '/integrations/type/dashboard')
+          return undefined
+        }
+        case 'getWidgets':
+          widgetWatch.watch(event.sender)
+          return await widgets()?.answer(command, event.sender) ?? { widgets: [], editable: false }
+        case 'placeWidget':
+        case 'moveWidget':
+        case 'unplaceWidget':
+        case 'shiftWidget':
+        case 'removeWidget':
+          // The tab that asked is the owner of what is placed, resolved from the event and never named by the page.
+          return await widgets()?.answer(command, event.sender)
         case 'navigate': {
           // Resolved from the event's OWN sender, in whichever window holds
           // it, never a tab id the page could simply claim -- a dashboard

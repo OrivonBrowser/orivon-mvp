@@ -1,4 +1,4 @@
-// Wires `CreateBrokerOptions['proxyConfigured']` (../broker-contracts.ts) to
+// Wires `CreateBrokerOptions['proxyConfigured']` (../broker-options.ts) to
 // a real proxy lookup for T20's fail-closed check -- ./ipc.ts's own
 // `afterReady` is the one place that injects `session.defaultSession.
 // resolveProxy` itself; this file adds the caching and the timeout around
@@ -67,14 +67,21 @@ async function resolveWithTimeout (resolveProxy: (url: string) => Promise<string
  * `'DIRECT'` for "nothing applies here", anything else naming a proxy or a
  * PAC failure -- into `ProxyProbe`'s fail-closed boolean, cached per URL for
  * `CACHE_TTL_MS`. `now` is injected only so a test can control the clock;
- * every real caller omits it.
+ * every real caller omits it. `onChange` tells of a change of the system's proxy,
+ * which empties the cache: an answer from before it may not stand for after it.
  */
-export function cachingProxyProbe (resolveProxy: (url: string) => Promise<string>, now: () => number = Date.now): ProxyProbe {
+export function cachingProxyProbe (resolveProxy: (url: string) => Promise<string>, now: () => number = Date.now, onChange?: (listener: () => void) => void): ProxyProbe {
   type Entry = { readonly proxied: boolean, readonly expiresAt: number }
   // Insertion order IS recency order: `remember` below always deletes a key
   // before re-setting it, so the least recently used entry is always
   // whichever one Map iterates first -- `cache.keys().next()`.
   const cache = new Map<string, Entry>()
+  /** How many times the system's proxy changed: an answer asked before a change is not kept. */
+  let changes = 0
+  onChange?.(() => {
+    changes += 1
+    cache.clear()
+  })
 
   function remember (url: string, entry: Entry): void {
     cache.delete(url)
@@ -85,14 +92,19 @@ export function cachingProxyProbe (resolveProxy: (url: string) => Promise<string
     }
   }
 
-  return async (url) => {
-    if (typeof url !== 'string' || url.length > MAX_PROBE_URL_LENGTH) return true
+  function known (url: string): boolean | undefined {
     const cached = cache.get(url)
-    if (cached !== undefined && cached.expiresAt > now()) {
-      remember(url, cached) // a hit is also a touch: moves url to most-recently-used
-      return cached.proxied
-    }
+    if (cached === undefined || cached.expiresAt <= now()) return undefined
+    remember(url, cached) // a hit is also a touch: moves url to most-recently-used
+    return cached.proxied
+  }
 
+  const probe = async (url: string): Promise<boolean> => {
+    if (typeof url !== 'string' || url.length > MAX_PROBE_URL_LENGTH) return true
+    const answer = known(url)
+    if (answer !== undefined) return answer
+
+    const askedAt = changes
     let proxied: boolean
     try {
       proxied = (await resolveWithTimeout(resolveProxy, url)).trim() !== 'DIRECT'
@@ -100,7 +112,8 @@ export function cachingProxyProbe (resolveProxy: (url: string) => Promise<string
       proxied = true
     }
 
-    remember(url, { proxied, expiresAt: now() + CACHE_TTL_MS })
+    if (askedAt === changes) remember(url, { proxied, expiresAt: now() + CACHE_TTL_MS })
     return proxied
   }
+  return Object.assign(probe, { known })
 }

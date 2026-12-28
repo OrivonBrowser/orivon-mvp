@@ -148,9 +148,10 @@ it('opens an extension popup inside the window under its anchor, in the page\'s 
         check('opened from the menu, its top is the button\'s bottom and the gap', near(fromMenu.bounds.y, button.y + button.height + GAP), JSON.stringify({ popup: fromMenu.bounds, button }))
       }
 
-      // Open and on top after the extension opens a tab, then closed by the next click elsewhere.
+      // Open and on top after the extension opens a tab, then closed by the next click elsewhere. The view is in the window
+      // before its page is among the app's pages, which on a loaded machine comes a moment later.
+      check('the popup page is reachable', await waitFor(() => popupPage(liveApp, id) !== undefined, 10_000))
       const created = popupPage(liveApp, id)
-      check('the popup page is reachable', created !== undefined)
       if (created === undefined) throw new Error('the popup page was not found')
       const popupUrl = created.url()
       await created.fill('#url', origin)

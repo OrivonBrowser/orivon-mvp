@@ -1,5 +1,6 @@
 // What the HID chooser sheet shows and how a row maps back to a device. Pure: the sheet itself is `askChooser`.
 import type { ChooserSpec } from '../auth/chooser-store.js'
+import type { DeviceStripSpec } from '../sessions/integration-hid.js'
 import type { HidDeviceInfo } from './hid-policy.js'
 
 const hex = (value: number): string => value.toString(16).padStart(4, '0')
@@ -18,6 +19,20 @@ export function chooserSpecFor (origin: string, devices: readonly HidDeviceInfo[
       title: device.name === undefined || device.name === '' ? 'Unnamed device' : device.name,
       sub: `USB ${hex(device.vendorId)}:${hex(device.productId)}`,
       ...(device.serialNumber === undefined || device.serialNumber === '' ? {} : { meta: `Serial number ${device.serialNumber}` })
+    }))
+  }
+}
+
+/** The most devices the strip in the sheet lists; a person with more of one maker's devices plugged in than this picks among the first. */
+export const MAX_STRIP_DEVICES = 5
+
+/** What the strip in the confirmation sheet shows, one row per device: the row ids are the places in the list, as the chooser's are. */
+export function stripSpecFor (devices: readonly HidDeviceInfo[]): DeviceStripSpec {
+  return {
+    items: devices.slice(0, MAX_STRIP_DEVICES).map((device, index) => ({
+      id: String(index),
+      title: device.name === undefined || device.name === '' ? 'Unnamed device' : device.name,
+      sub: `USB ${hex(device.vendorId)}:${hex(device.productId)}${device.serialNumber === undefined || device.serialNumber === '' ? '' : `, serial number ${device.serialNumber}`}`
     }))
   }
 }

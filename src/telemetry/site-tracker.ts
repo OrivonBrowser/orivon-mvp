@@ -8,6 +8,7 @@ import { siteClassOfLevel } from '../trust/site-class.js'
 import type { ScoreLevel } from '../trust/website-level.js'
 import type { SiteKey } from './accounting.js'
 import { siteKeyFor } from './site-key.js'
+import type { ServesScheme } from './site-key.js'
 
 export const TRUST_CACHE_TTL_MS = 2 * 60 * 1000
 
@@ -21,6 +22,8 @@ export interface SiteTrackerDeps {
   /** Null when there is no answer (the loader is not up, no origin). */
   readonly classify: (url: string) => Promise<SiteTrustAnswer | null>
   readonly emit: (key: SiteKey) => void
+  /** Whether a scheme an integration serves now is a site's: its pages are counted as a site's are. */
+  readonly serves: ServesScheme
   readonly now: () => number
   readonly ttlMs?: number
 }
@@ -53,7 +56,7 @@ export class SiteTracker {
     this.showing = url
     const cacheKey = cacheKeyOf(url)
     if (cacheKey === null) {
-      this.emit(siteKeyFor({ url, siteClass: null, judged: false }))
+      this.emit(siteKeyFor({ url, siteClass: null, judged: false }, this.deps.serves))
       return
     }
     const now = this.deps.now()
@@ -63,7 +66,7 @@ export class SiteTracker {
       return
     }
     // A scheme that is not a site (the new tab page, Settings) needs no answer at all.
-    const withoutAnswer = siteKeyFor({ url, siteClass: 'web3', judged: false })
+    const withoutAnswer = siteKeyFor({ url, siteClass: 'web3', judged: false }, this.deps.serves)
     if (withoutAnswer === 'internal') {
       this.emit('internal')
       return
@@ -80,7 +83,7 @@ export class SiteTracker {
   }
 
   private keyFor (url: string, answer: SiteTrustAnswer | null): SiteKey {
-    return siteKeyFor({ url, siteClass: answer === null ? null : siteClassOfLevel(answer.level), judged: answer?.judged ?? false })
+    return siteKeyFor({ url, siteClass: answer === null ? null : siteClassOfLevel(answer.level), judged: answer?.judged ?? false }, this.deps.serves)
   }
 
   private ask (cacheKey: string, url: string): Promise<SiteTrustAnswer | null> {

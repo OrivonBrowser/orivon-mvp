@@ -1,3 +1,30 @@
+== account-descriptors.ts
+import type { IntegrationBase } from './integrations.js'
+import type { StandardCode } from './standards.js'
+export interface AccountAlgorithm {
+  readonly mode: string
+  readonly scheme: string
+  readonly capabilities: readonly string[]
+}
+export interface AccountKey {
+  readonly keyList: readonly string[]
+  readonly held: 'here' | 'device' | 'elsewhere'
+  readonly transport?: StandardCode
+}
+export interface AccountContext {
+  readonly chain?: string
+  readonly network?: string
+  readonly maxPayloadSize: number
+}
+export interface AccountDescriptor {
+  readonly algorithm: AccountAlgorithm
+  readonly key: AccountKey
+  readonly context: AccountContext
+}
+export interface AccountIntegration extends IntegrationBase {
+  readonly type: 'account'
+  readonly descriptors: readonly AccountDescriptor[]
+}
 == app.ts
 import type { Grant, Manifest, Pattern } from './manifest.js'
 import type { ResourcesCapability } from './resources.js'
@@ -9,6 +36,7 @@ export interface OrivonApp {
   onOpenUrl(listener: (url: string) => void): () => void
   requestSchemeHandler(scheme: string): Promise<boolean>
   isSchemeHandler(scheme: string): Promise<boolean>
+  clientId(): Promise<string>
   setProgress(value: number | 'busy' | null): Promise<void>
   openDevTools(): Promise<boolean>
 }
@@ -16,6 +44,7 @@ export interface CapabilityRequest {
   readonly capability: string
   readonly patterns?: readonly Pattern[]
 }
+export type OrivonSite = OrivonApp
 == capability-api.ts
 import type {
   IdentityHandle,
@@ -26,22 +55,31 @@ import type {
   UdpSocket,
   WebContext
 } from './handles.js'
-import type { OrivonApp } from './app.js'
+import type { OrivonApp, OrivonSite } from './app.js'
 import type { DnsRecord, DnsRecordType, ResolveOptions } from './dns.js'
+import type { OrivonFetch } from './fetch.js'
 import type { OrivonFs } from './fs.js'
+import type { OrivonIntegrations } from './installed.js'
 import type { ConnectOptions, IpFamily, ListenAddress, OutgoingPort, SecureConnectOptions, SecureListenOptions } from './net-options.js'
+import type { OrivonPay } from './pay.js'
 import type { SecureTcpServer } from './secure-listen.js'
 import type { OrivonTrust } from './trust.js'
+import type { OrivonUse } from './standards.js'
 export type { ConnectOptions, DnsRecord, DnsRecordType, IpFamily, ListenAddress, OutgoingPort, ResolveOptions, SecureConnectOptions, SecureListenOptions }
 export interface Orivon {
   readonly version: 0
   readonly app: OrivonApp
+  readonly site: OrivonSite
   readonly net: OrivonNet
   readonly fs: OrivonFs
   readonly id: OrivonId
   readonly web: OrivonWeb
   readonly secrets: OrivonSecrets
   readonly trust: OrivonTrust
+  readonly integrations: OrivonIntegrations
+  readonly use: OrivonUse
+  readonly pay: OrivonPay
+  readonly fetch: OrivonFetch
 }
 export type BindScope = 'local' | 'network'
 export interface OrivonNet {
@@ -93,8 +131,93 @@ export interface OrivonSecrets {
 export type ConsentGranularity =
   | 'all-or-nothing'
   | 'per-capability'
+== crypto-integration.ts
+import type { IntegrationBase } from './integrations.js'
+import type { StandardCode } from './standards.js'
+export interface CryptoIntegration extends IntegrationBase {
+  readonly type: 'crypto'
+  readonly codes: readonly StandardCode[]
+  readonly page?: readonly PageDoor[]
+  readonly assets?: readonly CoinAsset[]
+  readonly sends?: readonly SignedSend[]
+}
+export interface SignedSend {
+  readonly code: StandardCode
+  readonly node: StandardCode
+  readonly fn: string
+  readonly takes: 'bytes' | 'hex' | '0x-hex'
+  readonly assets?: readonly string[]
+}
+export interface PageDoor {
+  readonly name: string
+  readonly title: string
+  readonly methods: readonly string[]
+  readonly constants?: Readonly<Record<string, string | number | boolean>>
+  readonly events?: readonly string[]
+  readonly values?: Readonly<Record<string, PageDoorValue>>
+  readonly connection?: PageDoorConnection
+  readonly older?: PageDoorOlder
+  readonly initialized?: true
+  readonly failure: 'throws' | 'json-rpc'
+  readonly announce?: { readonly event: string, readonly asks: string, readonly rdns: string } | { readonly list: string }
+  readonly asks: readonly string[]
+  readonly accountless?: true
+  readonly codes?: readonly StandardCode[]
+  readonly declined: PageDoorError
+  readonly absent: PageDoorError
+  readonly quiet?: PageDoorQuiet
+}
+export interface PageDoorValue {
+  readonly read: string
+  readonly also?: readonly string[]
+  readonly clears?: readonly string[]
+  readonly event?: string
+  readonly first?: true
+}
+export interface PageDoorConnection {
+  readonly says: string
+  readonly value: string
+  readonly up: string
+  readonly down: string
+}
+export interface PageDoorOlder {
+  readonly enable?: string
+  readonly send?: true
+  readonly now?: Readonly<Record<string, PageDoorNow>>
+  readonly resolves?: Readonly<Record<string, string | number | boolean>>
+}
+export type PageDoorNow = { readonly value: string } | { readonly list: string } | { readonly answer: string | number | boolean, readonly sends?: true }
+export interface PageDoorQuiet {
+  readonly answers?: Readonly<Record<string, QuietAnswer>>
+  readonly unknown?: PageDoorError
+  readonly malformed?: PageDoorError
+  readonly left?: { readonly events: readonly { readonly name: string, readonly value: unknown }[], readonly told: Readonly<Record<string, unknown>> }
+}
+export type QuietAnswer =
+  | { readonly value?: unknown, readonly told?: Readonly<Record<string, unknown>>, readonly disconnects?: true }
+  | { readonly error: PageDoorError }
+  | { readonly read: QuietRead, readonly told?: string }
+  | { readonly read: QuietRead, readonly named: string, readonly value: unknown, readonly error: PageDoorError }
+export interface QuietRead {
+  readonly code: StandardCode
+  readonly fn: string
+  readonly as: 'number' | 'decimal' | '0x-hex'
+}
+export interface PageDoorError {
+  readonly code: string | number
+  readonly message: string
+}
+export interface CoinAsset {
+  readonly code: StandardCode
+  readonly asset: string
+  readonly title: string
+  readonly decimals: number
+  readonly test?: true
+  readonly coinType?: number
+}
 == datagram.ts
 import type { OrivonErrorCode } from './errors.js'
+import type { LanPort } from './lan.js'
 import type { BindScopes, Pattern } from './manifest.js'
 export interface Datagram {
   data: Uint8Array
@@ -121,6 +244,7 @@ export interface UdpMulticast {
 export interface UdpCapability {
   readonly bind?: BindScopes
   readonly send?: readonly Pattern[]
+  readonly sendLan?: readonly LanPort[]
   readonly discovery?: true
 }
 == devices.ts
@@ -148,6 +272,10 @@ export interface DnsRecord {
   readonly ttl: number
   readonly data: Uint8Array
 }
+== embed.ts
+export interface EmbedCapability {
+  readonly origins: readonly string[]
+}
 == errors.ts
 export type OrivonErrorCode =
   | 'denied'
@@ -167,6 +295,18 @@ export interface OrivonError extends Error {
   readonly platformCode?: string
   readonly handleId?: string
 }
+== fetch.ts
+export interface OrivonFetchInit {
+  readonly method?: 'GET' | 'HEAD'
+  readonly signal?: AbortSignal
+  readonly headers?: { readonly range?: string }
+}
+export interface OrivonFetchResponse extends Response {
+  readonly url: string
+  readonly redirected: boolean
+  readonly checked: boolean
+}
+export type OrivonFetch = (input: string, init?: OrivonFetchInit) => Promise<OrivonFetchResponse>
 == fs-entries.ts
 export interface FileStat {
   size: number
@@ -342,16 +482,62 @@ export type {
   FsCapability,
   IdCapability,
   WebCapability,
-  EmbedCapability,
   MediaCapability,
   ClipboardCapability,
   SecretsCapability,
   TrustCapability,
+  FetchCapability,
+  IntegrationsCapability,
+  InstallCapability,
   Grant,
   GrantId,
   CapabilityKind,
+  NativeCapability,
+  NativeProgram,
+  PackageInfo,
   Pattern
 } from './manifest.js'
+export type { EmbedCapability } from './embed.js'
+export type {
+  IntegrationType,
+  IntegrationHosting,
+  IntegrationUse,
+  IntegrationBase,
+  NetworkNodeIntegration,
+  TunnelIntegration,
+  NameCallShape,
+  NameCallArg,
+  NameCallRead,
+  NameCallFunction,
+  NameCallContract,
+  NameResolutionIntegration,
+  DataGatheringIntegration,
+  Web3ScoreIntegration,
+  ExtensionIntegration,
+  LibraryIntegration,
+  StandardIntegration,
+  CatalogueIntegration,
+  DashboardIntegration,
+  LinkSchemeIntegration,
+  AiAgentIntegration,
+  Integration,
+  IntegrationWidget
+} from './integrations.js'
+export type { CoinAsset, CryptoIntegration, PageDoor, PageDoorConnection, PageDoorError, PageDoorNow, PageDoorOlder, PageDoorQuiet, PageDoorValue, QuietAnswer, QuietRead, SignedSend } from './crypto-integration.js'
+export { INTEGRATION_TYPES, INTEGRATION_LIMITS, PACKAGE_LIMITS, NETWORK_CAPABILITIES, NETWORK_FREE_TYPES } from './integrations.js'
+export type {
+  AccountAlgorithm,
+  AccountKey,
+  AccountContext,
+  AccountDescriptor,
+  AccountIntegration
+} from './account-descriptors.js'
+export type { CallRow, LoadRowDeclaration, ProtocolIntegration } from './integration-protocols.js'
+export { LOAD_ROW_LIMITS } from './integration-protocols.js'
+export type { NameGateway } from './name-gateways.js'
+export type { SearchIntegration } from './integration-search.js'
+export { SEARCH_KEYWORD_PATTERN } from './integration-search.js'
+export type { AddressListIntegration, AddressListPath, PaymentIntegration } from './wallet-integrations.js'
 export type { OrivonFs } from './fs.js'
 export type {
   Orivon,
@@ -379,11 +565,63 @@ export type {
   AcceptedSecureSocket,
   SecureTcpServer
 } from './secure-listen.js'
-export type { OrivonApp, CapabilityRequest } from './app.js'
+export type { OrivonApp, OrivonSite, CapabilityRequest } from './app.js'
 export type { OrivonTrust, WebsiteScore } from './trust.js'
+export type { OrivonFetch, OrivonFetchInit, OrivonFetchResponse } from './fetch.js'
+export type { InstallOutcome, InstallRequest, InstalledPackage, OrivonIntegrations } from './installed.js'
+export type {
+  OrivonMarkAttributes,
+  MarkId,
+  MarkSize,
+  MarkGrade,
+  AddedMark,
+  MarkResult,
+  MarkEventMap
+} from './mark.js'
+export { MARK_LIMITS } from './mark.js'
+export type {
+  PaymentAmount,
+  PaymentAccept,
+  PaymentRequest,
+  PaymentStatus,
+  PaymentReceipt,
+  PaymentHandle,
+  OrivonPay
+} from './pay.js'
+export { PAY_LIMITS } from './pay.js'
+export type {
+  StandardCode,
+  UseOptions,
+  CodeHandle,
+  CodeStream,
+  UseResult,
+  OrivonUse
+} from './standards.js'
+export { BUDGET_REASON, USE_LIMITS } from './standards.js'
+export { AGENT_MODES, AGENT_PLAN_LIMITS } from './integration-host.js'
+export type {
+  AgentMode,
+  AgentPlanStep,
+  OrivonAgentHost,
+  OrivonIntegrationHost,
+  OrivonRouterPort,
+  RouterMapping,
+  IntegrationCallContext,
+  IntegrationFunction,
+  IntegrationImplementation,
+  TunnelTarget,
+  TunnelStream,
+  TunnelOpener,
+  TunnelDatagram,
+  TunnelDatagrams,
+  TunnelDatagramOpener,
+  ReportFact
+} from './integration-host.js'
+export type { OrivonNative, NativeConnection, OrivonAgentPanel } from './integration-host-native.js'
 export type { DevicesCapability, HidDeviceFilter } from './devices.js'
 export type { ResourcesCapability } from './resources.js'
 export type { ConsentGranularity } from './consent.js'
+export type { LanPort } from './lan.js'
 export type { Limits } from './limits.js'
 export { LIMITS } from './limits.js'
 export type {
@@ -412,6 +650,336 @@ export {
   CREDIT_COALESCE_BYTES, DATAGRAM_CREDIT_COALESCE, DROP_REPORT_MS,
   WRITE_HEARTBEAT_MS, WRITE_SILENCE_TIMEOUT_MS
 } from './ipc.js'
+== installed.ts
+import type { IntegrationType } from './integrations.js'
+export interface InstalledPackage {
+  readonly package: string
+  readonly name: string
+  readonly version?: string
+  readonly sha256?: string
+  readonly types: readonly IntegrationType[]
+  readonly members: number
+  readonly source?: string
+  readonly builtIn: boolean
+}
+export interface InstallRequest {
+  readonly address: string
+  readonly sha256: string
+  readonly package?: string
+}
+export type InstallOutcome = 'installed' | 'updated' | 'cancelled' | 'refused'
+export interface OrivonIntegrations {
+  installed(): Promise<readonly InstalledPackage[]>
+  install(request: InstallRequest): Promise<InstallOutcome>
+}
+== integration-host-native.ts
+export interface OrivonNative {
+  connect(options: { readonly program: string, readonly command: string, readonly signal?: AbortSignal }): Promise<NativeConnection>
+}
+export interface NativeConnection {
+  readonly lines: ReadableStream<string>
+  send(line: string): Promise<void>
+  readonly closed: Promise<{ readonly code: number | null, readonly errors: string }>
+  close(): Promise<void>
+}
+export interface OrivonAgentPanel {
+  saveFolder(files: readonly { readonly path: string, readonly text: string }[]): Promise<
+    { readonly outcome: 'saved', readonly files: number } | { readonly outcome: 'cancelled' } | { readonly outcome: 'refused' | 'failed', readonly words: string }>
+}
+== integration-host-tunnel.ts
+import type { Datagram } from './handles.js'
+export interface TunnelTarget {
+  readonly host: string
+  readonly port: number
+  readonly isolation: string
+}
+export interface TunnelStream {
+  readonly readable: ReadableStream<Uint8Array>
+  readonly writable: WritableStream<Uint8Array>
+}
+export type TunnelOpener = (target: TunnelTarget) => Promise<TunnelStream>
+export type TunnelDatagram = Pick<Datagram, 'data' | 'address' | 'port'>
+export interface TunnelDatagrams {
+  readonly readable: ReadableStream<TunnelDatagram>
+  readonly writable: WritableStream<TunnelDatagram>
+}
+export type TunnelDatagramOpener = (target: Pick<TunnelTarget, 'isolation'>) => Promise<TunnelDatagrams>
+== integration-host.ts
+import type { OrivonNet, OrivonSecrets } from './capability-api.js'
+import type { OrivonNative } from './integration-host-native.js'
+import type { CallRow } from './integration-protocols.js'
+import type { StandardCode, OrivonUse } from './standards.js'
+import type { TunnelOpener, TunnelDatagramOpener } from './integration-host-tunnel.js'
+export type { TunnelTarget, TunnelStream, TunnelOpener, TunnelDatagram, TunnelDatagrams, TunnelDatagramOpener } from './integration-host-tunnel.js'
+export interface IntegrationCallContext {
+  readonly depth: number
+  readonly deadlineAt: number
+  readonly signal: AbortSignal
+  readonly use: OrivonUse
+  readonly progress: (detail: string, fraction?: number) => void
+  readonly prove: (block?: number) => void
+  readonly proof?: 'with' | 'only'
+  readonly passedOver?: true
+  readonly row?: CallRow
+  readonly partition?: string
+  readonly siteId?: string
+}
+export type IntegrationFunction = (
+  context: IntegrationCallContext,
+  ...args: readonly unknown[]
+) => unknown
+export type IntegrationImplementation = Readonly<Record<string, IntegrationFunction>>
+export const AGENT_PLAN_LIMITS = { steps: 16, whyChars: 160 } as const
+export interface AgentPlanStep {
+  readonly code: StandardCode
+  readonly fn: string
+  readonly why: string
+}
+export const AGENT_MODES = ['manual', 'edits', 'plan', 'auto'] as const
+export type AgentMode = typeof AGENT_MODES[number]
+export interface OrivonAgentHost {
+  plan(steps: readonly AgentPlanStep[]): Promise<void>
+  mode(): Promise<AgentMode>
+}
+export type RouterMapping =
+  | { readonly state: 'off' }
+  | { readonly state: 'searching' }
+  | { readonly state: 'mapped', readonly port: number }
+  | { readonly state: 'none' }
+  | { readonly state: 'not-public' }
+export interface OrivonRouterPort {
+  open(port: number): Promise<RouterMapping>
+  close(port: number): Promise<void>
+}
+export type ReportFact = number | boolean | string
+export interface OrivonIntegrationHost {
+  readonly version: 0
+  provide(code: StandardCode, implementation: IntegrationImplementation, options?: { readonly atOnce?: number }): void
+  readonly use: OrivonUse
+  condition(id: string, words?: string, options?: { readonly standing?: boolean }): void
+  report(facts: Readonly<Record<string, ReportFact>>, detail?: string): void
+  readonly native?: OrivonNative
+  refusal(reason: string, words?: string): Error
+  limit(reason: string, words?: string): Error
+  unavailable(words: string): Error
+  unsent(words: string): Error
+  onForget(handler: (partitions: readonly string[], cleared: boolean, siteIds: readonly string[]) => void | Promise<void>): void
+  readonly net?: Pick<OrivonNet, 'connect' | 'connectSecure' | 'listen' | 'listenSecure' | 'udpBind' | 'lookup'>
+  readonly router?: OrivonRouterPort
+  readonly secrets: OrivonSecrets
+  provideTunnel?(open: TunnelOpener, datagrams?: TunnelDatagramOpener): void
+  readonly agent?: OrivonAgentHost
+}
+== integration-protocols.ts
+import type { IntegrationBase } from './integrations.js'
+import type { NameGateway } from './name-gateways.js'
+export const LOAD_ROW_LIMITS = {
+  rows: 4,
+  idLength: 32,
+  noteLength: 160,
+  offerLength: 48
+} as const
+export interface LoadRowDeclaration {
+  readonly id?: string
+  readonly record: string
+  readonly place?: 'early' | 'late'
+  readonly mode?: 'on' | 'ask' | 'off'
+  readonly source?: string
+  readonly note: string
+  readonly offer?: string
+  readonly yes?: string
+  readonly networkOnly?: true
+}
+export interface CallRow {
+  readonly id: string
+  readonly own?: string
+  readonly endpoint?: {
+    readonly name: string
+    readonly origin: string
+    readonly fetch: (path: string, init?: { readonly method?: 'GET' | 'HEAD', readonly headers?: Readonly<Record<string, string>> }) => Promise<Response>
+  }
+}
+export interface ProtocolIntegration extends IntegrationBase {
+  readonly type: 'protocol'
+  readonly schemes: readonly string[]
+  readonly followsNames?: true
+  readonly loadingScreen?: { readonly title: string, readonly detail?: string }
+  readonly loadRows?: readonly LoadRowDeclaration[]
+  readonly identity?: string
+  readonly readsEndpoints?: readonly string[]
+  readonly gateways?: readonly NameGateway[]
+}
+== integration-search.ts
+import type { IntegrationBase } from './integrations.js'
+export const SEARCH_KEYWORD_PATTERN = /^[A-Za-z0-9._-]+$/
+export interface SearchIntegration extends IntegrationBase {
+  readonly type: 'search'
+  readonly url: string
+  readonly suggest?: string
+  readonly keyword?: string
+  readonly mode?: 'web2' | 'web3'
+}
+== integrations.ts
+import type { AccountIntegration } from './account-descriptors.js'
+import type { LoadRowDeclaration, ProtocolIntegration } from './integration-protocols.js'
+import type { NameCallArg, NameCallContract } from './name-calls.js'
+import type { NameGateway } from './name-gateways.js'
+import type { SearchIntegration } from './integration-search.js'
+import type { Capabilities } from './manifest.js'
+import type { CryptoIntegration } from './crypto-integration.js'
+import type { StandardCode } from './standards.js'
+import type { AddressListIntegration, PaymentIntegration } from './wallet-integrations.js'
+export type { NameCallShape, NameCallArg, NameCallRead, NameCallFunction, NameCallContract } from './name-calls.js'
+export type { CryptoIntegration }
+export const INTEGRATION_TYPES = [
+  'account',
+  'crypto',
+  'address-list',
+  'payment',
+  'network-node',
+  'tunnel',
+  'name-resolution',
+  'data-gathering',
+  'web3-score',
+  'extension',
+  'library',
+  'standard',
+  'catalogue',
+  'dashboard',
+  'search',
+  'link-scheme',
+  'ai-agent',
+  'protocol'
+] as const
+export type IntegrationType = typeof INTEGRATION_TYPES[number]
+export const NETWORK_CAPABILITIES = ['net', 'fetch', 'web', 'native'] as const satisfies readonly (keyof Capabilities)[]
+export const NETWORK_FREE_TYPES = ['account', 'crypto'] as const satisfies readonly IntegrationType[]
+export const INTEGRATION_LIMITS = {
+  declarations: 16,
+  iconBytes: 65536,
+  idLength: 40,
+  keywordLength: 20,
+  nameLength: 60,
+  standards: 16,
+  widgets: 8
+} as const
+export const PACKAGE_LIMITS = {
+  nameLength: 120,
+  nameMinLabels: 2,
+  nameMaxLabels: 8,
+  summaryLength: 120,
+  descriptionLength: 4000,
+  pictureBytes: 524288
+} as const
+export type IntegrationHosting = 'page' | 'worker' | 'component' | 'data'
+export interface IntegrationUse {
+  readonly code: StandardCode
+  readonly optional?: boolean
+  readonly why: string
+}
+export interface IntegrationBase {
+  readonly id: string
+  readonly name: string
+  readonly hosting?: IntegrationHosting
+  readonly entry?: string
+  readonly module?: string
+  readonly hash?: string
+  readonly export?: string
+  readonly onTheFly?: boolean
+  readonly background?: true
+  readonly uses?: readonly IntegrationUse[]
+  readonly capabilities?: Capabilities
+  readonly panel?: string
+  readonly icon?: string
+}
+export interface NetworkNodeIntegration extends IntegrationBase {
+  readonly type: 'network-node'
+  readonly codes: readonly StandardCode[]
+  readonly local?: boolean
+  readonly runner?: string
+  readonly tunnelOnly?: true
+}
+export interface TunnelIntegration extends IntegrationBase {
+  readonly type: 'tunnel'
+  readonly kinds: readonly ('tcp' | 'udp')[]
+}
+export interface NameResolutionIntegration extends IntegrationBase {
+  readonly type: 'name-resolution'
+  readonly namespaces: readonly string[]
+  readonly codes?: readonly StandardCode[]
+  readonly contracts?: readonly NameCallContract[]
+  readonly gateways?: readonly NameGateway[]
+}
+export interface DataGatheringIntegration extends IntegrationBase {
+  readonly type: 'data-gathering'
+  readonly records: readonly string[]
+  readonly endpoint?: string
+  readonly loadRows?: readonly LoadRowDeclaration[]
+}
+export interface Web3ScoreIntegration extends IntegrationBase {
+  readonly type: 'web3-score'
+  readonly address: string
+  readonly outputs?: readonly string[]
+}
+export interface ExtensionIntegration extends IntegrationBase {
+  readonly type: 'extension'
+  readonly crx: string
+  readonly hash: string
+}
+export interface LibraryIntegration extends IntegrationBase {
+  readonly type: 'library'
+  readonly library: string
+  readonly module: string
+  readonly hash: string
+}
+export interface StandardIntegration extends IntegrationBase {
+  readonly type: 'standard'
+  readonly code: StandardCode
+  readonly module: string
+  readonly hash: string
+}
+export interface CatalogueIntegration extends IntegrationBase {
+  readonly type: 'catalogue'
+  readonly feed: string
+}
+export interface DashboardIntegration extends IntegrationBase {
+  readonly type: 'dashboard'
+}
+export interface LinkSchemeIntegration extends IntegrationBase {
+  readonly type: 'link-scheme'
+  readonly schemes: readonly string[]
+  readonly opens?: 'payment'
+}
+export interface AiAgentIntegration extends IntegrationBase {
+  readonly type: 'ai-agent'
+  readonly panel: string
+}
+export type Integration =
+  | AccountIntegration
+  | CryptoIntegration
+  | AddressListIntegration
+  | PaymentIntegration
+  | NetworkNodeIntegration
+  | TunnelIntegration
+  | NameResolutionIntegration
+  | DataGatheringIntegration
+  | Web3ScoreIntegration
+  | ExtensionIntegration
+  | LibraryIntegration
+  | StandardIntegration
+  | CatalogueIntegration
+  | DashboardIntegration
+  | SearchIntegration
+  | LinkSchemeIntegration
+  | AiAgentIntegration
+  | ProtocolIntegration
+export interface IntegrationWidget {
+  readonly id: string
+  readonly name: string
+  readonly entry: string
+  readonly minWidth?: number
+  readonly minHeight?: number
+}
 == ipc.ts
 import type { OrivonErrorCode } from './errors.js'
 import type { AcceptedHandshake } from './secure-listen.js'
@@ -536,6 +1104,8 @@ export const WRITE_HEARTBEAT_MS = 5_000
 export const WRITE_SILENCE_TIMEOUT_MS = 15_000
 export const DATAGRAM_CREDIT_COALESCE = 32
 export const DROP_REPORT_MS = 1_000
+== lan.ts
+export type LanPort = string
 == limits.ts
 export const LIMITS = {
   concurrentSockets: 512,
@@ -543,10 +1113,12 @@ export const LIMITS = {
   guaranteedFileHandles: 64,
   maxFileTimeMs: 4_294_967_295_000,
   watchedFolders: 4096,
+  fileReadBytes: 64 * 1024 * 1024,
+  wholeFileReadBytes: 512 * 1024 * 1024,
   inFlightOperations: 256,
   readWindowBytes: 1024 * 1024,
   writeWindowBytes: 256 * 1024,
-  inboundDatagramWindow: 256,
+  inboundDatagramWindow: 1024,
   inboundDatagramWindowBytes: 1024 * 1024,
   outboundDatagramWindow: 64,
   maxDatagramBytes: 65507,
@@ -560,6 +1132,9 @@ export const LIMITS = {
   embedEventUrlBytes: 2 * 1024 * 1024,
   secretBytes: 64 * 1024,
   hidFilters: 16,
+  concurrentFetches: 16,
+  fetchHeadMs: 90_000,
+  fetchBodyIdleMs: 300_000,
   secureHandshakeMs: 10_000,
   undeclaredResources: Object.freeze({
     openFiles: 100_000,
@@ -574,14 +1149,39 @@ export const LIMITS = {
   maxGroupsPerSocket: 20
 } as const
 export type Limits = typeof LIMITS
+== manifest-net.ts
+import type { UdpCapability } from './datagram.js'
+export type { UdpCapability }
+export type Pattern = string
+export interface NetCapability {
+  readonly tcp?: TcpCapability
+  readonly udp?: UdpCapability
+  readonly https?: HttpsCapability
+  readonly concurrentSockets?: number
+}
+export interface TcpCapability {
+  readonly connect?: readonly Pattern[]
+  readonly askConnect?: true
+  readonly listen?: BindScopes
+  readonly router?: readonly Pattern[]
+}
+export interface BindScopes {
+  readonly local?: readonly Pattern[]
+  readonly network?: readonly Pattern[]
+}
+export interface HttpsCapability {
+  readonly connect?: readonly Pattern[]
+}
 == manifest.ts
 import type { ConsentGranularity } from './consent.js'
 import type { DevicesCapability } from './devices.js'
+import type { EmbedCapability } from './embed.js'
+import type { Integration, IntegrationWidget } from './integrations.js'
+import type { StandardCode } from './standards.js'
+import type { NetCapability, Pattern } from './manifest-net.js'
 import type { ResourcesCapability } from './resources.js'
-import type { UdpCapability } from './datagram.js'
-export type { UdpCapability }
+export type { NetCapability, TcpCapability, UdpCapability, BindScopes, HttpsCapability, Pattern } from './manifest-net.js'
 export type GrantId = string
-export type Pattern = string
 export interface Manifest {
   readonly orivonApiVersion: 0
   readonly id: string
@@ -595,6 +1195,18 @@ export interface Manifest {
   readonly domain?: string
   readonly otherDomains?: readonly string[]
   readonly support?: { readonly issues: string }
+  readonly integrations?: readonly Integration[]
+  readonly package?: PackageInfo
+  readonly standards?: readonly StandardCode[]
+  readonly widgets?: readonly IntegrationWidget[]
+}
+export interface PackageInfo {
+  readonly summary?: string
+  readonly description?: string
+  readonly picture?: string
+  readonly gui?: string
+  readonly guiHost?: string
+  readonly homepage?: string
 }
 export interface Capabilities {
   readonly net?: NetCapability
@@ -605,26 +1217,13 @@ export interface Capabilities {
   readonly clipboard?: ClipboardCapability
   readonly secrets?: SecretsCapability
   readonly trust?: TrustCapability
+  readonly fetch?: FetchCapability
+  readonly integrations?: IntegrationsCapability
+  readonly install?: InstallCapability
   readonly devices?: DevicesCapability
+  readonly native?: NativeCapability
   readonly resources?: ResourcesCapability
   readonly protocols?: readonly string[]
-}
-export interface NetCapability {
-  readonly tcp?: TcpCapability
-  readonly udp?: UdpCapability
-  readonly https?: HttpsCapability
-  readonly concurrentSockets?: number
-}
-export interface TcpCapability {
-  readonly connect?: readonly Pattern[]
-  readonly listen?: BindScopes
-}
-export interface BindScopes {
-  readonly local?: readonly Pattern[]
-  readonly network?: readonly Pattern[]
-}
-export interface HttpsCapability {
-  readonly connect?: readonly Pattern[]
 }
 export interface FsCapability {
   readonly quotaBytes?: number
@@ -636,9 +1235,6 @@ export interface WebCapability {
   readonly contexts?: readonly string[]
   readonly embed?: EmbedCapability
 }
-export interface EmbedCapability {
-  readonly origins: readonly string[]
-}
 export interface MediaCapability {
   readonly camera?: true
   readonly microphone?: true
@@ -649,6 +1245,19 @@ export interface ClipboardCapability {
 }
 export interface SecretsCapability {}
 export interface TrustCapability { readonly score?: true }
+export interface NativeCapability { readonly programs: readonly NativeProgram[] }
+export interface NativeProgram {
+  readonly name: string
+  readonly title: string
+  readonly file: string
+  readonly places?: readonly string[]
+  readonly commands: Readonly<Record<string, readonly string[]>>
+  readonly env?: readonly string[]
+  readonly refuseWhile?: readonly string[]
+}
+export interface IntegrationsCapability { readonly list?: true }
+export interface InstallCapability { readonly id?: true }
+export interface FetchCapability {}
 export interface Grant {
   readonly id: GrantId
   readonly origin: string
@@ -660,9 +1269,11 @@ export type CapabilityKind =
   | 'tcp.connect'
   | 'tcp.listen.local'
   | 'tcp.listen.network'
+  | 'tcp.router'
   | 'udp.bind.local'
   | 'udp.bind.network'
   | 'udp.send'
+  | 'udp.send.lan'
   | 'udp.discovery'
   | 'https.connect'
   | 'fs'
@@ -675,8 +1286,84 @@ export type CapabilityKind =
   | 'clipboard.read'
   | 'secrets'
   | 'trust.score'
+  | 'fetch'
+  | 'integrations.list'
+  | 'install.id'
   | 'devices.hid'
+  | 'native.run'
   | 'resources'
+== mark.ts
+export interface OrivonMarkAttributes {
+  readonly of: string
+  readonly mark?: MarkId
+  readonly size?: MarkSize
+}
+export type MarkId = string
+export type MarkSize = 's' | 'm'
+export type MarkGrade = 'web3' | 'web25' | 'web2' | 'unscored'
+export interface AddedMark {
+  readonly id: MarkId
+  readonly label: string
+}
+export interface MarkResult {
+  readonly graded: MarkGrade
+  readonly level?: 1 | 2 | 3 | 4
+  readonly provider?: string
+  readonly providerMarks?: readonly AddedMark[]
+  readonly warned?: true
+}
+export interface MarkEventMap {
+  readonly 'orivon-mark-change': CustomEvent<MarkResult>
+}
+export const MARK_LIMITS = {
+  subjectChars: 2048,
+  idChars: 24,
+  perDocument: 64
+} as const
+== name-calls.ts
+export type NameCallShape =
+  | 'claim-name'
+  | 'give-name'
+  | 'set-record'
+  | 'clear-record'
+  | 'set-manager'
+  | 'clear-manager'
+  | 'set-primary'
+  | 'clear-primary'
+  | 'prepare-wrap'
+  | 'wrap'
+  | 'unwrap'
+export type NameCallArg =
+  | { readonly role: 'name', readonly as: 'label-bytes32' | 'namehash' | 'dns-name' | 'name-string' }
+  | { readonly role: 'key' }
+  | { readonly role: 'account' }
+  | { readonly role: 'token' }
+  | { readonly role: 'value', readonly as: 'address' | 'text' | 'contenthash' | 'bytes32' }
+export interface NameCallRead {
+  readonly signature: string
+  readonly args: readonly ('name' | 'key' | 'signer' | 'token')[]
+  readonly returns: 'address' | 'text' | 'contenthash' | 'bytes32' | 'label-bytes32' | 'dns-name' | 'name-string'
+}
+export interface NameCallFunction {
+  readonly signature: string
+  readonly shape: NameCallShape
+  readonly args: readonly NameCallArg[]
+  readonly now?: NameCallRead
+  readonly nameOf?: NameCallRead
+}
+export interface NameCallContract {
+  readonly chainId: number
+  readonly address: string
+  readonly codeHash: string
+  readonly implementation?: { readonly address: string, readonly codeHash: string }
+  readonly namespace: string
+  readonly functions: readonly NameCallFunction[]
+}
+== name-gateways.ts
+export interface NameGateway {
+  readonly host: string
+  readonly namespace: string
+}
 == net-options.ts
 import type { BindScope } from './capability-api.js'
 export type IpFamily = 'ipv4' | 'ipv6' | 'both'
@@ -716,6 +1403,49 @@ export interface SecureListenOptions {
   readonly rejectUnauthorized?: boolean
   readonly alpnProtocols?: readonly string[]
 }
+== pay.ts
+import type { Handle } from './handles.js'
+import type { StandardCode } from './standards.js'
+export interface PaymentAmount {
+  readonly value: string
+  readonly unit: string
+}
+export interface PaymentAccept {
+  readonly code: StandardCode
+  readonly asset?: string
+  readonly to: string
+  readonly chain?: string
+  readonly lightning?: string
+}
+export interface PaymentRequest {
+  readonly amount: PaymentAmount
+  readonly accepts: readonly PaymentAccept[]
+  readonly reference?: string
+  readonly deadline?: string
+}
+export type PaymentStatus = 'asking' | 'paying' | 'paid' | 'denied' | 'failed'
+export type PaymentReceipt =
+  | {
+      readonly accepted: number
+      readonly txid: string
+      readonly preimage?: never
+    }
+  | {
+      readonly accepted: number
+      readonly preimage: string
+      readonly txid?: never
+    }
+export interface PaymentHandle extends Handle {
+  readonly id: string
+  status(): Promise<PaymentStatus>
+  readonly done: Promise<PaymentReceipt>
+}
+export interface OrivonPay {
+  (request: PaymentRequest): Promise<PaymentHandle>
+}
+export const PAY_LIMITS = {
+  accepts: 8
+} as const
 == resources.ts
 export interface ResourcesCapability {
   readonly openFiles?: number
@@ -736,11 +1466,64 @@ export interface AcceptedSecureSocket extends TcpSocket, AcceptedHandshake {}
 export interface SecureTcpServer extends TcpServer {
   readonly connections: ReadableStream<AcceptedSecureSocket>
 }
+== standards.ts
+export type StandardCode = string
+export interface UseOptions {
+  readonly groups?: readonly string[]
+  readonly proof?: 'with' | 'only'
+}
+export interface CodeStream<Item = unknown, Final = unknown> extends AsyncIterable<Item> {
+  readonly result: Promise<Final>
+  cancel(): void
+}
+export type CodeHandle = { readonly code: StandardCode } &
+Readonly<Record<string, (...args: unknown[]) => Promise<unknown> | CodeStream>>
+export type UseResult<Codes extends readonly StandardCode[]> = {
+  readonly [Index in keyof Codes]: CodeHandle | null
+}
+export interface OrivonUse {
+  (code: StandardCode, options?: UseOptions): Promise<CodeHandle | null>
+  <const Codes extends readonly StandardCode[]>(
+    codes: Codes,
+    options?: UseOptions
+  ): Promise<UseResult<Codes>>
+}
+export const BUDGET_REASON = 'budget'
+export const USE_LIMITS = {
+  codesPerCall: 8,
+  callPayloadBytes: 1_048_576,
+  resultBytes: 4_194_304,
+  maxCallMs: 60_000,
+  inFlightPerCode: 16,
+  streamIdleMs: 60_000,
+  maxStreamMs: 900_000,
+  streamItemBytes: 65_536,
+  streamTotalBytes: 16_777_216
+} as const
 == trust.ts
+import type { MarkResult } from './mark.js'
 export interface OrivonTrust {
   websiteScore(address: string): Promise<WebsiteScore>
+  mark(of: string): Promise<MarkResult>
 }
 export interface WebsiteScore {
   readonly provider: string | null
   readonly level: 1 | 2 | 3 | 4 | null
+}
+== wallet-integrations.ts
+import type { IntegrationBase } from './integrations.js'
+import type { StandardCode } from './standards.js'
+export interface AddressListPath {
+  readonly code: StandardCode
+  readonly pathTemplate: string
+  readonly format?: string
+}
+export interface AddressListIntegration extends IntegrationBase {
+  readonly type: 'address-list'
+  readonly codes: readonly StandardCode[]
+  readonly paths?: readonly AddressListPath[]
+}
+export interface PaymentIntegration extends IntegrationBase {
+  readonly type: 'payment'
+  readonly legs: readonly string[]
 }

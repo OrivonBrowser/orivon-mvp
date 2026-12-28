@@ -57,6 +57,8 @@ describe('sanitizeLocalFileUrl and sanitizeBrowserUrl', () => {
     expect(sanitizeBrowserUrl('file:///tmp/a.html')).toBe('file:///tmp/a.html')
     expect(sanitizeBrowserUrl('data:text/html,hi')).toBeNull()
     expect(sanitizeBrowserUrl('about:blank')).toBeNull()
+    // A bookmark or a history entry never holds a page of the shell, so a page that moved has nothing to move there.
+    expect(sanitizeBrowserUrl('orivon://extensions')).toBeNull()
   })
 
   it('leaves the two parsers the address bar and the stores share refusing file:', () => {

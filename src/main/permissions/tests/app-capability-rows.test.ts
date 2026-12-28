@@ -36,7 +36,7 @@ describe('persistedCapabilityRows', () => {
 
   it('shows what the person switched off as an off row that cannot be turned on until the app is open', () => {
     expect(persistedCapabilityRows(app(), ['fs'])).toEqual([
-      { capability: 'fs', on: false, canTurnOn: false, warning: false, message: 'Store files in a private folder for this app on this device', patterns: [] }
+      { capability: 'fs', on: false, canTurnOn: false, warning: false, message: 'Store files in a private folder for this site on this device', patterns: [] }
     ])
   })
 

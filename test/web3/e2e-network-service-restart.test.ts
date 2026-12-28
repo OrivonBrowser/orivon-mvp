@@ -4,16 +4,17 @@
 // process ended waits for the settings and then goes through, secure DNS is set again, and the report says what
 // happened. Chromium offers no read of the resolver, so secure DNS is observed through the test seam
 // (`__orivonDevNetworkService`): what main set the resolver to, in order.
-import { mkdir, writeFile } from 'node:fs/promises'
+import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { ElectronApplication, Page } from 'playwright'
 import { afterAll, expect, it } from 'vitest'
 import { assertNoElectronSurvivors } from '../support/launch-electron.mjs'
-import { launchShell, QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'
+import { QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'
 import { closeElectronApp, navigateToFixture } from '../support/e2e-helpers.js'
-import { delay, waitFor } from '../support/smoke-helpers.mjs'
+import { delay, findChrome, waitFor } from '../support/smoke-helpers.mjs'
 import { NETWORK_SERVICE, networkServicePid, seamOf, startCountedPage } from '../support/network-service-restart.js'
-import { startFixtureGateway } from '../apps/ipfs-gateway/gateway.mjs'
+import { launchPhase, startRig } from './app-update-support.js'
+import type { Rig } from './app-update-support.js'
 
 const SITE = (name: string): Record<string, string> => ({ 'index.html': `<!doctype html><meta charset="utf-8"><title>${name} fixture</title><body>${name}</body>` })
 const NAMES = ['first', 'held', 'later'] as const
@@ -25,10 +26,15 @@ afterAll(async () => {
   expect(await assertNoElectronSurvivors()).toEqual([])
 })
 
-async function seed (dir: string): Promise<void> {
-  await mkdir(dir, { recursive: true })
-  await writeFile(join(dir, 'settings.json'), JSON.stringify({ version: 1, values: { 'privacy.secureDns': 'cloudflare' } }))
+/** Secure DNS on, added to the settings the launch wrote first: the restart must set it again on the new service. */
+function seed (dir: string): void {
+  const file = join(dir, 'settings.json')
+  const current = JSON.parse(readFileSync(file, 'utf8')) as { version: number, values: Record<string, unknown> }
+  writeFileSync(file, JSON.stringify({ ...current, values: { ...current.values, 'privacy.secureDns': 'cloudflare' } }))
 }
+
+/** The three sites, published under `first.eth`, `held.eth` and `later.eth`. */
+const startSites = async (): Promise<Rig> => await startRig(Object.fromEntries(NAMES.map((name) => [name, SITE(name)])), {})
 
 interface Loaded { outcome: string, resentAtStart: number, resentAfter: number, title: string }
 
@@ -83,25 +89,16 @@ async function reportWhere (page: Page, ok: (report: ReportRead) => boolean): Pr
   return last
 }
 
-async function launched (gateway: Awaited<ReturnType<typeof startFixtureGateway>>, env: Record<string, string>): Promise<{ app: ElectronApplication, chrome: Page }> {
-  const { app, chrome } = await launchShell({
-    seedProfile: seed,
-    env: {
-      ORIVON_TEST_ETH_FIXTURES: JSON.stringify(Object.fromEntries(NAMES.map((name) => [`${name}.eth`, `ipfs://${gateway.roots[name]!}`]))),
-      ORIVON_TEST_IPFS_GATEWAYS: gateway.url,
-      ...env
-    }
-  })
-  const listening = await waitFor(async () => await app.evaluate(() => { const seam = (globalThis as { __orivonDevEthFixtures?: { listening: boolean, start?: () => void } }).__orivonDevEthFixtures; seam?.start?.(); return seam?.listening === true }), 20_000)
-  if (!listening) throw new Error('the verifier host never reported listening')
-  return { app, chrome }
+async function launched (rig: Rig, env: Record<string, string>): Promise<{ app: ElectronApplication, chrome: Page }> {
+  const app = await launchPhase(rig, { names: Object.fromEntries(NAMES.map((name) => [`${name}.eth`, name])), seed, env })
+  return { app, chrome: findChrome(app) }
 }
 
 it('sends the certificate check and secure DNS again, holds a request started after the service ended, and reports it', async () => {
-  const gateway = await startFixtureGateway(Object.fromEntries(NAMES.map((name) => [name, SITE(name)])))
+  const rig = await startSites()
   let app: ElectronApplication | undefined
   try {
-    const started = await launched(gateway, { ORIVON_TEST_NETWORK_SERVICE_REAPPLY_DELAY_MS: String(REAPPLY_DELAY_MS) })
+    const started = await launched(rig, { ORIVON_TEST_NETWORK_SERVICE_REAPPLY_DELAY_MS: String(REAPPLY_DELAY_MS) })
     app = started.app
     const running = app
     await navigateToFixture(running, 'https://first.eth/', 'first fixture')
@@ -151,15 +148,15 @@ it('sends the certificate check and secure DNS again, holds a request started af
     expect(report.diagnostics.browser?.networkService).toEqual({ restarts: 1, timedOut: 0, last: 'reapplied' })
   } finally {
     if (app !== undefined) await closeElectronApp(app)
-    await gateway.close()
+    await rig.close()
   }
 }, QA_TEST_TIMEOUT_MS)
 
 it('loads a verifier page started as the new service answers, with no padding, and again after a second restart', async () => {
-  const gateway = await startFixtureGateway(Object.fromEntries(NAMES.map((name) => [name, SITE(name)])))
+  const rig = await startSites()
   let app: ElectronApplication | undefined
   try {
-    const started = await launched(gateway, {})
+    const started = await launched(rig, {})
     app = started.app
     const running = app
     await navigateToFixture(running, 'https://first.eth/', 'first fixture')
@@ -189,22 +186,22 @@ it('loads a verifier page started as the new service answers, with no padding, a
     expect(await networkServicePid(running)).not.toBe(secondPid)
   } finally {
     if (app !== undefined) await closeElectronApp(app)
-    await gateway.close()
+    await rig.close()
   }
 }, QA_TEST_TIMEOUT_MS)
 
 it('lets a request that waited go at the bound when the settings cannot be sent, and the report says so', async () => {
-  const gateway = await startFixtureGateway(Object.fromEntries(NAMES.map((name) => [name, SITE(name)])))
+  const rig = await startSites()
   const plain = await startCountedPage(() => 'plain fixture')
   let app: ElectronApplication | undefined
   try {
-    const started = await launched(gateway, { ORIVON_TEST_NETWORK_SERVICE_REAPPLY_DELAY_MS: '20000', ORIVON_TEST_NETWORK_SERVICE_HOLD_BOUND_MS: '800' })
+    const started = await launched(rig, { ORIVON_TEST_NETWORK_SERVICE_REAPPLY_DELAY_MS: '20000', ORIVON_TEST_NETWORK_SERVICE_HOLD_BOUND_MS: '800' })
     app = started.app
     const running = app
     await navigateToFixture(running, 'https://first.eth/', 'first fixture')
     const pid = await networkServicePid(running)
     expect(pid).toBeGreaterThan(0)
-    // A page that needs no certificate check: it loads only if the hold lets it go, and the settings are 20 s away.
+    // A page that needs no certificate check: it loads only if the hold lets it go. The settings are 20 s away, but the tab's route is back as soon as its session answers (the launch's dead end refuses every request of a session until then).
     const waiting = loadWhenServiceAnswers(running, plain.url, 'first.eth')
     await delay(200)
     process.kill(pid, 'SIGKILL')
@@ -221,6 +218,6 @@ it('lets a request that waited go at the bound when the settings cannot be sent,
   } finally {
     if (app !== undefined) await closeElectronApp(app)
     await plain.close()
-    await gateway.close()
+    await rig.close()
   }
 }, QA_TEST_TIMEOUT_MS)

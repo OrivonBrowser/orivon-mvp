@@ -92,7 +92,7 @@ export interface HandleRecord {
   /** Being closed, and refused to the app already (./teardown.ts). */
   ending: boolean
   /** Set through HandleTable.onUnlink, fired once by closeTree below. */
-  unlink: ((reason: CloseReason, code?: OrivonErrorCode) => void) | undefined
+  unlink: ((reason: CloseReason, code?: OrivonErrorCode, released?: Promise<void>) => void) | undefined
 }
 
 /**
@@ -179,7 +179,7 @@ export class OriginTable {
   dropping = false
   inFlight = 0
   /** Live rows by budget, kept as they are made and unlinked: counting them on every acquisition grows with their number. */
-  readonly #live = { sockets: 0, files: 0, identities: 0, webContexts: 0, embeds: 0 }
+  readonly #live = { sockets: 0, files: 0, identities: 0, webContexts: 0, embeds: 0, fetches: 0 }
   /** Operations waiting for an in-flight slot, oldest first (./in-flight.ts). */
   readonly slotWaiters: SlotWaiter[] = []
 
@@ -243,6 +243,10 @@ export class OriginTable {
     // ADR-0039's own budget, the same flat ceiling shape as webContexts.
     if (kind === 'embed' && counts.embeds >= LIMITS.embeds) {
       throw fail('limit', `origin holds ${String(LIMITS.embeds)} embedded pages`)
+    }
+    // An orivon.fetch body. The same ceiling is what the broker's slots count, from the call rather than from the head.
+    if (kind === 'fetch' && counts.fetches >= LIMITS.concurrentFetches) {
+      throw fail('limit', `origin holds ${String(LIMITS.concurrentFetches)} open reads`)
     }
   }
 
@@ -356,8 +360,14 @@ export class OriginTable {
       }
     }
 
+    // Settles once a record's destroy has, for a listener that must not let go of the resource before it has flushed.
+    const released = new Map<HandleRecord, { readonly promise: Promise<void>, readonly resolve: () => void }>()
+
     for (const record of doomed) {
       const { id, parentId } = record.entry
+      let resolve!: () => void
+      const promise = new Promise<void>((done) => { resolve = done })
+      released.set(record, { promise, resolve })
       const authorisedBy = record.authorisation
       if (authorisedBy.by === 'grant') {
         const set = this.byGrant.get(authorisedBy.grantId)
@@ -401,7 +411,7 @@ export class OriginTable {
       record.unlink = undefined
       if (unlink !== undefined) {
         try {
-          unlink(reason, reason === 'closed' ? undefined : error.code)
+          unlink(reason, reason === 'closed' ? undefined : error.code, promise)
         } catch (caught) {
           onFault({ origin: record.entry.origin, handleId: id, error: caught })
         }
@@ -419,6 +429,8 @@ export class OriginTable {
         if (reason === 'closed') {
           record.rejectClosed(fail('internal', 'the handle could not be released cleanly', record.entry.id))
         }
+      } finally {
+        released.get(record)?.resolve()
       }
     })
 
@@ -458,9 +470,10 @@ export class OriginTable {
 }
 
 /** Which of an origin's budgets a handle counts against. */
-function budgetOf (kind: HandleKind): 'sockets' | 'files' | 'identities' | 'webContexts' | 'embeds' {
+function budgetOf (kind: HandleKind): 'sockets' | 'files' | 'identities' | 'webContexts' | 'embeds' | 'fetches' {
   if (SOCKET_KINDS.has(kind)) return 'sockets'
   if (kind === 'file') return 'files'
   if (kind === 'webContext') return 'webContexts'
+  if (kind === 'fetch') return 'fetches'
   return kind === 'embed' ? 'embeds' : 'identities'
 }

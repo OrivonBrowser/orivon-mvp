@@ -15,6 +15,18 @@ export const networkServiceRestart = new NetworkServiceRestart({
   ended: (report) => { whenEnded(report) }
 })
 
+const letThrough: Array<(url: string) => boolean> = []
+
+/** Registers a request the hold does not make wait: one that a setting being sent again needs in order to be complete, which the hold would otherwise keep waiting for that setting. */
+export function letThroughNetworkServiceHold (matches: (url: string) => boolean): void {
+  letThrough.push(matches)
+}
+
+/** Whether a request for `url` waits while the network service is replaced. */
+export function heldByNetworkServiceRestart (url: string): boolean {
+  return !letThrough.some((matches) => matches(url))
+}
+
 /** What to do when a hold ends, one way or the other; the runner sets it once. */
 export function onHoldEnded (listener: (report: HoldReport) => void): void {
   whenEnded = listener

@@ -38,13 +38,13 @@ export async function importLogins (vault: PasswordVault, rows: readonly CsvLogi
   return { added, updated, unchanged, skipped }
 }
 
-/** Every login with its password, by site then username; logins whose password cannot be read are left out. */
-export async function exportLogins (vault: PasswordVault): Promise<CsvLogin[]> {
+/** Every login with its password, by site then username; those whose password cannot be read are left out and counted. */
+export async function exportLogins (vault: PasswordVault): Promise<{ readonly rows: CsvLogin[], readonly unreadable: number }> {
   const out: CsvLogin[] = []
   const logins = [...vault.list()].sort((a, b) => a.origin.localeCompare(b.origin) || a.username.localeCompare(b.username))
   for (const login of logins) {
     const password = await vault.reveal(login.id)
     if (password !== undefined) out.push({ origin: login.origin, username: login.username, password })
   }
-  return out
+  return { rows: out, unreadable: logins.length - out.length }
 }

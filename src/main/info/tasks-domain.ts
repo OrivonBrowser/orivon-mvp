@@ -3,10 +3,10 @@
 // by id, and both are looked up in main's own fresh reading before anything
 // acts on them.
 import type { InternalCaller, InternalDomain } from '../pages/internal-ipc.js'
-import type { TaskRow, TaskTotals } from './tasks-model.js'
+import type { TasksReading } from './tasks-model.js'
 
 export interface TasksDomainDeps {
-  readonly list: () => { rows: TaskRow[], totals: TaskTotals }
+  readonly list: () => Promise<TasksReading>
   readonly end: (pid: unknown) => boolean
   readonly focus: (tabId: unknown, caller: InternalCaller) => boolean
 }

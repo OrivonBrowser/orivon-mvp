@@ -13,6 +13,9 @@ export const MAX_SCANNED_BYTES = 1024 * 1024
 /** The most files read for the paths they name, so the cost on the main process has a ceiling. */
 export const MAX_SCANNED_FILES = 32
 
+/** The most mentions resolved as URLs for one bundle: a text can hold a hundred thousand, and each costs main-process time. */
+export const MAX_RESOLVED_MENTIONS = 4096
+
 const SCANNABLE = /\.(?:html?|m?js|css)$/i
 const EXTENSION = /\.[A-Za-z0-9]{1,16}$/
 /**
@@ -47,6 +50,7 @@ export class ReadOrder {
   #promotedHead = 0
   #cursor = 0
   #scanned = 0
+  #resolved = 0
 
   /** `paths` as the manifest declares them, the entry first. */
   constructor (canonicalOrigin: string, paths: readonly string[]) {
@@ -104,6 +108,8 @@ export class ReadOrder {
       if (token.length > MAX_TOKEN_LENGTH) continue
       while (token.endsWith('.')) token = token.slice(0, -1)
       if (!this.#names.has(token.slice(token.lastIndexOf('/') + 1)) || seen.has(token)) continue
+      if (this.#resolved >= MAX_RESOLVED_MENTIONS) return
+      this.#resolved += 1
       seen.add(token)
       for (const base of [folder, `${this.#origin}/`]) this.#promote(token, base)
       if (this.#waiting.size === 0) return

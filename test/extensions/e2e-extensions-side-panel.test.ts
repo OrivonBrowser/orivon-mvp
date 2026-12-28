@@ -15,7 +15,7 @@ import { activeTabInfo, delay, findChrome, HERMETIC_RESOLVER, tabIds, waitFor } 
 import { closeElectronApp, navigateToFixture, pressKey, runPhase } from '../support/e2e-helpers.js'
 import { answeringWith, noNativeDialogs, stubNativeDialogs } from '../support/question-support.js'
 import { FIXTURES_DIR, seedFixture } from '../support/extensions-fixtures.js'
-import { openExtensionPage, rpc, waitRecovered } from './extensions-e2e-helpers.js'
+import { openExtensionPage, openExtensionsPage, rpc, waitRecovered } from './extensions-e2e-helpers.js'
 
 const TEST_TIMEOUT_MS = 300_000
 const NAME = 'Orivon E2E Side Panel'
@@ -84,14 +84,6 @@ async function resize (app: ElectronApplication, width: number, height: number):
   await app.evaluate(({ BaseWindow }, [w, h]: [number, number]) => {
     BaseWindow.getAllWindows().find((win) => win.contentView.children.some((child) => (child as unknown as { webContents?: { getURL: () => string } }).webContents?.getURL().endsWith('/renderer/index.html') === true))?.setSize(w, h)
   }, [width, height] as [number, number])
-}
-
-async function openExtensionsPage (app: ElectronApplication, chrome: Page): Promise<Page> {
-  await chrome.evaluate(() => { (window as unknown as { orivonShell: { runCommand: (id: string) => void } }).orivonShell.runCommand('extensions.open') })
-  expect(await waitFor(() => app.windows().some((w) => w.url().startsWith('orivon://extensions')))).toBe(true)
-  const page = app.windows().find((w) => w.url().startsWith('orivon://extensions')) as Page
-  await page.waitForSelector('.ext-list')
-  return page
 }
 
 it('shows, drives and closes an extension\'s side panel the way the extension asks', async () => {
@@ -285,7 +277,7 @@ it('shows, drives and closes an extension\'s side panel the way the extension as
       // 9. Disabling the extension takes the entry and the view away.
       await panel(live, 'open', `ext:${id}`)
       await panelShows('panel.html')
-      const extensionsPage = await openExtensionsPage(live, chrome)
+      const extensionsPage = await openExtensionsPage(live, '/', chrome)
       const card = extensionsPage.locator('.ext-card', { has: extensionsPage.locator('.ext-name', { hasText: NAME }) })
       await card.locator('.switch input').click()
       check('disabling removes the panel view', await waitFor(() => pageOf(live, id, 'panel.html') === undefined))
@@ -322,7 +314,7 @@ it('removing an extension with its panel open leaves nothing the page wrote back
     await open.evaluate(() => { (window as unknown as { armed: boolean }).armed = true })
     expect(await waitFor(async () => (await open.evaluate(() => localStorage.getItem('tick'))) !== null)).toBe(true)
 
-    const extensionsPage = await openExtensionsPage(app, chrome)
+    const extensionsPage = await openExtensionsPage(app, '/', chrome)
     const remove = extensionsPage.locator('.ext-card', { has: extensionsPage.locator('.ext-name', { hasText: NAME }) }).locator('button', { hasText: 'Remove' })
     await remove.click()
     await remove.click()

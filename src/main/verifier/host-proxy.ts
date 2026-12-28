@@ -1,36 +1,36 @@
-// What the verifier host is told about the network when it starts: which gateways and which CCIP-Read hosts have no proxy
-// in front of them (the only ones its direct routes may dial around a proxy), and, while the whole browser is on the tunnel,
-// the front it fetches through. Read once per start, so the host restarts when any of it changes.
+// What the verifier host is told about the network when it starts: whether no proxy applies to the hosts its direct routes dial (CCIP-Read hosts and a record's web server, the only ones
+// they may dial around a proxy), and, while the whole browser is on the tunnel, the front it fetches through. Read once per start, so the host restarts when any of it changes.
 import { app } from 'electron'
 import { proxySignIns } from '../auth/proxy-sign-in-state.js'
 import { ownRequestsTunnelled } from '../route/own-requests.js'
 import type { RouteService } from '../route/route-service.js'
-import { NYM_PROFILE_ORIGIN, PROXY_PROFILE_ORIGIN, SHARED_ORIGIN } from '../route/route-hub.js'
+import { SHARED_ORIGIN, profileOrigin } from '../route/route-hub.js'
+import { knownTunnels } from '../route/tunnel-keys.js'
 import type { HostConfig, TunnelRoute } from '../../protocols/verifier-host/protocol.js'
 import { answersFront, unproxiedGateways } from './proxy-check.js'
 import { RefusedToStart } from './process-supervisor.js'
 
-/** Empty under the test seam: a hermetic run has no real gateways to check
- * a proxy against, and the fallback would only ever add noise there. */
-export async function unproxiedGatewaysFor (gateways: readonly string[], seamActive: boolean): Promise<string[]> {
-  if (seamActive) return []
-  return await unproxiedGateways(gateways, async (url) => await app.resolveProxy(url))
+/**
+ * Whether the default session has no proxy in front of `url`. A caller that knows the server it will dial names it. Without one it is
+ * a generic https URL, which says whether the host may dial around the proxy setting at all: a CCIP-Read gateway is a name's own
+ * resolver contract's choice, not known when the host starts. Each server is asked about again before it is dialled (`answerProxyLookup`,
+ * through `proxy-lookup`). `false` (treated as proxied) when the check cannot answer, and under the test seam, whose hermetic run has no
+ * real host to check a proxy against.
+ */
+export async function ccipDirectFor (seamActive: boolean, url = 'https://example.com/'): Promise<boolean> {
+  if (seamActive) return false
+  const unproxied = await unproxiedGateways([url], async (url) => await app.resolveProxy(url))
+  return unproxied.length > 0
 }
 
 /**
- * Whether the default session has no proxy in front of it at all, checked
- * against a generic https URL rather than a real gateway: a CCIP-Read
- * destination is a name's own resolver contract's choice, not known until
- * long after the host has already started, so nothing narrower exists to
- * check yet. Reuses `unproxiedGateways`'s own timeout and fail-closed
- * (proxied) direction -- a check that cannot answer must never make
- * `guardedCcipRequest` go around a proxy that is actually there. `false`
- * (treated as proxied) under the test seam, same reasoning as
- * `unproxiedGatewaysFor`.
+ * Whether no proxy applies to plain `http://` either, which the check above does not say: a system can proxy `http:` alone (macOS's
+ * Web Proxy (HTTP), a PAC file), and the `http` record row must then go through it. Fails closed and is `false` under the test seam,
+ * as `ccipDirectFor` is.
  */
-export async function ccipDirectFor (seamActive: boolean): Promise<boolean> {
+export async function recordHttpDirectFor (seamActive: boolean): Promise<boolean> {
   if (seamActive) return false
-  const unproxied = await unproxiedGateways(['https://example.com/'], async (url) => await app.resolveProxy(url))
+  const unproxied = await unproxiedGateways(['http://example.com/'], async (url) => await app.resolveProxy(url))
   return unproxied.length > 0
 }
 
@@ -47,7 +47,7 @@ export async function tunnelFront (routes: RouteService | undefined): Promise<No
   // `app.setProxy` reaches a utility process's requests, which cannot be seen from here but through this answer: a host that would fetch around the tunnel is not started.
   const answer = await app.resolveProxy('https://example.com/')
   if (!answersFront(answer, front.port)) throw new RefusedToStart('the tunnel is on for the whole browser, but the requests the verifier makes were not pointed at it, so the verifier stays off')
-  return { port: front.port, username: front.username, password: front.secret }
+  return { port: front.port }
 }
 
 /**
@@ -58,7 +58,10 @@ export async function tunnelFront (routes: RouteService | undefined): Promise<No
 export async function tunnelProfileFronts (routes: RouteService | undefined): Promise<NonNullable<HostConfig['profileFronts']>> {
   const fronts: Partial<Record<TunnelRoute, { port: number, username: string, password: string }>> = {}
   if (routes === undefined) return fronts
-  for (const [tunnel, origin] of [['nym', NYM_PROFILE_ORIGIN], ['socks5', PROXY_PROFILE_ORIGIN]] as const) {
+  for (const tunnel of knownTunnels()) {
+    const origin = profileOrigin(tunnel)
+    // A front is taken only when its names are asked on this very tunnel: one the hub does not know would be carried by another, or by none.
+    if (routes.hub.askRouteOf(origin)?.route !== tunnel) continue
     try {
       const front = await routes.hub.front(origin)
       fronts[tunnel] = { port: front.port, username: front.username, password: front.secret }
@@ -68,9 +71,6 @@ export async function tunnelProfileFronts (routes: RouteService | undefined): Pr
   }
   return fronts
 }
-
-/** Whether main answers a proxy that asks the host's own requests for a sign-in: not while the tunnel's front, which the host signs in to itself, carries them. */
-export const signInThroughMain = (): boolean => !ownRequestsTunnelled()
 
 /** What a starting host is told of a sign-in the system's proxy still waits for. */
 export const proxyAsksNow = (): Pick<HostConfig, 'proxyAsks'> => proxySignIns.asks() ? { proxyAsks: true } : {}

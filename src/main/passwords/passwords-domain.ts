@@ -11,6 +11,7 @@ import { exportLogins, importLogins } from './passwords-transfer.js'
 import type { ImportCounts } from './passwords-transfer.js'
 import type { SecretClipboard } from './secret-clipboard.js'
 import type { Login, PasswordVault, VaultState } from './vault.js'
+import type { Written } from './write-private.js'
 
 export const GENERATED_LENGTH = 20
 export const REVEAL_HIDE_MS = 30_000
@@ -29,8 +30,8 @@ export interface PasswordsHost {
   /** Where the person wants the export, or undefined on cancel. */
   pickExport: (caller: InternalCaller, defaultName: string) => Promise<string | undefined>
   readFile: (path: string, maxBytes: number) => Promise<ReadResult>
-  /** Writes the file readable by its owner alone; false when it could not. */
-  writeFile: (path: string, text: string) => Promise<boolean>
+  /** Writes the file readable by its owner alone. */
+  writeFile: (path: string, text: string) => Promise<Written>
 }
 
 export interface PasswordsList {
@@ -42,9 +43,9 @@ export interface PasswordsList {
 
 export type TransferOutcome =
   | { readonly kind: 'cancelled' }
-  | { readonly kind: 'failed', readonly reason: 'unavailable' | 'too-large' | 'unreadable' | 'not-passwords' | 'not-written' }
+  | { readonly kind: 'failed', readonly reason: 'unavailable' | 'too-large' | 'unreadable' | 'not-passwords' | 'not-written' | 'part-written' }
   | ({ readonly kind: 'imported' } & ImportCounts)
-  | { readonly kind: 'exported', readonly count: number }
+  | { readonly kind: 'exported', readonly count: number, readonly unreadable?: number }
 
 interface Request {
   readonly type?: unknown
@@ -58,8 +59,8 @@ const validId = (value: unknown): value is string => typeof value === 'string' &
 export function passwordsDomain (host: PasswordsHost): InternalDomain {
   const { vault } = host
   const ready = async (): Promise<void> => { await vault.ready?.() }
-  /** The last password made for the page, so it can be copied without the page ever sending one back. */
-  let generated: string | undefined
+  /** The last password made for each page, so it can be copied without the page ever sending one back. */
+  const generated = new WeakMap<InternalCaller['contents'], string>()
 
   async function importFile (caller: InternalCaller): Promise<TransferOutcome> {
     if (vault.state() !== 'ready') return { kind: 'failed', reason: 'unavailable' }
@@ -76,8 +77,10 @@ export function passwordsDomain (host: PasswordsHost): InternalDomain {
     if (vault.state() !== 'ready') return { kind: 'failed', reason: 'unavailable' }
     const path = await host.pickExport(caller, EXPORT_NAME)
     if (path === undefined) return { kind: 'cancelled' }
-    const rows = await exportLogins(vault)
-    return await host.writeFile(path, printPasswordsCsv(rows)) ? { kind: 'exported', count: rows.length } : { kind: 'failed', reason: 'not-written' }
+    const { rows, unreadable } = await exportLogins(vault)
+    const written = await host.writeFile(path, printPasswordsCsv(rows))
+    if (written !== true) return { kind: 'failed', reason: written === 'part-left' ? 'part-written' : 'not-written' }
+    return { kind: 'exported', count: rows.length, ...(unreadable > 0 ? { unreadable } : {}) }
   }
 
   return {
@@ -98,7 +101,7 @@ export function passwordsDomain (host: PasswordsHost): InternalDomain {
         case 'copy': {
           if (!validId(request.id)) return undefined
           const password = await vault.reveal(request.id)
-          if (password === undefined) return { ok: false }
+          if (password === undefined) return { ok: false, reason: 'unreadable' }
           return { ok: await host.clipboard.copy(password) }
         }
         case 'remove':
@@ -107,12 +110,15 @@ export function passwordsDomain (host: PasswordsHost): InternalDomain {
           if (!isStorableOrigin(request.origin)) return undefined
           vault.never.remove(request.origin)
           return { ok: true }
-        case 'generate':
-          generated = generatePassword(GENERATED_LENGTH)
-          return { password: generated }
-        case 'copyGenerated':
-          if (generated === undefined) return { ok: false }
-          return { ok: await host.clipboard.copy(generated) }
+        case 'generate': {
+          const password = generatePassword(GENERATED_LENGTH)
+          generated.set(caller.contents, password)
+          return { password }
+        }
+        case 'copyGenerated': {
+          const password = generated.get(caller.contents)
+          return { ok: password !== undefined && await host.clipboard.copy(password) }
+        }
         case 'import':
           return await importFile(caller)
         case 'export':

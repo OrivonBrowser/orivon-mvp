@@ -4,23 +4,28 @@
 // because it is published after the installers run.
 import { session as electronSession, webContents, type Session, type WebContents } from 'electron'
 import { askChooser } from '../auth/ask-chooser.js'
-import { originFromUrl } from '../../broker/policy/origin.js'
+import { originFromSenderFrame, originFromUrl } from '../../broker/policy/origin.js'
+import { committedPageOrigin } from '../sessions/top-frame-origin.js'
 import { HID_ANNOUNCE_CHANNEL } from '../channels.js'
 import { bindDevicePermissionHandler } from '../sessions/device-permission-handler.js'
+import { bindIntegrationHid, integrationSessionPrincipal } from '../sessions/integration-hid.js'
+import { hidPatternsOf } from '../integrations/hid-grant.js'
 import { siteAsks } from '../sessions/site-asks.js'
 import type { ShellInstaller } from '../shell/shell-installers.js'
 import { askQuestion } from '../shell/question/ask-question.js'
 import { declaresCapability } from '../site-settings/app-origin.js'
-import { createHidAsker, NO_ANSWER } from './hid-asker.js'
+import { askWhilePageStays, createHidAsker } from './hid-asker.js'
 import { createHidGate } from './hid-gate.js'
+import { createIntegrationHid } from './hid-integration.js'
 import { deviceKey, hidInfoOf } from './hid-policy.js'
-import { handleSelectHidDevice } from './hid-select.js'
+import { forgetRevokedDevice, handleSelectHidDevice } from './hid-select.js'
 import { createHidSiteAsker } from './hid-site-asker.js'
 
 export const installChoosers: ShellInstaller = {
   name: 'choosers',
   install: (app, services, ctx) => {
     const approvals = services.hidDevices
+    const integrationApprovals = services.hidIntegrationDevices
     const blocked = (origin: string): boolean => services.siteSettings.get(origin, 'devices') === 'block' || services.settings.get('sites.devices') === 'block'
 
     const gate = createHidGate({
@@ -28,8 +33,20 @@ export const installChoosers: ShellInstaller = {
       declaresHid: (origin) => declaresCapability(ctx, origin, 'devices.hid'),
       appPatterns: (origin) => ctx.broker?.app.grantedPatternsSync(origin, 'devices.hid'),
       siteBlocked: blocked,
-      requestAsk: (origin, device) => { asker.ask(origin, device) }
+      requestAsk: (origin, device) => { asker.ask(origin, device) },
+      integrations: {
+        approvals: integrationApprovals,
+        patterns: (principal) => ctx.integrations === undefined || ctx.broker === undefined ? undefined : hidPatternsOf(ctx.integrations, ctx.broker.app, principal)
+      }
     })
+
+    // An installed Account's session answers from its principal alone (../integration-host/host-session.ts); its approvals are filed under that principal, so no tab of the site reads one.
+    bindIntegrationHid(createIntegrationHid({
+      gate,
+      approve: (principal, device) => integrationApprovals.approve(principal, device),
+      forget: (principal, key) => { integrationApprovals.forget(principal, key) },
+      approved: (principal) => integrationApprovals.list(principal)
+    }))
 
     const asker = createHidAsker<WebContents>({
       tabOf: (origin) => services.windows.liveTabsOn(origin)[0],
@@ -40,16 +57,9 @@ export const installChoosers: ShellInstaller = {
           return undefined
         }
       },
-      isAlive: (tab, origin) => !tab.isDestroyed() && originFromUrl(tab.getURL()) === origin,
+      isAlive: (tab, origin) => committedPageOrigin(tab) === origin,
       question: async (tab, spec) => {
-        // The question ends as a cancel when the page navigates or closes, which is no answer from the person.
-        let ended = false
-        const end = (): void => { ended = true }
-        tab.once('did-navigate', end)
-        tab.once('destroyed', end)
-        const result = await askQuestion({ contents: tab }, spec, { endOnNavigation: true })
-        if (!tab.isDestroyed()) { tab.removeListener('did-navigate', end); tab.removeListener('destroyed', end) }
-        return ended ? { ...result, response: NO_ANSWER } : result
+        return await askWhilePageStays(tab, async () => await askQuestion({ contents: tab }, spec, { endOnNavigation: true }))
       },
       approve: (origin, device) => approvals.approve(origin, device),
       decline: (origin, device) => { gate.decline(origin, device) },
@@ -70,7 +80,7 @@ export const installChoosers: ShellInstaller = {
     // Before the per-site asker, which would otherwise refuse every app origin (shell-installers.ts keeps the order).
     siteAsks.add(createHidSiteAsker({
       isTab: (contents) => services.windows.findTab(contents) !== null,
-      urlOf: (tab) => tab.getURL(),
+      urlOf: (tab) => committedPageOrigin(tab) ?? '',
       mayUse: (origin) => gate.mayUse(origin)
     }))
 
@@ -82,7 +92,7 @@ export const installChoosers: ShellInstaller = {
         // A frame inside the page never gets a chooser: the page's own code is the only caller a device is for.
         if (frame === null || contents === undefined || contents.isDestroyed() || contents.mainFrame !== frame) return null
         const found = services.windows.findTab(contents)
-        const origin = originFromUrl(frame.url)
+        const origin = originFromSenderFrame(frame)
         if (found === null || origin === null) return null
         return { origin, ask: async (spec: Parameters<typeof askChooser>[2]) => await askChooser(found.window, found.tabId, spec) }
       }
@@ -91,13 +101,12 @@ export const installChoosers: ShellInstaller = {
     const attach = (session: Session): void => {
       if (attached.has(session)) return
       attached.add(session)
-      session.on('select-hid-device', (event, details, callback) => { handleSelectHidDevice(select, event, details, callback) })
-      // `HIDDevice.forget()`: the page gives the device back, so the person's approval goes with it.
-      session.on('hid-device-revoked', (_event, details) => {
-        const device = hidInfoOf(details.device)
-        const origin = originFromUrl(details.origin ?? '')
-        if (device !== null && origin !== null) approvals.forget(origin, deviceKey(device))
+      // A host's session answers for itself, and no tab is ever shown in one: a question here would be asked of the site's tab, in the integration's name.
+      session.on('select-hid-device', (event, details, callback) => {
+        if (integrationSessionPrincipal(session) === undefined) handleSelectHidDevice(select, event, details, callback)
       })
+      // `HIDDevice.forget()`: the page gives the device back, so the person's approval goes with it.
+      session.on('hid-device-revoked', (_event, details) => { forgetRevokedDevice(approvals, integrationSessionPrincipal(session) !== undefined, details) })
     }
     app.on('session-created', attach)
     attach(electronSession.defaultSession)

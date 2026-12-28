@@ -4,7 +4,9 @@
 import { existsSync, mkdirSync, readFileSync } from 'node:fs'
 import { dirname } from 'node:path'
 import { writeFileAtomic } from '../../broker/adapters/atomic-write.js'
+import { REGISTRY_RETIRED_KEYS, carriedSettingsOf } from './carried-settings.js'
 import { SETTINGS, isSettingKey, validateSetting } from './schema.js'
+import type { TunnelKind } from '../route/route-state.js'
 import type { SettingKey, SettingValue, SettingsValues } from './schema.js'
 
 /** The version the store writes. Version 1 files are read too, and gain the choices their version never had (`fromVersion1`). */
@@ -20,12 +22,24 @@ export interface ParsedSettings {
 /**
  * A file written before the route had a choice of where it leaves holds an address and no choice: that person set up
  * their own SOCKS5 server, so that stays their choice. Only the file's version says so, because a choice left at its
- * default is never written, so a version 2 file with an address and no choice is a person who chose Nym.
+ * default is never written, so a version 2 file with an address and no choice is a person who chose the build's tunnel.
  */
 function fromVersion1 (overrides: Map<SettingKey, SettingValue>): void {
   const address = overrides.get('network.route.proxy')
   if (typeof address === 'string' && address !== '' && !overrides.has('network.route.kind')) overrides.set('network.route.kind', 'socks5')
 }
+
+/**
+ * Settings the registry of integrations has taken over. They are no longer settings, but the file keeps them verbatim
+ * until the owner of what replaced them has acted on them and says so (`SettingsStore.dropRetired`): a value the
+ * registry could not keep for good (a provider on this computer, which lives until the browser quits) must be read again at
+ * the next start. They are read and written back. The settings a package's row took over (`RowCarry.setting`) are kept the same way, until the row's mode has been carried. The list is read at each call, not when the module loads: the build's list of
+ * packets is a module this one must not wait for.
+ */
+export const keptRetiredKeys = (): readonly string[] => [...REGISTRY_RETIRED_KEYS, ...carriedSettingsOf()]
+export type KeptRetiredKey = string
+
+const isKeptRetiredKey = (key: string): boolean => keptRetiredKeys().includes(key)
 
 /** Whether `parsed` is the content of a settings file of a version this build reads. */
 export function isSettingsFile (parsed: unknown): boolean {
@@ -43,12 +57,24 @@ export function settingsFromFile (parsed: unknown): ParsedSettings {
   if (typeof values !== 'object' || values === null) return { overrides, dropped: 0 }
   let dropped = 0
   for (const [key, value] of Object.entries(values)) {
+    if (isKeptRetiredKey(key)) continue
     const accepted = isSettingKey(key) ? validateSetting(SETTINGS[key], value) : undefined
     if (accepted === undefined || !isSettingKey(key)) { dropped += 1; continue }
     if (accepted !== SETTINGS[key].default) overrides.set(key, accepted)
   }
   if (version === 1) fromVersion1(overrides)
   return { overrides, dropped }
+}
+
+/** The retired keys a settings file holds that stay in it, with the values as the file gave them; nothing for text that is not a settings file of a version this build reads. */
+export function retiredFromFile (parsed: unknown): ReadonlyMap<KeptRetiredKey, unknown> {
+  const kept = new Map<KeptRetiredKey, unknown>()
+  if (!isSettingsFile(parsed)) return kept
+  const values = (parsed as { values: Record<string, unknown> }).values
+  for (const [key, value] of Object.entries(values)) {
+    if (isKeptRetiredKey(key)) kept.set(key, value)
+  }
+  return kept
 }
 
 /** The saved value of `key`, or its default when the file is missing, unreadable or does not hold it. Synchronous, and never throws. */
@@ -81,21 +107,26 @@ export function everywhereBeforeReady (filePath: string): boolean {
 }
 
 /**
- * What a private window held to Nym is held to: the whole browser through the tunnel, the tunnel Nym, Nym allowed to
- * run, and no proxy address (the person's own proxy is not for this window to edit, show or test). The Ethereum servers are
+ * What a private window held to the tunnel `key` is held to: the whole browser through the tunnel, that tunnel, and no proxy address (the person's own proxy is not for this window to edit, show or test). The Ethereum and Gnosis servers are
  * Orivon's too, and the person's own are left out of the copy: an address with a key in it would tie this window's lookups to
  * the person's account. The settings copy it starts from is written with these (`forceSettingsFile`), so the first thing the process reads
  * already says so, and its settings store reads them whatever the file holds and refuses a change to any of them.
  */
-export const NYM_HELD_SETTINGS: ReadonlyMap<SettingKey, SettingValue> = new Map<SettingKey, SettingValue>([
-  ['network.tunnel.everywhere', true],
-  ['network.route.kind', 'nym'],
-  ['network.nym.enabled', true],
-  ['network.route.proxy', ''],
-  ['web3.ethServers', 'orivon'],
-  ['web3.ethRpcs', ''],
-  ['web3.ethBeacon', '']
-])
+export function heldSettings (key: TunnelKind): ReadonlyMap<SettingKey, SettingValue> {
+  return new Map<SettingKey, SettingValue>([
+    ['network.tunnel.everywhere', true],
+    ['network.route.kind', key],
+    ['network.route.proxy', ''],
+    // The nodes and the light clients would otherwise connect directly, past the tunnel the window is held to.
+    ['network.tunnel.nodes', true],
+    ['web3.ethServers', 'orivon'],
+    ['web3.ethRpcs', ''],
+    ['web3.ethBeacon', ''],
+    ['web3.gnosisServers', 'orivon'],
+    ['web3.gnosisRpcs', ''],
+    ['web3.gnosisBeacon', '']
+  ])
+}
 
 /**
  * Writes `forced` into the settings file at `filePath`, keeping every other choice it holds (a file that is missing or cannot
@@ -104,9 +135,11 @@ export const NYM_HELD_SETTINGS: ReadonlyMap<SettingKey, SettingValue> = new Map<
  * must not start without it.
  */
 export function forceSettingsFile (filePath: string, forced: ReadonlyMap<SettingKey, SettingValue>): void {
-  let values: Record<string, SettingValue> = {}
+  let values: Record<string, unknown> = {}
   try {
-    values = Object.fromEntries(settingsFromFile(JSON.parse(readFileSync(filePath, 'utf8'))).overrides)
+    const parsed: unknown = JSON.parse(readFileSync(filePath, 'utf8'))
+    // The retired values stay as they were: a private session reads what an earlier version kept the way the profile does, and one it never moves.
+    values = { ...Object.fromEntries(retiredFromFile(parsed)), ...Object.fromEntries(settingsFromFile(parsed).overrides) }
   } catch {
     // Missing or unusable: nothing to keep.
   }

@@ -1,3 +1,4 @@
+import { createCancelLog } from '../diagnostics/cancel-log.js'
 import type { WebRequestOwner } from '../sessions/web-request-owner.js'
 import { localPartitionFor } from './partition.js'
 
@@ -22,10 +23,19 @@ const DOCUMENT_TYPES: ReadonlySet<string> = new Set(['mainFrame', 'subFrame', 'o
  * session the file belongs in (`../shell/tab-partition.ts`).
  */
 export function installLocalFileFence (owner: Pick<WebRequestOwner, 'onBeforeRequest'>, partition: string): void {
+  const cancelled = createCancelLog('[local-files] a file load could not be judged against its session, so it was cancelled')
   owner.onBeforeRequest(
     0,
     { urls: ['file:///*'], types: ['mainFrame', 'subFrame', 'object'] },
     (url) => url.startsWith('file:'),
-    (details, current) => !DOCUMENT_TYPES.has(details.resourceType) || fenceAllows(details.url, partition) ? current : { cancel: true }
+    (details, current) => {
+      try {
+        return !DOCUMENT_TYPES.has(details.resourceType) || fenceAllows(details.url, partition) ? current : { cancel: true }
+      } catch (error) {
+        // The composer takes a failing handler for "no opinion", which is a pass: a fence that cannot tell cancels.
+        cancelled(error)
+        return { cancel: true }
+      }
+    }
   )
 }

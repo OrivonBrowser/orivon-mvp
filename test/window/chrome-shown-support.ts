@@ -8,8 +8,12 @@ import { createRequire } from 'node:module'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect } from 'vitest'
+import { defaultRowsOff } from '../support/launch-env.mjs'
+import { WEB_READY_WAIT_MS } from '../support/launch-electron.mjs'
+import { refusedProviderNames } from '../support/packet-answers.mjs'
 import { HERMETIC_RESOLVER } from '../support/smoke-helpers.mjs'
-import { startFixtureGateway } from '../apps/ipfs-gateway/gateway.mjs'
+import { rigLaunchEnv, startRig } from '../web3/app-update-support.js'
+import type { Rig } from '../web3/app-update-support.js'
 
 const electronPath = createRequire(import.meta.url)('electron') as string
 /** Both fit the 1280 by 1024 display the headless runner gives; the second is larger than the window's first size. */
@@ -74,16 +78,29 @@ const CHROME_STATE = inMain(`return await chrome.executeJavaScript(\`new Promise
 /** The overlays on screen, by the name in their page's address. */
 export const SHOWN_OVERLAYS = inMain(`return win.contentView.children.filter((v) => v.webContents && v.getVisible()).map((v) => /overlay=([a-z-]+)/.exec(v.webContents.getURL())?.[1]).filter((name) => name !== undefined)`)
 
+/** Resolves once web pages may load (src/main/startup/web-ready.ts), so a tab a spec opens is not held by that gate inside the time it gives the screen. */
+async function untilWebReady (main: Inspector): Promise<void> {
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const late = new Promise<never>((_resolve, reject) => { timer = setTimeout(() => { reject(new Error(`web pages could not load yet ${String(WEB_READY_WAIT_MS / 1_000)} s after the shell's chrome was up (globalThis.__orivonDevStartup.webReady)`)) }, WEB_READY_WAIT_MS) })
+  try {
+    await Promise.race([main.evaluate('globalThis.__orivonDevStartup?.webReady'), late])
+  } finally {
+    clearTimeout(timer)
+  }
+}
+
 export interface Shell { main: Inspector, close: () => Promise<void> }
 
-/** The shell on a throwaway profile with an inspector on its main process and nothing on its pages, its names and `ipfs://` sites served by `gateway`. */
-export async function launchShell (gateway: { url: string }): Promise<Shell> {
+/** The shell on a throwaway profile with an inspector on its main process and nothing on its pages, under the launch environment `served` (`rigLaunchEnv`) that names the pages it opens. */
+export async function launchShell (served: Record<string, string>): Promise<Shell> {
   const dir = await mkdtemp(join(tmpdir(), 'orivon-chrome-shown-'))
   const env = {
     ...process.env, PULSE_SERVER: 'unix:/nonexistent', ORIVON_WINDOW_NO_FOCUS: '1', ORIVON_ETH_LIGHT_CLIENT: 'off', ORIVON_INTRO: 'off', ORIVON_UPDATE_CHECK: 'off', ORIVON_SECURE_DNS: 'off',
-    ORIVON_TEST_ETH_FIXTURES: '{}', ORIVON_TEST_IPFS_GATEWAYS: gateway.url, ORIVON_TEST_DOH: `${gateway.url}/dns-query`
+    ...served
   } as Record<string, string | undefined>
   delete env['ELECTRON_RUN_AS_NODE']
+  // As `launchElectron` starts a run: without it the real IPFS node is asked first and a published name waits on it for over twenty seconds, out of the time a spec gives the screen.
+  env['ORIVON_TEST_ROWS_OFF'] ??= defaultRowsOff(env)
   const child = spawn(electronPath, ['.', `--user-data-dir=${dir}`, '--inspect=0', '--no-sandbox', '--alsa-output-device=null', HERMETIC_RESOLVER], { env, stdio: ['ignore', 'ignore', 'pipe'], detached: true })
   let inspector: Inspector | undefined
   const close = async (): Promise<void> => {
@@ -109,6 +126,7 @@ export async function launchShell (gateway: { url: string }): Promise<Shell> {
       if (listening === true) break
       await sleep(500)
     }
+    await untilWebReady(main)
     return { main, close }
   } catch (error) {
     await close()
@@ -116,22 +134,26 @@ export async function launchShell (gateway: { url: string }): Promise<Shell> {
   }
 }
 
-/** Serves `sites` from a fixture gateway, launches the shell against it, runs `body`, and tears both down whatever happens. */
+/** Publishes `sites` in the web3 update rig under `names` (name -> site), launches the shell against it, runs `body`, and tears both down whatever happens. */
 export async function withShell (
   sites: Record<string, Record<string, string>>,
+  names: Record<string, string>,
   options: { blockDelayMs: number },
-  body: (main: Inspector, gateway: Awaited<ReturnType<typeof startFixtureGateway>>) => Promise<void>
+  body: (main: Inspector, rig: Rig) => Promise<void>
 ): Promise<void> {
-  const gateway = await startFixtureGateway(sites, options)
+  const rig = await startRig(sites, {}, {}, undefined, options)
   try {
-    const shell = await launchShell(gateway)
+    // The name each built packet's Web3 Score provider is read at is held with no records, as `launchPhase` holds it: unanswered, the question of a first visit waits for the provider and is never on screen.
+    const served = rigLaunchEnv(rig, names)
+    const fixtures = JSON.stringify({ ...await refusedProviderNames(process.env, '.'), ...JSON.parse(served['ORIVON_TEST_ETH_FIXTURES'] ?? '{}') as Record<string, unknown> })
+    const shell = await launchShell({ ...served, ORIVON_TEST_ETH_FIXTURES: fixtures })
     try {
-      await body(shell.main, gateway)
+      await body(shell.main, rig)
     } finally {
       await shell.close()
     }
   } finally {
-    await gateway.close()
+    await rig.close()
   }
 }
 

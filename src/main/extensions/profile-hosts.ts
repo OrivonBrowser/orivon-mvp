@@ -1,4 +1,4 @@
-// The person's extensions in a profile session (`../route/site-partition.ts`): a library instance of its own, with the same
+// The person's extensions in a profile session (`../route/site-partition.ts`): a platform of its own, with the same
 // APIs as the default session's but the side panel, so that the toolbar button, the popup, `chrome.tabs`, `chrome.webRequest`
 // and the rules added at run time act on the tabs of that session; and the extensions themselves, one copy for every website
 // in the session (`profile-extensions.ts`).
@@ -7,7 +7,7 @@
 // idle profile holds no extension page or worker and costs no memory, and with the whole browser on the tunnel an extension makes
 // no direct request while no website the person left out of it is open. Tied to Electron.
 import type { Session } from 'electron'
-import type { ElectronChromeExtensions } from 'orivon:crx-extensions'
+import type { ExtensionPlatform } from '../extension-platform/platform.js'
 import { createProfileDemand } from './profile-demand.js'
 import { createProfileExtensions } from './profile-extensions.js'
 import { registerProfile } from './profile-registry.js'
@@ -17,10 +17,10 @@ import { installDnrWebRequestHandlers } from './dnr-webrequest.js'
 
 export interface ProfileAttacherDeps {
   readonly defaultSession: Session
-  /** The library instance for `target`, built before any extension loads into it. */
-  readonly createHost: (target: Session) => ElectronChromeExtensions
-  /** Puts the APIs on the instance's router. */
-  readonly installApis: (host: ElectronChromeExtensions, target: Session) => void
+  /** The platform for `target`, built before any extension loads into it. */
+  readonly createHost: (target: Session) => ExtensionPlatform
+  /** Puts the APIs on the platform's router. */
+  readonly installApis: (host: ExtensionPlatform, target: Session) => void
   readonly userDataPath: string
   readonly engine: () => DnrEngine | undefined
   readonly tabs: TabLookup
@@ -28,9 +28,9 @@ export interface ProfileAttacherDeps {
 
 export interface ProfileAttacher {
   /**
-   * Gives `target` (the profile session named `partition`) its library instance and its rules, once, and does nothing more.
-   * Synchronous, and before any view is made in the session: a tab of the session that exists before the instance does is
-   * never one the instance knows.
+   * Gives `target` (the profile session named `partition`) its platform and its rules, once, and does nothing more.
+   * Synchronous, and before any view is made in the session: a tab of the session that exists before the platform does is
+   * never one the platform knows.
    */
   readonly prepare: (target: Session, partition: string) => void
   /**
@@ -57,7 +57,7 @@ export function createProfileAttacher (deps: ProfileAttacherDeps): ProfileAttach
     const host = deps.createHost(target)
     // A badge is drawn only for an extension this session holds: the engine's rules are the default session's, and name every extension.
     const badgeHost = { setBadgeText: (id: string, tabId: number, text: string): void => { if (target.extensions.getExtension(id) != null) host.setBadgeText(id, tabId, text) } }
-    const { onRuleMatched, onTabNavigated } = registerDnrApiHandlers(host.getRouter(), badgeHost, deps.userDataPath, deps.tabs)
+    const { onRuleMatched, onTabNavigated } = registerDnrApiHandlers(host.router, badgeHost, deps.userDataPath, deps.tabs)
     installDnrWebRequestHandlers(target, deps.engine, onRuleMatched, onTabNavigated)
     deps.installApis(host, target)
 

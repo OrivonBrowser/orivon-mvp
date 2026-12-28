@@ -1,10 +1,10 @@
 import { describe, expect, it, vi } from 'vitest'
-import { ENTER_SCRIPT, EXIT_SCRIPT, pointScript, togglePictureInPicture, togglePictureInPictureAt } from '../pip.js'
+import { ENTER_SCRIPT, EXIT_SCRIPT, HAS_VIDEO_SCRIPT, pointScript, togglePictureInPicture, togglePictureInPictureAt } from '../pip.js'
 import type { PipFrame } from '../pip.js'
 
 const frame = (answers: { exit?: unknown, enter?: unknown }): PipFrame & { executeJavaScript: ReturnType<typeof vi.fn> } => ({
   executeJavaScript: vi.fn(async (code: string) => {
-    const answer = code === EXIT_SCRIPT ? answers.exit : answers.enter
+    const answer = code === EXIT_SCRIPT ? answers.exit : code === HAS_VIDEO_SCRIPT ? answers.enter !== false : answers.enter
     if (answer instanceof Error) throw answer
     return answer
   })
@@ -13,11 +13,13 @@ const frame = (answers: { exit?: unknown, enter?: unknown }): PipFrame & { execu
 const page = (frames: PipFrame[], crashed = false): Parameters<typeof togglePictureInPicture>[0] => ({ mainFrame: { framesInSubtree: frames }, isCrashed: () => crashed })
 
 describe('togglePictureInPicture', () => {
-  it('runs both constant scripts with a user gesture', async () => {
-    const only = frame({ exit: false, enter: true })
-    await togglePictureInPicture(page([only]))
-    expect(only.executeJavaScript).toHaveBeenCalledWith(EXIT_SCRIPT, true)
-    expect(only.executeJavaScript).toHaveBeenCalledWith(ENTER_SCRIPT, true)
+  it('gives a user gesture to the one frame that holds the video, and to no other', async () => {
+    const empty = frame({ exit: false, enter: false })
+    const holding = frame({ exit: false, enter: true })
+    await togglePictureInPicture(page([empty, holding]))
+    const gestures = (f: typeof empty): unknown[] => f.executeJavaScript.mock.calls.filter((call) => call[1] === true).map((call) => call[0])
+    expect(gestures(empty)).toEqual([])
+    expect(gestures(holding)).toEqual([ENTER_SCRIPT])
   })
 
   it('pops out the first video that can go', async () => {
@@ -51,7 +53,7 @@ describe('togglePictureInPicture', () => {
   })
 
   it('takes nothing from the page: the scripts are constants with no placeholders', () => {
-    for (const script of [ENTER_SCRIPT, EXIT_SCRIPT]) expect(script).not.toMatch(/\$\{/)
+    for (const script of [ENTER_SCRIPT, EXIT_SCRIPT, HAS_VIDEO_SCRIPT]) expect(script).not.toMatch(/\$\{/)
   })
 })
 

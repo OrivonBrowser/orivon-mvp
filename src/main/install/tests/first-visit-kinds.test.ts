@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import { createFirstVisit, runFirstVisit } from '../first-visit.js'
-import { VERIFIED, WEBSITE, CONTENT, DECLARED, DIFFERENT, bundle, harness, TAB, present, depsOf, run, LATE, settled, grantsOf } from './first-visit.test-helpers.js'
+import { VERIFIED, WEBSITE, CONTENT, DECLARED, DIFFERENT, MANIFEST, bundle, harness, readOf, TAB, present, depsOf, run, LATE, settled, grantsOf } from './first-visit.test-helpers.js'
 import type { Harness } from './first-visit.test-helpers.js'
 
 // A first visit to an app an ordinary website serves, and what Orivon calls an origin (first, known, settling, declined).
@@ -189,6 +189,76 @@ describe('createFirstVisit', () => {
     const [first, second] = await Promise.all([visit.run(h.origin, h.url, present, h.host), visit.run(h.origin, h.url, present, otherTab(h))])
     expect(first).toMatchObject({ outcome: 'plain', why: 'denied' })
     expect(second.outcome).toBe('declined')
+  })
+
+  it('forgets a settling origin whose download is still running: that download never pins it, and its next visit is a first visit', async () => {
+    let release = (): void => {}
+    const finished = bundle(VERIFIED)
+    const h = harness()
+    vi.mocked(h.loader.fetchForInstall).mockImplementation(async () => {
+      await new Promise<void>((resolve) => { release = resolve })
+      return finished
+    })
+    const visit = over(h)
+    expect((await visit.run(h.origin, h.url, present, h.host)).outcome).toBe('entered')
+    await vi.waitFor(() => { expect(h.loader.fetchForInstall).toHaveBeenCalled() })
+    expect(await visit.kindOf(h.origin)).toBe('settling')
+    const forgotten = visit.forget(h.origin)
+    release()
+    await forgotten
+    await h.broker.forgetOrigin(h.origin)
+    expect(h.loader.installFetched).not.toHaveBeenCalled()
+    expect(finished.discard).toHaveBeenCalled()
+    expect(await visit.kindOf(h.origin)).toBe('first')
+  })
+
+  it('forgets an origin whose question was dismissed, with the cache that dismissal kept', async () => {
+    const staged = bundle(VERIFIED)
+    const h = harness({ bundles: [staged], answer: 'dismissed' })
+    const visit = createFirstVisit({ deps: depsOf(h, 0), untouched: () => false, servedFromCache: () => false })
+    await visit.run(h.origin, h.url, present, h.host)
+    await vi.waitFor(() => { expect(h.loader.fetchForInstall).toHaveBeenCalled() })
+    await visit.forget(h.origin)
+    expect(staged.discard).toHaveBeenCalled()
+    expect(visit.notLetIn(h.origin)).toBeUndefined()
+    expect(await visit.kindOf(h.origin)).toBe('first')
+  })
+
+  describe('the codes an app that was not let in declared', () => {
+    const declaring = (origin: string): ReturnType<typeof readOf> => ({ kind: 'app', canonicalOrigin: origin, manifest: { ...MANIFEST, standards: ['ETH_NET_0_1', 'WEB3_SCORE_0_1'] }, bytes: new Uint8Array([1]), content: undefined })
+
+    it('are kept for the run when the question was dismissed, and let go when it is asked again', async () => {
+      const h = harness({ reads: [declaring(VERIFIED)], answer: 'dismissed' })
+      const visit = createFirstVisit({ deps: depsOf(h, 0), untouched: () => false, servedFromCache: () => false })
+      expect(await visit.run(h.origin, h.url, present, h.host)).toMatchObject({ outcome: 'later', declares: ['ETH_NET_0_1', 'WEB3_SCORE_0_1'] })
+      expect(visit.notLetIn(h.origin)).toBe('later')
+      expect(visit.declaredBy(h.origin)).toEqual(['ETH_NET_0_1', 'WEB3_SCORE_0_1'])
+      expect(visit.declaredBy('https://elsewhere.example')).toBeUndefined()
+      await visit.askAgain(h.origin)
+      expect(visit.declaredBy(h.origin)).toBeUndefined()
+    })
+
+    it('are kept for the run when the question was closed with every switch off, and let go when the origin is forgotten', async () => {
+      const h = harness({ reads: [declaring(VERIFIED)], answer: false })
+      const visit = createFirstVisit({ deps: depsOf(h), untouched: () => false, servedFromCache: () => false })
+      expect(await visit.run(h.origin, h.url, present, h.host)).toMatchObject({ outcome: 'plain', why: 'denied', declares: ['ETH_NET_0_1', 'WEB3_SCORE_0_1'] })
+      expect(visit.notLetIn(h.origin)).toBe('declined')
+      expect(visit.declaredBy(h.origin)).toEqual(['ETH_NET_0_1', 'WEB3_SCORE_0_1'])
+      await visit.forget(h.origin)
+      expect(visit.declaredBy(h.origin)).toBeUndefined()
+    })
+
+    it('are none when the manifest declares none, or the app was let in', async () => {
+      const refused = harness({ answer: false })
+      const none = createFirstVisit({ deps: depsOf(refused), untouched: () => false, servedFromCache: () => false })
+      expect(await none.run(refused.origin, refused.url, present, refused.host)).toMatchObject({ outcome: 'plain', why: 'denied' })
+      expect(none.declaredBy(refused.origin)).toBeUndefined()
+
+      const h = harness({ reads: [declaring(VERIFIED)] })
+      const entered = createFirstVisit({ deps: depsOf(h), untouched: () => false, servedFromCache: () => false })
+      await settled(await entered.run(h.origin, h.url, present, h.host))
+      expect(entered.declaredBy(h.origin)).toBeUndefined()
+    })
   })
 
   it('does not remember a block: the next visit is a first visit again, and asks again', async () => {

@@ -42,7 +42,7 @@ const request = async (view: Page, constraints: { video?: boolean, audio?: boole
     }
   }, constraints)
 
-it('[app:app-media-declared-is-asked-once] a declared camera and microphone are asked in the tab\'s panel, kept on Allow, and a No is not asked again on the page', async () => {
+it('[app:app-media-declared-is-asked-once] a declared camera and microphone are asked in the tab\'s panel, kept on Allow, and a pressed No is not asked again, even after a reload', async () => {
   const { app, chrome } = await launchShell({ args: [FAKE_DEVICES] })
   try {
     await runPhase('declared app media', async (check) => {
@@ -66,6 +66,8 @@ it('[app:app-media-declared-is-asked-once] a declared camera and microphone are 
       check('[app:app-media-declared-is-asked-once] on Deny the page gets NotAllowedError', await second === 'ERR:NotAllowedError', await second)
       check('[app:app-media-declared-is-asked-once] the same page asking again is refused with no second question', await request(view, { audio: true }) === 'ERR:NotAllowedError' && await questionGone(app))
       check('[app:app-media-declared-is-asked-once] a request for both kinds is refused once the microphone was', await request(view, { video: true, audio: true }) === 'ERR:NotAllowedError' && await questionGone(app))
+      await view.reload()
+      check('[app:app-media-declared-is-asked-once] a pressed Deny outlives a reload: the same request is refused with no question', await request(view, { audio: true }) === 'ERR:NotAllowedError' && await questionGone(app))
       check('no native message box was opened', (await noNativeDialogs(app)).length === 0)
     })
   } finally {

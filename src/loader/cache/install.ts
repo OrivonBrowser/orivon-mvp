@@ -12,6 +12,8 @@ import type { StagedAsset } from '../fetch/asset.js'
 import type { DdocDeclaration } from '../ddoc-declaration.js'
 import type { CreateLoaderOptions, LoadInstalled, LoadRejected } from '../index.js'
 import { leafOf } from '../leaf-hash.js'
+import { clearStagingOf } from './storage.js'
+import { linkPinnedModules } from './library-link.js'
 import type { LoaderStorage } from './storage.js'
 import { warnUndeclaredReferences } from '../fetch/undeclared-assets.js'
 
@@ -26,12 +28,29 @@ async function onDiskLeafIs (storage: LoaderStorage, origin: string, path: strin
   }
 }
 
+/**
+ * Is `tree` the bundle the pin already names, fetched again because its files on disk are marked as damaged? The person
+ * allowed exactly this, so there is nothing to ask and only files to rewrite.
+ */
+export async function repairsPinned (storage: LoaderStorage, origin: string, pin: PinRecord | null, tree: BundleTree): Promise<boolean> {
+  return pin?.bundleHash === tree.root && await storage.readFullCheckMark(origin)
+}
+
 /** Evidence, not identity: failing to store it is logged and never fails the install that carried it. */
 async function storeDdoc (storage: LoaderStorage, origin: string, declaration: DdocDeclaration | undefined): Promise<void> {
   try {
     await storage.writeDdoc(origin, declaration)
   } catch (error) {
     console.error('[loader] could not store the published DDOC hash tree', origin, error)
+  }
+}
+
+/** What follows a written pin is clean-up: a failure is logged, and the install stands. The next start sweeps what is left. */
+async function cleanUp (origin: string, step: () => Promise<void>): Promise<void> {
+  try {
+    await step()
+  } catch (error) {
+    console.error('[loader] could not clean up after an install', origin, error)
   }
 }
 
@@ -70,7 +89,7 @@ async function install (
     const moved = fromBundleTree(canonicalOrigin, existingPin.bundleHash, existingPin.assets, existingPin.version, existingPin.pinnedAt, content)
     await storage.writePin(canonicalOrigin, moved)
     await storeDdoc(storage, canonicalOrigin, declaration)
-    await storage.clearStaging(canonicalOrigin)
+    await cleanUp(canonicalOrigin, async () => { await clearStagingOf(storage, canonicalOrigin, entries) })
     return { pin: moved, changed }
   }
   const pin = unchanged ? existingPin : fromBundleTree(canonicalOrigin, tree.root, tree.assets, manifest.version, now, content)
@@ -83,12 +102,14 @@ async function install (
     await warnUndeclaredReferences(storage, canonicalOrigin, manifest, tree)
   }
   await storeDdoc(storage, canonicalOrigin, declaration)
-  await storage.clearStaging(canonicalOrigin)
+  await cleanUp(canonicalOrigin, async () => { await clearStagingOf(storage, canonicalOrigin, entries) })
   return { pin, changed }
 }
 
 function sameContent (a: ContentAddress | undefined, b: ContentAddress): boolean {
-  return a !== undefined && a.cid === b.cid && a.via === b.via && a.block === b.block && a.pointersVerified === b.pointersVerified
+  return a !== undefined && a.identity === b.identity && a.type === b.type && a.via === b.via && a.record === b.record && a.block === b.block && a.pointersVerified === b.pointersVerified && a.followed === b.followed && a.version === b.version &&
+    a.answeredBy?.id === b.answeredBy?.id && a.answeredBy?.provider === b.answeredBy?.provider && a.answeredBy?.proven === b.answeredBy?.proven &&
+    a.reader?.row === b.reader?.row && a.resolver?.row === b.resolver?.row && a.resolver?.provider === b.resolver?.provider && a.resolver?.proven === b.resolver?.proven && (a.resolver?.provedBy ?? []).join() === (b.resolver?.provedBy ?? []).join()
 }
 
 /**
@@ -97,6 +118,9 @@ function sameContent (a: ContentAddress | undefined, b: ContentAddress): boolean
  * `options.onInstalled` -- exactly once per real install, never on a path
  * that only returns a prompt outcome; a failure there is logged, not
  * thrown (see `CreateLoaderOptions.onInstalled`).
+ *
+ * Once the pin is written, each library module the manifest declares is linked to the shared copy when one is held
+ * (`library-link.ts`), so the module is on disk once; a link that cannot be made costs disk and never the install.
  *
  * `existingPin`: the parsed pin this install replaces, `null` for one that
  * exists but did not parse, `undefined` when nothing was ever pinned (TOFU).
@@ -115,7 +139,7 @@ export async function installAndNotify (
   try {
     installed = await install(options.storage, canonicalOrigin, manifest, tree, entries, declaration, content, options.now(), existingPin)
     // The pin now says what a consent record had to: the app is held, whole.
-    await options.storage.writePending(canonicalOrigin, undefined)
+    await cleanUp(canonicalOrigin, async () => { await options.storage.writePending(canonicalOrigin, undefined) })
   } catch (error) {
     // The raw message is a node:fs one and carries the absolute host path it
     // failed on. policy/paths.ts's CONFINEMENT_ERROR_CODE states the rule:
@@ -123,8 +147,12 @@ export async function installAndNotify (
     // own, so what is RETURNED names the origin and the stage and nothing
     // about this machine.
     console.error('[loader] install failed', canonicalOrigin, error)
+    await clearStagingOf(options.storage, canonicalOrigin, entries).catch((clearError: unknown) => {
+      console.error('[loader] could not clear a failed install\'s staging area', canonicalOrigin, clearError)
+    })
     return { outcome: 'rejected', reason: `the bundle for ${canonicalOrigin} could not be written to local storage` }
   }
+  if (options.libraries !== undefined) await linkPinnedModules(options.storage, options.libraries, canonicalOrigin, manifest)
   let servingFailed = false
   if (options.onInstalled !== undefined) {
     try {

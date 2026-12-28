@@ -8,10 +8,10 @@ import { mkdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { ElectronApplication, Page } from 'playwright'
 import { afterAll, beforeAll, beforeEach, expect, it } from 'vitest'
-import { assertNoElectronSurvivors, closeElectron, launchElectron, mainOutput, profileDirOf } from '../support/launch-electron.mjs'
+import { assertNoElectronSurvivors, closeElectron, mainOutput, profileDirOf } from '../support/launch-electron.mjs'
 import { clickAddressBarRetrying } from '../support/e2e-helpers.js'
-import { html, launchShell, startServer, type FixtureServer } from '../support/qa-helpers.js'
-import { ABSENCE_SETTLE_MS, delay, evaluateRetrying, HERMETIC_RESOLVER, waitFor, waitForChromeView, waitForTab } from '../support/smoke-helpers.mjs'
+import { html, launchShell, launchWindowOnly, startServer, type FixtureServer } from '../support/qa-helpers.js'
+import { ABSENCE_SETTLE_MS, delay, evaluateRetrying, waitFor, waitForTab } from '../support/smoke-helpers.mjs'
 
 const TEST_TIMEOUT_MS = 180_000
 /** Long enough that a spec reads the whole gap, and the gate is still shut when it has. */
@@ -82,16 +82,6 @@ const seedSession = () => async (dir: string): Promise<void> => {
   await writeFile(join(dir, 'session.json'), sessionText())
 }
 
-/** A launch that ends with the window, not the page: its chrome has no tab yet when the session is restored after the gate. */
-async function launchWindowOnly (options: Parameters<typeof launchElectron>[0]): Promise<{ app: ElectronApplication, chrome: Page }> {
-  const app = await launchElectron({ appPath: '.', ...options, args: [HERMETIC_RESOLVER, ...(options?.args ?? [])], chrome: false, webReady: false })
-  // The helper's JSDoc leaves its result typed as undefined: it is the chrome page.
-  const chrome = await waitForChromeView(app) as unknown as Page | undefined
-  if (chrome === undefined) throw new Error('the first window has no chrome view')
-  await chrome.waitForSelector('#address', { state: 'attached' })
-  return { app, chrome }
-}
-
 it('shows the browser with its chrome painted while web pages may not load yet, and holds a typed address until they may', async () => {
   const { app, chrome } = await launchShell({ env: hold, webReady: false })
   try {
@@ -139,7 +129,9 @@ it('has the bundled extension loaded before the first web request of a new profi
     expect(extensionsWhenAsked).toContain(UBLOCK_ORIGIN_ID)
 
     const startup = await startupOf(app)
-    expect(reached(startup, 'extensionsSeeded')).toBeLessThanOrEqual(reached(startup, 'afterWindowDone'))
+    // The window waited for none of the packages the build carries; web pages waited for them.
+    expect(reached(startup, 'windowShown')).toBeLessThanOrEqual(reached(startup, 'packetsStart'))
+    expect(reached(startup, 'packetsAdded')).toBeLessThanOrEqual(reached(startup, 'webContentReady'))
     expectNoTripwire(app)
   } finally {
     await closeElectron(app)

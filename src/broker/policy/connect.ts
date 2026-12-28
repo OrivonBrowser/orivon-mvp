@@ -25,10 +25,11 @@
 // construction like the rest of this directory (./README.md).
 
 import type { OrivonErrorCode, Pattern } from '../../contracts/index.js'
-import { canonicalAddress, classifyAddress } from './address.js'
+import { canonicalAddress, classifyAddress, isFakeIpAnswer } from './address.js'
 import { MAX_HOST_LENGTH, isAsciiHost, isValidPort, normalizeHost } from './canonical-host.js'
 import { LOCALHOST, LOOPBACK_LITERALS, couldAnyPatternMatch, patternAuthorises } from './connect-patterns.js'
 import type { ParsedPattern } from './connect-patterns.js'
+import type { NearAddress } from './local-addresses.js'
 import { preflightConnect } from './connect-preflight.js'
 
 /**
@@ -52,7 +53,7 @@ import { preflightConnect } from './connect-preflight.js'
  * request however it resolved, so the oracle is reachable only for requests
  * the grant genuinely could have allowed.
  */
-export type Resolver = (host: string) => Promise<readonly string[]>
+export type Resolver = (host: string, asker?: string) => Promise<readonly string[]>
 
 export interface ConnectAllowed {
   readonly allowed: true
@@ -117,6 +118,8 @@ export type ConnectDenialReason =
   | 'no-pattern-match'
   /** The port is one no blanket grant reaches, and no pattern named it exactly (A82). */
   | 'reserved-port'
+  /** A name answered an address of the fake-IP range that one of this computer's own interfaces holds, which no allowance of that range covers. */
+  | 'own-address'
 
 export interface ConnectDenied {
   readonly allowed: false
@@ -174,17 +177,55 @@ export { MAX_PATTERNS } from './connect-preflight.js'
 // this bound instead of a second copy that can drift from it (Rule 3).
 export const MAX_ANSWERS = 64
 
+/** What a replacement grant makes of a connection that is already open: `covered`; `own-address`, not covered only because this computer now holds the fake-IP answer the dial was let through for; or `uncovered`. */
+export type RegrantDecision = 'covered' | 'own-address' | 'uncovered'
+
 /**
  * Whether `patterns` still authorise a connection that is already open to
  * `address`:`port`, asked for as `hostArg`: checkConnect's own decision,
  * re-run against a replacement grant (HandleTable.replaceGrant) with the
  * address the socket actually reached, so nothing is resolved again.
+ * `fakeIpAnswers`, `ownAddress` and `near` mean what they mean for a dial:
+ * the allowance holds only for a caller that can say which addresses are this computer's, and
+ * not for one of them, read again now. `own-address` says that was the only thing that
+ * left the connection uncovered, so the caller can say so as the dial's refusal does.
  */
-export function connectStillAuthorised (patterns: readonly Pattern[], hostArg: string, address: string, port: number): boolean {
+export function regrantDecision (patterns: readonly Pattern[], hostArg: string, address: string, port: number, { fakeIpAnswers = false, ownAddress, near }: ConnectCheckOptions = {}): RegrantDecision {
   const pre = preflightConnect(patterns, hostArg, port)
-  if (!pre.ok) return false
+  if (!pre.ok) return 'uncovered'
   const reached = canonicalAddress(address)
-  return reached !== null && pre.eligible.some((pattern) => patternAuthorises(pattern, pre.requested, reached, port))
+  if (reached === null) return 'uncovered'
+  const earned = fakeIpAnswers && ownAddress !== undefined && !pre.isLiteral
+  const held = earned && isFakeIpAnswer(reached) && ownAddress(reached)
+  const covers = (allowance: boolean): boolean => pre.eligible.some((pattern) => patternAuthorises(pattern, pre.requested, reached, port, near, allowance))
+  if (covers(earned && !held)) return 'covered'
+  return held && covers(true) ? 'own-address' : 'uncovered'
+}
+
+/** Whether `patterns` still authorise a connection already open (`regrantDecision`). */
+export const connectStillAuthorised = (patterns: readonly Pattern[], hostArg: string, address: string, port: number, options: ConnectCheckOptions = {}): boolean => regrantDecision(patterns, hostArg, address, port, options) === 'covered'
+
+/** What a caller of `checkConnect` may ask for beyond the grant. */
+export interface ConnectCheckOptions {
+  /**
+   * Accept, as the answer of a NAME, an address of 198.18.0.0/15 (`isFakeIpAnswer`) wherever the rule would accept a public one: a proxy on this computer in fake-IP mode answers every
+   * name with such an address and routes by the name. Only a check whose dial is bound to the name by its handshake sets it (a host instance's `connectSecure`); a literal address, a
+   * pattern that names an address, every other reserved or private range and `tcp.connect`, which sets nothing, keep their rules.
+   */
+  readonly fakeIpAnswers?: boolean
+  /**
+   * Whether `address` is held by one of this computer's own interfaces, read at each check. A proxy's tunnel interface usually holds an address of the fake-IP range itself, and a name that
+   * answers it would reach every listener of this computer bound to all its interfaces, so the allowance does not cover such an answer (`own-address`). Without it, `fakeIpAnswers`
+   * allows nothing: the caller that knows this computer's addresses is the one that may accept a fake-IP answer.
+   */
+  readonly ownAddress?: (address: string) => boolean
+  /**
+   * A second grant that speaks for a resolved address the patterns do not (./lan-send.ts). It is asked about answers only: whether a name may be resolved at all is still decided by the
+   * patterns alone.
+   */
+  readonly alsoAuthorises?: (address: string) => boolean
+  /** Which public addresses are this computer's or its network's (./local-addresses.ts): only a pattern that writes one out reaches it. */
+  readonly near?: NearAddress
 }
 
 /**
@@ -219,7 +260,8 @@ export async function checkConnect (
   hostArg: string,
   port: number,
   resolveFn: Resolver,
-  parsedPatterns?: ReadonlyArray<ParsedPattern | null>
+  parsedPatterns?: ReadonlyArray<ParsedPattern | null>,
+  options: ConnectCheckOptions = {}
 ): Promise<ConnectDecision> {
   // Runtime shape guard, kept for the same reason hostArg and answer each get
   // one below: the type signature is a compile-time promise, not a runtime
@@ -248,6 +290,8 @@ export async function checkConnect (
   }
 
   const answers = isLiteral ? [requested] : await resolveFn(requested)
+  const ownAddress = options.ownAddress
+  const fakeIp = options.fakeIpAnswers === true && ownAddress !== undefined && !isLiteral
 
   // Fail closed on an empty answer. `[].every(...)` is TRUE, and a check built
   // on it would wave through exactly the host whose nameserver returned
@@ -270,8 +314,11 @@ export async function checkConnect (
     // that assumption. See address.ts's canonicalAddress.
     if (canonicalAddress(address) !== address) return deny('bad-answer', [...addresses, address])
 
-    if (!eligible.some((pattern) => patternAuthorises(pattern, requested, address, port))) {
-      return deny('no-pattern-match', [...addresses, address])
+    // An answer of the fake-IP range that this computer holds is no proxy's stand-in for the name: the allowance does not reach it, and only a pattern that names the address does.
+    const held = fakeIp && isFakeIpAnswer(address) && ownAddress?.(address) === true
+    const authorised = (allowance: boolean): boolean => eligible.some((pattern) => patternAuthorises(pattern, requested, address, port, options.near, allowance))
+    if (!authorised(fakeIp && !held) && options.alsoAuthorises?.(address) !== true) {
+      return deny(held && authorised(true) ? 'own-address' : 'no-pattern-match', [...addresses, address])
     }
 
     // Deduplicated: a resolver may repeat an address, and the caller opens one

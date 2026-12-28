@@ -8,13 +8,13 @@ import type { RefusalWord } from '../relay-failures.js'
 
 const NONE = Object.fromEntries(REFUSAL_WORDS.map((word) => [word, 0])) as Record<RefusalWord, number>
 
-const facts = (over: Partial<RelayStatusFacts> = {}): RelayStatusFacts => ({ enabled: true, heldToNym: false, active: true, listening: true, resolverHeld: true, provider: 'quad9', refused: NONE, ...over })
+const facts = (over: Partial<RelayStatusFacts> = {}): RelayStatusFacts => ({ enabled: true, heldToTunnel: false, active: true, listening: true, resolverHeld: true, provider: 'quad9', refused: NONE, ...over })
 
 describe('the state', () => {
   it.each<[string, Partial<RelayStatusFacts>, string]>([
     ['off when the switch is off', { enabled: false, active: false, listening: false, resolverHeld: false }, 'off'],
-    ['off when the switch is off, even for a window held to Nym', { enabled: false, heldToNym: true, active: false }, 'off'],
-    ['held when the switch is on in a window held to Nym', { heldToNym: true, active: false, listening: false }, 'held'],
+    ['off when the switch is off, even for a window held to Nym', { enabled: false, heldToTunnel: true, active: false }, 'off'],
+    ['held when the switch is on in a window held to Nym', { heldToTunnel: true, active: false, listening: false }, 'held'],
     ['idle when no proxy applies', { active: false, listening: false, resolverHeld: false }, 'idle'],
     ['relaying when a proxy applies and the listener is up', {}, 'relaying'],
     ['down when a proxy applies and the listener is not up', { listening: false }, 'down']
@@ -102,6 +102,6 @@ describe('the reason the sheet reads', () => {
 
   it('knows its words', () => {
     for (const word of REFUSAL_WORDS) expect(isRefusalWord(word)).toBe(true)
-    expect([isRefusalWord('onion'), isRefusalWord(3), isRefusalWord(undefined)]).toEqual([false, false, false])
+    expect([isRefusalWord('tunnelled'), isRefusalWord(3), isRefusalWord(undefined)]).toEqual([false, false, false])
   })
 })

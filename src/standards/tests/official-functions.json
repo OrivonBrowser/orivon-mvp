@@ -1,0 +1,439 @@
+{
+  "ACCOUNT_0_1": {
+    "functions": {
+      "accountCipher": "cipher",
+      "accountGetKey": "identity",
+      "accountList": "identity",
+      "accountOperate": "operate",
+      "accountOperateMany": "operate",
+      "accountTypes": "identity"
+    }
+  },
+  "ADDRESS_LIST_0_1": {
+    "functions": {
+      "addresses": "lists",
+      "describe": "lists"
+    }
+  },
+  "BOLTZ_NET_0_1": {
+    "functions": {
+      "createSubmarine": "swap",
+      "pairs": "quote",
+      "swapStatus": "status"
+    }
+  },
+  "BTC_0_1": {
+    "functions": {
+      "buildTransaction": "addresses",
+      "getAddressLists": "addresses",
+      "getAddresses": "addresses",
+      "signMessage": "sign",
+      "signLeafSpend": "leaf-spend",
+      "signTransaction": "sign",
+      "legKey": "leg-key"
+    }
+  },
+  "BTC_NET_0_1": {
+    "functions": {
+      "addressActivity": "read",
+      "broadcastTransaction": "broadcast",
+      "estimateFees": "read",
+      "getAddressHistory": "read",
+      "getBlockHeight": "read",
+      "getOutspend": "read",
+      "getTransaction": "read",
+      "getUTXOs": "read"
+    },
+    "profiles": {
+      "READONLY": [
+        "read"
+      ]
+    }
+  },
+  "BTC_PRICE_0_1": {
+    "functions": {
+      "price": "read"
+    }
+  },
+  "CRYPTO_ACCESS_0_1": {
+    "functions": {
+      "supported": "read"
+    }
+  },
+  "CRYPTO_RULES_0_2": {
+    "functions": {
+      "addressFromKey": "rules",
+      "build": "money",
+      "codeId": "told",
+      "cost": "money",
+      "finish": "rules",
+      "holdings": "money",
+      "landed": "told",
+      "look": "money",
+      "page": "page",
+      "place": "money",
+      "prepare": "rules",
+      "read": "rules",
+      "readMany": "many",
+      "recipient": "money"
+    }
+  },
+  "DATA_GATHERING_0_1": {
+    "functions": {
+      "fetch": "fetch",
+      "mount": "gather",
+      "read": "gather",
+      "report": "gather"
+    }
+  },
+  "ETHFS_0_1": {
+    "functions": {
+      "fileExists": "read",
+      "pointerOf": "read",
+      "readFile": "read",
+      "uploadCancel": "write",
+      "uploadFile": "write",
+      "uploadFolder": "write",
+      "uploadStatus": "write"
+    }
+  },
+  "ETH_0_1": {
+    "functions": {
+      "chainId": "addresses",
+      "getAddresses": "addresses",
+      "planCancel": "plan",
+      "planStatus": "plan",
+      "sendPlan": "plan",
+      "sendSeries": "series",
+      "seriesCancel": "series",
+      "seriesStatus": "series",
+      "signMessage": "sign",
+      "signTransaction": "sign",
+      "signTypedData": "sign"
+    },
+    "profiles": {
+      "PLAN": [
+        "plan"
+      ]
+    }
+  },
+  "ETH_NET_0_1": {
+    "functions": {
+      "blockNumber": "read",
+      "call": "read",
+      "chainId": "read",
+      "estimateGas": "read",
+      "feeHistory": "read",
+      "gasPrice": "read",
+      "getBalance": "read",
+      "getBlock": "read",
+      "getCode": "read",
+      "getLogs": "read",
+      "getProof": "read",
+      "getStorageAt": "read",
+      "getTransaction": "read",
+      "getTransactionCount": "read",
+      "getTransactionReceipt": "read",
+      "maxPriorityFeePerGas": "read",
+      "sendRawTransaction": "broadcast"
+    },
+    "profiles": {
+      "READONLY": [
+        "read"
+      ]
+    }
+  },
+  "ETH_PRICE_0_1": {
+    "functions": {
+      "price": "read"
+    }
+  },
+  "FACILITATOR_0_2": {
+    "functions": {
+      "check": "prepare",
+      "next": "status",
+      "prepare": "prepare",
+      "quote": "quote",
+      "status": "status"
+    }
+  },
+  "GNOSIS_NET_0_1": {
+    "functions": {
+      "blockNumber": "read",
+      "call": "read",
+      "chainId": "read",
+      "getBalance": "read",
+      "getCode": "read",
+      "getLogs": "read",
+      "getTransactionCount": "read",
+      "getTransactionReceipt": "read",
+      "sendRawTransaction": "broadcast"
+    },
+    "profiles": {
+      "READONLY": [
+        "read"
+      ]
+    }
+  },
+  "HOODI_NET_0_1": {
+    "functions": {
+      "blockNumber": "read",
+      "call": "read",
+      "chainId": "read",
+      "estimateGas": "read",
+      "feeHistory": "read",
+      "gasPrice": "read",
+      "getBalance": "read",
+      "getBlock": "read",
+      "getCode": "read",
+      "getLogs": "read",
+      "getProof": "read",
+      "getStorageAt": "read",
+      "getTransaction": "read",
+      "getTransactionCount": "read",
+      "getTransactionReceipt": "read",
+      "maxPriorityFeePerGas": "read",
+      "sendRawTransaction": "broadcast"
+    },
+    "profiles": {
+      "READONLY": [
+        "read"
+      ]
+    }
+  },
+  "INTEGRATION_LIST_0_1": {
+    "functions": {
+      "list": "read"
+    }
+  },
+  "IPFS_0_1": {
+    "functions": {
+      "add": "store",
+      "get": "read",
+      "pin": "store",
+      "pins": "store",
+      "stat": "read",
+      "unpin": "store"
+    }
+  },
+  "IPFS_0_2": {
+    "functions": {
+      "add": "store",
+      "get": "read",
+      "importBegin": "store",
+      "importChunk": "store",
+      "importEnd": "store",
+      "keyCreate": "address",
+      "namePublish": "address",
+      "pin": "store",
+      "pins": "store",
+      "previewOpen": "preview",
+      "provide": "publish",
+      "published": "publish",
+      "stat": "read",
+      "unpin": "store",
+      "unprovide": "publish"
+    }
+  },
+  "IPFS_0_3": {
+    "functions": {
+      "add": "store",
+      "block": "read",
+      "get": "read",
+      "importBegin": "store",
+      "importChunk": "store",
+      "importEnd": "store",
+      "keyCreate": "address",
+      "keys": "address",
+      "nameGet": "read",
+      "nameKept": "address",
+      "namePublish": "address",
+      "namePut": "address",
+      "nameRecord": "read",
+      "nameUnkeep": "address",
+      "peerAddresses": "publish",
+      "pin": "store",
+      "pins": "store",
+      "previewOpen": "preview",
+      "provide": "publish",
+      "providers": "read",
+      "published": "publish",
+      "resolve": "read",
+      "stat": "read",
+      "unpin": "store",
+      "unprovide": "publish"
+    }
+  },
+  "LINK_PAYMENT_0_1": {
+    "functions": {
+      "read": "read"
+    }
+  },
+  "LLM_0_1": {
+    "functions": {
+      "models": "respond",
+      "respond": "respond"
+    }
+  },
+  "NAMES_0_1": {
+    "functions": {
+      "resolve": "resolve"
+    }
+  },
+  "NAMES_0_2": {
+    "functions": {
+      "resolve": "resolve",
+      "setRecord": "manage"
+    },
+    "profiles": {
+      "READONLY": [
+        "resolve"
+      ]
+    }
+  },
+  "NAMES_0_3": {
+    "functions": {
+      "resolve": "resolve"
+    }
+  },
+  "NAMES_OWNER_0_1": {
+    "functions": {
+      "owner": "owner"
+    }
+  },
+  "NAMES_PAY_0_1": {
+    "functions": {
+      "payTo": "pay-to"
+    }
+  },
+  "NOSTR_0_1": {
+    "functions": {
+      "getPublicKey": "public-key",
+      "nip44Decrypt": "encrypt",
+      "nip44Encrypt": "encrypt",
+      "signEvent": "sign"
+    }
+  },
+  "PASSWORD_0_1": {
+    "functions": {
+      "listForSite": "list",
+      "remove": "keep",
+      "reveal": "reveal",
+      "save": "keep"
+    }
+  },
+  "PAY_0_1": {
+    "functions": {
+      "request": "request"
+    }
+  },
+  "PINNING_0_1": {
+    "functions": {
+      "connect": "setup",
+      "forget": "setup",
+      "keep": "keep",
+      "name": "read",
+      "release": "keep",
+      "states": "read",
+      "view": "setup"
+    }
+  },
+  "PROTOCOL_0_1": {
+    "functions": {
+      "canonical": "serve",
+      "mount": "serve",
+      "read": "serve"
+    }
+  },
+  "SEPOLIA_NET_0_1": {
+    "functions": {
+      "blockNumber": "read",
+      "call": "read",
+      "chainId": "read",
+      "estimateGas": "read",
+      "feeHistory": "read",
+      "gasPrice": "read",
+      "getBalance": "read",
+      "getBlock": "read",
+      "getCode": "read",
+      "getLogs": "read",
+      "getProof": "read",
+      "getStorageAt": "read",
+      "getTransaction": "read",
+      "getTransactionCount": "read",
+      "getTransactionReceipt": "read",
+      "maxPriorityFeePerGas": "read",
+      "sendRawTransaction": "broadcast"
+    },
+    "profiles": {
+      "READONLY": [
+        "read"
+      ]
+    }
+  },
+  "SWARM_0_1": {
+    "functions": {
+      "get": "read"
+    }
+  },
+  "SWARM_0_2": {
+    "functions": {
+      "batches": "publish",
+      "feedCreate": "publish",
+      "feedUpdate": "publish",
+      "get": "read",
+      "upload": "publish"
+    }
+  },
+  "SWARM_0_3": {
+    "functions": {
+      "batches": "publish",
+      "feedCreate": "publish",
+      "feedGet": "read",
+      "feedUpdate": "publish",
+      "get": "read",
+      "upload": "publish"
+    }
+  },
+  "SWARM_0_4": {
+    "functions": {
+      "batches": "publish",
+      "feedCreate": "publish",
+      "feedGet": "read",
+      "feedUpdate": "publish",
+      "get": "read",
+      "pin": "keep",
+      "pins": "keep",
+      "unpin": "keep",
+      "upload": "publish",
+      "uploadBegin": "publish",
+      "uploadChunk": "publish",
+      "uploadStatus": "publish"
+    }
+  },
+  "THORNODE_NET_0_1": {
+    "functions": {
+      "depositStatus": "status",
+      "inboundAddresses": "status",
+      "quote": "quote"
+    }
+  },
+  "WEB3_SCORE_0_1": {
+    "functions": {
+      "websiteScore": "read"
+    }
+  },
+  "WEB_FETCH_0_1": {
+    "functions": {
+      "fetchText": "read"
+    }
+  },
+  "WIDGETS_0_1": {
+    "functions": {
+      "list": "list",
+      "move": "place",
+      "place": "place",
+      "remove": "place"
+    }
+  }
+}

@@ -126,7 +126,8 @@ it('asks for a server\'s password in a sheet: the asker, the warning, a wrong an
 
     await sheet.fill('#auth-username', USER)
     await sheet.fill('#auth-password', 'wrong-one')
-    expect(await sheet.locator('button[type=submit]').isDisabled()).toBe(false)
+    // Held back until the sheet has been on screen for a moment.
+    await sheet.waitForSelector('button[type=submit]:enabled')
     // The eye shows what was typed, and hides it again.
     await sheet.click('button[aria-label="Show password"]')
     expect(await sheet.locator('#auth-password').getAttribute('type')).toBe('text')
@@ -156,6 +157,22 @@ it('asks for a server\'s password in a sheet: the asker, the warning, a wrong an
     expect(site.seen.some((entry) => entry.authorization === GOOD)).toBe(true)
     expect(mainOutput(app)).not.toContain(PASSWORD)
     expect(mainOutput(app)).not.toContain('uncaught exception')
+  } finally {
+    await closeElectron(app)
+  }
+}, TEST_TIMEOUT_MS)
+
+it('shows a long server name whole, so its last part is never cut off', async () => {
+  const host = `${'a-long-label-of-words.'.repeat(6)}owner.test`
+  const app = await launchElectron({ appPath: '.', args: [HERMETIC_RESOLVER.replace('=', `=MAP ${host} 127.0.0.1, `)] })
+  try {
+    expect(await waitFor(() => { try { findChrome(app); return true } catch { return false } })).toBe(true)
+    await go(findChrome(app), `http://${host}:${String(site.port)}/cancel`)
+    const sheet = await waitOverlay(app, 'auth-sheet')
+    await sheet.waitForSelector('#auth-username')
+    expect(await text(sheet, '.origin')).toBe(`http://${host}:${String(site.port)}`)
+    const cut = await sheet.locator('.origin').evaluate((line) => line.scrollWidth - line.clientWidth)
+    expect(cut).toBeLessThanOrEqual(0)
   } finally {
     await closeElectron(app)
   }

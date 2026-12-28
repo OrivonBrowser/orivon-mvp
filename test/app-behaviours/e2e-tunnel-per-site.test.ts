@@ -14,7 +14,7 @@ import { afterAll, beforeAll, expect, it } from 'vitest'
 import type { ElectronApplication, Page } from 'playwright'
 import { startSocks5Fixture } from '../../src/broker/route/tests/socks5-fixture.test-helpers.js'
 import type { Socks5Fixture } from '../../src/broker/route/tests/socks5-fixture.test-helpers.js'
-import { EMPTY_WASM, FAKE_NYM_MODULE } from './nym-stand-in.js'
+import { standInTunnel } from '../support/stand-in-tunnel.js'
 import { assertNoElectronSurvivors } from '../support/launch-electron.mjs'
 import { clickAddressBarRetrying } from '../support/e2e-helpers.js'
 import { launchShell, QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'
@@ -48,10 +48,6 @@ const nymLog = (): string[] => readFileSync(logFile, 'utf8').split('\n').filter(
 
 beforeAll(async () => {
   dir = mkdtempSync(join(tmpdir(), 'orivon-tunnel-per-site-e2e-'))
-  const moduleDir = join(dir, 'module')
-  mkdirSync(moduleDir)
-  writeFileSync(join(moduleDir, 'smolmix_wasm.js'), FAKE_NYM_MODULE)
-  writeFileSync(join(moduleDir, 'smolmix_wasm_bg.wasm'), EMPTY_WASM)
   decoyNym = await host('direct-nym')
   decoyProxy = await host('direct-proxy')
   realNym = await host('through-nym')
@@ -64,7 +60,7 @@ beforeAll(async () => {
   cleanups.push(async () => { await decoyNym.close(); await decoyProxy.close(); await realNym.close(); await realProxy.close(); await socks.close() }, () => { rmSync(dir, { recursive: true, force: true }) })
 
   const launched = await launchShell({
-    env: { ORIVON_TEST_NYM_MODULE: moduleDir, ORIVON_TEST_NYM_FAKE: configFile },
+    env: { ...(await standInTunnel(configFile, { cleanups })).env },
     args: [`--host-resolver-rules=MAP ${NYM_SITE} 127.0.0.1, MAP ${PROXY_SITE} 127.0.0.1, MAP * ~NOTFOUND, EXCLUDE 127.0.0.1`],
     seedProfile: async (userDataDir) => {
       // Nym is the choice for everything with none of its own; the proxy address is saved beside it.
@@ -121,6 +117,15 @@ async function openPopover (): Promise<Page> {
   return popover
 }
 
+// The popup of the test before may close by itself while this looks, and the press meant to close it then opens it: press until it is gone.
+async function closePopover (): Promise<void> {
+  expect(await waitFor(async () => {
+    if (findPopup() === undefined) return true
+    await chrome.click('#tunnel-btn')
+    return await waitFor(() => findPopup() === undefined, 1_000)
+  }), 'the popup is closed').toBe(true)
+}
+
 it('[app:tunnel-per-site] moving a site to the other tunnel from the menu asks the storage question once, moves the tab, and the site is then reached only through the new tunnel', async () => {
   const proxyUrl = urlOf(PROXY_SITE, decoyProxy.port)
   const popover = await openPopover()
@@ -140,8 +145,7 @@ it('[app:tunnel-per-site] moving a site to the other tunnel from the menu asks t
 
 it('[app:tunnel-per-site] turning the lit switch off sends the site through no tunnel, and the other site keeps its own', async () => {
   const proxyUrl = urlOf(PROXY_SITE, decoyProxy.port)
-  if (findPopup() !== undefined) await chrome.click('#tunnel-btn')
-  expect(await waitFor(() => findPopup() === undefined)).toBe(true)
+  await closePopover()
   await delay(300)
   const popover = await openPopover()
   expect(await popover.locator('#tunnel-switch-nym').getAttribute('aria-checked')).toBe('true')

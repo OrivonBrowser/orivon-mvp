@@ -1,0 +1,348 @@
+{
+  "format": "orivon-standard/1",
+  "code": "DATA_GATHERING_0_1",
+  "kind": "data-gathering",
+  "title": "Data gathering",
+  "waitWords": "your content source",
+  "description": "Load the content a record names, one file at a time and checked by its source; a site fetches content by its address.",
+  "keyedBy": {
+    "arg": "recordType",
+    "kind": "record-type"
+  },
+  "groups": {
+    "gather": {
+      "words": "Load a site's files from a source",
+      "risk": 2,
+      "section": "data-gathering",
+      "learns": "the record being loaded (its type and its content id), and an opaque key that stands for the profile space the load is made for",
+      "privacy": "nothing: only the browser calls this group, for a site the person opens",
+      "browserOnly": true
+    },
+    "fetch": {
+      "words": "Fetch content by its address (IPFS, Swarm, Arweave, torrent)",
+      "risk": 2,
+      "section": "data-gathering",
+      "learns": "the content ids and paths the site asks for; the source that serves them sees which content is fetched",
+      "privacy": "which content you can reach, and how fast",
+      "coreAnswered": true
+    }
+  },
+  "functions": {
+    "mount": {
+      "group": "gather",
+      "args": [
+        {
+          "name": "recordType",
+          "type": {
+            "kind": "string",
+            "maxLength": 32
+          }
+        },
+        {
+          "name": "value",
+          "type": {
+            "kind": "string",
+            "maxLength": 2048
+          }
+        },
+        {
+          "name": "partition",
+          "type": {
+            "kind": "string",
+            "maxLength": 64
+          }
+        }
+      ],
+      "result": {
+        "kind": "object",
+        "fields": {
+          "mountId": {
+            "kind": "string",
+            "maxLength": 64
+          },
+          "identity": {
+            "kind": "nullable",
+            "of": {
+              "kind": "string",
+              "maxLength": 128
+            }
+          },
+          "pointers": {
+            "kind": "array",
+            "items": {
+              "kind": "object",
+              "fields": {
+                "step": {
+                  "kind": "enum",
+                  "values": [
+                    "ipns-record",
+                    "dnslink"
+                  ]
+                },
+                "subject": {
+                  "kind": "string",
+                  "maxLength": 512
+                },
+                "target": {
+                  "kind": "string",
+                  "maxLength": 512
+                },
+                "sequence": {
+                  "kind": "string",
+                  "maxLength": 20
+                }
+              },
+              "optional": [
+                "sequence"
+              ]
+            },
+            "maxItems": 4
+          },
+          "ddoc": {
+            "kind": "object",
+            "fields": {
+              "status": {
+                "kind": "enum",
+                "values": [
+                  "met",
+                  "unchecked",
+                  "failed"
+                ]
+              },
+              "resource": {
+                "kind": "string",
+                "maxLength": 1024
+              },
+              "refusals": {
+                "kind": "array",
+                "items": {
+                  "kind": "string",
+                  "maxLength": 1024
+                },
+                "maxItems": 16
+              }
+            },
+            "optional": [
+              "resource"
+            ]
+          }
+        }
+      },
+      "deadlineMs": 30000,
+      "effect": "network"
+    },
+    "read": {
+      "group": "gather",
+      "args": [
+        {
+          "name": "mountId",
+          "type": {
+            "kind": "string",
+            "maxLength": 64
+          }
+        },
+        {
+          "name": "path",
+          "type": {
+            "kind": "string",
+            "maxLength": 1024
+          }
+        },
+        {
+          "name": "offset",
+          "type": {
+            "kind": "integer",
+            "min": 0,
+            "max": 9007199254740991
+          }
+        },
+        {
+          "name": "length",
+          "type": {
+            "kind": "integer",
+            "min": 1,
+            "max": 1048576
+          }
+        }
+      ],
+      "result": {
+        "kind": "object",
+        "fields": {
+          "found": {
+            "kind": "boolean"
+          },
+          "servedPath": {
+            "kind": "string",
+            "maxLength": 1024
+          },
+          "size": {
+            "kind": "integer",
+            "min": 0,
+            "max": 9007199254740991
+          },
+          "contentType": {
+            "kind": "string",
+            "maxLength": 128
+          },
+          "bytes": {
+            "kind": "bytes",
+            "maxBytes": 1048576
+          }
+        },
+        "optional": [
+          "servedPath",
+          "size",
+          "contentType"
+        ]
+      },
+      "deadlineMs": 30000,
+      "effect": "network"
+    },
+    "report": {
+      "group": "gather",
+      "args": [
+        {
+          "name": "mountId",
+          "type": {
+            "kind": "string",
+            "maxLength": 64
+          }
+        }
+      ],
+      "result": {
+        "kind": "object",
+        "fields": {
+          "status": {
+            "kind": "enum",
+            "values": [
+              "met",
+              "unchecked",
+              "failed"
+            ]
+          },
+          "resource": {
+            "kind": "string",
+            "maxLength": 1024
+          },
+          "refusals": {
+            "kind": "array",
+            "items": {
+              "kind": "string",
+              "maxLength": 1024
+            },
+            "maxItems": 16
+          }
+        },
+        "optional": [
+          "resource"
+        ]
+      },
+      "deadlineMs": 10000,
+      "effect": "network"
+    },
+    "fetch": {
+      "sends": {"address": "value", "path": "path", "schemeArg": "recordType", "to": "the network that serves it"},
+      "group": "fetch",
+      "args": [
+        {
+          "name": "recordType",
+          "type": {
+            "kind": "enum",
+            "values": [
+              "ipfs",
+              "bzz",
+              "arw",
+              "magnet"
+            ]
+          }
+        },
+        {
+          "name": "value",
+          "type": {
+            "kind": "string",
+            "maxLength": 2048
+          }
+        },
+        {
+          "name": "path",
+          "type": {
+            "kind": "string",
+            "maxLength": 1024
+          },
+          "optional": true
+        },
+        {
+          "name": "maxBytes",
+          "type": {
+            "kind": "integer",
+            "min": 1,
+            "max": 4194304
+          },
+          "optional": true
+        }
+      ],
+      "result": {
+        "kind": "object",
+        "fields": {
+          "bytes": {
+            "kind": "bytes",
+            "maxBytes": 4194304
+          },
+          "contentType": {
+            "kind": "string",
+            "maxLength": 128
+          },
+          "identity": {
+            "kind": "string",
+            "maxLength": 128
+          }
+        },
+        "optional": [
+          "contentType"
+        ]
+      },
+      "deadlineMs": 30000,
+      "effect": "network"
+    }
+  },
+  "behaviour": {
+    "text": "The gather group is the browser's alone: it loads a site's files from the source the person ordered for the record's type. mount takes the record's type (such as arw), its value in the one spelling the type's identifiers use (an Arweave transaction id for arw; btih: or btmh:1220 and the hash for magnet) and an opaque key for the profile space the load is made for, which a source that keeps files between loads files them under and never across keys. It answers a mountId the source chooses (at most 64 characters, one for each mount), the identity of what it loaded as <prefix>:<value> (null when it vouches for none), and its own account of how its files were checked. read answers at most 1 MiB of the file at path, starting at offset: found false when the site has no such file, otherwise servedPath (the file actually served, such as /index.html for /), size (the whole file's size) and, for a path with no extension, contentType. A source checks its own bytes against the record's content id and refuses, as invalid, a mount whose value is not an identifier of the type, and a read or report for a mountId it did not mint. report answers the account of how the files read so far were checked: status met when every byte was checked, failed with the resource that was not, unchecked when it vouches for none, and the resources it refused. The browser checks what a source says against the record and may lower it, never raise it. fetch is answered by the browser through the sources the person ordered for the type: it answers at most 4 MiB of the content the record names, checked, and its identity.",
+    "vectors": [
+      {
+        "fn": "mount",
+        "args": [
+          "arw",
+          "not a transaction id",
+          "k"
+        ],
+        "expect": {
+          "kind": "error",
+          "code": "invalid"
+        }
+      },
+      {
+        "fn": "read",
+        "args": [
+          "no-such-mount",
+          "/",
+          0,
+          1024
+        ],
+        "expect": {
+          "kind": "error",
+          "code": "invalid"
+        }
+      },
+      {
+        "fn": "report",
+        "args": [
+          "no-such-mount"
+        ],
+        "expect": {
+          "kind": "error",
+          "code": "invalid"
+        }
+      }
+    ]
+  }
+}

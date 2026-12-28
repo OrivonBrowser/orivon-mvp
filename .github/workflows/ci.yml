@@ -63,6 +63,10 @@ jobs:
       - name: Contracts are complete and reference only their own siblings
         run: npm run check:contracts
 
+      # The conformance runner runs outside the browser, so its files import only each other and the contracts.
+      - name: The conformance runner imports nothing outside itself
+        run: npm run check:standards-pure
+
       # An independent node:crypto implementation must match the table the
       # unit tests hold derive.ts to. Keys are not exportable (ADR-0003), so a
       # derivation change is unrecoverable (ADR-0010).
@@ -132,6 +136,14 @@ jobs:
       # Every question is asked in the tab's own window; a native message box or notification is a separate OS window.
       - name: No native message box outside the files that may open one, and no OS notification
         run: npm run check:native-dialogs
+
+      # A proxy or tunnel integration is found to resolve a domain DNS does not serve: no rule of the core names one.
+      - name: No top-level domain a carrier resolves itself is named in src or test
+        run: npm run check:no-domain-rules
+
+      # CLAUDE.md Rule 25: service code lives in its package. A core file may name a service no more often than the baseline says.
+      - name: No core file names a service beyond its baseline
+        run: npm run check:integration-code
 
       # The tunnel holds only if no path to the network is added around it unnoticed: docs/architecture/egress.md lists each one.
       - name: Every path to the network is listed in the egress table

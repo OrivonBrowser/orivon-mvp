@@ -2,7 +2,7 @@
 // the capture that stores the first one that loads. The fetch itself, and the T12 gate it clears, is favicon-fetch.ts.
 
 import type { Session } from 'electron'
-import { BUILTIN_ADDRESSES } from '../../protocols/builtin.js'
+import { ADDRESSES } from '../../protocols/address.js'
 import { isTemporaryRouteSession } from '../route/leaving-routes.js'
 import { lookupSessionFor } from '../route/lookup-session.js'
 import { wayOfWebsiteSession } from '../sessions/website-sessions.js'
@@ -218,7 +218,7 @@ export async function captureFaviconInto (
   target.faviconOrigin = declaringOrigin
   // Except on a host the verifier serves: there a failure is gateways too slow to answer in time, not a page without
   // an icon, so the site's icon the tab already shows stays.
-  if (target.favicon !== null && BUILTIN_ADDRESSES.routesToVerifier(new URL(declaringPage).hostname)) return
+  if (target.favicon !== null && ADDRESSES.servedByVerifier(new URL(declaringPage).hostname)) return
   rememberIcon(target, declaringOrigin, null)
   if (target.favicon === null) return
   target.favicon = null

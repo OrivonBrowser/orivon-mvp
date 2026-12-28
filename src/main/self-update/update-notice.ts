@@ -3,7 +3,8 @@
 // and the asking come in, so what the rules decide is tested without a disk or a window.
 import { compareVersions, parseVersion } from './github-release-version.js'
 import { releaseUrl } from './release-url.js'
-import { checkForUpdate, decideUpdateNotice } from './update-check.js'
+import type { NewProblem } from '../diagnostics/problem-notes.js'
+import { checkForUpdate, decideUpdateNotice, failureCode } from './update-check.js'
 import type { FetchLatestRelease, ReleaseInfo } from './update-check.js'
 
 export interface NoticeState {
@@ -32,6 +33,8 @@ export interface UpdateAnswer {
   readonly newer: boolean
   /** The release page, built from known parts, never taken from the response. */
   readonly url: string | null
+  /** True when the look itself failed (offline, a rate limit, a server error), which a release list with nothing on it is not: Settings then offers a report about it. */
+  readonly failed?: true
 }
 
 /** A newer release than the running one, found and not yet installed. */
@@ -55,6 +58,8 @@ export interface NoticeDeps<Place> {
   /** Shows the question and resolves once the person has answered it or it was closed. */
   readonly ask: (place: Place, release: ReleaseInfo) => Promise<AskOutcome>
   readonly log: (line: string) => void
+  /** Notes a look from Settings that failed, answering the note's id; absent in a test that has no diagnostics. */
+  readonly noteProblem?: (problem: NewProblem) => string | undefined
 }
 
 export interface UpdateNotice {
@@ -67,6 +72,8 @@ export interface UpdateNotice {
   /** "Check now": looks whatever was asked last, keeps what it finds on offer and counts it as told. */
   readonly checkNow: () => Promise<UpdateAnswer>
   readonly offer: () => UpdateOffer | null
+  /** The id of the note about the last "Check now" that failed, until a look reaches the release list; undefined with none, or when diagnostics made no note. */
+  readonly failedLook: () => string | undefined
   /** Calls `listener` when the offer or whether it is still to be shown changes; answers the removal. */
   readonly onChange: (listener: (offer: UpdateOffer | null) => void) => () => void
 }
@@ -88,6 +95,9 @@ function isTold (told: string | undefined, tag: string): boolean {
 
 const reasonOf = (error: unknown): string => (error instanceof Error ? error.message : String(error)).slice(0, 200)
 
+/** The words of Settings' failed look, without the guess that follows them. */
+const LOOK_FAILED = 'Could not reach the release list'
+
 /** A question that closed before it was drawn is asked again this many times, then waits for the next look. */
 const UNSEEN_ASKS = 3
 
@@ -103,10 +113,15 @@ export function createUpdateNotice<Place> (deps: NoticeDeps<Place>): UpdateNotic
   /** Questions in a row that closed before they were drawn. */
   let unseen = 0
   let lastWait: string | undefined
+  let failedId: string | undefined
   const listeners = new Set<(offer: UpdateOffer | null) => void>()
 
   const offer = (): UpdateOffer | null =>
     found === null ? null : { current, latest: found, url: releaseUrl(found), pending: !isTold(state.lastNotifiedVersion, found) }
+
+  /** Notes that Settings' look failed, for the report its answer offers: the reason is the log's, and only a short code of it is the note's. */
+  const noteFailedLook = (failure: string | undefined): string | undefined =>
+    deps.noteProblem?.({ area: 'update', summary: LOOK_FAILED, code: failureCode(failure), ...(failure === undefined ? {} : { detail: failure }) })
 
   const sameOffer = (a: UpdateOffer | null, b: UpdateOffer | null): boolean => a?.latest === b?.latest && a?.pending === b?.pending
 
@@ -273,13 +288,15 @@ export function createUpdateNotice<Place> (deps: NoticeDeps<Place>): UpdateNotic
       }
     },
     checkNow: async () => {
-      let answer: UpdateAnswer = { reached: false, current, latest: null, newer: false, url: null }
+      let answer: UpdateAnswer = { reached: false, current, latest: null, newer: false, url: null, failed: true }
+      failedId = undefined
       try {
         await changing(async () => {
           await load()
           const result = await checkForUpdate({ currentVersion: current, now: deps.now(), fetchLatestRelease: deps.fetchLatest })
           if (!result.reached) {
             deps.log(`could not reach the release list: ${result.failure ?? 'no reason given'}`)
+            failedId = noteFailedLook(result.failure)
             return
           }
           adopt(result.release)
@@ -291,8 +308,10 @@ export function createUpdateNotice<Place> (deps: NoticeDeps<Place>): UpdateNotic
         })
       } catch (error) {
         deps.log(`the update check failed: ${reasonOf(error)}`)
+        if (answer.failed === true) failedId = noteFailedLook(reasonOf(error))
       }
       return answer
-    }
+    },
+    failedLook: () => failedId
   }
 }

@@ -9,12 +9,13 @@ import { GrantLedger } from '../grant-ledger.js'
 import { memoryLedgerStorage } from '../../tests/index.test-helpers.js'
 import type { LedgerStorage } from '../ledger-storage.js'
 import type { Manifest } from '../../../contracts/index.js'
-import { mkdtempSync, rmSync } from 'node:fs'
+import { existsSync, mkdtempSync, readdirSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { createBroker } from '../../index.js'
 import { nodeLedgerStorage } from '../node-ledger-storage.js'
 import { baseDeps } from '../../tests/index.test-helpers.js'
+import { originHash } from '../origin-hash.js'
 
 const APP = 'https://app.example'
 
@@ -359,7 +360,7 @@ describe('GrantLedger -- forgetOrigin also deletes persisted grants (A23/ADR-000
     ledger.registerApp(APP, { ...manifestWith('1.0.0'), capabilities: { fs: { quotaBytes: 1 } } })
     ledger.grant(APP, 'fs', [], 1)
 
-    ledger.forgetOrigin(APP)
+    expect(() => { ledger.forgetOrigin(APP) }).toThrow()
 
     expect(ledger.grantsFor(APP)).toHaveLength(1)
   })
@@ -447,6 +448,67 @@ describe('the settings permissions list, for an app never opened this session', 
       const app = freshBroker(dir).app.persistedAppsSync()[0]
       expect(app?.appName).toBe('Keeps Its Name')
       expect(Object.keys(app?.grants ?? {})).toEqual(['tcp.listen.network'])
+    } finally { rmSync(dir, { recursive: true, force: true }) }
+  })
+})
+
+describe('an integration\'s principal, on the disk', () => {
+  const PRINCIPAL = 'integration:https://app.example#node'
+  const SIBLING = 'integration:https://app.example#btc'
+  const fresh = (dir: string): ReturnType<typeof createBroker> => createBroker({ ...baseDeps(), ledgerStorage: nodeLedgerStorage(dir) })
+
+  it('keeps its grants in a folder of its own, restores them at its own registration, and lists no app for it', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'orivon-principal-'))
+    try {
+      const declared: Manifest = { ...manifestWith('1.0.0'), capabilities: { net: { tcp: { listen: { local: ['30000-30010'] } } } } }
+      const first = fresh(dir)
+      await first.registerApp(APP, declared)
+      await first.registerApp(PRINCIPAL, declared)
+      await first.grant(APP, 'tcp.listen.local', ['30000'])
+      await first.grant(PRINCIPAL, 'tcp.listen.local', ['30001-30002'])
+
+      expect(readdirSync(join(dir, 'grants')).sort()).toEqual([originHash(APP), originHash(PRINCIPAL)].sort())
+
+      const second = fresh(dir)
+      expect(second.app.persistedAppsSync().map((app) => app.origin)).toEqual([APP])
+      expect(second.app.grantedPatternsSync(PRINCIPAL, 'tcp.listen.local')).toBeUndefined()
+      await second.registerApp(PRINCIPAL, declared)
+      expect(second.app.grantedPatternsSync(PRINCIPAL, 'tcp.listen.local')).toEqual(['30001-30002'])
+      expect(second.app.grantedPatternsSync(SIBLING, 'tcp.listen.local')).toBeUndefined()
+      expect(second.app.grantedPatternsSync(APP, 'tcp.listen.local')).toBeUndefined()
+
+      await second.forgetOrigin(PRINCIPAL)
+      expect(readdirSync(join(dir, 'grants')).filter((entry) => existsSync(join(dir, 'grants', entry, 'grants.json')))).toEqual([originHash(APP)])
+    } finally { rmSync(dir, { recursive: true, force: true }) }
+  })
+
+  it('lists the integrations that hold a capability kind, stored or live, and never a site or an integration that holds none', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'orivon-principal-'))
+    const SESSION = 'integration:http://127.0.0.1:8080#node'
+    const declared: Manifest = { ...manifestWith('1.0.0'), capabilities: { net: { tcp: { listen: { local: ['30000-30010'] } } } } }
+    const sorted = async (broker: ReturnType<typeof createBroker>): Promise<readonly string[]> => [...await broker.integrationPrincipalsWithKinds()].sort()
+    try {
+      const first = fresh(dir)
+      for (const origin of [APP, PRINCIPAL, SIBLING, SESSION]) await first.registerApp(origin, declared)
+      await first.grant(APP, 'tcp.listen.local', ['30000'])
+      await first.grant(PRINCIPAL, 'tcp.listen.local', ['30001-30002'])
+      await first.grant(SESSION, 'tcp.listen.local', ['30003'])
+      // The one that was registered and granted nothing holds no kind: it is not named.
+      expect(await sorted(first)).toEqual([PRINCIPAL, SESSION].sort())
+
+      // After a restart only the stored one is, with no registration of its own: that is how a start finds what no row lists.
+      const second = fresh(dir)
+      expect(await sorted(second)).toEqual([PRINCIPAL])
+      await second.registerApp(SIBLING, declared)
+      await second.grant(SIBLING, 'tcp.listen.local', ['30004'])
+      expect(await sorted(second)).toEqual([PRINCIPAL, SIBLING].sort())
+
+      // A stored file whose last kind was revoked holds none, and a forgotten principal is named no more.
+      await second.revokePersisted(PRINCIPAL, 'tcp.listen.local')
+      expect(await sorted(second)).toEqual([SIBLING])
+      await second.forgetOrigin(SIBLING)
+      expect(await sorted(second)).toEqual([])
+      expect(await sorted(fresh(dir))).toEqual([])
     } finally { rmSync(dir, { recursive: true, force: true }) }
   })
 })

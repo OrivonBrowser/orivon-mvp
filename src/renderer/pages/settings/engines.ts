@@ -4,6 +4,7 @@
 import { armEnded } from '../shared/armed.js'
 import { h } from '../shared/dom.js'
 import { closeIcon, pencilIcon, plusIcon } from '../shared/icons.js'
+import { vettedIcon } from '../shared/service-icon.js'
 import type { EngineView } from '../../../main/browsing/search-resolve.js'
 import { draftOf, emptyDraft, markColor, markLetter, problemFor } from './engines-form.js'
 import type { Draft, Field } from './engines-form.js'
@@ -103,9 +104,8 @@ function createView (): EnginesView {
 
   function row (engine: EngineView, current: SettingsState): HTMLElement {
     const isDefault = current.engines.defaultId === engine.id
-    const own = engine.kind !== 'builtin' && !current.engines.isPrivate
-    const mark = h('span', { className: 'mark engine-mark', textContent: markLetter(engine.name), ariaHidden: 'true' })
-    mark.dataset['color'] = markColor(engine.name)
+    const own = (engine.kind === 'site' || engine.kind === 'custom') && !current.engines.isPrivate
+    const mark = engineMark(engine)
     const actions = h('span', { className: 'engine-actions' },
       isDefault
         ? h('span', { className: 'badge ok', textContent: 'Default' })
@@ -122,7 +122,10 @@ function createView (): EnginesView {
     const item = h('li', { className: 'engine-item' },
       mark,
       h('span', { className: 'engine-name', textContent: engine.name, title: engine.name }),
-      h('kbd', { textContent: engine.keyword, title: 'Keyword' }),
+      // An engine of an integration is searched by its keyword while it holds one, else by being chosen as the default; a site's is removed on the Integrations page.
+      engine.keyword === '' && engine.origin !== undefined
+        ? h('span', { className: 'engine-origin', textContent: `from ${engine.origin}`, title: `Added from ${engine.origin}` })
+        : h('kbd', { textContent: engine.keyword, title: 'Keyword' }),
       h('span', { className: 'engine-template', textContent: engine.template, title: engine.template }),
       actions)
     item.dataset['id'] = engine.id
@@ -142,6 +145,19 @@ function createView (): EnginesView {
 }
 
 /** Remove asks twice: the first press turns the button into the confirming one for a few seconds. */
+/** The icon an engine is listed with: the one its own files carry, as main vetted it, else its first letter on a colour. */
+function engineMark (engine: EngineView): HTMLElement {
+  const src = vettedIcon(engine.iconUrl)
+  if (src !== undefined) {
+    const img = h('img', { className: 'engine-mark service-mark', src, alt: '', draggable: false })
+    img.setAttribute('aria-hidden', 'true')
+    return img
+  }
+  const mark = h('span', { className: 'mark engine-mark', textContent: markLetter(engine.name), ariaHidden: 'true' })
+  mark.dataset['color'] = markColor(engine.name)
+  return mark
+}
+
 function removeButton (engine: EngineView, state: SettingsState): HTMLElement {
   const button = h('button', { className: 'btn icon engine-remove', type: 'button', title: 'Remove', ariaLabel: `Remove ${engine.name}` }, closeIcon())
   button.addEventListener('click', () => {

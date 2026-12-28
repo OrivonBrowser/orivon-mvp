@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest'
-import { DEFAULT_BEACON_APIS, DEFAULT_CONSENSUS_RPC, DEFAULT_ROOT_APIS, NotFoundAnswer as ScriptNotFound, agreedCheckpoint } from '../refresh-eth-checkpoint.mjs'
-import { NotFoundAnswer, fetchAgreedCheckpoint } from '../../../src/main/verifier/checkpoint-fetch.js'
-import { DEFAULT_ENDPOINTS } from '../../../src/main/verifier/endpoints.js'
-import { slotTimestamp } from '../../../src/main/verifier/checkpoint.js'
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { DEFAULT_BEACON_APIS, DEFAULT_CONSENSUS_RPC, DEFAULT_ROOT_APIS, NETWORKS, NotFoundAnswer as ScriptNotFound, agreedCheckpoint } from '../refresh-eth-checkpoint.mjs'
+import { NotFoundAnswer, fetchAgreedCheckpoint } from '../../../src/packages/helios/integration/checkpoint-fetch.js'
+import { TESTNET_ENDPOINTS, ETHEREUM_ENDPOINTS } from '../../../src/packages/helios/integration/endpoints.js'
+import { slotTimestamp } from '../../../src/packages/helios/integration/checkpoint.js'
 
 const ROOT = '0x' + 'a'.repeat(64)
 const OTHER = '0x' + 'b'.repeat(64)
@@ -114,9 +116,24 @@ describe('agreedCheckpoint', () => {
 
 describe('the release script and the browser', () => {
   it('ask the same beacon APIs and checkpoint servers, and take the same server to be the consensus one', () => {
-    expect([...DEFAULT_ENDPOINTS.checkpointRootApis]).toEqual(DEFAULT_ROOT_APIS)
-    expect([...DEFAULT_ENDPOINTS.checkpointBeaconApis]).toEqual(DEFAULT_BEACON_APIS)
-    expect(DEFAULT_CONSENSUS_RPC).toBe(DEFAULT_ENDPOINTS.consensusRpc)
+    expect([...ETHEREUM_ENDPOINTS.checkpointRootApis]).toEqual(DEFAULT_ROOT_APIS)
+    expect([...ETHEREUM_ENDPOINTS.checkpointBeaconApis]).toEqual(DEFAULT_BEACON_APIS)
+    expect(DEFAULT_CONSENSUS_RPC).toBe(ETHEREUM_ENDPOINTS.consensusRpc)
+  })
+
+  it('ask a test network\'s servers for its checkpoint, bootstrapping from the one its light client does', () => {
+    for (const network of ['sepolia', 'hoodi'] as const) {
+      expect(NETWORKS[network].apis, network).toEqual([...TESTNET_ENDPOINTS[network].checkpointBeaconApis])
+      expect(NETWORKS[network].consensus, network).toBe(TESTNET_ENDPOINTS[network].consensusRpc)
+      expect(NETWORKS[network].genesis, network).toBe(TESTNET_ENDPOINTS[network].genesisSeconds)
+      expect(NETWORKS[network].apis[0], 'the first is the one the light client bootstraps from').toBe(TESTNET_ENDPOINTS[network].consensusRpc)
+    }
+  })
+
+  it('count a slot from the first slot of its own network', async () => {
+    const checkpoint = await agreedCheckpoint(forScript(beacon({ 'https://a': header(), 'https://b': header() })), ['https://a', 'https://b'], 'https://a', [], NETWORKS.hoodi.genesis)
+    expect(checkpoint.timestamp).toBe(1_742_213_400 + SLOT * 12)
+    expect((await agreedCheckpoint(forScript(beacon({ 'https://a': header(), 'https://b': header() })), ['https://a', 'https://b'], 'https://a')).timestamp, 'mainnet unless told').toBe(1_606_824_023 + SLOT * 12)
   })
 
   it('reach the same verdict on the same answers when every server answers', async () => {
@@ -169,5 +186,14 @@ describe('the release script and the browser', () => {
     expect((await agreedCheckpoint(forScript(get), [A, B], A, [C])).agreedBy).toEqual([A, B, C])
     const lying = async (url: string): Promise<unknown> => url.startsWith(C) ? { data: { root: OTHER.slice(2) } } : await get(url)
     await expect(agreedCheckpoint(forScript(lying), [A, B], A, [C])).rejects.toThrow(/disagree on the block/)
+  })
+})
+
+describe('refresh-eth-checkpoint.yml', () => {
+  it('takes only a pull request from this repository as its own, never one of a fork with the same branch name', () => {
+    const lookups = readFileSync(join(process.cwd(), '.github', 'workflows', 'refresh-eth-checkpoint.yml'), 'utf8')
+      .split('\n').filter((line) => line.includes('gh pr list'))
+    expect(lookups.length).toBeGreaterThan(0)
+    for (const line of lookups) expect(line).toMatch(/--json [^ ]*isCrossRepository.*select\(\.isCrossRepository \| not\)/)
   })
 })

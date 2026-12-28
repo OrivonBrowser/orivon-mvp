@@ -6,9 +6,9 @@ import { uniquePath } from '../downloads/download-model.js'
 import { join } from 'node:path'
 import type { ShellWindow } from '../shell/window-registry.js'
 import type { PageToolDeps } from './deps.js'
-import { baseName, downloadName, formatFor, isSavableDocument, safeFileName, withExtension } from './file-names.js'
+import { baseName, downloadName, formatFor, isSavableDocument, pathToWrite, safeFileName } from './file-names.js'
 import type { SaveFormat } from './file-names.js'
-import { showToast } from './toast.js'
+import { showFailure, showToast } from './toast.js'
 import { TimedOut, withTimeout } from './with-timeout.js'
 
 interface DownloadItemLike {
@@ -16,11 +16,13 @@ interface DownloadItemLike {
   /** The address the download was asked for first, then each redirect: the one this save asked for is among them. */
   getURLChain: () => string[]
   cancel: () => void
+  isPaused: () => boolean
   once: (event: 'done', listener: (event: unknown, state: string) => void) => unknown
   on: (event: 'updated', listener: () => void) => unknown
 }
 
-type WillDownload = (event: unknown, item: DownloadItemLike, source: { id: number }) => void
+/** `source` is `null` for a download no page started (Retry, `session.downloadURL`), whatever Electron's typings say. */
+type WillDownload = (event: unknown, item: DownloadItemLike, source: { id: number } | null | undefined) => void
 
 export interface SaveContents {
   readonly id: number
@@ -65,10 +67,10 @@ async function contentTypeOf (wc: SaveContents): Promise<string | undefined> {
 async function downloadTo (wc: SaveContents, url: string, path: string): Promise<boolean> {
   return await new Promise<boolean>((resolve) => {
     const startTimer = setTimeout(() => { wc.session.removeListener('will-download', onItem); resolve(false) }, DOWNLOAD_START_MS)
-    function onItem (_event: unknown, item: DownloadItemLike, source: { id: number }): void {
+    function onItem (_event: unknown, item: DownloadItemLike, source: { id: number } | null | undefined): void {
       // This tab's session sees every download the tab starts: only the one asked for here takes the chosen name,
       // or a page that starts its own download would decide what lands under it.
-      if (source.id !== wc.id || !item.getURLChain().includes(url)) return
+      if (source?.id !== wc.id || !item.getURLChain().includes(url)) return
       clearTimeout(startTimer)
       wc.session.removeListener('will-download', onItem)
       // Synchronously: a download given its path later never completes.
@@ -76,7 +78,12 @@ async function downloadTo (wc: SaveContents, url: string, path: string): Promise
       let stall: ReturnType<typeof setTimeout> | undefined
       const watch = (): void => {
         clearTimeout(stall)
-        stall = setTimeout(() => { item.cancel(); resolve(false) }, DOWNLOAD_STALL_MS)
+        stall = setTimeout(() => {
+          // A download the person paused makes no progress by their choice: the minute starts again.
+          if (item.isPaused()) { watch(); return }
+          item.cancel()
+          resolve(false)
+        }, DOWNLOAD_STALL_MS)
       }
       watch()
       item.on('updated', watch)
@@ -96,21 +103,22 @@ async function downloadTo (wc: SaveContents, url: string, path: string): Promise
 export async function savePage (window: ShellWindow, page: { wc: SaveContents, title: string, url: string }, deps: PageToolDeps): Promise<void> {
   const { wc, url } = page
   if (!/^https?:/i.test(url)) { showToast(window, 'cannotSave'); return }
-  if (wc.isCrashed()) { showToast(window, 'saveFailed'); return }
+  if (wc.isCrashed()) { showFailure(window, 'saveFailed', 'the page had crashed'); return }
   const document = isSavableDocument(url, await contentTypeOf(wc))
   const start = (name: string): string => uniquePath(deps.downloadsDir(), name, deps.reservedPath ?? (() => false))
   const chosen = await deps.pickSave(window.window, document
     ? { title: 'Save page as', defaultPath: start(safeFileName(page.title, 'html')), filters: FILTERS }
     : { title: 'Save as', defaultPath: start(downloadName(url)) })
   if (chosen === undefined) return
-  const path = document ? withExtension(chosen, 'html') : chosen
+  const path = document ? pathToWrite(chosen, 'html', deps.exists) : chosen
   try {
     let saved = true
     if (document) await withTimeout(wc.savePage(path, formatFor(path)), SAVE_MS, 'the page')
     else saved = await downloadTo(wc, url, path)
-    showToast(window, saved ? 'saved' : 'saveFailed', saved ? baseName(path) : undefined, saved ? path : undefined)
+    if (saved) showToast(window, 'saved', baseName(path), path)
+    else showFailure(window, 'saveFailed', 'the download did not finish')
   } catch (error) {
     if (!(error instanceof TimedOut)) console.error('[page-tools] saving the page failed', error)
-    showToast(window, 'saveFailed')
+    showFailure(window, 'saveFailed', error)
   }
 }

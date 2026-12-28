@@ -5,11 +5,12 @@
 // in; nothing here could cache a previous call's answer.
 import { SHELL_APP_ID, periodOf, type AccountingState } from './accounting.js'
 import {
-  INSTALL_ID_PLACEHOLDER, buildSitesPayload, buildUsagePayload, hasSites, mayTransmit,
+  INSTALL_ID_PLACEHOLDER, buildPackagesPayload, buildSitesPayload, buildUsagePayload, hasSites, mayTransmit,
   type ConsentState, type PayloadKind, type SentPayload
 } from './disclosure.js'
 import { recordSent, type HistoryState } from './history.js'
 import type { Country } from './country.js'
+import { hasPackageData, type PackageUse } from './packages.js'
 import { afterSent, initialKindSchedule, periodsDue, withOffsetFor, type KindSchedule } from './schedule.js'
 import { attemptSend, enqueue, initialTransportState, type Clock, type Sender, type TransportState } from './transport.js'
 
@@ -26,6 +27,7 @@ export interface SendCycleState {
   readonly history: HistoryState
   readonly usage: KindState
   readonly sites: KindState
+  readonly packages: KindState
 }
 
 export interface SendContext {
@@ -39,6 +41,8 @@ export interface SendContext {
   readonly stream: string
   /** Called only once consent is live: reading the machine is not allowed before then. */
   readonly installId: () => Promise<string>
+  /** The days each package was used and whether it is installed, as the profile holds them: read at the start of the cycle. */
+  readonly packageUse: PackageUse
   readonly random?: () => number
   /** The width a period's random offset is drawn from; a test build may narrow it to nothing. */
   readonly offsetWindowMs?: number
@@ -57,14 +61,15 @@ export interface SendCycleResult {
   readonly sent: readonly SentPayload[]
 }
 
-const KINDS: readonly PayloadKind[] = ['usage', 'sites']
+const KINDS: readonly PayloadKind[] = ['usage', 'sites', 'packages']
 
-/** Clears everything staged, both kinds: what withdrawal does at once. The schedule stays, so a later acceptance does not re-draw offsets for no reason. */
+/** Clears everything staged, every kind: what withdrawal does at once. The schedule stays, so a later acceptance does not re-draw offsets for no reason. */
 export function withdrawn (state: SendCycleState): SendCycleState {
   return {
     ...state,
     usage: { ...state.usage, transport: initialTransportState },
-    sites: { ...state.sites, transport: initialTransportState }
+    sites: { ...state.sites, transport: initialTransportState },
+    packages: { ...state.packages, transport: initialTransportState }
   }
 }
 
@@ -84,16 +89,21 @@ export async function runSendCycle (state: SendCycleState, ctx: SendContext, sen
 
   for (const kind of KINDS) {
     let kindState: KindState = { ...current[kind], schedule: withOffsetFor(current[kind].schedule, period, ctx.random, ctx.offsetWindowMs) }
-    const payloadFor = (target: string): SentPayload => kind === 'usage'
-      ? buildUsagePayload(current.accounting, { installId, stream: ctx.stream, country: ctx.country, flavour: ctx.flavour, version: ctx.version, period: target })
-      : buildSitesPayload(current.accounting, { installId, stream: ctx.stream, version: ctx.version, period: target })
-    const hasData = (target: string): boolean => kind === 'usage'
-      ? hasUsageData(current.accounting, target)
-      : hasSites(buildSitesPayload(current.accounting, { installId: INSTALL_ID_PLACEHOLDER, stream: ctx.stream, version: ctx.version, period: target }))
+    const identity = (target: string, id: string): { installId: string, stream: string, version: string, period: string } => ({ installId: id, stream: ctx.stream, version: ctx.version, period: target })
+    const payloadFor = (target: string): SentPayload => {
+      if (kind === 'usage') return buildUsagePayload(current.accounting, { ...identity(target, installId), country: ctx.country, flavour: ctx.flavour })
+      return kind === 'sites' ? buildSitesPayload(current.accounting, identity(target, installId)) : buildPackagesPayload(ctx.packageUse, identity(target, installId))
+    }
+    const hasData = (target: string): boolean => {
+      if (kind === 'usage') return hasUsageData(current.accounting, target)
+      return kind === 'sites'
+        ? hasSites(buildSitesPayload(current.accounting, identity(target, INSTALL_ID_PLACEHOLDER)))
+        : hasPackageData(ctx.packageUse, target)
+    }
 
     let transport = ctx.immediate === true ? { ...kindState.transport, nextAttemptAtMs: undefined } : kindState.transport
     for (const due of periodsDue(now, period, kindState.schedule, hasData, ctx.snapshotEveryMs, ctx.immediate === true)) {
-      if (due === period && !hasData(due) && kind === 'sites') continue
+      if (due === period && !hasData(due) && kind !== 'usage') continue
       transport = enqueue(transport, payloadFor(due), first, clock)
     }
 

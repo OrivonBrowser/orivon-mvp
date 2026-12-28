@@ -5,7 +5,7 @@
 
 import type { AcceptedHandshake, BindScope, IpFamily, SecureListenOptions } from '../contracts/index.js'
 import type { DestroyResource, FailableTcpServer, FailableTcpSocket } from './handles/handle-contracts.js'
-import type { PortRange } from './policy/bind.js'
+import type { PortRange, TakenPort } from './policy/bind.js'
 import type { DialedSocket } from './broker-contracts.js'
 
 /**
@@ -51,10 +51,10 @@ export interface ListenedSecureServer {
 /**
  * Opens a TCP listener exactly as `Listen` does and serves TLS on it, with `tls`'s credentials. Bad credentials reject
  * `'invalid'` before any port is bound, with a message that names the option and never carries the key material.
- * (../adapters/tls-listen-adapter.ts.)
+ * `taken` names the ports it treats as taken, as `Listen`'s does, and is asked once the credentials have loaded. (../adapters/tls-listen-adapter.ts.)
  */
 export type ListenSecure = (
-  ranges: readonly PortRange[], signal: AbortSignal, scope: BindScope, tls: SecureListenTls, family?: IpFamily, ownsIpv4?: (port: number) => BindScope | undefined, address?: string
+  ranges: readonly PortRange[], signal: AbortSignal, scope: BindScope, tls: SecureListenTls, taken?: TakenPort, family?: IpFamily, ownsIpv4?: (port: number) => BindScope | undefined, address?: string
 ) => Promise<ListenedSecureServer>
 
 /** `listenSecure`'s handle: `listen`'s `FailableTcpServer` whose connections carry the handshake facts their page-side `AcceptedSecureSocket` has. */

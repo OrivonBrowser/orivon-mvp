@@ -24,9 +24,9 @@ export function shortcutsSection (shortcuts: readonly ShortcutRow[]): Section {
       {
         id: 'shortcuts-extensions',
         label: 'Shortcuts of extensions',
-        help: 'Keys that extensions ask for are set on the Extensions page.',
+        help: 'Keys that extensions ask for are set in Integrations, under Extensions.',
         keywords: ['shortcut', 'shortcuts', 'keyboard', 'extension', 'extensions', 'commands'],
-        control: { type: 'action', label: 'Open extension shortcuts', run: async (state) => { await state.openPage('extensions', '/shortcuts') } }
+        control: { type: 'action', label: 'Open extension shortcuts', run: async (state) => { state.showSection('integrations', '/type/extension/shortcuts') } }
       },
       {
         id: 'shortcuts-reset',

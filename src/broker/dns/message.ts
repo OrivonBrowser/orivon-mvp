@@ -138,6 +138,27 @@ function nameText (labels: readonly Uint8Array[]): string {
   }).join('.')
 }
 
+/** The name record data holds, as `nameText` writes it: a CNAME's or DNAME's target. */
+export function targetName (data: Uint8Array): string {
+  return nameText(readName(data, 0).labels)
+}
+
+/** The `ipv4hint` and `ipv6hint` addresses of an SVCB or HTTPS record's data (RFC 9460), each as its bytes. */
+export function addressHints (data: Uint8Array): readonly Uint8Array[] {
+  const hints: Uint8Array[] = []
+  let at = readName(data, 2).end
+  while (at < data.length) {
+    const key = u16At(data, at)
+    const length = u16At(data, at + 2)
+    const width = key === 4 ? 4 : key === 6 ? 16 : 0
+    at += 4
+    if (at + length > data.length || (width > 0 && length % width !== 0)) throw new DnsMessageError('a parameter is cut short')
+    for (let i = 0; width > 0 && i < length; i += width) hints.push(data.subarray(at + i, at + i + width))
+    at += length
+  }
+  return hints
+}
+
 /** The name in wire form with no compression, its letters as the message had them. */
 function wireName (labels: readonly Uint8Array[]): number[] {
   const bytes: number[] = []

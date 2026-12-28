@@ -2,6 +2,7 @@
 // overlay held and closed it, and the click that follows, however late, is that same gesture and must not reopen it.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { OverlayViewSpec } from '../overlay-view.js'
+import { drawsAtOnce } from './draws-at-once.js'
 import { CLOSE_LIKE_POPUP } from '../overlay-types.js'
 import type { OverlayDef } from '../overlay-types.js'
 
@@ -16,7 +17,7 @@ vi.mock('../overlay-view.js', () => ({
       attach: () => {},
       detach: () => {},
       hide: () => {},
-      setBounds: (rect: { x: number, width: number }) => { placed.push(rect) },
+      setBounds: drawsAtOnce(spec, (rect: { x: number, width: number, height: number }) => { placed.push(rect) }),
       focusWhenReady: () => {},
       send: () => {},
       refreshBackground: () => {},
@@ -155,3 +156,24 @@ describe('createOverlayHost: a toggle that names its press', () => {
   })
 })
 
+
+describe('createOverlayHost: a window that is uncovered', () => {
+  it('tells an open overlay it moved, and a closed one nothing', () => {
+    const moved = vi.fn()
+    const win = { getContentBounds: () => ({ x: 0, y: 0, width: 1200, height: 800 }), isFocused: () => true }
+    const host = createOverlayHost({
+      win: win as never,
+      contentView: {} as never,
+      dirname: '/app',
+      defs: [{ ...DEF, attach: () => ({ request: () => undefined, moved }) }],
+      context: () => ({ window: { chrome: { webContents: { id: 5 } } }, services: { windows: { all: () => [{ window: win }] } } }) as never,
+      area: () => ({ x: 0, y: 76, width: 1200, height: 724 }),
+      activeContents: () => undefined
+    })
+    host.uncovered()
+    expect(moved).not.toHaveBeenCalled()
+    host.show('a', ANCHOR)
+    host.uncovered()
+    expect(moved).toHaveBeenCalledOnce()
+  })
+})

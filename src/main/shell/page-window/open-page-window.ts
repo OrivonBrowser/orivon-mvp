@@ -5,9 +5,11 @@ import type { ShellServices } from '../shell-services.js'
 import type { ShellWindowOptions } from '../window-options.js'
 import type { TabManager } from '../tabs.js'
 import type { TabTunnelChoice } from '../../route/tab-tunnel.js'
+import type { HeldRoute } from '../held-route.js'
 import { pageWindowBounds } from './features.js'
 import { isPageWindow, markPageWindow } from './marks.js'
 import type { PageWindowContent } from './gate.js'
+import { loadForPage } from '../page-started-load.js'
 
 /** The height of the one bar above a page window's page: the address, with the native window buttons beside it. */
 export const PAGE_BAR_HEIGHT = 40
@@ -35,8 +37,8 @@ export function ordinaryTabs (services: ShellServices): TabManager {
   return entry.tabs
 }
 
-/** A new page window holding `content`, placed as `features` asked, on the display of the window `near`. */
-export function openPageWindow (services: ShellServices, near: BaseWindow | undefined, content: PageWindowContent, features: string, tunnelChoice: TabTunnelChoice | undefined): void {
+/** A new page window holding `content`, placed as `features` asked, on the display of the window `near`. `held` is the routed session the page stays in (`../held-route.ts`). */
+export function openPageWindow (services: ShellServices, near: BaseWindow | undefined, content: PageWindowContent, features: string, tunnelChoice: TabTunnelChoice | undefined, held?: HeldRoute): void {
   const make = makers.get(services)
   if (make === undefined) throw new Error('openPageWindow: no shell window was ever made')
   const display = near === undefined || near.isDestroyed() ? screen.getPrimaryDisplay() : screen.getDisplayMatching(near.getBounds())
@@ -44,8 +46,12 @@ export function openPageWindow (services: ShellServices, near: BaseWindow | unde
     pageWindow: true,
     place: pageWindowBounds(features, display.bounds, PAGE_BAR_HEIGHT),
     first: (tabs) => {
-      if ('view' in content) tabs.adoptPopup(content.view, content.partition, true, tunnelChoice)
-      else tabs.createTab(content.url, true, content.loadOptions, tunnelChoice)
+      if ('view' in content) tabs.adoptPopup(content.view, content.partition, true, tunnelChoice, held)
+      else {
+        const contents = tabs.liveWebContents(tabs.createTab(content.url, true, content.loadOptions, tunnelChoice))
+        // Loaded for a page's open, so it takes the cookies that page's load would.
+        if (contents !== undefined) loadForPage(contents, content.openedBy, content.url)
+      }
     }
   })
 }

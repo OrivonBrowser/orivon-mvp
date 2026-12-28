@@ -4,7 +4,7 @@
 
 import type { Socket } from 'node:net'
 import { connectOptionsFor, dialOneSecure, refuseUnopenableCredentials } from '../adapters/tls-adapter.js'
-import type { DialedSecureSocket, SecureDialOptions } from '../broker-contracts.js'
+import type { DialedSecureSocket, SecureDialOptions, SecureDialTarget } from '../broker-contracts.js'
 import { fail } from '../errors.js'
 import { withDeadline } from './deadline.js'
 import { mapRouteError } from './provider.js'
@@ -12,7 +12,7 @@ import type { Route } from './provider.js'
 
 export async function dialSecureThroughRoute (
   route: Route,
-  target: { readonly host: string, readonly port: number },
+  target: SecureDialTarget,
   options: SecureDialOptions,
   signal: AbortSignal,
   deadlineMs?: number

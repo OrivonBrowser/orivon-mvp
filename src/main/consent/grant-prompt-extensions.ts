@@ -19,5 +19,5 @@ export function extensionsOnSiteLine (names: readonly string[]): string | undefi
   const shown = names.slice(0, MAX_LISTED_EXTENSIONS)
   const rest = names.length - shown.length
   const list = `${shown.join(', ')}${rest > 0 ? `, and ${rest} more` : ''}`
-  return `Extensions that can also act on this site: ${list}. Orivon keeps their code from using what you grant here, but they can change what the site shows and sends.`
+  return `Extensions that can also act on this site: ${list}. Orivon refuses calls from their own scripts, but they can change what the site shows, sends and runs.`
 }

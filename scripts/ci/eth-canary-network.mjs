@@ -2,7 +2,7 @@
  * The bad networks a person may be on, one real `.eth` load each, on a Linux GitHub runner (the `network` jobs of
  * .github/workflows/eth-canary.yml). Each row gets a network namespace of its own; its traffic is forwarded out
  * through a veth pair, where nftables blocks and `tc netem` slows it, so nothing here touches the runner's own
- * connection to GitHub. The load is the live spec (test/web3/e2e-eth-live.test.ts), one try, on a fresh profile.
+ * connection to GitHub. The load is the live spec (src/packages/helios/e2e/e2e-eth-live.test.ts), one try, on a fresh profile.
  * It needs the e2e build and the local nodes' files, and refuses to run anywhere but a runner.
  *
  *   node scripts/ci/eth-canary-network.mjs --rows drop-quad9,delay-300 [--out <folder>]
@@ -30,7 +30,9 @@ import { removeCgroup, sampleCgroup, setUpCgroup, standIn } from './eth-canary-w
 export { blockAges, nameOf, netemArgs, notApplied, rowRed, ruleset, table, verdict }
 export { goneRules }
 
-const SPEC = 'test/web3/e2e-eth-live.test.ts'
+const SPEC = 'src/packages/helios/e2e/e2e-eth-live.test.ts'
+/** The files that name the servers a load asks: the light client's, the names over DNS-over-HTTPS and the IPFS node's. */
+export const ASKED_FILES = ['src/packages/helios/integration/endpoints.ts', 'src/main/verifier/endpoints.ts', 'src/packages/ipfs/node/config.ts']
 /** How long a row waits for its page to be whole on a slowed line; the spec's own wait is 120 s. */
 const SLOW_WATCH_MS = 300_000
 /** Longest one row may take, the longest wait among it. */
@@ -280,7 +282,7 @@ async function runRow (row, out) {
     const block = row.block ?? {}
     const drop = [...new Set([...await addressesOf(block.drop ?? []), ...(block.ips ?? [])])]
     const reject = await addressesOf(block.reject ?? [])
-    const asked = ['src/main/verifier/endpoints.ts', 'src/protocols/ipfs-node/config.ts'].map((file) => readFileSync(file, 'utf8'))
+    const asked = ASKED_FILES.map((file) => readFileSync(file, 'utf8'))
     const known = [...hostsIn(asked), ...DOH_HOSTS, CONTROL_HOST]
     setUp(resolver, row.ipv6 === true ? await dualStack(known, resolver) : undefined)
     sudo(['nft', '-f', '-'], { input: ruleset({ drop, reject, udp: block.udp, resolver, webPortsOnly: block.webPortsOnly, proxy: row.proxy, cap: row.cap }) })
@@ -376,7 +378,7 @@ async function runRow (row, out) {
     }
     if (asleep === undefined) outcome.attempt = result.sites[0]?.attempts[0]
     else ({ attempt: outcome.attempt, note: outcome.slept } = sleptAttempt(result, row.sleep, asleep.said))
-    outcome.blocks = blockAges({ log: result.log, state: result.settings.at(-1)?.state })
+    outcome.blocks = blockAges({ log: result.log, state: result.reports.at(-1) })
     outcome.linkBytes = JSON.parse(sh(['ip', '-s', '-j', 'link', 'show', OUTER]))[0]?.stats64?.tx?.bytes
     if (outcome.attempt === undefined) outcome.error = 'the spec tried no site'
   } catch (error) {

@@ -6,6 +6,7 @@
 body[data-surface='menu'] { --wbg: #f2f2f7; }
 body[data-surface='panel'] { --wbg: #e5e5ec; }
 body[data-surface='page'] { --wbg: #f4f4f8; }
+body[data-surface='clear'] { --wbg: transparent; }
 body[data-surface] { --wborder: color-mix(in srgb, var(--wbg) 82%, black); }
 
 @media (prefers-color-scheme: dark) {
@@ -53,7 +54,7 @@ body::after {
 }
 
 /* A page surface fills the page area flush: it has no card edge. */
-body[data-surface='page']::after { display: none; }
+body[data-surface='page']::after, body[data-surface='clear']::after { display: none; }
 
 .overlay-error {
   padding: 16px;

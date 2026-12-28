@@ -17,6 +17,7 @@ body[data-overlay='loading-screen'] .loading-screen {
 }
 
 body[data-overlay='loading-screen'] p { margin: 0; }
+body[data-overlay='loading-screen'] [hidden] { display: none !important; }
 body[data-overlay='loading-screen'] .loading-screen-title { color: var(--wink); font-size: 15px; font-weight: 600; }
 body[data-overlay='loading-screen'] .loading-screen-address {
   max-width: 100%;
@@ -27,7 +28,138 @@ body[data-overlay='loading-screen'] .loading-screen-address {
   white-space: nowrap;
   text-overflow: ellipsis;
 }
+body[data-overlay='loading-screen'] .loading-screen-byline { margin-top: 2px; color: var(--wink-dim); font-size: 12px; overflow-wrap: anywhere; }
 body[data-overlay='loading-screen'] .loading-screen-detail { margin-top: 14px; color: var(--wink-dim); font-size: 12px; }
+
+/* Before the first report of the load: the protocol's line sits under the sliding bar. */
+body[data-overlay='loading-screen'] .loading-screen[data-mode='plain'] .loading-screen-bar { order: 1; }
+body[data-overlay='loading-screen'] .loading-screen[data-mode='plain'] .loading-screen-detail { order: 2; }
+
+/* The ruler's own line colour: the shared separator token is 1.04:1 on the dark page and 1.52:1 on the light one, and this line carries which stages are behind. 3:1 or more on the page in both schemes. */
+body[data-overlay='loading-screen'] { --wruler: color-mix(in srgb, var(--wbg) 55%, black); }
+@media (prefers-color-scheme: dark) {
+  body[data-overlay='loading-screen'] { --wruler: #6b7280; }
+}
+
+/* The stage ruler: one mark per stage, joined by a line that is green behind a stage that is done. Long words are cut, never wrapped. */
+body[data-overlay='loading-screen'] .loading-screen-ruler {
+  display: flex;
+  box-sizing: border-box;
+  width: 100%;
+  margin: 18px 0 0;
+  padding: 0;
+  list-style: none;
+}
+body[data-overlay='loading-screen'] .loading-screen-stage {
+  position: relative;
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  color: var(--wink-off);
+  font-size: 12px;
+}
+body[data-overlay='loading-screen'] .loading-screen-stage + .loading-screen-stage::before {
+  content: '';
+  position: absolute;
+  top: 6px;
+  right: 50%;
+  width: 100%;
+  height: 2px;
+  margin-top: -1px;
+  background: var(--wruler);
+}
+body[data-overlay='loading-screen'] .loading-screen-stage[data-state='done'] + .loading-screen-stage::before { background: var(--wok); }
+body[data-overlay='loading-screen'] .loading-screen-stage-name { max-width: 100%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+body[data-overlay='loading-screen'] .loading-screen-stage[data-state='done'] { color: var(--wink-dim); }
+body[data-overlay='loading-screen'] .loading-screen-stage[data-state='current'],
+body[data-overlay='loading-screen'] .loading-screen-stage[data-state='asking'] { color: var(--wink); font-weight: 600; }
+body[data-overlay='loading-screen'] .loading-screen-stage[data-state='failed'] { color: var(--wdanger-text); font-weight: 600; }
+
+/* A mark is a 12px disc: an empty ring not yet, a filled one with a halo now, a ring around a dot when the person is asked, a check when done, a cross when it did not work. */
+body[data-overlay='loading-screen'] .loading-screen-mark {
+  position: relative;
+  z-index: 1;
+  box-sizing: border-box;
+  width: 12px;
+  height: 12px;
+  border: 2px solid var(--wink-off);
+  border-radius: 50%;
+  background: var(--wbg);
+}
+body[data-overlay='loading-screen'] .loading-screen-stage[data-state='current'] .loading-screen-mark {
+  border-color: var(--waccent-text);
+  background: var(--waccent-text);
+  box-shadow: 0 0 0 3px var(--waccent-wash);
+}
+body[data-overlay='loading-screen'] .loading-screen-stage[data-state='asking'] .loading-screen-mark {
+  border-color: var(--wwarn-mark);
+  background: var(--wwarn-mark);
+  box-shadow: inset 0 0 0 1.5px var(--wbg), 0 0 0 3px var(--wwarn-wash);
+}
+body[data-overlay='loading-screen'] .loading-screen-stage[data-state='done'] .loading-screen-mark { border-color: var(--wok); background: var(--wok); }
+body[data-overlay='loading-screen'] .loading-screen-stage[data-state='done'] .loading-screen-mark::after {
+  content: '';
+  position: absolute;
+  top: 0.5px;
+  left: 2.5px;
+  width: 3px;
+  height: 5px;
+  border: solid #fff;
+  border-width: 0 1.5px 1.5px 0;
+  transform: rotate(45deg);
+}
+body[data-overlay='loading-screen'] .loading-screen-stage[data-state='failed'] .loading-screen-mark { border-color: var(--wdanger); background: var(--wdanger); }
+body[data-overlay='loading-screen'] .loading-screen-stage[data-state='failed'] .loading-screen-mark::before,
+body[data-overlay='loading-screen'] .loading-screen-stage[data-state='failed'] .loading-screen-mark::after {
+  content: '';
+  position: absolute;
+  top: 0.5px;
+  left: 3.25px;
+  width: 1.5px;
+  height: 7px;
+  background: #fff;
+  transform: rotate(45deg);
+}
+body[data-overlay='loading-screen'] .loading-screen-stage[data-state='failed'] .loading-screen-mark::after { transform: rotate(-45deg); }
+
+/* The step being shown: who does it and how long it has taken, then what it says. */
+body[data-overlay='loading-screen'] .loading-screen-step {
+  display: flex;
+  align-items: baseline;
+  justify-content: center;
+  gap: 8px;
+  box-sizing: border-box;
+  max-width: 100%;
+  margin-top: 20px;
+  font-size: 12px;
+}
+body[data-overlay='loading-screen'] .loading-screen-by { min-width: 0; overflow: hidden; color: var(--wink); font-weight: 600; white-space: nowrap; text-overflow: ellipsis; }
+body[data-overlay='loading-screen'] .loading-screen-elapsed { flex: none; color: var(--wink-dim); font-variant-numeric: tabular-nums; }
+body[data-overlay='loading-screen'] .loading-screen[data-mode='steps'] .loading-screen-detail {
+  box-sizing: border-box;
+  max-width: 100%;
+  margin-top: 4px;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+/* It wraps to two lines before it cuts, so the reason a source gave up stays readable; the full list is in the title. */
+body[data-overlay='loading-screen'] .loading-screen-tried {
+  display: -webkit-box;
+  box-sizing: border-box;
+  max-width: 100%;
+  margin-top: 14px;
+  overflow: hidden;
+  color: var(--wink-off);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+}
 
 /* An indeterminate bar: a faint track and a segment of the accent sliding across it. */
 body[data-overlay='loading-screen'] .loading-screen-bar {
@@ -49,6 +181,21 @@ body[data-overlay='loading-screen'] .loading-screen-slide {
   background: var(--waccent-text);
   animation: loading-screen-slide 1.4s ease-in-out infinite;
 }
+
+/* Filling bars: a fraction the source reported, or the share of the step's limit gone by. The hairline slides only when neither is known. */
+body[data-overlay='loading-screen'] .loading-screen-fill {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 0;
+  border-radius: 1px;
+  background: var(--waccent-text);
+  transition: width 1s linear;
+}
+body[data-overlay='loading-screen'] .loading-screen-bar[data-mode='fraction'] .loading-screen-slide,
+body[data-overlay='loading-screen'] .loading-screen-bar[data-mode='limit'] .loading-screen-slide { display: none; }
+body[data-overlay='loading-screen'] .loading-screen-bar[data-mode='indeterminate'] .loading-screen-fill { display: none; }
 
 @keyframes loading-screen-in { from { opacity: 0; } to { opacity: 1; } }
 @keyframes loading-screen-slide { from { transform: translateX(-100%); } to { transform: translateX(250%); } }

@@ -1,9 +1,9 @@
-// What an extension's popup needs from its window. The popup is a view the library builds and never attaches
-// itself (UPSTREAM.md patch 68); this puts it in the window above every other view, places it under the toolbar
+// What an extension's popup needs from its window. The popup is a view the platform builds and never attaches
+// itself; this puts it in the window above every other view, places it under the toolbar
 // button that opened it, and gives the keyboard back to the page in front when it goes. Tied to Electron: it
 // adds and removes real views.
 import type { BaseWindow, WebContents, WebContentsView } from 'electron'
-import type { PopupHost } from 'orivon:crx-extensions-browser-action'
+import type { PopupHost } from '../extension-platform/types.js'
 import { attachShown } from '../shell/attach-view.js'
 import { popupBounds } from './extension-popup-geometry.js'
 
@@ -20,7 +20,7 @@ export interface PopupHostDeps {
 
 /** The panel shape the overlay host adopts: lifted above the bars on every restack, and never closed by it. */
 export interface ExtensionPopupPanel {
-  /** Does nothing: a tab the popup's own extension opens must not close it, and the library closes the popup itself. */
+  /** Does nothing: a tab the popup's own extension opens must not close it, and the platform closes the popup itself. */
   close: () => void
   isOpen: () => boolean
   restack: () => void
@@ -28,11 +28,13 @@ export interface ExtensionPopupPanel {
 
 export interface ExtensionPopupHost {
   readonly host: PopupHost
-  readonly panelFor: (window: BaseWindow) => ExtensionPopupPanel
+  /** `mounted` runs after a popup joins the window: what must stay above it is lifted again there. */
+  readonly panelFor: (window: BaseWindow, mounted?: () => void) => ExtensionPopupPanel
 }
 
 export function createExtensionPopupHost (deps: PopupHostDeps): ExtensionPopupHost {
   const open = new WeakMap<BaseWindow, WebContentsView>()
+  const afterMount = new WeakMap<BaseWindow, () => void>()
 
   const host: PopupHost = {
     ...(deps.keepOpenOnBlur === undefined ? {} : { keepOpenOnBlur: deps.keepOpenOnBlur }),
@@ -42,6 +44,7 @@ export function createExtensionPopupHost (deps: PopupHostDeps): ExtensionPopupHo
     mount: (parent, view) => {
       attachShown(parent.contentView, view)
       open.set(parent, view)
+      afterMount.get(parent)?.()
     },
     unmount: (parent, view) => {
       // Read before the view leaves: a view out of the window holds no focus to read.
@@ -65,18 +68,21 @@ export function createExtensionPopupHost (deps: PopupHostDeps): ExtensionPopupHo
 
   return {
     host,
-    panelFor: (window) => ({
-      close: () => {},
-      isOpen: () => open.has(window),
-      restack: () => {
-        const view = open.get(window)
-        if (view === undefined) return
-        // A page that closed itself leaves its view recorded until the library's own close runs.
-        const contents = view.webContents as Electron.WebContents | undefined
-        if (contents === undefined || contents.isDestroyed()) { open.delete(window); return }
-        attachShown(window.contentView, view)
+    panelFor: (window, mounted) => {
+      if (mounted !== undefined) afterMount.set(window, mounted)
+      return {
+        close: () => {},
+        isOpen: () => open.has(window),
+        restack: () => {
+          const view = open.get(window)
+          if (view === undefined) return
+          // A page that closed itself leaves its view recorded until the platform's own close runs.
+          const contents = view.webContents as Electron.WebContents | undefined
+          if (contents === undefined || contents.isDestroyed()) { open.delete(window); return }
+          attachShown(window.contentView, view)
+        }
       }
-    })
+    }
   }
 }
 
@@ -88,10 +94,10 @@ const shared = createExtensionPopupHost({
   get focusHandoverMs () { return wired?.focusHandoverMs }
 })
 
-/** The one host the library's popups use, and the panel a window hands its overlay host (`../shell/window-panels.ts`). */
+/** The one host the platform's popups use, and the panel a window hands its overlay host (`../shell/window-panels.ts`). */
 export const extensionPopupHost: PopupHost = shared.host
-export function extensionPopupPanel (window: BaseWindow): ExtensionPopupPanel {
-  return shared.panelFor(window)
+export function extensionPopupPanel (window: BaseWindow, mounted?: () => void): ExtensionPopupPanel {
+  return shared.panelFor(window, mounted)
 }
 
 /** Supplies what the shell alone can answer, once it exists. */

@@ -62,3 +62,20 @@ describe('unlimited network access -- each kind says what it is for', () => {
     expect(describeCapabilityGrant('udp.send', ['a.example:3478']).message).toBe('Send data to a.example')
   })
 })
+
+describe('a port on the router -- its own row, in plain words', () => {
+  it('says the router forwards the port to the internet, names the ports and is a warning', () => {
+    const one = describeCapabilityGrant('tcp.router', ['50000'])
+    const range = describeCapabilityGrant('tcp.router', ['49152-65151'])
+    expect(one.message).toBe('⚠ Open port 50000 on your router to the internet')
+    expect(range.message).toBe('⚠ Open port 49152-65151 on your router to the internet')
+    expect(one.warning).toBe(true)
+    expect(one.explanation).toContain('forward each port to this computer')
+  })
+
+  it('is not worded as, or merged into, accepting incoming connections', () => {
+    const router = describeCapabilityGrant('tcp.router', ['50000'])
+    const listen = describeCapabilityGrant('tcp.listen.network', ['50000'])
+    expect(router.message).not.toBe(listen.message)
+  })
+})

@@ -1,23 +1,9 @@
 import { describe, expect, it, vi } from 'vitest'
-import { sizeWords } from '../settings/apps-view.js'
-import { AppsState } from '../settings/apps-state.js'
+import { clearWords } from '../settings/clear-data.js'
 import { PrivacyState } from '../settings/privacy-state.js'
 import { UsageState } from '../settings/usage-state.js'
 import { UpdatesState } from '../settings/updates-state.js'
 import type { OrivonInternal } from '../shared/bridge.js'
-
-describe('sizeWords', () => {
-  it('reads a size as a person would', () => {
-    expect(sizeWords(0)).toBe('0 bytes')
-    expect(sizeWords(1023)).toBe('1023 bytes')
-    expect(sizeWords(1024)).toBe('1.0 KB')
-    expect(sizeWords(1536)).toBe('1.5 KB')
-    expect(sizeWords(15 * 1024)).toBe('15 KB')
-    expect(sizeWords(5 * 1024 * 1024)).toBe('5.0 MB')
-    expect(sizeWords(3 * 1024 ** 3)).toBe('3.0 GB')
-    expect(sizeWords(5000 * 1024 ** 3)).toBe('5000 GB')
-  })
-})
 
 function state (reply: unknown): { updates: UpdatesState, changes: number[] } {
   const changes: number[] = []
@@ -59,6 +45,25 @@ describe('what "Check now" says', () => {
     const store = state({ ok: false, reason: 'store' })
     await store.updates.check()
     expect(store.updates.words()).toContain('Microsoft Store')
+  })
+
+  it('offers a report only after a look that failed, and asks main for it without naming one', async () => {
+    const offline = state({ ok: true, answer: { reached: false, current: '1.0.0', latest: null, newer: false, url: null, failed: true } })
+    expect(offline.updates.failed()).toBe(false)
+    await offline.updates.check()
+    expect(offline.updates.failed()).toBe(true)
+    const empty = state({ ok: true, answer: { reached: false, current: '1.0.0', latest: null, newer: false, url: null } })
+    await empty.updates.check()
+    expect(empty.updates.failed()).toBe(false)
+    const found = state({ ok: true, answer: { reached: true, current: '1.0.0', latest: 'v1.1.0', newer: true, url: 'x' } })
+    await found.updates.check()
+    expect(found.updates.failed()).toBe(false)
+    const refused = state({ ok: false, reason: 'private' })
+    await refused.updates.check()
+    expect(refused.updates.failed()).toBe(false)
+    const request = vi.fn(async () => ({ ok: true }))
+    await new UpdatesState({ request } as unknown as OrivonInternal, () => {}).report()
+    expect(request).toHaveBeenCalledWith('updates', { type: 'report' })
   })
 
   it('names the newer release without its v, and only when there is one', async () => {
@@ -122,48 +127,6 @@ describe('what "Check now" says', () => {
     const { updates } = state(undefined)
     expect(updates.handle('settings.changed', {})).toBe(false)
     expect(updates.words()).toBe('')
-  })
-})
-
-describe('AppsState.handle', () => {
-  it('reloads the list on apps.changed', async () => {
-    vi.useFakeTimers()
-    let calls = 0
-    const bridge = { request: async () => { calls += 1; return { apps: [], identity: 'not-started' } } } as unknown as OrivonInternal
-    const apps = new AppsState(bridge, () => {})
-
-    expect(apps.handle('apps.changed')).toBe(true)
-    await vi.advanceTimersByTimeAsync(1000)
-
-    expect(calls).toBe(1)
-    vi.useRealTimers()
-  })
-
-  it('coalesces a burst of apps.changed into one reload', async () => {
-    vi.useFakeTimers()
-    let calls = 0
-    const bridge = { request: async () => { calls += 1; return { apps: [], identity: 'not-started' } } } as unknown as OrivonInternal
-    const apps = new AppsState(bridge, () => {})
-
-    apps.handle('apps.changed')
-    apps.handle('apps.changed')
-    apps.handle('apps.changed')
-    await vi.advanceTimersByTimeAsync(1000)
-
-    expect(calls).toBe(1)
-    vi.useRealTimers()
-  })
-
-  it('ignores any other topic', () => {
-    const bridge = { request: async () => { throw new Error('must not be called') } } as unknown as OrivonInternal
-    expect(new AppsState(bridge, () => {}).handle('settings.changed')).toBe(false)
-  })
-
-  it('asks main to take back a kind of link, then fetches the list again', async () => {
-    const sent: unknown[] = []
-    const bridge = { request: async (_domain: string, command: unknown) => { sent.push(command); return { apps: [], identity: 'not-started' } } } as unknown as OrivonInternal
-    await new AppsState(bridge, () => {}).forgetLink('https://torrent.example', 'magnet')
-    expect(sent).toEqual([{ type: 'forgetLink', origin: 'https://torrent.example', scheme: 'magnet' }, { type: 'list' }])
   })
 })
 
@@ -231,6 +194,20 @@ describe('PrivacyState.clear', () => {
     await privacy.clear({ history: 'none', siteData: false, cache: true, zoomLevels: false, appData: false, siteSettings: false })
 
     expect(privacy.lastClear).toEqual({ kind: 'failed', names: ['cache'] })
+  })
+
+  it('records what was written down to be cleared later as owed, and apart from what failed', async () => {
+    const owedOnly = { request: async (domain: string, command: { type: string }) => domain === 'privacy' && command.type === 'clear' ? { ok: false, failed: [], owed: ['walletConnections'] } : STATUS } as unknown as OrivonInternal
+    const both = { request: async (domain: string, command: { type: string }) => domain === 'privacy' && command.type === 'clear' ? { ok: false, failed: ['cache'], owed: ['walletConnections'] } : STATUS } as unknown as OrivonInternal
+    const request = { history: 'none', siteData: false, cache: true, zoomLevels: false, appData: false, siteSettings: true } as const
+
+    const first = new PrivacyState(owedOnly, () => {})
+    await first.clear(request)
+    const second = new PrivacyState(both, () => {})
+    await second.clear(request)
+
+    expect(first.lastClear).toEqual({ kind: 'owed', names: ['walletConnections'] })
+    expect(second.lastClear).toEqual({ kind: 'failed', names: ['cache'], owed: ['walletConnections'] })
   })
 
   it('records a refusal when main sends back nothing', async () => {
@@ -316,5 +293,55 @@ describe('UsageState actions', () => {
     usage.toggleNotice()
     expect(usage.noticeOpen).toBe(true)
     expect(changes()).toBe(before + 1)
+  })
+})
+
+describe('what Clear data says', () => {
+  it('says nothing before anything was asked, and names what could not be cleared', () => {
+    expect(clearWords(null)).toBe('')
+    expect(clearWords({ kind: 'failed', names: ['cache'] })).toBe('Could not clear cached files.')
+    expect(clearWords({ kind: 'ok' })).toBe('Cleared.')
+  })
+
+  it('says what was written down to be cleared later as written down, not as failed', () => {
+    const words = clearWords({ kind: 'owed', names: ['walletConnections'] })
+    expect(words).toMatch(/^Cleared\. /)
+    expect(words).toContain('Written down to be cleared at the first start that can read')
+    expect(words).toContain('which sites are connected to your wallet')
+    expect(words).not.toContain('Could not')
+  })
+
+  it('says the Account (specific) grants that were written down to be cleared, in words about what the integrations sites run for themselves may use', () => {
+    const words = clearWords({ kind: 'owed', names: ['accountSpecificGrants'] })
+    expect(words).toContain('Written down to be cleared at the first start that can read')
+    expect(words).toContain('what the integrations sites run for themselves may use of your account')
+    expect(words).not.toContain('accountSpecificGrants')
+  })
+
+  it('says, for a clear that left a forget unfinished, what was cleared first, then why a choice may still be refused and the two files to move', () => {
+    const loads = clearWords({ kind: 'failed', names: ['loadChoicesStuck'] })
+    expect(loads.startsWith('Cleared where each site loads from, but ')).toBe(true)
+    expect(loads).toContain('so a choice for a site may still be refused')
+    expect(loads).toContain('Restart Orivon')
+    expect(loads).toContain('move load-choices.json and load-choices-owed.json')
+    expect(loads).not.toContain('Could not clear')
+    const fly = clearWords({ kind: 'failed', names: ['onTheFlyStuck'] })
+    expect(fly.startsWith('Cleared the integrations sites run for themselves, but ')).toBe(true)
+    expect(fly).toContain('so a choice for a site may still be refused')
+    expect(fly).toContain('move on-the-fly.json and on-the-fly-owed.json')
+    expect(fly).not.toContain('Could not clear')
+  })
+
+  it('tells a failure beside a stuck store in two sentences, the failure first, and the written-down forgets last', () => {
+    const words = clearWords({ kind: 'failed', names: ['cache', 'onTheFlyStuck'], owed: ['walletConnections'] })
+    expect(words.startsWith('Could not clear cached files. Cleared the integrations sites run for themselves, but ')).toBe(true)
+    expect(words.endsWith('Written down to be cleared at the first start that can read the file that holds them: which sites are connected to your wallet (the addresses they were given are already forgotten).')).toBe(true)
+  })
+
+  it('says what failed, then what was written down', () => {
+    const words = clearWords({ kind: 'failed', names: ['cache'], owed: ['loadChoices', 'walletConnections'] })
+    expect(words.startsWith('Could not clear cached files.')).toBe(true)
+    expect(words).toContain('Written down to be cleared')
+    expect(words).toContain('where each site loads from')
   })
 })

@@ -2,7 +2,7 @@
 // Pure, so the order and the pin rules run under plain vitest; `featured.ts` adds the icons, `main.ts` the page.
 
 export interface FeaturedEntry {
-  /** A lowercase slug, stable across releases; the name label of the app's `.orivonstack.eth` address. */
+  /** A lowercase slug, stable across releases; the first label of the name the app opens at. */
   readonly id: string
   readonly name: string
   readonly url: string
@@ -45,6 +45,8 @@ export interface FeaturedTile {
 export const NO_PREFS: FeaturedPrefs = { newcomerPin: null, unpinned: [], hidden: [] }
 
 const ORIVON_NAME = /^ipfs:\/\/([a-z0-9-]+)\.orivonstack\.eth\/?$/
+/** The names a shipped entry may open at: `<id>.orivonstack.eth` or `<id>.orivon.eth`. */
+const SHIPPED_NAME = /^ipfs:\/\/([a-z0-9-]+)\.(?:orivonstack|orivon)\.eth\/?$/
 const SLUG = /^[a-z0-9-]+$/
 
 /** The tile for a pin that is not in the shipped set. An id, or an `ipfs://<id>.orivonstack.eth` address, gets that name's label as its name; any other address its host. Null when the text is neither. */
@@ -87,7 +89,7 @@ export function featuredProblems (entries: readonly FeaturedEntry[], iconExists:
     if (!SLUG.test(entry.id)) problems.push(`${entry.id}: the id is not a lowercase slug`)
     if (seen.has(entry.id)) problems.push(`${entry.id}: the id is used twice`)
     seen.add(entry.id)
-    if (ORIVON_NAME.exec(entry.url)?.[1] !== entry.id) problems.push(`${entry.id}: the url is not ipfs://${entry.id}.orivonstack.eth`)
+    if (SHIPPED_NAME.exec(entry.url)?.[1] !== entry.id) problems.push(`${entry.id}: the url is not ipfs://${entry.id}.orivonstack.eth or ipfs://${entry.id}.orivon.eth`)
     if (entry.name.trim() === '') problems.push(`${entry.id}: the name is empty`)
     if (entry.icon !== null && !iconExists(entry.icon)) problems.push(`${entry.id}: the icon ${entry.icon} is not in featured/`)
     if (!Number.isFinite(entry.order)) problems.push(`${entry.id}: the order is not a number`)

@@ -28,7 +28,8 @@ import { isInvokedDirectly, relativeToRoot } from '../lib/cli.mjs'
  * against a single hook and silently stopped covering the whole flag the
  * moment a second one was added behind it. **Add the global's name here in
  * the same change that adds the global**, or the build proves nothing about
- * it. The flag they share is what makes one list correct -- anything gated
+ * it; its test reads `src/` and fails on an `ORIVON_TEST_*` or `__orivonDev*`
+ * name that is missing. The flag they share is what makes one list correct -- anything gated
  * on a different flag needs its own reasoning, not an extra entry here.
  */
 export const DEV_MARKERS = [
@@ -40,10 +41,22 @@ export const DEV_MARKERS = [
   'ORIVON_TEST_IMPORT_HOME', 'ORIVON_TEST_SUGGEST_URL', 'ORIVON_TEST_VERIFIER_START_DELAY_MS', 'ORIVON_TEST_LOCAL_POINTER',
   '__orivonDevDisplayChooser', 'ORIVON_TEST_DEFAULT_BROWSER', '__orivonDevDefaultBrowser', '__orivonDevDefaultBrowserAskNow',
   'ORIVON_TELEMETRY_HOME', 'ORIVON_TELEMETRY_URL', 'ORIVON_TELEMETRY_TICK_MS', 'ORIVON_TELEMETRY_ASSUME_ACTIVE',
-  'ORIVON_TEST_NYM_MODULE', 'ORIVON_TEST_RELEASE_NOTES', 'ORIVON_TEST_UPDATE_RELEASE', '__orivonDevUpdateCheckNow', '__orivonDevTabTunnel',
+  'ORIVON_TEST_RELEASE_NOTES', '__orivonDevSiteStorage', 'ORIVON_TEST_RECORD_URLS_ON_LOOPBACK', 'ORIVON_TEST_ETH_RPC', 'ORIVON_TEST_ETH_PROVEN_BLOCK', 'ORIVON_TEST_NODE_RPC', 'ORIVON_TEST_NAMES_IN_PLACE_OF', 'orivon-dev-fixture-node', 'orivon-dev-fixture-names', '__orivonDevAskQuestion',
+  '__orivonDevGrantCode', 'ORIVON_TEST_INTEGRATION_LOOPBACK', '__orivonDevIntegrationInstall', '__orivonDevIntegrationHostSeal',
+  '__orivonDevIntegrationHosting', 'ORIVON_TEST_REVOCATIONS_URL', 'ORIVON_TEST_UPDATE_RELEASE', '__orivonDevUpdateCheckNow', '__orivonDevComponent', '__orivonDevCatalogue',
+  '__orivonDevThirdPartyTunnel', '__orivonDevIntegrations', '__orivonDevTabTunnel', '__orivonDevAskConfirmation', 'ORIVON_TEST_INTEGRATION_IDLE_MS', 'ORIVON_TEST_BITCOIN_NETWORK', 'ORIVON_TEST_INTEGRATION_SERVERS',
+  '__orivonDevWebauthnProbe', '__orivonDevWebauthnShim', 'ORIVON_DEV_WEBAUTHN_PROBE', 'orivon-dev:webauthn-probe',
+  '__orivonDevWallet', 'ORIVON_TEST_WALLET_MNEMONIC', '__orivonDevPayments', 'ORIVON_TEST_PAYMENTS_POLL_MS', '__orivonDevWebFetch', '__orivonDevNameChanges',
   '__orivonDevNetworkService', 'ORIVON_TEST_NETWORK_SERVICE_REAPPLY_DELAY_MS', 'ORIVON_TEST_NETWORK_SERVICE_HOLD_BOUND_MS',
-  'ORIVON_TEST_NAME_RELAY_DOH_URL', '__orivonDevStartup', 'ORIVON_TEST_WEB_READY_DELAY_MS', 'ORIVON_TEST_NO_PAINT_HOLD',
-  '__orivonDevWindowSystemEnd', 'ORIVON_TEST_CLOCK_OFFSET_MS'
+  'ORIVON_TEST_NAME_RELAY_DOH_URL', '__orivonDevProxySetDelayMs', '__orivonDevBridgePrimingDelayMs', 'ORIVON_TEST_NAME_FRONT_LOOPBACK', 'ORIVON_TEST_NAME_FRONT_LOOPBACK_PORT', '__orivonDevFrontEndpoints', 'ORIVON_TEST_SYSTEM_LINK_APPS',
+  '__orivonDevFoundDomains', '__orivonDevNameRouterProbe', 'ORIVON_TEST_NAME_ROUTER_FEED_DELAY_MS', 'ORIVON_TEST_NAME_ROUTER_PROBE_HOST', 'ORIVON_TEST_NAME_ROUTER_PROBE_CHILD', 'ORIVON_TEST_PREINSTALLED_SITES', 'ORIVON_TEST_PACKET_CHECKS', '__orivonDevAskInstallSheet', 'ORIVON_TEST_FEATURED_ORIGINS', 'ORIVON_TEST_ROWS_OFF', 'ORIVON_TEST_INTEGRATION_VALUES', '__orivonDevStartup', 'ORIVON_TEST_WEB_READY_DELAY_MS', 'ORIVON_TEST_NO_PAINT_HOLD', 'ORIVON_TEST_PACKETS_HOLD_MS', 'ORIVON_TEST_PUT_BACK_HOLD_MS',
+  '__orivonDevWindowSystemEnd', 'ORIVON_TEST_WINDOW_LARGER_THAN_SCREEN', 'ORIVON_TEST_IPFS_NODE', 'ORIVON_TEST_CLOCK_OFFSET_MS',
+  'ORIVON_TEST_BACKGROUND_PIN_DELAY_MS', 'ORIVON_TEST_BEACON_APIS', 'ORIVON_TEST_CHECKPOINT_ROOT_APIS', 'ORIVON_TEST_DICTIONARY_URL',
+  'ORIVON_TEST_DNS_SERVERS', 'ORIVON_TEST_DOH', 'ORIVON_TEST_ETH_FIXTURES', 'ORIVON_TEST_ETH_FIXTURES_NEED_CHECKPOINT',
+  'ORIVON_TEST_ETH_NOT_SYNCED_MS', 'ORIVON_TEST_ETH_RPCS', 'ORIVON_TEST_IPFS_GATEWAYS',
+  'ORIVON_TEST_IPFS_NODE_RETRY_WAIT_MS', 'ORIVON_TEST_LIGHT_BEACONS', 'ORIVON_TEST_SCORE_ANSWER_KEPT_MS', 'ORIVON_TEST_SHIPPED_CHECKPOINT_AGE_DAYS',
+  'ORIVON_TEST_STORE_BASE_URL', 'ORIVON_TEST_STORE_PUBLISHER_KEY_HASH', 'ORIVON_TEST_SWARM_ENDPOINTS', 'ORIVON_TEST_UPDATE_WATCH_MS',
+  'ORIVON_TEST_PAYMENTS_RECEIPTS', 'ORIVON_TEST_PAYMENT_RULES', 'ORIVON_TEST_ROUTER_MAPPING', 'ORIVON_TEST_SCORE_FILTERS_DELAY_MS', 'ORIVON_TEST_SCORE_MARKS_DELAY_MS'
 ]
 
 /** Retained as the single-marker name earlier callers import. */
@@ -79,7 +92,7 @@ export function checkDevGrantAbsent (root, opts = {}) {
   return { ok: offenders.length === 0, offenders, preExisting, rebuilt }
 }
 
-/** Every .js file under `dir` carrying ANY marker in DEV_MARKERS, root-relative and sorted. */
+/** Every .js file under `dir`, and .json ones (the main build writes a long payload, code included, as JSON: `out/main/embedded/`), carrying ANY marker in DEV_MARKERS, root-relative and sorted. */
 function scanFor (root, dir) {
   return collectJsFiles(dir)
     .filter((file) => {
@@ -106,7 +119,7 @@ function collectJsFiles (dir) {
   for (const entry of entries) {
     const full = join(dir, entry.name)
     if (entry.isDirectory()) files.push(...collectJsFiles(full))
-    else if (/\.(js|mjs|cjs)$/.test(entry.name)) files.push(full)
+    else if (/\.(js|mjs|cjs|json)$/.test(entry.name)) files.push(full)
   }
   return files
 }

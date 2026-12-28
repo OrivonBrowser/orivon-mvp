@@ -1,7 +1,7 @@
-// What the shortcuts page (orivon://extensions/shortcuts) may ask of main: the
+// What the shortcuts view (orivon://settings/integrations/type/extension/shortcuts) may ask of main: the
 // commands every extension declares with the key each holds, start and cancel
 // recording a key for one, clear one, and move a key from the command that
-// holds it. The domain has already checked the request came from the extensions
+// holds it. The domain has already checked the request came from the Settings
 // page; a request names an extension and a command, both looked up in the
 // table main keeps, never trusted as a path or a binding to apply.
 import { readFile } from 'node:fs/promises'

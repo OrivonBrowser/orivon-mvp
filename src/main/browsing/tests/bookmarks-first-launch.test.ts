@@ -60,7 +60,7 @@ describe('the bookmarks a new profile starts with', () => {
     await store.load()
     const pages = store.getAll()
     expect(pages.map((page) => page.title)).toEqual(DEFAULT_BOOKMARKS.map((entry) => entry.title))
-    // The store keeps an address in the form its page is served from: an ipfs:// name is the https:// origin of that name.
+    // The defaults are written in the form the store keeps, so no package has to serve an address before the bar is seeded: no address scheme is claimed in this test.
     expect(pages.map((page) => page.url)).toEqual([
       'https://app.uniswap.org/', 'https://jamescarnley.eth/', 'https://ensinterviews.eth/', 'https://web3compass.net/', 'https://vitalik.eth/'
     ])

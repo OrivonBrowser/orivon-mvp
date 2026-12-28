@@ -2,13 +2,15 @@ import type { Bookmark } from '../../main/browsing/bookmarks.js'
 import { circle, closeIcon, faviconElement, path, svg } from '../icons.js'
 import { FEATURED, iconUrl } from './featured.js'
 import { pictureUrlOf, readBackground, readBrightness, type PageBackground } from './background-model.js'
+import { noticeWords, readNotice } from './dashboard-notice.js'
 import { featuredRow, NO_PREFS, readPrefs, type FeaturedPrefs, type FeaturedTile } from './featured-model.js'
+import { startWidgets, type WidgetsShell } from './widgets.js'
 import { readUpdate, updateLabel, type PageUpdate } from './update-model.js'
 
-// The dashboard's whole job: a search box, the featured apps and real bookmark tiles -- see
+// The dashboard's whole job: a search box, the featured apps, real bookmark tiles and the widgets the person added -- see
 // index.html's own header for the scope note.
 
-interface OrivonNewTab {
+interface OrivonNewTab extends WidgetsShell {
   getBookmarks: () => Promise<Bookmark[]>
   navigate: (input: string) => void
   getFeatured: () => Promise<unknown>
@@ -16,6 +18,9 @@ interface OrivonNewTab {
   unpinFeatured: (id: string) => Promise<unknown>
   showHiddenFeatured: () => Promise<unknown>
   getBackground: () => Promise<unknown>
+  getDashboardNotice: () => Promise<unknown>
+  tryDashboardAgain: () => void
+  changeDashboard: () => void
   onBackgroundChanged: (listener: () => void) => void
   getBrightness: () => Promise<unknown>
   onBrightnessChanged: (listener: () => void) => void
@@ -48,6 +53,9 @@ const bookmarksSection = document.querySelector<HTMLElement>('#bookmarks-section
 const bookmarksGrid = document.querySelector<HTMLDivElement>('#bookmarks-grid')
 const featuredGrid = document.querySelector<HTMLDivElement>('#featured-grid')
 const showHiddenButton = document.querySelector<HTMLButtonElement>('#featured-show-hidden')
+const widgetsSection = document.querySelector<HTMLElement>('#widgets-section')
+const widgetsGrid = document.querySelector<HTMLElement>('#widgets-grid')
+const widgetsEmpty = document.querySelector<HTMLElement>('#widgets-empty')
 const reportBugButton = document.querySelector<HTMLButtonElement>('#report-bug')
 const updatePillButton = document.querySelector<HTMLButtonElement>('#update-pill')
 
@@ -79,6 +87,8 @@ if (shell !== undefined) {
     reportBugButton.addEventListener('click', () => { shell.navigate(REPORT_URL) })
   }
 
+  showDashboardNotice(shell)
+
   // Not among the rows below: it appears when main has a release to offer, whenever that is, and holds nothing back.
   if (updatePillButton !== null) startUpdate(shell, updatePillButton)
 
@@ -86,6 +96,10 @@ if (shell !== undefined) {
   const drawing: Array<Promise<unknown>> = []
   drawing.push(startBackground(shell))
   if (featuredGrid !== null && showHiddenButton !== null) drawing.push(startFeatured(shell, featuredGrid, showHiddenButton))
+
+  if (widgetsSection !== null && widgetsGrid !== null && widgetsEmpty !== null) {
+    drawing.push(startWidgets(shell, { section: widgetsSection, grid: widgetsGrid, empty: widgetsEmpty }, () => { searchInput?.focus() }))
+  }
 
   if (bookmarksSection !== null && bookmarksGrid !== null) {
     drawing.push(renderBookmarks(shell, bookmarksSection, bookmarksGrid))
@@ -95,6 +109,22 @@ if (shell !== undefined) {
   void Promise.allSettled(drawing).then(() => {
     document.documentElement.dataset[SETTLED_ATTRIBUTE] = '1'
     document.dispatchEvent(new CustomEvent(SETTLED_EVENT))
+  })
+}
+
+/** Says why the page the person chose is not the one a new tab shows, when main has a reason, with the two things they can do about it. */
+function showDashboardNotice (shell: OrivonNewTab): void {
+  const banner = document.querySelector<HTMLElement>('#dashboard-notice')
+  const text = document.querySelector<HTMLElement>('#dashboard-notice-text')
+  const again = document.querySelector<HTMLButtonElement>('#dashboard-notice-again')
+  const change = document.querySelector<HTMLButtonElement>('#dashboard-notice-change')
+  if (banner === null || text === null || again === null || change === null) return
+  again.addEventListener('click', () => { shell.tryDashboardAgain() })
+  change.addEventListener('click', () => { shell.changeDashboard() })
+  void shell.getDashboardNotice().then(readNotice, () => null).then((notice) => {
+    if (notice === null) return
+    text.textContent = noticeWords(notice)
+    banner.hidden = false
   })
 }
 

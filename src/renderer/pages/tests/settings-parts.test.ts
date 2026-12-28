@@ -32,7 +32,24 @@ describe('Settings parts', () => {
     const create = vi.fn((): SettingsPart & { tag: string } => ({ tag: 'mine' }))
     const { state } = setup([{ name: 'sites', create }])
     expect(state.part<SettingsPart & { tag: string }>('sites').tag).toBe('mine')
-    expect(create).toHaveBeenCalledWith(expect.objectContaining({ request: expect.any(Function) }), expect.any(Function))
+    expect(create).toHaveBeenCalledWith(expect.objectContaining({ request: expect.any(Function) }), expect.any(Function), expect.any(Function))
+  })
+
+  it('hands a part the way to show another section of this page, which is the page\'s own link', () => {
+    const create = vi.fn((_bridge: OrivonInternal, _notify: () => void, show: (section: string, rest: string) => void): SettingsPart => { show('integrations', '/health'); return {} })
+    const { state } = setup([{ name: 'sites', create }])
+    const shown = vi.fn()
+    state.onShowSection(shown)
+    state.part('sites')
+    expect(state.part('sites')).toEqual({})
+    state.showSection('integrations', '/loading')
+    expect(shown).toHaveBeenCalledExactlyOnceWith('integrations', '/loading')
+    state.showSection('integrations')
+    expect(shown).toHaveBeenLastCalledWith('integrations', '')
+  })
+
+  it('shows nothing when the page has not said how', () => {
+    expect(() => { setup([]).state.showSection('integrations', '/x') }).not.toThrow()
   })
 
   it('refuses a part nobody registered', () => {
@@ -91,14 +108,22 @@ describe('the sections a feature fills', () => {
     await state.load()
     const listed = sectionsFor(state).map((section) => section.id)
     expect(listed).not.toContain('addresses')
-    expect(listed.slice(0, 4)).toEqual(['appearance', 'search', 'default-browser', 'startup'])
+    expect(listed.slice(0, 5)).toEqual(['appearance', 'search', 'default-browser', 'behavior', 'downloads'])
   })
 
-  it('has an icon and the Privacy and accounts group for each', () => {
-    for (const id of ['sites', 'passwords', 'addresses']) {
+  it('has an icon and the Privacy and owning group for each', () => {
+    for (const id of ['sites', 'passwords', 'addresses', 'integrations']) {
       expect(NAV_ICON[id]).toBeTypeOf('function')
       expect(groupLabelFor({ id, title: id, rows: [] }, { id: 'privacy', title: 'Privacy', rows: [] })).toBeNull()
     }
+  })
+
+  it('draws an icon for every entry of the rail, and lists neither Swarm storage nor the pinning service, which are the pages of their packages', () => {
+    const state = new SettingsState({ request: async () => undefined, onEvent: () => () => {} } as unknown as OrivonInternal)
+    const listed = sectionsFor(state).map((section) => section.id)
+    expect(listed).not.toContain('swarm-storage')
+    expect(listed).not.toContain('pinning')
+    expect(listed.filter((id) => typeof NAV_ICON[id] !== 'function')).toEqual([])
   })
 
   it('has the two site-data rows and the two local-file rows for the Privacy section', () => {

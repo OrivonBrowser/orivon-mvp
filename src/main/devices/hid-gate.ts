@@ -2,7 +2,7 @@
 // it, and which devices does the chooser offer. It remembers only what the person declined this session; what they
 // approved is in `HidApprovals`. Pure over its dependencies: no `electron`.
 import type { Pattern } from '../../contracts/index.js'
-import { decideHid, matchesAny, filtersFromPatterns, type HidDecision, type HidDeviceInfo, type HidParty, deviceKey } from './hid-policy.js'
+import { decideHid, matchesAny, filtersFromPatterns, type HidDecision, type HidDeviceInfo, type HidParty, deviceKey, integrationDeviceKey } from './hid-policy.js'
 
 export interface HidGateDeps {
   readonly approvals: { has: (origin: string, key: string) => boolean }
@@ -14,6 +14,11 @@ export interface HidGateDeps {
   readonly siteBlocked: (origin: string) => boolean
   /** Opens the question "connect this device to this app?"; the asker keeps it to one open question per origin and device. */
   readonly requestAsk: (origin: string, device: HidDeviceInfo) => void
+  /** An installed Account's side: the devices approved under its principal, and the filters it declares while its device grant is on (undefined while it is off). */
+  readonly integrations?: {
+    readonly approvals: { has: (principal: string, key: string) => boolean }
+    readonly patterns: (principal: string) => readonly Pattern[] | undefined
+  }
 }
 
 export interface HidGate {
@@ -26,15 +31,29 @@ export interface HidGate {
   decline: (origin: string, device: HidDeviceInfo) => void
   /** The devices the chooser lists, or null when no chooser may open (a blocked website, an app without the grant). */
   chooserDevices: (origin: string, listed: readonly HidDeviceInfo[]) => HidDeviceInfo[] | null
+  /** The permission check for `hid` in an integration's own session: true only while its device grant is on. */
+  integrationMayUse: (principal: string) => boolean
+  /** The device permission handler of an integration's session: true only for a device with a serial number that its declared filters match and the person approved for the principal. Never asks. */
+  integrationDevicePermission: (principal: string, device: HidDeviceInfo) => boolean
+  /** The devices the strip lists for an integration: those with a serial number that its declared filters match, or null while its grant is off. */
+  integrationChooserDevices: (principal: string, listed: readonly HidDeviceInfo[]) => HidDeviceInfo[] | null
 }
+
+/**
+ * An Account's approval names a device by its vendor, model and serial number. A device with no serial number has no identity of its
+ * own, so approving one would approve every device of that model: it is never offered to an Account and never handed to one.
+ */
+const hasSerial = (device: HidDeviceInfo): boolean => (device.serialNumber ?? '') !== ''
 
 export function createHidGate (deps: HidGateDeps): HidGate {
   const declined = new Set<string>()
   const declinedKey = (origin: string, device: HidDeviceInfo): string => `${origin}\n${deviceKey(device)}`
 
-  const partyOf = (origin: string): HidParty => deps.declaresHid(origin)
+  const partyOf = (origin: string): Extract<HidParty, { kind: 'app' | 'website' }> => deps.declaresHid(origin)
     ? { kind: 'app', patterns: deps.appPatterns(origin) }
     : { kind: 'website', blocked: deps.siteBlocked(origin) }
+
+  const partyOfIntegration = (principal: string): HidParty => ({ kind: 'integration', principal, patterns: deps.integrations?.patterns(principal) })
 
   function decide (origin: string, device: HidDeviceInfo): HidDecision {
     if (deps.siteBlocked(origin)) return 'deny'
@@ -59,6 +78,22 @@ export function createHidGate (deps: HidGateDeps): HidGate {
     },
     decline (origin, device) {
       declined.add(declinedKey(origin, device))
+    },
+    integrationMayUse: (principal) => deps.integrations?.patterns(principal) !== undefined,
+    integrationDevicePermission (principal, device) {
+      if (!hasSerial(device)) return false
+      return decideHid({
+        party: partyOfIntegration(principal),
+        device,
+        approved: deps.integrations?.approvals.has(principal, integrationDeviceKey(device)) === true,
+        declined: false
+      }) === 'allow'
+    },
+    integrationChooserDevices (principal, listed) {
+      const patterns = deps.integrations?.patterns(principal)
+      if (patterns === undefined) return null
+      const filters = filtersFromPatterns(patterns)
+      return listed.filter((device) => hasSerial(device) && matchesAny(device, filters))
     },
     chooserDevices (origin, listed) {
       const party = partyOf(origin)

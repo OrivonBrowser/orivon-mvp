@@ -1,18 +1,20 @@
+import { toEventSelector } from 'viem'
+import type { Hex } from 'viem'
 import { describe, expect, it } from 'vitest'
-import { CENSUS_FORMAT, censusEntryOf, readCensus } from '../../../src/protocols/og/census.js'
-import type { Census, NameEntry } from '../../../src/protocols/og/census.js'
-import { ZERO_WORD, sameAddress } from '../../../src/protocols/og/hex.js'
-import { keyOf } from '../../../src/protocols/og/name.js'
-import { CENSUS_KEYS, IMPLEMENTATION, REGISTRY, UPGRADES } from '../../../src/protocols/og/pins.js'
-import { readName } from '../../../src/protocols/og/state.js'
-import { fakeChain, nameLogs, pinnedUpgradeLogs, worldOf } from '../../../src/protocols/og/tests/world.js'
-import type { World } from '../../../src/protocols/og/tests/world.js'
-import { VECTORS } from '../../../src/protocols/og/tests/vectors.js'
-import type { Vector } from '../../../src/protocols/og/tests/vectors.js'
+import { CENSUS_FORMAT, censusEntryOf, readCensus } from '../../../src/packages/og/integration/census.js'
+import type { Census, NameEntry } from '../../../src/packages/og/integration/census.js'
+import { ZERO_WORD, hashOf, sameAddress } from '../../../src/packages/og/integration/hex.js'
+import { keyOf, nodeOf } from '../../../src/packages/og/integration/name.js'
+import { CENSUS_KEYS, CHILD_CLONE_CODE, CHILD_RECORDS_FLOOR, IMPLEMENTATION, LIMO_WRAPPER, REGISTRY, TOPICS, UPGRADES } from '../../../src/packages/og/integration/pins.js'
+import { readName } from '../../../src/packages/og/integration/state.js'
+import { fakeChain, nameLogs, pinnedUpgradeLogs, worldOf } from '../../../src/packages/og/integration/tests/world.js'
+import type { World } from '../../../src/packages/og/integration/tests/world.js'
+import { VECTORS } from '../../../src/packages/og/integration/tests/vectors.js'
+import type { Vector } from '../../../src/packages/og/integration/tests/vectors.js'
 import { NodesDisagree } from '../og-census/agree.js'
 import { censusText, cutCensus, labelOfKey, sharedFinalized, slotLabels } from '../og-census/cut.js'
 import { validateShared } from '../og-census/validate.js'
-import { fakeCutChain, fakeNode, instantClock } from './og-census.test-helpers.js'
+import { ZERO_ACCOUNT, account, fakeCutChain, fakeNode, generationLog, instantClock, legacyLog, nameWrapped, recordLog, setContent, textLog, transferLog, wideCutChain, wrapped2022 } from './og-census.test-helpers.js'
 import { chunkedChain } from '../og-census/logs.js'
 import { agreeingChain } from '../og-census/agree.js'
 import { nodeChain } from '../og-census/rpc.js'
@@ -36,7 +38,7 @@ async function reference (world: World, block: number): Promise<Census> {
     const entry = censusEntryOf(key, await readName(chain, key, block, CENSUS_KEYS), nameLogs(world, label))
     if (entry !== null) names[label] = entry
   }
-  return { format: CENSUS_FORMAT, block, blockHash: `0x${block.toString(16).padStart(64, '0')}`, implementation: IMPLEMENTATION, upgrades: UPGRADES.map((upgrade) => ({ block: upgrade.block, logIndex: upgrade.logIndex, implementation: upgrade.implementation.toLowerCase() })), names }
+  return { format: CENSUS_FORMAT, block, blockHash: `0x${block.toString(16).padStart(64, '0')}`, implementation: IMPLEMENTATION, upgrades: UPGRADES.map((upgrade) => ({ block: upgrade.block, logIndex: upgrade.logIndex, implementation: upgrade.implementation.toLowerCase() })), names, wrapped: {}, children: {} }
 }
 
 describe('the label a registry key stands for', () => {
@@ -91,7 +93,7 @@ describe('the census is cut over a node as the resolver reads the chain', () => 
     const text = censusText(census)
     expect(text.endsWith('}\n')).toBe(true)
     expect(text).toBe(`${JSON.stringify(JSON.parse(text), null, 2)}\n`)
-    expect(Object.keys(JSON.parse(text))).toEqual(['format', 'block', 'blockHash', 'implementation', 'upgrades', 'names'])
+    expect(Object.keys(JSON.parse(text))).toEqual(['format', 'block', 'blockHash', 'implementation', 'upgrades', 'names', 'wrapped', 'children'])
   })
 
   it('has no names, and reads no history, when no name has a content record', async () => {
@@ -182,5 +184,142 @@ describe('what the census pins', () => {
     expect(census.upgrades.map((upgrade) => upgrade.implementation)).toEqual(UPGRADES.map((upgrade) => upgrade.implementation.toLowerCase()))
     expect(census.blockHash).toBe(`0x${CUT_BLOCK.toString(16).padStart(64, '0')}`)
     expect(ZERO_WORD).toHaveLength(66)
+  })
+})
+
+const LATE_BLOCK = 26_712_000
+const HOLDER = '0x1F44684Ef0458c56bf6cD7fE0b0b8a34Dd8F9d06'
+const SELLER = '0xeb9cAC66a9334f26B7bA4488A3e725B9F7d394c9'
+const UBEE_REGISTRAR = '0x5493B56282d2adfae137038c92Af3EA491c3d47B'
+const slot = (byte: string): Hex => `0x${byte.repeat(32)}`
+const [JBLAY_SLOT, UBNET_SLOT, UBEE_SLOT, SHOP] = [slot('b9'), slot('80'), slot('6e'), slot('77')]
+const ME_CONTENT = 'ipfs://bafybeighpqve5n7scfluzop3xooqsg44quo2uj4i6lvvbix5qrd6ldyl5i'
+const registrarOf = (byte: string): string => `0x${byte.repeat(20)}`
+const [OTHER_CODE, OTHER_PARENT, DETACHED] = [registrarOf('a1'), registrarOf('a2'), registrarOf('a3')]
+const token = (owner: string, texts: Record<string, string> = {}, generations = '1') => ({ owner, generation: generations, recordVersion: '1', texts })
+
+/**
+ * The names the chain has at block 26,710,865 in every way, and beside them one of each that is left out: `jblay` and `me.jblay` in the
+ * OG.LIMO wrapper, `ubnet` there with a slot its seller wrote, `ubee` in the 2022 wrapper with a sub-name in its registrar.
+ */
+function everyWay (): World {
+  const logs = [
+    // The OG.LIMO wrapper: jblay wrote its slot through it, me.jblay has a text, ubnet's slot is its seller's.
+    nameWrapped('jblay.og', 26_561_831), generationLog('jblay', 26_561_831), legacyLog('jblay', 26_589_969, JBLAY_SLOT), setContent('jblay', 26_589_969, JBLAY_SLOT, HOLDER, LIMO_WRAPPER),
+    nameWrapped('me.jblay.og', 26_561_996), generationLog('me.jblay', 26_561_996), textLog('me.jblay', 26_585_278, 'contentHash', ME_CONTENT),
+    setContent('ubnet', 26_580_922, UBNET_SLOT, SELLER), nameWrapped('ubnet.og', 26_642_541), generationLog('ubnet', 26_642_541),
+    // Left out: no record, no owner any more, a node that is not the name's, and names the resolver does not answer.
+    nameWrapped('clickads.og', 26_566_199), nameWrapped('gone.jblay.og', 26_566_200),
+    nameWrapped('liar.jblay.og', 26_566_201, nodeOf('other.jblay')), nameWrapped('UP.jblay.og', 26_566_202), nameWrapped('name.eth', 26_566_203, nodeOf('name.eth')),
+    // ubee: the holder wrote its slot before wrapping it; its registrar holds shop.
+    setContent('ubee', 26_629_241, UBEE_SLOT, HOLDER), transferLog(70127n, HOLDER, 26_667_898),
+    recordLog(UBEE_REGISTRAR, 'shop', 26_668_000, SHOP), recordLog(UBEE_REGISTRAR, 'empty', 26_668_001, ZERO_WORD as Hex), recordLog(UBEE_REGISTRAR, 'Upper', 26_668_002, SHOP),
+    // Left out: other code, a parent the 2022 wrapper does not hold, a registrar the parent has not.
+    recordLog(OTHER_CODE, 'shop', 26_668_003, SHOP), recordLog(OTHER_PARENT, 'shop', 26_668_004, SHOP), recordLog(DETACHED, 'shop', 26_668_005, SHOP),
+    ...pinnedUpgradeLogs()
+  ]
+  const text = { contentHash: ME_CONTENT }
+  return {
+    head: LATE_BLOCK,
+    implementation: IMPLEMENTATION,
+    logs,
+    names: {
+      jblay: account(LIMO_WRAPPER, JBLAY_SLOT),
+      ubnet: account(LIMO_WRAPPER, UBNET_SLOT),
+      clickads: account(LIMO_WRAPPER),
+      ubee: wrapped2022('ubee', HOLDER, 70127n, UBEE_SLOT, UBEE_REGISTRAR),
+      plain: account(HOLDER)
+    },
+    limo: {
+      jblay: token(HOLDER), 'me.jblay': token(HOLDER, text), ubnet: token(HOLDER), clickads: token(HOLDER),
+      'gone.jblay': token(ZERO_ACCOUNT, text), 'other.jblay': token(HOLDER, text), 'UP.jblay': token(HOLDER, text)
+    },
+    registrars: {
+      [UBEE_REGISTRAR]: { code: CHILD_CLONE_CODE, parent: keyOf('ubee'), content: { shop: SHOP, Upper: SHOP } },
+      [OTHER_CODE]: { code: `${CHILD_CLONE_CODE}00`, parent: keyOf('ubee'), content: { shop: SHOP } },
+      [OTHER_PARENT]: { code: CHILD_CLONE_CODE, parent: keyOf('plain'), content: { shop: SHOP } },
+      [DETACHED]: { code: CHILD_CLONE_CODE, parent: keyOf('ubee'), content: { shop: SHOP } }
+    }
+  }
+}
+
+describe('the names of the OG.LIMO wrapper and of child registrars', () => {
+  const cut = async (world: World = everyWay()) => {
+    const said: string[] = []
+    return { ...await cutCensus(wideCutChain(world), { block: LATE_BLOCK }, (line) => said.push(line)), said }
+  }
+
+  it('has an entry for each wrapper name with a record, and no other', async () => {
+    const { census, said } = await cut()
+    expect(census.wrapped).toEqual({
+      jblay: { holder: HOLDER, generation: { block: 26_561_831, logIndex: 1 }, legacyContent: { block: 26_589_969, logIndex: 2, value: JBLAY_SLOT }, texts: {} },
+      'me.jblay': { holder: HOLDER, generation: { block: 26_561_996, logIndex: 1 }, legacyContent: null, texts: { contentHash: { valueHash: hashOf(ME_CONTENT), log: { block: 26_585_278, logIndex: 3, valueHash: hashOf(ME_CONTENT) } } } }
+    })
+    expect(said).toContain('3 NameWrapped logs carry a name the resolver does not answer')
+    // A node whose name's namehash is not the log's is refused too, so `liar.jblay` is under neither name.
+    expect(Object.keys(census.wrapped)).not.toContain('liar.jblay')
+  })
+
+  it('keeps a slot its seller wrote, with its sender, and does not count it', async () => {
+    const { census } = await cut()
+    expect(census.names['ubnet']?.registry).toEqual({ value: UBNET_SLOT, set: { block: 26_580_922, logIndex: 0, by: SELLER }, counts: false, reason: 'registry-content-set-before-the-last-holder-change' })
+    expect(census.names['ubnet']?.holderChange).toEqual({ block: 26_642_541, logIndex: 1 })
+  })
+
+  it('counts a slot written through the wrapper, and one the holder wrote before wrapping the name', async () => {
+    const { census } = await cut()
+    expect(census.names['jblay']?.registry).toMatchObject({ set: null, counts: true, reason: 'passes' })
+    expect(census.names['ubee']?.registry).toMatchObject({ set: { by: HOLDER }, counts: true })
+  })
+
+  it('has an entry for a sub-name its parent\'s registrar holds content for, and says why each other is left out', async () => {
+    const { census, said } = await cut()
+    expect(census.children).toEqual({ 'shop.ubee': { registrar: UBEE_REGISTRAR, holder: HOLDER, transfer: { block: 26_667_898, logIndex: 0 }, record: { block: 26_668_000, logIndex: 0, value: SHOP } } })
+    expect(said).toContain(`${OTHER_CODE}: not a child registrar this resolver reads (its code is neither pinned one)`)
+    expect(said).toContain(`shop.plain: ${OTHER_PARENT} is not its parent's registrar, or holds nothing for it`)
+    expect(said).toContain(`shop.ubee: ${DETACHED} is not its parent's registrar, or holds nothing for it`)
+    expect(said).toContain(`empty.ubee: ${UBEE_REGISTRAR.toLowerCase()} is not its parent's registrar, or holds nothing for it`)
+    expect(said.some((line) => line.endsWith('no sub-name the resolver answers'))).toBe(true)
+  })
+
+  it('leaves out a sub-name whose parent the wrapper holds no token for', async () => {
+    const world = everyWay()
+    world.names['ubee'] = { ...world.names['ubee'] as World['names'][string], ownerOf: null }
+    expect((await cut(world)).census.children).toEqual({})
+  })
+
+  it('reads no child record from before its floor', async () => {
+    const world = everyWay()
+    world.logs = world.logs.map((log) => log.topics[0] === TOPICS.recordChanged ? { ...log, blockNumber: CHILD_RECORDS_FLOOR - 1 } : log)
+    expect((await cut(world)).census.children).toEqual({})
+  })
+
+  it('cuts one set of bytes whatever order the nodes give the logs in, its names sorted', async () => {
+    const first = censusText((await cut()).census)
+    const again = censusText((await cut({ ...everyWay(), logs: [...everyWay().logs].reverse() })).census)
+    expect(again).toBe(first)
+    const census = readCensus(JSON.parse(first))
+    for (const part of [census.names, census.wrapped, census.children]) expect(Object.keys(part)).toEqual(Object.keys(part).sort())
+  })
+
+  it('checks the shared reads of the wrapper and of the registrars against each name\'s own', async () => {
+    const chain = wideCutChain(everyWay())
+    const { shared } = await cut()
+    const said: string[] = []
+    expect(await validateShared(chain, shared, LATE_BLOCK, (line) => said.push(line))).toBe(0)
+    const node = nodeOf('me.jblay')
+    const id = `${UBEE_REGISTRAR.toLowerCase()}:${keyOf('shop')}`
+    const short = {
+      ...shared,
+      limo: { ...shared.limo!, logs: new Map([...shared.limo!.logs, [node, shared.limo!.logs.get(node)!.slice(1)]]) },
+      children: { ...shared.children!, logs: new Map([...shared.children!.logs, [id, []]]) }
+    }
+    expect(await validateShared(chain, short, LATE_BLOCK, (line) => said.push(line))).toBe(2)
+    expect(said.some((line) => line.startsWith(`MISMATCH node ${node} blocks `))).toBe(true)
+    expect(said.some((line) => line.startsWith(`MISMATCH registrar ${UBEE_REGISTRAR.toLowerCase()} label ${keyOf('shop')} blocks `))).toBe(true)
+  })
+
+  it('pins the topic it finds the wrapper\'s names by', () => {
+    expect(TOPICS.nameWrapped).toBe(toEventSelector('event NameWrapped(bytes32 indexed node, string name, address indexed owner)'))
   })
 })

@@ -4,7 +4,9 @@
 
 import { vi } from 'vitest'
 import { createBroker } from '../index.js'
-import type { BoundUdpSocket, Broker, CreateBrokerOptions, DialedSecureSocket, DialedSocket, ListenedSecureServer, ListenedServer } from '../broker-contracts.js'
+import type { Bind, BoundUdpSocket, Broker, CreateBrokerOptions, DialedSecureSocket, DialedSocket, Listen, ListenedSecureServer, ListenedServer, ListenSecure } from '../broker-contracts.js'
+import { noFreePort } from '../errors.js'
+import type { PortRange, TakenPort } from '../policy/bind.js'
 import type { LedgerStorage, PersistedGrant, PersistedPick } from '../grants/ledger-storage.js'
 import type { Capabilities, Manifest } from '../../contracts/index.js'
 
@@ -99,6 +101,22 @@ export function okListenedSecureServer (overrides: Partial<ListenedSecureServer>
     facts: () => ({ handshakesFailed: 0 }),
     ...overrides
   }
+}
+
+/** Returns when `ranges` offer a port that `taken` does not name; else the answer of a port another program holds, as the real adapters' bind loops give it. */
+function assertFreePort (ranges: readonly PortRange[], taken: TakenPort | undefined): void {
+  for (const { lo, hi } of ranges) for (let port = lo; port <= hi; port += 1) if (taken?.(port) !== true) return
+  throw noFreePort('EADDRINUSE')
+}
+
+/**
+ * A fake adapter that keeps the rule the real ones keep for the ports the broker names taken (../adapters/port-pick.ts): when every port asked for is one, it opens nothing and
+ * the bind fails as a port another program holds does. What `open` is, and so what it lands on, is the test's own.
+ */
+export const skippingTaken = {
+  bind: (open: Bind): Bind => async (ranges, signal, scope, taken) => { assertFreePort(ranges, taken); return await open(ranges, signal, scope, taken) },
+  listen: (open: Listen): Listen => async (ranges, signal, scope, taken) => { assertFreePort(ranges, taken); return await open(ranges, signal, scope, taken) },
+  listenSecure: (open: ListenSecure): ListenSecure => async (ranges, signal, scope, tls, taken) => { assertFreePort(ranges, taken); return await open(ranges, signal, scope, tls, taken) }
 }
 
 function enoent (): never {

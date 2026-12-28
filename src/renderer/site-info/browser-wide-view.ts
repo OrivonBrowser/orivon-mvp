@@ -1,6 +1,6 @@
 import { h } from '../pages/shared/dom.js'
 import type { Panel } from './browser-wide-model.js'
-import { createSwitch } from './switch.js'
+import { createSwitch } from '../pages/shared/grant-rows.js'
 import type { NodesModel, PromptModel } from './tunnels-model.js'
 
 // The drawing of what the tunnels popup adds for its two panels: the control that chooses between them, the nodes switch and the
@@ -36,7 +36,7 @@ export function renderPanelTabs (selected: Panel, names: PanelNames, onSelect: (
   return list
 }
 
-/** The switch for the IPFS and Swarm nodes, drawn like a tunnel's row without the logo. */
+/** The switch for the nodes that run on this computer, drawn like a tunnel's row without the logo. */
 export function renderNodes (nodes: NodesModel, onToggle: (next: boolean) => void): HTMLElement {
   const control = createSwitch(nodes.on, nodes.disabled, onToggle)
   control.id = 'tunnel-switch-nodes'
@@ -57,8 +57,8 @@ export function renderPrompt (prompt: PromptModel, onCancel: () => void, onProce
     list.append(h('li', { className: 'tunnel-kept-row' }, title, h('span', { className: 'tunnel-kept-via', textContent: tab.kept })))
   }
   const notice = h('div', { className: 'tunnel-notice' },
-    h('p', { className: 'tunnel-notice-text', textContent: prompt.text }),
-    list,
+    ...(prompt.installed === undefined ? [] : [h('p', { className: 'tunnel-notice-text', id: 'tunnel-prompt-installed', textContent: prompt.installed })]),
+    ...(prompt.text === '' ? [] : [h('p', { className: 'tunnel-notice-text', textContent: prompt.text }), list]),
     h('div', { className: 'staged-buttons' },
       h('button', { type: 'button', id: 'tunnel-prompt-cancel', className: 'btn-secondary', textContent: 'Cancel', onclick: onCancel }),
       h('button', { type: 'button', id: 'tunnel-prompt-proceed', className: 'btn-primary', textContent: 'Proceed', onclick: onProceed })))

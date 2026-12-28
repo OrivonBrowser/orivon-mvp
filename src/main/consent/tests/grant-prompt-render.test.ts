@@ -1,14 +1,18 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { describeCapabilityGrant, describeCapabilityPrompt, describeGrantRequest, describeInstallConsent, describeReconsent, describeRollbackChoice, formatOriginForDisplay } from '../grant-prompt-render.js'
 import { manifestWith } from '../../../broker/tests/index.test-helpers.js'
 import type { CapabilityKind, Pattern } from '../../../contracts/index.js'
+import { routeDomains, routeNothing } from '../../../protocols/tests/name-router.test-helpers.js'
+import { claimIpfsAndSwarm, releaseSchemes } from '../../../protocols/tests/package-schemes.test-helpers.js'
 
-// The prompt's hard requirement, checked directly: a narrow declaration and
-// an unlimited one are unmistakably different to look at. Every manifest
-// here is a real Manifest value (contracts/manifest.ts), not a mock of
-// this module's own input shape -- a snapshot that would pass with
-// unlimited rendered identically to narrow is exactly what the exit
-// criterion rules out.
+// A `.eth` name is the browser's own while a name resolver of `.eth` is on the integration path; a protocol address shows as written while the IPFS package's claim is in the table.
+beforeEach(() => { routeDomains('eth'); claimIpfsAndSwarm() })
+afterEach(() => { routeNothing(); releaseSchemes() })
+
+// The prompt's hard requirement, checked directly: a narrow declaration and an unlimited one are unmistakably
+// different to look at. Every manifest here is a real Manifest value (contracts/manifest.ts), not a mock of this
+// module's own input shape -- a snapshot that would pass with unlimited rendered identically to narrow is exactly
+// what the exit criterion rules out.
 
 const ORIGIN = 'https://app.example'
 
@@ -254,8 +258,9 @@ describe('formatOriginForDisplay -- the last three labels, owner decision 2026-0
     expect(formatOriginForDisplay('https://a-b-c-example-com.ipns.orivon')).toBe('ipns://...c.example.com')
   })
 
-  it('shows a .eth origin whose network is not learned as the plain origin', () => {
-    expect(formatOriginForDisplay('https://vitalik.eth')).toBe('https://vitalik.eth')
+  it('shows a .eth origin nothing is learned for as the bare name', () => {
+    expect(formatOriginForDisplay('https://vitalik.eth')).toBe('vitalik.eth')
+    expect(formatOriginForDisplay('https://a.b.c.vitalik.eth')).toBe('...c.vitalik.eth')
   })
 
   it('elides a subdomain-prefix confusable to exactly its last three labels, so the reassuring prefix does not survive alone', () => {
@@ -393,11 +398,17 @@ describe('formatOriginForDisplay -- A161: a multi-label PRIVATE hosting suffix n
     expect(displayed).toBe('https://...attacker.s3.amazonaws.com')
   })
 
-  it('the AWS regional compute suffix keeps its region label, which the old fixed cut used to drop', () => {
-    const displayed = formatOriginForDisplay('https://ec2-1-2-3-4.us-east-1.compute.amazonaws.com')
+  it.each([
+    'https://ec2-1-2-3-4.us-east-1.compute.amazonaws.com',
+    'https://attacker.s3.us-east-1.amazonaws.com',
+    'https://attacker.z13.web.core.windows.net',
+    'https://attacker.blob.core.windows.net'
+  ])('keeps the tenant label of %s', (origin) => {
+    expect(formatOriginForDisplay(origin)).toBe(origin)
+  })
 
-    expect(displayed).toContain('us-east-1')
-    expect(displayed).toBe('https://...us-east-1.compute.amazonaws.com')
+  it('keeps the tenant label of a deeper host on a listed hosting suffix', () => {
+    expect(formatOriginForDisplay('https://a.b.attacker.s3.us-east-1.amazonaws.com')).toBe('https://...attacker.s3.us-east-1.amazonaws.com')
   })
 
   it('an ORDINARY host past three labels still elides exactly as before -- this is a narrow escape hatch, not a rule change', () => {
@@ -414,7 +425,7 @@ describe('formatOriginForDisplay -- A161: a multi-label PRIVATE hosting suffix n
 describe('describeGrantRequest -- the confusable is elided everywhere the origin appears (A115)', () => {
   it('renders title and detail with the SAME elided, safe string -- never the raw confusable', () => {
     const confusable = 'https://accounts.google.com.attacker.example'
-    const manifest = manifestWith({ fs: {} })
+    const manifest = manifestWith({ fs: { quotaBytes: 4096 } })
 
     const content = describeGrantRequest(confusable, manifest, 'fs', [])
 
@@ -430,7 +441,7 @@ describe('describeGrantRequest -- the confusable is elided everywhere the origin
   })
 
   it('still renders an ordinary short origin exactly as before (no regression for the common case)', () => {
-    const manifest = manifestWith({ fs: {} })
+    const manifest = manifestWith({ fs: { quotaBytes: 4096 } })
 
     const content = describeGrantRequest(ORIGIN, manifest, 'fs', [])
 
@@ -458,7 +469,7 @@ describe('describeInstallConsent', () => {
 
     expect(content.warning).toBe(false)
     expect(content.title).toBe(ORIGIN)
-    expect(content.message).toBe('This app wants to:')
+    expect(content.message).toBe('This Web3site wants to:')
     expect(content.detail).toBe(
       'Claims to be "Test app".\n- Connect to weather.example\nhttps://app.example'
     )
@@ -468,7 +479,7 @@ describe('describeInstallConsent', () => {
     const manifest = { ...manifestWith({ net: { https: { connect: ['weather.example:443'] } } }), domain: 'weather.eth' }
 
     expect(describeInstallConsent(ORIGIN, manifest, ['https.connect']).detail).toBe(
-      'Claims to be "Test app".\nThis app names weather.eth as its home.\n- Connect to weather.example\nhttps://app.example'
+      'Claims to be "Test app".\nThis Web3site names weather.eth as its home.\n- Connect to weather.example\nhttps://app.example'
     )
     expect(describeInstallConsent('https://weather.eth', manifest, ['https.connect']).detail).not.toMatch(/as its home/)
   })
@@ -483,12 +494,12 @@ describe('describeInstallConsent', () => {
     // which one, checked below.
     expect(content.warning).toBe(true)
     expect(content.title).toBe(ORIGIN)
-    expect(content.message).toBe('This app wants to:')
+    expect(content.message).toBe('This Web3site wants to:')
     expect(content.detail).toBe(
       'Claims to be "Test app".\n' +
       '- ⚠ Unlimited network access: load anything from any website, without the browser\'s usual limits\n' +
-      '  This app can connect to any website, not just specific ones.\n' +
-      '- Store files in a private folder for this app on this device\n' +
+      '  This Web3site can connect to any website, not just specific ones.\n' +
+      '- Store files in a private folder for this site on this device\n' +
       'https://app.example'
     )
   })
@@ -506,7 +517,7 @@ describe('describeInstallConsent', () => {
 
   it('elides a confusable origin the same way describeGrantRequest does (A115), never the raw string', () => {
     const confusable = 'https://accounts.google.com.attacker.example'
-    const manifest = manifestWith({ fs: {} })
+    const manifest = manifestWith({ fs: { quotaBytes: 4096 } })
 
     const content = describeInstallConsent(confusable, manifest, ['fs'])
 
@@ -533,9 +544,9 @@ describe('describeInstallConsent', () => {
     expect(content.detail).toBe(
       'Claims to be "Test app".\n' +
       '- ⚠ Unlimited network access: load anything from any website, without the browser\'s usual limits\n' +
-      '  This app can connect to any website, not just specific ones.\n' +
+      '  This Web3site can connect to any website, not just specific ones.\n' +
       '- ⚠ Accept incoming connections on port 6881-6889\n' +
-      '  This opens a door into your device: any other computer that can reach this port -- on your network, or the internet if your router lets it in -- can connect to this app, not only computers it reached out to first.\n' +
+      '  This opens a door into your device: any other computer that can reach this port -- on your network, or the internet if your router lets it in -- can connect to this site, not only computers it reached out to first. It can also see the addresses of this computer on its networks.\n' +
       'https://app.example'
     )
   })
@@ -551,9 +562,9 @@ describe('describeInstallConsent', () => {
     expect(content.detail).toBe(
       'Claims to be "Test app".\n' +
       '- ⚠ Unlimited network access: open direct connections to any computer on the internet\n' +
-      '  This app can connect to any computer on the internet, not just specific ones.\n' +
+      '  This Web3site can connect to any computer on the internet, not just specific ones.\n' +
       '- ⚠ Unlimited network access: send data directly to any computer (used for peer-to-peer transfers and calls)\n' +
-      '  This app can send data to any computer on the internet, not just specific ones.\n' +
+      '  This Web3site can send data to any computer on the internet, not just specific ones.\n' +
       'https://app.example'
     )
   })
@@ -575,7 +586,7 @@ describe('describeInstallConsent', () => {
     expect(content.detail).toBe(
       'Claims to be "Test app".\n' +
       '- ⚠ Accepts connections and data from other computers on port 6881-6889\n' +
-      '  This opens a door into your device: any other computer that can reach these ports -- on your network, or the internet if your router lets it in -- can connect to or send data to this app, not only computers this app contacted first.\n' +
+      '  This opens a door into your device: any other computer that can reach these ports -- on your network, or the internet if your router lets it in -- can connect to or send data to this site, not only computers it contacted first. It can also see the addresses of this computer on its networks.\n' +
       'https://app.example'
     )
   })
@@ -612,12 +623,12 @@ describe('describeInstallConsent', () => {
     expect(content.detail).toBe(
       'Claims to be "Test app".\n' +
       '- ⚠ Unlimited network access: open direct connections to any computer on the internet\n' +
-      '  This app can connect to any computer on the internet, not just specific ones.\n' +
+      '  This Web3site can connect to any computer on the internet, not just specific ones.\n' +
       '- ⚠ Accepts connections and data from other computers on port 6881-6889\n' +
-      '  This opens a door into your device: any other computer that can reach these ports -- on your network, or the internet if your router lets it in -- can connect to or send data to this app, not only computers this app contacted first.\n' +
+      '  This opens a door into your device: any other computer that can reach these ports -- on your network, or the internet if your router lets it in -- can connect to or send data to this site, not only computers it contacted first. It can also see the addresses of this computer on its networks.\n' +
       '- ⚠ Unlimited network access: send data directly to any computer (used for peer-to-peer transfers and calls)\n' +
-      '  This app can send data to any computer on the internet, not just specific ones.\n' +
-      '- Store files in a private folder for this app on this device\n' +
+      '  This Web3site can send data to any computer on the internet, not just specific ones.\n' +
+      '- Store files in a private folder for this site on this device\n' +
       'https://app.example'
     )
     // Five declared capabilities collapse to four rows: listen and bind are
@@ -642,7 +653,7 @@ describe('describeInstallConsent', () => {
     expect(content.detail).toBe(
       'Claims to be "Test app".\n' +
       '- Connect to weather.example\n' +
-      '- [Already allowed] Store files in a private folder for this app on this device\n' +
+      '- [Already allowed] Store files in a private folder for this site on this device\n' +
       'https://app.example'
     )
   })
@@ -653,7 +664,7 @@ describe('describeInstallConsent', () => {
     const content = describeInstallConsent(ORIGIN, manifest, ['https.connect', 'fs'], ['https.connect'])
 
     expect(content.detail).toContain('- [Already allowed] Connect to weather.example')
-    expect(content.detail).toContain('- Store files in a private folder for this app on this device')
+    expect(content.detail).toContain('- Store files in a private folder for this site on this device')
     expect(content.detail).not.toContain('[Already allowed] Store files')
   })
 
@@ -685,15 +696,15 @@ describe('describeInstallConsent', () => {
 // not just the install prompt this lane's PR body leads with.
 describe('describeCapabilityPrompt -- shares describeInstallConsent\'s row rendering and address-last order', () => {
   it('renders the claim, then the row, then the address last', () => {
-    const manifest = manifestWith({ fs: {} })
+    const manifest = manifestWith({ fs: { quotaBytes: 4096 } })
 
     const content = describeCapabilityPrompt(ORIGIN, manifest, { fs: [] })
 
     expect(content.title).toBe(ORIGIN)
-    expect(content.message).toBe('This app wants to do more than you already allowed:')
+    expect(content.message).toBe('This Web3site wants to do more than you already allowed:')
     expect(content.detail).toBe(
       'Claims to be "Test app".\n' +
-      '- Store files in a private folder for this app on this device\n' +
+      '- Store files in a private folder for this site on this device\n' +
       'https://app.example'
     )
   })
@@ -701,12 +712,12 @@ describe('describeCapabilityPrompt -- shares describeInstallConsent\'s row rende
 
 describe('describeReconsent -- the claim and notice come first, the address last', () => {
   it('renders exactly this order (owner decision 2026-09-14)', () => {
-    const manifest = manifestWith({ fs: {} })
+    const manifest = manifestWith({ fs: { quotaBytes: 4096 } })
 
     const content = describeReconsent(ORIGIN, manifest)
 
     expect(content.title).toBe(ORIGIN)
-    expect(content.message).toBe('This app has been updated.')
+    expect(content.message).toBe('This Web3site has been updated.')
     expect(content.detail).toBe(
       'Claims to be "Test app".\n' +
       'Its code has changed. What it is allowed to do has not.\n' +
@@ -717,15 +728,15 @@ describe('describeReconsent -- the claim and notice come first, the address last
 
 describe('describeRollbackChoice -- the claim and both notices come first, the address last', () => {
   it('renders exactly this order (owner decision 2026-09-14)', () => {
-    const manifest = manifestWith({ fs: {} })
+    const manifest = manifestWith({ fs: { quotaBytes: 4096 } })
 
     const content = describeRollbackChoice(ORIGIN, manifest, '2.0.0')
 
     expect(content.title).toBe(ORIGIN)
-    expect(content.message).toBe('This app is offering an older version.')
+    expect(content.message).toBe('This Web3site is offering an older version.')
     expect(content.detail).toBe(
       'Claims to be "Test app".\n' +
-      "You've used version 2.0.0 or newer from this app before. It is now offering version 1.0.0 -- an older one.\n" +
+      "You've used version 2.0.0 or newer from this Web3site before. It is now offering version 1.0.0 -- an older one.\n" +
       'This can be a genuine rollback by the developer, or a sign that something is serving old, less secure code.\n' +
       'https://app.example'
     )
@@ -741,7 +752,7 @@ describe('ADR-0037 -- Level 4 carries no warning, on every dialog level threads 
     expect(content.warning).toBe(false)
     expect(content.message).toBe("Unlimited network access: load anything from any website, without the browser's usual limits")
     expect(content.detail).not.toContain('⚠')
-    expect(content.detail).not.toContain('This app can connect to any website')
+    expect(content.detail).not.toContain('This Web3site can connect to any website')
   })
 
   it('describeGrantRequest: unchanged at level 3, or with no level given', () => {
@@ -755,7 +766,7 @@ describe('ADR-0037 -- Level 4 carries no warning, on every dialog level threads 
   })
 
   it('describeInstallConsent: strips every warned row\'s ⚠ and explanation, keeps a narrow row\'s wording exactly', () => {
-    const manifest = manifestWith({ net: { https: { connect: ['*:*'] } }, fs: {} })
+    const manifest = manifestWith({ net: { https: { connect: ['*:*'] } }, fs: { quotaBytes: 4096 } })
 
     const content = describeInstallConsent(ORIGIN, manifest, ['https.connect', 'fs'], [], 4)
 
@@ -763,7 +774,7 @@ describe('ADR-0037 -- Level 4 carries no warning, on every dialog level threads 
     expect(content.detail).toBe(
       'Claims to be "Test app".\n' +
       "- Unlimited network access: load anything from any website, without the browser's usual limits\n" +
-      '- Store files in a private folder for this app on this device\n' +
+      '- Store files in a private folder for this site on this device\n' +
       'https://app.example'
     )
   })

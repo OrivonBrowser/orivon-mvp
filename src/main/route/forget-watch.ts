@@ -7,7 +7,9 @@ type WatchedBroker = Pick<Broker, 'onGrantsChanged'> & { readonly app: Pick<Brok
 
 /** Returns the unsubscribe. */
 export function forgetRoutesOfGoneApps (broker: WatchedBroker, routes: Pick<RouteService, 'forget' | 'hub' | 'store'>): () => void {
-  return broker.onGrantsChanged((origin) => {
+  return broker.onGrantsChanged((origin, scope) => {
+    // A code grant changing says nothing about whether the app is still here.
+    if (scope === 'code') return
     // Only an origin with an entry of its own has a route to clear: while the whole browser is on the tunnel every origin is routed, and a website the person set to off must keep that.
     if (routes.store.stateOf(origin) === undefined) return
     // A website with storage in a profile was never an app: its grants changing says nothing about its tunnel.
@@ -16,5 +18,5 @@ export function forgetRoutesOfGoneApps (broker: WatchedBroker, routes: Pick<Rout
     if (routes.hub.unreadable()) return
     if (broker.app.isRegisteredSync(origin) || broker.app.persistedAppsSync().some((app) => app.origin === origin)) return
     routes.forget(origin)
-  })
+  }, 'route-forget')
 }

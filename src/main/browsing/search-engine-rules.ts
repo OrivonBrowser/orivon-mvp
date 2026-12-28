@@ -1,10 +1,11 @@
 // What makes a person's search engine acceptable. Pure: the store and the Settings domain both ask it, so a
 // draft is judged one way whichever door it came through.
+import { INTEGRATION_LIMITS, SEARCH_KEYWORD_PATTERN } from '../../contracts/index.js'
 import { isValidSearchTemplate } from './search-engines.js'
 import type { EngineView } from './search-resolve.js'
 
 export const MAX_NAME_LENGTH = 60
-export const MAX_KEYWORD_LENGTH = 20
+export const MAX_KEYWORD_LENGTH = INTEGRATION_LIMITS.keywordLength
 export const MAX_ENGINES = 200
 
 export interface EngineDraft {
@@ -23,8 +24,8 @@ export type DraftCheck =
 // eslint-disable-next-line no-control-regex
 const CONTROL = /[\u0000-\u001f\u007f]/
 
-/** A keyword has no space and no `:`, so it can never read as a scheme or as part of an address. */
-export const isKeywordText = (text: string): boolean => /^[A-Za-z0-9._-]+$/.test(text)
+/** A keyword has no space and no `:`, so it can never read as a scheme or as part of an address: the grammar a declared engine's keyword follows too. */
+export const isKeywordText = (text: string): boolean => SEARCH_KEYWORD_PATTERN.test(text)
 
 /** `others` are the engines the draft must not collide with: every engine but the one being edited. */
 export function checkDraft (draft: EngineDraft, others: readonly EngineView[]): DraftCheck {

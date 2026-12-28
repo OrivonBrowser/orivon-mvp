@@ -1,6 +1,6 @@
 // What a program that makes a great many file calls can count on, driven from a real page over the real IPC pipe: none
 // is refused for being too many or too soon, however many are in flight, whether it names a path, works on an open
-// handle or blocks the page. And what a page that left was still waiting to open is not opened. One launch.
+// handle or blocks the page. Large writes a page waits for without giving a turn arrive. And what a page that left was still waiting to open is not opened. One launch.
 //
 // The page is a bare loopback origin made an app by the developer-only grant, so the e2e build is required:
 //   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/app-behaviours/e2e-app-file-calls-have-no-rate.test.ts
@@ -20,7 +20,7 @@ afterAll(async () => {
 it('[app:file-calls-have-no-rate] thousands of file calls, hundreds in flight, are all answered', async () => {
   const { app, chrome } = await launchShell({})
   try {
-    await grantApp(app, server.origin, appManifest('file-call-rate', { fs: { quotaBytes: 100_000 } }), [{ capability: 'fs', patterns: [] }])
+    await grantApp(app, server.origin, appManifest('file-call-rate', { fs: { quotaBytes: 20 * 1024 * 1024 } }), [{ capability: 'fs', patterns: [] }])
     const view = await visit(app, chrome, `${server.origin}/`)
     const outcome = await pageCall(server, view, async () => {
       const fs = (window as unknown as { orivon: { fs: {
@@ -68,6 +68,30 @@ it('[app:file-calls-have-no-rate] thousands of file calls, hundreds in flight, a
     expect(await readNow(), 'on another page of the site').toBe(1)
     await view.goBack()
     expect(await readNow(), 'on the page come back to').toBe(1)
+
+    // A page that writes several large files and waits for them without returning to its event loop, as a synchronous
+    // write past the blocking channel's size does: every one is sent as it was asked, so every one arrives.
+    const arrived = await pageCall(server, view, async () => {
+      const fs = (window as unknown as { orivon: { fs: {
+        writeFile: (path: string, data: Uint8Array) => Promise<void>
+        readFileSync: (path: string) => Uint8Array
+      } } }).orivon.fs
+      const size = 1024 * 1024
+      const writes = [1, 2, 3, 4, 5, 6].map(async (n) => await fs.writeFile(`d/large${n}`, new Uint8Array(size).fill(n)))
+      const seen = new Set<number>()
+      const until = performance.now() + 10_000
+      while (seen.size < writes.length && performance.now() < until) {
+        for (let n = 1; n <= writes.length; n++) {
+          try {
+            const data = fs.readFileSync(`d/large${n}`)
+            if (data.length === size && data[size - 1] === n) seen.add(n)
+          } catch { /* not there yet */ }
+        }
+      }
+      await Promise.all(writes)
+      return seen.size
+    })
+    expect(arrived, 'files seen while the page stood still').toBe(6)
 
     // A page that leaves while its opens wait in line: its files are closed once, as it goes, so none may be opened after that.
     await pageCall(server, view, async () => {

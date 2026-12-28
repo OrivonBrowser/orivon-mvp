@@ -21,7 +21,7 @@ import { shoot } from '../support/auth-support.js'
 import { clickAddressBarRetrying } from '../support/e2e-helpers.js'
 import { launchShell, QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'
 import { activeTabInfo, delay, waitFor, waitForTab } from '../support/smoke-helpers.mjs'
-import { closeTunnelList, pressAlways } from '../support/tunnel-popup.js'
+import { closeTunnelList, findTunnelList, pressAlways, tunnelListShown } from '../support/tunnel-popup.js'
 
 const SITE_NAME = 'site.socks.test'
 const CDN_NAME = 'cdn.socks.test'
@@ -63,7 +63,6 @@ const siteOrigin = (): string => `http://${SITE_NAME}:${String(decoy.port)}`
 // The fixture site is plain http, which may not be written to disk, so its profile is the in-memory one.
 const profilePartition = 'proxy-profile-memory'
 const asked = (name: string, port: number): number => socks.requests.filter((request) => request.destination === name && request.port === port).length
-const findPopup = (): Page | undefined => app.windows().find((w) => w.url().includes('/site-info/') && !w.isClosed())
 
 beforeAll(async () => {
   dir = mkdtempSync(join(tmpdir(), 'orivon-website-tunnel-e2e-'))
@@ -107,15 +106,15 @@ async function tabTitle (): Promise<string> {
 
 async function openPopover (): Promise<Page> {
   await chrome.click('#tunnel-btn')
-  expect(await waitFor(() => findPopup() !== undefined)).toBe(true)
-  const popover = findPopup() as Page
+  expect(await waitFor(async () => await tunnelListShown(app))).toBe(true)
+  const popover = findTunnelList(app) as Page
   await popover.waitForSelector('#tunnel-switch-socks5')
   return popover
 }
 
 async function closePopover (): Promise<void> {
   await chrome.click('#tunnel-btn')
-  expect(await waitFor(() => findPopup() === undefined)).toBe(true)
+  expect(await waitFor(async () => !await tunnelListShown(app))).toBe(true)
   await delay(300)
 }
 
@@ -226,7 +225,7 @@ it('[app:tunnelled-website-gets-its-own-storage] turning the tunnel off returns 
   expect(await cookies(profilePartition), 'the site\'s own storage is kept').toEqual(['kept=1'])
   expect(await waitFor(async () => await chrome.getAttribute('#tunnel-btn', 'data-tunnel') === null)).toBe(true)
   await delay(500)
-  if (findPopup() !== undefined) await closePopover()
+  if (await tunnelListShown(app)) await closePopover()
 
   // Turned on again, the site is already apart: the switch takes at once, with no notice, and the storage it kept is there.
   const on = await openPopover()

@@ -160,7 +160,8 @@ export class ImportView {
       h('p', { className: 'result-head', textContent: errorText(reason, state.from) }),
       partial === null ? null : h('p', { className: 'result-line', textContent: partial }))
     const retry = h('button', { className: 'btn', type: 'button', textContent: 'Try again', onclick: () => { state.again() } })
-    return h('div', { className: 'steps' }, banner, h('div', { className: 'btn-row start' }, retry))
+    const report = state.canReport ? h('button', { className: 'btn', type: 'button', textContent: 'Report this problem', onclick: () => { void state.report() } }) : null
+    return h('div', { className: 'steps' }, banner, h('div', { className: 'btn-row start' }, retry, report))
   }
 
   /** Up and Down move the choice like a radio group; Enter starts. */

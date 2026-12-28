@@ -1,0 +1,78 @@
+{
+  "format": "orivon-standard/1",
+  "code": "WEB3_SCORE_0_1",
+  "kind": "web3-score",
+  "title": "Web3 Score",
+  "waitWords": "your Web3 Score provider",
+  "description": "Ask the Web3 Score providers the person has on what they say about other sites.",
+  "groups": {
+    "read": {
+      "words": "See what your Web3 Score provider says about other sites",
+      "risk": 2,
+      "section": "score",
+      "learns": "the addresses of the sites you ask about",
+      "privacy": "which Web3 Score providers you have on in Integrations, and how they rate the sites you ask about"
+    }
+  },
+  "functions": {
+    "websiteScore": {
+      "group": "read",
+      "args": [
+        {
+          "name": "address",
+          "type": {
+            "kind": "string",
+            "maxLength": 2048
+          }
+        }
+      ],
+      "result": {
+        "kind": "object",
+        "fields": {
+          "provider": {
+            "kind": "nullable",
+            "of": {
+              "kind": "string",
+              "maxLength": 200
+            }
+          },
+          "level": {
+            "kind": "nullable",
+            "of": {
+              "kind": "integer",
+              "min": 1,
+              "max": 4
+            }
+          }
+        }
+      },
+      "deadlineMs": 60000,
+      "effect": "network"
+    }
+  },
+  "behaviour": {
+    "text": "websiteScore answers the provider's judged Website level, 1 to 4, for the content the address names, and the provider's own name. The address is what a page would open: ipfs://<cid>, https://<name>.eth or a bare name. A name is resolved to its content first, which a cold light client can take tens of seconds to do. It never fails because the provider could not help: no Web3 Score provider on, an address that names no content, no evaluation, a provider that is down or slow, or a name that did not resolve all answer level null. A level of 3 or 4 is answered only for a name the evaluation lists, or for the content's own address.",
+    "vectors": [
+      {
+        "fn": "websiteScore",
+        "args": [
+          5
+        ],
+        "expect": {
+          "kind": "error",
+          "code": "invalid"
+        }
+      },
+      {
+        "fn": "websiteScore",
+        "args": [
+          "not an address"
+        ],
+        "expect": {
+          "kind": "shape"
+        },
+        "live": true
+      }
+    ]
+  }
+}

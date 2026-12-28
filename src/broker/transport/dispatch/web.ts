@@ -18,7 +18,7 @@ import type { Broker } from '../../broker-contracts.js'
 import type { CallWay } from '../../route/provider.js'
 import { isWebCloseParams, isWebEvaluateParams, isWebOpenContextParams, isWebSetEmbedScriptParams } from '../ipc-validation.js'
 import type { ControlMethod } from '../ipc-validation.js'
-import { whenPageGoes } from '../page-lifetime.js'
+import { documentOf } from '../page-leaving.js'
 import type { ControlSender } from '../relay/port-transport.js'
 
 /** The `web.*` slice of `ControlMethod` -- see ./app.ts's own `AppControlMethod` for why this is derived rather than retyped. */
@@ -32,7 +32,9 @@ async function openForPage (broker: Broker, origin: string, opts: Parameters<Bro
     gone = true
     if (id !== undefined) broker.web.close(origin, { id }).catch((error: unknown) => { console.error('[broker] closing the web context of a page that went failed:', error) })
   }
-  const stopWaiting = whenPageGoes(page, end)
+  const document = documentOf(page).signal
+  document.addEventListener('abort', end, { once: true })
+  const stopWaiting = (): void => { document.removeEventListener('abort', end) }
   try {
     const context = await broker.web.openContext(origin, opts, way)
     id = context.id

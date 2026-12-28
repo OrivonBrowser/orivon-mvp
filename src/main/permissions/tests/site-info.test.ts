@@ -1,7 +1,13 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { APP, manifestWith } from '../../../broker/tests/index.test-helpers.js'
 import type { Grant } from '../../../contracts/index.js'
-import { buildSiteInfo } from '../site-info.js'
+import { ADDRESSES } from '../../../protocols/address.js'
+import { buildSiteInfo, emptySiteInfo } from '../site-info.js'
+import { routeDomains, routeNothing } from '../../../protocols/tests/name-router.test-helpers.js'
+
+// A `.eth` name is the browser's own while a name resolver of `.eth` is on the integration path.
+beforeEach(() => { routeDomains('eth') })
+afterEach(() => { routeNothing() })
 
 // The site-info popover's main page (owner reference: a Chrome-style
 // per-site permissions surface). One row per capability the MANIFEST
@@ -31,7 +37,7 @@ describe('buildSiteInfo -- capability rows', () => {
     const info = buildSiteInfo(APP, manifest, [], [], true)
 
     expect(info.capabilityRows).toEqual([
-      { capability: 'fs', on: false, canTurnOn: true, warning: false, message: 'Store files in a private folder for this app on this device', patterns: [] }
+      { capability: 'fs', on: false, canTurnOn: true, warning: false, message: 'Store files in a private folder for this site on this device', patterns: [] }
     ])
   })
 
@@ -68,6 +74,19 @@ describe('buildSiteInfo -- capability rows', () => {
     const info = buildSiteInfo(APP, manifest, [], [], true)
 
     expect(info.capabilityRows[0]).toMatchObject({ capability: 'web.context', on: false, canTurnOn: true, patterns: ['https://example.com'] })
+  })
+
+  it('the two reads of the browser each get a row of their own words, and only install.id carries the line that says what it needs', () => {
+    const manifest = manifestWith({ integrations: { list: true }, install: { id: true } })
+    const held: Grant[] = [grant({ capability: 'install.id', patterns: [] })]
+
+    const info = buildSiteInfo(APP, manifest, held, [], true)
+
+    expect(info.capabilityRows).toEqual([
+      { capability: 'integrations.list', on: false, canTurnOn: true, warning: false, message: 'See which integrations you have installed', patterns: [] },
+      { capability: 'install.id', on: true, canTurnOn: true, warning: false, message: 'Recognise this computer on this site', detail: 'Needs usage statistics to be on.', patterns: [] }
+    ])
+    expect(buildSiteInfo(APP, manifest, [], [], true).capabilityRows[1]).toMatchObject({ on: false, detail: 'Needs usage statistics to be on.' })
   })
 
   it('a manifest declaring nothing renders no capability rows', () => {
@@ -158,5 +177,22 @@ describe('buildSiteInfo -- extensionsOnSite', () => {
   it('carries whatever the caller computed straight through, never recomputing it', () => {
     const info = buildSiteInfo(APP, manifestWith({}), [], [], true, undefined, ['Ad Blocker', 'Password Manager'])
     expect(info.extensionsOnSite).toEqual(['Ad Blocker', 'Password Manager'])
+  })
+})
+
+describe('emptySiteInfo -- the heading of a page with no manifest', () => {
+  afterEach(() => { ADDRESSES.learnSchemes(() => undefined) })
+
+  it('spells a name as the address bar does: with the scheme its content was last found under, and as its origin before that', () => {
+    expect(emptySiteInfo('https://page.eth')).toMatchObject({ origin: 'https://page.eth', displayOrigin: 'page.eth' })
+    ADDRESSES.learnSchemes((name) => name === 'page.eth' ? 'ipfs' : undefined)
+    expect(emptySiteInfo('https://page.eth')).toMatchObject({ origin: 'https://page.eth', displayOrigin: 'ipfs://page.eth' })
+    expect(emptySiteInfo('https://other.eth')).toMatchObject({ displayOrigin: 'other.eth' })
+  })
+
+  it('leaves what is no website\'s origin as it is', () => {
+    ADDRESSES.learnSchemes(() => 'ipfs')
+    expect(emptySiteInfo('about:blank')).toMatchObject({ origin: 'about:blank', displayOrigin: 'about:blank' })
+    expect(emptySiteInfo('file:///tmp/a.html')).toMatchObject({ displayOrigin: 'file:///tmp/a.html' })
   })
 })

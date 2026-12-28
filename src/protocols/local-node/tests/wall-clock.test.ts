@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { movedWallClock } from '../service.js'
+import { movedWallClock } from '../wall-clock.js'
 
 describe('movedWallClock', () => {
   const clock = { now: () => ({ seconds: 1_800_000_000n, nanoseconds: 999_000_000 }), resolution: () => ({ seconds: 0n, nanoseconds: 1_000 }) }

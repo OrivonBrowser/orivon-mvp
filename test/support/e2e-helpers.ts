@@ -13,17 +13,17 @@
 import { expect } from 'vitest'
 import type { ChildProcess } from 'node:child_process'
 import { connect as netConnect } from 'node:net'
-import type { ElectronApplication } from 'playwright'
+import type { ElectronApplication, Page } from 'playwright'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { isolationCredentials } from '../../src/broker/route/socks5.js'
 import { closeElectron, APP_CLOSE_RACE_MS, profileDirOf } from './launch-electron.mjs'
-import { evaluateRetrying, findChrome, findViewShowing, waitFor, waitForChromeReady, waitForTab } from './smoke-helpers.mjs'
+import { delay, evaluateRetrying, findChrome, findViewShowing, tabViews, waitFor, waitForChromeReady, waitForTab } from './smoke-helpers.mjs'
 
 // Re-exported for a window a spec opens after launch: launchElectron has already waited for the first one.
 export { waitForChromeReady }
 import { ProtocolAddresses } from '../../src/protocols/address.js'
-import { BUILTIN_PROTOCOLS } from '../../src/protocols/builtin.js'
+import { NameRouter } from '../../src/protocols/name-router.js'
 import type { CommandId } from '../../src/main/shortcuts/commands.js'
 import { bindingOf, keyCodeOf, modifiersOf } from './key-bindings.js'
 
@@ -230,7 +230,63 @@ export async function waitForPageGlobal (view: ReturnType<typeof findChrome>, na
   await view.waitForFunction((global: string) => (globalThis as Record<string, unknown>)[global] !== undefined, name, { timeout: timeoutMs })
 }
 
+const PAGE_GONE = /Execution context was destroyed|frame was detached|has been closed/i
+
+/**
+ * Runs `fn` in the page the tab shows at `url`, looking the page up again on every try. A tab that reloads, or moves to another
+ * session, is drawn by a new view while the old one, at the same address, is still listed for a moment; an evaluate that lands in
+ * the old one ends with its context destroyed. That is the harness meeting the swap, so it tries again against the view that
+ * shows the address now. Any other error, and the end of `timeoutMs`, still fail.
+ */
+export async function evaluateInShowing<T> (app: ElectronApplication, chrome: ReturnType<typeof findChrome>, url: string, fn: () => T | Promise<T>, timeoutMs = 8_000): Promise<T> {
+  const deadline = Date.now() + timeoutMs
+  for (;;) {
+    const view = findViewShowing(app, chrome, url) as ReturnType<typeof findChrome> | undefined
+    if (view !== undefined && !view.isClosed()) {
+      try {
+        return await Promise.race([
+          view.evaluate(fn),
+          delay(Math.max(0, deadline - Date.now())).then(() => { throw new Error(`evaluateInShowing: the page showing ${url} did not answer within ${String(timeoutMs)}ms`) })
+        ])
+      } catch (error) {
+        if (!PAGE_GONE.test(String(error))) throw error
+      }
+    }
+    if (Date.now() >= deadline) throw new Error(`evaluateInShowing: no page showing ${url} answered within ${String(timeoutMs)}ms`)
+    await delay(50)
+  }
+}
+
 let asPageCounter = 0
+
+/** The first line of a script `asPage` serves: it names the call, so a server that is asked for several scripts at once hands each its own (`asPageScripts`). */
+const AS_PAGE_FIRST_LINE = /^\/\/ asPage (\S+)\n/
+/** How many scripts a server keeps, the oldest dropped: a library that polls over the page makes one call every few hundred milliseconds. */
+const AS_PAGE_SCRIPTS_KEPT = 512
+
+/**
+ * Where a fixture server keeps the script `asPage` gives its `serve` hook. One slot for the server is enough for calls that follow one another, and wrong for calls
+ * that overlap, which a library polling over the page and a spec's own read make: the browser fetches the script a call added when the network gets to it, and by then
+ * the next call has replaced it, so the first call runs the second's script, its own marker is never set and it waits out its 30 s. Each script is kept under its call's
+ * marker, which the request for it names (`?asPage=<marker>`); a request that names none, or one this server has no script for, gets the latest script.
+ */
+export function asPageScripts (): { readonly set: (js: string) => void, readonly read: (requestUrl: string | undefined) => string } {
+  const byMarker = new Map<string, string>()
+  let latest = ''
+  return {
+    set: (js) => {
+      latest = js
+      const marker = AS_PAGE_FIRST_LINE.exec(js)?.[1]
+      if (marker === undefined) return
+      byMarker.set(marker, js)
+      if (byMarker.size > AS_PAGE_SCRIPTS_KEPT) byMarker.delete(byMarker.keys().next().value as string)
+    },
+    read: (requestUrl) => {
+      const marker = new URL(requestUrl ?? '/', 'http://localhost').searchParams.get('asPage')
+      return (marker === null ? undefined : byMarker.get(marker)) ?? latest
+    }
+  }
+}
 
 /**
  * Runs `fn` as a script the PAGE itself loaded (a real `<script src>` at a
@@ -243,7 +299,8 @@ let asPageCounter = 0
  * the SAME origin `view` is currently showing) return whatever text this
  * call last gave it -- the individual fixture servers differ too much to
  * share one HTTP implementation, so only the calling convention is shared
- * here.
+ * here. A server that may be asked for two calls at once keeps each script
+ * under its call's marker (`asPageScripts`), which the URL asked names.
  *
  * `fn` is SERIALISED (`Function.prototype.toString()`) and re-evaluated
  * fresh in the page: it may use `window.orivon` (or any other page global)
@@ -262,7 +319,8 @@ export async function asPage<T> (
   ...args: readonly unknown[]
 ): Promise<T> {
   const marker = `__orivonAsPage${asPageCounter++}`
-  serve(`(async () => {
+  serve(`// asPage ${marker}
+(async () => {
     try {
       const fn = (${fn.toString()})
       const result = await fn(${args.map((a) => JSON.stringify(a)).join(', ')})
@@ -281,7 +339,7 @@ export async function asPage<T> (
     script.src = url + (url.includes('?') ? '&' : '?') + 'asPage=' + encodeURIComponent(marker)
     document.head.appendChild(script)
   }, { url: scriptUrl, marker })
-  await view.waitForFunction((m: string) => (window as unknown as Record<string, unknown>)[m] !== undefined, marker, { timeout: 30_000 })
+  await view.waitForFunction((m: string) => (window as unknown as Record<string, unknown>)[m] !== undefined, marker, { timeout: 30_000, polling: 50 })
   const outcome = await view.evaluate((m: string) => (window as unknown as Record<string, unknown>)[m], marker) as
     { ok: true, result: T } | { ok: false, name?: string, message?: string, code?: string }
   if (!outcome.ok) {
@@ -293,8 +351,13 @@ export async function asPage<T> (
   return outcome.result
 }
 
-/** Every fixture `.eth` name a spec serves from IPFS: once the page has loaded it is shown under `ipfs://`. */
-const ADDRESSES_ON_IPFS = new ProtocolAddresses(BUILTIN_PROTOCOLS)
+/**
+ * Every fixture name a spec serves from IPFS: once the page has loaded it is shown under `ipfs://`. The browser serves a top-level domain through the rows of the resolvers it
+ * carries (no descriptor of core names `.eth`, `.og` or `.wei`), so the table this address model reads has one resolver row on for each, as the browser's has once its packets are added.
+ */
+const NAMES_ON_ROWS = new NameRouter()
+NAMES_ON_ROWS.setGroups(['.eth', '.og', '.wei'].map((key) => ({ key, rows: [{ kind: 'integration' as const, id: 'resolver', state: 'on' as const }] })))
+const ADDRESSES_ON_IPFS = new ProtocolAddresses([], NAMES_ON_ROWS)
 ADDRESSES_ON_IPFS.learnSchemes(() => 'ipfs')
 
 /** The address the bar shows for `url` once a page served from IPFS has loaded: a `.eth` name under `ipfs://`. */
@@ -302,12 +365,31 @@ export function shownOnIpfs (url: string): string {
   return ADDRESSES_ON_IPFS.displayUrl(url)
 }
 
+/**
+ * How many windows the shell has: the chrome and its tabs. An integration's host is a hidden web contents the pool starts when a call reaches it, which Playwright lists among the windows too,
+ * and a fresh profile has some at once (the Wallet System asks each address list of the wallet package to describe itself, and the package's Account makes its first account), so a host is no window of the shell.
+ */
+export async function shellWindowCount (app: ElectronApplication): Promise<number> {
+  const hosts = await hostUrls(app)
+  return app.windows().filter((page) => !hosts.includes(page.url())).length
+}
+
+/** The URLs of the integration hosts the pool has started. */
+const hostUrls = async (app: ElectronApplication): Promise<string[]> =>
+  await app.evaluate(() => (globalThis as unknown as { __orivonDevIntegrationHosting?: { hosts: () => ReadonlyArray<{ url: string }> } }).__orivonDevIntegrationHosting?.hosts().map((host) => host.url) ?? [])
+
+/** The pages that are tabs of the window `chrome` is in: `tabViews`, with no integration host among them (see `shellWindowCount`). */
+export async function shellTabViews (app: ElectronApplication, chrome: Page): Promise<Page[]> {
+  const hosts = await hostUrls(app)
+  return (tabViews(app, chrome) as Page[]).filter((page) => !hosts.includes(page.url()))
+}
+
 export async function navigateToFixture (
   app: ElectronApplication,
   url: string,
   expectedTitle: string
 ): Promise<ReturnType<typeof findChrome>> {
-  await waitFor(() => app.windows().length === 2)
+  await waitFor(async () => await shellWindowCount(app) === 2)
   const chrome = findChrome(app)
   await waitForAddressBarStable(chrome)
   await clickAddressBarRetrying(chrome, url)

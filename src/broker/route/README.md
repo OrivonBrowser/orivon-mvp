@@ -4,7 +4,7 @@
 carried. [`provider.ts`](provider.ts) is `RouteProvider`: open a TCP stream to `host:port` (the
 name unresolved), and optionally carry UDP and resolve names, and say how long opening one connection may take (`dialBudgetMs`, in place of the direct dial's 30 s). [`socks5.ts`](socks5.ts) is the
 provider for a SOCKS5 proxy, over the `socks` package. [`socks5-probe.ts`](socks5-probe.ts) asks a proxy for its greeting and opens nothing through it (the
-Settings page's Test). [`proxy-upstream.ts`](proxy-upstream.ts) opens one connection through a proxy the system names (HTTP or HTTPS by `CONNECT`, SOCKS5, SOCKS4), or straight to the address where the system sends it outside any, and says whether the next address, the next proxy or neither is worth a try: the name relay in main and the local nodes use it, no app does. [`proxy-authorization.ts`](proxy-authorization.ts) reads what such a proxy asks a sign-in with and makes the header that answers it, Basic or Digest (pure). [`onion.ts`](onion.ts) says what an onion address is and why a route that is not Tor refuses one (pure). [`table.ts`](table.ts) turns the proxy a
+Settings page's Test). [`proxy-upstream.ts`](proxy-upstream.ts) opens one connection through a proxy the system names (HTTP or HTTPS by `CONNECT`, SOCKS5, SOCKS4), by address or by a checked name, or straight to the address where the system sends it outside any, and says whether the next address, the next proxy or neither is worth a try: the name relay in main and the network nodes use it, no app does. [`proxy-authorization.ts`](proxy-authorization.ts) reads what such a proxy asks a sign-in with and makes the header that answers it, Basic or Digest (pure). [`table.ts`](table.ts) turns the proxy a
 person set for an app into `routeFor(key)`. [`routed-socket.ts`](routed-socket.ts) and
 [`routed-secure.ts`](routed-secure.ts) open a plain and a TLS stream through a route in the shape
 the broker hands an app.
@@ -15,11 +15,17 @@ machine, nothing is dialled directly, and T20 is not asked, because the route is
 What the route cannot carry is refused, never sent direct: `denied` when the provider has no
 such operation (a provider without UDP), `unreachable` when the far end refuses it (a SOCKS5 server
 that refuses UDP ASSOCIATE). Any other failure inside the route is `unreachable` too.
+One kind of datagram is still carried where no datagram channel can be opened: a DNS question to a
+public address, port 53, asked of that address over one of the route's own streams (DNS over TCP,
+[`dns-questions.ts`](dns-questions.ts)), its answer read as a datagram from the address asked. A
+proxy that accepts UDP ASSOCIATE and then drops every datagram is not told apart from one that
+carries them, so its questions get no answer.
 `listen` and `udp.bind` are allowed with scope `local` and `denied` with scope `network`: a route gives no address others can reach. The grant checks are the ones an unrouted
 app has, with one difference: a hostname is matched by name
 ([`../policy/connect-routed.ts`](../policy/connect-routed.ts)), because the address it points to is
 the proxy's to choose, so what a name that points into the local network reaches is the proxy's
-decision. The paths are in
+decision. A name only a private network answers for (a single label, `.local`, `.internal`, `.lan` and the
+like) is the exception: a wildcard does not reach it, only a pattern that writes it out. The paths are in
 [`../capabilities/`](../capabilities/); the broker option is `CreateBrokerOptions.routeFor`.
 
 **Which route a call takes** depends on the page that makes it as well as on its origin: main names the way of the page
@@ -29,7 +35,7 @@ What the call opens keeps its way: each datagram asks again with it, and
 socket, which `HandleTable.dropRerouted` then closes.
 
 **What it depends on.** [`../broker-contracts.ts`](../broker-contracts.ts) (types),
-[`../errors.ts`](../errors.ts), [`../io-errors.ts`](../io-errors.ts),
+[`../errors.ts`](../errors.ts), [`../io-errors.ts`](../io-errors.ts), [`../policy/address.ts`](../policy/address.ts),
 [`../adapters/`](../adapters/) for the stream wrappers and the TLS handshake, `node:net`,
 `node:tls`, `node:dgram`, `node:crypto` and the `socks` package.
 

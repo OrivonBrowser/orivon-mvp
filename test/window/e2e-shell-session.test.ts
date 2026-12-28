@@ -8,7 +8,7 @@
 import { afterAll, expect, it } from 'vitest'
 import { assertNoElectronSurvivors, launchElectron } from '../support/launch-electron.mjs'
 import { findChrome, HERMETIC_RESOLVER, tabIds, waitFor, waitForTab } from '../support/smoke-helpers.mjs'
-import { closeElectronApp, runPhase } from '../support/e2e-helpers.js'
+import { closeElectronApp, runPhase, shellWindowCount } from '../support/e2e-helpers.js'
 
 afterAll(async () => {
   expect(await assertNoElectronSurvivors()).toEqual([])
@@ -22,7 +22,7 @@ it('the chrome view runs in the dedicated shell partition, never the default ses
     app = await launchElectron({ appPath: '.', args: [HERMETIC_RESOLVER] })
 
     await runPhase('shell view partition isolation', async (check) => {
-      const windowsReady = await waitFor(() => (app as NonNullable<typeof app>).windows().length === 2)
+      const windowsReady = await waitFor(async () => await shellWindowCount(app as NonNullable<typeof app>) === 2)
       check('the shell reaches its launch-time window count', windowsReady)
 
       const chrome = findChrome(app as NonNullable<typeof app>)

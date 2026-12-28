@@ -1,6 +1,6 @@
 // Extension shortcuts end to end: a manifest's suggested keys are bound when
 // free and reach the extension through the shortcut dispatcher, `_execute_action`
-// opens the popup, Orivon's own keys always win, and orivon://extensions/shortcuts
+// opens the popup, Orivon's own keys always win, and the Keyboard shortcuts tab of Extensions in orivon://settings/integrations
 // lists, records, moves and clears them with the choice kept across a relaunch.
 //
 // Fixtures: test/apps/extensions/commands/ (`_execute_action` Ctrl+Shift+Y with a
@@ -19,7 +19,7 @@ import { assertNoElectronSurvivors, closeElectron, launchElectron, profileDirOf 
 import { activeTabInfo, delay, evaluateRetrying, findChrome, HERMETIC_RESOLVER, tabIds, waitFor } from '../support/smoke-helpers.mjs'
 import { keyCapsOf, navigateToFixture, pressBinding, pressCommand, pressKey } from '../support/e2e-helpers.js'
 import { seedFixture } from '../support/extensions-fixtures.js'
-import { openExtensionPage, rpc, waitRecovered } from './extensions-e2e-helpers.js'
+import { EXTENSIONS_PAGE_URL, openExtensionPage, rpc, waitForExtensionsPage, waitRecovered } from './extensions-e2e-helpers.js'
 
 const TEST_TIMEOUT_MS = 180_000
 const SHOTS = process.env['ORIVON_SHOTS_DIR']
@@ -108,12 +108,9 @@ async function stopWorkers (app: ElectronApplication, wc: number): Promise<void>
   }, wc)
 }
 
-const extensionsPage = (app: ElectronApplication): Page | undefined => app.windows().find((w) => w.url().startsWith('orivon://extensions'))
-
 async function openShortcutsPage (app: ElectronApplication, chrome: Page): Promise<Page> {
   await chrome.evaluate(() => { (window as unknown as { orivonShell: { runCommand: (id: string) => void } }).orivonShell.runCommand('extensions.open') })
-  expect(await waitFor(() => extensionsPage(app) !== undefined)).toBe(true)
-  const page = extensionsPage(app) as Page
+  const page = await waitForExtensionsPage(app)
   await page.locator('.tab-btn', { hasText: 'Keyboard shortcuts' }).click()
   await page.waitForSelector('.sc-card, .empty-state')
   return page
@@ -130,7 +127,7 @@ const capsOf = async (row: ReturnType<Page['locator']>): Promise<string[]> => aw
 async function record (app: ElectronApplication, page: Page, text: string, binding: string): Promise<void> {
   await rowFor(page, text).locator('.sc-change').click()
   await page.waitForSelector('.sc-field')
-  await pressBinding(app, 'orivon://extensions', binding)
+  await pressBinding(app, EXTENSIONS_PAGE_URL, binding)
 }
 
 it('binds suggested keys, runs them through the dispatcher, and lets the shortcuts page change, move and clear them', async () => {
@@ -201,7 +198,7 @@ it('binds suggested keys, runs them through the dispatcher, and lets the shortcu
     await rowFor(page, 'Mark the current tab').locator('.sc-change').click()
     await page.waitForSelector('.sc-field')
     await shoot(page, 'recording')
-    await pressBinding(app, 'orivon://extensions', MARK_RECORDED)
+    await pressBinding(app, EXTENSIONS_PAGE_URL, MARK_RECORDED)
     expect(await waitFor(async () => (await capsOf(rowFor(page, 'Mark the current tab'))).join('+') === keyCapsOf(MARK_RECORDED).join('+'))).toBe(true)
     expect(await shortcutOf(app, rpcWc, 'mark')).toBe(`${CTRL}+Shift+U`)
     // The extension hears of the change.

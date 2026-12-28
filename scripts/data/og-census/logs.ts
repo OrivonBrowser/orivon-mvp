@@ -1,4 +1,4 @@
-import type { Log } from '../../../src/protocols/og/chain.js'
+import type { Log } from '../../../src/packages/og/integration/chain.js'
 import type { CutChain, WideFilter } from './rpc.js'
 
 // A log query over a stretch of millions of blocks, asked as ranges the nodes answer: few give more than 10,000 blocks, and a range

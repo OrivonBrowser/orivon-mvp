@@ -20,7 +20,7 @@ import type { AddressInfo } from 'node:net'
 import type { ElectronApplication } from 'playwright'
 import { assertNoElectronSurvivors, launchElectron } from '../support/launch-electron.mjs'
 import { ABSENCE_SETTLE_MS, delay, findChrome, findViewShowing, HERMETIC_RESOLVER, tabIds, waitFor } from '../support/smoke-helpers.mjs'
-import { APP_CLOSE_RACE_MS, clickAddressBarRetrying, closeElectronApp, runPhase, waitForAddressBarStable } from '../support/e2e-helpers.js'
+import { APP_CLOSE_RACE_MS, clickAddressBarRetrying, closeElectronApp, runPhase, waitForAddressBarStable, shellWindowCount } from '../support/e2e-helpers.js'
 import { answerQuestion, noNativeDialogs, stubNativeDialogs, waitQuestion } from '../support/question-support.js'
 
 afterAll(async () => {
@@ -70,7 +70,7 @@ it('[app:consent-question-holds-the-page] holds a page where it is while its que
       app = await launchElectron({ appPath: '.', args: [HERMETIC_RESOLVER] })
       const running = app
       await stubNativeDialogs(running)
-      await waitFor(() => running.windows().length === 2)
+      await waitFor(async () => await shellWindowCount(running) === 2)
       const chrome = findChrome(running)
       await waitForAddressBarStable(chrome)
 

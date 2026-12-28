@@ -3,102 +3,124 @@
 // reply that never comes is the failure to expect, so every request has a
 // deadline on the shell's side.
 
-import type { ContentRoot, PointerStep } from '../resolution/records.js'
+import type { ContentIdentity, ContentRoot, NameRecord, PointerStep, RecordType } from '../resolution/records.js'
 import type { DdocReport, ServedFrom } from '../resolution/providers.js'
-import type { LocalNodeState } from '../local-node/protocol.js'
-import type { ResolutionFailure } from '../resolution/records.js'
-import type { LightClientFailure } from './light-client/helios-errors.js'
-import type { ServerCounts } from './light-client/server-tally.js'
+import type { LoadRow } from '../resolution/load-order.js'
+import type { HeldTransport } from '../resolution/walk.js'
+import type { NameOutcome } from '../name-outcome.js'
+import type { GatherCall, GatherConfig, GatherFailure, GatherRecordType } from './gather-protocol.js'
+import type { DnslinkValuesAnswer, NameRecordsAnswer, PublisherRequest } from './name-owner-protocol.js'
+import type { CodeCallMessage, CodeCancelMessage, CodeReply, CodeReplyMessage } from './code-call-protocol.js'
+import type { NameOutcomeRequest, NamePathsMessage, NameResolverConfig, NameResolversMessage, NamesCode, RequestsCarriedMessage } from './name-resolver-protocol.js'
+import type { CanonicalAnswer, CanonicalRequest, ProtocolSchemeConfig, ProtocolSchemesMessage } from './scheme-claim-protocol.js'
+import type { TunnelAnsweredConfig, TunnelAnsweredMessage, TunnelForgottenMessage } from './tunnel-answered-protocol.js'
+import type { TunnelRoute } from './tunnel-routes.js'
+import type { ProtocolCallMessage, ProtocolCancelMessage, ProtocolReplyMessage } from './protocol-call-protocol.js'
+import type { RelayFromHost, RelayToHost } from './relay-protocol.js'
+import type { LoadProgressNotice, SourceHeldNotice } from './load-notices-protocol.js'
+import type { CallProgressMessage } from './call-progress-protocol.js'
+import type { AddressAnswer, AddressLookupAsk, ProxyAnswer, ProxyLookupAsk } from './address-lookup-protocol.js'
 
-/** A beacon block root, as a checkpoint must be: Helios, handed anything else, silently uses one compiled into it, about a year old. */
-export const BLOCK_ROOT_PATTERN = /^0x[0-9a-f]{64}$/
+export * from './gather-protocol.js'
+export * from './code-call-protocol.js'
+export * from './name-owner-protocol.js'
+export * from './name-resolver-protocol.js'
+export * from './scheme-claim-protocol.js'
+export * from './protocol-call-protocol.js'
+export * from './tunnel-answered-protocol.js'
+export * from './tunnel-routes.js'
+export * from './relay-protocol.js'
+export * from './load-notices-protocol.js'
+export * from './call-progress-protocol.js'
+export * from './address-lookup-protocol.js'
 
-/** The tunnels a website can have: Nym, or the person's own SOCKS5 proxy. */
-export type TunnelRoute = 'nym' | 'socks5'
+/** The longest URL a pointer may carry, as a browser's own address limit is. */
+export const MAX_POINTER_URL = 2048
+/** The longest source or row identifier a message may carry: the longest id a load-order row can have. */
+export const MAX_SOURCE_ID = 512
+/** The longest name a source may be given in a mount's provenance. */
+export const MAX_SOURCE_NAME = 120
+/** The longest message a source failure may carry: a producer clamps to it, or main refuses the whole reply. */
+export const MAX_SOURCE_MESSAGE = 1024
+
+/** `text` clipped to `MAX_SOURCE_MESSAGE`, which a reply carrying a longer reason is refused for by main. */
+export function clipMessage (text: string): string {
+  return text.length > MAX_SOURCE_MESSAGE ? `${text.slice(0, MAX_SOURCE_MESSAGE - 1)}…` : text
+}
+/** A version a row names for its mount sits inside the entity tag of the page, and main shows nothing of it but whether there is one: printable ASCII of at most 128 characters, and neither a space nor the quote that ends the tag. */
+export const VERSION_TEXT = /^[\x21\x23-\x7e]{1,128}$/
+/** The most failed sources a served-from may list. */
+export const MAX_SOURCE_FAILURES = 64
+/** The most rows a mount's provenance may list. */
+export const MAX_LOAD_ROWS = 64
+/** The most files one mount's cross-check compares with a second source, the most differing paths its report names, and the longest path it keeps. */
+export const MAX_CROSS_CHECKS = 200
+export const MAX_CROSS_CHECK_DIFFERED = 16
+export const MAX_CROSS_CHECK_PATH = 512
+/** The most bytes a read for a principal's code hands back. */
+export const MAX_CODE_READ_BYTES = 4 * 1024 * 1024
+/** The longest content type a file read for a page may carry, as `DATA_GATHERING_0_1` declares it. */
+export const MAX_CONTENT_TYPE = 128
+/** The longest host name a request names: a DNS name is at most 253 characters. */
+export const MAX_HOST_CHARS = 253
+/** What a name's records answer may hold: the records, the longest value and protocol, and the longest name of the node that answered. */
+export const MAX_NAME_RECORDS = 16
+export const MAX_NAME_RECORD_VALUE = 2048
+export const MAX_NAME_PROTOCOL = 32
+export const MAX_ANSWERED_BY = 80
 
 /**
  * How a request's fetches leave this process. `direct`: Electron's `net`, outside the tunnel unless the whole browser is on
- * it. `nym` and `socks5`: a website in that tunnel's profile, which only that profile's front carries
+ * it. Any other route is a tunnel (`TunnelRoute`): a website in that tunnel's profile, which only that profile's front carries
  * (`HostConfig.profileFronts`).
  */
 export type FetchRoute = 'direct' | TunnelRoute
 
-export interface LightClientConfig {
-  /** Asked in order: a request that fails or errors goes to the next. */
-  readonly executionRpcs: readonly string[]
-  /** Asked before those for logs and for a transaction by its hash, and for nothing else. Absent: none, as when the person named their own. */
-  readonly logRpcs?: readonly string[]
-  readonly consensusRpc: string
-  /** Beacon servers asked, in order, when `consensusRpc` gives no usable answer. Absent: none, as when the person named their own. */
-  readonly consensusFallbackRpcs?: readonly string[]
-  /** `consensusRpc` was found unreachable lately: it is asked after the others until it answers the request that tries it again. */
-  readonly consensusSilent?: true
-  /** `consensusRpc` was found lately to stop part way through a long answer: only what is short is asked of it. */
-  readonly consensusCut?: true
-  /** A finalized beacon block root, chosen by the shell. */
-  readonly checkpoint: string
-  /**
-   * Of the addresses above, those the person named that are on this computer or their home network (`localhost`, or a loopback or
-   * private address literal). They are reached by `local-rpc-fetch.ts` and by nothing else, never through a proxy or a tunnel; the host
-   * checks each is such a literal and refuses to start the client if one is not, or if a local address above is missing from here.
-   */
-  readonly localEndpoints?: readonly string[]
-  /** Whether the execution servers, and the consensus server, are the person's own and not Orivon's (the person's replace Orivon's, they are never added to them). Absent: Orivon's. */
-  readonly ownServers?: { readonly execution: boolean, readonly consensus: boolean }
-  /** How far this computer's clock is behind the servers', negative when ahead, as main measured it for the checkpoint; the host's own measurements replace it. Absent: nothing was measured, or the clock is right. */
-  readonly clockLeadMs?: number
+/**
+ * The header the shell stamps on a request of a site that holds a broad grant the person has not confirmed for a server's files: its
+ * value lists the transports (`https`, `http` and `node`, in that order, comma-joined) over which the host then fetches nothing from a source it cannot check.
+ * Set or stripped on every request of a session, like the load-from header.
+ */
+export const HOLD_UNCHECKED_HEADER = 'x-orivon-hold-unchecked'
+
+/**
+ * The header the shell stamps on a request of a site that keeps data in this browser (cookies, local storage, IndexedDB, caches), with the
+ * value `1`: the host then offers a plain `http` row nothing can check instead of fetching from it. Set or stripped on every request.
+ */
+export const SITE_DATA_HEADER = 'x-orivon-site-data'
+
+/**
+ * The header the shell stamps on a request of a tab that is in the scope of a scheme a site serves for the pages it opens, to a host of that scheme:
+ * its value is the opaque token of the scope, which the host hands back with each call to the row. Set or stripped on every request, so no page can name a scope.
+ */
+export const PROTOCOL_SCOPE_HEADER = 'x-orivon-protocol-scope'
+/** What a scope token looks like: the host passes on only a value of this shape, and main takes a call to a row only with a live token. */
+export const PROTOCOL_SCOPE_TOKEN = /^[A-Za-z0-9_-]{22}$/
+
+/** The fragment of the page's own address the Add to browser link of the page a load outside every scope gets goes to, and the shell reads. */
+export const ADD_TO_BROWSER_FRAGMENT = 'orivon-add-to-browser'
+
+/** The longest web server (`host:port`) a held-source notice may name. */
+export const MAX_HELD_SERVER = 261
+
+/** The most sources installed integrations may bring that the host loads through, and the longest name one is shown under. */
+export const MAX_ENDPOINT_SOURCES = 32
+export const MAX_ENDPOINT_SOURCE_NAME = 80
+
+/**
+ * A source an installed integration brought that is loaded by asking a server: the `endpoint` its declaration names, for a record type a reader that checks every block (`readerChecks`) may ask servers for,
+ * which is not a type read from a node alone (`readsFromNodeOnly`). That reader checks every block it gets, so the server is trusted for availability only.
+ */
+export interface EndpointSource {
+  /** The row of the load order it is: the registry's id for it (`<origin>#<declarationId>`, and `@<record type>` when its declaration lists several). Any id the load order accepts fits `MAX_SOURCE_ID`, since a reply names the row. */
+  readonly row: string
+  /** The record type the server is asked for. */
+  readonly record: string
+  /** An `https:` origin; the host checks it again before every request (`endpoint-fence.ts`). */
+  readonly endpoint: string
+  /** The name the person reads for the row, from the declaration. */
+  readonly name: string
 }
-
-/** A mount needs the local node `node` (a kind's name): main starts it if it is not running. */
-export interface NodeWanted { readonly type: 'node-wanted', readonly node: string }
-/** What main says the local node `node` is doing, as its answer to `node-wanted` and whenever it changes. */
-export interface NodeNotice { readonly type: 'node', readonly node: string, readonly state: LocalNodeState['state'], readonly reason?: string }
-
-/** Headers as the pairs they were sent in, so one sent twice stays twice. */
-export type HeaderPairs = ReadonlyArray<readonly [string, string]>
-
-/** The most header pairs one relayed head or request may carry, and the most bytes one pair may: both sides check the other's message against them. */
-export const MAX_RELAYED_HEADERS = 256
-export const MAX_RELAYED_HEADER_BYTES = 16 * 1024
-
-/** Whether `value` is a list of at most `MAX_RELAYED_HEADERS` name and value pairs of strings, none longer than `MAX_RELAYED_HEADER_BYTES`. */
-export function isHeaderPairs (value: unknown): value is HeaderPairs {
-  return Array.isArray(value) && value.length <= MAX_RELAYED_HEADERS && value.every((pair) => Array.isArray(pair) && pair.length === 2 && typeof pair[0] === 'string' && typeof pair[1] === 'string' && pair[0].length + pair[1].length <= MAX_RELAYED_HEADER_BYTES)
-}
-
-/** The largest piece of a body the shell sends in one message. */
-export const RELAY_CHUNK_BYTES = 128 * 1024
-/** The bytes the shell may have sent that the host has not yet said it wrote to the socket, per request: a file larger than this never piles up in the host. */
-export const RELAY_WINDOW_BYTES = 512 * 1024
-/** The requests handed to the shell that are unanswered at once, on either side; a further one is refused. */
-export const MAX_RELAYS = 256
-
-/** A request for a host the shell serves from a copy it keeps, as the host read it. The shell answers it with `relay-head`, `relay-body` and `relay-end`, or `relay-error`. */
-export interface RelayRequest { readonly type: 'relay-request', readonly id: number, readonly method: string, readonly url: string, readonly headers: HeaderPairs }
-/** The client of request `id` left: the shell stops answering it. */
-export interface RelayAbort { readonly type: 'relay-abort', readonly id: number }
-/** The socket took `bytes` more of request `id`'s body: the shell may send that much more. */
-export interface RelayWrote { readonly type: 'relay-wrote', readonly id: number, readonly bytes: number }
-export type RelayFromHost = RelayRequest | RelayAbort | RelayWrote
-
-/** The shell's answer to a request it was handed: the head, then the body in pieces of at most `RELAY_CHUNK_BYTES`, then the end; or an error, which fails the client's load. */
-export type RelayToHost =
-  | { readonly type: 'relay-head', readonly id: number, readonly status: number, readonly headers: HeaderPairs }
-  | { readonly type: 'relay-body', readonly id: number, readonly chunk: Uint8Array }
-  | { readonly type: 'relay-end', readonly id: number }
-  | { readonly type: 'relay-error', readonly id: number, readonly message: string }
-
-/** The host asks main for the addresses of `host` as the name relay finds them, to judge a CCIP-Read gateway before it reads it. Main answers with `address-answer`. */
-export interface AddressLookupAsk { readonly type: 'address-lookup', readonly id: number, readonly host: string }
-
-/** What main found for `address-lookup` `id`: the addresses, `none` while no relay runs (the host looks the name up as it always did), or `refused` when the relay could not (the host fails the check, and looks nothing up). */
-export type AddressAnswer =
-  | { readonly type: 'address-answer', readonly id: number, readonly kind: 'addresses', readonly addresses: readonly string[] }
-  | { readonly type: 'address-answer', readonly id: number, readonly kind: 'none' }
-  | { readonly type: 'address-answer', readonly id: number, readonly kind: 'refused' }
-
-/** The most addresses one answer may carry: a name with more is refused, never cut, since the check judges every one. */
-export const MAX_ANSWERED_ADDRESSES = 32
 
 /**
  * The origins the shell serves from a copy it keeps, whole each time: a request for one of their hosts is handed to the shell.
@@ -110,190 +132,270 @@ export interface ShellServes {
   readonly seq?: number
 }
 
-export interface HostConfig {
+export interface HostConfig extends NameResolverConfig, ProtocolSchemeConfig, TunnelAnsweredConfig {
   readonly port: number
-  /** Undefined when the light client does not run: every `.eth` and `.og` name then fails closed. */
-  readonly lightClient: LightClientConfig | undefined
-  /** Why it does not run, in words for the error page. */
-  readonly lightClientOff?: string
-  /** When the reason in `lightClientOff` may have passed, in epoch ms; absent when it does not pass by itself. */
-  readonly lightClientOffRetryAt?: number
-  readonly gateways: readonly string[]
-  /** Which of `gateways` main found to have no proxy configured, as of this
-   * host's start (`main/verifier/proxy-check.ts`) -- the DNS-tamper
-   * fallback (`dns-fallback.ts`) reaches one of these directly only after
-   * Electron's own `net.fetch` fails it AND the system resolver disagrees
-   * with a DoH one; every other gateway, and every other kind of failure,
-   * still goes through `net.fetch` alone. Empty turns the fallback off
-   * entirely. */
-  readonly unproxiedGateways: readonly string[]
+  /**
+   * The loopback port of each tunnel's listener, beside `port`, which is the host's own road's. A front on a tunnel splices a connection to the listener of its own tunnel, so the route
+   * of a request is the one its connection arrived on. A tunnel with no port here has no listener. 0 is a port the system chooses, which a test asks the running host for.
+   */
+  readonly routePorts?: Readonly<Partial<Record<TunnelRoute, number>>>
+  /** The run's key, which a connection to any of those listeners starts with (`serve/route-listeners.ts`). Absent: every connection is taken, as a test's host does. */
+  readonly listenerKey?: string
+  /** What the person calls each tunnel, for the lines that say which one a load waits on. A key with no name is a tunnel that is gone. */
+  readonly tunnelNames?: Readonly<Partial<Record<TunnelRoute, string>>>
+  /** The person's order of sources and what each does. Absent: the order a new profile starts with (`DEFAULT_LOAD_ORDER`). */
+  readonly loadOrder?: readonly LoadRow[]
   /** Whether main found NO proxy configured for the default session, as of
-   * this host's start (`main/verifier/proxy-check.ts`) -- a snapshot, like
-   * `unproxiedGateways` above, not re-checked until the host restarts. Only
+   * this host's start (`main/verifier/proxy-check.ts`) -- a snapshot, not
+   * re-checked until the host restarts. Only
    * this makes `guardedCcipRequest` (`egress.ts`) dial the address it
    * already checked directly; a configured proxy must keep doing the
    * resolving, never be silently gone around for one kind of request (T20). */
   readonly ccipDirect: boolean
   /**
-   * Present while the whole browser is on the tunnel: the front the host's requests go through (main points the process's own
-   * network context at it with `app.setProxy`), and the sign-in it expects. `net.fetch` in a utility process cannot answer the
-   * front's challenge, so the host fetches with `net.request` and answers it itself, for this port alone. Absent, the host
-   * fetches with `net.fetch` as it always has.
+   * The same snapshot for plain `http://`, which a system can proxy without proxying `https://`: only this makes the `http` record row
+   * dial the address it checked, and the row goes through whatever proxy applies to `http:` otherwise (T20). Absent counts as false.
    */
-  readonly front?: { readonly port: number, readonly username: string, readonly password: string }
+  readonly recordHttpDirect?: boolean
+  /**
+   * Present while the whole browser is on the tunnel: the front the host's requests go through (main points the process's own
+   * network context at it with `app.setProxy`). Its sign-in is answered in main for this process, so the host never holds the
+   * secret and fetches with `net.fetch` whichever road its requests have.
+   */
+  readonly front?: { readonly port: number }
   /**
    * The front of each tunnel's profile, which every fetch for a website in that profile goes through (`routed-fetch.ts`) and
    * nothing else carries. A tunnel with none here fails such a website's fetches: they are never made another way.
    */
   readonly profileFronts?: Readonly<Partial<Record<TunnelRoute, { readonly port: number, readonly username: string, readonly password: string }>>>
-  /** w3name-style services asked for an IPNS record after the gateways. */
-  readonly ipnsNameServices: readonly string[]
-  readonly dnsOverHttps: readonly string[]
-  /** Highest IPNS sequence seen per key, as decimal strings, from earlier runs. */
-  readonly ipnsSequences: Readonly<Record<string, string>>
-  /** Swarm endpoints asked for `/chunks`, in order of preference. Empty means no Swarm content can be opened. */
-  readonly swarmEndpoints: readonly string[]
-  /** Highest feed update index seen per feed, as decimal strings keyed `<owner>/<topic>`, from earlier runs. */
-  readonly swarmFeedIndexes: Readonly<Record<string, string>>
-  /** `swarmEndpoints` is the Swarm node Orivon runs: as each Swarm mount begins the host asks main for it (`node-wanted`), and a read waits for its state only where a chunk has to come from it. */
-  readonly swarmNode?: boolean
-  /** The person has switched Swarm off. Every Swarm mount is then held for the node's answer, which says so, before it reads anything: a site kept on disk does not open against the switch. */
-  readonly swarmSwitchedOff?: boolean
+  /** The sources installed integrations brought that are loaded by asking a server, one gatherer for each, in the rows the load order names. Absent: none. */
+  readonly endpointSources?: readonly EndpointSource[]
+  /** The sources installed integrations brought that run as pages, one gatherer for each, in the rows the load order names. Absent: none. */
+  readonly gather?: GatherConfig
   /**
-   * Where verified Swarm chunks are kept between runs (`swarm-chunk-database.ts`): the verifier's directory in the profile, and the
-   * per-profile salt in hex that keys the rows and names the file. Present in every run that reads Swarm, whether or not the IPFS node
-   * is chosen; absent, chunks are kept in memory alone.
+   * For each tunnel, whether the sources that run as pages may serve a website whose profile is that tunnel's: true while the tunnel has an address to leave by. Every call of the
+   * load names the tunnel, so the source's instance on it answers and its requests leave by that tunnel and no other. A row that reaches a node is asked apart (`tunnelSitesReadNodes`). Absent: false for every tunnel.
    */
-  readonly swarmChunks?: { readonly dir: string, readonly salt: string }
-  /** Present when the person chose to read IPFS from the node Orivon runs: `endpoint` is its origin. Each mount asks main for the node first (`node-wanted`), and a mount the node cannot serve reads from `gateways` and says why. */
-  readonly ipfsNode?: {
-    readonly endpoint: string
-    /** Per-profile random bytes in hex that the partition keys the node's store by are made with (`partition-key.ts`). Never sent anywhere else. */
-    readonly partitionSalt: string
-    /** Whether a name service may be asked for an IPNS record after the node. It follows the lookup-service setting; `ipfs-lookup` changes it while the host runs. */
-    readonly lookupService: boolean
-    /** Test builds only: the wait before a block the node could not give is asked for again, in place of the node's own memory. */
-    readonly retryWaitMs?: number
-  }
+  readonly tunnelSitesReadIntegrations?: Readonly<Partial<Record<TunnelRoute, boolean>>>
+  readonly dnsOverHttps: readonly string[]
+  /** The address scheme each top-level-domain name's content was last found under, as main kept it from earlier runs: what the host's own pages spell the name with. Absent: none. */
+  readonly nameSchemes?: Readonly<Record<string, string>>
+  /** The records each name's last proof gave, as main kept them from earlier runs (`ProvedName`). Absent: none. */
+  readonly provedNames?: Readonly<Record<string, ProvedName>>
   /**
    * For each tunnel, whether the local nodes may serve a website whose profile is that tunnel's. They run outside the tunnel unless
    * the whole browser is on it, so a tunnel is true when "Use tunnel to run network nodes" is off (the person accepted direct nodes),
    * or when it is the tunnel the nodes themselves run through, so that a website on the other tunnel never reads through the exit
-   * the nodes use. Absent: false for both.
+   * the nodes use. Absent: false for every tunnel.
    */
   readonly tunnelSitesReadNodes?: Readonly<Partial<Record<TunnelRoute, boolean>>>
   /** The local nodes run through the tunnel (the whole browser is on it and "Use tunnel to run network nodes" is on): their reads wait as long as the tunnel does. Absent: they are direct, and wait as a direct connection does. */
   readonly nodesRouted?: boolean
-  /**
-   * The Ethereum light client and CCIP-Read run outside the tunnel ("Use tunnel to run network nodes" is off): a website in the tunnel
-   * profile is proved by the shared light client and not by a tunnelled one of its own, and while the whole browser is on the tunnel
-   * (`front`) the shared client's requests leave through `HostDeps.outside`. Absent: they follow the tunnel as before.
-   */
-  readonly ethereumOutside?: boolean
-  /** Test builds only: `.eth` and `.og` names mapped to content with no light client. */
-  readonly fixtures?: Readonly<Record<string, string>>
+  /** Test builds only: names mapped to content with no light client: a contenthash, or an object of the name's records. */
+  readonly fixtures?: Readonly<Record<string, string | Readonly<Record<string, string>>>>
   /** Test builds only: how long after the first ask a fixture name answers `not-synced`, as a light client still syncing does. */
   readonly fixturesNotSyncedMs?: number
-  /** Test builds only: a host with no light client does not answer a fixture name, so it fails as a real one does. */
-  readonly fixturesNeedCheckpoint?: boolean
+  /** Test builds only, honoured only when `HostDeps.fixturesAllowed` is set: a record that names a web server may name one on this computer. */
+  readonly recordUrlsOnLoopback?: true
   /**
    * The hosts the shell answers for from a copy it keeps, and the secret by which a read of the shell's own is told from a page's
    * (`loader/fetch/own-read.ts`). `origins` is the set as of this start; `shell-serves` replaces it while the host runs. Absent, no
    * request is handed to the shell.
    */
   readonly shell?: { readonly ownReadToken: string, readonly origins: readonly string[] }
-  /** With no light client: no checkpoint could be fetched because this network stops every longer answer part way. */
-  readonly lightClientOffCut?: true
   /** The system's proxy asks for a sign-in nobody has given, as of this start; `proxy-asks` says when that changes. */
   readonly proxyAsks?: true
 }
 
-export type LightClientState =
-  | { readonly state: 'off' }
-  | { readonly state: 'starting' }
-  | { readonly state: 'syncing', readonly since: number }
-  /** `at`: when the newest verified block was produced, in ms, so a head that stopped advancing shows its age. `clockLeadMs`: how far this computer's clock is behind the chain's, negative when it is ahead, when the light client allows for it. `clockLeadBroad`: three operators agree on it with none differing, so main lends it to the IPFS node too. `olderHeadMinutes`: present while only a fallback beacon server answers and its older block is what is read, that many minutes old. */
-  | { readonly state: 'synced', readonly block: number, readonly at: number, readonly olderHeadMinutes?: number, readonly clockLeadMs?: number, readonly clockLeadBroad?: true }
-  /**
-   * `bootstrapMissing`: Helios could not start because the consensus server answered 404 to the bootstrap of the checkpoint it was given.
-   * `ownServersFailed`: a server the person named is why: every execution server they named is in trouble or none is mainnet, or their
-   * beacon server did not give the bootstrap. Absent when the clock, or one of Orivon's servers, may be the cause.
-   * `code`: the same reason as one fixed word, for a bug report. `clockLeadMs`: what the servers said this computer's clock is behind
-   * theirs by, when this attempt asked them.
-   */
-  | { readonly state: 'failed', readonly reason: string, readonly retryAt: number | undefined, readonly bootstrapMissing?: true, readonly ownServersFailed?: true, readonly code?: LightClientFailure, readonly clockLeadMs?: number }
+/** What a load remembers of a name it proved, so the next load can start the same reads beside its own proof. `servedRow`: the row of the order that served it. */
+export interface ProvedName {
+  readonly name: string
+  readonly resolver: string
+  readonly row?: string
+  readonly records: readonly NameRecord[]
+  readonly servedRow: string
+  readonly at: number
+}
+
+/** Names remembered, the least recently used dropped first, and the most one takes as text. */
+export const MAX_PROVED_NAMES = 1024
+export const MAX_PROVED_NAME_CHARS = 8 * 1024
+
+/**
+ * What comparing the files a site was served with the same files from a second source found so far (`LoadChoice.crossCheck`).
+ * `with`: the row compared against, left out when the site has no second source to compare with. `compared`: the files whose
+ * bytes were read from both and hashed. `differed`: the paths whose hashes did not match, at most `MAX_CROSS_CHECK_DIFFERED`.
+ * `failed`: why a comparison could not be made, in words that follow "the second source": a failure never fails the page.
+ */
+export interface CrossCheckReport {
+  readonly with?: string
+  readonly compared: number
+  readonly differed: readonly { readonly path: string }[]
+  readonly failed?: string
+}
+
+/** The source that loaded a mount: its row of the load order and the name the person reads it by. */
+export interface SiteSource {
+  readonly id: string
+  readonly name: string
+}
 
 export interface SiteProvenance {
   readonly host: string
   readonly resolver: string
-  readonly root: ContentRoot
+  /** The handle main gave the row of the person's order that chose the records this mount loaded (`NameResolverEntry.handle`); left out when no row did. */
+  readonly nameRow?: string
+  /** The source that served the bytes; left out for a mount no row of the load order loaded. */
+  readonly source?: SiteSource
+  /** Left out when the source vouches for no identity of the content. */
+  readonly root?: ContentRoot | ContentIdentity
+  /**
+   * The state of the content the source read for this mount (a feed's update), present only when it is not the content `root` names (`followedVersion`): the address then names content its source followed to the
+   * latest version it found, and the identity of `root` is not the content's own hash. Left out when the source named no version or the identity's own content.
+   */
+  readonly version?: string
   readonly pointers: readonly PointerStep[]
   readonly ddoc: DdocReport
   readonly mountedAt: number
+  /** The rows tried for this mount, with the record each one loaded or failed on. */
+  readonly rows?: readonly { readonly row: string, readonly record: RecordType }[]
+  /** The types of the name's records some row could load, whether or not a row did: what the rows a person may choose for the site are matched against. */
+  readonly recordTypes?: readonly RecordType[]
   /** Where the bytes came from, for a protocol that reads from sources the person can choose between. */
   readonly servedFrom?: ServedFrom
+  /** Present while the person has the cross-check on for the site. */
+  readonly crossCheck?: CrossCheckReport
+}
+
+/**
+ * How one site is mounted: what the person chose for it about where it loads from (the row to load through before the others, `from`,
+ * and whether a second source is compared), `only`, the one record, by its own type, that an update check of an installed
+ * app holds the load to, `holdUnchecked`, the transports over which the site holds a broad grant not yet confirmed for a source
+ * nothing checks, which the walk then refuses to fetch from, and `holdsSiteData`, that the site keeps data a plain http server's files
+ * would read, which the walk offers that row for instead of fetching from it. A mount held to a record or held back from unchecked
+ * sources is kept apart from the same site mounted without it.
+ */
+export interface LoadChoice {
+  readonly from?: string
+  readonly crossCheck: boolean
+  readonly only?: RecordType
+  readonly holdUnchecked?: readonly HeldTransport[]
+  readonly holdsSiteData?: true
+  /** The scope of a scheme a site serves for its own pages that the request is in, as the shell stamped it. The mount is kept apart from every other, so a load in no scope never reads one a scope made. */
+  readonly scope?: string
+}
+
+/** A `LoadChoice` as a request to the host carries it, each field present only when set. */
+export interface HostLoadChoice {
+  readonly loadFrom?: string
+  readonly crossCheck?: true
+  readonly holdUnchecked?: readonly HeldTransport[]
+  readonly holdsSiteData?: true
+  /** The token of the scope a read of a scheme's page is made in, so that main reads the mount the page's own tab made (`LoadChoice.scope`). */
+  readonly scope?: string
 }
 
 export type HostRequest =
-  /** What is mounted for a host in a partition now, or null; never resolves anything. */
-  | { readonly kind: 'provenance', readonly host: string, readonly partition: string, readonly route?: TunnelRoute }
-  /** Resolves and mounts the host in the partition if it is not mounted there, then answers as `provenance` does. `latest` proves the name now even when it is mounted. */
-  | { readonly kind: 'mount', readonly host: string, readonly partition: string, readonly route?: TunnelRoute, readonly latest?: true }
-  | { readonly kind: 'status' }
+  /** What is mounted for a host in a partition now, or null; never resolves anything. A site's own choice is part of what names a mount. */
+  | ({ readonly kind: 'provenance', readonly host: string, readonly partition: string, readonly route?: TunnelRoute } & HostLoadChoice)
+  /** Resolves and mounts the host in the partition if it is not mounted there, then answers as `provenance` does. `only`: the walk keeps the first record of that type and no other. `latest` proves the name now even when it is mounted. `lane: 'page'`: the mount is for a page the person asked to open (the loader's first look at it), so an installed resolver is asked for room beside the lookups a page's own files cause; never with `latest`. */
+  | ({ readonly kind: 'mount', readonly host: string, readonly partition: string, readonly route?: TunnelRoute, readonly only?: RecordType, readonly latest?: true, readonly lane?: 'page' } & HostLoadChoice)
+  /** Drops every mount of the name `host` the host keeps, in each partition and route, so the next request for it proves the name again: after the person's own change of where it points. Answered with how many mounts were kept. */
+  | { readonly kind: 'name-forget', readonly host: string }
+  /** The records of a top-level-domain name (`vitalik.eth`) a page asked for, read the way a load of the name reads them and never more: a name's resolver and its records, not a call to the name's chain that a page chooses. `ccipRead` false: the lookup follows no offchain (EIP-3668) gateway, so a name whose records one answers is `unavailable`; absent follows them, and no other value is accepted. */
+  | { readonly kind: 'name-records', readonly name: string, readonly route?: TunnelRoute, readonly ccipRead?: false }
+  | NameOutcomeRequest
+  | PublisherRequest
+  | CanonicalRequest
+  /**
+   * One file of the content a record names, which a page asked for by the record's type and value (`DATA_GATHERING_0_1` `fetch`): read in `partition` (a principal's own, `code:<principal>`)
+   * through the person's rows for the type, `maxBytes` at most `MAX_CODE_READ_BYTES`. `party` is whom the calls to a source that runs as a page are made for (`fetchPartyOf`).
+   * Only a record that names its content by its hash is read; a mutable one is refused.
+   */
+  | { readonly kind: 'record-fetch', readonly recordType: GatherRecordType, readonly value: string, readonly path?: string, readonly partition: string, readonly party: string, readonly route?: TunnelRoute, readonly maxBytes: number }
 
 export interface HostReplies {
   provenance: SiteProvenance | null
   mount: SiteProvenance
-  status: LightClientState
+  /** `forgotten`: the mounts dropped. */
+  'name-forget': { readonly forgotten: number }
+  'name-records': CodeReply<NameRecordsAnswer>
+  'name-outcome': NameOutcome
+  'dnslink-values': CodeReply<DnslinkValuesAnswer>
+  /** How the integration serving a scheme spells an address: a refusal or a failure of the call is `ok: false`, and a host that is down or silent rejects. */
+  canonical: CanonicalAnswer
+  'record-fetch': CodeReply<{
+    readonly bytes: Uint8Array
+    readonly contentType?: string
+    readonly identity: string
+    /** The name of the row that served, for the person's Uses page; main strips it before a page is answered. */
+    readonly servedBy?: string
+  }>
 }
-
-/** A host started with no light client has none still: the reason its names' pages give from here on, and when the shell asks again (`HostConfig.lightClientOffRetryAt`). */
-export interface LightClientOffNotice { readonly type: 'light-client-off', readonly reason: string, readonly retryAt: number | undefined, readonly cutShort?: true }
 
 export type ToHost =
   | { readonly type: 'start', readonly config: HostConfig }
   | { readonly type: 'request', readonly id: number, readonly request: HostRequest }
-  | NodeNotice
-  /** The person changed whether IPFS may ask a lookup service: from the next IPNS lookup, a name service is asked or not. */
-  | { readonly type: 'ipfs-lookup', readonly allowed: boolean }
-  /** The computer is back online: a light client that failed tries again now. */
-  | { readonly type: 'network-back' }
+  /** The shell no longer waits for the answer to request `id` (its caller gave up, or its deadline passed): the host stops that request's work as far as it can and still answers it, with whatever the stopped work ended in; the shell keeps the request open until that reply or its deadline. A request that has already ended is not found, and the message does nothing. */
+  | { readonly type: 'cancel', readonly id: number }
+  /** The person changed the load order: from the next mount, sources are tried in this order. */
+  | { readonly type: 'load-order', readonly order: readonly LoadRow[] }
   /** The system's proxy asks for a sign-in nobody has given, which a page that fails meanwhile says; or no longer does. */
   | { readonly type: 'proxy-asks', readonly asks: boolean }
-  | LightClientOffNotice
+  /** The person cleared what Orivon kept of where each name's content lives: the host spells names as these schemes say, and as their origins when none is given. */
+  | { readonly type: 'name-schemes', readonly schemes: Readonly<Record<string, string>> }
+  | NameResolversMessage
+  | NamePathsMessage
+  | RequestsCarriedMessage
+  | TunnelAnsweredMessage
+  | TunnelForgottenMessage
+  | ProtocolSchemesMessage
+  | CodeReplyMessage
+  /** The answer to `gather-call` `id`, or why there is none. */
+  | { readonly type: 'gather-reply', readonly id: number, readonly ok: true, readonly value: unknown }
+  | { readonly type: 'gather-reply', readonly id: number, readonly ok: false, readonly code: GatherFailure }
+  | ProtocolReplyMessage
+  | CallProgressMessage
   | ShellServes
   | RelayToHost
   | AddressAnswer
-
-/** How one load of a `.eth` page ended: opened, or failed while proving the name or while loading its content, and how long it took. No name and no address. */
-export interface EthPageLoad {
-  readonly type: 'eth-page'
-  readonly result: 'opened' | 'name' | 'content'
-  readonly failure?: ResolutionFailure
-  readonly ms: number
-}
+  | ProxyAnswer
 
 export type FromHost =
   | { readonly type: 'listening', readonly fingerprint: string }
   | { readonly type: 'failed', readonly stage: 'start' | 'listen', readonly message: string }
   | { readonly type: 'reply', readonly id: number, readonly ok: true, readonly value: unknown }
   | { readonly type: 'reply', readonly id: number, readonly ok: false, readonly message: string }
-  | { readonly type: 'status', readonly status: LightClientState }
-  /** How each Ethereum server the light client asks has answered since this host started: counts by place in the list, for a bug report. */
-  | { readonly type: 'eth-servers', readonly servers: readonly ServerCounts[] }
-  /** The first beacon server gave nothing while another answered (`silent`), or has answered again; `cut`: it stopped part way through a long answer that another gave whole. */
-  | { readonly type: 'beacon-reach', readonly silent: boolean, readonly cut?: true }
-  | EthPageLoad
   /** The set of origins in `shell-serves` number `seq` is in force: every request for one of them from here on is handed to the shell. */
   | { readonly type: 'shell-serves-applied', readonly seq: number }
-  /** A newer finalized checkpoint the light client verified, for the shell to store. */
-  | { readonly type: 'checkpoint', readonly root: string, readonly timestamp: number }
-  | { readonly type: 'ipns-sequence', readonly key: string, readonly sequence: string }
-  | { readonly type: 'swarm-feed-index', readonly feed: string, readonly index: string }
-  | NodeWanted
-  /** What the host has read from the local node `node` this session: reads in flight now, and bytes read in all. Sent at most once a second, and only while the node is read. */
-  | { readonly type: 'node-traffic', readonly node: string, readonly active: number, readonly bytes: number }
-  /** A top-level-domain name was mounted from content of the protocol serving `scheme`, so the shell can show `<scheme>://<host>`. */
+  | SourceHeldNotice
+  | LoadProgressNotice
+  /** A top-level-domain name was mounted from content of the protocol serving `scheme`, so the shell can show `<scheme>://<host>`. An empty `scheme` is a source with none (a web server's record): main forgets the name's scheme and the shell shows its plain origin. */
   | { readonly type: 'name-scheme', readonly host: string, readonly scheme: string }
+  /** What a proved load of a top-level-domain name remembers (`ProvedName`), or null to forget it. */
+  | { readonly type: 'name-proved', readonly host: string, readonly proved: ProvedName | null }
+  /**
+   * A resolution began (`start`) or stopped (`end`) waiting on a standard code, so the shell shows it among the calls waiting now. `id` pairs the two;
+   * `onBehalfOf` says whom the wait serves ("load of bisq.eth"). Only a names code is one the host waits on.
+   */
+  | { readonly type: 'code-wait', readonly id: number, readonly code: NamesCode, readonly onBehalfOf: string, readonly state: 'start' | 'end' }
+  | CodeCallMessage
+  | CodeCancelMessage
+  /**
+   * The host asks the source of the row `row` (an installed integration that runs as a page) for one step of a load, for the load `onBehalfOf` names
+   * in the profile space whose opaque key is `partition` (the same as a mount's), within `deadlineMs`. Main answers with `gather-reply` of the same `id`, and only for a row that is an installed source and not Off.
+   * `progress: true`: the host shows the source's lines of what it is doing for this call, so main sends them as `call-progress`.
+   * `origin` and `unspaced`, on a `mount` alone: the website whose space `partition` stands for (or that the load has no space), from which main makes the stamp the source is handed, with the generation a Delete of the website raised.
+   * `route`, on every call of the load (left out for the direct route): the tunnel the load is made in, as `protocol-call`'s is, so main asks the source as it asks a name walked in a tunnel's profile and a source that reads through a node reaches no node but the one on that tunnel.
+   */
+  | { readonly type: 'gather-call', readonly id: number, readonly row: string, readonly onBehalfOf: string, readonly partition: string, readonly deadlineMs: number, readonly call: GatherCall, readonly origin?: string, readonly route?: TunnelRoute, readonly unspaced?: true, readonly progress?: true }
+  /**
+   * The host no longer waits for the answer to `gather-call` `id`: main stops that call. `overdue`: it gave up on a source that stayed silent, before the longest time main was told the call
+   * takes, so main counts a call that missed its deadline.
+   */
+  | { readonly type: 'gather-cancel', readonly id: number, readonly overdue?: true }
+  | ProtocolCallMessage
+  | ProtocolCancelMessage
   | RelayFromHost
   | AddressLookupAsk
+  | ProxyLookupAsk

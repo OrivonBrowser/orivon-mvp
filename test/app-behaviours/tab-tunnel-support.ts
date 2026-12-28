@@ -73,16 +73,21 @@ export async function newTab (chrome: Page): Promise<string> {
   return await activeId(chrome)
 }
 
-/** Sets the tab in front to the person's proxy, as its tunnel list does. */
-export async function giveProxy (app: ElectronApplication, chrome: Page): Promise<void> {
-  const done = await app.evaluate((_electron, id) => (globalThis as unknown as { __orivonDevTabTunnel?: { set: (tab: string, choice: string) => boolean } }).__orivonDevTabTunnel?.set(id, 'socks5'), await activeId(chrome))
+/** Sets the tab in front to a tunnel, as its tunnel list does: the person's proxy unless another is named. */
+export async function giveProxy (app: ElectronApplication, chrome: Page, choice = 'socks5'): Promise<void> {
+  const done = await app.evaluate((_electron, given) => (globalThis as unknown as { __orivonDevTabTunnel?: { set: (tab: string, choice: string) => boolean } }).__orivonDevTabTunnel?.set(given.id, given.choice), { id: await activeId(chrome), choice })
   expect(done, 'the test seam found the tab').toBe(true)
 }
 
-/** Types `url` in the tab in front and returns its view once the page's script has set `ready` on the window: a view not in `others`. */
+/** Types `url` in the tab in front and returns its view (`viewShowing`). */
 export async function openSite (app: ElectronApplication, chrome: Page, url: string, title: string, ready: string, others: readonly Page[] = []): Promise<Page> {
   await clickAddressBarRetrying(chrome, url)
   expect((await waitForTab(chrome, { address: url, title })).ok, 'the website shows').toBe(true)
+  return await viewShowing(app, chrome, url, ready, others)
+}
+
+/** The view that shows `url`, once the page's script has set `ready` on the window: a view not in `others`. */
+export async function viewShowing (app: ElectronApplication, chrome: Page, url: string, ready: string, others: readonly Page[] = []): Promise<Page> {
   let found: Page | undefined
   expect(await waitFor(async () => {
     for (const view of tabViews(app, chrome) as Page[]) {

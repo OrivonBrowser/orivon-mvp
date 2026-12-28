@@ -26,17 +26,36 @@ describe('parseBackgroundPinDelayMs', () => {
   })
 })
 
-describe('parseEthTestSeam -- a fixture IPFS node', () => {
+describe('parseEthTestSeam -- what the router does with a port', () => {
   const fixtures = { ORIVON_TEST_ETH_FIXTURES: '{}' }
 
-  it('reads the endpoint a suite serves as the IPFS node, and how long a block it could not give waits to be asked again', () => {
-    const seam = parseEthTestSeam({ ...fixtures, ORIVON_TEST_IPFS_NODE: 'http://127.0.0.1:9999', ORIVON_TEST_IPFS_NODE_RETRY_WAIT_MS: '1500' })
-    expect(seam?.ipfsNode).toEqual({ endpoint: 'http://127.0.0.1:9999', retryWaitMs: 1500 })
+  it('reads what the router did with a port an integration asks it for, and ignores anything else', () => {
+    expect(parseEthTestSeam({ ...fixtures, ORIVON_TEST_ROUTER_MAPPING: 'mapped' })).toMatchObject({ routerMapping: 'mapped' })
+    expect(parseEthTestSeam({ ...fixtures, ORIVON_TEST_ROUTER_MAPPING: 'not-public' })).toMatchObject({ routerMapping: 'not-public' })
+    expect(parseEthTestSeam({ ...fixtures, ORIVON_TEST_ROUTER_MAPPING: 'searching' })?.routerMapping).toBeUndefined()
   })
 
-  it('has no node unless a suite names one, and the ordinary wait unless it names a valid one', () => {
-    expect(parseEthTestSeam(fixtures)?.ipfsNode).toBeUndefined()
-    expect(parseEthTestSeam({ ...fixtures, ORIVON_TEST_IPFS_NODE: 'http://127.0.0.1:9999' })?.ipfsNode).toEqual({ endpoint: 'http://127.0.0.1:9999' })
-    expect(parseEthTestSeam({ ...fixtures, ORIVON_TEST_IPFS_NODE: 'http://127.0.0.1:9999', ORIVON_TEST_IPFS_NODE_RETRY_WAIT_MS: 'soon' })?.ipfsNode).toEqual({ endpoint: 'http://127.0.0.1:9999' })
+  it('names no node: a stand-in for a local node is its package\'s to read', () => {
+    expect(parseEthTestSeam({ ...fixtures, ORIVON_TEST_IPFS_NODE: 'http://127.0.0.1:9999' })).toEqual({ fixtures: {}, dnsOverHttps: undefined })
+  })
+})
+
+describe('parseEthTestSeam -- fixture records', () => {
+  it('reads a name given as a string, or as an object of its records', () => {
+    const fixtures = { 'a.eth': 'ipfs://x', 'b.eth': { contenthash: 'ipfs://y', 'content.https': 'https://example.com/' } }
+    expect(parseEthTestSeam({ ORIVON_TEST_ETH_FIXTURES: JSON.stringify(fixtures) })?.fixtures).toEqual(fixtures)
+  })
+
+  it('throws on an entry that is neither a string nor an object of strings', () => {
+    for (const bad of [{ 'a.eth': 5 }, { 'a.eth': { 'content.ipfs': 5 } }, { 'a.eth': ['ipfs://x'] }, { 'a.eth': null }, []]) {
+      expect(() => parseEthTestSeam({ ORIVON_TEST_ETH_FIXTURES: JSON.stringify(bad) })).toThrow('ORIVON_TEST_ETH_FIXTURES')
+    }
+  })
+
+  it('lets records name a server on this computer only when asked', () => {
+    const base = { ORIVON_TEST_ETH_FIXTURES: '{}' }
+    expect(parseEthTestSeam(base)?.recordUrlsOnLoopback).toBeUndefined()
+    expect(parseEthTestSeam({ ...base, ORIVON_TEST_RECORD_URLS_ON_LOOPBACK: '1' })?.recordUrlsOnLoopback).toBe(true)
+    expect(parseEthTestSeam({ ...base, ORIVON_TEST_RECORD_URLS_ON_LOOPBACK: '0' })?.recordUrlsOnLoopback).toBeUndefined()
   })
 })

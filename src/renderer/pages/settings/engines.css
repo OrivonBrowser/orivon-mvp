@@ -29,6 +29,7 @@
 .engine-mark { width: 16px; height: 16px; border-radius: 4px; font-size: 10px; line-height: 1; }
 .engine-name { flex: none; max-width: 30%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; font-weight: 500; }
 .engine-item kbd { flex: none; max-width: 120px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.engine-origin { flex: none; max-width: 200px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--wink-dim); font-size: 12.5px; }
 .engine-template {
   flex: 1 1 0;
   min-width: 0;

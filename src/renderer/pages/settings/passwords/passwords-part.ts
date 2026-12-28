@@ -5,7 +5,7 @@ import type { OrivonInternal } from '../../shared/bridge.js'
 import { armEnded } from '../../shared/armed.js'
 import { coalesce } from '../../shared/coalesce.js'
 import type { SettingsPart } from '../settings-parts.js'
-import { filterLogins, sortLogins, transferNotice, visibleEntries } from './passwords-model.js'
+import { filterLogins, NOT_COPIED_TEXT, sortLogins, transferNotice, UNREADABLE_TEXT, visibleEntries } from './passwords-model.js'
 import type { ListEntry, LoginRow, Notice, TransferOutcome, VaultState } from './passwords-model.js'
 
 /** A second click after this long starts over. */
@@ -128,7 +128,7 @@ export class PasswordsPart implements SettingsPart {
     const reply = await this.bridge.request('passwords', { type: 'reveal', id })
     if (generation !== this.revealGeneration) return
     const password = isRecord(reply) ? reply['password'] : undefined
-    if (typeof password !== 'string') { this.local(); return }
+    if (typeof password !== 'string') { this.fail(UNREADABLE_TEXT); return }
     this.revealed = { id, password }
     this.after('hide', this.hideMs, () => { this.hide() })
     this.local()
@@ -146,6 +146,7 @@ export class PasswordsPart implements SettingsPart {
   async copy (id: string): Promise<void> {
     const reply = await this.bridge.request('passwords', { type: 'copy', id })
     if (isRecord(reply) && reply['ok'] === true) this.say('Password copied', 'list')
+    else this.fail(isRecord(reply) && reply['reason'] === 'unreadable' ? UNREADABLE_TEXT : NOT_COPIED_TEXT)
   }
 
   /** First click arms, the second removes the login. */
@@ -206,6 +207,11 @@ export class PasswordsPart implements SettingsPart {
   private finishTransfer (reply: unknown): void {
     if (isRecord(reply) && typeof reply['kind'] === 'string') this.notice = transferNotice(reply as unknown as TransferOutcome)
     else this.notice = { tone: 'error', text: 'That did not work.' }
+    this.local()
+  }
+
+  private fail (text: string): void {
+    this.notice = { tone: 'error', text }
     this.local()
   }
 

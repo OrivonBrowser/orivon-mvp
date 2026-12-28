@@ -10,11 +10,11 @@ the History page and the importer read and write through the same database,
 `attach-history.ts` and `install-history.ts` write down each page a tab reaches (a local file by its path, a file with a host not at all), and
 `history-ids.ts` and `history-actions.ts` what it may do to rows it names by id (open, copy, forget,
 bring back a closed tab), `favicon-host.ts` the key an icon is kept under, and `history-domain.ts` what the
-History page may ask.
+History page may ask, and the schemes and domains its list tells the page to badge (read from the installed integrations by the caller, never here).
 
 **What it depends on.** `node:sqlite` (Node's own, so no native package: Rule 8); `electron` (the
 recorder, on `WebContents`); [`../settings/`](../settings/) (the two settings);
-[`../storage/`](../storage/) (the debounced write); [`../../protocols/builtin.ts`](../../protocols/builtin.ts)
+[`../storage/`](../storage/) (the debounced write); [`../../protocols/address.ts`](../../protocols/address.ts)
 (a protocol page is kept under the address the person sees); [`../pages/internal-ipc.ts`](../pages/internal-ipc.ts)
 (the shape of a page's domain); [`../shell/window-registry.ts`](../shell/window-registry.ts) (type only).
 
@@ -115,9 +115,9 @@ erased from the index at once.
 for that run and Settings says why; the file is neither deleted nor replaced, so nothing a person could recover is
 destroyed by a bad start.
 
-**What is a visit.** A top-level navigation that committed, of an `http`, `https`, `ipfs` or `ipns` address, in a
+**What is a visit.** A top-level navigation that committed, of an `http` or `https` address or of an address in a scheme an integration claims, in a
 tab that is not the new-tab page or one of the shell's own, and whose response was not an error. A `.eth` name
-and an `ipfs://` page are kept under the address the person sees, not the address that serves them.
+and a page of a claimed scheme are kept under the address the person sees, not the address that serves them.
 
 **Older than the retention is removed shortly after the start** (`../startup/after-start.ts`), and again whenever the choice changes. The default of 90 days is
 provisional (`open-questions.md`).

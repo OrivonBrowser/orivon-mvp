@@ -59,7 +59,7 @@ Applied in this order by `scripts/build-nym-tunnel.mjs`.
    5 ms tick gives up an expired wait. The unit tests are in the file (`rustc --test resequence.rs`). Only what arrives is
    reordered before TCP reads it: nothing is sent, so what a network observer sees is unchanged. Measured: a 700 KB file
    from a Google server took 25 s where it took 85 to 143 s, and a plain HTTP file about 25% faster at a third less
-   processor time (`src/protocols/nym-tunnel/README.md`).
+   processor time (`src/packages/nym/README.md`).
 
 ## Build
 

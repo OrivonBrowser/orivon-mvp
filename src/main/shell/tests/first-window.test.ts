@@ -1,4 +1,5 @@
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { ADDRESSES } from '../../../protocols/address.js'
 import { firstWindowOptions } from '../first-window.js'
 import { ClosedStack } from '../../session-restore/closed-stack.js'
 import { fakeTabs } from '../../session-restore/tests/tabs-fake.js'
@@ -68,7 +69,8 @@ describe('firstWindowOptions', () => {
   it('opens at most eight, and only web addresses and local files', () => {
     const argv = Array.from({ length: 12 }, (_, n) => `https://${String(n)}.example/`)
     expect(opened(firstWindowOptions({ services: services(), isPrivate: false, argv }).first)).toHaveLength(8)
-    expect(firstWindowOptions({ services: services(), isPrivate: false, argv: ['javascript:alert(1)', 'data:text/html,x', 'orivon://settings', 'notaurl'] }).first).toBeUndefined()
+    const refused = firstWindowOptions({ services: services(), isPrivate: false, argv: ['javascript:alert(1)', 'data:text/html,x', 'orivon://settings', 'notaurl'] })
+    expect(opened(refused.first)).toEqual([[undefined, undefined]])
   })
 
   it('opens an address given to a private session too', () => {
@@ -164,6 +166,42 @@ describe('firstWindowOptions', () => {
       expect(fake.calls).toEqual(['create https://a.example/ back', 'create https://b.example/ back', 'create https://link.example/ front'])
       const private_ = firstWindowOptions({ services: services({ mode: 'continue', previous }), isPrivate: true, argv: [], displays: [display] })
       expect(private_).toEqual({})
+    })
+  })
+
+  describe('an address whose scheme a package adds after the window is planned', () => {
+    afterEach(() => { ADDRESSES.claimSchemes([]) })
+    const claim = (): void => { ADDRESSES.claimSchemes([{ scheme: 'mynet', followsNames: false, by: { row: 'pmynet', name: 'My network' } }]) }
+    const served = 'https://mynet.orivon/hello/'
+
+    it('opens a link on the command line', () => {
+      const plan = firstWindowOptions({ services: services(), isPrivate: false, argv: ['orivon', 'orivon:open?u=mynet://hello'] })
+      claim()
+      expect(opened(plan.first)).toEqual([[served, true]])
+    })
+
+    it('opens a listed start-up page', () => {
+      const plan = firstWindowOptions({ services: services({ mode: 'pages', pages: 'mynet://hello' }), isPrivate: false, argv: [] })
+      claim()
+      const fake = fakeTabs()
+      plan.first?.(fake.tabs)
+      expect(fake.calls).toEqual([`create ${served} back`, 'activate t1'])
+    })
+
+    it('opens a kiosk\'s home page', () => {
+      const plan = firstWindowOptions({ services: services({ kiosk: true, home: 'mynet://hello' }), isPrivate: false, argv: [] })
+      claim()
+      expect(opened(plan.first)).toEqual([[served, true]])
+    })
+
+    it('shows what a start with no address shows when the text still reads as nothing', () => {
+      const empty = vi.fn()
+      firstWindowOptions({ services: services(), isPrivate: true, argv: ['orivon', 'orivon:open?u=mynet://hello'], empty }).first?.(fakeTabs().tabs)
+      expect(empty).toHaveBeenCalledOnce()
+      const fake = fakeTabs()
+      firstWindowOptions({ services: services({ mode: 'pages', pages: 'mynet://hello' }), isPrivate: false, argv: [] }).first?.(fake.tabs)
+      expect(fake.calls).toEqual([expect.stringMatching(/^create undefined|^create /)])
+      expect(opened(firstWindowOptions({ services: services({ kiosk: true, home: 'mynet://hello' }), isPrivate: false, argv: [] }).first)).toEqual([[undefined, undefined]])
     })
   })
 })

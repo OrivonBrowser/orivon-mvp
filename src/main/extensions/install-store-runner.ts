@@ -3,28 +3,39 @@
 // person approved, then handed to `finishInstall` like every other install.
 
 import { join } from 'node:path'
-import {
-  describeExtensionInstall, readExtensionManifest, updateRequiresConsent, type ExtensionManifestFacts
-} from '../../broker/policy/extension-manifest.js'
+import { readExtensionManifest, updateRequiresConsent, type ExtensionManifestFacts } from '../../broker/policy/extension-manifest.js'
+import { describeExtensionInstall, installRowWords } from '../../broker/policy/extension-install-description.js'
 import { verifyCrx3 } from './crx.js'
-import { peekManifest, unpackZip, writeManifestOver } from './unpack-runner.js'
+import { peekLocaleCatalogs, peekManifest, unpackZip, writeManifestOver } from './unpack-runner.js'
+import { resolveLocaleMessage } from './extensions-view.js'
 import { patchStoreUpdater, readRegistry } from './registry-runner.js'
 import { readBaseManifestText } from './effective-manifest-runner.js'
 import { finishInstall, type InstallContext, type InstallOutcome } from './install-runner.js'
 import { downloadCrxBytes } from '../../../vendor/electron-chrome-web-store/src/browser/installer.js'
+import { compareVersions } from '../../../vendor/electron-chrome-web-store/src/browser/utils.js'
 import { refusePrivateInstall } from './install-private.js'
 import { storeCrxDownloadUrl, storeTestPublisherKeyHash } from './store-download-seam.js'
 
-/** The lines `describeExtensionInstall(next, 'store').detail` has that
- * `describeExtensionInstall(previous, 'store').detail` does not -- reuses
- * the install prompt's own wording rather than inventing a second way to
- * describe a permission, so a held-back update's registered reason and a
- * store install's prompt never disagree about what a given permission
- * means. */
-function describeWhatIsNew (previous: ExtensionManifestFacts, next: ExtensionManifestFacts): string {
-  const before = new Set(describeExtensionInstall(previous, 'store').detail.split('\n'))
-  const added = describeExtensionInstall(next, 'store').detail.split('\n').filter((line) => line !== '' && !before.has(line))
+/** The rows `describeExtensionInstall(next, 'store')` words that
+ * `describeExtensionInstall(previous, 'store')` does not -- reuses the install
+ * prompt's own wording rather than inventing a second way to describe a
+ * permission, so a held-back update's registered reason and a store
+ * install's prompt never disagree about what a given permission means. */
+export function describeWhatIsNew (previous: ExtensionManifestFacts, next: ExtensionManifestFacts, ctx: InstallContext): string {
+  const wordsOf = (facts: ExtensionManifestFacts): readonly string[] => installRowWords(describeExtensionInstall(facts, 'store', { uses: ctx.codeGrants?.rowsFor(facts.requestedCodes) ?? [] }).rows)
+  const before = new Set(wordsOf(previous))
+  const added = wordsOf(next).filter((line) => !before.has(line))
   return added.length > 0 ? added.join('; ') : 'more access'
+}
+
+/** `facts` of the manifest kept of an installed copy, with the required permissions removed from that copy (`InstalledExtension.stripped`). */
+export function withRemoved (facts: ExtensionManifestFacts, removed: readonly string[]): ExtensionManifestFacts {
+  return { ...facts, apiPermissions: [...new Set([...facts.apiPermissions, ...removed])] }
+}
+
+/** Whether the download calls itself by the name the question showed: the same text, or a message one of its languages spells that way. */
+function isNamedAs (archive: Buffer, name: string, shown: string): boolean {
+  return name === shown || peekLocaleCatalogs(archive).some((catalog) => resolveLocaleMessage(name, catalog) === shown)
 }
 
 export interface InstallFromStoreOptions {
@@ -35,6 +46,10 @@ export interface InstallFromStoreOptions {
    * this call holds an update back for consent, so `updateFromStore` can
    * re-fetch the exact bytes without another Omaha check. */
   readonly downloadUrl?: string
+  /** The version the update check named for this download: the download must be it. */
+  readonly announcedVersion?: string
+  /** The name the install question showed, when it was not the one in the approved manifest (a reference its pages resolve). */
+  readonly shownName?: string
   /** Test-only seam, threaded straight to crx.ts's `verifyCrx3` -- see its
    * own doc. Falls back to store-download-seam.ts's env-driven override
    * (e2e builds only), then to crx.ts's real Chrome Web Store key hash. */
@@ -80,6 +95,17 @@ export async function installFromStoreCrx (
   }
   const rawManifest = peekManifest(crx.archive)
 
+  // A release signed by the same keys as the one installed may still be an older one.
+  const offered = readExtensionManifest(rawManifest)
+  const current = readBaseManifestText(join(ctx.userDataPath, 'extensions', expectedId))
+  const held = current === undefined ? undefined : readExtensionManifest(JSON.parse(current))
+  if (offered.ok && options.announcedVersion !== undefined && offered.facts.version !== options.announcedVersion) {
+    return { installed: false, reason: 'the download is not the version the update check named' }
+  }
+  if (offered.ok && held?.ok === true && compareVersions(offered.facts.version, held.facts.version) < 0) {
+    return { installed: false, reason: `the download is version ${offered.facts.version}, older than the installed ${held.facts.version}` }
+  }
+
   // No prompt here means the person approved a manifest elsewhere (the store page, or the
   // version already installed); without it, or with one that does not parse, refuse.
   if (options.skipPrompt === true && approvedManifest === undefined) {
@@ -87,11 +113,19 @@ export async function installFromStoreCrx (
   }
   if (approvedManifest !== undefined) {
     // What the person approved is the installed manifest, not the loaded copy their own choices (granted optional permissions, site access) changed.
-    const approved = readExtensionManifest(JSON.parse(readBaseManifestText(join(ctx.userDataPath, 'extensions', expectedId)) ?? approvedManifest))
+    const installed = current
+    const approved = readExtensionManifest(JSON.parse(installed ?? approvedManifest))
     const next = readExtensionManifest(rawManifest)
     if (!approved.ok || !next.ok) return { installed: false, reason: 'the approved or downloaded manifest could not be read' }
-    if (updateRequiresConsent(approved.facts, next.facts)) {
-      const reason = `needs your approval: ${describeWhatIsNew(approved.facts, next.facts)}`
+    // A first install was asked about from the store page's own copy of the manifest: the download must be what it named.
+    if (installed === undefined && !isNamedAs(crx.archive, next.facts.name, options.shownName ?? approved.facts.name)) {
+      return { installed: false, reason: 'the downloaded extension is not the one you were asked about' }
+    }
+    // The kept manifest lacks the permissions removed from the loaded copy, which the person approved too.
+    const stripped = readRegistry(ctx.userDataPath).find((entry) => entry.id === expectedId)?.stripped.permissions ?? []
+    const before = withRemoved(approved.facts, stripped)
+    if (updateRequiresConsent(before, next.facts)) {
+      const reason = `needs your approval: ${describeWhatIsNew(before, next.facts, ctx)}`
       await patchStoreUpdater(ctx.userDataPath, expectedId, {
         lastCheckedAt: Date.now(),
         lastResult: reason,
@@ -143,5 +177,5 @@ export async function updateFromStore (ctx: InstallContext, id: string): Promise
   const pending = entry?.updater.kind === 'store' ? entry.updater.pendingUpdate : undefined
   if (pending === undefined) return { installed: false, reason: 'no update is pending' }
   const { bytes } = await downloadCrxBytes(pending.url)
-  return await installFromStoreCrx(ctx, bytes, id)
+  return await installFromStoreCrx(ctx, bytes, id, undefined, { announcedVersion: pending.version })
 }

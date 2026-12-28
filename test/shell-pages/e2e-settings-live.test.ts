@@ -1,5 +1,5 @@
 // A change made elsewhere while a live page sits open: granting and revoking
-// a permission (Settings > Apps), and a tab's visit (History). Neither page
+// a permission (Settings > Web3sites), and a tab's visit (History). Neither page
 // is reloaded or reopened by the test -- the push mechanism itself
 // (start-internal-pages.ts's publish calls) is what has to move the DOM.
 import { createServer, type Server } from 'node:http'
@@ -8,6 +8,7 @@ import type { ElectronApplication, Page } from 'playwright'
 import { afterAll, beforeAll, expect, it } from 'vitest'
 import { assertNoElectronSurvivors, closeElectron, launchElectron, mainOutput } from '../support/launch-electron.mjs'
 import { clickAddressBarRetrying } from '../support/e2e-helpers.js'
+import { openWeb3site } from '../support/web3sites-support.js'
 import { findChrome, HERMETIC_RESOLVER, waitFor, waitForTab } from '../support/smoke-helpers.mjs'
 import type { DevGrantRequest } from '../../src/main/dev/dev-grant.js'
 import type { Grant, Manifest } from '../../src/contracts/index.js'
@@ -90,27 +91,30 @@ function fixtureManifest (): Manifest {
   }
 }
 
-it('shows a permission granted elsewhere, and its being switched off, on an already-open Apps section', async () => {
+it('shows a permission granted elsewhere, and its being switched off, on an already-open Web3sites section', async () => {
   const { app, chrome } = await launched()
   try {
     const fixtureOrigin = 'http://127.0.0.1:47501'
     const page = await openInternal(app, chrome, 'settings', '/apps')
-    await page.waitForSelector('.apps, .muted')
-    expect(await page.locator('.app-card').count()).toBe(0)
+    // Both lists are drawn, empty, before anything is granted.
+    await page.waitForSelector('.w3s-list .empty-state')
+    expect(await page.locator('li.w3s-site').count()).toBe(0)
 
     const granted = await devGrant(app, { origin: fixtureOrigin, manifest: fixtureManifest(), capability: 'tcp.connect', patterns: ['127.0.0.1:9'] })
 
     // No reload, no re-open: the same Page object, the same DOM, must gain
-    // the card on its own once main publishes apps.changed.
-    expect(await waitFor(async () => (await page.locator('.app-card').count()) === 1)).toBe(true)
-    const card = page.locator('.app-card', { hasText: '127.0.0.1:47501' })
-    expect(await card.locator('.muted').first().textContent()).toContain('Settings live-update e2e fixture')
+    // the row on its own once main publishes apps.changed.
+    expect(await waitFor(async () => (await page.locator('li.w3s-site').count()) === 1)).toBe(true)
+    const row = await openWeb3site(page, '127.0.0.1:47501')
+    expect(await row.locator('.w3s-name').textContent()).toBe('Settings live-update e2e fixture')
 
     await devRevoke(app, fixtureOrigin, granted.id)
 
-    // The card stays, and so does the row (it is a loaded app for the rest of the session, and the app declares
-    // the permission): what changes live is the row's switch, which turns off.
-    expect(await waitFor(async () => !(await card.locator('.perm[data-capability="tcp.connect"] input').isChecked()))).toBe(true)
+    // The row stays, and so does its panel (which rows are open outlives a redraw), and so does the switch (it is a
+    // loaded site for the rest of the session, and the site declares the permission): what changes live is the
+    // switch, which turns off.
+    expect(await waitFor(async () => !(await row.locator('.perm[data-capability="tcp.connect"] input').isChecked()))).toBe(true)
+    expect(await row.locator('.w3s-toggle').getAttribute('aria-expanded')).toBe('true')
     expect(mainOutput(app)).not.toContain('uncaught exception')
   } finally {
     await closeElectron(app)

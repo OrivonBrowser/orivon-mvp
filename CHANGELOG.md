@@ -10,6 +10,10 @@ Each section below lists what that release carried; `[Unreleased]` is what has l
 
 ## [Unreleased]
 
+### Added
+
+- **The source of Orivon 0.2 is public**, under the Business Source License 1.1: read it, change it and build it, for any use but a commercial product that competes with Orivon. Each version becomes AGPL-3.0-only a year after its release.
+
 ## [0.2.1] - 2026-12-28
 
 Release, published 2026-12-28. [Release page](https://github.com/OrivonBrowser/orivon-mvp/releases/tag/v0.2.1).
@@ -46,7 +50,7 @@ One line per behaviour, naming its id from [`test/app-behaviours/catalogue.md`](
 ## [0.2.0] - 2026-12-26
 
 Release, published 2026-12-26. [Release page](https://github.com/OrivonBrowser/orivon-mvp/releases/tag/v0.2.0).
-From this version on Orivon's source is not published. The package carries its licence, the Business Source License 1.1; versions up to 0.1.2 stay under AGPL-3.0-only.
+The source of this version was published two days later, on 2026-12-28. It and the package are under the Business Source License 1.1; versions up to 0.1.2 stay under AGPL-3.0-only.
 
 ### Changed for apps
 

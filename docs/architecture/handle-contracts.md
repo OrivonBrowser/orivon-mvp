@@ -58,7 +58,7 @@ class OrivonError extends Error {
 | `invalid` | malformed argument: bad path, bad address, bad option |
 | `notFound` | the named file or directory does not exist |
 | `exists` | the named file or directory already exists |
-| `internal` | a broker fault; should never be observed by an app, always logged |
+| `internal` | a broker fault: a part of the shell the call needs is missing, or a state it keeps could not be written; always logged. An app is not meant to meet it, except in one case that is *provisional*: `orivon.app.manifest()` from a page whose origin has no registered manifest (an ordinary tab) rejects `internal`. A dedicated answer for "no manifest registered for this page" would settle it, to be decided before `orivonApiVersion` reaches 1 |
 | `unavailable` | permitted, but not reachable right now -- `orivon.secrets` when the seed it derives from has no OS keyring to persist in (`ADR-0033`). Unlike `denied`, the same call may succeed later |
 
 **Rules:**
@@ -418,7 +418,7 @@ interface SecureTcpServer extends TcpServer {
 > `udp.bind` policy: `src/broker/policy/bind.ts`. The `node:dgram` adapter: `src/broker/adapters/
 > udp-adapter.ts`. The relay pumping datagrams between the OS socket and the renderer's dedicated
 > port: `src/broker/transport/relay/datagram.ts`. Reachable from a real page as
-> `window.orivon.net.udpBind`, built in the main world by `src/preload/surface/main-world-sockets.ts`'s
+> `window.orivon.net.udpBind`, built in the main world by `src/preload/surface/main-world-udp.ts`'s
 > `buildUdpSocket` and wired through `src/broker/index.ts`'s `udpBind`. Reachable does not mean
 > granted: a page's call answers `'denied'` unless its origin holds a `udp.bind` grant.
 
@@ -428,9 +428,11 @@ interface Datagram {
   address: string
   port: number
   family: 'IPv4' | 'IPv6'
+  ttl?: number
 }
 
 interface UdpSocket extends Handle {
+  readonly datagramTtl?: true
   readonly readable: ReadableStream<Datagram>
   readonly writable: WritableStream<Datagram>
   readonly localAddress: string
@@ -463,13 +465,19 @@ interface UdpSocket extends Handle {
   the mirror-image worst case: a flood of one-byte datagrams, a million messages inside a
   megabyte. See `src/contracts/ipc.ts`'s `DatagramCreditMessage`.
 - **Outbound loss is counted too, and this is a deliberate asymmetry with every other failure in
-  this document.** A datagram the broker does not send (a destination the granted `udp.send`
-  patterns do not authorise, an oversized payload, an OS refusal) increments `droppedOutbound`
+  this document.** A datagram the broker does not send (a destination neither the granted `udp.send`
+  patterns nor a `udp.send.lan` grant authorise, an oversized payload, an OS refusal) increments `droppedOutbound`
   and does **not** reject the write. Rejecting the sink's promise is the only way a
   `WritableStream` can report one failed write, and it errors the stream permanently; a DHT peer
   list routinely names addresses outside a grant, so the first excluded peer would kill a working
   swarm. Counting keeps `denied` uniform as well: the app learns *that* a send was dropped, never
   which pattern excluded it (section Errors). Not yet confirmed; `open-questions.md` A87.
+- **`ttl` bounds one outbound datagram.** A whole number from 1 to 255, the IPv4 time to live or the
+  IPv6 hop limit; left out, the system's usual one, and 1 for a multicast group. Another datagram of the same
+  socket never leaves with it: it is sent alone, after every earlier send has reached the system, and the usual
+  limit is back before the next one goes. A value outside the range, any value for a destination reached
+  through a tunnel or a proxy, and on Windows any value for an IPv6 address is a refusal, counted
+  like any other unsent datagram. `datagramTtl` on the socket says that this browser applies it.
 - **Multicast and broadcast need a grant of their own**, `udp.discovery`, and a socket bound for
   the network: `joinGroup`, `leaveGroup`, `setMulticastInterface`, `setMulticastLoopback`
   (`UdpMulticast`, `src/contracts/datagram.ts`). A socket that holds a group or a shared port
@@ -551,24 +559,20 @@ interface FileHandle extends Handle {
 
 ## IdentityHandle
 
-> **No `IdentityHandle` is ever constructed**: `orivon.id.requestIdentity`, the only thing that
-> returns one, is unbuilt (A111), so `publicKey()`/`signEvent()` on this handle exist only as the
-> contract type. The per-origin identity is a different surface and is wired: `orivon.id.publicKey`
-> and `orivon.id.sign` reach the broker through `src/broker/transport/dispatch/id.ts`, over the
-> P-256 key math in `src/broker/policy/derive.ts` and `derive-p256.ts` (exercised by
-> `derive.test.ts`'s frozen golden vectors). secp256k1, Nostr's curve, has no point derivation or
-> signing code at all: `derivePublicKey` throws `'internal'` for any curve but `'P-256'`. `src/nostr/kind-
-> screening.ts`'s silent/prompt table is a real, tested policy module built one layer up, in
-> anticipation of this handle, but its own header calls it explicitly "NOT THE ENFORCEMENT
-> BOUNDARY" (a UI hint only) and `src/nostr/nip07.ts`'s own header records it was built and
-> tested against a stubbed signer, not a running broker. All three wait on this section's build
-> step.
+`orivon.id.requestIdentity({ kind: 'nostr' })` is the only thing that returns one. It is an alias of the wallet code `NOSTR_0_1`
+asked under the calling origin: one ordinary question for the `public-key` and `sign` rows, the rows `window.nostr` and
+`orivon.use('NOSTR_0_1')` read, so the handle holds no key or grant of its own and a switch on the site's Uses page ends all three.
+The page-side handle is built over `use.request` and `use.call` (`src/preload/surface/main-world-socket.ts`); the Account, not the
+broker, serialises and signs (`src/packages/coin-lib/nostr/`). The per-origin identity is a different surface: `orivon.id.publicKey` and
+`orivon.id.sign` reach the broker through `src/broker/transport/dispatch/id.ts`, over the P-256 key math in
+`src/broker/policy/derive.ts`. `src/packages/coin-lib/nostr/kind-screening.ts`'s table sets how loud the question is and never skips it; it is a UI
+hint, not the enforcement boundary.
 
 ```ts
 interface IdentityHandle extends Handle {
   readonly kind: string                          // e.g. 'nostr'
-  publicKey(): Promise<Uint8Array>                // the SAME key on every origin the user connected to
-  signEvent(event: object): Promise<object>       // structured; broker serialises and screens `kind`
+  publicKey(): Promise<Uint8Array>                // the Account's Nostr key for this origin, the one window.nostr answers
+  signEvent(event: object): Promise<object>       // structured; the Account serialises it, the kind sets the tone of the question
 }
 ```
 
@@ -580,8 +584,15 @@ interface IdentityHandle extends Handle {
   detail: `signEvent` takes and returns a structured event *object*, and the broker itself
   performs serialisation. An interface that accepted pre-serialised bytes to sign would let a
   compromised client sign literally anything under the user's identity.
-- Event-kind screening is unchanged from `capability-api.md`: kinds 1/6/7 sign silently after
-  the initial connect; kinds 0, 3, 5, 22242, and any delegation event prompt every time.
+- Every signature asks the person. The kind only sets the tone of the question: kinds 0, 3, 5,
+  10002, 22242 and any delegation event are high, 1/6/7 low.
+- `signEvent` takes NIP-01's `created_at`, `kind`, `tags` and `content` and no other field: an event that names a key is `invalid`
+  before anything is asked, so a page cannot choose the key it signs as. The answer carries `id`, `pubkey` and `sig`.
+- NIP-44 is not a member. It stays on the code, where `encrypt` is a right apart from signing.
+- A refused call leaves the handle open: the person's Reject, a function never given and a right taken back are all `denied`, and the
+  page cannot tell which. The handle ends only when its key is gone: `closed` then rejects `revoked` and later calls reject
+  `revoked`. It tells the two apart by asking for the key once more, which draws neither a sheet nor a question, so a Reject never
+  costs a person their handle. `close()` resolves `closed`, and later calls reject `closed`.
 - `close()` releases *this app's* reference to the handle. It does **not** disconnect the
   named identity from the origin, since disconnecting an identity is a user-initiated action in
   browser chrome, not something an app can trigger by closing its own handle. Without this
@@ -929,24 +940,23 @@ is enforced by what the broker does with the value, never by what TypeScript acc
 ```ts
 async function publishNote(content: string): Promise<void> {
   const identity = await orivon.id.requestIdentity({ kind: 'nostr' })
-  if (identity === null) return // the person declined, or the connect was refused
+  if (identity === null) return // no Account answers here; a person who declines is a rejection with code 'denied'
 
-  const pubkey = await identity.publicKey()
   const unsigned = {
-    pubkey: toHex(pubkey),
     created_at: Math.floor(Date.now() / 1000),
-    kind: 1, // text note -- signs silently after the initial connect; kind 0/3/5/22242 would prompt
+    kind: 1, // text note -- asks the person, in the lowest tone; kind 0/3/5/22242 ask in the highest
     tags: [],
     content
   }
 
-  const signed = await identity.signEvent(unsigned) // structured object in, structured object out
+  // Structured object in, structured object out: the event is signed under the key `identity.publicKey()` names, which the
+  // page may not write on the event.
+  const signed = await identity.signEvent(unsigned)
   await publishToRelay(signed)
 
   await identity.close() // releases this app's reference; does not disconnect the identity
 }
 
-declare function toHex(bytes: Uint8Array): string
 declare function publishToRelay(event: object): Promise<void>
 ```
 

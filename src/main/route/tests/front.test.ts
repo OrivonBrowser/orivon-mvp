@@ -4,10 +4,14 @@
 import { createServer as createHttpServer, request as httpRequest } from 'node:http'
 import { connect as netConnect, createServer as createTcpServer } from 'node:net'
 import type { AddressInfo, Server, Socket } from 'node:net'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { RouteProvider } from '../../../broker/route/provider.js'
-import { FrontRefusal, NOT_CARRIED_PAGE, refusalPage, ROUTED_NAME_NOT_CARRIED, startRouteFront } from '../front.js'
+import { FRONT_ANSWER_HEADER, FrontRefusal, forwardedStream, NOT_CARRIED_PAGE, refusalPage, ROUTED_NAME_NOT_CARRIED, SERVER_LIMITS, setSpellingNote, startRouteFront } from '../front.js'
 import type { FrontTarget, RouteFront, RouteFrontOptions } from '../front.js'
+import { routeDomains, routeNothing } from '../../../protocols/tests/name-router.test-helpers.js'
+
+beforeEach(() => { routeDomains('eth') })
+afterEach(() => { routeNothing() })
 
 const cleanups: Array<() => Promise<void> | void> = []
 afterEach(async () => {
@@ -159,21 +163,38 @@ describe('CONNECT', () => {
     expect((await connectThrough(f, 'unknown.test:443', basic(f))).status).toBe('HTTP/1.1 502 Bad Gateway')
   })
 
+  it('refuses a host on the integration path, under either spelling, without asking the route', async () => {
+    routeDomains('eth', 'orv')
+    const asked: string[] = []
+    const f = await front(providerFor({}, asked))
+    for (const host of ['id.orv:443', 'id.orv.:443', 'vitalik.eth:443', 'ID.ORV:443']) {
+      expect((await connectThrough(f, host, basic(f))).status, host).toBe('HTTP/1.1 403 Forbidden')
+    }
+    expect((await connectThrough(f, 'example.com:443', basic(f))).status, 'a host on the engine path goes to the route').toBe('HTTP/1.1 502 Bad Gateway')
+    expect(asked).toEqual(['example.com:443'])
+  })
+
+  it('refuses a name of the browser\'s own table by default: the built-in .eth is never carried to an exit', async () => {
+    const asked: string[] = []
+    const f = await front(providerFor({}, asked))
+    expect((await connectThrough(f, 'vitalik.eth:443', basic(f))).status).toBe('HTTP/1.1 403 Forbidden')
+    expect((await connectThrough(f, 'abc.ipfs.orivon:443', basic(f))).status).toBe('HTTP/1.1 403 Forbidden')
+    expect(asked).toEqual([])
+  })
+
   it('answers 503 when the app has no proxy to go through', async () => {
     const f = await front(undefined)
     expect((await connectThrough(f, 'echo.test:443', basic(f))).status).toBe('HTTP/1.1 503 Service Unavailable')
   })
 
-  it('refuses a name a protocol serves written with the root dot, however many, and never asks the route', async () => {
+  it('refuses a name a protocol serves, written with the root dot however many times or without it, and never asks the route', async () => {
     const asked: string[] = []
     const target = await echoServer()
     const f = await front(providerFor({ 'vitalik.eth:443': target, 'vitalik.eth.:443': target, 'vitalik.eth..:443': target }, asked))
-    for (const name of ['vitalik.eth.', 'vitalik.eth..', 'VITALIK.ETH.', 'abc.ipfs.orivon.']) {
+    for (const name of ['vitalik.eth', 'vitalik.eth.', 'vitalik.eth..', 'vitalik.eth...', 'vitalik.eth..x.', 'a..eth', 'VITALIK.ETH.', 'abc.ipfs.orivon.']) {
       expect((await connectThrough(f, `${name}:443`, basic(f))).status, name).toBe('HTTP/1.1 403 Forbidden')
     }
     expect(asked).toEqual([])
-    expect((await connectThrough(f, 'vitalik.eth:443', basic(f))).status, 'the name without the dot is the route\'s to carry').toBe('HTTP/1.1 200 Connection Established')
-    expect(asked).toEqual(['vitalik.eth:443'])
   })
 
   it('carries a root-dot host that no protocol serves', async () => {
@@ -220,6 +241,26 @@ describe('absolute-form requests', () => {
     expect(seen[0]?.headers.host).toBe('web.test')
   })
 
+  it('marks every answer it makes itself to a plain http request, and no answer a site gave, so a listener on the session can tell them apart', async () => {
+    const site = createHttpServer((_req, res) => { res.writeHead(502, { 'content-type': 'text/plain', [FRONT_ANSWER_HEADER]: 'forged', 'x-from': 'site' }).end('a 502 of the site\'s own') })
+    const siteAt = await listening(site)
+    const f = await front(providerFor({ 'site.test:80': siteAt }))
+    const none = await front(undefined)
+    const own = [
+      await getThrough(f, 'http://nowhere.test/', { 'proxy-authorization': basic(f) }),
+      await getThrough(none, 'http://nowhere.test/', { 'proxy-authorization': basic(none) }),
+      await getThrough(f, 'http://nowhere.test/'),
+      await getThrough(f, '/not-an-absolute-address', { 'proxy-authorization': basic(f) })
+    ]
+    expect(own.map((answer) => answer.status)).toEqual([502, 503, 407, 400])
+    own.forEach((answer, index) => { expect(answer.headers[FRONT_ANSWER_HEADER], String(answer.status) + ' at ' + String(index)).toBe('answer') })
+
+    const forwarded = await getThrough(f, 'http://site.test/', { 'proxy-authorization': basic(f) })
+    expect(forwarded.status, 'a site that answers 502 is not the front').toBe(502)
+    expect(forwarded.headers['x-from']).toBe('site')
+    expect(forwarded.headers[FRONT_ANSWER_HEADER], 'not even a site that sends the mark itself').toBeUndefined()
+  })
+
   it('does not pass on a header the client named in Connection, which describes its own hop', async () => {
     const seen: Seen[] = []
     const target = await webServer(seen)
@@ -259,13 +300,34 @@ describe('absolute-form requests', () => {
     expect(asked).toEqual([])
   })
 
+  it('refuses a request for a host on the integration path, and never asks the route', async () => {
+    routeDomains('orv')
+    const asked: string[] = []
+    const f = await front(providerFor({}, asked))
+    const response = await getThrough(f, 'http://id.orv/', { 'proxy-authorization': basic(f) })
+    expect(response.status).toBe(403)
+    expect(asked).toEqual([])
+  })
+
   it('refuses a root-dot name a protocol serves, and never asks the route', async () => {
     const asked: string[] = []
     const f = await front(providerFor({}, asked))
-    for (const url of ['http://vitalik.eth./', 'http://vitalik.eth../x', 'http://abc.ipfs.orivon./']) {
+    for (const url of ['http://vitalik.eth./', 'http://vitalik.eth../x', 'http://abc.ipfs.orivon./', 'http://a..eth./']) {
       expect((await getThrough(f, url, { 'proxy-authorization': basic(f) })).status, url).toBe(403)
     }
     expect(asked).toEqual([])
+  })
+
+  it('tells the spelling note which host and port it refused, so the sheet over the tab can say why', async () => {
+    const noted: string[] = []
+    setSpellingNote((host, port) => { noted.push(`${host}:${String(port)}`) })
+    try {
+      const f = await front(providerFor({}))
+      await getThrough(f, 'http://vitalik.eth./', { 'proxy-authorization': basic(f) })
+      expect(noted).toEqual(['vitalik.eth.:80'])
+    } finally {
+      setSpellingNote(undefined)
+    }
   })
 
   it('answers 502 when the route cannot carry it, and 503 when there is no proxy', async () => {
@@ -497,5 +559,188 @@ describe('a front given `open`', () => {
     const started = await startRouteFront({})
     cleanups.push(async () => { await started.close() })
     expect((await connectThrough(started, 'any.test:443', basic(started))).status).toBe('HTTP/1.1 503 Service Unavailable')
+  })
+})
+
+describe('the first byte an answer brings back', () => {
+  /** A target that says nothing until the client has sent it something, and then answers. */
+  async function quietServer (): Promise<number> {
+    const server = createTcpServer((socket) => { socket.on('error', () => {}); socket.once('data', () => { socket.write('hello') }) })
+    return await listening(server)
+  }
+
+  async function answeringFront (provider: RouteProvider, onAnswered: () => void): Promise<RouteFront> {
+    const started = await startRouteFront({ provider: () => provider, onAnswered })
+    cleanups.push(async () => { await started.close() })
+    return started
+  }
+
+  const nextData = async (socket: Socket): Promise<string> => await new Promise((resolve) => { socket.once('data', (chunk) => { resolve(chunk.toString()) }) })
+
+  it('is told once, when the target answers through a tunnel the route opened, and not when the tunnel was only opened', async () => {
+    const target = await quietServer()
+    const answered = vi.fn()
+    const f = await answeringFront(providerFor({ 'echo.test:443': target }), answered)
+    const { status, socket } = await connectThrough(f, 'echo.test:443', basic(f as RouteFront))
+    expect(status).toBe('HTTP/1.1 200 Connection Established')
+    expect(answered).not.toHaveBeenCalled()
+    socket.write('ping')
+    expect(await nextData(socket)).toBe('hello')
+    expect(answered).toHaveBeenCalledTimes(1)
+  })
+
+  it('is told when a forwarded request is answered, and not when the route cannot open', async () => {
+    const seen: Seen[] = []
+    const target = await webServer(seen)
+    const answered = vi.fn()
+    const f = await answeringFront(providerFor({ 'web.test:80': target }), answered)
+    expect((await getThrough(f, 'http://nobody.test/', { 'proxy-authorization': basic(f) })).status).toBe(502)
+    expect(answered).not.toHaveBeenCalled()
+    expect((await getThrough(f, 'http://web.test/', { 'proxy-authorization': basic(f) })).status).toBe(200)
+    expect(answered).toHaveBeenCalledTimes(1)
+  })
+
+  it('is never told of a target on this computer, whose bytes no tunnel carried', async () => {
+    const target = await quietServer()
+    const answered = vi.fn()
+    const f = await answeringFront(providerFor({ '127.0.0.1:9999': target, 'localhost:9999': target }), answered)
+    for (const host of ['127.0.0.1:9999', 'localhost:9999']) {
+      const { socket } = await connectThrough(f, host, basic(f))
+      socket.write('ping')
+      expect(await nextData(socket)).toBe('hello')
+    }
+    expect(answered).not.toHaveBeenCalled()
+  })
+
+  it('keeps carrying the bytes when what listens throws', async () => {
+    const target = await quietServer()
+    const f = await answeringFront(providerFor({ 'echo.test:443': target }), () => { throw new Error('the listener is broken') })
+    const { socket } = await connectThrough(f, 'echo.test:443', basic(f))
+    socket.write('ping')
+    expect(await nextData(socket)).toBe('hello')
+  })
+})
+
+describe('what the front says itself is no answer', () => {
+  async function answeringFront (provider: RouteProvider, onAnswered: () => void): Promise<RouteFront> {
+    const started = await startRouteFront({ provider: () => provider, onAnswered })
+    cleanups.push(async () => { await started.close() })
+    return started
+  }
+
+  it('is never told of a refusal, a 502 for a route that failed, or the front\'s own 200 for a tunnel that opened', async () => {
+    const answered = vi.fn()
+    const closing = createTcpServer((socket) => { socket.on('error', () => {}); socket.on('data', () => { socket.destroy() }) })
+    const port = await listening(closing)
+    const f = await answeringFront(providerFor({ 'shut.test:80': port, 'shut.test:443': port }), answered)
+    // The route cannot reach the name: the front writes 502 itself.
+    expect((await connectThrough(f, 'nobody.test:443', basic(f))).status).toBe('HTTP/1.1 502 Bad Gateway')
+    expect((await getThrough(f, 'http://nobody.test/', { 'proxy-authorization': basic(f) })).status).toBe(502)
+    // The route opened and the target hung up with nothing said: the front's own 200, and its own 502.
+    const { status, socket } = await connectThrough(f, 'shut.test:443', basic(f))
+    expect(status).toBe('HTTP/1.1 200 Connection Established')
+    socket.write('ping')
+    expect((await getThrough(f, 'http://shut.test/', { 'proxy-authorization': basic(f) })).status).toBe(502)
+    // No secret: the front's own 407.
+    expect((await connectThrough(f, 'shut.test:443', undefined)).status).toBe('HTTP/1.1 407 Proxy Authentication Required')
+    expect((await getThrough(f, 'http://shut.test/')).status).toBe(407)
+    expect(answered).not.toHaveBeenCalled()
+  })
+
+  it('is never told of a proxy\'s refusal that the front replaces with its own page, whatever bytes the proxy sent', async () => {
+    const answered = vi.fn()
+    const seen: Seen[] = []
+    const port = await webServer(seen)
+    const refusing: RouteProvider = {
+      connect: async () => await new Promise((resolve, reject) => {
+        const socket = netConnect({ host: '127.0.0.1', port })
+        socket.once('connect', () => { socket.pause(); resolve(forwardedStream(socket, () => new FrontRefusal(502, 'the proxy refused'))) })
+        socket.once('error', reject)
+      })
+    }
+    const f = await answeringFront(refusing, answered)
+    const response = await getThrough(f, 'http://web.test/', { 'proxy-authorization': basic(f) })
+    expect(response.status).toBe(502)
+    expect(response.headers[FRONT_ANSWER_HEADER]).toBeDefined()
+    expect(answered).not.toHaveBeenCalled()
+  })
+})
+
+describe('an answer whose status line Node will not write back', () => {
+  async function answering (statusLine: string): Promise<RouteFront> {
+    const server = createTcpServer((socket) => {
+      socket.on('error', () => {})
+      socket.once('data', () => { socket.end(`${statusLine}\r\nContent-Length: 2\r\nConnection: close\r\n\r\nok`, 'latin1') })
+    })
+    const port = await listening(server)
+    return await front(providerFor({ 'odd.example:80': port }))
+  }
+
+  it('is carried without a reason phrase that holds a control character', async () => {
+    const started = await answering('HTTP/1.1 200 O\x01K')
+
+    const answer = await getThrough(started, 'http://odd.example/', { 'Proxy-Authorization': basic(started) })
+
+    expect(answer).toMatchObject({ status: 200, body: 'ok' })
+  })
+
+  it('becomes a 502 when its status is outside what an answer may have, and the front goes on', async () => {
+    const started = await answering('HTTP/1.1 099 Odd')
+
+    const answer = await getThrough(started, 'http://odd.example/', { 'Proxy-Authorization': basic(started) })
+
+    expect(answer.status).toBe(502)
+    expect((await getThrough(started, 'http://odd.example/', { 'Proxy-Authorization': basic(started) })).status).toBe(502)
+  })
+})
+
+describe('a plain http request a road other than the tunnel carried', () => {
+  it('is not said to have failed in the tunnel when what answers is no answer', async () => {
+    const port = await listening(createTcpServer((socket) => { socket.on('error', () => {}); socket.once('data', () => { socket.end('not http\r\n\r\n') }) }))
+    const started = await startRouteFront({
+      provider: () => providerFor({}),
+      pathOf: () => 'integration',
+      integration: async () => await new Promise((resolve, reject) => {
+        const socket = netConnect({ host: '127.0.0.1', port })
+        socket.once('connect', () => { socket.pause(); resolve(socket) })
+        socket.once('error', reject)
+      })
+    })
+    cleanups.push(async () => { await started.close() })
+    const answer = await getThrough(started, 'http://name.example/', { 'proxy-authorization': basic(started) })
+    expect(answer.status).toBe(502)
+    expect(answer.body).toBe(refusalPage('Orivon could not reach this site.'))
+  })
+})
+
+describe('a plain http request of any length of time or size of headers', () => {
+  it('puts no clock on an upload, and keeps the one on a request that never finishes its headers', () => {
+    expect(SERVER_LIMITS.requestTimeout).toBe(0)
+    expect(SERVER_LIMITS.headersTimeout).toBe(60_000)
+  })
+
+  it('carries headers past 16 KB in both directions', async () => {
+    const long = 'a'.repeat(20 * 1024)
+    const port = await listening(createHttpServer({ maxHeaderSize: 64 * 1024 }, (req, res) => {
+      res.writeHead(200, { 'x-long': String(req.headers['x-long']) })
+      res.end('ok')
+    }))
+    const f = await front(providerFor({ 'big.example:80': port }))
+    const answer = await new Promise<{ status: number, long: unknown }>((resolve, reject) => {
+      httpRequest({ host: '127.0.0.1', port: f.port, path: 'http://big.example/', headers: { 'proxy-authorization': basic(f), 'x-long': long }, maxHeaderSize: 64 * 1024 }, (res) => {
+        res.resume()
+        resolve({ status: res.statusCode ?? 0, long: res.headers['x-long'] })
+      }).on('error', reject).end()
+    })
+    expect(answer).toEqual({ status: 200, long })
+  })
+
+  it('shows the short page when the far end answers with something that is no answer', async () => {
+    const port = await listening(createTcpServer((socket) => { socket.on('error', () => {}); socket.once('data', () => { socket.end('not http\r\n\r\n') }) }))
+    const f = await front(providerFor({ 'broken.example:80': port }))
+    const answer = await getThrough(f, 'http://broken.example/', { 'proxy-authorization': basic(f) })
+    expect(answer.status).toBe(502)
+    expect(answer.body).toBe(NOT_CARRIED_PAGE)
+    expect(answer.headers[FRONT_ANSWER_HEADER], 'and is told apart from a site\'s own answer').toBeDefined()
   })
 })

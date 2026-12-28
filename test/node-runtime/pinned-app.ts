@@ -10,14 +10,15 @@ import { bundleTree } from '../../src/broker/policy/bundle-hash.js'
 import type { BundleEntry } from '../../src/broker/policy/bundle-hash.js'
 import { fromBundleTree } from '../../src/broker/policy/pin.js'
 import { nodeLoaderStorage } from '../../src/loader/cache/node-storage.js'
+import { orivonShimPlugin } from 'orivon-shim'
 import { shimEsbuildPlugin } from 'orivon-shim/tests/support/shim-esbuild-plugin.js'
 import type { DevGrantRequest } from '../../src/main/dev/dev-grant.js'
 import type { CapabilityKind, Grant, Manifest } from '../../src/contracts/index.js'
 
 const REPO_ROOT = fileURLToPath(new URL('../../', import.meta.url))
 
-/** Bundles a page or Worker script against orivon-shim/, as a port's bundler would. */
-export async function bundleForApp (entry: string, format: 'iife' | 'esm' = 'iife'): Promise<Uint8Array> {
+/** Bundles a page or Worker script against orivon-shim/, as a port's bundler would; `shim` as a build that replaces packages passes them. */
+export async function bundleForApp (entry: string, format: 'iife' | 'esm' = 'iife', shim?: Parameters<typeof orivonShimPlugin>[0]): Promise<Uint8Array> {
   const built = await esbuild.build({
     entryPoints: [entry],
     bundle: true,
@@ -26,7 +27,7 @@ export async function bundleForApp (entry: string, format: 'iife' | 'esm' = 'iif
     target: 'es2022',
     write: false,
     absWorkingDir: REPO_ROOT,
-    plugins: [shimEsbuildPlugin()],
+    plugins: [shim === undefined ? shimEsbuildPlugin() : orivonShimPlugin(shim)],
     logLevel: 'silent'
   })
   const [output] = built.outputFiles

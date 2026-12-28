@@ -8,6 +8,6 @@ export function describeDiscoveryGrant (): CapabilityGrantSummary {
   return {
     warning: true,
     message: `${WARNING_MARK}Find and talk to other devices on your local network`,
-    explanation: 'This app can learn which devices are on your network (printers, speakers, TVs, other computers), send them messages, answer their searches and announce itself to them.'
+    explanation: 'This site can learn which devices are on your network (printers, speakers, TVs, other computers), send them messages, answer their searches and announce itself to them.'
   }
 }

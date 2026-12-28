@@ -1,8 +1,10 @@
+import { EventEmitter } from 'node:events'
 import { describe, expect, it, vi } from 'vitest'
 
+vi.mock('../page-started-load.js', async (importOriginal) => ({ ...await importOriginal<typeof import('../page-started-load.js')>(), loadForPage: () => {} }))
 vi.mock('electron', () => ({ WebContentsView: vi.fn() }))
 
-const { windowOpenHandler, processWindowBudget } = await import('../popups.js')
+const { pageOpenedTabs, windowOpenHandler, processWindowBudget } = await import('../popups.js')
 
 type Host = Parameters<typeof windowOpenHandler>[0]
 type Details = Parameters<ReturnType<typeof windowOpenHandler>>[0]
@@ -66,5 +68,21 @@ describe('windowOpenHandler and the pop-up blocker', () => {
     const full: Host = { ...host, atCapacity: () => true }
     expect(windowOpenHandler(full, () => OPENER)(details('https://a.example/'))).toEqual({ action: 'deny' })
     expect(blocked).not.toHaveBeenCalled()
+  })
+})
+
+describe('the window budgets', () => {
+  it('counts against the one all tabs share only the windows a tab\'s own limit lets through', () => {
+    processWindowBudget.reset()
+    pageOpenedTabs.reset()
+    const { host } = hostWith()
+    const opened = vi.fn(() => new EventEmitter())
+    const windows: Host = { ...host, openWindow: opened as never, partitionFor: () => 'persist:app' }
+    const click = { ...details('https://pay.example/'), disposition: 'new-window' as const, features: 'noopener' }
+    const busy = windowOpenHandler(windows, () => OPENER)
+    for (let i = 0; i < 40; i++) busy(click)
+    opened.mockClear()
+    windowOpenHandler(windows, () => OPENER)(click)
+    expect(opened).toHaveBeenCalledTimes(1)
   })
 })

@@ -16,7 +16,7 @@ function rig (active: string | null = 't1') {
   } as unknown as ShellWindow
   const settingListeners = new Set<(change: { key: string }) => void>()
   const services = {
-    passwords: vault, isPrivate: false,
+    passwords: vault, savedPasswords: { on: () => true, onChange: () => () => {} }, isPrivate: false,
     settings: { get: () => true, onChange: (listener: (change: { key: string }) => void) => { settingListeners.add(listener); return () => { settingListeners.delete(listener) } } }
   } as unknown as ShellServices
   return { window, services, ctx: { window, services, copyAddress: async () => {} }, toggle, send, show, vault, settingListeners }

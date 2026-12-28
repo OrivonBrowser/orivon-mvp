@@ -93,6 +93,19 @@ Imperative subject line. A body explaining why, not what: the diff already says 
 existing log; it is unusually informative on purpose, because it is the only record of
 reasoning that travels with the code.
 
+## Licence of your contribution
+
+Orivon is under the [Business Source License 1.1](LICENSE), and each version becomes
+AGPL-3.0-only a year after its release. The licence also lets the Licensor offer other terms. For
+all three to stay possible, opening a pull request means that you:
+
+- confirm you wrote the contribution, or otherwise have the right to submit it; and
+- license it to the Licensor, Davide Martinico, under a perpetual, worldwide, non-exclusive,
+  royalty-free and irrevocable licence to use, change and distribute it, on its own or as part of
+  Orivon, under any terms, the Business Source License 1.1 and AGPL-3.0-only included.
+
+Code someone else wrote keeps its own licence, stated beside it, as [`vendor/`](vendor/) does.
+
 ## Security
 
 Please don't open a public issue for a vulnerability. [`SECURITY.md`](SECURITY.md).

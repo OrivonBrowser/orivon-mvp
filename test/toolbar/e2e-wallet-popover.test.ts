@@ -1,0 +1,206 @@
+// The wallet popover under the toolbar's Wallet button, in the running shell: a second press of the button closes it and a read is not
+// repeated within the half minute, a Send button that opens the wallet page's Send view, a private window that shows one sentence and
+// reads nothing, and payments in progress, sized to its content and scrollable past the window. The Ethereum chain is a JSON-RPC fixture,
+// which a light client could never prove, so its answer is never marked verified; the Bitcoin chain is an Esplora fixture on loopback.
+// The popover over the wallet package's own Account (its three addresses, the backup nudge, the networks, the setup) is
+// src/packages/wallet/e2e/e2e-wallet-popover-account.test.ts, and the Ethereum node row is src/packages/helios/e2e/e2e-wallet-popover-node-off.test.ts.
+// RUN THIS WITH:
+//   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/toolbar/e2e-wallet-popover.test.ts
+import type { ElectronApplication, Locator, Page } from 'playwright'
+import { afterAll, expect, it } from 'vitest'
+import { PRIVATE_ALLOWED, PRIVATE_HINT, PRIVATE_NOTICE } from '../../src/main/wallet/wallet-popover-view.js'
+import { pressKey } from '../support/e2e-helpers.js'
+import { startEthRpcFixture } from '../support/eth-rpc-fixture.js'
+import { answer, begin, paymentsEnv, payingTab, view } from '../integrations/payments-support.js'
+import { waitConfirm } from '../support/confirm-support.js'
+import { waitForWalletProviders } from '../integrations/wallet-package-support.js'
+import { launchPrivateWithWallet } from '../support/wallet-types-support.js'
+import { assertNoElectronSurvivors, closeElectron } from '../support/launch-electron.mjs'
+import { spareBelowContent } from '../support/popover-fit.js'
+import { popupSized } from '../support/qa-visual.js'
+import { launchShell, QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'
+import { delay, waitFor } from '../support/smoke-helpers.mjs'
+import { balanceOf, chainEnv, openPopover, popoverOf, withFixtures } from '../support/wallet-popover-support.js'
+
+const FAKE_KEYRING = { ORIVON_TEST_PASSWORD_KEYRING: '1' }
+
+afterAll(async () => {
+  expect(await assertNoElectronSurvivors()).toEqual([])
+})
+
+it('closes the popover on a second press of the button, and does not read again within the half minute', async () => {
+  await withFixtures(async (fixtures) => {
+    const { app, chrome } = await launchShell({ env: chainEnv(fixtures) })
+    try {
+      await waitForWalletProviders(app)
+      const first = await openPopover(app, chrome)
+      await balanceOf(first, 'bitcoin').and(first.locator('[data-state="ready"]')).waitFor({ timeout: 30_000 })
+      const read = fixtures.esplora.requests.length
+      await chrome.locator('#identity').click()
+      expect(await waitFor(() => popoverOf(app) === undefined)).toBe(true)
+      // Past the debounce that reads a toggle just after a blur close as that close's echo.
+      await delay(450)
+      const second = await openPopover(app, chrome)
+      await balanceOf(second, 'bitcoin').and(second.locator('[data-state="ready"]')).waitFor({ timeout: 30_000 })
+      expect(fixtures.esplora.requests.length).toBe(read)
+    } finally {
+      await closeElectron(app)
+    }
+  })
+}, QA_TEST_TIMEOUT_MS)
+
+/** Notes the address of every main-frame load any page of the browser starts from here on, a tab that does not exist yet included. */
+async function recordLoadStarts (app: ElectronApplication): Promise<void> {
+  await app.evaluate(({ app: electronApp, webContents }) => {
+    const seen: string[] = []
+    ;(globalThis as unknown as { __loadStarts: string[] }).__loadStarts = seen
+    const watch = (contents: Electron.WebContents): void => {
+      contents.on('did-start-navigation', (details) => { if (details.isMainFrame && !details.isSameDocument) seen.push(details.url) })
+    }
+    for (const contents of webContents.getAllWebContents()) watch(contents)
+    electronApp.on('web-contents-created', (_event, contents) => { watch(contents) })
+  })
+}
+
+const loadStarts = async (app: ElectronApplication): Promise<string[]> =>
+  await app.evaluate(() => [...((globalThis as unknown as { __loadStarts?: string[] }).__loadStarts ?? [])])
+
+it('opens the wallet page at orivon://wallet/send in a tab of its own when Send is pressed, shows the Send view\'s To field there, and closes the popover', async () => {
+  await withFixtures(async (fixtures) => {
+    const { app, chrome } = await launchShell({ env: chainEnv(fixtures) })
+    try {
+      await waitForWalletProviders(app)
+      const popover = await openPopover(app, chrome)
+      await popover.locator('.row[data-chain="nostr"]').waitFor()
+      await recordLoadStarts(app)
+      const walletPages = (): Page[] => app.windows().filter((window) => window.url().startsWith('orivon://wallet') && !window.isClosed())
+      expect(walletPages()).toHaveLength(0)
+      await popover.locator('.head [data-key="send"]').click()
+      expect(await waitFor(async () => (await loadStarts(app)).includes('orivon://wallet/send'), 20_000), 'a tab began to load orivon://wallet/send').toBe(true)
+      expect(await waitFor(() => walletPages().length === 1, 20_000)).toBe(true)
+      expect(await waitFor(() => popoverOf(app) === undefined)).toBe(true)
+      // The tab reads the Send view's own address and draws the view's To field: the button opens the form, not the wallet's first page.
+      const [tab] = walletPages() as [Page]
+      expect(tab.url()).toBe('orivon://wallet/send')
+      await tab.locator('#send-to').waitFor({ state: 'visible', timeout: 20_000 })
+      // Nothing the popover could write reaches the address: the one load it asked for is main's own address for the word.
+      expect((await loadStarts(app)).filter((address) => address.startsWith('orivon://wallet'))).toEqual(['orivon://wallet/send'])
+    } finally {
+      await closeElectron(app)
+    }
+  })
+}, QA_TEST_TIMEOUT_MS)
+
+it('in a private window says only that the wallet is not available, tells how to turn it on while the switch is off, and reads nothing', async () => {
+  await withFixtures(async (fixtures) => {
+    const { app, chrome } = await launchPrivateWithWallet(false, { env: { ...FAKE_KEYRING, ...chainEnv(fixtures) } })
+    try {
+      const popover = await openPopover(app, chrome)
+      expect(await popover.locator('.notice').textContent()).toBe(PRIVATE_NOTICE)
+      expect(await popover.locator('.hint').textContent()).toBe(PRIVATE_HINT)
+      expect(await popover.locator('.row, .copy, .balance').count()).toBe(0)
+      expect(await popover.locator('[data-key="send"]').count()).toBe(0)
+      expect(fixtures.esplora.requests).toEqual([])
+      expect(fixtures.rpc.calls.filter((call) => call.method === 'eth_getBalance' || call.method === 'eth_getProof')).toEqual([])
+    } finally {
+      await closeElectron(app)
+    }
+  })
+}, QA_TEST_TIMEOUT_MS)
+
+it('in a private window where the Account is allowed says it works on sites there, without a hint, and still reads nothing', async () => {
+  await withFixtures(async (fixtures) => {
+    const { app, chrome } = await launchPrivateWithWallet(true, { env: { ...FAKE_KEYRING, ...chainEnv(fixtures) } })
+    try {
+      const popover = await openPopover(app, chrome)
+      expect(await popover.locator('.notice').textContent()).toBe(PRIVATE_ALLOWED)
+      expect(await popover.locator('.hint').count()).toBe(0)
+      expect(await popover.locator('.row, .copy, .balance').count()).toBe(0)
+      expect(await popover.locator('[data-key="send"]').count()).toBe(0)
+      expect(fixtures.esplora.requests).toEqual([])
+      expect(fixtures.rpc.calls.filter((call) => call.method === 'eth_getBalance' || call.method === 'eth_getProof')).toEqual([])
+    } finally {
+      await closeElectron(app)
+    }
+  })
+}, QA_TEST_TIMEOUT_MS)
+
+/** The wallet popover's window, in window coordinates. */
+async function popoverBounds (app: ElectronApplication): Promise<{ y: number, height: number }> {
+  const bounds = await app.evaluate(({ BaseWindow }) => {
+    const [win] = BaseWindow.getAllWindows()
+    const views = (win?.contentView.children ?? []) as unknown as Array<{ getBounds: () => { y: number, height: number }, webContents?: { getURL: () => string } }>
+    return views.find((v) => (v.webContents?.getURL() ?? '').includes('/wallet-popover/'))?.getBounds()
+  })
+  if (bounds === undefined) throw new Error('the wallet popover has no window')
+  return bounds
+}
+
+it('sizes the payments page to its content before and after Dismiss asks for its second press, and keeps a page taller than the window scrollable with that button in view', async () => {
+  const rpc = await startEthRpcFixture()
+  const { app, chrome } = await launchShell({ env: paymentsEnv(rpc.url, 300) })
+  const paying = await payingTab(app, chrome, 'popover-height')
+  try {
+    const begun = await begin(app, { origin: paying.origin, sender: paying.sender, legs: 1, stuck: true })
+    expect(begun.ok).toBe(true)
+    await answer(app, await waitConfirm(app), 'confirm')
+    expect(await waitFor(async () => (await view(app)).items[0]?.actions.includes('dismiss') === true, 30_000)).toBe(true)
+
+    const openPayments = async (): Promise<{ popover: Page, dismiss: Locator }> => {
+      const popover = await openPopover(app, chrome)
+      await popover.locator('[data-key="payments"]').click()
+      const dismiss = popover.locator(`[data-key="dismiss-${begun.id ?? ''}"]`)
+      await dismiss.waitFor({ timeout: 10_000 })
+      expect(await popupSized(app, '/wallet-popover/')).toBe(true)
+      return { popover, dismiss }
+    }
+    const closePopover = async (): Promise<void> => {
+      await pressKey(app, '/wallet-popover/', 'Escape')
+      expect(await waitFor(() => popoverOf(app) === undefined)).toBe(true)
+    }
+    /** Presses Dismiss once and reads while it asks for the second press; the arm lapses after a few seconds, and a read that came after it is made again. */
+    const armedRead = async (popover: Page, dismiss: Locator): Promise<{ spare: number, scrolls: boolean, inView: boolean, height: number }> => {
+      for (let tries = 0; tries < 3; tries++) {
+        if (await dismiss.textContent() !== 'Press again to dismiss') await dismiss.click()
+        await popover.getByText('Press again to dismiss').waitFor({ timeout: 10_000 })
+        expect(await popupSized(app, '/wallet-popover/')).toBe(true)
+        const spare = await spareBelowContent(popover)
+        const look = await dismiss.evaluate((node) => {
+          const page = document.querySelector<HTMLElement>('#page')
+          const box = node.getBoundingClientRect()
+          return { armed: node.textContent === 'Press again to dismiss', scrolls: page !== null && page.scrollHeight > page.clientHeight, inView: box.top >= 0 && box.bottom <= window.innerHeight }
+        })
+        if (look.armed) return { spare, scrolls: look.scrolls, inView: look.inView, height: (await popoverBounds(app)).height }
+      }
+      throw new Error('Dismiss did not stay armed long enough to be read')
+    }
+
+    const first = await openPayments()
+    expect(Math.abs(await spareBelowContent(first.popover)), 'before the first press the popover is as tall as its content').toBeLessThanOrEqual(2)
+    const unarmed = await popoverBounds(app)
+    const wide = await armedRead(first.popover, first.dismiss)
+    expect(Math.abs(wide.spare), 'after the first press the popover is as tall as its content').toBeLessThanOrEqual(2)
+    expect(wide.scrolls).toBe(false)
+    expect(wide.height).toBeGreaterThan(unarmed.height)
+    await closePopover()
+
+    // A screen with room for the page as it was but 20 px short of it as it is armed: the window's own minimum height is more than that.
+    const winHeight = unarmed.y + wide.height - 20 + 8
+    await app.evaluate(({ BaseWindow }, h) => {
+      const win = BaseWindow.getAllWindows()[0]
+      win?.setMinimumSize(500, 100)
+      win?.setContentSize(1280, h)
+    }, winHeight)
+    expect(await waitFor(async () => await app.evaluate(({ BaseWindow }, h) => BaseWindow.getAllWindows()[0]?.getContentBounds().height === h, winHeight))).toBe(true)
+    const second = await openPayments()
+    expect(Math.abs(await spareBelowContent(second.popover)), 'a page that fits its window is as tall as its content').toBeLessThanOrEqual(2)
+    const short = await armedRead(second.popover, second.dismiss)
+    expect(short.height, 'the popover stops at the window edge').toBe(wide.height - 20)
+    expect(short.scrolls, 'and its page scrolls').toBe(true)
+    expect(short.inView, 'with the button that was pressed in view').toBe(true)
+  } finally {
+    await closeElectron(app)
+    await paying.site.close()
+    await rpc.close()
+  }
+}, QA_TEST_TIMEOUT_MS)

@@ -15,7 +15,7 @@ import { assertNoElectronSurvivors, closeElectron, launchElectron } from '../sup
 import { delay, evaluateRetrying, findChrome, HERMETIC_RESOLVER, popoverShown, waitFor } from '../support/smoke-helpers.mjs'
 import { navigateToFixture } from '../support/e2e-helpers.js'
 import { seedFixture } from '../support/extensions-fixtures.js'
-import { closePopup, openExtensionPage, waitRecovered } from './extensions-e2e-helpers.js'
+import { closePopup, openExtensionPage, waitForExtensionsPage, waitRecovered } from './extensions-e2e-helpers.js'
 
 const TEST_TIMEOUT_MS = 240_000
 const SHOTS = process.env['ORIVON_SHOTS_DIR']
@@ -108,7 +108,7 @@ async function queryState (page: Page, name: 'camera' | 'microphone' | 'geolocat
 }
 
 async function answerSheet (sheet: Page, button: 'Allow' | 'Block'): Promise<void> {
-  await sheet.waitForFunction(() => document.querySelector<HTMLButtonElement>('.btn.primary')?.disabled === false)
+  await sheet.waitForFunction(() => document.querySelector('.btn.primary:not([aria-disabled])') !== null)
   await sheet.click(`.btn-row .btn:text-is("${button}")`)
 }
 
@@ -137,8 +137,7 @@ async function shoot (page: Page, name: string, selector?: string): Promise<void
 async function openDetails (app: ElectronApplication): Promise<Page> {
   const chrome = findChrome(app)
   await chrome.evaluate(() => { (window as unknown as { orivonShell: { runCommand: (command: string) => void } }).orivonShell.runCommand('extensions.open') })
-  expect(await waitFor(() => app.windows().some((w) => w.url().startsWith('orivon://extensions')))).toBe(true)
-  const page = app.windows().find((w) => w.url().startsWith('orivon://extensions')) as Page
+  const page = await waitForExtensionsPage(app)
   await page.waitForSelector('.ext-card')
   await page.locator('.ext-card a.link-btn', { hasText: 'Details' }).click()
   await page.waitForSelector('#section-about')
@@ -176,6 +175,11 @@ it('asks in the window showing an options page, keeps Allow and Block per device
     expect(await sheet.locator('.sheet-title').textContent()).toBe(`${NAME} wants to use your camera`)
     expect(await sheet.locator('.perm-id').textContent()).toBe(`Extension ID ${id}`)
     expect(await sheet.locator('.perm-lines').count()).toBe(0)
+    // However wide the name, only it is cut: the request keeps a line of its own below it.
+    await sheet.locator('.perm-name').evaluate((el) => { el.textContent = 'W'.repeat(400) })
+    expect(await sheet.locator('.sheet-title').evaluate((el) => el.scrollHeight <= el.clientHeight)).toBe(true)
+    expect(await sheet.locator('.perm-wants').evaluate((el) => el.getBoundingClientRect().height > 0 && el.getBoundingClientRect().top >= (el.previousElementSibling?.getBoundingClientRect().bottom ?? Infinity) - 1)).toBe(true)
+    await sheet.locator('.perm-name').evaluate((el, name) => { el.textContent = name }, NAME)
     expect(await sheet.locator('.btn-row .btn').allTextContents()).toEqual(['Block', 'Allow'])
     expect(await sheet.locator('.btn.primary').isDisabled()).toBe(true)
     await delay(700)
@@ -223,7 +227,7 @@ it('asks in the window showing an options page, keeps Allow and Block per device
     // The details page shows both answers; Ask puts a device back to being asked.
     const details = await openDetails(app)
     await details.waitForSelector('#section-media')
-    expect(await details.locator('#section-media h2').textContent()).toBe('Camera and microphone')
+    expect(await details.locator('#section-media h3').textContent()).toBe('Camera and microphone')
     expect(await details.locator('#media-camera').inputValue()).toBe('allow')
     expect(await details.locator('#media-microphone').inputValue()).toBe('block')
     await details.mouse.move(2, 2)

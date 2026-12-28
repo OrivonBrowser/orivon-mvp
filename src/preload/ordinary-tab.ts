@@ -1,13 +1,17 @@
 import { exposeOrivon } from './surface/orivon.js'
 import { exposeFetchRoute } from './expose-fetch-route.js'
+import { installPageChromeObject } from './chrome-object.js'
 import { installDisplayCapture } from './display-capture.js'
 import { installHidAnnounce } from './hid-announce.js'
 import { exposeShimGlobals } from './expose-shim-globals.js'
 import { exposeAppBadge } from './expose-app-badge.js'
 import { exposeChildHostConnect } from './expose-child-host-connect.js'
+import { exposePageDoors } from './expose-page-doors.js'
+import { exposeLanguageModel } from './expose-language-model.js'
 import { installEmbedEventRelay } from './embed-event-relay.js'
 import { installFormWatch } from './form-watch.js'
 import { installManifestHintWatcher } from './manifest-hint.js'
+import { installMarkWatch } from './mark-watch.js'
 import { installNavigationSource } from './navigation-source.js'
 import { installNoDragRegions } from './no-drag-regions.js'
 import { installPermissionQuery } from './permission-query.js'
@@ -15,8 +19,10 @@ import { installWebGpuAsk } from './webgpu-ask.js'
 import { installWorkerControlReport } from './worker-control.js'
 import { installPageKeys } from './page-keys.js'
 import { installPageVisibility } from './page-visibility.js'
+import { installSessionStorageHandoff } from './session-storage-handoff.js'
 import { installNotificationFocus } from './notification-focus.js'
 import { hideUserAgentDataOnSignInHosts } from './sign-in-identity.js'
+import { installWebauthnProbe } from './surface/webauthn-probe.js'
 
 /**
  * What every ordinary tab gets: `window.orivon` and everything that depends
@@ -34,6 +40,8 @@ export function exposeOrdinaryTabSurface (): void {
   // Google's sign-in hosts are shown Firefox's identity, which has no
   // navigator.userAgentData -- ./sign-in-identity.ts.
   hideUserAgentDataOnSignInHosts()
+  // A test build launched with the passkey probe on answers the page's WebAuthn calls itself -- ./surface/webauthn-probe.ts.
+  installWebauthnProbe()
   // A tab out of sight reads as hidden to its page, as in Chrome -- ./page-visibility.ts. Before everything that
   // exposes anything, so it is in place before any page script reads the state.
   installPageVisibility()
@@ -52,6 +60,8 @@ export function exposeOrdinaryTabSurface (): void {
   installPermissionQuery()
   // ADR-0106: a website's page asks for its WebGPU adapter through the person's answer for the site -- ./webgpu-ask.ts.
   installWebGpuAsk()
+  // `chrome.loadTimes`, `chrome.csi` and `chrome.app`, which Chromium gives every page and Electron's build leaves out -- ./chrome-object.ts.
+  installPageChromeObject()
   // A click on a notification brings the tab forward when the page calls window.focus() -- ./notification-focus.ts.
   installNotificationFocus()
   // ADR-0068: tells the page's navigator.hid a device the person just allowed has connected. Idle until main sends.
@@ -61,6 +71,12 @@ export function exposeOrdinaryTabSurface (): void {
   // exposeFetchRoute(): its entries take their page-caller check from the
   // internal-net slot the first creates and the second releases.
   exposeChildHostConnect()
+  // The names pages find coins under (`window.ethereum`, `window.nostr` and the others), each declared by the Crypto that answers it (surface/page-doors.ts). Same order rule: it reads
+  // the page-caller check from the internal-net slot once, here, before exposeFetchRoute() releases it. This function runs in a tab's top frame only, and returns above for an
+  // extension's own page, so a frame or such a page never has a provider.
+  exposePageDoors()
+  // `LanguageModel`, the web's Prompt API over the person's models (surface/language-model.ts): a secure page's top frame, a website's or a Web3site's, under the same order rule.
+  exposeLanguageModel()
   // ADR-0017: routes this tab's own fetch(), XMLHttpRequest and
   // EventSource through orivon.net for a registered app's granted hosts.
   // Must run AFTER exposeOrivon() -- it depends on window.orivon already
@@ -79,9 +95,14 @@ export function exposeOrdinaryTabSurface (): void {
   // Saving and filling passwords: inert until main says the vault can keep logins, and it
   // exposes nothing to the page. Never reaches a subframe.
   installFormWatch()
+  // A Web3site's `<orivon-mark>` elements, drawn by the browser: inert until main says, and it exposes nothing to the page. Never reaches a subframe.
+  installMarkWatch()
   // A registered app's Ctrl+F that the app did not use: the browser's find bar opens. Exposes nothing.
   installPageKeys()
   // ADR-0047: the popups and downloads of a page this tab shows in a
   // <webview>, told to the element. Idle until main sends.
   installEmbedEventRelay()
+  // A view built to receive its tab's sessionStorage writes it before the page's first script, and any top frame answers a read of it
+  // (./session-storage-handoff.ts). Synchronous, so it is in place before the page's own scripts whatever its place here.
+  installSessionStorageHandoff()
 }

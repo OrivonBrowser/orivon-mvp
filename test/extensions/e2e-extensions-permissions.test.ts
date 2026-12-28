@@ -16,7 +16,7 @@ import { assertNoElectronSurvivors, closeElectron, launchElectron } from '../sup
 import { delay, evaluateRetrying, findChrome, HERMETIC_RESOLVER, popoverShown, waitFor } from '../support/smoke-helpers.mjs'
 import { navigateToFixture } from '../support/e2e-helpers.js'
 import { seedFixture } from '../support/extensions-fixtures.js'
-import { openExtensionPage, rpc, waitRecovered } from './extensions-e2e-helpers.js'
+import { openExtensionPage, rpc, waitForExtensionsPage, waitRecovered } from './extensions-e2e-helpers.js'
 
 const TEST_TIMEOUT_MS = 180_000
 const SHOTS = process.env['ORIVON_SHOTS_DIR']
@@ -125,8 +125,7 @@ function grantedOf (userData: string): Granted | undefined {
 async function openDetails (app: ElectronApplication): Promise<Page> {
   const chrome = findChrome(app)
   await chrome.evaluate(() => { (window as unknown as { orivonShell: { runCommand: (command: string) => void } }).orivonShell.runCommand('extensions.open') })
-  expect(await waitFor(() => app.windows().some((w) => w.url().startsWith('orivon://extensions')))).toBe(true)
-  const page = app.windows().find((w) => w.url().startsWith('orivon://extensions')) as Page
+  const page = await waitForExtensionsPage(app)
   await page.waitForSelector('.ext-card')
   await page.locator('.ext-card a.link-btn', { hasText: 'Details' }).click()
   await page.waitForSelector('#section-optional')
@@ -190,7 +189,7 @@ it('asks, refuses on Escape, grants on Allow, shows it on the details page, take
 
     // The details page lists it, and switching it off takes it back.
     const page = await openDetails(app)
-    expect(await page.locator('#section-optional h2').textContent()).toBe('Extra access you allowed')
+    expect(await page.locator('#section-optional h3').textContent()).toBe('Extra access you allowed')
     expect(await page.locator('#section-optional .grant-row').allTextContents()).toEqual(['Read and change your browsing history'])
     expect(await page.locator('#section-optional .stripped-list li').allTextContents()).toEqual(['Read and change your bookmarks'])
     await page.mouse.move(2, 2)

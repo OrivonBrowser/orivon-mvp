@@ -27,7 +27,7 @@ export function describeDevicesGrant (kind: 'devices.hid', patterns: readonly Pa
         message: vendors.length === 0
           ? 'Use USB devices'
           : `Use USB devices from ${vendors.length === 1 ? 'vendor' : 'vendors'} ${named}${more}`,
-        explanation: 'You will be asked again before each device connects. A device from another vendor is never offered to this app.'
+        explanation: 'You will be asked again before each device connects. A device from another vendor is never offered to this site.'
       }
     }
   }

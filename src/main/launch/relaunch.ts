@@ -18,6 +18,13 @@ function siteOf (page: string): string {
   return `${new URL(page).origin}/`
 }
 
+let restarting = false
+
+/** Whether a restart has been asked for and is closing the browser. */
+export function restartRequested (): boolean {
+  return restarting
+}
+
 /**
  * `argv` is the command line this process started with. Ends this process by `quit`, never `exit`: the stores flush before the
  * browser closes. Inside an AppImage the program to start is the AppImage file (`peer-spawn.ts` learns it the same way): this
@@ -28,6 +35,7 @@ export function restartOrivon (app: Pick<App, 'relaunch' | 'quit' | 'isPackaged'
   const args = relaunchArgs(argv, app.isPackaged, address)
   // Asked first: a relaunch registered with a quit the person then calls off would start at the next quit instead.
   whenPagesAllow(() => {
+    restarting = true
     app.relaunch(app.isPackaged && appImage !== undefined && appImage !== '' ? { args, execPath: appImage } : { args })
     app.quit()
   })

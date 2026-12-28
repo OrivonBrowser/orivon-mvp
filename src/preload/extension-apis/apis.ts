@@ -12,7 +12,7 @@ import { webRequestApi } from './web-request.js'
 
 // The namespaces Orivon adds to `chrome.*` in an extension's own main world,
 // one per line, alphabetical. Each entry is ONE function with no import and
-// no identifier from outside its own body: the library runs it with
+// no identifier from outside its own body: the preload runs it with
 // `contextBridge.executeInMainWorld`, which sends the function's source text
 // and nothing else. tests/self-contained.test.ts rebuilds every entry from its
 // source against a fake `__crx` and fails on a stray reference.

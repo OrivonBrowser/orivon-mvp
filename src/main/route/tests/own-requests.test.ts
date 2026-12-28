@@ -1,5 +1,10 @@
+import { mkdtempSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { ownDirectSession, ownFetch, ownFetchForTab, ownRequestsSettled, ownRequestsTunnelled, ownRouteFor, ownSiteSession, setOwnRequests } from '../own-requests.js'
+import type { FoundDomain } from '../../../protocols/found-domains.js'
+import { foundDomainsSubsystem } from '../tunnel-domains-subsystem.js'
+import { anonymousFetch, fetchSigningInToNames, ownDirectSession, ownFetch, ownFetchForTab, ownRequestsSettled, ownRequestsTunnelled, ownRouteFor, ownSiteSession, setOwnRequests } from '../own-requests.js'
 
 const ordinary = vi.fn(async () => new Response('ordinary'))
 const tunnel = vi.fn(async () => new Response('tunnel'))
@@ -20,6 +25,16 @@ describe('how Orivon\'s own requests leave', () => {
     expect(ownRouteFor('https://app.example')).toBe('ordinary')
     expect(ownDirectSession()).toBeUndefined()
     expect(tunnel).not.toHaveBeenCalled()
+  })
+
+  it('sends no cookie and keeps no copy for a request made with anonymousFetch, on any way out', async () => {
+    const bare = { credentials: 'omit', cache: 'no-store' }
+    const init = { headers: { accept: 'x' } }
+    await anonymousFetch(ordinary)('https://api.example/x', init)
+    expect(ordinary).toHaveBeenLastCalledWith('https://api.example/x', { ...init, ...bare })
+    world(true)
+    await anonymousFetch(ordinary)('https://api.example/x', init)
+    expect(tunnel).toHaveBeenLastCalledWith('https://api.example/x', { ...init, ...bare })
   })
 
   it('through the tunnel while it is on, with the request and its init passed on', async () => {
@@ -206,40 +221,111 @@ describe('while the sessions are still following a change of the setting', () =>
   })
 })
 
-describe('an onion address asked for by Orivon itself', () => {
-  const ONION = 'http://abc.onion/suggest?q=x'
+describe('a name under a found domain asked for by Orivon itself', () => {
+  const FOUND = 'http://shop.tunnelled/suggest?q=x'
+  const record = (state: 'on' | 'off'): FoundDomain => ({ domain: '.tunnelled', carrier: { kind: 'socks5', address: '127.0.0.1:9050' }, foundAt: 1, state })
+  const found = (state: 'on' | 'off' = 'on') => ({ foundFor: (host: string): FoundDomain | undefined => host.endsWith('.tunnelled') ? record(state) : undefined })
   const carries = (kind: boolean) => (): boolean => kind
-  const refusal = /onion address opens only through a Tor tunnel/
+  const refusal = /name under a domain found for your proxy or for a tunnel integration opens only through it/
 
-  it('is refused whenever it would leave any way but the person\'s own SOCKS5 tunnel, and nothing is sent', async () => {
-    await expect(ownFetch(ordinary)(ONION)).rejects.toThrow(refusal)
-    world(false)
-    await expect(ownFetch(ordinary)(ONION)).rejects.toThrow(refusal)
-    setOwnRequests({ everywhere: () => true, isRouted: () => true, tunnel, direct, directSession: () => SESSION, carriesOnion: carries(false) })
-    await expect(ownFetch(ordinary)(ONION)).rejects.toThrow(refusal)
-    setOwnRequests({ everywhere: () => true, isRouted: (origin) => origin !== 'https://off.example', tunnel, direct, directSession: () => SESSION, carriesOnion: carries(true) })
-    await expect(ownFetch(ordinary, 'https://off.example')(ONION)).rejects.toThrow(refusal)
+  it('is refused whenever it would leave any way but its carrier, and nothing is sent', async () => {
+    setOwnRequests({ everywhere: () => false, isRouted: () => true, tunnel, direct, directSession: () => SESSION, ...found() })
+    await expect(ownFetch(ordinary)(FOUND)).rejects.toThrow(refusal)
+    setOwnRequests({ everywhere: () => true, isRouted: () => true, tunnel, direct, directSession: () => SESSION, ...found(), carries: carries(false) })
+    await expect(ownFetch(ordinary)(FOUND)).rejects.toThrow(refusal)
+    setOwnRequests({ everywhere: () => true, isRouted: (origin) => origin !== 'https://off.example', tunnel, direct, directSession: () => SESSION, ...found(), carries: carries(true) })
+    await expect(ownFetch(ordinary, 'https://off.example')(FOUND)).rejects.toThrow(refusal)
     expect(ordinary).not.toHaveBeenCalled()
     expect(tunnel).not.toHaveBeenCalled()
     expect(direct).not.toHaveBeenCalled()
   })
 
-  it('goes through the tunnel when that is the person\'s own SOCKS5 one', async () => {
-    setOwnRequests({ everywhere: () => true, isRouted: () => true, tunnel, direct, directSession: () => SESSION, carriesOnion: (origin) => origin === undefined })
-    expect(await (await ownFetch(ordinary)(ONION)).text()).toBe('tunnel')
-    await expect(ownFetch(ordinary, 'https://other.example')(ONION)).rejects.toThrow(refusal)
+  it('goes through the tunnel when that tunnel is its carrier, and is asked which for the origin and the record', async () => {
+    const asked: Array<readonly [string | undefined, string]> = []
+    const only = (origin: string | undefined, entry: FoundDomain): boolean => { asked.push([origin, entry.domain]); return origin === undefined }
+    setOwnRequests({ everywhere: () => true, isRouted: () => true, tunnel, direct, directSession: () => SESSION, ...found(), carries: only })
+    expect(await (await ownFetch(ordinary)(FOUND)).text()).toBe('tunnel')
+    await expect(ownFetch(ordinary, 'https://other.example')(FOUND)).rejects.toThrow(refusal)
+    expect(asked).toEqual([[undefined, '.tunnelled'], ['https://other.example', '.tunnelled']])
   })
 
-  it('goes through the tunnel of a website that has one of its own, when that is the SOCKS5 one', async () => {
+  it('goes through the tunnel of a website that has one of its own, when that is the carrier', async () => {
     const profile = vi.fn(async () => new Response('through its route'))
-    setOwnRequests({ everywhere: () => false, isRouted: () => true, tunnel, direct, directSession: () => SESSION, through: async () => profile, carriesOnion: (origin) => origin === 'https://mine.example' })
-    expect(await (await ownFetch(ordinary, 'https://mine.example')(ONION)).text()).toBe('through its route')
-    await expect(ownFetch(ordinary, 'https://nym.example')(ONION)).rejects.toThrow(refusal)
+    setOwnRequests({ everywhere: () => false, isRouted: () => true, tunnel, direct, directSession: () => SESSION, through: async () => profile, ...found(), carries: (origin) => origin === 'https://mine.example' })
+    expect(await (await ownFetch(ordinary, 'https://mine.example')(FOUND)).text()).toBe('through its route')
+    await expect(ownFetch(ordinary, 'https://nym.example')(FOUND)).rejects.toThrow(refusal)
     expect(profile).toHaveBeenCalledTimes(1)
   })
 
+  it('is refused on the carrier too while the domain is switched off', async () => {
+    setOwnRequests({ everywhere: () => true, isRouted: () => true, tunnel, direct, directSession: () => SESSION, ...found('off'), carries: carries(true) })
+    await expect(ownFetch(ordinary)(FOUND)).rejects.toThrow(refusal)
+    expect(tunnel).not.toHaveBeenCalled()
+  })
+
+  it('is made for a tab with a tunnel choice only in that tunnel when it is the carrier, asked which for the choice and not for the default tunnel', async () => {
+    const profile = vi.fn((kind: string) => async () => new Response(`profile ${kind}`))
+    const asked: Array<readonly [string | undefined, string | undefined]> = []
+    const carriesOnly = (carrier: string) => (origin: string | undefined, _entry: FoundDomain, tunnel?: string): boolean => { asked.push([origin, tunnel]); return tunnel === carrier }
+    setOwnRequests({ everywhere: () => true, isRouted: () => true, tunnel, direct, directSession: () => SESSION, profileFetch: profile, ...found(), carries: carriesOnly('socks5') })
+    expect(await (await ownFetchForTab(ordinary, 'socks5')(FOUND)).text()).toBe('profile socks5')
+    await expect(ownFetchForTab(ordinary, 'nym')(FOUND)).rejects.toThrow(refusal)
+    await expect(ownFetchForTab(ordinary, 'integration')(FOUND)).rejects.toThrow(refusal)
+    expect(asked).toEqual([[undefined, 'socks5'], [undefined, 'nym'], [undefined, 'integration']])
+    expect(profile).toHaveBeenCalledTimes(1)
+    expect(await (await ownFetchForTab(ordinary, 'nym')('https://suggest.example/?q=a')).text(), 'any other name is as before').toBe('profile nym')
+  })
+
+  it('is refused for a tab with a tunnel choice while the domain is switched off, or when nothing says which tunnel carries it', async () => {
+    const profile = vi.fn(() => async () => new Response('profile'))
+    setOwnRequests({ everywhere: () => true, isRouted: () => true, tunnel, direct, directSession: () => SESSION, profileFetch: profile, ...found('off'), carries: carries(true) })
+    await expect(ownFetchForTab(ordinary, 'socks5')(FOUND)).rejects.toThrow(refusal)
+    setOwnRequests({ everywhere: () => true, isRouted: () => true, tunnel, direct, directSession: () => SESSION, profileFetch: profile, ...found() })
+    await expect(ownFetchForTab(ordinary, 'socks5')(FOUND)).rejects.toThrow(refusal)
+    expect(profile).not.toHaveBeenCalled()
+  })
+
+  it('is refused when nothing says whether a tunnel carries it', async () => {
+    setOwnRequests({ everywhere: () => true, isRouted: () => true, tunnel, direct, directSession: () => SESSION, ...found() })
+    await expect(ownFetch(ordinary)(FOUND)).rejects.toThrow(refusal)
+    expect(tunnel).not.toHaveBeenCalled()
+  })
+
+  it('is refused before routes run, by the browser\'s own record', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'own-requests-found-'))
+    writeFileSync(join(dir, 'found-domains.json'), JSON.stringify({ version: 1, found: [record('on')] }))
+    await foundDomainsSubsystem.afterReady?.({ app: { getPath: () => dir }, privateSession: false, integrations: undefined } as never)
+    try {
+      await expect(ownFetch(ordinary)(FOUND)).rejects.toThrow(refusal)
+      expect(ordinary).not.toHaveBeenCalled()
+    } finally {
+      await foundDomainsSubsystem.beforeQuit?.()
+    }
+  })
+
   it('leaves every other address as it was', async () => {
+    setOwnRequests({ everywhere: () => false, isRouted: () => true, tunnel, direct, directSession: () => SESSION, ...found() })
+    for (const url of ['https://shop.tunnelled.example/x', 'https://example.com/shop.tunnelled', 'https://93.184.216.34/', 'not a url']) expect(await (await ownFetch(ordinary)(url)).text(), url).toBe('ordinary')
+  })
+})
+
+describe('a read of a name the name front carries', () => {
+  const signedIn = vi.fn(async () => new Response('signed in'))
+  const carries = (url: string): boolean => new URL(url).hostname.endsWith('.eth')
+
+  it('is made with the request that answers the front\'s sign-in, and any other URL with the one it was given', async () => {
+    setOwnRequests({ everywhere: () => false, isRouted: () => true, tunnel, direct, directSession: () => SESSION, names: { carries, signedIn } })
+    const init = { redirect: 'follow' } as const
+    expect(await (await fetchSigningInToNames(ordinary)('https://scores.eth/score/provider.json', init)).text()).toBe('signed in')
+    expect(signedIn).toHaveBeenCalledWith('https://scores.eth/score/provider.json', init)
+    expect(await (await fetchSigningInToNames(ordinary)('https://api.example/x')).text()).toBe('ordinary')
+    expect(ordinary).toHaveBeenCalledTimes(1)
+  })
+
+  it('is made as it was before routes run, and where no name is carried', async () => {
+    expect(await (await fetchSigningInToNames(ordinary)('https://scores.eth/x')).text()).toBe('ordinary')
     world(false)
-    expect(await (await ownFetch(ordinary)('https://abc.onion.example/x')).text()).toBe('ordinary')
+    expect(await (await fetchSigningInToNames(ordinary)('https://scores.eth/x')).text()).toBe('ordinary')
+    expect(signedIn).not.toHaveBeenCalled()
   })
 })

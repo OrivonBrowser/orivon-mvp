@@ -23,7 +23,7 @@ handlers, wake or load a tab to ask it, or make a system shutdown or a terminati
   time it took gives away (`OWN_ANSWER_MS`); `ANSWER_LIMIT_MS` covers a renderer that never runs.
 - **The gate's `before-quit` listener runs first** and the others check `quitHeld()`, so a quit that
   is called off has ended nothing: the session is not frozen, no child is stopped, and the next quit
-  runs the same pass. A relaunch is registered only after the pages let go.
+  runs the same pass. One that is let through is not called off later: a page pressed into afterwards is not asked. A relaunch is registered only after the pages let go.
 - **What is not asked**: a tab moved to another window or split, one put to sleep, a sleeping, crashed,
   new-tab or shell-page tab, a view parked behind a tab, and anything during a shutdown or after
   `SIGTERM`, `SIGINT` or `SIGHUP` (the handlers replace Electron's, and a second signal kills).

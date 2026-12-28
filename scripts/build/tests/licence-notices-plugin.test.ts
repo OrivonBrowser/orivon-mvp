@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -22,7 +22,7 @@ describe('packageDirOf', () => {
   })
 
   it('names a vendored folder, and nothing for Orivon\'s own code or a made-up id', () => {
-    expect(packageDirOf(`${ROOT}/vendor/electron-chrome-extensions/src/browser/index.ts`, ROOT)).toBe(`${ROOT}/vendor/electron-chrome-extensions`)
+    expect(packageDirOf(`${ROOT}/vendor/electron-chrome-web-store/src/browser/index.ts`, ROOT)).toBe(`${ROOT}/vendor/electron-chrome-web-store`)
     expect(packageDirOf(`${ROOT}/src/main/index.ts`, ROOT)).toBeUndefined()
     expect(packageDirOf('\0virtual:privacy-notice', ROOT)).toBeUndefined()
   })

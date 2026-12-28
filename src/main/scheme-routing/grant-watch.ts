@@ -8,13 +8,15 @@ import type { SchemeChoices } from './scheme-choices.js'
 type WatchedBroker = Pick<Broker, 'onGrantsChanged'> & { readonly app: Pick<Broker['app'], 'hasGrantsSync' | 'isRegisteredSync' | 'persistedAppsSync'> }
 
 /** Returns the unsubscribe. */
-export function forgetChoicesWhenGrantEnds (broker: WatchedBroker, choices: Pick<SchemeChoices, 'schemesOf' | 'forget'>): () => void {
-  return broker.onGrantsChanged((origin) => {
-    const schemes = choices.schemesOf(origin)
+export function forgetChoicesWhenGrantEnds (broker: WatchedBroker, choices: Pick<SchemeChoices, 'choicesOf' | 'forget'>): () => void {
+  return broker.onGrantsChanged((origin, scope) => {
+    if (scope === 'code') return
+    // Only the remembered choices end with the grant: an installed integration's row needs none.
+    const schemes = choices.choicesOf(origin)
     if (schemes.length === 0) return
     const persisted = broker.app.persistedAppsSync().find((app) => app.origin === origin)
     if (!broker.app.isRegisteredSync(origin) && persisted === undefined) return
     if (broker.app.hasGrantsSync(origin) || Object.keys(persisted?.grants ?? {}).length > 0) return
     for (const scheme of schemes) choices.forget(scheme)
-  })
+  }, 'scheme-routing')
 }

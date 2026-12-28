@@ -8,69 +8,92 @@ import type { Server } from 'node:https'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import type { TLSSocket } from 'node:tls'
 import { isDnsLabel } from '../../resolution/dns-name.js'
-import { ResolutionError, SiteFileError } from '../../resolution/records.js'
-import type { GatheredFile } from '../../resolution/providers.js'
+import { loadedUnderOf } from '../../resolution/loaded-under.js'
+import { rowNameOf } from '../../resolution/load-order.js'
+import type { InstalledRows } from '../../resolution/load-order.js'
+import { MAX_STEP_BY, openFile, openStep } from '../../resolution/progress.js'
+import type { FileHandle, LoadProgress, LoadStep, StepHandle, StepReport } from '../../resolution/progress.js'
+import { bytesText } from '../../resolution/progress-words.js'
+import { IDENTITY_TEXT, RecordsNotLoaded, ResolutionError, SourceHeld, pinnedRootId } from '../../resolution/records.js'
+import type { GatheredFile, GatherRange, ServedFrom } from '../../resolution/providers.js'
 import { MAX_ADDRESS_NAME } from '../../address.js'
+import { integrationLabel } from '../../scheme-claims.js'
+import type { SchemeClaim } from '../../scheme-claims.js'
 import type { ProtocolAddresses } from '../../address.js'
 import type { ProtocolRegistry } from '../../registry.js'
-import { MAX_ASSET_BYTES } from '../../../broker/policy/bundle-hash.js'
 import { contentTypeFor } from '../../../loader/serve/content-type.js'
 import { parseRange } from '../../../loader/serve/range.js'
-import { CONTENT_ROOT_HEADER, DDOC_MISMATCH, FAILURE_HEADER, PRIORITY_BACKGROUND, PRIORITY_HEADER } from '../../../loader/fetch/content-root.js'
+import { CONTENT_ROOT_HEADER, LOADED_UNDER_HEADER, PARTITION_HEADER, PRIORITY_BACKGROUND, PRIORITY_HEADER, SERVICE_WORKER_HEADER } from '../../../loader/fetch/content-root.js'
 import { namedPartition } from '../../../loader/fetch/own-site-request.js'
 import type { RunCertificate } from './certificate.js'
-import { ERROR_PAGE_CSP, reloadSeconds, renderCutShortPage, renderErrorPage, renderProxyAsksPage } from './error-pages.js'
-import type { GatewayOffer } from './error-pages.js'
-import { CONSENT_PATH, GatewayConsent } from '../gateway-consent.js'
-import { answerConsent, gatewayOffer, isDocumentLoad } from './gateway-offer.js'
+import { ERROR_PAGE_CSP, errorPageHeaders, reloadSeconds, renderErrorPage, renderProxyAsksPage } from './error-pages.js'
+import { NoIntegrationNow, OpensOnlyFrom } from '../scheme-answerer.js'
+import { renderOpensOnlyFrom } from './opens-only-page.js'
+import { originOfAddress } from './scheme-endpoint.js'
+import type { CanonicalOf } from './scheme-endpoint.js'
+import { entityTagOf, missingUnder, notModifiedHeaders, withAnswerHeaders, taggedRootOf, movedRefusal, versionAsked } from './answer-headers.js'
+import type { ErrorPage, PageFacts, SourceOffer } from './error-pages.js'
+import { CONSENT_PATH, SourceConsent, consentKey } from '../gateway-consent.js'
+import { inLoad } from '../tunnel-latch.js'
+import { answerConsent, gatewayOffer, isDocumentLoad, offerHeaders } from './gateway-offer.js'
+import { clientLeft, cutOff, watchResponse } from './client-left.js'
+import { asksForPage, isNavigation, isPageFile, opensPage } from './page-files.js'
 import { BufferBudget, MAX_BUFFERED_BYTES } from './buffer-budget.js'
-import { checkLeaf, expectedLeafOf, sliceChunks } from './leaf-check.js'
+import { expectedLeafOf, workerRefusal } from './leaf-check.js'
+import type { ServedSites } from './sites.js'
+import { loadChoiceOf, scopeOnly } from './load-choice-of.js'
+import { mountedFirst, refusalOf } from './refused.js'
 import { ReloadSchedule } from './reload-schedule.js'
 import { failedLoadingContent, timedOutLoadingContent } from './sites.js'
-import type { SiteSource } from './sites.js'
-import { siteRedirect } from './site-redirect.js'
-import type { EthPageLoad } from '../protocol.js'
 import type { ShellRelay } from './shell-relay.js'
 import { paceOf, routeOf } from './route-of.js'
 import type { ServeRoutes } from './route-of.js'
 import { FILE_RETRIES, readWithRetries } from './retry.js'
 import { DIRECT_ROUTE } from '../../route-pace.js'
-import type { RoutePace } from '../../route-pace.js'
+import type { FetchRoute, SourceHeldNotice } from '../protocol.js'
+import { BUFFERED_RESPONSE_DEADLINE_MS, PUBLIC_ADDRESS_CSP, SERVED_CONTENT_CSP, sendBody, sendChecked } from './send-body.js'
+import type { ReadPlan } from './send-body.js'
+
+export { BUFFERED_RESPONSE_DEADLINE_MS } from './send-body.js'
+
+/** How long a load stays open after its document was answered by a redirect to its folder: a browser follows one at once, so a load still waiting then has nobody coming for it. */
+export const REDIRECT_FOLLOWED_WITHIN_MS = 5_000
+
+/** Ends `loading` as loaded once `REDIRECT_FOLLOWED_WITHIN_MS` has passed, unless a step was listed after the one that ended last now: the request that followed the redirect has opened its own, and ends the load itself. */
+function endUnlessFollowed (loading: LoadProgress): void {
+  const lastStep = (): LoadStep | undefined => loading.snapshot().steps.at(-1)
+  const skipped = lastStep()
+  if (skipped === undefined) return
+  setTimeout(() => {
+    try {
+      const last = lastStep()
+      if (last?.stage === skipped.stage && last.label === skipped.label && last.startedMs === skipped.startedMs) loading.end('loaded')
+    } catch (error) {
+      // A fault of the steps never reaches the host, which would otherwise end with the load.
+      console.error('[verifier] could not end a load whose redirect nobody followed:', error)
+    }
+  }, REDIRECT_FOLLOWED_WITHIN_MS).unref()
+}
 
 /**
- * How long a buffered response's reservation may be held waiting for the
- * client to take it, counted from the first byte written to the socket.
- * Nothing here bounds how long a *read* connection may take -- only an
- * unread one, which is what spends the shared budget for nothing: 30s is
- * far past any ordinary page's own read of a same-machine loopback
- * response, and short enough that a page opening several `.eth` popups and
- * never reading any of them frees each partition's share within one such
- * page's own lifetime, rather than however long the tab stays open.
+ * What a page step says when its document was not sent whole: the answer it was given, or that the body was cut. `byProtocol` is true for a
+ * status a protocol's page chose (`GatheredFile.status`), whose 502 is the integration failing, not the verifier finding a file the tree does not name.
+ * A request that names the leaf it expects is the tree's, whatever the page chose.
  */
-export const BUFFERED_RESPONSE_DEADLINE_MS = 30_000
-
-/** How long the oldest read of a site, among those holding a checked file as its bytes arrive, waits for room in the buffer budget with nothing in the budget moving before its file is refused: a refused script breaks the app. Time spent waiting for the file's bytes is not counted, and the reads behind it wait their turn with no limit of their own. */
-const LEAF_CHECK_WAIT_MS = 10_000
-
-/**
- * Every response says the page came from the public internet, whatever
- * loopback address served it, so a protocol's page never gains a local page's
- * reach once Chromium enforces Local Network Access (A252).
- */
-const PUBLIC_ADDRESS_CSP = 'treat-as-public-address'
-
-/** Served content, and the error page shown in its place, may be framed only by their own origin: nothing else has a reason to embed either. Chromium ignores frame-ancestors on a redirect with no body, so redirectTo does not send it. */
-const FRAME_ANCESTORS_SELF_CSP = "frame-ancestors 'self'"
-
-/** Every served-content response's CSP, whether it carries a body or answers a 304: a cached copy from before this existed must not keep revalidating under its old headers. */
-const SERVED_CONTENT_CSP = `${PUBLIC_ADDRESS_CSP}; ${FRAME_ANCESTORS_SELF_CSP}`
+function unsentWord (status: number, byProtocol: boolean): string {
+  if (status < 400) return 'Only part of it was sent'
+  if (status === 416) return 'The range asked for is not in the file'
+  if (status === 502) return byProtocol ? 'The integration could not read this page' : 'The file is not the one its tree names'
+  if (status === 503) return 'The verifier was too busy to send it'
+  return `Answered ${String(status)}`
+}
 
 /** A host with no port or the default one: every other port would be another origin for the same name. */
 const HOST = /^([\x21-\x39\x3b-\x7e]+)(?::443)?$/
 
 function hostOf (req: IncomingMessage, addresses: ProtocolAddresses): string | undefined {
   const host = HOST.exec(req.headers.host?.toLowerCase() ?? '')?.[1]
-  if (host === undefined || !addresses.routesToVerifier(host)) return undefined
+  if (host === undefined || !addresses.onIntegrationPath(host)) return undefined
   // The name the TLS handshake was for must be the name the request is for.
   const servername = (req.socket as TLSSocket).servername
   if (typeof servername === 'string' && servername.toLowerCase() !== host) return undefined
@@ -93,16 +116,6 @@ function partitionOf (req: IncomingMessage, host: string): string | undefined {
   return site === 'none' || site === 'same-origin' ? `https://${host}` : undefined
 }
 
-/**
- * A navigation (typed, a reload, a click on a link or on Try again, a frame's own load), as the browser marks a
- * document load. A subresource is not one: it keeps a remembered failure, so a failed page's own requests do not
- * each start the mount again. A mount already running is joined, so a page of frames starts no more than one.
- */
-function isNavigation (req: IncomingMessage): boolean {
-  const dest = req.headers['sec-fetch-dest']
-  return req.headers['sec-fetch-mode'] === 'navigate' && (dest === 'document' || dest === 'iframe' || dest === 'frame')
-}
-
 /** The path of an origin-form request target. `//x/y` would read as an authority, so it is refused, not reinterpreted. */
 function pathOf (target: string | undefined, host: string): URL | undefined {
   if (target === undefined || !target.startsWith('/') || target.startsWith('//')) return undefined
@@ -115,195 +128,67 @@ function pathOf (target: string | undefined, host: string): URL | undefined {
   }
 }
 
-/**
- * `servedRoot` is set only for a failure reached after the name resolved to a root: a 404 that
- * carries it says that root has no such path, where one without it may say the name has no content.
- */
-function sendError (res: ServerResponse, shown: string, error: unknown, servedRoot?: string, offer?: GatewayOffer, again?: () => number | undefined, proxyAsks = false, cutShort = false): void {
+/** Who the page step names: the row of an integration that checked the page it serves for its scheme (a typed address is read through the person's rows), else the integration behind the claim, from the site that offered it; else the row that served the page; else the browser. */
+export function pageFetcher (claim: SchemeClaim | undefined, served: ServedFrom | undefined, installed: InstalledRows): string {
+  if (claim !== undefined) return served?.checkedBy === undefined ? integrationLabel(claim.by, MAX_STEP_BY) : rowNameOf(served.checkedBy.id, installed)
+  return served?.source === undefined ? 'Orivon' : rowNameOf(served.source, installed)
+}
+
+/** `servedRoot` is the root the name resolved to, when the failure was reached after it, and `readFacts` how that root was checked, for a read made for a page (`errorPageHeaders` says what a page does with them). */
+function sendError (res: ServerResponse, shown: string, error: unknown, servedRoot?: string, offer?: SourceOffer, integration?: SchemeClaim['by'], installed?: InstalledRows, readFacts?: Pick<PageFacts, 'loadedUnder'>, again?: () => number | undefined, proxyAsks = false): void {
+  if (error instanceof OpensOnlyFrom) {
+    const { status, html } = renderOpensOnlyFrom(error.scheme, error.site, shown)
+    res.writeHead(status, errorPageHeaders('opens-only')).end(html)
+    return
+  }
   const failure = error instanceof ResolutionError ? error.failure : 'unavailable'
-  const plain = error instanceof ResolutionError ? error.plain : undefined
-  const detail = plain?.page ?? (error instanceof Error ? error.message : String(error))
-  // What the page says in words, the log keeps as it happened, for a bug report.
-  if (plain !== undefined && res.req.headers['sec-fetch-dest'] === 'document') console.error(`[verifier] a page was not loaded: ${plain.log}`)
+  const said = error instanceof ResolutionError ? error.said : undefined
+  // What a row of a claimed scheme worded is shown as the integration's own, under its name and site: never as the browser's, which is the lead and the detail.
+  const says = integration !== undefined && said !== undefined ? { name: integration.name, ...(integration.site === undefined ? {} : { site: integration.site }), said } : undefined
+  const detail = says !== undefined && error instanceof Error ? error.message : said ?? (error instanceof Error ? error.message : String(error))
+  // The page speaks to the person; what the registry itself said goes to the log, which orivon://report carries.
+  if (said !== undefined && says === undefined && error instanceof Error) console.error(`[verifier] ${shown}: ${error.message}`)
+  const page: ErrorPage = error instanceof NoIntegrationNow ? 'no-integration' : error instanceof SourceHeld ? (error.node === undefined ? 'held' : error.resolver === true ? 'held-resolver' : 'held-node') : failure
   const retryInMs = error instanceof ResolutionError ? error.retryInMs : undefined
   // A failure that says when it passes reloads then. Content that did not arrive may arrive, so its page tries a few more
-  // times (`again`); one that offers gateways only when time ran out, not when the node answered that it cannot serve it.
+  // times (`again`); one that offers a source only when time ran out, not when the source answered that it cannot serve it.
   const content = servedRoot !== undefined || failedLoadingContent(error)
-  const passes = content && failure === 'unavailable' && !(error instanceof ResolutionError && error.lasting === true) && (offer === undefined || timedOutLoadingContent(error))
-  const asks = proxyAsks ? renderProxyAsksPage(failure, shown) : undefined
+  const passes = content && page === 'unavailable' && !(error instanceof ResolutionError && error.lasting === true) && (offer === undefined || timedOutLoadingContent(error))
+  const asks = proxyAsks ? renderProxyAsksPage(page, shown) : undefined
   const reloadAfter = asks !== undefined ? undefined : retryInMs !== undefined ? reloadSeconds(retryInMs) : passes ? again?.() : undefined
-  const cut = cutShort ? renderCutShortPage(failure, shown, detail, reloadAfter) : undefined
-  const { status, html } = asks ?? cut ?? renderErrorPage(failure, shown, detail, offer, reloadAfter, error instanceof SiteFileError)
-  const headers: Record<string, string> = {
-    'content-type': 'text/html; charset=utf-8',
-    'content-security-policy': `${ERROR_PAGE_CSP}; ${PUBLIC_ADDRESS_CSP}; ${FRAME_ANCESTORS_SELF_CSP}`,
-    'cache-control': 'no-store',
-    'x-content-type-options': 'nosniff'
-  }
-  if (failure === 'not-synced') headers['retry-after'] = String(reloadAfter ?? 10)
-  // Only content that is itself wrong: a source that lied while none delivered the real bytes is a source problem, and says so only in the page.
-  if (failure === 'unverifiable' && !(error instanceof ResolutionError && error.sourceFault)) headers[FAILURE_HEADER] = failure
-  if (servedRoot !== undefined) headers[CONTENT_ROOT_HEADER] = servedRoot
-  res.writeHead(status, headers).end(html)
+  const { status, html } = asks ?? renderErrorPage(page, shown, detail, offer, error instanceof RecordsNotLoaded ? error.records : [], says, installed, reloadAfter)
+  res.writeHead(status, { ...errorPageHeaders(page, { ...(reloadAfter === undefined ? {} : { reloadAfter }), sourceFault: error instanceof ResolutionError && error.sourceFault, ...(servedRoot === undefined ? {} : { servedRoot, ...readFacts }) }), ...offerHeaders(offer) }).end(html)
 }
 
 /**
- * Every chunk a body yields, held as the view it already is: never copied
- * into one fresh buffer, so buffering a file some other request already
- * verified costs only the references, not another `length` bytes.
+ * The page for an address in a scheme no descriptor serves and no integration is on for. No script runs on it, and what it names is the address as written,
+ * cut at the longest name an address may hold.
  */
-async function collect (body: AsyncIterable<Uint8Array>): Promise<Uint8Array[]> {
-  const chunks: Uint8Array[] = []
-  for await (const chunk of body) chunks.push(chunk)
-  return chunks
-}
-
-/** True once the socket can take more, false if the client went away first: a closed socket never drains. */
-async function drained (res: ServerResponse): Promise<boolean> {
-  return await new Promise((resolve) => {
-    const settle = (writable: boolean): void => {
-      res.off('drain', onDrain)
-      res.off('close', onClose)
-      resolve(writable)
-    }
-    const onDrain = (): void => { settle(true) }
-    const onClose = (): void => { settle(false) }
-    res.once('drain', onDrain)
-    res.once('close', onClose)
-  })
-}
-
-/** Writes chunks to the socket in order, waiting out backpressure between
- * them; stops early, without error, once the client is gone. Takes either
- * an already-collected array or the body's own async generator. */
-async function writeChunks (res: ServerResponse, chunks: Iterable<Uint8Array> | AsyncIterable<Uint8Array>): Promise<void> {
-  for await (const chunk of chunks) {
-    if (res.destroyed) break
-    if (!res.write(chunk) && !await drained(res)) break
-  }
-  res.end()
-}
-
-/**
- * `writeChunks`, but with a flat deadline on top: a client that has not
- * finished taking the response by then never gets to keep the reservation
- * `sendBody` holds for it, whatever progress it made before the deadline.
- */
-async function writeBufferedChunks (res: ServerResponse, chunks: Uint8Array[], deadlineMs: number): Promise<void> {
-  const timer = setTimeout(() => {
-    res.destroy(new Error('the client did not finish reading this response within the deadline'))
-  }, deadlineMs)
-  timer.unref()
-  try {
-    await writeChunks(res, chunks)
-  } finally {
-    clearTimeout(timer)
-  }
-}
-
-async function sendBody (res: ServerResponse, status: number, headers: Record<string, string>, file: GatheredFile, reopen: () => Promise<GatheredFile>, length: number, budget: BufferBudget, partition: string | undefined, bufferedResponseDeadlineMs: number, forInstall: boolean, plan: ReadPlan): Promise<void> {
-  // An install is streamed whatever the size: it checks every byte itself and
-  // refuses a short body, and it gives up on a response that sends nothing for
-  // a while, which a file gathered whole from slow gateways would do.
-  if (length <= MAX_BUFFERED_BYTES && !forInstall) {
-    if (!budget.reserve(partition, length)) {
-      res.writeHead(503, { 'content-type': 'text/plain', 'cache-control': 'no-store', 'retry-after': '1' }).end('the verifier is holding too many responses right now')
-      return
-    }
-    try {
-      // Read (and, in doing so, verify) the whole body before anything is
-      // written, so a failure past this point is still caught below and
-      // turned into an error page rather than left as a half-sent document.
-      // A read that fails because nothing answered in time is made again, from the blocks already held, before it is an error page.
-      const chunks = await readWithRetries(async (n) => await collect((n === 0 ? file : await reopen()).body), plan.route, plan.left, plan.retries)
-      res.writeHead(status, headers)
-      await writeBufferedChunks(res, chunks, bufferedResponseDeadlineMs)
-    } finally {
-      budget.release(partition, length)
-    }
-    return
-  }
-  // Too large to hold: stream it, and cut the connection on a failure, so
-  // Content-Length tells Chromium the response is incomplete. Leaving the
-  // loop early ends the body's generator, which releases its blocks.
-  res.writeHead(status, headers)
-  try {
-    await writeChunks(res, file.body)
-  } catch (error) {
-    res.destroy(error instanceof Error ? error : new Error(String(error)))
-  }
-}
-
-/** A file that is not the one the declared tree names: nothing of it is sent, and the answer says it was the tree that failed. */
-function sendNotDeclared (res: ServerResponse, path: string): void {
-  res.writeHead(502, { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store', 'content-security-policy': SERVED_CONTENT_CSP, [FAILURE_HEADER]: DDOC_MISMATCH }).end(`${path} is not the file the declared tree names`)
-}
-
-/**
- * A file whose leaf the caller named: read whole (and so verified against its address) and hashed before a byte is
- * sent. A file of any size an app may carry is held, because a leaf cannot be known from a prefix; a larger one cannot
- * be a declared file and is answered as a mismatch without being read. On a mismatch nothing of it is sent and the
- * answer says it was the declared tree that failed, which the caller treats as bad data.
- */
-async function sendChecked (res: ServerResponse, host: string, target: string, expected: string, status: number, headers: Record<string, string>, file: GatheredFile, reopen: () => Promise<GatheredFile>, range: { readonly start: number, readonly end: number } | undefined, head: boolean, budget: BufferBudget, partition: string | undefined, bufferedResponseDeadlineMs: number, plan: ReadPlan): Promise<void> {
-  if (file.size > MAX_ASSET_BYTES) {
-    sendNotDeclared(res, target.split(/[?#]/, 1)[0] ?? target)
-    return
-  }
-  // Held against the app's own origin, never the shared key, and taken as the bytes arrive: a large cold file must not
-  // keep its whole size from the scripts the page asked for beside it.
-  const key = partition ?? `https://${host}`
-  const reader = budget.enter(key)
-  let held = 0
-  /** Every chunk of the file, or undefined once the buffer budget has no room for it. */
-  const gather = async (source: GatheredFile): Promise<Uint8Array[] | undefined> => {
-    const chunks: Uint8Array[] = []
-    for await (const chunk of source.body) {
-      if (!await budget.takeWithin(key, chunk.length, LEAF_CHECK_WAIT_MS, reader, plan.left)) return undefined
-      held += chunk.length
-      chunks.push(chunk)
-    }
-    return chunks
-  }
-  try {
-    const chunks = await readWithRetries(async (n) => {
-      // What an earlier read held is given back before the file is read again.
-      budget.release(key, held)
-      held = 0
-      return await gather(n === 0 ? file : await reopen())
-    }, plan.route, plan.left, plan.retries)
-    budget.leave(key, reader)
-    if (chunks === undefined) {
-      if (!plan.left.aborted) console.error('[verifier] a checked file was refused for lack of room in the buffer budget of its site')
-      res.writeHead(503, { 'content-type': 'text/plain', 'cache-control': 'no-store', 'retry-after': '1' }).end('the verifier is holding too many responses right now')
-      return
-    }
-    const verdict = await checkLeaf(host, target, file.size, chunks, expected)
-    if (!verdict.ok) {
-      sendNotDeclared(res, verdict.path)
-      return
-    }
-    if (head) {
-      res.writeHead(status, headers).end()
-      return
-    }
-    res.writeHead(status, headers)
-    await writeBufferedChunks(res, range === undefined ? chunks : sliceChunks(chunks, range.start, range.end), bufferedResponseDeadlineMs)
-  } finally {
-    budget.release(key, held)
-    budget.leave(key, reader)
-  }
+function sendNoIntegration (res: ServerResponse, { scheme, name }: NonNullable<ReturnType<ProtocolAddresses['integrationHost']>>, url: URL): void {
+  const written = name ?? /^\/([^/]*)/.exec(url.pathname)?.[1] ?? ''
+  const shown = `${scheme}://${written.slice(0, MAX_ADDRESS_NAME)}`
+  const { status, html } = renderErrorPage('no-integration', shown, `No integration serves ${scheme}:// addresses.`)
+  res.writeHead(status, errorPageHeaders('no-integration')).end(html)
 }
 
 function redirectTo (res: ServerResponse, origin: string, path: string, search: string): void {
   res.writeHead(301, { location: `${origin}${path}${search}`, 'cache-control': 'no-store', 'content-security-policy': `${ERROR_PAGE_CSP}; ${PUBLIC_ADDRESS_CSP}` }).end()
 }
 
+/** A file opened only for its size or its headers and then not read: a gatherer that holds a connection for it lets the connection go. */
+async function release (file: GatheredFile): Promise<void> {
+  try {
+    await file.body[Symbol.asyncIterator]().return?.()
+  } catch {
+    // Nothing is waiting on the file any more.
+  }
+}
+
 /** Every dot-separated label a DNS label, so the text can only be one host. */
 const isHostName = (name: string): boolean => name.split('.').every(isDnsLabel)
 
 /**
- * `https://ipfs.orivon/<name>/<path>`, where a typed or linked `ipfs://` address
+ * `https://<scheme>.orivon/<name>/<path>`, where a typed or linked `<scheme>://` address
  * lands: redirected to the origin of the name's canonical spelling, so one
  * site has one origin however its address was written. No page runs here.
  */
@@ -330,9 +215,27 @@ function redirectToCanonical (registry: ProtocolRegistry, scheme: string, url: U
   }
 }
 
-async function handle (reloads: ReloadSchedule, registry: ProtocolRegistry, sites: SiteSource, routes: ServeRoutes, consent: GatewayConsent, shell: ShellRelay | undefined, req: IncomingMessage, res: ServerResponse, budget: BufferBudget, bufferedResponseDeadlineMs: number, onEthPage?: (load: EthPageLoad) => void): Promise<void> {
+/** `https://<scheme>.orivon/<name>/<path>` of a scheme an integration claims: redirected to the origin of the spelling its row gives the name, which is asked first. */
+async function redirectToClaimedAddress (registry: ProtocolRegistry, claim: SchemeClaim, canonical: CanonicalOf, url: URL, res: ServerResponse, left: AbortSignal, scope: string | undefined, partition: string | undefined, route: FetchRoute): Promise<void> {
+  const [, written = '', path = '/'] = /^\/([^/]*)(\/.*)?$/.exec(url.pathname) ?? []
+  const shown = `${claim.scheme}://${written.slice(0, MAX_ADDRESS_NAME)}`
+  try {
+    redirectTo(res, await originOfAddress(registry.addresses, claim, written, canonical, left, scope, partition, route), path, url.search)
+  } catch (error) {
+    if (!left.aborted) sendError(res, shown, error, undefined, undefined, claim.by)
+  }
+}
+
+async function handle (reloads: ReloadSchedule, registry: ProtocolRegistry, sites: ServedSites, routes: ServeRoutes, consent: SourceConsent, onHeld: (notice: Omit<SourceHeldNotice, 'type'>) => void, shell: ShellRelay | undefined, canonical: CanonicalOf | undefined, req: IncomingMessage, res: ServerResponse, budget: BufferBudget, bufferedResponseDeadlineMs: number): Promise<void> {
+  // Before anything of the request is read: the route is the one its connection arrived on, which no request can name (`route-of.ts`).
+  const route = routeOf(req, routes.listeners)
+  if (route === undefined) {
+    res.writeHead(400, { 'content-type': 'text/plain', 'cache-control': 'no-store' }).end('this connection did not arrive on a route this verifier listens for')
+    return
+  }
   const host = hostOf(req, registry.addresses)
-  if (host === undefined || (registry.addresses.servedName(host) === undefined && registry.addresses.schemeEndpoint(host) === undefined)) {
+  const integration = host === undefined ? undefined : registry.addresses.integrationHost(host)
+  if (host === undefined || (integration === undefined && registry.addresses.servedName(host) === undefined && registry.addresses.schemeEndpoint(host) === undefined)) {
     res.writeHead(421, { 'content-type': 'text/plain' }).end("this server answers only the names and addresses Orivon's protocols serve")
     return
   }
@@ -340,16 +243,30 @@ async function handle (reloads: ReloadSchedule, registry: ProtocolRegistry, site
   if (shell?.wants(host, req.headers) === true) {
     const target = pathOf(req.url, host)
     if (target === undefined) res.writeHead(400, { 'content-type': 'text/plain' }).end('not a path this server serves')
-    else shell.relay(req, res, target, SERVED_CONTENT_CSP)
-    return
-  }
-  if (req.method !== 'GET' && req.method !== 'HEAD') {
-    res.writeHead(405, { allow: 'GET, HEAD', 'content-type': 'text/plain' }).end('only GET and HEAD')
+    else shell.relay(req, res, target, SERVED_CONTENT_CSP, () => registry.addresses.displayOrigin(`https://${host}`))
     return
   }
   const url = pathOf(req.url, host)
-  if (url === undefined) {
-    res.writeHead(400, { 'content-type': 'text/plain' }).end('not a path this server serves')
+  // Read by every answer made for a page: whose space it is mounted in, and the choice of source that holds there only.
+  const partition = partitionOf(req, host)
+  // The choice made for this site holds in its own partition only: another site's page that embeds it would otherwise load it through a source the person never agreed to there, and learn from the result that they chose one. The scope of a tab is the exception: the shell stamps it on every request of that tab to a host of its scheme.
+  const choice = partition === `https://${host}` ? loadChoiceOf(req) : scopeOnly(loadChoiceOf(req))
+  const settled = async (): Promise<void> => { if (registry.addresses.servedName(host) !== undefined) await mountedFirst(sites, host, partition, route, choice, res) }
+  const refusal = refusalOf(req, url)
+  if (refusal !== undefined || url === undefined) {
+    await settled()
+    res.writeHead(refusal?.status ?? 400, refusal?.headers).end(refusal?.text)
+    return
+  }
+  // A scheme no integration is on for has a page of its own. One that has a row is served through it: its endpoint is redirected once the row has spelled the name, and its hosts are mounted below as any host is.
+  if (integration !== undefined && (integration.claim === undefined || canonical === undefined)) {
+    sendNoIntegration(res, integration, url)
+    return
+  }
+  if (integration?.claim !== undefined && integration.name === undefined && canonical !== undefined) {
+    const stop = new AbortController()
+    res.once('close', () => { stop.abort(new Error('the client went away')) })
+    await redirectToClaimedAddress(registry, integration.claim, canonical, url, res, stop.signal, loadChoiceOf(req).scope, partitionOf(req, host), route)
     return
   }
   const scheme = registry.addresses.schemeEndpoint(host)
@@ -358,7 +275,10 @@ async function handle (reloads: ReloadSchedule, registry: ProtocolRegistry, site
     return
   }
   if (url.pathname === CONSENT_PATH) {
-    answerConsent(consent, req.headers, url, partitionOf(req, host), res, `${ERROR_PAGE_CSP}; ${PUBLIC_ADDRESS_CSP}`)
+    // Only the person's own click in this browser can be a yes; anything else is refused.
+    const fromBrowser = shell?.fromBrowser(host, req.headers)
+    if (fromBrowser === false || req.headers['sec-fetch-mode'] !== 'navigate' || req.headers['sec-fetch-user'] !== '?1') await settled()
+    answerConsent(consent, req.headers, url, consentKey(partition, route), res, `${ERROR_PAGE_CSP}; ${PUBLIC_ADDRESS_CSP}`, fromBrowser)
     return
   }
   const expectedLeaf = expectedLeafOf(req.headers)
@@ -366,132 +286,197 @@ async function handle (reloads: ReloadSchedule, registry: ProtocolRegistry, site
     res.writeHead(400, { 'content-type': 'text/plain' }).end('the expected leaf is not a leaf')
     return
   }
-  const shown = registry.addresses.displayOrigin(`https://${host}`)
+  // Read when a page is sent: a load that found the name has no records forgets where it lived, and the page then says the bare name.
+  const shownNow = (): string => registry.addresses.displayOrigin(`https://${host}`)
   // Whatever this request set going stops when its client leaves.
   const left = new AbortController()
+  watchResponse(res)
   res.once('close', () => { left.abort(new Error('the client went away')) })
   let file: GatheredFile
   let root: string | undefined
-  let servedByNode = false
-  const partition = partitionOf(req, host)
-  const loaded = ethPageWatch(onEthPage, registry.addresses, req, host, left.signal)
+  /** How the root was loaded, in the word the answers that serve its files carry: a 404 for a path it lacks says it to a read made for a page. */
+  let loadedUnderWord: string | undefined
+  /** The row the person's order asks about after the one that served this site, for the content it served: offered when the page cannot be read. */
+  let askAfter: string | undefined
+  let loading: LoadProgress | undefined
+  let page: StepHandle | undefined
+  /** A file the page asked for after its document: counted on the load of that document. */
+  let counted: FileHandle | undefined
+  let failed = false
+  /** The status a protocol's page chose for the document, when it chose one. */
+  let protocolStatus: number | undefined
+  /** The document is answered by a redirect to its folder's slash form: the request that follows it reads the file and ends the load. */
+  let redirected = false
+  const unspaced = partition !== undefined && namedPartition(req.headers) === undefined && shell?.isOwnRead(req.headers) === true // a read the shell makes for itself, no page named: `Sites.get` mounts it in no space when there is none to join
   const reloadKey = `${partition ?? ''} ${host}${url.pathname}`
   try {
-    const { site } = await sites.get(host, partition, routeOf(req), isNavigation(req), isDocumentLoad(req))
-    root = site.root.cid
-    servedByNode = site.servedFrom?.kind === 'node'
-    const etag = `"${root}"`
-    // One install reads one root: a request naming another means the name moved on mid-load.
+    if (isPageFile(req, host, partition)) counted = openFile(sites.documentLoad?.(host, partition, route), url.pathname)
+    // One install reads one root: a request naming another means the name moved on mid-load, so it reads where the name points now,
+    // while a page's own requests go on being served from the root its document came from.
     const expected = req.headers[CONTENT_ROOT_HEADER]
-    if (typeof expected === 'string' && expected !== root) {
-      res.writeHead(409, { 'content-type': 'text/plain', 'cache-control': 'no-store' }).end(`${host} now points to ${root}, not ${expected}`)
+    // An update check of an installed app held its mount to the record the app came from, and the reads of that release name its root.
+    const named = typeof expected === 'string' && partition !== undefined ? await sites.held?.(host, partition, route, expected, versionAsked(req.headers)) : undefined
+    // Only the shell's own reads for no page (no fetch metadata, no partition named) may ask where the name points now: a page's request, its own or the one the shell makes for an app's page, is held to the root its document came from.
+    const fromShell = (req.headers['sec-fetch-site'] === undefined || req.headers['sec-fetch-site'] === 'none') && namedPartition(req.headers) === undefined
+    const found = named ?? (typeof expected === 'string' && fromShell
+      ? await sites.latest(host, partition, route, isNavigation(req), choice, shell?.backgroundLane(req.headers), unspaced)
+      : await sites.get(host, partition, route, isNavigation(req) || asksForPage(req), opensPage(req), choice, asksForPage(req) ? 'page' : shell?.backgroundLane(req.headers), undefined, unspaced))
+    const { site, crossCheck } = found
+    askAfter = found.askAfter
+    // The steps of the load this document ends: the page's own file is the last of them, and its answer is the end of the load.
+    if (opensPage(req) !== false) loading = found.progress
+    // The root names the page in a header and an ETag, so an identity a source chose is text before it is used as one; a CID a reader reported is named as the pin names it, bare.
+    if (site.root !== undefined && 'identity' in site.root && !IDENTITY_TEXT.test(site.root.identity)) throw new ResolutionError('unverifiable', 'the source named its content in a way a score provider cannot file it', true)
+    root = site.root === undefined ? undefined : pinnedRootId(site.root)
+    // On every answer that serves a file, so the shell can tell how the document it shows was served after the site's mount has been made again, and learn
+    // when a file of that document came from a mount nothing checked.
+    loadedUnderWord = loadedUnderOf(site)
+    const loadedUnder: Record<string, string> = { [LOADED_UNDER_HEADER]: loadedUnderWord }
+    const reader = site.servedFrom?.checkedBy?.id
+    // A worker outlives the load that registered it and answers later loads: only bytes a check covered may become one (`workerRefusal`).
+    const refusal = req.headers[SERVICE_WORKER_HEADER] === 'script' ? workerRefusal(loadedUnderWord === 'checked', integration !== undefined || (reader !== undefined && registry.installedRows()[reader]?.checksIdentity !== true), expectedLeaf) : undefined
+    if (refusal !== undefined) {
+      res.writeHead(403, { 'content-type': 'text/plain', 'cache-control': 'no-store' }).end(refusal)
       return
     }
+    // A page a row served is only ever answered from a mount of the row that is the scheme's now, and its tag names that row: a tag one row gave validates nothing another serves.
+    // The page of a typed DNS name is the one other kind: the browser read what the name publishes and a row of the record's type loaded it (`via`, held to the check below).
+    const claim = integration?.claim
+    const via = site.servedFrom?.via
+    if (claim !== undefined && via === undefined && site.servedFrom?.source !== claim.by.row) throw new ResolutionError('unavailable', `${host} is now served by another integration: reload the page`)
+    // A row a protocol brought reads a name's page through its integration: that integration names the tag, so its answer's policy is not widened by a 304, and it must still be one this table holds.
+    if (via !== undefined && !registry.readers.has(via.id)) throw new ResolutionError('unavailable', `${host} is now read through another integration: reload the page`)
+    const servedBy = via?.id ?? claim?.by.row
+    const etag = root === undefined ? undefined : entityTagOf(taggedRootOf(root, servedBy, site, registry.installedRows()), servedBy, site)
+    const moved = movedRefusal(host, req.headers, root, site)
+    if (moved !== undefined) { res.writeHead(409, { 'content-type': 'text/plain', 'cache-control': 'no-store' }).end(moved); return }
     // Before any file is opened: an unchanged root answers with no gateway asked.
-    if (req.headers['if-none-match'] === etag) {
-      loaded()
-      reloads.done(reloadKey)
-      res.writeHead(304, { etag, 'cache-control': 'no-cache', 'content-security-policy': SERVED_CONTENT_CSP }).end()
+    const unchanged = etag !== undefined && req.headers['if-none-match'] === etag
+    // A site being compared with a second source is sent a file whole the first time, even to a browser that has it, since only a file sent is compared.
+    const forComparison = unchanged && crossCheck?.wants(url.pathname) === true && req.method === 'GET' && req.headers.range === undefined && expectedLeaf === undefined && typeof expected !== 'string'
+    if (unchanged && !forComparison) {
+      res.writeHead(304, notModifiedHeaders(etag, SERVED_CONTENT_CSP, servedBy !== undefined, loadedUnder)).end()
       return
     }
     // A page's file is read again when nothing answered. The page itself is not, since its error page offers Try again and the person's own request starts anew; nor is an install's read, which has its own way to try again.
-    const plan: ReadPlan = { route: paceOf(routeOf(req), routes), left: left.signal, retries: isNavigation(req) || typeof expected === 'string' ? 0 : FILE_RETRIES }
+    const plan: ReadPlan = { route: paceOf(route, routes), left: left.signal, retries: isNavigation(req) || typeof expected === 'string' ? 0 : FILE_RETRIES }
+    page = openStep(loading, { stage: 'page', by: pageFetcher(integration?.claim, site.servedFrom, registry.installedRows()), label: url.pathname === '/' ? 'Fetching the page' : `Fetching ${url.pathname}` })
+    // The gatherer that reads the document says what it is doing on the page's step, and the bytes this server has sent are only said while it has said nothing.
+    let gathererSpoke = false
+    const gathererReport: StepReport | undefined = page === undefined ? undefined : (detail, fraction) => { gathererSpoke = true; page?.report(detail, fraction) }
     // A read the shell is only keeping for later gives way, at the sources, to the reads a page waits on. No page's
     // request is taken for one, whatever headers it sets.
     const behind = req.headers[PRIORITY_HEADER] === PRIORITY_BACKGROUND && shell?.isOwnRead(req.headers) === true
-    file = await readWithRetries(async () => await site.open(url.pathname, undefined, left.signal, behind), plan.route, plan.left, plan.retries)
-    if (file.location !== undefined) {
-      loaded()
-      siteRedirect(registry, res, file.status ?? 301, file.location, url.searchParams, `${ERROR_PAGE_CSP}; ${PUBLIC_ADDRESS_CSP}`)
-      return
-    }
+    // The document's own read is the load's request: it is what a tunnel that has answered nothing yet is waited on for, when the mount sent none.
+    const open = async (range: GatherRange | undefined): Promise<GatheredFile> => await inLoad(loading, async () => await site.open(url.pathname, range, left.signal, gathererReport, url.search.slice(1), behind))
+    file = await readWithRetries(async () => await open(undefined), plan.route, plan.left, plan.retries)
     // A directory is served at its slash form, whether as its index.html or as a listing of its entries.
-    if (file.rewritten !== true && !url.pathname.endsWith('/') && ((file.servedPath.length > 1 && file.servedPath.endsWith('/')) || (file.servedPath.endsWith('/index.html') && !url.pathname.endsWith('/index.html')))) {
+    if (!url.pathname.endsWith('/') && ((file.servedPath.length > 1 && file.servedPath.endsWith('/')) || (file.servedPath.endsWith('/index.html') && !url.pathname.endsWith('/index.html')))) {
+      await release(file)
       res.writeHead(301, { location: `${url.pathname}/${url.search}`, 'cache-control': 'no-cache' }).end()
+      redirected = true
+      page?.skipped('Moved to the address of its folder')
+      if (loading !== undefined) endUnlessFollowed(loading)
       return
     }
+    // A file that cannot be compared (a listing, or one streamed because it is too large to hold) is not sent again for the comparison's sake.
+    if (forComparison && (file.listing === true || file.size > MAX_BUFFERED_BYTES)) {
+      crossCheck?.passOver(url.pathname)
+      await release(file)
+      res.writeHead(304, notModifiedHeaders(etag, SERVED_CONTENT_CSP, servedBy !== undefined, loadedUnder)).end()
+      return
+    }
+    // A protocol's page may answer with a status of its own (a 404 page, a redirect): it is served whole, as the answer to this request alone, with no range and nothing to revalidate.
+    const answered = file.status ?? 200
+    protocolStatus = file.status
+    const plain = answered === 200
     const common: Record<string, string> = {
       'content-type': file.contentType ?? contentTypeFor(file.servedPath),
       'x-content-type-options': 'nosniff',
       // A listing is made whole each time it is asked for, so two reads of it need not agree and no range of it is honoured.
-      ...(file.listing === true ? {} : { 'accept-ranges': 'bytes' }),
+      ...(file.listing === true || !plain ? {} : { 'accept-ranges': 'bytes' }),
       // Revalidated every time: a name can point elsewhere tomorrow, and the root CID says whether it has.
-      'cache-control': 'no-cache',
+      'cache-control': etag === undefined || !plain ? 'no-store' : 'no-cache',
       'content-security-policy': file.listing === true ? `${ERROR_PAGE_CSP}; ${SERVED_CONTENT_CSP}` : SERVED_CONTENT_CSP,
-      etag,
-      // A site's own 404 page still says which root has no such path, as `sendError` does: see `loader/fetch/manifest-at-root.ts`.
-      ...(file.status === 404 ? { [CONTENT_ROOT_HEADER]: root } : {})
+      ...(etag === undefined || !plain ? {} : { etag }),
+      ...missingUnder(root, answered),
+      ...loadedUnder
     }
-    const range = file.listing === true || file.status !== undefined ? { kind: 'none' as const } : parseRange(req.headers.range ?? null, file.size)
+    // A range asked for another version (a download resumed after the site changed) gets the whole of this one.
+    const resumesAnother = req.headers['if-range'] !== undefined && req.headers['if-range'] !== etag
+    const range = file.listing === true || !plain || resumesAnother ? { kind: 'none' as const } : parseRange(req.headers.range ?? null, file.size)
     if (range.kind === 'unsatisfiable') {
+      await release(file)
       res.writeHead(416, { ...common, 'content-range': `bytes */${String(file.size)}` }).end()
       return
     }
     const reopenRange = range.kind === 'satisfiable' && expectedLeaf === undefined ? range.range : undefined
-    if (reopenRange !== undefined) file = await readWithRetries(async () => await site.open(url.pathname, reopenRange, left.signal, behind), plan.route, plan.left, plan.retries)
-    const reopen = async (): Promise<GatheredFile> => await site.open(url.pathname, reopenRange, left.signal, behind)
+    if (reopenRange !== undefined) {
+      await release(file)
+      file = await readWithRetries(async () => await open(reopenRange), plan.route, plan.left, plan.retries)
+    }
+    const reopen = async (): Promise<GatheredFile> => await open(reopenRange)
     const length = range.kind === 'satisfiable' ? range.range.end - range.range.start + 1 : file.size
-    const headers: Record<string, string> = { ...common, 'content-length': String(length) }
+    // The answer's own headers go under the core's, which it cannot replace; a 204 has no length to say.
+    const headers = withAnswerHeaders({ ...common, ...(answered === 204 ? {} : { 'content-length': String(length) }) }, file)
     if (range.kind === 'satisfiable') headers['content-range'] = `bytes ${String(range.range.start)}-${String(range.range.end)}/${String(file.size)}`
-    const status = file.status ?? (range.kind === 'satisfiable' ? 206 : 200)
+    const status = range.kind === 'satisfiable' ? 206 : answered
+    // A redirect a protocol's page answers with is followed by the browser at once, as the folder's slash form is: the load stays open for the request that follows.
+    if (answered >= 300 && answered < 400 && loading !== undefined) {
+      redirected = true
+      page?.skipped('Redirected')
+      endUnlessFollowed(loading)
+    }
     if (expectedLeaf !== undefined) {
-      await sendChecked(res, host, req.url ?? url.pathname, expectedLeaf, status, headers, file, reopen, range.kind === 'satisfiable' ? range.range : undefined, req.method === 'HEAD', budget, partition, bufferedResponseDeadlineMs, plan)
+      failed = !await sendChecked(res, host, req.url ?? url.pathname, expectedLeaf, status, headers, file, reopen, range.kind === 'satisfiable' ? range.range : undefined, req.method === 'HEAD', budget, partition, bufferedResponseDeadlineMs, plan)
       return
     }
     if (req.method === 'HEAD') {
+      await release(file)
       res.writeHead(status, headers).end()
       return
     }
-    await sendBody(res, status, headers, file, reopen, length, budget, partition, bufferedResponseDeadlineMs, typeof expected === 'string', plan)
-    // A body that was cut after its head was sent is not an opened page.
-    if (!res.destroyed && res.statusCode < 400) {
-      loaded()
-      reloads.done(reloadKey)
+    // Only a file sent whole is compared with a second source: the hash of a range, or of a listing the protocol made, is of no file.
+    const whole = crossCheck?.wants(url.pathname) !== true || range.kind === 'satisfiable' || file.listing === true ? undefined : (digest: string): void => { crossCheck.compare(url.pathname, digest) }
+    const step = page
+    const received = step === undefined && counted === undefined ? undefined : (total: number): void => {
+      counted?.received(total)
+      if (step !== undefined && !gathererSpoke) step.report(bytesText(total), length > 0 ? Math.min(1, total / length) : undefined)
     }
+    failed = !await sendBody(res, status, headers, file, reopen, length, budget, partition, bufferedResponseDeadlineMs, typeof expected === 'string', plan, whole, received)
   } catch (error) {
-    loaded(error, root !== undefined)
-    if (res.headersSent) res.destroy()
-    else sendError(res, shown, error, root, gatewayOffer(consent, req.headers, url, partition, error, servedByNode, routeOf(req) !== 'direct'), isDocumentLoad(req) ? () => reloads.next(reloadKey) : undefined, routeOf(req) === 'direct' && routes.proxyAsks?.() === true, routeOf(req) === 'direct' && routes.cutShort?.() === true)
+    failed = true
+    page?.failed(error instanceof Error ? error.message : 'the document could not be read')
+    if (res.headersSent) cutOff(res)
+    else {
+      // Told to the shell before the page is sent, so the question is on its way as the holding page arrives.
+      if (error instanceof SourceHeld) onHeld({ host, row: error.row, ...(error.server !== undefined && { server: error.server }), ...(error.node !== undefined && { node: error.node }), ...(error.resolver === true && { resolver: true as const }), ...(error.through?.row !== undefined && { resolverRow: error.through.row }), ...(error.through !== undefined && error.through.nodes.length > 0 && { readThrough: error.through.nodes }), navigation: asksForPage(req) })
+      sendError(res, shownNow(), error, root, gatewayOffer(consent, req.headers, url, consentKey(partition, route), error, askAfter, route !== 'direct'), integration?.claim?.by, registry.installedRows(), loadedUnderWord === undefined ? undefined : { loadedUnder: loadedUnderWord }, isDocumentLoad(req) ? () => reloads.next(reloadKey) : undefined, route === 'direct' && routes.proxyAsks?.() === true)
+    }
+  } finally {
+    const unsent = failed || res.statusCode >= 400
+    if (unsent) page?.failed(unsentWord(res.statusCode, res.statusCode === protocolStatus && expectedLeaf === undefined))
+    page?.done()
+    // A file the client closed the request for before it was sent whole (a reload of the tab asks again for what it needs) did not fail: it is left out of the page's counts.
+    if (unsent && clientLeft(res)) counted?.cancelled()
+    else if (unsent) counted?.failed()
+    else counted?.done()
+    if (!redirected) loading?.end(unsent ? 'failed' : 'loaded')
+    if (!unsent && !redirected) reloads.done(reloadKey)
   }
-}
-
-/**
- * Tells `note` how a load of a `.eth` page ends, once: `opened` when its response went out, else the failure and whether the
- * name or its content failed. A load the person left says nothing.
- */
-function ethPageWatch (note: ((load: EthPageLoad) => void) | undefined, addresses: ProtocolAddresses, req: IncomingMessage, host: string, left: AbortSignal): (error?: unknown, proven?: boolean) => void {
-  if (note === undefined || !isDocumentLoad(req) || addresses.servedName(host)?.namespace !== '.eth') return () => {}
-  const began = performance.now()
-  let told = false
-  return (error, proven) => {
-    if (told || left.aborted) return
-    told = true
-    const ms = Math.round(performance.now() - began)
-    if (error === undefined) note({ type: 'eth-page', result: 'opened', ms })
-    else note({ type: 'eth-page', result: proven === true || failedLoadingContent(error) ? 'content' : 'name', failure: error instanceof ResolutionError ? error.failure : 'unavailable', ms })
-  }
-}
-
-/** How a request's file is read again when nothing answered: the route's patience, whether the page that asked is still there, and how many more reads. */
-interface ReadPlan {
-  readonly route: RoutePace
-  readonly left: AbortSignal
-  readonly retries: number
 }
 
 /** `bufferedResponseDeadlineMs` defaults to `BUFFERED_RESPONSE_DEADLINE_MS`; a test shortens it rather than waiting the real deadline out. */
-export function createVerifierServer (registry: ProtocolRegistry, sites: SiteSource, certificate: RunCertificate, bufferedResponseDeadlineMs: number = BUFFERED_RESPONSE_DEADLINE_MS, routes: ServeRoutes = { direct: DIRECT_ROUTE, tunnel: () => DIRECT_ROUTE }, consent: GatewayConsent = new GatewayConsent(), shell?: ShellRelay, onEthPage?: (load: EthPageLoad) => void): Server {
+export function createVerifierServer (registry: ProtocolRegistry, sites: ServedSites, certificate: RunCertificate, bufferedResponseDeadlineMs: number = BUFFERED_RESPONSE_DEADLINE_MS, routes: ServeRoutes = { direct: DIRECT_ROUTE, tunnel: () => DIRECT_ROUTE }, consent: SourceConsent = new SourceConsent(), onHeld: (notice: Omit<SourceHeldNotice, 'type'>) => void = () => {}, shell?: ShellRelay, canonical?: CanonicalOf, budget: BufferBudget = new BufferBudget()): Server {
   const reloads = new ReloadSchedule()
-  // One budget for every request this server ever handles, not one per
+  // `budget` is one for every request this server ever handles, not one per
   // request: it is what lets it track every partition's own share, and their combined total.
-  const budget = new BufferBudget()
   return createServer({ key: certificate.keyPem, cert: certificate.certPem }, (req, res) => {
     // A rejection left unobserved would end the host process, and with it every protocol's page.
-    handle(reloads, registry, sites, routes, consent, shell, req, res, budget, bufferedResponseDeadlineMs, onEthPage).catch((error: unknown) => {
+    handle(reloads, registry, sites, routes, consent, onHeld, shell, canonical, req, res, budget, bufferedResponseDeadlineMs).catch((error: unknown) => {
       console.error('[verifier] request failed:', error)
       if (res.headersSent) res.destroy()
       else res.writeHead(500, { 'content-type': 'text/plain' }).end('the verifier failed on this request')
     })
-    // No site served here has a WebSocket. A page's carries none of the shell's marks, so read as a request it would mount the name on the direct route.
-  }).on('upgrade', (_request, socket) => { socket.destroy() })
+  })
 }

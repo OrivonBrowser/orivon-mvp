@@ -2,6 +2,7 @@
 // the keyboard back to the page it came from.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { OverlayViewSpec } from '../overlay-view.js'
+import { drawsAtOnce } from './draws-at-once.js'
 import { CLOSE_LIKE_BAR } from '../overlay-types.js'
 import type { OverlayDef, OverlayHandler } from '../overlay-types.js'
 
@@ -13,7 +14,7 @@ vi.mock('../overlay-view.js', () => ({
     views.push(spec)
     return {
       id: 100 + views.length,
-      attach: () => {}, detach: () => {}, hide: () => {}, setBounds: () => {}, focusWhenReady: () => {}, send: () => {},
+      attach: () => {}, detach: () => {}, hide: () => {}, setBounds: drawsAtOnce(spec), focusWhenReady: () => {}, send: () => {},
       refreshBackground: () => {}, isDestroyed: () => false, destroy: () => {}
     }
   }

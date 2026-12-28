@@ -1,7 +1,7 @@
 import { chmodSync, existsSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
-import { feedUpdateAddress } from '../../../src/protocols/swarm/chunk.js'
+import { feedUpdateAddress } from '../../../src/packages/swarm/library/chunk.js'
 import { topicOf } from '../swarm-feeds/feed.mjs'
 import { DAY, perChunkFor } from '../swarm-feeds/policy.mjs'
 import { cid, manualBatch, newestIndex, OWNER, PLUR, PRICE, makeRun } from './swarm-feeds.test-helpers.js'

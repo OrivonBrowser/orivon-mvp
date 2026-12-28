@@ -60,6 +60,13 @@ changed `Promise`, `Error` or `DOMException` forges nothing; the isolated world'
 settles the page's promise in the turn the call settled, and a share the isolated world could not confirm has its tracks stopped.
 The page's promise is the wrapper's, so `setFocusBehavior` finds its window closed (A407).
 
+**Every track the page holds of a share is handed to the isolated world, and the page's own code is never asked on the way.**
+Stop can only reach tracks the preload has. A clone of a track or stream, and the copy a video or audio element's
+`captureStream` gives of a share it plays (new objects with the same track ids, which keep the capture alive after the originals
+stop), are passed to it in a detached element through a bridge call, built from captured natives; a track it does not take is
+stopped. `MediaStream.prototype.then` is fixed as `undefined`: resolving a promise with a stream looks `then` up on it, and a
+page's getter there would hold the real stream before it was kept.
+
 **On Wayland the picker lists nothing, and the capture asks the system dialog itself.** The desktop portal restores a pick by a monitor's make, model and serial (a window's by app and title), so two identical monitors are one monitor to it: a listing first would hand the capture a stored pick that restores the first of them, whichever the person chose. Share on a Wayland card therefore answers with a source id from [`picker-model.ts`](picker/picker-model.ts)'s `portalSourceId` that the capture never issued, so no stored pick exists for it and the capture opens its own portal session, in which the person chooses. A screen capture's session lists windows and screens together, so the picker offers one "Window or screen" segment there, and a window-only one when the page asked for no monitors; a window picked in it reaches the page as a `monitor` surface, since the source's type is a screen. Each share takes an id never used before: a reused id could hold the previous share's pick and restore it with no dialog. The page's call resolves at the share's first frame, read by the page's world from a clone of the track that nobody else holds: cancelling in the system dialog, or Stop while it is open, ends the track before any frame and the call is refused with `NotAllowedError` (the clone goes with it, so nothing keeps the capture alive); a processor that fails hands the stream over. A window that never paints keeps the call waiting, as it would keep the person waiting on a picture. The preload also holds a second track on the source for the share's life, stopped when the page's tracks have all ended or on Stop. A source with one track and a page that calls `applyConstraints` with another format is restarted by Chromium into a new capture, and a new capture is a new portal session that restores by identity (the first of two identical monitors, or the dialog again); with two tracks the constraints apply to the live capture and nothing restarts, so the capture keeps its full size and rate for the share's life and each track is scaled to its own. A cancel, a Stop or the source ending still ends the share through the tracks the preload reports.
 
 **A tab that is not showing in a window cannot be shared.** Chromium on Linux and Windows refuses to capture the view of a
@@ -72,7 +79,9 @@ offer only tabs that are.
 **The permission check names the page as its own embedder.** Electron sets `embeddingOrigin` for a top frame too, so only an
 embedder that is a different origin refuses the `display-capture` check.
 
-**A tab share's end is read from `isBeingCaptured()` and from the tracks the preload reports.** A browser under automation
+**A tab share's end is read from `isBeingCaptured()` and from the tracks the preload reports.** A report that the tracks ended
+does not end a share whose tab Chromium still captures (a copy the preload never saw keeps it captured), unless something else
+was capturing that tab before the share started. A browser under automation
 that records its views (Playwright's screencast) keeps `isBeingCaptured()` true, so the end-to-end spec proves the share's
 end through the preload's report; the registry's own poll is unit-tested.
 
@@ -108,10 +117,11 @@ An app whose person declined everything at install still declares what it declar
 website for those kinds. Reading "declares" from the registered manifest or the held grant means an app whose
 manifest is not registered yet is still the manifest's for what it holds.
 
-**A no is remembered per page load.** The request-grant flow does not record a deny, so a page calling
-`getUserMedia` in a loop would raise a question each time. The grants remember a refusal for the kind on the page
-the tab shows and forget it on the next document. A grant the person gives later, in the site-info popover, is read
-first, so it needs no reload.
+**A pressed Deny is remembered until the person turns the kind on.** The request-grant flow records it in the declined
+record, like the site-info switch, so a page calling `getUserMedia` in a loop, or after a reload, meets a refusal with no
+question until the key's card turns the kind on. The grants keep a per-page set only for an answer that is not a Deny
+(Escape, a closed question): it covers the kind on the page the tab shows and is forgotten on the next document. A grant
+the person gives later, in the site-info popover, is read first, so it needs no reload.
 
 **Revoking records a decline** (`permissions.ts`), so after Revoke the next request is refused without a question,
 until the person switches it on again in the popover.

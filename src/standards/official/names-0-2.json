@@ -1,0 +1,279 @@
+{
+  "format": "orivon-standard/1",
+  "code": "NAMES_0_2",
+  "kind": "name-resolution",
+  "title": "Names",
+  "waitWords": "your name resolver",
+  "description": "Look up what a name points to, and change where your own names point.",
+  "keyedBy": {
+    "arg": "name",
+    "kind": "namespace"
+  },
+  "profiles": {
+    "READONLY": [
+      "resolve"
+    ]
+  },
+  "groups": {
+    "resolve": {
+      "words": "Look up names such as bisq.eth and what they point to",
+      "risk": 2,
+      "section": "name-resolution",
+      "learns": "the names the site asks about",
+      "privacy": "where the names you look up point"
+    },
+    "manage": {
+      "words": "Change where your names point",
+      "risk": 8,
+      "section": "account",
+      "learns": "the names the site asks about and the records it asks you to change, and the transaction hash of a change you confirm",
+      "privacy": "that you manage these names, and where they point after the change"
+    }
+  },
+  "functions": {
+    "resolve": {
+      "group": "resolve",
+      "sends": {"address": "name", "scheme": "name", "to": "your name resolver"},
+      "args": [
+        {
+          "name": "name",
+          "type": {
+            "kind": "string",
+            "maxLength": 253
+          }
+        }
+      ],
+      "result": {
+        "kind": "object",
+        "fields": {
+          "ownerDefault": {
+            "kind": "nullable",
+            "of": {
+              "kind": "object",
+              "fields": {
+                "type": {
+                  "kind": "string",
+                  "maxLength": 32
+                },
+                "value": {
+                  "kind": "string",
+                  "maxLength": 2048
+                }
+              }
+            }
+          },
+          "records": {
+            "kind": "array",
+            "items": {
+              "kind": "object",
+              "fields": {
+                "type": {
+                  "kind": "enum",
+                  "values": [
+                    "contentHash",
+                    "ipfs",
+                    "bzz",
+                    "arw",
+                    "magnet",
+                    "ethfs",
+                    "web3",
+                    "https",
+                    "http",
+                    "ddoc"
+                  ]
+                },
+                "value": {
+                  "kind": "string",
+                  "maxLength": 2048
+                }
+              }
+            },
+            "maxItems": 16
+          },
+          "provenance": {
+            "kind": "object",
+            "fields": {
+              "by": {
+                "kind": "string",
+                "maxLength": 80
+              },
+              "proven": {
+                "kind": "boolean"
+              },
+              "block": {
+                "kind": "integer",
+                "min": 0,
+                "max": 9007199254740991
+              }
+            },
+            "optional": [
+              "block"
+            ]
+          }
+        }
+      },
+      "deadlineMs": 30000,
+      "effect": "network"
+    },
+    "setRecord": {
+      "group": "manage",
+      "args": [
+        {
+          "name": "name",
+          "type": {
+            "kind": "string",
+            "maxLength": 253
+          }
+        },
+        {
+          "name": "recordType",
+          "type": {
+            "kind": "enum",
+            "values": [
+              "contenthash"
+            ]
+          }
+        },
+        {
+          "name": "value",
+          "type": {
+            "kind": "string",
+            "maxLength": 300
+          }
+        }
+      ],
+      "result": {
+        "kind": "object",
+        "fields": {
+          "status": {
+            "kind": "enum",
+            "values": [
+              "sent",
+              "seen",
+              "declined",
+              "not-manager",
+              "no-resolver",
+              "failed"
+            ]
+          },
+          "transaction": {
+            "kind": "string",
+            "maxLength": 66
+          },
+          "value": {
+            "kind": "string",
+            "maxLength": 300
+          },
+          "previous": {
+            "kind": "nullable",
+            "of": {
+              "kind": "string",
+              "maxLength": 2048
+            }
+          },
+          "block": {
+            "kind": "integer",
+            "min": 0,
+            "max": 9007199254740991
+          },
+          "proven": {
+            "kind": "boolean"
+          }
+        },
+        "optional": [
+          "transaction",
+          "value",
+          "previous",
+          "block",
+          "proven"
+        ]
+      },
+      "effect": "account"
+    }
+  },
+  "behaviour": {
+    "text": "resolve answers the records of a hostname, as NAMES_0_1 does and meaning the same: ownerDefault is the record the name's owner set as its default, with its protocol in type (null when there is none); records holds the other records, at most 16; provenance says which source answered and whether the answer was proven. A record of type web3 names the contract that serves the name's website through web3://: its value is web3:// and the contract's address (0x and 40 hexadecimal digits), with a colon and the chain after it (:es-m, :10) when the contract is not on Ethereum. setRecord asks to change one record of a name the person manages. In this version recordType is contenthash only and value is an ipfs://, ipns:// or bzz:// address: ipfs:// takes a content id, ipns:// takes a key (a CIDv1 libp2p-key such as k51..., or a peer id), and bzz:// takes the 64 hexadecimal characters of a Swarm reference; a path, a query, a DNS name or any other scheme is invalid, and so is a name that is not one the namespace's resolver serves. The resolver reads the name's resolver and whether the person's account may set its records, builds the transaction, and the person confirms it in the wallet's own sheet: nothing is signed or sent before that, and the site never sees a key or a signature. setRecord answers a status. sent: the transaction was signed and broadcast, with its hash in transaction and the new value in value, and the change has not been seen on the chain yet. seen: the name was read again from a verified block that holds the transaction and points at value; block is that block, previous the value before (null when there was none) and proven whether that read was proven. declined: the person said Not now, and nothing was signed. not-manager: the person's account may not set this name's records, and nothing was signed. no-resolver: the name has no resolver, and nothing was signed. failed: the transaction was mined and reverted, with its hash in transaction. A name the namespace's resolver cannot judge, a wallet that cannot sign and a network that cannot broadcast answer unavailable, and a request over the call's time limit answers timeout. A site that is granted manage may ask for a change as often as it likes, but each change needs the person's own yes. A READONLY profile keeps the resolve group.",
+    "vectors": [
+      {
+        "fn": "resolve",
+        "args": [
+          "not a name!"
+        ],
+        "expect": {
+          "kind": "error",
+          "code": "invalid"
+        }
+      },
+      {
+        "fn": "resolve",
+        "args": [
+          "vitalik.eth"
+        ],
+        "expect": {
+          "kind": "shape"
+        },
+        "live": true
+      },
+      {
+        "fn": "setRecord",
+        "args": [
+          "not a name!",
+          "contenthash",
+          "ipfs://bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi"
+        ],
+        "expect": {
+          "kind": "error",
+          "code": "invalid"
+        }
+      },
+      {
+        "fn": "setRecord",
+        "args": [
+          "conformance.eth",
+          "contenthash",
+          "https://example.com"
+        ],
+        "expect": {
+          "kind": "error",
+          "code": "invalid"
+        }
+      },
+      {
+        "fn": "setRecord",
+        "args": [
+          "conformance.eth",
+          "contenthash",
+          "ipfs://bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi/index.html"
+        ],
+        "expect": {
+          "kind": "error",
+          "code": "invalid"
+        }
+      },
+      {
+        "fn": "setRecord",
+        "args": [
+          "conformance.eth",
+          "contenthash",
+          "bzz://abcd"
+        ],
+        "expect": {
+          "kind": "error",
+          "code": "invalid"
+        }
+      },
+      {
+        "fn": "setRecord",
+        "args": [
+          "conformance.eth",
+          "contenthash",
+          ""
+        ],
+        "expect": {
+          "kind": "error",
+          "code": "invalid"
+        }
+      }
+    ]
+  }
+}

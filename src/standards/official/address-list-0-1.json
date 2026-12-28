@@ -1,0 +1,123 @@
+{
+  "format": "orivon-standard/1",
+  "code": "ADDRESS_LIST_0_1",
+  "kind": "core",
+  "title": "Address list",
+  "waitWords": "your address list",
+  "description": "What an installed Address list tells the wallet about itself: the path template it derives addresses at, or the addresses it only shows. Only the browser calls it, for the wallet; no page can.",
+  "browserOnly": true,
+  "groups": {
+    "lists": {
+      "words": "Say which addresses a coin shows",
+      "risk": 5,
+      "section": "addresses",
+      "learns": "which coin the wallet asks about, and for a list that only shows addresses, which of them",
+      "privacy": "nothing: only the browser calls it"
+    }
+  },
+  "functions": {
+    "describe": {
+      "group": "lists",
+      "args": [
+        {
+          "name": "coin",
+          "type": {
+            "kind": "string",
+            "maxLength": 96
+          }
+        }
+      ],
+      "result": {
+        "kind": "object",
+        "fields": {
+          "kind": {
+            "kind": "enum",
+            "values": [
+              "derivation",
+              "fixed"
+            ]
+          },
+          "pathTemplate": {
+            "kind": "string",
+            "maxLength": 256
+          },
+          "format": {
+            "kind": "string",
+            "maxLength": 64
+          }
+        },
+        "optional": [
+          "pathTemplate",
+          "format"
+        ]
+      },
+      "deadlineMs": 5000,
+      "effect": "none"
+    },
+    "addresses": {
+      "group": "lists",
+      "args": [
+        {
+          "name": "coin",
+          "type": {
+            "kind": "string",
+            "maxLength": 96
+          }
+        },
+        {
+          "name": "start",
+          "type": {
+            "kind": "integer",
+            "min": 0,
+            "max": 2147483647
+          }
+        },
+        {
+          "name": "count",
+          "type": {
+            "kind": "integer",
+            "min": 1,
+            "max": 100
+          }
+        }
+      ],
+      "result": {
+        "kind": "array",
+        "items": {
+          "kind": "string",
+          "maxLength": 1024
+        },
+        "maxItems": 100
+      },
+      "deadlineMs": 10000,
+      "effect": "none"
+    }
+  },
+  "behaviour": {
+    "text": "describe answers whether the list for a coin derives its addresses (a path template with exactly one {i}, which the browser fills in and derives through the person's Account and the coin's Crypto) or only shows them, and for a derivation list the template and, when the coin spells one key several ways, the format that picks the spelling. The list never receives a derived address or a key. addresses answers up to 100 addresses of a list that only shows them, from a position; a derivation list has none to give. A template that is not exactly what the standard allows is dropped. Only the browser's wallet may call any of it.",
+    "vectors": [
+      {
+        "fn": "describe",
+        "args": [
+          5
+        ],
+        "expect": {
+          "kind": "error",
+          "code": "invalid"
+        }
+      },
+      {
+        "fn": "addresses",
+        "args": [
+          5,
+          5,
+          5
+        ],
+        "expect": {
+          "kind": "error",
+          "code": "invalid"
+        }
+      }
+    ]
+  }
+}

@@ -14,11 +14,16 @@
 import { request as httpsRequest } from 'node:https'
 import type { ClientRequestArgs, IncomingMessage } from 'node:http'
 import { isIP } from 'node:net'
+import type { LookupFunction } from 'node:net'
+import { lookup as systemLookup } from 'node:dns'
 import { Readable } from 'node:stream'
 import { connect as tlsConnect } from 'node:tls'
 import type { ConnectionOptions } from 'node:tls'
 import type { RouteProvider } from '../../broker/route/provider.js'
 import type { ReachDial } from '../serve/serve.js'
+import { reachesThisComputer } from '../../broker/policy/own-loopback.js'
+import { raceAbort } from '../fetch/budget.js'
+import { REACH_REVOCATION_POLL_MS } from './guard.js'
 import { systemRoots } from '../../protocols/system-roots.js'
 
 /**
@@ -37,6 +42,22 @@ export interface ReachDialOptions {
    * request is carried by the route, with the name unresolved here, and fails when the route cannot carry it.
    */
   readonly routeProvider?: () => RouteProvider | undefined
+  /**
+   * Read for every request, so for every hop of a redirect: whether `host` is on the integration path. Node's own lookup is asked for no such name: it is
+   * dialled by the way `integrationRoute` gives, which judges every address, or the request fails before anything is read, resolved or carried.
+   */
+  readonly integrationHost?: (host: string) => boolean
+  /** Read for every request to a host `integrationHost` names: a way to open a stream to it over this app's route, unresolved here. Undefined while main has given none, which fails the request. */
+  readonly integrationRoute?: () => Pick<RouteProvider, 'connect'> | undefined
+  /**
+   * Read for every request, so for every hop of a redirect, before the route is read or anything is asked: whether `host` is a name that only another route may look up, because its domain is found for a
+   * carrier this app's route is not, or switched off. Such a name is looked up by no one here and fails as a name no resolver holds does, which tells the app nothing of which domains are found.
+   */
+  readonly foundName?: (host: string) => boolean
+  /** Whether Orivon itself listens on a loopback port (the verifier, a local node, a route front): no reach lands there. */
+  readonly ownPort?: ((port: number) => boolean) | undefined
+  /** Testing only: how a name is resolved for a direct dial to such a port. */
+  readonly lookup?: LookupFunction
 }
 
 /**
@@ -125,13 +146,15 @@ function forwardedResponseHeaders (res: IncomingMessage): Headers {
  * IS buffered, into one `Buffer`, to hand to `httpsRequest` as `content-
  * length`-framed content rather than a second stream.
  */
-async function readCappedBody (request: Request): Promise<Buffer | null> {
+async function readCappedBody (request: Request, idleMs: number): Promise<Buffer | null> {
   if (request.body === null) return null
   const reader = request.body.getReader()
   const chunks: Uint8Array[] = []
   let total = 0
   while (true) {
-    const { done, value } = await reader.read()
+    const stalled = AbortSignal.any([request.signal, AbortSignal.timeout(idleMs)])
+    const { done, value } = await raceAbort(reader.read(), stalled, () => new TypeError('orivon: the request body stopped coming'))
+      .catch(async (error: unknown) => { reader.cancel().catch(() => {}); throw error })
     if (done) break
     total += value.length
     if (total > REACH_MAX_REQUEST_BODY_BYTES) {
@@ -143,9 +166,29 @@ async function readCappedBody (request: Request): Promise<Buffer | null> {
   return Buffer.concat(chunks)
 }
 
+/** What Node says of a name no resolver holds, which is what an app is told of a name that is refused here. */
+function unresolved (host: string): Error {
+  return Object.assign(new Error(`getaddrinfo ENOTFOUND ${host}`), { code: 'ENOTFOUND', syscall: 'getaddrinfo', hostname: host })
+}
+
+const OWN_PORT_REFUSAL = 'orivon: this port on this computer is Orivon\'s own'
+
+/** `lookup`, refusing a name that resolves to this computer: asked only for a port Orivon holds. The checked answers are the ones dialled. */
+function offThisComputer (lookup: LookupFunction, port: number): LookupFunction {
+  return (hostname, options, callback) => {
+    lookup(hostname, { ...options, all: true }, (error, found) => {
+      const addresses = Array.isArray(found) ? found : []
+      const refused = error ?? (addresses.length === 0 || reachesThisComputer(addresses.map((one) => one.address)) ? new Error(OWN_PORT_REFUSAL) : null)
+      if (refused !== null) callback(refused, [])
+      else if (options.all === true) callback(null, addresses)
+      else callback(null, addresses[0]?.address ?? '', addresses[0]?.family)
+    })
+  }
+}
+
 type Trust = Pick<ConnectionOptions, 'ca' | 'secureContext'>
 
-function routedConnection (provider: RouteProvider, host: string, port: number, trust: Trust, signal: AbortSignal): NonNullable<ClientRequestArgs['createConnection']> {
+function routedConnection (provider: Pick<RouteProvider, 'connect'>, host: string, port: number, trust: Trust, signal: AbortSignal): NonNullable<ClientRequestArgs['createConnection']> {
   return (_options, callback) => {
     provider.connect(host, port, signal).then((carrier) => {
       // The request is gone already (aborted, timed out): nothing may keep the route's stream.
@@ -179,15 +222,35 @@ function routedConnection (provider: RouteProvider, host: string, port: number, 
  */
 export function nodeReachDial (options: ReachDialOptions = {}): ReachDial {
   const idleTimeoutMs = options.idleTimeoutMs ?? REACH_IDLE_TIMEOUT_MS
-  return async (request, host, port) => {
+  /**
+   * The way `host` is opened now: over the app's `route`, or by `through`, the one integration path given for it. Throws for a
+   * name no one here may look up. A domain switched off is on the integration path too: it is refused here, in the same words
+   * as any found name, before the path is asked.
+   */
+  const wayTo = (host: string): { readonly route: RouteProvider | undefined, readonly through: Pick<RouteProvider, 'connect'> | undefined } => {
+    if (options.foundName?.(host) === true) throw unresolved(host)
+    const onIntegrationPath = options.integrationHost?.(host) === true
+    const integrationRoute = onIntegrationPath ? options.integrationRoute?.() : undefined
+    if (onIntegrationPath && integrationRoute === undefined) throw new Error('a name on the integration path is looked up by no one here, and no front carries it')
+    const route = options.routeProvider?.()
+    return { route, through: integrationRoute ?? route }
+  }
+  return async (request, host, port, stillAllowed) => {
+    // Judged before anything is read or asked, and again below, where the answer is the one dialled by.
+    wayTo(host)
     const url = new URL(request.url)
-    const body = await readCappedBody(request)
+    const body = await readCappedBody(request, idleTimeoutMs)
     const bodyLength = body?.length ?? 0
 
     // What a page's own fetch trusts: the browser's roots are the system's too, Node's are not.
     const context = options.ca === undefined ? await systemRoots.context() : undefined
     const trust: Trust = options.ca !== undefined ? { ca: options.ca } : context === undefined ? {} : { secureContext: context }
-    const provider = options.routeProvider?.()
+    // The body took as long as the app liked: what the request was judged on is asked again, then the way is judged
+    // and dialled with nothing awaited between, so the carrier judged is the one the request goes by.
+    await stillAllowed?.()
+    const ownPort = options.ownPort?.(port) === true
+    if (ownPort && reachesThisComputer([host])) throw new Error(OWN_PORT_REFUSAL)
+    const { route, through: provider } = wayTo(host)
     const abandoned = new AbortController()
     const res = await new Promise<IncomingMessage>((resolve, reject) => {
       const req = httpsRequest({
@@ -198,12 +261,34 @@ export function nodeReachDial (options: ReachDialOptions = {}): ReachDial {
         path: `${url.pathname}${url.search}`,
         headers: forwardedRequestHeaders(request, bodyLength),
         ...trust,
+        // No pooled connection to such a port: every one is resolved and checked.
+        ...(ownPort ? { agent: false as const, lookup: offThisComputer(options.lookup ?? systemLookup, port) } : {}),
+        signal: request.signal,
         // Node's socket timeout: it fires after this long with no socket
         // activity, before and after the response headers alike.
         timeout: idleTimeoutMs
       }, resolve)
-      req.once('error', reject)
-      req.once('close', () => { abandoned.abort() })
+      req.on('error', reject)
+      // Nothing opened before a switch of route stays on the old one (ADR-0080): the request, and the answer still
+      // coming, end. A tunnelled one whose tunnel is switched off goes on, as a broker socket does.
+      const leaveIfMoved = (): void => {
+        const now = options.routeProvider?.()
+        if (now === undefined || now === route) return
+        const moved = new Error('orivon: the way this app reaches the network changed')
+        req.destroy(moved)
+        // While the way is still being opened Node holds the request's end back until it is: the opening ends too.
+        reject(moved)
+        abandoned.abort()
+      }
+      const watch = setInterval(leaveIfMoved, REACH_REVOCATION_POLL_MS)
+      watch.unref()
+      req.once('socket', (socket) => { socket.prependOnceListener('secureConnect', leaveIfMoved) })
+      req.once('close', () => {
+        clearInterval(watch)
+        abandoned.abort()
+        // A protocol switch ends the request with neither an answer nor an error; after either, this changes nothing.
+        reject(new Error(`reach to ${host}:${String(port)} was closed without an answer`))
+      })
       req.once('timeout', () => {
         req.destroy(new Error(`reach to ${host}:${String(port)} carried no bytes for ${String(idleTimeoutMs)}ms`))
       })
@@ -218,12 +303,23 @@ export function nodeReachDial (options: ReachDialOptions = {}): ReachDial {
     // tiny copy here is the honest cost, not a missed extraction).
     const status = res.statusCode ?? 502
     const nullBody = request.method === 'HEAD' || status === 101 || status === 103 || status === 204 || status === 205 || status === 304
-    const responseBody = nullBody ? null : Readable.toWeb(res) as ReadableStream<Uint8Array>
-
-    return new Response(responseBody, {
-      status,
-      statusText: res.statusMessage ?? '',
-      headers: forwardedResponseHeaders(res)
-    })
+    try {
+      const response = new Response(nullBody ? null : Readable.toWeb(res) as ReadableStream<Uint8Array>, {
+        status,
+        statusText: res.statusMessage ?? '',
+        headers: forwardedResponseHeaders(res)
+      })
+      // Node frees a connection only once its answer is read to the end. Where the parser knows there is no body,
+      // draining ends it and the connection is kept; any other body nobody takes is cut off with its connection.
+      if (nullBody) {
+        if (request.method === 'HEAD' || status === 204 || status === 304) res.resume()
+        else res.destroy()
+      }
+      return response
+    } catch (error) {
+      // A status or status text no `Response` can carry.
+      res.destroy()
+      throw error
+    }
   }
 }

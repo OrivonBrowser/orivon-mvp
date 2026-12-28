@@ -23,20 +23,30 @@
 // this file stays under the 500-line limit (Rule 2). Several helpers below
 // are exported for that file's use only, not for any outside consumer.
 
-import type { ConsentGranularity, Manifest } from '../../contracts/index.js'
-import { MANIFEST_PATH, MAX_BUNDLE_ENTRIES, collisionKey, isValidCanonicalPath } from '../../broker/policy/canonical-path.js'
+import type { Manifest } from '../../contracts/index.js'
+import { MANIFEST_PATH, MAX_BUNDLE_ENTRIES, collisionKey } from '../../broker/policy/canonical-path.js'
 import { ownProperty } from '../../broker/policy/own-property.js'
 import { compareVersions } from '../../broker/policy/update.js'
 import { DDOC_PATH } from '../ddoc-declaration.js'
+import { readConsentGranularity, readCrossOriginIsolated } from './app-flags.js'
 import { readCapabilities } from './capabilities.js'
+import { fileKey, validateRelativePath } from './declared-path.js'
+import { fileThatIsAlsoAFolder } from './file-tree.js'
 import { readDomain, readOtherDomains } from './domain.js'
+import { readIntegrations } from './integrations.js'
+import { readOrIgnore } from './integration-values.js'
+import { readPackage } from './package-info.js'
+import { readStandards } from './standards.js'
 import { readSupport } from './support.js'
+import { readWidgets } from './widgets.js'
 
 export interface ManifestOk {
   readonly ok: true
   readonly manifest: Manifest
   /** Unknown top-level field names, in manifest order: left out of `manifest`, for the caller to warn about. */
   readonly ignoredFields: readonly string[]
+  /** What was skipped inside `integrations`, `standards` and `widgets`, one note each (an unknown type, an entry past a bound, a field with too many entries), and, when pinned, a `domain` or `otherDomains` the name rule refuses. */
+  readonly ignoredIntegrations: readonly string[]
 }
 
 export interface ManifestRejected {
@@ -55,11 +65,16 @@ export type ManifestResult = ManifestOk | ManifestRejected
  * THE BYTE BOUND ONLY COVERS THE STRING PATH -- a known, undocumented gap.
  * A caller that parses JSON itself and passes the resulting object owns the
  * size bound on that path; nothing in this codebase does that yet.
+ *
+ * `pinned` reads a manifest an earlier build installed: what this build refuses in `integrations`,
+ * `standards`, `widgets`, `domain` and `otherDomains` is left out and listed, and the rest stays strict.
+ * No `domain` is no home: the manifest then binds no judged level to the app. Its files are on this computer's disk
+ * already, so a name that is a file and a folder only on another system is let through (`file-tree.ts`).
  */
-export function parseManifest (input: unknown): ManifestResult {
+export function parseManifest (input: unknown, options: { readonly pinned?: boolean } = {}): ManifestResult {
   try {
     const value = typeof input === 'string' ? parseJsonText(input) : input
-    return { ok: true, ...readManifest(value) }
+    return { ok: true, ...readManifest(value, options.pinned === true) }
   } catch (error) {
     if (error instanceof ManifestInvalid) return { ok: false, reason: error.message }
     throw error // a bug in this file, not an untrusted-input outcome -- never swallowed
@@ -74,15 +89,10 @@ export function parseManifest (input: unknown): ManifestResult {
 // real work.
 const MAX_ID_LENGTH = 255
 const MAX_NAME_LENGTH = 200
-const MAX_VERSION_LENGTH = 256
+export const MAX_VERSION_LENGTH = 256
 const MAX_ENTRY_LENGTH = 1024
 
-const MANIFEST_KEYS = ['orivonApiVersion', 'id', 'name', 'version', 'entry', 'assets', 'capabilities', 'consentGranularity', 'crossOriginIsolated', 'domain', 'otherDomains', 'support']
-
-// The two literals contracts/manifest.ts's ConsentGranularity actually has --
-// kept here, not derived from the type, because TypeScript erases that type
-// at runtime and this array is what the runtime check below is against.
-const CONSENT_GRANULARITIES: readonly ConsentGranularity[] = ['all-or-nothing', 'per-capability']
+const MANIFEST_KEYS = ['orivonApiVersion', 'id', 'name', 'version', 'entry', 'assets', 'capabilities', 'consentGranularity', 'crossOriginIsolated', 'domain', 'otherDomains', 'support', 'integrations', 'package', 'standards', 'widgets']
 
 /**
  * Two slots are reserved off MAX_BUNDLE_ENTRIES, not one. fetch/bundle.ts
@@ -120,16 +130,16 @@ export const MAX_MANIFEST_BYTES = MAX_ASSETS * ASSET_LINE_BYTES + NON_ASSET_ALLO
 // any more -- renamed accordingly. A bidi override in `name` renders in the
 // grant prompt as a different string than it compares as (T25's RLO
 // filename-spoof trick); a zero-width character in `id` renders identically
-// to another id while comparing unequal, defeating the T18 collision check.
+// to another id while comparing unequal, defeating the hold that gives a package name to one origin.
 // Exported for manifest/capabilities.ts's curve-name check.
 export const UNSAFE_TEXT_CHARS = /[\x00-\x1f\x7f-\x9f\u200b-\u200f\u2028\u2029\u202a-\u202e\u2060-\u2064\u2066-\u2069\ufeff]/
 
 /**
  * A high surrogate not followed by its low half, or a low surrogate not
  * preceded by its high half. An unpaired surrogate encodes inconsistently
- * across storage and display, a risk for the T18 collision-surfacing
- * requirement this file's `id` checks already exist for: two ids that are
- * "the same" at one layer and not at another.
+ * across storage and display, a risk for the package-name hold this file's
+ * `id` checks exist for: two ids that are "the same" at one layer and not at
+ * another.
  * `id` only, not `name` -- name is free-form display text where an unpaired
  * surrogate is merely a rendering glitch, not an identity collision risk.
  */
@@ -141,7 +151,7 @@ const UNPAIRED_SURROGATE = /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBF
 // a Result through every nested check -- it never escapes parseManifest's own
 // try/catch above, so this is ordinary control flow, not an I/O effect.
 
-class ManifestInvalid extends Error {}
+export class ManifestInvalid extends Error {}
 
 /** Exported so manifest/capabilities.ts's checks unwind through the same try/catch. */
 export function reject (reason: string): never {
@@ -252,84 +262,9 @@ export function optionalStringArray (
   return items
 }
 
-/**
- * Shared by `entry` and each element of `assets` (ADR-0011) -- both are a
- * path relative to the app root (e.g. `"index.html"`), never a canonical
- * `/`-rooted path, so both are validated by PREFIXING one and reusing
- * canonical-path.ts's isValidCanonicalPath, rather than a second
- * traversal/control-char checker (Rule 3). That catches `..`, NUL and
- * control bytes, encoded traversal, Windows-reserved names and trailing
- * dot/space -- everything T1/T10 care about.
- *
- * Full membership -- "does the bundle actually have a leaf at this path" --
- * is explicitly NOT this file's job: ADR-0009's amendment assigns that check
- * to the app loader's fetch step, which needs the fetched asset tree this
- * file never sees (see this file's header).
- *
- * PERCENT-ENCODED FIRST. isValidCanonicalPath is built to check
- * `URL.pathname` output, which is ALWAYS already percent-encoded -- but a
- * manifest author writes a plain filename. Feeding the raw text straight in
- * made `isValidCanonicalPath`'s own re-derivation check ("does re-deriving
- * this path from itself change it") fire on nothing more than an ordinary
- * space or accented character, rejecting `"my app.html"` with a message that
- * told the author their filename was dangerous rather than that it needed
- * encoding.
- *
- * encodeEntrySegment below is NOT `new URL('/' + entry, BASE).pathname` on
- * the whole string -- that was tried and rejected, because the URL parser
- * ALSO resolves dot-segments as part of building a pathname: it silently
- * turns `"../../../etc/passwd"` into `"/etc/passwd"`, which then reads as a
- * perfectly ordinary canonical path and passes, defeating the traversal
- * check entirely rather than tripping it. Encoding PER SEGMENT (split on the
- * real `/` characters already in `entry`, a `.`/`..` segment passed through
- * UNTOUCHED) keeps every dot-segment literally present, so
- * isValidCanonicalPath's own re-derivation and decode-and-recheck logic
- * still catches `..`, encoded traversal (`"..%2Fevil.html"`, which decodes
- * to a literal `..` segment) and Windows-reserved names exactly as before --
- * verified against all three in this file's test suite, not assumed.
- */
-function validateRelativePath (field: string, path: string): void {
-  if (path.startsWith('/')) {
-    reject(`${field} must be a path relative to the app root, without a leading slash: ${describeValue(path)}`)
-  }
-  if (isAbsoluteUrl(path)) {
-    reject(`${field} must not be an absolute URL or use a URL scheme: ${describeValue(path)}`)
-  }
-  const canonical = '/' + path.split('/').map(encodeEntrySegment).join('/')
-  if (!isValidCanonicalPath(canonical)) {
-    reject(`${field} is not a safe relative path: ${describeValue(path)}`)
-  }
-}
-
-/**
- * Percent-encodes one path segment the way `URL.pathname` would encode it in
- * isolation -- but never joined through a base, so there is no adjacent `/`
- * for a `.` or `..` segment to resolve against. A literal `.` or `..`
- * segment is returned untouched rather than risk it disappearing into a
- * dot-segment resolution this function must never perform (see
- * validateEntry's comment). `encodeURIComponent` is not used here because it
- * ALSO escapes `%`, which would double-encode a percent-escape the author
- * already wrote on purpose (`"..%2Fevil.html"` would become
- * `"..%252Fevil.html"`, silently changing what the string decodes to and
- * hiding the traversal attempt from isValidCanonicalPath's decode step).
- */
-function encodeEntrySegment (segment: string): string {
-  if (segment === '.' || segment === '..') return segment
-  return new URL('https://canonicalisation.invalid/' + segment).pathname.slice(1)
-}
-
-/** True if `text` parses as a URL on its own -- i.e. it names a scheme, not a bundle-relative path. */
-function isAbsoluteUrl (text: string): boolean {
-  try {
-    new URL(text)
-    return true
-  } catch {
-    return false
-  }
-}
-
 /** The manifest is always a leaf, and the published hash tree never is one (ADR-0029). */
-const RESERVED_KEYS = new Set([MANIFEST_PATH, DDOC_PATH].map((path) => collisionKey(path.slice(1))))
+const RESERVED_PATHS = [MANIFEST_PATH, DDOC_PATH].map((path) => path.slice(1))
+const RESERVED_KEYS = new Set(RESERVED_PATHS.map((path) => collisionKey(path)))
 
 /**
  * `assets` (ADR-0011), validated the same way `entry` is, plus three checks
@@ -352,10 +287,10 @@ const RESERVED_KEYS = new Set([MANIFEST_PATH, DDOC_PATH].map((path) => collision
  */
 function readAssets (value: Record<string, unknown>, entry: string): readonly string[] | undefined {
   const seen = new Map<string, number>()
-  const entryKey = collisionKey(entry)
+  const entryKey = fileKey(entry)
   return optionalStringArray(value, '', 'assets', MAX_ASSETS, (item, index) => {
     validateRelativePath(`assets[${index}]`, item)
-    const key = collisionKey(item)
+    const key = fileKey(item)
     if (RESERVED_KEYS.has(key)) reject(`assets[${index}] names a reserved path the loader fetches on its own, never as an asset: ${describeValue(item)}`)
     if (key === entryKey) reject(`assets[${index}] duplicates entry: ${describeValue(item)}`)
     const priorIndex = seen.get(key)
@@ -364,40 +299,9 @@ function readAssets (value: Record<string, unknown>, entry: string): readonly st
   })
 }
 
-/**
- * `consentGranularity` (contracts/manifest.ts's own doc comment carries the
- * design reasoning -- not repeated here, Rule 1). Absent is legal and left
- * OUT of the returned object entirely, the same "only add when defined"
- * convention `assets` already uses below -- the contract's own "omitted
- * means 'all-or-nothing'" default is a fact for a CALLER to apply, not a
- * value this parser should invent and hand back as if the manifest had
- * written it.
- */
-function readConsentGranularity (value: Record<string, unknown>): ConsentGranularity | undefined {
-  const raw = ownProperty(value, 'consentGranularity', isAny)
-  if (raw === undefined) return undefined
-  if (typeof raw !== 'string' || !(CONSENT_GRANULARITIES as readonly string[]).includes(raw)) {
-    reject(`consentGranularity must be "all-or-nothing" or "per-capability", got ${describeValue(raw)}`)
-  }
-  return raw as ConsentGranularity
-}
-
-/**
- * `crossOriginIsolated` (contracts/manifest.ts's own doc carries the reasoning):
- * `true` is the only accepted value. `false` is rejected rather than read as
- * absent, the same "presence, not a value, is the ask" rule the capability
- * flags follow, so a manifest never says one thing and means another.
- */
-function readCrossOriginIsolated (value: Record<string, unknown>): true | undefined {
-  const raw = ownProperty(value, 'crossOriginIsolated', isAny)
-  if (raw === undefined) return undefined
-  if (raw !== true) reject(`crossOriginIsolated must be true when present, got ${describeValue(raw)}`)
-  return true
-}
-
 // --- top level ---------------------------------------------------------------
 
-function readManifest (value: unknown): Omit<ManifestOk, 'ok'> {
+function readManifest (value: unknown, pinned: boolean): Omit<ManifestOk, 'ok'> {
   if (!isRecord(value)) reject(`manifest must be a JSON object, got ${describeValue(value)}`)
 
   const orivonApiVersion = ownProperty(value, 'orivonApiVersion', isAny)
@@ -442,6 +346,9 @@ function readManifest (value: unknown): Omit<ManifestOk, 'ok'> {
   validateRelativePath('entry', entry)
 
   const assets = readAssets(value, entry)
+  // A copy already on this disk holds the names apart here; only a new one has to do so on every system.
+  const clash = fileThatIsAlsoAFolder([entry, ...(assets ?? []), ...RESERVED_PATHS], pinned)
+  if (clash !== undefined) reject(`assets or entry list ${describeValue(clash)} both as a file and as a folder`)
 
   const capabilitiesRaw = ownProperty(value, 'capabilities', isAny)
   if (capabilitiesRaw === undefined) reject('capabilities is required')
@@ -449,9 +356,13 @@ function readManifest (value: unknown): Omit<ManifestOk, 'ok'> {
 
   const consentGranularity = readConsentGranularity(value)
   const crossOriginIsolated = readCrossOriginIsolated(value)
-  const domain = readDomain(value)
-  const otherDomains = readOtherDomains(value, domain)
+  const { domain, ignored: ignoredDomain } = readOrIgnore(pinned, 'domain', () => ({ domain: readDomain(value), ignored: [] as readonly string[] }), { domain: undefined })
+  const { otherDomains, ignored: ignoredOtherDomains } = readOrIgnore(pinned, 'otherDomains', () => ({ otherDomains: readOtherDomains(value, domain), ignored: [] as readonly string[] }), { otherDomains: undefined })
   const support = readSupport(value)
+  const { integrations, ignored: ignoredIntegrations } = readOrIgnore(pinned, 'integrations', () => readIntegrations(value, pinned), { integrations: undefined })
+  const { info: packageInfo, ignored: ignoredPackage } = readOrIgnore(pinned, 'package', () => readPackage(value, integrations ?? [], pinned), { info: undefined })
+  const { standards, ignored: ignoredStandards } = readOrIgnore(pinned, 'standards', () => readStandards(value), { standards: undefined })
+  const { widgets, ignored: ignoredWidgets } = readOrIgnore(pinned, 'widgets', () => readWidgets(value), { widgets: undefined })
 
   const manifest: Manifest = {
     orivonApiVersion: 0,
@@ -465,9 +376,13 @@ function readManifest (value: unknown): Omit<ManifestOk, 'ok'> {
     ...(crossOriginIsolated !== undefined && { crossOriginIsolated }),
     ...(domain !== undefined && { domain }),
     ...(otherDomains !== undefined && { otherDomains }),
-    ...(support !== undefined && { support })
+    ...(support !== undefined && { support }),
+    ...(integrations !== undefined && { integrations }),
+    ...(packageInfo !== undefined && { package: packageInfo }),
+    ...(standards !== undefined && { standards }),
+    ...(widgets !== undefined && { widgets })
   }
-  return { manifest, ignoredFields: unknownKeys(value, MANIFEST_KEYS) }
+  return { manifest, ignoredFields: unknownKeys(value, MANIFEST_KEYS), ignoredIntegrations: [...ignoredDomain, ...ignoredOtherDomains, ...ignoredIntegrations, ...ignoredPackage, ...ignoredStandards, ...ignoredWidgets] }
 }
 
 function parseJsonText (text: string): unknown {

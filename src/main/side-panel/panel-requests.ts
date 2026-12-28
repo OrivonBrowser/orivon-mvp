@@ -12,6 +12,8 @@ export type PanelRequest =
   | { type: 'picker', open: boolean }
   | { type: 'page', view: string }
   | { type: 'resize', width: number }
+  | { type: 'guest', action: 'stop' | 'link' | 'full' }
+  | { type: 'guest', action: 'mode', mode: string }
   | { type: 'focus-page' }
   | { type: 'close' }
 
@@ -23,9 +25,10 @@ const MAX_OPEN = 500
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null
 const text = (value: unknown, max: number): value is string => typeof value === 'string' && value.length > 0 && value.length <= max
 
-export function asRequest (command: unknown): PanelRequest | undefined {
+/** `modes` are the ids the guest now shown offers as modes: a request to pick any other is dropped, whatever the page writes. */
+export function asRequest (command: unknown, modes: readonly string[] = []): PanelRequest | undefined {
   if (!isRecord(command)) return undefined
-  const { type, view, id, how, query, open, width } = command
+  const { type, view, id, how, query, open, width, action, mode } = command
   switch (type) {
     case 'rows':
       if (!text(view, MAX_VIEW) || typeof query !== 'string' || query.length > MAX_QUERY) return undefined
@@ -42,6 +45,9 @@ export function asRequest (command: unknown): PanelRequest | undefined {
       return typeof open === 'boolean' ? { type, open } : undefined
     case 'resize':
       return typeof width === 'number' && Number.isFinite(width) ? { type, width } : undefined
+    case 'guest':
+      if (action === 'mode') return typeof mode === 'string' && modes.includes(mode) ? { type, action, mode } : undefined
+      return action === 'stop' || action === 'link' || action === 'full' ? { type, action } : undefined
     case 'focus-page': case 'close':
       return { type }
     default:

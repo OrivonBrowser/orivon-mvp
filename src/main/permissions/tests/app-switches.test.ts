@@ -68,12 +68,23 @@ describe('the apps card switches for an app that is open', () => {
     expect(broker.app.heldSync(APP, 'tcp.connect')).toBe(false)
   })
 
-  it('shows an unlimited grant without its warning at Level 4, and with it otherwise (ADR-0037)', async () => {
+  it('shows an unlimited grant without its warning when its origin softens, and with it otherwise', async () => {
     const broker = brokerOver()
     await broker.registerApp(APP, manifestWith({ net: { tcp: { connect: ['*:*'] } } }))
     await broker.grant(APP, 'tcp.connect', ['*:*'])
     expect((await createAppSwitches(ctxOf(broker)).rowsFor(APP))[0]).toMatchObject({ warning: true })
     expect((await createAppSwitches(ctxOf(broker), () => 4).rowsFor(APP))[0]).toMatchObject({ warning: false })
+    expect((await createAppSwitches(ctxOf(broker), async () => await Promise.resolve(4)).rowsFor(APP))[0]).toMatchObject({ warning: false })
+    expect((await createAppSwitches(ctxOf(broker), async () => await Promise.resolve(undefined)).rowsFor(APP))[0]).toMatchObject({ warning: true })
+  })
+
+  it('asks for the softening only when a row warns, so listing apps looks no score up for one that cannot soften', async () => {
+    const broker = brokerOver()
+    await broker.registerApp(APP, MANIFEST)
+    await broker.grant(APP, 'tcp.connect', ['api.example.com:443'])
+    const asked = vi.fn(() => 4 as const)
+    await createAppSwitches(ctxOf(broker), asked).rowsFor(APP)
+    expect(asked).not.toHaveBeenCalled()
   })
 
   it('refuses to turn on a capability the manifest does not declare', async () => {
@@ -150,5 +161,15 @@ describe('the apps card switches for an app not opened since Orivon started', ()
     await broker.revokePersisted(APP, 'tcp.connect')
     expect(await createPermissionsController(ctxOf(broker)).list()).toEqual([])
     expect(await createAppSwitches(ctxOf(broker)).idleApps(new Set())).toEqual([])
+  })
+
+  it('lists a record that holds nothing when the caller says it holds something else, a metered group', async () => {
+    const broker = await restarted()
+    await broker.revokePersisted(APP, 'fs')
+    await broker.revokePersisted(APP, 'tcp.connect')
+    const switches = createAppSwitches(ctxOf(broker))
+    expect(await switches.idleApps(new Set(), (origin) => origin === APP)).toEqual([{ origin: APP, appName: expect.any(String) as string }])
+    expect(await switches.idleApps(new Set(), () => false)).toEqual([])
+    expect(await switches.idleApps(new Set([APP]), () => true)).toEqual([])
   })
 })

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import type { Log } from '../../../src/protocols/og/chain.js'
+import type { Log } from '../../../src/packages/og/integration/chain.js'
 import { CHUNK_BLOCKS, chunkedChain, chunksOf, readChunked, sameLogs, splitByKey } from '../og-census/logs.js'
 import type { CutChain, WideFilter } from '../og-census/rpc.js'
 import { sampleRanges } from '../og-census/validate.js'

@@ -51,19 +51,20 @@ async function waitForPage (app: ElectronApplication, part: string): Promise<Pag
   return pageWith(app, part) as Page
 }
 
+/**
+ * Escape on a toolbar popup that has drawn, and the wait for it to go. The popup's bridge exists from its preload, before its
+ * page script has run and attached the key listener, so a key pressed at once is lost on a loaded machine: the first content the
+ * script draws is the sign that the listener is there.
+ */
+async function escapeClosesPopup (app: ElectronApplication, popup: Page, part: string, drawn: string): Promise<boolean> {
+  await popup.waitForSelector(drawn, { state: 'attached' })
+  await popup.keyboard.press('Escape').catch(() => undefined)
+  return await waitFor(() => pageWith(app, part) === undefined)
+}
+
 /** What `typeof window[name]` says in `page`. */
 const bridgeOf = async (page: Page, name: string): Promise<string> =>
   await page.evaluate((key) => typeof (window as unknown as Record<string, unknown>)[key], name)
-
-/**
- * Presses Escape in a popover once it has drawn something under `selector`. A popover's page registers its Escape listener
- * when its script runs, before its first draw, while its bridge exists from the page's start: a key pressed on the bridge
- * alone can reach a page that is not listening yet, and nothing presses it again.
- */
-async function pressEscapeOnceDrawn (page: Page, selector: string): Promise<void> {
-  expect(await waitFor(async () => await page.evaluate((target) => (document.querySelector(target)?.childElementCount ?? 0) > 0, selector).catch(() => false))).toBe(true)
-  await page.keyboard.press('Escape').catch(() => undefined)
-}
 
 it('loads the chrome, the dashboard and the welcome screen from the shell scheme, each with its bridge', async () => {
   const app = await launchElectron({ appPath: '.', args: [HERMETIC_RESOLVER], env: { ORIVON_INTRO: 'once' } })
@@ -105,16 +106,14 @@ it('loads the menu overlay, both popovers and the split frame from the shell sch
     const info = pageWith(app, '/site-info/index.html') as Page
     expect(info.url().startsWith(`${SHELL}site-info/index.html`)).toBe(true)
     expect(await bridgeOf(info, 'orivonSiteInfo')).toBe('object')
-    await pressEscapeOnceDrawn(info, '#main-page')
-    expect(await waitFor(() => pageWith(app, '/site-info/index.html') === undefined)).toBe(true)
+    expect(await escapeClosesPopup(app, info, '/site-info/index.html', '#main-page > *')).toBe(true)
 
     await chrome.click('#networks-btn')
     expect(await waitFor(() => pageWith(app, '/networks/index.html') !== undefined)).toBe(true)
     const networks = pageWith(app, '/networks/index.html') as Page
     expect(networks.url().startsWith(`${SHELL}networks/index.html`)).toBe(true)
     expect(await bridgeOf(networks, 'orivonNetworks')).toBe('object')
-    await pressEscapeOnceDrawn(networks, '#cards')
-    expect(await waitFor(() => pageWith(app, '/networks/index.html') === undefined)).toBe(true)
+    expect(await escapeClosesPopup(app, networks, '/networks/index.html', '#cards > *')).toBe(true)
 
     await chrome.click('#new-tab')
     await visit(app, chrome, `${origin}/b`)
@@ -215,8 +214,7 @@ it('gives a loopback page no way to load, frame, navigate to or fetch a page of 
     await site.evaluate((target) => { location.href = target }, `${SHELL}newtab/index.html`)
     await delay(ABSENCE_SETTLE_MS)
     expect(await shellContents()).toEqual([])
-    const [view] = tabViews(app, chrome)
-    expect(view?.url()).toBe(`${origin}/a`)
+    expect(site.url()).toBe(`${origin}/a`)
 
     await site.evaluate(() => { location.href = '/redirect' })
     await delay(ABSENCE_SETTLE_MS)

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { isRoutedPage, isTemporaryRoutePartitionLive, isTemporaryRouteSession, leaveFor, openTemporaryRoute, routeAppToo, setLeavingRoutes } from '../leaving-routes.js'
+import { isRoutedPage, isTemporaryRoutePartitionLive, isTemporaryRouteSession, leaveFor, openTemporaryRoute, routeAppToo, setLeavingRoutes, temporaryOpenerOf } from '../leaving-routes.js'
 
 afterEach(() => { setLeavingRoutes(undefined) })
 
@@ -48,6 +48,16 @@ describe('what the shell asks of the routes', () => {
     await openTemporaryRoute('https://routed.example')
     await openTemporaryRoute('https://unrouted.example')
     expect(open.mock.calls).toEqual([['socks5'], ['nym']])
+  })
+
+  it('forgets who opened a temporary session once that session has ended', async () => {
+    const { open } = running()
+    open.mockResolvedValueOnce('orivon-route-tab-ended').mockResolvedValueOnce('orivon-route-tab-1')
+    await openTemporaryRoute('https://routed.example')
+    expect(temporaryOpenerOf('orivon-route-tab-ended')).toBe('https://routed.example')
+    await openTemporaryRoute('https://routed.example')
+    expect(temporaryOpenerOf('orivon-route-tab-ended')).toBeUndefined()
+    expect(temporaryOpenerOf('orivon-route-tab-1')).toBe('https://routed.example')
   })
 
   it('sends the other app through the opening page\'s tunnel by the switch the menu uses, and not when it cannot be', async () => {

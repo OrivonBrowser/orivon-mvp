@@ -1,11 +1,15 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { MAX_ASSET_BYTES, MAX_BUNDLE_BYTES } from '../../../broker/policy/bundle-hash.js'
+import { MAX_ASSET_BYTES } from '../../../broker/policy/bundle-hash.js'
 import { MAX_ANSWERS } from '../../../broker/policy/connect.js'
 import type { Resolver } from '../../../broker/policy/connect.js'
 import { BUNDLE_TIMEOUT_MS, FETCH_IDLE_TIMEOUT_MS, VERIFIER_IDLE_TIMEOUT_MS, fetchBundle } from '../bundle.js'
 import type { Fetch } from '../bundle.js'
 import { MANIFEST_URL, ORIGIN, PUBLIC_RESOLVER, manifestJson, memoryStorage, stubFetch, utf8 } from '../../tests/test-helpers.js'
 import type { RouteSpec } from '../../tests/test-helpers.js'
+import { routeDomains, routeNothing } from '../../../protocols/tests/name-router.test-helpers.js'
+
+beforeEach(() => { routeDomains('eth') })
+afterEach(() => { routeNothing() })
 
 describe('fetchBundle: happy path', () => {
   it('fetches the manifest, the entry, and every manifest-declared asset, and pins the entry leaf', async () => {
@@ -451,7 +455,7 @@ describe('fetchBundle: byte caps enforced before holding the whole bundle', () =
   it('stops starting further assets once the shared running total exceeds the bundle budget', async () => {
     // The running total is tracked from ACTUAL downloaded bytes, never a
     // declared Content-Length, and is shared by every asset in flight at
-    // once. Small limits stand in for MAX_ASSET_BYTES/MAX_BUNDLE_BYTES so the
+    // once. Small limits stand in for MAX_ASSET_BYTES and the disk so the
     // fixture stays small: twelve 14 KiB assets against a 64 KiB budget run
     // out after the fifth, so the last ones are never requested at all.
     const limits = { assetBytes: 16 * 1024, bundleBytes: 64 * 1024 }
@@ -468,8 +472,48 @@ describe('fetchBundle: byte caps enforced before holding the whole bundle', () =
     const result = await fetchBundle(fetchFn, ORIGIN, PUBLIC_RESOLVER, memoryStorage(), limits)
     expect(result.ok).toBe(false)
     if (result.ok) return
-    expect(result.reason).toMatch(/MAX_BUNDLE_BYTES/)
+    expect(result.reason).toMatch(/remaining byte budget/)
     expect(requested).not.toContain(`${ORIGIN}/a11.bin`)
+  })
+})
+
+describe('fetchBundle: the room a bundle has', () => {
+  const FILE = 14 * 1024
+  const names = Array.from({ length: 12 }, (_, i) => `a${String(i)}.bin`)
+  const routes = (): Record<string, RouteSpec> => ({
+    [MANIFEST_URL]: { body: utf8(manifestJson({ entry: names[0], assets: names.slice(1) })) },
+    ...Object.fromEntries(names.map((name) => [`${ORIGIN}/${name}`, { body: new Uint8Array(FILE) }]))
+  })
+  const CAP = 64 * 1024
+
+  it('is what the disk has, however much that is, and a bundle past it is refused', async () => {
+    const storage = memoryStorage()
+    expect((await fetchBundle(stubFetch(routes()), ORIGIN, PUBLIC_RESOLVER, storage)).ok).toBe(true)
+    vi.mocked(storage.room).mockResolvedValue(CAP)
+    const full = await fetchBundle(stubFetch(routes()), ORIGIN, PUBLIC_RESOLVER, storage)
+    expect(full).toMatchObject({ ok: false, tooLarge: true })
+  })
+
+  it('is the caller\'s cap until the answer is yes, and a cap never goes past the disk', async () => {
+    const limits = { assetBytes: MAX_ASSET_BYTES, bundleBytes: CAP }
+    expect((await fetchBundle(stubFetch(routes()), ORIGIN, PUBLIC_RESOLVER, memoryStorage(), limits)).ok).toBe(false)
+    expect((await fetchBundle(stubFetch(routes()), ORIGIN, PUBLIC_RESOLVER, memoryStorage(), { ...limits, answer: AbortSignal.abort() })).ok).toBe(true)
+    const small = memoryStorage()
+    vi.mocked(small.room).mockResolvedValue(CAP)
+    expect((await fetchBundle(stubFetch(routes()), ORIGIN, PUBLIC_RESOLVER, small, { ...limits, answer: AbortSignal.abort() })).ok).toBe(false)
+  })
+
+  it('grows when the answer comes while the files are still arriving, and nothing is fetched twice', async () => {
+    const yes = new AbortController()
+    const asked: string[] = []
+    const fetchFn: Fetch = async (url, pinnedAddresses, signal) => {
+      asked.push(url)
+      if (url.endsWith('/a2.bin')) yes.abort()
+      return await stubFetch(routes())(url, pinnedAddresses, signal)
+    }
+    const result = await fetchBundle(fetchFn, ORIGIN, PUBLIC_RESOLVER, memoryStorage(), { assetBytes: MAX_ASSET_BYTES, bundleBytes: CAP, answer: yes.signal })
+    expect(result.ok).toBe(true)
+    expect(new Set(asked).size).toBe(asked.length)
   })
 })
 
@@ -622,6 +666,30 @@ describe('fetchBundle: a bundle-wide deadline bounds the whole install, not just
     expect(result.reason).toMatch(/overall deadline/i)
     expect(result.reason).toMatch(String(BUNDLE_TIMEOUT_MS))
   })
+
+  it('lets a large file on a slow line that keeps coming end when it is whole, past BUNDLE_TIMEOUT_MS', async () => {
+    // 100 KiB a second for three quarters of an hour more than the deadline: a site too large to arrive in it.
+    const seconds = BUNDLE_TIMEOUT_MS / 1000 + 45 * 60
+    let sent = 0
+    const fetchFn: Fetch = async (url, pinnedAddresses, signal) => {
+      if (url === MANIFEST_URL) return await stubFetch({ [MANIFEST_URL]: { body: utf8(manifestJson()) } })(url, pinnedAddresses, signal)
+      if (!url.endsWith('/index.html')) return await stubFetch({})(url, pinnedAddresses, signal)
+      const body = new ReadableStream<Uint8Array>({
+        async pull (controller) {
+          await new Promise<void>((resolve) => setTimeout(resolve, 10_000))
+          sent += 10
+          controller.enqueue(new Uint8Array(1_024_000))
+          if (sent >= seconds) controller.close()
+        }
+      }, { highWaterMark: 0 })
+      return { ok: true, status: 200, url, body, arrayBuffer: async () => new ArrayBuffer(0) }
+    }
+    const pending = fetchBundle(fetchFn, ORIGIN, PUBLIC_RESOLVER, memoryStorage(), { assetBytes: Infinity })
+    await vi.advanceTimersByTimeAsync((seconds + 60) * 1000)
+    const result = await pending
+    expect(result.ok ? 'whole' : result.reason).not.toMatch(/overall deadline/i)
+    expect(sent).toBeGreaterThanOrEqual(seconds)
+  }, 30_000)
 })
 
 // fetchBundle: delegates structural rejection to bundleTree -- this used to

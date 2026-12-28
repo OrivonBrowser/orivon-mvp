@@ -20,12 +20,12 @@ import { afterAll, expect, it } from 'vitest'
 import type { ElectronApplication, Page } from 'playwright'
 import { startSocks5Fixture } from '../../src/broker/route/tests/socks5-fixture.test-helpers.js'
 import { originHash } from '../../src/broker/grants/origin-hash.js'
-import { assertNoElectronSurvivors, launchElectron } from '../support/launch-electron.mjs'
-import { clickAddressBarRetrying, closeElectronApp } from '../support/e2e-helpers.js'
+import { assertNoElectronSurvivors } from '../support/launch-electron.mjs'
+import { clickAddressBarRetrying, closeElectronApp, shellWindowCount } from '../support/e2e-helpers.js'
 import { launchShell } from '../support/qa-helpers.js'
 import { answerEveryQuestion, noNativeDialogs, stubNativeDialogs } from '../support/question-support.js'
-import { delay, findChrome, findViewShowing, HERMETIC_RESOLVER, tabIds, waitFor } from '../support/smoke-helpers.mjs'
-import { startFixtureGateway } from '../apps/ipfs-gateway/gateway.mjs'
+import { delay, findChrome, findViewShowing, tabIds, waitFor } from '../support/smoke-helpers.mjs'
+import { launchPhase, startRig } from '../web3/app-update-support.js'
 
 afterAll(async () => {
   expect(await assertNoElectronSurvivors()).toEqual([])
@@ -130,20 +130,14 @@ it('[app:navigation-keeps-the-referrer] a link, a script, a form and a popup fro
     pages[`${page}.html`] = sourcePage(page, `${APP_ORIGIN}/`)
     pages[`${page}.js`] = sourceScript(page, `${APP_ORIGIN}/`)
   }
-  const gateway = await startFixtureGateway({ a: pages, b: INSTALLED_APP })
-  let app: Awaited<ReturnType<typeof launchElectron>> | undefined
+  const rig = await startRig({ a: pages, b: INSTALLED_APP }, {})
+  let app: Awaited<ReturnType<typeof launchPhase>> | undefined
   try {
-    app = await launchElectron({
-      appPath: '.',
-      args: [HERMETIC_RESOLVER],
-      env: { ORIVON_TEST_ETH_FIXTURES: JSON.stringify({ 'a.eth': `ipfs://${gateway.roots['a']!}`, 'b.eth': `ipfs://${gateway.roots['b']!}` }), ORIVON_TEST_IPFS_GATEWAYS: gateway.url }
-    })
+    app = await launchPhase(rig, { names: { 'a.eth': 'a', 'b.eth': 'b' } })
     const running = app
     await stubNativeDialogs(running)
     answerEveryQuestion(running)
-    const listening = await waitFor(async () => await running.evaluate(() => { const seam = (globalThis as { __orivonDevEthFixtures?: { listening: boolean, start?: () => void } }).__orivonDevEthFixtures; seam?.start?.(); return seam?.listening === true }), 20_000)
-    expect(listening, 'the verifier host is listening').toBe(true)
-    expect(await waitFor(() => running.windows().length === 2)).toBe(true)
+    expect(await waitFor(async () => await shellWindowCount(running) === 2)).toBe(true)
     const chrome = findChrome(running)
     const first = (await tabIds(chrome))[0] as string
 
@@ -171,7 +165,7 @@ it('[app:navigation-keeps-the-referrer] a link, a script, a form and a popup fro
     expect(await noNativeDialogs(running)).toEqual([])
   } finally {
     if (app !== undefined) await closeElectronApp(app)
-    await gateway.close()
+    await rig.close()
   }
 }, 12 * 60_000)
 

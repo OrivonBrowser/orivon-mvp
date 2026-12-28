@@ -38,6 +38,7 @@ function mayPrint (): boolean {
 
 /** Runs in the page's main world through contextBridge.executeInMainWorld, so it closes over nothing from this module. */
 function wrapPrompt (askMain: (message: string, defaultText: string) => string | null, askPrint: () => boolean): void {
+  'strict in the page'
   const text = (value: unknown): string => {
     try { return String(value) } catch { return '' }
   }

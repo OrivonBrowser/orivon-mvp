@@ -1,11 +1,23 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { provideVerifierAccess } from '../../verifier/verifier-access.js'
+import { GATEWAY_TABLE } from '../../name-gateways/gateway-table.js'
+import { routeDomains, routeNothing } from '../../../protocols/tests/name-router.test-helpers.js'
+
+// A `.eth` name is the browser's own while a name resolver of `.eth` is on the integration path.
+beforeEach(() => { routeDomains('eth') })
+afterEach(() => { routeNothing() })
+// The gateways in force for this file: the two a name resolver of `.eth` lists.
+GATEWAY_TABLE.set([{ host: 'eth.limo', namespace: '.eth' }, { host: 'eth.link', namespace: '.eth' }])
 
 const repartitionView = vi.fn()
 const loadURL = vi.fn(async () => {})
 const partitionChanged = vi.fn<(target: string, current: string | undefined) => { to: string | undefined } | undefined>()
 const appTabFlagChanged = vi.fn<() => boolean>()
 vi.mock('../tab-parking.js', () => ({ repartitionView: (...args: unknown[]) => repartitionView(...args) }))
+const referrerOfShownDocument = vi.fn<(contents: unknown, url: string) => { url: string, policy: string } | undefined>()
+vi.mock('../page-referrer-policy.js', () => ({ referrerOfShownDocument: (contents: unknown, url: string) => referrerOfShownDocument(contents, url) }))
+const loadForPage = vi.hoisted(() => vi.fn())
+vi.mock('../page-started-load.js', () => ({ loadForPage }))
 const dashboardView = { webContents: { loadURL, isDestroyed: () => false } }
 vi.mock('../tab-partition.js', () => ({ partitionChanged: (target: string, current: string | undefined) => partitionChanged(target, current), appTabFlagChanged: () => appTabFlagChanged(), dashboardViews: new Set([dashboardView]) }))
 
@@ -19,6 +31,7 @@ afterEach(() => { provideVerifierAccess({ start: () => {}, ready: async () => {}
 beforeEach(() => {
   provideVerifierAccess({ start: () => {}, ready: async () => {}, servesName: () => true })
   repartitionView.mockReset()
+  referrerOfShownDocument.mockReset().mockReturnValue(undefined)
   loadURL.mockClear()
   partitionChanged.mockReset().mockReturnValue(undefined)
   appTabFlagChanged.mockReset().mockReturnValue(false)
@@ -29,14 +42,31 @@ describe('repartitionForTarget', () => {
     partitionChanged.mockReturnValue({ to: undefined })
     const tab = record('persist:app')
     expect(repartitionForTarget('t1', tab, 'https://site.eth/')).toBe(true)
-    expect(repartitionView).toHaveBeenCalledExactlyOnceWith('t1', tab, 'https://site.eth/', undefined, false)
+    expect(repartitionView).toHaveBeenCalledExactlyOnceWith('t1', tab, 'https://site.eth/', undefined, false, undefined, true, undefined)
   })
 
   it('swaps within the session when only the app-tab flag differs', () => {
     appTabFlagChanged.mockReturnValue(true)
     const tab = record('persist:app')
     expect(repartitionForTarget('t1', tab, 'https://site.eth/')).toBe(true)
-    expect(repartitionView).toHaveBeenCalledExactlyOnceWith('t1', tab, 'https://site.eth/', 'persist:app', false)
+    expect(repartitionView).toHaveBeenCalledExactlyOnceWith('t1', tab, 'https://site.eth/', 'persist:app', false, undefined, true, undefined)
+  })
+
+  it('loads the address of the page shown again with the referrer that page was loaded with, and carries its page state', () => {
+    appTabFlagChanged.mockReturnValue(true)
+    referrerOfShownDocument.mockReturnValue({ url: 'https://elsewhere.example/', policy: 'default' })
+    const tab = record('persist:app')
+    expect(repartitionForTarget('t1', tab, 'https://site.eth/start')).toBe(true)
+    expect(referrerOfShownDocument).toHaveBeenCalledWith((tab as { view: { webContents: unknown } }).view.webContents, 'https://site.eth/start')
+    expect(repartitionView).toHaveBeenCalledExactlyOnceWith('t1', tab, 'https://site.eth/start', 'persist:app', false, { url: 'https://elsewhere.example/', policy: 'default' }, true, undefined)
+  })
+
+  it('asks for no referrer and no page state when the move is a step through history, which goes to a page the view no longer holds', () => {
+    partitionChanged.mockReturnValue({ to: undefined })
+    referrerOfShownDocument.mockReturnValue({ url: 'https://elsewhere.example/', policy: 'default' })
+    repartitionForTarget('t1', record('persist:app'), 'https://site.eth/', true)
+    expect(referrerOfShownDocument).not.toHaveBeenCalled()
+    expect(repartitionView.mock.calls[0]?.slice(5)).toEqual([undefined, false, undefined])
   })
 
   it('does nothing when the session and the flag are the tab\'s', () => {
@@ -60,7 +90,7 @@ describe('repartitionForTarget onto a page the person opened through their proxy
     partitionChanged.mockReturnValue({ to: undefined })
     const tab = { ...(record('persist:app') as object), routedAway: 'orivon-route-tab-1' } as never
     expect(repartitionForTarget('t1', tab, 'https://site.example/', true)).toBe(true)
-    expect(repartitionView).toHaveBeenCalledExactlyOnceWith('t1', tab, 'https://site.example/', 'orivon-route-tab-1', true)
+    expect(repartitionView).toHaveBeenCalledExactlyOnceWith('t1', tab, 'https://site.example/', 'orivon-route-tab-1', true, undefined, false, undefined)
   })
 
   it('goes to the shared session once that session is gone, and for a typed address', () => {
@@ -96,16 +126,28 @@ describe('stepOutOfView onto the new-tab page', () => {
 })
 
 describe('loadInTab', () => {
+  it('marks the load as the page\'s it stands in for, in the tab\'s own view', () => {
+    loadForPage.mockClear()
+    loadInTab('t1', record(undefined), 'https://site.eth/', 'https://news.example/a')
+    expect(loadForPage).toHaveBeenCalledExactlyOnceWith({ loadURL }, 'https://news.example/a', 'https://site.eth/')
+  })
+
   it('loads the address in the tab\'s own view when its session fits', () => {
     loadInTab('t1', record(undefined), 'https://site.eth/')
     expect(loadURL).toHaveBeenCalledExactlyOnceWith('https://site.eth/')
     expect(repartitionView).not.toHaveBeenCalled()
   })
 
+  it('marks the load as the page\'s it stands in for, in the tab\'s own view', () => {
+    loadForPage.mockClear()
+    loadInTab('t1', record(undefined), 'https://site.eth/', 'https://news.example/a')
+    expect(loadForPage).toHaveBeenCalledExactlyOnceWith({ loadURL }, 'https://news.example/a', 'https://site.eth/')
+  })
+
   it('moves a tab in a cache-served app\'s session to the default one instead of loading there', () => {
     partitionChanged.mockReturnValue({ to: undefined })
     loadInTab('t1', record('persist:app'), 'https://site.eth/')
-    expect(repartitionView).toHaveBeenCalledWith('t1', expect.anything(), 'https://site.eth/', undefined, false)
+    expect(repartitionView).toHaveBeenCalledWith('t1', expect.anything(), 'https://site.eth/', undefined, false, undefined, true, undefined)
     expect(loadURL).not.toHaveBeenCalled()
   })
 })

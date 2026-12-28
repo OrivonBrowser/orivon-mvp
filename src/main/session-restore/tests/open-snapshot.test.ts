@@ -1,7 +1,15 @@
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { provideVerifierAccess } from '../../verifier/verifier-access.js'
 import { openSnapshot } from '../open-snapshot.js'
 import { fakeTabs } from './tabs-fake.js'
+import { GATEWAY_TABLE } from '../../name-gateways/gateway-table.js'
+import { routeDomains, routeNothing } from '../../../protocols/tests/name-router.test-helpers.js'
+
+// A `.eth` name is the browser's own while a name resolver of `.eth` is on the integration path.
+beforeEach(() => { routeDomains('eth') })
+afterEach(() => { routeNothing() })
+// The gateways in force for this file: the two a name resolver of `.eth` lists.
+GATEWAY_TABLE.set([{ host: 'eth.limo', namespace: '.eth' }, { host: 'eth.link', namespace: '.eth' }])
 
 describe('openSnapshot', () => {
   it('opens the address as a tab, pinned when it was', () => {

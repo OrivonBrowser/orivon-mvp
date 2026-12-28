@@ -10,6 +10,7 @@
 // style choice, and moving it back "for clarity" reopens the gap.
 import { join } from 'node:path'
 import { app, session, type BaseWindow, type Session, type WebContents } from 'electron'
+import { originFromUrl } from '../../broker/policy/origin.js'
 import type { Subsystem } from '../registry.js'
 import { noteExclusiveAccess, type ExclusiveAccess } from '../shell/exclusive-access-notice.js'
 import { confirmExternalLink } from '../shell/external-link-prompt.js'
@@ -17,9 +18,12 @@ import { windowShowing } from '../shell/showing-window.js'
 import { EXCLUSIVE_ACCESS, isAllowed } from './allowed-permissions.js'
 import { handleDevicePermission } from './device-permission-handler.js'
 import { handleDisplayMedia } from './display-media-handler.js'
-import { createExternalLinks, type LinkRouting } from './external-links.js'
+import { tabPromptState } from './tab-prompts.js'
+import { createExternalLinks, type BuiltInLinkSource, type LinkRouting } from './external-links.js'
+import { createGuiLinks } from './gui-links.js'
 import { askSite } from '../site-settings/ask-site.js'
 import { NotificationDecisions } from './notification-decisions.js'
+import { sitePopups } from '../site-settings/site-popups.js'
 import { siteAsks } from './site-asks.js'
 import { createSiteNotifications, type NotificationState } from './site-notifications.js'
 import { allowTabCaptureMediaRequest } from './tab-capture-media.js'
@@ -41,11 +45,68 @@ export function configureLinkRouting (routing: LinkRouting<BaseWindow>): void {
   linkRouting = routing
 }
 
-const externalLinks = createExternalLinks({ windowShowing, confirm: async (_window, question, tab) => await confirmExternalLink({ contents: tab }, question), routing: () => linkRouting })
+let protocolOffer: ((scheme: string, url: string, from: BuiltInLinkSource) => Promise<boolean>) | undefined
 
-/** The question an `openExternal` request raises, asked for a link the page opens itself (a `window.open`), with the same rules as a clicked one: true only when the person said yes. */
-export async function askExternalLink (tab: WebContents, url: string): Promise<boolean> {
-  return await externalLinks(tab, { externalURL: url, requestingUrl: tab.getURL() })
+/** Lets a link to a scheme a page's own site serves for the pages it opens go to the site's integration (`../integrations/protocol-on-the-fly.ts`); published once the shell exists. */
+export function configureProtocolOffer (offer: (scheme: string, url: string, from: BuiltInLinkSource) => Promise<boolean>): void {
+  protocolOffer = offer
+}
+
+let guiPageOpener: ((name: string, tab: WebContents) => void) | undefined
+
+/** Lets an `orvint://GUI/<package.name>` link open the GUI page of that package, in front and beside the tab it came from; published once the windows exist, and until then such a link opens nothing. */
+export function configureGuiLinks (open: (name: string, tab: WebContents) => void): void {
+  guiPageOpener = open
+}
+
+const guiLinks = createGuiLinks<WebContents>({
+  fresh: (tab) => sitePopups.personInput(tab),
+  spend: (tab) => sitePopups.spendInput(tab),
+  open: (name, tab) => {
+    if (guiPageOpener === undefined) throw new Error('the shell is not ready')
+    guiPageOpener(name, tab)
+  },
+  log: (line) => { console.warn(line) }
+})
+
+/**
+ * An `orvint:` link the page of `tab` opened with `window.open`: the same door, the same press, as a link it followed. `window.open` does not say which frame
+ * called it, so `ownPage` is whether the tab has no frame of another site at all (`ownPageOnly`). True only when the page of a package was opened.
+ */
+export function openGuiLink (tab: WebContents, url: string, ownPage: boolean): boolean {
+  return guiLinks(tab, url, originFromUrl(tab.getURL()), ownPage)
+}
+
+const externalLinks = createExternalLinks({
+  windowShowing,
+  confirm: async (_window, question, tab) => await confirmExternalLink({ contents: tab }, question),
+  routing: () => linkRouting,
+  // The press a link that skips the question needs: the same input the door of a package's page reads.
+  person: { fresh: (tab) => sitePopups.personInput(tab as unknown as WebContents), spend: (tab) => sitePopups.spendInput(tab as unknown as WebContents), pageOf: (tab) => originFromUrl((tab as unknown as WebContents).getURL()) },
+  offered: () => protocolOffer,
+  guiLink: (tab, url, from, ownPage) => { guiLinks(tab as unknown as WebContents, url, from, ownPage) }
+})
+
+/**
+ * The question an `openExternal` request raises, asked for a link the page opens itself (a `window.open`), with the same rules as a clicked one: true only when the person said yes,
+ * or when the scheme is set to go to the system and `byPerson` says a press of the person, already spent by the open, led to the link.
+ */
+export async function askExternalLink (tab: WebContents, url: string, byPerson: boolean, referrer = ''): Promise<boolean> {
+  return await externalLinks(tab, { externalURL: url, ...openRequester(tab, referrer) }, { byPerson })
+}
+
+/** Who opened a window: the tab's page, unless it embeds pages of another origin, when only the referrer the engine sends says which of them. */
+function openRequester (tab: WebContents, referrer: string): { requestingUrl: string, frame?: 'embedded' | 'either' } {
+  const top = originFromUrl(tab.getURL())
+  let framed = false
+  try {
+    framed = top !== null && tab.mainFrame.framesInSubtree.some((frame) => frame.origin !== top)
+  } catch {
+    // A tab going away: its question ends with it.
+  }
+  const from = originFromUrl(referrer)
+  if (!framed || from === top) return { requestingUrl: tab.getURL() }
+  return from === null ? { requestingUrl: tab.getURL(), frame: 'either' } : { requestingUrl: from, frame: 'embedded' }
 }
 
 let notificationsBlocked: () => boolean = () => false
@@ -115,7 +176,8 @@ function denyByDefault (target: Session): void {
     // A page an app shows in a <webview> reaches another program only if the
     // app decides to, through its own grants (ADR-0047): never through a prompt here.
     if (permission === 'openExternal') return contents.getType() === 'webview' ? callback(false) : answerWhenAsked(externalLinks(contents, details), callback)
-    if (permission === 'notifications') return answerWhenAsked(siteNotifications.request(contents, details), callback)
+    // A shown page never borrows the answer the person gave a site in a tab.
+    if (permission === 'notifications') return contents.getType() === 'webview' ? callback(false) : answerWhenAsked(siteNotifications.request(contents, details), callback)
     if (permission === 'media') return callback(allowTabCaptureMediaRequest(contents, details))
     const allowed = isAllowed(permission, details)
     if (allowed) noteForNotice(contents, permission)
@@ -126,7 +188,7 @@ function denyByDefault (target: Session): void {
   target.setPermissionCheckHandler((contents, permission, requestingOrigin, details) => {
     const sited = siteAsks.check(contents, permission, requestingOrigin, details)
     if (sited !== undefined) return sited
-    if (permission === 'notifications') return siteNotifications.check(requestingOrigin, details.embeddingOrigin)
+    if (permission === 'notifications') return contents?.getType() !== 'webview' && siteNotifications.check(requestingOrigin, details.embeddingOrigin)
     // The extension-media asker, consulted above, answers for an extension's own page, and with true only for a
     // device the person stored as allowed. Every other 'media' check is always false, never a shape check --
     // allowTabCaptureMediaRequest's own doc says why: this handler fires
@@ -163,6 +225,8 @@ export const permissionGateSubsystem: Subsystem = {
   critical: true,
   beforeReady: () => {
     app.on('session-created', denyByDefault)
+    // Watched from the start: a page's first press is before its first question, and a link's answer depends on it.
+    app.on('web-contents-created', (_event, contents) => { tabPromptState(contents) })
   },
   // Belt-and-suspenders for a timing question this fix cannot fully close
   // from JS: Electron's own docs do not state exactly when the default

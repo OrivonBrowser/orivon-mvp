@@ -4,6 +4,8 @@
 // as it does in every question of this family; the name the manifest claims is a claim on its own line.
 
 import { reasonText } from '../../trust/app-update-trust.js'
+import { homeLine, originHost } from '../../trust/home-line.js'
+import { RECORD_KEYS } from '../../protocols/resolution/record-keys.js'
 import type { UpdateOffer } from '../install/app-updates.js'
 import { formatOriginForDisplay } from './grant-prompt-origin.js'
 
@@ -14,6 +16,9 @@ export interface UpdateContent {
   readonly warning: boolean
 }
 
+/** The reasons a question's text lists: a warning is drawn as a red fact of the question instead. */
+const listed = (offer: UpdateOffer): UpdateOffer['reasons'] => offer.reasons.filter((reason) => reason !== 'warned')
+
 /** The name moved to other content that carries the version number already in use. */
 const sameVersion = (offer: UpdateOffer): boolean => offer.fromVersion === offer.toVersion
 
@@ -22,8 +27,20 @@ function versionLine (offer: UpdateOffer): string {
   return offer.fromVersion === undefined ? `Version ${offer.toVersion}.` : `Version ${offer.fromVersion} to ${offer.toVersion}.`
 }
 
+/** What the manifest says about its home: information, since the evaluation's names decide whether an update is verified. A reason that already says it is not repeated. */
+function homeInfo (offer: UpdateOffer): string[] {
+  if (offer.reasons.includes('other-home')) return []
+  const line = homeLine(originHost(offer.origin), offer.newDomain)
+  return line === undefined ? [] : [line]
+}
+
 function claimLine (offer: UpdateOffer): string {
   return `Claims to be "${offer.claimedName}".`
+}
+
+/** The versions, and which text record of the name the new one comes from: the owner's contenthash is the default and is not named. */
+function versionLines (offer: UpdateOffer): string[] {
+  return offer.record === undefined ? [versionLine(offer)] : [versionLine(offer), `This version comes from its ${RECORD_KEYS[offer.record]} record.`]
 }
 
 export function describeVerifiedUpdate (offer: UpdateOffer): UpdateContent {
@@ -31,19 +48,19 @@ export function describeVerifiedUpdate (offer: UpdateOffer): UpdateContent {
   const level = offer.level === undefined ? [] : [`The Web3 Score provider rates this exact version Level ${String(offer.level)}.`]
   return {
     title: origin,
-    message: `${origin} has updated the app to a new version. Do you want to switch to the new version?`,
-    detail: [claimLine(offer), versionLine(offer), ...level, 'Your grants and data stay with the app.'].join('\n'),
+    message: `${origin} has updated the Web3site to a new version. Do you want to switch to the new version?`,
+    detail: [claimLine(offer), ...versionLines(offer), ...homeInfo(offer), ...level, 'Your grants and data stay with the Web3site.'].join('\n'),
     warning: false
   }
 }
 
 export function describeUnverifiedUpdate (offer: UpdateOffer): UpdateContent {
   const origin = formatOriginForDisplay(offer.origin)
-  const what = sameVersion(offer) ? 'now points at another build of this version of the app' : offer.reasons.includes('not-newer') ? 'now points at another version of the app' : 'has updated the app to a new version'
+  const what = sameVersion(offer) ? 'now points at another build of this version of the Web3site' : offer.reasons.includes('not-newer') ? 'now points at another version of the Web3site' : 'has updated the Web3site to a new version'
   return {
     title: origin,
     message: `${origin} ${what}. Its Web3 Score has not been verified yet. To switch, open the key icon and choose Trust & Force update.`,
-    detail: [claimLine(offer), versionLine(offer), ...offer.reasons.map((reason) => reasonText(reason, offer.newDomain)), 'The version you have keeps running until you switch.'].join('\n'),
+    detail: [claimLine(offer), ...versionLines(offer), ...homeInfo(offer), ...listed(offer).map((reason) => reasonText(reason, offer)), 'The version you have keeps running until you switch.'].join('\n'),
     warning: false
   }
 }
@@ -56,7 +73,7 @@ export function describeForceUpdate (offer: UpdateOffer, held: readonly string[]
   return {
     title: origin,
     message: `Switch ${origin} to a version nobody has verified?`,
-    detail: [claimLine(offer), versionLine(offer), ...offer.reasons.map((reason) => reasonText(reason, offer.newDomain)), ...carried].join('\n'),
+    detail: [claimLine(offer), ...versionLines(offer), ...homeInfo(offer), ...listed(offer).map((reason) => reasonText(reason, offer)), ...carried].join('\n'),
     warning: true
   }
 }

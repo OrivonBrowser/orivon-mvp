@@ -7,15 +7,15 @@
 // calls `loadExtension` once the host below is installed (UPSTREAM.md
 // patch 4).
 import { net, webContents } from 'electron'
+import type { Session } from 'electron'
 import {
   installChromeWebStore, updateExtensions
 } from '../../../vendor/electron-chrome-web-store/src/browser/index.js'
 import { setFetch } from '../../../vendor/electron-chrome-web-store/src/browser/utils.js'
 import { ownFetch } from '../route/own-requests.js'
 import type { UpdateCheckResult, VerifyCrx, WebStoreHost } from '../../../vendor/electron-chrome-web-store/src/browser/types.js'
-import {
-  describeExtensionInstall, readExtensionManifest, type ExtensionInstallDescription
-} from '../../broker/policy/extension-manifest.js'
+import { readExtensionManifest } from '../../broker/policy/extension-manifest.js'
+import { describeExtensionInstall, type ExtensionInstallDescription } from '../../broker/policy/extension-install-description.js'
 import { verifyCrx3 } from './crx.js'
 import { patchStoreUpdater, readRegistry } from './registry-runner.js'
 import type { InstallContext, InstallOutcome } from './install-runner.js'
@@ -76,24 +76,31 @@ const verifyCrx: VerifyCrx = (crx, expectedId) => {
  * reach -- and only once the person confirms, through the same
  * `ctx.prompt` seam an install itself uses (install-runner.ts's own
  * `InstallPrompt`), so a real removal always shows something on screen.
+ *
+ * `shownNames` holds, by extension id, the name the install question showed
+ * where the store page's manifest carries only a message reference: the
+ * download is held to that name too.
  */
-export function buildWebStoreHost (ctx: InstallContext): WebStoreHost {
+export function buildWebStoreHost (ctx: InstallContext, shownNames: ReadonlyMap<string, string> = new Map()): WebStoreHost {
   return {
     crxUrl: storeCrxOverrideUrl,
-    installCrx: async (crx, expectedId, approvedManifest, downloadUrl) => {
+    installCrx: async (crx, expectedId, approvedManifest, downloadUrl, announcedVersion) => {
       const existing = readRegistry(ctx.userDataPath).find((entry) => entry.id === expectedId)
       if (existing !== undefined && existing.updater.kind !== 'store') {
         throw new Error(`${expectedId} is not managed by the Chrome Web Store; refusing to install over it`)
       }
+      const shownName = shownNames.get(expectedId)
       const outcome = await installFromStoreCrx(ctx, crx, expectedId, approvedManifest, {
         skipPrompt: true,
-        ...(downloadUrl === undefined ? {} : { downloadUrl })
+        ...(downloadUrl === undefined ? {} : { downloadUrl }),
+        ...(announcedVersion === undefined ? {} : { announcedVersion }),
+        ...(shownName === undefined ? {} : { shownName })
       })
       if (!outcome.installed) throw new Error(outcome.reason)
     },
     uninstall: async (id) => {
       const entry = readRegistry(ctx.userDataPath).find((candidate) => candidate.id === id)
-      if (entry === undefined || entry.source.kind !== 'store') return
+      if (entry === undefined || entry.source.kind !== 'store') return false
       const description: ExtensionInstallDescription = {
         title: 'Remove extension',
         message: `Remove ${entry.name}?`,
@@ -102,11 +109,15 @@ export function buildWebStoreHost (ctx: InstallContext): WebStoreHost {
         accept: 'Remove'
       }
       const confirmed = await ctx.prompt(description)
-      if (!confirmed) return
+      if (confirmed !== true) return false
       await uninstall(ctx, id)
+      return true
     }
   }
 }
+
+/** A manifest name that is a reference into the extension's own message catalogue (`__MSG_extName__`), which only its pages resolve. */
+const isMessageReference = (name: string): boolean => /^__MSG_[A-Za-z0-9_@]+__$/.test(name)
 
 /** Notes an update check's outcome on its entry. A lost note is harmless, and this runs with
  * nobody waiting on it, so a failed registry write is logged: left as a rejection it would be
@@ -119,6 +130,22 @@ export function recordUpdateCheck (userDataPath: string, result: UpdateCheckResu
     .catch((error: unknown) => { console.error(`[extensions] could not note the update check of ${result.extensionId}:`, error) })
 }
 
+const ELSEWHERE_REASON = 'Orivon installs extensions only from an ordinary tab. This tab uses a tunnel or a session of its own: open the page without it to install.'
+
+/** The store page in a session other than the default one: its overrides and status answers, and no install. */
+export async function fitStoreSession (ctx: InstallContext, target: Session, preloadPath: string): Promise<void> {
+  await installChromeWebStore({
+    session: target,
+    loadExtensions: false,
+    autoUpdate: false,
+    installRefusal: ELSEWHERE_REASON,
+    preloadPath,
+    verifyCrx,
+    beforeInstall: async () => ({ action: 'deny' }),
+    host: { ...buildWebStoreHost(ctx), installCrx: async () => { throw new Error(ELSEWHERE_REASON) } }
+  })
+}
+
 /** `state.session` is the default session for both the store's own IPC and
  * every extension Orivon loads, so an update check's
  * `session.extensions.getAllExtensions()` already sees what Orivon
@@ -129,7 +156,8 @@ export function recordUpdateCheck (userDataPath: string, result: UpdateCheckResu
  * `chrome.webstorePrivate` its page would otherwise reach crashes the main process. */
 export async function startWebStore (ctx: InstallContext, preloadPath: string): Promise<StoreApi> {
   setFetch(storeFetch)
-  const host = buildWebStoreHost(ctx)
+  const shownNames = new Map<string, string>()
+  const host = buildWebStoreHost(ctx, shownNames)
 
   const onUpdateCheck = (result: UpdateCheckResult): void => { recordUpdateCheck(ctx.userDataPath, result) }
 
@@ -141,13 +169,23 @@ export async function startWebStore (ctx: InstallContext, preloadPath: string): 
     ...(ctx.privateSession ? { allowlist: [] } : {}),
     preloadPath,
     verifyCrx,
-    beforeInstall: async ({ manifest, frame }) => {
+    beforeInstall: async ({ id, manifest, localizedName, frame }) => {
       if (ctx.privateSession) return { action: 'deny' }
       const parsed = readExtensionManifest(manifest)
       if (!parsed.ok) return { action: 'deny' }
       // The store page's own tab shows the question; a frame that is already gone leaves the tab in front.
-      const allowed = await ctx.prompt(describeExtensionInstall(parsed.facts, 'store'), { contents: webContents.fromFrame(frame) })
-      return { action: allowed ? 'allow' : 'deny' }
+      const shownName = isMessageReference(parsed.facts.name) && localizedName !== '' ? localizedName : undefined
+      const words = describeExtensionInstall(parsed.facts, 'store', {
+        uses: ctx.codeGrants?.rowsFor(parsed.facts.requestedCodes) ?? [],
+        ...(shownName === undefined ? {} : { name: shownName })
+      })
+      // The name and words come from the page, so the question also gives the id the download is checked against.
+      const detail = [words.detail, `Extension ID ${id}`].filter((part) => part !== '').join('\n\n')
+      const allowed = await ctx.prompt({ ...words, detail }, { contents: webContents.fromFrame(frame) })
+      if (allowed !== true) return { action: 'deny' }
+      if (shownName === undefined) shownNames.delete(id)
+      else shownNames.set(id, shownName)
+      return { action: 'allow' }
     },
     onUpdateCheck,
     host

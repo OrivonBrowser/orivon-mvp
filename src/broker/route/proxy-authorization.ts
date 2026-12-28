@@ -4,7 +4,7 @@
 import { createHash, randomBytes } from 'node:crypto'
 
 /** The hashes a Digest challenge may name, as `node:crypto` calls them. */
-const HASHES: Readonly<Record<string, string>> = { md5: 'md5', 'sha-256': 'sha256' }
+const HASHES: ReadonlyMap<string, string> = new Map([['md5', 'md5'], ['sha-256', 'sha256']])
 /** The kinds a browser prefers to the two answered here: Windows' own, and Kerberos. */
 const STRONGER = ['negotiate', 'ntlm']
 const CONTROL = /[\u0000-\u001f\u007f]/
@@ -48,7 +48,7 @@ function digestOf (params: ReadonlyMap<string, string>): DigestTerms | undefined
   const nonce = params.get('nonce')
   const algorithm = params.get('algorithm')
   const qop = params.get('qop')?.toLowerCase().split(/[\s,]+/)
-  if (nonce === undefined || HASHES[(algorithm ?? 'md5').toLowerCase().replace(/-sess$/, '')] === undefined) return undefined
+  if (nonce === undefined || !HASHES.has((algorithm ?? 'md5').toLowerCase().replace(/-sess$/, ''))) return undefined
   if (qop !== undefined && !qop.includes('auth')) return undefined
   const opaque = params.get('opaque')
   return { nonce, qop: qop !== undefined, stale: params.get('stale')?.toLowerCase() === 'true', ...(opaque === undefined ? {} : { opaque }), ...(algorithm === undefined ? {} : { algorithm }) }
@@ -83,7 +83,7 @@ export function proxyAuthorization (challenge: ProxyChallenge, login: { readonly
   if (digest === undefined) return `Basic ${Buffer.from(`${username}:${password}`, 'utf8').toString('base64')}`
   if (CONTROL.test(username)) return undefined
   const named = (digest.algorithm ?? 'md5').toLowerCase()
-  const hash = (text: string): string => createHash(HASHES[named.replace(/-sess$/, '')] ?? 'md5').update(text, 'utf8').digest('hex')
+  const hash = (text: string): string => createHash(HASHES.get(named.replace(/-sess$/, '')) ?? 'md5').update(text, 'utf8').digest('hex')
   const nc = count.toString(16).padStart(8, '0')
   const user = hash(`${username}:${realm}:${password}`)
   const a1 = named.endsWith('-sess') ? hash(`${user}:${digest.nonce}:${cnonce}`) : user
@@ -95,4 +95,16 @@ export function proxyAuthorization (challenge: ProxyChallenge, login: { readonly
     ...(digest.qop ? ['qop=auth', `nc=${nc}`] : []), ...(digest.qop || named.endsWith('-sess') ? [`cnonce="${cnonce}"`] : []),
     ...(digest.opaque === undefined ? [] : [`opaque=${quote(digest.opaque)}`])
   ].join(', ')}`
+}
+
+/** The schemes of a proxy's challenge that authenticate a connection, not a client: once the connection is made the proxy has no memory of who signed in. */
+const PER_CONNECTION_SCHEME = /(?:^|,)\s*(?:negotiate|ntlm)(?=[\s,]|$)/i
+const QUOTED_STRING = /"(?:[^"\\]|\\.)*"/g
+
+/**
+ * Whether a proxy's 407 asks for a sign-in that only the connection it came on can answer (NTLM or Negotiate, whatever else the proxy offers beside them: Chromium takes the strongest).
+ * `challenges` are the values of the `Proxy-Authenticate` headers it carried. A realm is skipped, so a word inside one names no scheme.
+ */
+export function answersPerConnection (challenges: readonly string[]): boolean {
+  return challenges.some((challenge) => PER_CONNECTION_SCHEME.test(challenge.replace(QUOTED_STRING, '""')))
 }

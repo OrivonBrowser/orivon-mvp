@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 import type { TabManager } from '../tabs.js'
 import type { BookmarkStore } from '../../browsing/bookmarks.js'
 import type { SiteInfoController } from '../../permissions/site-info-controller.js'
+import { NO_MIX } from '../../../trust/score-mix.js'
 
 // The tab/bookmark commands are exercised end-to-end by scripts/qa/smoke.mjs
 // instead -- this file covers only these commands on
@@ -29,12 +30,16 @@ const OTHER_FRAME = {}
 
 function fakeSiteInfo (overrides: Partial<SiteInfoController> = {}): SiteInfoController {
   return {
+    tunnelPageOf: vi.fn(() => undefined),
     siteSummaryFor: vi.fn(async () => ({ asked: false, warning: false, missing: false })),
+    addIntegration: vi.fn(async () => ({ outcome: 'installed' as const })),
+    integrationPathFor: vi.fn((origin: string, id: string) => `/integrations/entry/${encodeURIComponent(`${origin}#${id}`)}`),
     reviewPermissions: vi.fn(async () => true),
     siteInfoFor: vi.fn(async () => { throw new Error('not stubbed') }),
     inSession: vi.fn((info) => info),
     withBrowserTunnel: vi.fn((info) => info),
     siteTrustFor: vi.fn(async () => null),
+    servedUnprotectedFor: vi.fn(async () => false),
     storageDeclarationFor: vi.fn(async () => null),
     tabInfoFor: vi.fn(async () => undefined),
     setTabTunnel: vi.fn(async () => false),
@@ -48,8 +53,18 @@ function fakeSiteInfo (overrides: Partial<SiteInfoController> = {}): SiteInfoCon
     turnOn: vi.fn(async () => 'not-registered' as const),
     turnOff: vi.fn(async () => {}),
     revokePickedPath: vi.fn(async () => {}),
+    forgetWebReads: vi.fn(),
     deleteLocalFileData: vi.fn(async () => false),
     applyUpdate: vi.fn(async () => ({ ok: false as const, reason: 'no such offer' })),
+    setLoadFrom: vi.fn(() => false),
+    setCrossCheck: vi.fn(() => false),
+    afterLoadChoice: vi.fn(async () => {}),
+    usesFor: vi.fn(() => []),
+    useFigures: vi.fn(() => undefined),
+    useSwitch: vi.fn(() => 'refused' as const),
+    useBudget: vi.fn(() => 'refused' as const),
+    revokeAccountSpecific: vi.fn(() => false),
+    chooseAddress: vi.fn(async () => 'refused' as const),
     ...overrides
   }
 }
@@ -58,11 +73,12 @@ function fakeSiteInfo (overrides: Partial<SiteInfoController> = {}): SiteInfoCon
 function actions (overrides: Partial<ShellActions> = {}): ShellActions {
   return {
     openNetworks: vi.fn(),
+    openWallet: vi.fn(),
     openSiteInfo: vi.fn(),
     runCommand: vi.fn(),
     openMenu: vi.fn(),
     press: vi.fn(),
-    prewarmMenu: vi.fn(),
+    prewarm: vi.fn(),
     act: vi.fn(),
     beginTabDrag: vi.fn(),
     dragTab: vi.fn(),
@@ -202,6 +218,18 @@ describe('registerShellIpc -- openNetworks', () => {
   })
 })
 
+describe('registerShellIpc -- openWallet', () => {
+  it('toggles the wallet popover, passing the button\'s anchor, and only for the chrome view', async () => {
+    const openWallet = vi.fn()
+    registerShellIpc(chromeWebContents, CHROME_URL, {} as TabManager, {} as BookmarkStore, fakeSiteInfo(), actions({ openWallet }))
+    const anchor = { x: 860, y: 44, width: 32, height: 32 }
+    await dispatch({ type: 'openWallet', anchor })
+    expect(openWallet).toHaveBeenCalledExactlyOnceWith(anchor)
+    await dispatch({ type: 'openWallet', anchor }, OTHER_FRAME)
+    expect(openWallet).toHaveBeenCalledTimes(1)
+  })
+})
+
 describe('registerShellIpc -- openSiteInfo', () => {
   it('toggles the site-info popup, passing the icon\'s anchor, the requested page and the tab url when given', async () => {
     const openSiteInfo = vi.fn()
@@ -257,23 +285,26 @@ describe('registerShellIpc -- web3ScoreFor', () => {
         connection: 'secure', ddoc: { status: 'not-checked' }, pin: undefined, name: undefined,
         level: { level: 1, because: 'x', assessable: undefined },
         delivery: { level: 1, evidence: {} as never },
-        levelOverride: 4, judged: { status: 'off' }, judgedShown: false, binding: 'not-applicable', homeDomain: undefined, judgedElsewhere: false, homePending: false, displayedLevel: 4, deliveryOverride: undefined, displayedDelivery: 1
+        levelOverride: 4, judged: { status: 'off' }, mix: NO_MIX, judgedShown: false, nameBinding: undefined, binding: 'not-applicable', homeDomain: undefined, judgedElsewhere: false, homePending: false, displayedLevel: 4, deliveryOverride: undefined, displayedDelivery: 1
       } as never))
     })
-    registerShellIpc(chromeWebContents, CHROME_URL, {} as TabManager, {} as BookmarkStore, siteInfo, actions())
+    const tabs = { activeWebContents: () => ({ id: 12 }) } as unknown as TabManager
+    registerShellIpc(chromeWebContents, CHROME_URL, tabs, {} as BookmarkStore, siteInfo, actions())
 
     const result = await dispatch({ type: 'web3ScoreFor', url: 'https://app.example/page' })
 
-    expect(siteInfo.siteTrustFor).toHaveBeenCalledWith('https://app.example/page')
-    expect(result).toEqual({ level: 4, overridden: true, judgedBy: undefined, pending: false, delivery: 1, deliveryOverridden: false, localDev: false, unscored: false, noProvider: true, unreachable: false })
+    expect(siteInfo.siteTrustFor).toHaveBeenCalledWith('https://app.example/page', 12)
+    expect(result).toEqual({ level: 4, overridden: true, judgedBy: undefined, disagreeing: [], warnings: [], pending: false, asking: false, delivery: 1, deliveryOverridden: false, localDev: false, unscored: false, noProvider: true, unreachable: false, unprotected: false, server: undefined })
   })
 
-  it('is null when siteTrustFor has nothing to report', async () => {
-    registerShellIpc(chromeWebContents, CHROME_URL, {} as TabManager, {} as BookmarkStore, fakeSiteInfo(), actions())
+  it('is null when siteTrustFor has nothing to report, and asks for no tab when none is in front', async () => {
+    const siteInfo = fakeSiteInfo()
+    registerShellIpc(chromeWebContents, CHROME_URL, { activeWebContents: () => undefined } as unknown as TabManager, {} as BookmarkStore, siteInfo, actions())
 
     const result = await dispatch({ type: 'web3ScoreFor', url: 'https://app.example/page' })
 
     expect(result).toBeNull()
+    expect(siteInfo.siteTrustFor).toHaveBeenCalledWith('https://app.example/page', undefined)
   })
 
   it('refuses web3ScoreFor from a frame that is not the chrome view\'s own', async () => {

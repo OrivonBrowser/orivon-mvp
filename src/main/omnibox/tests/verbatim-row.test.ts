@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { parseOmniboxInput } from '../../browsing/omnibox.js'
-import { GO_TO_ADDRESS, forcedQuery, verbatimRow } from '../verbatim-row.js'
+import { GO_TO_ADDRESS, NO_ENGINE_WORDS, SEARCH_ENGINES_PAGE, forcedQuery, verbatimRow } from '../verbatim-row.js'
 
 const search = (query: string): string => `https://search.test/?q=${encodeURIComponent(query)}`
 const deps = (engineName = 'Test Search') => ({
@@ -64,3 +64,15 @@ describe('verbatimRow with a keyword', () => {
   })
 })
 
+
+describe('verbatimRow while no engine can be read yet', () => {
+  const none = { ...deps(''), classify: (text: string) => parseOmniboxInput(text, () => false, () => undefined) }
+
+  it('offers to search the web for the typed words while engines are awaited, carrying the text', () => {
+    expect(verbatimRow('? cats', { ...none, awaitingEngines: () => true })).toMatchObject({ kind: 'search', title: 'cats', url: '? cats', unread: true, meta: 'Search the web' })
+  })
+
+  it('says no engine is on once they are no longer awaited', () => {
+    expect(verbatimRow('cats', { ...none, awaitingEngines: () => false })).toMatchObject({ kind: 'verbatim', url: SEARCH_ENGINES_PAGE, meta: NO_ENGINE_WORDS })
+  })
+})

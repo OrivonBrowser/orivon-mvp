@@ -143,6 +143,21 @@ describe('opening and closing', () => {
   })
 })
 
+describe('the keyboard', () => {
+  it('goes to the panel\'s own page, never to a view whose address only reads like it', () => {
+    const website = { webContents: { getURL: () => 'https://a.example/?overlay=side-panel', isDestroyed: () => false, isFocused: () => true, focus: vi.fn() } }
+    win.children.push(website)
+    host.open()
+
+    expect(host.holdsFocus()).toBe(false)
+    host.focusIn()
+    expect(win.overlayPage.focus).toHaveBeenCalledTimes(1)
+    expect(website.webContents.focus).not.toHaveBeenCalled()
+    win.overlayPage.isFocused.mockReturnValue(true)
+    expect(host.holdsFocus()).toBe(true)
+  })
+})
+
 describe('width and side', () => {
   it('keeps a resize within the limits, once per turn, and remembers it', async () => {
     host.open()

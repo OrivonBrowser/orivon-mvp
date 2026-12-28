@@ -1,4 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { ADDRESSES } from '../../../protocols/address.js'
+import { claimIpfsAndSwarm } from '../../../protocols/tests/package-schemes.test-helpers.js'
 import { BUBBLE_MAX_WIDTH, BUBBLE_MIN_WIDTH, BUBBLE_RADIUS, bubblePlace } from '../bubble-geometry.js'
 import { HIDE_DELAY_MS, LinkStatus, SIDE_GRACE_MS } from '../link-status.js'
 import type { LinkStatusPorts, LinkTab } from '../link-status.js'
@@ -141,8 +143,26 @@ describe('LinkStatus: showing', () => {
 
   it('shows the address a person reads for a link on a site from IPFS, not the host that serves it', () => {
     const { status, last } = rig()
-    status.hovered(tab('a'), `https://${CID}.ipfs.orivon/docs/a.html?x=1#top`)
-    expect(last()?.text).toBe(`ipfs://${CID}/docs/a.html?x=1#top`)
+    claimIpfsAndSwarm()
+    try {
+      status.hovered(tab('a'), `https://${CID}.ipfs.orivon/docs/a.html?x=1#top`)
+      expect(last()?.text).toBe(`ipfs://${CID}/docs/a.html?x=1#top`)
+    } finally {
+      ADDRESSES.claimSchemes([])
+    }
+  })
+
+  it('shows the address a person reads for a link on a site of a scheme an integration claims, for as long as it is claimed', () => {
+    const { status, last } = rig()
+    ADDRESSES.claimSchemes([{ scheme: 'mynet', followsNames: false, by: { row: 'pmynet', name: 'My network' } }])
+    try {
+      status.hovered(tab('a'), 'https://hello.mynet.orivon/docs/a.html?x=1#top')
+      expect(last()?.text).toBe('mynet://hello/docs/a.html?x=1#top')
+    } finally {
+      ADDRESSES.claimSchemes([])
+    }
+    status.hovered(tab('a'), 'https://hello.mynet.orivon/docs/b.html')
+    expect(last()?.text).toBe('https://hello.mynet.orivon/docs/b.html')
   })
 
   it('cuts the address after reading it, so a long name before an @ cannot push the host out of the text', () => {

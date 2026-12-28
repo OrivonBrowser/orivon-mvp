@@ -18,6 +18,16 @@ export interface CrashRow {
   readonly reported: boolean
 }
 
+/** A failure Orivon showed in this run that is not a crash. */
+export interface ProblemRow {
+  readonly id: string
+  readonly area: string
+  readonly summary: string
+  readonly at: string
+  readonly lastAt: string
+  readonly count: number
+}
+
 export interface SentRow {
   readonly reportId: string
   readonly at: string
@@ -29,17 +39,54 @@ export interface ReportInfo {
   readonly private: boolean
   readonly limits: { readonly description: number, readonly contact: number }
   readonly crashes: readonly CrashRow[]
+  readonly problems: readonly ProblemRow[]
+  /** The integrations that offer words the person may add, by the number the form names each by. */
+  readonly details?: ReadonlyArray<{ readonly id: string, readonly name: string }>
   readonly sent: readonly SentRow[]
 }
 
 export interface Choices {
   crashId: string | null
+  problemId: string | null
   description: string
   contact: string
   diagnostics: boolean
   log: boolean
   page: boolean
   dump: boolean
+  details: readonly string[]
+}
+
+/** What an address names to start on: a crash or a problem. */
+export interface Preselect {
+  readonly kind: 'crash' | 'problem'
+  readonly id: string
+}
+
+/** Where the form keeps what was typed into it: the tab's own session storage, in the internal pages' in-memory partition. */
+export type DraftStore = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>
+
+const DRAFT_KEY = 'report-draft'
+
+function tabStorage (): DraftStore | undefined {
+  try {
+    return globalThis.sessionStorage
+  } catch {
+    return undefined
+  }
+}
+
+/** The words kept in `store`, or none when it holds nothing readable. */
+function readDraft (store: DraftStore | undefined): Partial<Pick<Choices, 'description' | 'contact'>> {
+  try {
+    const kept = JSON.parse(store?.getItem(DRAFT_KEY) ?? '{}') as Record<string, unknown>
+    return {
+      ...(typeof kept['description'] === 'string' ? { description: kept['description'] } : {}),
+      ...(typeof kept['contact'] === 'string' ? { contact: kept['contact'] } : {})
+    }
+  } catch {
+    return {}
+  }
 }
 
 export type Outcome = { readonly kind: 'sent', readonly reportId: string } | { readonly kind: 'failed', readonly text: string }
@@ -54,11 +101,11 @@ export const ADAPTER_WAIT_MS = 3_000
 export class ReportState {
   info: ReportInfo | null = null
   failed = false
-  /** `eth`: the `.eth` facts of the report in plain words, empty without the technical details. */
-  preview: { readonly text: string, readonly sendable: boolean, readonly bytes: number, readonly eth?: readonly string[] } | null = null
+  /** `plain`: the sentences packages give of their sections of the report, empty without the technical details. */
+  preview: { readonly text: string, readonly sendable: boolean, readonly bytes: number, readonly details?: ReadonlyArray<{ readonly id: string, readonly text: string }>, readonly plain?: ReadonlyArray<{ readonly title: string, readonly lines: readonly string[] }> } | null = null
   outcome: Outcome | null = null
   sending = false
-  readonly choices: Choices = { crashId: null, description: '', contact: '', diagnostics: true, log: true, page: false, dump: false }
+  readonly choices: Choices = { crashId: null, problemId: null, description: '', contact: '', diagnostics: true, log: true, page: false, dump: false, details: [] }
   private readonly listeners = new Set<() => void>()
   private timer: ReturnType<typeof setTimeout> | undefined
   private previewSeq = 0
@@ -66,10 +113,27 @@ export class ReportState {
   private shownSeq = 0
   private loaded = false
 
+  /**
+   * `drafts` keeps the words typed for as long as the tab lives: a Report link elsewhere in Orivon loads an open report tab
+   * again at the failure it is about, and a reload must not lose a half-written report.
+   */
   constructor (
     private readonly bridge: OrivonInternal = internalBridge(),
+    private readonly drafts: DraftStore | undefined = tabStorage(),
     private readonly probe: () => Promise<AdapterProbe> = async () => await probeAdapter(navigator as unknown as Parameters<typeof probeAdapter>[0], ADAPTER_WAIT_MS)
-  ) {}
+  ) {
+    Object.assign(this.choices, readDraft(drafts))
+  }
+
+  private keepDraft (): void {
+    const { description, contact } = this.choices
+    try {
+      if (description === '' && contact === '') this.drafts?.removeItem(DRAFT_KEY)
+      else this.drafts?.setItem(DRAFT_KEY, JSON.stringify({ description, contact }))
+    } catch {
+      // A store that refuses keeps nothing: the form works as it did, and a reload loses the words.
+    }
+  }
 
   onChange (listener: () => void): void {
     this.listeners.add(listener)
@@ -79,17 +143,21 @@ export class ReportState {
     for (const listener of this.listeners) listener()
   }
 
-  /** The crash the address names: `/crash/<id>`. */
-  static crashOfPath (pathname: string): string | null {
+  /** What the address names: `/crash/<id>` or `/problem/<id>`. */
+  static chosenOfPath (pathname: string): Preselect | null {
     const [kind, id] = pathname.split('/').filter((part) => part !== '')
-    return kind === 'crash' && id !== undefined ? id : null
+    return (kind === 'crash' || kind === 'problem') && id !== undefined ? { kind, id } : null
   }
 
   get crash (): CrashRow | undefined {
     return this.info?.crashes.find((row) => row.id === this.choices.crashId)
   }
 
-  async load (preselect: string | null): Promise<void> {
+  get problem (): ProblemRow | undefined {
+    return this.info?.problems.find((row) => row.id === this.choices.problemId)
+  }
+
+  async load (preselect: Preselect | null): Promise<void> {
     try {
       // The report states whether WebGPU works, which only a page can find out: this one asks, and main takes the outcome with the facts.
       const adapter = adapterClaim(await this.probe())
@@ -100,7 +168,8 @@ export class ReportState {
       // The log can name a page of this window, which a private session promises not to keep: it is the person's call to include it.
       if (reply.private && !this.loaded) this.choices.log = false
       this.loaded = true
-      if (preselect !== null && reply.crashes.some((row) => row.id === preselect)) this.choices.crashId = preselect
+      if (preselect?.kind === 'crash' && reply.crashes.some((row) => row.id === preselect.id)) this.choices.crashId = preselect.id
+      if (preselect?.kind === 'problem' && reply.problems.some((row) => row.id === preselect.id)) this.choices.problemId = preselect.id
     } catch {
       this.failed = true
     }
@@ -109,16 +178,20 @@ export class ReportState {
     await this.refreshPreview()
   }
 
-  /** A box for something the chosen crash does not have cannot stay ticked. */
+  /** A box for something that is not there (the chosen crash's page and dump) cannot stay ticked. */
   private keepChoicesAvailable (): void {
     const crash = this.crash
     if (crash === undefined || !crash.hasPage) this.choices.page = false
     if (crash === undefined || crash.dumpBytes === null) this.choices.dump = false
+    this.choices.details = this.choices.details.filter((id) => this.info?.details?.some((each) => each.id === id) === true)
   }
 
-  /** Records a change to the form and asks for the new preview shortly after, so typing does not ask for one per key. */
+  /** Records a change to the form and asks for the new preview shortly after, so typing does not ask for one per key. A report is about a crash or a problem: choosing one clears the other. */
   set (change: Partial<Choices>): void {
     Object.assign(this.choices, change)
+    if (change.description !== undefined || change.contact !== undefined) this.keepDraft()
+    if (typeof change.crashId === 'string') this.choices.problemId = null
+    else if (typeof change.problemId === 'string') this.choices.crashId = null
     this.keepChoicesAvailable()
     if (this.timer !== undefined) clearTimeout(this.timer)
     this.timer = setTimeout(() => { this.timer = undefined; void this.refreshPreview() }, PREVIEW_DELAY_MS)
@@ -128,7 +201,7 @@ export class ReportState {
   async refreshPreview (): Promise<void> {
     const seq = ++this.previewSeq
     try {
-      const reply = await this.bridge.request('report', { type: 'preview', choices: this.choices }) as { text: string, sendable: boolean, bytes: number, eth?: string[] } | undefined
+      const reply = await this.bridge.request('report', { type: 'preview', choices: this.choices }) as { text: string, sendable: boolean, bytes: number, details?: Array<{ id: string, text: string }>, plain?: Array<{ title: string, lines: string[] }> } | undefined
       if (seq !== this.previewSeq) return
       this.preview = reply ?? null
     } catch {
@@ -155,13 +228,17 @@ export class ReportState {
     this.outcome = null
     this.changed()
     try {
-      const reply = await this.bridge.request('report', { type: 'send', choices: this.choices }) as { ok: boolean, reportId?: string, text?: string, sent?: SentRow[] } | undefined
+      const reply = await this.bridge.request('report', { type: 'send', choices: this.choices }) as { ok: boolean, why?: string, reportId?: string, text?: string, sent?: SentRow[] } | undefined
       if (reply?.ok === true && reply.reportId !== undefined) {
         this.outcome = { kind: 'sent', reportId: reply.reportId }
         if (this.info !== null) this.info = { ...this.info, sent: reply.sent ?? this.info.sent, crashes: this.info.crashes.map((row) => row.id === this.choices.crashId ? { ...row, reported: true } : row) }
         this.choices.description = ''
+        this.choices.details = []
+        this.keepDraft()
       } else {
         this.outcome = { kind: 'failed', text: reply?.text ?? 'The report could not be sent.' }
+        // Main let this page's reading go: a new one is asked for, with what only this page can tell it.
+        if (reply?.why === 'stale') { this.sending = false; await this.load(null); return }
       }
     } catch {
       this.outcome = { kind: 'failed', text: 'The report could not be sent.' }
@@ -174,7 +251,9 @@ export class ReportState {
   /** Whether main put the Markdown on the clipboard. */
   async copy (): Promise<boolean> {
     try {
-      return (await this.bridge.request('report', { type: 'copy', choices: this.choices }) as { ok?: boolean } | undefined)?.ok === true
+      const reply = await this.bridge.request('report', { type: 'copy', choices: this.choices }) as { ok?: boolean, why?: string } | undefined
+      if (reply?.why === 'stale') await this.load(null)
+      return reply?.ok === true
     } catch {
       return false
     }

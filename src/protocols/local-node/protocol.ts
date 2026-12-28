@@ -1,7 +1,4 @@
-// What the shell and a local node's utility process say to each other over
-// its parent port. Plain data only: it is structured-cloned.
-
-import type { ProxyEntry } from '../../broker/route/proxy-upstream.js'
+// What the shell and a local node say to each other: the shapes of a node's start, its reports and its calls for the chain. Plain data only.
 
 /** A file the build pins: its exact size and sha256, compiled into the app from the manifest. */
 export interface PinnedFile {
@@ -11,7 +8,7 @@ export interface PinnedFile {
 }
 
 export interface LocalNodeConfig {
-  /** Which kind of node to run: the kind's `name`, which is also its resources folder (`swarm-node`). */
+  /** Which kind of node to run: the kind's `name`, which is also its resources folder (`example-node`). */
   readonly kind: string
   /** The loopback port the node's HTTP API listens on. */
   readonly apiPort: number
@@ -25,21 +22,26 @@ export interface LocalNodeConfig {
   readonly files: readonly PinnedFile[]
   /** The DNS-over-HTTPS endpoints the node resolves names with before the system resolver, the same list the verifier uses. Absent or empty: the system resolver only. */
   readonly dohEndpoints?: readonly string[]
-  /** What the person chose that the kind turns into arguments (the IPFS node's routing mode): plain strings, set by main, read by the kind. Absent for a kind with none. */
+  /** What the person chose that the kind turns into arguments (a node's routing mode): plain strings, set by main, read by the kind. Absent for a kind with none. */
   readonly options?: Readonly<Record<string, string>>
+  /** The secret a kind turns into an argument or a file for this start (a node's key password). Absent for a kind with none, and for a start that was handed none: the kind then makes one that lives for the run. */
+  readonly secret?: NodeSecret
   /**
    * Present when the node must reach the network through a tunnel and nothing else: every connection, datagram and name lookup
    * goes through the route main hands over on request (`route-ask`), and a node with no route has no network. Absent: the node
    * dials directly, as before.
    */
   readonly routed?: true
-  /**
-   * Present when the system may send connections through a proxy: every connection is opened the way main says the system sends it
-   * (`way-ask`), no datagram leaves, and one main does not answer for is not made. Never beside `routed`.
-   */
-  readonly proxied?: true
-  /** How far this computer's clock is behind the true time, in ms, negative when ahead, for the node's wall clock; absent: its own. */
-  readonly clockLeadMs?: number
+}
+
+/**
+ * A secret a kind needs for one start. Main makes or unseals it, since only main reaches the system's secret store, and it travels over
+ * the parent port only: never written to the data directory in plain text, put in an environment, or printed.
+ */
+export interface NodeSecret {
+  readonly value: string
+  /** True when the secret store holds it for later starts; false when it lives for this run only, and what it protects dies with the run. */
+  readonly kept: boolean
 }
 
 /** Where the SOCKS5 server that carries a routed node is, and how to sign in to it. Sent over the parent port only, never in an argument or a log line. */
@@ -50,53 +52,31 @@ export interface RouteEndpoint {
   readonly password: string
 }
 
-/** Which way the system sends one connection. */
-export type SystemWay =
-  /** Outside any proxy: the system's first answer is DIRECT. */
-  | { readonly kind: 'direct' }
-  /** Through the first of `proxies` that can be reached. `isolate`: the proxy is one that keeps connections apart by their sign-in, so the node signs in with a name of its own. */
-  | { readonly kind: 'proxies', readonly proxies: readonly ProxyEntry[], readonly isolate?: true }
-  /** Not at all: the system gave no answer that can be followed, or the host is one that is never put to it. */
-  | { readonly kind: 'refused' }
-
-/** The longest realm a node asks main about: far past any a proxy names. */
-export const MAX_SIGN_IN_REALM = 1_024
-
-/** What a proxy that asks a node for a sign-in named: the proxy, the kind it asks for and the realm. */
-export interface SignInAsk {
-  readonly proxy: { readonly scheme: 'http' | 'https', readonly host: string, readonly port: number }
-  readonly kind: 'basic' | 'digest'
-  readonly realm: string
-  /** The proxy offers a kind a browser takes first, so only an answer the browser already gave in this one is wanted. */
-  readonly stronger?: true
-  /** The answer it just refused, by its number. */
-  readonly tried?: number
-}
-
-/** The person's answer for one proxy, numbered so that a refused one is told from the one that replaced it, and `taken` once that proxy has let Orivon through with it; or that there is none; or that theirs stands and the proxy refuses that one connection. */
-export type SignInAnswer =
-  | { readonly username: string, readonly password: string, readonly revision: number, readonly taken?: true }
-  | { readonly none: 'unanswered' | 'stands' }
-
 /** A `failed` message whose text is cut to what main accepts. */
 export function failure (stage: FailureStage, message: string): FromNode {
   return { type: 'failed', stage, message: message.length > MAX_FAILURE_MESSAGE ? `${message.slice(0, MAX_FAILURE_MESSAGE - 1)}…` : message }
 }
 
-export type ToNode =
-  | { readonly type: 'start', readonly config: LocalNodeConfig }
-  /** The answer to a `route-ask`: where the route is now, or why there is none. */
-  | { readonly type: 'route', readonly id: number, readonly endpoint?: RouteEndpoint, readonly refusal?: string }
-  /** The route the node was given is gone (the tunnel's process restarted, or the system's proxy moved): ask again before the next connection. */
-  | { readonly type: 'route-reset' }
-  /** The answer to a `sign-in-ask`, which may be long in coming: a person gives it. Sent over the parent port only, never in an argument or a log line. */
-  | { readonly type: 'sign-in', readonly id: number, readonly answer: SignInAnswer }
-  /** The person's answers changed: a node drops those it keeps, and asks again when a proxy wants one. */
-  | { readonly type: 'sign-in-renew' }
-  /** The answer to a `way-ask`. */
-  | { readonly type: 'way', readonly id: number, readonly way: SystemWay }
-  /** The lead the node's wall clock carries from now on; 0 takes it back. */
-  | { readonly type: 'clock', readonly leadMs: number }
+/**
+ * How a call main made for a node ended, spelt as the browser's error codes. Main is asked for the chain by a kind whose component imports it
+ * (`orivon:node/chain`); every other kind never asks.
+ */
+export const CHAIN_FAILURES = ['unavailable', 'timeout', 'denied', 'limit', 'invalid', 'closed'] as const
+export type ChainFailure = typeof CHAIN_FAILURES[number]
+
+export type ChainResult =
+  | { readonly ok: true, readonly value: unknown }
+  | { readonly ok: false, readonly failure: ChainFailure }
+
+/** One function of the chain's standard code, asked of the browser: its arguments in the shape the standard declares, its answer in the shape the standard returns. A signal that fires when the answer is no longer wanted. */
+export type ChainAnswer = (fn: string, args: readonly unknown[], signal: AbortSignal) => Promise<ChainResult>
+
+/**
+ * How long a call for the chain may take before the node's import answers a reason and main stops it. The node does nothing else while it waits. The browser's own light client
+ * answered every function in under 0.4 s but a log window, and a window of 1024 blocks over a quiet contract in 3 to 6 s, from a few runs on one connection; a window over a
+ * contract with a log in nearly every block is refused in words that ask for a narrower one, within 3 s. *Provisional*: the node's own scan of the history, run against the light client, would settle it.
+ */
+export const CHAIN_CALL_TIMEOUT_MS = 20_000
 
 /** How a node has been looking names up since it started: counts, flags and words only, never a name or an address. */
 export interface NodeDnsReading {
@@ -129,14 +109,8 @@ export type FromNode =
   | { readonly type: 'failed', readonly stage: FailureStage, readonly message: string }
   /** A routed node needs the route's address: main answers with a `route` message carrying the same `id`. */
   | { readonly type: 'route-ask', readonly id: number }
-  /** A proxied node is about to connect to `host` and `port`: main answers with a `way` message carrying the same `id`. */
-  | { readonly type: 'way-ask', readonly id: number, readonly host: string, readonly port: number }
-  /** None of the peers the node dialled answered, as on a network that lets out only the web. */
-  | { readonly type: 'no-peer-reached' }
-  /** The system's proxy asks the node for a sign-in: main answers with a `sign-in` message carrying the same `id`. */
-  | { readonly type: 'sign-in-ask', readonly id: number, readonly ask: SignInAsk }
-  /** The node goes no further: the system's proxy asks for a sign-in nobody gave, or (`unsupported`) one of a kind the node cannot give. */
-  | { readonly type: 'proxy-sign-in', readonly unsupported?: true }
+  /** The node asks for one function of the chain: main answers with a `chain-reply` carrying the same `id`. */
+  | { readonly type: 'chain-call', readonly id: number, readonly fn: string, readonly args: readonly unknown[] }
 
 /** What main knows about a node. */
 export type LocalNodeState =
@@ -146,7 +120,7 @@ export type LocalNodeState =
   | { readonly state: 'ready', readonly peers: number }
   | { readonly state: 'failed', readonly reason: string }
 
-/** The environment variable a kind's setting is read from: `ORIVON_SWARM_NODE_DIR` for the kind `swarm-node` and the suffix `DIR`. */
+/** The environment variable a kind's setting is read from: `ORIVON_EXAMPLE_NODE_DIR` for the kind `example-node` and the suffix `DIR`. */
 export function envName (kind: string, suffix: string): string {
   return `ORIVON_${kind.toUpperCase().replace(/[^A-Z0-9]/g, '_')}_${suffix}`
 }

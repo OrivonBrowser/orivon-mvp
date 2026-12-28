@@ -8,7 +8,7 @@ afterEach(() => { vi.useRealTimers() })
 const A = 'https://a.example'
 const B = 'https://b.example'
 
-function setUp (over: { isPrivate?: boolean, takeActivation?: TabSurfaceDeps<{ name: string }, { id: number }>['takeActivation'] } = {}) {
+function setUp (over: { isPrivate?: boolean, allWindows?: () => Array<{ id: number }>, takeActivation?: TabSurfaceDeps<{ name: string }, { id: number }>['takeActivation'] } = {}) {
   const one = { id: 1 }
   const two = { id: 2 }
   const tabs = new Map<{ name: string }, { id: number }>()
@@ -72,6 +72,21 @@ describe('createTabSurface', () => {
     surface.setBadge(a, A, null)
     later()
     expect(deps.setBadge).toHaveBeenLastCalledWith(0, expect.anything())
+  })
+
+  it('puts the count on a window that opened after it was shown, once', () => {
+    const open = [{ id: 1 }]
+    const { deps, surface, tab } = setUp({ allWindows: () => open })
+    surface.setBadge(tab('a', open[0]), A, 3)
+    later()
+    const second = { id: 2 }
+    open.push(second)
+    surface.sync()
+    later()
+    expect(deps.setBadge).toHaveBeenLastCalledWith(3, [second])
+    surface.sync()
+    later()
+    expect(deps.setBadge).toHaveBeenCalledTimes(2)
   })
 
   it('puts nothing on the taskbar or dock from a private window, and still marks the tab', () => {

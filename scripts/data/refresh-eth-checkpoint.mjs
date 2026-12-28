@@ -1,19 +1,22 @@
 /**
  * Reads the current finalized beacon checkpoint from independent beacon APIs
  * and checkpoint servers, refuses unless every one answers and they agree, and prints it as the checkpoint a
- * release ships (src/main/verifier/mainnet-checkpoint.json). The checkpoint is
+ * release ships (src/packages/helios/integration/mainnet-checkpoint.json). The checkpoint is
  * the block at the first slot of the newest finalized epoch that the light
  * client's consensus server (publicnode, or the one --consensus names) will
  * bootstrap from. With --write it also writes that file, for the owner to
  * review and commit. The release checklist runs it before tagging.
  *
- * Usage: node scripts/data/refresh-eth-checkpoint.mjs [--write] [--consensus <url>] [--root-api <url> ...] [beacon-api-url ...]
+ * `--network sepolia` or `--network hoodi` does the same for a test network's checkpoint
+ * (src/packages/helios/integration/sepolia-checkpoint.json, hoodi-checkpoint.json), which the release ships the same way; mainnet is the default.
+ *
+ * Usage: node scripts/data/refresh-eth-checkpoint.mjs [--network <mainnet|sepolia|hoodi>] [--write] [--consensus <url>] [--root-api <url> ...] [beacon-api-url ...]
  */
 import { writeFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { isInvokedDirectly } from '../lib/cli.mjs'
 
-/** The server the light client bootstraps from (`DEFAULT_ENDPOINTS.consensusRpc`). */
+/** The server the light client bootstraps from (`ETHEREUM_ENDPOINTS.consensusRpc` in the Helios package). */
 export const DEFAULT_CONSENSUS_RPC = 'https://ethereum-beacon-api.publicnode.com'
 export const DEFAULT_BEACON_APIS = [
   DEFAULT_CONSENSUS_RPC,
@@ -22,12 +25,20 @@ export const DEFAULT_BEACON_APIS = [
 /** Checkpoint servers: they answer a block root and nothing else. */
 export const DEFAULT_ROOT_APIS = ['https://mainnet-checkpoint-sync.stakely.io']
 
+/**
+ * What differs between the networks: the time of the first slot, the beacon API the light client bootstraps from, the second API that vouches for the
+ * block, the checkpoint servers that vouch for its root, and the file the release ships. A test network's servers are `TESTNET_ENDPOINTS` in src/packages/helios/integration/endpoints.ts, which a test compares with these.
+ */
+export const NETWORKS = {
+  mainnet: { genesis: 1_606_824_023, consensus: DEFAULT_CONSENSUS_RPC, apis: DEFAULT_BEACON_APIS, rootApis: DEFAULT_ROOT_APIS, file: 'mainnet-checkpoint.json' },
+  sepolia: { genesis: 1_655_733_600, consensus: 'https://lodestar-sepolia.chainsafe.io', apis: ['https://lodestar-sepolia.chainsafe.io', 'https://ethereum-sepolia-beacon-api.publicnode.com'], rootApis: [], file: 'sepolia-checkpoint.json' },
+  hoodi: { genesis: 1_742_213_400, consensus: 'https://ethereum-hoodi-beacon-api.publicnode.com', apis: ['https://ethereum-hoodi-beacon-api.publicnode.com', 'https://lodestar-hoodi.chainsafe.io'], rootApis: [], file: 'hoodi-checkpoint.json' }
+}
+
 const SLOTS_PER_EPOCH = 32
 const MAX_EPOCHS_BACK = 8
-const MAINNET_GENESIS_SECONDS = 1_606_824_023
 const SECONDS_PER_SLOT = 12
 const BLOCK_ROOT = /^0x[0-9a-f]{64}$/
-const OUTPUT = fileURLToPath(new URL('../../src/main/verifier/mainnet-checkpoint.json', import.meta.url))
 
 /** A server answered 404: it has nothing at that path. */
 export class NotFoundAnswer extends Error {}
@@ -54,7 +65,7 @@ async function rootAt (fetchJson, api, slot, rootOnly) {
 }
 
 /**
- * The twin of `fetchAgreedCheckpoint` in src/main/verifier/checkpoint-fetch.ts, which the browser runs when a
+ * The twin of `fetchAgreedCheckpoint` in src/packages/helios/integration/checkpoint-fetch.ts, which the browser runs when a
  * checkpoint has aged out or cannot be bootstrapped from: a script cannot import that TypeScript, so the rule is written
  * twice and scripts/data/tests/refresh-eth-checkpoint.test.ts runs the same answers through both. A release is cut by a
  * person who can run it again, so this one is stricter than the browser's: every server must answer. Every beacon API
@@ -66,9 +77,10 @@ async function rootAt (fetchJson, api, slot, rootOnly) {
  * @param {string[]} apis
  * @param {string} [consensusRpc] the server whose bootstrap is required; named, never taken from the list's order
  * @param {string[]} [rootApis] checkpoint servers
+ * @param {number} [genesisSeconds] the time of the network's first slot, which a slot's time is counted from
  * @returns {Promise<{ root: string, slot: number, timestamp: number, agreedBy: string[] }>}
  */
-export async function agreedCheckpoint (fetchJson, apis, consensusRpc = DEFAULT_CONSENSUS_RPC, rootApis = []) {
+export async function agreedCheckpoint (fetchJson, apis, consensusRpc = DEFAULT_CONSENSUS_RPC, rootApis = [], genesisSeconds = NETWORKS.mainnet.genesis) {
   const distinct = [...new Set(apis)]
   const roots = [...new Set(rootApis)]
   if (distinct.length === 0 || distinct.length + roots.length < 2) throw new Error('need at least two independent beacon APIs')
@@ -111,7 +123,7 @@ export async function agreedCheckpoint (fetchJson, apis, consensusRpc = DEFAULT_
     if (others.some((o) => o.root !== root)) {
       throw new Error(`beacon APIs disagree on the block at slot ${String(slot)}: ${[`${consensusRpc} ${root}`, ...others.map((o) => `${o.api} ${o.root ?? 'no block'}`)].join('; ')}. Run again in a minute.`)
     }
-    return { root, slot, timestamp: MAINNET_GENESIS_SECONDS + slot * SECONDS_PER_SLOT, agreedBy: ordered }
+    return { root, slot, timestamp: genesisSeconds + slot * SECONDS_PER_SLOT, agreedBy: ordered }
   }
   throw new Error(`${consensusRpc} serves a bootstrap for none of the ${String(MAX_EPOCHS_BACK)} newest finalized epochs' first blocks`)
 }
@@ -128,13 +140,26 @@ async function fetchJson (url) {
 if (isInvokedDirectly(import.meta.url)) {
   const args = process.argv.slice(2)
   const write = args.includes('--write')
-  const flagAt = args.indexOf('--consensus')
-  const consensus = flagAt >= 0 ? args[flagAt + 1] : undefined
-  if (flagAt >= 0 && (consensus === undefined || consensus.startsWith('--'))) {
-    console.error('--consensus needs the URL of the beacon API the light client bootstraps from')
+  /** The value of a flag that takes one, or undefined when it is not given; ends the run when the value is missing. */
+  const valueOf = (flag, what) => {
+    const at = args.indexOf(flag)
+    if (at < 0) return { at, value: undefined }
+    const value = args[at + 1]
+    if (value === undefined || value.startsWith('--')) {
+      console.error(`${flag} needs ${what}`)
+      process.exit(1)
+    }
+    return { at, value }
+  }
+  const network = valueOf('--network', 'a network: mainnet, sepolia or hoodi')
+  const chosen = network.value ?? 'mainnet'
+  if (!Object.hasOwn(NETWORKS, chosen)) {
+    console.error(`--network ${chosen} is not one of mainnet, sepolia and hoodi`)
     process.exit(1)
   }
-  const flagged = new Set(flagAt >= 0 ? [flagAt, flagAt + 1] : [])
+  const settings = NETWORKS[/** @type {keyof typeof NETWORKS} */ (chosen)]
+  const consensus = valueOf('--consensus', 'the URL of the beacon API the light client bootstraps from')
+  const flagged = new Set([network, consensus].filter(({ at }) => at >= 0).flatMap(({ at }) => [at, at + 1]))
   const rootApis = []
   for (let i = 0; i < args.length; i++) {
     if (args[i] !== '--root-api') continue
@@ -149,13 +174,14 @@ if (isInvokedDirectly(import.meta.url)) {
   const apis = args.filter((a, i) => a !== '--write' && !flagged.has(i))
   try {
     const named = apis.length > 0 || rootApis.length > 0
-    const checkpoint = await agreedCheckpoint(fetchJson, named ? apis : DEFAULT_BEACON_APIS, consensus, named ? rootApis : DEFAULT_ROOT_APIS)
+    const checkpoint = await agreedCheckpoint(fetchJson, named ? apis : settings.apis, consensus.value ?? settings.consensus, named ? rootApis : settings.rootApis, settings.genesis)
     const json = JSON.stringify({ root: checkpoint.root, slot: checkpoint.slot, timestamp: checkpoint.timestamp }, null, 2) + '\n'
     process.stdout.write(json)
     console.error(`Agreed by ${checkpoint.agreedBy.join(', ')}; slot time ${new Date(checkpoint.timestamp * 1000).toISOString()}.`)
     if (write) {
-      writeFileSync(OUTPUT, json)
-      console.error(`Wrote ${OUTPUT}. Review and commit it.`)
+      const output = fileURLToPath(new URL(`../../src/packages/helios/integration/${settings.file}`, import.meta.url))
+      writeFileSync(output, json)
+      console.error(`Wrote ${output}. Review and commit it.`)
     }
   } catch (error) {
     console.error(error instanceof Error ? error.message : String(error))

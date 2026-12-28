@@ -32,9 +32,22 @@ export function onStartupLine (listener: () => void): void {
   else lineListeners.push(listener)
 }
 
+const markWaiters = new Map<StartupMark, Array<() => void>>()
+
+/** Resolves once `name` is recorded: at once when it already is. It never rejects, and a start that never reaches `name` leaves it pending, so a caller that must not wait forever races it against its own cap. */
+export async function whenMarked (name: StartupMark): Promise<void> {
+  if (marks.record().marks[name] !== null) return
+  await new Promise<void>((resolve) => { markWaiters.set(name, [...markWaiters.get(name) ?? [], resolve]) })
+}
+
 /** Records a moment of this start (the first call for a name counts) and prints the line when the first window is shown, its chrome page and first tab have loaded and web pages may load. */
 export function markStartup (name: StartupMark): void {
   marks.mark(name)
+  const waiting = markWaiters.get(name)
+  if (waiting !== undefined) {
+    markWaiters.delete(name)
+    for (const resolve of waiting) resolve()
+  }
   if (marks.isComplete()) printLine()
 }
 

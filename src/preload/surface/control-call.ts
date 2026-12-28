@@ -5,11 +5,12 @@
 // notes for the rest of this split.
 
 import { ipcRenderer } from 'electron'
-import { CONTROL_CHANNEL } from '../../main/channels.js'
-import { LIMITS } from '../../contracts/index.js'
+import { CONTROL_CHANNEL, NO_BUDGET } from '../../main/channels.js'
+import { LIMITS, USE_LIMITS } from '../../contracts/index.js'
 import type { RequestEnvelope, ResponseEnvelope } from '../../contracts/ipc.js'
 import { toOrivonError } from '../orivon-error.js'
-import { FILE_CALL_METHODS, createFileTurns } from '../../shared/file-turns.js'
+import { argumentTooLarge } from './argument-size.js'
+import { FILE_CALL_METHODS, LARGE_AT_ONCE, createFileTurns } from '../../shared/file-turns.js'
 
 /** Every call through `call()` below carries an explicit timeout (../../contracts/ipc.ts's rule 2) -- this is where each capability's own budget is picked. */
 export const TIMEOUT_MS = {
@@ -22,7 +23,7 @@ export const TIMEOUT_MS = {
   /**
    * net.connect / net.close / net.setNoDelay / net.setKeepAlive. Must
    * exceed node-adapters.ts's own DIAL_TIMEOUT_MS (30_000) and the dial
-   * budget of a route that declares one (the Nym tunnel's 110_000, main/route/nym-provider.ts) -- otherwise a
+   * budget of a route that declares one (a tunnel's 110_000, main/route/integration-tunnel-server.ts) -- otherwise a
    * legitimately slow dial reports THIS timeout instead of the broker's
    * real 'timeout' answer, discarding the more specific error for a less
    * useful one.
@@ -75,7 +76,52 @@ export const TIMEOUT_MS = {
    * replaced by this transport-level one: a `.eth` name the verifier takes up to 25 s to prove, then the provider's
    * description and one bucket file at 10 s each, 45 s in all, with room to spare.
    */
-  trust: 60_000
+  trust: 60_000,
+  /**
+   * use.request: the question about a standard. It ends when the person answers it or the page leaves, so the page sets no clock of its own
+   * (`NO_BUDGET`, ../../main/channels.ts).
+   */
+  useAsk: NO_BUDGET,
+  /**
+   * use.call of a function that declares a deadline. Must exceed USE_LIMITS.maxCallMs (60 s), the latest deadline the broker sets for a
+   * handle call, so the broker's own `timeout` reaches the page and not this one. A function that declares none, an Account's, which
+   * waits for a person, carries `NO_BUDGET` instead (./use.ts's `useCallBridge`): the page cannot lengthen a deadline by sending none,
+   * because the broker applies the function's own whatever the envelope says.
+   */
+  useCall: 65_000,
+  /**
+   * use.stream (the request that opens a stream, which answers once its provider has sent a first item) and use.next (one read). Each must
+   * exceed USE_LIMITS.streamIdleMs, the longest the browser waits for an item, so the broker's own `timeout` reaches the page and not this one.
+   */
+  useStream: USE_LIMITS.streamIdleMs + 5_000,
+  useNext: USE_LIMITS.streamIdleMs + 5_000,
+  /**
+   * fetch.open: the whole of a read's head, which the broker bounds by `LIMITS.fetchHeadMs`. Must exceed it, so the broker's own `timeout`
+   * reaches the page and not this one. The body's port is awaited after the head, on its own timer (../ports/socket-bridge.ts).
+   */
+  fetch: LIMITS.fetchHeadMs + 5_000,
+  /**
+   * pay.request: the question about the site's right to ask for payments, then an answer as soon as the payment has an id; the sheet is
+   * read through `payStatus`, never waited for here. The question ends when the person answers it or the page leaves (`NO_BUDGET`).
+   */
+  payAsk: NO_BUDGET,
+  /**
+   * integrations.install: the read of the package's files, then the sheet the person answers, which has no deadline below it in the browser (a sheet left
+   * open ends when the call is abandoned). Kept above `useAsk`, so a person who reads the sheet for two minutes still gets the answer they gave.
+   */
+  integrationsInstall: 190_000,
+  /**
+   * pay.status: ./pay.ts's long poll. The shell ends each wait after 25 s (`PAY_STATUS_POLL_MS`), so this budget is always the later of
+   * the two and a quiet poll answers with the status it started from, never `timeout`.
+   */
+  payStatus: 30_000,
+  /**
+   * door.request: one call of a page door (`window.<name>` a Crypto declared). It can ask the person a question, then a signature, then broadcast, and each of those waits for a
+   * person or an Account, so the page sets no clock of its own (`NO_BUDGET`): the call ends when main answers, the person cancels, or the page leaves.
+   */
+  door: NO_BUDGET,
+  /** door.wait: the long poll on a door's events. Main ends each wait by its own clock, so this budget is always the later of the two. */
+  doorWait: 30_000
 } as const
 
 /** Electron's structured-clone refusal: the ARGUMENT was bad, which is the app's to fix, not a broker fault. */
@@ -96,9 +142,12 @@ function isCloneFailure (error: unknown): error is Error {
  */
 async function raceTimeout<T> (promise: Promise<ResponseEnvelope<T>>, timeoutMs: number, method: string): Promise<ResponseEnvelope<T>> {
   return await new Promise((resolve) => {
-    const timer = setTimeout(() => {
-      resolve({ id: '', ok: false, code: 'timeout', message: `control call exceeded its ${timeoutMs}ms budget` })
-    }, timeoutMs)
+    // `NO_BUDGET` arms nothing: a timer given `Infinity` fires at once.
+    const timer = Number.isFinite(timeoutMs)
+      ? setTimeout(() => {
+        resolve({ id: '', ok: false, code: 'timeout', message: `control call exceeded its ${timeoutMs}ms budget` })
+      }, timeoutMs)
+      : undefined
     promise.then(
       (value) => { clearTimeout(timer); resolve(value) },
       (error: unknown) => {
@@ -116,14 +165,18 @@ async function raceTimeout<T> (promise: Promise<ResponseEnvelope<T>>, timeoutMs:
   })
 }
 
-/** Sends `net.cancel` for `requestId` when the page abandons it. Best effort: a cancel that fails leaves the dial to run to its own timeout. */
-function watchForAbandon (onAbandon: OnAbandon, requestId: string): void {
+/** Sends the cancel of `method`'s kind (`use.cancel` for a `use.*` call, `net.cancel` for a dial) for `requestId` when the page abandons it. Best effort: a cancel that fails leaves the request to run to its own timeout. */
+function watchForAbandon (channel: string, onAbandon: OnAbandon, method: string, requestId: string): void {
+  const cancelMethod = method.startsWith('use.') ? 'use.cancel' : 'net.cancel'
   try {
-    onAbandon(() => {
-      const cancel: RequestEnvelope<unknown> = { id: `r${++nextRequestId}`, method: 'net.cancel', payload: { requestId }, timeoutMs: TIMEOUT_MS.metadata }
-      try { (ipcRenderer.invoke(CONTROL_CHANNEL, cancel) as Promise<unknown>).catch(() => {}) } catch { /* the call runs to its own timeout */ }
-    })
+    onAbandon(() => { sendCancel(channel, cancelMethod, requestId) })
   } catch { /* a page-side listener that throws must not fail the call */ }
+}
+
+/** One cancel of the request `requestId`. Best effort. */
+export function sendCancel (channel: string, cancelMethod: 'use.cancel' | 'net.cancel', requestId: string): void {
+  const cancel: RequestEnvelope<unknown> = { id: `r${++nextRequestId}`, method: cancelMethod, payload: { requestId }, timeoutMs: TIMEOUT_MS.metadata }
+  try { (ipcRenderer.invoke(channel, cancel) as Promise<unknown>).catch(() => {}) } catch { /* the call runs to its own timeout */ }
 }
 
 // A plain counter, not crypto.randomUUID(): the id only has to correlate a
@@ -136,37 +189,97 @@ function watchForAbandon (onAbandon: OnAbandon, requestId: string): void {
 // fixtures cannot reach.
 let nextRequestId = 0
 
+/** The ids `reserveRequestId` handed out that no request has been sent under yet. */
+const reserved = new Set<string>()
+
+/** An id for a request whose later requests must name it (a stream's reads), handed to `callOn` as `requestId`, which sends one request under it. */
+export function reserveRequestId (): string {
+  const id = `r${++nextRequestId}`
+  reserved.add(id)
+  return id
+}
+
 /**
  * What a page hands a cancellable call: `listen` runs its callback when the page abandons the call, at most once. The
  * broker then answers the pending request 'closed' (ADR-0071), so the cancel is a message, never a local rejection.
  */
 export type OnAbandon = (listener: () => void) => void
 
-// A page sends only so many file calls at once; the rest wait here, in order, in the page's own process, and a call's
-// time limit starts when it is sent. So a burst of any size is neither refused nor timed out for being many.
-const fileTurns = createFileTurns()
-
-/** One CONTROL_CHANNEL round trip: builds the envelope, races it against `timeoutMs`, and throws the real `OrivonError` on any failure shape. Every `orivon.*` method, here and in ./net.ts alike, calls through here. */
-export async function call<TResult> (method: string, payload: unknown, timeoutMs: number, onAbandon?: OnAbandon): Promise<TResult> {
-  if (!FILE_CALL_METHODS.has(method)) return await send<TResult>(method, payload, timeoutMs, onAbandon)
-  // A call with a free turn is sent in the same tick it was made.
-  const leave = fileTurns.tryEnter(method) ?? await fileTurns.enter(method)
-  try {
-    return await send<TResult>(method, payload, timeoutMs, onAbandon)
-  } finally {
-    leave()
-  }
-}
-
-async function send<TResult> (method: string, payload: unknown, timeoutMs: number, onAbandon?: OnAbandon): Promise<TResult> {
-  const envelope: RequestEnvelope<unknown> = { id: `r${++nextRequestId}`, method, payload, timeoutMs }
-  if (onAbandon !== undefined) watchForAbandon(onAbandon, envelope.id)
+/**
+ * One round trip on `channel`: builds the envelope, races it against `timeoutMs`, and throws the real `OrivonError` on any failure shape.
+ * The channel is CONTROL_CHANNEL for every page, through `call` below; a sealed integration host speaks the same envelope on a channel
+ * of its own (../integration-host-net.ts).
+ */
+export async function callOn<TResult> (channel: string, method: string, payload: unknown, timeoutMs: number, onAbandon?: OnAbandon, requestId?: string): Promise<TResult> {
+  // The broker refuses a second request under an id the frame still has open; no id is sent twice from here, because each comes from one counter and a named one is spent as it is sent.
+  if (requestId !== undefined && !reserved.delete(requestId)) throw toOrivonError('invalid', { message: `orivon: ${method} names a request id that is not open for it` })
+  if (argumentTooLarge(method, payload)) throw toOrivonError('limit', { message: `orivon: ${method}'s argument is too large` })
+  const envelope: RequestEnvelope<unknown> = { id: requestId ?? `r${++nextRequestId}`, method, payload, timeoutMs }
+  if (onAbandon !== undefined) watchForAbandon(channel, onAbandon, method, envelope.id)
   let pending: Promise<ResponseEnvelope<TResult>>
   // A serialisation refusal may be thrown rather than rejected; both take the same path.
-  try { pending = ipcRenderer.invoke(CONTROL_CHANNEL, envelope) as Promise<ResponseEnvelope<TResult>> } catch (error) { pending = Promise.reject(error) }
+  try { pending = ipcRenderer.invoke(channel, envelope) as Promise<ResponseEnvelope<TResult>> } catch (error) { pending = Promise.reject(error) }
   const response = await raceTimeout(pending, timeoutMs, method)
   if (response.ok) return response.result
   throw toOrivonError(response.code, response.platformCode === undefined
     ? { message: response.message }
     : { message: response.message, platformCode: response.platformCode })
+}
+
+// A page sends only so many file calls at once; the rest wait here, in order, in the page's own process, and a call's
+// time limit starts when it is sent. So a burst of any size is neither refused nor timed out for being many. A
+// whole-file write is the one that is sent past its turn (`sendWrite`).
+const fileTurns = createFileTurns()
+
+/** Whole-file writes unanswered at once, past their turns: what bounds the messages the browser receives from one page. */
+export const EAGER_WRITES = 128
+/** As `EAGER_WRITES`, for the bytes they carry: half of what the browser keeps waiting for one origin. */
+export const EAGER_WRITE_BYTES = 256 * 1024 * 1024
+let unansweredWrites = 0
+let unansweredBytes = 0
+
+/** What `data` makes the browser hold: the whole buffer a view keeps alive is what is sent. */
+function bytesOf (payload: unknown): number | undefined {
+  const data = (payload as { data?: unknown } | null | undefined)?.data
+  return ArrayBuffer.isView(data) ? data.buffer.byteLength : undefined
+}
+
+/**
+ * A whole-file write is sent in the turn it was asked, turn or no turn: a page may wait for the file to appear without
+ * returning to its event loop, where no answer arrives to hand a turn on. Its time limit covers the writes sent ahead.
+ */
+async function sendWrite<TResult> (payload: unknown, timeoutMs: number): Promise<TResult> {
+  const bytes = bytesOf(payload)
+  let leave = fileTurns.tryEnter('fs.writeFile')
+  let budget = timeoutMs
+  if (leave === null && bytes !== undefined && unansweredWrites < EAGER_WRITES && unansweredBytes + bytes <= EAGER_WRITE_BYTES) {
+    const now = fileTurns.enterNow('fs.writeFile')
+    if (now !== null) {
+      leave = now.leave
+      budget = timeoutMs * (1 + Math.floor(now.ahead / LARGE_AT_ONCE))
+    }
+  }
+  leave ??= await fileTurns.enter('fs.writeFile')
+  unansweredWrites += 1
+  unansweredBytes += bytes ?? 0
+  try {
+    return await callOn<TResult>(CONTROL_CHANNEL, 'fs.writeFile', payload, budget)
+  } finally {
+    unansweredWrites -= 1
+    unansweredBytes -= bytes ?? 0
+    leave()
+  }
+}
+
+/** One CONTROL_CHANNEL round trip. Every `orivon.*` method, here and in ./net.ts alike, calls through here. */
+export async function call<TResult> (method: string, payload: unknown, timeoutMs: number, onAbandon?: OnAbandon, requestId?: string): Promise<TResult> {
+  if (!FILE_CALL_METHODS.has(method)) return await callOn<TResult>(CONTROL_CHANNEL, method, payload, timeoutMs, onAbandon, requestId)
+  if (method === 'fs.writeFile') return await sendWrite<TResult>(payload, timeoutMs)
+  // A call with a free turn is sent in the same tick it was made.
+  const leave = fileTurns.tryEnter(method) ?? await fileTurns.enter(method)
+  try {
+    return await callOn<TResult>(CONTROL_CHANNEL, method, payload, timeoutMs, onAbandon, requestId)
+  } finally {
+    leave()
+  }
 }

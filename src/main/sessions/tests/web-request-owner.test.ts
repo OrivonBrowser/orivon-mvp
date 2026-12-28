@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { Session, WebRequestFilter } from 'electron'
-import { RUN_LAST, webRequestOwnerFor } from '../web-request-owner.js'
+import { reserveWebRequest, RUN_LAST, webRequestOwnerFor } from '../web-request-owner.js'
 
 type Listener<D, R> = (details: D, callback: (result: R) => void) => void
 
@@ -162,6 +162,30 @@ describe('webRequestOwnerFor', () => {
     }
   })
 
+  it('asks a handler whose address test throws, and says so in a few lines that name the failure by a closed word, however many requests come', async () => {
+    const { session, webRequest } = fakeSession()
+    const owner = webRequestOwnerFor(session)
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
+    try {
+      owner.onBeforeRequest(1, FILTER_A, () => { throw new TypeError('https://private.example/secret-path is not a name') }, () => ({ cancel: true }))
+      const listener = webRequest.onBeforeRequest.mock.calls[0]?.[1] as Listener<{ url: string }, { cancel?: boolean }>
+      for (let index = 0; index < 100; index += 1) {
+        const callback = vi.fn()
+        listener({ url: 'https://a.example/' }, callback)
+        await new Promise((resolve) => { setImmediate(resolve) })
+        expect(callback).toHaveBeenCalledWith({ cancel: true })
+      }
+      expect(errorSpy.mock.calls.length).toBeLessThanOrEqual(3)
+      const first = String(errorSpy.mock.calls[0]?.[0])
+      expect(first).toContain('address test')
+      expect(first).toContain('TypeError')
+      expect(first).toContain('order 1')
+      expect(first).not.toContain('private.example')
+    } finally {
+      errorSpy.mockRestore()
+    }
+  })
+
   // Same "unchanged -> bare {}" rule, for onBeforeSendHeaders.
   it('onBeforeSendHeaders answers with a bare {} when no handler changes the request headers', async () => {
     const { session, webRequest } = fakeSession()
@@ -238,5 +262,44 @@ describe('webRequestOwnerFor', () => {
 
     handleA.remove()
     expect(webRequest.onBeforeRequest).toHaveBeenLastCalledWith(FILTER_B, expect.any(Function))
+  })
+})
+
+describe('a session whose webRequest one module drives directly', () => {
+  it('keeps the handlers registered on its owner but never calls Electron for it again, so a guard added or taken away later cannot replace that module\'s listener', () => {
+    const { session, webRequest } = fakeSession()
+    const owner = webRequestOwnerFor(session)
+    const before = owner.onBeforeRequest(1, FILTER_A, () => true, () => ({}))
+    expect(webRequest.onBeforeRequest).toHaveBeenCalledTimes(1)
+
+    reserveWebRequest(session, ['onBeforeRequest', 'onBeforeSendHeaders', 'onHeadersReceived'])
+    const later = owner.onBeforeRequest(2, FILTER_B, () => true, () => ({}))
+    owner.onBeforeSendHeaders(1, FILTER_A, () => true, (_d, current) => current)
+    owner.onHeadersReceived(1, FILTER_A, () => true, (_d, current) => current)
+    before.remove()
+    later.remove()
+    expect(webRequest.onBeforeRequest).toHaveBeenCalledTimes(1)
+    expect(webRequest.onBeforeSendHeaders).not.toHaveBeenCalled()
+    expect(webRequest.onHeadersReceived).not.toHaveBeenCalled()
+  })
+
+  it('leaves an event the module did not reserve to its owner, so a handler added for it is applied', () => {
+    const { session, webRequest } = fakeSession()
+    reserveWebRequest(session, ['onBeforeRequest'])
+    const owner = webRequestOwnerFor(session)
+    owner.onBeforeRequest(1, FILTER_A, () => true, () => ({}))
+    owner.onBeforeSendHeaders(1, FILTER_A, () => true, (_d, current) => current)
+    owner.onHeadersReceived(1, FILTER_A, () => true, (_d, current) => current)
+    expect(webRequest.onBeforeRequest).not.toHaveBeenCalled()
+    expect(webRequest.onBeforeSendHeaders).toHaveBeenCalledTimes(1)
+    expect(webRequest.onHeadersReceived).toHaveBeenCalledTimes(1)
+  })
+
+  it('leaves every other session to its owner', () => {
+    const reserved = fakeSession()
+    const other = fakeSession()
+    reserveWebRequest(reserved.session, ['onBeforeRequest'])
+    webRequestOwnerFor(other.session).onBeforeRequest(1, FILTER_A, () => true, () => ({}))
+    expect(other.webRequest.onBeforeRequest).toHaveBeenCalledTimes(1)
   })
 })

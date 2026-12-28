@@ -70,3 +70,8 @@ dropped with the table); otherwise it is cancelled as a revoke would, which fail
 
 **A deviation from the spec is recorded in `handle-contracts.md` and `open-questions.md`**, not
 only in a source comment, which is the one place a reader of the specification will not look.
+
+**A socket is closed when its origin's traffic goes another way** (`HandleTable.dropRerouted`, over each handle's `stillRouted`).
+A tab that takes a website through a tunnel moves every socket of that website, one another tab opened directly included. A handle
+says nothing of a route when none carries it (a socket to this computer) or when it is an integration's, whose sockets
+`Broker.revokeIntegrations` ends. An origin that goes direct again keeps its tunnelled sockets: they are no less than was promised.

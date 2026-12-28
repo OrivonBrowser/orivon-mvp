@@ -40,13 +40,18 @@ describe('createGrantPrompt', () => {
     expect(result).toBe(true)
   })
 
-  it('resolves false when the user picks the second (Deny) button', async () => {
+  it('reports a pressed Deny as denied, which the caller remembers', async () => {
+    askQuestion.mockResolvedValueOnce({ response: 1, checkboxChecked: false, clicked: true })
+    const consent = createGrantPrompt(brokerWithManifest(manifestWith({ fs: {} })))
+
+    expect(await consent(ORIGIN, 'fs', [])).toBe('denied')
+  })
+
+  it('resolves plain false for a way out that was not a press (Escape, a closed tab, a navigation, an abort)', async () => {
     askQuestion.mockResolvedValueOnce({ response: 1, checkboxChecked: false })
     const consent = createGrantPrompt(brokerWithManifest(manifestWith({ fs: {} })))
 
-    const result = await consent(ORIGIN, 'fs', [])
-
-    expect(result).toBe(false)
+    expect(await consent(ORIGIN, 'fs', [])).toBe(false)
   })
 
   it('shows the rendered content -- origin as title, the composed message and detail', async () => {
@@ -95,14 +100,67 @@ describe('createGrantPrompt', () => {
     expect(askQuestion).not.toHaveBeenCalled()
   })
 
-  it('ADR-0037: an injected levelOverrideFor returning 4 keeps the question out of the warning style for an unlimited declaration', async () => {
+  it('leads the facts with the red line when a provider warns about the site', async () => {
+    askQuestion.mockResolvedValueOnce({ response: 1, checkboxChecked: false })
+    const consent = createGrantPrompt(brokerWithManifest(manifestWith({ fs: {} })), async () => ({ level: undefined, badge: undefined, warnings: [{ by: 'Kann', kind: 'phishing' }] }))
+    await consent(ORIGIN, 'fs', [])
+    expect((specOf() as { facts?: string[] }).facts?.[0]).toBe('Warning from Kann: phishing')
+  })
+
+  it('a softening of 4 keeps the question out of the warning style for an unlimited declaration', async () => {
     askQuestion.mockResolvedValueOnce({ response: 1, checkboxChecked: false })
     const manifest = manifestWith({ net: { https: { connect: ['*:*'] } } })
-    const consent = createGrantPrompt(brokerWithManifest(manifest), (origin) => origin === ORIGIN ? 4 : undefined)
+    const consent = createGrantPrompt(brokerWithManifest(manifest), async (origin) => ({ level: origin === ORIGIN ? 4 : undefined, badge: undefined }))
 
     await consent(ORIGIN, 'https.connect', ['*:*'])
 
     expect(specOf()).toMatchObject({ warning: false, message: "Unlimited network access: load anything from any website, without the browser's usual limits" })
+  })
+
+  it('waits for a softening that answers later, and draws the question with its answer', async () => {
+    askQuestion.mockResolvedValueOnce({ response: 1, checkboxChecked: false })
+    const manifest = manifestWith({ net: { https: { connect: ['*:*'] } } })
+    const consent = createGrantPrompt(brokerWithManifest(manifest), async (origin) => await Promise.resolve({ level: origin === ORIGIN ? 4 as const : undefined, badge: undefined }))
+
+    await consent(ORIGIN, 'https.connect', ['*:*'])
+
+    expect(specOf()).toMatchObject({ warning: false })
+  })
+
+  describe('the risk it draws and the press it asks for', () => {
+    const answered = async (capability: 'fs' | 'https.connect', patterns: string[], softening: { level: 4 | undefined, badge?: { level: 1 | 2 | 3 | 4 | null, by?: string } } | undefined = undefined): Promise<Record<string, unknown>> => {
+      askQuestion.mockResolvedValueOnce({ response: 1, checkboxChecked: false })
+      const manifest = capability === 'fs' ? manifestWith({ fs: {} }) : manifestWith({ net: { https: { connect: patterns } } })
+      const consent = createGrantPrompt(brokerWithManifest(manifest), softening === undefined ? undefined : async () => ({ level: softening.level, badge: softening.badge }))
+      await consent(ORIGIN, capability, patterns)
+      return specOf() as Record<string, unknown>
+    }
+
+    it('draws a low grant with a Low chip and one press', async () => {
+      const spec = await answered('fs', [])
+      expect(spec).toMatchObject({ risk: 'low' })
+      expect(spec['doublePress']).toBeUndefined()
+      expect(spec['doublePressNote']).toBeUndefined()
+    })
+
+    it('draws a broad grant High and asks for two presses of Allow, saying so', async () => {
+      const spec = await answered('https.connect', ['*:*'])
+      expect(spec).toMatchObject({ risk: 'high', buttons: ['Allow', 'Deny'], guarded: [0], doublePress: [0], doublePressNote: 'Press Allow twice: this is a high-risk grant.' })
+    })
+
+    it('softens a broad grant to Medium for a Level 4 site: one press, and a line that names who rates it', async () => {
+      const spec = await answered('https.connect', ['*:*'], { level: 4, badge: { level: 4, by: 'Attila' } })
+      expect(spec).toMatchObject({ risk: 'medium', badge: { level: 4, by: 'Attila' }, facts: [`Shown as Medium because Attila rates ${ORIGIN} Level 4.`] })
+      expect(spec['doublePress']).toBeUndefined()
+    })
+
+    it('carries the badge of the same read', async () => {
+      expect(await answered('fs', [], { level: undefined, badge: { level: null } })).toMatchObject({ badge: { level: null } })
+    })
+
+    it('leaves the badge out when the read has none', async () => {
+      expect((await answered('fs', [])).badge).toBeUndefined()
+    })
   })
 
   it('extensions disclosure: defaults to naming no extensions, so every pre-existing call above is unaffected', async () => {
@@ -178,7 +236,7 @@ describe('createGrantPrompt', () => {
 
     await createGrantPrompt(brokerWithManifest(manifestWith({ fs: {} })))(ORIGIN, 'fs', [], caller, abandoned)
 
-    expect(askQuestion.mock.calls[0]?.[2]).toEqual({ signal: abandoned })
+    expect(askQuestion.mock.calls[0]?.[2]).toMatchObject({ signal: abandoned })
   })
 
   it('asks the tab in front when the caller resolves no tab', async () => {
@@ -202,7 +260,7 @@ describe('createGrantPrompt', () => {
     const { FirstPromptNote, FIRST_PROMPT_LINE } = await import('../first-prompt-note.js')
     const note = new FirstPromptNote(null)
     askQuestion.mockResolvedValue({ response: 1, checkboxChecked: false })
-    const consent = createGrantPrompt(brokerWithManifest(manifestWith({ fs: {} })), () => undefined, async () => [], () => note.take())
+    const consent = createGrantPrompt(brokerWithManifest(manifestWith({ fs: {} })), async () => ({ level: undefined, badge: undefined }), async () => [], () => note.take())
 
     await consent(ORIGIN, 'fs', [])
     await consent(ORIGIN, 'fs', [])

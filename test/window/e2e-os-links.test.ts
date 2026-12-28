@@ -68,9 +68,9 @@ async function launched (options: { args?: string[], env?: Record<string, string
   return { app, chrome: findChrome(app) }
 }
 
-async function visit (chrome: Page, address: string): Promise<void> {
+async function visit (chrome: Page, address: string, shown = address): Promise<void> {
   await clickAddressBarRetrying(chrome, address)
-  expect((await waitForTab(chrome, { address })).ok).toBe(true)
+  expect((await waitForTab(chrome, { address: shown })).ok).toBe(true)
 }
 
 /** Runs Orivon to completion, for a launch that is meant to end at once. */
@@ -367,6 +367,57 @@ it('offers the page of a newer release from Settings, in a tab of the same windo
   }
 }, TEST_TIMEOUT_MS)
 
+/** The report form's tab, opened at one noted problem, as its address and its choice say. */
+async function reportAboutProblem (app: App): Promise<{ form: Page, id: string }> {
+  const noted = /^orivon:\/\/report\/problem\/([0-9a-f]{16})$/
+  expect(await waitFor(() => app.windows().some((w) => !w.isClosed() && noted.test(w.url())))).toBe(true)
+  const form = app.windows().find((w) => !w.isClosed() && noted.test(w.url())) as Page
+  const id = noted.exec(form.url())?.[1] as string
+  await form.waitForSelector('#report-crash')
+  expect(await waitFor(async () => (await form.inputValue('#report-crash')) === id)).toBe(true)
+  return { form, id }
+}
+
+it('offers a report about a look for updates that failed, and the form opens with that problem chosen', async () => {
+  const { app, chrome } = await launched()
+  try {
+    await app.evaluate(({ net }) => {
+      net.fetch = (async () => { throw new TypeError('net::ERR_INTERNET_DISCONNECTED') }) as typeof net.fetch
+    })
+    const page = await openSettings(app, chrome, '/about')
+    expect(await page.locator('#row-updates-report').count()).toBe(0)
+    await page.locator('#row-updates-now').getByRole('button', { name: 'Check for an update' }).click()
+    await page.locator('#row-updates-result').waitFor({ timeout: 10_000 })
+    expect(await page.locator('#row-updates-result').innerText()).toContain('Could not reach the release list')
+
+    await page.locator('#row-updates-report').getByRole('button', { name: 'Report this problem' }).click()
+    const { form } = await reportAboutProblem(app)
+    expect(await form.locator('#report-crash option:checked').innerText()).toContain('Could not reach the release list')
+    expect(mainOutput(app)).not.toContain('uncaught exception')
+  } finally {
+    await closeElectron(app)
+  }
+}, TEST_TIMEOUT_MS)
+
+it('offers a report on the toast of a copy that failed, and the form opens with that problem chosen', async () => {
+  const { app, chrome } = await launched()
+  try {
+    await stubSystem(app)
+    await app.evaluate(({ clipboard }) => { clipboard.writeText = (async () => { throw new Error('clipboard unavailable') }) as typeof clipboard.writeText })
+    await visit(chrome, `${origin}/plain`)
+
+    await runCommand(chrome, 'share.copyLink')
+    expect(await waitForToast(app, 'Could not copy the link')).toBe(true)
+    const toast = toastPage(app) as Page
+    await toast.getByRole('button', { name: 'Report' }).click()
+    const { form } = await reportAboutProblem(app)
+    expect(await form.locator('#report-crash option:checked').innerText()).toContain('Could not copy the link')
+    expect(mainOutput(app)).not.toContain('uncaught exception')
+  } finally {
+    await closeElectron(app)
+  }
+}, TEST_TIMEOUT_MS)
+
 it('copies the address of the page in front and says so, and has nothing to copy on a page of Orivon\'s own', async () => {
   const { app, chrome } = await launched()
   try {
@@ -397,7 +448,8 @@ it('copies a web link another browser opens for a .eth page, with the path, quer
   try {
     await stubSystem(app)
     await stubNativeDialogs(app)
-    await visit(chrome, 'https://web-link-fixture.eth/docs/a%20b?q=1#top')
+    // The bar writes a name nothing is known for with no scheme, so what is copied as the link is the name's own https address.
+    await visit(chrome, 'https://web-link-fixture.eth/docs/a%20b?q=1#top', 'web-link-fixture.eth/docs/a%20b?q=1#top')
 
     await runCommand(chrome, 'share.copyWebLink')
     expect(await waitForToast(app, 'Web link copied')).toBe(true)
@@ -409,8 +461,8 @@ it('copies a web link another browser opens for a .eth page, with the path, quer
     await row.click()
     expect(await waitFor(async () => (await recorded(app)).clipboard.length === 2)).toBe(true)
 
-    // Copy link writes the address as shown, with the web link as its HTML form.
-    const shown = await chrome.locator('#address').inputValue()
+    // Copy link writes the address as shown, or the name's https address when the bar shows no scheme, with the web link as its HTML form.
+    const shown = 'https://web-link-fixture.eth/docs/a%20b?q=1#top'
     await runCommand(chrome, 'share.copyLink')
     expect(await waitForToast(app, 'Link copied')).toBe(true)
     expect(await waitFor(async () => (await recorded(app)).clipboard.length === 3)).toBe(true)

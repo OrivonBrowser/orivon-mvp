@@ -4,8 +4,15 @@
 //      by the shell;
 //   2. every page of the origin that is not a document the shell answered is loaded again (it was answered by the network, by the
 //      HTTP cache or by a worker, before the host knew), and the page a first visit is sending in shows the shell's document;
-//   3. when a website's page was open at any time since the serving began, the origin's service workers and Cache Storage are
-//      removed: nothing a website's document wrote is left for the app's worker to answer with;
+//      when the pin moved to another build, every page that shows a document of the earlier one shows a new document too, loaded
+//      by whoever moves the tabs (the update's cover) and by the settling itself for a page no tab shows; where the caller gives
+//      `endPages`, what runs in every page about to load is ended first, all of it at once and before any load starts, since a page
+//      keeps running until its own new document commits and could script a document another load has just brought; where it gives
+//      `afterLoads`, the pages are looked at once more when every load has ended, since a page can change address or be made while
+//      the others load;
+//   3. when a website's page was open at any time since the serving began, or the pin moved, the origin's service workers and
+//      Cache Storage are removed: nothing a website's document, or a page of the earlier build, wrote is left for the app's
+//      worker to answer with;
 //   4. the origin is marked settled, and documents that commit from then on count.
 // A worker script the shell served is held until then (`./app-workers.ts`), so no registration races the removal. Each wait is
 // bounded, and a bound that runs out leaves the origin unsettled: worker-answered documents get no grants until a later attempt
@@ -17,6 +24,8 @@ interface Settling {
   trustedFrom: number
   /** The moment the serving was prepared: a document committed since then has nothing of a website's behind it unless a page of one was open. */
   readonly began: number
+  /** The moment the pin moved to another build, when it did: a document that committed before it is the earlier build's, whatever answered it. */
+  movedAt: number | undefined
   /** Whether a page showing a website's document was seen at the origin since the serving began, open or since closed: what it wrote must go. */
   sawWebsite: boolean
   /** Calls waiting in `settledOrigin`, ended when the origin settles. */
@@ -43,16 +52,30 @@ function originKey (origin: string): string | undefined {
 }
 
 function fresh (): Settling {
-  return { state: 'pending', trustedFrom: Number.POSITIVE_INFINITY, began: nextTick(), sawWebsite: false, waiters: new Set(), running: false, attempts: 0 }
+  return { state: 'pending', trustedFrom: Number.POSITIVE_INFINITY, began: nextTick(), movedAt: undefined, sawWebsite: false, waiters: new Set(), running: false, attempts: 0 }
 }
 
-/** The shell is about to serve `origin` where websites run: until it settles, a worker's answer is not the app's. */
-export function beginSettling (origin: string): void {
+/**
+ * The shell is about to serve `origin` where websites run: until it settles, a worker's answer is not the app's. `moved`: the pin
+ * names another build than the one served before, so every page that shows a document committed until now is of the earlier build,
+ * and the workers and caches go when they have loaded again, whether or not a website's page was ever open.
+ */
+export function beginSettling (origin: string, moved = false): void {
   const key = originKey(origin)
   if (key === undefined) return
   const held = origins.get(key)
-  if (held !== undefined && held.state === 'pending') return
-  origins.set(key, fresh())
+  const settling = held !== undefined && held.state === 'pending' ? held : fresh()
+  if (moved) {
+    settling.movedAt = nextTick()
+    settling.sawWebsite = true
+  }
+  origins.set(key, settling)
+}
+
+/** Whether the shell serves `origin` where websites run and its settling has not ended: a later attempt is due. */
+export function isUnsettled (origin: string): boolean {
+  const key = originKey(origin)
+  return key !== undefined && origins.get(key)?.state === 'pending'
 }
 
 /** The shell stops serving `origin`. */
@@ -103,10 +126,18 @@ export interface SettleDeps<Page> {
   readonly isOwnDocument: (page: Page) => boolean
   /** Whether a first visit is sending the page into the app: its document is a website's until the visit's own load commits. */
   readonly isEntering: (page: Page) => boolean
+  /** When the page's document committed, on `nextTick`'s clock; undefined when it is not known. */
+  readonly committedAt: (page: Page) => number | undefined
   /** Loads the page again; resolves once the new document has committed, or the page is gone. */
   readonly reload: (page: Page) => Promise<void>
+  /** Brings a page that shows a document of the earlier build to one that committed at or after `since`: waits for the load that is under way (an update's cover loads each tab once) and loads the page itself only when nothing else will. Resolves once the page shows it, or is gone. */
+  readonly renew: (page: Page, since: number) => Promise<void>
   /** Resolves once the page shows a document the shell answered, or is gone. */
   readonly becameOwn: (page: Page) => Promise<void>
+  /** Ends what runs in each page of `pages`, all of them in one call with no wait between, before the first load starts (the loads wait for the end): a page of the earlier build runs on until its own new document commits, and can script a page a load has just brought. `pages` is every page the attempt loads. Absent: nothing is ended. */
+  readonly endPages?: (pages: readonly Page[]) => void
+  /** Looks at the origin's pages once more after every load has ended and before the removal: a page that turned to another address while the others loaded, or that was made meanwhile, was never loaded. Resolves once what it found is dealt with. Absent: nothing is looked at again. */
+  readonly afterLoads?: (origin: string) => Promise<void>
   /** Removes the origin's service workers and Cache Storage in every session a website at the origin ran in. */
   readonly clear: (origin: string) => Promise<void>
   readonly limits: SettleLimits
@@ -145,25 +176,40 @@ export async function settleServedOrigin<Page> (origin: string, deps: SettleDeps
   held.running = true
   held.attempts += 1
   // A page that shows a website's document: one no response of the shell's was seen for, or the page a first visit is sending in.
-  // The first look is taken before any wait, while that page still shows it.
-  const look = (): Page[] => {
-    const website = deps.pagesOf(origin).filter((page) => deps.isEntering(page) || !deps.isOwnDocument(page))
+  // A page that shows a document of the earlier build, when the pin moved, is told apart first: it is loaded by whoever moves the
+  // tabs, so the settling waits for it and never loads it a second time. The first look is taken before any wait, while those
+  // pages still show what they do.
+  const isEarlier = (page: Page): boolean => held.movedAt !== undefined && !deps.isEntering(page) && (deps.committedAt(page) ?? Number.POSITIVE_INFINITY) < held.movedAt
+  const look = (): { readonly website: Page[], readonly earlier: Page[] } => {
+    const pages = deps.pagesOf(origin)
+    const website = pages.filter((page) => !isEarlier(page) && (deps.isEntering(page) || !deps.isOwnDocument(page)))
     if (website.length > 0) held.sawWebsite = true
-    return website
+    return { website, earlier: pages.filter(isEarlier) }
   }
   look()
   try {
     await within(deps.hostKnows(), deps.limits.hostMs, 'the verifier host saying it was told what the shell serves')
-    const website = look()
-    await Promise.all(website.map(async (page) => {
-      if (deps.isEntering(page)) await within(deps.becameOwn(page), deps.limits.enteringMs, 'the page being sent in showing the shell\'s document')
-      else await within(deps.reload(page), deps.limits.pageMs, 'a website page loading again')
-    }))
+    const { website, earlier } = look()
+    const movedAt = held.movedAt
+    const since = movedAt ?? held.began
+    deps.endPages?.([...website, ...earlier])
+    await Promise.all([
+      ...website.map(async (page) => {
+        if (deps.isEntering(page)) await within(deps.becameOwn(page), deps.limits.enteringMs, 'the page being sent in showing the shell\'s document')
+        else await within(deps.reload(page), deps.limits.pageMs, 'a website page loading again')
+      }),
+      ...earlier.map(async (page) => { await within(deps.renew(page, since), deps.limits.pageMs, 'a page of the earlier build showing a new document') })
+    ])
+    if (deps.afterLoads !== undefined) await within(deps.afterLoads(origin), deps.limits.pageMs, 'the pages that changed or were made while the others loaded being dealt with')
     let trustedFrom = held.began
     if (held.sawWebsite) {
       await within(deps.clear(origin), deps.limits.clearMs, 'the removal of the origin\'s workers and caches')
       trustedFrom = nextTick()
     }
+    // A later serving began while this attempt ran: what it waited for is the earlier serving's, and the later one settles by its own attempt.
+    if (origins.get(key) !== held) throw new Error('the serving this attempt was for has been replaced')
+    // The pin moved while this attempt ran: the pages of the build it moved from were not among those it waited for, so the next attempt waits for them and removes after.
+    if (held.movedAt !== movedAt) throw new Error('the pin moved while this attempt ran')
     held.state = 'settled'
     held.trustedFrom = trustedFrom
     for (const waiter of [...held.waiters]) waiter()

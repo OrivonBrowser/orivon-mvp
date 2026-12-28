@@ -9,7 +9,7 @@
 // grant-persistence.ts already uses -- GrantLedger keeps the records and the
 // public surface, this file keeps the rules.
 
-import { isPersistableOrigin } from '../policy/origin.js'
+import { isPersistableKey } from '../policy/principal.js'
 import { compareVersions } from '../policy/update.js'
 import type { LedgerStorage } from './ledger-storage.js'
 
@@ -36,7 +36,7 @@ export interface UpdateSafetyRecord {
  * decision from before the forget.
  *
  * A no-op when no `LedgerStorage` was injected, and for an origin
- * `isPersistableOrigin` refuses -- the same gate the write side applies, so
+ * `isPersistableKey` refuses -- the same gate the write side applies, so
  * T13c holds in both directions. Nothing writes a floor for such an origin
  * today, so this reads as belt-and-braces; it is what stops a floor file
  * that got there some other way (a bug, a hand-edit, a future code path)
@@ -45,7 +45,7 @@ export interface UpdateSafetyRecord {
  * tests and fixture app run on.
  */
 export function hydrateFloor (storage: LedgerStorage | undefined, origin: string, record: UpdateSafetyRecord): void {
-  if (storage === undefined || !isPersistableOrigin(origin)) return
+  if (storage === undefined || !isPersistableKey(origin)) return
   const persisted = storage.readVersionFloor(origin)
   if (persisted === undefined) return
 
@@ -82,7 +82,7 @@ export function hydrateFloor (storage: LedgerStorage | undefined, origin: string
  * than another -- it only remembers the one most recently accepted.
  */
 export function hydrateRollbackAcknowledgedVersion (storage: LedgerStorage | undefined, origin: string, record: UpdateSafetyRecord): void {
-  if (storage === undefined || !isPersistableOrigin(origin)) return
+  if (storage === undefined || !isPersistableKey(origin)) return
   const persisted = storage.readAcknowledgedRollbackVersion(origin)
   if (persisted !== undefined) record.rollbackAcknowledgedVersion = persisted
 }
@@ -96,7 +96,7 @@ export function acknowledgeRollback (
   storage: LedgerStorage | undefined, origin: string, record: UpdateSafetyRecord, version: string
 ): void {
   record.rollbackAcknowledgedVersion = version
-  if (storage !== undefined && isPersistableOrigin(origin)) {
+  if (storage !== undefined && isPersistableKey(origin)) {
     storage.writeAcknowledgedRollbackVersion(origin, version)
   }
 }
@@ -116,7 +116,7 @@ export function raiseFloor (
 ): boolean {
   if (compareVersions(version, record.versionFloor) !== 1) return false
   record.versionFloor = version
-  if (storage !== undefined && isPersistableOrigin(origin)) {
+  if (storage !== undefined && isPersistableKey(origin)) {
     storage.writeVersionFloor(origin, version)
   }
   return true

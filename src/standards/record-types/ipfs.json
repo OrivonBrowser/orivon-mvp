@@ -1,0 +1,69 @@
+{
+  "format": "orivon-record-type/2",
+  "recordType": "ipfs",
+  "name": "IPFS",
+  "textKey": "content.ipfs",
+  "readerChecks": true,
+  "addressWords": {
+    "refusal": "that is not a content id",
+    "notAWord": "an IPFS record is a content id and nothing else: no path, no name and no key",
+    "ofKey": "a key names something that is looked up, not content"
+  },
+  "identifierForms": [
+    {
+      "prefix": "cid",
+      "pattern": "^ba[e-g][a-z2-7]{56,198}$",
+      "fixedByRecord": true
+    }
+  ],
+  "content": {
+    "spelling": "cid"
+  },
+  "key": {
+    "spelling": "key",
+    "codec": 114,
+    "base": "base36",
+    "name": "IPNS"
+  },
+  "contenthash": [
+    {
+      "code": 227,
+      "reads": "content",
+      "word": "ipfs"
+    },
+    {
+      "code": 229,
+      "reads": "key-or-dns",
+      "word": "ipns"
+    }
+  ],
+  "text": [
+    {
+      "protocol": "ipfs",
+      "prefixes": [
+        "ipfs://",
+        "/ipfs/"
+      ],
+      "reads": "content",
+      "bare": true,
+      "asDefault": true
+    },
+    {
+      "protocol": "ipns",
+      "prefixes": [
+        "ipns://",
+        "/ipns/"
+      ],
+      "reads": "key-or-dns",
+      "asDefault": true
+    }
+  ],
+  "dnslink": [
+    {
+      "namespace": "/ipfs/"
+    },
+    {
+      "namespace": "/ipns/"
+    }
+  ]
+}

@@ -50,9 +50,29 @@ describe('snapshotOf', () => {
     expect(snapshotOf(record, wcOf({ url: '', title: '' }))).toBeNull()
   })
 
+  it('does not write down a website open through an app\'s tunnel, whose address would reopen outside it', () => {
+    const record = recordOf({ partition: 'orivon-route-tab-1' })
+    expect(snapshotOf(record, wcOf({ url: 'https://news.example/story' }))).toBeNull()
+  })
+
+  it('writes down the app a tab left for such a website', () => {
+    const record = recordOf({ partition: 'orivon-route-tab-1', outer: { back: [{ url: 'https://app.example/', title: 'App' }], forward: [] } })
+    expect(snapshotOf(record, wcOf({ url: 'https://news.example/story' }))).toEqual({ url: 'https://app.example/', title: 'App', pinned: false })
+  })
+
   it('records an internal page by its id and path', () => {
     const snapshot = snapshotOf(recordOf({ internalPage: 'settings' }), wcOf({ url: 'orivon://settings/search?q=zoom', title: 'Settings' }))
     expect(snapshot).toEqual({ url: 'orivon://settings/search?q=zoom', title: 'Settings', pinned: false, internal: { page: 'settings', path: '/search?q=zoom' } })
+  })
+
+  it('records a package page at the address a person sees, and brings it back there', () => {
+    const snapshot = snapshotOf(recordOf({ internalPage: 'package-gui' }), wcOf({ url: 'orivon://integrations/GUI/com.example.app', title: 'App' }))
+    expect(snapshot).toEqual({ url: 'orivon://integrations/GUI/com.example.app', title: 'App', pinned: false, internal: { page: 'package-gui', path: '/GUI/com.example.app' } })
+    expect(sanitizeSnapshot({ title: 'App', internal: { page: 'package-gui', path: '/GUI/com.example.app' } })).toEqual(snapshot)
+  })
+
+  it('does not bring a package page back at a place that is not one, or at a built-in package\'s, which another page shows', () => {
+    for (const path of ['/', '/health', '/GUI', '/GUI/orivon.wallet', '/GUI/a/b']) expect(sanitizeSnapshot({ title: 'App', internal: { page: 'package-gui', path } }), path).toBeNull()
   })
 
   it('falls back to the page root when an internal tab shows no address yet, and never records the private start page', () => {
@@ -139,6 +159,15 @@ describe('sanitizeSnapshot', () => {
     const kept = sanitizeSnapshot({ ...base, entries: [{ url: 'javascript:1', title: '' }, { url: 'https://a.example/1', title: 'One' }, { url: 'https://a.example/2', title: 'Two' }], index: 2 })
     expect(kept?.entries).toEqual([{ url: 'https://a.example/1', title: 'One' }, { url: 'https://a.example/2', title: 'Two' }])
     expect(kept?.index).toBe(1)
+  })
+
+  it('brings a tab saved on a page that moved back on the place it moved to', () => {
+    expect(sanitizeSnapshot({ url: 'x', internal: { page: 'extensions', path: '/' } })).toMatchObject({ internal: { page: 'settings', path: '/integrations/type/extension' }, url: 'orivon://settings/integrations/type/extension' })
+    expect(sanitizeSnapshot({ url: 'x', internal: { page: 'extensions', path: '/details?id=abc' } })).toMatchObject({ internal: { page: 'settings', path: '/integrations/type/extension/details?id=abc' } })
+    expect(sanitizeSnapshot({ url: 'x', internal: { page: 'integrations', path: '/type/web3-score' } })).toMatchObject({ internal: { page: 'settings', path: '/integrations/type/web3-score' }, url: 'orivon://settings/integrations/type/web3-score' })
+    for (const internal of [{ page: 'Extensions', path: '/' }, { page: 'extensions', path: 'x' }, { page: 'extensions', path: `/${'x'.repeat(3000)}` }]) {
+      expect(sanitizeSnapshot({ url: 'https://a.example/', internal }), JSON.stringify(internal)).toBeNull()
+    }
   })
 
   it('accepts an internal page that exists and refuses one that does not, a path without a slash, the private start page or a reader page, which has no article to show', () => {

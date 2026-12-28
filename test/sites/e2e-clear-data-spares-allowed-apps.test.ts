@@ -1,18 +1,20 @@
 // "Cookies and site data" forgets what websites stored and leaves a web3 site the person allowed alone, though both live in
-// the session websites run in; "App data" is what clears the allowed site's. Driven through Settings, as a person does it.
+// the session websites run in; "Data of Web3sites kept offline" is what clears the allowed site's. Driven through Settings, as a person does it.
 //
 // Run with `npm run test:e2e`, or directly:
 //   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/sites/e2e-clear-data-spares-allowed-apps.test.ts
 import { afterAll, expect, it } from 'vitest'
 import type { Locator, Page } from 'playwright'
-import { assertNoElectronSurvivors, launchElectron, DEFAULT_ACTION_TIMEOUT_MS } from '../support/launch-electron.mjs'
-import { findChrome, HERMETIC_RESOLVER, waitFor, waitForTab } from '../support/smoke-helpers.mjs'
-import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, clickAddressBarRetrying, closeElectronApp, runPhase, waitForAddressBarStable } from '../support/e2e-helpers.js'
-import { startFixtureGateway } from '../apps/ipfs-gateway/gateway.mjs'
+import { assertNoElectronSurvivors, DEFAULT_ACTION_TIMEOUT_MS } from '../support/launch-electron.mjs'
+import { activeTabInfo, findChrome, waitFor, waitForTab } from '../support/smoke-helpers.mjs'
+import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, clickAddressBarRetrying, closeElectronApp, runPhase } from '../support/e2e-helpers.js'
 import { answerQuestion, stubNativeDialogs, waitQuestion } from '../support/question-support.js'
+import { launchPhase, startRig } from '../web3/app-update-support.js'
 import { pageAt, withDeclaredTree } from '../web3/first-visit-support.js'
 
-type Running = Awaited<ReturnType<typeof launchElectron>>
+type Running = Awaited<ReturnType<typeof launchPhase>>
+
+const SITE = 'spared.eth'
 
 const files = (name: string, id: string): Record<string, string> => ({
   'index.html': `<!doctype html><meta charset="utf-8"><title>${name}</title><link rel="orivon-manifest" href="/.well-known/orivon.json"><body>${name}<script src="app.js"></script></body>`,
@@ -21,7 +23,7 @@ const files = (name: string, id: string): Record<string, string> => ({
 })
 
 const TEST_TIMEOUT_MS = ADDRESS_BAR_STABLE_TIMEOUT_MS * 2 + DEFAULT_ACTION_TIMEOUT_MS * 20 + APP_CLOSE_RACE_MS + 180_000
-const OPTIONS = ['Browsing history', 'Cookies and site data', 'Cached files', 'Saved zoom levels', 'Site settings and permissions', 'App data'] as const
+const OPTIONS = ['Browsing history', 'Cookies and site data', 'Cached files', 'Saved zoom levels', 'Site settings and permissions', 'Data of Web3sites kept offline'] as const
 
 afterAll(async () => {
   expect(await assertNoElectronSurvivors()).toEqual([])
@@ -45,28 +47,23 @@ async function clearOnly (block: Locator, chosen: readonly (typeof OPTIONS)[numb
   expect(await waitFor(async () => (await block.locator('[role=status]').textContent()) === 'Cleared.')).toBe(true)
 }
 
-it('clears the websites\' data without the allowed app\'s, and the allowed app\'s with App data', async () => {
+it('clears the websites\' data without the allowed app\'s, and the allowed app\'s with Data of Web3sites kept offline', async () => {
   await runPhase('clear-data-spares-allowed-apps', async (check) => {
-    const gateway = await startFixtureGateway({ good: await withDeclaredTree(files('Spared app', 'spared.app')) })
+    const rig = await startRig({ spared: await withDeclaredTree(files('Spared app', 'spared.app')) }, {})
     let app: Running | undefined
     try {
-      const root = gateway.roots['good']!
-      const origin = `https://${root}.ipfs.orivon`
-      app = await launchElectron({ appPath: '.', args: [HERMETIC_RESOLVER], env: { ORIVON_TEST_ETH_FIXTURES: '{}', ORIVON_TEST_IPFS_GATEWAYS: gateway.url, ORIVON_TEST_BACKGROUND_PIN_DELAY_MS: '600000' } })
+      const origin = `https://${SITE}`
+      app = await launchPhase(rig, { names: { [SITE]: 'spared' }, env: { ORIVON_TEST_BACKGROUND_PIN_DELAY_MS: '600000' } })
       const running = app
       await stubNativeDialogs(running)
-      const listening = await waitFor(async () => await running.evaluate(() => { const seam = (globalThis as { __orivonDevEthFixtures?: { listening: boolean, start?: () => void } }).__orivonDevEthFixtures; seam?.start?.(); return seam?.listening === true }), 20_000)
-      check('the verifier host listens', listening)
-      await waitFor(() => running.windows().length === 2)
       const chrome = findChrome(running)
-      await waitForAddressBarStable(chrome)
 
       // 1. The site is allowed and runs as the app; a website of the same session holds a cookie of its own.
-      await clickAddressBarRetrying(chrome, `ipfs://${root}`)
+      await clickAddressBarRetrying(chrome, `${origin}/`)
       await waitQuestion(running, 60_000)
       await answerQuestion(running, 'Grant all')
-      const entered = await waitForTab(chrome, { address: `ipfs://${root}/`, title: 'Spared app' }, 60_000)
-      check('the allowed site is entered', entered.ok)
+      const entered = await waitForTab(chrome, { title: 'Spared app' }, 60_000)
+      check('the allowed site is entered', entered.ok && String((await activeTabInfo(chrome)).address).includes(SITE))
       check('and runs as the app', await waitFor(async () => (await pageAt(running, `${origin}/`))?.hasProcess === true, 60_000))
       check('it set its cookie in the shared session', await waitFor(async () => (await cookieNames(running, `${origin}/`)).includes('kept'), 20_000))
       await running.evaluate(async ({ session }) => { await session.defaultSession.cookies.set({ url: 'https://news.example/', name: 'site', value: 'x', secure: true }) })
@@ -82,12 +79,12 @@ it('clears the websites\' data without the allowed app\'s, and the allowed app\'
       check('the website\'s cookie is gone', await waitFor(async () => !(await cookieNames(running, 'https://news.example/')).includes('site'), 20_000))
       check('the allowed site\'s cookie stays', (await cookieNames(running, `${origin}/`)).includes('kept'))
 
-      // 3. App data: the allowed site's goes.
-      await clearOnly(block, ['App data'])
-      check('the allowed site\'s cookie is gone with App data', await waitFor(async () => !(await cookieNames(running, `${origin}/`)).includes('kept'), 20_000))
+      // 3. Data of Web3sites kept offline: the allowed site's goes.
+      await clearOnly(block, ['Data of Web3sites kept offline'])
+      check('the allowed site\'s cookie is gone with Data of Web3sites kept offline', await waitFor(async () => !(await cookieNames(running, `${origin}/`)).includes('kept'), 20_000))
     } finally {
       if (app !== undefined) await closeElectronApp(app)
-      await gateway.close()
+      await rig.close()
     }
   })
 }, TEST_TIMEOUT_MS)

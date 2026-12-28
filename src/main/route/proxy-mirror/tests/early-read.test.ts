@@ -139,7 +139,8 @@ describe('which reader is started before the browser is ready', () => {
       expect(program, source).toHaveBeenCalledTimes(1)
       for (const other of Object.values(programs)) if (other !== program) other.mockClear()
     }
-    expect(readerFor('environment', {})).toBeUndefined()
+    expect(await readerFor('environment', {})?.()).toEqual({ kind: 'none' })
+    expect(readerFor('start', {})).toBeUndefined()
     expect(await readerFor('environment', { auto_proxy: 'http://wpad.test/proxy.pac' })?.()).toEqual({ kind: 'script', url: 'http://wpad.test/proxy.pac' })
   })
 
@@ -157,9 +158,9 @@ describe('which reader is started before the browser is ready', () => {
     expect(program).toHaveBeenCalledTimes(1)
   })
 
-  it('starts no program where the settings are the environment\'s', () => {
-    expect(startSystemRead('linux', XFCE, [app])).toBeUndefined()
-    expect(startSystemRead('linux', { ...XFCE, auto_proxy: '' }, [app])).toBeDefined()
+  it('starts no program where the settings are the environment\'s', async () => {
+    expect(await startSystemRead('linux', XFCE, [app])?.()).toEqual({ kind: 'none' })
+    expect(await startSystemRead('linux', { ...XFCE, auto_proxy: '' }, [app])?.()).toEqual({ kind: 'detect' })
     for (const program of Object.values(programs)) expect(program).not.toHaveBeenCalled()
   })
 

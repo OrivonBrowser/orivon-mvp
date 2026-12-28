@@ -15,7 +15,7 @@ export const WEBSITE = 'https://app.example.com'
 export const leaf = (character: string): string => `sha256:${character.repeat(64)}`
 export const MANIFEST: Manifest = { orivonApiVersion: 0, id: 'app.test', name: 'Test App', version: '1.0.0', entry: 'index.html', capabilities: { fs: { quotaBytes: 1024 } } }
 export const TREE = { root: leaf('r'), assets: [{ path: '/index.html', leaf: leaf('a') }] }
-export const CONTENT = { cid: 'bafy', via: 'ipfs' as const, pointersVerified: true }
+export const CONTENT = { identity: 'cid:bafy' as const, type: 'ipfs', via: 'content' as const, pointersVerified: true }
 export const DECLARED = { kind: 'declared' as const, declaration: { bundleHash: TREE.root, leaves: [{ path: '/index.html', leaf: leaf('a') }] } }
 export const DIFFERENT = { bundleHash: TREE.root, leaves: [{ path: '/index.html', leaf: leaf('z') }] }
 

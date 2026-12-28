@@ -1,7 +1,8 @@
 // `logs/current.log`: what the ring holds, kept on disk too so a crash that takes the process leaves it behind.
 // Lines are buffered and written within 250 ms, or at once when the process is about to exit. The file stops
 // growing at 2 MiB with one line saying so; a start renames it to `previous.log`. Its first line names the run it
-// belongs to, so the next start knows whose log `previous.log` is even after an orderly quit.
+// belongs to, so the next start knows whose log `previous.log` is even after an orderly quit, and says what the run was
+// (run-facts.ts).
 import { appendFileSync, closeSync, mkdirSync, openSync, readFileSync, readSync, renameSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
@@ -9,11 +10,11 @@ export const LOG_FLUSH_MS = 250
 export const LOG_FILE_LIMIT = 2 * 1024 * 1024
 export const TRUNCATED_LINE = '--- log truncated: the file reached its size limit ---'
 
-const HEADER = /^--- Orivon log of run (\S+) ---$/
+const HEADER = /^--- Orivon log of run (\S+) ---(?: |$)/
 
-/** The first line of a log file: which run wrote it. */
-export function logHeader (sessionId: string): string {
-  return `--- Orivon log of run ${sessionId} ---`
+/** The first line of a log file: which run wrote it, then `run`, what that run was, when it is known. */
+export function logHeader (sessionId: string, run?: string): string {
+  return `--- Orivon log of run ${sessionId} ---${run === undefined ? '' : ` ${run}`}`
 }
 
 /** The run a log file's header names, or undefined when it has none or cannot be read. */

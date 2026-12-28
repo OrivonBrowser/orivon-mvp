@@ -7,12 +7,12 @@ import { activation, environmentNamesProxy } from '../relay-switch.js'
 import type { ActivationFacts } from '../relay-switch.js'
 
 const status = (over: Partial<MirrorStatus> = {}): MirrorStatus => ({ source: 'gnome', mode: 'none', state: 'system', reason: 'no-proxy', ...over })
-const facts = (over: Partial<ActivationFacts> = {}): ActivationFacts => ({ enabled: true, heldToNym: false, mirror: status(), answers: ['DIRECT', 'DIRECT'], environment: {}, ...over })
+const facts = (over: Partial<ActivationFacts> = {}): ActivationFacts => ({ enabled: true, heldToTunnel: false, mirror: status(), answers: ['DIRECT', 'DIRECT'], environment: {}, ...over })
 
 describe('a switch that is off, or a window held to Nym', () => {
   it.each(['manual', 'script', 'detect', 'unsupported', 'unreadable'] as const)('never runs the relay, whatever the system says (%s)', (mode) => {
     expect(activation(facts({ enabled: false, mirror: status({ mode }) }))).toBe('off')
-    expect(activation(facts({ heldToNym: true, mirror: status({ mode }) }))).toBe('off')
+    expect(activation(facts({ heldToTunnel: true, mirror: status({ mode }) }))).toBe('off')
   })
 })
 

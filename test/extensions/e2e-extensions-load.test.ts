@@ -35,7 +35,7 @@ afterAll(async () => {
 const WAIT_BUDGET_MS = 8_000 + 20_000 + 20_000
 const TEST_TIMEOUT_MS = WAIT_BUDGET_MS + 40_000
 
-it('loads every enabled registry entry at boot: a content script runs, network permissions were stripped, net.fetch still works, the shell partition stays clean, and an extension page gets no window.orivon', async () => {
+it('loads every enabled registry entry at boot: a content script runs, network permissions were stripped, net.fetch still works, the shell partition stays clean, and an extension page gets no more of window.orivon than use', async () => {
   const started = await startFixtureServer()
   server = started.server
   const fixtureUrl = `${started.origin}/`
@@ -99,14 +99,17 @@ it('loads every enabled registry entry at boot: a content script runs, network p
       const marker = await waitFor(async () => await evaluateRetrying(view, () => document.documentElement.dataset['orivonExtensionMarker']) === 'ran')
       check('the content-marker fixture\'s content script ran on an ordinary tab', marker)
 
-      // ---- (e) an extension's own page gets no window.orivon ----
+      // ---- (e) an extension's own page gets window.orivon with use alone ----
       if (contentMarker !== undefined) {
         const optionsUrl = `chrome-extension://${contentMarker.id}/options.html`
         await view.goto(optionsUrl)
         const landedUrl = await evaluateRetrying(view, () => location.href)
         check('the tab actually navigated to the extension\'s options page', landedUrl === optionsUrl, landedUrl)
-        const orivonType = await evaluateRetrying(view, () => typeof (window as unknown as { orivon?: unknown }).orivon)
-        check('window.orivon is undefined on the extension\'s own options page', orivonType === 'undefined', orivonType)
+        const orivonKeys = await evaluateRetrying(view, () => {
+          const orivon = (window as unknown as { orivon?: object }).orivon
+          return orivon === undefined ? 'undefined' : Object.keys(orivon).sort().join(',')
+        })
+        check('window.orivon on the extension\'s own options page holds orivon.use and nothing else', orivonKeys === 'use,version', orivonKeys)
       }
     } finally {
       if (app !== undefined) await closeElectronApp(app)

@@ -12,7 +12,8 @@
 // grammar and nothing else.
 
 import type { Pattern } from '../../contracts/index.js'
-import { canonicalAddress, classifyAddress, isPublicUnicast } from './address.js'
+import { canonicalAddress, classifyAddress, isFakeIpAnswer, isPublicUnicast } from './address.js'
+import type { NearAddress } from './local-addresses.js'
 import { MAX_HOST_LENGTH, MAX_PORT, isAsciiHost, normalizeHost } from './canonical-host.js'
 
 /** A host at the limit, a colon, and the widest port range. */
@@ -167,17 +168,22 @@ export function hostSpecKind (spec: string): HostSpecKind {
 /**
  * Decides whether one pattern's host part authorises `address`.
  *
+ * `near` refuses a public address that is this computer's or its network's own (./local-addresses.ts)
+ * under `*` or a name: only a pattern that writes such an address out reaches it.
+ *
  * `requested` is the normalised name the app asked for. It is a SECONDARY
  * bound, never the primary one: a hostname pattern additionally requires the
  * resolved address to be public unicast, so matching the name can only ever
  * narrow what `address` already permitted.
  */
-export function hostMatches (spec: string, requested: string, address: string): boolean {
+export function hostMatches (spec: string, requested: string, address: string, near?: NearAddress, fakeIpAnswers = false): boolean {
   const host = normalizeHost(spec)
+  // The two rules that stand for "a public address" accept the answer of a fake-IP proxy as well when the caller says the name is the authorisation (`checkConnect`'s `fakeIpAnswers`).
+  const publicAnswer = (): boolean => (isPublicUnicast(address) && near?.(address) !== true) || (fakeIpAnswers && isFakeIpAnswer(address))
 
   switch (hostSpecKind(spec)) {
     case 'any-public-unicast':
-      return isPublicUnicast(address)
+      return publicAnswer()
     case 'authorises-nothing':
       return false
     case 'address-literal': {
@@ -216,7 +222,7 @@ export function hostMatches (spec: string, requested: string, address: string): 
       // of the rebinding attack, so a name cannot be the evidence that the
       // range was intended. Reaching a LAN host requires declaring its address
       // literally, above.
-      return host === requested && isPublicUnicast(address)
+      return host === requested && publicAnswer()
   }
 }
 
@@ -232,11 +238,13 @@ export function patternAuthorises (
   parsed: ParsedPattern | null,
   requested: string,
   address: string,
-  port: number
+  port: number,
+  near?: NearAddress,
+  fakeIpAnswers = false
 ): boolean {
   if (parsed === null) return false
   if (!portMatches(parsed.port, port)) return false
-  return hostMatches(parsed.host, requested, address)
+  return hostMatches(parsed.host, requested, address, near, fakeIpAnswers)
 }
 
 /**
@@ -287,7 +295,7 @@ export type ConnectPatternKind = 'tcp.connect' | 'https.connect' | 'udp.send'
 /** Why a host may not be DECLARED (in a manifest, or requested via
  * `app.requestGrant`). Most reasons are ones where `hostMatches` would deny on
  * EVERY call, so rejecting up front never refuses a pattern the runtime would
- * have honoured (`src/loader/manifest/capabilities.ts` says the same).
+ * have honoured (`src/loader/manifest/address-patterns.ts` says the same).
  * `'wildcard-needs-wildcard-port'` is the exception: `udp.send` narrows what
  * may be declared below what `hostMatches` would honour. `'bracketed-wildcard'`
  * is one too: `parsePattern` strips the brackets, so the runtime reads
@@ -307,7 +315,7 @@ export type ConnectHostRejection =
  * `null` means `host` may be declared as-is. Shared by two callers on
  * opposite sides of a boundary neither may cross to reach the other's file
  * directly (`src/broker/README.md`: `src/broker/` may never import
- * `src/loader/`): `src/loader/manifest/capabilities.ts`'s `validateConnectHost`
+ * `src/loader/`): `src/loader/manifest/address-patterns.ts`'s `validateConnectHost`
  * wraps this in the developer-facing `reject(...)` messages a manifest author
  * sees, and `./request-grant.ts`'s `isDeclarableConnectPattern` (below) uses
  * it to refuse an `app.requestGrant` call asking for a pattern shape no
@@ -353,7 +361,7 @@ export function declarableConnectHostRejection (
  * subset check, so a request can never carry authority a manifest was never
  * allowed to declare in the first place -- see `declarableConnectHostRejection`'s
  * own doc for why this lives here rather than duplicating
- * `src/loader/manifest/capabilities.ts`'s `validateConnectPattern`.
+ * `src/loader/manifest/address-patterns.ts`'s `validateConnectPattern`.
  */
 export function isDeclarableConnectPattern (pattern: Pattern, kind: ConnectPatternKind): boolean {
   if (typeof pattern !== 'string' || pattern !== pattern.trim()) return false

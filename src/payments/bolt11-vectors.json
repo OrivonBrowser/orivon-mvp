@@ -1,0 +1,451 @@
+{
+  "source": "BOLT 11 of the Lightning specification: 11-payment-encoding.md and bolt11/invoice-test.json",
+  "signer": "Every valid invoice but the pico one is signed with the private key e126f68f7eafcc8b74f54d269fe206be715000f94dac067d1c04a8ca3b2db734, whose public key is the payee below",
+  "valid": [
+    {
+      "id": "donation-any-amount",
+      "invoice": "lnbc1pvjluezsp5zyg3zyg3zyg3zyg3zyg3zyg3zyg3zyg3zyg3zyg3zyg3zyg3zygspp5qqqsyqcyq5rqwzqfqqqsyqcyq5rqwzqfqqqsyqcyq5rqwzqfqypqdpl2pkx2ctnv5sxxmmwwd5kgetjypeh2ursdae8g6twvus8g6rfwvs8qun0dfjkxaq9qrsgq357wnc5r2ueh7ck6q93dj32dlqnls087fxdwk8qakdyafkq3yap9us6v52vjjsrvywa6rt52cm9r9zqt8r2t7mlcwspyetp5h2tztugp9lfyql",
+      "hrp": "lnbc",
+      "amountMsat": null,
+      "timestamp": 1496314658,
+      "expirySeconds": 3600,
+      "minFinalCltvExpiryDelta": 18,
+      "paymentHash": "0001020304050607080900010203040506070809000102030405060708090102",
+      "paymentSecret": "1111111111111111111111111111111111111111111111111111111111111111",
+      "payee": "03e7156ae33b0a208d0744199163177e909e80176e55d97a2f221ede0f934dd9ad",
+      "description": "Please consider supporting this project",
+      "signedHash": "6daf4d488be41ce7cbb487cab1ef2975e5efcea879b20d421f0ef86b07cbb987",
+      "summary": "Please make a donation of any amount using payment_hash 0001020304050607080900010203040506070809000102030405060708090102 to me @03e7156ae33b0a208d0744199163177e909e80176e55d97a2f221ede0f934dd9ad"
+    },
+    {
+      "id": "coffee-250000-sat-one-minute",
+      "invoice": "lnbc2500u1pvjluezsp5zyg3zyg3zyg3zyg3zyg3zyg3zyg3zyg3zyg3zyg3zyg3zyg3zygspp5qqqsyqcyq5rqwzqfqqqsyqcyq5rqwzqfqqqsyqcyq5rqwzqfqypqdq5xysxxatsyp3k7enxv4jsxqzpu9qrsgquk0rl77nj30yxdy8j9vdx85fkpmdla2087ne0xh8nhedh8w27kyke0lp53ut353s06fv3qfegext0eh0ymjpf39tuven09sam30g4vgpfna3rh",
+      "hrp": "lnbc2500u",
+      "amountMsat": "250000000",
+      "timestamp": 1496314658,
+      "expirySeconds": 60,
+      "minFinalCltvExpiryDelta": 18,
+      "paymentHash": "0001020304050607080900010203040506070809000102030405060708090102",
+      "paymentSecret": "1111111111111111111111111111111111111111111111111111111111111111",
+      "payee": "03e7156ae33b0a208d0744199163177e909e80176e55d97a2f221ede0f934dd9ad",
+      "description": "1 cup coffee",
+      "signedHash": "047e24bf270b25d42a56d57b2578faa3a10684641bab817c2851a871cb41dbc0",
+      "summary": "Please send $3 for a cup of coffee to the same peer, within one minute"
+    },
+    {
+      "id": "nonsense-utf8-description",
+      "invoice": "lnbc2500u1pvjluezsp5zyg3zyg3zyg3zyg3zyg3zyg3zyg3zyg3zyg3zyg3zyg3zyg3zygspp5qqqsyqcyq5rqwzqfqqqsyqcyq5rqwzqfqqqsyqcyq5rqwzqfqypqdpquwpc4curk03c9wlrswe78q4eyqc7d8d0xqzpu9qrsgqhtjpauu9ur7fw2thcl4y9vfvh4m9wlfyz2gem29g5ghe2aak2pm3ps8fdhtceqsaagty2vph7utlgj48u0ged6a337aewvraedendscp573dxr",
+      "hrp": "lnbc2500u",
+      "amountMsat": "250000000",
+      "timestamp": 1496314658,
+      "expirySeconds": 60,
+      "minFinalCltvExpiryDelta": 18,
+      "paymentHash": "0001020304050607080900010203040506070809000102030405060708090102",
+      "paymentSecret": "1111111111111111111111111111111111111111111111111111111111111111",
+      "payee": "03e7156ae33b0a208d0744199163177e909e80176e55d97a2f221ede0f934dd9ad",
+      "description": "ナンセンス 1杯",
+      "signedHash": "f140d992ba419578ba9cfe1af85f92df90a76f442fb5e6e09b1f0582534ba87d",
+      "summary": "Please send 0.0025 BTC for a cup of nonsense (ナンセンス 1杯) to the same peer, within one minute"
+    },
+    {
+      "id": "hashed-description",
+      "invoice": "lnbc20m1pvjluezsp5zyg3zyg3zyg3zyg3zyg3zyg3zyg3zyg3zyg3zyg3zyg3zyg3zygspp5qqqsyqcyq5rqwzqfqqqsyqcyq5rqwzqfqqqsyqcyq5rqwzqfqypqhp58yjmdan79s6qqdhdzgynm4zwqd5d7xmw5fk98klysy043l2ahrqs9qrsgq7ea976txfraylvgzuxs8kgcw23ezlrszfnh8r6qtfpr6cxga50aj6txm9rxrydzd06dfeawfk6swupvz4erwnyutnjq7x39ymw6j38gp7ynn44",
+      "hrp": "lnbc20m",
+      "amountMsat": "2000000000",
+      "timestamp": 1496314658,
+      "expirySeconds": 3600,
+      "minFinalCltvExpiryDelta": 18,
+      "paymentHash": "0001020304050607080900010203040506070809000102030405060708090102",
+      "paymentSecret": "1111111111111111111111111111111111111111111111111111111111111111",
+      "payee": "03e7156ae33b0a208d0744199163177e909e80176e55d97a2f221ede0f934dd9ad",
+      "descriptionHash": "3925b6f67e2c340036ed12093dd44e0368df1b6ea26c53dbe4811f58fd5db8c1",
+      "descriptionPreimage": "One piece of chocolate cake, one icecream cone, one pickle, one slice of swiss cheese, one slice of salami, one lollypop, one piece of cherry pie, one sausage, one cupcake, and one slice of watermelon",
+      "signedHash": "e2ffa444e2979edb639fbdaa384638683ba1a5240b14dd7a150e45a04eea261d",
+      "summary": "Now send $24 for an entire list of things (hashed)"
+    },
+    {
+      "id": "testnet-with-fallback",
+      "invoice": "lntb20m1pvjluezsp5zyg3zyg3zyg3zyg3zyg3zyg3zyg3zyg3zyg3zyg3zyg3zyg3zygshp58yjmdan79s6qqdhdzgynm4zwqd5d7xmw5fk98klysy043l2ahrqspp5qqqsyqcyq5rqwzqfqqqsyqcyq5rqwzqfqqqsyqcyq5rqwzqfqypqfpp3x9et2e20v6pu37c5d9vax37wxq72un989qrsgqdj545axuxtnfemtpwkc45hx9d2ft7x04mt8q7y6t0k2dge9e7h8kpy9p34ytyslj3yu569aalz2xdk8xkd7ltxqld94u8h2esmsmacgpghe9k8",
+      "hrp": "lntb20m",
+      "amountMsat": "2000000000",
+      "timestamp": 1496314658,
+      "expirySeconds": 3600,
+      "minFinalCltvExpiryDelta": 18,
+      "paymentHash": "0001020304050607080900010203040506070809000102030405060708090102",
+      "paymentSecret": "1111111111111111111111111111111111111111111111111111111111111111",
+      "payee": "03e7156ae33b0a208d0744199163177e909e80176e55d97a2f221ede0f934dd9ad",
+      "descriptionHash": "3925b6f67e2c340036ed12093dd44e0368df1b6ea26c53dbe4811f58fd5db8c1",
+      "descriptionPreimage": "One piece of chocolate cake, one icecream cone, one pickle, one slice of swiss cheese, one slice of salami, one lollypop, one piece of cherry pie, one sausage, one cupcake, and one slice of watermelon",
+      "signedHash": "33bc6642a336097c74299cadfdfdd2e4884a555cf1b4fda72b095382d473d795",
+      "summary": "The same, on testnet, with a fallback address mk2QpYatsKicvFVuTAQLBryyccRXMUaGHP"
+    },
+    {
+      "id": "fallback-p2pkh-and-two-hop-route",
+      "invoice": "lnbc20m1pvjluezsp5zyg3zyg3zyg3zyg3zyg3zyg3zyg3zyg3zyg3zyg3zyg3zyg3zygspp5qqqsyqcyq5rqwzqfqqqsyqcyq5rqwzqfqqqsyqcyq5rqwzqfqypqhp58yjmdan79s6qqdhdzgynm4zwqd5d7xmw5fk98klysy043l2ahrqsfpp3qjmp7lwpagxun9pygexvgpjdc4jdj85fr9yq20q82gphp2nflc7jtzrcazrra7wwgzxqc8u7754cdlpfrmccae92qgzqvzq2ps8pqqqqqqpqqqqq9qqqvpeuqafqxu92d8lr6fvg0r5gv0heeeqgcrqlnm6jhphu9y00rrhy4grqszsvpcgpy9qqqqqqgqqqqq7qqzq9qrsgqdfjcdk6w3ak5pca9hwfwfh63zrrz06wwfya0ydlzpgzxkn5xagsqz7x9j4jwe7yj7vaf2k9lqsdk45kts2fd0fkr28am0u4w95tt2nsq76cqw0",
+      "hrp": "lnbc20m",
+      "amountMsat": "2000000000",
+      "timestamp": 1496314658,
+      "expirySeconds": 3600,
+      "minFinalCltvExpiryDelta": 18,
+      "paymentHash": "0001020304050607080900010203040506070809000102030405060708090102",
+      "paymentSecret": "1111111111111111111111111111111111111111111111111111111111111111",
+      "payee": "03e7156ae33b0a208d0744199163177e909e80176e55d97a2f221ede0f934dd9ad",
+      "descriptionHash": "3925b6f67e2c340036ed12093dd44e0368df1b6ea26c53dbe4811f58fd5db8c1",
+      "descriptionPreimage": "One piece of chocolate cake, one icecream cone, one pickle, one slice of swiss cheese, one slice of salami, one lollypop, one piece of cherry pie, one sausage, one cupcake, and one slice of watermelon",
+      "signedHash": "b342d4655b984e53f405fe4d872fb9b7cf54ba538fcd170ed4a5906a9f535064",
+      "summary": "On mainnet, with fallback address 1RustyRX2oai4EYYDpQGWvEL62BBGqN9T with extra routing info to go via nodes 029e03a901b85534ff1e92c43c74431f7ce72046060fcf7a95c37e148f78c77255 then 039e03a901b85534ff1e92c43c74431f7ce72046060fcf7a95c37e148f78c77255"
+    },
+    {
+      "id": "fallback-p2sh",
+      "invoice": "lnbc20m1pvjluezsp5zyg3zyg3zyg3zyg3zyg3zyg3zyg3zyg3zyg3zyg3zyg3zyg3zygshp58yjmdan79s6qqdhdzgynm4zwqd5d7xmw5fk98klysy043l2ahrqspp5qqqsyqcyq5rqwzqfqqqsyqcyq5rqwzqfqqqsyqcyq5rqwzqfqypqfppj3a24vwu6r8ejrss3axul8rxldph2q7z99qrsgqz6qsgww34xlatfj6e3sngrwfy3ytkt29d2qttr8qz2mnedfqysuqypgqex4haa2h8fx3wnypranf3pdwyluftwe680jjcfp438u82xqphf75ym",
+      "hrp": "lnbc20m",
+      "amountMsat": "2000000000",
+      "timestamp": 1496314658,
+      "expirySeconds": 3600,
+      "minFinalCltvExpiryDelta": 18,
+      "paymentHash": "0001020304050607080900010203040506070809000102030405060708090102",
+      "paymentSecret": "1111111111111111111111111111111111111111111111111111111111111111",
+      "payee": "03e7156ae33b0a208d0744199163177e909e80176e55d97a2f221ede0f934dd9ad",
+      "descriptionHash": "3925b6f67e2c340036ed12093dd44e0368df1b6ea26c53dbe4811f58fd5db8c1",
+      "descriptionPreimage": "One piece of chocolate cake, one icecream cone, one pickle, one slice of swiss cheese, one slice of salami, one lollypop, one piece of cherry pie, one sausage, one cupcake, and one slice of watermelon",
+      "signedHash": "9e93321a775f7dffdca03e61d1ac6e0e356cc63cecd3835271200c1e5b499d29",
+      "summary": "On mainnet, with fallback (P2SH) address 3EktnHQD7RiAE6uzMj2ZifT9YgRrkSgzQX"
+    },
+    {
+      "id": "fallback-p2wpkh",
+      "invoice": "lnbc20m1pvjluezsp5zyg3zyg3zyg3zyg3zyg3zyg3zyg3zyg3zyg3zyg3zyg3zyg3zygshp58yjmdan79s6qqdhdzgynm4zwqd5d7xmw5fk98klysy043l2ahrqspp5qqqsyqcyq5rqwzqfqqqsyqcyq5rqwzqfqqqsyqcyq5rqwzqfqypqfppqw508d6qejxtdg4y5r3zarvary0c5xw7k9qrsgqt29a0wturnys2hhxpner2e3plp6jyj8qx7548zr2z7ptgjjc7hljm98xhjym0dg52sdrvqamxdezkmqg4gdrvwwnf0kv2jdfnl4xatsqmrnsse",
+      "hrp": "lnbc20m",
+      "amountMsat": "2000000000",
+      "timestamp": 1496314658,
+      "expirySeconds": 3600,
+      "minFinalCltvExpiryDelta": 18,
+      "paymentHash": "0001020304050607080900010203040506070809000102030405060708090102",
+      "paymentSecret": "1111111111111111111111111111111111111111111111111111111111111111",
+      "payee": "03e7156ae33b0a208d0744199163177e909e80176e55d97a2f221ede0f934dd9ad",
+      "descriptionHash": "3925b6f67e2c340036ed12093dd44e0368df1b6ea26c53dbe4811f58fd5db8c1",
+      "descriptionPreimage": "One piece of chocolate cake, one icecream cone, one pickle, one slice of swiss cheese, one slice of salami, one lollypop, one piece of cherry pie, one sausage, one cupcake, and one slice of watermelon",
+      "signedHash": "44fbec32cdac99a1a3cd638ec507dad633a1e5bba514832fd3471e663a157f7b",
+      "summary": "On mainnet, with fallback (P2WPKH) address bc1qw508d6qejxtdg4y5r3zarvary0c5xw7kv8f3t4"
+    },
+    {
+      "id": "fallback-p2wsh",
+      "invoice": "lnbc20m1pvjluezsp5zyg3zyg3zyg3zyg3zyg3zyg3zyg3zyg3zyg3zyg3zyg3zyg3zygshp58yjmdan79s6qqdhdzgynm4zwqd5d7xmw5fk98klysy043l2ahrqspp5qqqsyqcyq5rqwzqfqqqsyqcyq5rqwzqfqqqsyqcyq5rqwzqfqypqfp4qrp33g0q5c5txsp9arysrx4k6zdkfs4nce4xj0gdcccefvpysxf3q9qrsgq9vlvyj8cqvq6ggvpwd53jncp9nwc47xlrsnenq2zp70fq83qlgesn4u3uyf4tesfkkwwfg3qs54qe426hp3tz7z6sweqdjg05axsrjqp9yrrwc",
+      "hrp": "lnbc20m",
+      "amountMsat": "2000000000",
+      "timestamp": 1496314658,
+      "expirySeconds": 3600,
+      "minFinalCltvExpiryDelta": 18,
+      "paymentHash": "0001020304050607080900010203040506070809000102030405060708090102",
+      "paymentSecret": "1111111111111111111111111111111111111111111111111111111111111111",
+      "payee": "03e7156ae33b0a208d0744199163177e909e80176e55d97a2f221ede0f934dd9ad",
+      "descriptionHash": "3925b6f67e2c340036ed12093dd44e0368df1b6ea26c53dbe4811f58fd5db8c1",
+      "descriptionPreimage": "One piece of chocolate cake, one icecream cone, one pickle, one slice of swiss cheese, one slice of salami, one lollypop, one piece of cherry pie, one sausage, one cupcake, and one slice of watermelon",
+      "signedHash": "865a2cc6730e1eeeacd30e6da8e9ab0e9115828d27953ec0c0f985db05da5027",
+      "summary": "On mainnet, with fallback (P2WSH) address bc1qrp33g0q5c5txsp9arysrx4k6zdkfs4nce4xj0gdcccefvpysxf3qccfmv3"
+    },
+    {
+      "id": "fallback-p2tr",
+      "invoice": "lnbc20m1pvjluezsp5zyg3zyg3zyg3zyg3zyg3zyg3zyg3zyg3zyg3zyg3zyg3zyg3zygspp5qqqsyqcyq5rqwzqfqqqsyqcyq5rqwzqfqqqsyqcyq5rqwzqfqypqhp58yjmdan79s6qqdhdzgynm4zwqd5d7xmw5fk98klysy043l2ahrqsfp4pptdvg0d2nj99568qn6ssdy4cygnwuxgw2ukmnwgwz7jpqjz2kszs9qrsgqy606dznq28exnydt2r4c29y56xjtn3sk4mhgjtl4pg2y4ar3249rq4ajlmj9jy8zvlzw7cr8mggqzm842xfr0v72rswzq9xvr4hknfsqwmn6xd",
+      "hrp": "lnbc20m",
+      "amountMsat": "2000000000",
+      "timestamp": 1496314658,
+      "expirySeconds": 3600,
+      "minFinalCltvExpiryDelta": 18,
+      "paymentHash": "0001020304050607080900010203040506070809000102030405060708090102",
+      "paymentSecret": "1111111111111111111111111111111111111111111111111111111111111111",
+      "payee": "03e7156ae33b0a208d0744199163177e909e80176e55d97a2f221ede0f934dd9ad",
+      "descriptionHash": "3925b6f67e2c340036ed12093dd44e0368df1b6ea26c53dbe4811f58fd5db8c1",
+      "descriptionPreimage": "One piece of chocolate cake, one icecream cone, one pickle, one slice of swiss cheese, one slice of salami, one lollypop, one piece of cherry pie, one sausage, one cupcake, and one slice of watermelon",
+      "signedHash": "116fdb0f18352c886deb263f6466eb40e5e6518b80231a1f9df86088bfa48043",
+      "summary": "On mainnet, with fallback (P2TR) address bc1pptdvg0d2nj99568qn6ssdy4cygnwuxgw2ukmnwgwz7jpqjz2kszse2s3lm"
+    },
+    {
+      "id": "pico-amount-one-week",
+      "invoice": "lnbc9678785340p1pwmna7lpp5gc3xfm08u9qy06djf8dfflhugl6p7lgza6dsjxq454gxhj9t7a0sd8dgfkx7cmtwd68yetpd5s9xar0wfjn5gpc8qhrsdfq24f5ggrxdaezqsnvda3kkum5wfjkzmfqf3jkgem9wgsyuctwdus9xgrcyqcjcgpzgfskx6eqf9hzqnteypzxz7fzypfhg6trddjhygrcyqezcgpzfysywmm5ypxxjemgw3hxjmn8yptk7untd9hxwg3q2d6xjcmtv4ezq7pqxgsxzmnyyqcjqmt0wfjjq6t5v4khxsp5zyg3zyg3zyg3zyg3zyg3zyg3zyg3zyg3zyg3zyg3zyg3zyg3zygsxqyjw5qcqp2rzjq0gxwkzc8w6323m55m4jyxcjwmy7stt9hwkwe2qxmy8zpsgg7jcuwz87fcqqeuqqqyqqqqlgqqqqn3qq9q9qrsgqrvgkpnmps664wgkp43l22qsgdw4ve24aca4nymnxddlnp8vh9v2sdxlu5ywdxefsfvm0fq3sesf08uf6q9a2ke0hc9j6z6wlxg5z5kqpu2v9wz",
+      "hrp": "lnbc9678785340p",
+      "amountMsat": "967878534",
+      "timestamp": 1572468703,
+      "expirySeconds": 604800,
+      "minFinalCltvExpiryDelta": 10,
+      "paymentHash": "462264ede7e14047e9b249da94fefc47f41f7d02ee9b091815a5506bc8abf75f",
+      "paymentSecret": "1111111111111111111111111111111111111111111111111111111111111111",
+      "payee": null,
+      "description": "Blockstream Store: 88.85 USD for Blockstream Ledger Nano S x 1, \"Back In My Day\" Sticker x 2, \"I Got Lightning Working\" Sticker x 2 and 1 more items",
+      "summary": "Please send 0.00967878534 BTC for a list of items within one week, amount in pico-BTC"
+    },
+    {
+      "id": "coffee-beans-features",
+      "invoice": "lnbc25m1pvjluezpp5qqqsyqcyq5rqwzqfqqqsyqcyq5rqwzqfqqqsyqcyq5rqwzqfqypqdq5vdhkven9v5sxyetpdeessp5zyg3zyg3zyg3zyg3zyg3zyg3zyg3zyg3zyg3zyg3zyg3zyg3zygs9q5sqqqqqqqqqqqqqqqqsgq2a25dxl5hrntdtn6zvydt7d66hyzsyhqs4wdynavys42xgl6sgx9c4g7me86a27t07mdtfry458rtjr0v92cnmswpsjscgt2vcse3sgpz3uapa",
+      "hrp": "lnbc25m",
+      "amountMsat": "2500000000",
+      "timestamp": 1496314658,
+      "expirySeconds": 3600,
+      "minFinalCltvExpiryDelta": 18,
+      "paymentHash": "0001020304050607080900010203040506070809000102030405060708090102",
+      "paymentSecret": "1111111111111111111111111111111111111111111111111111111111111111",
+      "payee": "03e7156ae33b0a208d0744199163177e909e80176e55d97a2f221ede0f934dd9ad",
+      "description": "coffee beans",
+      "summary": "Please send $30 for coffee beans to the same peer, which supports features 8, 14 and 99, using secret 0x1111111111111111111111111111111111111111111111111111111111111111"
+    },
+    {
+      "id": "upper-case",
+      "invoice": "LNBC25M1PVJLUEZPP5QQQSYQCYQ5RQWZQFQQQSYQCYQ5RQWZQFQQQSYQCYQ5RQWZQFQYPQDQ5VDHKVEN9V5SXYETPDEESSP5ZYG3ZYG3ZYG3ZYG3ZYG3ZYG3ZYG3ZYG3ZYG3ZYG3ZYG3ZYG3ZYGS9Q5SQQQQQQQQQQQQQQQQSGQ2A25DXL5HRNTDTN6ZVYDT7D66HYZSYHQS4WDYNAVYS42XGL6SGX9C4G7ME86A27T07MDTFRY458RTJR0V92CNMSWPSJSCGT2VCSE3SGPZ3UAPA",
+      "hrp": "lnbc25m",
+      "amountMsat": "2500000000",
+      "timestamp": 1496314658,
+      "expirySeconds": 3600,
+      "minFinalCltvExpiryDelta": 18,
+      "paymentHash": "0001020304050607080900010203040506070809000102030405060708090102",
+      "paymentSecret": "1111111111111111111111111111111111111111111111111111111111111111",
+      "payee": "03e7156ae33b0a208d0744199163177e909e80176e55d97a2f221ede0f934dd9ad",
+      "description": "coffee beans",
+      "summary": "Same, but all upper case"
+    },
+    {
+      "id": "unknown-fields-ignored",
+      "invoice": "lnbc25m1pvjluezpp5qqqsyqcyq5rqwzqfqqqsyqcyq5rqwzqfqqqsyqcyq5rqwzqfqypqdq5vdhkven9v5sxyetpdeessp5zyg3zyg3zyg3zyg3zyg3zyg3zyg3zyg3zyg3zyg3zyg3zyg3zygs9q5sqqqqqqqqqqqqqqqqsgq2qrqqqfppnqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqcsenjd934c02h7v9deyju0t43ye2y38nd2h2wr0ykzlqs7v873jkvvg36kfwwmp9lftrn8a3gp4ax52zpvyc7quffgjjj7avx7we9zcp3dce9d",
+      "hrp": "lnbc25m",
+      "amountMsat": "2500000000",
+      "timestamp": 1496314658,
+      "expirySeconds": 3600,
+      "minFinalCltvExpiryDelta": 18,
+      "paymentHash": "0001020304050607080900010203040506070809000102030405060708090102",
+      "paymentSecret": "1111111111111111111111111111111111111111111111111111111111111111",
+      "payee": "03e7156ae33b0a208d0744199163177e909e80176e55d97a2f221ede0f934dd9ad",
+      "description": "coffee beans",
+      "summary": "Same, but including fields which must be ignored"
+    },
+    {
+      "id": "payment-metadata",
+      "invoice": "lnbc10m1pvjluezpp5qqqsyqcyq5rqwzqfqqqsyqcyq5rqwzqfqqqsyqcyq5rqwzqfqypqdp9wpshjmt9de6zqmt9w3skgct5vysxjmnnd9jx2mq8q8a04uqsp5zyg3zyg3zyg3zyg3zyg3zyg3zyg3zyg3zyg3zyg3zyg3zyg3zygs9q2gqqqqqqsgq7hf8he7ecf7n4ffphs6awl9t6676rrclv9ckg3d3ncn7fct63p6s365duk5wrk202cfy3aj5xnnp5gs3vrdvruverwwq7yzhkf5a3xqpd05wjc",
+      "hrp": "lnbc10m",
+      "amountMsat": "1000000000",
+      "timestamp": 1496314658,
+      "expirySeconds": 3600,
+      "minFinalCltvExpiryDelta": 18,
+      "paymentHash": "0001020304050607080900010203040506070809000102030405060708090102",
+      "paymentSecret": "1111111111111111111111111111111111111111111111111111111111111111",
+      "payee": "03e7156ae33b0a208d0744199163177e909e80176e55d97a2f221ede0f934dd9ad",
+      "description": "payment metadata inside",
+      "summary": "Please send 0.01 BTC with payment metadata 0x01fafaf0"
+    },
+    {
+      "id": "high-s-signature-recovered",
+      "invoice": "lnbc1pvjluezsp5zyg3zyg3zyg3zyg3zyg3zyg3zyg3zyg3zyg3zyg3zyg3zyg3zygspp5qqqsyqcyq5rqwzqfqqqsyqcyq5rqwzqfqqqsyqcyq5rqwzqfqypqdpl2pkx2ctnv5sxxmmwwd5kgetjypeh2ursdae8g6twvus8g6rfwvs8qun0dfjkxaq9qrsgq357wnc5r2ueh7ck6q93dj32dlqnls087fxdwk8qakdyafkq3yap2r09nt4ndd0unm3z9u5t48y6ucv4r5sg7lk98c77ctvjczkspk5qprc90gx",
+      "hrp": "lnbc",
+      "amountMsat": null,
+      "timestamp": 1496314658,
+      "expirySeconds": 3600,
+      "minFinalCltvExpiryDelta": 18,
+      "paymentHash": "0001020304050607080900010203040506070809000102030405060708090102",
+      "paymentSecret": "1111111111111111111111111111111111111111111111111111111111111111",
+      "payee": null,
+      "description": "Please consider supporting this project",
+      "signedHash": "6daf4d488be41ce7cbb487cab1ef2975e5efcea879b20d421f0ef86b07cbb987",
+      "summary": "Public-key recovery with high-S signature"
+    }
+  ],
+  "invalid": [
+    {
+      "id": "invalid-1",
+      "invoice": "lnbc25m1pvjluezpp5qqqsyqcyq5rqwzqfqqqsyqcyq5rqwzqfqqqsyqcyq5rqwzqfqypqdq5vdhkven9v5sxyetpdeessp5zyg3zyg3zyg3zyg3zyg3zyg3zyg3zyg3zyg3zyg3zyg3zyg3zygs9q4psqqqqqqqqqqqqqqqqsgqtqyx5vggfcsll4wu246hz02kp85x4katwsk9639we5n5yngc3yhqkm35jnjw4len8vrnqnf5ejh0mzj9n3vz2px97evektfm2l6wqccp3y7372",
+      "reason": "an unknown even feature bit (100)",
+      "summary": "Same, but adding invalid unknown feature 100"
+    },
+    {
+      "id": "invalid-2",
+      "invoice": "lnbc25m1pvjluezpp5qqqsyqcyq5rqwzqfqqqsyqcyq5rqwzqfqqqsyqcyq5rqwzqfqypqdq5vdhkven9v5sxyetpdeessp5zyg3zyg3zyg3zyg3zyg3zyg3zyg3zyg3zyg3zyg3zyg3zyg3zygs9q5sqqqqqqqqqqqqqqqqsgqnp5qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqf9dt6rzhc3ynq3u7axf4xc3zaw3fy2kyqal6n86nh5j3lhgcutdjzhvswudd5l8ay9acgrrpd2e6vw9sdqxq6dzq983sgt7dpxk5wacqacdc2y",
+      "reason": "an n field of 52 words, not 53, which a reader must refuse, not skip",
+      "summary": "Same, but with an `n` field of invalid length"
+    },
+    {
+      "id": "invalid-3",
+      "invoice": "lnbc25m1pvjluezdq5vdhkven9v5sxyetpdeessp5zyg3zyg3zyg3zyg3zyg3zyg3zyg3zyg3zyg3zyg3zyg3zyg3zygs9q5sqqqqqqqqqqqqqqqqsgqjy08jd52dtj25pefkh0enc54lxtjtr8wnum2msrq2d8uztp9vhhpccq93ljpff0kkjgzkzcp2czlyenjphf6upazjlc8uxw7za0ynusqrfhg8u",
+      "reason": "no p field",
+      "summary": "Missing required `p` field"
+    },
+    {
+      "id": "invalid-4",
+      "invoice": "lnbc1pvjluezpp5qqqsyqcyq5rqwzqfqqqsyqcyq5rqwzqfqqqsyqcyq5rqwzqfqypqpp5lllllllllllllllllllllllllllllllllllllllllllllllllllsdpyv36hqmrfvdshgefqwpshjmt9de6zq6rpwd5qsp5zyg3zyg3zyg3zyg3zyg3zyg3zyg3zyg3zyg3zyg3zyg3zyg3zygs9g3f93cqturay6zk2fyfcmeflphlzew9wfq0n5nf9hqnlwxthtzqcljcuurljyd2vngkya5hndakf33ghly97qm5nc3umj7jep22nfsq3nr0w8",
+      "reason": "two different p fields",
+      "summary": "Two distinct p fields in an otherwise valid invoice"
+    },
+    {
+      "id": "invalid-5",
+      "invoice": "lnbc1pvjluezpp5qqqsyqcyq5rqwzqfqqqsyqcyq5rqwzqfqqqsyqcyq5rqwzqfqypqpp5qqqsyqcyq5rqwzqfqqqsyqcyq5rqwzqfqqqsyqcyq5rqwzqfqypqdpyv36hqmrfvdshgefqwpshjmt9de6zq6rpwd5qsp5zyg3zyg3zyg3zyg3zyg3zyg3zyg3zyg3zyg3zyg3zyg3zyg3zygs29wywgsx0wpv9t045f683nj97nnjk55wt0exe3eassl6smx60nk9hlaae8vhe0hwv25s6fthcwqkxsw2hpjeptxz7xujtexa3l8jrkcqyn037r",
+      "reason": "the same p field twice",
+      "summary": "The same p field twice in an otherwise valid invoice"
+    },
+    {
+      "id": "invalid-6",
+      "invoice": "lnbc25m1pvjluezpp5qqqsyqcyq5rqwzqfqqqsyqcyq5rqwzqfqqqsyqcyq5rqwzqfqypqdq5vdhkven9v5sxyetpdeessp5zyg3zyg3zyg3zyg3zyg3zyg3zyg3zyg3zyg3zyg3zyg3zyg3zygssp5yg3zyg3zyg3zyg3zyg3zyg3zyg3zyg3zyg3zyg3zyg3zyg3zyg3q9q5sqqqqqqqqqqqqqqqqsgqy23f0q2mhf0mnhfesz2lt3j9n8negrgr2a7wd554fppeqnvwz9749j2zmp2jd2sfvn3lzlajhalyxlv2h6ccs6p3yg7wg43y22cazccp5vkkte",
+      "reason": "two different s fields",
+      "summary": "Two distinct s fields in an otherwise valid invoice"
+    },
+    {
+      "id": "invalid-7",
+      "invoice": "lnbc2500u1pvjluezpp5qqqsyqcyq5rqwzqfqqqsyqcyq5rqwzqfqqqsyqcyq5rqwzqfqypqdpquwpc4curk03c9wlrswe78q4eyqc7d8d0xqzpuyk0sg5g70me25alkluzd2x62aysf2pyy8edtjeevuv4p2d5p76r4zkmneet7uvyakky2zr4cusd45tftc9c5fh0nnqpnl2jfll544esqchsrnt",
+      "reason": "a bech32 checksum that does not match",
+      "summary": "Bech32 checksum is invalid"
+    },
+    {
+      "id": "invalid-8",
+      "invoice": "pvjluezpp5qqqsyqcyq5rqwzqfqqqsyqcyq5rqwzqfqqqsyqcyq5rqwzqfqypqdpquwpc4curk03c9wlrswe78q4eyqc7d8d0xqzpuyk0sg5g70me25alkluzd2x62aysf2pyy8edtjeevuv4p2d5p76r4zkmneet7uvyakky2zr4cusd45tftc9c5fh0nnqpnl2jfll544esqchsrny",
+      "reason": "no separator",
+      "summary": "Malformed bech32 string (no 1)"
+    },
+    {
+      "id": "invalid-9",
+      "invoice": "LNBC2500u1pvjluezpp5qqqsyqcyq5rqwzqfqqqsyqcyq5rqwzqfqqqsyqcyq5rqwzqfqypqdpquwpc4curk03c9wlrswe78q4eyqc7d8d0xqzpuyk0sg5g70me25alkluzd2x62aysf2pyy8edtjeevuv4p2d5p76r4zkmneet7uvyakky2zr4cusd45tftc9c5fh0nnqpnl2jfll544esqchsrny",
+      "reason": "mixed upper and lower case",
+      "summary": "Malformed bech32 string (mixed case)"
+    },
+    {
+      "id": "invalid-10",
+      "invoice": "lnbc2500u1pvjluezpp5qqqsyqcyq5rqwzqfqqqsyqcyq5rqwzqfqqqsyqcyq5rqwzqfqypqdq5xysxxatsyp3k7enxv4jsxqzpusp5zyg3zyg3zyg3zyg3zyg3zyg3zyg3zyg3zyg3zyg3zyg3zyg3zygs9qrsgqwgt7mcn5yqw3yx0w94pswkpq6j9uh6xfqqqtsk4tnarugeektd4hg5975x9am52rz4qskukxdmjemg92vvqz8nvmsye63r5ykel43pgz7zq0g2",
+      "reason": "a signature that recovers no public key",
+      "summary": "Signature is not recoverable"
+    },
+    {
+      "id": "invalid-11",
+      "invoice": "lnbc1pvjluezpp5qqqsyqcyq5rqwzqfqqqsyqcyq5rqwzqfqqqsyqcyq5rqwzqfqypqdpl2pkx2ctnv5sxxmmwwd5kgetjypeh2ursdae8g6na6hlh",
+      "reason": "a string too short to hold a signature",
+      "summary": "String is too short"
+    },
+    {
+      "id": "invalid-12",
+      "invoice": "lnbc2500x1pvjluezpp5qqqsyqcyq5rqwzqfqqqsyqcyq5rqwzqfqqqsyqcyq5rqwzqfqypqdq5xysxxatsyp3k7enxv4jsxqzpusp5zyg3zyg3zyg3zyg3zyg3zyg3zyg3zyg3zyg3zyg3zyg3zyg3zygs9qrsgqrrzc4cvfue4zp3hggxp47ag7xnrlr8vgcmkjxk3j5jqethnumgkpqp23z9jclu3v0a7e0aruz366e9wqdykw6dxhdzcjjhldxq0w6wgqcnu43j",
+      "reason": "the multiplier x, which is not defined",
+      "summary": "Invalid multiplier"
+    },
+    {
+      "id": "invalid-13",
+      "invoice": "lnbc2500000001p1pvjluezpp5qqqsyqcyq5rqwzqfqqqsyqcyq5rqwzqfqqqsyqcyq5rqwzqfqypqdq5xysxxatsyp3k7enxv4jsxqzpusp5zyg3zyg3zyg3zyg3zyg3zyg3zyg3zyg3zyg3zyg3zyg3zyg3zygs9qrsgq0lzc236j96a95uv0m3umg28gclm5lqxtqqwk32uuk4k6673k6n5kfvx3d2h8s295fad45fdhmusm8sjudfhlf6dcsxmfvkeywmjdkxcp99202x",
+      "reason": "an amount of a pico-bitcoin unit not ending in 0, which is under a millisatoshi",
+      "summary": "Invalid sub-millisatoshi precision"
+    },
+    {
+      "id": "invalid-14",
+      "invoice": "lnbc20m1pvjluezpp5qqqsyqcyq5rqwzqfqqqsyqcyq5rqwzqfqqqsyqcyq5rqwzqfqypqhp58yjmdan79s6qqdhdzgynm4zwqd5d7xmw5fk98klysy043l2ahrqs9qrsgq7ea976txfraylvgzuxs8kgcw23ezlrszfnh8r6qtfpr6cxga50aj6txm9rxrydzd06dfeawfk6swupvz4erwnyutnjq7x39ymw6j38gp49qdkj",
+      "reason": "no s field",
+      "summary": "Missing required `s` field"
+    },
+    {
+      "id": "invalid-15",
+      "invoice": "lnbc25m1p70xwfzpp5qqqsyqcyq5rqwzqfqqqsyqcyq5rqwzqfqqqsyqcyq5rqwzqfqypqdpl2pkx2ctnv5sxxmmwwd5kgetjypeh2ursdae8g6twvus8g6rfwvs8qun0dfjkxaqnp4q0n326hr8v9zprg8gsvezcch06gfaqqhde2aj730yg0durunfhv66sp5zyg3zyg3zyg3zyg3zyg3zyg3zyg3zyg3zyg3zyg3zyg3zyg3zygs9qrsgqsp5zyg3zyg3zyg3zyg3zyg3zyg3zyg3zyg3zyg3zyg3zyg3zyg3zygsp5cfzp9ugllvk03rltd6hvndxj26ux6gcxc5azyxk060rj9tzghct5zvjlps76gx8wpq5yuu79688k8gnm2c0al6v608s96l0xzrrlqqwnzxmu",
+      "reason": "a high-S signature with an n field",
+      "summary": "Non canonical signature (high-S) with 'n' field defined"
+    }
+  ],
+  "amounts": [
+    {
+      "hrp": "lnbc",
+      "network": "bitcoin",
+      "amountMsat": null
+    },
+    {
+      "hrp": "lnbc1",
+      "network": "bitcoin",
+      "amountMsat": "100000000000"
+    },
+    {
+      "hrp": "lnbc2500u",
+      "network": "bitcoin",
+      "amountMsat": "250000000"
+    },
+    {
+      "hrp": "lnbc20m",
+      "network": "bitcoin",
+      "amountMsat": "2000000000"
+    },
+    {
+      "hrp": "lnbc10n",
+      "network": "bitcoin",
+      "amountMsat": "1000"
+    },
+    {
+      "hrp": "lnbc10p",
+      "network": "bitcoin",
+      "amountMsat": "1"
+    },
+    {
+      "hrp": "lnbc9678785340p",
+      "network": "bitcoin",
+      "amountMsat": "967878534"
+    },
+    {
+      "hrp": "lntb1500n",
+      "network": "testnet",
+      "amountMsat": "150000"
+    },
+    {
+      "hrp": "lntbs15m",
+      "network": "signet",
+      "amountMsat": "1500000000"
+    },
+    {
+      "hrp": "lnbcrt1u",
+      "network": "regtest",
+      "amountMsat": "100000"
+    },
+    {
+      "hrp": "lnbcrt",
+      "network": "regtest",
+      "amountMsat": null
+    }
+  ],
+  "badAmounts": [
+    {
+      "hrp": "lnbc0",
+      "reason": "a zero amount"
+    },
+    {
+      "hrp": "lnbc01m",
+      "reason": "a leading zero"
+    },
+    {
+      "hrp": "lnbc2500x",
+      "reason": "an unknown multiplier"
+    },
+    {
+      "hrp": "lnbc2500000001p",
+      "reason": "a pico amount that is not a multiple of ten"
+    },
+    {
+      "hrp": "lnbc5p",
+      "reason": "a pico amount under a millisatoshi"
+    },
+    {
+      "hrp": "lnbcm",
+      "reason": "a multiplier with no amount"
+    },
+    {
+      "hrp": "lnbc1mu",
+      "reason": "two multipliers"
+    },
+    {
+      "hrp": "lnbc1.5m",
+      "reason": "a decimal point"
+    },
+    {
+      "hrp": "lnxx1m",
+      "reason": "a currency that is not defined"
+    },
+    {
+      "hrp": "lnbtc1m",
+      "reason": "a currency that is not defined"
+    },
+    {
+      "hrp": "ln",
+      "reason": "no currency"
+    },
+    {
+      "hrp": "bc1m",
+      "reason": "no ln"
+    },
+    {
+      "hrp": "lnbc99999999999999999999",
+      "reason": "an amount of more than 18 digits"
+    }
+  ]
+}

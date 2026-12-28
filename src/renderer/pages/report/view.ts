@@ -1,8 +1,9 @@
 // Draws the report form once and keeps it in step with the state. The form is built a single time, so typing in
 // it is never interrupted by a redraw; only the parts that depend on the state are updated when it changes.
 import { h, replaceChildren } from '../shared/dom.js'
+import { DIAGNOSTICS_HINT } from './hint-words.js'
 import { ReportState } from './state.js'
-import type { CrashRow, SentRow, TestKind } from './state.js'
+import type { CrashRow, ProblemRow, SentRow, TestKind } from './state.js'
 
 const KIND_TEXT: Readonly<Record<string, string>> = {
   'main-error': 'The browser stopped on an error',
@@ -37,6 +38,10 @@ function crashLabel (row: CrashRow): string {
   return `${KIND_TEXT[row.kind] ?? row.kind}: ${row.process}, ${row.reason}, ${when(row.at)}${reported}`
 }
 
+function problemLabel (row: ProblemRow): string {
+  return `${row.summary} (${row.area}, ${when(row.lastAt)}${row.count > 1 ? `, ${row.count} times` : ''})`
+}
+
 function formatSize (bytes: number): string {
   return bytes < 1024 * 1024 ? `${Math.max(1, Math.round(bytes / 1024))} KB` : `${(bytes / 1048576).toFixed(1)} MB`
 }
@@ -50,28 +55,38 @@ interface Box {
   readonly row: HTMLElement
   readonly input: HTMLInputElement
   readonly label: HTMLElement
+  readonly hint: HTMLElement
 }
 
-function box (id: string, text: string, hint: string | null): Box {
+function box (id: string, text: string, hint: string): Box {
   const input = h('input', { type: 'checkbox', id })
   const label = h('span', { textContent: text })
-  const row = h('label', { className: 'check include' }, input, h('span', { className: 'include-text' }, label, hint === null ? null : h('span', { className: 'hint', textContent: hint })))
-  return { row, input, label }
+  const note = h('span', { className: 'hint', textContent: hint })
+  const row = h('label', { className: 'check include' }, input, h('span', { className: 'include-text' }, label, note))
+  return { row, input, label, hint: note }
+}
+
+/** An option of the problem list: `kind` says which list its id belongs to, since the two are told apart by where they sit and not by their values. */
+function choice (kind: 'crash' | 'problem', id: string, text: string): HTMLOptionElement {
+  const option = h('option', { value: id, textContent: text })
+  option.dataset['kind'] = kind
+  return option
 }
 
 export function mountReport (root: HTMLElement, state: ReportState): void {
   const crashSelect = h('select', { className: 'select', id: 'report-crash' })
   const what = h('textarea', { className: 'textarea', id: 'report-what', rows: 6, placeholder: 'What were you doing, what did you expect, what happened instead?' })
   const contact = h('input', { className: 'text', id: 'report-contact', type: 'text', placeholder: 'An email address or a handle, if you want an answer' })
-  const diagnostics = box('report-diagnostics', 'Technical details', 'Versions, the computer and its graphics, the extensions installed, how many connections each app has open, how often the network service restarted, how many cookies were kept in step between tunnelled and normal browsing (a count, never a cookie), settings that are switches or choices, the crashes recorded here, and why .eth names do or do not open (states, codes and counts, never which names). No page addresses and nothing you typed.')
+  const diagnosticsHint = DIAGNOSTICS_HINT
+  const diagnostics = box('report-diagnostics', 'Technical details', diagnosticsHint)
   const log = box('report-log', 'Recent log', 'The last lines Orivon wrote about what it was doing. A line can name a page or a file Orivon was working with. Your home folder is replaced by ~.')
   const page = box('report-page', 'The crashed page\'s address', 'Which page was open in the tab that crashed.')
   const dump = box('report-dump', 'The crash dump', 'A memory snapshot of the crashed process. It may hold fragments of pages that were open.')
-  const includes = h('div', { className: 'includes' }, diagnostics.row, log.row, page.row, dump.row)
+  const details = h('div', { id: 'report-details' })
+  const includes = h('div', { className: 'includes' }, diagnostics.row, log.row, page.row, dump.row, details)
   const raw = h('pre', { className: 'raw-body', id: 'report-preview', tabIndex: 0, textContent: '' })
   const rawSize = h('span', { className: 'hint', id: 'report-size' })
-  const ethList = h('ul', { className: 'eth-words' })
-  const ethWords = h('div', { id: 'report-eth', hidden: true }, h('p', { className: 'hint', textContent: 'About .eth names, in plain words:' }), ethList)
+  const plainWords = h('div', { id: 'report-plain', hidden: true })
   const copyButton = h('button', { className: 'btn', type: 'button', id: 'report-copy', textContent: 'Copy as text' })
   const sendButton = h('button', { className: 'btn primary', type: 'button', id: 'report-send', textContent: 'Send report' })
   const status = h('div', { role: 'status', id: 'report-status' })
@@ -81,7 +96,12 @@ export function mountReport (root: HTMLElement, state: ReportState): void {
 
   const fieldOf = (label: string, control: HTMLElement, hint?: string): HTMLElement => h('label', { className: 'field' }, h('span', { textContent: label }), control, hint === undefined ? null : h('span', { className: 'hint', textContent: hint }))
 
-  crashSelect.addEventListener('change', () => { state.set({ crashId: crashSelect.value === '' ? null : crashSelect.value }) })
+  crashSelect.addEventListener('change', () => {
+    const id = crashSelect.value
+    if (id === '') state.set({ crashId: null, problemId: null })
+    else if (crashSelect.selectedOptions[0]?.dataset['kind'] === 'problem') state.set({ problemId: id })
+    else state.set({ crashId: id })
+  })
   what.addEventListener('input', () => { state.set({ description: what.value }) })
   contact.addEventListener('input', () => { state.set({ contact: contact.value }) })
   diagnostics.input.addEventListener('change', () => { state.set({ diagnostics: diagnostics.input.checked }) })
@@ -118,7 +138,7 @@ export function mountReport (root: HTMLElement, state: ReportState): void {
       h('div', { className: 'field' }, h('span', { textContent: 'What to include' }), includes)),
     h('details', { className: 'raw', id: 'report-whole' },
       h('summary', { textContent: 'Show the whole report' }),
-      ethWords,
+      plainWords,
       h('div', { className: 'raw-head' }, rawSize),
       raw),
     h('div', { className: 'actions' }, copyButton, sendButton),
@@ -174,21 +194,31 @@ export function mountReport (root: HTMLElement, state: ReportState): void {
 
   let drawnSent = ''
   let shownOutcome: unknown = null
-  let drawnCrashes = ''
+  let drawnChoices = ''
+  let drawnDetails = ''
+  /** A box and the text it adds, for each integration that offers one. Drawn again only when the list changes, so a tick is never undone by a redraw. */
+  let detailRows: ReadonlyArray<{ readonly id: string, readonly row: HTMLElement, readonly input: HTMLInputElement, readonly shown: HTMLElement }> = []
 
   function render (): void {
     const { info, choices, preview, outcome } = state
     loadError.hidden = !state.failed
     privateNote.hidden = info?.private !== true
-    const crashesKey = JSON.stringify(info?.crashes ?? [])
-    if (crashesKey !== drawnCrashes) {
-      drawnCrashes = crashesKey
-      replaceChildren(crashSelect, h('option', { value: '', textContent: 'Nothing in particular' }), ...(info?.crashes ?? []).map((row) => h('option', { value: row.id, textContent: crashLabel(row) })))
+    const choicesKey = JSON.stringify([info?.crashes ?? [], info?.problems ?? []])
+    if (choicesKey !== drawnChoices) {
+      drawnChoices = choicesKey
+      const noticed = info?.problems ?? []
+      const crashes = info?.crashes ?? []
+      replaceChildren(crashSelect,
+        h('option', { value: '', textContent: 'Nothing in particular' }),
+        noticed.length > 0 && h('optgroup', { label: 'Noticed this session' }, ...noticed.map((row) => choice('problem', row.id, problemLabel(row)))),
+        crashes.length > 0 && h('optgroup', { label: 'Crashes' }, ...crashes.map((row) => choice('crash', row.id, crashLabel(row)))))
     }
-    crashSelect.value = choices.crashId ?? ''
+    crashSelect.value = choices.problemId ?? choices.crashId ?? ''
     if (what.value !== choices.description) what.value = choices.description
+    if (contact.value !== choices.contact) contact.value = choices.contact
     if (info !== null) { what.maxLength = info.limits.description; contact.maxLength = info.limits.contact }
     diagnostics.input.checked = choices.diagnostics
+    diagnostics.hint.textContent = state.problem === undefined ? diagnosticsHint : `${diagnosticsHint} It marks the problem you chose: leave it unticked and the report does not say which problem it is about.`
     log.input.checked = choices.log
     const crash = state.crash
     page.row.hidden = crash === undefined || !crash.hasPage
@@ -196,9 +226,30 @@ export function mountReport (root: HTMLElement, state: ReportState): void {
     dump.row.hidden = crash === undefined || crash.dumpBytes === null
     dump.input.checked = choices.dump
     dump.label.textContent = crash?.dumpBytes == null ? 'The crash dump' : `The crash dump (${formatSize(crash.dumpBytes)})`
-    const eth = preview?.eth ?? []
-    ethWords.hidden = eth.length === 0
-    replaceChildren(ethList, ...eth.map((line) => h('li', { textContent: line })))
+    const offered = info?.details ?? []
+    const detailKey = JSON.stringify(offered)
+    if (detailKey !== drawnDetails) {
+      drawnDetails = detailKey
+      detailRows = offered.map(({ id, name }) => {
+        const tick = box(`report-detail-${id}`, `Details from ${name}`, 'What this integration would add, in its own words, under what you wrote. It is shown in full below before anything is sent.')
+        const shown = h('pre', { className: 'raw-body task-shown', id: `report-detail-text-${id}`, tabIndex: 0, hidden: true, textContent: '' })
+        tick.input.addEventListener('change', () => { state.set({ details: tick.input.checked ? [...state.choices.details, id] : state.choices.details.filter((each) => each !== id) }) })
+        return { id, row: tick.row, input: tick.input, shown }
+      })
+      replaceChildren(details, ...detailRows.flatMap((each) => [each.row, each.shown]))
+    }
+    for (const each of detailRows) {
+      each.input.checked = choices.details.includes(each.id)
+      const text = each.input.checked ? preview?.details?.find((block) => block.id === each.id)?.text ?? null : null
+      each.shown.hidden = text === null
+      each.shown.textContent = text ?? ''
+    }
+    const plain = preview?.plain ?? []
+    plainWords.hidden = plain.length === 0
+    replaceChildren(plainWords, ...plain.flatMap(({ title, lines }) => [
+      h('p', { className: 'hint', textContent: `${title}, in plain words:` }),
+      h('ul', { className: 'plain-words' }, ...lines.map((line) => h('li', { textContent: line })))
+    ]))
     raw.textContent = preview?.text ?? ''
     rawSize.textContent = preview === null ? '' : `${formatSize(preview.bytes)} as sent`
     sendButton.disabled = !state.canSend

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest'
-import { guardWorkerScripts, holdsWorkerScript, refusesWorkerScript, releaseWorkerScripts } from '../app-workers.js'
+import { guardsWorkerScripts, guardWorkerScripts, holdsWorkerScript, refusesWorkerScript, releaseWorkerScripts } from '../app-workers.js'
 
 // The service workers an allowed app that runs where websites run may have: only ones whose script the shell served.
 
@@ -75,5 +75,18 @@ describe('a script another origin\'s worker asked for', () => {
     expect(refusesWorkerScript(script({ initiatorOrigin: 'null' }))).toBe(true)
     expect(refusesWorkerScript(script({ initiatorOrigin: 'not an origin' }))).toBe(true)
     expect(refusesWorkerScript(script())).toBe(true)
+  })
+})
+
+describe('whether an origin is guarded', () => {
+  it('is true from the guard until the release, for the origin as the URL parser spells it, and for no other', () => {
+    expect(guardsWorkerScripts(APP)).toBe(false)
+    guardWorkerScripts(APP)
+    expect(guardsWorkerScripts(APP)).toBe(true)
+    expect(guardsWorkerScripts('https://Kept.ETH:443')).toBe(true)
+    expect(guardsWorkerScripts('https://other.eth')).toBe(false)
+    expect(guardsWorkerScripts('not an origin')).toBe(false)
+    releaseWorkerScripts(APP)
+    expect(guardsWorkerScripts(APP)).toBe(false)
   })
 })

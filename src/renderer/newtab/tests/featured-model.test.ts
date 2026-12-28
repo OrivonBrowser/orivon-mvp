@@ -2,8 +2,10 @@ import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { featuredProblems, featuredRow, heldEntries, NO_PREFS, readPrefs, tileForOutsider, type FeaturedEntry } from '../featured-model.js'
+import { iconUrl, SHARED_ICONS } from '../featured.js'
 
 const FOLDER = join(import.meta.dirname, '../featured')
+const MARKS = join(import.meta.dirname, '../../assets/integrations')
 const shipped = JSON.parse(readFileSync(join(FOLDER, 'featured.json'), 'utf8')) as FeaturedEntry[]
 
 const entry = (id: string, order: number, pinned = false): FeaturedEntry => ({ id, name: id.toUpperCase(), url: `ipfs://${id}.orivonstack.eth`, icon: null, pinned, order })
@@ -63,11 +65,27 @@ describe('readPrefs', () => {
 
 describe('the shipped Featured data', () => {
   it('is sound: unique slugs, Orivon addresses named by the id, icons that exist', () => {
-    expect(featuredProblems(shipped, (file) => existsSync(join(FOLDER, file)))).toEqual([])
+    expect(featuredProblems(shipped, (file) => existsSync(join(FOLDER, file)) || SHARED_ICONS.has(file))).toEqual([])
   })
 
-  it('names the five apps, in this order', () => {
-    expect(ids(featuredRow(shipped, NO_PREFS).tiles)).toEqual(['explore', 'webtorrent', 'asgardex', 'ledgerwallet', 'thelounge'])
+  it('draws a shared icon from the integrations\' marks and keeps no second copy of it', () => {
+    for (const file of SHARED_ICONS.keys()) {
+      expect(existsSync(join(MARKS, file)), `${file} is a mark of the integrations`).toBe(true)
+      expect(existsSync(join(FOLDER, file)), `${file} is not copied into featured/`).toBe(false)
+      expect(iconUrl(file)).toBe(SHARED_ICONS.get(file))
+    }
+    expect(iconUrl(null)).toBeNull()
+  })
+
+  it('takes an app at either name, and only under its own id', () => {
+    const at = (id: string, url: string): FeaturedEntry => ({ ...entry(id, 1), url })
+    const found = (entries: FeaturedEntry[]): string[] => featuredProblems(entries, () => true)
+    expect(found([at('store', 'ipfs://store.orivon.eth'), at('explore', 'ipfs://explore.orivonstack.eth')])).toEqual([])
+    expect(found([at('store', 'ipfs://other.orivon.eth')])).toEqual(['store: the url is not ipfs://store.orivonstack.eth or ipfs://store.orivon.eth'])
+  })
+
+  it('names the six apps, in this order', () => {
+    expect(ids(featuredRow(shipped, NO_PREFS).tiles)).toEqual(['explore', 'store', 'webtorrent', 'asgardex', 'ledgerwallet', 'thelounge'])
   })
 
   it('has no entry held back for lagging a security or funds fix', () => {
@@ -81,10 +99,10 @@ describe('the shipped Featured data', () => {
       { ...entry('Y', 3), icon: 'missing.png' }
     ]
     expect(featuredProblems(bad, () => false)).toEqual([
-      'x: the url is not ipfs://x.orivonstack.eth',
+      'x: the url is not ipfs://x.orivonstack.eth or ipfs://x.orivon.eth',
       'x: the id is used twice',
       'Y: the id is not a lowercase slug',
-      'Y: the url is not ipfs://Y.orivonstack.eth',
+      'Y: the url is not ipfs://Y.orivonstack.eth or ipfs://Y.orivon.eth',
       'Y: the icon missing.png is not in featured/'
     ])
   })

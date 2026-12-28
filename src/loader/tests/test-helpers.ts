@@ -193,6 +193,8 @@ export function memoryStorage (): MemoryStorage {
   const assets = new Map<string, Map<string, Uint8Array>>()
   const staged = new Map<string, Uint8Array>()
   let nextId = 0
+  let nextArea = 0
+  const areas = new Set<string>()
   const writeAsset = (origin: string, path: string, content: Uint8Array): void => {
     const forOrigin = assets.get(origin) ?? new Map<string, Uint8Array>()
     forOrigin.set(path, content)
@@ -202,11 +204,20 @@ export function memoryStorage (): MemoryStorage {
     pins,
     assets,
     staged,
-    clearStaging: vi.fn(async (origin: string) => {
-      for (const key of [...staged.keys()]) if (key.startsWith(`${origin} `)) staged.delete(key)
+    room: vi.fn(async () => Infinity),
+    beginStaging: vi.fn(async () => {
+      const area = `area-${String(nextArea++)}`
+      areas.add(area)
+      return area
     }),
-    openStaged: vi.fn(async (origin: string) => {
-      const id = `staged-${String(nextId++)}`
+    clearStaging: vi.fn(async (origin: string, area: string) => {
+      areas.delete(area)
+      for (const key of [...staged.keys()]) if (key.startsWith(`${origin} ${area}/`)) staged.delete(key)
+    }),
+    sweepStaging: vi.fn(async () => {}),
+    openStaged: vi.fn(async (origin: string, area: string) => {
+      if (!areas.has(area)) throw new Error('not a staging area this storage issued')
+      const id = `${area}/staged-${String(nextId++)}`
       const chunks: Uint8Array[] = []
       return {
         id,
@@ -214,6 +225,7 @@ export function memoryStorage (): MemoryStorage {
         close: async () => { staged.set(`${origin} ${id}`, concatBytes(chunks)) }
       }
     }),
+    discardStaged: vi.fn(async (origin: string, id: string) => { staged.delete(`${origin} ${id}`) }),
     readStaged: vi.fn(async (origin: string, id: string) => {
       const bytes = staged.get(`${origin} ${id}`)
       return bytes === undefined ? undefined : streamOf(bytes)
@@ -267,11 +279,13 @@ export function memoryStorage (): MemoryStorage {
     writeAsset: vi.fn(async (origin: string, path: string, content: Uint8Array) => { writeAsset(origin, path, content) }),
     pruneAssets: vi.fn(async (origin: string, keep: readonly string[]) => {
       const forOrigin = assets.get(origin)
-      if (forOrigin === undefined) return
+      if (forOrigin === undefined) return 0
       const keepSet = new Set(keep)
+      let removed = 0
       for (const path of forOrigin.keys()) {
-        if (!keepSet.has(path)) forOrigin.delete(path)
+        if (!keepSet.has(path) && forOrigin.delete(path)) removed += 1
       }
+      return removed
     }),
     // The two serve.ts-era methods, added alongside src/loader/serve/serve.ts --
     // matching the SAME never-throws, undefined-on-anything-else contract
@@ -286,6 +300,14 @@ export function memoryStorage (): MemoryStorage {
         }
       }
       return origins
+    }),
+    listPinned: vi.fn(async () => {
+      const records: PinRecord[] = []
+      for (const [origin, raw] of pins) {
+        const record = parsePinRecord(raw)
+        if (record !== null && appRootDirectoryName(record.origin) === appRootDirectoryName(origin)) records.push(record)
+      }
+      return records
     })
   }
 }

@@ -5,9 +5,10 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { LocalFileApps, installLocalFileApps } from '../../local-files/local-file-apps.js'
 import { addDeclinedCapability, clearDeclinedCapability, requestGrant } from '../request-grant.js'
 import type { PendingGrantRequests } from '../request-grant.js'
-import { APP, stubBroker } from '../../../broker/transport/tests/ipc.test-helpers.js'
+import { APP, stubBroker as emptyBroker } from '../../../broker/transport/tests/ipc.test-helpers.js'
 import type { BrokerCall } from '../../../broker/transport/tests/ipc.test-helpers.js'
 import { createBroker } from '../../../broker/index.js'
+import { integrationPrincipal } from '../../../broker/policy/principal.js'
 import type { Broker } from '../../../broker/broker-contracts.js'
 import { baseDeps, manifestWith } from '../../../broker/tests/index.test-helpers.js'
 
@@ -20,6 +21,9 @@ import { baseDeps, manifestWith } from '../../../broker/tests/index.test-helpers
 // assertions) and then once more against a REAL createBroker (index.ts) so
 // "a real, persisted grant" is not just a mocked promise resolving --
 // see the last describe block.
+
+/** A stub broker whose origin holds nothing. */
+const stubBroker: typeof emptyBroker = (calls, overrides) => emptyBroker(calls, { grants: async () => [], ...overrides })
 
 describe('requestGrant for a local file nobody let use Orivon permissions', () => {
   const FILE_KEY = 'file:///home/u/notes/app.html'
@@ -481,6 +485,32 @@ describe('requestGrant (real broker) -- proves a real, persisted grant', () => {
 
     const grants = await broker.app.grants(APP)
     expect(grants).toHaveLength(0)
+  })
+
+  // `tcp.router` is held by an integration alone. The loader refuses a site's manifest that declares it, and a manifest registered some other way (a test seam, an older record)
+  // still gets no router grant for a site from this door: no question, and nothing in the ledger.
+  it('refuses a site tcp.router with no question and no grant, though the manifest registered for it declares the ports', async () => {
+    const broker = realBroker()
+    await broker.registerApp(APP, manifestWith({ net: { tcp: { router: ['49152-65151'] } } }))
+    const consent = vi.fn(async () => true)
+
+    expect(await requestGrant(broker, consent, APP, { capability: 'tcp.router' })).toBe(false)
+    expect(await requestGrant(broker, consent, APP, { capability: 'tcp.router', patterns: ['50000'] })).toBe(false)
+
+    expect(consent).not.toHaveBeenCalled()
+    expect(await broker.app.grants(APP)).toHaveLength(0)
+  })
+
+  it('asks as for any capability when the asker is an integration whose declaration lists the ports', async () => {
+    const broker = realBroker()
+    const node = integrationPrincipal('https://nodes.example', 'node') ?? ''
+    await broker.registerApp(node, manifestWith({ net: { tcp: { router: ['49152-65151'] } } }))
+    const consent = vi.fn(async () => true)
+
+    expect(await requestGrant(broker, consent, node, { capability: 'tcp.router', patterns: ['50000'] })).toBe(true)
+
+    expect(consent).toHaveBeenCalledTimes(1)
+    expect(await broker.app.grants(node)).toMatchObject([{ capability: 'tcp.router', patterns: ['50000'] }])
   })
 
   // The full production shape for `id`, end to end through THIS function --

@@ -1,0 +1,337 @@
+{
+  "format": "orivon-standard/1",
+  "code": "BTC_NET_0_1",
+  "kind": "network-node",
+  "nodeKind": "chain",
+  "title": "Bitcoin network",
+  "waitWords": "your Bitcoin node",
+  "description": "Read the Bitcoin chain, and send a transaction already signed.",
+  "profiles": {
+    "READONLY": [
+      "read"
+    ]
+  },
+  "groups": {
+    "read": {
+      "words": "Read your Bitcoin balances and history",
+      "risk": 2,
+      "section": "read",
+      "learns": "the addresses and transactions the site asks about",
+      "privacy": "the balance and history of the addresses the site asks about"
+    },
+    "broadcast": {
+      "words": "Send Bitcoin transactions you have signed",
+      "risk": 4,
+      "section": "write",
+      "learns": "the signed transaction, and so the addresses in it",
+      "privacy": "that you sent it, and what became of it"
+    }
+  },
+  "functions": {
+    "getUTXOs": {
+      "group": "read",
+      "args": [
+        {
+          "name": "address",
+          "type": {
+            "kind": "string",
+            "maxLength": 100
+          }
+        }
+      ],
+      "result": {
+        "kind": "array",
+        "items": {
+          "kind": "object",
+          "fields": {
+            "txid": {
+              "kind": "string",
+              "maxLength": 64
+            },
+            "index": {
+              "kind": "integer",
+              "min": 0,
+              "max": 4294967295
+            },
+            "sats": {
+              "kind": "integer",
+              "min": 0,
+              "max": 2100000000000000
+            },
+            "height": {
+              "kind": "nullable",
+              "of": {
+                "kind": "integer",
+                "min": 0,
+                "max": 100000000
+              }
+            }
+          }
+        },
+        "maxItems": 1000
+      },
+      "deadlineMs": 20000,
+      "effect": "network"
+    },
+    "getTransaction": {
+      "group": "read",
+      "args": [
+        {
+          "name": "txid",
+          "type": {
+            "kind": "string",
+            "maxLength": 64
+          }
+        }
+      ],
+      "result": {
+        "kind": "nullable",
+        "of": {
+          "kind": "object",
+          "fields": {
+            "raw": {
+              "kind": "bytes",
+              "maxBytes": 400000
+            },
+            "height": {
+              "kind": "nullable",
+              "of": {
+                "kind": "integer",
+                "min": 0,
+                "max": 100000000
+              }
+            },
+            "confirmations": {
+              "kind": "integer",
+              "min": 0,
+              "max": 100000000
+            }
+          }
+        }
+      },
+      "deadlineMs": 15000,
+      "effect": "network"
+    },
+    "getAddressHistory": {
+      "group": "read",
+      "args": [
+        {
+          "name": "address",
+          "type": {
+            "kind": "string",
+            "maxLength": 100
+          }
+        }
+      ],
+      "result": {
+        "kind": "array",
+        "items": {
+          "kind": "object",
+          "fields": {
+            "txid": {
+              "kind": "string",
+              "maxLength": 64
+            },
+            "height": {
+              "kind": "nullable",
+              "of": {
+                "kind": "integer",
+                "min": 0,
+                "max": 100000000
+              }
+            },
+            "sats": {
+              "kind": "integer",
+              "min": -2100000000000000,
+              "max": 2100000000000000
+            }
+          }
+        },
+        "maxItems": 1000
+      },
+      "deadlineMs": 20000,
+      "effect": "network"
+    },
+    "estimateFees": {
+      "group": "read",
+      "args": [],
+      "result": {
+        "kind": "object",
+        "fields": {
+          "fastest": {
+            "kind": "number"
+          },
+          "fast": {
+            "kind": "number"
+          },
+          "normal": {
+            "kind": "number"
+          },
+          "economy": {
+            "kind": "number"
+          }
+        }
+      },
+      "deadlineMs": 10000,
+      "effect": "network"
+    },
+    "getBlockHeight": {
+      "group": "read",
+      "args": [],
+      "result": {
+        "kind": "integer",
+        "min": 0,
+        "max": 100000000
+      },
+      "deadlineMs": 10000,
+      "effect": "network"
+    },
+    "getOutspend": {
+      "group": "read",
+      "args": [
+        {
+          "name": "txid",
+          "type": {
+            "kind": "string",
+            "maxLength": 64
+          }
+        },
+        {
+          "name": "index",
+          "type": {
+            "kind": "integer",
+            "min": 0,
+            "max": 4294967295
+          }
+        }
+      ],
+      "result": {
+        "kind": "nullable",
+        "of": {
+          "kind": "object",
+          "fields": {
+            "spent": {
+              "kind": "boolean"
+            },
+            "txid": {
+              "kind": "nullable",
+              "of": {
+                "kind": "string",
+                "maxLength": 64
+              }
+            },
+            "height": {
+              "kind": "nullable",
+              "of": {
+                "kind": "integer",
+                "min": 0,
+                "max": 100000000
+              }
+            },
+            "confirmations": {
+              "kind": "integer",
+              "min": 0,
+              "max": 100000000
+            }
+          }
+        }
+      },
+      "deadlineMs": 15000,
+      "effect": "network"
+    },
+    "addressActivity": {
+      "group": "read",
+      "args": [
+        {
+          "name": "address",
+          "type": {
+            "kind": "string",
+            "maxLength": 100
+          }
+        },
+        {
+          "name": "sinceHeight",
+          "type": {
+            "kind": "integer",
+            "min": 0,
+            "max": 100000000
+          }
+        }
+      ],
+      "result": {
+        "kind": "array",
+        "items": {
+          "kind": "object",
+          "fields": {
+            "txid": {
+              "kind": "string",
+              "maxLength": 64
+            },
+            "height": {
+              "kind": "nullable",
+              "of": {
+                "kind": "integer",
+                "min": 0,
+                "max": 100000000
+              }
+            }
+          }
+        },
+        "maxItems": 1000
+      },
+      "deadlineMs": 20000,
+      "effect": "network"
+    },
+    "broadcastTransaction": {
+      "group": "broadcast",
+      "args": [
+        {
+          "name": "transaction",
+          "type": {
+            "kind": "bytes",
+            "maxBytes": 400000
+          }
+        }
+      ],
+      "result": {
+        "kind": "string",
+        "maxLength": 64
+      },
+      "deadlineMs": 30000,
+      "effect": "network"
+    }
+  },
+  "behaviour": {
+    "text": "Amounts are in satoshis and fee rates in satoshis per virtual byte. getUTXOs lists the unspent outputs of an address; getTransaction answers the raw transaction, the height of its block (null while unconfirmed) and its confirmations, or null when unknown; getAddressHistory lists the transactions touching an address with the net change to it; estimateFees answers the rate for confirmation within 1 (fastest), 3 (fast), 6 (normal) and 144 (economy) blocks; getBlockHeight answers the height of the best chain; getOutspend answers whether output `index` of a transaction is spent and, when it is, by which transaction, the height of the block that has that one (null while it is only in a mempool) and its confirmations, or null when the transaction is unknown; addressActivity lists the transactions touching an address from sinceHeight on, including unconfirmed ones, which is how a page follows an address by asking again. broadcastTransaction sends a signed transaction and answers its id, refusing bytes that are not a transaction with invalid. A READONLY profile keeps the read group.",
+    "vectors": [
+      {
+        "fn": "getBlockHeight",
+        "args": [],
+        "expect": {
+          "kind": "shape"
+        },
+        "live": true
+      },
+      {
+        "fn": "getUTXOs",
+        "args": [
+          "not an address"
+        ],
+        "expect": {
+          "kind": "error",
+          "code": "invalid"
+        }
+      },
+      {
+        "fn": "broadcastTransaction",
+        "args": [
+          "00"
+        ],
+        "expect": {
+          "kind": "error",
+          "code": "invalid"
+        }
+      }
+    ]
+  }
+}

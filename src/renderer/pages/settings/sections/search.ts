@@ -3,26 +3,27 @@ import type { Section } from '../model.js'
 export const search: Section = {
   id: 'search',
   title: 'Search',
-  intro: 'What you type in the address bar that is not an address is searched on the Web3 (sites on IPFS with ENS names) or on the Web2 (ordinary search engines). Each has its own engine.',
+  intro: 'What you type in the address bar that is not an address is searched on the Web3 (sites with Web3 names) or on the Web2 (ordinary search engines). Each has its own engine.',
   rows: [
     {
       id: 'search-mode',
       label: 'Address bar searches',
       help: 'You can also switch with the Web3 or Web2 button in the address bar while you type.',
-      keywords: ['web3', 'web2', 'mode', 'explore', 'ipfs', 'ens', 'address bar', 'omnibox', 'switch'],
+      keywords: ['web3', 'web2', 'mode', 'address bar', 'omnibox', 'switch'],
       control: { type: 'choice', key: 'search.mode' }
     },
     {
       id: 'search-web3-engine',
       label: 'Web3 search engine',
-      keywords: ['web3', 'explore', 'ipfs', 'ens', 'decentralised', 'address bar', 'omnibox'],
-      control: { type: 'choice', key: 'search.web3Engine' }
+      keywords: ['web3', 'decentralised', 'address bar', 'omnibox'],
+      keywordsFor: (state) => state.engines.web3Choices.map((choice) => choice.label),
+      control: { type: 'choice', key: 'search.web3Engine', options: (state) => state.engines.web3Choices }
     },
     {
       id: 'search-engine',
       label: 'Web2 search engine',
-      keywords: ['web2', 'duckduckgo', 'google', 'bing', 'brave', 'startpage', 'address bar', 'omnibox'],
-      control: { type: 'choice', key: 'search.engine' }
+      keywords: ['web2', 'address bar', 'omnibox'],
+      control: { type: 'choice', key: 'search.engine', options: (state) => state.engines.web2Choices }
     },
     {
       id: 'search-custom-url',
@@ -65,7 +66,8 @@ export const search: Section = {
       id: 'search-engines',
       label: 'Search a site from the address bar',
       help: 'Type a keyword and a space before what you are looking for, like "w solar eclipse", to search that site instead of the default engine.',
-      keywords: ['keyword', 'shortcut', 'custom search engine', 'site search', 'add search engine', 'wikipedia', 'youtube', 'github', 'openstreetmap', 'omnibox', 'address bar', 'default'],
+      keywords: ['keyword', 'shortcut', 'custom search engine', 'site search', 'add search engine', 'omnibox', 'address bar', 'default'],
+      keywordsFor: (state) => state.engines.engines.map((engine) => engine.name),
       control: { type: 'engines' },
       group: 'Site search and keywords'
     }

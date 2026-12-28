@@ -135,14 +135,13 @@ describe('an option that unbinds the name sends the call through the resolve-onc
   it.each([
     ['a wildcard grant', ['*:443']],
     ['a grant naming the host itself', ['rebind.example:443']]
-  ])('denies a name that resolves to a private address under %s, and never dials', async (_label, patterns) => {
+  ])('refuses a name that resolves to a private address under %s as a missing name, and never dials', async (_label, patterns) => {
     for (const privateAnswer of ['127.0.0.1', '192.168.1.1', '169.254.169.254']) {
       const { broker, calls } = await grantedBroker(patterns, { resolve: resolvesTo(['93.184.216.34', privateAnswer]) })
 
       const error = await rejection(broker.net.connectSecure(APP, { host: 'rebind.example', port: 443, rejectUnauthorized: false }))
 
-      expect(error.code).toBe('denied')
-      expect(error.platformCode).toBeUndefined()
+      expect([error.code, error.platformCode]).toEqual(['unreachable', 'net::ERR_NAME_NOT_RESOLVED'])
       expect(calls).toHaveLength(0)
     }
   })
@@ -201,5 +200,26 @@ describe('a replacement grant re-checks a live unbound socket by the address it 
 
     expect((await rejection(dropped.closed)).code).toBe('revoked')
     expect(keptClosed).toBe(false)
+  })
+})
+
+describe('a pfx bundle may carry a certificate the runtime will trust', () => {
+  const dialled = async (answers: readonly string[], patterns = ['api.example.com:443'], host = 'api.example.com'): Promise<SecureDialTarget | undefined> => {
+    const { broker, calls } = await grantedBroker(patterns, { resolve: resolvesTo(answers) })
+    await broker.net.connectSecure(APP, { host, port: 443, pfx: new Uint8Array([1]) })
+    return calls[0]?.target
+  }
+
+  it('dials a name whose answers pass the address check as any other', async () => {
+    expect(await dialled(['93.184.216.34'])).toEqual({ host: 'api.example.com', port: 443, addresses: ['93.184.216.34'] })
+  })
+
+  it('holds a private answer to the runtime\'s own roots', async () => {
+    expect(await dialled(['10.0.0.5'])).toEqual({ host: 'api.example.com', port: 443, addresses: ['10.0.0.5'], runtimeRootsOnly: true })
+  })
+
+  it('holds a private address literal to them too, unless the grant names it', async () => {
+    expect((await dialled([], ['*:443'], '93.184.216.34'))?.runtimeRootsOnly).toBeUndefined()
+    expect((await dialled([], ['10.0.0.5:443'], '10.0.0.5'))?.runtimeRootsOnly).toBeUndefined()
   })
 })

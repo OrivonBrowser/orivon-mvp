@@ -9,6 +9,7 @@ import { net } from 'electron'
 import type { App } from 'electron'
 import type { ShellInstaller } from '../shell/shell-installers.js'
 import { isDevEthName } from '../dev/eth-resolver.js'
+import { isFoundHost } from '../route/tunnel-domains-subsystem.js'
 import { requestSlot } from '../overlays/tab-slots.js'
 import { handlerWhileNeeded } from '../sessions/handler-while-needed.js'
 import { webRequestOwnerFor } from '../sessions/web-request-owner.js'
@@ -28,7 +29,6 @@ import type { Quad9Fallback } from './secure-dns-fallback.js'
 import type { SecureDnsValue } from './secure-dns.js'
 import { createNat64 } from '../../broker/adapters/nat64.js'
 import { createStorageAccessAsker } from './storage-access.js'
-import { announceNetworkReturn } from '../verifier/ethereum-signals.js'
 
 /** After the sign-in identity headers (order 0), before anything that must run last (RUN_LAST). */
 const PRIVACY_ORDER = 20
@@ -49,7 +49,6 @@ function quad9FallbackFor (app: App): Quad9Fallback {
     ask: async (timeoutMs) => await askQuad9(ownFetch(async (url, init) => await net.fetch(url, init)), timeoutMs),
     clearCaches: async () => { await Promise.all(websiteSessions().map(async (target) => { await target.clearHostResolverCache() })) },
     online: () => net.online,
-    reconnected: announceNetworkReturn,
     log: (line) => { console.log(line) },
     every: (task, ms) => {
       const timer = setInterval(task, ms)
@@ -95,6 +94,7 @@ export const installPrivacyNet: ShellInstaller = {
       exemptions: httpsState.exemptions,
       tracker,
       isDevHost: isDevEthName,
+      isFoundHost,
       loopDetected: (contents, from) => {
         try { sheets.show(contents, { from, host: new URL(from).hostname }) } catch (error) { console.error('[privacy] could not show the secure-connection warning:', error) }
       }

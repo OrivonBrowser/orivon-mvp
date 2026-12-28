@@ -1,27 +1,29 @@
 // The chooser: the accounts saved for the page's site, and for a sign-up form a strong password to use. It is
-// Orivon's own HTML and lists usernames, never a password. A login is named by an id that must belong to the
-// active tab's origin when the command runs, and the password is read in main and sent to the page's box only
-// while the page is still at that origin (`fill-login.ts`). Two defs share one handler: the popup under the
+// Orivon's own HTML and lists usernames and the name of the vault Account that holds each, never a password. A
+// login is named by the Account and the id the chooser itself listed, and only such a pair is ever filled; the
+// password is read in main from that Account for the active tab's origin and sent to the page's box only while
+// the page is still at that origin (`fill-login.ts`). Two defs share one handler: the popup under the
 // password button, which takes the keyboard, and the one under a focused box, which never does.
-import { originFromUrl } from '../../broker/policy/origin.js'
+import { originFromSenderFrame } from '../../broker/policy/origin.js'
 import { CLOSE_LIKE_POPUP } from '../overlays/overlay-types.js'
 import type { OverlayDef, OverlayHandler, OverlayWindow } from '../overlays/overlay-types.js'
 import { fillGenerated, fillLogin } from './fill-login.js'
 import { formsFor } from './forms-registry.js'
 import { generatePassword } from './generate-password.js'
+import type { SiteLogin } from './password-code.js'
 import { suggestKey } from './suggest-keys.js'
 import { FILL_OVERLAY, SUGGEST_OVERLAY } from './window-forms.js'
 
-/** One row of the chooser: an id to name the login by and the username to show. Never a password. */
-export interface ChooserRow { id: string, username: string }
+/** One row of the chooser: the Account and id to name the login by, the username to show and the name of the Account. Never a password. */
+export interface ChooserRow { accountId: string, account: string, id: string, username: string }
 export interface ChooserView { logins: ChooserRow[], generated: string | null, mode: 'button' | 'field' }
 
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null
 
-/** A click on the popup under a box this soon after it appeared is not a choice: a page can open it under the cursor. */
+/** A click or Enter on the popup under a box this soon after it is drawn is not a choice: a page can open it under the cursor or the typing hand. */
 export const EARLY_CLICK_MS = 500
 
-type Choice = { kind: 'login', id: string } | { kind: 'generate' }
+type Choice = { kind: 'login', accountId: string, id: string } | { kind: 'generate' }
 
 function chooserHandler (win: OverlayWindow, mode: ChooserView['mode']): OverlayHandler {
   const { window, services, close, send } = win
@@ -30,8 +32,19 @@ function chooserHandler (win: OverlayWindow, mode: ChooserView['mode']): Overlay
   let generated: string | null = null
   let choices: Choice[] = []
   let selected = -1
-  let shownAt = 0
+  let showing = 0
+  // Set when the page reports the list drawn: until then nothing is on screen to choose from.
+  let shownAt: number | null = null
+  const early = (): boolean => shownAt === null || Date.now() - shownAt < EARLY_CLICK_MS
   const activeTab = (): string | null => window.tabs.getState().activeTabId
+
+  /** The logins every vault Account holds for the page in front. A private window and a store that cannot keep logins ask no vault at all. */
+  async function loginsFor (tab: string): Promise<readonly SiteLogin[]> {
+    if (services.isPrivate || services.passwords.state() !== 'ready') return []
+    const contents = window.tabs.liveWebContents(tab)
+    const origin = contents === undefined ? null : originFromSenderFrame(contents.mainFrame)
+    return origin === null ? [] : await services.passwordCode.listForSite(origin)
+  }
 
   /** The one place a choice becomes a fill: null when it was sent, else why the page, the tab or the store no longer allows it. */
   async function choose (choice: Choice): Promise<string | null> {
@@ -40,9 +53,9 @@ function chooserHandler (win: OverlayWindow, mode: ChooserView['mode']): Overlay
     if (services.isPrivate || services.passwords.state() !== 'ready') return 'the store cannot keep logins'
     const contents = window.tabs.liveWebContents(tabId)
     if (contents === undefined) return 'the tab is gone'
-    if (choice.kind === 'login') return await fillLogin(contents, services.passwords, choice.id) ? null : 'the page is not at the login\'s site any more, or the login has no password'
+    if (choice.kind === 'login') return await fillLogin(contents, services.passwordCode, choice.accountId, choice.id) ? null : 'the page is not at the login\'s site any more, or the vault gave no password for it'
     if (generated === null) return 'the list holds no strong password'
-    const origin = originFromUrl(contents.mainFrame.url)
+    const origin = originFromSenderFrame(contents.mainFrame)
     if (origin === null) return 'the page is not at a web address'
     return fillGenerated(contents, origin, generated) ? null : 'the page moved before the strong password was sent'
   }
@@ -60,7 +73,7 @@ function chooserHandler (win: OverlayWindow, mode: ChooserView['mode']): Overlay
     return true
   }
 
-  const keys = (key: string): boolean => {
+  const keys = (key: string, repeat = false): boolean => {
     const step = suggestKey(choices.length, selected, key)
     if (step.action === 'pass') return false
     if (step.action === 'dismiss') {
@@ -73,37 +86,53 @@ function chooserHandler (win: OverlayWindow, mode: ChooserView['mode']): Overlay
       send({ type: 'select', index: selected })
       return true
     }
+    // A held Enter, or one already on its way as the list appeared, chooses nothing and never reaches the page's form.
+    if (repeat || early()) return true
     const choice = choices[selected]
     if (choice !== undefined) void pick(choice).catch((error: unknown) => { console.error('[passwords] picking a saved login failed:', error) })
     return true
   }
 
   return {
-    show: () => {
+    show: async () => {
       const id = activeTab()
       if (id === null) { close(); return undefined }
+      const turn = ++showing
       const state = forms.loginState(id)
-      const logins = forms.logins(id)
+      const logins = await loginsFor(id)
+      // The overlay may have closed, or the person gone to another tab, while the vaults answered.
+      if (turn !== showing) return undefined
+      if (activeTab() !== id) { close(); return undefined }
       generated = state.signUp ? generatePassword() : null
       if (logins.length === 0 && generated === null) { close(); return undefined }
       tabId = id
       selected = -1
-      shownAt = Date.now()
-      choices = [...(generated === null ? [] : [{ kind: 'generate' } as const]), ...logins.map((login): Choice => ({ kind: 'login', id: login.id }))]
-      if (mode === 'field') forms.setKeys({ tabId: id, handle: keys })
-      const view: ChooserView = { logins: logins.map(({ id: loginId, username }) => ({ id: loginId, username })), generated, mode }
+      shownAt = null
+      choices = [...(generated === null ? [] : [{ kind: 'generate' } as const]), ...logins.map((login): Choice => ({ kind: 'login', accountId: login.accountId, id: login.id }))]
+      const view: ChooserView = { logins: logins.map(({ accountId, account, id: loginId, username }) => ({ accountId, account, id: loginId, username })), generated, mode }
       return view
     },
     request: async (command) => {
       if (!isRecord(command) || tabId === null) return undefined
-      if (mode === 'field' && Date.now() - shownAt < EARLY_CLICK_MS && (command['type'] === 'fill' || command['type'] === 'generate')) {
-        console.warn(`[passwords] a press on the sign-in list came ${String(Date.now() - shownAt)} ms after it appeared and was not taken for a choice`)
+      if (command['type'] === 'drawn') {
+        if (shownAt === null) {
+          shownAt = Date.now()
+          if (mode === 'field') forms.setKeys({ tabId, handle: keys })
+        }
+        return undefined
+      }
+      if (mode === 'field' && early() && (command['type'] === 'fill' || command['type'] === 'generate')) {
+        console.warn('[passwords] a press on the sign-in list came as it appeared and was not taken for a choice')
+        if (shownAt !== null) shownAt = Date.now()
         return { ok: false }
       }
       switch (command['type']) {
         case 'fill': {
-          const id = command['id']
-          return typeof id === 'string' ? { ok: await pick({ kind: 'login', id }) } : undefined
+          const { accountId, id } = command
+          if (typeof accountId !== 'string' || typeof id !== 'string') return undefined
+          // Only a login this chooser listed is filled: the page of the overlay can send any pair.
+          const listed = choices.find((choice) => choice.kind === 'login' && choice.accountId === accountId && choice.id === id)
+          return { ok: listed !== undefined && await pick(listed) }
         }
         case 'generate':
           return { ok: await pick({ kind: 'generate' }) }
@@ -114,16 +143,19 @@ function chooserHandler (win: OverlayWindow, mode: ChooserView['mode']): Overlay
         case 'hover': {
           // Under a box, Enter is read here: the row the pointer highlighted is the one it fills.
           const index = command['index']
-          if (mode === 'field' && typeof index === 'number' && Number.isInteger(index) && index >= 0 && index < choices.length) selected = index
+          if (mode === 'field' && !early() && typeof index === 'number' && Number.isInteger(index) && index >= 0 && index < choices.length) selected = index
           return undefined
         }
         default:
           return undefined
       }
     },
+    // The list moved, or its window came back, under the person's pointer: the guard starts over.
+    moved: () => { if (shownAt !== null) shownAt = Date.now() },
     // A press on the chooser under a box gives it the keyboard for an instant; the host hands it straight back.
     focused: () => { if (mode === 'field') forms.chooserPressed() },
     closed: (reason) => {
+      showing += 1
       if (mode === 'field') forms.setKeys(null)
       // Escape is the person saying no: the chooser does not reopen by itself for this page.
       if (reason === 'escape' && tabId !== null) forms.dismissChooser(tabId)

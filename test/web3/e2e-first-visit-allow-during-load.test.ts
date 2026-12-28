@@ -1,16 +1,20 @@
 // Allow answered while a first visit is still loading an app of several large files: the tab reloads as the app,
 // every script reaches it however large the files are together, and what was already read is not downloaded again.
-// The gateway is one slow link shared by every block, so the answer comes while most of the app is still on its way.
+// The content store is one slow link shared by every block, so the answer comes while most of the app is still on its way. The app is published under a name in the web3 update rig and visited by it.
 import { randomBytes } from 'node:crypto'
 import { afterAll, expect, it } from 'vitest'
 import { existsSync } from 'node:fs'
-import { assertNoElectronSurvivors, launchElectron, DEFAULT_ACTION_TIMEOUT_MS } from '../support/launch-electron.mjs'
-import { findChrome, HERMETIC_RESOLVER, waitFor } from '../support/smoke-helpers.mjs'
-import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, clickAddressBarRetrying, closeElectronApp, runPhase, waitForAddressBarStable } from '../support/e2e-helpers.js'
-import { startFixtureGateway } from '../apps/ipfs-gateway/gateway.mjs'
+import type { ElectronApplication } from 'playwright'
+import { assertNoElectronSurvivors, DEFAULT_ACTION_TIMEOUT_MS } from '../support/launch-electron.mjs'
+import { findChrome, waitFor } from '../support/smoke-helpers.mjs'
+import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, clickAddressBarRetrying, closeElectronApp, runPhase } from '../support/e2e-helpers.js'
 import { answerQuestion, noNativeDialogs, stubNativeDialogs, waitQuestion } from '../support/question-support.js'
+import { launchPhase, startRig } from './app-update-support.js'
 import type { PageFacts } from './first-visit-support.js'
 import { pageAt, pinPath, withDeclaredTree } from './first-visit-support.js'
+
+/** The name the large app is published under, and the origin its page runs at. */
+const NAME = 'large-files-app.eth'
 
 const PARTS = ['part-0.js', 'part-1.js', 'part-2.js', 'part-3.js']
 const PART_BYTES = 24 * 1024 * 1024
@@ -39,33 +43,25 @@ afterAll(async () => {
 
 it('[app:first-visit-allow-keeps-the-files] reloads the tab as the app on Allow while its large files are still arriving, with every script reaching the app and what was read not downloaded again', async () => {
   await runPhase('first-visit-allow-during-load', async (check) => {
-    const gateway = await startFixtureGateway({ large: await withDeclaredTree(files()) }, { linkBytesPerSecond: LINK_BYTES_PER_SECOND })
-    let app: Awaited<ReturnType<typeof launchElectron>> | undefined
+    const rig = await startRig({ large: await withDeclaredTree(files()) }, {}, {}, undefined, { linkBytesPerSecond: LINK_BYTES_PER_SECOND })
+    const store = rig.gateway
+    let app: ElectronApplication | undefined
     try {
-      app = await launchElectron({
-        appPath: '.',
-        args: [HERMETIC_RESOLVER],
-        env: { ORIVON_TEST_ETH_FIXTURES: '{}', ORIVON_TEST_IPFS_GATEWAYS: gateway.url }
-      })
+      app = await launchPhase(rig, { names: { [NAME]: 'large' } })
       const running = app
       await stubNativeDialogs(running)
-      const listening = await waitFor(async () => await running.evaluate(() => { const seam = (globalThis as { __orivonDevEthFixtures?: { listening: boolean, start?: () => void } }).__orivonDevEthFixtures; seam?.start?.(); return seam?.listening === true }), 20_000)
-      if (!listening) throw new Error('the verifier host never reported listening')
       const userData = await running.evaluate(({ app: electronApp }) => electronApp.getPath('userData'))
-      await waitFor(() => running.windows().length === 2)
       const chrome = findChrome(running)
-      await waitForAddressBarStable(chrome)
 
-      const root = gateway.roots['large']!
-      const origin = `https://${root}.ipfs.orivon`
-      const blocksAsked = (): number => gateway.requests.filter((request) => request.startsWith('/ipfs/')).length
+      const origin = `https://${NAME}`
+      const blocksAsked = (): number => store.requests.filter((request) => request.startsWith('/ipfs/')).length
 
       // The question is answered a quarter of the way through the download.
-      await clickAddressBarRetrying(chrome, `ipfs://${root}`)
+      await clickAddressBarRetrying(chrome, NAME)
       await waitQuestion(running, 60_000)
       check('a quarter of the app is read before the answer', await waitFor(() => blocksAsked() >= BLOCKS / 4, 60_000))
-      const askedBefore = new Set(gateway.requests)
-      const countBefore = gateway.requests.length
+      const askedBefore = new Set(store.requests)
+      const countBefore = store.requests.length
       await answerQuestion(running, 'Grant all')
 
       // Allow reloads the tab as the app: all four scripts arrive, so the last one sees four.
@@ -75,12 +71,12 @@ it('[app:first-visit-allow-keeps-the-files] reloads the tab as the app on Allow 
 
       // The app is pinned once everything is read, so the requests have settled by then.
       check('the whole app is pinned', await waitFor(() => existsSync(pinPath(userData, origin)), 120_000))
-      const again = new Set(gateway.requests.slice(countBefore).filter((request) => askedBefore.has(request)))
+      const again = new Set(store.requests.slice(countBefore).filter((request) => askedBefore.has(request)))
       check(`what was already read was not asked for again beyond the reads in flight (${String(again.size)} of ${String(BLOCKS)})`, again.size < BLOCKS / 10)
       expect(await noNativeDialogs(running)).toEqual([])
     } finally {
       if (app !== undefined) await closeElectronApp(app)
-      await gateway.close()
+      await rig.close()
     }
   })
 }, TEST_TIMEOUT_MS)

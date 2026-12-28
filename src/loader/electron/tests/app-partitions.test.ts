@@ -64,6 +64,15 @@ describe('an origin served from the verifier before its pin', () => {
 })
 
 describe('what an app\'s session needs before it is served', () => {
+  it('hands a preparer the build the app is served from, when there is one', async () => {
+    const { beforeAppSessionServes, prepareAppSession } = await import('../serve.js')
+    const builds: Array<string | undefined> = []
+    beforeAppSessionServes(async (_given, origin, _where, build) => { if (origin === 'https://built.example') builds.push(build) })
+    await prepareAppSession(fakeSession(), 'https://built.example', 'pin', 'bundle-hash')
+    await prepareAppSession(fakeSession(), 'https://built.example', 'verifier')
+    expect(builds).toEqual(['bundle-hash', undefined])
+  })
+
   it('runs every preparer in order with the session and the origin, and passes a failure on', async () => {
     const { beforeAppSessionServes, prepareAppSession } = await import('../serve.js')
     const session = fakeSession()
@@ -83,4 +92,39 @@ describe('what an app\'s session needs before it is served', () => {
     await expect(prepareAppSession(session, 'https://prepared.example')).rejects.toThrow('could not point')
   })
 
+  it('tells the listeners of a served app which origin it was and where it is served from, in the order they were added', async () => {
+    const { afterAppSessionServes, notifyAppSessionServed } = await import('../app-partitions.js')
+    const told: string[] = []
+    afterAppSessionServes((origin, from) => { told.push(`first ${origin} ${from}`) })
+    afterAppSessionServes((origin, from) => { told.push(`second ${origin} ${from}`) })
+    notifyAppSessionServed('https://told.example', 'pin')
+    expect(told).toEqual(['first https://told.example pin', 'second https://told.example pin'])
+  })
+
+  it('lets one listener fail without keeping the others from hearing', async () => {
+    const { afterAppSessionServes, notifyAppSessionServed } = await import('../app-partitions.js')
+    const told: string[] = []
+    const noise = (await import('vitest')).vi.spyOn(console, 'error').mockImplementation(() => {})
+    afterAppSessionServes((origin) => { if (origin === 'https://failing.example') throw new Error('listener failed') })
+    afterAppSessionServes((origin) => { told.push(origin) })
+    notifyAppSessionServed('https://failing.example', 'verifier')
+    expect(told).toEqual(['https://failing.example'])
+    noise.mockRestore()
+  })
+
+  it('leaves an origin that a newer serving has taken as that one made it, whether its session could be prepared or not', async () => {
+    const { prepareAppSessionOrStop, registerAppOrigin, servingHandlerFor, beforeAppSessionServes } = await import('../app-partitions.js')
+    const origin = 'https://newer.example'
+    const session = fakeSession()
+    const noise = (await import('vitest')).vi.spyOn(console, 'error').mockImplementation(() => {})
+    let ready = true
+    beforeAppSessionServes(async (_session, asked) => { if (asked === origin && !ready) throw new Error('not ready') })
+    registerAppOrigin(session, origin, async () => new Response('newer'))
+    const newer = servingHandlerFor(origin)
+    let served = false
+    for (ready of [true, false]) await prepareAppSessionOrStop(session, origin, 'pin', () => { served = true }, { left: () => true })
+    expect(served).toBe(false)
+    expect(servingHandlerFor(origin)).toBe(newer)
+    noise.mockRestore()
+  })
 })

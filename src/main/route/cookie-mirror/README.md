@@ -20,7 +20,7 @@ a tunnelled tab has opened as its top-level page are copied (its registrable dom
 | `install-cookie-mirror.ts` | Adapts Electron's `session.cookies` to `CookieStore`, joins each profile session as the website-sessions seam announces it, waits a page load for the copy of its site (a `webRequest` handler on the main frame, there only while the mirror is on), tells the mirror when a tab commits a navigation, and follows the setting | Tied to Electron |
 
 **What it depends on.** [`../site-partition.ts`](../site-partition.ts), [`../within.ts`](../within.ts),
-[`../../../protocols/builtin.ts`](../../../protocols/builtin.ts) (which hosts Orivon serves), [`../../sessions/website-sessions.ts`](../../sessions/website-sessions.ts)
+[`../../../protocols/address.ts`](../../../protocols/address.ts) (which hosts Orivon serves), [`../../sessions/website-sessions.ts`](../../sessions/website-sessions.ts)
 (the seam that announces a profile session with its name) and [`../../sessions/web-request-owner.ts`](../../sessions/web-request-owner.ts).
 
 **What it must never import.** The Electron package, outside `install-cookie-mirror.ts`. Nothing here reads a cookie's value into a log line
@@ -36,7 +36,7 @@ tab, so that a tracker's ID minted in a tunnel is not sent from normal browsing,
 (`navigation-hops.ts`: no initiating origin, no referrer, and not a hop after the first, which keeps the request's id): only then does a new site
 join before the page asks. It is recorded on disk, the default session's cookies of it are written into the profile, and the request goes on (8 seconds
 at most: a mirror that is slow or failing never keeps a page from loading). A site already being copied is waited for whatever started the load. A redirect
-hop and a navigation a page started add nothing, so a tracker a page bounces through is never in the scope. `committed` is asked from the tab's
+hop and a navigation a page started add nothing before they commit, so a tracker a page bounces through by an HTTP redirect is never in the scope. `committed` is asked from the tab's
 `did-navigate`: the site a navigation has landed on joins then, so a page-started navigation to a new site loads signed out once. A tab a page opens
 with no referrer at all looks like one the person opened; the site would join at its commit anyway. The scope is *provisional* (the ADR says what would
 settle it).

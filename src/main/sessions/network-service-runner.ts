@@ -8,7 +8,7 @@ import type { Session } from 'electron'
 import type { Subsystem } from '../registry.js'
 import { NetworkServiceRecovery, holdLine, untilAnswered } from './network-service-recovery.js'
 import type { ServiceSetting, SessionSetting } from './network-service-recovery.js'
-import { HOLD_BOUND_MS, networkServiceRestart, onHoldEnded } from './network-service-hold.js'
+import { HOLD_BOUND_MS, heldByNetworkServiceRestart, networkServiceRestart, onHoldEnded } from './network-service-hold.js'
 import { isNetworkServiceEnd } from './network-service-restart.js'
 import { noteHoldEnded, noteServiceEnded, noteSettingsResent, reapplyDelayMs } from './network-service-test-seam.js'
 import { webRequestOwnerFor } from './web-request-owner.js'
@@ -34,9 +34,9 @@ export function reapplyAfterNetworkServiceRestart (name: string, reapply: Servic
   serviceSettings.push({ name, reapply })
 }
 
-/** Registers a setting that lives on each session's network context: `reapply` runs for every session each time a new service starts, when that session's own context answers. */
-export function reapplyToSessionsAfterNetworkServiceRestart (name: string, reapply: SessionSetting<Session>['reapply']): void {
-  sessionSettings.push({ name, reapply })
+/** Registers a setting that lives on each session's network context: `reapply` runs for every session each time a new service starts, when that session's own context answers; `early` sends it the moment it does, ahead of the rest (see `SessionSetting`). */
+export function reapplyToSessionsAfterNetworkServiceRestart (name: string, reapply: SessionSetting<Session>['reapply'], early = false): void {
+  sessionSettings.push({ name, reapply, early })
 }
 
 const restart = networkServiceRestart
@@ -57,7 +57,7 @@ onHoldEnded((report) => {
 
 function hold (target: Session): void {
   if (holds.has(target)) return
-  holds.set(target, webRequestOwnerFor(target).onBeforeRequest(HOLD_ORDER, NETWORK_REQUESTS, () => true, async (_details, current) => {
+  holds.set(target, webRequestOwnerFor(target).onBeforeRequest(HOLD_ORDER, NETWORK_REQUESTS, heldByNetworkServiceRestart, async (_details, current) => {
     await restart.whenOpen()
     return current
   }))

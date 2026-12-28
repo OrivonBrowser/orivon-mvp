@@ -45,7 +45,7 @@ describe('installDownloads', () => {
     const item = {} as DownloadItem
     const contents = {} as WebContents
     defaultSession.emit('will-download', event, item, contents)
-    expect(track).toHaveBeenCalledWith(item, contents, event)
+    expect(track).toHaveBeenCalledWith(item, contents, event, defaultSession)
   })
 
   it('hands over a download no page started as one with no tab, never as null', () => {
@@ -53,7 +53,7 @@ describe('installDownloads', () => {
     const event = { preventDefault: vi.fn() }
     const item = {} as DownloadItem
     defaultSession.emit('will-download', event, item, null)
-    expect(track).toHaveBeenCalledWith(item, undefined, event)
+    expect(track).toHaveBeenCalledWith(item, undefined, event, defaultSession)
     expect(event.preventDefault).not.toHaveBeenCalled()
   })
 

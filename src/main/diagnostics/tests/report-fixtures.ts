@@ -1,6 +1,7 @@
 import { buildDiagnostics } from '../diagnostics-facts.js'
 import type { DiagnosticsFacts } from '../diagnostics-facts.js'
 import type { CrashRecord } from '../crash-records.js'
+import type { ProblemNote } from '../problem-notes.js'
 import type { ReportChoices, ReportSources } from '../report-payload.js'
 import type { StartupRecord } from '../../startup/startup-marks.js'
 
@@ -19,6 +20,18 @@ export const CRASH: CrashRecord = {
   page: 'https://example.org/path?q=1'
 }
 
+export const PROBLEM: ProblemNote = {
+  id: '89abcdef01234567',
+  area: 'ipfs-node',
+  summary: 'The IPFS node did not start.',
+  code: 'exit-1',
+  at: '2026-10-07T10:30:00Z',
+  lastAt: '2026-10-07T10:45:00Z',
+  count: 3
+}
+
+export const OTHER_PROBLEM: ProblemNote = { id: '1111222233334444', area: 'update', summary: 'The update could not be checked.', at: '2026-10-07T10:40:00Z', lastAt: '2026-10-07T10:40:00Z', count: 1 }
+
 export const STARTUP: StartupRecord = {
   schema: 2,
   base: 'process-creation',
@@ -30,7 +43,7 @@ export const STARTUP: StartupRecord = {
   packaged: false,
   launch: 'source',
   compiled: 'folder',
-  marks: { entry: 310, launched: 335, bootStart: 480, beforeReadyDone: 495, appReady: 560, extensionsSeedStart: null, extensionsSeeded: null, afterReadyDone: 790, storesLoaded: 820, firstWindowStart: 900, firstWindowCreated: 960, chromeLoaded: 1210, chromeReadyToShow: 1230, windowShown: 1240, firstTabLoaded: 1390, afterWindowDone: 1500, webContentReady: 1510 },
+  marks: { entry: 310, launched: 335, bootStart: 480, beforeReadyDone: 495, appReady: 560, afterReadyDone: 790, storesLoaded: 820, firstWindowStart: 900, firstWindowCreated: 960, chromeLoaded: 1210, chromeReadyToShow: 1230, windowShown: 1240, packetsStart: null, packetsAdded: null, firstTabLoaded: 1390, afterWindowDone: 1500, webContentReady: 1510 },
   hooks: [{ name: 'diagnostics', phase: 'beforeReady', ms: 2 }, { name: 'broker', phase: 'afterReady', ms: 41 }]
 }
 
@@ -46,24 +59,29 @@ export const FACTS: DiagnosticsFacts = {
   webgpuSites: { default: 'ask', allowed: 2, blocked: 1 },
   gpuInfo: { gpuDevice: [{ vendorId: 32902, deviceId: 4680, driverVersion: '25.1', active: true, deviceString: 'ignored' }, {}] },
   displays: [{ width: 1920, height: 1080, scaleFactor: 1.25 }],
-  processes: [{ type: 'Tab', workingSetKb: 2048 }, { type: 'Tab', workingSetKb: 1024 }, { type: 'GPU', workingSetKb: 512 }],
-  browser: { windows: 1, tabs: 3, privateSession: false, tunnels: { tabs: { nym: 1, socks5: 0, direct: 0 } }, networkService: { restarts: 2, timedOut: 1, last: 'reapplied' }, mainStalls: { over1s: 3, over5s: 1, longestMs: 6200 }, systemProxy: { source: 'gnome', mode: 'manual', state: 'mirrored', reason: 'copied' }, nameRelay: { state: 'relaying', provider: 'quad9', resolver: 'held', refused: { 'not-found': 2, 'no-answer': 0, 'sign-in': 0, refused: 0, unreachable: 1, inside: 0, anonymity: 0, unsure: 0, unpinned: 0 } }, signIns: { state: 'mirroring', sessions: 2, copied: 14, removed: 1, failed: 0, suppressed: 0 }, extensions: [{ id: 'abc', name: 'Ext', version: '1.0', enabled: true }], appSockets: [{ open: 5, inFlight: 2, allowance: 64 }], tlsListeners: [], settings: { 'appearance.theme': 'system' } },
-  ethNames: {
-    lightClient: { state: 'failed', failure: 'clock-behind', failedStarts: 2, msToFirstSync: undefined },
-    checkpoint: { source: 'release', ageSeconds: 90_000, problem: undefined, fetchProblem: undefined },
-    clockLeadMs: 31_400,
-    ownServers: { execution: false, consensus: false },
-    servers: [{ role: 'execution', place: 2, answered: 3, cut: 0, refused: 0, silent: 1, nameNotFound: 0, unreachable: 0 }],
-    nodeDns: { ipfs: { lastAnswer: 'system', changes: 3, notPublic: 2, wrongCertificate: 1, resting: true }, swarm: null },
-    ipfsNode: { source: 'node', state: 'ready', peers: 12, path: 'proxy' },
-    pageLoads: { opened: 1, failedAtName: 2, failedAtContent: 0, last: { at: 'name', code: 'not-synced', ms: 20_004 } }
+  processes: [{ type: 'Tab', memoryKb: 2048 }, { type: 'Tab', memoryKb: 1024 }, { type: 'GPU', memoryKb: 512 }],
+  browser: { windows: 1, tabs: 3, privateSession: false, tunnels: { tabs: { nym: 1, socks5: 0, direct: 0, integration: 0 } }, networkService: { restarts: 2, timedOut: 1, last: 'reapplied' }, mainStalls: { over1s: 3, over5s: 1, longestMs: 6200 }, systemProxy: { source: 'gnome', mode: 'manual', state: 'mirrored', reason: 'copied' }, nameRelay: { state: 'relaying', provider: 'quad9', resolver: 'held', refused: { 'not-found': 2, 'no-answer': 0, 'sign-in': 0, refused: 0, unreachable: 1, inside: 0, anonymity: 0, unsure: 0, unpinned: 0 } }, nameRouter: { integration: ['orivon', 'orv'], engine: ['com'], other: 'engine', decisions: 3, table: 'fed', fronts: [{ label: 'name', content: 4, address: 1, engine: 2, refused: 1, lastRefusal: 'no-public-address' }] }, signIns: { state: 'mirroring', sessions: 2, copied: 14, removed: 1, failed: 0, suppressed: 0 }, extensions: [{ id: 'abc', name: 'Ext', version: '1.0', enabled: true }], appSockets: [{ open: 5, inFlight: 2, allowance: 64 }], metered: [{ kind: 'site', code: 'METER_0_1', group: 'spend', used: 150, budget: 200, refused: 1 }], budgetChanges: [{ kind: 'site', changes: 2 }], siteLimits: { shown: 4, kept: 1, raised: 2, settings: 1, closed: 1, notApplied: 0, wentOn: 3 }, confirmCalls: [{ code: 'FIXTURE_PUBLISH_0_1', group: 'publish', allowed: 3, remembered: 2, 'by-mode': 0, declined: 1 }], aiAgent: { switchOn: true, inUse: 'helper', panelOpen: true, lastEnd: { by: 'stop', calls: 2, secondsAgo: 30 } }, tlsListeners: [], settings: { 'appearance.theme': 'system' }, nameChanges: { told: 4, named: 2, unnamed: 1, refused: 1 }, nameJudgements: { landed: { seen: 2, 'not-seen-yet': 1 } }, nameLookups: { answered: 5, refusedOffchain: 2, failed: 1 }, walletSends: { lookupAnswered: 4, lookupProven: 1, lookupNoAccount: 1, lookupInvalid: 0, lookupUnavailable: 2, lookupTimeout: 1, lookupLimit: 0, lookupClosed: 3, typedTaken: 2, typedRefused: 1, begun: 3, recheckSame: 2, recheckChanged: 1, recheckUnread: 0, sendStale: 1, sendInvalid: 0, sendBusy: 1, sendUnavailable: 0, sendRefused: 0, sendClosed: 0, sendPaid: 1, sendDeclined: 1, sendNavigated: 0, sendPageGone: 1, sendFailed: 0, sendUnknown: 0, sendExpired: 0, sendChanged: 0, sendUnread: 0 }, pinFormat: { state: 'done', attempts: 1, rewritten: 12, skipped: 1, earlierRead: 3 }, promptApi: { sessions: 2, refused: { declined: 1, needsClick: 0 }, prompts: { answered: 3, quota: 1, budget: 1, failed: 0, aborted: 1 }, websites: { sessions: 1, refused: { declined: 1, needsClick: 0 }, prompts: { answered: 1, quota: 0, budget: 0, failed: 0, aborted: 0 } } }, systemSchemeApps: 2, installedPins: { followed: 1, fixed: 2, unread: 0 }, secureDnsAnswering: 'quad9', secureDnsSince: { forSeconds: 40, failedTries: 1 }, extraRoots: 3 },
+  networks: [{ id: 'light-client', status: 'Asleep', tone: 'idle', on: true }, { id: 'ipfs', status: 'Not running', tone: 'bad', on: true }, { id: 'swarm', status: 'Off', tone: 'idle', on: false }, { id: 'nym', status: 'Running', tone: 'ok', on: true }],
+  tunnels: [{ id: 'installed', on: true, state: 'failing', connections: 0, strikes: 3 }],
+  integrationScores: [
+    { row: 'builtin:ethfs', type: 'data-gathering', filedBy: 'builtin', outcome: 'judged', lead: 1, level: 3, at: '2026-11-05T20:00:00Z' },
+    { row: 'installed', type: 'catalogue', filedBy: 'declaration', outcome: 'no-score', at: '2026-11-05T20:00:01Z' }
+  ],
+  integrationHosts: {
+    hosts: [{ kind: 'component', background: true, source: 'installed', state: 'live', route: 'own' }, { kind: 'page', background: false, source: 'installed', state: 'live', route: 'own' }],
+    lastSlept: { kind: 'page', freeMb: 410, lineMb: 1638 },
+    owes: { hosts: 2, spaces: 5 }
   },
-  secureDns: { setting: 'quad9Fallback', answering: 'quad9' },
+  webFetch: { answers: { allowed: 0, unreadable: 0, blocked: false, refusedAll: 0 }, reads: [], roads: {} },
+  packages: { example: { calls: { answered: 3, failed: 1 }, state: 'ready' } },
+  integrationReports: [{ name: 'Example integration', facts: { 'calls.answered': 3, ready: true, route: 'own' } }],
+  loads: [{ namespace: '.eth', outcome: 'failed', ms: 6400, steps: [{ stage: 'name', by: 'ENS', state: 'done', ms: 800 }, { stage: 'content', by: "Orivon's IPFS node", state: 'failed', ms: 5600 }] }],
   crashes: [CRASH],
+  problems: [PROBLEM, OTHER_PROBLEM],
   startup: STARTUP
 }
 
-export const CHOICES: ReportChoices = { crashId: CRASH.id, description: '  It crashed.  ', contact: ' ann@example.org ', diagnostics: true, log: true, page: true, dump: true }
+export const CHOICES: ReportChoices = { crashId: CRASH.id, problemId: null, description: '  It crashed.  ', contact: ' ann@example.org ', diagnostics: true, log: true, page: true, dump: true }
 
 export function sources (overrides: Partial<ReportSources> = {}): ReportSources {
   return {
@@ -73,6 +91,8 @@ export function sources (overrides: Partial<ReportSources> = {}): ReportSources 
     ignoreCase: false,
     choices: CHOICES,
     crash: CRASH,
+    problem: undefined,
+    problemLine: undefined,
     diagnostics: buildDiagnostics(FACTS),
     log: ['2026-10-07T11:00:00.000Z LOG hello /home/ann/x', '2026-10-07T11:00:01.000Z ERROR bad'],
     dump: { bytes: 4, base64: () => 'AAECAw==' },

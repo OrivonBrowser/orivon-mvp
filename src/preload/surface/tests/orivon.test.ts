@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { NO_BUDGET } from '../../../main/channels.js'
 import { asPage } from './main-world-socket.test-helpers.js'
 
 // surface/orivon.ts imports `contextBridge`/`ipcRenderer` directly from
@@ -70,7 +71,7 @@ beforeEach(() => {
 
 // exposeFallback()'s own tests (window.orivon with no executeInMainWorld, or
 // where it throws) live in ./orivon-fallback.test.ts, split out under Rule 2's
-// line budget.
+// line budget, and fs.readFileSync's in ./orivon-read-file-sync.test.ts.
 
 // orivon.web.openContext (ADR-0019) through the REAL executeInMainWorld
 // path end to end: surface/web.ts's webOpenContextBridge, control-call.ts's
@@ -685,84 +686,38 @@ describe('exposeOrivon -- fs.userSelected (A195, closing A194) -- the folder sha
   })
 })
 
-describe('exposeOrivon -- fs.readFileSync (ADR-0016)', () => {
-  it('calls ipcRenderer.sendSync, not .invoke, and returns the bytes synchronously on success', () => {
+// orivon.use through the REAL executeInMainWorld path: use.ts's bridge closures, control-call.ts's call() and the handle
+// building in main-world-socket.ts's installOrivon, wired together.
+describe('exposeOrivon -- orivon.use, real wiring end to end', () => {
+  it('asks once, builds a handle, and sends a function call with the code, the function and the arguments', async () => {
     const target = installViaFakeMainWorld()
-    const bytes = new Uint8Array([7, 7, 7])
-    sendSync.mockReturnValue({ ticket: 't1', answer: { id: '', ok: true, result: bytes } })
-
+    invoke.mockImplementation(async (_channel: string, envelope: { method: string, payload: unknown }) => {
+      if (envelope.method === 'use.request') return okEnvelope([{ code: 'BTC_0_1', functions: ['balance'] }, null])
+      return okEnvelope({ sats: 5 })
+    })
     exposeOrivon()
-    const orivon = asPage(target.orivon) as { fs: { readFileSync: (path: string) => Uint8Array } }
-    const result = orivon.fs.readFileSync('/a/b.txt')
+    const orivon = asPage(target.orivon) as { use: (codes: string[]) => Promise<[{ code: string, balance: (address: string) => Promise<unknown> }, null]> }
 
-    expect(result).toBe(bytes)
-    expect(invoke).not.toHaveBeenCalled()
-    expect(sendSync).toHaveBeenCalledWith('orivon:control-sync', { op: 'readFile', args: ['/a/b.txt'] }, undefined)
+    const [handle, none] = await orivon.use(['BTC_0_1', 'ETH_0_1'])
+    const answer = await asPage(handle).balance('addr')
+
+    expect(none).toBeNull()
+    expect(answer).toEqual({ sats: 5 })
+    const sent = invoke.mock.calls.map(([, envelope]) => envelope as { method: string, payload: unknown, timeoutMs: number })
+    expect(sent.map(({ method, payload }) => ({ method, payload }))).toEqual([
+      { method: 'use.request', payload: { codes: ['BTC_0_1', 'ETH_0_1'] } },
+      { method: 'use.call', payload: { code: 'BTC_0_1', fn: 'balance', args: ['addr'] } }
+    ])
+    expect(sent.map((envelope) => envelope.timeoutMs)).toEqual([NO_BUDGET, TIMEOUT_MS.useCall])
   })
 
-  it('makes a call again with the ticket it is told, shows the last ticket from then on, and gives up on a browser that takes none', () => {
+  it('rejects with the broker\'s code when the person says Not now', async () => {
     const target = installViaFakeMainWorld()
-    const answer = { id: '', ok: true, result: new Uint8Array([1]) }
-    sendSync.mockReturnValueOnce({ ticket: 't1' }).mockReturnValueOnce({ ticket: 't2', answer }).mockReturnValueOnce({ ticket: 't3', answer })
-
+    invoke.mockResolvedValue({ id: 'r', ok: false, code: 'denied', message: 'the request was declined' })
     exposeOrivon()
-    const orivon = asPage(target.orivon) as { fs: { readFileSync: (path: string) => Uint8Array } }
-    orivon.fs.readFileSync('/a')
-    orivon.fs.readFileSync('/b')
-    expect(sendSync.mock.calls.map((args) => [(args[1] as { args: string[] }).args[0], args[2] as unknown]).slice(1)).toEqual([['/a', 't1'], ['/b', 't2']])
+    const orivon = asPage(target.orivon) as { use: (code: string) => Promise<unknown> }
 
-    sendSync.mockReturnValue({ ticket: 'never' })
-    expect(() => orivon.fs.readFileSync('/c')).toThrow(expect.objectContaining({ code: 'internal' }))
-  })
-
-  it('throws an OrivonError-shaped object (not a rejection) on a denial, with no platformCode', () => {
-    const target = installViaFakeMainWorld()
-    sendSync.mockReturnValue({ ticket: 't1', answer: { id: '', ok: false, code: 'denied', message: 'fs is not granted to this origin' } })
-
-    exposeOrivon()
-    const orivon = asPage(target.orivon) as { fs: { readFileSync: (path: string) => Uint8Array } }
-
-    let caught: unknown
-    try {
-      orivon.fs.readFileSync('/a/b.txt')
-    } catch (e) {
-      caught = e
-    }
-    expect(caught).toMatchObject({ name: 'OrivonError', code: 'denied' })
-    expect((caught as { platformCode?: unknown }).platformCode).toBeUndefined()
-  })
-
-  it('a traversal attempt is refused the same way a legal path succeeds is proven -- as a denial, not a crash or a silent bypass', () => {
-    const target = installViaFakeMainWorld()
-    sendSync.mockReturnValue({ ticket: 't1', answer: { id: '', ok: false, code: 'denied', message: "the path is outside this app's files directory" } })
-
-    exposeOrivon()
-    const orivon = asPage(target.orivon) as { fs: { readFileSync: (path: string) => Uint8Array } }
-
-    let caught: unknown
-    try {
-      orivon.fs.readFileSync('../../../etc/passwd')
-    } catch (e) {
-      caught = e
-    }
-    expect(sendSync).toHaveBeenCalledWith('orivon:control-sync', { op: 'readFile', args: ['../../../etc/passwd'] }, expect.anything())
-    expect(caught).toMatchObject({ name: 'OrivonError', code: 'denied' })
-  })
-
-  it('a notFound failure carries the errno as platformCode, matching the async fs.readFile shape', () => {
-    const target = installViaFakeMainWorld()
-    sendSync.mockReturnValue({ ticket: 't1', answer: { id: '', ok: false, code: 'notFound', message: 'the filesystem operation failed', platformCode: 'ENOENT' } })
-
-    exposeOrivon()
-    const orivon = asPage(target.orivon) as { fs: { readFileSync: (path: string) => Uint8Array } }
-
-    let caught: unknown
-    try {
-      orivon.fs.readFileSync('/missing.txt')
-    } catch (e) {
-      caught = e
-    }
-    expect(caught).toMatchObject({ name: 'OrivonError', code: 'notFound', platformCode: 'ENOENT' })
+    await expect(orivon.use('BTC_0_1')).rejects.toMatchObject({ name: 'OrivonError', code: 'denied' })
   })
 })
 

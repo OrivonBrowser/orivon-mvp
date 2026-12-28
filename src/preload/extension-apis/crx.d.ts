@@ -1,4 +1,4 @@
-// What the library's renderer seam (vendor UPSTREAM.md patch 45) leaves on
+// What the setup (../extension-platform/world/core.ts) leaves on
 // `globalThis.__crx` for an Orivon namespace to read: present while the
 // namespaces are built, deleted before the page's own code runs.
 export interface Crx {
@@ -14,7 +14,7 @@ export interface Crx {
   readonly call: (name: string) => (...args: unknown[]) => Promise<unknown>
   /** An event main routes to this context's listeners. */
   readonly event: (name: string) => chrome.events.Event<any>
-  /** Defines `chrome.<ns>` as the library's own namespaces are defined;
+  /** Defines `chrome.<ns>` as every namespace is defined;
    * `build` receives Electron's native object of that name, if any. */
   readonly define: (ns: string, build: (base: any) => object) => void
 }

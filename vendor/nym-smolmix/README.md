@@ -2,7 +2,7 @@
 
 Nym's `smolmix` WebAssembly client with raw TCP and UDP added, built for Orivon from
 `nymtech/nym` at tag `nym-binaries-v2026.20-glasgow` (commit `28904698fd68337cc722d51ab21f29f4fd6c56ce`).
-It is the Nym mixnet client that Orivon runs as the built-in tunnel for installed apps.
+It is the Nym mixnet client that Orivon's Nym package runs as a tunnel.
 
 | File | What it is |
 |---|---|

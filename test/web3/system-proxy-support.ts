@@ -8,6 +8,8 @@ import { existsSync, mkdirSync, renameSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { ElectronApplication, Page } from 'playwright'
 import { startFixtureGateway } from '../apps/ipfs-gateway/gateway.mjs'
+import { GATEWAY_HOSTS, GATEWAY_SERVERS, ipfsGatewayEnv, NAME_SERVICE_SERVERS, tunnelGatewayNames } from '../support/ipfs-gateway-names.js'
+import type { Rig } from './app-update-support.js'
 import { clickAddressBarRetrying } from '../support/e2e-helpers.js'
 import { launchElectron, mainOutput } from '../support/launch-electron.mjs'
 import { activeTabInfo, findChrome, HERMETIC_RESOLVER, popoverShown, waitFor } from '../support/smoke-helpers.mjs'
@@ -31,11 +33,30 @@ export interface LoggingProxy {
   close: () => Promise<void>
 }
 
+export interface LoggingProxyOptions {
+  /** The fixture gateway a site's files are read from, which the proxy then carries (`carryContent`). */
+  readonly content?: Awaited<ReturnType<typeof startFixtureGateway>>
+  /** The ports a `CONNECT` may be carried to, as a stock proxy allows only 443 (`http_access deny CONNECT !SSL_ports`): a `CONNECT` to another is answered 403 whatever `tunnelTo` says. Every port when left out. */
+  readonly tunnelPorts?: readonly number[]
+}
+
+/** Has `proxy` carry the reads of a site's files to `gateway`: the package that reads them asks the servers its grant names, by name, of the proxy the computer has. */
+export function carryContent (proxy: Pick<LoggingProxy, 'tunnelTo'>, gateway: Awaited<ReturnType<typeof startFixtureGateway>>): void {
+  for (const [server, { port }] of Object.entries(tunnelGatewayNames(gateway))) proxy.tunnelTo(server, port)
+}
+
+const CONTENT_READS: ReadonlySet<string> = new Set([...GATEWAY_SERVERS, ...NAME_SERVICE_SERVERS].map((server) => `CONNECT ${server}`))
+/** Whether a line of a proxy's log is a read of a site's files: a tunnel to one of the servers the package that reads them names, which says which server and not which site. */
+export const readsContent = (line: string): boolean => CONTENT_READS.has(line)
+
+/** A line for the top of a proxy script that sends the servers a site's files are read from to the proxy at `port`, for a script whose answer for every other host carries nothing. */
+export const contentThrough = (port: number): string => `if (${JSON.stringify(GATEWAY_HOSTS)}.indexOf(host) >= 0) return "PROXY 127.0.0.1:${String(port)}";`
+
 /**
  * A proxy that logs what it is asked and refuses what it was not told to serve: a `CONNECT` is answered 502 unless
  * `tunnelTo` named its host, a plain-HTTP request 404 unless `serve` did.
  */
-export async function startLoggingProxy (): Promise<LoggingProxy> {
+export async function startLoggingProxy (options: LoggingProxyOptions = {}): Promise<LoggingProxy> {
   const seen: ProxyLog = []
   const connects: LoggingProxy['connects'] = []
   let signIn = false
@@ -57,6 +78,7 @@ export async function startLoggingProxy (): Promise<LoggingProxy> {
     // A tunnel with no answer here gets a refusal, and a program that resets its socket meanwhile (a proxy set in macOS's settings is every program's) must not end the run.
     client.on('error', () => { client.destroy() })
     if (signIn) { client.end('HTTP/1.1 407 Proxy Authentication Required\r\nproxy-authenticate: Basic realm="proxy"\r\ncontent-length: 0\r\nconnection: close\r\n\r\n'); return }
+    if (options.tunnelPorts !== undefined && !options.tunnelPorts.includes(Number(target.slice(target.lastIndexOf(':') + 1)))) { client.end('HTTP/1.1 403 Forbidden\r\nconnection: close\r\ncontent-length: 0\r\n\r\n'); return }
     const local = tunnels.get(target) ?? tunnels.get(target.replace(/:\d+$/, ''))
     if (local === undefined) { client.end('HTTP/1.1 502 Bad Gateway\r\nconnection: close\r\n\r\n'); return }
     const upstream = connect(local, '127.0.0.1', () => {
@@ -70,7 +92,7 @@ export async function startLoggingProxy (): Promise<LoggingProxy> {
   })
   await new Promise<void>((resolve) => { server.listen(0, '127.0.0.1', resolve) })
   const port = (server.address() as AddressInfo).port
-  return {
+  const proxy: LoggingProxy = {
     port,
     url: `http://127.0.0.1:${String(port)}`,
     seen,
@@ -83,6 +105,8 @@ export async function startLoggingProxy (): Promise<LoggingProxy> {
       await new Promise<void>((resolve) => { server.close(() => { resolve() }) })
     }
   }
+  if (options.content !== undefined) carryContent(proxy, options.content)
+  return proxy
 }
 
 /** Every variable Chromium reads on Linux to find a proxy, in both cases. */
@@ -135,6 +159,13 @@ export function gnomeScriptProxy (dir: string, scriptUrl: string): { env: Record
   const write = (next: string): void => { keyfile.write(`[system/proxy]\nmode='auto'\nautoconfig-url='${next}'\nignore-hosts=['localhost', '127.0.0.0/8', '::1']\n`) }
   write(scriptUrl)
   return { env: keyfile.env, write }
+}
+
+/** A computer whose desktop only says to look for a proxy script (`mode='auto'` with no address), as GNOME's settings window leaves it with automatic detection chosen. */
+export function gnomeDetectProxy (dir: string): { env: Record<string, string> } {
+  const keyfile = gnomeKeyfile(dir)
+  keyfile.write('[system/proxy]\nmode=\'auto\'\nignore-hosts=[\'localhost\', \'127.0.0.0/8\', \'::1\']\n')
+  return { env: keyfile.env }
 }
 
 /**
@@ -382,21 +413,22 @@ export const verifierNames = (log: readonly string[]): string[] => log.filter((l
  * The `CONNECT` lines of `log` that the shell could have sent. On macOS every program of the computer follows the system-wide proxy a
  * spec sets, and Apple's own services (iCloud, CloudKit, software updates, certificate checks) tunnel through it at moments no spec
  * controls, so there a tunnel counts only when it names a host the verifier serves; elsewhere any tunnel counts but the component
- * updater of Chromium.
+ * updater of Chromium and the reads of a site's files (`readsContent`).
  */
 export const tunnelsOpened = (log: readonly string[]): string[] =>
-  log.filter((line) => line.startsWith('CONNECT') && (process.platform === 'darwin' ? verifierNames([line]).length > 0 : !line.includes('gvt1.com')))
+  log.filter((line) => line.startsWith('CONNECT') && (process.platform === 'darwin' ? verifierNames([line]).length > 0 : !line.includes('gvt1.com') && !readsContent(line)))
 
 export interface Running { app: ElectronApplication, chrome: Page }
 
-/** A shell whose verifier host is up, answering `fixture.eth` and `direct.eth` from `gateway`, launched with no desktop in its environment and `env` on top of it, under `resolver` (every name hidden unless a spec says otherwise), which may be several command-line switches. */
-export async function launchShellOn (gateway: Awaited<ReturnType<typeof startFixtureGateway>>, env: Record<string, string>, seedProfile?: (dir: string) => void, resolver: string | readonly string[] = HERMETIC_RESOLVER): Promise<Running> {
+/** A shell whose verifier host is up, answering `fixture.eth` and `direct.eth` with the rig's site named `site` (or from a fixture gateway of its own), launched with no desktop in its environment and `env` on top of it, under `resolver` (every name hidden unless a spec says otherwise), which may be several command-line switches. */
+export async function launchShellOn (store: Rig | Awaited<ReturnType<typeof startFixtureGateway>>, env: Record<string, string>, seedProfile?: (dir: string) => void, resolver: string | readonly string[] = HERMETIC_RESOLVER): Promise<Running> {
+  const gateway = 'gateway' in store ? store.gateway : store
   const app = await launchWithoutDesktop(async () => await launchElectron({
     appPath: '.',
     args: typeof resolver === 'string' ? [resolver] : [...resolver],
     env: {
       ORIVON_TEST_ETH_FIXTURES: JSON.stringify({ 'fixture.eth': `ipfs://${gateway.roots['site']!}`, 'direct.eth': `ipfs://${gateway.roots['site']!}` }),
-      ORIVON_TEST_IPFS_GATEWAYS: gateway.url,
+      ...ipfsGatewayEnv(gateway),
       ...env
     },
     ...(seedProfile === undefined ? {} : { seedProfile })
@@ -576,27 +608,78 @@ export function macosProxy (): MacosProxy {
 
 export interface SystemProxyFact { readonly source: string, readonly mode: string, readonly state: string, readonly reason: string, readonly probe?: string }
 
+/** What the mirror's report says besides the words of `SystemProxyFact`: the kind of config the sessions follow, what it was composed from, how it was last checked, and how big it is (never its text). */
+export interface SystemProxyDetail extends SystemProxyFact {
+  readonly config?: 'composed' | 'copied' | 'bridge' | 'system'
+  readonly composedFrom?: 'direct' | 'manual' | 'script' | 'discovered'
+  readonly check?: 'agrees' | 'differs' | 'unanswered' | 'skipped'
+  readonly bytes?: number
+  readonly sessions?: Readonly<Record<'composed' | 'script' | 'copy' | 'bridge' | 'system' | 'unset', number>>
+  /** What the bridge carried and refused: counts and fixed words, whether or not it listens. */
+  readonly bridge?: {
+    readonly listening: boolean
+    readonly integration: { readonly content: number, readonly address: number, readonly engine: number, readonly refused: number }
+    readonly ordinary: { readonly carried: number, readonly direct: number }
+    readonly refused: Readonly<Record<string, number>>
+    readonly signIns: number
+    /** How many sessions were given the bridge's sign-in in advance, and how many did not get it. */
+    readonly priming: { readonly done: number, readonly failed: number }
+  }
+}
+
 /** Opens `orivon://report` and reads the mirror's fact, the log lines it wrote and the whole preview text, once main has built the preview. The log is read from the report because the lines a launch prints first reach a test's capture of the output only by chance. A fact that says `starting` is a read still under way (a script that never answers is waited on for 35 s, and Chromium's answer moving starts another), so the page is loaded again until it has ended. */
-export async function reportedMirror (app: ElectronApplication, chrome: Page): Promise<{ fact: SystemProxyFact | undefined, lines: string[], text: string }> {
+export async function reportedMirror (app: ElectronApplication, chrome: Page): Promise<{ fact: SystemProxyFact | undefined, detail: SystemProxyDetail | undefined, lines: string[], text: string }> {
   await chrome.evaluate(() => { (window as unknown as { orivonShell: { runCommand: (id: string) => void } }).orivonShell.runCommand('report.open') })
   expect(await waitFor(() => app.windows().some((w) => w.url().startsWith('orivon://report') && !w.isClosed()))).toBe(true)
   const page = app.windows().find((w) => w.url().startsWith('orivon://report') && !w.isClosed()) as Page
   await page.waitForSelector('#report-what')
   let text = ''
   let fact: SystemProxyFact | undefined
+  let detail: SystemProxyDetail | undefined
   let lines: string[] = []
   await waitFor(async () => {
     text = await page.locator('#report-preview').textContent() ?? ''
     try {
-      const shown = JSON.parse(text === '' ? '{}' : text) as { log?: string[] | null, diagnostics?: { browser?: { systemProxy?: SystemProxyFact } } }
-      fact = shown.diagnostics?.browser?.systemProxy
+      const shown = JSON.parse(text === '' ? '{}' : text) as { log?: string[] | null, diagnostics?: { browser?: { systemProxy?: SystemProxyDetail } } }
+      detail = shown.diagnostics?.browser?.systemProxy
+      fact = detail === undefined ? undefined : { source: detail.source, mode: detail.mode, state: detail.state, reason: detail.reason, ...(detail.probe === undefined ? {} : { probe: detail.probe }) }
       lines = (shown.log ?? []).filter((line) => line.includes('[route] system proxy:')).map((line) => line.slice(line.indexOf('[route]')))
     } catch { fact = undefined }
     if (fact?.reason === 'starting') { await page.reload(); await page.waitForSelector('#report-what'); return false }
     return fact !== undefined
   }, 60_000)
-  return { fact, lines, text }
+  return { fact, detail, lines, text }
 }
+
+/** The port the name front listens on, from the test seam, once it does. */
+export async function nameFrontPort (app: ElectronApplication, timeoutMs = 30_000): Promise<number> {
+  let port: number | undefined
+  const listening = await waitFor(async () => {
+    port = await app.evaluate(() => (globalThis as unknown as { __orivonDevFrontEndpoints?: { name: () => { port: number } | undefined } }).__orivonDevFrontEndpoints?.name()?.port)
+    return port !== undefined
+  }, timeoutMs)
+  if (!listening || port === undefined) throw new Error('the name front is not listening')
+  return port
+}
+
+/** The port the bridge listens on, from the test seam, once it does. */
+export async function bridgePort (app: ElectronApplication, timeoutMs = 30_000): Promise<number> {
+  let port: number | undefined
+  const listening = await waitFor(async () => {
+    port = await app.evaluate(() => (globalThis as unknown as { __orivonDevFrontEndpoints?: { bridge: () => { port: number } | undefined } }).__orivonDevFrontEndpoints?.bridge()?.port)
+    return port !== undefined
+  }, timeoutMs)
+  if (!listening || port === undefined) throw new Error('the bridge is not listening')
+  return port
+}
+
+/** What a composed script answers for a name the name front carries: Orivon's own listener, with nothing after it. */
+export async function nameFrontAnswer (app: ElectronApplication): Promise<string> {
+  return `PROXY 127.0.0.1:${String(await nameFrontPort(app))}`
+}
+
+/** `answer` as the pattern `waitForAnswer` takes: that text and no other. */
+export const exactly = (answer: string): RegExp => new RegExp(`^${answer.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`)
 
 /** Waits until the default session answers `url` as `expected` says, which is how a change of the copy shows. A change is followed within a few seconds (the question to Chromium is asked every 2 s; the settings are read every 30 s), so the bound is far under the read's. */
 export async function waitForAnswer (app: ElectronApplication, url: string, expected: RegExp, timeoutMs = 15_000): Promise<string> {

@@ -58,16 +58,41 @@ describe('a fetch made with net.request', () => {
     expect(second.options[0]).not.toHaveProperty('session')
   })
 
-  it('sends the session\'s cookies only when asked to, as the Reader\'s pictures need them', async () => {
+  it('sends and keeps no cookie for a call that says to omit credentials, whatever the fetch was made with', async () => {
+    const { net, options } = fakeNet((request) => { request.emit('response', answer(200, '')) })
+    await createRequestFetch({ net, answer: () => {}, credentials: 'include' })('https://a.example/x', { credentials: 'omit' })
+    expect(options[0]).toMatchObject({ credentials: 'omit', useSessionCookies: false })
+  })
+
+  it('sends the session\'s cookies only when asked to', async () => {
     const { net, options } = fakeNet((request) => { request.emit('response', answer(200, '')) })
     await createRequestFetch({ net, answer: () => {}, credentials: 'include' })('https://a.example/x')
     expect(options[0]).toMatchObject({ credentials: 'include', useSessionCookies: true })
   })
 
-  it('asks for revalidation when the caller asked for no-store, which net.request cannot say', async () => {
-    const { net, headers } = fakeNet((request) => { request.emit('response', answer(200, '')) })
-    await createRequestFetch({ net, answer: () => {} })('https://a.example/x', { cache: 'no-store' })
-    expect(headers).toContainEqual(['Cache-Control', 'no-cache'])
+  it('hands the cache mode the caller asked for to the network\'s request, and sets none for a caller that asked for none', async () => {
+    for (const cache of ['no-store', 'reload', 'no-cache', 'force-cache', 'only-if-cached', 'default'] as const) {
+      const { net, options, headers } = fakeNet((request) => { request.emit('response', answer(200, '')) })
+      await createRequestFetch({ net, answer: () => {} })('https://a.example/x', { cache })
+      expect(options[0], cache).toMatchObject({ cache })
+      expect(headers, cache).toEqual([])
+    }
+    const none = fakeNet((request) => { request.emit('response', answer(200, '')) })
+    await createRequestFetch({ net: none.net, answer: () => {} })('https://a.example/x')
+    expect(none.options[0]).not.toHaveProperty('cache')
+  })
+
+  it('says what the server said of its status, and nothing for a status line a response cannot carry', async () => {
+    const plain = fakeNet((request) => { request.emit('response', Object.assign(answer(404, 'nope'), { statusMessage: 'Not Found' })) })
+    expect((await createRequestFetch({ net: plain.net, answer: () => {} })('https://a.example/x')).statusText).toBe('Not Found')
+    const nobody = fakeNet((request) => { request.emit('response', Object.assign(answer(204, ''), { statusMessage: 'No Content' })) })
+    expect((await createRequestFetch({ net: nobody.net, answer: () => {} })('https://a.example/x')).statusText).toBe('No Content')
+    const none = fakeNet((request) => { request.emit('response', answer(200, '')) })
+    expect((await createRequestFetch({ net: none.net, answer: () => {} })('https://a.example/x')).statusText).toBe('')
+    const odd = fakeNet((request) => { request.emit('response', Object.assign(answer(200, 'ok'), { statusMessage: 'Fertig \u3042' })) })
+    const response = await createRequestFetch({ net: odd.net, answer: () => {} })('https://a.example/x')
+    expect(response.statusText).toBe('')
+    expect(await response.text()).toBe('ok')
   })
 
   it('sends the method, headers and body of a POST, less the headers the network stack sets', async () => {

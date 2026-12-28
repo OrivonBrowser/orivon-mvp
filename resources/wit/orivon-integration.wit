@@ -1,0 +1,167 @@
+// The world a component-hosted integration implements. Transcribed from
+// docs/architecture/integration-hosting.md, section The component.
+//
+// The world imports no wasi:sockets of its own. A component of a type that
+// reaches the network is given the browser's sockets while it holds that
+// type's grant (docs/architecture/integration-hosting.md, section Sockets);
+// any other has no way out but the codes it uses. A value is the standard module's bounded type language as a table
+// of nodes, because WIT has no recursive types; `root` indexes `nodes`, and a
+// container node lists the indexes of its members. Every node except `root`
+// is listed exactly once, by a container at a lower index. Any other table is
+// refused 'invalid' before it is expanded.
+
+package orivon:integration@0.1.0;
+
+interface types {
+  variant node {
+    nothing,
+    boolean(bool),
+    integer(s64),
+    number(f64),
+    text(string),
+    bytes(list<u8>),
+    array-of(list<u32>),
+    object-of(list<tuple<string, u32>>),
+  }
+
+  record value {
+    nodes: list<node>,
+    root: u32,
+  }
+
+  /// The errors a call can end in, spelt as OrivonErrorCode spells them. A
+  /// provider's failure of any kind reaches the asker as 'unavailable'; the
+  /// other spellings are the browser's own and what `uses.call` returns.
+  enum failure {
+    invalid,
+    denied,
+    unavailable,
+    timeout,
+    limit,
+  }
+
+  /// What the caller asked of the proof of a call's answer, when it asked: `with`
+  /// reads whether the answer is proven and `only` passes over one that is not.
+  /// `with` is a WIT keyword, so it is written `%with`.
+  enum proof-ask {
+    %with,
+    only,
+  }
+
+  /// All a provider is told of a call: an id to attribute nested calls and
+  /// progress lines to, how deep the chain is, how long is left and what the
+  /// caller asked of the proof, and the opaque `partition` of the space the call is
+  /// kept in: the site's own, the one of a pair of the principal at the root of the chain (a site, or an
+  /// integration acting for itself) and the integration that made a nested call, or an integration's own.
+  /// Never the site itself, whom the chain serves or the code as asked.
+  ///
+  /// `site-id` is the opaque id of the site the call serves (`IntegrationCallContext.siteId`), the same on every call made for that site and kept across a Clear of its data; for an integration's own call, the
+  /// integration's own id; none on a call the browser made for itself. A component never answers with it. The component host of this build does not hand one yet, so it reads none, and the ids a Delete ended are not told to a component.
+  record call-context {
+    id: u64,
+    depth: u32,
+    remaining-ms: u64,
+    proof: option<proof-ask>,
+    partition: option<string>,
+    site-id: option<string>,
+  }
+}
+
+interface provider {
+  use types.{value, failure, call-context};
+
+  /// Answers one function of one code the entry declares. Any failure it
+  /// returns is read as 'unavailable'.
+  call: func(code: string, function: string, args: list<value>, context: call-context) -> result<value, failure>;
+}
+
+interface uses {
+  use types.{value, failure};
+
+  /// `orivon.use` for a component: one function of one code, on the
+  /// integration's own grants. `serving` is the `id` of the inbound call this
+  /// one is made for, or none for a call on the integration's own behalf.
+  call: func(code: string, function: string, args: list<value>, serving: option<u64>) -> result<value, failure>;
+}
+
+interface progress {
+  /// Says what the call `serving` is doing now, for the loading screen of the
+  /// page load it serves: the `id` of the call, then plain text of at most 100
+  /// characters and, when known, how far along the call is (0 to 1). It does
+  /// nothing for a call that serves no page load, and the component is never
+  /// told which; it never fails, and a line the browser cannot use, or one for
+  /// a call that has ended, is dropped. The browser shows it under this
+  /// integration's own name and keeps only the latest.
+  report: func(serving: u64, detail: string, fraction: option<f64>);
+}
+
+/// How a component says more of the answer to the call `serving`, beside the value it returns. Each function returns at once and never fails; the
+/// browser drops what it cannot use, and the component is never told whether it did. `serving` is the `id` of the call, as for `progress.report`.
+interface answer {
+  /// Says that the answer the call `serving` is giving is proven: the component checked it against a chain it follows, as a light client does, and did
+  /// not take it on a server's word. `block`, when given, is the block it was proven at. It is dropped for a call that has ended, for a call that
+  /// serves a function that streams its result, and, with the answer left unproven, for a block the browser cannot read as a block number. Calling it
+  /// again replaces the block, and no call takes the mark back. A caller that did not ask for proof is answered as it would be without any.
+  prove: func(serving: u64, block: option<u64>);
+
+  /// Says why the call `serving` is about to end `unavailable`, for the failure the component then returns: plain text that the browser passes to the
+  /// asker only when it is exactly one of the closed set of sentences the browser holds for failures a page can act on, and drops, leaving a bare
+  /// `unavailable`, when it is any other text. It changes nothing else: any failure the component returns still reads as `unavailable`.
+  unavailable: func(serving: u64, words: string);
+}
+
+/// What a component may also export to keep running between calls. The browser
+/// starts it once, only under the integration's Background execution grant, in a
+/// second instance that shares the host's files with the instance serving
+/// `provider.call` and nothing else. A component without it runs only inside calls.
+interface background {
+  use types.{failure};
+
+  /// Runs for as long as the browser keeps this instance. Returning, with or
+  /// without a failure, ends it; the browser starts it again on its own backoff.
+  run: func() -> result<_, failure>;
+}
+
+/// What a component may also export to hear that the browser retired partitions (`call-context.partition`): it drops what it kept under each.
+/// A site's Delete retires every pair space made with the site at the root, whether the component kept something in it or only read.
+/// Called with at most 64 at a time, each one the component was given before.
+interface forgetting {
+  forget: func(partitions: list<string>);
+}
+
+world integration {
+  import uses;
+  import progress;
+  import answer;
+  export provider;
+}
+
+/// An `integration` that also runs between calls. The browser reads the export
+/// by name, so a component of `integration` is complete without it.
+world integration-with-background {
+  include integration;
+  export background;
+}
+
+/// An `integration` that also hears of the partitions the browser retired. The browser reads the export by name, so a component of `integration` is complete without it.
+world integration-with-forgetting {
+  include integration;
+  export forgetting;
+}
+
+/// What a component may also export to hear that the person cleared the data the browser keeps about the sites visited. The browser replaced what every
+/// `call-context.partition` is made with, so every stamp it ever gave is retired, the ones it still names and the ones it does not: drop everything kept for
+/// any site, whatever its stamp, and keep what the component holds on its own account (its own files are not a site's). It is called with no arguments, before
+/// any call the component serves afterwards, and again at its next start when it did not return. A component without this export is told every stamp it was handed that the browser
+/// still holds a record of, and every one its host document was handed since it started, through `forgetting`: it cannot name a stamp the browser lost or trimmed,
+/// and a host that sleeps through a clear with more stamps than the browser keeps owed for one host is told the clear alone, so it drops nothing.
+interface clearing {
+  clear: func();
+}
+
+/// An `integration-with-forgetting` that also hears of a clear. The browser reads the export by name; a component that exports `clearing` exports `forgetting` as
+/// well, so a delete of one site reaches it.
+world integration-with-clearing {
+  include integration-with-forgetting;
+  export clearing;
+}

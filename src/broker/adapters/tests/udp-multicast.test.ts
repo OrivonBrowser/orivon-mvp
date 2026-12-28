@@ -18,7 +18,7 @@ const open: BoundUdpSocket[] = []
 afterEach(async () => { for (const socket of open.splice(0)) await socket.destroy('closed') })
 
 async function bind (port: number, reuse = false): Promise<BoundUdpSocket> {
-  const socket = await bindUdp([{ lo: port, hi: port + (reuse ? 0 : 40) }], new AbortController().signal, 'network', 'ipv4', undefined, undefined, reuse)
+  const socket = await bindUdp([{ lo: port, hi: port + (reuse ? 0 : 40) }], new AbortController().signal, 'network', undefined, 'ipv4', undefined, undefined, reuse)
   open.push(socket)
   return socket
 }
@@ -73,7 +73,7 @@ describe('a shared IPv6 port beside a program on 127.0.0.1', () => {
     const other = createSocket('udp4')
     await new Promise<void>((resolve) => { other.bind(44600, '127.0.0.1', resolve) })
     try {
-      await expect(bindUdp([{ lo: 44600, hi: 44600 }], new AbortController().signal, 'network', 'ipv6', undefined, undefined, true)).rejects.toMatchObject({ code: 'limit' })
+      await expect(bindUdp([{ lo: 44600, hi: 44600 }], new AbortController().signal, 'network', undefined, 'ipv6', undefined, undefined, true)).rejects.toMatchObject({ code: 'limit' })
     } finally {
       await new Promise<void>((resolve) => { other.close(() => { resolve() }) })
     }

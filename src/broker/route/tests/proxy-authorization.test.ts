@@ -3,7 +3,7 @@
 
 import { createHash } from 'node:crypto'
 import { describe, expect, it } from 'vitest'
-import { proxyAuthorization, readProxyChallenge } from '../proxy-authorization.js'
+import { answersPerConnection, proxyAuthorization, readProxyChallenge } from '../proxy-authorization.js'
 
 const LOGIN = { username: 'Mufasa', password: 'Circle of Life' }
 
@@ -26,6 +26,12 @@ describe('the challenge a proxy asks with', () => {
   it('is never Basic because the Digest beside it cannot be answered', () => {
     for (const digest of ['Digest realm="corp", nonce="n", algorithm=SHA-512-256', 'Digest realm="corp"', 'Digest realm="corp", nonce="n", qop="auth-int"', 'Digest realm="caf\u00e9", nonce="n"']) {
       expect(readProxyChallenge([digest, 'Basic realm="corp"']), digest).toBeUndefined()
+    }
+  })
+
+  it('knows only the algorithms it names, whatever an object inherits', () => {
+    for (const algorithm of ['constructor', 'toString', '__proto__', 'hasOwnProperty-sess']) {
+      expect(readProxyChallenge([`Digest realm="corp", nonce="n", algorithm=${algorithm}`]), algorithm).toBeUndefined()
     }
   })
 
@@ -65,5 +71,34 @@ describe('the header that answers it', () => {
     const challenge = { kind: 'digest', realm: 'r', stronger: false, digest: { nonce: 'n', qop: true, stale: false } } as const
     expect(proxyAuthorization(challenge, { username: 'a\r\nHost: x', password: 'p' }, 'h:1')).toBeUndefined()
     expect(proxyAuthorization(challenge, { username: 'a"b\\c', password: 'p' }, 'h:1')).toContain('username="a\\"b\\\\c"')
+  })
+})
+
+describe('a challenge only a connection can answer', () => {
+  it.each([
+    [['NTLM']],
+    [['Negotiate']],
+    [['negotiate YIIGZQYGKwYBBQUCoIIGWT']],
+    [['ntlm TlRMTVNTUAABAAAAB4IIogAAAAAAAAAAAAAAAAAAAAAGAbEdAAAADw==']],
+    [['Basic realm="corp"', 'NTLM']],
+    [['Basic realm="corp", Negotiate']],
+    [['NTLM, Negotiate']],
+    [['Digest realm="corp", nonce="abc"', ' Negotiate ']]
+  ])('is read from %j', (values) => {
+    expect(answersPerConnection(values)).toBe(true)
+  })
+
+  it.each([
+    [[]],
+    [['Basic realm="corp"']],
+    [['Digest realm="corp", nonce="abc", qop="auth"']],
+    [['Bearer']],
+    [['Basic realm="needs NTLM, then Negotiate"']],
+    [['Basic realm=NTLM']],
+    [['Basic realm="a\\" Negotiate"']],
+    [['NTLMv2']],
+    [['Negotiated']]
+  ])('is not read from %j: the proxy remembers its client, or the sign-in is another scheme\'s', (values) => {
+    expect(answersPerConnection(values)).toBe(false)
   })
 })

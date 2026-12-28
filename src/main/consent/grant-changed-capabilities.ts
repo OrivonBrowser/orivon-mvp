@@ -30,14 +30,14 @@ import type { CapabilityKind, Manifest } from '../../contracts/index.js'
  * capability failing to grant must not be read as that having failed.
  */
 export async function grantChangedCapabilities (
-  broker: Broker,
+  broker: Pick<Broker, 'grant'> & { readonly app: Pick<Broker['app'], 'grants'> },
   origin: string,
   manifest: Manifest,
   capabilities: readonly CapabilityKind[]
 ): Promise<void> {
   const held = patternSetFromGrants(await broker.app.grants(origin))
   for (const capability of capabilities) {
-    const decision = decideGrantRequest(manifest, capability, undefined)
+    const decision = decideGrantRequest(manifest, capability, undefined, origin)
     if (!decision.allowed) continue
 
     const heldPatterns = held[capability]

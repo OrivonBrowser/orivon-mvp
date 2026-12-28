@@ -1,15 +1,18 @@
 // Shared plumbing for the e2e-qa-* specs: an ephemeral-port fixture server,
 // a launched shell, and navigation that waits on the state it asserts.
 
+import { existsSync, mkdtempSync, realpathSync } from 'node:fs'
 import { mkdir, writeFile } from 'node:fs/promises'
-import { join } from 'node:path'
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http'
 import type { AddressInfo } from 'node:net'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import type { ElectronApplication, Page } from 'playwright'
 import { expect } from 'vitest'
 import { clickAddressBarRetrying } from './e2e-helpers.js'
 import { launchElectron } from './launch-electron.mjs'
-import { findChrome, findViewShowing, HERMETIC_RESOLVER, waitFor, waitForTab } from './smoke-helpers.mjs'
+import { prepareWindow } from './qa-visual.js'
+import { findChrome, findViewShowing, HERMETIC_RESOLVER, waitFor, waitForChromeView, waitForTab } from './smoke-helpers.mjs'
 
 export const QA_TEST_TIMEOUT_MS = 90_000
 
@@ -25,16 +28,41 @@ export async function startServer (handler: (req: IncomingMessage, res: ServerRe
   }
 }
 
+/** A fresh folder (its real path) under the system's own temp root rather than TMPDIR, so a state that prints the path, as a
+ * question about a local file does, draws the same on every run: the root a launcher points TMPDIR at has a length of its own,
+ * and the panel wraps the path onto another line when it is long. */
+export function systemTempFolder (prefix: string): string {
+  const root = process.platform !== 'win32' && existsSync('/tmp') ? '/tmp' : tmpdir()
+  return realpathSync.native(mkdtempSync(join(root, prefix)))
+}
+
 export function html (res: ServerResponse, body: string, status = 200): void {
   res.statusCode = status
   res.setHeader('content-type', 'text/html; charset=utf-8')
   res.end(body)
 }
 
+/**
+ * A launch that names a scheme is a visual state: it is captured in the window size `prepareWindow` sets, so the window is
+ * brought to that size here, before the spec opens anything. A window that opens at another size (a display smaller than it,
+ * as the Windows runner's is, or a frame the size leaves out) would otherwise be resized by the first state's own
+ * `prepareWindow`, and a resize closes every popover: the state is then captured without the popover its spec opened.
+ */
 export async function launchShell (options: Parameters<typeof launchElectron>[0] = {}): Promise<{ app: ElectronApplication, chrome: Page }> {
   const app = await launchElectron({ appPath: '.', ...options, args: [HERMETIC_RESOLVER, ...(options.args ?? [])] })
   expect(await waitFor(() => { try { findChrome(app); return true } catch { return false } })).toBe(true)
+  if (options.scheme !== undefined && options.chrome !== false) await prepareWindow(app)
   return { app, chrome: findChrome(app) }
+}
+
+/** A launch that ends with the window, not the page: its chrome has no tab yet when what the first tab shows (a restored session, an address the start was given) waits for the gate on web pages. */
+export async function launchWindowOnly (options: Parameters<typeof launchElectron>[0]): Promise<{ app: ElectronApplication, chrome: Page }> {
+  const app = await launchElectron({ appPath: '.', ...options, args: [HERMETIC_RESOLVER, ...(options?.args ?? [])], chrome: false, webReady: false })
+  // The helper's JSDoc leaves its result typed as undefined: it is the chrome page.
+  const chrome = await waitForChromeView(app) as unknown as Page | undefined
+  if (chrome === undefined) throw new Error('the first window has no chrome view')
+  await chrome.waitForSelector('#address', { state: 'attached' })
+  return { app, chrome }
 }
 
 /** Writes the per-site answers a profile starts with (`site-settings.json`), for a `seedProfile`: `sites` is origin -> kind -> answer. */

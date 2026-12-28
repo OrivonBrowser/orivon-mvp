@@ -92,6 +92,23 @@ describe('raceAddresses', () => {
     expect(await outcome).toMatchObject({ code: 'unreachable', message: 'second' })
   })
 
+  it('keeps what an address answered over an IPv6 one that failed for want of IPv6 on this computer, whichever ended last', async () => {
+    for (const missing of ['EAFNOSUPPORT', 'EADDRNOTAVAIL']) {
+      const refused = fail('unreachable', 'could not connect to 127.0.0.1:1', undefined, 'ECONNREFUSED')
+      const none = fail('unreachable', 'could not connect to ::1:1', undefined, missing)
+      for (const order of [['127.0.0.1', '::1'], ['::1', '127.0.0.1']]) {
+        const { attempts, race } = harness()
+        const outcome = race(order).catch((error: unknown) => error)
+        for (const at of [0, 1]) { attempts[at]?.reject(attempts[at]?.address === '::1' ? none : refused); await vi.advanceTimersByTimeAsync(0) }
+        expect(await outcome, `${missing}, ${order.join(' then ')}`).toBe(refused)
+      }
+      const { attempts, race } = harness()
+      const alone = race(['::1']).catch((error: unknown) => error)
+      attempts[0]?.reject(none)
+      expect(await alone, 'the only address there was').toBe(none)
+    }
+  })
+
   it('discards a loser that connects after the race was won', async () => {
     const { attempts, discarded, race } = harness()
     const outcome = race(['1.1.1.1', '1.1.1.2'])
@@ -132,5 +149,33 @@ describe('raceAddresses', () => {
   it('rejects unreachable for an empty address list', async () => {
     const { race } = harness()
     await expect(race([])).rejects.toMatchObject({ code: 'unreachable' })
+  })
+})
+
+describe('an address refused only because another attempt holds what it needs', () => {
+  const portTaken = (error: unknown): boolean => (error as { code?: string }).code === 'limit'
+
+  it('is tried again once that attempt is over', async () => {
+    const { attempts, race } = harness({ retryAfterOthers: portTaken, preferred: portTaken })
+    const outcome = race(['1.1.1.1', '1.1.1.2'])
+    await vi.advanceTimersByTimeAsync(250)
+    attempts[1]?.reject(fail('limit', 'the chosen port is in use'))
+    await vi.advanceTimersByTimeAsync(1_000)
+    expect(attempts).toHaveLength(2)
+    attempts[0]?.reject(fail('unreachable', 'timed out'))
+    await vi.advanceTimersByTimeAsync(0)
+    expect(attempts.map((attempt) => attempt.address)).toEqual(['1.1.1.1', '1.1.1.2', '1.1.1.2'])
+    attempts[2]?.resolve('second')
+    expect(await outcome).toBe('second')
+  })
+
+  it('is reported when nothing else is running, and not tried for ever', async () => {
+    const { attempts, race } = harness({ retryAfterOthers: portTaken, preferred: portTaken })
+    const outcome = race(['1.1.1.1', '1.1.1.2']).catch((error: unknown) => error)
+    attempts[0]?.reject(fail('limit', 'the chosen port is in use'))
+    await vi.advanceTimersByTimeAsync(0)
+    attempts[1]?.reject(fail('limit', 'the chosen port is in use'))
+    expect(await outcome).toMatchObject({ code: 'limit' })
+    expect(attempts).toHaveLength(2)
   })
 })

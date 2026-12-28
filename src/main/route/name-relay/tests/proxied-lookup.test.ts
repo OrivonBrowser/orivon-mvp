@@ -1,7 +1,8 @@
 // The lookup of a site's address through the proxy that will carry the connection, against sessions that act as Chromium's do.
 
 import * as dns from '@dnsquery/dns-packet'
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { routeDomains, routeNothing } from '../../../../protocols/tests/name-router.test-helpers.js'
 import { hasOwnProxy } from '../../own-proxy.js'
 import { LookupRefusal, createProxiedLookup, providerFor } from '../proxied-lookup.js'
 import type { LookupAnswer, LookupSession, LookupWord, ProxiedLookupOptions } from '../proxied-lookup.js'
@@ -92,10 +93,38 @@ const refusalWord = async (work: Promise<LookupAnswer>): Promise<LookupWord | un
 
 const SITE = { 'site.test': { a: ['192.0.2.1', '192.0.2.2'], aaaa: ['2001:db8::1'] } }
 
+afterEach(() => { routeNothing() })
+
 describe('what is looked up, and in which order', () => {
-  it('refuses a routed name and an onion name before any session, any resolver or any request', async () => {
-    const { lookup, made, sent, calls } = lookupWith(SITE)
-    for (const name of ['site.eth', 'Site.ETH.', 'x.ipfs.orivon', 'hidden.onion', 'hidden.onion.']) {
+  it('refuses a name under a domain a resolver was installed for, as it does any name on the integration path', async () => {
+    routeDomains('orv')
+    try {
+      const { lookup, made, sent, calls } = lookupWith(SITE)
+      for (const name of ['id.orv', 'Id.ORV.']) expect(await refusalWord(lookup(name, http))).toBe('refused')
+      expect({ made, sent, resolved: calls.resolved }).toEqual({ made: [], sent: [], resolved: [] })
+    } finally {
+      routeNothing()
+    }
+  })
+
+  it('looks a name on the integration path up when the caller says the name chain sent it to the engine, and still refuses it for any other caller', async () => {
+    routeDomains('orv')
+    try {
+      const { lookup, made } = lookupWith({ 'id.orv': { a: ['192.0.2.9'] } })
+      expect(await refusalWord(lookup('id.orv', http))).toBe('refused')
+      expect(made).toEqual([])
+      const answer = await lookup('id.orv', http, { engine: true })
+      expect(answer.addresses).toEqual(['192.0.2.9'])
+      expect(made).not.toEqual([])
+    } finally {
+      routeNothing()
+    }
+  })
+
+  it('refuses a routed name and a name under a found domain before any session, any resolver or any request', async () => {
+    routeDomains('eth')
+    const { lookup, made, sent, calls } = lookupWith(SITE, { found: (host) => host.endsWith('.tunnelled') })
+    for (const name of ['site.eth', 'Site.ETH.', 'x.ipfs.orivon', 'hidden.tunnelled', 'Hidden.TUNNELLED.']) {
       expect(await refusalWord(lookup(name, http))).toBe('refused')
     }
     expect(made).toEqual([])
@@ -374,6 +403,28 @@ describe('the lookup sessions', () => {
     expect(calls.closed).toEqual(['orivon-name-lookup-2'])
     expect(proxies.get('orivon-name-lookup-2')).toBe('http://proxy.test:5')
     expect(proxies.get('orivon-name-lookup-1')).toBe('http://proxy.test:1')
+  })
+
+  it('never take a session from a lookup still running on it: a fifth entry waits for one to end', async () => {
+    const held: Array<() => void> = []
+    const behave: Behaviour = async (request) => {
+      await new Promise<void>((resolve) => held.push(resolve))
+      return new Response(answerFor(SITE, request.init.body as Uint8Array), { status: 200 })
+    }
+    const { lookup, sent, calls } = lookupWith(SITE, {}, { behave })
+    const entry = (port: number): ProxyEntry => ({ scheme: 'http', host: 'proxy.test', port })
+    const all = Promise.all([1, 2, 3, 4, 5].map(async (port) => await lookup('site.test', entry(port))))
+    await vi.waitFor(() => { expect(sent).toHaveLength(4) })
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    expect(sent).toHaveLength(4)
+    expect(calls.closed).toEqual([])
+    const answered = setInterval(() => { held.splice(0).forEach((release) => { release() }) }, 2)
+    try {
+      expect((await all).map((answer) => answer.addresses[0])).toEqual(Array(5).fill('192.0.2.1'))
+    } finally {
+      clearInterval(answered)
+    }
+    expect(new Set(sent.map((each) => each.rules)).size).toBe(5)
   })
 
   it('send the first query alone, and the rest once it has ended', async () => {

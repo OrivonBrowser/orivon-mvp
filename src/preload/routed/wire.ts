@@ -19,6 +19,7 @@ export function installRoutedWire (
   isAppTab: boolean,
   target: FetchRouteTarget = typeof window === 'undefined' ? {} : window as unknown as FetchRouteTarget
 ): void {
+  'strict in the page'
   if (!isAppTab) return
   const holder = target as Record<symbol, RoutedSlot | undefined>
   const key = Symbol.for('orivon.routed-network')
@@ -72,16 +73,18 @@ export function installRoutedWire (
     return new TextEncoder().encode(lines.join('\r\n'))
   }
 
-  function parseHead (text: string): { status: number, statusText: string, headers: Array<[string, string]> } {
+  function parseHead (text: string): { status: number, statusText: string, headers: Array<[string, string]>, keepAlive: boolean } {
     const lines = text.split(/\r?\n/)
-    const match = /^HTTP\/\d(?:\.\d)? (\d{3})(?: (.*))?$/.exec(lines[0] ?? '')
+    const match = /^HTTP\/(\d(?:\.\d)?) (\d{3})(?: (.*))?$/.exec(lines[0] ?? '')
     if (match === null) throw networkError(`malformed status line ${JSON.stringify(lines[0])}`)
     const headers: Array<[string, string]> = []
     for (const line of lines.slice(1)) {
       const colon = line.indexOf(':')
       if (colon > 0) headers.push([line.slice(0, colon).trim(), line.slice(colon + 1).trim()])
     }
-    return { status: Number(match[1]), statusText: match[2] ?? '', headers }
+    // Persistent by default only from HTTP/1.1; an HTTP/1.0 peer closes, whatever it says.
+    const closes = (headerValue(headers, 'connection') ?? '').toLowerCase().split(',').some((token) => token.trim() === 'close')
+    return { status: Number(match[2]), statusText: match[3] ?? '', headers, keepAlive: match[1] === '1.1' && !closes }
   }
 
   /** The end of the head: the index just past the blank line, or -1. Accepts bare LF line ends, as browsers do. */
@@ -133,12 +136,15 @@ export function installRoutedWire (
 
   function lengthFramer (total: number): Framer {
     let remaining = total
+    let excess = 0
     return {
       get done () { return remaining === 0 },
+      get excess () { return excess },
       endsAtClose: false,
       feed (bytes) {
         const n = Math.min(remaining, bytes.byteLength)
         remaining -= n
+        excess += bytes.byteLength - n
         return n === 0 ? [] : [bytes.subarray(0, n)]
       }
     }
@@ -149,8 +155,10 @@ export function installRoutedWire (
     let state: 'size' | 'data' | 'data-end' | 'trailer' | 'done' = 'size'
     let line = ''
     let remaining = 0
+    let excess = 0
     return {
       get done () { return state === 'done' },
+      get excess () { return excess },
       endsAtClose: false,
       feed (bytes) {
         const out: Uint8Array[] = []
@@ -186,6 +194,7 @@ export function installRoutedWire (
           remaining = parseInt(hex, 16)
           state = remaining === 0 ? 'trailer' : 'data'
         }
+        if (state === 'done') excess += bytes.byteLength - i
         return out
       }
     }
@@ -199,7 +208,55 @@ export function installRoutedWire (
     const lengths = declared === undefined ? [] : [...new Set(declared.split(',').map((v) => v.trim()))]
     if (lengths.length > 1 || (lengths.length === 1 && !/^\d+$/.test(lengths[0] ?? ''))) throw networkError('invalid Content-Length')
     if (lengths.length === 1) return lengthFramer(Number(lengths[0]))
-    return { done: false, endsAtClose: true, feed: (bytes) => [bytes] }
+    return { done: false, excess: 0, endsAtClose: true, feed: (bytes) => [bytes] }
+  }
+
+  /**
+   * One coding's decoder, chosen once the body's first bytes are in, as a browser's network stack is lenient where
+   * `DecompressionStream` alone is strict: a body of no bytes is an empty one, and `deflate` sent without its zlib
+   * header is the raw form.
+   */
+  function inflate (source: ReadableStream<Uint8Array>, format: string): ReadableStream<Uint8Array> {
+    const input = source.getReader()
+    const held: Uint8Array[] = []
+    let output: ReadableStreamDefaultReader<Uint8Array> | undefined
+
+    /** False when the body has no bytes at all. */
+    async function open (): Promise<boolean> {
+      let size = 0
+      while (size < 2) {
+        const { done, value } = await input.read()
+        if (done) break
+        held.push(value)
+        size += value.byteLength
+      }
+      if (size === 0) return false
+      const [first = 0, second = 0] = held.flatMap((chunk) => Array.from(chunk.subarray(0, 2)))
+      const raw = format === 'deflate' && ((first & 0x0f) !== 8 || (first * 256 + second) % 31 !== 0)
+      const replay = new ReadableStream<Uint8Array>({
+        async pull (controller) {
+          const kept = held.shift()
+          if (kept !== undefined) { controller.enqueue(kept); return }
+          const { done, value } = await input.read()
+          if (done) controller.close()
+          else controller.enqueue(value)
+        },
+        async cancel (reason) { await input.cancel(reason) }
+      })
+      // lib.dom types the writable side as BufferSource; the runtime pair is exactly what pipeThrough needs.
+      output = replay.pipeThrough(new DecompressionStream((raw ? 'deflate-raw' : format) as CompressionFormat) as unknown as ReadableWritablePair<Uint8Array, Uint8Array>).getReader()
+      return true
+    }
+
+    return new ReadableStream<Uint8Array>({
+      async pull (controller) {
+        if (output === undefined && !await open()) { controller.close(); return }
+        const { done, value } = await output!.read()
+        if (done) controller.close()
+        else controller.enqueue(value)
+      },
+      async cancel (reason) { await (output === undefined ? input.cancel(reason) : output.cancel(reason)) }
+    })
   }
 
   /** Undoes each Content-Encoding in reverse order of application, through the platform's own DecompressionStream. An unknown coding stops decoding there, as a browser passes an unknown coding through. */
@@ -210,8 +267,7 @@ export function installRoutedWire (
       const format = coding === 'gzip' || coding === 'x-gzip' ? 'gzip' : coding === 'deflate' ? 'deflate' : coding === 'br' ? 'brotli' : undefined
       if (format === undefined) break
       if (format === 'brotli' && !brotli) throw networkError('the response is brotli-encoded, which this platform cannot decode')
-      // lib.dom types the writable side as BufferSource; the runtime pair is exactly what pipeThrough needs.
-      current = current.pipeThrough(new DecompressionStream(format as CompressionFormat) as unknown as ReadableWritablePair<Uint8Array, Uint8Array>)
+      current = inflate(current, format)
     }
     return current
   }

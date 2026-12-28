@@ -1,6 +1,6 @@
 import { access, constants, readFile, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
-import { readCensus } from '../../../src/protocols/og/census.js'
+import { readCensus } from '../../../src/packages/og/integration/census.js'
 import { agreeingChain } from './agree.js'
 import { censusText, cutCensus, sharedFinalized } from './cut.js'
 import { chunkedChain } from './logs.js'
@@ -8,7 +8,7 @@ import { nodeChain } from './rpc.js'
 import type { CutChain, NodeOptions } from './rpc.js'
 import { validateShared } from './validate.js'
 
-// The census tool: cuts `src/protocols/og/census.json` from two public nodes that must agree on every read, so anybody can run it again
+// The census tool: cuts `src/packages/og/integration/census.json` from two public nodes that must agree on every read, so anybody can run it again
 // and get the same file. README.md says how and why.
 //
 //   run.mjs                  cut at the newest block both nodes call finalized, and write the file
@@ -25,7 +25,7 @@ export const DEFAULT_NODES: readonly [Side, Side] = [
   { url: 'https://gateway.tenderly.co/public/mainnet', logSpan: 1_500, gapMs: 100 }
 ]
 /** From the repository's root, which `run.mjs` gives: this file runs as a bundle, whose own place says nothing of it. */
-export const CENSUS_FILE = 'src/protocols/og/census.json'
+export const CENSUS_FILE = 'src/packages/og/integration/census.json'
 
 const flagValue = (argv: readonly string[], flag: string): string | undefined => {
   const at = argv.indexOf(flag)

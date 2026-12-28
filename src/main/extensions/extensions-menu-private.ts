@@ -1,5 +1,5 @@
-// What a private window's Extensions menu leaves out: removing an extension, which is done in a normal
-// window, since the ones that run in a private window are copies that nothing is saved back from.
+// What the Extensions menu leaves out for an extension that is not the person's to remove here: removing one in a private
+// window, whose extensions are copies nothing is saved back from.
 import type { MenuRowContext } from './extensions-menu-points.js'
 
 /** `locked` on a row makes the page leave out the lines that change the installed extension. */

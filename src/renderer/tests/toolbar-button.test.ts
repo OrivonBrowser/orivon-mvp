@@ -23,7 +23,7 @@ function make (spec: Partial<ToolbarButtonSpec>): { button: FakeButton, press: R
   vi.stubGlobal('document', { querySelector: () => ({ append: () => {} }), createElement: () => button })
   const press = vi.fn()
   const onClick = vi.fn()
-  toolbarButton({ id: 'b', slot: 'cluster', order: 1, label: 'B', icon: () => ({}) as SVGSVGElement, onClick, ...spec }, { press })
+  toolbarButton({ id: 'b', slot: 'cluster', order: 1, label: 'B', icon: () => ({}) as SVGSVGElement, onClick, ...spec }, { press, prewarm: vi.fn() })
   return { button, press, onClick }
 }
 

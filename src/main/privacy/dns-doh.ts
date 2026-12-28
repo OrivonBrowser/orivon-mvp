@@ -1,9 +1,11 @@
-// The two decisions behind `orivon.net.resolve`'s way out (./dns-ask.ts), free of Electron: which DNS the person's
-// Secure DNS setting names, and one DNS-over-HTTPS POST (RFC 8484).
+// The decisions behind `orivon.net.resolve`'s way out (./dns-ask.ts), free of Electron: which DNS the person's Secure
+// DNS setting names, which names are never asked, and one DNS-over-HTTPS POST (RFC 8484).
 
 import { DNS_MESSAGE_TYPE } from '../../broker/adapters/dns-https.js'
 import { MAX_MESSAGE_BYTES } from '../../broker/dns/message.js'
 import type { DnsWhere } from '../../broker/dns/options.js'
+import { topLevelDomainOf } from '../../protocols/name-router.js'
+import { rootZoneHolds } from '../../protocols/reserved-names.js'
 import { PROVIDERS } from './secure-dns.js'
 import type { SecureDnsValue } from './secure-dns.js'
 
@@ -17,6 +19,16 @@ export function whereToAsk (routed: boolean, choice: SecureDnsValue, answering: 
     ? choice === 'cloudflare' ? 'cloudflare' : choice === 'quad9' || choice === 'quad9Fallback' ? 'quad9' : undefined
     : answering === 'cloudflare' || answering === 'quad9' ? answering : undefined
   return provider === undefined ? { kind: 'system' } : { kind: 'doh', url: PROVIDERS[provider] }
+}
+
+/**
+ * Whether `hostname` is never put to a DNS server: one Orivon or an integration answers (`served`), one under a domain found
+ * for a proxy or a tunnel (`found`), and any other under a top-level domain the internet's DNS does not hold. The last names
+ * a site only a proxy, a tunnel or the local network knows, which a DNS server has no answer for and would learn of.
+ */
+export function neverAsked (hostname: string, reads: { readonly served: (hostname: string) => boolean, readonly found: (hostname: string) => boolean }): boolean {
+  const domain = topLevelDomainOf(hostname)
+  return domain === undefined || !rootZoneHolds(domain) || reads.served(hostname) || reads.found(hostname)
 }
 
 export async function postDnsMessage (fetch: (url: string, init: RequestInit) => Promise<Response>, url: string, query: Uint8Array, signal: AbortSignal): Promise<Uint8Array> {

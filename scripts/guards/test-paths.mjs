@@ -9,7 +9,7 @@
  *
  * A token followed by `<`, `{` or `$` is a placeholder and is skipped. History (CHANGELOG, decisions, the
  * open-questions and readability logs, the devlog, most of docs/planning) is exempt: it says what was true
- * when it was written (CLAUDE.md Rule 2). Imports `node:*` only.
+ * when it was written (CLAUDE.md Rule 2). So are the files of a pre-installed site, kept as the site published them. Imports `node:*` only.
  */
 import { readFileSync } from 'node:fs'
 import { dirname, join, posix } from 'node:path'
@@ -25,10 +25,12 @@ const EXEMPT_PREFIXES = [
 /** Under `docs/planning/`, these are live pages and are checked. */
 const CHECKED_PLANNING = ['docs/planning/compatibility-matrix.md', 'docs/planning/compatibility/']
 const SYNTHETIC = /^scripts\/(?:[^/]+\/)*tests\//
+/** A pre-installed site's folder holds the files its site published, kept unedited because the bundle hash covers them; a path in one names that site's own repository. */
+const CARRIED_SITE = /^resources\/preinstalled-sites\/[^/]+\//
 const TOKEN = /(?<![\w.:@/-])((?:\.\.\/)*)test\/[\w.@+*-]+(?:\/[\w.@+*-]+)*/g
 
 export function isExempt (file) {
-  if (SYNTHETIC.test(file)) return true
+  if (SYNTHETIC.test(file) || CARRIED_SITE.test(file)) return true
   if (CHECKED_PLANNING.some((prefix) => file.startsWith(prefix))) return false
   return EXEMPT_PREFIXES.some((prefix) => file === prefix || (prefix.endsWith('/') && file.startsWith(prefix)))
 }
@@ -83,7 +85,8 @@ export function checkTestPaths (root, files, read = (file) => { try { return rea
     if (text === null) continue
     for (const { token, prefix, line } of findTokens(text)) {
       const target = prefix === '' ? token : posix.normalize(posix.join(dirname(file), prefix, token))
-      const resolved = token.includes('*') ? [...paths].some((path) => globToRegExp(prefix === '' ? token : target).test(path)) : paths.has(target)
+      // A TypeScript import names a `.ts` file as `.js`: a package's own spec imports the harness that way.
+      const resolved = token.includes('*') ? [...paths].some((path) => globToRegExp(prefix === '' ? token : target).test(path)) : paths.has(target) || (prefix !== '' && target.endsWith('.js') && paths.has(target.replace(/\.js$/, '.ts')))
       if (!resolved) dangling.push({ file, line, token: `${prefix}${token}` })
     }
   }

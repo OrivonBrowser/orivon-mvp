@@ -42,7 +42,7 @@ describe('a chosen listen address', () => {
     await broker.net.listen(APP, { port: 7000, address: '127.0.0.2' })
     await broker.net.udpBind(APP, { port: 7100, address: '0:0::1' })
     await broker.net.listen(APP, { port: 8000, scope: 'network', address: '192.168.1.20' })
-    expect(opened.map((args) => [args[0], args[1], args[3]])).toEqual([
+    expect(opened.map((args) => [args[0], args[2], args[4]])).toEqual([
       ['local', 'ipv4', '127.0.0.2'],
       ['local', 'ipv6', '::1'],
       ['network', 'ipv4', '192.168.1.20']
@@ -77,7 +77,7 @@ describe('a chosen listen address', () => {
   it('on another address holds nothing on 127.0.0.1 for the site\'s own IPv6 bind to claim', async () => {
     let own: unknown = 'unasked'
     const { broker } = await granted({
-      listen: async (...args) => { own = args[4]?.(7000) ?? own; return okListenedServer({ localPort: 7000 }) }
+      listen: async (...args) => { own = args[5]?.(7000) ?? own; return okListenedServer({ localPort: 7000 }) }
     })
     await broker.net.listen(APP, { port: 7000, address: '127.0.0.2' })
     await broker.net.listen(APP, { port: 7000, family: 'ipv6' })
@@ -133,10 +133,10 @@ describe('a chosen outgoing port', () => {
 
   it('leaves another site\'s listener the ports that are free', async () => {
     let tried: unknown
-    const { broker } = await granted({ listen: async (ranges) => { tried = ranges; return okListenedServer({ localPort: 7001 }) } }, [APP, OTHER])
+    const { broker } = await granted({ listen: async (_ranges, _signal, _scope, taken) => { tried = [7000, 7001].filter((port) => taken?.(port) !== true); return okListenedServer({ localPort: 7001 }) } }, [APP, OTHER])
     await broker.net.connect(APP, { host: 'example.com', port: 443, localPort: 7000 })
     await broker.net.listen(OTHER, { port: 0 })
-    expect(tried).toEqual([{ lo: 7001, hi: 7001 }])
+    expect(tried).toEqual([7001])
   })
 
   it('is free for another site once the connection is closed', async () => {

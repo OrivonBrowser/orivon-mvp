@@ -12,10 +12,13 @@ import type { Diagnostics } from './diagnostics-facts.js'
 import { adapterReading } from './webgpu-state.js'
 import type { AdapterReading } from './webgpu-state.js'
 import type { LogSource } from './diagnostics-service.js'
+import type { ProblemNote } from './problem-notes.js'
 import { eraseReport, FAILURE_TEXT, sendReport } from './report-channel.js'
 import type { Post } from './report-channel.js'
-import { ethNamesWords } from './eth-names-facts.js'
-import { buildPayload, cut, isSendable, LIMITS, previewText, wireBody } from './report-payload.js'
+import { plainSections } from './package-sections.js'
+import { integrationWords } from './integration-reports.js'
+import type { IntegrationDetail } from './integration-reports.js'
+import { buildPayload, cut, detailBlocks, isSendable, LIMITS, previewText, redacted, wireBody } from './report-payload.js'
 import type { ReportChoices, ReportPayload } from './report-payload.js'
 import { reportMarkdown } from './report-text.js'
 import { summaryOf } from './sent-reports.js'
@@ -48,10 +51,16 @@ export interface ReportDeps {
   readonly sent: SentSource
   /** The facts about this computer and this build, read now; `adapter` is what the report page saw when it asked for a WebGPU adapter. */
   readonly diagnostics: (adapter: AdapterReading | undefined) => Promise<Diagnostics>
+  /** The log line most recently written for a noted problem. */
+  readonly problemLine: (id: string) => string | undefined
   /** Whose log a report about `crash` carries (this run's when there is no crash). */
   readonly logSource: (crash: CrashRecord | undefined) => LogSource
   readonly logLines: (source: LogSource) => string[]
   readonly readDump: (dump: DumpFile) => string
+  /** The words integrations would add, read with the facts and kept for the page; asked before the person ticks any, shown only when they do. */
+  readonly integrationDetails: () => readonly IntegrationDetail[]
+  /** Whether a host is a name under a domain found for a proxy, which a log line's address keeps the domain of. */
+  readonly isFoundHost: (host: string) => boolean
   /** 32 lowercase hex characters, random. */
   readonly newReportId: () => string
   readonly post: Post
@@ -63,7 +72,12 @@ export interface ReportDeps {
 }
 
 interface Snapshot {
+  /** The problems it lists are the ones the form offers and a report can be about. */
   readonly diagnostics: Diagnostics
+  /** The words integrations would add, as they stood with the facts. */
+  readonly details: readonly IntegrationDetail[]
+  /** The log line most recently written for each of those problems, read with them. */
+  readonly problemLines: ReadonlyMap<string, string>
   /** The log lines of each source asked for so far, each read once: several crashes of one run share one. */
   readonly logs: Map<LogSource, string[]>
 }
@@ -80,20 +94,26 @@ interface Pending {
 /** How many report pages are remembered at once. */
 const OPEN_FORMS = 4
 
+const STALE_TEXT = 'This report changed while the page was open. Check the preview again, then send.'
+
 const TESTS: readonly string[] = ['renderer', 'main-error', 'main-native']
 
-function asChoices (value: unknown, crashes: CrashSource): ReportChoices {
+/** A report is about a crash or about a problem, not both: a crash that is held wins. */
+function asChoices (value: unknown, crashes: CrashSource, problems: readonly ProblemNote[], details: readonly IntegrationDetail[]): ReportChoices {
   const raw = (typeof value === 'object' && value !== null ? value : {}) as Record<string, unknown>
   const crashId = typeof raw['crashId'] === 'string' && crashes.crash(raw['crashId']) !== undefined ? raw['crashId'] : null
+  const problemId = crashId === null && typeof raw['problemId'] === 'string' && problems.some((note) => note.id === raw['problemId']) ? raw['problemId'] : null
   const text = (key: string, limit: number): string => typeof raw[key] === 'string' ? cut(raw[key], limit) : ''
   return {
     crashId,
+    problemId,
     description: text('description', LIMITS.description * 2),
     contact: text('contact', LIMITS.contact * 2),
     diagnostics: raw['diagnostics'] === true,
     log: raw['log'] === true,
     page: raw['page'] === true,
-    dump: raw['dump'] === true
+    dump: raw['dump'] === true,
+    details: Array.isArray(raw['details']) ? details.map((each) => each.id).filter((id) => (raw['details'] as unknown[]).includes(id)) : []
   }
 }
 
@@ -110,29 +130,49 @@ function crashRow (record: CrashRecord, dump: DumpFile | undefined): Record<stri
   }
 }
 
+function problemRow (note: ProblemNote): Record<string, unknown> {
+  return { id: note.id, area: note.area, summary: note.summary, at: note.at, lastAt: note.lastAt, count: note.count }
+}
+
 export function reportDomain (deps: ReportDeps): InternalDomain {
   const pending = new Map<number, Pending>()
+  /** Pages whose reading was let go: what they show is not what would be read now, until they ask for it again. */
+  const dropped = new Set<number>()
   const pendingFor = (contentsId: number): Pending => {
     const entry = pending.get(contentsId) ?? { snapshot: undefined, adapter: undefined, fresh: undefined, failed: undefined }
     // Moved to the newest end on every use: a page being used is never the one dropped for a newer one.
     pending.delete(contentsId)
     pending.set(contentsId, entry)
     // Each holds up to a few megabytes of log; a page that was closed does not tell this, so only the latest few are kept.
-    for (const [id] of [...pending].slice(0, Math.max(0, pending.size - OPEN_FORMS))) pending.delete(id)
+    for (const [id] of [...pending].slice(0, Math.max(0, pending.size - OPEN_FORMS))) {
+      pending.delete(id)
+      dropped.add(id)
+    }
     return entry
   }
 
   /** The promise itself is kept, so requests that arrive together share one reading of the facts. */
   function snapshotOf (entry: Pending): Promise<Snapshot> {
-    const made = entry.snapshot ??= deps.diagnostics(entry.adapter).then((diagnostics) => ({ diagnostics, logs: new Map<LogSource, string[]>() }))
+    const made = entry.snapshot ??= deps.diagnostics(entry.adapter).then((diagnostics) => ({
+      diagnostics,
+      details: deps.integrationDetails(),
+      problemLines: new Map(diagnostics.problems.flatMap((note) => { const line = deps.problemLine(note.id); return line === undefined ? [] : [[note.id, line] as const] })),
+      logs: new Map<LogSource, string[]>()
+    }))
     made.catch(() => { if (entry.snapshot === made) entry.snapshot = undefined })
     return made
   }
 
-  /** The report for these choices, with the ID it would go under. Only a send reads the dump's bytes; `bytes` is what the body will measure either way. */
-  async function build (entry: Pending, choices: ReportChoices, readingDump: boolean): Promise<{ payload: ReportPayload, fingerprint: string, bytes: number }> {
+  /** The choices the page sent, kept to what this form holds and what the page was told of. */
+  async function choicesOf (entry: Pending, value: unknown): Promise<ReportChoices> {
+    const { diagnostics, details } = await snapshotOf(entry)
+    return asChoices(value, deps.crashes, diagnostics.problems, details)
+  }
+
+  async function build (entry: Pending, choices: ReportChoices, readingDump: boolean): Promise<{ payload: ReportPayload, fingerprint: string, bytes: number, details: ReadonlyArray<{ readonly id: string, readonly text: string }> }> {
     const snapshot = await snapshotOf(entry)
     const crash = choices.crashId === null ? undefined : deps.crashes.crash(choices.crashId)
+    const problem = choices.problemId === null ? undefined : snapshot.diagnostics.problems.find((note) => note.id === choices.problemId)
     const dump = crash === undefined ? undefined : deps.crashes.dumpOf(crash)
     const source = deps.logSource(crash)
     if (!snapshot.logs.has(source)) snapshot.logs.set(source, deps.logLines(source))
@@ -143,9 +183,13 @@ export function reportDomain (deps: ReportDeps): InternalDomain {
       ignoreCase: deps.ignoreCase,
       choices,
       crash,
+      problem,
+      problemLine: problem === undefined ? undefined : snapshot.problemLines.get(problem.id),
       diagnostics: snapshot.diagnostics,
+      isFoundHost: deps.isFoundHost,
       log: snapshot.logs.get(source) ?? [],
-      dump: dump !== undefined && dumpFits(dump) ? { bytes: dump.bytes, base64: () => readDump(dump) } : undefined
+      dump: dump !== undefined && dumpFits(dump) ? { bytes: dump.bytes, base64: () => readDump(dump) } : undefined,
+      details: snapshot.details,
     })
     // The fingerprint leaves out the dump's bytes: reading a few megabytes to compare two attempts is not needed, since the crash chosen and the box ticked say the same.
     const empty = make('', () => '')
@@ -155,7 +199,8 @@ export function reportDomain (deps: ReportDeps): InternalDomain {
     const payload = readingDump ? make(reportId, deps.readDump) : make(reportId, () => '')
     // Base64 is four characters for every three bytes, and needs no escaping in JSON, so the body's size is known from the file's.
     const bytes = Buffer.byteLength(wireBody(payload)) + (readingDump || payload.dump === null ? 0 : 4 * Math.ceil(payload.dump.bytes / 3))
-    return { payload, fingerprint, bytes }
+    const included = { choices, home: deps.home, ignoreCase: deps.ignoreCase }
+    return { payload, fingerprint, bytes, details: detailBlocks({ ...included, details: snapshot.details }) }
   }
 
   return {
@@ -166,25 +211,31 @@ export function reportDomain (deps: ReportDeps): InternalDomain {
       const entry = pendingFor(contentsId)
       switch (request['type']) {
         case 'state': {
+          dropped.delete(contentsId)
           entry.snapshot = undefined
           entry.adapter = adapterReading(request['adapter'])
-          await snapshotOf(entry)
+          const snapshot = await snapshotOf(entry)
           return {
             private: deps.isPrivate,
             limits: { description: LIMITS.description, contact: LIMITS.contact },
             crashes: newest(deps.crashes.crashes(), 20).map((record) => crashRow(record, deps.crashes.dumpOf(record))),
+            problems: snapshot.diagnostics.problems.map(problemRow),
+            details: snapshot.details.map(({ id, name }) => ({ id, name })),
             sent: deps.sent.all()
           }
         }
         case 'preview': {
-          const { payload, bytes } = await build(entry, asChoices(request['choices'], deps.crashes), false)
-          const eth = payload.diagnostics === null ? [] : ethNamesWords(payload.diagnostics.ethNames)
-          return { text: previewText(payload), sendable: isSendable(payload), bytes, eth }
+          dropped.delete(contentsId)
+          const choices = await choicesOf(entry, request['choices'])
+          const { payload, bytes, details } = await build(entry, choices, false)
+          const plain = payload.diagnostics === null ? [] : [...plainSections(payload.diagnostics.packages), ...integrationWords(payload.diagnostics.integrationReports)]
+          return { text: previewText(payload), sendable: isSendable(payload, choices), bytes, details, plain }
         }
         case 'send': {
-          const choices = asChoices(request['choices'], deps.crashes)
+          if (dropped.has(contentsId)) return { ok: false, why: 'stale', text: STALE_TEXT }
+          const choices = await choicesOf(entry, request['choices'])
           const { payload, fingerprint } = await build(entry, choices, true)
-          if (!isSendable(payload)) return { ok: false, why: 'empty', text: 'Say what happened before you send.' }
+          if (!isSendable(payload, choices)) return { ok: false, why: 'empty', text: 'Say what happened before you send.' }
           const outcome = await sendReport(deps.post, deps.base(), payload)
           if (!outcome.ok) {
             entry.failed = { fingerprint, reportId: payload.reportId }
@@ -208,8 +259,10 @@ export function reportDomain (deps: ReportDeps): InternalDomain {
           return { ok: true, sent: deps.sent.all() }
         }
         case 'copy': {
-          const { payload } = await build(entry, asChoices(request['choices'], deps.crashes), false)
-          if (!isSendable(payload)) return { ok: false }
+          if (dropped.has(contentsId)) return { ok: false, why: 'stale' }
+          const choices = await choicesOf(entry, request['choices'])
+          const { payload } = await build(entry, choices, false)
+          if (!isSendable(payload, choices)) return { ok: false }
           deps.copy(reportMarkdown(payload))
           return { ok: true }
         }

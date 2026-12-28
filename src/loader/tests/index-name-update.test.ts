@@ -15,7 +15,7 @@ const NO_GRANTS: LoadContext = { grantedPatterns: {}, versionFloor: '0.0.0', ack
 const CID = 'bafybeiczdb3ssfsyyhhgvxwrkkqndv45umiz6vov46l4hvxukyolejbcgi'
 const NEXT_CID = 'bafybeifnx3u22ngv4ygpnj32qkwzrpgizw4i7e3swp4v6am5piiih3ude4'
 const THIRD_CID = 'bafybeibwzifw52ttrkqlikfzext5akxu7lz4xiwjgwzmqcpdzmp3n5vnbe'
-const CONTENT: ContentAddress = { cid: CID, via: 'ipfs', block: 20_000_000, pointersVerified: true }
+const CONTENT: ContentAddress = { identity: `cid:${CID}`, type: 'ipfs', via: 'content', block: 20_000_000, pointersVerified: true }
 const MINUTE = 60_000
 const SECOND = 1_000
 
@@ -46,17 +46,54 @@ describe('createLoader: an installed app at a name that moves', () => {
     const storage = memoryStorage()
     await installedV1(storage)
     const next = site('<!doctype html>v2', { version: '1.0.1' })
-    const result = await loaderOver(storage, next.fetch, () => ({ ...CONTENT, cid: NEXT_CID })).load(ORIGIN, NO_GRANTS)
+    const result = await loaderOver(storage, next.fetch, () => ({ ...CONTENT, identity: `cid:${NEXT_CID}` })).load(ORIGIN, NO_GRANTS)
     expect(result).toMatchObject({ outcome: 'update-available', canonicalOrigin: ORIGIN, fromCid: CID, toCid: NEXT_CID, pointersVerified: true, manifest: { version: '1.0.1' } })
     expect(next.seen).toEqual([{ url: MANIFEST_URL, root: NEXT_CID }])
-    expect((await loaderOver(storage, next.fetch, () => CONTENT).pinFor(ORIGIN))?.content?.cid).toBe(CID)
+    expect((await loaderOver(storage, next.fetch, () => CONTENT).pinFor(ORIGIN))?.content?.identity).toBe(`cid:${CID}`)
+  })
+
+  it('carries what the offered manifest declares anew into the offer', async () => {
+    const storage = memoryStorage()
+    await installedV1(storage)
+    const integrations = [{ type: 'dashboard', id: 'home', name: 'Home' }]
+    const result = await loaderOver(storage, site('<!doctype html>v2', { version: '1.0.1', integrations }).fetch, () => ({ ...CONTENT, identity: `cid:${NEXT_CID}` })).load(ORIGIN, NO_GRANTS)
+    expect(result).toMatchObject({ outcome: 'update-available', integrationsChanged: { added: [{ id: 'home', type: 'dashboard' }], widened: [], hashChanged: [] } })
+  })
+
+  it('says the facts could not be compared when the pinned manifest cannot be read back, never that nothing changed', async () => {
+    const storage = memoryStorage()
+    await installedV1(storage)
+    await storage.writeAsset(ORIGIN, '/.well-known/orivon.json', utf8('{"changed":"after it was pinned"}'))
+    const result = await loaderOver(storage, site('<!doctype html>v2', { version: '1.0.1' }).fetch, () => ({ ...CONTENT, identity: `cid:${NEXT_CID}` })).load(ORIGIN, NO_GRANTS)
+    expect(result).toMatchObject({ outcome: 'update-available', integrationsChanged: { added: [], widened: [], hashChanged: [], unreadable: true } })
   })
 
   it('carries a DNSLink name\'s unproven pointers into the offer', async () => {
     const storage = memoryStorage()
     await installedV1(storage)
-    const result = await loaderOver(storage, site('<!doctype html>v2', { version: '1.0.1' }).fetch, () => ({ ...CONTENT, cid: NEXT_CID, via: 'dnslink', pointersVerified: false })).load(ORIGIN, NO_GRANTS)
+    const result = await loaderOver(storage, site('<!doctype html>v2', { version: '1.0.1' }).fetch, () => ({ ...CONTENT, identity: `cid:${NEXT_CID}`, type: 'ipfs', via: 'dnslink', pointersVerified: false })).load(ORIGIN, NO_GRANTS)
     expect(result).toMatchObject({ outcome: 'update-available', pointersVerified: false })
+  })
+
+  it('names the text record an offer comes from, and keeps it on the pin that records it', async () => {
+    const storage = memoryStorage()
+    const fromRecord: ContentAddress = { ...CONTENT, record: 'ipfs' }
+    expect((await loaderOver(storage, site('<!doctype html>v1').fetch, () => fromRecord).load(ORIGIN, NO_GRANTS)).outcome).toBe('installed')
+    expect((await loaderOver(storage, site('').fetch, () => fromRecord).pinFor(ORIGIN))?.content).toEqual(fromRecord)
+    const next = site('<!doctype html>v2', { version: '1.0.1' })
+    const result = await loaderOver(storage, next.fetch, () => ({ ...fromRecord, identity: `cid:${NEXT_CID}` })).load(ORIGIN, NO_GRANTS)
+    expect(result).toMatchObject({ outcome: 'update-available', record: 'ipfs', toCid: NEXT_CID })
+    const owner = await loaderOver(memoryStorage(), next.fetch, () => CONTENT).load(ORIGIN, NO_GRANTS)
+    expect(owner).not.toHaveProperty('record')
+  })
+
+  it('moves a pin to the record the same files now come from, as it moves one to a new root', async () => {
+    const storage = memoryStorage()
+    await installedV1(storage)
+    const same = site('<!doctype html>v1')
+    const fromRecord: ContentAddress = { ...CONTENT, record: 'ipfs' }
+    await loaderOver(storage, same.fetch, () => ({ ...fromRecord, identity: `cid:${NEXT_CID}` })).load(ORIGIN, NO_GRANTS)
+    expect((await loaderOver(storage, same.fetch, () => CONTENT).pinFor(ORIGIN))?.content).toEqual({ ...fromRecord, identity: `cid:${NEXT_CID}` })
   })
 
   it('makes zero requests for a name that has not moved', async () => {
@@ -89,7 +126,7 @@ describe('createLoader: an installed app at a name that moves', () => {
       if (!reachable) throw new Error('nobody has the new root yet')
       return await next.fetch(url, pinned, signal, headers)
     }
-    const loader = loaderOver(storage, flaky, () => ({ ...CONTENT, cid: NEXT_CID }), clock)
+    const loader = loaderOver(storage, flaky, () => ({ ...CONTENT, identity: `cid:${NEXT_CID}` }), clock)
     expect((await loader.load(ORIGIN, NO_GRANTS)).outcome).toBe('rejected')
     reachable = true
     clock.now += 29 * SECOND
@@ -107,7 +144,7 @@ describe('createLoader: an installed app at a name that moves', () => {
     const next = site('<!doctype html>v2', { version: '1.0.1' })
     const loader = loaderOver(storage, next.fetch, () => at, clock)
     expect((await loader.load(ORIGIN, NO_GRANTS)).outcome).toBe('up-to-date')
-    at = { ...CONTENT, cid: NEXT_CID }
+    at = { ...CONTENT, identity: `cid:${NEXT_CID}` }
     clock.now += 29 * SECOND
     expect((await loader.load(ORIGIN, NO_GRANTS)).outcome).toBe('up-to-date')
     expect(next.seen).toEqual([])
@@ -119,7 +156,7 @@ describe('createLoader: an installed app at a name that moves', () => {
   it('moves the pin silently when the same files are republished under a new root', async () => {
     const storage = memoryStorage()
     await installedV1(storage)
-    const moved = { ...CONTENT, cid: NEXT_CID, block: 20_000_100 }
+    const moved: ContentAddress = { ...CONTENT, identity: `cid:${NEXT_CID}`, block: 20_000_100 }
     const same = site('<!doctype html>v1')
     expect((await loaderOver(storage, same.fetch, () => moved).load(ORIGIN, NO_GRANTS)).outcome).toBe('installed')
     expect((await loaderOver(storage, same.fetch, () => moved).pinFor(ORIGIN))?.content).toEqual(moved)
@@ -129,10 +166,10 @@ describe('createLoader: an installed app at a name that moves', () => {
     const storage = memoryStorage()
     await installedV1(storage)
     const next = site('<!doctype html>v2')
-    const result = await loaderOver(storage, next.fetch, () => ({ ...CONTENT, cid: NEXT_CID })).load(ORIGIN, NO_GRANTS)
+    const result = await loaderOver(storage, next.fetch, () => ({ ...CONTENT, identity: `cid:${NEXT_CID}` })).load(ORIGIN, NO_GRANTS)
     expect(result.outcome).toBe('update-available')
     expect(next.seen.every((request) => request.root === NEXT_CID)).toBe(true)
-    expect((await loaderOver(storage, next.fetch, () => CONTENT).pinFor(ORIGIN))?.content?.cid).toBe(CID)
+    expect((await loaderOver(storage, next.fetch, () => CONTENT).pinFor(ORIGIN))?.content?.identity).toBe(`cid:${CID}`)
   })
 
   it.each([
@@ -143,7 +180,7 @@ describe('createLoader: an installed app at a name that moves', () => {
     await installedV1(storage)
     const clock = { now: 1_700_000_000_000 }
     const next = site('<!doctype html>v2', manifest)
-    let at: ContentAddress = { ...CONTENT, cid: NEXT_CID }
+    let at: ContentAddress = { ...CONTENT, identity: `cid:${NEXT_CID}` }
     const loader = loaderOver(storage, next.fetch, () => at, clock)
     expect((await loader.load(ORIGIN, NO_GRANTS)).outcome).toBe('update-available')
     const requests = next.seen.length
@@ -155,18 +192,37 @@ describe('createLoader: an installed app at a name that moves', () => {
     expect(next.seen).toHaveLength(requests)
 
     clock.now += 30 * SECOND
-    at = { ...at, cid: THIRD_CID }
+    at = { ...at, identity: `cid:${THIRD_CID}` }
     expect(await loader.load(ORIGIN, NO_GRANTS)).toMatchObject({ outcome: 'update-available', toCid: THIRD_CID })
     expect(next.seen.length).toBeGreaterThan(requests)
+  })
+
+  it('takes the record the name answers by, and who answered, from each check of an offer it keeps', async () => {
+    const storage = memoryStorage()
+    await installedV1(storage)
+    const clock = { now: 1_700_000_000_000 }
+    const next = site('<!doctype html>v2', { version: '1.0.1' })
+    let at: ContentAddress = { ...CONTENT, identity: `cid:${NEXT_CID}`, record: 'ipfs', answeredBy: { id: 'node-a', provider: 'dRPC', proven: true } }
+    const loader = loaderOver(storage, next.fetch, () => at, clock)
+    expect(await loader.load(ORIGIN, NO_GRANTS)).toMatchObject({ outcome: 'update-available', record: 'ipfs', answeredBy: { id: 'node-a' } })
+    const requests = next.seen.length
+
+    clock.now += 30 * SECOND
+    at = { ...CONTENT, identity: `cid:${NEXT_CID}` }
+    const again = await loader.load(ORIGIN, NO_GRANTS)
+    expect(again).toMatchObject({ outcome: 'update-available', toCid: NEXT_CID })
+    expect(again).not.toHaveProperty('record')
+    expect(again).not.toHaveProperty('answeredBy')
+    expect(next.seen).toHaveLength(requests)
   })
 
   it('rejects a moved name whose new manifest is not valid, leaving the pin', async () => {
     const storage = memoryStorage()
     await installedV1(storage)
     const bad = stubFetch({ [MANIFEST_URL]: { body: utf8('{"orivonApiVersion":1}') } })
-    const result = await loaderOver(storage, bad, () => ({ ...CONTENT, cid: NEXT_CID })).load(ORIGIN, NO_GRANTS)
+    const result = await loaderOver(storage, bad, () => ({ ...CONTENT, identity: `cid:${NEXT_CID}` })).load(ORIGIN, NO_GRANTS)
     expect(result.outcome).toBe('rejected')
-    expect((await loaderOver(storage, bad, () => CONTENT).pinFor(ORIGIN))?.content?.cid).toBe(CID)
+    expect((await loaderOver(storage, bad, () => CONTENT).pinFor(ORIGIN))?.content?.identity).toBe(`cid:${CID}`)
   })
 })
 
@@ -175,10 +231,10 @@ describe('Loader.applyUpdate', () => {
     const storage = memoryStorage()
     await installedV1(storage)
     const next = site('<!doctype html>v2', { version: '1.0.1' })
-    const loader = loaderOver(storage, next.fetch, () => ({ ...CONTENT, cid: NEXT_CID }))
+    const loader = loaderOver(storage, next.fetch, () => ({ ...CONTENT, identity: `cid:${NEXT_CID}` }))
     const result = await loader.applyUpdate(ORIGIN, NEXT_CID, NO_GRANTS)
     expect(result.outcome).toBe('needs-reconsent')
-    expect(result.outcome === 'needs-reconsent' && result.content?.cid).toBe(NEXT_CID)
+    expect(result.outcome === 'needs-reconsent' && result.content?.identity).toBe(`cid:${NEXT_CID}`)
     expect(next.seen.length).toBeGreaterThan(1)
     expect(next.seen.every((request) => request.root === NEXT_CID)).toBe(true)
   })
@@ -187,7 +243,7 @@ describe('Loader.applyUpdate', () => {
     const storage = memoryStorage()
     await installedV1(storage)
     const next = site('<!doctype html>v2', { version: '1.0.1' })
-    const result = await loaderOver(storage, next.fetch, () => ({ ...CONTENT, cid: THIRD_CID })).applyUpdate(ORIGIN, NEXT_CID, NO_GRANTS)
+    const result = await loaderOver(storage, next.fetch, () => ({ ...CONTENT, identity: `cid:${THIRD_CID}` })).applyUpdate(ORIGIN, NEXT_CID, NO_GRANTS)
     expect(result).toMatchObject({ outcome: 'rejected' })
     expect(result.outcome === 'rejected' && result.reason).toMatch(/moved again/)
     expect(next.seen).toEqual([])
@@ -196,9 +252,9 @@ describe('Loader.applyUpdate', () => {
   it('installs at once when the offered files change nothing a person must be asked about', async () => {
     const storage = memoryStorage()
     await installedV1(storage)
-    const moved = { ...CONTENT, cid: NEXT_CID }
+    const moved: ContentAddress = { ...CONTENT, identity: `cid:${NEXT_CID}` }
     const result = await loaderOver(storage, site('<!doctype html>v1').fetch, () => moved).applyUpdate(ORIGIN, NEXT_CID, NO_GRANTS)
     expect(result.outcome).toBe('installed')
-    expect((await loaderOver(storage, site('').fetch, () => moved).pinFor(ORIGIN))?.content?.cid).toBe(NEXT_CID)
+    expect((await loaderOver(storage, site('').fetch, () => moved).pinFor(ORIGIN))?.content?.identity).toBe(`cid:${NEXT_CID}`)
   })
 })

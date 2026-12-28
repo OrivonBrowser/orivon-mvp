@@ -1,13 +1,14 @@
-// What the Available networks popup shows: one card per node Orivon runs on this computer, in words. Pure: the
-// facts come in (networks-source.ts gathers them), nothing here reads a process, a setting or a clock.
+// What the Available networks popup shows: one card per network node that runs on this computer (each installed row that says it runs here, whoever made it), one per installed tunnel in use, in words, and under them a card for each installed integration (and the built-in Account) that is failing or waits for the person. Pure: the facts come in (networks-source.ts
+// gathers them), nothing here reads a process, a setting or a clock.
 
-import type { LocalNodeState } from '../../protocols/local-node/protocol.js'
-import type { NymState } from '../route/nym-status.js'
-import type { LightClientView } from '../verifier/status-view.js'
-import { ago } from '../verifier/status-view.js'
+import type { WayWord } from '../../broker/system-proxy/way.js'
+import type { IntegrationHealth } from '../../integrations/health.js'
+import { LOAD_ORDER_PLACE } from '../../protocols/resolution/load-order.js'
+import type { TunnelDescription } from '../route/route-domain.js'
 
-export type NetworkId = 'light-client' | 'ipfs' | 'swarm' | 'nym'
-export type StatusWord = 'Running' | 'Starting' | 'Syncing' | 'Asleep' | 'Off' | 'Not running'
+/** The key of an installed tunnel, or the id of the row of a node that runs on this computer. */
+export type NetworkId = string
+export type StatusWord = 'Running' | 'Starting' | 'Syncing' | 'Asleep' | 'Off' | 'Not running' | 'Needs setup' | 'Needs your OK'
 /** How a card counts toward the toolbar dot, and how its status is coloured: `ok` runs, `busy` starts or syncs, `bad` failed while switched on, `idle` is none of those. */
 export type Tone = 'ok' | 'busy' | 'bad' | 'idle'
 export type Dot = 'green' | 'amber' | 'red' | 'none'
@@ -27,15 +28,51 @@ export interface NetworkCard {
   readonly disabled: boolean
   /** Under the status: why the node is off, or that it sleeps until a page needs it. */
   readonly note?: string
-  /** What the node does for the person, in one sentence. */
+  /** What the node does for the person, in one sentence: its package's summary, none when the package says none. */
   readonly does: string
+  /** The id of the bundled mark of the service the node is (the file the renderer bundles for it); absent for a card with none. */
+  readonly icon?: string
+  /** The icon main vetted for an installed node, as a `data:` URL; absent for a node whose files name none, or whose icon failed. */
+  readonly iconUrl?: string
   /** Only the rows known: a node that does not run has no memory to show. */
   readonly metrics: readonly Metric[]
 }
 
+/** An integration that does not work now, an installed one or the built-in Account: the one card the popup gives it, with a button into the Integrations page. */
+export interface IntegrationCard {
+  /** The row's id, `<origin>#<declarationId>` or `builtin:<name>`. */
+  readonly id: string
+  readonly name: string
+  /** What it is, in the words the install question uses: `Ethereum node`, `tunnel`. */
+  readonly typeWords: string
+  /** `Failing: did not answer 3 times`, `Needs setup: no Bitcoin node`, or, for one Orivon could not start, the reason alone. */
+  readonly state: string
+  /** `bad` for a failing integration, `busy` for one that waits for the person or that Orivon could not start. */
+  readonly tone: 'bad' | 'busy'
+  /** Set while the integration is stopped until the person accepts its publisher: the card then offers Review and Remove in place of the button into the Integrations page. */
+  readonly needsOk?: true
+  /** Set by the source once a report about this failure was noted: the card then offers Report this problem. */
+  readonly canReport?: true
+  /** The id of the bundled mark of a built-in row (`NewBuiltIn.icon`); an installed integration has none. */
+  readonly icon?: string
+}
+
 export interface NetworksView {
   readonly cards: readonly NetworkCard[]
+  /** Empty while every installed integration works, which is most of the time. */
+  readonly integrations: readonly IntegrationCard[]
   readonly dot: Dot
+}
+
+/** One installed integration as the registry and its health describe it. */
+export interface IntegrationFacts {
+  readonly id: string
+  readonly name: string
+  readonly typeWords: string
+  readonly health: IntegrationHealth
+  readonly icon?: string
+  /** The row is one the browser's own build carries: a report names it (`ProblemRow.shipped`). */
+  readonly shipped?: true
 }
 
 /** What `app.getAppMetrics()` and the supervisor say of one process; a field not known is absent. */
@@ -46,38 +83,42 @@ export interface ProcessFacts {
   readonly startedAt?: number
 }
 
+/** One network node that runs on this computer, as its row, its health and its host say it. */
 export interface NodeFacts {
-  /** What carries the node, as the person knows it: the tunnel the whole browser is on, or the proxy the system sets. Absent: the node connects directly. */
-  readonly through?: 'Nym' | 'your tunnel' | 'your system\'s proxy'
-  readonly state: LocalNodeState
+  /** The row's id, `<origin>#<declarationId>`: the card's id. */
+  readonly id: string
+  readonly name: string
+  /** The one line its package gives of what it is (`PackageInfo.summary`). */
+  readonly summary?: string
+  /** The icon the install vetted, as a `data:` URL. */
+  readonly iconUrl?: string
+  /** What the row's health says now (`ctx.integrationHealth`). */
+  readonly health: IntegrationHealth
+  /** The switch: a row of "Load sites from" that reads through the node is not Off, or, with none, the node's own row is on. */
+  readonly on: boolean
+  /** A row of "Load sites from" reads through the node, so the switch moves those rows. */
+  readonly read: boolean
+  /** Its host process runs now; an on node that has none sleeps until a page needs it. */
+  readonly started: boolean
+  /** Set while the whole browser is on a tunnel, which then carries the node: the tunnel as the person knows it, and what the node's peers see of it. Absent: the node connects directly. */
+  readonly through?: { readonly name: string, readonly seen: string }
+  /** How its connections fare at the proxy the system sets, once one went that way: carried by it, or stopped by a sign-in it asks for. Absent for a node that met none, and beside `through`. */
+  readonly atProxy?: WayWord
   readonly process?: ProcessFacts
-  /** Reads in flight and bytes read this session, as the verifier host counted them. */
-  readonly traffic: { readonly active: number, readonly bytes: number }
+  /** A file of the registry cannot be used, so the switch would be refused. */
+  readonly unusable?: true
+  /** The row is one the browser's own build carries: a report names it (`ProblemRow.shipped`). */
+  readonly shipped?: true
 }
 
 export interface NetworkFacts {
   readonly now: number
-  readonly lightClient: {
-    readonly view: LightClientView
-    /** The person's switch (`web3.lightClient`). */
-    readonly enabled: boolean
-    /** The run was started with the light client forced off from outside: the switch cannot change it. */
-    readonly forcedOff: boolean
-    readonly process?: ProcessFacts
-  }
-  readonly ipfs: NodeFacts & { readonly enabled: boolean }
-  readonly swarm: NodeFacts & { readonly enabled: boolean }
-  readonly nym: {
-    /** The person's switch (`network.nym.enabled`). */
-    readonly enabled: boolean
-    /** Whether the tunnel the person chose is Nym, and not their own SOCKS5 address. */
-    readonly inUse: boolean
-    /** This is a private window that always goes through Nym: the switch is on and cannot be moved. */
-    readonly held?: boolean
-    readonly state: NymState
-    readonly tunnels: { readonly connecting: number, readonly ready: number }
-    readonly process?: ProcessFacts
-  }
+  /** Every installed integration row that is not a node with a card, and the built-in Account. */
+  readonly integrations: readonly IntegrationFacts[]
+  /** Each network node that runs on this computer, one for each declaration, in the registry's order. */
+  readonly nodes: readonly NodeFacts[]
+  /** Each installed tunnel that is in use: the default one, or one a site, an app or a tab is set to. */
+  readonly tunnels?: readonly TunnelDescription[]
 }
 
 const ASLEEP = 'Asleep: it starts when a page needs it.'
@@ -106,13 +147,6 @@ function durationWords (ms: number): string {
   return hours < 48 ? `${String(hours)} h ${String(minutes % 60)} min` : `${String(Math.floor(hours / 24))} days`
 }
 
-function checkpointAge (seconds: number): string {
-  const hours = seconds / 3600
-  if (hours < 1) return 'under an hour'
-  const [count, unit] = hours < 48 ? [Math.round(hours), 'hour'] : [Math.round(hours / 24), 'day']
-  return `${String(count)} ${unit}${count === 1 ? '' : 's'}`
-}
-
 /** Memory, CPU and how long it has run: only for a process that runs, and only the figures known. */
 export function processMetrics (process: ProcessFacts | undefined, now: number): Metric[] {
   if (process === undefined) return []
@@ -123,108 +157,113 @@ export function processMetrics (process: ProcessFacts | undefined, now: number):
   ]
 }
 
-function lightClientCard (facts: NetworkFacts['lightClient'], now: number): NetworkCard {
-  const { view } = facts
-  const on = facts.enabled && !facts.forcedOff
-  const base = { id: 'light-client', name: 'Ethereum light client', on, disabled: facts.forcedOff, does: 'Proves what a .eth name points to on this computer before its page loads, so nobody has to be trusted to say.' } as const
-  if (!on) {
-    return { ...base, status: 'Off', tone: 'idle', note: facts.forcedOff ? 'This run was started with the light client switched off, so the switch cannot change it.' : 'Switched off: no .eth name loads.', metrics: [] }
-  }
-  const metrics = (running: boolean): Metric[] => [
-    ...(view.block === undefined ? [] : [{ label: 'Latest verified block', value: view.block.toLocaleString('en-US') }]),
-    ...(view.headAt === undefined ? [] : [{ label: 'Block produced', value: ago(now - view.headAt) }]),
-    ...(view.checkpointAgeSeconds === undefined ? [] : [{ label: 'Checkpoint', value: `${checkpointAge(view.checkpointAgeSeconds)} old${view.checkpointFetched === true ? ', fetched from beacon servers' : ''}` }]),
-    ...(running ? processMetrics(facts.process, now) : [])
-  ]
-  switch (view.state) {
-    case 'waiting': return { ...base, status: 'Asleep', tone: 'idle', note: ASLEEP, metrics: metrics(false) }
-    case 'starting': return { ...base, status: 'Starting', tone: 'busy', metrics: metrics(true) }
-    case 'syncing': return { ...base, status: 'Syncing', tone: 'busy', note: view.summary, metrics: metrics(true) }
-    case 'synced': return { ...base, status: 'Running', tone: 'ok', metrics: metrics(true) }
-    case 'failed':
-    case 'down': return { ...base, status: 'Not running', tone: 'bad', note: view.summary, metrics: metrics(false) }
-    case 'off': return { ...base, status: 'Off', tone: 'idle', note: view.summary, metrics: metrics(false) }
+/** What a node that is switched off means: the rows of "Load sites from" that read through it are Off, so nothing is read from it. A node no row reads through says only that it is off. */
+const offNote = (read: boolean): string =>
+  read ? `Switched off: the rows that read through it are Off in ${LOAD_ORDER_PLACE.words}, so nothing is read from it.` : 'Switched off.'
+
+/** What a switch that cannot move says while a file of the registry cannot be used: the switch changes a row, which that file would have to record. */
+const FILE_UNUSABLE = 'A file of your integrations cannot be used, so this switch cannot be changed. Integrations, Health says which file and how to go on.'
+
+/** What the card of a running node says of the system's proxy. */
+const PROXY_NOTES: Readonly<Record<WayWord, string>> = {
+  through: 'Connected through your system\'s proxy, as your pages are.',
+  'sign-in': 'Your system\'s proxy asks for a sign-in, and it has not been given one. Open a page that needs this node to be asked for it.',
+  'sign-in-kind': 'Your system\'s proxy asks for a sign-in of a kind this node cannot give it, such as a Windows account\'s.'
+}
+
+const sentence = (reason: string): string => reason.endsWith('.') ? reason : `${reason}.`
+
+/** The card of a node that runs on this computer, drawn from its row: its words, its health and its host; the switch held while a file of the registry cannot be used. */
+export function nodeCard (node: NodeFacts, now: number): NetworkCard {
+  const card = nodeCardOf(node, now)
+  return node.unusable === true ? { ...card, disabled: true, note: card.note === undefined ? FILE_UNUSABLE : `${card.note} ${FILE_UNUSABLE}` } : card
+}
+
+function nodeCardOf (node: NodeFacts, now: number): NetworkCard {
+  const { health, through } = node
+  const base = { id: node.id, name: node.name, on: node.on, disabled: false, does: node.summary ?? '', ...(node.iconUrl === undefined ? {} : { iconUrl: node.iconUrl }) } as const
+  if (!node.on) return { ...base, status: 'Off', tone: 'idle', note: health.status === 'off' && health.reason !== undefined ? sentence(health.reason) : offNote(node.read), metrics: [] }
+  const metrics = (): Metric[] => processMetrics(node.process, now)
+  const slower = through === undefined ? undefined : `Connected through ${through.name}: its peers see ${through.seen}, not your address. This is slower than a direct connection.`
+  switch (health.status) {
+    // No reason: the node's own row is Off while a row that reads through it is not. The switch then stands Off, so a press turns the node back on (`useNode`).
+    case 'off': return health.reason === undefined
+      ? { ...base, on: false, status: 'Off', tone: 'idle', note: `${node.name} is turned off in Integrations.`, metrics: [] }
+      : { ...base, status: 'Off', tone: 'idle', note: sentence(health.reason), metrics: [] }
+    case 'failing': return { ...base, status: 'Not running', tone: 'bad', note: sentence(health.reason), metrics: [] }
+    case 'needs-ok': return { ...base, status: 'Needs your OK', tone: 'busy', note: sentence(health.reason), metrics: [] }
+    case 'needs-setup':
+      if (health.heldOff === true) return { ...base, status: 'Off', tone: 'idle', note: offNote(node.read), metrics: [] }
+      return health.startFailed === true
+        ? { ...base, status: 'Not running', tone: 'bad', note: sentence(health.reason), metrics: [] }
+        : { ...base, status: 'Needs setup', tone: 'busy', note: sentence(health.reason), metrics: [] }
+    case 'starting': return { ...base, status: 'Starting', tone: 'busy', ...(through === undefined ? {} : { note: `Starting through ${through.name}: the first connection takes a little while.` }), metrics: metrics() }
+    case 'working':
+      // A proxy that asks for a sign-in lets nothing of the node through until it has one, and the node goes on trying.
+      if (node.started && node.atProxy !== undefined) return { ...base, ...(node.atProxy === 'through' ? { status: 'Running', tone: 'ok' } as const : { status: 'Starting', tone: 'busy' } as const), note: PROXY_NOTES[node.atProxy], metrics: metrics() }
+      return node.started
+        ? { ...base, status: 'Running', tone: 'ok', ...(slower === undefined ? {} : { note: slower }), metrics: metrics() }
+        : { ...base, status: 'Asleep', tone: 'idle', note: through === undefined ? ASLEEP : `${ASLEEP} It then connects through ${through.name}.`, metrics: [] }
   }
 }
 
-/** The card of an IPFS or Swarm node: the two differ in their words, their switch and whether they count peers. */
-function nodeCard (kind: 'ipfs' | 'swarm', facts: NodeFacts & { readonly enabled: boolean }, now: number): NetworkCard {
-  const ipfs = kind === 'ipfs'
-  const base = {
-    id: kind,
-    name: ipfs ? 'IPFS node' : 'Swarm node',
-    on: facts.enabled,
-    disabled: false,
-    does: ipfs
-      ? 'Fetches ipfs:// and ipns:// pages from the IPFS network and checks every block before it is shown.'
-      : 'Fetches bzz:// pages from the Swarm network and checks every chunk before it is shown.'
-  } as const
-  if (!facts.enabled) {
-    return { ...base, status: 'Off', tone: 'idle', note: ipfs ? 'Switched off: ipfs:// pages load through public gateways, which learn which sites you open.' : 'Switched off: a bzz:// address says Swarm is off.', metrics: [] }
-  }
-  const { state, through } = facts
-  const slower = through === undefined ? undefined : through === 'your system\'s proxy' ? 'Connected through your system\'s proxy, as your pages are.' : `Connected through ${through}: its peers see ${through === 'Nym' ? "Nym's exit" : 'your tunnel'}, not your address. This is slower than a direct connection.`
-  const peers = state.state === 'ready' || state.state === 'starting' ? state.peers : undefined
-  const metrics = (): Metric[] => [
-    ...(!ipfs && peers !== undefined ? [{ label: 'Peers', value: String(peers) }] : []),
-    { label: 'Requests now', value: String(facts.traffic.active) },
-    { label: 'Data read this session', value: bytesWords(facts.traffic.bytes) },
-    ...processMetrics(facts.process, now)
-  ]
-  switch (state.state) {
-    case 'ready': return { ...base, status: 'Running', tone: 'ok', ...(slower === undefined ? {} : { note: slower }), metrics: metrics() }
-    case 'starting': return { ...base, status: 'Starting', tone: 'busy', ...(state.reason !== undefined ? { note: `${state.reason}.` } : through === undefined ? {} : { note: `Starting through ${through}: the first connection takes a little while.` }), metrics: metrics() }
-    case 'failed': return { ...base, status: 'Not running', tone: 'bad', note: `${state.reason}.`, metrics: [] }
-    case 'off': return state.reason === undefined
-      ? { ...base, status: 'Asleep', tone: 'idle', note: through === undefined ? ASLEEP : `${ASLEEP} It then connects through ${through}.`, metrics: [] }
-      : { ...base, status: 'Off', tone: 'idle', note: `${state.reason}.`, metrics: [] }
-  }
-}
+const STOPPED = 'every site set to use it is stopped, not sent directly.'
 
-function nymCard (facts: NetworkFacts['nym'], now: number): NetworkCard {
-  const does = 'Carries the traffic of every app and website you set to use the tunnel through the Nym mixnet.'
-  const base = { id: 'nym', name: 'Nym tunnel', on: facts.enabled, does: facts.held === true ? `${does} This private window always goes through Nym, so this switch cannot be changed.` : does } as const
-  if (!facts.inUse) {
-    return { ...base, disabled: true, status: 'Off', tone: 'idle', note: 'Nym is not in use: your tunnel is your own SOCKS5 address. Choose Nym under Tunnels in Settings to use it.', metrics: [] }
-  }
-  const movable = { ...base, disabled: facts.held === true } as const
-  if (!facts.enabled) {
-    return { ...movable, status: 'Off', tone: 'idle', note: 'Switched off: every app and website set to use the tunnel is stopped, not sent directly.', metrics: [] }
-  }
-  const { state, tunnels } = facts
-  const metrics = (): Metric[] => [
-    { label: 'Tunnels open', value: String(tunnels.ready) },
-    ...(tunnels.connecting > 0 ? [{ label: 'Tunnels connecting', value: String(tunnels.connecting) }] : []),
-    ...processMetrics(facts.process, now)
-  ]
-  switch (state.state) {
-    case 'off': return { ...movable, status: 'Asleep', tone: 'idle', note: 'Asleep: it starts when an app or website set to use the tunnel connects.', metrics: [] }
-    case 'idle': return { ...movable, status: 'Running', tone: 'ok', note: 'No tunnel is open now.', metrics: metrics() }
-    case 'connecting': return { ...movable, status: 'Starting', tone: 'busy', metrics: metrics() }
-    case 'ready': return { ...movable, status: 'Running', tone: 'ok', ...(state.reason === undefined ? {} : { note: state.reason }), metrics: metrics() }
-    case 'failed': return { ...movable, status: 'Not running', tone: 'bad', note: `${state.reason}.`, metrics: [] }
-    case 'unavailable': return { ...movable, status: 'Off', tone: 'idle', note: `${state.reason}.`, metrics: [] }
+/** The card of an installed tunnel in use. One whose row is gone has a switch that cannot move: there is nothing to turn on. */
+export function tunnelCard (tunnel: TunnelDescription): NetworkCard {
+  const base = { id: tunnel.key, name: tunnel.name, on: tunnel.state !== 'off' && tunnel.state !== 'missing', disabled: tunnel.row === undefined, does: 'Carries the traffic of every site you set to use this tunnel.', metrics: [], ...(tunnel.iconUrl === undefined ? {} : { iconUrl: tunnel.iconUrl }) } as const
+  const because = tunnel.reason === undefined ? '' : `${sentence(tunnel.reason)} `
+  switch (tunnel.state) {
+    case 'ready': return { ...base, status: 'Running', tone: 'ok', metrics: [{ label: 'Connections', value: String(tunnel.connections) }] }
+    case 'connecting': return { ...base, status: 'Starting', tone: 'busy' }
+    case 'failing': return { ...base, status: 'Not running', tone: 'bad', note: `${because}Sites set to use it connect only once it carries a connection again.` }
+    case 'off': return { ...base, status: 'Off', tone: 'idle', note: `${because}Switched off: ${STOPPED}` }
+    case 'missing': return { ...base, on: tunnel.row !== undefined, status: 'Needs setup', tone: 'busy', note: `${because}Not available: ${STOPPED}` }
+    case 'idle':
+    case 'no-address': return { ...base, status: 'Asleep', tone: 'idle', note: 'Asleep: it starts when a site set to use the tunnel connects.' }
   }
 }
 
 /**
- * The toolbar button's dot, from the cards a person has switched on: red when one of them failed, amber while one starts
- * or syncs, green when one runs, none when nothing does (a node that sleeps or is off shows nothing).
+ * The toolbar button's dot, from the cards a person has switched on and the integration cards: red when one of the nodes failed or an
+ * integration's standing report says failing, amber while one starts or syncs or while an integration waits for the person, green
+ * when one runs, none when nothing does (a node that sleeps or is off shows nothing).
  */
-export function dotOf (cards: ReadonlyArray<Pick<NetworkCard, 'on' | 'tone'>>): Dot {
+export function dotOf (cards: ReadonlyArray<Pick<NetworkCard, 'on' | 'tone'>>, integrations: ReadonlyArray<Pick<IntegrationCard, 'tone'>> = []): Dot {
   const live = cards.filter((card) => card.on)
-  if (live.some((card) => card.tone === 'bad')) return 'red'
-  if (live.some((card) => card.tone === 'busy')) return 'amber'
+  if (live.some((card) => card.tone === 'bad') || integrations.some((card) => card.tone === 'bad')) return 'red'
+  if (integrations.length > 0 || live.some((card) => card.tone === 'busy')) return 'amber'
   if (live.some((card) => card.tone === 'ok')) return 'green'
   return 'none'
 }
 
+/** The integrations that do not work: failing, or waiting for something the person must do. One card for each declaration, however many codes it answers. */
+export function integrationCards (facts: readonly IntegrationFacts[]): IntegrationCard[] {
+  const seen = new Set<string>()
+  return facts.flatMap((fact): IntegrationCard[] => {
+    if (seen.has(fact.id)) return []
+    const { health } = fact
+    if (health.status !== 'failing' && health.status !== 'needs-setup' && health.status !== 'needs-ok') return []
+    seen.add(fact.id)
+    const orivonFailed = health.status === 'needs-setup' && health.startFailed === true
+    const state = health.status === 'failing' ? `Failing: ${health.reason}` : health.status === 'needs-ok' ? `Needs your OK: ${health.reason}` : orivonFailed ? health.reason : `Needs setup: ${health.reason}`
+    return [{
+      id: fact.id,
+      name: fact.name,
+      typeWords: fact.typeWords,
+      state,
+      tone: health.status === 'failing' ? 'bad' : 'busy',
+      ...(health.status === 'needs-ok' ? { needsOk: true as const } : {}),
+      ...(fact.icon === undefined ? {} : { icon: fact.icon })
+    }]
+  })
+}
+
 export function buildNetworksView (facts: NetworkFacts): NetworksView {
   const cards = [
-    lightClientCard(facts.lightClient, facts.now),
-    nodeCard('ipfs', facts.ipfs, facts.now),
-    nodeCard('swarm', facts.swarm, facts.now),
-    nymCard(facts.nym, facts.now)
+    ...facts.nodes.map((node) => nodeCard(node, facts.now)),
+    ...(facts.tunnels ?? []).map(tunnelCard)
   ]
-  return { cards, dot: dotOf(cards) }
+  const integrations = integrationCards(facts.integrations)
+  return { cards, integrations, dot: dotOf(cards, integrations) }
 }

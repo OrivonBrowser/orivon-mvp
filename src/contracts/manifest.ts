@@ -16,32 +16,35 @@
 
 import type { ConsentGranularity } from './consent.js'
 import type { DevicesCapability } from './devices.js'
+import type { EmbedCapability } from './embed.js'
+import type { Integration, IntegrationWidget } from './integrations.js'
+import type { StandardCode } from './standards.js'
+import type { NetCapability, Pattern } from './manifest-net.js'
 import type { ResourcesCapability } from './resources.js'
-import type { UdpCapability } from './datagram.js'
 
-export type { UdpCapability }
+// The network declarations live in their own file, because this one is at the source-size limit.
+export type { NetCapability, TcpCapability, UdpCapability, BindScopes, HttpsCapability, Pattern } from './manifest-net.js'
 
 /** Opaque identifier for one persisted grant. See ./capability-api.js. */
 export type GrantId = string
-
-/**
- * A host:port pattern such as `"*:*"` or `"api.example.com:443"`, or a port
- * range such as `"6881-6889"`.
- *
- * Patterns are matched against RESOLVED ADDRESSES, never against the hostname
- * the app supplied (security-model.md T12 -- a correct glob matcher fed a
- * hostname is still fully defeated by DNS rebinding).
- */
-export type Pattern = string
 
 export interface Manifest {
   /** 0 means UNSTABLE: breaking changes are permitted until it reaches 1. */
   readonly orivonApiVersion: 0
   /**
-   * Reverse-DNS, and INFORMATIONAL ONLY. The origin is the real isolation key
-   * -- it keys storage, the session partition, the grant ledger entry and the
-   * derived identity key. An `id` collision with an installed app is surfaced
-   * explicitly to the user (security-model.md T18).
+   * The package name, written as Android writes one (`com.example.prices`):
+   * `PACKAGE_LIMITS.nameMinLabels` to `nameMaxLabels` labels of lower-case
+   * letters, digits and hyphens, none starting or ending with a hyphen, at
+   * most `PACKAGE_LIMITS.nameLength` characters. The origin that offers this
+   * manifest is one package, and this is its name. On one browser a name
+   * belongs to the first origin that installs it, and only that origin updates
+   * it. Names that start `orivon.` are the browser's own, and an `id` that is
+   * not a usable name (a display title, upper case, a reserved or an
+   * address-derived name) is replaced by the origin's host, reversed
+   * (`org.uniswap.app` for `app.uniswap.org`). A name equal to or under the
+   * origin's reversed host is shown as verified. The name never keys anything
+   * the origin keys: storage, the session partition, the grant ledger entry and
+   * the derived identity key stay the origin's.
    */
   readonly id: string
   /**
@@ -99,18 +102,14 @@ export interface Manifest {
    */
   readonly consentGranularity?: ConsentGranularity
   /**
-   * Asks for the app's documents to be served cross-origin isolated
-   * (`Cross-Origin-Opener-Policy: same-origin` and
-   * `Cross-Origin-Embedder-Policy: credentialless`), which is what turns on
-   * `SharedArrayBuffer`, a shared `WebAssembly.Memory` and `Atomics.wait` in
-   * a worker: everything a WebAssembly component built with threads needs
-   * (ADR-0036). `true` is the only accepted value; omit it to not ask.
-   * OPT-IN, because isolation costs the app two things the web platform
-   * charges every isolated page: a window it opens can no longer reach it
-   * through `window.opener` (a sign-in popup that reports back that way
-   * breaks), and a cross-origin subresource loads without credentials. An
-   * app that needs neither loses nothing by declaring it; one that needs
-   * either must not.
+   * Asks for the app's documents to be served cross-origin isolated (`Cross-Origin-Opener-Policy:
+   * same-origin` and `Cross-Origin-Embedder-Policy: credentialless`), which is what turns on
+   * `SharedArrayBuffer`, a shared `WebAssembly.Memory` and `Atomics.wait` in a worker: everything a
+   * WebAssembly component built with threads needs (ADR-0036). `true` is the only accepted value; omit it to
+   * not ask. OPT-IN, because isolation costs the app two things the web platform charges every isolated page:
+   * a window it opens can no longer reach it through `window.opener` (a sign-in popup that reports back that
+   * way breaks), and a cross-origin subresource loads without credentials. An app that needs neither loses
+   * nothing by declaring it; one that needs either must not.
    */
   readonly crossOriginIsolated?: true
   /** The one ENS name or DNS host the app calls home, in URL host spelling; a judged score counts only there (ADR-0056). */
@@ -120,6 +119,57 @@ export interface Manifest {
   readonly otherDomains?: readonly string[]
   /** Where a person reports a problem with this app, on the publisher's own tracker: one absolute `https:` URL (ADR-0096). */
   readonly support?: { readonly issues: string }
+  /**
+   * The integrations this Web3site carries, for the browser to offer and a
+   * person to add: `integrations.ts`. Declaring one grants nothing and
+   * installs nothing, and an Orivon that predates the field ignores it. At
+   * most `INTEGRATION_LIMITS.declarations`.
+   */
+  readonly integrations?: readonly Integration[]
+  /** How the package this manifest names (`id`) is described to a person: `PackageInfo`. An Orivon that predates the field ignores it. */
+  readonly package?: PackageInfo
+  /**
+   * Standard codes this site expects to ask for with `orivon.use`, so the
+   * browser can show them before the first call. Every code is still asked
+   * for when `orivon.use` runs, and each is checked with the grammar that
+   * call checks. At most `INTEGRATION_LIMITS.standards`.
+   */
+  readonly standards?: readonly StandardCode[]
+  /**
+   * Views this site offers a dashboard to place. A widget is part of the
+   * Dashboard type, not a type of its own, so any site may offer one. At most
+   * `INTEGRATION_LIMITS.widgets`.
+   */
+  readonly widgets?: readonly IntegrationWidget[]
+}
+
+/**
+ * What a person reads about a package before and after adding it. Every member
+ * is self-asserted, like `Manifest.name`, and optional; the block is not empty
+ * when present. Changing it on an update is not a widening and asks nothing again.
+ */
+export interface PackageInfo {
+  /** One line of at most `PACKAGE_LIMITS.summaryLength` characters. */
+  readonly summary?: string
+  /** Plain text, line breaks allowed, at most `PACKAGE_LIMITS.descriptionLength` characters. */
+  readonly description?: string
+  /**
+   * An image drawn on the package's card, as a path in the bundle: PNG, WebP or ICO, or SVG, at most
+   * `PACKAGE_LIMITS.pictureBytes`. The browser vets the file by its content as it does `IntegrationBase.icon`, and draws a mark of its own when it refuses it.
+   */
+  readonly picture?: string
+  /** The package's own page, an HTML file in the bundle: shown at `orivon://integrations/GUI/<name>`, and linked from a site as `orvint://GUI/<name>`. It may be the `entry` of one of the site's `dashboard` integrations, which the browser then opens as a tab of its own that runs as the site, and never offers as the dashboard of a new tab. With `guiHost`, a link or `window.open` the person presses on this page opens an ordinary tab, for an `https` address the drawing declaration's granted `https.connect` covers; that tab may navigate once to a loopback port the declaration listens on. */
+  readonly gui?: string
+  /**
+   * The `id` of the declaration of this manifest whose session draws `gui`, and so whose `uses` and grants the page calls with: a `page` integration that is neither a `dashboard` nor an `ai-agent` (the person is
+   * asked about each call of an agent, and a page of the package has no such question), and present only beside a `gui` that is no dashboard's page. The page gets that declaration's `orivonIntegration.use` and nothing else
+   * of it (no `provide`, `net`, `secrets` or `condition`); every call it makes is that declaration's call, asked of the person and answered as one from the declaration's own page. Without it the first of the site's
+   * page integrations that starts draws the page, and the page can call nothing. A manifest that names an id it does not declare, or a declaration of a kind that cannot draw, is refused; a name of a declaration
+   * this Orivon skipped (a type it does not know) is left out of the block alone, as it is in a manifest an earlier build pinned.
+   */
+  readonly guiHost?: string
+  /** One absolute `https:` URL, as `support.issues` is. */
+  readonly homepage?: string
 }
 
 export interface Capabilities {
@@ -146,10 +196,21 @@ export interface Capabilities {
   readonly clipboard?: ClipboardCapability
   /** An origin-bound encrypt/decrypt pair backed by the OS keyring (ADR-0033). Presence-only: see `OrivonSecrets`. */
   readonly secrets?: SecretsCapability
-  /** What the person's Web3 Score provider says about other sites (ADR-0058). Presence-only, like `media`. */
+  /** What the Web3 Score providers the person has on say about other sites (ADR-0058). Presence-only, like `media`. */
   readonly trust?: TrustCapability
+  /** Read any address the way a tab loads it, with `orivon.fetch` (`fetch.ts`). Presence-only, like `secrets`: `"fetch": {}`. */
+  readonly fetch?: FetchCapability
+  /** Which packages and integrations are installed in this browser (`OrivonIntegrations`, `installed.ts`). `list: true` is the only value the loader accepts, like `trust`. */
+  readonly integrations?: IntegrationsCapability
+  /** This computer's id for this site alone (`OrivonApp.clientId`, `app.ts`). `id: true` is the only value the loader accepts, like `trust`. */
+  readonly install?: InstallCapability
   /** USB HID devices, bounded by filters; each device is still asked (ADR-0068). See `devices.ts`. */
   readonly devices?: DevicesCapability
+  /**
+   * Programs the person installed that the browser starts and exchanges lines of text with (`OrivonNative`, `integration-host-native.ts`). An INTEGRATION's only, and only a `network-node`
+   * whose every code is Orivon's own code of an AI model (`nodeKind` `model`, no definer): a site's manifest that declares it is refused, and no site is ever granted it.
+   */
+  readonly native?: NativeCapability
   /**
    * How much of this computer the app needs above what any site may use
    * without asking. See `ResourcesCapability`.
@@ -163,130 +224,6 @@ export interface Capabilities {
    * against a strict grammar before it touches any other code (T23).
    */
   readonly protocols?: readonly string[]
-}
-
-export interface NetCapability {
-  readonly tcp?: TcpCapability
-  readonly udp?: UdpCapability
-  readonly https?: HttpsCapability
-  /**
-   * How many sockets this app may hold open at once -- TcpSocket, UdpSocket
-   * and accepted connections combined, the same total `LIMITS.concurrentSockets`
-   * bounds. A TLS-terminated socket from `net.connectSecure` counts here too:
-   * it is the same handle shape, the same read/write credit windows, and the
-   * same OS socket underneath -- ADR-0017 changes who does the handshake, not
-   * what the socket costs.
-   *
-   * DECLARED BY THE APP, SHOWN AT GRANT TIME, ENFORCED BY THE BROKER, exactly
-   * as `FsCapability.quotaBytes` already is (owner decision, 2026-09-06). The
-   * number a person approves is the app's own stated need rather than a hidden
-   * platform default, and it is the honest one to show, because this is also
-   * what bounds the memory an app can pin: every open socket carries a read
-   * and a write credit window (`readWindowBytes` + `writeWindowBytes`), so the
-   * socket count IS the memory ceiling.
-   *
-   * Omitted means `LIMITS.defaultConcurrentSockets`, deliberately modest --
-   * an ordinary app never reaches it, and anything that genuinely needs more
-   * (a P2P app talking to a swarm) has to say so, which is the point: the
-   * heavy case is always a number the user was shown. Declaring MORE than
-   * `LIMITS.concurrentSockets` is not a manifest error; the broker enforces
-   * the lower of the two, so the platform ceiling always wins.
-   */
-  readonly concurrentSockets?: number
-}
-
-export interface TcpCapability {
-  /**
-   * host:port patterns. `"*:*"` is permitted and is what a P2P app genuinely
-   * needs -- DHT and peer exchange reach arbitrary hosts. The grant prompt
-   * must say so in plain words ("connect to any computer on the internet"),
-   * not hide it behind a pattern string. Understating it would be exactly the
-   * dishonesty ADR-0006 exists to prevent.
-   *
-   * Matched against the RESOLVED address, same as every pattern in this
-   * interface (T12) -- unaffected by `HttpsCapability` below, which is a
-   * separate grant with a different, and differently justified, matching
-   * rule.
-   */
-  readonly connect?: readonly Pattern[]
-  /**
-   * Port ranges to accept inbound connections on, split by who may reach
-   * them (ADR-0034). See `BindScopes`.
-   */
-  readonly listen?: BindScopes
-}
-
-/**
- * ADR-0034. Two separately declared and granted ways to accept inbound
- * traffic on a port, because the two claims are materially different: one
- * program on this device asking to be reachable by other programs on this
- * SAME device reads nothing like a program asking to be reachable by every
- * device on the network, and the internet if the router lets it in. A
- * manifest declaring `network` also covers `local` -- the broader grant
- * subsumes the narrower one, so an app never needs both to get the wider
- * reach.
- *
- * At least one of the two must be present; an empty `BindScopes` is
- * rejected as the same ambiguity every other optional list in this file
- * rejects it as. Each list follows `TcpCapability.connect`'s existing port
- * rules: `"*"` is REJECTED, a declared range is required, and privileged
- * ports below 1024 are denied outright at every tier.
- */
-export interface BindScopes {
-  /**
-   * Reachable only by other programs on this same computer -- other
-   * Orivon apps included, since nothing here is scoped to one app's own
-   * processes. Never reachable from the local network or the internet,
-   * whatever the router lets in.
-   */
-  readonly local?: readonly Pattern[]
-  /**
-   * Reachable from every device on the local network, and from the
-   * internet if the router lets it in. The distinct, more serious prompt
-   * (capability-api.md's open item A9, point 1) names this reach in
-   * plain words, the same way `tcp.connect: ["*:*"]` must.
-   */
-  readonly network?: readonly Pattern[]
-}
-
-/**
- * TLS terminated on the trusted side (ADR-0017): the broker performs the
- * handshake, certificate chain validation and hostname verification, using
- * the encryption stack already in the shipped runtime -- no new dependency
- * (Rule 8 unaffected). `net.connectSecure` hands the app back a
- * `SecureTcpSocket`: `net.connect`'s `TcpSocket` shape, carrying plaintext
- * bytes, plus what the handshake established (./handles.js).
- *
- * A SEPARATE GRANT FROM `TcpCapability`, deliberately -- `net.tcp.connect`'s
- * raw path is unaffected by this capability's existence. Two apps that both
- * declare network access can present very differently to the person
- * granting it: "connect to any computer on the internet" (raw TCP) reads as
- * a materially different, scarier claim than "reach any HTTPS website"
- * (this capability), and collapsing them into one grant would either
- * understate the first or overstate the second.
- */
-export interface HttpsCapability {
-  /**
-   * host:port patterns, same syntax as `TcpCapability.connect` -- including
-   * `"*:*"` for unlimited HTTPS, which a manifest may legitimately declare
-   * (ADR-0017). **The prompt must render this breadth as visibly as
-   * `tcp.connect: ["*:*"]` already must** (`open-questions.md` A100): the
-   * widest permission in the system must not look identical to a narrow
-   * one just because its name sounds tamer.
-   *
-   * MATCHED AGAINST THE HOSTNAME THE APP ASKED FOR, not the resolved
-   * address -- the one deliberate departure from every other pattern list
-   * in this file, and it is safe rather than a regression of T12.
-   * `tcp.connect` matches on the resolved address because nothing else ties
-   * a hostname to who actually answered; here, the broker's own certificate
-   * and hostname verification already does that binding cryptographically
-   * -- an attacker who controls DNS still cannot present a certificate a
-   * trusted root signed for that hostname. Matching on the verified
-   * hostname is what lets the grant prompt name the real site the app is
-   * talking to (ADR-0017's "the trusted side sees the real hostname, so a
-   * grant can name it directly").
-   */
-  readonly connect?: readonly Pattern[]
 }
 
 export interface FsCapability {
@@ -332,68 +269,6 @@ export interface WebCapability {
 }
 
 /**
- * ADR-0039. An app holding a `web.embed` grant may put a `<webview>` element
- * in its page: a browser view inside its own layout, showing a site of its
- * choosing, with the element's interface as Electron defines it (`src`,
- * `loadURL`, `reload`, `executeJavaScript`, `insertCSS`, `findInPage`,
- * `send` and the `ipc-message` event, `setAudioMuted`, ...). The element is
- * the web platform's own idea of an embedded browser, older than this
- * project, and an engine beneath Orivon that lacks it would supply one to
- * keep apps written against this working (ADR-0002).
- *
- * Every page the app shows runs in a storage partition of this app's own:
- * apart from the person's ordinary browsing, apart from the app's own
- * partition, and kept across restarts, so a site the app shows can keep the
- * person signed in. The page's renderer is sandboxed, gets the shell's own
- * preload and never the app's, has no `orivon.*` and no path to the app's
- * grants, and cannot itself embed. A window it asks for never opens and a
- * download it starts is cancelled; the app is told of each
- * (`capability-api.ts`'s `EmbedPopup` and `EmbedDownload`, ADR-0047). The
- * app can read what those pages show and change it -- the element's own
- * methods already allow that -- so the prompt says exactly that, with a
- * warning, and a person who declines keeps every other grant.
- */
-export interface EmbedCapability {
-  /**
-   * Which sites. Each entry is one of three things:
-   *
-   * - An exact `http://host[:port]` or `https://host[:port]` origin,
-   *   compared exactly. It may be a private address or a `localhost` name,
-   *   and the person granting it sees that address.
-   * - `"*"`, any site on the web. It never reaches an address literal
-   *   outside public unicast or a `localhost` name (security-model.md T12).
-   * - A local pattern (ADR-0047): `http://*.localhost:<port>` or
-   *   `http://*.<name>.localhost:<port>`. It names every origin with
-   *   exactly one label where `*` stands, on that port, and is how an app
-   *   shows pages it serves itself, each site at an origin of its own.
-   *
-   * A LOCAL PATTERN REACHES ONLY A LISTENER THIS APP ITSELF HOLDS on that
-   * port (`orivon.net.listen`, from its page, a worker or a child). While
-   * the app holds none there, a page under the pattern does not load, so
-   * the pattern never shows another program's server. Its grammar is fixed:
-   * `http` only, since nothing on this computer holds a certificate the
-   * browser trusts for a `localhost` name; a port written out, from 1024
-   * up; `*` as the leftmost label and the only one; and `<name>`, when
-   * present, one or more labels of lowercase letters, digits and hyphens.
-   *
-   * Sites under one `<name>.localhost` are different origins and still the
-   * same site: a cookie one of them sets for `<name>.localhost` reaches the
-   * others. The bare `*.localhost` form keeps each site's cookies apart,
-   * and is the one to use for sites that do not trust each other.
-   *
-   * `"*"` may be listed with other entries. Each adds what `"*"` does not
-   * reach: an exact origin is never resolved, so it may be on this computer
-   * or a private network, and a local pattern is this computer by
-   * definition.
-   *
-   * A page the app shows may load a document, in its top frame or a frame
-   * inside it, only from these origins; a subresource is the page's own
-   * business. A grant's `patterns` for `web.embed` are these strings.
-   */
-  readonly origins: readonly string[]
-}
-
-/**
  * ADR-0032. `true` is the only accepted value for any flag -- `false` and
  * an empty object are both rejected, the same "presence, not a value, is the
  * ask" rule `Capabilities.media` documents. A grant for `media.camera`,
@@ -427,6 +302,35 @@ export interface SecretsCapability {}
 
 export interface TrustCapability { readonly score?: true }
 
+/** `Capabilities.native`: 1 to 4 programs, each named once. */
+export interface NativeCapability { readonly programs: readonly NativeProgram[] }
+
+/** One program an integration may run, described whole, so that the browser starts nothing the manifest does not state. */
+export interface NativeProgram {
+  /** `'claude-code'`: the grant's pattern, the grammar of `IntegrationBase.id`. */
+  readonly name: string
+  /** `'Claude Code'`: what the person reads. Plain text of at most 60 characters. */
+  readonly title: string
+  /** `'claude'`: a file name, never a path; `.exe` is added on Windows. */
+  readonly file: string
+  /** At most 8 folders looked in before the search path, each absolute or starting with `~/`, the person's home folder. */
+  readonly places?: readonly string[]
+  /** Whole command lines, 1 to 8, by name: each is a fixed list of arguments, and a connect names one of them and gives none of its own. */
+  readonly commands: Readonly<Record<string, readonly string[]>>
+  /** Names of environment variables passed on beside the browser's own short list. */
+  readonly env?: readonly string[]
+  /** Files, folders or Windows registry keys whose presence refuses the start, a folder only when it holds something; `{user}` stands for the person's account name. It can only narrow. */
+  readonly refuseWhile?: readonly string[]
+}
+export interface IntegrationsCapability { readonly list?: true }
+export interface InstallCapability { readonly id?: true }
+
+/**
+ * `orivon.fetch` (`fetch.ts`). No fields in v0: presence alone is the declaration, as `SecretsCapability` above,
+ * and the interface stays an object so a later option can be added without changing the type of `fetch`.
+ */
+export interface FetchCapability {}
+
 /**
  * One capability actually granted to one origin.
  *
@@ -441,7 +345,7 @@ export interface TrustCapability { readonly score?: true }
  */
 export interface Grant {
   readonly id: GrantId
-  /** Web origin: scheme + host + port. A local file's is its `file:` URL (empty host, no query or fragment); its grants persist like a website's. */
+  /** Web origin: scheme + host + port, or an integration principal (`integration:<origin>#<declarationId>`). A local file's is its `file:` URL (empty host, no query or fragment); its grants persist like a website's. */
   readonly origin: string
   readonly capability: CapabilityKind
   /** What was granted. Empty for capabilities that carry no patterns. */
@@ -455,11 +359,15 @@ export type CapabilityKind =
   | 'tcp.listen.local'
   /** Reachable from the local network, and the internet if the router lets it in (ADR-0034). */
   | 'tcp.listen.network'
+  /** Open a port on the person's router to the internet (`TcpCapability.router`). Its patterns are port ranges. */
+  | 'tcp.router'
   /** Reachable only from this device (ADR-0034). */
   | 'udp.bind.local'
   /** Reachable from the local network, and the internet if the router lets it in (ADR-0034). */
   | 'udp.bind.network'
   | 'udp.send'
+  /** The devices of the person's own network, which `udp.send` reaches only one by one (`LanPort`, ./lan.js). */
+  | 'udp.send.lan'
   /** Multicast and broadcast on the local network (`UdpCapability.discovery`); no patterns. */
   | 'udp.discovery'
   | 'https.connect'
@@ -474,7 +382,13 @@ export type CapabilityKind =
   | 'clipboard.read'
   | 'secrets'
   | 'trust.score'
+  /** `orivon.fetch` (`fetch.ts`). Carries no patterns: it reads any address. */
+  | 'fetch'
+  | 'integrations.list'
+  | 'install.id'
   /** One HID device filter per pattern, in `devices.ts`'s canonical string (ADR-0068). */
   | 'devices.hid'
+  /** Run the programs `Capabilities.native` names, one program name per pattern. An integration's only. */
+  | 'native.run'
   /** More of this computer than the safe values; its patterns are `ResourcesCapability`'s members above them. */
   | 'resources'

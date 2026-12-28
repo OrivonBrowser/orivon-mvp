@@ -1,0 +1,9 @@
+{
+  "cid": "bafybeiby2teihtwtejecufm33otgjoksszv3qwe4z4tcr7hijzqo4nfxvq",
+  "name": "gnosis-light-client",
+  "files": [
+    { "name": "index.js", "bytes": 71741, "sha256": "0dc3ab81a08156e12fdc79c5ef4d3261b8884f5932aad223db42dab4ecff92e2" },
+    { "name": "index_bg.wasm", "bytes": 3191186, "sha256": "034198debb695f2909bc328852d85e4cf53170b381c211b0a85ee5041ddc2576" },
+    { "name": "LICENSE", "bytes": 1066, "sha256": "a6dcee4c8f9d8c83ddb9226e7ab201e7263404c2870f299db46ed7b8767aafb9" }
+  ]
+}

@@ -4,8 +4,8 @@ import { join } from 'node:path'
 import type { PrintToPDFOptions } from 'electron'
 import type { ShellWindow } from '../shell/window-registry.js'
 import type { PageToolDeps } from './deps.js'
-import { baseName, safeFileName, withExtension } from './file-names.js'
-import { showToast } from './toast.js'
+import { baseName, pathToWrite, safeFileName } from './file-names.js'
+import { showFailure, showToast } from './toast.js'
 import { withTimeout } from './with-timeout.js'
 
 export interface PdfContents {
@@ -25,11 +25,11 @@ export async function savePdf (window: ShellWindow, page: { wc: PdfContents, tit
     filters: [{ name: 'PDF document', extensions: ['pdf'] }]
   })
   if (chosen === undefined) return
-  const path = withExtension(chosen, 'pdf')
+  const path = pathToWrite(chosen, 'pdf', deps.exists)
   const partial = `${path}.part`
   try {
     // Inside the try: the tab may have closed while the dialog was open, and asking a destroyed page is not a crash to log and ignore.
-    if (isGone(page.wc) || page.wc.isCrashed()) { showToast(window, 'pdfFailed'); return }
+    if (isGone(page.wc) || page.wc.isCrashed()) { showFailure(window, 'pdfFailed', 'the page was gone or crashed'); return }
     showToast(window, 'savingPdf')
     const pdf = await withTimeout(page.wc.printToPDF({ printBackground: true, preferCSSPageSize: true }), PDF_MS, 'the page')
     await deps.writeFile(partial, pdf)
@@ -38,6 +38,6 @@ export async function savePdf (window: ShellWindow, page: { wc: PdfContents, tit
   } catch (error) {
     console.error('[page-tools] saving the PDF failed', error)
     await deps.remove(partial).catch(() => {})
-    showToast(window, 'pdfFailed')
+    showFailure(window, 'pdfFailed', error)
   }
 }

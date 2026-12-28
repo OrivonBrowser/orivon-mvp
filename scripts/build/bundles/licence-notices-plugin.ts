@@ -88,6 +88,14 @@ export function embeddedPackages (id: string, root: string): string[] {
   })
 }
 
+/**
+ * Adds the folder of a package a build carries without loading it as a module: a file its own plugin read from the
+ * folder and embedded as text or bytes (the AI agent package's curated set). The folder is the one under `node_modules/`.
+ */
+export function noteEmbeddedPackage (dir: string): void {
+  bundled.add(slashed(dir))
+}
+
 /** The name a package.json gives as the author, without the email and the address after it. */
 function authorOf (author: unknown): string {
   const named = typeof author === 'string' ? author : typeof author === 'object' && author !== null ? (author as { name?: unknown }).name : undefined
@@ -150,7 +158,7 @@ export function renderNotices (notices: readonly Notice[]): string {
   return [
     'Third-party notices',
     '',
-    'The packages and vendored folders below are bundled into this application. Each is under its own licence,',
+    'The packages, vendored folders and programs below are bundled into or shipped with this application. Each is under its own licence,',
     'reproduced here from the folder it came from, or, for a package that ships none, as the standard text of the',
     'licence its package.json declares. Orivon itself is under its own licence (LICENSE in its source repository).',
     '',
@@ -161,7 +169,7 @@ export function renderNotices (notices: readonly Notice[]): string {
 /**
  * Collects the packages a build loads. With `outFile` (relative to `root`), it also writes the file once the
  * build has ended: give it to the last build of the run only (the renderer's), since the others have added theirs by then.
- * A build that starts another (the page buffer, the chunk check thread) gives that one this plugin without `outFile`.
+ * A build that starts another (the page buffer, the page scripts of the built-in integrations) gives that one this plugin without `outFile`.
  */
 export function licenceNotices (root: string, outFile?: string): Plugin {
   let buildRoot = root
@@ -195,11 +203,11 @@ export function licenceNotices (root: string, outFile?: string): Plugin {
         if (!existsSync(dir)) throw new Error(`a prebuilt bundle names the package folder ${dir}, which is not installed: reinstall the package the bundle belongs to, or regenerate the bundle there`)
       }
       const dirs = [...new Set([...[...bundled].filter((dir) => existsSync(dir)), ...embedded])]
-      const notices = dirs.flatMap((dir) => {
+      const notices = [...dirs.flatMap((dir) => {
         const notice = noticeOf(dir, dir.slice(slashed(root).length + 1))
         if (notice === undefined && dir.includes(NODE_MODULES)) throw new Error(`${dir} declares no licence and ships no licence file: decide whether it may ship, then name it here`)
         return notice === undefined ? [] : [notice]
-      })
+      })]
       writeFileSync(posix.join(slashed(root), outFile), renderNotices(notices))
     }
   }

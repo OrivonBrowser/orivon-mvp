@@ -2,7 +2,7 @@
 // asks main, then has the page fetch again; the page draws.
 import { openRowMenu } from '../shared/row-menu.js'
 import type { MenuItem } from '../shared/row-menu.js'
-import { nudgeIndex } from './drop-target.js'
+import { nudgeIndex } from '../shared/drop-target.js'
 import { openMoveSheet } from './move-sheet.js'
 import { refresh } from './load.js'
 import { listed, listedIds, request, rowById, state } from './state.js'

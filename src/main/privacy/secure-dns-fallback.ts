@@ -59,8 +59,6 @@ export interface Quad9FallbackDeps {
   readonly online: () => boolean
   /** Whether this computer reaches IPv4 servers only through a translator its own DNS names (broker/adapters/nat64.ts). */
   readonly translated: () => Promise<boolean>
-  /** The network was seen to come back. */
-  readonly reconnected?: () => void
   readonly now?: () => number
   readonly log: (line: string) => void
   /** Runs `task` every `ms` until the returned function is called. */
@@ -201,10 +199,7 @@ export function createQuad9Fallback (deps: Quad9FallbackDeps): Quad9Fallback {
         deps.every(() => {
           const now = deps.online()
           runLook()
-          if (now && !wasOnline) {
-            networkReturned()
-            deps.reconnected?.()
-          }
+          if (now && !wasOnline) networkReturned()
           wasOnline = now
         }, ONLINE_POLL_MS)
       ]

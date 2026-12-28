@@ -22,7 +22,7 @@ import type { PrivatePeer } from '../window/private-peer.js'
 import { seedFixture, startFixtureServer } from '../support/extensions-fixtures.js'
 import { normalizePrefs, parsePrefsFile, serializePrefs } from '../../src/main/extensions/extension-prefs.js'
 import { parseRegistry } from '../../src/main/extensions/registry.js'
-import { openExtensionPage, rpc, waitRecovered } from './extensions-e2e-helpers.js'
+import { openExtensionPage, openExtensionsPage, rpc, waitRecovered } from './extensions-e2e-helpers.js'
 
 let server: Server | undefined
 
@@ -53,8 +53,6 @@ async function shoot (page: Page, name: string): Promise<void> {
   await page.emulateMedia({ colorScheme: null })
 }
 
-const extensionsPage = (app: ElectronApplication): Page | undefined => app.windows().find((w) => w.url().startsWith('orivon://extensions'))
-
 async function launched (options: { args?: string[], seed?: (dir: string) => void, reuseProfile?: string, sandbox?: boolean }): Promise<{ app: ElectronApplication, chrome: Page }> {
   const app = await launchElectron({
     appPath: '.',
@@ -67,11 +65,6 @@ async function launched (options: { args?: string[], seed?: (dir: string) => voi
   return { app, chrome: findChrome(app) }
 }
 
-async function openInternal (app: ElectronApplication, chrome: Page, path?: string): Promise<Page> {
-  await chrome.evaluate((where) => { (window as unknown as { orivonShell: { openInternal: (page: string, path?: string) => void } }).orivonShell.openInternal('extensions', where) }, path)
-  expect(await waitFor(() => extensionsPage(app) !== undefined)).toBe(true)
-  return extensionsPage(app) as Page
-}
 
 async function markers (view: Page): Promise<{ sweep: boolean, content: boolean }> {
   return await evaluateRetrying(view, () => ({
@@ -118,7 +111,7 @@ it('[app:extensions-run-in-private-windows] runs an extension in a private windo
     expect(await waitFor(async () => (await markers(view)).content && (await markers(view)).sweep)).toBe(true)
 
     // The switch on the details page: off until turned on, kept in prefs.json, and off again.
-    const details = await openInternal(first.app, first.chrome, `/details?id=${notAllowedId}`)
+    const details = await openExtensionsPage(first.app, `/details?id=${notAllowedId}`, first.chrome)
     const toggle = details.locator('#section-private-windows input[type="checkbox"]')
     await toggle.waitFor()
     expect(await details.locator('#section-private-windows .private-windows-note').textContent()).toBe(
@@ -161,9 +154,9 @@ it('[app:extensions-run-in-private-windows] runs an extension in a private windo
     expect(await waitFor(async () => await buttonShown(second.chrome))).toBe(true)
 
     // The page lists what runs, says the rest is done in a normal window, and offers no switch, no removal and no install.
-    const list = await openInternal(second.app, second.chrome)
+    const list = await openExtensionsPage(second.app, '/', second.chrome)
     await list.waitForSelector('.ext-card')
-    expect(await list.locator('.banner.info').textContent()).toBe('Only the extensions you allowed in private windows run here. Change this in a normal window.')
+    expect(await list.locator('.ext-view .banner.info').textContent()).toBe('Only the extensions you allowed in private windows run here. Change this in a normal window.')
     expect(await list.locator('.ext-name').allTextContents()).toEqual([SWEEP_NAME])
     expect(await list.locator('.ext-card .switch, .ext-card button').count()).toBe(0)
     expect(await list.locator('button', { hasText: 'Install from file' }).count()).toBe(0)

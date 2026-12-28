@@ -3,9 +3,9 @@
 // the right-click menu of a toolbar action, and the dependencies the
 // Extensions menu overlay reads. An API module so it runs once, with the
 // router and the host in reach, before the first extension loads.
-import { setActionMenuBuilder, setActionVisibilityCheck } from 'orivon:crx-extensions-browser-action'
+import type { ExtensionPlatform } from '../extension-platform/platform.js'
+import { setExtensionPolicy } from '../extension-platform/policy.js'
 import type { WebContents } from 'electron'
-import type { ElectronChromeExtensions } from 'orivon:crx-extensions'
 import type { ShellServices } from '../shell/shell-services.js'
 import type { TabManager } from '../shell/tabs.js'
 import { actionMenuTemplate } from './action-context-menu.js'
@@ -19,14 +19,15 @@ import { extensionPagePartition } from './profile-registry.js'
 import { activateTabShowing } from './extension-options-tab.js'
 import { readExtensionFacts } from './extensions-view-runner.js'
 import { sidePanelMenuAction } from './side-panel-runner.js'
+import { extensionsPath } from '../pages/internal-pages.js'
 
 const USER_SETTINGS_EVENT = 'action.onUserSettingsChanged'
 
-/** What `watchPinSetting` runs when `extensions.pinNew` changes: one refresh for each library instance. */
+/** What `watchPinSetting` runs when `extensions.pinNew` changes: one refresh for each platform. */
 const refreshers = new Set<() => void>()
 
 /**
- * What every library instance (the default session's and each profile session's) needs of the pins: the answer to
+ * What every platform (the default session's and each profile session's) needs of the pins: the answer to
  * `chrome.action.getUserSettings`, the `onUserSettingsChanged` event and a toolbar told its list changed. The process-wide
  * parts (which actions the toolbar shows, the menu, the Extensions menu) are `install`'s alone.
  */
@@ -36,7 +37,7 @@ function installPerInstance (ctx: ExtensionApiContext): { pinned: (id: string) =
   /** What each extension was last known to show, so only a real change is told to it. */
   const known = new Map<string, boolean>()
 
-  // The library registered its own answer first; a later `handle` of the same name replaces it.
+  // The platform registered its own answer first; a later `handle` of the same name replaces it.
   ctx.handle('browserAction.getUserSettings', (event) => ({ isOnToolbar: pinned(event.extension.id) }))
 
   const refresh = (ids: Iterable<string>): void => {
@@ -55,26 +56,28 @@ function installPerInstance (ctx: ExtensionApiContext): { pinned: (id: string) =
   return { pinned, known }
 }
 
-/** The part of the pins that a profile session's library instance has of its own. */
+/** The part of the pins that a profile session's platform has of its own. */
 export const profileActionSettingsApi: ExtensionApiModule = { name: 'action-user-settings', install: (ctx) => { installPerInstance(ctx) } }
 
 function install (ctx: ExtensionApiContext): void {
   const { pinned, known } = installPerInstance(ctx)
 
-  setActionVisibilityCheck((id) => {
-    const now = pinned(id)
-    known.set(id, now)
-    return now
+  setExtensionPolicy({
+    showsAction: (id) => {
+      const now = pinned(id)
+      known.set(id, now)
+      return now
+    }
   })
 
   const manifestOf = (id: string): unknown => ctx.session.extensions.getExtension(id)?.manifest
   const isLoaded = (id: string): boolean => ctx.session.extensions.getExtension(id) != null
   const focusedTabs = (): TabManager | undefined => ctx.shell()?.windows.focused()?.tabs
-  /** The library instance that serves the session `tab` runs in; the default session's for no tab. */
-  const hostOfTab = (tab: WebContents | undefined): ElectronChromeExtensions | undefined =>
+  /** The platform that serves the session `tab` runs in; the default session's for no tab. */
+  const hostOfTab = (tab: WebContents | undefined): ExtensionPlatform | undefined =>
     tab === undefined || tab.isDestroyed() ? ctx.host : ctx.hostFor(tab.session)
 
-  setActionMenuBuilder((id, extensionItems, toolbarSession) => actionMenuTemplate({
+  setExtensionPolicy({ buildActionMenu: (id, extensionItems, toolbarSession) => actionMenuTemplate({
     name: ctx.session.extensions.getExtension(id)?.name ?? id,
     hasOptions: optionsPageUrl(id, manifestOf(id)) !== undefined,
     pinned: pinned(id),
@@ -88,9 +91,9 @@ function install (ctx: ExtensionApiContext): void {
       if (tabs !== undefined) openExtensionTab(tabs, target, extensionPagePartition(toolbarSession, target))
     },
     togglePin: () => { ctx.prefs.update(id, { pinned: !pinned(id) }) },
-    manage: () => { focusedTabs()?.openInternal('extensions', `/details?id=${id}`) },
-    remove: () => { focusedTabs()?.openInternal('extensions', `/details?id=${id}`) }
-  }))
+    manage: () => { focusedTabs()?.openInternal('settings', extensionsPath(`/details?id=${id}`)) },
+    remove: () => { focusedTabs()?.openInternal('settings', extensionsPath(`/details?id=${id}`)) }
+  }) })
 
   setExtensionsMenuDeps({
     entries: async () => {
@@ -119,7 +122,7 @@ function install (ctx: ExtensionApiContext): void {
 
 export const actionUserSettingsApi: ExtensionApiModule = { name: 'action-user-settings', install }
 
-/** Called once the shell's services exist: a changed `extensions.pinNew` moves every extension that follows it, in every library instance. */
+/** Called once the shell's services exist: a changed `extensions.pinNew` moves every extension that follows it, in every platform. */
 export function watchPinSetting (services: ShellServices): void {
   services.settings.onChange(({ key }) => {
     if (key === 'extensions.pinNew') for (const refresh of refreshers) refresh()

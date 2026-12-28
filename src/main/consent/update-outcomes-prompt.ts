@@ -6,9 +6,14 @@
 
 import { describeCapabilityPrompt, describeReconsent, describeRollbackChoice } from './grant-prompt-render.js'
 import type { CapabilityPromptPrompt, ReconsentPrompt, RollbackChoicePrompt } from './update-outcomes.js'
-import type { ScoreLevel } from '../../trust/website-level.js'
+import type { SofteningLookup } from './score-softening.js'
 import { askCaller, holdCaller } from './ask-caller.js'
 import { formatOriginForDisplay } from './grant-prompt-origin.js'
+import { shownGrantRisk, softenedLine } from './grant-level.js'
+import { needsDoublePress, type RiskLevel } from './risk-scale.js'
+import { warningFacts } from '../../trust/warning-words.js'
+import type { CapabilityKind } from '../../contracts/index.js'
+import type { ScoreLevel } from '../../trust/website-level.js'
 import type { QuestionSpec } from '../shell/question/question-spec.js'
 import type { DialogCaller } from './request-grant.js'
 
@@ -18,8 +23,8 @@ import type { DialogCaller } from './request-grant.js'
  * functions never call anything on a `false` return). */
 const KEEP_CURRENT_BUTTON_INDEX = 1
 
-/** True only when the person pressed the first button, "use the update". */
-async function accepted (caller: DialogCaller | undefined, origin: string, content: { title: string, message: string, detail: string }, buttons: readonly [string, string], warning: boolean): Promise<boolean> {
+/** True only when the person pressed the first button, "use the update". `more` is what a question adds to the common spec: a risk chip, facts, a second press. */
+async function accepted (caller: DialogCaller | undefined, origin: string, content: { title: string, message: string, detail: string }, buttons: readonly [string, string], warning: boolean, more: Partial<QuestionSpec> = {}): Promise<boolean> {
   const spec: QuestionSpec = {
     kind: 'consent',
     origin: formatOriginForDisplay(origin),
@@ -30,7 +35,8 @@ async function accepted (caller: DialogCaller | undefined, origin: string, conte
     buttons,
     cancelId: KEEP_CURRENT_BUTTON_INDEX,
     guarded: [0],
-    focus: 'dialog'
+    focus: 'dialog',
+    ...more
   }
   const release = holdCaller(caller)
   try {
@@ -50,17 +56,39 @@ export function createReconsentPrompt (): ReconsentPrompt {
   }
 }
 
-/** Builds the real CapabilityPromptPrompt ./app-install-subsystem.ts wires
- * in. `levelOverrideFor` defaults to never overriding (ADR-0037); this is
- * the update-widening prompt, where breadth matters most, and the override
- * still applies to it -- silencing the warning here is exactly what an L4
- * site earns, not an exception carved out of it. */
-export function createCapabilityPrompt (levelOverrideFor: (origin: string) => ScoreLevel | undefined = () => undefined): CapabilityPromptPrompt {
-  return async (origin, manifest, requestedPatterns, caller) => {
+const NO_SHIELD: SofteningLookup = async () => ({ level: undefined, badge: undefined })
+
+const RISK_ORDER: readonly RiskLevel[] = ['low', 'medium', 'high', 'severe']
+
+/**
+ * Builds the real CapabilityPromptPrompt ./app-install-subsystem.ts wires in: the question an update that asks for more
+ * than the person allowed puts, with the risk chip every grant question carries, and a second press on Allow when a
+ * row is high or severe.
+ *
+ * The files this question is about have not been judged: what `shield` shows (`./score-softening.ts`) describes the
+ * files pinned now. So its Level 4 never softens a row here and no badge is drawn for it, while a provider's warning
+ * about the site still leads the question. Only `developerLevel` (`../dev/score-levels.ts`), a developer's own
+ * override of a site's level, softens, and not under a warning.
+ */
+export function createCapabilityPrompt (shield: SofteningLookup = NO_SHIELD, developerLevel: (origin: string) => ScoreLevel | undefined = () => undefined): CapabilityPromptPrompt {
+  return async (origin, manifest, requestedPatterns, caller, held = []) => {
+    const answer = await shield(origin, true)
+    const warnings = answer.warnings ?? []
+    const level = warnings.length > 0 ? undefined : developerLevel(origin)
     if (caller !== undefined && !caller.stillOn(origin)) return false
 
-    const content = describeCapabilityPrompt(origin, manifest, requestedPatterns, levelOverrideFor(origin))
-    return await accepted(caller, origin, content, ['Allow', 'Keep the current version'], content.warning)
+    const content = describeCapabilityPrompt(origin, manifest, requestedPatterns, level, held)
+    // What Allow newly gives is what a row shows: a row the person already allows in full gives nothing.
+    const kinds = (Object.keys(requestedPatterns) as readonly CapabilityKind[])
+    const rows = kinds.filter((kind) => !held.includes(kind))
+    const shown = (rows.length === 0 ? kinds : rows).map((kind) => shownGrantRisk(kind, requestedPatterns[kind] ?? [], level))
+    const risk = RISK_ORDER[Math.max(0, ...shown.map((row) => RISK_ORDER.indexOf(row.risk)))] ?? 'low'
+    const facts = [...warningFacts(warnings), ...(shown.some((row) => row.softened) ? [softenedLine(formatOriginForDisplay(origin), undefined)] : [])]
+    return await accepted(caller, origin, content, ['Allow', 'Keep the current version'], content.warning, {
+      risk,
+      ...(facts.length === 0 ? {} : { facts }),
+      ...(needsDoublePress([risk]) ? { doublePress: [0], doublePressNote: `Press Allow twice: this update asks for ${risk}-risk access.` } : {})
+    })
   }
 }
 

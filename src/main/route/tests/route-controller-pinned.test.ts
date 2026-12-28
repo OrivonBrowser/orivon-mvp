@@ -32,7 +32,6 @@ function controllerWith (relay: NameRelayLink | undefined): RouteController {
     allContents: () => [],
     onContentsCreated: () => {},
     onLogin: () => {},
-    sharedBypass: () => '*.eth',
     setAppProxy: async () => {},
     ownProxy: () => false,
     ...(relay === undefined ? {} : { relay: () => relay })
@@ -59,7 +58,7 @@ describe('a proxy challenge from a pinned endpoint', () => {
   })
 
   it('is answered beside the relay\'s own, which keeps answering for its listener', async () => {
-    const relay: NameRelayLink = { config: () => undefined, credentials: (info) => info.port === 4545 ? { username: 'orivon', password: 'relay-secret' } : undefined }
+    const relay: NameRelayLink = { config: () => undefined, credentials: (info) => info.port === 4545 ? { username: 'orivon', password: 'relay-secret' } : undefined, port: () => 4545, carries: () => true }
     const controller = controllerWith(relay)
     const { port } = await started()
     expect(controller.challengeCredentials(ask(4545))).toEqual({ username: 'orivon', password: 'relay-secret' })
@@ -76,8 +75,8 @@ describe('a proxy challenge from a pinned endpoint', () => {
   it('makes the broker refuse an app\'s socket to the endpoint\'s port, and no other', async () => {
     const controller = controllerWith(undefined)
     const { port } = await started()
-    const refuses = ownLoopbackPortCheck({ verifier: () => 0, nodes: () => new Set(), routeFront: (candidate) => controller.challengeCredentials(ask(candidate)) !== undefined })
-    expect(refuses(port)).toBe(true)
-    expect(refuses(port + 1)).toBe(false)
+    const refuses = ownLoopbackPortCheck({ verifier: () => new Set([0]), nodes: () => new Set(), declared: () => [], routeFront: (candidate) => controller.challengeCredentials(ask(candidate)) !== undefined })
+    expect(refuses(port, 'https://app.example')).toBe(true)
+    expect(refuses(port + 1, 'https://app.example')).toBe(false)
   })
 })

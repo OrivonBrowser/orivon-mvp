@@ -1,0 +1,51 @@
+# `integrations/`: the marks beside the built-in integrations
+
+Each mark names the service a built-in integration is, or the feature of Orivon's own it is, and is shown for nothing else:
+beside the row on `orivon://settings/integrations`, on the page of one integration, on its Health card, in the Libraries and Accounts
+lists, in the load order of Loading, beside a built-in
+extension that is taken away, and on the cards of the Available networks popup. The marks belong to their owners; none is changed beyond scaling and, where
+the table says so, drawing on a plate.
+
+A built-in names its mark by the id of the file, without its extension, in the row that describes it;
+`pages/shared/service-icon.ts` maps each id to its file and draws the letter tile for a row that names none. An installed
+integration names no mark: the icon its declaration names is vetted in main and never takes the place of one of these, which
+`src/main/integrations/builtins/mark-digests.ts` guarantees by holding the digest of every file here and in
+[`../tunnels/`](../tunnels/README.md); a unit test fails for a file it lacks, so a new mark is added there with its file. A PNG stays under 4 KiB, so the build inlines it; an SVG is
+minified and carries no script, no address to fetch and no foreign content, which `pages/shared/tests/service-icon.test.ts`
+checks.
+
+A mark that vanishes on one theme is drawn on a plate in its own file: `swarm.png` (black hexagons on a light plate).
+
+| File | What it is and where it came from | Licence or terms |
+|---|---|---|
+| `anthropic.png` | The Anthropic mark: `https://www.anthropic.com/images/icons/apple-touch-icon.png`, the app icon of the company's own site, scaled to 64 px | The site states no terms; shown only to name Anthropic, the service of an API key |
+| `bitcoin.png` | The Bitcoin logo: `img/icons/logo_ios.png` in `https://github.com/bitcoin-dot-org/bitcoin.org`, read at `1adece70c56e5e9f793ccff699b260bbe5c7090a`, scaled to 64 px | The repository is MIT (`LICENSE`); the file states no further terms |
+| `claude.png` | The Claude mark: `https://claude.ai/apple-touch-icon.png`, the app icon of the service's own site, scaled to 64 px | The site states no terms; shown only to name the Claude Code of the person's own computer |
+| `ens.svg` | The ENS symbol in blue: `https://ens.domains/assets/brand/mark/ens-mark-Blue.svg`, from `https://ens.domains/brand` | ENS's trademark guidelines (`https://ens.domains/legal/trademark-guidelines`) let anyone use the name and logos without asking in an app that works with ENS, to refer to the real ENS, and forbid implying that ENS endorses it |
+| `ethereum.svg` | The Ethereum diamond in purple: `public/images/assets/svgs/eth-diamond-purple.svg` in `https://github.com/ethereum/ethereum-org-website`, read at `c362ca84b53659a924d360ac02ca5a99987cacb3`, listed as "ETH diamond (purple)" on `https://ethereum.org/en/assets/` | The repository is MIT (`LICENSE`) |
+| `gemini.png` | The Gemini star: `https://www.gstatic.com/lamda/images/gemini_sparkle_4g_512_lt_f94943af3be039176192d.png`, the `rel=icon` of `https://gemini.google.com`, scaled to 64 px | Google's brand guidelines (`https://about.google/brand-resource-center/`) govern the mark; shown only to name the Gemini API |
+| `ipfs.svg` | The IPFS cube: `vector/ipfs-logo-vector-ice.svg` in `https://github.com/ipfs/logo`, read at `26a8332e2b1dc7e711561bc03f2e39e0c99e76f6` | CC-BY-SA 3.0 (the repository's README, `https://creativecommons.org/licenses/by-sa/3.0/legalcode`); the cube is IPFS's, credited to the IPFS project |
+| `ledger.png` | The Ledger Live icon: `apps/ledger-live-desktop/build/icons/icon@256x256.png` in `https://github.com/LedgerHQ/ledger-live`, read at `abed962b08ca4b746f20192b28ce5b6c06a6c6a4`, drawn as a 96 px opaque tile; the same file Orivon Featured draws for Ledger Wallet (`SHARED_ICONS` in [`../../newtab/featured.ts`](../../newtab/featured.ts)) | The code is MIT (`LICENSE.txt`); the mark belongs to Ledger |
+| `nostr.png` | The icon of the Nostr site: `https://nostr.com/apple-touch-icon.png`, scaled to 64 px | The site states no terms; shown only to name Nostr |
+| `ollama.png` | The Ollama llama: `https://ollama.com/public/apple-touch-icon.png`, the app icon of the project's own site, drawn on white and scaled to 64 px | The site states no terms; shown only to name Ollama |
+| `openai.png` | The OpenAI blossom: `File:ChatGPT-Logo.svg` on `https://commons.wikimedia.org/wiki/File:ChatGPT-Logo.svg`, which Commons tags as a public-domain text logo, restricted as a trademark; OpenAI's own site refuses a fetch by program. Drawn in black on a light plate at 64 px | The logo is OpenAI's trademark; shown only to name OpenAI and the ChatGPT plan |
+| `openrouter.png` | The OpenRouter mark: `https://openrouter.ai/apple-touch-icon.png`, the app icon of the service's own site, scaled to 64 px | The site states no terms; shown only to name OpenRouter |
+| `orivon.png` | Orivon's own logo (`../logo.png`), scaled to 64 px | Orivon's own |
+| `sqlite.png` | The SQLite feather: `art/icon-243x273.gif` in the project's mirror `https://github.com/sqlite/sqlite`, read at `4fb5a5ffadf9e9569ee9366e17bcf455f43bb9e3`, scaled to 64 px | The mirror states no terms for the artwork; the SQLite source is in the public domain |
+| `swarm.png` | The Swarm hexagons: `https://www.ethswarm.org/favicon.png`, the icon of the project's own site, scaled to 42 px on a light plate | The site states no terms; the mark belongs to the Swarm project |
+| `xai.png` | The xAI mark: `File:XAI_Logo.svg` on `https://commons.wikimedia.org/wiki/File:XAI_Logo.svg`, as Commons offers it; xAI's own site refuses a fetch by program. Drawn in black on a light plate at 64 px | CC BY-SA 4.0 for the file as Commons holds it, credited to the uploader there; the mark is xAI's, shown only to name xAI |
+
+**Provisional terms.** The terms for showing the Google, Bing, Ecosia, Gemini, OpenAI, Anthropic, Claude, xAI, OpenRouter and
+Ollama marks are not confirmed here (Ecosia's press page does not serve its download, and OpenAI's and xAI's sites refuse a fetch
+by program, so theirs come from Commons). A published permission for this use settles each.
+
+**Who names what.** A built-in row names its mark in the literal that describes it (`NewBuiltIn.icon`); a row of a family Orivon
+makes with no table to list it (one for each standard, two for each link scheme) is given Orivon's mark by
+`src/main/integrations/builtins/marks.ts`. The stand-ins of the load order, which hold the place of a record type no source
+gathers yet, show Orivon's mark too, so an installed source of that type keeps its own icon and its name. The marks of the model
+services (OpenAI, Anthropic, Claude, Gemini, xAI, OpenRouter, Ollama) are named by no row here: the AI models and Claude Code packages ship their own
+copies, and these stay so that no added integration passes for one (`src/main/integrations/icon-vetting.ts`).
+
+**Rows with no file.** A feature of Orivon's own shows `orivon.png`, never a third party's mark, so a standard shows it whatever
+service its name carries. A server the person runs, whatever program it is, names no service and draws the first letter of its
+name; so do an engine a site added or the person typed, and an installed integration that names no icon.

@@ -1,5 +1,5 @@
 import { EventEmitter } from 'node:events'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { SubsystemContext } from '../../registry.js'
 import { GAP } from '../split-model.js'
 import { HtmlFullscreen } from '../fullscreen.js'
@@ -22,6 +22,8 @@ interface FakeContents extends EventEmitter {
   ipc: { on: ReturnType<typeof vi.fn> }
   close: ReturnType<typeof vi.fn>
   focus: ReturnType<typeof vi.fn>
+  setAudioMuted: ReturnType<typeof vi.fn>
+  isCurrentlyAudible: ReturnType<typeof vi.fn>
 }
 interface RecordedView { webContents: FakeContents, setBounds: ReturnType<typeof vi.fn>, setVisible: ReturnType<typeof vi.fn>, setBackgroundColor: ReturnType<typeof vi.fn>, name: string }
 const createdViews: RecordedView[] = []
@@ -39,6 +41,10 @@ function makeFakeWebContents (): FakeContents {
   emitter.ipc = { on: vi.fn() }
   emitter.close = vi.fn(() => { destroyed = true; emitter.emit('destroyed') })
   emitter.focus = vi.fn()
+  // What every tab's signals call on a real page: a stand-in without them makes each tab log an error on every state push, and a hundred tabs log thousands.
+  emitter.setAudioMuted = vi.fn()
+  emitter.isCurrentlyAudible = vi.fn(() => false)
+  emitter.on('-run-dialog', () => {})
   return emitter
 }
 
@@ -62,7 +68,19 @@ vi.mock('../../../loader/electron/serve.js', () => ({
 
 const { TabManager } = await import('../tabs.js')
 
-beforeEach(() => { createdViews.length = 0; served.clear() })
+let logged: ReturnType<typeof vi.spyOn>
+
+beforeEach(() => {
+  createdViews.length = 0
+  served.clear()
+  logged = vi.spyOn(console, 'error')
+})
+
+afterEach(() => {
+  // A tab that logs here is wired against a stand-in missing something a page has, and every log costs a stack trace.
+  expect(logged.mock.calls).toEqual([])
+  logged.mockRestore()
+})
 
 const AREA = { x: 0, y: 100, width: 1000, height: 600 }
 
@@ -420,7 +438,8 @@ describe('a pane whose tab moves to another session', () => {
     const [, , swappedA, swappedB] = createdViews as [RecordedView, RecordedView, RecordedView, RecordedView]
     expect(names(children)).toEqual(['backdrop', swappedA.name, swappedB.name])
     expect(boundsOf(swappedB)).toEqual(boundsOf(viewB))
-    expect(viewA.webContents.close).toHaveBeenCalled()
+    // Off the window, and kept for the tab's return rather than closed.
+    expect(viewA.webContents.loadURL).toHaveBeenLastCalledWith('about:blank')
   })
 })
 

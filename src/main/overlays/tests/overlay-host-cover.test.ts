@@ -41,6 +41,10 @@ const cover: OverlayDef = {
   closeOn: { blur: false, tabSwitch: true, navigation: false, layout: false }, keep: 'warm',
   attach: () => ({ request: () => undefined })
 }
+const wash: OverlayDef = {
+  name: 'wash', placement: { kind: 'pane', scope: 'tab-area' }, surface: 'clear', focus: 'never', layer: 'cover', blocksInput: true,
+  closeOn: { blur: false, tabSwitch: true, navigation: false, layout: false }, keep: 'warm', attach: () => ({ request: () => undefined })
+}
 const bar: OverlayDef = {
   name: 'bar', placement: { kind: 'area', at: 'top-right', width: 300 }, surface: 'panel', focus: 'never', layer: 'bar',
   closeOn: CLOSE_LIKE_BAR, keep: 'warm', attach: () => ({ request: () => undefined })
@@ -50,10 +54,14 @@ const popup: OverlayDef = {
   closeOn: CLOSE_LIKE_POPUP, keep: 'warm', attach: () => ({ request: () => undefined })
 }
 
+const question: OverlayDef = { ...bar, name: 'question', question: true, attach: () => ({ request: () => undefined, restacked: () => { onQuestion() } }) }
+/** What a question lays over itself is lifted here. */
+let onQuestion = (): void => {}
+
 function setup (): ReturnType<typeof createOverlayHost> {
   const win = { getContentBounds: () => ({ x: 0, y: 0, width: 1200, height: 800 }), isFocused: () => true }
   return createOverlayHost({
-    win: win as never, contentView: {} as never, dirname: '/app', defs: [cover, bar, popup],
+    win: win as never, contentView: {} as never, dirname: '/app', defs: [cover, wash, bar, popup, question],
     context: () => ({ window: { chrome: { webContents: { id: 5 } } }, services: { windows: { all: () => [{ window: win }] } } }) as never,
     area: () => AREA, paneArea: () => PANE.current, activeContents: () => undefined
   })
@@ -61,7 +69,13 @@ function setup (): ReturnType<typeof createOverlayHost> {
 
 /** Page ready for every view built so far, so each open overlay has joined its window. */
 async function ready (): Promise<void> {
-  for (const view of views) await view.spec.port.ready()
+  for (const view of views) await draws(view)
+}
+
+/** The page of `view` takes its show and draws it, which is when the view joins the window. */
+async function draws (view: FakeView | undefined): Promise<void> {
+  await view?.spec.port.ready()
+  view?.spec.port.size(180, true)
 }
 
 const viewOf = (name: string): FakeView | undefined => views.find((view) => view.name === name)
@@ -101,6 +115,30 @@ describe('createOverlayHost: a cover', () => {
     expect(viewOf('cover')?.bounds).toEqual({ x: 0, y: 76, width: 600, height: 724 })
   })
 
+  it('that blocks input fills the whole tab area, both panes of a split window, and follows it when the window is laid out again', () => {
+    const host = setup()
+    host.show('wash')
+    expect(viewOf('wash')?.bounds).toEqual(AREA)
+    expect(viewOf('wash')?.spec.radius).toBe(0)
+    viewOf('wash')?.spec.port.size(90)
+    expect(viewOf('wash')?.bounds).toEqual(AREA)
+  })
+
+  it('that blocks input is stacked above another cover however the two were shown', async () => {
+    const host = setup()
+    host.show('wash')
+    host.show('cover')
+    await ready()
+    attachOrder.length = 0
+    host.restack()
+    expect(attachOrder).toEqual(['cover', 'wash'])
+
+    attachOrder.length = 0
+    host.show('cover')
+    host.restack()
+    expect(attachOrder.slice(-2)).toEqual(['cover', 'wash'])
+  })
+
   it('lies under a bar shown after it, and under one shown before it once it joins', async () => {
     const host = setup()
     host.show('bar')
@@ -116,13 +154,13 @@ describe('createOverlayHost: a cover', () => {
     expect(attachOrder.slice(-2)).toEqual(['cover', 'bar'])
   })
 
-  it('lies under a bar even when its page becomes ready after the bar joined', async () => {
+  it('lies under a bar even when its page has drawn after the bar joined', async () => {
     const host = setup()
     host.show('bar')
-    await viewOf('bar')?.spec.port.ready()
+    await draws(viewOf('bar'))
     host.show('cover')
     attachOrder.length = 0
-    await viewOf('cover')?.spec.port.ready()
+    await draws(viewOf('cover'))
     expect(attachOrder.slice(-2)).toEqual(['cover', 'bar'])
   })
 
@@ -191,5 +229,39 @@ describe('createOverlayHost: reshow', () => {
     host.close('bar')
     expect(host.reshow()).toEqual([])
     expect(reshown).toEqual([])
+  })
+})
+
+describe('createOverlayHost: a question', () => {
+  it('is lifted above an open panel that goes under questions, and no other bar is', async () => {
+    const host = setup()
+    let open = true
+    host.show('question')
+    host.show('bar')
+    await ready()
+    host.adopt({ close: () => {}, isOpen: () => open }, () => { attachOrder.push('panel') }, true)
+    attachOrder.length = 0
+    host.restack()
+    expect(attachOrder).toEqual(['question', 'bar', 'panel', 'question'])
+
+    open = false
+    attachOrder.length = 0
+    host.restack()
+    expect(attachOrder).toEqual(['question', 'bar', 'panel'])
+  })
+
+  it('takes the view it lays over itself with it, above that panel', async () => {
+    onQuestion = () => { attachOrder.push('body') }
+    try {
+      const host = setup()
+      host.show('question')
+      await ready()
+      host.adopt({ close: () => {}, isOpen: () => true }, () => { attachOrder.push('panel') }, true)
+      attachOrder.length = 0
+      host.restack()
+      expect(attachOrder).toEqual(['question', 'body', 'panel', 'question', 'body'])
+    } finally {
+      onQuestion = () => {}
+    }
   })
 })

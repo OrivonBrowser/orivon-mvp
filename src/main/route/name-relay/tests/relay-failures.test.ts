@@ -109,3 +109,11 @@ describe('what is counted of the failures', () => {
     expect([...REFUSAL_WORDS].sort()).toEqual([...WORDS].sort())
   })
 })
+
+describe('the refusal that says the proxy asked for a sign-in', () => {
+  it('says whether the proxy\'s challenge is one only a connection can answer, and not by default', () => {
+    expect(new RelayRefusal('sign-in').connectionBased).toBe(false)
+    expect(new RelayRefusal('sign-in', 502, undefined, true).connectionBased).toBe(true)
+    expect(new RelayRefusal('sign-in', 502, 'in the bridge\'s words', true).reason).toBe('in the bridge\'s words')
+  })
+})

@@ -63,14 +63,19 @@ export async function readGnomeSettings (run: CommandRunner = runCommand): Promi
 const INTERNET_SETTINGS = 'HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Internet Settings'
 const SETTINGS_POLICY = 'HKLM\\Software\\Policies\\Microsoft\\Windows\\CurrentVersion\\Internet Settings'
 
-/** One `reg query`: what it printed, or undefined when `reg` exits with 1, as it does for a key or value that is not there (and for any other error it reports). A program that cannot start or takes too long rejects. */
-async function registryQuery (run: CommandRunner, reg: string, key: string, value?: string): Promise<string | undefined> {
+/** One `reg query`: what it printed, or undefined when `reg` exits with 1, as it does for a key or value that is not there (and for any other error it reports). A program that cannot start or takes too long rejects. `below` asks for the value in every subkey too. */
+export async function registryQuery (run: CommandRunner, reg: string, key: string, value?: string, below = false): Promise<string | undefined> {
   try {
-    return await run(reg, value === undefined ? ['query', key] : ['query', key, '/v', value])
+    return await run(reg, value === undefined ? ['query', key] : ['query', key, '/v', value, ...(below ? ['/s'] : [])])
   } catch (error) {
     if (error instanceof CommandFailed && error.exitCode === 1) return undefined
     throw error
   }
+}
+
+/** Where `reg.exe` is: under the system folder, never found through a search path. */
+export function regExe (systemRoot: string | undefined): string {
+  return win32.join(systemRoot ?? 'C:\\Windows', 'System32', 'reg.exe')
 }
 
 const saidOfPowerShell = new Set<string>()
@@ -105,7 +110,7 @@ function failureWords (error: unknown): string {
  */
 export async function readWindowsSettings (run: CommandRunner = runCommand, systemRoot: string | undefined = process.env['SystemRoot'], other: CommandRunner = run): Promise<SystemSettings> {
   const root = systemRoot ?? 'C:\\Windows'
-  const reg = win32.join(root, 'System32', 'reg.exe')
+  const reg = regExe(root)
   try {
     const [values, blob, policy] = await Promise.all([
       registryQuery(run, reg, INTERNET_SETTINGS),

@@ -9,6 +9,7 @@ import { join } from 'node:path'
 import type { ElectronApplication, Page } from 'playwright'
 import { afterAll, beforeAll, expect, it } from 'vitest'
 import { assertNoElectronSurvivors, closeElectron, mainOutput } from '../support/launch-electron.mjs'
+import { clickAddressBarRetrying } from '../support/e2e-helpers.js'
 import { html, launchShell, startServer, visit } from '../support/qa-helpers.js'
 import type { FixtureServer } from '../support/qa-helpers.js'
 import { delay, popoverShown, tabIds, waitFor } from '../support/smoke-helpers.mjs'
@@ -168,13 +169,18 @@ it('blocks what a page opens by itself, lists it under a chip, and opens one on 
     expect(await bubble.locator('input[type=radio]:checked').getAttribute('value')).toBe('block')
     await bubble.locator('input[value="allow"]').check()
     await shootBoth(app, chrome, 'bubble-allow', bubble)
-    await bubble.click('.btn.primary')
+    // The click closes the bubble, and a slow machine can close its page before the click has returned.
+    try { await bubble.click('.btn.primary') } catch (error) { if (!/closed|destroyed/.test(String(error))) throw error }
     expect(await waitFor(async () => !(await bubbleShown(app)))).toBe(true)
     const file = join(await userData(app), 'site-settings.json')
     expect(await waitFor(() => existsSync(file) && JSON.parse(readFileSync(file, 'utf8')).sites?.[a.origin]?.popups === 'allow')).toBe(true)
+    // The page opens its two windows in front of itself, so its tab soon stops being the one the address bar shows: waiting for that
+    // address (`visit`) would race the windows. The tab the page loads in is the one that must show no chip once they are open.
     const before = await tabCount(chrome)
-    await visit(app, chrome, `${a.origin}/load`)
+    const opener = await activeTab(chrome)
+    await clickAddressBarRetrying(chrome, `${a.origin}/load`)
     expect(await waitTabs(chrome, before + 2)).toBe(true)
+    await backToOpener(chrome, opener)
     await waitChip(chrome, true)
     expect(mainOutput(app)).not.toContain('uncaught exception')
   } finally {

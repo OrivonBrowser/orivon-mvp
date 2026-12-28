@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { decideHid, deviceKey, hidInfoOf, filtersFromPatterns, matchesAny, matchesFilter, parseHidPattern, type HidDeviceInfo } from '../hid-policy.js'
+import { decideHid, deviceKey, hidInfoOf, filtersFromPatterns, integrationDeviceKey, matchesAny, matchesFilter, parseHidPattern, type HidDeviceInfo } from '../hid-policy.js'
 
 const NANO: HidDeviceInfo = { vendorId: 0x2c97, productId: 0x4011, serialNumber: '0001', name: 'Nano X' }
 
@@ -106,5 +106,46 @@ describe('hidInfoOf', () => {
 
   it.each([null, 'x', {}, { vendorId: 1 }, { vendorId: '1', productId: 2 }, { vendorId: 1.5, productId: 2 }])('is null for %j', (value) => {
     expect(hidInfoOf(value)).toBeNull()
+  })
+})
+
+const PRINCIPAL = 'integration:https://ledger.example#ledger'
+
+describe('integrationDeviceKey', () => {
+  it('survives the re-enumeration of a device: the product id changes with the app that is open, the model and the serial number do not', () => {
+    const dashboard = { vendorId: 0x2c97, productId: 0x4011, serialNumber: '0001', name: 'Nano X' }
+    const withApp = { vendorId: 0x2c97, productId: 0x4015, serialNumber: '0001', name: 'Nano X (Ethereum)' }
+    expect(integrationDeviceKey(withApp)).toBe(integrationDeviceKey(dashboard))
+    expect(deviceKey(withApp)).not.toBe(deviceKey(dashboard))
+  })
+
+  it('still tells another model, another serial number and another vendor apart', () => {
+    expect(integrationDeviceKey(NANO)).not.toBe(integrationDeviceKey({ ...NANO, productId: 0x1011 }))
+    expect(integrationDeviceKey(NANO)).not.toBe(integrationDeviceKey({ ...NANO, serialNumber: '0002' }))
+    expect(integrationDeviceKey(NANO)).not.toBe(integrationDeviceKey({ ...NANO, vendorId: 0x2c98 }))
+  })
+
+  it('never collides on separators and reads a missing serial number as an empty one', () => {
+    const bare = { vendorId: 1, productId: 0x0200 }
+    expect(integrationDeviceKey(bare)).toBe(integrationDeviceKey({ ...bare, serialNumber: '' }))
+    expect(integrationDeviceKey({ ...bare, serialNumber: 'a:b' })).not.toBe(integrationDeviceKey({ ...bare, serialNumber: 'a' }))
+  })
+})
+
+describe('decideHid for an integration', () => {
+  const party = (patterns: readonly string[] | undefined) => ({ kind: 'integration' as const, principal: PRINCIPAL, patterns })
+
+  it('allows an approved device its declared filters match', () => {
+    expect(decideHid({ party: party(['vendor=2c97']), device: NANO, approved: true, declined: false })).toBe('allow')
+  })
+
+  it('never asks: a matching device that is not approved is denied, declined or not', () => {
+    expect(decideHid({ party: party(['vendor=2c97']), device: NANO, approved: false, declined: false })).toBe('deny')
+    expect(decideHid({ party: party(['vendor=2c97']), device: NANO, approved: false, declined: true })).toBe('deny')
+  })
+
+  it('denies a device outside the filters even when it was approved, and everything when the grant row is off', () => {
+    expect(decideHid({ party: party(['vendor=1209']), device: NANO, approved: true, declined: false })).toBe('deny')
+    expect(decideHid({ party: party(undefined), device: NANO, approved: true, declined: false })).toBe('deny')
   })
 })

@@ -14,7 +14,7 @@
 //
 // NO ELECTRON, NO IPC, NO MessagePortMain -- this file is constructible and
 // fully testable in a plain Node test with stub dependencies. The real IPC
-// wiring is ./transport/ipc.ts; if this file ever needs `electron`, it has
+// wiring is ./transport/ipc-subsystem.ts; if this file ever needs `electron`, it has
 // crossed into that layer's job.
 //
 // THE FIRST JOB: hold the grant ledger per origin and consult IT, never the
@@ -23,36 +23,44 @@
 // is the only layer with both the manifest and the grant ledger in hand.
 // See README.md's Design notes for this file's split history and the next seam.
 
-import { createForgetOrigin } from './forget-origin.js'
+import { createTeardown } from './assemble-teardown.js'
 import type { PersistedApp } from './grants/ledger-storage.js'
 import { HandleTable } from './handles/handles.js'
 import { errnoOf, fail } from './errors.js'
 import { GrantLedger } from './grants/grant-ledger.js'
-import { createGrantsChangeEmitter } from './grants/grant-events.js'
+import { CodeGrantLedger } from './grants/code-grant-ledger.js'
+import { createGrantsChangeEmitter, forwardCodeGrantChanges } from './grants/grant-events.js'
 import { filePoolFrom } from './handles/file-pool.js'
 import { resourceAllowance } from './policy/resource-pattern.js'
 import { socketAllowanceOf, socketUsageOf } from './socket-usage.js'
-import { canonical } from './canonical-origin.js'
-import { isolationKeyFromUrl } from './policy/origin.js'
+import { canonical, siteCanonical } from './canonical-origin.js'
+import { parsePrincipal, principalKey } from './policy/principal.js'
 import { createReachProxyCheck } from './capabilities/reach-proxy.js'
 import { widensAuthority } from './policy/update.js'
 import { patternSetFromCapabilities } from './policy/manifest-patterns.js'
 import { createListenerRegistry } from './capabilities/listener-registry.js'
+import { createPackagePorts } from './capabilities/package-ports.js'
 import { createNetCapability } from './capabilities/net.js'
+import { createIntegrationWays } from './system-proxy/integration-ways.js'
+import { bindCheckOf, listenedByOthers } from './capabilities/net-bind-grant.js'
 import { createIdCapability } from './capabilities/id.js'
 import { createWebCapability } from './capabilities/web.js'
 import { createEmbedCapability } from './capabilities/embed.js'
 import { createSecretsCapability } from './capabilities/secrets.js'
 import { createTrustCapability } from './capabilities/trust.js'
+import { createFetchCapability } from './capabilities/fetch.js'
+import { createUseCapability } from './capabilities/use.js'
+import { MeterLedger } from './grants/meter-ledger.js'
 import { createFsCapability } from './capabilities/fs.js'
+import { createFsBooks } from './capabilities/fs-books.js'
 import { createPickGuardCheck, createUserSelectedCapability } from './capabilities/user-selected.js'
 import { createDeclinedConsentEntryPoints } from './capabilities/declined-consent.js'
 import { PickedPathLedger } from './grants/picked-path-ledger.js'
 import type { PickedPath } from './grants/picked-path-ledger.js'
+import { LIMITS } from '../contracts/index.js'
 import type {
   CapabilityKind,
   Grant,
-  GrantId,
   Manifest,
   Pattern
 } from '../contracts/index.js'
@@ -77,6 +85,10 @@ export function createBroker (deps: CreateBrokerOptions): Broker {
   // The Settings Apps list's live-update source (grant-events.ts's own
   // header): every one of this file's four mutators below emits on it.
   const grantsChanged = createGrantsChangeEmitter()
+  // What each holder has used of a metered group today is kept apart from the grants and goes with them when a holder is forgotten.
+  const meter = new MeterLedger({ storage: deps.meterStorage, now: deps.now })
+  const codeGrants = new CodeGrantLedger({ storage: deps.codeGrantStorage, now: deps.now, onForget: (principal) => { meter.forget(principal) } })
+  forwardCodeGrantChanges(codeGrants, grantsChanged)
   // A restored app's pinned, hash-verified manifest (`hydrateFromPinnedManifest`),
   // standing in until `registerApp` supplies a fresh one. Not written into
   // `ledger`: `GrantLedger.registerApp` would raise the version floor and
@@ -91,7 +103,39 @@ export function createBroker (deps: CreateBrokerOptions): Broker {
   // `listen` pushed this file past Rule 2's 500 lines -- see that file's own
   // header, and README.md's design notes, for why the split lands here.
   const listeners = createListenerRegistry()
-  const net = createNetCapability({ deps, handleTable, ledger, canonical, listeners, onGrantsChanged: grantsChanged.onChange, socketAllowance: socketAllowanceSync })
+  // The UDP sockets each principal holds, kept beside the TCP listeners and apart from them: a port the system lets a TCP listener and a UDP socket share is one in each record.
+  const udpSockets = createListenerRegistry()
+  // The TCP ports connections were made to leave from, apart from the listeners: nothing loads from one.
+  const leaving = createListenerRegistry()
+  // The ports a package's declaration names for its own listener, moved when another program holds them (./capabilities/package-ports.ts).
+  const packagePorts = createPackagePorts({ manifests: () => ledger.integrationManifests(), listeners })
+  // A listener of Orivon's own (a route front, say) may come up on a port a page already listens on: that page's listener is ended when the browser next tells the broker (it does at each change
+  // of the integration registry, not when the front opens), and one opened there later is refused. A declaration holds no port for a bind, so an integration installed or updated to declare one ends no listener.
+  deps.heldPortsChanged?.(() => { listeners.endWhere((origin, port) => bindCheckOf(deps)?.(port, origin) === true) })
+  // One for the broker, whichever host a connection is for: what an integration has open, and the sign-ins to the system's proxy, end together when that proxy moves.
+  const ways = deps.systemProxy === undefined ? undefined : createIntegrationWays({ system: deps.systemProxy, resolve: deps.resolve, resolveLookup: deps.resolveLookup })
+  const net = createNetCapability({ deps, handleTable, ledger, canonical, listeners, udpSockets, leaving, packagePorts, onGrantsChanged: grantsChanged.onChange, ways, socketAllowance: socketAllowanceSync })
+  /**
+   * `net` for a host that has its own route and loopback rule: the same grants, handles, allowance and listeners, so nothing but where its connections leave
+   * differs. A host on a route has no test stand-in either: a test's server is reached by the route the host is on, never by a direct loopback dial around it.
+   */
+  const netOn = (on: Pick<CreateBrokerOptions, 'routeFor' | 'loopbackGate' | 'checkResolvedAnswers' | 'ownAddress' | 'answerRefused'>): Broker['net'] => {
+    const { testServer: _direct, ...routable } = deps
+    const base = on.routeFor === undefined ? deps : { ...routable, routeFor: on.routeFor }
+    return createNetCapability({
+      deps: { ...base, ...(on.loopbackGate === undefined ? {} : { loopbackGate: on.loopbackGate }), ...(on.checkResolvedAnswers === undefined ? {} : { checkResolvedAnswers: on.checkResolvedAnswers }), ...(on.ownAddress === undefined ? {} : { ownAddress: on.ownAddress }), ...(on.answerRefused === undefined ? {} : { answerRefused: on.answerRefused }) },
+      handleTable,
+      ledger,
+      canonical,
+      listeners,
+      udpSockets,
+      leaving,
+      packagePorts,
+      onGrantsChanged: grantsChanged.onChange,
+      ways,
+      socketAllowance: socketAllowanceSync
+    })
+  }
 
   // orivon.id's two entry points (publicKey, sign) -- built alongside
   // capabilities/net.ts from the start rather than inlined here first, for
@@ -105,7 +149,7 @@ export function createBroker (deps: CreateBrokerOptions): Broker {
   // `id` above, over the SAME `handleTable`/`ledger`/`canonical` every other
   // capability shares, so a web.context grant's revocation reaches
   // `handleTable.revoke` the identical, already-wired way this file's own
-  // `grant`/`revoke`/`revokePersisted` below already cascade to every other
+  // `grant` below and ./assemble-teardown.ts's `revoke`/`revokePersisted` already cascade to every other
   // capability's live handles -- see ./capabilities/web.ts's own header.
   const web = createWebCapability({ deps, handleTable, ledger, canonical })
 
@@ -119,6 +163,9 @@ export function createBroker (deps: CreateBrokerOptions): Broker {
   // under a distinct derivation path (./policy/secret-seal.ts).
   const secrets = createSecretsCapability({ deps, ledger, canonical })
   const trust = createTrustCapability({ ledger, canonical })
+  // orivon.fetch's grant check, the count of reads open at once and the handle that ends a body (./capabilities/fetch.ts).
+  const fetch = createFetchCapability({ handleTable, ledger, canonical, limits: LIMITS })
+  const use = createUseCapability({ ledger: codeGrants, standards: deps.standards, standardSwitch: deps.standardSwitch, now: deps.now, canonical: siteCanonical, meter })
 
   // orivon.fs's eight entry points -- readFile, writeFile, confineSync
   // (ADR-0016) plus mkdir/readdir/stat/rm/rename. Lifted to
@@ -130,14 +177,15 @@ export function createBroker (deps: CreateBrokerOptions): Broker {
   // capabilities/fs.ts -- it is authorised by the picker choice, not by the
   // `fs` grant every other method here checks, and that difference is
   // structural (handles.ts's "FileHandle" exception), not cosmetic.
-  const fs = { ...createFsCapability({ deps, handleTable, ledger, canonical }), ...createUserSelectedCapability({ deps, handleTable, ledger, pickedPaths, canonical, pickGuardCheck, notifyGrantsChanged: grantsChanged.emit }) }
+  const books = createFsBooks()
+  const { forgetUsage, ...ownFs } = createFsCapability({ deps, handleTable, ledger, books, canonical })
+  const fs = { ...ownFs, ...createUserSelectedCapability({ deps, handleTable, manifestFor: registeredManifest, ledger, books, pickedPaths, canonical, pickGuardCheck, notifyGrantsChanged: grantsChanged.emit }) }
 
   async function manifest (origin: string): Promise<Manifest> {
     const found = registeredManifest(canonical(origin))
-    // A broker fault, not a denial: every real caller registers a manifest
-    // before wiring an origin's IPC at all (see Broker.registerApp's doc).
-    // An app asking its own broker "what is my manifest" and getting nothing
-    // back means something upstream never registered it.
+    // An origin with no registered manifest, as an ordinary tab's is, rejects
+    // 'internal' for want of a code of its own: src/contracts/errors.ts marks
+    // this case provisional.
     if (found === undefined) throw fail('internal', 'no manifest registered for this origin')
     return found
   }
@@ -171,7 +219,13 @@ export function createBroker (deps: CreateBrokerOptions): Broker {
    * never a security boundary.
    */
   function registeredOriginsSync (): readonly string[] {
-    return [...new Set([...ledger.registeredOrigins(), ...pinnedManifests.keys()])]
+    // An integration's principal keys the ledger but is never an app of the lists these origins feed.
+    return [...new Set([...ledger.registeredOrigins(), ...pinnedManifests.keys()])].filter((key) => parsePrincipal(key)?.kind !== 'integration')
+  }
+
+  /** Every site a grant of the browser names: persisted apps, registered origins and the sites that hold a code grant, once each. A code-grant store that cannot be listed leaves out the sites only it holds. */
+  function grantedSitesSync (): readonly string[] {
+    return [...new Set([...ledger.persistedApps().map((app) => app.origin), ...registeredOriginsSync(), ...codeGrants.sitePrincipals()])]
   }
 
   /** Display only -- see Broker.app.persistedAppsSync and A137. No canonicalisation
@@ -182,26 +236,26 @@ export function createBroker (deps: CreateBrokerOptions): Broker {
   }
 
   function isRegisteredSync (origin: string): boolean {
-    const key = isolationKeyFromUrl(origin)
+    const key = principalKey(origin)
     if (key === null) return false
     return registeredManifest(key) !== undefined
   }
 
   function hasGrantsSync (origin: string): boolean {
-    const key = isolationKeyFromUrl(origin)
+    const key = principalKey(origin)
     if (key === null) return false
     return ledger.grantsFor(key).length > 0
   }
 
   function grantedPatternsSync (origin: string, capability: CapabilityKind): readonly Pattern[] | undefined {
-    const key = isolationKeyFromUrl(origin)
+    const key = principalKey(origin)
     return key === null ? undefined : ledger.currentGrant(key, capability)?.patterns
   }
 
   const heldSync = (origin: string, capability: CapabilityKind): boolean => grantedPatternsSync(origin, capability) !== undefined
 
   function declaresSync (origin: string, capability: CapabilityKind): boolean {
-    const key = isolationKeyFromUrl(origin)
+    const key = principalKey(origin)
     if (key === null) return false
     const manifest = registeredManifest(key)
     // Not registered yet: the disk keeps no manifest, so an app on record is left to its grant, never asked as a website.
@@ -229,7 +283,7 @@ export function createBroker (deps: CreateBrokerOptions): Broker {
    * already set, costs nothing and is what lets this method see the
    * `SupersededGrant`s a hydration pass replaced (A168) independent of
    * whether the floor write below throws. UNCONDITIONAL cascade, same
-   * ordering `revokePersisted`/`grant`/`revoke` below already use: a
+   * ordering ./assemble-teardown.ts's `revokePersisted`/`revoke` and `grant` below already use: a
    * version-floor write failure must never be the reason a
    * hydration-superseded grant's handles are left running.
    */
@@ -320,72 +374,6 @@ export function createBroker (deps: CreateBrokerOptions): Broker {
    * -- same rethrow shape `registerApp`/`acknowledgeRollback` use, just
    * deferred past this method's own required side effects.
    */
-  /** Revokes by (origin, capability) so the settings list can revoke an app
-   * that is not loaded. Mirrors `revoke`'s own canonicalisation, and returns
-   * whether anything was removed rather than resolving silently either way. */
-  async function revokePersisted (origin: string, capability: CapabilityKind): Promise<boolean> {
-    const key = canonical(origin)
-    // CAPTURED BEFORE THE DELETE, because after it `currentGrant` is undefined
-    // and the id needed to tear down this grant's handles is gone with it.
-    //
-    // WITHOUT THIS CASCADE THE REVOKE BUTTON LIES. Dropping the capability from
-    // the ledger only blocks FUTURE calls; a socket or listener the app already
-    // holds lives in `handleTable`, whose ongoing reads and writes are scoped to
-    // the HANDLE and never re-checked against the ledger. So a user could revoke
-    // network access, see the row disappear, and leave the page reading from its
-    // open socket indefinitely. `revoke` above has always done this; this method
-    // shipped without it and an adversarial review of the PR caught it.
-    const live = ledger.currentGrant(key, capability)
-    let persistError: unknown
-    let removed = false
-    try {
-      // Ledger first, synchronously, then the cascade -- the same ordering
-      // `revoke` documents: a grants()/connect() call racing the teardown must
-      // never observe a grant whose handles are already going away.
-      removed = ledger.revokePersisted(key, capability)
-    } catch (error) {
-      persistError = error
-    }
-    // UNCONDITIONAL, exactly as in `revoke`: a disk failure must never be the
-    // reason a revoked grant's handles are left running.
-    if (live !== undefined) await handleTable.revoke(key, live.id)
-    // web.embed's stored script string is not one of `handleTable`'s
-    // handles, so its own revoke above never reaches it -- without this it
-    // outlives the grant that justified storing it.
-    if (live !== undefined && capability === 'web.embed') embed.forgetScript(key)
-    // Before the throw below, same reasoning as the cascade above: a live
-    // Settings page reads `app.grants()`, which is the in-memory ledger, so
-    // it must hear about an in-memory change even when persisting it failed.
-    if (removed) grantsChanged.emit(key)
-    if (persistError !== undefined) {
-      throw fail('internal', 'the revocation could not be persisted', undefined, errnoOf(persistError))
-    }
-    return removed
-  }
-
-  /**
-   * `revokePersisted`'s own picked-path counterpart -- see this method's
-   * doc on `Broker.revokeUserSelectedPath` for why it goes through
-   * `handleTable.revokeUserSelected` rather than `handleTable.revoke`: a
-   * pick holds no GrantId for the ordinary cascade to find.
-   *
-   * `pickedPaths.revoke` first, synchronously, then the handle-table
-   * cascade -- the same ordering `revokePersisted` documents: a
-   * `pickedPaths()`/`userSelected()` call racing the teardown must never
-   * observe a pick whose handle is already going away. UNCONDITIONAL,
-   * exactly as `revokePersisted`: there is no persistence failure mode to
-   * defer here -- `PickedPathLedger.revoke` never throws (its own doc: a
-   * lost write costs a stale settings row at worst, never a live handle
-   * staying open past a revoke the person just clicked).
-   */
-  async function revokeUserSelectedPath (origin: string, pickId: string): Promise<boolean> {
-    const key = canonical(origin)
-    const removed = pickedPaths.revoke(key, pickId)
-    await handleTable.revokeUserSelected(key, pickId)
-    if (removed) grantsChanged.emit(key)
-    return removed
-  }
-
   async function grant (origin: string, capability: CapabilityKind, patterns: readonly Pattern[]): Promise<Grant> {
     const key = canonical(origin)
     // Captured BEFORE the call below: GrantLedger.grant's own Map.set already
@@ -416,65 +404,25 @@ export function createBroker (deps: CreateBrokerOptions): Broker {
       await handleTable.replaceGrant(key, replaced.id, record.id, record.patterns, coversAll)
     }
     // Same "in-memory is what a live page reads" reasoning as
-    // revokePersisted above: emitted before the throw below, since the grant
+    // ./assemble-teardown.ts's `revokePersisted`: emitted before the throw below, since the grant
     // already took effect in `ledger` regardless of whether it persisted.
     grantsChanged.emit(key)
     if (persistError !== undefined) throw fail('internal', 'the grant could not be persisted', undefined, errnoOf(persistError))
     return record
   }
 
-  /**
-   * Same deferred-throw shape as `grant` above, for the same reason:
-   * `GrantLedger.revoke` (A23) can throw when persisting the removal fails,
-   * after applying it in memory, but `handleTable.revoke` below must still
-   * run regardless -- a disk failure must never be the reason a REVOKED
-   * grant's handles (an open socket, a listener) are left running. The
-   * ledger's own OrivonError is thrown only after that teardown completes.
-   */
-  async function revoke (origin: string, grantId: GrantId): Promise<void> {
-    const key = canonical(origin)
-    // CAPTURED BEFORE THE DELETE, same reason as `revokePersisted`'s own
-    // `live`: once `ledger.revoke` runs, nothing says which capability
-    // `grantId` named, and clearing an embed script below needs to know it
-    // WAS `web.embed`.
-    const embedGrant = ledger.currentGrant(key, 'web.embed')
-    let persistError: unknown
-    try {
-      // Ledger first, synchronously: a grants()/connect() call racing the
-      // cascade must never observe a grant whose handles are already mid-
-      // teardown. Mirrors HandleTable.revoke's own "tell the app before any
-      // teardown runs" ordering, one layer up.
-      ledger.revoke(key, grantId)
-    } catch (error) {
-      persistError = error
-    }
-    await handleTable.revoke(key, grantId)
-    // `revokePersisted`'s own comment above -- the script string is not a handle.
-    if (embedGrant?.id === grantId) embed.forgetScript(key)
-    grantsChanged.emit(key)
-    if (persistError !== undefined) throw fail('internal', 'the revocation could not be persisted', undefined, errnoOf(persistError))
-  }
-
-  /** See `Broker.dropOrigin`'s own doc. Nothing here touches the ledger:
-   * unlike `revoke`, a session ending withdraws no grant, so what is
-   * persisted on disk is untouched -- only the in-memory handles go. */
-  async function dropOrigin (origin: string): Promise<void> {
-    await handleTable.dropOrigin(canonical(origin))
-  }
-
-  async function dropRerouted (): Promise<void> {
-    await handleTable.dropRerouted()
-  }
-
-  const forgetOrigin = createForgetOrigin({ canonical, grants, revokePersisted, pickedPaths: pickedPathsFor, revokeUserSelectedPath, handleTable, ledger, grantsChanged })
+  const { revoke, revokePersisted, revokeUserSelectedPath, dropOrigin, dropRerouted, endIntegrationSockets, endVisit, forgetCodeGrants, forgetAllSiteCodeGrants, forgetOrigin } = createTeardown({ canonical, ledger, codeGrants, handleTable, pickedPaths, embed, grantsChanged, grants, pickedPathsFor, forgetPinnedManifest: (key) => { pinnedManifests.delete(key) }, forgetUsage })
   return {
-    app: { manifest, grants, isRegisteredSync, hasGrantsSync, heldSync, declaresSync, grantedPatternsSync, registeredOriginsSync, persistedAppsSync, hydrateFromPinnedManifest, pickedPaths: pickedPathsFor, socketAllowanceSync, socketUsageSync: (origin) => socketUsageOf(handleTable, origin, socketAllowanceSync(origin)), reachBypassesProxy: createReachProxyCheck(deps), tlsListenersSync: (origin) => listeners.secureOf(origin) },
+    app: { manifest, grants, isRegisteredSync, hasGrantsSync, heldSync, declaresSync, grantedPatternsSync, registeredOriginsSync, grantedSitesSync, persistedAppsSync, hydrateFromPinnedManifest, pickedPaths: pickedPathsFor, socketAllowanceSync, socketUsageSync: (origin) => socketUsageOf(handleTable, origin, socketAllowanceSync(origin)), reachBypassesProxy: createReachProxyCheck(deps), ownsLoopbackPort: (port, caller = '') => deps.ownLoopbackPort?.(port, caller) === true || packagePorts.heldAgainst(port, caller), movedPortSync: (principal, port) => packagePorts.movedFrom(principal, port), tlsListenersSync: (origin) => listeners.secureOf(origin), integrationListenPortsSync: () => listeners.portsOf((key) => parsePrincipal(key)?.kind === 'integration'), listenPortsSync: (principal) => listeners.portsOf((key) => key === principal), listenedPortsSync: () => listeners.portsOf(() => true), listenedByOthersSync: (principal) => listenedByOthers(listeners, principal), boundByOthersSync: (principal) => listenedByOthers(udpSockets, principal), onListenersChanged: listeners.onChange },
     net,
+    netOn,
     id,
     web,
     embed,
     secrets,
     trust,
+    fetch,
+    use,
     fs,
     registerApp,
     forgetOrigin,
@@ -490,6 +438,11 @@ export function createBroker (deps: CreateBrokerOptions): Broker {
     revokeUserSelectedPath,
     onGrantsChanged: grantsChanged.onChange,
     dropOrigin,
-    dropRerouted
+    dropRerouted,
+    revokeIntegrations: endIntegrationSockets,
+    endVisit,
+    forgetCodeGrants,
+    forgetAllSiteCodeGrants,
+    integrationPrincipalsWithKinds: async () => ledger.integrationPrincipals()
   }
 }

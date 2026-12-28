@@ -12,7 +12,7 @@ import { afterAll, beforeAll, expect, it } from 'vitest'
 import { SqliteHistoryStore } from '../../src/main/history/sqlite-history-store.js'
 import { assertNoElectronSurvivors, closeElectron, mainOutput } from '../support/launch-electron.mjs'
 import { runCommand } from '../support/auth-support.js'
-import { clearFocusLog, readFocusLog, startFocusLog, underVirtualDisplay } from '../support/focus-helpers.js'
+import { clearFocusLog, focusedContents, readFocusLog, startFocusLog, underVirtualDisplay } from '../support/focus-helpers.js'
 import { startPagesHeld, waitForStartPageLoaded } from '../support/e2e-helpers.js'
 import { pressPointer } from '../support/native-pointer.js'
 import { html, launchShell, startServer } from '../support/qa-helpers.js'
@@ -289,7 +289,7 @@ it.skipIf(!underVirtualDisplay())('goes to a row on a real click without the fie
     expect(await waitFor(async () => (await activeTabInfo(chrome)).address === target, 15_000)).toBe(true)
     expect(await waitFor(async () => !(await shown(app)))).toBe(true)
     const blurs = await chrome.evaluate(() => (window as unknown as { __blurs: string[] }).__blurs)
-    const focus = await app.evaluate(({ webContents }) => webContents.getAllWebContents().filter((wc) => wc.isFocused()).map((wc) => wc.getURL().slice(0, 60)))
+    const focus = (await focusedContents(app)).map((wc) => wc.url.slice(0, 60))
     console.log(`[omnibox probe] after a real click the field's value at each blur was ${JSON.stringify(blurs)}; focused: ${JSON.stringify(focus)}`)
     // The press navigated, and the field blurred at most once, afterwards (the page's own address had replaced the text by then).
     expect(blurs.length).toBeLessThanOrEqual(1)

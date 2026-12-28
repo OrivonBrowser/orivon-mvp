@@ -6,18 +6,21 @@
 // Also pins what the rule depends on: the web-request hook of a session sees the browser's `Sec-Fetch-*` headers on the
 // requests it is asked about, with the values the server receives.
 //
+// The first spec publishes its app under a name in the web3 update rig and visits it by that name.
+//
 // Run with `npm run test:e2e`, or directly:
 //   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/web3/e2e-website-page-never-becomes-the-app.test.ts
 import { createServer } from 'node:http'
+import type { ElectronApplication } from 'playwright'
 import { afterAll, expect, it } from 'vitest'
 import { assertNoElectronSurvivors, launchElectron, DEFAULT_ACTION_TIMEOUT_MS } from '../support/launch-electron.mjs'
 import { findChrome, HERMETIC_RESOLVER, waitFor } from '../support/smoke-helpers.mjs'
-import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, clickAddressBarRetrying, closeElectronApp, runPhase, waitForAddressBarStable } from '../support/e2e-helpers.js'
-import { startFixtureGateway } from '../apps/ipfs-gateway/gateway.mjs'
+import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, clickAddressBarRetrying, closeElectronApp, runPhase } from '../support/e2e-helpers.js'
 import { answerQuestion, stubNativeDialogs, waitQuestion } from '../support/question-support.js'
+import { launchPhase, startRig } from './app-update-support.js'
 import { documentParsed, pageAt, pageValue, withDeclaredTree } from './first-visit-support.js'
 
-type Running = Awaited<ReturnType<typeof launchElectron>>
+type Running = ElectronApplication
 
 const files = (name: string, id: string): Record<string, string> => ({
   'index.html': `<!doctype html><meta charset="utf-8"><title>${name}</title><link rel="orivon-manifest" href="/.well-known/orivon.json"><body>${name}<script src="app.js"></script></body>`,
@@ -25,6 +28,9 @@ const files = (name: string, id: string): Record<string, string> => ({
   'app.js': 'document.body.dataset.app = "ran"',
   '.well-known/orivon.json': JSON.stringify({ orivonApiVersion: 0, id, name, version: '1.0.0', entry: 'index.html', assets: ['app.js', 'second.html'], capabilities: { fs: { quotaBytes: 1_048_576 } } })
 })
+
+/** The name the app is published under: its pages run at `https://<name>`. */
+const NAME = 'back-app.eth'
 
 const TEST_TIMEOUT_MS = ADDRESS_BAR_STABLE_TIMEOUT_MS * 2 + DEFAULT_ACTION_TIMEOUT_MS * 12 + APP_CLOSE_RACE_MS + 180_000
 
@@ -48,23 +54,18 @@ async function newestPage (app: Running, origin: string): Promise<{ readonly url
 
 it('does not let a website page the person went back to after Allow commit from the session\'s cache', async () => {
   await runPhase('website-page-never-becomes-the-app', async (check) => {
-    const gateway = await startFixtureGateway({ good: await withDeclaredTree(files('Back app', 'back.app')) })
+    const rig = await startRig({ good: await withDeclaredTree(files('Back app', 'back.app')) }, {})
     let app: Running | undefined
     try {
-      const root = gateway.roots['good']!
-      const origin = `https://${root}.ipfs.orivon`
+      const origin = `https://${NAME}`
       // The download is held back, so the app is served live: the question is the only thing that changes how the pages load.
-      app = await launchElectron({ appPath: '.', args: [HERMETIC_RESOLVER], env: { ORIVON_TEST_ETH_FIXTURES: '{}', ORIVON_TEST_IPFS_GATEWAYS: gateway.url, ORIVON_TEST_BACKGROUND_PIN_DELAY_MS: '600000' } })
+      app = await launchPhase(rig, { names: { [NAME]: 'good' }, env: { ORIVON_TEST_BACKGROUND_PIN_DELAY_MS: '600000' } })
       const running = app
       await stubNativeDialogs(running)
-      const listening = await waitFor(async () => await running.evaluate(() => { const seam = (globalThis as { __orivonDevEthFixtures?: { listening: boolean, start?: () => void } }).__orivonDevEthFixtures; seam?.start?.(); return seam?.listening === true }), 20_000)
-      check('the verifier host listens', listening)
-      await waitFor(() => running.windows().length === 2)
       const chrome = findChrome(running)
-      await waitForAddressBarStable(chrome)
 
       // 1. A first visit: the page loads as a website, and so does a second page of the site, behind the question.
-      await clickAddressBarRetrying(chrome, `ipfs://${root}`)
+      await clickAddressBarRetrying(chrome, NAME)
       await waitQuestion(running, 60_000)
       check('the first page loads as a website', await waitFor(async () => await documentParsed(running, `${origin}/`), 60_000))
       const asWebsite = await pageAt(running, `${origin}/`)
@@ -94,7 +95,7 @@ it('does not let a website page the person went back to after Allow commit from 
       check(`its document was not read from the cache (${JSON.stringify(back)})`, back?.facts !== undefined && back.facts !== null && back.facts.delivery !== 'cache' && back.facts.transferSize > 0)
     } finally {
       if (app !== undefined) await closeElectronApp(app)
-      await gateway.close()
+      await rig.close()
     }
   })
 }, TEST_TIMEOUT_MS)

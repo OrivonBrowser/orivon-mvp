@@ -1,0 +1,7 @@
+{
+  "manifest_version": 3,
+  "name": "Orivon E2E Site List",
+  "version": "1.0.0",
+  "description": "Reads and changes three named sites.",
+  "host_permissions": ["https://a.example/*", "https://b.example/*", "https://c.example/*"]
+}

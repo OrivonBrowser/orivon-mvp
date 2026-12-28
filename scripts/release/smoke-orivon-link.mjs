@@ -22,10 +22,10 @@ import { devToolsPort, evaluate, shellTarget, stop, waitForShell } from './smoke
 const NAME = 'orivon-link-smoke.eth'
 export const LINK = `orivon:open?u=${NAME}/page`
 export const REFUSED_LINK = 'orivon:open?u=https://example.com/refused'
-const OPENED_ADDRESS = `https://${NAME}/page`
+const OPENED_ADDRESS = `${NAME}/page`
 /** The link `xdg-open` hands over: a name of its own, so the address cannot be left over from `LINK`. */
 const XDG_LINK = 'orivon:open?u=orivon-link-xdg-smoke.eth/page'
-const XDG_OPENED_ADDRESS = 'https://orivon-link-xdg-smoke.eth/page'
+const XDG_OPENED_ADDRESS = 'orivon-link-xdg-smoke.eth/page'
 const STARTUP_TIMEOUT_MS = 300_000
 const REACH_TIMEOUT_MS = 60_000
 const REFUSAL_SETTLE_MS = 8_000

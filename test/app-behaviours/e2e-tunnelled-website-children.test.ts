@@ -21,6 +21,8 @@ import type { ChildAsk, ChildTold } from './tunnelled-children-entry.js'
 
 const SITE = 'site.socks.test'
 const THIRD = 'third.socks.test'
+/** A host the website holds no grant for. */
+const OTHER = 'other.socks.test'
 
 let socks: Socks5Fixture
 let directly: Website
@@ -39,6 +41,12 @@ function answering (log: string[]): (request: IncomingMessage, response: ServerR
     if (file !== undefined) {
       response.writeHead(200, { 'content-type': 'text/javascript', 'cache-control': 'no-store' })
       response.end(file)
+      return
+    }
+    const target = path === '/moved' ? '/arrived' : path === '/away' ? `http://${OTHER}:${String(directly.port)}/` : undefined
+    if (target !== undefined) {
+      response.writeHead(302, { location: target, 'cache-control': 'no-store' })
+      response.end()
       return
     }
     response.writeHead(200, { 'content-type': 'text/html', 'cache-control': 'no-store', 'access-control-allow-origin': '*' })
@@ -72,14 +80,14 @@ afterAll(async () => {
   expect(await assertNoElectronSurvivors()).toEqual([])
 })
 
-const CHILD_ASKS = ['/child.js', '/from-the-child', 'third', 'socket']
+const CHILD_ASKS = ['/child.js', '/from-the-child', '/moved', '/arrived', '/away', 'third', 'socket']
 
 /** Starts a child in a tab of the website, and what each server was asked by it. */
 async function childOf (how: 'entry' | 'tab' | 'beside'): Promise<{ told: ChildTold, direct: string[], proxied: string[], peers: { direct: number, proxied: number } }> {
   const url = `http://${SITE}:${String(directly.port)}/`
   const origin = new URL(url).origin
   const { app, chrome } = await launchShell({
-    args: [`--host-resolver-rules=MAP ${SITE} 127.0.0.1, MAP ${THIRD} 127.0.0.1, MAP * ~NOTFOUND, EXCLUDE 127.0.0.1`],
+    args: [`--host-resolver-rules=MAP ${SITE} 127.0.0.1, MAP ${THIRD} 127.0.0.1, MAP ${OTHER} 127.0.0.1, MAP * ~NOTFOUND, EXCLUDE 127.0.0.1`],
     seedProfile: async (userDataDir) => {
       writeFileSync(join(userDataDir, 'settings.json'), JSON.stringify({ version: 1, values: { 'network.route.proxy': `127.0.0.1:${String(socks.port)}` } }))
       if (how === 'entry') writeFileSync(join(userDataDir, 'routes.json'), JSON.stringify({ version: 1, profiles: 1, kinds: 1, origins: [origin], via: { [origin]: 'socks5' }, off: [], apart: [], apartProxy: [], apartDirect: [] }))
@@ -89,7 +97,7 @@ async function childOf (how: 'entry' | 'tab' | 'beside'): Promise<{ told: ChildT
     const connect = [`${String(HERE)}:${String(peer.port)}`, `${THIRD}:${String(directly.port)}`]
     await grantApp(app, origin, appManifest('tunnelled-children', { net: { tcp: { connect } } }), [{ capability: 'tcp.connect', patterns: connect }])
     const run = async (view: Awaited<ReturnType<typeof openSite>>): Promise<ChildTold> => {
-      const ask: ChildAsk = { site: origin, host: String(HERE), port: peer.port, third: `http://${THIRD}:${String(directly.port)}/` }
+      const ask: ChildAsk = { site: origin, host: String(HERE), port: peer.port, third: `http://${THIRD}:${String(directly.port)}/`, ungranted: `http://${OTHER}:${String(directly.port)}/` }
       return await view.evaluate(async (given) => await (window as unknown as { child: { run: (a: ChildAsk) => Promise<ChildTold> } }).child.run(given), ask)
     }
     const others = []
@@ -119,7 +127,7 @@ async function allThroughTheTunnel (how: 'entry' | 'tab' | 'beside'): Promise<vo
   expect(HERE, 'this computer has a LAN address for the test to reach').toBeDefined()
   const { told, direct, proxied, peers } = await childOf(how)
   expect({ direct, proxied, peers }, JSON.stringify(told)).toEqual({ direct: [], proxied: CHILD_ASKS, peers: { direct: 0, proxied: 1 } })
-  expect(told).toMatchObject({ fetch: 'sent by the child', third: 'third', socket: 'open' })
+  expect(told).toMatchObject({ fetch: 'sent by the child', third: 'third', ungranted: expect.stringMatching(/^(403|failed)/), moved: '/arrived', away: expect.stringMatching(/^(403|failed)/), socket: 'open' })
 }
 
 it('[app:tunnelled-website-children-leave-through-the-tunnel] the child process of a website with a tunnel of its own sends everything through that tunnel, and nothing directly', async () => {

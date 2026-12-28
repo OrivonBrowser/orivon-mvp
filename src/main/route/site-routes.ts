@@ -2,7 +2,8 @@
 // `leaving-routes.ts` does, and a caller asks per navigation, so a switch flipped meanwhile is followed.
 
 import { originFromUrl } from '../../broker/policy/origin.js'
-import { canTunnel, isProfilePartition, kindOfProfile, profileOfPartition, profilePartitionFor } from './site-partition.js'
+import { createCancelLog } from '../diagnostics/cancel-log.js'
+import { canTunnel, isProfilePartition, profileOfPartition, profilePartitionFor } from './site-partition.js'
 import type { Profile } from './site-partition.js'
 import type { TunnelKind } from './route-state.js'
 import { choiceUnderHold, profileForTab } from './tab-tunnel.js'
@@ -16,7 +17,7 @@ export interface SiteRoutes {
    * a session that is not tunnelled, or goes through the other tunnel, for an address that has a tunnel gives no.
    */
   readonly sentLikeItsOwn?: (partition: string | undefined, origin: string) => boolean
-  /** The tunnel this window is held to (a private window held to Nym), when it is: a tab's choice other than it is not honoured. */
+  /** The tunnel this window is held to (a private window held to a tunnel), when it is: a tab's choice other than it is not honoured. */
   readonly heldTo?: TunnelKind
   /** Records that the website at `origin` has storage in `profile` that stays until the person removes it: a website a tab's tunnel choice put there has no entry to say so. */
   readonly keepApart?: (origin: string, profile: Profile) => void
@@ -85,12 +86,27 @@ export function mustLeaveSession (url: string, session: LoadingSession, servedFr
   return wanted !== undefined && session.via !== 'held' && session.via !== wanted
 }
 
+const mainFrameFailed = createCancelLog('[route] a main-frame load could not be judged against its session, so it was cancelled')
+
+/**
+ * The answer of a session's main-frame guard: a cancel when `mustLeave` says the load belongs to another session, and when it cannot
+ * say. The composer takes a handler that fails for "no opinion", which is a pass, so a guard that cannot tell cancels itself.
+ */
+export function mainFrameGuardAnswer<Current> (mustLeave: () => boolean, current: Current): Current | { readonly cancel: true } {
+  try {
+    return mustLeave() ? { cancel: true } : current
+  } catch (error) {
+    mainFrameFailed(error)
+    return { cancel: true }
+  }
+}
+
 /** The tunnel a load of `origin` must leave by: the tab's tunnel choice, else the website's own; a `direct` choice asks for none unless the website has a tunnel of its own. */
 function tunnelWanted (origin: string, kindOf: (origin: string) => TunnelKind | undefined, choice: TabTunnelChoice | undefined): TunnelKind | undefined {
   if (choice === undefined) return kindOf(origin)
   if (choice !== 'direct') return choice
   const own = source?.profileFor(origin)
-  return own === undefined ? undefined : kindOfProfile(own)
+  return own === undefined || own === 'direct' ? undefined : kindOf(origin)
 }
 
 let ensurer: ((partition: string, wake: boolean) => void) | undefined

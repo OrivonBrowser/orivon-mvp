@@ -10,15 +10,18 @@ import type { WebContentsView } from 'electron'
 import type { Broker } from '../../broker/broker-contracts.js'
 import { sanitizeDirectUrl } from '../browsing/omnibox.js'
 import { localPartitionFor } from '../local-files/partition.js'
+import type { DashboardService } from '../newtab/dashboard-service.js'
+import type { IntegrationDashboard } from '../newtab/dashboard-choice.js'
 import { INTERNAL_PARTITION } from '../pages/internal-pages.js'
 import type { InternalPageId } from '../pages/internal-pages.js'
 import type { InternalPageRegistry } from '../pages/internal-registry.js'
 import { guardInternalView } from '../pages/internal-tab.js'
-import { gatewayRedirectFor } from '../eth-gateway/eth-gateway-rule.js'
+import { gatewayRedirectFor } from '../name-gateways/gateway-rule.js'
 import type { TabRecord, TabViewHost } from './tab-types.js'
 import { appTabArgsFor, makeDashboardView, makeTabView, partitionForTab, partitionForTarget, wireView } from './tab-view.js'
 import { allowedTabChoice } from '../route/site-routes.js'
 import type { TabTunnelChoice } from '../route/tab-tunnel.js'
+import type { HeldRoute } from './held-route.js'
 import { paintBacking } from './tab-backing.js'
 import { watchPopupOpener } from './popup-with-opener.js'
 import { INTERNAL_PAGE_BACKGROUND, onThemeUpdated, resolveThemeColor } from './theme-colors.js'
@@ -45,6 +48,10 @@ function choiceOf (tunnelChoice: TabTunnelChoice | undefined): Pick<TabRecord, '
   return allowed === undefined ? {} : { tunnelChoice: allowed }
 }
 
+function heldOf (held: HeldRoute | undefined): Pick<TabRecord, 'heldRoute'> {
+  return held === undefined ? {} : { heldRoute: held }
+}
+
 export interface BuiltTab {
   readonly id: string
   readonly record: TabRecord
@@ -59,8 +66,67 @@ export class TabFactory {
     /** A getter: the broker may still be undefined when the factory is made and published afterwards. */
     private readonly broker: () => Broker | undefined,
     private readonly dashboardUrl: string,
-    private readonly internalPages: InternalPageRegistry | undefined
+    private readonly internalPages: InternalPageRegistry | undefined,
+    /** A getter: the dashboard's choice is published after the factory is made. Undefined is Orivon's own new tab always. */
+    private readonly dashboard: () => DashboardService | undefined = () => undefined
   ) {}
+
+  /** The dashboard of the person's own that a fresh tab opens now, or undefined for Orivon's new tab. */
+  private integrationDashboard (): IntegrationDashboard | undefined {
+    const pick = this.dashboard()?.pick()
+    return pick?.kind === 'integration' ? pick : undefined
+  }
+
+  /**
+   * The view of a dashboard tab. Orivon's own new tab gets its own preload and is told its address; an integration's gets the
+   * ordinary preload every website gets, never `orivonNewTab`, and the session that serves the files it was installed with.
+   */
+  private dashboardView (integration: IntegrationDashboard | undefined): WebContentsView {
+    if (integration === undefined) return makeDashboardView(this.dashboardUrl)
+    return makeTabView(this.appPreload, integration.partition, appTabArgsFor(integration.url, this.broker()), { target: integration.url })
+  }
+
+  /** When the page of an integration dashboard does not load, the built-in is shown in its place and the person is told why. */
+  private watchDashboardLoad (id: string, record: TabRecord, integration: IntegrationDashboard): void {
+    const view = record.view
+    const wc = view.webContents
+    const failed = (): void => {
+      if (record.view !== view || !record.isDashboardTab) return
+      this.dashboard()?.loadFailed(integration.entry.id)
+      this.refreshDashboard(id, record)
+    }
+    wc.on('did-fail-load', (_event, code, _description, failedUrl, isMainFrame) => {
+      if (isMainFrame && code !== -3 && failedUrl === integration.url) failed()
+    })
+    // The session answers a file it will not serve with a page of status 404, which is a document and not a failed load.
+    wc.on('did-navigate', (_event, url, httpResponseCode) => {
+      if (url === integration.url && httpResponseCode >= 400) failed()
+    })
+  }
+
+  /**
+   * Shows the dashboard now chosen in a tab that shows one: after the page of the person's own did not load, or when they asked
+   * to try it again. The view is replaced, because the preload of a view is fixed when it is made.
+   */
+  refreshDashboard (id: string, record: TabRecord): void {
+    const { host } = record
+    if (host.isClosing() || !record.isDashboardTab) return
+    const integration = this.integrationDashboard()
+    const oldView = record.view
+    const wasShown = host.isShown(id)
+    const view = this.dashboardView(integration)
+    record.view = view
+    record.partition = integration?.partition
+    if (integration === undefined) delete record.dashboardUrl
+    else record.dashboardUrl = integration.url
+    wireView(id, record)
+    host.tabLifecycle?.viewReplaced(oldView.webContents, view.webContents, host.window)
+    host.devtools?.closeFor(oldView.webContents)
+    if (!oldView.webContents.isDestroyed()) oldView.webContents.close()
+    if (wasShown) host.attachView(id, view)
+    if (integration !== undefined) this.watchDashboardLoad(id, record, integration)
+    void view.webContents.loadURL(integration?.url ?? this.dashboardUrl)
+  }
 
   private recordFor (view: WebContentsView, partition: string | undefined, extra: Partial<TabRecord> = {}): TabRecord {
     return {
@@ -100,22 +166,25 @@ export class TabFactory {
     // through sanitizeDirectUrl below and gets the ORDINARY preload
     // regardless of what URL it resolves to.
     const isDashboard = url === undefined
-    const target = isDashboard ? this.dashboardUrl : this.opensAs(sanitizeDirectUrl(url) ?? BLANK_URL)
+    const integration = isDashboard ? this.integrationDashboard() : undefined
+    const target = isDashboard ? integration?.url ?? this.dashboardUrl : this.opensAs(sanitizeDirectUrl(url) ?? BLANK_URL)
 
     // Excluded even though the dashboard's own URL is occasionally a real
     // http(s) address (electron-vite's dev server) -- `partitionForTarget`
     // cannot tell that apart from a real app on scheme alone, but the
     // dashboard is shell UI (ADR-0003's "browser state" tier), never app
     // content, and must never be isolated as if it were an app's own origin.
-    const partition = isDashboard ? undefined : partitionForTab(target, tunnelChoice)
+    // An integration dashboard has the session of its own that serves its files.
+    const partition = isDashboard ? integration?.partition : partitionForTab(target, tunnelChoice)
 
     // An ordinary website tab gets no pre-paint background (see makeTabView's own doc): a site with no CSS background of
     // its own renders white, as the web expects, and painting it dark first would make a transparent-background site
     // look wrong in dark mode. It gets appTabArgsFor's ADR-0017 flag if this origin is already a registered app.
-    const view = isDashboard ? makeDashboardView(target) : makeTabView(this.appPreload, partition, appTabArgsFor(target, this.broker()), { target })
+    const view = isDashboard ? this.dashboardView(integration) : makeTabView(this.appPreload, partition, appTabArgsFor(target, this.broker()), { target })
     const id = makeTabId()
-    const record = this.recordFor(view, partition, { isDashboardTab: isDashboard, ...choiceOf(tunnelChoice) })
+    const record = this.recordFor(view, partition, { isDashboardTab: isDashboard, ...(integration === undefined ? {} : { dashboardUrl: integration.url }), ...choiceOf(tunnelChoice) })
     wireView(id, record)
+    if (integration !== undefined) this.watchDashboardLoad(id, record, integration)
     this.host.tabLifecycle?.tabCreated(view.webContents, this.host.window)
     return { id, record, target }
   }
@@ -135,6 +204,19 @@ export class TabFactory {
     wireView(id, record)
     this.host.tabLifecycle?.tabCreated(view.webContents, this.host.window)
     return { id, record, target }
+  }
+
+  /**
+   * The page of an integration's dashboard as a tab of its own, which is no new tab: it runs in the session that serves the files the dashboard was installed with, under the ordinary
+   * preload, and shows its address. It keeps that session while it shows that page and no longer (`dashboardUrl`, as a dashboard tab does).
+   */
+  integrationPage (integration: IntegrationDashboard): BuiltTab {
+    const view = this.dashboardView(integration)
+    const id = makeTabId()
+    const record = this.recordFor(view, integration.partition, { dashboardUrl: integration.url })
+    wireView(id, record)
+    this.host.tabLifecycle?.tabCreated(view.webContents, this.host.window)
+    return { id, record }
   }
 
   /** A document from this computer: the session it belongs in (`localPartitionFor`), the ordinary preload (its `orivon` is refused for lack of a grant), never the app-tab flag.
@@ -175,9 +257,9 @@ export class TabFactory {
 
   /** A popup Chromium already created, with its opener, in the opener's
    * session (./popups.ts). It navigates itself; nothing is loaded. */
-  popup (view: WebContentsView, partition: string | undefined, tunnelChoice?: TabTunnelChoice): BuiltTab {
+  popup (view: WebContentsView, partition: string | undefined, tunnelChoice?: TabTunnelChoice, held?: HeldRoute): BuiltTab {
     const id = makeTabId()
-    const record = this.recordFor(view, partition, choiceOf(tunnelChoice))
+    const record = this.recordFor(view, partition, { ...choiceOf(tunnelChoice), ...heldOf(held) })
     watchPopupOpener(view, record, () => { this.host.emitState() })
     wireView(id, record)
     this.host.tabLifecycle?.tabCreated(view.webContents, this.host.window)
@@ -188,10 +270,10 @@ export class TabFactory {
    * the opener's own, where the blob was minted. Neither `partitionForTarget` nor
    * `sanitizeDirectUrl` (content()'s own gates) apply to a blob: URL: it has no derivable origin
    * of its own to compute a partition from, and nobody could ever type one into the address bar. */
-  blob (url: string, partition: string | undefined, tunnelChoice?: TabTunnelChoice): BuiltTab & { readonly target: string } {
+  blob (url: string, partition: string | undefined, tunnelChoice?: TabTunnelChoice, held?: HeldRoute): BuiltTab & { readonly target: string } {
     const view = makeTabView(this.appPreload, partition, appTabArgsFor(url, this.broker()))
     const id = makeTabId()
-    const record = this.recordFor(view, partition, choiceOf(tunnelChoice))
+    const record = this.recordFor(view, partition, { ...choiceOf(tunnelChoice), ...heldOf(held) })
     wireView(id, record)
     this.host.tabLifecycle?.tabCreated(view.webContents, this.host.window)
     return { id, record, target: url }

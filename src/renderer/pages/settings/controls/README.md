@@ -9,7 +9,7 @@ with the reason `server-address.ts` gives). `power-badge.ts` is the badge that s
 
 **Tied to Electron, entirely.** A sandboxed page; it reaches main only through the internal bridge.
 
-**What it depends on.** `../model.ts` (the `Control` union), `../state.ts`, and [`../../shared/`](../../shared/). `endpoint-list-model.ts` reads two pure files of the verifier host, [`server-address.ts`](../../../../protocols/verifier-host/light-client/server-address.ts) and [`endpoint-mask.ts`](../../../../protocols/verifier-host/light-client/endpoint-mask.ts), so the page and the store apply one rule and one mask.
+**What it depends on.** `../model.ts` (the `Control` union), `../state.ts`, and [`../../shared/`](../../shared/). `endpoint-list-model.ts` reads two pure files of [`protocols/servers/`](../../../../protocols/servers/), [`server-address.ts`](../../../../protocols/servers/server-address.ts) and [`endpoint-mask.ts`](../../../../protocols/servers/endpoint-mask.ts), so the page and the store apply one rule and one mask.
 
 **What it must never import.** `electron`, or a value from [`../../../../main/`](../../../../main/).
 

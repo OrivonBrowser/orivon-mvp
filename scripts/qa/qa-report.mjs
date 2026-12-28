@@ -39,6 +39,7 @@ export function renderInspectSheet (reports, failuresIndex = '') {
   for (const [i, r] of reports.entries()) {
     const findings = (r.audit?.findings ?? []).map((f) => `${f.rule} ${f.selector}: ${f.detail}`)
     const allowed = (r.audit?.allowed ?? []).map((f) => `${f.rule} ${f.selector}: ${f.detail} (allowed: ${f.reason})`)
+    const skipped = (r.backingSkipped ?? []).map((k) => `${k.url}: ${k.why}`)
     const errors = (r.errors ?? []).map((e) => `${e.kind} ${e.url}: ${String(e.text).slice(0, 160)}`)
     const b = r.baseline ?? { status: 'unknown' }
     const ratio = b.ratio === undefined ? '' : `, ${(b.ratio * 100).toFixed(4)}% of pixels differ (limit ${(b.maxDiffRatio * 100).toFixed(4)}%)`
@@ -50,6 +51,7 @@ export function renderInspectSheet (reports, failuresIndex = '') {
       `- Views: ${(r.views ?? []).map((v) => `${v.url} "${v.title}"${v.shown ? '' : ' (hidden)'}`).join('; ')}`,
       `- Layout audit: ${findings.length === 0 ? 'clean' : `${findings.length} finding(s)`}${list(findings, '')}`,
       `- Allowed findings: ${list(allowed, 'none')}`,
+      `- Backing colour not compared: ${list(skipped, 'none')}`,
       `- Shell errors since the last state: ${list(errors, 'none')}`,
       `- Window painted: ${r.blank ? 'NO, one flat colour' : 'yes'}`,
       `- Pixel baseline: ${b.status}${ratio}${b.diffPath === undefined ? '' : `, diff at ${b.diffPath}`}`,

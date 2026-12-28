@@ -4,6 +4,7 @@
 
 import type { BaseWindow, View, WebContents } from 'electron'
 import { registerNetworksIpc } from './networks-ipc.js'
+import type { IntegrationAction } from './networks-ipc.js'
 import { createPopoverView } from '../permissions/popover-view.js'
 import type { PopoverAnchor } from '../permissions/popover-view.js'
 import { PANEL_POPOVER_BACKGROUND } from '../shell/theme-colors.js'
@@ -14,6 +15,8 @@ export type { PopoverAnchor as PanelAnchor } from '../permissions/popover-view.j
 export interface NetworksPanel {
   /** Pressing the button again while the popup is open closes it, the way every browser's own toolbar popup behaves. */
   toggle: (anchor: PopoverAnchor, pressedAt?: number) => void
+  /** Builds the popup ahead of the click that usually follows a hover of its button (`PopoverView.prewarm`). */
+  prewarm: () => void
   close: () => void
   isOpen: () => boolean
   restack: () => void
@@ -22,9 +25,13 @@ export interface NetworksPanel {
 export function createNetworksPanel (
   win: BaseWindow,
   contentView: View,
-  networks: Pick<NetworksSource, 'view' | 'setSwitch' | 'onChange'>,
+  networks: Pick<NetworksSource, 'view' | 'setSwitch' | 'onChange' | 'reportPath'>,
   dirname: string,
-  activeContents: () => WebContents | undefined
+  activeContents: () => WebContents | undefined,
+  openIntegrations: () => void = () => {},
+  integrationAction: (id: string, action: IntegrationAction) => void = () => {},
+  /** Opens the report page at `path`, in a tab of the window. */
+  openReport: (path: string) => void = () => {}
 ): NetworksPanel {
   const popover = createPopoverView(win, contentView, {
     dirname,
@@ -33,15 +40,14 @@ export function createNetworksPanel (
     preloadRelPath: '../preload/networks.js',
     urlArgName: 'orivon-networks-url',
     align: 'right',
-    // Four cards: shown whole, so only the window's own height makes the popup scroll.
-    maxHeight: Number.POSITIVE_INFINITY,
     background: PANEL_POPOVER_BACKGROUND,
     activeContents,
-    registerIpc: (webContents, url, onContentHeight) => registerNetworksIpc(webContents, url, networks, onContentHeight, () => { popover.close() })
+    registerIpc: (webContents, url, onContentHeight) => registerNetworksIpc(webContents, url, networks, onContentHeight, () => { popover.close() }, openReport, undefined, () => { popover.close(); openIntegrations() }, (id, action) => { integrationAction(id, action) })
   })
 
   return {
-    toggle: (anchor, pressedAt) => { popover.toggle(anchor, [], undefined, pressedAt) },
+    toggle: (anchor, pressedAt) => { popover.toggle(anchor, {}, pressedAt) },
+    prewarm: () => { popover.prewarm() },
     close: popover.close,
     isOpen: popover.isOpen,
     restack: popover.restack

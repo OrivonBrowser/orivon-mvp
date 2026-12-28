@@ -7,8 +7,8 @@
 //
 // Which scenario runs is selected by the fixture page's own path
 // (test/extensions/e2e-extensions-orivon-filter.test.ts's own server): every scenario
-// below calls the SAME harmless, already-registered method, orivon.app.
-// manifest().
+// below except /orivon-fixture/use calls the SAME harmless, already-
+// registered method, orivon.app.manifest().
 (function () {
   function report (name, outcome) {
     document.documentElement.setAttribute('data-orivon-' + name, outcome)
@@ -119,6 +119,26 @@
     })()
     report('callsite-patch', patched)
     void call('callsite-extension')
+    return
+  }
+
+  if (location.pathname === '/orivon-fixture/stream-slot') {
+    // Reads the slot the installers of window.orivon share (src/preload/surface/README.md's Design notes) at
+    // document_start and again once the document is parsed and loaded. Both must find nothing: the slot lives only
+    // inside the preload's one synchronous turn. 'orivon' says whether window.orivon was installed by then, so an
+    // answer of 'undefined' for the slot cannot mean that nothing ran.
+    const seen = () => typeof globalThis[Symbol.for('orivon.surface-builders')]
+    report('stream-slot', seen())
+    report('stream-slot-orivon', typeof window.orivon)
+    document.addEventListener('DOMContentLoaded', () => { report('stream-slot-parsed', seen()) })
+    window.addEventListener('load', () => { report('stream-slot-loaded', seen()) })
+    return
+  }
+
+  if (location.pathname === '/orivon-fixture/use') {
+    // orivon.use asks the person for a standard; a MAIN-world extension script must be refused before anything is sent, and
+    // so before any question could open.
+    window.orivon.use(['WEB3_SCORE_0_1']).then(() => { report('use-extension', 'allowed') }, (error) => { report('use-extension', outcomeOf(error)) })
     return
   }
 

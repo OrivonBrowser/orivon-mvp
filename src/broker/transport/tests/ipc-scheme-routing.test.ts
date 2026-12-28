@@ -16,7 +16,8 @@ function host (answers: Partial<SchemeHost> = {}): { host: SchemeHost, seen: unk
     host: {
       nextUrl: async (...args) => { seen.push(['nextUrl', args[0], args[2] === undefined ? 'no tab' : 'a tab']); return await (answers.nextUrl?.(...args) ?? Promise.resolve('magnet:?xt=urn:btih:0123456789abcdef0123456789abcdef01234567')) },
       requestHandler: async (origin, scheme) => { seen.push(['requestHandler', origin, scheme]); return await (answers.requestHandler?.(origin, scheme, {} as never) ?? Promise.resolve(true)) },
-      isHandler: async (origin, scheme) => { seen.push(['isHandler', origin, scheme]); return await (answers.isHandler?.(origin, scheme) ?? Promise.resolve(false)) }
+      isHandler: async (origin, scheme) => { seen.push(['isHandler', origin, scheme]); return await (answers.isHandler?.(origin, scheme) ?? Promise.resolve(false)) },
+      declares: (origin, scheme) => answers.declares?.(origin, scheme) ?? false
     }
   }
 }
@@ -76,6 +77,49 @@ describe('app.requestSchemeHandler and app.isSchemeHandler', () => {
     for (const method of ['app.requestSchemeHandler', 'app.isSchemeHandler']) {
       const response = await handleControlRequest(stubBroker([], { hasGrantsSync: () => false }), frameFor(APP), envelope(method, { scheme: 'magnet' }), undefined, undefined, ctxOf(schemeHost))
       expect(response).toMatchObject({ ok: false, code: 'denied' })
+    }
+    expect(seen).toEqual([])
+  })
+})
+
+describe('a site with no grant but an installed row for a scheme', () => {
+  const NONE = { hasGrantsSync: () => false }
+  /** A host that knows one row, for `scheme`: it names the scheme, and any scheme when none is asked about. */
+  const rowFor = (scheme: string) => (_origin: string, asked?: string): boolean => asked === undefined || asked === scheme
+
+  it('reaches the host for the scheme its row names, and is refused denied for any other', async () => {
+    const { host: schemeHost, seen } = host({ declares: rowFor('magnet'), isHandler: async () => true })
+    const named = await handleControlRequest(stubBroker([], NONE), frameFor(APP), envelope('app.isSchemeHandler', { scheme: 'magnet' }), undefined, undefined, ctxOf(schemeHost))
+    const asked = await handleControlRequest(stubBroker([], NONE), frameFor(APP), envelope('app.requestSchemeHandler', { scheme: 'magnet' }), undefined, undefined, ctxOf(schemeHost))
+    const other = await handleControlRequest(stubBroker([], NONE), frameFor(APP), envelope('app.isSchemeHandler', { scheme: 'mailto' }), undefined, undefined, ctxOf(schemeHost))
+    const otherAsked = await handleControlRequest(stubBroker([], NONE), frameFor(APP), envelope('app.requestSchemeHandler', { scheme: 'mailto' }), undefined, undefined, ctxOf(schemeHost))
+    expect(named).toEqual({ id: 'req-1', ok: true, result: true })
+    expect(asked).toEqual({ id: 'req-1', ok: true, result: true })
+    expect(other).toMatchObject({ ok: false, code: 'denied' })
+    expect(otherAsked).toMatchObject({ ok: false, code: 'denied' })
+    expect(seen).toEqual([['isHandler', APP, 'magnet'], ['requestHandler', APP, 'magnet']])
+  })
+
+  it('may wait for its links, whichever scheme they are of', async () => {
+    const { host: schemeHost, seen } = host({ declares: rowFor('magnet') })
+    const response = await handleControlRequest(stubBroker([], NONE), frameFor(APP), envelope('app.nextOpenUrl', undefined), undefined, undefined, ctxOf(schemeHost))
+    expect(response).toEqual({ id: 'req-1', ok: true, result: expect.stringMatching(/^magnet:/) })
+    expect(seen).toEqual([['nextUrl', APP, 'a tab']])
+  })
+
+  it('asks the host about the sender frame\'s origin, never one from the payload', async () => {
+    const asked: unknown[][] = []
+    const { host: schemeHost } = host({ declares: (origin, scheme) => { asked.push([origin, scheme]); return false } })
+    await handleControlRequest(stubBroker([], NONE), frameFor(APP), envelope('app.isSchemeHandler', { scheme: 'magnet', origin: 'https://evil.example' }), undefined, undefined, ctxOf(schemeHost))
+    await handleControlRequest(stubBroker([], NONE), frameFor(APP), envelope('app.nextOpenUrl', undefined), undefined, undefined, ctxOf(schemeHost))
+    expect(asked).toEqual([[APP, 'magnet'], [APP, undefined]])
+  })
+
+  it('is still refused denied when the host knows no row of the site', async () => {
+    const { host: schemeHost, seen } = host({ declares: () => false })
+    for (const [method, payload] of [['app.nextOpenUrl', undefined], ['app.requestSchemeHandler', { scheme: 'magnet' }], ['app.isSchemeHandler', { scheme: 'magnet' }]] as const) {
+      const response = await handleControlRequest(stubBroker([], NONE), frameFor(APP), envelope(method, payload), undefined, undefined, ctxOf(schemeHost))
+      expect(response, method).toMatchObject({ ok: false, code: 'denied' })
     }
     expect(seen).toEqual([])
   })

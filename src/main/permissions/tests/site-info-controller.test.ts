@@ -1,5 +1,3 @@
-import { NYM_TARGET } from '../../route/nym-provider.js'
-import { NYM_SWITCHED_OFF } from '../../route/nym-subsystem.js'
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -9,11 +7,17 @@ import { APP, baseDeps, manifestWith } from '../../../broker/tests/index.test-he
 import type { Broker } from '../../../broker/broker-contracts.js'
 import type { Loader, LoadResult } from '../../../loader/index.js'
 import type { SubsystemContext } from '../../registry.js'
+import { ADDRESSES } from '../../../protocols/address.js'
 import { createSiteInfoController } from '../site-info-controller.js'
 import type { ProxySetup, SiteTrustSources } from '../site-info-controller.js'
 import type { ExtensionsApi } from '../../extensions/extensions-subsystem.js'
 import type { InstalledExtension } from '../../extensions/registry.js'
+import { mixedVerdict } from '../../../trust/score-mix.js'
 import { setCookieMirrorStatusSource } from '../../route/cookie-mirror/mirror-status.js'
+import { NYM_ENTRY, NYM_PRINCIPAL, tunnelEntry } from './tunnel-fixtures.test-helpers.js'
+
+/** Where a route through the tunnel kept under `nym` points, as the fakes here tell one apart. */
+const NYM_TARGET = { host: 'nym.invalid', port: 0 }
 
 const OTHER = 'https://not-a-real-origin.invalid'
 
@@ -51,7 +55,7 @@ const NO_TRUST: SiteTrustSources = {
   levelOverrideFor: () => undefined,
   deliveryOverrideFor: () => undefined,
   localDdocHashFor: async () => undefined,
-  providerVerdictFor: async () => ({ status: 'off' })
+  providerVerdictFor: async () => mixedVerdict([{ status: 'off' }], true)
 }
 
 function fakeLoader (overrides: Partial<Loader> = {}): Loader {
@@ -59,6 +63,7 @@ function fakeLoader (overrides: Partial<Loader> = {}): Loader {
     load: async (): Promise<LoadResult> => ({ outcome: 'rejected', reason: 'unused' }),
     installFetched: async () => { throw new Error('not stubbed') },
     reconsider: async () => { throw new Error('not stubbed') },
+    discardFetched: async () => {},
     pinFor: async () => null,
     ddocFor: async () => undefined,
     applyUpdate: async () => ({ outcome: 'rejected', reason: 'unused' }),
@@ -80,7 +85,7 @@ function fakeLoader (overrides: Partial<Loader> = {}): Loader {
 describe('createSiteInfoController -- the route of a routed app', () => {
   const routesWith = (state: string, proxy: unknown = { host: '127.0.0.1', port: 9050 }): SubsystemContext['routes'] => {
     const kind = proxy === NYM_TARGET ? 'nym' : 'socks5'
-    return ({ hub: { state: () => state, isRouted: () => state !== 'off', kindOf: () => state === 'off' ? undefined : kind, unreadable: () => false, isEverywhere: () => false, profileFor: () => undefined }, routeSwitch: { blockedFor: () => undefined, noticeFor: () => 'nym' }, store: { stateOf: () => undefined, entries: () => [] }, defaultKind: () => kind, proxy: () => proxy, nym: { state: () => ({ state: 'connecting' }) } }) as unknown as SubsystemContext['routes']
+    return ({ hub: { state: () => state, isRouted: () => state !== 'off', kindOf: () => state === 'off' ? undefined : kind, unreadable: () => false, isEverywhere: () => false, profileFor: () => undefined }, routeSwitch: { blockedFor: () => undefined, noticeFor: () => 'nym' }, store: { stateOf: () => undefined, entries: () => [] }, defaultKind: () => kind, activeTunnel: () => undefined, proxy: () => proxy, targetOf: () => ({ host: '127.0.0.1', port: 9050 }) }) as unknown as SubsystemContext['routes']
   }
 
   it('carries the state of the app\'s route, so the popover can say where its traffic goes and when the tunnel is not answering', async () => {
@@ -90,16 +95,9 @@ describe('createSiteInfoController -- the route of a routed app', () => {
     }
   })
 
-  it('carries what Nym is doing when the app leaves through Nym, and not when it leaves through an address', async () => {
-    const onNym = { ...ctxWith(createBroker(baseDeps())), routes: routesWith('ok', NYM_TARGET) } as unknown as SubsystemContext
-    expect((await createSiteInfoController(onNym, NO_TRUST).siteInfoFor(OTHER)).nym).toEqual({ state: 'connecting' })
-    const onAddress = { ...ctxWith(createBroker(baseDeps())), routes: routesWith('ok') } as unknown as SubsystemContext
-    expect('nym' in await createSiteInfoController(onAddress, NO_TRUST).siteInfoFor(OTHER)).toBe(false)
-  })
-
   it('says a private window is held to Nym, and refuses to switch a website off or to the other tunnel in it', async () => {
     const choose = vi.fn(async () => {})
-    const held = { ...ctxWith(createBroker(baseDeps())), privateTunnel: 'nym', routes: { ...routesWith('ok', NYM_TARGET), routeSwitch: { blockedFor: () => undefined, noticeFor: () => undefined, choose } } } as unknown as SubsystemContext
+    const held = { ...ctxWith(createBroker(baseDeps())), integrations: { entries: () => [NYM_ENTRY] }, privateTunnel: 'nym', routes: { ...routesWith('ok', NYM_TARGET), routeSwitch: { blockedFor: () => undefined, noticeFor: () => undefined, choose } } } as unknown as SubsystemContext
     const controller = createSiteInfoController(held, NO_TRUST)
     expect((await controller.siteInfoFor(OTHER)).tunnelHeld).toBe('nym')
     expect(await controller.setTunnel(OTHER, null)).toBe(false)
@@ -185,6 +183,27 @@ describe('createSiteInfoController -- siteInfoFor / siteSummaryFor', () => {
     expect((await controller.siteSummaryFor(APP)).missing).toBe(true)
   })
 
+  it('an app never let in carries the codes its manifest declares, for the review card', async () => {
+    const real = createBroker(baseDeps())
+    await real.registerApp(OTHER, { ...manifestWith({}), standards: ['ETH_NET_0_1'] })
+    const broker = { ...real, app: real.app, use: { plan: () => ({ origin: OTHER, unasked: true, codes: [{ code: 'ETH_NET_0_1', known: true, groups: [], declined: false }] }) } } as unknown as Broker
+    const controller = createSiteInfoController(ctxWith(broker), NO_TRUST, async () => false, { notLetIn: () => 'declined', askAgain: async () => true, changed: () => {} })
+
+    expect((await controller.siteInfoFor(OTHER)).notLetInCodes).toEqual(['ETH_NET_0_1'])
+  })
+
+  it('an app never let in carries the codes its visit read when the broker holds no manifest for it', async () => {
+    const real = createBroker(baseDeps())
+    const plan = vi.fn((origin: string, codes: readonly string[]) => ({ origin, unasked: true, codes: codes.map((code) => ({ code, known: code !== 'NOT_KNOWN_0_1', groups: [], declined: false })) }))
+    const broker = { ...real, app: real.app, use: { plan } } as unknown as Broker
+    const declaredBy = (origin: string): readonly string[] | undefined => origin === OTHER ? ['ETH_NET_0_1', 'NOT_KNOWN_0_1'] : undefined
+    const controller = createSiteInfoController(ctxWith(broker), NO_TRUST, async () => false, { notLetIn: () => 'later', declaredBy, askAgain: async () => true, changed: () => {} })
+
+    expect((await controller.siteInfoFor(OTHER)).notLetInCodes).toEqual(['ETH_NET_0_1'])
+    expect(plan).toHaveBeenCalledWith(expect.any(String), ['ETH_NET_0_1', 'NOT_KNOWN_0_1'])
+    expect('notLetInCodes' in await controller.siteInfoFor('https://elsewhere.example')).toBe(false)
+  })
+
   it.each(['later', 'declined'] as const)('an app that was never let in (%s) is missing its permissions, and its popup offers the question back', async (reason) => {
     const askAgain = vi.fn(async () => true)
     const controller = createSiteInfoController(ctxWith(createBroker(baseDeps())), NO_TRUST, async () => false, { notLetIn: (origin) => origin === OTHER ? reason : undefined, askAgain, changed: () => {} })
@@ -264,7 +283,7 @@ describe('createSiteInfoController -- turnOn / turnOff', () => {
     await controller.turnOff(APP, 'fs')
 
     const info = await controller.siteInfoFor(APP)
-    expect(info.capabilityRows).toEqual([{ capability: 'fs', on: false, canTurnOn: true, warning: false, message: 'Store files in a private folder for this app on this device', patterns: [] }])
+    expect(info.capabilityRows).toEqual([{ capability: 'fs', on: false, canTurnOn: true, warning: false, message: 'Store files in a private folder for this site on this device', patterns: [] }])
   })
 
   it('turnOn grants, and the next siteInfoFor shows the capability as held', async () => {
@@ -295,7 +314,7 @@ describe('createSiteInfoController -- siteTrustFor', () => {
       levelOverrideFor: () => undefined,
       deliveryOverrideFor: () => undefined,
       localDdocHashFor: async () => undefined,
-      providerVerdictFor: async () => ({ status: 'off' })
+      providerVerdictFor: async () => mixedVerdict([{ status: 'off' }], true)
     }
     const controller = createSiteInfoController(ctxWith(createBroker(baseDeps()), loader), trustSources)
 
@@ -314,13 +333,13 @@ describe('createSiteInfoController -- siteTrustFor', () => {
       isOriginServedFromCacheSync: () => true,
       nameEvidenceFor: async (...args) => {
         asked.push(args)
-        return { content: { source: 'pinned', cid: 'bafy', pointersVerified: true }, nameProven: true, line: 'Installed', rows: [] }
+        return { content: { source: 'pinned', cid: 'bafy', pointersVerified: true }, nameProven: true, line: 'Installed', rows: [], loadedFrom: undefined }
       }
     })
 
     const trust = await controller.siteTrustFor('https://site.eth/app/')
 
-    expect(asked).toEqual([['https://site.eth', pin, true]])
+    expect(asked).toEqual([['https://site.eth', pin, true, undefined, undefined]])
     expect(trust?.level.level).toBe(2)
     expect(trust?.name?.line).toBe('Installed')
   })
@@ -376,9 +395,9 @@ describe('createSiteInfoController -- siteTrustFor', () => {
       providerVerdictFor: async (id, waitMs) => {
         asked.push(id)
         expect(waitMs).toBeGreaterThan(0)
-        return id === undefined
+        return mixedVerdict([id === undefined
           ? { status: 'not-assessable', address: 'http://127.0.0.1:7860/score' }
-          : { status: 'judged', provider: { name: 'Test provider', address: 'http://127.0.0.1:7860/score' }, evaluation: { id, name: 'App', version: undefined, evaluated: '2026-10-03', trustlessity: { level: 3, privacy: false }, summary: undefined, operations: [], connections: [], evidence: [] } }
+          : { status: 'judged', provider: { name: 'Test provider', address: 'http://127.0.0.1:7860/score' }, evaluation: { id, name: 'App', version: undefined, evaluated: '2026-10-03', trustlessity: { level: 3, privacy: false }, summary: undefined, operations: [], connections: [], evidence: [], names: [] } }], true)
       }
     })
 
@@ -396,8 +415,8 @@ describe('createSiteInfoController -- siteTrustFor', () => {
     const CID = 'bafybeiczdb3ssfsyyhhgvxwrkkqndv45umiz6vov46l4hvxukyolejbcgi'
     const sourcesFor = (): SiteTrustSources => ({
       ...NO_TRUST,
-      nameEvidenceFor: async () => ({ content: { source: 'live', cid: CID, pointersVerified: true }, nameProven: true, line: 'n', rows: [] }),
-      providerVerdictFor: async (id) => ({ status: 'judged', provider: { name: 'P', address: 'x' }, evaluation: { id: id ?? '', name: 'App', version: undefined, evaluated: '2026-10-05', trustlessity: { level: 4, privacy: true }, summary: undefined, operations: [], connections: [], evidence: [] } })
+      nameEvidenceFor: async () => ({ content: { source: 'live', cid: CID, pointersVerified: true }, nameProven: true, line: 'n', rows: [], loadedFrom: undefined }),
+      providerVerdictFor: async (id) => mixedVerdict([{ status: 'judged', provider: { name: 'P', address: 'x' }, evaluation: { id: id ?? '', name: 'App', version: undefined, evaluated: '2026-10-05', trustlessity: { level: 4, privacy: true }, summary: undefined, operations: [], connections: [], evidence: [], names: [] } }], true)
     })
     const loader = fakeLoader({ manifestAt: async () => ({ kind: 'app', manifest: { ...manifestWith({}), domain: 'app.eth' }, bytes: new Uint8Array() }) })
     const controller = createSiteInfoController(ctxWith(createBroker(baseDeps()), loader), sourcesFor())
@@ -406,6 +425,43 @@ describe('createSiteInfoController -- siteTrustFor', () => {
     const evil = await controller.siteTrustFor('https://evil.eth')
     expect(evil?.displayedLevel).toBe(2)
     expect(evil).toMatchObject({ binding: 'other-home', homeDomain: 'app.eth', judgedElsewhere: true })
+  })
+  it('shows a provider\'s Level 4 only at the names its evaluation lists, reading no manifest, and at the content\'s own address', async () => {
+    const CID = 'bafybeiczdb3ssfsyyhhgvxwrkkqndv45umiz6vov46l4hvxukyolejbcgi'
+    let manifestReads = 0
+    const sourcesFor = (cid: string): SiteTrustSources => ({
+      ...NO_TRUST,
+      nameEvidenceFor: async () => ({ content: { source: 'live', cid, pointersVerified: true }, nameProven: true, line: 'n', rows: [], loadedFrom: undefined }),
+      providerVerdictFor: async (id) => mixedVerdict([{ status: 'judged', provider: { name: 'P', address: 'x' }, evaluation: { id: id ?? '', name: 'App', version: undefined, evaluated: '2026-10-05', trustlessity: { level: 4, privacy: true }, summary: undefined, operations: [], connections: [], evidence: [], names: ['listed.eth'] } }], true)
+    })
+    const loader = fakeLoader({ manifestAt: async () => { manifestReads += 1; return { kind: 'app', manifest: { ...manifestWith({}), domain: 'other.eth' }, bytes: new Uint8Array() } } })
+    const controller = createSiteInfoController(ctxWith(createBroker(baseDeps()), loader), sourcesFor(CID))
+
+    expect((await controller.siteTrustFor('https://listed.eth'))?.displayedLevel).toBe(4)
+    const unlisted = await controller.siteTrustFor('https://other.eth')
+    expect(unlisted).toMatchObject({ displayedLevel: 2, nameBinding: 'unlisted', judgedElsewhere: true })
+    // The content's own address is a host the browser serves once the protocol that reads it has claimed its scheme, with the record type of the content id its addresses name, as the shell does when that protocol is installed.
+    ADDRESSES.claimSchemes([{ scheme: 'ipfs', followsNames: true, identity: 'ipfs', by: { row: 'p0123456789ab', name: 'Reader' } }])
+    try {
+      expect((await controller.siteTrustFor(`https://${CID}.ipfs.orivon`))).toMatchObject({ displayedLevel: 4, nameBinding: 'own-address' })
+    } finally {
+      ADDRESSES.claimSchemes([])
+    }
+    expect(manifestReads).toBe(0)
+  })
+
+  it('counts a judged Level 4 filed under a bundle hash at no name that merely serves those files from its own server', async () => {
+    const TREE = 'sha256:' + 'e'.repeat(64)
+    const sourcesFor = (): SiteTrustSources => ({
+      ...NO_TRUST,
+      nameEvidenceFor: async () => ({ content: { source: 'live', tree: TREE, pointersVerified: true }, nameProven: true, line: 'n', rows: [], loadedFrom: undefined }),
+      providerVerdictFor: async (id) => mixedVerdict([{ status: 'judged', provider: { name: 'P', address: 'x' }, evaluation: { id: id ?? '', name: 'App', version: undefined, evaluated: '2026-10-05', trustlessity: { level: 4, privacy: true }, summary: undefined, operations: [], connections: [], evidence: [], names: [] } }], true)
+    })
+    const controller = createSiteInfoController(ctxWith(createBroker(baseDeps()), fakeLoader()), sourcesFor())
+
+    const trust = await controller.siteTrustFor('https://evil.eth')
+
+    expect(trust).toMatchObject({ displayedLevel: 2, judgedShown: false, judgedElsewhere: true, binding: 'no-home' })
   })
 
   it('never asks the local-DDOC source for a pinned origin: its pin is compared instead', async () => {
@@ -526,11 +582,13 @@ describe('createSiteInfoController -- the tunnel of a website or an installed ap
   }
   function routesFor (options: Options = {}): SubsystemContext['routes'] {
     return {
+      installed: options.nymOff === true ? [tunnelEntry(NYM_PRINCIPAL, 'Nym', 'off')] : [NYM_ENTRY],
       hub: { state: () => options.via === undefined ? 'off' : 'ok', isRouted: () => options.via !== undefined, kindOf: () => options.via, unreadable: () => options.unreadable === true, isEverywhere: () => options.everywhere === true, profileFor: () => undefined },
       store: { stateOf: () => options.own === true ? options.via ?? 'off' : undefined, entries: () => options.entries ?? [] },
       defaultKind: () => options.defaultKind ?? 'socks5',
+      targetOf: (kind: string) => kind === 'socks5' && options.blocked?.socks5 === 'no-proxy' ? undefined : { host: '127.0.0.1', port: 9050 },
+      activeTunnel: () => undefined,
       controller: { tunnelOf: () => options.sessionKind },
-      nym: { state: () => options.nymOff === true ? { state: 'unavailable', cause: 'other', reason: NYM_SWITCHED_OFF } : { state: 'off' } },
       routeSwitch: {
         blockedFor: (_origin: string, kind: 'nym' | 'socks5') => options.blocked?.[kind],
         noticeFor: (_origin: string, kind: 'nym' | 'socks5' | null) => options.notices?.[kind ?? 'none'],
@@ -539,12 +597,12 @@ describe('createSiteInfoController -- the tunnel of a website or an installed ap
     } as unknown as SubsystemContext['routes']
   }
   const controllerWith = (routes: SubsystemContext['routes'], trust: SiteTrustSources = NO_TRUST, proxy?: ProxySetup, privateTunnel: 'nym' | null = null) =>
-    createSiteInfoController({ ...ctxWith(createBroker(baseDeps())), routes, privateTunnel } as unknown as SubsystemContext, trust, undefined, undefined, proxy)
+    createSiteInfoController({ ...ctxWith(createBroker(baseDeps())), routes, privateTunnel, integrations: { entries: () => (routes as unknown as { installed?: unknown[] } | undefined)?.installed ?? [NYM_ENTRY] } } as unknown as SubsystemContext, trust, undefined, undefined, proxy)
   const AS_APP: SiteTrustSources = { ...NO_TRUST, isOriginServedFromCacheSync: () => true }
 
   it('offers both tunnels for an ordinary website, with nothing chosen and what the popover needs to ask first', async () => {
     const info = await controllerWith(routesFor({ notices: { nym: 'nym', socks5: 'socks5' } })).siteInfoFor(SITE)
-    expect(info.tunnel).toEqual({ via: null, following: true, subject: 'site', blocked: {}, notices: { nym: 'nym', socks5: 'socks5' }, swarm: false, unreadable: false, defaultKind: 'socks5', proxy: { address: '', users: { sites: 0, apps: 0, tabs: 0, everything: false } } })
+    expect(info.tunnel).toEqual({ via: null, following: true, subject: 'site', blocked: {}, notices: { nym: 'nym', socks5: 'socks5' }, nodeOnly: false, unreadable: false, defaultKind: 'socks5', tunnels: [expect.objectContaining({ key: 'socks5', name: 'Your proxy' }), expect.objectContaining({ key: 'nym', name: 'Nym' })], proxy: { address: '', users: { sites: 0, apps: 0, tabs: 0, everything: false } } })
   })
 
   it('says which tunnel the site goes through, whether that is its own choice or the default, and names the direct profile when giving the tunnel up would move it there', async () => {
@@ -575,7 +633,7 @@ describe('createSiteInfoController -- the tunnel of a website or an installed ap
 
   it('says why a tunnel cannot be chosen: the proxy has no address, Nym is switched off, an app\'s files are not held here', async () => {
     expect((await controllerWith(routesFor({ blocked: { socks5: 'no-proxy' } })).siteInfoFor(SITE)).tunnel?.blocked).toEqual({ socks5: 'no-proxy' })
-    expect((await controllerWith(routesFor({ nymOff: true })).siteInfoFor(SITE)).tunnel?.blocked).toEqual({ nym: 'nym-off' })
+    expect((await controllerWith(routesFor({ nymOff: true, via: 'nym' })).siteInfoFor(SITE)).tunnel?.blocked).toEqual({ nym: 'off' })
     expect((await controllerWith(routesFor({ blocked: { nym: 'not-cached', socks5: 'not-cached' } }), AS_APP).siteInfoFor(SITE)).tunnel?.blocked).toEqual({ nym: 'not-kept', socks5: 'not-kept' })
     expect((await controllerWith(routesFor({ unreadable: true, via: 'nym' })).siteInfoFor(SITE)).tunnel?.unreadable).toBe(true)
   })
@@ -596,16 +654,15 @@ describe('createSiteInfoController -- the tunnel of a website or an installed ap
 
   it('names the tunnel the site goes through when it is not the one chosen for the browser, and asks what Nym is doing for it', async () => {
     const info = await controllerWith(routesFor({ via: 'nym', own: true, defaultKind: 'socks5' })).siteInfoFor(SITE)
-    expect(info).toMatchObject({ tunnelKind: 'nym', nym: { state: 'off' } })
+    expect(info).toMatchObject({ tunnelKind: 'nym' })
     const proxied = await controllerWith(routesFor({ via: 'socks5', own: true, defaultKind: 'nym' })).siteInfoFor(SITE)
     expect(proxied.tunnelKind).toBe('socks5')
-    expect('nym' in proxied).toBe(false)
   })
 
-  it('marks a Swarm address, which cannot go through a tunnel, and no other Web3 name or address', async () => {
-    expect((await controllerWith(routesFor()).siteInfoFor('https://abc.bzz.orivon')).tunnel?.swarm).toBe(true)
-    expect((await controllerWith(routesFor()).siteInfoFor('https://vitalik.eth')).tunnel?.swarm).toBe(false)
-    expect((await controllerWith(routesFor()).siteInfoFor('https://abc.ipfs.orivon')).tunnel?.swarm).toBe(false)
+  it('marks an address of a scheme whose integration reaches a node, with its name, and no other name or address', async () => {
+    ADDRESSES.claimSchemes([{ scheme: 'bzz', followsNames: true, reachesNode: true, by: { row: 'p0123456789ab', name: 'Reader', site: 'relay.example' } }, { scheme: 'ipfs', followsNames: true, by: { row: 'p0123456789ac', name: 'Other' } }]) // as the shell claims them once their protocols are installed
+    const marks = await Promise.all(['https://abc.bzz.orivon', 'https://vitalik.eth', 'https://abc.ipfs.orivon', 'https://abc.ar.orivon'].map(async (site) => (await controllerWith(routesFor()).siteInfoFor(site)).tunnel)).finally(() => { ADDRESSES.claimSchemes([]) })
+    expect(marks.map((tunnel) => [tunnel?.nodeOnly, tunnel?.nodeOnlyBy])).toEqual([[true, 'Reader from relay.example'], [false, undefined], [false, undefined], [false, undefined]])
   })
 
   it('has no switch for this computer, a local file or when routes are not running', async () => {
@@ -652,7 +709,7 @@ describe('createSiteInfoController -- the tunnel of a website or an installed ap
     const info = await controller.siteInfoFor(SITE)
     const adopted = controller.inSession(info, {})
     expect(adopted.tunnel).toMatchObject({ via: 'nym', following: false, fixed: 'opened', notices: {} })
-    expect(adopted).toMatchObject({ tunnelKind: 'nym', route: 'idle', nym: { state: 'off' } })
+    expect(adopted).toMatchObject({ tunnelKind: 'nym', route: 'idle' })
   })
 
   it('says a page is not on its tunnel yet when its session is not pointed at one, instead of showing the tunnel it will have', async () => {
@@ -684,13 +741,15 @@ describe('createSiteInfoController -- the proxy set from the menu', () => {
     hub: { state: () => 'off', isRouted: () => false, kindOf: () => undefined, unreadable: () => false, isEverywhere: () => extra['everywhere'] === true, profileFor: () => undefined },
     store: { stateOf: () => undefined, entries: () => extra['entries'] ?? [] },
     defaultKind: () => extra['defaultKind'] ?? 'nym',
+    targetOf: () => ({ host: '127.0.0.1', port: 9050 }),
+    activeTunnel: () => undefined,
     controller: { tunnelOf: () => undefined },
     nym: { state: () => ({ state: 'off' }) },
     routeSwitch: { blockedFor: () => undefined, noticeFor: () => undefined, choose: async () => {} }
   }) as unknown as SubsystemContext['routes']
   const setup = (over: Partial<ProxySetup> = {}): ProxySetup => ({ address: () => '127.0.0.1:9050', save: vi.fn(() => 'ok' as const), test: vi.fn(async () => ({ ok: true as const, authentication: 'none' as const })), ...over })
   const controller = (rt: SubsystemContext['routes'], proxy: ProxySetup, privateTunnel: 'nym' | null = null, trust: SiteTrustSources = NO_TRUST) =>
-    createSiteInfoController({ ...ctxWith(createBroker(baseDeps())), routes: rt, privateTunnel } as unknown as SubsystemContext, trust, undefined, undefined, proxy)
+    createSiteInfoController({ ...ctxWith(createBroker(baseDeps())), routes: rt, privateTunnel, integrations: { entries: () => [NYM_ENTRY] } } as unknown as SubsystemContext, trust, undefined, undefined, proxy)
 
   it('carries the saved address and how many sites and apps go through the proxy now', async () => {
     const entries = [['https://a.example', 'socks5'], ['https://b.example', 'socks5'], ['https://c.example', 'nym'], ['https://d.example', 'off'], ['https://e.example', 'socks5']] as const
@@ -732,4 +791,3 @@ describe('createSiteInfoController -- the proxy set from the menu', () => {
     expect(await controller(undefined, proxy).testTunnel('nym')).toBeNull()
   })
 })
-

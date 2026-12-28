@@ -1,6 +1,7 @@
 import type { ShellState, TabState } from '../../main/shell/tabs.js'
 import type { ChromeModule } from './context.js'
-import { must } from './context.js'
+import { hasSite, must } from './context.js'
+import { popupButton } from './popup-button.js'
 
 export const TUNNEL_BUTTON_LABEL = 'Tunnels'
 
@@ -10,14 +11,18 @@ export const TUNNEL_NOTES = {
   down: 'Your tunnel is not answering, so this page\'s traffic is stopped'
 } as const
 
-const TUNNEL_NOTES_VIA = {
-  nym: { on: 'This page goes through Nym', down: 'Nym is not answering, so this page\'s traffic is stopped' },
-  socks5: { on: 'This page goes through your proxy', down: 'Your proxy is not answering, so this page\'s traffic is stopped' }
-} as const
-
-export function tunnelNote (state: 'on' | 'down', via: 'nym' | 'socks5' | null): string {
-  return (via === null ? TUNNEL_NOTES : TUNNEL_NOTES_VIA[via])[state]
+/** The person's own address is "your proxy"; every other tunnel is named by what it calls itself. */
+function spoken (via: string | null, name: string | undefined): string | undefined {
+  return via === 'socks5' ? 'your proxy' : name
 }
+
+export function tunnelNote (state: 'on' | 'down', via: string | null, name?: string): string {
+  const who = spoken(via, name)
+  if (who === undefined) return TUNNEL_NOTES[state]
+  return state === 'on' ? `This page goes through ${who}` : `${capital(who)} is not answering, so this page's traffic is stopped`
+}
+
+const capital = (text: string): string => `${text.charAt(0).toUpperCase()}${text.slice(1)}`
 
 /** What the button says on a new tab and on a page of the shell, which show no website: the tunnel the sites opened in the tab will go through. Your own tunnel is not named. */
 export const TAB_TUNNEL_NOTES = {
@@ -26,10 +31,10 @@ export const TAB_TUNNEL_NOTES = {
   direct: 'Sites you open in this tab go direct'
 } as const
 
-const TAB_NOTES_NYM = { on: 'Sites you open in this tab go through Nym', down: 'Nym is not answering, so this tab\'s traffic is stopped' } as const
-
-export function tabTunnelNote (state: 'on' | 'down', via: 'nym' | 'socks5' | null): string {
-  return via === 'nym' ? TAB_NOTES_NYM[state] : TAB_TUNNEL_NOTES[state]
+/** Your own address is "your tunnel" here. */
+export function tabTunnelNote (state: 'on' | 'down', via: string | null, name?: string): string {
+  if (name === undefined || via === 'socks5') return TAB_TUNNEL_NOTES[state]
+  return state === 'on' ? `Sites you open in this tab go through ${name}` : `${name} is not answering, so this tab's traffic is stopped`
 }
 
 /** Said after the page's own words when its tab carries the choice, so the person knows the button sets more than this page. */
@@ -40,6 +45,11 @@ export interface TunnelButtonLook {
   /** The value of `data-tunnel`, or null for a page that goes direct (the plain pill colour). */
   readonly state: 'on' | 'down' | null
   readonly label: string
+}
+
+/** Whether the tab shows no website of its own to speak about: the new tab, a page of the shell, and a bar that names an address a typed search is still loading, whose page is not the one the tab still holds. The button is then about the tab's next address. */
+function aboutTab (tab: TabState): boolean {
+  return !hasSite(tab)
 }
 
 /** Whether the tab in front has the button: the new tab, every website and the shell's own pages have it; a blank page in a tab that is not the dashboard's (a popup opened with no address) does not. */
@@ -64,15 +74,15 @@ function choiceSuffix (tab: TabState, via: ShellState['tunnelVia'], byTab: boole
  * of the tab only when the button is about the tab (`byTab`): that a direct choice sends its sites direct, and that the tunnel the
  * page is on is the one the choice named.
  */
-export function tunnelButtonLook (active: TabState | undefined, tunnel: ShellState['tunnel'], via: ShellState['tunnelVia'] = null, byTab = false): TunnelButtonLook {
+export function tunnelButtonLook (active: TabState | undefined, tunnel: ShellState['tunnel'], via: ShellState['tunnelVia'] = null, byTab = false, name?: string): TunnelButtonLook {
   if (!hasButton(active)) return { hidden: true, state: null, label: TUNNEL_BUTTON_LABEL }
   const state = tunnel ?? null
-  if (active.isNewTab || active.isInternal) {
-    const note = state === null ? active.tunnelChoice === 'direct' ? TAB_TUNNEL_NOTES.direct : undefined : tabTunnelNote(state, via)
+  if (aboutTab(active)) {
+    const note = state === null ? active.tunnelChoice === 'direct' ? TAB_TUNNEL_NOTES.direct : undefined : tabTunnelNote(state, via, name)
     return { hidden: false, state, label: note === undefined ? TUNNEL_BUTTON_LABEL : `${TUNNEL_BUTTON_LABEL}. ${note}` }
   }
   if (state === null) return { hidden: false, state, label: byTab && active.tunnelChoice === 'direct' ? `${TUNNEL_BUTTON_LABEL}. ${TAB_TUNNEL_NOTES.direct}` : TUNNEL_BUTTON_LABEL }
-  return { hidden: false, state, label: `${TUNNEL_BUTTON_LABEL}. ${tunnelNote(state, via)}${choiceSuffix(active, via, byTab)}` }
+  return { hidden: false, state, label: `${TUNNEL_BUTTON_LABEL}. ${tunnelNote(state, via, name)}${choiceSuffix(active, via, byTab)}` }
 }
 
 /** The tunnel button in the address pill: it opens the tunnels page of the site-info popup, anchored to itself. Its colour is the page's
@@ -86,17 +96,17 @@ export function createTunnelButton (): ChromeModule {
     init: (ctx) => {
       const el = must(document.querySelector<HTMLButtonElement>('#tunnel-btn'), '#tunnel-btn missing')
       button = el
-      el.addEventListener('pointerdown', (event) => { if (event.button === 0) ctx.shell.press('tunnels') })
+      popupButton(el, ctx.shell, () => 'tunnels')
       el.addEventListener('click', () => {
         const active = ctx.activeTab()
         if (!hasButton(active)) return
-        if (active.isNewTab || active.isInternal) ctx.shell.openSiteInfo(ctx.anchorFor(el), 'tunnels')
+        if (aboutTab(active)) ctx.shell.openSiteInfo(ctx.anchorFor(el), 'tunnels')
         else ctx.shell.openSiteInfo(ctx.anchorFor(el), 'tunnels', active.url)
       })
     },
     render: (state, ctx) => {
       if (button === undefined) return
-      const look = tunnelButtonLook(ctx.activeTab(), state.tunnel, state.tunnelVia, state.tunnelByTab)
+      const look = tunnelButtonLook(ctx.activeTab(), state.tunnel, state.tunnelVia, state.tunnelByTab, state.tunnelName)
       button.hidden = look.hidden
       if (look.state === null) button.removeAttribute('data-tunnel')
       else button.setAttribute('data-tunnel', look.state)

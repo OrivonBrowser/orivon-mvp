@@ -1,5 +1,45 @@
-// Runs the subsystems' hooks and says which failures stop the start. Split from ./registry.ts, which re-exports it.
-import type { Subsystem, SubsystemContext, SubsystemFailure } from './registry.js'
+// Running the subsystems' lifecycle hooks and reporting what failed. Split out of ./registry.ts, which keeps
+// the subsystem context and re-exports these names. Imports the context as a type only, so the two files form
+// no runtime cycle.
+
+import type { SubsystemContext } from './registry.js'
+
+export interface Subsystem {
+  /** Used in failure reports. Keep it short and stream-shaped, e.g. 'broker'. */
+  readonly name: string
+  /**
+   * True if this subsystem failing means the browser is not safe to run,
+   * not just degraded -- reserved for a subsystem whose failure leaves a
+   * capability meant to be enforced enforcing nothing (handle-contracts.md
+   * SSWhat the shim must do, rule 2; `brokerIpcSubsystem` is the first and,
+   * for now, only example). Defaults to `false`: most subsystems (today,
+   * telemetry) can fail and leave the browser otherwise usable.
+   *
+   * `main/index.ts` reads this, via `criticalFailureMessage` below, to
+   * decide whether it may still open a shell window. Logging alone is not
+   * enough for a critical failure -- see that function's own doc.
+   */
+  readonly critical?: boolean
+  /** Runs before app ready, for registrations Electron requires that early. */
+  beforeReady?: () => void
+  /** Runs after app ready: the registrations the rest of the start reads, which must exist before the shell's services are built. */
+  afterReady?: (ctx: SubsystemContext) => void | Promise<void>
+  /** Runs from where the boot begins it, beside the shell's stores and the first window's making, and ends before any web page may load: the slow tail of a start. What `afterReady` published must tolerate a caller that arrives before this has finished. */
+  afterWindow?: (ctx: SubsystemContext) => void | Promise<void>
+  /**
+   * Runs when the browser quits, inside `main/index.ts`'s bounded wait: it must tolerate being cut
+   * off, and what it has not finished by then is lost, never retried.
+   */
+  beforeQuit?: () => Promise<void>
+}
+
+export interface SubsystemFailure {
+  readonly name: string
+  readonly phase: 'beforeReady' | 'afterReady' | 'afterWindow' | 'beforeQuit'
+  readonly error: unknown
+  /** Copied from the failing `Subsystem.critical` at the moment it threw. */
+  readonly critical: boolean
+}
 
 /** Told how long each hook took, in milliseconds, whether it returned or threw. */
 export type HookTimed = (name: string, phase: 'beforeReady' | 'afterReady' | 'afterWindow', ms: number) => void
@@ -73,12 +113,15 @@ export async function runBeforeQuit (list: Subsystem[]): Promise<SubsystemFailur
  * A human-readable message naming every CRITICAL failure in `failures`, or
  * `null` if none of them were critical.
  *
- * Logging a critical subsystem's failure is not loud enough: nobody reads a
- * packaged app's main-process console, and the app would boot a normal-looking
- * window with every `orivon.*` call from every app silently unroutable
- * (open-questions.md A51). `main/index.ts` calls this with the failures of the
- * phases it has run and, if it returns non-null, fails startup instead of
- * opening that window.
+ * Why this exists: a critical subsystem's throw was previously only
+ * `console.error`'d by `runAfterReady`'s own failure collection -- the app
+ * booted a completely normal-looking window with every `orivon.*` call
+ * from every app silently unroutable
+ * (open-questions.md A51). A subsystem marked `critical` failing is exactly
+ * the case `runBeforeReady`'s doc above calls "must never be quiet", and
+ * logging it is not loud enough: nobody reads a packaged app's main-process
+ * console. `main/index.ts` calls this after each phase and, if it returns
+ * non-null, fails startup instead of opening that window.
  */
 export function criticalFailureMessage (failures: SubsystemFailure[]): string | null {
   const critical = failures.filter((failure) => failure.critical)

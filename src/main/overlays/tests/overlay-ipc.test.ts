@@ -84,7 +84,14 @@ describe('registerOverlayIpc: what it accepts', () => {
 
   it('passes a finite size', async () => {
     await t.call({ type: 'size', height: 240.5 })
-    expect(t.port.size).toHaveBeenCalledWith(240.5)
+    expect(t.port.size).toHaveBeenLastCalledWith(240.5, false)
+  })
+
+  it('says a show is drawn only for a page that says exactly that', async () => {
+    await t.call({ type: 'size', height: 240, drawn: true })
+    expect(t.port.size).toHaveBeenLastCalledWith(240, true)
+    await t.call({ type: 'size', height: 240, drawn: 'yes' })
+    expect(t.port.size).toHaveBeenLastCalledWith(240, false)
   })
 
   it.each([Number.NaN, Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY, '200', null, undefined, {}])('ignores a size of %s', async (height) => {

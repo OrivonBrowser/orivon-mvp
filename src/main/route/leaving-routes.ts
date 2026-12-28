@@ -3,7 +3,7 @@
 // supplies it once, as `lookup-session.ts` does; a caller asks per open, so a switch flipped meanwhile is followed.
 
 import { leavesRoute, routedPageOrigin } from './leave-decision.js'
-import type { Leave, LeaveWorld } from './leave-decision.js'
+import type { HeldPage, Leave, LeaveWorld } from './leave-decision.js'
 import type { TunnelKind } from './route-state.js'
 import type { RouteSwitch } from './route-switch.js'
 import type { TemporaryRoutes } from './temporary-routes.js'
@@ -20,6 +20,9 @@ export interface LeavingRoutes {
 
 let source: LeavingRoutes | undefined
 
+/** The origin whose page each temporary session was made for, by partition name. */
+const openers = new Map<string, string>()
+
 /** Called once at start by whoever owns the routes. */
 export function setLeavingRoutes (next: LeavingRoutes | undefined): void {
   source = next
@@ -30,15 +33,34 @@ export function isRoutedPage (url: string, partition: string | undefined): boole
   return source !== undefined && routedPageOrigin(url, partition, source.world) !== undefined
 }
 
+/** The routed origin the page at `url` in `partition` is, if it is one. */
+export function routedOriginOfPage (url: string, partition: string | undefined): string | undefined {
+  return source === undefined ? undefined : routedPageOrigin(url, partition, source.world)
+}
+
+/** The origin whose page the temporary session named `partition` was made for. */
+export function temporaryOpenerOf (partition: string | undefined): string | undefined {
+  return partition === undefined ? undefined : openers.get(partition)
+}
+
 /** What asking is about when the page at `fromUrl` (in `partition`) opens `toUrl`, or undefined when nothing needs asking (including a browser with no routes). */
-export function leaveFor (fromUrl: string, toUrl: string, partition?: string): Leave | undefined {
-  return source === undefined ? undefined : leavesRoute(fromUrl, toUrl, source.world, partition)
+export function leaveFor (fromUrl: string, toUrl: string, partition?: string, held?: HeldPage): Leave | undefined {
+  return source === undefined ? undefined : leavesRoute(fromUrl, toUrl, source.world, partition, held)
 }
 
 /** A new in-memory session behind a front of its own, leaving by the tunnel the opening page's origin `from` goes through, as the partition a tab is made in. */
 export async function openTemporaryRoute (from: string): Promise<string> {
   if (source === undefined) throw new Error('no routes are running')
-  return await source.temporary.open(source.kindOf(from) ?? source.defaultKind())
+  const partition = await source.temporary.open(source.kindOf(from) ?? source.defaultKind())
+  // A session that has ended takes its entry with it, so the list holds no more than the sessions alive.
+  for (const earlier of openers.keys()) if (!source.temporary.isLive(earlier)) openers.delete(earlier)
+  openers.set(partition, from)
+  return partition
+}
+
+/** The tunnel the routed origin `from` goes through, else the one everything with no choice of its own does. */
+export function tunnelOfOrigin (from: string): TunnelKind | undefined {
+  return source === undefined ? undefined : source.kindOf(from) ?? source.defaultKind()
 }
 
 /** Whether `session` is a temporary routed one. */

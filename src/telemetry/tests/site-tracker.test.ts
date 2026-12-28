@@ -1,5 +1,11 @@
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { ipfsClaims } from '../../packages/ipfs/integration/tests/host-world.test-helpers.js'
+import { ADDRESSES } from '../../protocols/address.js'
 import { SiteTracker, TRUST_CACHE_TTL_MS, type SiteTrustAnswer } from '../site-tracker.js'
+
+// The tracker is told which schemes beside the web's are a site's, as main tells it: the ones an integration claims, the IPFS package's among them.
+beforeEach(() => { ADDRESSES.claimSchemes(ipfsClaims()) })
+afterEach(() => { ADDRESSES.claimSchemes([]) })
 
 function setup (answers: Record<string, SiteTrustAnswer | null | 'throw'>) {
   const emitted: string[] = []
@@ -12,7 +18,7 @@ function setup (answers: Record<string, SiteTrustAnswer | null | 'throw'>) {
     if (answer === 'throw') throw new Error('provider down')
     return answer ?? null
   })
-  const tracker = new SiteTracker({ classify, emit: (key) => { emitted.push(key) }, now: () => now })
+  const tracker = new SiteTracker({ classify, emit: (key) => { emitted.push(key) }, serves: (scheme) => ADDRESSES.servesScheme(scheme), now: () => now })
   const release = async (): Promise<void> => { pending.splice(0).forEach((resolve) => { resolve() }); await new Promise((resolve) => setTimeout(resolve, 0)) }
   return { tracker, emitted, classify, release, advance: (ms: number) => { now += ms }, answers }
 }

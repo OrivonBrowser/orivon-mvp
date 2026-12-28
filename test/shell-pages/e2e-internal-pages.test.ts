@@ -11,6 +11,7 @@ import { afterAll, beforeAll, expect, it } from 'vitest'
 import { assertNoElectronSurvivors, closeElectron, launchElectron, mainOutput } from '../support/launch-electron.mjs'
 import { clickAddressBarRetrying } from '../support/e2e-helpers.js'
 import { delay, evaluateRetrying, findChrome, HERMETIC_RESOLVER, tabIds, waitFor, waitForTab } from '../support/smoke-helpers.mjs'
+import { isPacketHostUrl } from '../support/preinstalled-packets.js'
 
 let server: Server
 let siteUrl = ''
@@ -62,22 +63,21 @@ it('opens Settings at its first section, applies a change at once and keeps it, 
       'Appearance',
       'Search',
       'Default browser',
-      'On start-up',
-      'Page content',
-      'Accessibility',
-      'Tabs and windows',
+      'Behavior',
       'Downloads',
-      'Profiles',
-      'Privacy and data',
+      'Integrations',
+      'Web3sites',
       'Tunnels',
-      'Site settings',
+      'Privacy and data',
+      'Profiles',
       'Passwords',
-      'Apps',
       'Web3',
+      'Site settings',
       'Performance',
       'Keyboard shortcuts',
       'Developer',
-      'About'
+      'About',
+      'Report a problem'
     ])
 
     // A change takes effect in the browser at once, and is written to disk.
@@ -112,9 +112,9 @@ it('keeps one tab per page, and opens the page for an address typed in the addre
     await openSettings(app, chrome)
     expect(await tabIds(chrome)).toHaveLength(afterFirst)
 
-    await clickAddressBarRetrying(chrome, 'orivon://settings/tabs')
+    await clickAddressBarRetrying(chrome, 'orivon://settings/privacy')
 
-    expect((await waitForTab(chrome, { address: 'orivon://settings/tabs' })).ok).toBe(true)
+    expect((await waitForTab(chrome, { address: 'orivon://settings/privacy' })).ok).toBe(true)
     expect(await tabIds(chrome)).toHaveLength(afterFirst)
     expect(internalPages(app)).toHaveLength(1)
   } finally {
@@ -168,7 +168,7 @@ it('cannot be loaded, framed, fetched or opened by a website', async () => {
     // A bad address in window.open() lands on a blank page, as it always has;
     // it is an ordinary tab, not the page asked for.
     expect((await tabIds(chrome)).length).toBeLessThanOrEqual(tabsBefore + 1)
-    expect(app.windows().filter((w) => w !== chrome && w !== site && !w.url().includes('/overlay/')).map((w) => w.url())).toSatisfy((urls: string[]) => urls.every((url) => url === 'about:blank' || url.includes('/newtab/')))
+    expect(app.windows().filter((w) => w !== chrome && w !== site && !w.url().includes('/overlay/') && !isPacketHostUrl(w.url())).map((w) => w.url())).toSatisfy((urls: string[]) => urls.every((url) => url === 'about:blank' || url.includes('/newtab/')))
     expect(mainOutput(app)).not.toContain('uncaught exception')
   } finally {
     await closeElectron(app)

@@ -13,6 +13,8 @@ export interface FakeWindow {
   state: { width: number, height: number, side: 'left' | 'right', fullscreen: boolean, kiosk: boolean, overlayOpen: boolean }
   children: unknown[]
   activeFocus: ReturnType<typeof vi.fn>
+  /** The panel overlay's page: focused when a test says so. */
+  overlayPage: { isFocused: ReturnType<typeof vi.fn>, focus: ReturnType<typeof vi.fn> }
   relayout: ReturnType<typeof vi.fn>
   adopted: Array<{ close: () => void, restack?: (() => void) | undefined }>
 }
@@ -25,6 +27,7 @@ export function fakeWindow (): FakeWindow {
   const activeFocus = vi.fn()
   const relayout = vi.fn(() => { log.push('relayout') })
   const adopted: FakeWindow['adopted'] = []
+  const overlayPage = { isFocused: vi.fn(() => false), focus: vi.fn() }
   const window = {
     isDestroyed: () => false,
     getContentBounds: () => ({ x: 0, y: 0, width: state.width, height: state.height }),
@@ -40,6 +43,7 @@ export function fakeWindow (): FakeWindow {
       show: vi.fn(() => { state.overlayOpen = true; log.push('show') }),
       close: vi.fn(() => { state.overlayOpen = false; log.push('close') }),
       isOpen: () => state.overlayOpen,
+      page: (name: string) => name === 'side-panel' && state.overlayOpen ? overlayPage : undefined,
       send: vi.fn((_name: string, event: unknown) => { sent.push(event) }),
       toggle: vi.fn()
     },
@@ -64,7 +68,7 @@ export function fakeWindow (): FakeWindow {
         return { x: left, y: 76, width: state.width - left - right, height: state.height - 76 }
       }
     },
-    log, sent, state, children, activeFocus, relayout, adopted
+    log, sent, state, children, activeFocus, overlayPage, relayout, adopted
   }
 }
 

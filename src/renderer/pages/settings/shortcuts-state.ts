@@ -90,7 +90,10 @@ export class ShortcutsState {
 
   async reset (id: string): Promise<void> {
     this.modes.delete(id)
-    await this.bridge.request('shortcuts', { type: 'reset', id })
+    const result = await this.bridge.request('shortcuts', { type: 'reset', id }) as Outcome['result'] & { readonly binding?: string } | undefined
+    if (result?.status !== 'conflict' || result.binding === undefined) return
+    this.modes.set(id, { mode: 'conflict', binding: result.binding, withId: result.with, withLabel: result.label, canSwap: result.canSwap })
+    this.notify()
   }
 
   async resetAll (): Promise<void> {

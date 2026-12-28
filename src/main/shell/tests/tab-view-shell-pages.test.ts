@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { EventEmitter } from 'node:events'
 import type { SubsystemContext } from '../../registry.js'
 import { openWebContent } from '../../startup/web-ready.js'
@@ -27,6 +27,10 @@ function fakeWebContents (): FakeView['webContents'] {
   emitter['setWindowOpenHandler'] = vi.fn()
   emitter['ipc'] = { on: vi.fn() }
   emitter['close'] = vi.fn()
+  // What wireView calls on a real page: without them each call logs an error, and a log written as the worker closes ends the run with a teardown error.
+  emitter['setAudioMuted'] = vi.fn()
+  emitter['isCurrentlyAudible'] = vi.fn(() => false)
+  emitter.on('-run-dialog', () => {})
   return emitter
 }
 
@@ -55,7 +59,18 @@ function newManager (dashboardUrl = DASHBOARD_URL): InstanceType<typeof TabManag
   return new TabManager(contentView as never, () => ({ x: 0, y: 0, width: 800, height: 600 }), vi.fn(), dashboardUrl, {} as SubsystemContext)
 }
 
-beforeEach(() => { createdViews.length = 0 })
+let logged: ReturnType<typeof vi.spyOn>
+
+beforeEach(() => {
+  createdViews.length = 0
+  logged = vi.spyOn(console, 'error')
+})
+
+afterEach(() => {
+  // A tab that logs here is wired against a stand-in missing something a page has; the log would also reach the run after the test is over.
+  expect(logged.mock.calls).toEqual([])
+  logged.mockRestore()
+})
 
 describe('a dashboard tab that navigates to a page of its own opaque origin', () => {
   it('stops being the dashboard on about:blank and on a data: page, and resets the view colour', () => {
@@ -136,5 +151,27 @@ describe('a tab asked to go to the shell\'s own scheme', () => {
       expect(emit(view, name, 'orivon-shell://renderer/index.html?x=1'), name).toHaveBeenCalled()
       expect(emit(view, name, 'https://b.example/'), name).not.toHaveBeenCalled()
     }
+  })
+})
+
+describe('a tab whose page is replaced by an error page', () => {
+  it('ends the visit of the origin it left', () => {
+    const dropOrigin = vi.fn(async () => {})
+    const endVisit = vi.fn(async () => {})
+    const broker = { dropOrigin, endVisit, app: { isRegisteredSync: () => false, hasGrantsSync: () => false } }
+    const contentView = { children: [] as unknown[], addChildView: vi.fn(), removeChildView: vi.fn() }
+    const manager = new TabManager(contentView as never, () => ({ x: 0, y: 0, width: 800, height: 600 }), vi.fn(), DASHBOARD_URL, { broker } as unknown as SubsystemContext)
+    manager.createTab('https://visit.example/')
+    const view = createdViews[0] as FakeView
+    view.webContents.emit('did-navigate', {}, 'https://visit.example/')
+
+    // A cancelled load leaves the page where it was.
+    view.webContents.emit('did-fail-load', {}, -3, '', 'https://gone.example/', true)
+    expect(dropOrigin).not.toHaveBeenCalled()
+
+    view.webContents['getURL'] = vi.fn(() => 'https://gone.example/')
+    view.webContents.emit('did-fail-load', {}, -105, '', 'https://gone.example/', true)
+    expect(dropOrigin).toHaveBeenCalledWith('https://visit.example')
+    expect(endVisit).toHaveBeenCalledWith('https://visit.example')
   })
 })

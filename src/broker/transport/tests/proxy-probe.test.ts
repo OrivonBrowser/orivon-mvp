@@ -117,3 +117,46 @@ describe('cachingProxyProbe', () => {
     expect(resolveProxy).toHaveBeenCalledTimes(1)
   })
 })
+
+describe('cachingProxyProbe when the system proxy changes', () => {
+  it('asks again instead of reusing the answer of before the change, so a tunnel started again does not dial around a proxy just set', async () => {
+    let answer = 'DIRECT'
+    let change!: () => void
+    const probe = cachingProxyProbe(async () => answer, undefined, (listener) => { change = listener })
+    expect(await probe(URL_A)).toBe(false)
+
+    answer = 'PROXY 127.0.0.1:8080'
+    change()
+
+    expect(await probe(URL_A)).toBe(true)
+  })
+
+  it('does not keep an answer asked before the change that arrives after it', async () => {
+    let settle!: (answer: string) => void
+    let change!: () => void
+    const resolve = vi.fn(async () => await new Promise<string>((done) => { settle = done }))
+    const probe = cachingProxyProbe(resolve, undefined, (listener) => { change = listener })
+    const stale = probe(URL_A)
+
+    change()
+    settle('DIRECT')
+    await stale
+    void probe(URL_A)
+
+    expect(resolve).toHaveBeenCalledTimes(2)
+  })
+})
+
+describe('cachingProxyProbe -- what it knows already', () => {
+  it('knows nothing it was not asked, then the answer, and nothing again once that is too old', async () => {
+    let now = 0
+    const probe = cachingProxyProbe(async (url) => url === URL_A ? 'DIRECT' : 'PROXY 127.0.0.1:8080', () => now)
+    expect(probe.known?.(URL_A)).toBeUndefined()
+    await probe(URL_A)
+    await probe(URL_B)
+    expect(probe.known?.(URL_A)).toBe(false)
+    expect(probe.known?.(URL_B)).toBe(true)
+    now = 5_000
+    expect(probe.known?.(URL_A)).toBeUndefined()
+  })
+})

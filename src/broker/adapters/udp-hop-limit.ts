@@ -10,9 +10,8 @@ import type { Socket as DgramSocket } from 'node:dgram'
 import type { Datagram } from '../../contracts/index.js'
 import type { SendOutcome } from '../broker-contracts.js'
 import { errnoOf } from '../errors.js'
+import { isDatagramTtl, MAX_HOP_LIMIT } from '../policy/datagram-ttl.js'
 import { isMulticast } from '../policy/discovery.js'
-
-export const MAX_HOP_LIMIT = 255
 
 /**
  * The limit the system gives a packet, which `setTTL` cannot ask to have back.
@@ -30,6 +29,15 @@ export function usualHopLimit (family: 'ipv4' | 'ipv6', platform: NodeJS.Platfor
   } catch {
     return 64
   }
+}
+
+const CLOSED: SendOutcome = { sent: false, code: 'closed' }
+
+/** Hands one datagram to the system and never rejects. */
+export interface HopLimitedSend {
+  (datagram: Datagram): Promise<SendOutcome>
+  /** Answers 'closed' to every datagram waiting or in flight, and to every later one: a closed socket reports no send it had not made yet. */
+  readonly close: () => void
 }
 
 interface Job {
@@ -52,8 +60,10 @@ export function createHopLimitedSend (
   send: (datagram: Datagram) => Promise<SendOutcome>,
   usual: () => number = () => usualHopLimit(family),
   platform: NodeJS.Platform = process.platform
-): (datagram: Datagram) => Promise<SendOutcome> {
+): HopLimitedSend {
   const waiting: Job[] = []
+  const unsettled = new Set<(outcome: SendOutcome) => void>()
+  let closed = false
   let running = 0
   let aloneRunning = false
   // Asked for once: a page sets the pace of limited datagrams, and on Linux asking reads a file.
@@ -95,11 +105,14 @@ export function createHopLimitedSend (
     }
   }
 
-  return async (datagram) => {
+  const limited = async (datagram: Datagram): Promise<SendOutcome> => {
     const { ttl } = datagram
-    if (ttl !== undefined && !(Number.isInteger(ttl) && ttl >= 1 && ttl <= MAX_HOP_LIMIT)) return { sent: false, code: 'invalid' }
+    if (ttl !== undefined && !isDatagramTtl(ttl)) return { sent: false, code: 'invalid' }
     if (ttl !== undefined && family === 'ipv6' && platform === 'win32') return { sent: false, code: 'invalid', platformCode: 'ENOTSUP' }
-    return await new Promise<SendOutcome>((resolve) => {
+    if (closed) return CLOSED
+    return await new Promise<SendOutcome>((settle) => {
+      const resolve = (outcome: SendOutcome): void => { unsettled.delete(resolve); settle(outcome) }
+      unsettled.add(resolve)
       const run = async (): Promise<void> => {
         try {
           resolve(await (ttl === undefined ? send(datagram) : withLimit(datagram, ttl)))
@@ -111,4 +124,11 @@ export function createHopLimitedSend (
       pump()
     })
   }
+  return Object.assign(limited, {
+    close: () => {
+      closed = true
+      waiting.length = 0
+      for (const resolve of [...unsettled]) resolve(CLOSED)
+    }
+  })
 }

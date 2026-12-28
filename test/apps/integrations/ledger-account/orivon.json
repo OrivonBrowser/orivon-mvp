@@ -1,0 +1,27 @@
+{
+  "orivonApiVersion": 0,
+  "id": "ledger.fixture.example",
+  "name": "Ledger Account",
+  "version": "1.0.0",
+  "entry": "index.html",
+  "assets": ["host.html", "host.js", "ledger-eth.js", "ledger-hid.js", "panel.html", "panel.js", "panel-setup.js"],
+  "capabilities": {},
+  "integrations": [
+    {
+      "type": "account",
+      "id": "ledger",
+      "name": "Ledger",
+      "hosting": "page",
+      "entry": "host.html",
+      "panel": "panel.html",
+      "descriptors": [
+        {
+          "algorithm": { "mode": "hd-wallet", "scheme": "secp256k1-ecdsa", "capabilities": ["sign"] },
+          "key": { "keyList": ["m/44'/60'/{0-*}'/0/0", "m/44'/60'/0'/0/{0-*}"], "held": "device" },
+          "context": { "maxPayloadSize": 4096 }
+        }
+      ],
+      "capabilities": { "devices": { "hid": [{ "vendorId": 11415 }] } }
+    }
+  ]
+}

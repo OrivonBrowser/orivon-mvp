@@ -10,8 +10,11 @@ import { commandById } from '../shortcuts/commands.js'
 import { asPopupsCommand, popupsView } from './popups-view.js'
 import type { PopupsView } from './popups-view.js'
 import { openFromActiveTab } from '../shell/open-from-browser.js'
+import { chooseLeave, leaveForOpen } from '../shell/leaving-route.js'
+import { sanitizeDirectUrl } from '../browsing/omnibox.js'
 import { popupBlocks } from './site-popups.js'
 import type { PopupBlocks } from './popup-blocks.js'
+import type { TabRecord } from '../shell/tab-types.js'
 
 export const POPUPS_BLOCKED_OVERLAY = 'popups-blocked'
 const WIDTH = 340
@@ -21,11 +24,27 @@ export function createPopupsBubble ({ window, services, close }: OverlayWindow, 
   let shown: { tabId: string, origin: string, urls: readonly string[] } | undefined
 
   /** The tab in front, while it is still the one the bubble was opened for and on the site it listed. */
-  function current (): { wc: WebContents, origin: string, urls: readonly string[] } | undefined {
+  function current (): { tabId: string, wc: WebContents, origin: string, urls: readonly string[] } | undefined {
     if (shown === undefined || window.tabs.getState().activeTabId !== shown.tabId) return undefined
     const wc = window.tabs.liveWebContents(shown.tabId)
     if (wc === undefined || originFromUrl(wc.getURL()) !== shown.origin) return undefined
-    return { wc, origin: shown.origin, urls: shown.urls }
+    return { tabId: shown.tabId, wc, origin: shown.origin, urls: shown.urls }
+  }
+
+  /**
+   * The person opens what the page asked for. The page chose the address, so one that would leave a routed page's sessions is asked
+   * about first, as the open itself would have been. Otherwise it goes through the ordinary tab pipeline, which refuses what no tab
+   * may open, in the tunnel of the tab that blocked it.
+   */
+  function openBlocked (wc: WebContents, record: TabRecord | undefined, url: string): void {
+    const leave = record === undefined ? undefined : leaveForOpen(record, wc.getURL(), url, record.partition)
+    if (leave === undefined) { openFromActiveTab(window.tabs, url); return }
+    void chooseLeave(wc, leave).then((choice) => {
+      if (choice.kind === 'cancel') return
+      if (choice.kind !== 'website') { window.tabs.createTab(url, true, undefined, record?.tunnelChoice); return }
+      const target = sanitizeDirectUrl(url)
+      if (target !== null) window.tabs.openBlobTab(target, choice.partition, true, undefined, record?.tunnelChoice)
+    }).catch((error: unknown) => { console.error('[route] opening a blocked window failed:', error) })
   }
 
   return {
@@ -48,9 +67,9 @@ export function createPopupsBubble ({ window, services, close }: OverlayWindow, 
       if (asked.type === 'open') {
         const url = open.urls[asked.index]
         if (url === undefined) return undefined
-        // A deliberate act: the address goes through the ordinary tab pipeline, which refuses what no tab may open, in the tunnel of the tab that blocked it.
+        const record = window.tabs.record(open.tabId)
         close()
-        openFromActiveTab(window.tabs, url)
+        openBlocked(open.wc, record, url)
       } else if (asked.type === 'apply') {
         if (asked.allow) {
           services.siteSettings.set(open.origin, 'popups', 'allow')

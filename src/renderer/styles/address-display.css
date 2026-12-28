@@ -51,6 +51,8 @@
 .address-host { color: var(--wink); }
 .address-host.fixed { flex: none; overflow: visible; }
 .address-rest { color: var(--wink-dim); }
+/* An address a load is still on its way to (a search typed into the bar): the page below is not its yet, so the whole address is in the dim tone, and a note follows it. */
+.address-display[data-pending='true'] .address-host { color: var(--wink-dim); }
 /* Read from its right end: the ellipsis falls on the left, and the text inside is set back to left-to-right. */
 .address-rest.lead { flex-shrink: 1; direction: rtl; text-align: left; }
 
@@ -70,3 +72,6 @@
 
 /* A document opened from this computer: named, in the bar's own tone and never with a lock. */
 .address-mark.file { color: var(--wink); }
+
+/* The note after the address of a typed search the tab is still loading: it keeps its own size and sits dimmer than the address. */
+.address-note { flex: none; margin-left: 4px; font-size: 12px; color: var(--wink-dim); }

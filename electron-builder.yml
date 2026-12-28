@@ -52,6 +52,10 @@ beforePack: ./scripts/build/shipped-code.mjs
 # Writes the main bundle's compiled form into out/main/ before it is packed, for a package of this machine's own
 # system and processor only (docs/development/packaging.md section Compiled code cache).
 
+artifactBuildCompleted: ./scripts/build/appimage-program.mjs
+# Leaves an AppImage's program file uncompressed inside it, so a start does not unpack it again: about half a second less
+# when the file is already in memory, for a file about 140 MB larger (docs/development/packaging.md section Caveats).
+
 asar: true
 # On by default in electron-builder; stated explicitly because it is a deliberate
 # choice here, not an unexamined default -- see docs/development/packaging.md for what
@@ -153,7 +157,7 @@ extraResources:
       - "**/*"
       - "!README.md"
       - "!**/*.crx"
-# What a new profile starts with (src/main/default-profile/): the bundled extensions list, each
+# What a new profile starts with (src/main/default-profile/): the bundled extensions list and the default extensions list, each
 # extension unpacked into a folder with its record, and the bookmark icons. The browser loads an
 # extension from its folder where it is, so the installer writes (and the antivirus scans) its
 # files, and the first start writes none; the .crx it was unpacked from stays out of the package.
@@ -162,9 +166,12 @@ extraResources:
     to: .
     filter:
       - "*-node/**/*"
-      - "*-tunnel/**/*"
-# Every local node's and tunnel's files, in a folder named after it (src/main/verifier/local-node-artifact.ts checks
+# Every local node's files, in a folder named after it (src/main/verifier/local-node-artifact.ts checks
 # them against the hashes compiled into the app before every start). `package:*` fetches them first.
+  - from: LICENSE
+    to: LICENSE.orivon.txt
+# Orivon's own licence, which every copy has to display (its Terms); electron-builder adds Electron's and Chromium's
+# beside the app itself. The AUR package links it into /usr/share/licenses.
 
 linux:
   target:
@@ -383,9 +390,10 @@ mac:
   entitlements: build/entitlements.mac.plist
   entitlementsInherit: build/entitlements.mac.plist
   # The reason macOS shows when a page first asks for the camera or microphone; without one
-  # the system ends the process at the request.
+  # the system ends the process at the request. The third is what macOS 15 shows before a
+  # program first reaches the local network; without one it shows a sentence of its own.
   extendInfo:
-    NSCameraUsageDescription: A website or app you open in Orivon is asking to use your camera.
+    NSCameraUsageDescription: A website, app or account you use in Orivon is asking to use your camera.
     NSMicrophoneUsageDescription: A website or app you open in Orivon is asking to use your microphone.
     NSLocalNetworkUsageDescription: Sites you allow in Orivon can find and talk to other devices on your local network.
 

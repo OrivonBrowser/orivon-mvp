@@ -11,7 +11,7 @@ function build (userActivation: { isActive: boolean } | undefined) {
   }
   ;(globalThis as { __crx?: unknown }).__crx = crx
   vi.stubGlobal('navigator', userActivation === undefined ? {} : { userActivation })
-  // Run from its own source text, as the library does.
+  // Run from its own source text, as the preload does.
   new Function(`return (${permissionsApi.toString()})`)()()
   return { built, calls }
 }
@@ -41,7 +41,7 @@ describe('permissionsApi', () => {
     expect(calls[0]?.args).toEqual([{ origins: [] }, false, callback])
   })
 
-  it('defines the other calls and both events, and keeps what the library had', () => {
+  it('defines the other calls and both events, and keeps what was there', () => {
     const { built } = build({ isActive: true })
     expect(Object.keys(built).sort()).toEqual(['addHostAccessRequest', 'contains', 'getAll', 'keep', 'onAdded', 'onRemoved', 'remove', 'removeHostAccessRequest', 'request'])
   })

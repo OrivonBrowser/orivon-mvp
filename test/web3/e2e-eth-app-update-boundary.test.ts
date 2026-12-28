@@ -7,14 +7,13 @@ import type { AddressInfo } from 'node:net'
 import { afterAll, expect, it } from 'vitest'
 import type { ElectronApplication } from 'playwright'
 import { assertNoElectronSurvivors, DEFAULT_ACTION_TIMEOUT_MS } from '../support/launch-electron.mjs'
-import { delay, findChrome, waitForTab } from '../support/smoke-helpers.mjs'
-import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, clickAddressBarRetrying, closeElectronApp, navigateToFixture, runPhase, shownOnIpfs } from '../support/e2e-helpers.js'
+import { activeTabInfo, delay, findChrome, waitForTab } from '../support/smoke-helpers.mjs'
+import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, clickAddressBarRetrying, closeElectronApp, navigateToFixture, runPhase } from '../support/e2e-helpers.js'
 import { answerAccepting, answerQuestion, noNativeDialogs, stubNativeDialogs, waitQuestion } from '../support/question-support.js'
 import { updateApp } from '../apps/app-update/site.mjs'
 import { buildsAt, eventually, launchPhase, pinOf, profileOf, runsAsApp, startRig } from './app-update-support.js'
 
 const ORIGIN = 'https://app.eth'
-const SHOWN = shownOnIpfs(`${ORIGIN}/`)
 const TEST_TIMEOUT_MS = ADDRESS_BAR_STABLE_TIMEOUT_MS * 4 + DEFAULT_ACTION_TIMEOUT_MS * 12 + APP_CLOSE_RACE_MS * 3 + 120_000
 
 afterAll(async () => {
@@ -40,7 +39,9 @@ it('keeps the new build out of a link into the app and out of its service worker
       b: updateApp({ version: '1.0.1', build: 'B', net: true, domain: 'app.eth' }),
       c: updateApp({ version: '2.0.0', build: 'C', net: true, domain: 'other.eth' })
     }, { b: 3, c: 3 })
-    const linking = createServer((_req, res) => { res.writeHead(200, { 'content-type': 'text/html' }).end(`<!doctype html><meta charset="utf-8"><title>link page</title><body><a id="go" href="${ORIGIN}/">go</a> <a id="go-shown" href="ipfs://app.eth/">go</a></body>`) })
+    // The address the bar shows for the app once it has loaded, which a link may be written as too; read from the first load.
+    let shown = ''
+    const linking = createServer((_req, res) => { res.writeHead(200, { 'content-type': 'text/html' }).end(`<!doctype html><meta charset="utf-8"><title>link page</title><body><a id="go" href="${ORIGIN}/">go</a> <a id="go-shown" href="${shown}">go</a></body>`) })
     await new Promise<void>((resolve) => { linking.listen(0, '127.0.0.1', resolve) })
     const linkingUrl = `http://127.0.0.1:${String((linking.address() as AddressInfo).port)}/`
     const asked = (cid: string): boolean => rig.gateway.requests.some((request) => request.includes(cid))
@@ -50,7 +51,10 @@ it('keeps the new build out of a link into the app and out of its service worker
       await stubNativeDialogs(app)
       await clickAddressBarRetrying(findChrome(app), `${ORIGIN}/`)
       await answerAccepting(app)
-      check('build B loads', (await waitForTab(findChrome(app), { address: SHOWN, title: 'update fixture B' })).ok)
+      const loaded = await waitForTab(findChrome(app), { title: 'update fixture B' })
+      check('build B loads', loaded.ok)
+      shown = (await activeTabInfo(findChrome(app))).address as string
+      check(`the bar writes the app's name in a form of its own (${shown})`, /^(?!https:)[a-z][a-z0-9+.-]*:\/\/app\.eth\/$/.test(shown))
       check('the tab reloaded as the app', await eventually(async () => await runsAsApp(app, `${ORIGIN}/`), 30_000))
       check('build B is pinned', await eventually(() => pinOf(app, ORIGIN)?.content?.cid === rig.gateway.roots['b'], 25_000))
       check('the app tab runs build B from its pin', await eventually(async () => (await buildsAt(app, `${ORIGIN}/`)).join() === 'B', 20_000))
@@ -65,7 +69,7 @@ it('keeps the new build out of a link into the app and out of its service worker
       await stubNativeDialogs(app)
       const view = await navigateToFixture(app, linkingUrl, 'link page')
       await view.click('#go')
-      check('the link opens the app at build B', (await waitForTab(findChrome(app), { address: SHOWN, title: 'update fixture B' })).ok)
+      check('the link opens the app at build B', (await waitForTab(findChrome(app), { address: shown, title: 'update fixture B' })).ok)
       await answerQuestionIfAsked(app)
       await delay(2_000)
       check('the page shown is build B', (await buildsAt(app, `${ORIGIN}/`)).join() === 'B')
@@ -73,7 +77,7 @@ it('keeps the new build out of a link into the app and out of its service worker
       // The same link written as the address bar shows it.
       const again = await navigateToFixture(app, linkingUrl, 'link page')
       await again.click('#go-shown')
-      check('a link written ipfs://app.eth/ opens the app at build B', (await waitForTab(findChrome(app), { address: SHOWN, title: 'update fixture B' })).ok)
+      check('a link written as the address bar shows it opens the app at build B', (await waitForTab(findChrome(app), { address: shown, title: 'update fixture B' })).ok)
       await delay(2_000)
       check('that page is build B too', (await buildsAt(app, `${ORIGIN}/`)).join() === 'B')
       for (const path of ['index.html', 'app.js', 'sw.js']) {

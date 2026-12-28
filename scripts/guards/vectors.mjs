@@ -25,8 +25,10 @@
 // -- if the two disagree, that disagreement is the point of this file.
 
 import { createPrivateKey, createPublicKey, hkdfSync } from 'node:crypto'
-import { readFileSync } from 'node:fs'
-import { fileURLToPath } from 'node:url'
+import { existsSync, readdirSync, readFileSync } from 'node:fs'
+import { dirname, join, relative, resolve, sep } from 'node:path'
+import { fileURLToPath, pathToFileURL } from 'node:url'
+import { isInvokedDirectly } from '../lib/cli.mjs'
 
 const TABLE = new URL('../../src/broker/policy/derive-vectors.json', import.meta.url)
 const DERIVE_TS = new URL('../../src/broker/policy/derive.ts', import.meta.url)
@@ -166,7 +168,105 @@ function checkSecretsVectors() {
   return { failures, count: origins.size }
 }
 
-function main() {
+/**
+ * The modules that must exist in scripts/guards/vectors/, each with the fewest rows it must verify. APPEND-ONLY: deleting
+ * or renaming a module is deleted coverage, and a glob alone would not notice. A module's own `MINIMUM` also
+ * applies; the higher of the two is the floor.
+ */
+/** @type {ReadonlyArray<readonly [string, number]>} */
+export const REQUIRED_MODULES = [
+  ['key-vectors.mjs', 90],
+  ['nostr-vectors.mjs', 141],
+  ['eth-vectors.mjs', 32],
+  ['btc-vectors.mjs', 61],
+  ['bolt11-vectors.mjs', 55]
+]
+
+const VECTORS_DIR = join(dirname(fileURLToPath(import.meta.url)), 'vectors')
+const MODULE_NAME = /-vectors\.mjs$/
+const STATIC_IMPORT = /(?:^|;)\s*(?:import|export)\b[^'"`;]*?\bfrom\s*(['"])([^'"\n]+)\1/gm
+const BARE_IMPORT = /(?:^|;)\s*import\s*(['"])([^'"\n]+)\1/gm
+const DYNAMIC_IMPORT = /\bimport\s*\(\s*(?:(['"`])([^'"`\n]*)\1)?/g
+const REQUIRE = /\b(?:require\s*\(|createRequire)/
+
+/**
+ * Why a vector file is not an independent check, as one message per problem. A module may import `node:*` and
+ * files of its own folder, which are scanned in turn: a package or a file of `src/` would run (Node strips types)
+ * and turn the check into the code checking itself. Like the /policy/ tripwire this reads the text, so it stops
+ * the accidental import and not a determined one.
+ */
+function importProblems (dir, name, seen = new Set()) {
+  const file = join(dir, name)
+  if (seen.has(file)) return []
+  seen.add(file)
+  const source = readFileSync(file, 'utf8')
+  const problems = []
+  if (REQUIRE.test(source)) problems.push(`${name}: uses require or createRequire, which loads code this scan cannot follow, so it is no longer an independent check`)
+  for (const match of source.matchAll(DYNAMIC_IMPORT)) {
+    if (match[2] === undefined) problems.push(`${name}: imports a computed name, so it is no longer an independent check`)
+  }
+  const specifiers = [...source.matchAll(STATIC_IMPORT), ...source.matchAll(BARE_IMPORT), ...source.matchAll(DYNAMIC_IMPORT)]
+    .map((match) => match[2]).filter((specifier) => specifier !== undefined)
+  for (const specifier of new Set(specifiers)) {
+    if (specifier.startsWith('node:')) continue
+    const target = resolve(dirname(file), specifier)
+    if (!specifier.startsWith('./') || !target.startsWith(dir + sep)) {
+      problems.push(`${name}: imports '${specifier}', so it is no longer an independent check (only node:* and files of scripts/guards/vectors/)`)
+    } else if (!existsSync(target)) {
+      problems.push(`${name}: imports '${specifier}', which is not a file of scripts/guards/vectors/`)
+    } else if (/\.m?js$/.test(target)) {
+      problems.push(...importProblems(dir, relative(dir, target), seen))
+    } else if (!/\.json$/.test(target)) {
+      problems.push(`${name}: imports '${specifier}', which this scan cannot read`)
+    }
+  }
+  return problems
+}
+
+/**
+ * Runs every `*-vectors.mjs` of `dir`. A module exports `MINIMUM` (the rows it must verify) and `verify()`, which
+ * returns `{ failures, rows, summary }`. `required` is the list a module can be missed from.
+ * @param {{ dir?: string, required?: ReadonlyArray<readonly [string, number]> }} [options]
+ * @returns {Promise<{ failures: string[], lines: string[] }>}
+ */
+export async function checkVectorModules ({ dir = VECTORS_DIR, required = REQUIRED_MODULES } = {}) {
+  const failures = []
+  const lines = []
+  const present = existsSync(dir) ? readdirSync(dir).filter((name) => MODULE_NAME.test(name)).sort() : []
+  const floors = new Map(required)
+  for (const [name] of required) {
+    if (!MODULE_NAME.test(name)) failures.push(`${name}: a required module's name must end in -vectors.mjs`)
+    else if (!present.includes(name)) failures.push(`${name}: required module missing from scripts/guards/vectors/ (deleted or renamed?); deleting a table's checker is deleted coverage`)
+  }
+  for (const name of present) {
+    const problems = importProblems(dir, name)
+    failures.push(...problems)
+    if (problems.length > 0) continue
+    let module
+    try {
+      module = await import(pathToFileURL(join(dir, name)).href)
+    } catch (error) {
+      failures.push(`${name}: could not be loaded: ${error instanceof Error ? error.message : String(error)}`)
+      continue
+    }
+    if (typeof module.verify !== 'function') { failures.push(`${name}: exports no verify() function`); continue }
+    if (!Number.isInteger(module.MINIMUM) || module.MINIMUM < 1) { failures.push(`${name}: exports no MINIMUM (the rows it must verify, at least 1)`); continue }
+    let result
+    try {
+      result = await module.verify()
+    } catch (error) {
+      failures.push(`${name}: verify() threw: ${error instanceof Error ? error.message : String(error)}`)
+      continue
+    }
+    failures.push(...result.failures.map((failure) => `${name}: ${failure}`))
+    const floor = Math.max(module.MINIMUM, floors.get(name) ?? 0)
+    if (!(result.rows >= floor)) failures.push(`${name}: verified ${String(result.rows)} rows, below the floor of ${String(floor)}. Rows are never removed`)
+    else lines.push(`${name}: ${String(result.rows)} rows${result.summary ? `, ${result.summary}` : ''}`)
+  }
+  return { failures, lines }
+}
+
+async function main() {
   const table = JSON.parse(readFileSync(TABLE, 'utf8'))
   const seed = Buffer.from(table.seed, 'hex')
   const failures = []
@@ -298,6 +398,9 @@ function main() {
   const secrets = checkSecretsVectors()
   failures.push(...secrets.failures)
 
+  const modules = await checkVectorModules()
+  failures.push(...modules.failures)
+
   if (failures.length > 0) {
     console.error('Golden vectors do NOT match the independent reference implementation:\n')
     for (const failure of failures) console.error(`  ${failure}\n`)
@@ -315,6 +418,7 @@ function main() {
       `${multiByte} multi-byte scopes, 2 curve orders (checked in derive.ts too); ` +
       `${secrets.count} secrets keys (checked in secret-seal.ts too).`
   )
+  for (const line of modules.lines) console.log(line)
 }
 
-main()
+if (isInvokedDirectly(import.meta.url)) await main()

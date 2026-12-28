@@ -4,6 +4,7 @@
 // reaches its own sub-state and nowhere else, and the page is told to redraw.
 import { describe, expect, it, vi } from 'vitest'
 import { SettingsState } from '../settings/state.js'
+import type { Web3sitesPart } from '../settings/web3sites/web3sites-part.js'
 import type { OrivonInternal } from '../shared/bridge.js'
 
 const REPLIES: Record<string, unknown> = {
@@ -29,14 +30,16 @@ async function loadedState (replies: Record<string, unknown> = REPLIES): Promise
 }
 
 describe('SettingsState dispatch', () => {
-  it('routes apps.changed to AppsState alone', async () => {
+  it('routes apps.changed to the Web3sites part alone', async () => {
     vi.useFakeTimers()
     const { state, fire } = await loadedState()
     const otherLoad = vi.spyOn(state.privacy, 'load')
+    const reload = vi.spyOn(state.part<Web3sitesPart>('web3sites'), 'fetch')
 
     fire('apps.changed')
     await vi.advanceTimersByTimeAsync(1000)
 
+    expect(reload).toHaveBeenCalledOnce()
     expect(otherLoad).not.toHaveBeenCalled()
     vi.useRealTimers()
   })
@@ -125,5 +128,29 @@ describe('SettingsState dispatch', () => {
     fire('settings.changed', { key: 'some.key', value: 42 })
 
     expect(state.value('some.key')).toBe(42)
+  })
+
+  it('reads the rows the profile holds when it loads, and again at integrations.changed alone', async () => {
+    const lists = [{ rows: [{ id: 'a', key: 'k', type: 'tunnel', name: 'First', builtIn: false, state: 'on', order: 0, isDefault: false, health: { status: 'working' }, privateWindows: true }], groups: [], gaps: [] }]
+    let at = 0
+    const replies = { ...REPLIES, integrations: undefined } as Record<string, unknown>
+    let handler: ((topic: string, payload: unknown) => void) | undefined
+    let reads = 0
+    const bridge = {
+      request: async (domain: string) => {
+        if (domain !== 'integrations') return replies[domain]
+        reads += 1
+        return { ...lists[0], rows: [{ ...lists[0]?.rows[0], name: at++ === 0 ? 'First' : 'Second' }] }
+      },
+      onEvent: (listener: (topic: string, payload: unknown) => void) => { handler = listener; return () => {} }
+    } as unknown as OrivonInternal
+    const state = new SettingsState(bridge)
+    await state.load()
+    await vi.waitFor(() => { expect(state.profile.words.names['tunnel']).toEqual(['First']) })
+    handler?.('settings.changed', { key: 'x', value: 1 })
+    expect(reads).toBe(1)
+    handler?.('integrations.changed', undefined)
+    await vi.waitFor(() => { expect(state.profile.words.names['tunnel']).toEqual(['Second']) })
+    expect(reads).toBe(2)
   })
 })

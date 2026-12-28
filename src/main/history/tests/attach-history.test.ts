@@ -1,5 +1,6 @@
 import { EventEmitter } from 'node:events'
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { ADDRESSES } from '../../../protocols/address.js'
 import type { WebContents } from 'electron'
 import { attachHistory, historyAddress } from '../attach-history.js'
 import type { HistoryService } from '../history-service.js'
@@ -27,6 +28,11 @@ describe('historyAddress', () => {
     expect(historyAddress('http://127.0.0.1:8080/')).toBe('http://127.0.0.1:8080/')
   })
 
+  it('keeps a name the bar shows with no scheme by its own URL, which opens it again', () => {
+    expect(historyAddress('https://vitalik.eth/blog?x=1#top')).toBe('https://vitalik.eth/blog?x=1#top')
+    expect(historyAddress('https://vitalik.eth/')).toBe('https://vitalik.eth/')
+  })
+
   it('keeps a local file by its path, as the page the person could open again', () => {
     expect(historyAddress('file:///home/x/notes/page.html?q=1#top')).toBe('file:///home/x/notes/page.html?q=1#top')
   })
@@ -35,6 +41,19 @@ describe('historyAddress', () => {
     for (const url of ['file://nas/share/page.html', 'file:////nas/share/page.html', 'about:blank', 'orivon://settings/', 'chrome-error://chromewebdata/', 'javascript:alert(1)', 'data:text/html,hi', 'blob:https://a.example/1', 'not a url', '']) {
       expect(historyAddress(url), url).toBeNull()
     }
+  })
+})
+
+describe('historyAddress for a scheme an integration claims', () => {
+  afterEach(() => { ADDRESSES.claimSchemes([]) })
+
+  it('keeps a page it serves under the address the person typed, as for a page of IPFS, for as long as the scheme is claimed', () => {
+    expect(historyAddress('https://hello.mynet.orivon/page?x=1#top')).toBe('https://hello.mynet.orivon/page?x=1#top')
+    ADDRESSES.claimSchemes([{ scheme: 'mynet', followsNames: false, by: { row: 'pmynet', name: 'My network' } }])
+    expect(historyAddress('https://hello.mynet.orivon/page?x=1#top')).toBe('mynet://hello/page?x=1#top')
+    expect(historyAddress('https://mynet.orivon/Hello/page')).toBe('mynet://Hello/page')
+    expect(historyAddress('mynet://hello/page')).toBe('mynet://hello/page')
+    expect(historyAddress('othernet://hello/page')).toBeNull()
   })
 })
 

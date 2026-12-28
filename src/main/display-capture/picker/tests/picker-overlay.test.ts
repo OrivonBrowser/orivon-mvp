@@ -167,6 +167,22 @@ describe('the picker overlay', () => {
       expect(r.close).toHaveBeenCalledTimes(1)
     })
 
+    it('starts the guard over when Share is pressed before it has passed, and tells the page', () => {
+      const r = rig()
+      const { view, id } = r.open()
+      const share = { type: 'share', id, card: view['cards'].tab[1]['id'], audio: false }
+      r.handler.request({ type: 'drawn', id })
+      r.clock.now += SHARE_GUARD_MS - 100
+      r.handler.request(share)
+      expect(r.sent).toContainEqual({ type: 'arm' })
+      r.clock.now += SHARE_GUARD_MS - 100
+      r.handler.request(share)
+      expect(r.store.get(id)?.settled).toBe(false)
+      r.clock.now += SHARE_GUARD_MS
+      r.handler.request(share)
+      expect(r.close).toHaveBeenCalledTimes(1)
+    })
+
     it('resolves with the tab, its label and tab audio only when the page asked and the person ticked it', async () => {
       for (const [asked, ticked, expected] of [[true, true, true], [true, false, false], [false, true, false]] as const) {
         const r = rig({ audio: asked })

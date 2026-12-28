@@ -13,10 +13,10 @@ function fakeDeps (over: Partial<ExtensionApiDeps> = {}) {
   const handlers = new Map<string, { run: (...a: any[]) => unknown, opts: Record<string, unknown> }>()
   const sendEvent = vi.fn()
   const host = {
-    getRouter: () => ({
-      apiHandler: () => (name: string, run: (...a: any[]) => unknown, opts: Record<string, unknown>) => { handlers.set(name, { run, opts }) },
-      sendEvent
-    })
+    router: {
+      handle: (name: string, run: (...a: any[]) => unknown, opts: Record<string, unknown>) => { handlers.set(name, { run, opts }) },
+      send: sendEvent
+    }
   }
   const deps: ExtensionApiDeps = {
     host: host as never,
@@ -113,11 +113,19 @@ describe('createApiContext: tab lookup', () => {
 })
 
 describe('createApiContext: canSee', () => {
+  const page = (url: string, loading?: string): never => ({ id: 1, mainFrame: { url }, getURL: () => loading ?? url }) as never
+
   it('canSee asks the host access of the tab current URL for that extension', () => {
     const ctx = createApiContext(fakeDeps().deps, MODULE)
-    expect(ctx.canSee(ID, { getURL: () => 'https://a.example/x', id: 1 } as never)).toBe(true)
-    expect(ctx.canSee(ID, { getURL: () => 'https://b.example/x', id: 1 } as never)).toBe(false)
-    expect(ctx.canSee('b'.repeat(32), { getURL: () => 'https://a.example/x', id: 1 } as never)).toBe(false)
+    expect(ctx.canSee(ID, page('https://a.example/x'))).toBe(true)
+    expect(ctx.canSee(ID, page('https://b.example/x'))).toBe(false)
+    expect(ctx.canSee('b'.repeat(32), page('https://a.example/x'))).toBe(false)
+  })
+
+  it('judges the document the tab holds, not the address it is still loading', () => {
+    const ctx = createApiContext(fakeDeps().deps, MODULE)
+    expect(ctx.canSee(ID, page('https://b.example/x', 'https://a.example/x'))).toBe(false)
+    expect(ctx.canSee(ID, page('https://a.example/x', 'https://b.example/x'))).toBe(true)
   })
 })
 

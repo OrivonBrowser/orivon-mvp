@@ -81,6 +81,19 @@ describe('the header line', () => {
     expect(readLogTail(path, 10)).toEqual([logHeader('abc123'), 'a', 'b', 'c', 'd'])
   })
 
+  it('can say what the run was after the run\'s id, and is still read as the header', () => {
+    const logs = join(dir, 'logs')
+    const run = 'orivon 0.4.2 (build 3f9a1c2d) | channel source | linux x64 6.8.0 | electron 44.7.0, chromium 142.0.7444.0 | not packaged | regular session | ORIVON_ switches ORIVON_PROFILE ORIVON_TELEMETRY ORIVON_DEV_ORIGINS'
+    expect(logHeader('abc123', run)).toBe(`--- Orivon log of run abc123 --- ${run}`)
+    const file = new LogFile(logs, logHeader('abc123', run))
+    file.append(['a', 'b', 'c', 'd'])
+    file.flush()
+    const path = join(logs, 'current.log')
+    expect(readFileSync(path, 'utf8').split('\n')[0]).toBe(logHeader('abc123', run))
+    expect(sessionOfLog(path)).toBe('abc123')
+    expect(readLogTail(path, 3)).toEqual([logHeader('abc123', run), 'c', 'd'])
+  })
+
   it('is absent from a file that has none', () => {
     writeFileSync(join(dir, 'x.log'), 'a\nb\n')
     expect(sessionOfLog(join(dir, 'x.log'))).toBeUndefined()

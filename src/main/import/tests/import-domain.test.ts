@@ -1,5 +1,7 @@
 import type { WebContents } from 'electron'
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { setProblemNoter } from '../../diagnostics/problem-hook.js'
+import type { NewProblem } from '../../diagnostics/problem-notes.js'
 import { importDomain } from '../import-domain.js'
 import type { ImportHost } from '../import-domain.js'
 import type { ImportResult, ImportSource } from '../import-types.js'
@@ -26,6 +28,7 @@ function setup (overrides: Partial<ImportHost> = {}) {
     run: vi.fn(async () => RESULT),
     runFile: vi.fn(async () => RESULT),
     openManager: vi.fn(),
+    openReport: vi.fn(),
     ...overrides
   }
   const domain = importDomain(host)
@@ -55,7 +58,7 @@ describe('the import domain', () => {
     const { call, host } = setup()
     const [, second] = await detected(call)
     expect(await call({ type: 'run', id: second, bookmarks: true, history: false })).toEqual({ result: RESULT })
-    expect(host.run).toHaveBeenCalledWith(SOURCES[1], { bookmarks: true, history: false })
+    expect(host.run).toHaveBeenCalledWith(SOURCES[1], { bookmarks: true, history: false }, expect.any(Function))
   })
 
   it('keeps an id meaning the same profile when another page detects again and the list changes', async () => {
@@ -67,7 +70,7 @@ describe('the import domain', () => {
     const [again] = await detected(call)
     expect(again).toBe(firefox)
     await call({ type: 'run', id: firefox, bookmarks: true, history: false })
-    expect(host.run).toHaveBeenCalledWith(SOURCES[1], { bookmarks: true, history: false })
+    expect(host.run).toHaveBeenCalledWith(SOURCES[1], { bookmarks: true, history: false }, expect.any(Function))
   })
 
   it('gives different ids to each run of the browser, so one cannot be guessed from another', async () => {
@@ -80,7 +83,7 @@ describe('the import domain', () => {
     const { call, host } = setup({ historyOn: () => false })
     const [first] = await detected(call)
     await call({ type: 'run', id: first, bookmarks: true, history: true })
-    expect(host.run).toHaveBeenCalledWith(SOURCES[0], { bookmarks: true, history: false })
+    expect(host.run).toHaveBeenCalledWith(SOURCES[0], { bookmarks: true, history: false }, expect.any(Function))
     expect(await call({ type: 'run', id: first, bookmarks: false, history: true })).toBeUndefined()
   })
 
@@ -134,12 +137,64 @@ describe('the import domain', () => {
 
   it('reads nothing and answers the same to every request in a private window', async () => {
     const { call, host } = setup({ isPrivate: true })
-    for (const command of [{ type: 'detect' }, { type: 'run', id: '0', bookmarks: true, history: true }, { type: 'runHtml' }, { type: 'open', target: 'bookmarks' }, undefined, { type: 'nothing' }]) {
+    for (const command of [{ type: 'detect' }, { type: 'run', id: '0', bookmarks: true, history: true }, { type: 'runHtml' }, { type: 'open', target: 'bookmarks' }, { type: 'report' }, undefined, { type: 'nothing' }]) {
       expect(await call(command)).toEqual({ private: true })
     }
     expect(host.detect).not.toHaveBeenCalled()
     expect(host.run).not.toHaveBeenCalled()
     expect(host.runFile).not.toHaveBeenCalled()
     expect(host.openManager).not.toHaveBeenCalled()
+    expect(host.openReport).not.toHaveBeenCalled()
+  })
+})
+
+describe('a profile or a file that could not be read', () => {
+  afterEach(() => { setProblemNoter(() => undefined) })
+
+  const noting = (): NewProblem[] => {
+    const noted: NewProblem[] = []
+    setProblemNoter((problem) => { noted.push(problem); return `${String(noted.length).padStart(16, '0')}` })
+    return noted
+  }
+
+  it('is noted in area import with the words the page shows, a code and the error as detail', async () => {
+    const noted = noting()
+    const { call } = setup({ run: async (_source, _what, unreadable) => { unreadable(new Error('database disk image is malformed')); return { ...RESULT, error: 'unreadable' } } })
+    const [first] = await detected(call)
+    await call({ type: 'run', id: first, bookmarks: true, history: true })
+    expect(noted).toHaveLength(1)
+    expect(noted[0]).toMatchObject({ area: 'import', summary: 'This profile could not be read.', code: 'unreadable' })
+    expect(noted[0]?.detail).toContain('database disk image is malformed')
+    expect(JSON.stringify(noted)).not.toContain('/secret')
+  })
+
+  it('says it is a file, for a file', async () => {
+    const noted = noting()
+    const { call } = setup({ runFile: async (_contents, unreadable) => { unreadable('no text'); return { ...RESULT, error: 'unreadable' } } })
+    await call({ type: 'runHtml' })
+    expect(noted).toMatchObject([{ area: 'import', summary: 'This file could not be read.', code: 'unreadable', detail: 'no text' }])
+  })
+
+  it('opens the report at the note main made, and the page names none', async () => {
+    noting()
+    const { call, host } = setup({ run: async (_source, _what, unreadable) => { unreadable(new Error('x')); return { ...RESULT, error: 'unreadable' } } })
+    const [first] = await detected(call)
+    await call({ type: 'run', id: first, bookmarks: true, history: true })
+    expect(await call({ type: 'report', problem: 'ffffffffffffffff', path: '/problem/ffffffffffffffff' })).toEqual({ ok: true })
+    expect(host.openReport).toHaveBeenCalledExactlyOnceWith(expect.anything(), '0000000000000001')
+  })
+
+  it('leaves no note to open once a later import went through, or before any failed', async () => {
+    noting()
+    let fail = true
+    const { call, host } = setup({ run: async (_source, _what, unreadable) => { if (fail) unreadable(new Error('x')); return RESULT } })
+    await call({ type: 'report' })
+    expect(host.openReport).toHaveBeenLastCalledWith(expect.anything(), undefined)
+    const [first] = await detected(call)
+    await call({ type: 'run', id: first, bookmarks: true, history: true })
+    fail = false
+    await call({ type: 'run', id: first, bookmarks: true, history: true })
+    await call({ type: 'report' })
+    expect(host.openReport).toHaveBeenLastCalledWith(expect.anything(), undefined)
   })
 })

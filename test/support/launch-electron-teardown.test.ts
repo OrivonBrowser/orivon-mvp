@@ -49,6 +49,7 @@ import {
   collectProcessTree,
   findLiveElectronPids,
   killProcessTree,
+  largerThanScreenDefault,
   launchElectron,
   noFocusDefault,
   profileDirOf,
@@ -233,6 +234,14 @@ describe('noFocusDefault', () => {
     expect(noFocusDefault('win32', { CI: 'true' })).toBe('1')
     expect(noFocusDefault('darwin', {})).toBe('1')
     expect(noFocusDefault('darwin', { CI: 'true' })).toBe('0')
+  })
+})
+
+describe('largerThanScreenDefault', () => {
+  it('lets the window pass the screen on macOS, where AppKit would cut it to the visible frame, and sets nothing elsewhere', () => {
+    expect(largerThanScreenDefault('darwin')).toBe('1')
+    expect(largerThanScreenDefault('linux')).toBeUndefined()
+    expect(largerThanScreenDefault('win32')).toBeUndefined()
   })
 })
 

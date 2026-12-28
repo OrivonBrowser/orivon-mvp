@@ -1,13 +1,22 @@
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ShellWindow } from '../../shell/window-registry.js'
 import { copyLinkCommand, copyWebLinkCommand, emailLinkCommand } from '../share-commands.js'
 import type { ShareDeps } from '../share-commands.js'
+import { GATEWAY_TABLE } from '../../name-gateways/gateway-table.js'
+import { claimIpfsWithLinks, releaseIpfsLinks } from './ipfs-links.test-helpers.js'
+// The gateways in force for this file: the two a name resolver of `.eth` lists.
+GATEWAY_TABLE.set([{ host: 'eth.limo', namespace: '.eth' }, { host: 'eth.link', namespace: '.eth' }])
+// A tab shown as `ipfs://` has an address to share while the IPFS package's claim is in the address table, and a web link while the link hosts it declares are in force.
+beforeEach(() => { claimIpfsWithLinks() })
+afterEach(() => { releaseIpfsLinks() })
 
 const tabs = [
   { id: 'a', url: 'https://one.example/', displayUrl: 'https://one.example/', title: 'One', isNewTab: false, isInternal: false },
   { id: 'b', url: 'https://two.example/x', displayUrl: 'https://two.example/x', title: 'Two & more', isNewTab: false, isInternal: false },
   { id: 'd', url: 'https://vitalik.eth/blog', displayUrl: 'ipfs://vitalik.eth/blog?a=1#x', title: 'Vitalik', isNewTab: false, isInternal: false },
-  { id: 'c', url: 'orivon://settings', displayUrl: 'orivon://settings', title: 'Settings', isNewTab: false, isInternal: true }
+  { id: 'c', url: 'orivon://settings', displayUrl: 'orivon://settings', title: 'Settings', isNewTab: false, isInternal: true },
+  // The bar names the address a typed search is loading (a name no source was tried for, so shown with no scheme) over the page the tab holds.
+  { id: 'p', url: 'https://held.example/page', displayUrl: 'engine.example.eth/#/search?q=cats', title: 'engine.example.eth', isNewTab: false, isInternal: false, addressPending: true }
 ]
 
 function setup (active: string, over: Partial<ShareDeps> = {}): { window: ShellWindow, deps: ShareDeps & { writeClipboard: ReturnType<typeof vi.fn>, confirm: ReturnType<typeof vi.fn>, openExternal: ReturnType<typeof vi.fn> }, toasts: () => string[] } {
@@ -146,5 +155,23 @@ describe('Email link', () => {
     await expect(emailLinkCommand(window, deps)).resolves.toBeUndefined()
     expect(toasts()).toEqual(['mailFailed'])
     log.mockRestore()
+  })
+})
+
+describe('the share commands while the bar names an address still loading', () => {
+  it('copy nothing: the page the tab holds is not the address the bar names', async () => {
+    const { window, deps, toasts } = setup('p')
+    await copyLinkCommand(window, deps)
+    await copyWebLinkCommand(window, deps)
+    expect(deps.writeClipboard).not.toHaveBeenCalled()
+    expect(toasts()).toEqual(['noAddress', 'noWebLink'])
+  })
+
+  it('start no email about the page the tab holds, and ask nothing', async () => {
+    const { window, deps, toasts } = setup('a')
+    await emailLinkCommand(window, deps, 'p')
+    expect(deps.confirm).not.toHaveBeenCalled()
+    expect(deps.openExternal).not.toHaveBeenCalled()
+    expect(toasts()).toEqual(['noAddress'])
   })
 })

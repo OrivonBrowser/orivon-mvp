@@ -5,8 +5,9 @@
   gateway is scheduled by its own recent health rather than tried in a fixed order, a name a
   re-prove fails keeps serving its last proven root for a while, one bad light-client refresh no
   longer un-syncs the client, and a gateway a resolver appears to be lying about may be reached
-  directly at an address confirmed over DNS-over-HTTPS (both amendments are at the end). One
-  part is *provisional*, named in the Decision.
+  directly at an address confirmed over DNS-over-HTTPS. **Amended 2026-10-27**: a name may also
+  load from a web server its owner named in a record, fetched and served by the verifier (the
+  amendments are at the end). One part is *provisional*, named in the Decision.
 - **Date:** 2026-09-24
 - **Type:** architecture / security
 - **Decided by:** owner, for what a `.eth` name loads as and how its trust is shown
@@ -83,7 +84,8 @@ gateway, or the name service, would decide what the page is.
 
 **A text record carrying the bundle root, as DDOC's anchor.** It would let a `.eth` name anchor an
 app hosted on HTTPS, which needs a way to load a `.eth` name from HTTPS at all. This build loads
-`.eth` names from IPFS only, where the contenthash already anchors everything.
+`.eth` names from IPFS only, where the contenthash already anchors everything. *(Amended
+2026-10-27, below: a name may load from its server record, and `content.ddoc` is that anchor.)*
 
 ## Reasoning
 
@@ -239,6 +241,56 @@ What remains:
   mid-run is not noticed until the next restart.
 - **If the same resolver that lies about a gateway's address also lies about the DNS-over-HTTPS
   endpoints themselves**, this amendment has nothing left to fall back to.
+
+## Amendment, 2026-10-27: a name may also load from its server record, fetched and served by the verifier
+
+A `.eth` name that carries a `content.https` or a `content.http` text record (the records ADR-0146
+"A name loads from several records, in the order the person sets" defines) loads from that web
+server. The origin does not change: the page is `https://<name>.eth`, served by the verifier on
+loopback exactly as an IPFS-backed name is, so the permission model applies unchanged.
+
+**The verifier reads the server, the page never does.** Each file is one `GET` the verifier makes
+from the utility process, with none of the page's headers: no `Cookie`, no `Origin`, no `Referer`,
+no `Upgrade`. A `Set-Cookie` the server sends is dropped. Only `GET` and `HEAD` are served to the
+page; any other method is a 405, and a request that carries `Upgrade` is refused before any file is
+opened, so a page cannot open a WebSocket to its name and a record's server cannot be made to
+upgrade anything. The site is static: what needs a cookie, a `POST` or a socket does not work
+from a record, and says so.
+
+**The record's URL passes a fence before anything is asked.** It is the scheme of its row (`https`
+on port 443, `http` on port 80), without credentials, never a name that means something only on a
+local network, and every address it resolves to is public unicast. With no proxy the request is
+dialled at the address that was checked, by a client of its own (a separate instance, so the
+CCIP-Read and gateway ones keep refusing plain `http`); with a proxy it goes by name through it;
+for a website in a tunnel profile it goes through that tunnel and the far end resolves the name. A
+redirect is followed only within the record's own origin. A test build may let a record name a
+server on this computer, only with the setting for it and the permission for fixtures both on.
+
+**What the page is.** Without `content.ddoc` the bytes are unchecked: the name is Website Level 1
+and wears the Web2 mark, and the loader treats it as a hosted site (it has no content address, so
+the server sends no validator and no caching, and a request pinned to a content root is answered
+409, the name having moved). With a `content.ddoc` record that anchors a tree, DDOC checks every
+file, read whole, against its leaf before a byte is served; a file that fails is refused and DDOC
+reports `failed`; the tree's hash is the content root, so the validator and the offline copy work
+as for any DDOC site. That is the anchor the text-record alternative above described, now taken.
+
+**`http` is the person's choice.** The `http` row is Off by default. Turned on, what it serves wears
+the red Unprotected mark on the shield, the address pill and the Web3 Score page, because plain
+`http` bytes can be changed by anyone on the path and are given a secure origin that holds the
+name's storage and grants. The mark and the default are the mitigation built here; the hold that
+asks again before a load that is not checked inherits broad grants is *provisional* and is built
+separately, and this amendment does not settle it. Until it is, an `http` record is not safe to
+ship: nothing is released between the two.
+
+What remains:
+- **A server can serve different bytes to the verifier than to anyone else**, and can change them
+  between visits. Level 1 says so; only `content.ddoc` removes it.
+- **A name's later resolver answer is not pinned while a proxy applies**, as for CCIP-Read: the
+  proxy resolves it. That window is the one a proxy always has.
+- **A record's server sees the person's requests** (which files, when, from which address), the
+  same exposure a gateway has. `docs/privacy/outbound-requests.md` lists it.
+- **`http` through a tunnel profile fails closed** in a build whose routed fetch takes `https`
+  alone, rather than leaving the tunnel.
 
 ## Reversibility
 

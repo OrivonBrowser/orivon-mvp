@@ -8,6 +8,10 @@ import { PopupBlocks } from '../popup-blocks.js'
 import { createPopupsBubble, popupsBlockedOverlay } from '../popups-overlay.js'
 import { SiteSettingsStore } from '../site-settings-store.js'
 
+const leaveForOpen = vi.fn()
+const chooseLeave = vi.fn()
+vi.mock('../../shell/leaving-route.js', () => ({ leaveForOpen: (...args: unknown[]) => leaveForOpen(...args), chooseLeave: (...args: unknown[]) => chooseLeave(...args) }))
+
 const SITE = 'https://news.example'
 
 class FakeTab extends EventEmitter {
@@ -20,11 +24,16 @@ function rig (options: { blocked?: string[], defaultAllows?: boolean, choice?: '
   const other = new FakeTab('https://other.example/')
   let activeTabId: string | null = 't1'
   const createTab = vi.fn()
+  const openBlobTab = vi.fn()
+  leaveForOpen.mockReset()
+  chooseLeave.mockReset()
   const window = {
     tabs: {
       getState: () => ({ activeTabId }),
       liveWebContents: (id: string) => id === 't1' ? tab : id === 't2' ? other : undefined,
       activeTunnelChoice: () => options.choice,
+      record: () => ({ tunnelChoice: options.choice, partition: 'persist:p' }),
+      openBlobTab,
       createTab
     }
   } as unknown as ShellWindow
@@ -35,7 +44,7 @@ function rig (options: { blocked?: string[], defaultAllows?: boolean, choice?: '
   const blocks = new PopupBlocks<WebContents>()
   for (const url of options.blocked ?? ['https://ads.example/1', 'https://ads.example/2']) blocks.add(tab as unknown as WebContents, url)
   const handler = createPopupsBubble({ window, services, close, send: vi.fn() } as unknown as OverlayWindow, blocks)
-  return { tab, handler, store, close, run, createTab, blocks, setActive: (id: string | null) => { activeTabId = id } }
+  return { tab, handler, store, close, run, createTab, openBlobTab, blocks, setActive: (id: string | null) => { activeTabId = id } }
 }
 
 describe('the popups-blocked overlay', () => {
@@ -171,6 +180,39 @@ describe('the popups-blocked overlay', () => {
       r.handler.request({ type: 'settings' })
       if (commandById('siteSettings.open')?.pending === true) expect(r.run).not.toHaveBeenCalled()
       else expect(r.run).toHaveBeenCalledWith('siteSettings.open', expect.anything())
+    })
+  })
+
+  describe('a page whose open has to be asked about', () => {
+    const settle = async (): Promise<void> => { await new Promise((resolve) => setImmediate(resolve)) }
+
+    async function open (choice: object): Promise<ReturnType<typeof rig>> {
+      const r = rig()
+      leaveForOpen.mockReturnValue({ kind: 'website', origin: 'https://ads.example', app: SITE })
+      chooseLeave.mockResolvedValue(choice)
+      r.handler.show?.(undefined)
+      r.handler.request({ type: 'open', index: 0 })
+      expect(r.createTab).not.toHaveBeenCalled()
+      await settle()
+      return r
+    }
+
+    it('asks, and opens nothing on Cancel', async () => {
+      const r = await open({ kind: 'cancel' })
+      expect(chooseLeave).toHaveBeenCalledWith(r.tab, { kind: 'website', origin: 'https://ads.example', app: SITE })
+      expect(r.createTab).not.toHaveBeenCalled()
+      expect(r.openBlobTab).not.toHaveBeenCalled()
+    })
+
+    it('opens it in the temporary routed session on "through my tunnel"', async () => {
+      const r = await open({ kind: 'website', partition: 'orivon-route-tab-1' })
+      expect(r.openBlobTab).toHaveBeenCalledWith('https://ads.example/2', 'orivon-route-tab-1', true, undefined, undefined)
+      expect(r.createTab).not.toHaveBeenCalled()
+    })
+
+    it('opens it in an ordinary tab on "directly"', async () => {
+      const r = await open({ kind: 'direct' })
+      expect(r.createTab).toHaveBeenCalledWith('https://ads.example/2', true, undefined, undefined)
     })
   })
 

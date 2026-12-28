@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { OverlayHandler, OverlayWindow } from '../../overlays/overlay-types.js'
-import { chooserOverlayFor } from '../chooser-overlay.js'
+import { CHOOSE_GUARD_MS, chooserOverlayFor } from '../chooser-overlay.js'
 import { ChooserStore, MAX_ITEMS } from '../chooser-store.js'
 import type { ChooserSpec, ChooserView } from '../chooser-store.js'
 
@@ -9,14 +9,22 @@ const SPEC: ChooserSpec = {
   items: [{ id: '0', title: 'Alice', sub: 'Issued by CA', meta: 'Expires 1 Jan' }, { id: '1', title: 'Bob' }]
 }
 
-function setup (): { store: ChooserStore, handler: OverlayHandler, window: object, close: ReturnType<typeof vi.fn>, state: { active: string } } {
+function setup (): { store: ChooserStore, handler: OverlayHandler, window: object, close: ReturnType<typeof vi.fn>, state: { active: string }, clock: { now: number }, open: (id: string) => ChooserView } {
   let n = 0
+  const clock = { now: 0 }
   const store = new ChooserStore(() => `q${String(++n)}`)
   const state = { active: 't1' }
   const window = { tabs: { getState: () => ({ activeTabId: state.active }) } }
   const close = vi.fn()
-  const handler = chooserOverlayFor(store).attach({ window, services: {}, send: vi.fn(), close } as unknown as OverlayWindow)
-  return { store, handler, window, close, state }
+  const handler = chooserOverlayFor(store, () => clock.now).attach({ window, services: {}, send: vi.fn(), close } as unknown as OverlayWindow)
+  // Shown, drawn by the page, and left long enough that the person can answer.
+  const open = (id: string): ChooserView => {
+    const view = handler.show?.({ id }) as ChooserView
+    handler.request({ type: 'drawn', id })
+    clock.now += CHOOSE_GUARD_MS
+    return view
+  }
+  return { store, handler, window, close, state, clock, open }
 }
 
 describe('ChooserStore', () => {
@@ -81,7 +89,7 @@ describe('the chooser overlay', () => {
   it('takes back only an id that was offered, and closes', async () => {
     const s = setup()
     const { answer } = s.store.add(s.window, 't1', SPEC)
-    s.handler.show?.({ id: 'q1' })
+    s.open('q1')
     s.handler.request({ type: 'choose', id: 'q1', item: '7' })
     expect(s.close).not.toHaveBeenCalled()
     s.handler.request({ type: 'choose', id: 'q1', item: '1' })
@@ -105,12 +113,78 @@ describe('the chooser overlay', () => {
     const s = setup()
     const first = s.store.add(s.window, 't1', SPEC)
     const second = s.store.add(s.window, 't1', SPEC)
-    s.handler.show?.({ id: 'q1' })
+    s.open('q1')
     s.handler.request({ type: 'choose', id: 'q1', item: '0' })
     expect(await first.answer).toBe('0')
     // The second is shown next by the slot, which calls show again with its own id.
-    expect((s.handler.show?.({ id: 'q2' }) as ChooserView).id).toBe('q2')
+    expect((s.open('q2')).id).toBe('q2')
     s.handler.request({ type: 'cancel', id: 'q2' })
     expect(await second.answer).toBeNull()
+  })
+})
+
+const key = (name: string): Parameters<NonNullable<OverlayHandler['key']>>[0] => ({ key: name, isAutoRepeat: false }) as Parameters<NonNullable<OverlayHandler['key']>>[0]
+
+describe('the chooser overlay, before the person can have read it', () => {
+  const choose = (s: ReturnType<typeof setup>): void => { s.handler.request({ type: 'choose', id: 'q1', item: '0' }) }
+  const asked = (): ReturnType<typeof setup> => {
+    const s = setup()
+    s.store.add(s.window, 't1', SPEC)
+    s.handler.show?.({ id: 'q1' })
+    return s
+  }
+
+  it('ignores a choice until the page has drawn the sheet and the wait has passed', () => {
+    const s = asked()
+    s.clock.now = 10_000
+    choose(s)
+    expect(s.close).not.toHaveBeenCalled()
+    s.handler.request({ type: 'drawn', id: 'q1' })
+    s.clock.now += CHOOSE_GUARD_MS - 1
+    choose(s)
+    expect(s.close).not.toHaveBeenCalled()
+    s.clock.now += 1
+    choose(s)
+    expect(s.close).toHaveBeenCalledOnce()
+  })
+
+  it('waits for the keyboard to be quiet, so keys pressed at the page do not choose', () => {
+    const s = asked()
+    s.handler.request({ type: 'drawn', id: 'q1' })
+    s.clock.now = CHOOSE_GUARD_MS - 100
+    s.handler.key?.(key('ArrowDown'))
+    s.clock.now = CHOOSE_GUARD_MS
+    s.handler.key?.(key('Enter'))
+    choose(s)
+    expect(s.close).not.toHaveBeenCalled()
+  })
+
+  it('lets a person who has waited pick with the arrows and Enter at once', () => {
+    const s = asked()
+    s.handler.request({ type: 'drawn', id: 'q1' })
+    s.clock.now = CHOOSE_GUARD_MS
+    s.handler.key?.(key('ArrowDown'))
+    s.clock.now += 50
+    s.handler.key?.(key('Enter'))
+    choose(s)
+    expect(s.close).toHaveBeenCalledOnce()
+  })
+
+  it('waits again when the window comes back in front of the person, since a press may be on its way', () => {
+    const s = asked()
+    s.handler.request({ type: 'drawn', id: 'q1' })
+    s.clock.now = CHOOSE_GUARD_MS * 3
+    s.handler.moved?.()
+    choose(s)
+    expect(s.close).not.toHaveBeenCalled()
+    s.clock.now += CHOOSE_GUARD_MS
+    choose(s)
+    expect(s.close).toHaveBeenCalledOnce()
+  })
+
+  it('takes a cancel at once', () => {
+    const s = asked()
+    s.handler.request({ type: 'cancel', id: 'q1' })
+    expect(s.close).toHaveBeenCalledOnce()
   })
 })

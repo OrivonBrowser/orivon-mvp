@@ -70,6 +70,11 @@ export interface RouteBrokerOptions {
    * proxy. Omitted, no app is routed.
    */
   readonly routeFor?: RouteFor
+  /**
+   * Read at each connection or datagram to a port of this machine itself (never through a route): false refuses it. Only a host instance's net carries one, so that
+   * an instance on one route never reaches a loopback listener that an instance on another route holds. Omitted, every port may be reached as before.
+   */
+  readonly loopbackGate?: (port: number) => boolean
 }
 
 /**

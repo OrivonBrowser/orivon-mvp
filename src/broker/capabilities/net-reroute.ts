@@ -3,6 +3,7 @@
 // opened on the route before is closed then (`HandleTable.dropRerouted`), and what is still being opened is refused.
 
 import { fail } from '../errors.js'
+import { integrationOfHost } from '../policy/principal.js'
 import type { CallWay, Route, RouteFor } from '../route/provider.js'
 
 export interface OpenedOn {
@@ -14,8 +15,12 @@ export interface OpenedOn {
   readonly endsWithRoute?: boolean
 }
 
-/** Whether what was opened as `opened` is still on the route its call would take now. */
-export function sameWay (routeFor: RouteFor | undefined, { key, way, route, endsWithRoute = false }: OpenedOn): () => boolean {
+/**
+ * Whether what was opened as `opened` is still on the route its call would take now, told by the route's provider. Undefined for
+ * the host of an integration, which is no page: what moves its route ends its sockets (`Broker.revokeIntegrations`).
+ */
+export function sameWay (routeFor: RouteFor | undefined, { key, way, route, endsWithRoute = false }: OpenedOn): (() => boolean) | undefined {
+  if (integrationOfHost(key) !== null) return undefined
   return () => {
     const now = routeFor?.(key, way)
     return now === undefined ? route === undefined || !endsWithRoute : now.provider === route?.provider

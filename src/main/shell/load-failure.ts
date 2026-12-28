@@ -2,6 +2,7 @@
 // does not resolve, a refused connection). Chromium commits that page under the address that failed, so its URL reads as
 // a live https site: the lock must not be drawn for it.
 import type { WebContents } from 'electron'
+import { loadFailureLine } from './tab-log-lines.js'
 
 /** A navigation that was cancelled (by a newer one, or by the person) is not a failure of the page. */
 const ERR_ABORTED = -3
@@ -21,8 +22,9 @@ export function loadFailed (contents: WebContents | undefined): boolean {
 }
 
 /** Follows `contents`. `changed` runs when a failure is recorded, so the state that reads it is pushed again. The flag
- * stays until a later navigation commits: nothing between a failure and then redraws a lock over the error page. */
-export function watchLoadFailure (contents: WebContents, changed: () => void): void {
+ * stays until a later navigation commits: nothing between a failure and then redraws a lock over the error page. Each
+ * failure is also one line of main's log, with the address reduced to its origin, or to none in a private window. */
+export function watchLoadFailure (contents: WebContents, changed: () => void, privateWindow: () => boolean = () => false): void {
   const state: Tracking = { started: 0, failedAt: null }
   tracking.set(contents, state)
   contents.on('did-start-navigation', (details) => {
@@ -30,8 +32,9 @@ export function watchLoadFailure (contents: WebContents, changed: () => void): v
   })
   // Not `did-fail-load`: Electron emits that for a page that showed and then lost its connection as well, which keeps
   // the page, and the lock it was loaded under.
-  contents.on('did-fail-provisional-load', (_event, errorCode, _description, _url, isMainFrame) => {
+  contents.on('did-fail-provisional-load', (_event, errorCode, description, url, isMainFrame) => {
     if (!isMainFrame || errorCode === ERR_ABORTED) return
+    console.warn(loadFailureLine(errorCode, description, url, privateWindow()))
     state.failedAt = state.started
     changed()
   })

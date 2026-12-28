@@ -3,12 +3,13 @@
 // is kept through a read that failed or a check that got no answer. Driven on a fake clock over a model of the two sessions' answers.
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { ANSWER_EVERY_MS, FAILS_FOR_GOOD, RETRY_AFTER_MS, PROBE_FRESH_MS, READ_EVERY_MS, START_BOUND_MS } from '../proxy-mirror.js'
+import { NAME_ROUTER } from '../../../../protocols/name-router.js'
+import { ANSWERS_QUIET_MS, ANSWER_EVERY_MS, PROBE_FRESH_MS, READ_EVERY_MS, START_BOUND_MS } from '../proxy-mirror.js'
 import type { MirrorPass, ProxyMirror } from '../proxy-mirror.js'
 import type { SystemSettings } from '../settings-source.js'
-import { nothingTold } from '../mirror-status.js'
 import { namesVerifierHost } from '../../verifier-name-guard.js'
-import { MANUAL, MOVED, EDITED, PAST_A_CALL_MS, answer, setup } from './mirror-world.test-helpers.js'
+import { setSystemProxyProbe, systemProxyAppliesNow, systemProxyChanged } from '../../system-proxy.js'
+import { answer, EDITED, MANUAL, MOVED, PAST_A_CALL_MS, setup } from './proxy-mirror.test-helpers.js'
 
 beforeEach(() => { vi.useFakeTimers() })
 afterEach(() => { vi.useRealTimers() })
@@ -26,9 +27,21 @@ describe('a computer whose settings cannot be read yet, or a window held to a tu
       expect(mirror.status()).toMatchObject({ state: 'system', reason: options.read === false ? 'no-reader' : 'held' })
     }
   })
+
+  it('reads them for a held window\'s one question, and applies nothing', async () => {
+    const { mirror, world } = setup({ held: true })
+    await mirror.start()
+    expect(await mirror.look()).toMatchObject({ mode: world.settings.kind, reason: 'held' })
+    expect(world.applied).toBe(0)
+    expect(mirror.status()).toMatchObject({ mode: 'unknown', reason: 'held' })
+    expect(await setup().mirror.look()).toBeUndefined()
+  })
 })
 
 describe('a manual proxy', () => {
+  beforeEach(() => { NAME_ROUTER.setGroups([{ key: 'eth', rows: [{ kind: 'integration', id: 'ens', state: 'on' }] }]) })
+  afterEach(() => { NAME_ROUTER.setGroups([]) })
+
   it('asks neither session about a name the verifier serves, though the system\'s exceptions cover it: the system\'s own session would hand the name to a script', async () => {
     const covering: SystemSettings = { ...MANUAL, exceptions: ['localhost', '*.eth', '.eth.', '*.ipfs.orivon', 'name.eth', '*.corp.test'] }
     const { mirror, world } = setup({ settings: covering })
@@ -40,13 +53,12 @@ describe('a manual proxy', () => {
     mirror.stop()
   })
 
-  it('is copied, with the exceptions and the routed names, once the copy answers as Chromium does', async () => {
+  it('is copied, with the exceptions and no rule for a name on the integration path, once the copy answers as Chromium does', async () => {
     const { mirror, world } = setup()
     await mirror.start()
     expect(mirror.config()).toMatchObject({ mode: 'fixed_servers', proxyRules: 'http=proxy.test:3128;https=proxy.test:3128' })
     expect(mirror.config().proxyBypassRules).toContain('*.corp.test')
-    expect(mirror.config().proxyBypassRules).toContain('*.eth')
-    expect(mirror.config().proxyBypassRules).toContain('*.eth.')
+    expect(mirror.config().proxyBypassRules).not.toContain('eth')
     expect(world.applied).toBe(1)
     expect(mirror.status()).toEqual({ source: 'gnome', mode: 'manual', state: 'mirrored', reason: 'copied' })
     mirror.stop()
@@ -67,7 +79,8 @@ describe('a manual proxy', () => {
     expect(world.applied).toBe(0)
     expect(mirror.config()).toEqual({ mode: 'system' })
     expect(mirror.status()).toEqual({ source: 'gnome', mode: 'manual', state: 'system', reason: 'disagrees', codeFree: true })
-    expect(lines).toEqual(['[route] system proxy: left to the system (gnome, manual, disagrees)'])
+    expect(lines.filter((line) => !line.startsWith('[route] check differs'))).toEqual(['[route] system proxy: left to the system (gnome, manual, disagrees)'])
+    expect(lines.filter((line) => line.startsWith('[route] check differs (gnome, manual, plain copy'))).toHaveLength(2)
     mirror.stop()
   })
 
@@ -504,6 +517,68 @@ describe('the probe: whether Chromium answers DIRECT for ordinary addresses wher
     mirror.stop()
   })
 
+  it('is told to whoever reads the system\'s answer about a proxy when it changes with nothing to apply: none to detect, then the probe going from DIRECT to a proxy', async () => {
+    let says = 'DIRECT'
+    const question = vi.fn(async () => says)
+    setSystemProxyProbe(question)
+    const { mirror, world } = setup({ settings: { kind: 'none' }, changed: () => { systemProxyChanged() } })
+    try {
+      systemProxyAppliesNow()
+      await vi.advanceTimersByTimeAsync(0)
+      await mirror.start()
+      await vi.advanceTimersByTimeAsync(0)
+      const asked = question.mock.calls.length
+      expect(systemProxyAppliesNow(), 'no proxy, and nothing to apply').toBe(false)
+      const applied = world.applied
+
+      world.settings = DETECTING
+      world.truth = DETECTING
+      await mirror.refresh()
+      await vi.advanceTimersByTimeAsync(0)
+      expect(question.mock.calls.length, 'the settings now say to look for a script: the answer is asked again').toBe(asked + 1)
+
+      says = 'PROXY wpad.test:3128'
+      world.systemSays = () => says
+      await mirror.refresh()
+      await vi.advanceTimersByTimeAsync(0)
+      expect(question.mock.calls.length, 'the probe went from DIRECT to a proxy: asked again').toBe(asked + 2)
+      expect(systemProxyAppliesNow(), 'the proxy is read before any socket opens').toBe(true)
+      expect(world.applied, 'the sessions stay on the system\'s config throughout').toBe(applied)
+    } finally {
+      mirror.stop()
+      setSystemProxyProbe(undefined)
+    }
+  })
+
+  it('is told once each time the answer of Chromium moves while everything a pass reads stays the same: none to detect, the answer going from DIRECT to a proxy, on to another, and back to the first', async () => {
+    const changed = vi.fn()
+    const { mirror, world } = setup({ settings: { kind: 'none' }, changed })
+    await mirror.start()
+    await vi.advanceTimersByTimeAsync(0)
+    const told = changed.mock.calls.length
+    const applied = world.applied
+
+    world.systemSays = () => 'PROXY wpad.test:3128'
+    await vi.advanceTimersByTimeAsync(ANSWER_EVERY_MS)
+    expect(changed, 'the answer went from DIRECT to a proxy with the inputs the same: told').toHaveBeenCalledTimes(told + 1)
+    await vi.advanceTimersByTimeAsync(ANSWER_EVERY_MS * 10)
+    expect(changed, 'the same answer is told once, however many questions and reads follow').toHaveBeenCalledTimes(told + 1)
+
+    world.systemSays = () => 'PROXY other.test:3128'
+    await vi.advanceTimersByTimeAsync(ANSWERS_QUIET_MS)
+    expect(changed, 'another answer is told once more').toHaveBeenCalledTimes(told + 2)
+    await vi.advanceTimersByTimeAsync(ANSWERS_QUIET_MS)
+    expect(changed).toHaveBeenCalledTimes(told + 2)
+
+    world.systemSays = () => 'PROXY wpad.test:3128'
+    await vi.advanceTimersByTimeAsync(ANSWERS_QUIET_MS)
+    expect(changed, 'an answer that comes back to an earlier one moved again: told once more').toHaveBeenCalledTimes(told + 3)
+    await vi.advanceTimersByTimeAsync(ANSWERS_QUIET_MS)
+    expect(changed).toHaveBeenCalledTimes(told + 3)
+    expect(world.applied, 'the sessions stay on the system\'s config throughout').toBe(applied)
+    mirror.stop()
+  })
+
   it('is not part of the status for any settings but detection', async () => {
     const { mirror } = setup()
     await mirror.start()
@@ -596,99 +671,20 @@ describe('a listener of the passes', () => {
   })
 })
 
-describe('a read that failed or was late', () => {
-  const DETECT: SystemSettings = { kind: 'detect' }
-  const UNREADABLE: SystemSettings = { kind: 'unreadable' }
+describe('a name resolver installed while the browser runs', () => {
+  afterEach(() => { NAME_ROUTER.setGroups([]) })
 
-  it('is made again at once with longer, and one failure is no finding', async () => {
-    const { mirror, world, lines } = setup({ settings: DETECT })
-    world.nextReads = [UNREADABLE]
+  it('leaves the copy excepting no name on the integration path, whichever groups come and go', async () => {
+    const { mirror } = setup()
     await mirror.start()
-    expect(world.reads).toBe(2)
-    expect(world.patient).toEqual([2])
-    expect(mirror.status()).toMatchObject({ mode: 'detect', probe: 'direct' })
-    expect(lines).toEqual(['[route] system proxy: left to the system (gnome, detect, detect)'])
-    mirror.stop()
-  })
-
-  it('lets nothing be told while the second read is under way', async () => {
-    const { mirror, world } = setup({ settings: DETECT })
-    await mirror.start()
-    let release: () => void = () => {}
-    world.nextReads = [UNREADABLE]
-    const second = new Promise<void>((resolve) => { release = resolve })
-    const before = world.reads
-    Object.defineProperty(world.gates, 'read', { get: () => (world.reads >= before + 2 ? second : undefined), configurable: true })
-    const pass = mirror.refresh()
-    await vi.advanceTimersByTimeAsync(0)
-    expect(nothingTold(mirror.status())).toBe(true)
-    let found = false
-    const finding = mirror.nextFinding().then(() => { found = true })
-    await vi.advanceTimersByTimeAsync(0)
-    expect(found).toBe(false)
-    release()
-    await pass
-    await finding
-    expect(nothingTold(mirror.status())).toBe(false)
-    mirror.stop()
-  })
-
-  it('is made again soon when both fail, and says so to whoever waits once one works', async () => {
-    const { mirror, world } = setup({ settings: UNREADABLE })
-    await mirror.start()
-    expect(mirror.status()).toMatchObject({ reason: 'unreadable' })
-    const told = vi.fn()
-    const stop = mirror.onTold(told)
-    world.settings = DETECT
-    await vi.advanceTimersByTimeAsync(RETRY_AFTER_MS[0] as number)
-    expect(mirror.status()).toMatchObject({ mode: 'detect' })
-    expect(told).toHaveBeenCalled()
-    stop()
-    mirror.stop()
-    expect(vi.getTimerCount()).toBe(0)
-  })
-
-  it('that keeps failing is said once, tells nobody, and a name no longer starts a read', async () => {
-    const { mirror, world, lines } = setup({ settings: UNREADABLE })
-    const told = vi.fn()
-    mirror.onTold(told)
-    await mirror.start()
-    await vi.advanceTimersByTimeAsync(READ_EVERY_MS * 3)
-    expect(lines.filter((line) => line.startsWith('[route] proxy settings: cannot be read (gnome)'))).toHaveLength(1)
-    expect(world.reads).toBeGreaterThan(FAILS_FOR_GOOD * 2)
-    expect(told).not.toHaveBeenCalled()
-    const reads = world.reads
-    await mirror.nextFinding()
-    expect(world.reads).toBe(reads)
-    mirror.stop()
-  })
-
-  it('asks Chromium again for a name that waits on a probe too old to go by', async () => {
-    const { mirror } = setup({ settings: DETECT })
-    await mirror.start()
-    mirror.stop()
-    const running = setup({ settings: DETECT })
-    await running.mirror.refresh()
-    vi.setSystemTime(Date.now() + PROBE_FRESH_MS + 1)
-    expect(running.mirror.status()).toMatchObject({ probe: 'unsure' })
-    await running.mirror.nextFinding()
-    expect(running.mirror.status()).toMatchObject({ probe: 'direct' })
-    running.mirror.stop()
-  })
-})
-
-describe('an answer that came after a stall', () => {
-  it('is as old as its question, so it says nothing of the network main is on now', async () => {
-    const { mirror, world } = setup({ settings: { kind: 'detect' } })
-    await mirror.start()
-    let release: () => void = () => {}
-    world.gates.answer = new Promise<void>((resolve) => { release = resolve })
-    const asked = vi.advanceTimersByTimeAsync(ANSWER_EVERY_MS)
-    await asked
-    vi.setSystemTime(Date.now() + PROBE_FRESH_MS * 6)
-    release()
-    await vi.advanceTimersByTimeAsync(0)
-    expect(mirror.status()).toMatchObject({ probe: 'unsure' })
+    for (const domains of [['fixturens'], ['fixturens', 'otherns'], ['otherns'], []]) {
+      NAME_ROUTER.setGroups([{ key: 'eth', rows: [{ kind: 'integration', id: 'ens', state: 'on' }] }, ...domains.map((key) => ({ key, rows: [{ kind: 'integration' as const, id: 'resolver', state: 'on' as const }] }))])
+      await mirror.refresh()
+      await vi.advanceTimersByTimeAsync(READ_EVERY_MS)
+      expect(mirror.status().reason).toBe('copied')
+      const excepted = (mirror.config().proxyBypassRules ?? '').split(';')
+      for (const domain of ['eth', 'orivon', ...domains]) expect(excepted.filter((rule) => rule.includes(domain)), `after installing for ${JSON.stringify(domains)}`).toEqual([])
+    }
     mirror.stop()
   })
 })

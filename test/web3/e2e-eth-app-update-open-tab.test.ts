@@ -45,7 +45,7 @@ it('tells the person about a moved DNSLink while the app tab stays where it is',
       const panel = await waitQuestion(app, TOLD_WITHIN_MS)
       const notice = await readQuestion(panel)
       const waited = Date.now() - flippedAt
-      check(`the notice came without a navigation, ${String(Math.round(waited / 1000))} s after the record moved`, notice.message.includes('has updated the app to a new version') && waited <= TOLD_WITHIN_MS)
+      check(`the notice came without a navigation, ${String(Math.round(waited / 1000))} s after the record moved`, notice.message.includes('has updated the Web3site to a new version') && waited <= TOLD_WITHIN_MS)
       check('a DNSLink is never verified, so it is a notice with no Yes', notice.buttons.join(',') === 'OK')
       await answerQuestion(app, 'OK')
       check('the tab stays on build A', (await buildsAt(app, `${ORIGIN}/`)).join() === 'A')
@@ -79,7 +79,7 @@ it('tells the person about a moved name on the next reload, with no look at the 
       await delay(NAME_CHECK_INTERVAL_MS)
       await findChrome(app).click('#reload')
       const notice = await readQuestion(await waitQuestion(app, TOLD_WITHIN_MS))
-      check(`the reload after the move tells of it (${notice.message})`, notice.message.includes('has updated the app to a new version'))
+      check(`the reload after the move tells of it (${notice.message})`, notice.message.includes('has updated the Web3site to a new version'))
       await answerQuestion(app, 'OK')
       check('the tab stays on build A', await eventually(async () => (await buildsAt(app, `${ORIGIN}/`)).join() === 'A'))
       expect(await noNativeDialogs(app)).toEqual([])

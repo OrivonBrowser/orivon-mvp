@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { topFrameOrigin } from '../top-frame-origin.js'
+import { committedPageOrigin, topFrameOrigin } from '../top-frame-origin.js'
 
 function sender (overrides: { destroyed?: boolean } = {}) {
   const main = {}
@@ -42,5 +42,22 @@ describe('topFrameOrigin', () => {
     const { main, contents } = sender()
     Object.defineProperty(main, 'origin', { get: () => { throw new Error('Render frame was disposed') } })
     expect(topFrameOrigin({ sender: contents, senderFrame: main } as never)).toBeUndefined()
+  })
+})
+
+describe('committedPageOrigin', () => {
+  const page = (mainFrame: object, destroyed = false) => ({ isDestroyed: () => destroyed, mainFrame }) as never
+
+  it('gives the origin of the document the tab holds', () => {
+    expect(committedPageOrigin(page({ url: 'https://site.example/a?b', origin: 'https://site.example' }))).toBe('https://site.example')
+  })
+
+  it('gives nothing for a document served without an origin of its own, whatever its address says', () => {
+    expect(committedPageOrigin(page({ url: 'https://site.example/upload', origin: 'null' }))).toBeNull()
+  })
+
+  it('gives nothing for a destroyed tab and for a frame that cannot be read', () => {
+    expect(committedPageOrigin(page({ url: 'https://site.example/', origin: 'https://site.example' }, true))).toBeNull()
+    expect(committedPageOrigin({ isDestroyed: () => false, get mainFrame (): never { throw new Error('gone') } } as never)).toBeNull()
   })
 })

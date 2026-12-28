@@ -2,7 +2,8 @@
 // without a document.
 import type { Step } from '../../pages/shared/list-selection.js'
 
-export interface ChooserRow { id: string, username: string }
+/** A saved login: the Account that holds it (to name it by, and to show) and its id there. */
+export interface ChooserRow { accountId: string, account: string, id: string, username: string }
 export interface Chooser { logins: ChooserRow[], generated: string | null, mode: 'button' | 'field' }
 
 /** Eight dots stand for the password on every row: the real one is never sent to this page. */
@@ -15,8 +16,8 @@ export function chooserFrom (payload: unknown): Chooser {
   const rows = Array.isArray(logins)
     ? logins.flatMap((row): ChooserRow[] => {
       if (typeof row !== 'object' || row === null) return []
-      const { id, username } = row as Record<string, unknown>
-      return typeof id === 'string' && typeof username === 'string' ? [{ id, username }] : []
+      const { accountId, account, id, username } = row as Record<string, unknown>
+      return typeof accountId === 'string' && typeof account === 'string' && typeof id === 'string' && typeof username === 'string' ? [{ accountId, account, id, username }] : []
     })
     : []
   return { logins: rows, generated: typeof generated === 'string' && generated !== '' ? generated : null, mode: mode === 'field' ? 'field' : 'button' }

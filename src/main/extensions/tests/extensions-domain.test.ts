@@ -26,7 +26,7 @@ const FILE_ENTRY: InstalledExtension = { ...UNPACKED, id: 'file-entry', source: 
 
 const FACTS: ExtensionFacts = { resolvedName: 'Fixture', resolvedDescription: undefined, iconDataUrl: undefined, manifestFacts: undefined }
 
-const caller = { page: 'extensions' as const, contents: {} as WebContents }
+const caller = { page: 'settings' as const, contents: {} as WebContents }
 
 function buildDeps (overrides: Partial<ExtensionsDomainDeps> = {}): { deps: ExtensionsDomainDeps, entries: InstalledExtension[] } {
   const entries = [UNPACKED, FILE_ENTRY]
@@ -40,9 +40,14 @@ function buildDeps (overrides: Partial<ExtensionsDomainDeps> = {}): { deps: Exte
       installFromStore: vi.fn(async (): Promise<InstallOutcome> => ({ installed: true, entry: UNPACKED })),
       checkForUpdates: vi.fn(async () => {}),
       updateFromStore: vi.fn(async (): Promise<InstallOutcome> => ({ installed: true, entry: UNPACKED })),
+      installFromSite: vi.fn(async () => ({ installed: true as const, entry: UNPACKED })),
+      updateFromSite: vi.fn(async () => ({ kind: 'absent' as const })),
+      recordSiteCheck: vi.fn(async () => {}),
       prefs: createExtensionPrefsStore(null),
       commandKeys: fakeCommandKeys(),
-      applyManifest: vi.fn(async () => 'unchanged' as const)
+      applyManifest: vi.fn(async () => 'unchanged' as const),
+      turnOffRevoked: vi.fn(async () => []),
+      revocationOf: () => undefined
     },
     prefs: createExtensionPrefsStore(null),
     host: () => undefined,
@@ -59,8 +64,8 @@ function buildDeps (overrides: Partial<ExtensionsDomainDeps> = {}): { deps: Exte
 }
 
 describe('extensionsDomain', () => {
-  it('is for the extensions page and no other', () => {
-    expect(extensionsDomain(buildDeps().deps).pages).toEqual(['extensions'])
+  it('is for the Settings page and no other', () => {
+    expect(extensionsDomain(buildDeps().deps).pages).toEqual(['settings'])
   })
 
   it('refuses a malformed or unknown command silently', async () => {
@@ -87,14 +92,21 @@ describe('extensionsDomain', () => {
     const { deps } = buildDeps()
     const reply = await extensionsDomain(deps).handle({ type: 'details', id: UNPACKED.id }, caller) as { details: { row: { name: string, parts: object }, parts: object } }
     expect(reply.details.row.name).toBe('Fixture')
-    expect(reply.details.row.parts).toEqual({})
-    expect(reply.details.parts).toEqual({ privateWindows: { enabled: false } })
+    expect(reply.details.row.parts).toEqual({ chips: { source: { label: 'Unpacked', tone: 'plain' }, access: { label: 'Unknown', tone: 'plain' }, score: { label: 'Not judged', tone: 'plain' } }, integration: { rowId: `chrome-extension://${UNPACKED.id}` } })
+    expect(reply.details.parts).toEqual({ integration: { rowId: `chrome-extension://${UNPACKED.id}` }, privateWindows: { enabled: false } })
+  })
+
+  it('names on every list row the row of the registry that stands for it, so the card can wear that row\'s Web3 mark', async () => {
+    const other: InstalledExtension = { ...UNPACKED, id: 'ponmlkjihgfedcbaponmlkjihgfedcba' }
+    const { deps } = buildDeps()
+    const reply = await extensionsDomain({ ...deps, extensions: { ...deps.extensions, list: () => [UNPACKED, other] } }).handle({ type: 'list' }, caller) as { rows: Array<{ id: string, parts: { integration?: { rowId?: string } } }> }
+    expect(reply.rows.map((row) => row.parts.integration?.rowId)).toEqual([`chrome-extension://${UNPACKED.id}`, `chrome-extension://${other.id}`])
   })
 
   it('leaves the private-windows switch out of the details reply in a private window', async () => {
     const { deps } = buildDeps({ isPrivate: true })
     const reply = await extensionsDomain(deps).handle({ type: 'details', id: UNPACKED.id }, caller) as { details: { parts: object } }
-    expect(reply.details.parts).toEqual({})
+    expect(reply.details.parts).toEqual({ integration: { rowId: `chrome-extension://${UNPACKED.id}` } })
   })
 
   it('refuses details for an id no entry has', async () => {
@@ -137,6 +149,16 @@ describe('extensionsDomain', () => {
     expect(deps.notify).toHaveBeenCalledTimes(1)
   })
 
+  it('setEnabled refuses to switch on an extension Orivon turned off, lets it be switched off, and never calls through to turn it on', async () => {
+    const { deps } = buildDeps({ extensions: { ...buildDeps().deps.extensions, revocationOf: (entry) => entry.id === UNPACKED.id ? 'It reads every page.' : undefined } })
+    const { handle } = extensionsDomain(deps)
+    expect(await handle({ type: 'setEnabled', id: UNPACKED.id, enabled: true }, caller)).toEqual({ ok: false, reason: 'turned-off' })
+    expect(deps.extensions.setEnabled).not.toHaveBeenCalled()
+    expect(await handle({ type: 'setEnabled', id: UNPACKED.id, enabled: false }, caller)).toEqual({ ok: true })
+    expect(deps.extensions.setEnabled).toHaveBeenCalledWith(UNPACKED.id, false)
+    expect(await handle({ type: 'setEnabled', id: FILE_ENTRY.id, enabled: true }, caller)).toEqual({ ok: true })
+  })
+
   it('remove refuses an unknown id', async () => {
     const { deps } = buildDeps()
     const { handle } = extensionsDomain(deps)
@@ -150,6 +172,14 @@ describe('extensionsDomain', () => {
     expect(await handle({ type: 'remove', id: UNPACKED.id }, caller)).toEqual({ ok: true })
     expect(deps.extensions.uninstall).toHaveBeenCalledWith(UNPACKED.id)
     expect(deps.notify).toHaveBeenCalledTimes(1)
+  })
+
+  it('removes an extension a package of this build carries as it removes any other', async () => {
+    const carried: InstalledExtension = { ...UNPACKED, source: { kind: 'bundled', folder: 'blocker', package: 'orivon.extensions', declaration: 'blocker', hash: 'ab'.repeat(32) } }
+    const { deps } = buildDeps()
+    const { handle } = extensionsDomain({ ...deps, extensions: { ...deps.extensions, list: () => [carried] } })
+    expect(await handle({ type: 'remove', id: carried.id }, caller)).toEqual({ ok: true })
+    expect(deps.extensions.uninstall).toHaveBeenCalledWith(carried.id)
   })
 
   it('loadUnpacked is refused with Developer mode off, and never opens the picker', async () => {
@@ -207,9 +237,14 @@ describe('extensionsDomain', () => {
         installFromStore: vi.fn(async (): Promise<InstallOutcome> => ({ installed: true, entry: UNPACKED })),
         checkForUpdates: vi.fn(async () => {}),
         updateFromStore: vi.fn(async (): Promise<InstallOutcome> => ({ installed: true, entry: UNPACKED })),
+        installFromSite: vi.fn(async () => ({ installed: true as const, entry: UNPACKED })),
+        updateFromSite: vi.fn(async () => ({ kind: 'absent' as const })),
+        recordSiteCheck: vi.fn(async () => {}),
         prefs: createExtensionPrefsStore(null),
         commandKeys: fakeCommandKeys(),
-      applyManifest: vi.fn(async () => 'unchanged' as const)
+        applyManifest: vi.fn(async () => 'unchanged' as const),
+        turnOffRevoked: vi.fn(async () => []),
+        revocationOf: () => undefined
       }
     })
     const { handle } = extensionsDomain(deps)
@@ -276,5 +311,29 @@ describe('extensionsDomain', () => {
     expect(reply).toEqual({ installed: true, entry: UNPACKED })
     expect(deps.extensions.updateFromStore).toHaveBeenCalledWith(UNPACKED.id)
     expect(deps.notify).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('a pick that cannot be installed', () => {
+  async function reasonFor (command: 'loadUnpacked' | 'installFromFile', thrown: Error): Promise<unknown> {
+    const { deps } = buildDeps({ developerModeEnabled: () => true, pickFolder: vi.fn(async () => '/picked'), pickFile: vi.fn(async () => '/picked.crx') })
+    vi.mocked(deps.extensions.installFromFolder).mockRejectedValue(thrown)
+    vi.mocked(deps.extensions.installFromFile).mockRejectedValue(thrown)
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const reply = await extensionsDomain(deps).handle({ type: command }, caller) as { installed: boolean, reason: string }
+    expect(reply.installed).toBe(false)
+    expect(warn).toHaveBeenCalled()
+    expect(deps.notify).not.toHaveBeenCalled()
+    warn.mockRestore()
+    return reply.reason
+  }
+
+  it('says why, in words, instead of failing the request', async () => {
+    const noManifest = Object.assign(new Error("ENOENT: no such file or directory, open '/picked/manifest.json'"), { code: 'ENOENT', path: '/picked/manifest.json' })
+    expect(await reasonFor('loadUnpacked', noManifest)).toBe('There is no manifest.json in that folder.')
+    expect(await reasonFor('installFromFile', new Error('archive has no manifest.json'))).toBe('That file has no manifest.json, so it is not an extension.')
+    expect(await reasonFor('installFromFile', new Error('CRX2 is not supported -- only CRX3'))).toBe('That file is not a .crx this browser accepts: CRX2 is not supported -- only CRX3')
+    expect(await reasonFor('loadUnpacked', new SyntaxError('Unexpected token'))).toBe('Its manifest.json could not be read: Unexpected token')
+    expect(await reasonFor('loadUnpacked', new Error('a link'))).toBe('That could not be installed: a link')
   })
 })

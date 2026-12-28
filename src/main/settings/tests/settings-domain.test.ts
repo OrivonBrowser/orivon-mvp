@@ -20,8 +20,8 @@ async function domain (): Promise<{ store: SettingsStore, ask: (command: unknown
 }
 
 describe('settingsDomain', () => {
-  it('is for the Settings and Extensions pages, and no other', async () => {
-    expect(settingsDomain(new SettingsStore(join(dir, 'x.json'))).pages).toEqual(['settings', 'extensions'])
+  it('is for the Settings page and no other', async () => {
+    expect(settingsDomain(new SettingsStore(join(dir, 'x.json'))).pages).toEqual(['settings'])
   })
 
   it('tells the page what every setting is, and what each is set to', async () => {
@@ -38,11 +38,11 @@ describe('settingsDomain', () => {
   it('sets, resets and resets everything, through the store\'s own checks', async () => {
     const { store, ask } = await domain()
 
-    expect(ask({ type: 'set', key: 'search.engine', value: 'brave' })).toEqual({ ok: true })
-    expect(store.get('search.engine')).toBe('brave')
-    expect(ask({ type: 'set', key: 'search.engine', value: 'nope' })).toEqual({ ok: false, reason: 'invalid-value' })
+    expect(ask({ type: 'set', key: 'search.engine', value: 'builtin:search-brave' })).toEqual({ ok: true })
+    expect(store.get('search.engine')).toBe('builtin:search-brave')
+    expect(ask({ type: 'set', key: 'search.engine', value: 'No such engine' })).toEqual({ ok: false, reason: 'invalid-value' })
     expect(ask({ type: 'reset', key: 'search.engine' })).toEqual({ ok: true })
-    expect(store.get('search.engine')).toBe('duckduckgo')
+    expect(store.get('search.engine')).toBe('')
     store.set('appearance.theme', 'light')
     expect(ask({ type: 'resetAll' })).toEqual({ ok: true })
     expect(store.snapshot().changed).toEqual([])

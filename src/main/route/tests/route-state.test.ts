@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { entryFor, isTunnelKind, tunnelStateOf } from '../route-state.js'
+import { knownTunnels } from '../tunnel-keys.js'
 
 describe('the tunnel state of an origin', () => {
   it('follows the default when the origin has no entry: off, or the default tunnel while the whole browser is on one', () => {
@@ -7,6 +8,8 @@ describe('the tunnel state of an origin', () => {
     expect(tunnelStateOf(undefined, false, 'socks5')).toBe('off')
     expect(tunnelStateOf(undefined, true, 'nym')).toBe('nym')
     expect(tunnelStateOf(undefined, true, 'socks5')).toBe('socks5')
+    expect(tunnelStateOf(undefined, true, 'integration')).toBe('integration')
+    expect(tunnelStateOf(undefined, false, 'integration')).toBe('off')
   })
 
   it('takes its own entry over the default, either way, and over the default tunnel', () => {
@@ -22,6 +25,7 @@ describe('the entry that makes a website go through a tunnel or off', () => {
     for (const everywhere of [false, true]) {
       expect(entryFor('nym', everywhere), `nym ${String(everywhere)}`).toBe('nym')
       expect(entryFor('socks5', everywhere), `socks5 ${String(everywhere)}`).toBe('socks5')
+      expect(entryFor('integration', everywhere), `integration ${String(everywhere)}`).toBe('integration')
     }
   })
 
@@ -35,8 +39,9 @@ describe('the entry that makes a website go through a tunnel or off', () => {
 })
 
 describe('the tunnels', () => {
-  it('are nym and socks5, and nothing else', () => {
-    expect(['nym', 'socks5'].every(isTunnelKind)).toBe(true)
-    for (const other of ['off', 'on', 'tor', '', undefined, null, 1]) expect(isTunnelKind(other), String(other)).toBe(false)
+  it('are named by any well-formed key, known or not, and never by a word that stands for something else', () => {
+    for (const key of ['nym', 'socks5', 'integration', 't-0123456789abcdef', 'gone']) expect(isTunnelKind(key), key).toBe(true)
+    for (const word of ['off', 'direct', 'held', 'own', 'browser', '', 'Nym', '../x', 5, undefined]) expect(isTunnelKind(word), String(word)).toBe(false)
+    expect(knownTunnels()).toEqual(expect.arrayContaining(['nym', 'socks5', 'integration']))
   })
 })

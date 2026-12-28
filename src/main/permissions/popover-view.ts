@@ -20,12 +20,11 @@ import { SHELL_PARTITION } from '../shell/shell-session.js'
 import type { ShellEntry } from '../shell/shell-session.js'
 import { watchArrival } from './popover-arrival.js'
 import type { ArrivalHold } from './popover-arrival.js'
-import { onThemeUpdated, resolveThemeColor } from '../shell/theme-colors.js'
+import { resolveThemeColor } from '../shell/theme-colors.js'
 import type { ThemeColorPair } from '../shell/theme-colors.js'
 import { recordPopoverShown, recordViewBackground } from '../shell/view-background-test-hook.js'
 
 const WIDTH = 380
-const MAX_HEIGHT = 460
 /** Until the page reports its real content height, and a floor under it --
  * a popup that opens as a 24px sliver while the list loads reads as broken. */
 const INITIAL_HEIGHT = 180
@@ -35,6 +34,10 @@ const MIN_HEIGHT = 120
 const GAP = 6
 const EDGE = 8
 const CORNER_RADIUS = 10
+/** How long a page that has not told its height yet keeps its popup off the screen: past it the popup shows as it is. */
+const UNDRAWN_MS = 3_000
+/** How long a popup built ahead of a click that never came is kept, its window's closing included. */
+const AHEAD_MS = 5_000
 
 /** Where a popup's toolbar icon is, in the chrome view's own client
  * coordinates. The chrome view is pinned at 0,0 with the window's full
@@ -71,64 +74,43 @@ export interface PopoverSpec {
    * same way `../shell/chrome-ipc.ts`'s own `isFromChrome` checks the chrome view's
    * URL alongside its identity. Returns the teardown `close()` runs when the
    * popup is actually destroyed -- typically `ipcMain.removeHandler`. Called
-   * once per fresh `WebContentsView` (once ever for a `warm` popup, once per
-   * open otherwise), matching the channel's own lifecycle (`ipcMain.handle`
+   * once per `WebContentsView`, with the `about` of the open it is built for,
+   * matching the channel's own lifecycle (`ipcMain.handle`
    * throws if registered twice).
    */
-  readonly registerIpc: (webContents: WebContents, url: string, onContentHeight: (height: number) => void) => () => void
-  /** The largest this popup may grow to before its own content scrolls,
-   * independent of `room` below (which still applies on top of this): a
-   * fixed cap for a popup whose list can run long (permissions, site-info),
-   * or `Number.POSITIVE_INFINITY` for one that should simply show all of its
-   * content, so only the window's own height ever makes it scroll. Defaults to `MAX_HEIGHT`, the fixed cap a popup that does not set this field gets. */
+  readonly registerIpc: (webContents: WebContents, url: string, onContentHeight: (height: number) => void, about: unknown) => () => void
+  /** The largest this popup may grow to before its own content scrolls, independent of `room` below (which still
+   * applies on top of this). Defaults to no cap: only the room below the anchor makes the popup scroll. */
   readonly maxHeight?: number
   /** This popup's own `--wbg` token, literally, both themes -- what the view
    * is painted BEFORE its own page has loaded that CSS, so nothing white
    * shows in the gap (a freshly created `WebContentsView` defaults to an
-   * opaque white). Resolved against the live `nativeTheme` at construction,
-   * and again on every OS/app theme change while a `warm` popup's view stays
-   * alive past that change (see `warm`'s own doc). */
+   * opaque white). Resolved against the live `nativeTheme` at construction. */
   readonly background: ThemeColorPair
-  /**
-   * Keeps ONE `WebContentsView` for this popup's whole window lifetime
-   * instead of building and destroying one on every open: `toggle()` only
-   * attaches/detaches it, never re-navigates it. Only safe for a popup whose
-   * content takes no per-open argument (`extraArgs` below is ignored for a
-   * `warm` popup's own construction, since a warm view is built once, before
-   * any `toggle()` call ever supplies one). The Available networks popup and site-info stay on the ordinary create/destroy path: a popup that polls while it shows must stop when it closes.
-   * NOT built at construction: every window would otherwise carry a hidden
-   * renderer process nobody may ever open (`npm run smoke`'s own two-window
-   * count, and every e2e launch, measures exactly this). `prewarm()` on the
-   * returned `PopoverView` builds it on demand instead -- the caller decides
-   * when that is worth doing (say, a toolbar button's own hover/focus). A `toggle()` reaching a still-unbuilt warm popup builds it then,
-   * the same as any other click. `onShow` is how a warm popup's own page is
-   * told to refresh, since its document is never reloaded.
-   */
-  readonly warm?: boolean
-  /** Called every time the popup becomes visible, warm or not, after it is
-   * attached and sized -- a warm popup's page is never reloaded, so this is
-   * the only way to tell it to re-fetch and reset its own state (scroll
-   * position, keyboard focus) on each open, the way a fresh popup's own
-   * first load already does simply by starting over. */
-  readonly onShow?: (webContents: WebContents) => void
   /** The tab in front. A popup that closes while it holds the keyboard hands it back here, so the next key press (Ctrl+F) reaches a view that handles it. Never read from `getFocusedWebContents()`, which can touch a torn-down view. */
   readonly activeContents?: () => WebContents | undefined
 }
 
+/** What one open of a popup is of. Two opens with the same words are of the same thing, so a popup built ahead for one serves the other. */
+export interface PopoverOpen {
+  /** Appended after the url argument verbatim, e.g. `--orivon-site-info-page=web3`. */
+  readonly extraArgs?: readonly string[]
+  /** The toolbar icon asking: while the popup shows, another key swaps to that icon's content; just after a blur close, only the key that was showing is read as an echo. */
+  readonly key?: string
+  /** Handed to `registerIpc`: what the page may ask about. Plain data. */
+  readonly about?: unknown
+}
+
 export interface PopoverView {
-  /** `extraArgs` are appended after the url argument verbatim, e.g. `--orivon-focus-origin=...` or `--orivon-site-info-page=web3`. Ignored by a `warm` popup, which takes no per-open argument.
-   * `key` names the toolbar icon asking: while the popup shows, another key swaps to that icon's content; just after a blur close, only the key that was showing is read as an echo.
-   * `pressedAt` is the time, on main's clock, of the press this click completes (see ../shell/press-stamps.ts); a click without one is judged by the clock alone. */
-  toggle: (anchor: PopoverAnchor, extraArgs: readonly string[], key?: string, pressedAt?: number) => void
+  /** `pressedAt` is the time, on main's clock, of the press this click completes (see ../shell/press-stamps.ts); a click without one is judged by the clock alone. */
+  toggle: (anchor: PopoverAnchor, open?: PopoverOpen, pressedAt?: number) => void
+  /** Builds the popup of `open` off the screen, ahead of the click that usually follows a hover, so the click finds its page drawn.
+   * Kept for `AHEAD_MS`, one at a time. A no-op while a popup shows. */
+  prewarm: (open?: PopoverOpen) => void
   close: () => void
   isOpen: () => boolean
   /** The open popup was opened while `contents`, a tab's page, had not committed its first page. When that page commits and takes the keyboard, the popup takes it back and stays, once; a press in the page, or the page having loaded, ends this and the popup closes as a click away does. A no-op while the popup is closed. */
   holdAgainstArrival: (contents: WebContents) => void
-  /** Builds a `warm` popup's view now, if it is not already built -- a no-op
-   * for a non-`warm` popup (nothing to build ahead of an open it always pays
-   * for) and a no-op if already built. Idempotent: safe to call from a hover
-   * handler that can fire more than once. */
-  prewarm: () => void
   /** Moves an open popup back above every other child of the window, where a later `addChildView` of a sibling left it under. */
   restack: () => void
 }
@@ -151,28 +133,37 @@ export function popoverBounds (win: BaseWindow, anchor: PopoverAnchor, align: Po
   return { x, y, width: Math.min(WIDTH, winWidth - EDGE * 2), height }
 }
 
-export function createPopoverView (win: BaseWindow, contentView: View, spec: PopoverSpec): PopoverView {
-  const maxHeight = spec.maxHeight ?? MAX_HEIGHT
+/** One popup's view, for one open. */
+interface Popup {
+  readonly view: WebContentsView
+  /** Its contents and their id. A view whose contents were destroyed answers `webContents` with nothing, so the close path reads these instead. */
+  readonly contents: WebContents
+  readonly contentsId: number
+  readonly open: PopoverOpen
+  removeIpc: () => void
+  /** The height its page told last; undefined until it has drawn. */
+  height: number | undefined
+  /** It was put in the window. */
+  joined: boolean
+  /** This module closed it, whose `destroyed` event follows. */
+  closedHere: boolean
+  /** Gives up a popup built ahead, or shows one whose page tells no height. */
+  timer: ReturnType<typeof setTimeout> | null
+}
 
-  /** The view currently attached to `contentView`, or null while hidden/closed. */
-  let shown: WebContentsView | null = null
-  /** What `shown` held when it was shown. A view whose contents were destroyed answers `webContents` with nothing, so the close path reads these instead. */
-  let shownContents: WebContents | null = null
-  let shownContentsId = 0
-  /** Popups this module closed itself, whose `destroyed` event follows. */
-  const closedHere = new WeakSet<WebContentsView>()
-  /** Set only for a `warm` popup: the one view built for this window's whole
-   * lifetime, kept even while `shown` is null. */
-  let warmView: WebContentsView | null = null
-  /** This popup's own toolbar-icon position, as of the last `show()` -- read
-   * by the content-height resize callback below, which a `warm` popup
-   * registers once but must still size against whichever anchor the CURRENT
-   * show used, not the one its view happened to be built under. */
+const sameOpen = (a: PopoverOpen, b: PopoverOpen): boolean => JSON.stringify([a.key, a.extraArgs, a.about]) === JSON.stringify([b.key, b.extraArgs, b.about])
+
+export function createPopoverView (win: BaseWindow, contentView: View, spec: PopoverSpec): PopoverView {
+  const maxHeight = spec.maxHeight ?? Number.POSITIVE_INFINITY
+
+  /** The popup the person asked for: in the window once its page has drawn. */
+  let shown: Popup | null = null
+  /** The popup built ahead of a click. */
+  let ahead: Popup | null = null
+  /** The showing popup's own toolbar-icon position. */
   let currentAnchor: PopoverAnchor | null = null
-  let removeIpc: (() => void) | null = null
   let lastClosedAt = 0
-  /** Which icon the showing popup was opened by, and which one the last close was of. */
-  let shownKey = ''
+  /** Which icon the last popup that closed was opened by. */
   let lastClosedKey = ''
   /** Set while the showing popup waits for a tab's first page to commit (`holdAgainstArrival`). */
   let arrival: ArrivalHold | null = null
@@ -187,18 +178,16 @@ export function createPopoverView (win: BaseWindow, contentView: View, spec: Pop
     return resolveThemeColor(spec.background)
   }
 
-  /** Builds one `WebContentsView`, loads it, and wires everything that does
-   * not depend on whether it is shown yet: background, navigation lockdown,
-   * the command channel, and the blur-closes-it behaviour. Shared by a fresh
-   * (non-`warm`) open and a `warm` popup's own one-time construction. */
-  function construct (extraArgs: readonly string[]): WebContentsView {
+  /** Builds one `WebContentsView`, loads it, and wires everything that does not depend on whether it is on screen yet:
+   * background, navigation lockdown, the command channel, and the blur-closes-it behaviour. */
+  function construct (open: PopoverOpen): Popup {
     const url = rendererEntryUrl(validatedDevServerUrl(app.isPackaged, process.env['ELECTRON_RENDERER_URL']), spec.entryPath, spec.entry)
 
-    const popup = new WebContentsView({
+    const view = new WebContentsView({
       webPreferences: {
         preload: join(spec.dirname, spec.preloadRelPath),
         partition: SHELL_PARTITION,
-        additionalArguments: [`--${spec.urlArgName}=${url}`, ...extraArgs],
+        additionalArguments: [`--${spec.urlArgName}=${url}`, ...open.extraArgs ?? []],
         contextIsolation: true,
         sandbox: true,
         nodeIntegration: false,
@@ -210,36 +199,35 @@ export function createPopoverView (win: BaseWindow, contentView: View, spec: Pop
     // default opaque white a fresh WebContentsView otherwise shows for
     // however long the page takes to load its own `background: var(--wbg)`.
     const color = currentBackground()
-    popup.setBackgroundColor(color)
-    recordViewBackground(popup.webContents.id, color)
+    view.setBackgroundColor(color)
+    recordViewBackground(view.webContents.id, color)
     // The popup's preload (`spec.preloadRelPath`) is privileged in exactly
     // the chrome view's own way, gated on the identical `location.href ===
     // expectedUrl` pattern -- a view holding it must never end up attached
     // to a document other than `url`. Locked before the load, as every
     // caller does (lock-navigation.ts says why that is safe).
-    lockNavigation(popup.webContents, url)
-    popup.setBorderRadius(CORNER_RADIUS)
+    lockNavigation(view.webContents, url)
+    view.setBorderRadius(CORNER_RADIUS)
+    // The width the page lays out at before it is on screen: the height it tells is then the one it will have.
+    view.setBounds({ x: 0, y: 0, width: WIDTH, height: INITIAL_HEIGHT })
+    const popup: Popup = { view, contents: view.webContents, contentsId: view.webContents.id, open, removeIpc: () => {}, height: undefined, joined: false, closedHere: false, timer: null }
 
-    removeIpc = spec.registerIpc(popup.webContents, url, (contentHeight) => {
-      // Guarded on `shown === popup`: a height reported by a popup that is
-      // hidden (or, for a non-warm popup, already destroyed) must not resize
-      // whatever replaced it. `currentAnchor` is null exactly when `shown` is,
-      // so the second check only matters for the type-checker.
-      if (shown !== popup || currentAnchor === null || contentsOf(popup) === undefined) return
-      popup.setBounds(popoverBounds(win, currentAnchor, spec.align, contentHeight, maxHeight))
-    })
+    popup.removeIpc = spec.registerIpc(view.webContents, url, (contentHeight) => {
+      popup.height = contentHeight
+      if (shown === popup) place(popup)
+    }, open.about)
     // Click-away dismissal, the one behaviour that makes this feel like a
     // toolbar popup rather than a stuck overlay. After the native call, never
     // inside it: Chromium blurs a view a window resize leaves outside from
     // within `setSize`, and removing the view there ends the main process.
-    popup.webContents.on('focus', () => { arrival?.popupHoldsKeyboard() })
-    popup.webContents.on('blur', () => {
+    view.webContents.on('focus', () => { arrival?.popupHoldsKeyboard() })
+    view.webContents.on('blur', () => {
       setImmediate(() => {
         if (shown !== popup) return
         // The page taking the keyboard as its first page commits is not a click away: the popup takes it back, once.
         if (arrival?.arrivedWithKeyboard() === true) {
           arrival.end()
-          contentsOf(popup)?.focus()
+          contentsOf(view)?.focus()
           return
         }
         hide()
@@ -248,58 +236,72 @@ export function createPopoverView (win: BaseWindow, contentView: View, spec: Pop
     // A popup whose page is gone (crashed, or its contents destroyed) leaves the window the same way a click away does,
     // so the person's next click on its icon opens a new one instead of closing the dead one.
     const gone = (): void => {
+      if (ahead === popup) { dropAhead(); return }
       const wasShown = shown === popup
       // The popup held the keyboard, and its page is gone before it can hand it back.
       if (wasShown) hide(true)
       // Not the echo of a click away: the next click on the icon is a request to open. A popup this module closed itself is that echo.
-      if (wasShown || !closedHere.has(popup)) lastClosedAt = 0
-      if (warmView === popup) {
-        warmView = null
-        removeIpc?.()
-        removeIpc = null
-        closedHere.add(popup)
-        contentsOf(popup)?.close()
-      }
+      if (wasShown || !popup.closedHere) lastClosedAt = 0
     }
-    popup.webContents.on('render-process-gone', gone)
-    popup.webContents.once('destroyed', gone)
-    void popup.webContents.loadURL(url)
+    view.webContents.on('render-process-gone', gone)
+    view.webContents.once('destroyed', gone)
+    void view.webContents.loadURL(url)
     return popup
   }
 
-  function ensureWarmView (): WebContentsView {
-    if (warmView === null || contentsOf(warmView) === undefined) warmView = construct([])
-    return warmView
+  function stopTimer (popup: Popup): void {
+    if (popup.timer !== null) clearTimeout(popup.timer)
+    popup.timer = null
   }
 
-  function show (anchor: PopoverAnchor, extraArgs: readonly string[], key: string): void {
-    const popup = spec.warm === true ? ensureWarmView() : construct(extraArgs)
-    currentAnchor = anchor
-    shown = popup
-    shownContents = popup.webContents
-    shownContentsId = popup.webContents.id
-    shownKey = key
+  /** Ends a popup's page and its command channel. */
+  function destroy (popup: Popup): void {
+    stopTimer(popup)
+    popup.closedHere = true
+    popup.removeIpc()
+    contentsOf(popup.view)?.close()
+  }
+
+  function dropAhead (): void {
+    const popup = ahead
+    ahead = null
+    if (popup !== null) destroy(popup)
+  }
+
+  /** Sizes the showing popup to its content, and puts it in the window the first time. */
+  function place (popup: Popup): void {
+    if (currentAnchor === null || contentsOf(popup.view) === undefined) return
+    popup.view.setBounds(popoverBounds(win, currentAnchor, spec.align, popup.height ?? INITIAL_HEIGHT, maxHeight))
+    if (popup.joined) return
+    popup.joined = true
+    stopTimer(popup)
     // Added last, so it renders above the active tab's view. Tab switches
     // and clicks into the page both blur this webContents, which hides the
     // popup below -- so it can never be left stranded under a view that was
     // attached after it.
-    attachShown(contentView, popup)
-    popup.setBounds(popoverBounds(win, anchor, spec.align, INITIAL_HEIGHT, maxHeight))
-    recordPopoverShown(popup.webContents.id, true)
-    spec.onShow?.(popup.webContents)
-    if (popup.webContents.isDestroyed()) return
+    attachShown(contentView, popup.view)
+    recordPopoverShown(popup.contentsId, true)
     // Focus is taken explicitly: a view that never held focus can never
-    // blur, and the popup would then stay open forever. A `warm` popup past
-    // its first show has already finished loading and can be focused at
-    // once; a popup still loading (every non-warm open, and a warm popup's
-    // very first show) is focused once its page is actually ready to take it.
-    if (popup.webContents.isLoading()) {
-      popup.webContents.once('did-finish-load', () => {
-        if (shown === popup) contentsOf(popup)?.focus()
-      })
+    // blur, and the popup would then stay open forever. A page still loading
+    // is focused once it is ready to take it.
+    if (popup.contents.isLoading()) {
+      popup.contents.once('did-finish-load', () => { if (shown === popup) contentsOf(popup.view)?.focus() })
     } else {
-      popup.webContents.focus()
+      popup.contents.focus()
     }
+  }
+
+  function show (anchor: PopoverAnchor, open: PopoverOpen): void {
+    const built = ahead !== null && sameOpen(ahead.open, open) ? ahead : null
+    if (built === null) dropAhead()
+    ahead = null
+    const popup = built ?? construct(open)
+    stopTimer(popup)
+    currentAnchor = anchor
+    shown = popup
+    // On screen once its page has drawn, never as an empty card.
+    if (popup.height !== undefined) place(popup)
+    else popup.timer = setTimeout(() => { if (shown === popup) place(popup) }, UNDRAWN_MS)
   }
 
   /** `focusTabAfter`: the popup's page is gone, so it cannot be asked whether it held the keyboard. */
@@ -307,74 +309,49 @@ export function createPopoverView (win: BaseWindow, contentView: View, spec: Pop
     if (shown === null) return
     arrival?.end()
     const popup = shown
-    const contents = shownContents
-    const id = shownContentsId
     shown = null
-    shownContents = null
     currentAnchor = null
     lastClosedAt = Date.now()
-    lastClosedKey = shownKey
-    const alive = contents !== null && !contents.isDestroyed()
+    lastClosedKey = popup.open.key ?? ''
     // Read before the view leaves: a blur close finds it already false, and focus then stays where the person put it.
-    const hadFocus = focusTabAfter || (alive && contents.isFocused())
+    const hadFocus = focusTabAfter || (!popup.contents.isDestroyed() && popup.contents.isFocused())
     // A throw here (a window being disposed) must not skip the cleanup below nor reach the caller.
     try {
-      contentView.removeChildView(popup)
+      if (popup.joined) contentView.removeChildView(popup.view)
     } catch (error) {
       console.error('[popover] detaching the popup failed', error)
     }
-    recordPopoverShown(id, false)
-    // A `warm` popup's view survives being hidden -- only the window closing
-    // (below) ever destroys it.
-    if (spec.warm !== true) {
-      removeIpc?.()
-      removeIpc = null
-      if (alive && !contents.isDestroyed()) {
-        closedHere.add(popup)
-        contents.close()
-      }
-    }
+    recordPopoverShown(popup.contentsId, false)
+    destroy(popup)
     if (hadFocus) {
       const tab = spec.activeContents?.()
       if (tab !== undefined && !tab.isDestroyed()) tab.focus()
     }
   }
 
-  if (spec.warm === true) {
-    // A `warm` view lives past any number of OS/app theme changes; a
-    // non-warm popup instead picks up the current theme fresh on every
-    // `construct()` call, so it needs no listener of its own here.
-    // Registered through theme-colors.ts's `onThemeUpdated`, not a
-    // `nativeTheme.on('updated', ...)` of its own -- see window.ts's own
-    // comment on the same call for why (one process-wide EventEmitter, one
-    // direct listener per window/popover otherwise).
-    const applyBackgroundForTheme = (): void => {
-      if (warmView === null || contentsOf(warmView) === undefined) return
-      const color = currentBackground()
-      warmView.setBackgroundColor(color)
-      recordViewBackground(warmView.webContents.id, color)
-    }
-    const unregisterThemeListener = onThemeUpdated(applyBackgroundForTheme)
-    win.on('closed', () => {
-      unregisterThemeListener()
-      removeIpc?.()
-      if (warmView !== null) contentsOf(warmView)?.close()
-    })
-  }
-
   return {
-    toggle (anchor, extraArgs, key = '', pressedAt) {
+    toggle (anchor, open = {}, pressedAt) {
+      const key = open.key ?? ''
       if (shown !== null) {
-        const sameIcon = shownKey === key
+        const sameIcon = (shown.open.key ?? '') === key
         hide()
-        if (!sameIcon) show(anchor, extraArgs, key)
+        if (!sameIcon) show(anchor, open)
         return
       }
       // See isEchoOfClose's own doc: a toggle arriving just after our
       // own blur-triggered hide is that hide's echo, not fresh intent -- when
       // it is the same icon. Another icon's click is fresh intent.
       if (key === lastClosedKey && isEchoOfClose(lastClosedAt, pressedAt, Date.now())) return
-      show(anchor, extraArgs, key)
+      show(anchor, open)
+    },
+    prewarm (open = {}) {
+      if (shown !== null) return
+      if (ahead === null || !sameOpen(ahead.open, open)) {
+        dropAhead()
+        ahead = construct(open)
+      }
+      stopTimer(ahead)
+      ahead.timer = setTimeout(dropAhead, AHEAD_MS)
     },
     close: () => { hide() },
     isOpen: () => shown !== null,
@@ -384,7 +361,6 @@ export function createPopoverView (win: BaseWindow, contentView: View, spec: Pop
       const hold: ArrivalHold = watchArrival(contents, () => { if (arrival === hold) arrival = null })
       arrival = hold
     },
-    prewarm () { if (spec.warm === true) ensureWarmView() },
-    restack () { if (shown !== null && contentsOf(shown) !== undefined) attachShown(contentView, shown) }
+    restack () { if (shown?.joined === true && contentsOf(shown.view) !== undefined) attachShown(contentView, shown.view) }
   }
 }

@@ -4,7 +4,7 @@ import { resultOf } from '../pages/shared/proxy-words.js'
 import type { ProxyTestResult } from '../pages/shared/proxy-words.js'
 import { renderTunnelsPage } from './tunnel-view.js'
 import { ADDRESS_NOT_SAVED, ADDRESS_PROBLEM, tunnelListModel } from './tunnels-model.js'
-import { BROWSER_LABEL, browserListModel, firstPanelLabel, initialPanel } from './browser-wide-model.js'
+import { asksBeforeBrowser, BROWSER_LABEL, browserListModel, firstPanelLabel, initialPanel } from './browser-wide-model.js'
 import type { Panel } from './browser-wide-model.js'
 
 // The tunnels page of the popup as it behaves: the two panels (this tab, site or app, and the whole browser), the switches, the
@@ -21,6 +21,7 @@ export interface TunnelsBridge {
   readonly setProxyAddress: (text: string) => Promise<ProxyAddressResult | null>
   readonly testTunnel: (kind: SiteTunnelKind) => Promise<unknown>
   readonly openTunnelSettings: (everywhere: boolean) => Promise<void>
+  readonly openTunnelPage: (kind: SiteTunnelKind) => Promise<void>
 }
 
 export interface TunnelsPageDeps {
@@ -29,6 +30,8 @@ export interface TunnelsPageDeps {
   readonly setInfo: (info: SiteInfo) => void
   /** Draws the page again from what it now holds. */
   readonly redraw: () => void
+  /** The way back to the page that led here, when one did. */
+  readonly back?: () => (() => void) | undefined
 }
 
 export interface TunnelsPage {
@@ -95,13 +98,13 @@ export function createTunnelsPage (deps: TunnelsPageDeps): TunnelsPage {
     return browserShown() ? info.browserTunnel?.proxy : info.tunnel?.proxy
   }
 
-  /** A Browser-wide switch was moved to `choice`: a tunnel turned on, or changed, asks first while a tab keeps its own, turning it off asks nothing. */
+  /** A Browser-wide switch was moved to `choice`: a tunnel turned on, or changed, asks first while a tab keeps its own and whenever it is the installed one, turning it off asks nothing. */
   function chooseBrowser (choice: SiteTunnelKind | null): void {
     const browser = deps.getInfo()?.browserTunnel
     if (browser === undefined) return
     // Moving the switches back to where they were while the question is open leaves everything as it was.
     if (choice === browser.via) { asking = null; deps.redraw(); return }
-    if (choice !== null && browser.tabs.length > 0) { asking = choice; deps.redraw(); return }
+    if (asksBeforeBrowser(browser, choice)) { asking = choice; deps.redraw(); return }
     void setBrowser(choice)
   }
 
@@ -191,8 +194,10 @@ export function createTunnelsPage (deps: TunnelsPageDeps): TunnelsPage {
       const noticeWhenDrawn = notice
       const pending = browser ? asking ?? undefined : notice === null ? undefined : notice.choice
       const model = (browser ? browserListModel : tunnelListModel)(info, { pending, editor, test })
+      const onBack = deps.back?.()
       const view = { notice: browser ? null : notice?.profile ?? null, pending, failed, alwaysFailed, panel: shown, panels: names }
       renderTunnelsPage(container, info, model, view, {
+        ...(onBack === undefined ? {} : { onBack }),
         onToggle: (kind, next) => {
           failed = false
           alwaysFailed = false
@@ -217,13 +222,14 @@ export function createTunnelsPage (deps: TunnelsPageDeps): TunnelsPage {
         onConfirm: () => { if (browser) { if (askedWhenDrawn !== null) void setBrowser(askedWhenDrawn) } else void setTunnel(noticeWhenDrawn === null ? null : noticeWhenDrawn.choice) },
         onCancel: () => { notice = null; asking = null; deps.redraw() },
         onOpenSettings: (everywhere) => { void deps.bridge.openTunnelSettings(everywhere) },
+        onOpenPage: (kind) => { void deps.bridge.openTunnelPage(kind) },
         onPanel: showPanel,
         onNodes: (next) => { failed = false; focus = '#tunnel-switch-nodes'; void deps.bridge.setNodesTunnel(next).then((result) => { answered(result) }) },
         onAlways: (next) => { failed = false; alwaysFailed = false; focus = '#tunnel-switch-always'; void setAlways(next) }
       })
       // The page was drawn again: the keyboard goes where the last step left it, to Cancel while a question asks, else to the lit switch.
       const lit = browser ? info.browserTunnel?.via : info.tunnel?.via
-      const wanted = focus ?? (model.prompt !== null ? '#tunnel-prompt-cancel' : view.notice !== null ? '#tunnel-notice-cancel' : `#tunnel-switch-${lit ?? 'nym'}`)
+      const wanted = focus ?? (model.prompt !== null ? '#tunnel-prompt-cancel' : view.notice !== null ? '#tunnel-notice-cancel' : `#tunnel-switch-${lit ?? model.rows[0]?.kind.id ?? ''}`)
       focus = null
       queueMicrotask(() => { container.querySelector<HTMLElement>(wanted)?.focus() })
     }

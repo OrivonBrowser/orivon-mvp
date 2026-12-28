@@ -1,0 +1,372 @@
+{
+  "format": "orivon-standard/1",
+  "code": "BTC_0_1",
+  "kind": "crypto",
+  "title": "Bitcoin",
+  "waitWords": "your Bitcoin wallet",
+  "description": "Bitcoin addresses, payments built from your coins and signatures from your own keys.",
+  "groups": {
+    "addresses": {
+      "words": "See your Bitcoin addresses and prepare payments from your coins",
+      "risk": 3,
+      "section": "addresses",
+      "learns": "nothing: your browser's wallet answers, and a payment is built from the coins the site lists",
+      "privacy": "the Bitcoin addresses you give this site, and the change address of a payment you prepare"
+    },
+    "sign": {
+      "words": "Sign Bitcoin payments and messages with your keys, each time you confirm",
+      "risk": 8,
+      "section": "account",
+      "learns": "nothing: your browser's wallet answers",
+      "privacy": "that you hold the address you sign for, and the payments you choose to sign"
+    },
+    "leaf-spend": {
+      "words": "Spend coins locked to a key of yours, each time you confirm",
+      "risk": 8,
+      "section": "account",
+      "learns": "nothing: your browser's wallet answers",
+      "privacy": "that you spend coins locked to a key of yours; no site is told it",
+      "browserOnly": true
+    },
+    "leg-key": {
+      "words": "Read a key of yours made for one payment",
+      "risk": 3,
+      "section": "addresses",
+      "learns": "nothing: your browser's wallet answers",
+      "privacy": "a key of your own that only one payment uses; no site is told it",
+      "browserOnly": true
+    }
+  },
+  "functions": {
+    "getAddresses": {
+      "group": "addresses",
+      "args": [],
+      "result": {
+        "kind": "array",
+        "items": {
+          "kind": "string",
+          "maxLength": 100
+        },
+        "maxItems": 20
+      },
+      "deadlineMs": 10000,
+      "effect": "local"
+    },
+    "getAddressLists": {
+      "group": "addresses",
+      "args": [],
+      "result": {
+        "kind": "array",
+        "items": {
+          "kind": "object",
+          "fields": {
+            "id": {
+              "kind": "string",
+              "maxLength": 96
+            },
+            "label": {
+              "kind": "string",
+              "maxLength": 96
+            },
+            "format": {
+              "kind": "string",
+              "maxLength": 32
+            },
+            "isDefault": {
+              "kind": "boolean"
+            }
+          }
+        },
+        "maxItems": 32
+      },
+      "deadlineMs": 10000,
+      "effect": "local"
+    },
+    "buildTransaction": {
+      "group": "addresses",
+      "args": [
+        {
+          "name": "outputs",
+          "type": {
+            "kind": "array",
+            "items": {
+              "kind": "object",
+              "fields": {
+                "address": {
+                  "kind": "string",
+                  "maxLength": 100
+                },
+                "amountSats": {
+                  "kind": "integer",
+                  "min": 1,
+                  "max": 2100000000000000
+                },
+                "data": {
+                  "kind": "string",
+                  "maxLength": 160
+                }
+              },
+              "optional": [
+                "address",
+                "amountSats",
+                "data"
+              ]
+            },
+            "maxItems": 99
+          }
+        },
+        {
+          "name": "feeRate",
+          "type": {
+            "kind": "number"
+          }
+        },
+        {
+          "name": "utxos",
+          "type": {
+            "kind": "array",
+            "items": {
+              "kind": "object",
+              "fields": {
+                "txid": {
+                  "kind": "string",
+                  "maxLength": 64
+                },
+                "index": {
+                  "kind": "integer",
+                  "min": 0,
+                  "max": 4294967295
+                },
+                "sats": {
+                  "kind": "integer",
+                  "min": 1,
+                  "max": 2100000000000000
+                },
+                "address": {
+                  "kind": "string",
+                  "maxLength": 100
+                }
+              }
+            },
+            "maxItems": 1000
+          }
+        }
+      ],
+      "result": {
+        "kind": "object",
+        "fields": {
+          "psbt": {
+            "kind": "bytes",
+            "maxBytes": 262144
+          },
+          "feeSats": {
+            "kind": "integer",
+            "min": 0,
+            "max": 2100000000000000
+          },
+          "changeSats": {
+            "kind": "integer",
+            "min": 0,
+            "max": 2100000000000000
+          },
+          "changeAddress": {
+            "kind": "nullable",
+            "of": {
+              "kind": "string",
+              "maxLength": 100
+            }
+          }
+        }
+      },
+      "deadlineMs": 60000,
+      "effect": "local"
+    },
+    "signTransaction": {
+      "group": "sign",
+      "args": [
+        {
+          "name": "psbt",
+          "type": {
+            "kind": "bytes",
+            "maxBytes": 262144
+          }
+        }
+      ],
+      "result": {
+        "kind": "object",
+        "fields": {
+          "psbt": {
+            "kind": "bytes",
+            "maxBytes": 262144
+          },
+          "txHex": {
+            "kind": "nullable",
+            "of": {
+              "kind": "string",
+              "maxLength": 600000
+            }
+          }
+        }
+      },
+      "effect": "account"
+    },
+    "signMessage": {
+      "group": "sign",
+      "args": [
+        {
+          "name": "message",
+          "type": {
+            "kind": "string",
+            "maxLength": 65536
+          }
+        }
+      ],
+      "result": {
+        "kind": "string",
+        "maxLength": 1024
+      },
+      "effect": "account"
+    },
+    "legKey": {
+      "group": "leg-key",
+      "args": [
+        {
+          "name": "index",
+          "type": {
+            "kind": "integer",
+            "min": 0,
+            "max": 2147483647
+          }
+        }
+      ],
+      "result": {
+        "kind": "bytes",
+        "maxBytes": 33
+      },
+      "deadlineMs": 10000,
+      "effect": "local"
+    },
+    "signLeafSpend": {
+      "group": "leaf-spend",
+      "args": [
+        {
+          "name": "psbt",
+          "type": {
+            "kind": "bytes",
+            "maxBytes": 262144
+          }
+        },
+        {
+          "name": "index",
+          "type": {
+            "kind": "integer",
+            "min": 0,
+            "max": 2147483647
+          }
+        },
+        {
+          "name": "payeePath",
+          "type": {
+            "kind": "string",
+            "maxLength": 64
+          },
+          "optional": true
+        }
+      ],
+      "result": {
+        "kind": "object",
+        "fields": {
+          "psbt": {
+            "kind": "bytes",
+            "maxBytes": 262144
+          },
+          "txHex": {
+            "kind": "nullable",
+            "of": {
+              "kind": "string",
+              "maxLength": 600000
+            }
+          }
+        }
+      },
+      "effect": "account"
+    }
+  },
+  "behaviour": {
+    "text": "getAddresses answers the addresses the person gives this site for the list they chose, and getAddressLists the lists they can choose from. buildTransaction takes outputs (an address and an amount in satoshis, or one data output as hexadecimal of at most 80 bytes), a fee rate in satoshis per virtual byte and the coins to choose from (each with the address that holds it), and answers a PSBT that spends some of them, with change to the next internal key; it refuses a coin that is not one of the person's own. signTransaction takes a PSBT, shows the person its outputs and fee and signs the inputs that are theirs, each time they confirm, answering the PSBT and the finished transaction as hexadecimal when every input is signed; it refuses an input whose amount cannot be proven, and any signature type but ALL and DEFAULT. signMessage signs a text for the address the person gave the site, as a BIP-322 simple signature in base64. legKey and signLeafSpend are the browser's own and a site never asks for them: the first answers the public key of the leg-key chain at an index, and the second signs a PSBT that spends one locked output through its leaf of that key and a height, once the person confirms, to the address the caller was given or, when a derivation path is named, to the person's own address at that path; the signer derives that address itself and signs for no other.",
+    "vectors": [
+      {
+        "fn": "getAddresses",
+        "args": [],
+        "expect": {
+          "kind": "shape"
+        }
+      },
+      {
+        "fn": "getAddressLists",
+        "args": [],
+        "expect": {
+          "kind": "shape"
+        }
+      },
+      {
+        "fn": "buildTransaction",
+        "args": [
+          [],
+          1,
+          []
+        ],
+        "expect": {
+          "kind": "error",
+          "code": "invalid"
+        }
+      },
+      {
+        "fn": "buildTransaction",
+        "args": [
+          [
+            {
+              "address": "bc1qcr8te4kr609gcawutmrza0j4xv80jy8z306fyu",
+              "amountSats": 1000
+            }
+          ],
+          1,
+          []
+        ],
+        "expect": {
+          "kind": "error",
+          "code": "invalid"
+        }
+      },
+      {
+        "fn": "signTransaction",
+        "args": [
+          "00"
+        ],
+        "expect": {
+          "kind": "error",
+          "code": "invalid"
+        }
+      },
+      {
+        "fn": "signTransaction",
+        "args": [
+          "70736274ff"
+        ],
+        "expect": {
+          "kind": "error",
+          "code": "invalid"
+        }
+      },
+      {
+        "fn": "signMessage",
+        "args": [
+          "Hello World"
+        ],
+        "expect": {
+          "kind": "shape"
+        }
+      }
+    ]
+  }
+}

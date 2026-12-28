@@ -4,12 +4,13 @@
 // out whole, since it is the one concern in that file with no TCP-socket
 // dependency). Not *.test.ts, so vitest does not collect it as its own suite.
 
+import { packDatagrams, unpackDatagrams } from '../../../shared/datagram-batch.js'
 import vm from 'node:vm'
 import { installOrivon as installLast } from '../main-world-socket.js'
 import { SURFACE_BUILDERS } from '../main-world-install.js'
 import type {
-  MainWorldDatagram, MainWorldDirectoryBridge, MainWorldFileBridge, MainWorldServerBridge,
-  MainWorldSocketBridge, MainWorldUdpBridge, MainWorldWebContextBridge
+  MainWorldBridge, MainWorldDatagram, MainWorldDirectoryBridge, MainWorldFileBridge, MainWorldServerBridge,
+  MainWorldSocketBridge, MainWorldUdpBridge, MainWorldWebContextBridge, SurfaceBuilders
 } from '../main-world-bridges.js'
 import type { OrivonErrorCode } from '../../../contracts/errors.js'
 import type { BindScope } from '../../../contracts/capability-api.js'
@@ -184,6 +185,9 @@ export function fakeBridge (
   appRequestGrant: (request: { capability: string, patterns?: readonly string[] }) => Promise<boolean>
   appOnOpenUrl: (listener: (url: string) => void) => () => void
   appRequestSchemeHandler: (scheme: string) => Promise<boolean>, appIsSchemeHandler: (scheme: string) => Promise<boolean>
+  appClientId: () => Promise<string>
+  integrationsInstalled: MainWorldBridge['integrationsInstalled']
+  integrationsInstall: MainWorldBridge['integrationsInstall']
   appSetProgress: (value: number | 'busy' | null) => Promise<void>, appOpenDevTools: () => Promise<boolean>
   fsReadFile: (path: string) => Promise<Uint8Array>, fsWriteFile: (path: string, data: Uint8Array) => Promise<void>
   fsSync: (op: string, args: unknown[]) => ResponseEnvelope<unknown>
@@ -203,6 +207,7 @@ export function fakeBridge (
   secretsEncrypt: (plaintext: Uint8Array) => Promise<Uint8Array>
   secretsDecrypt: (ciphertext: Uint8Array) => Promise<Uint8Array>
   trustWebsiteScore: (address: string) => Promise<{ provider: string | null, level: 1 | 2 | 3 | 4 | null }>
+  trustMark: (of: string) => Promise<{ graded: 'web3' | 'web25' | 'web2' | 'unscored', level?: 1 | 2 | 3 | 4, provider?: string }>
   webOpenContext: (opts: { origin: string, width?: number, height?: number }) => Promise<MainWorldWebContextBridge>
   webSetEmbedScript: (source: string) => Promise<void>
   netConnect: (opts: { host: string, port: number }, onAbandon?: (listener: () => void) => void) => Promise<ReturnType<typeof fakeSocketBridgeResult>>
@@ -211,6 +216,11 @@ export function fakeBridge (
   netListen: (opts: { port: number, scope?: BindScope }) => Promise<MainWorldServerBridge>
   netListenSecure: (opts: SecureListenOptions) => Promise<MainWorldServerBridge>
   netLookup: (opts: { hostname: string }) => Promise<ReadonlyArray<{ address: string, family: 'IPv4' | 'IPv6' }>>
+  useRequest: (codes: readonly string[], groups?: readonly string[]) => Promise<ReadonlyArray<{ code: string, functions: readonly string[] } | null>>
+  useCall: (code: string, fn: string, args: readonly unknown[], onAbandon?: (listener: () => void) => void) => Promise<unknown>
+  useStream: MainWorldBridge['useStream']
+  payRequest: MainWorldBridge['payRequest']
+  fetchOpen: MainWorldBridge['fetchOpen']
   netResolve: () => Promise<readonly never[]>
   netLocalAddresses: () => Promise<ReadonlyArray<{ address: string, family: 'IPv4' | 'IPv6' }>>
 } {
@@ -221,6 +231,9 @@ export function fakeBridge (
     appOnOpenUrl: () => () => {},
     appRequestSchemeHandler: async () => false,
     appIsSchemeHandler: async () => false,
+    appClientId: async () => 'ab'.repeat(32),
+    integrationsInstalled: async () => [],
+    integrationsInstall: async () => 'refused',
     appSetProgress: async () => {},
     appOpenDevTools: async () => false,
     fsReadFile: async () => new Uint8Array(),
@@ -250,6 +263,7 @@ export function fakeBridge (
     secretsEncrypt: async () => new Uint8Array(),
     secretsDecrypt: async () => new Uint8Array(),
     trustWebsiteScore: async () => ({ provider: null, level: null }),
+    trustMark: async () => ({ graded: 'unscored' }),
     // Present so this fake still satisfies installOrivon's bridge shape --
     // no test in this file drives web.openContext (main-world-socket-web.
     // test.ts, this lane's own sibling, does).
@@ -269,38 +283,61 @@ export function fakeBridge (
     // this lane's own sibling, does).
     netLookup: async () => [],
     netResolve: async () => [],
-    netLocalAddresses: async () => []
+    netLocalAddresses: async () => [],
+    // Present so this fake satisfies the bridge shape; main-world-socket-use.test.ts drives orivon.use.
+    useRequest: async (codes) => codes.map(() => null),
+    useCall: async () => undefined,
+    useStream: () => ({ next: async () => ({ done: true, value: undefined }), cancel: () => {} }),
+    // Present so this fake satisfies the bridge shape; main-world-socket-pay.test.ts drives orivon.pay.
+    payRequest: async () => { throw new Error('this fake has no payment') },
+    // Present so this fake satisfies the bridge shape; main-world-fetch.test.ts drives orivon.fetch.
+    fetchOpen: async () => { throw new Error('this fake has no fetch') }
   }
 }
 
-/** A MainWorldUdpBridge double whose callbacks the test drives by hand. */
+/** A MainWorldUdpBridge double whose callbacks the test drives by hand. `sent` is every datagram however it was sent; `batches` how many went together. */
 export function fakeUdpBridgeResult (): MainWorldUdpBridge & {
   emit: (datagram: MainWorldDatagram) => void
   emitDropped: (inbound: number, outbound: number) => void
   emitRefusal: (refusal: SendRefusal) => void
   emitEnd: (code?: OrivonErrorCode) => void
   emitFatal: (code: OrivonErrorCode) => void
+  /** Several at once, packed as the broker packs them. */
+  emitMany: (datagrams: readonly MainWorldDatagram[]) => void
+  emitSettled: (count: number) => void
   readonly sent: MainWorldDatagram[]
+  readonly batches: number[]
   readonly consumed: Array<{ datagrams: number, bytes: number }>
 } {
   let onDatagram: (d: MainWorldDatagram) => void = () => {}
+  let onDatagrams: (data: Uint8Array, peers: readonly string[]) => void = () => {}
+  let onSettled: (count: number) => void = () => {}
   let onDropped: (i: number, o: number) => void = () => {}
   let onRefusal: (r: SendRefusal) => void = () => {}
   let onReadEnd: (code: OrivonErrorCode | undefined) => void = () => {}
   let onFatal: (code: OrivonErrorCode) => void = () => {}
   const sent: MainWorldDatagram[] = []
+  const batches: number[] = []
   const consumed: Array<{ datagrams: number, bytes: number }> = []
   return {
     id: 'u1',
     localAddress: '0.0.0.0',
     localPort: 6881,
     onDatagram: (cb) => { onDatagram = cb },
+    onDatagrams: (cb) => { onDatagrams = cb },
+    onSettled: (cb) => { onSettled = cb },
     onReadEnd: (cb) => { onReadEnd = cb },
     onDropped: (cb) => { onDropped = cb },
     onRefusal: (cb) => { onRefusal = cb },
     onFatal: (cb) => { onFatal = cb },
     reportConsumed: (datagrams, bytes) => { consumed.push({ datagrams, bytes }) },
     send: async (datagram) => { sent.push(datagram) },
+    sendMany: (data, peers, count) => {
+      const datagrams = unpackDatagrams({ data, peers }) ?? []
+      if (datagrams.length !== count) throw new Error(`a batch of ${datagrams.length} said it had ${count}`)
+      batches.push(count)
+      sent.push(...datagrams.map((datagram) => ({ ...datagram, data: datagram.data.slice(), family: datagram.address.includes(':') ? 'IPv6' as const : 'IPv4' as const })))
+    },
     joinGroup: async () => {},
     leaveGroup: async () => {},
     setMulticastInterface: async () => {},
@@ -308,11 +345,14 @@ export function fakeUdpBridgeResult (): MainWorldUdpBridge & {
     closed: new Promise<void>(() => {}),
     close: async () => {},
     emit: (datagram) => { onDatagram(datagram) },
+    emitMany: (datagrams) => { const { data, peers } = packDatagrams(datagrams); onDatagrams(data, peers) },
+    emitSettled: (count) => { onSettled(count) },
     emitDropped: (inbound, outbound) => { onDropped(inbound, outbound) },
     emitRefusal: (refusal) => { onRefusal(refusal) },
     emitEnd: (code) => { onReadEnd(code) },
     emitFatal: (code) => { onFatal(code) },
     sent,
+    batches,
     consumed
   }
 }
@@ -345,6 +385,13 @@ export function fakeServerBridgeResult (): MainWorldServerBridge & {
 
 export async function tick (times = 5): Promise<void> {
   for (let i = 0; i < times; i++) await Promise.resolve()
+}
+
+/** The slot the installers share, as it stands once every builder has run over a fresh target. */
+export function surfaceBuilders (limits: Parameters<typeof installLast>[1] = LIMITS): SurfaceBuilders {
+  const target = {}
+  for (const install of SURFACE_BUILDERS) install(limits, target)
+  return (target as Record<symbol, SurfaceBuilders>)[Symbol.for('orivon.surface-builders')] as SurfaceBuilders
 }
 
 /** The installers as a preload runs them: the builders, then the one that builds `orivon`. */

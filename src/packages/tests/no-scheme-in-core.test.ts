@@ -1,0 +1,84 @@
+// What a link of a scheme may look like is the scheme's link-scheme file (`src/standards/link-schemes/`), read by one matcher that names no scheme. So the code that decides
+// whether a page may hand a link on (the gate), routes it (scheme routing), keeps what the person chose for it and draws the choice may name no scheme that has a file, nor `eth`,
+// the scheme an integration serves (`src/packages/ethfs/`):
+// this reads every file of those folders and fails on a line that does, except the lines of the exceptions below, each held to the line it covers so the list only shrinks.
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { describe, expect, it } from 'vitest'
+import { LINK_SCHEMES } from '../../standards/link-schemes/index.js'
+import { ROOT, sourcesUnder } from './privilege-scan.js'
+
+// test:changed reads src/main/sessions/ src/main/scheme-routing/ src/main/integrations/ src/renderer/pages/integrations/ src/standards/link-schemes/
+
+const FOLDERS = ['src/main/sessions', 'src/main/scheme-routing', 'src/main/integrations', 'src/renderer/pages/integrations']
+
+const escaped = (text: string): string => text.replace(/[.+*?^${}()|[\]\\]/g, '\\$&')
+const SCHEMES = LINK_SCHEMES.map((file) => escaped(file.scheme)).join('|')
+/** The scheme an integration serves that has no link-scheme file, as an address writes it (`eth://`) or an address table holds it (`scheme=eth`); the wallet's `ETH:` label is no scheme. */
+const SERVED_BY_AN_INTEGRATION = /(?<![\w-])eth:\/\/|\bscheme=eth\b|(?<![\w-])eth links?\b/i
+const SERVED_QUOTED = /['"`]eth['"`]/i
+/** A scheme as a link writes it (`name:`), as a person calls its links (`name links`) or as an address holds it (`scheme=name`). */
+const WRITTEN = new RegExp(`(?<![\\w-])(?:${SCHEMES}):|(?<![\\w-])(?:${SCHEMES}) links?\\b|\\bscheme=(?:${SCHEMES})\\b`, 'i')
+/** A scheme's name in quotes, where the line speaks of schemes: a name in quotes elsewhere (the name of an image, a wallet) is not a scheme. */
+const QUOTED = new RegExp(`['"\`](?:${SCHEMES})['"\`]`, 'i')
+
+/** Whether `line` names a scheme that has a file. */
+function namesAScheme (line: string): boolean {
+  return WRITTEN.test(line) || SERVED_BY_AN_INTEGRATION.test(line) || (/scheme/i.test(line) && (QUOTED.test(line) || SERVED_QUOTED.test(line)))
+}
+
+/** A line of a file that may name a scheme: the file, a piece of the line that picks it out among the file's lines, and why. */
+interface Exception {
+  readonly path: string
+  readonly line: string
+  readonly why: string
+}
+
+/** The Link schemes type's blurb, which the index, the page's head and Settings' search say with two schemes as examples: its words are unchanged (provisional; the owner may reword it to name none). */
+const BLURB = 'the Link schemes type has a one-line blurb that gives two schemes as examples'
+
+const EXCEPTIONS: readonly Exception[] = [
+  { path: 'src/renderer/pages/integrations/registry.ts', line: 'Links such as mailto: and magnet: open', why: BLURB }
+]
+
+const covered = (path: string, line: string): boolean => EXCEPTIONS.some((one) => one.path === path && line.includes(one.line))
+
+describe('no core code names a scheme that has a link-scheme file', () => {
+  const files = FOLDERS.flatMap(sourcesUnder)
+
+  it('reads the gate, scheme routing, the registry of integrations and the Link schemes page, and finds no line naming a scheme but the exceptions', () => {
+    expect(files.length).toBeGreaterThan(150)
+    expect(files).toEqual(expect.arrayContaining([
+      'src/main/sessions/external-links.ts', 'src/main/scheme-routing/scheme-routing.ts', 'src/main/integrations/link-scheme-rows.ts', 'src/renderer/pages/integrations/link-schemes-model.ts'
+    ]))
+    const offending = files.flatMap((path) => readFileSync(join(ROOT, path), 'utf8').split('\n').filter((line) => namesAScheme(line) && !covered(path, line)).map((line) => `${path}: ${line.trim()}`))
+    expect(offending).toEqual([])
+  })
+
+  it('keeps no exception for a line that is gone, and gives each a file that is read', () => {
+    for (const one of EXCEPTIONS) {
+      expect(files, one.path).toContain(one.path)
+      const lines = readFileSync(join(ROOT, one.path), 'utf8').split('\n').filter((line) => line.includes(one.line) && namesAScheme(line))
+      expect(lines.length, `${one.path}: ${one.line}`).toBeGreaterThan(0)
+    }
+  })
+
+  it('finds a line that writes a scheme as a link does, calls its links by it, puts it in an address or names it in quotes among schemes', () => {
+    expect(namesAScheme('// a link such as magnet:?xt=urn:btih:abc')).toBe(true)
+    expect(namesAScheme('const word = { nostr: 1 }')).toBe(true)
+    expect(namesAScheme('// the page asks about mailto links first')).toBe(true)
+    expect(namesAScheme('const to = `/type/link-scheme?scheme=bitcoin`')).toBe(true)
+    expect(namesAScheme("if (scheme === 'magnet') return false")).toBe(true)
+    expect(namesAScheme("const ROUTED_SCHEMES = ['mailto']")).toBe(true)
+    expect(namesAScheme('// a page at eth://0x0123 is a file on Ethereum')).toBe(true)
+    expect(namesAScheme("if (scheme === 'eth') return false")).toBe(true)
+  })
+
+  it('leaves a wallet, a chain, an image and a package that share the name of a scheme', () => {
+    expect(namesAScheme("BTC: 'Bitcoin wallet',")).toBe(false)
+    expect(namesAScheme("'builtin:orivon-bitcoin': 'bitcoin',")).toBe(false)
+    expect(namesAScheme("'bitcoin-onchain': 'Bitcoin on-chain',")).toBe(false)
+    expect(namesAScheme("import { nostrKeyAnswer } from '../coin-lib/nostr/nostr-code.js'")).toBe(false)
+    expect(namesAScheme("'builtin:no-source-magnet': 'bittorrent'")).toBe(false)
+  })
+})

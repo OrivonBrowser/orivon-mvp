@@ -1,9 +1,9 @@
 // The decisions of a list of Ethereum server addresses kept as the newline-separated text of a setting, apart from its DOM:
 // what adding and removing one do, and how one is shown. An address may hold a key, so it is never drawn as typed.
 
-import { displayEndpoint } from '../../../../protocols/verifier-host/light-client/endpoint-mask.js'
-import { serverAddressProblem } from '../../../../protocols/verifier-host/light-client/server-address.js'
-import type { ServerKind } from '../../../../protocols/verifier-host/light-client/server-address.js'
+import { displayEndpoint } from '../../../../protocols/servers/endpoint-mask.js'
+import { serverAddressProblem } from '../../../../protocols/servers/server-address.js'
+import type { ServerKind } from '../../../../protocols/servers/server-address.js'
 
 export const PROBLEM_SAVE = 'The list could not be saved. Try again.'
 

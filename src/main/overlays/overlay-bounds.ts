@@ -72,7 +72,8 @@ export function overlayBounds (
       : { x: Math.round(anchor.x), y: Math.round(anchor.y), width: Math.max(0, Math.round(anchor.width)), height: Math.max(0, Math.round(anchor.height)) }
   }
   if (placement.kind === 'area') {
-    const width = Math.max(0, Math.min(placement.width, frame.width - EDGE * 2))
+    const roomInArea = placement.margin === undefined ? Infinity : frame.area.width - placement.margin * 2
+    const width = Math.max(0, Math.min(placement.width, frame.width - EDGE * 2, roomInArea))
     const areaBottom = frame.area.y + frame.area.height
     if (placement.at === 'center') {
       const height = fitHeight(contentHeight, limits, frame.area.height - EDGE * 2)

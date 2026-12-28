@@ -1,17 +1,25 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { Socks5Probe } from '../../../broker/route/socks5-probe.js'
-import { routeDomain, testTunnel } from '../route-domain.js'
+import type { IntegrationEntry } from '../../../integrations/registry-model.js'
+import { describeTunnels, routeDomain, testInstalled, testProxy } from '../route-domain.js'
 import type { RouteSwitch } from '../route-switch.js'
-import type { RouteDomainDeps } from '../route-domain.js'
+import type { RouteDomainDeps, TunnelFacts, TunnelsView } from '../route-domain.js'
+import { GONE_NAME } from '../route-domain.js'
+import type { Principal } from '../../../broker/policy/principal.js'
+import { tunnelKeyOf } from '../tunnel-keys.js'
 
 const CALLER = {} as never
 
-const ROWS = [{ origin: 'https://news.example', kind: 'site', entry: 'nym', state: 'idle', profile: 'nym', apart: true, apartIn: ['nym'] }] as const
+const ROWS = [{ origin: 'https://news.example', kind: 'site', entry: 'socks5', state: 'idle', profile: 'socks5', apart: true, apartIn: ['socks5'] }] as const
 
-const NYM_OFF: RouteDomainDeps['nym'] = { state: () => ({ state: 'off' }), test: async () => ({ ok: true, ms: 1234 }) }
+const builtIn = (id: string, name: string): IntegrationEntry => ({ id, type: 'tunnel', key: 'browser', builtIn: true, name, scope: 'profile', state: 'on', order: 0 }) as unknown as IntegrationEntry
+const installed = (id: string, over: Partial<IntegrationEntry> = {}): IntegrationEntry => ({ id, principal: `integration:${id}`, origin: id.split('#')[0], type: 'tunnel', key: 'browser', builtIn: false, name: id, scope: 'profile', state: 'on', order: 1, ...over }) as unknown as IntegrationEntry
+const OWN_ROW = builtIn('builtin:socks5', 'Your own SOCKS5 address')
+const TOR = installed('https://tor.example#relay', { name: 'Tor' })
+const TOR_KEY = tunnelKeyOf(TOR.principal as Principal)
 
-function domain (proxy: string, probe: (target: { host: string, port: number }) => Promise<Socks5Probe>, routeSwitch: Partial<RouteSwitch> = {}, kind: 'nym' | 'socks5' = 'socks5', nym: RouteDomainDeps['nym'] = NYM_OFF) {
-  return routeDomain({ proxy: () => proxy, kind: () => kind, probe, nym, routeSwitch: { rows: () => [...ROWS], removeSiteStorage: async () => true, ...routeSwitch } })
+function domain (proxy: string, probe: (target: { host: string, port: number }) => Promise<Socks5Probe>, routeSwitch: Partial<RouteSwitch> = {}, kind: string = 'socks5', over: Partial<RouteDomainDeps> = {}) {
+  return routeDomain({ rows: () => [OWN_ROW, TOR], proxy: () => proxy, kind: () => kind, probe, routeSwitch: { rows: () => [...ROWS], removeSiteStorage: async () => true, ...routeSwitch }, ...over })
 }
 
 describe('routeDomain', () => {
@@ -44,42 +52,49 @@ describe('routeDomain', () => {
     expect(await domain('127.0.0.1:9050', async () => ({ ok: true, authentication: 'none' })).handle('test', CALLER)).toBeUndefined()
   })
 
-  it('tests Nym, and not the saved address, when Nym is the choice', async () => {
+  it('tests an installed tunnel by its own server, starting it if need be, and asks nothing of the saved address', async () => {
     const probe = vi.fn(async () => ({ ok: true, authentication: 'none' }) as const)
-    const answer = await domain('127.0.0.1:9050', probe, {}, 'nym').handle({ type: 'test' }, CALLER)
-    expect(answer).toEqual({ nym: true, ok: true, ms: 1234 })
+    const endpoint = vi.fn(async (): Promise<never> => { throw new Error('cannot start') })
+    expect(await domain('127.0.0.1:9050', probe, {}, TOR_KEY, { endpoint }).handle({ type: 'test' }, CALLER)).toEqual({ tunnel: true, ok: false })
+    expect(endpoint).toHaveBeenCalledWith(TOR.principal)
     expect(probe).not.toHaveBeenCalled()
+  })
+
+  it('tests no tunnel that is off or gone, and names none', async () => {
+    const endpoint = vi.fn(async (): Promise<never> => { throw new Error('asked') })
+    const off = domain('', async () => ({ ok: true, authentication: 'none' }), {}, TOR_KEY, { endpoint, rows: () => [OWN_ROW, installed(TOR.id, { state: 'off' })] })
+    expect(await off.handle({ type: 'test', kind: TOR_KEY }, CALLER)).toBeUndefined()
+    expect(await domain('', async () => ({ ok: true, authentication: 'none' }), {}, 't-ffffffffffffffff', { endpoint }).handle({ type: 'test' }, CALLER)).toBeUndefined()
+    expect(endpoint).not.toHaveBeenCalled()
   })
 
   it('tests the tunnel the page names, whichever the settings choose, and still takes no address from it', async () => {
     const probe = vi.fn(async () => ({ ok: true, authentication: 'none' }) as const)
-    expect(await domain('127.0.0.1:9050', probe, {}, 'nym').handle({ type: 'test', kind: 'socks5', address: '10.0.0.1:1' }, CALLER)).toEqual({ ok: true, authentication: 'none' })
+    const endpoint = vi.fn(async (): Promise<never> => { throw new Error('cannot start') })
+    expect(await domain('127.0.0.1:9050', probe, {}, TOR_KEY, { endpoint }).handle({ type: 'test', kind: 'socks5', address: '10.0.0.1:1' }, CALLER)).toEqual({ ok: true, authentication: 'none' })
     expect(probe).toHaveBeenCalledWith({ host: '127.0.0.1', port: 9050 })
-    expect(await domain('127.0.0.1:9050', probe, {}, 'socks5').handle({ type: 'test', kind: 'nym' }, CALLER)).toEqual({ nym: true, ok: true, ms: 1234 })
-    expect(await domain('127.0.0.1:9050', probe, {}, 'socks5').handle({ type: 'test', kind: 'tor' }, CALLER), 'a tunnel it does not know is the default one').toEqual({ ok: true, authentication: 'none' })
+    expect(endpoint).not.toHaveBeenCalled()
+    expect(await domain('127.0.0.1:9050', probe, {}, 'socks5', { endpoint }).handle({ type: 'test', kind: TOR_KEY }, CALLER)).toEqual({ tunnel: true, ok: false })
+    expect(await domain('127.0.0.1:9050', probe, {}, 'socks5', { endpoint }).handle({ type: 'test', kind: 'tor' }, CALLER), 'a tunnel it does not know is the default one').toEqual({ ok: true, authentication: 'none' })
   })
 
-  it('refuses to test the person\'s own proxy from a window held to Nym, and probes nothing', async () => {
+  it('refuses to test the person\'s own proxy from a window held to a tunnel, and probes nothing', async () => {
     const probe = vi.fn(async () => ({ ok: true, authentication: 'none' }) as const)
-    const held = routeDomain({ proxy: () => '127.0.0.1:9050', kind: () => 'nym', probe, nym: NYM_OFF, routeSwitch: { rows: () => [], removeSiteStorage: async () => true }, heldToNym: () => true })
+    const endpoint = vi.fn(async (): Promise<never> => { throw new Error('cannot start') })
+    const held = domain('127.0.0.1:9050', probe, {}, TOR_KEY, { endpoint, heldToTunnel: () => true })
     expect(await held.handle({ type: 'test', kind: 'socks5' }, CALLER)).toEqual({ ok: false, reason: 'no-proxy' })
     expect(probe).not.toHaveBeenCalled()
-    expect(await held.handle({ type: 'test', kind: 'nym' }, CALLER)).toEqual({ nym: true, ok: true, ms: 1234 })
+    expect(await held.handle({ type: 'test', kind: TOR_KEY }, CALLER)).toEqual({ tunnel: true, ok: false })
   })
 
-  it('passes on why Nym could not be tested', async () => {
-    const nym: RouteDomainDeps['nym'] = { ...NYM_OFF, test: async () => ({ ok: false, reason: 'unavailable', detail: 'the Nym tunnel is not in this build' }) }
-    expect(await domain('', async () => ({ ok: true, authentication: 'none' }), {}, 'nym', nym).handle({ type: 'test' }, CALLER)).toEqual({ nym: true, ok: false, reason: 'unavailable', detail: 'the Nym tunnel is not in this build' })
-  })
-
-  it('says what Nym is doing', async () => {
-    const nym: RouteDomainDeps['nym'] = { ...NYM_OFF, state: () => ({ state: 'connecting' }) }
-    expect(await domain('', async () => ({ ok: true, authentication: 'none' }), {}, 'nym', nym).handle({ type: 'status' }, CALLER)).toEqual({ nym: { state: 'connecting' }, unreadable: false })
+  it('says which tunnels there are', async () => {
+    const answer = await domain('', async () => ({ ok: true, authentication: 'none' }), {}, TOR_KEY).handle({ type: 'status' }, CALLER)
+    expect((answer as TunnelsView).tunnels.map((tunnel) => [tunnel.name, tunnel.state, tunnel.isDefault])).toEqual([['Your own SOCKS5 address', 'no-address', false], ['Tor', 'idle', true]])
   })
 
   it('says when the settings file could not be read and the whole browser was put on the tunnel for that', async () => {
-    const held = routeDomain({ proxy: () => '', kind: () => 'nym', probe: async () => ({ ok: true, authentication: 'none' }), nym: NYM_OFF, routeSwitch: { rows: () => [], removeSiteStorage: async () => true }, settingsUnreadable: () => true })
-    expect(await held.handle({ type: 'status' }, CALLER)).toEqual({ nym: { state: 'off' }, unreadable: true })
+    const held = domain('', async () => ({ ok: true, authentication: 'none' }), {}, TOR_KEY, { settingsUnreadable: () => true })
+    expect((await held.handle({ type: 'status' }, CALLER) as TunnelsView).unreadable).toBe(true)
   })
 
   it('lists the sites and apps with a setting or storage of their own', async () => {
@@ -109,12 +124,42 @@ describe('routeDomain', () => {
   })
 })
 
-describe('testTunnel', () => {
-  it('asks the saved address of the proxy and Nym of Nym, for the menu as for Settings', async () => {
+describe('testProxy', () => {
+  it('asks the saved address of the proxy, for the menu as for Settings', async () => {
     const probe = vi.fn(async () => ({ ok: true, authentication: 'none' }) as const)
-    expect(await testTunnel('socks5', { proxy: () => '127.0.0.1:9150', probe, nym: NYM_OFF })).toEqual({ ok: true, authentication: 'none' })
+    expect(await testProxy({ proxy: () => '127.0.0.1:9150', probe })).toEqual({ ok: true, authentication: 'none' })
     expect(probe).toHaveBeenCalledWith({ host: '127.0.0.1', port: 9150 })
-    expect(await testTunnel('nym', { proxy: () => '', probe, nym: NYM_OFF })).toEqual({ nym: true, ok: true, ms: 1234 })
-    expect(await testTunnel('socks5', { proxy: () => '', probe, nym: NYM_OFF })).toEqual({ ok: false, reason: 'no-proxy' })
+    expect(await testProxy({ proxy: () => '', probe })).toEqual({ ok: false, reason: 'no-proxy' })
+  })
+})
+
+describe('the tunnels as the pages draw them', () => {
+  const facts = (over: Partial<TunnelFacts> = {}): TunnelFacts => ({ rows: () => [OWN_ROW, TOR], proxy: () => '', kind: () => TOR_KEY, ...over })
+  const tor = (over: Partial<TunnelFacts>) => describeTunnels(facts(over)).find((tunnel) => tunnel.name === 'Tor')
+
+  it('reads each installed tunnel\'s state from the health of its own row, with its connections and strikes', () => {
+    expect(tor({ healthOf: () => ({ status: 'working' }), connections: () => 2 })).toMatchObject({ key: TOR_KEY, state: 'ready', connections: 2, installed: true, from: 'https://tor.example' })
+    expect(tor({ healthOf: () => ({ status: 'failing', reason: 'it failed', since: 1, strikes: 3 }) })).toMatchObject({ state: 'failing', reason: 'it failed', strikes: 3 })
+    expect(tor({ healthOf: () => ({ status: 'needs-ok', reason: 'new publisher' }) })?.state).toBe('off')
+    expect(tor({ healthOf: () => ({ status: 'starting' }) })?.state).toBe('connecting')
+  })
+
+  it('reads a row that is off as off, whatever its health', () => {
+    expect(describeTunnels(facts({ rows: () => [installed(TOR.id, { state: 'off' })], healthOf: () => ({ status: 'working' }) })).find((tunnel) => tunnel.key === TOR_KEY)?.state).toBe('off')
+  })
+
+  it('lists a default or a site\'s tunnel that has no row as missing, under no name of the person\'s', () => {
+    const tunnels = describeTunnels(facts({ kind: () => 't-ffffffffffffffff', referenced: () => ['t-ffffffffffffffff', 't-eeeeeeeeeeeeeeee'] }))
+    expect(tunnels.filter((tunnel) => tunnel.state === 'missing').map((tunnel) => [tunnel.key, tunnel.name, tunnel.isDefault, tunnel.row])).toEqual([['t-ffffffffffffffff', GONE_NAME, true, undefined], ['t-eeeeeeeeeeeeeeee', GONE_NAME, false, undefined]])
+    expect(tunnels.slice(0, 2).map((tunnel) => tunnel.state), 'what has no row comes after every row').not.toContain('missing')
+  })
+
+  it('takes a tunnel\'s test as carried only when its server opened a connection, and closes it', async () => {
+    const destroy = vi.fn()
+    const connect = vi.fn(() => ({ connect: async () => ({ destroy }) }))
+    expect(await testInstalled(async () => ({ port: 4, secret: 's' }), connect as never)).toEqual({ tunnel: true, ok: true })
+    expect(connect).toHaveBeenCalledWith(expect.objectContaining({ host: '127.0.0.1', port: 4, credentials: { userId: 'settings-test', password: 's' } }))
+    expect(destroy).toHaveBeenCalled()
+    expect(await testInstalled(async () => ({ port: 4, secret: 's' }), (() => ({ connect: async () => { throw new Error('refused') } })) as never)).toEqual({ tunnel: true, ok: false })
   })
 })

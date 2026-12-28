@@ -5,10 +5,11 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { joinProfile } from '../profile-guests.js'
 import { createRouteController } from '../route-controller.js'
 import type { RouteContents, RouteProxyConfig, RouteSession } from '../route-controller.js'
-import { createRouteHub, NYM_PROFILE_ORIGIN, PROXY_PROFILE_ORIGIN } from '../route-hub.js'
+import { createRouteHub, PROXY_PROFILE_ORIGIN, profileOrigin } from '../route-hub.js'
 import type { RouteHub } from '../route-hub.js'
 import { RouteStore } from '../route-store.js'
 
+const INSTALLED = 't-0123456789abcdef'
 const hubs: RouteHub[] = []
 afterEach(async () => { for (const hub of hubs.splice(0)) await hub.dispose() })
 
@@ -22,7 +23,7 @@ function setup () {
   let everywhere = false
   let system: RouteProxyConfig = { mode: 'system' }
   const hub = createRouteHub({
-    store: new RouteStore(null), targetOf: () => ({ host: '127.0.0.1', port: 9050 }), defaultKind: () => 'nym', isApp: () => false, everywhere: () => everywhere,
+    store: new RouteStore(null), targetOf: () => ({ host: '127.0.0.1', port: 9050 }), defaultKind: () => INSTALLED, isApp: () => false, everywhere: () => everywhere,
     providerFor: () => ({ connect: async () => { throw new Error('unused') } })
   })
   hubs.push(hub)
@@ -45,7 +46,7 @@ function setup () {
 }
 
 describe('joinProfile', () => {
-  it('points the session at the front of its tunnel\'s profile, with the names the verifier answers for left on this machine', async () => {
+  it('points the session at the front of its tunnel\'s profile, which decides every host: nothing but this computer goes around it', async () => {
     const { hub, controller } = setup()
     const session = fakeSession()
     controller.adopt(session)
@@ -53,19 +54,19 @@ describe('joinProfile', () => {
     const { port } = await hub.front(PROXY_PROFILE_ORIGIN)
     expect(session.set).toHaveLength(1)
     expect(session.set[0]).toMatchObject({ mode: 'fixed_servers', proxyRules: `http://127.0.0.1:${String(port)}` })
-    expect(session.set[0]?.proxyBypassRules?.split(';')).toEqual(expect.arrayContaining(['<-loopback>', '*.eth', '*.eth.']))
+    expect(session.set[0]?.proxyBypassRules).not.toContain('eth')
   })
 
   it('gives every web contents made in it the policy that keeps UDP off this computer, the second and later ones too, from before the pointing ends', async () => {
     const { controller, policyOfNewPage } = setup()
     const session = fakeSession()
-    const joined = joinProfile(controller, 'nym', session)
+    const joined = joinProfile(controller, INSTALLED, session)
     const first = policyOfNewPage(session)
     await joined
     expect([first, policyOfNewPage(session), policyOfNewPage(session)]).toEqual([['disable_non_proxied_udp'], ['disable_non_proxied_udp'], ['disable_non_proxied_udp']])
 
     const own = fakeSession()
-    await joinProfile(controller, 'nym', own, false)
+    await joinProfile(controller, INSTALLED, own, false)
     expect(policyOfNewPage(own), 'one that confines its own pages is left to').toEqual([])
   })
 
@@ -89,13 +90,13 @@ describe('joinProfile', () => {
     let failures = 1
     const session = fakeSession()
     const refusing: FakeSession = { ...session, setProxy: async (config) => { if (failures-- > 0) throw new Error('the session is gone'); await session.setProxy(config) } }
-    await expect(joinProfile(controller, 'nym', refusing)).rejects.toThrow('the session is gone')
+    await expect(joinProfile(controller, INSTALLED, refusing)).rejects.toThrow('the session is gone')
     expect(session.set).toHaveLength(1)
-    expect(session.set[0]?.proxyRules).not.toContain(String((await hub.front(NYM_PROFILE_ORIGIN)).port))
+    expect(session.set[0]?.proxyRules).not.toContain(String((await hub.front(profileOrigin(INSTALLED))).port))
     expect(controller.tunnelOf(refusing)).toBe('held')
 
-    await joinProfile(controller, 'nym', refusing)
-    expect(session.set.at(-1)?.proxyRules).toBe(`http://127.0.0.1:${String((await hub.front(NYM_PROFILE_ORIGIN)).port)}`)
-    expect(controller.tunnelOf(refusing)).toBe('nym')
+    await joinProfile(controller, INSTALLED, refusing)
+    expect(session.set.at(-1)?.proxyRules).toBe(`http://127.0.0.1:${String((await hub.front(profileOrigin(INSTALLED))).port)}`)
+    expect(controller.tunnelOf(refusing)).toBe(INSTALLED)
   })
 })

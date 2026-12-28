@@ -73,14 +73,19 @@ const tabTitled = async (chrome: Page, title: string): Promise<StripTab> => {
   return found as StripTab
 }
 
+// The browser hears of a forced crash once the process has gone, after its crash dump is written: past 8 s on a machine
+// short of memory. The card and the strip's mark come with that news, so their waits are the longer one.
+const CRASH_NEWS_MS = 30_000
+
+/** The mark comes with the same news as the card, so it waits as long as the card does; it goes at once when the person reloads. */
 async function waitCrashedMark (chrome: Page, title: string, crashed: boolean): Promise<void> {
   let last: StripTab[] = []
-  const ok = await waitFor(async () => { last = await strip(chrome); return last.find((tab) => tab.title === title)?.crashed === crashed })
+  const ok = await waitFor(async () => { last = await strip(chrome); return last.find((tab) => tab.title === title)?.crashed === crashed }, crashed ? CRASH_NEWS_MS : undefined)
   expect({ ok, last }).toEqual({ ok: true, last })
 }
 
 async function waitCard (app: App, shown: boolean): Promise<Page | undefined> {
-  return await waitCardFor(app, shown, 8_000)
+  return await waitCardFor(app, shown, shown ? CRASH_NEWS_MS : 8_000)
 }
 
 async function waitCardFor (app: App, shown: boolean, timeoutMs: number): Promise<Page | undefined> {

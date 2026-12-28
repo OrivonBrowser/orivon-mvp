@@ -9,10 +9,13 @@
 //
 // Input that is not an address goes to the search the caller hands in (./search-current.ts decides it from the
 // settings: the Web3 or the Web2 engine, by the search mode). With none handed in, the first Web2 engine
-// (./search-engines.ts).
+// (./search-engines.ts). While no engine is open there is nothing to search with, and the input is rejected as `no-search-engine`.
 
-import { BUILTIN_ADDRESSES } from '../../protocols/builtin.js'
-import { DEFAULT_SEARCH_ENGINE, searchUrlFor } from './search-engines.js'
+import { ADDRESSES } from '../../protocols/address.js'
+import { searchUrlFor } from './search-engines.js'
+
+/** Why input is rejected when no engine is open to search it with. */
+export const NO_SEARCH_ENGINE = 'no-search-engine'
 
 export type OmniboxResult =
   | { kind: 'url'; url: string }
@@ -69,11 +72,18 @@ function looksLikeHost (input: string): boolean {
   return !/^\d+$/.test(labels[labels.length - 1] ?? '')
 }
 
-/** `searchUrl` turns a query into the URL that searches for it. */
+/** The result of input that is not an address: a search at `url`, or the refusal while no engine is open to search with. */
+const searched = (url: string | undefined): OmniboxResult => url === undefined ? { kind: 'reject', reason: NO_SEARCH_ENGINE } : { kind: 'search', url }
+
+/**
+ * `searchUrl` turns a query into the URL that searches for it, or none when no engine is open. `isOutsideDns` says whether a host is a name no public DNS serves and no integration answers
+ * (`../route/outside-dns.ts`); with none handed in, none is.
+ */
 export function parseOmniboxInput (
   raw: string,
   isDevEthName: (host: string) => boolean = () => false,
-  searchUrl: (query: string) => string = (query) => searchUrlFor(DEFAULT_SEARCH_ENGINE, '', query)
+  searchUrl: (query: string) => string | undefined = (query) => searchUrlFor('', '', query),
+  isOutsideDns: (host: string) => boolean = () => false
 ): OmniboxResult {
   const trimmed = raw.trim()
 
@@ -85,7 +95,7 @@ export function parseOmniboxInput (
   // instead of going to it. It comes before the scheme check because a search never navigates to that scheme.
   if (trimmed.startsWith('?')) {
     const query = trimmed.slice(1).trim()
-    return query === '' ? { kind: 'reject', reason: 'empty' } : { kind: 'search', url: searchUrl(query) }
+    return query === '' ? { kind: 'reject', reason: 'empty' } : searched(searchUrl(query))
   }
 
   if (hasDangerousScheme(trimmed)) {
@@ -94,7 +104,7 @@ export function parseOmniboxInput (
 
   // A protocol's address (`ipfs://...`) loads from the https URL that
   // protocol's pages are served at, which is all servedUrl ever returns.
-  const served = BUILTIN_ADDRESSES.servedUrl(trimmed)
+  const served = ADDRESSES.servedUrl(trimmed)
   if (served !== undefined) return { kind: 'url', url: served }
 
   // Already has an http(s) scheme -- pass through unchanged except for
@@ -113,16 +123,17 @@ export function parseOmniboxInput (
   // and except a developer-mode `.eth` name from orivon-ports' names file,
   // which is a plain http server on loopback with no certificate to present.
   // Every other `.eth` name stays https: the verifier serves it (../verifier/).
-  // A `.onion` name defaults to http too: an onion service almost always
-  // serves plain http on port 80, its address is its own public key and Tor
-  // encrypts the connection end to end, so https adds nothing there.
+  // A name outside DNS defaults to http too: whoever resolves it (a proxy, a
+  // tunnel, the local network) answers it, and few sites there hold a public
+  // certificate, so https would fail the first visit. A site that serves
+  // https redirects there itself.
   // Checked on the host portion only, so a path that happens to end in
-  // `.eth` or `.onion` (`example.com/x.onion`) is unaffected.
+  // `.eth` or in such a domain (`example.com/x.tunnelled`) is unaffected.
   if (looksLikeHost(trimmed)) {
     const isBareHostPort =
       /^\[[0-9a-fA-F:]+\]:\d+$/.test(trimmed) || /^[^/?#]+:\d+([/?#].*)?$/.test(trimmed)
     const host = (trimmed.split(/[/?#]/)[0] ?? '').replace(/:\d+$/, '').toLowerCase()
-    const isPlainHttpName = host.endsWith('.onion') || (host.endsWith('.eth') && isDevEthName(host))
+    const isPlainHttpName = isOutsideDns(host) || (host.endsWith('.eth') && isDevEthName(host))
     const scheme = (isBareHostPort || isPlainHttpName) ? 'http://' : 'https://'
     try {
       return { kind: 'url', url: new URL(scheme + trimmed).toString() }
@@ -132,7 +143,7 @@ export function parseOmniboxInput (
   }
 
   // Not URL-shaped: a search.
-  return { kind: 'search', url: searchUrl(trimmed) }
+  return searched(searchUrl(trimmed))
 }
 
 /**
@@ -147,7 +158,7 @@ export function sanitizeDirectUrl (input: string): string | null {
   const trimmed = input.trim()
   if (trimmed.length === 0) return null
   if (hasDangerousScheme(trimmed)) return null
-  const served = BUILTIN_ADDRESSES.servedUrl(trimmed)
+  const served = ADDRESSES.servedUrl(trimmed)
   if (served !== undefined) return served
   if (!/^https?:\/\//i.test(trimmed)) return null
 

@@ -1,6 +1,7 @@
 import type { ShellState } from '../../main/shell/tabs.js'
-import type { ChromeContext, ChromeModule } from './context.js'
+import type { ChromeModule } from './context.js'
 import { must } from './context.js'
+import { popupButton } from './popup-button.js'
 
 /** The bookmark star, the zoom chip, and the toolbar's right end: the Available networks button, the
  * profile chip and the menu button. */
@@ -17,29 +18,9 @@ export function createCluster (): ChromeModule {
     profileChip.textContent = profile.name
     if (profile.tunnel === undefined) delete profileChip.dataset['tunnel']
     else profileChip.dataset['tunnel'] = profile.tunnel
-    profileChip.title = profile.tunnel === 'nym'
-      ? 'A private window that goes through Nym only: what it keeps, and what it does not'
+    profileChip.title = profile.tunnel !== undefined
+      ? `${profile.name}: a window that goes through that tunnel only. What it keeps, and what it does not`
       : profile.isPrivate ? 'A private window: what it keeps, and what it does not' : `Profile: ${profile.name}`
-  }
-
-  function wireMenu (menuBtn: HTMLButtonElement, ctx: ChromeContext): void {
-    // A press on this button takes the focus the open menu holds and closes it; main stamps the press so the click that
-    // follows reads as that same gesture however long the button was held. A key has no press.
-    menuBtn.addEventListener('pointerdown', (event) => { if (event.button === 0) ctx.shell.press('menu') })
-    menuBtn.addEventListener('click', () => { ctx.shell.openMenu(ctx.anchorFor(menuBtn)) })
-    // Builds the menu's (kept-warm) view ahead of the click that usually follows a hover or a keyboard
-    // tab-stop, so opening it then costs no more than attaching an already-live view -- never at window
-    // startup, which would cost every window a hidden renderer process nobody may ever open. Once is
-    // enough: a click no hover preceded (a keyboard Enter with no prior focus event, or a test's direct
-    // click) still builds it, just not ahead of time.
-    let prewarmed = false
-    const prewarmOnce = (): void => {
-      if (prewarmed) return
-      prewarmed = true
-      ctx.shell.prewarmMenu()
-    }
-    menuBtn.addEventListener('pointerenter', prewarmOnce)
-    menuBtn.addEventListener('focus', prewarmOnce)
   }
 
   return {
@@ -56,11 +37,12 @@ export function createCluster (): ChromeModule {
       profileChip = profile
 
       // The Available networks popup: the same list whichever tab is in front.
-      networksBtn.addEventListener('pointerdown', (event) => { if (event.button === 0) shell.press('networks') })
+      popupButton(networksBtn, shell, () => 'networks')
       networksBtn.addEventListener('click', () => { shell.openNetworks(ctx.anchorFor(networksBtn)) })
       chip.addEventListener('click', () => { shell.runCommand('zoom.reset') })
       profile.addEventListener('click', () => { shell.openInternal(ctx.state()?.profile.isPrivate === true ? 'private' : 'profiles') })
-      wireMenu(menuBtn, ctx)
+      popupButton(menuBtn, shell, () => 'menu')
+      menuBtn.addEventListener('click', () => { shell.openMenu(ctx.anchorFor(menuBtn)) })
     },
     render: (state, ctx) => {
       const active = ctx.activeTab()

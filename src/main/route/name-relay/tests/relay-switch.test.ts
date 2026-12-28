@@ -9,6 +9,7 @@ import { REFUSAL_WORDS } from '../relay-failures.js'
 import type { RefusalWord } from '../relay-failures.js'
 import { createRelaySwitch } from '../relay-switch.js'
 import type { RelayListener, RelaySwitch, RelaySwitchDeps } from '../relay-switch.js'
+import { routeDomains, routeNothing } from '../../../../protocols/tests/name-router.test-helpers.js'
 
 const NONE = Object.fromEntries(REFUSAL_WORDS.map((word) => [word, 0])) as Record<RefusalWord, number>
 const COPIED: MirrorStatus = { source: 'gnome', mode: 'manual', state: 'mirrored', reason: 'copied' }
@@ -37,7 +38,7 @@ function rig (over: Partial<RelaySwitchDeps> = {}): Rig {
   }
   const deps: RelaySwitchDeps = {
     environment: {},
-    heldToNym: false,
+    heldToTunnel: false,
     listen: async (onClosed) => {
       state.events.push('listen')
       if (state.listenFails > 0) { state.listenFails -= 1; throw new Error('EADDRINUSE') }
@@ -62,7 +63,6 @@ function rig (over: Partial<RelaySwitchDeps> = {}): Rig {
     forgetLookups: async () => { state.events.push('forget') },
     mirrorConfig: () => state.mirrorConfig,
     mirrorStatus: () => state.mirror,
-    routedBypass: () => '*.eth;*.orv',
     deadEnd: () => 'http://127.0.0.1:9',
     provider: () => 'quad9',
     refused: () => NONE,
@@ -82,8 +82,8 @@ async function turnOn (r: Rig): Promise<void> {
   await r.relay.settled()
 }
 
-beforeEach(() => { vi.useFakeTimers() })
-afterEach(() => { vi.useRealTimers() })
+beforeEach(() => { vi.useFakeTimers(); routeDomains('eth', 'orv') })
+afterEach(() => { vi.useRealTimers(); routeNothing() })
 
 describe('turning the relay on', () => {
   it('listens, holds Chromium\'s resolver, confines the pages, points the callers, sets the sessions, then loads the pages again, in that order', async () => {
@@ -129,19 +129,19 @@ describe('turning the relay on', () => {
     expect(r.events.filter((event) => event === 'reload')).toHaveLength(2)
   })
 
-  it('has the sessions set to the relay\'s port, with the mirror\'s exceptions while it copied them', async () => {
+  it('has the sessions set to the relay\'s port, with the mirror\'s exceptions while it copied them, less any that names a domain on the integration path', async () => {
     const r = rig()
     await turnOn(r)
-    expect(r.seenConfig).toEqual([{ mode: 'fixed_servers', proxyRules: 'http://127.0.0.1:4001', proxyBypassRules: 'printer.lan;*.eth;*.orv' }])
+    expect(r.seenConfig).toEqual([{ mode: 'fixed_servers', proxyRules: 'http://127.0.0.1:4001', proxyBypassRules: 'printer.lan' }])
   })
 
-  it('has no exceptions of the system\'s when the mirror holds no copy, and still bypasses the names the verifier serves, with no loopback rule', async () => {
+  it('has no exceptions of the system\'s when the mirror holds no copy, and no loopback rule', async () => {
     const r = rig()
     r.mirror = { source: 'gnome', mode: 'script', state: 'system', reason: 'unfetched' }
     r.relay.setEnabled(true)
     r.relay.onPass(pass(r.mirror, ['PROXY a:1', 'DIRECT']))
     await r.relay.settled()
-    expect(r.seenConfig).toEqual([{ mode: 'fixed_servers', proxyRules: 'http://127.0.0.1:4001', proxyBypassRules: '*.eth;*.orv' }])
+    expect(r.seenConfig).toEqual([{ mode: 'fixed_servers', proxyRules: 'http://127.0.0.1:4001', proxyBypassRules: '' }])
     expect(JSON.stringify(r.seenConfig)).not.toContain('loopback')
   })
 
@@ -176,7 +176,7 @@ describe('turning the relay on', () => {
   })
 
   it('never starts in a window held to Nym', async () => {
-    const r = rig({ heldToNym: true })
+    const r = rig({ heldToTunnel: true })
     r.relay.setEnabled(true)
     r.relay.onPass(pass(COPIED, ['PROXY a:1', 'DIRECT']))
     await r.relay.settled()
@@ -202,7 +202,7 @@ describe('turning the relay on', () => {
     await r.relay.settled()
     // The proxy's own lookup is never a fallback: everything is held and pointed at nothing, and the callers use the relay's lookup.
     expect(r.events).toEqual(['listen', 'hold', 'confine', 'callers on', 'sessions', 'reload'])
-    expect(r.seenConfig).toEqual([{ mode: 'fixed_servers', proxyRules: 'http://127.0.0.1:9', proxyBypassRules: '*.eth;*.orv' }])
+    expect(r.seenConfig).toEqual([{ mode: 'fixed_servers', proxyRules: 'http://127.0.0.1:9', proxyBypassRules: '' }])
     expect(r.relay.status().state).toBe('down')
     expect(r.relay.link.credentials({ isProxy: true, host: '127.0.0.1', port: 4001 })).toBeUndefined()
     await vi.advanceTimersByTimeAsync(1000)
@@ -369,5 +369,38 @@ describe('dispose', () => {
     r.events.length = 0
     await r.relay.dispose()
     expect(r.events).toEqual(['callers off', 'release', 'close 4001'])
+  })
+})
+
+describe('Chromium\'s resolver while detection finds no proxy', () => {
+  const DETECT: MirrorStatus = { source: 'windows', mode: 'detect', state: 'system', reason: 'no-proxy' }
+
+  it('keeps the Secure DNS choice, and is held as soon as an answer names a proxy', async () => {
+    const r = rig()
+    r.mirror = DETECT
+    r.relay.setEnabled(true)
+    r.relay.onPass(pass(DETECT))
+    await r.relay.settled()
+    expect(r.events).toContain('listen')
+    expect(r.events).not.toContain('hold')
+    expect(r.relay.status().resolver).toBe('setting')
+
+    r.relay.onPass(pass(DETECT, ['PROXY proxy.test:3128', 'DIRECT']))
+    await r.relay.settled()
+    expect(r.events.filter((event) => event === 'hold')).toHaveLength(1)
+    expect(r.relay.status().resolver).toBe('held')
+
+    r.relay.onPass(pass(DETECT))
+    await r.relay.settled()
+    expect(r.relay.status().resolver).toBe('setting')
+  })
+
+  it('is held when an answer did not come', async () => {
+    const r = rig()
+    r.mirror = DETECT
+    r.relay.setEnabled(true)
+    r.relay.onPass(pass(DETECT, ['DIRECT', 'unanswered']))
+    await r.relay.settled()
+    expect(r.events).toContain('hold')
   })
 })

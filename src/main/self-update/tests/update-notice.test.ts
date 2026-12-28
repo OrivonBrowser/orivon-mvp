@@ -374,7 +374,7 @@ describe('"Check now"', () => {
     const s = setup({ fetch: async () => { if (fail) throw new Error('offline'); return RELEASE }, place: () => BUSY })
     await s.notice.runScheduled()
     fail = true
-    expect(await s.notice.checkNow()).toEqual({ reached: false, current: '0.0.11', latest: null, newer: false, url: null })
+    expect(await s.notice.checkNow()).toEqual({ reached: false, current: '0.0.11', latest: null, newer: false, url: null, failed: true })
     expect(s.notice.offer()).toMatchObject({ latest: 'v0.0.12' })
   })
 })

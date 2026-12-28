@@ -21,7 +21,7 @@ export const STARTUP_LINE_CAP_MS = 60_000
 
 /**
  * The moments recorded, in the order a first start reaches them. The tail runs beside the stores and the first window, so on a
- * next start with few installed apps `afterWindowDone` and `webContentReady` can come before `storesLoaded` and `firstWindowCreated`; a first tab
+ * next start with few installed apps `afterWindowDone`, `packetsStart`, `packetsAdded` and `webContentReady` can come before `storesLoaded` and `windowShown`; a first tab
  * that is a restored session loads after the gate opens, so `firstTabLoaded` comes after `webContentReady` there.
  */
 export const STARTUP_MARKS = [
@@ -37,9 +37,9 @@ export const STARTUP_MARKS = [
   'chromeLoaded', // the first window's chrome page finished loading
   'chromeReadyToShow', // the first window's chrome page painted (ready-to-show)
   'windowShown', // the first window was shown
+  'packetsStart', // the packages the build carries are about to be added to the profile (a first start adds them; a later one finds them recorded)
+  'packetsAdded', // the start has them: web pages waited for this
   'firstTabLoaded', // the first window's front tab stopped loading
-  'extensionsSeedStart', // the bundled extensions are about to be installed into a new profile (a first start only)
-  'extensionsSeeded', // they were installed
   'afterWindowDone', // every subsystem's afterWindow hook ran: the extensions are loaded and the installed apps served
   'webContentReady' // web pages may load: the gate (web-ready.ts) opened
 ] as const

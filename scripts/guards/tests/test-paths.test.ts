@@ -35,6 +35,8 @@ describe('isExempt', () => {
     expect(isExempt('docs/planning/step-4-app-loader-plan.md')).toBe(true)
     expect(isExempt('scripts/tests/x.test.ts')).toBe(true)
     expect(isExempt('scripts/app-behaviours/tests/x.test.ts')).toBe(true)
+    expect(isExempt('resources/preinstalled-sites/some-site/account/x.js')).toBe(true)
+    expect(isExempt('resources/preinstalled-sites/SOURCE.md')).toBe(false)
     expect(isExempt('docs/planning/compatibility-matrix.md')).toBe(false)
     expect(isExempt('docs/planning/compatibility/table-3c-files.md')).toBe(false)
     expect(isExempt('docs/development/testing.md')).toBe(false)
@@ -51,6 +53,11 @@ describe('checkTestPaths', () => {
   it('resolves a ../ link from the folder of the file that holds it', () => {
     const files = { 'test/a/x.test.ts': 'x', 'docs/development/t.md': '[x](../../test/a/x.test.ts)', 'src/m/README.md': '[x](../test/a/x.test.ts)' }
     expect(run(files).dangling).toEqual([{ file: 'src/m/README.md', line: 1, token: '../test/a/x.test.ts' }])
+  })
+
+  it('reads a ../ import written `.js` as the `.ts` file it names, and flags it when neither exists', () => {
+    const files = { 'test/support/h.ts': 'x', 'src/packages/p/e2e/e2e-a.test.ts': "import '../../../../test/support/h.js'\nimport '../../../../test/support/gone.js'" }
+    expect(run(files).dangling).toEqual([{ file: 'src/packages/p/e2e/e2e-a.test.ts', line: 2, token: '../../../../test/support/gone.js' }])
   })
 
   it('accepts a folder, and a glob that matches something, and flags one that matches nothing', () => {

@@ -22,4 +22,11 @@ describe('endUnexpectedCapture', () => {
     endUnexpectedCapture({ forcefullyCrashRenderer, isDestroyed: () => true, getURL: () => '' }, 'why')
     expect(forcefullyCrashRenderer).not.toHaveBeenCalled()
   })
+
+  it('logs the site of the ended page, never its path or query', () => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+    endUnexpectedCapture({ forcefullyCrashRenderer: vi.fn(), isDestroyed: () => false, getURL: () => 'https://a.example/room/42?key=value' }, 'why')
+    expect(log).toHaveBeenCalledWith(expect.any(String), 'https://a.example')
+    log.mockRestore()
+  })
 })

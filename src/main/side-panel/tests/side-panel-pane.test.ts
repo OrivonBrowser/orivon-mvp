@@ -31,9 +31,10 @@ describe('the side panel as a pane of the F6 order', () => {
     expect(sidePanelPane.available(win.ctx)).toBe(false)
   })
 
-  it('finds the panel page among the window views by its address, and focuses it', () => {
+  it('asks the overlay host for the panel page, and focuses it', () => {
     const focused = { value: false }
-    win.children.push(view('file:///tabs/other.html', { value: false }), view('file:///overlay/index.html?overlay=side-panel&surface=panel', focused))
+    win.overlayPage.isFocused.mockImplementation(() => focused.value)
+    win.overlayPage.focus.mockImplementation(() => { focused.value = true })
     host.open()
 
     expect(sidePanelPane.focused(win.ctx)).toBe(false)
@@ -42,17 +43,15 @@ describe('the side panel as a pane of the F6 order', () => {
   })
 
   it('focuses the guest view instead when one is shown', () => {
-    const own = { value: false }
     const guestFocus = { value: false }
     const guest = view('chrome-extension://abc/panel.html', guestFocus)
-    win.children.push(view('file:///overlay/index.html?overlay=side-panel&surface=panel', own))
     setGuestEntries([{ id: 'ext:abc', title: 'Notes' }])
     host.open('ext:abc')
     host.setGuest({ id: 'ext:abc', title: 'Notes', view: guest as never })
 
     sidePanelPane.focus(win.ctx)
     expect(guestFocus.value).toBe(true)
-    expect(own.value).toBe(false)
+    expect(win.overlayPage.focus).not.toHaveBeenCalled()
     expect(sidePanelPane.focused(win.ctx)).toBe(true)
   })
 })

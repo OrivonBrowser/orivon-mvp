@@ -6,9 +6,9 @@
 
 import type { BindScope, IpFamily } from '../../contracts/index.js'
 import { ANY_ADDRESS, ANY_ADDRESS_6, bindAddressesFor, LOOPBACK_ADDRESS, LOOPBACK_ADDRESS_6 } from '../policy/bind-scope.js'
-import type { PortRange } from '../policy/bind.js'
-import { errnoOf, fail } from '../errors.js'
-import { countPorts, portAt, randomStart } from './port-pick.js'
+import type { PortRange, TakenPort } from '../policy/bind.js'
+import { errnoOf, fail, noFreePort } from '../errors.js'
+import { countPorts, portAt, randomStart, takenPortError } from './port-pick.js'
 
 /** How many ports to try inside the granted ranges before giving up. */
 export const BIND_ATTEMPTS = 64
@@ -26,10 +26,14 @@ export interface FamilyBind<S> {
   /** Opens one socket on `address`:`port`; rejects with the system's error, holding nothing. */
   readonly open: (address: string, port: number) => Promise<S>
   readonly close: (socket: S) => Promise<void>
+  /** The ports to treat as taken: each counts as an attempt and fails as a port another program holds does. One that throws ends the bind. */
+  readonly taken?: TakenPort | undefined
   /** The scope at which the origin binding already holds `port` on IPv4 itself. Unset answers that it does not. */
   readonly ownsIpv4?: OwnsIpv4 | undefined
   /** Whether the system keeps others off 127.0.0.1 on a port someone holds on 0.0.0.0. Unset answers no. */
   readonly anyKeepsLoopback?: boolean
+  /** Whether something already serves a loopback `address`:`port` (./loopback-answers.ts). TCP only: unset asks nothing. */
+  readonly answers?: ((address: string, port: number) => Promise<boolean>) | undefined
   /** The one address to open, already allowed for `scope` (../policy/bind-scope.ts), in place of the scope's own. */
   readonly address?: string | undefined
   /** The system this runs on; `process.platform` unless a test says otherwise. */
@@ -61,10 +65,11 @@ const NO_IPV4: ReadonlySet<string> = new Set(['EAFNOSUPPORT', 'EADDRNOTAVAIL'])
  * outside Linux: on macOS and Windows it would otherwise take the connections
  * meant for a server listening on all of them. Linux refuses that bind itself.
  *
- * A `'local'` bind never asks that: the probe listens where it asks, so it would
- * open the network for an app allowed this computer only, and Windows may ask
- * the person about it. What is given up (ADR-0139): on Windows a site can take
- * 127.0.0.2 on a port another program holds on every interface.
+ * A `'local'` bind never asks that by listening: the probe would open the network
+ * for an app allowed this computer only, and Windows may ask the person about it.
+ * It connects instead (`servedAlready`). What is given up (ADR-0139): on Windows a
+ * site can take 127.0.0.2, or a UDP port on 127.0.0.1, that another program holds
+ * on every interface.
  */
 async function assertUnshared<S> (address: string, port: number, { open, close, ownsIpv4, anyKeepsLoopback }: FamilyBind<S>): Promise<void> {
   let probe: S
@@ -90,6 +95,17 @@ function probesFor<S> ({ family, scope, address, platform = process.platform }: 
   return probes
 }
 
+/**
+ * Outside Linux the system lets 127.0.0.1 be bound beside a program serving on 0.0.0.0, and the bound socket then
+ * takes that program's `localhost` connections. A `'local'` bind cannot try the port on every interface (below), so
+ * it asks whether anything answers on each loopback address it is about to take or speaks for.
+ */
+async function servedAlready<S> ({ scope, platform = process.platform, answers, ownsIpv4 }: FamilyBind<S>, addresses: readonly string[], port: number): Promise<boolean> {
+  if (answers === undefined || scope !== 'local' || platform === 'linux') return false
+  const asked = addresses.filter((address) => (address === LOOPBACK_ADDRESS && ownsIpv4?.(port) === undefined) || address === LOOPBACK_ADDRESS_6)
+  return (await Promise.all(asked.map(async (address) => await answers(address, port)))).includes(true)
+}
+
 function revoked (): Error {
   return fail('revoked', 'the grant authorising this bind was withdrawn')
 }
@@ -103,7 +119,7 @@ function revoked (): Error {
  * a machine without IPv6 is IPv4 alone.
  */
 export async function bindFamilies<S> (bind: FamilyBind<S>): Promise<FamilyBound<S>> {
-  const { ranges, family, scope, signal, open, close } = bind
+  const { ranges, family, scope, signal, taken, open, close } = bind
   if (signal.aborted) throw revoked()
   const total = countPorts(ranges)
   if (total === 0) throw fail('internal', 'no granted port ranges to bind within')
@@ -114,6 +130,11 @@ export async function bindFamilies<S> (bind: FamilyBind<S>): Promise<FamilyBound
   const start = randomStart(total)
   for (let attempt = 0; attempt < Math.min(BIND_ATTEMPTS, total); attempt += 1) {
     const port = portAt(ranges, (start + attempt) % total)
+    // Asked before anything is opened, so a check that throws leaves nothing bound.
+    if (taken?.(port) === true) {
+      lastError = takenPortError()
+      continue
+    }
     const sockets: S[] = []
     let bound = ''
     let failed = false
@@ -122,12 +143,18 @@ export async function bindFamilies<S> (bind: FamilyBind<S>): Promise<FamilyBound
       try {
         await assertUnshared(probed, port, bind)
       } catch (error) {
+        if (signal.aborted) throw revoked()
         lastError = error
         refused = true
         break
       }
     }
     if (refused) continue
+    if (await servedAlready(bind, [...new Set([...probes, ...addresses])], port)) {
+      lastError = Object.assign(new Error('the port is already served'), { code: 'EADDRINUSE' })
+      continue
+    }
+    if (signal.aborted) throw revoked()
     for (const address of addresses) {
       try {
         sockets.push(await open(address, port))
@@ -150,7 +177,7 @@ export async function bindFamilies<S> (bind: FamilyBind<S>): Promise<FamilyBound
   }
   // 'limit', not 'unreachable': every port the grant covers is taken, which is
   // a resource exhaustion the app can act on.
-  throw fail('limit', 'no free port in the granted range', undefined, errnoOf(lastError))
+  throw noFreePort(errnoOf(lastError))
 }
 
 /** An address without the `%zone` the system appends to a link-local one: the zone is a network card's name, which no app is told. */

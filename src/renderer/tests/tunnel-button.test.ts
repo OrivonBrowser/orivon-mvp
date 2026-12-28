@@ -2,7 +2,11 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { TabState } from '../../main/shell/tabs.js'
 import type { ChromeContext } from '../chrome/context.js'
 import { CHROME_MODULES } from '../chrome/modules.js'
-import { TAB_CHOICE_NOTE, TAB_TUNNEL_NOTES, TUNNEL_BUTTON_LABEL, TUNNEL_NOTES, createTunnelButton, tunnelButtonLook } from '../chrome/tunnel-button.js'
+import { TAB_CHOICE_NOTE, TAB_TUNNEL_NOTES, TUNNEL_BUTTON_LABEL, TUNNEL_NOTES, createTunnelButton, tunnelButtonLook as lookWithName } from '../chrome/tunnel-button.js'
+
+/** The name main sends with a tunnel's key. */
+const nameOf = (via: string | null): string | undefined => via === 'nym' ? 'Nym' : via === 'socks5' ? 'Your proxy' : undefined
+const tunnelButtonLook = (...[tab, tunnel, via = null, byTab = false]: [Parameters<typeof lookWithName>[0], Parameters<typeof lookWithName>[1], (string | null)?, boolean?]): ReturnType<typeof lookWithName> => lookWithName(tab, tunnel, via, byTab, nameOf(via))
 
 afterEach(() => { vi.unstubAllGlobals() })
 
@@ -32,6 +36,12 @@ describe('the tunnel button look', () => {
     expect(tunnelButtonLook(site, 'down', 'socks5').label).toBe('Tunnels. Your proxy is not answering, so this page\'s traffic is stopped')
     expect(tunnelButtonLook(site, null, 'nym').label, 'a direct page names no tunnel').toBe(TUNNEL_BUTTON_LABEL)
   })
+
+  it('names an installed tunnel by the name main sends, on a page and on a new tab', () => {
+    expect(lookWithName(site, 'on', 't-0123456789abcdef', false, 'Relay tunnel').label).toBe('Tunnels. This page goes through Relay tunnel')
+    expect(lookWithName(site, 'down', 't-0123456789abcdef', false, 'Relay tunnel').label).toBe('Tunnels. Relay tunnel is not answering, so this page\'s traffic is stopped')
+    expect(lookWithName(newTab, 'on', 't-0123456789abcdef', false, 'Relay tunnel').label).toBe('Tunnels. Sites you open in this tab go through Relay tunnel')
+  })
 })
 
 function mount (active: TabState | undefined) {
@@ -45,11 +55,11 @@ function mount (active: TabState | undefined) {
     addEventListener: (type: string, listener: (event: { button: number }) => void) => { listeners.set(type, listener) }
   }
   vi.stubGlobal('document', { querySelector: (selector: string) => selector === '#tunnel-btn' ? button : null })
-  const shell = { press: vi.fn(), openSiteInfo: vi.fn() }
+  const shell = { press: vi.fn(), prewarm: vi.fn(), openSiteInfo: vi.fn() }
   const ctx = { shell, activeTab: () => active, anchorFor: () => ({ x: 1, y: 2, width: 3, height: 4 }) } as unknown as ChromeContext
   const module = createTunnelButton()
   module.init(ctx)
-  return { button, attrs, shell, ctx, render: (tunnel: 'on' | 'down' | null, tunnelVia: 'nym' | 'socks5' | null = null, tunnelByTab = false) => { module.render?.({ tunnel, tunnelVia, tunnelByTab } as never, ctx) }, listeners }
+  return { button, attrs, shell, ctx, render: (tunnel: 'on' | 'down' | null, tunnelVia: 'nym' | 'socks5' | null = null, tunnelByTab = false) => { module.render?.({ tunnel, tunnelVia, tunnelByTab, tunnelName: nameOf(tunnelVia) } as never, ctx) }, listeners }
 }
 
 describe('the tunnel button look on a new tab', () => {
@@ -78,6 +88,20 @@ describe('the tunnel button look on a new tab', () => {
     expect(tunnelButtonLook({ ...site, tunnelChoice: 'nym' }, 'down', 'nym', true).label).toBe(`Tunnels. Nym is not answering, so this page's traffic is stopped. ${TAB_CHOICE_NOTE}`)
     expect(tunnelButtonLook({ ...site, tunnelChoice: 'direct' }, null, null, true).label).toBe(`Tunnels. ${TAB_TUNNEL_NOTES.direct}`)
     expect(tunnelButtonLook(site, 'on', 'nym').label, 'a tab with no choice says nothing of the tab').toBe('Tunnels. This page goes through Nym')
+  })
+})
+
+describe('the tunnel button look while the bar names the address a typed search is loading', () => {
+  const pending = { ...site, addressPending: true } as TabState
+
+  it('is about the tab, in a new tab\'s words, and never says the page the tab still holds goes through the tunnel', () => {
+    expect(tunnelButtonLook(pending, 'on', 'nym').label).toBe('Tunnels. Sites you open in this tab go through Nym')
+    expect(tunnelButtonLook(pending, 'down', 'socks5').label).toBe('Tunnels. Your tunnel is not answering, so this tab\'s traffic is stopped')
+    expect(tunnelButtonLook({ ...pending, tunnelChoice: 'direct' }, null).label).toBe(`Tunnels. ${TAB_TUNNEL_NOTES.direct}`)
+  })
+
+  it('is there, as on a new tab', () => {
+    expect(tunnelButtonLook(pending, null).hidden).toBe(false)
   })
 })
 
@@ -228,6 +252,12 @@ describe('the tunnel button module', () => {
 
   it('opens the tunnels page for the new tab with no address, for there is none', () => {
     const { shell, listeners } = mount(newTab)
+    listeners.get('click')?.({ button: 0 })
+    expect(shell.openSiteInfo).toHaveBeenCalledExactlyOnceWith({ x: 1, y: 2, width: 3, height: 4 }, 'tunnels')
+  })
+
+  it('opens the tunnels page with no address while the bar names an address still loading, for the page the tab holds is not that address\'s', () => {
+    const { shell, listeners } = mount({ ...site, addressPending: true } as TabState)
     listeners.get('click')?.({ button: 0 })
     expect(shell.openSiteInfo).toHaveBeenCalledExactlyOnceWith({ x: 1, y: 2, width: 3, height: 4 }, 'tunnels')
   })

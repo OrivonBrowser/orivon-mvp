@@ -150,3 +150,19 @@ describe('the end of a start', () => {
     expect(log.at(-1)).toBe('started')
   })
 })
+
+describe('a first window that cannot be made', () => {
+  it('is said at once, while the tail is still running, and the start still ends', async () => {
+    const log: string[] = []
+    const tail = new Promise<{ stopped: boolean }>(() => {})
+    void endStart(tail, Promise.reject(new Error('no window')), () => { log.push('started') }, () => { log.push('no window') }).catch(() => { log.push('failed') })
+    await new Promise((resolve) => { setTimeout(resolve, 10) })
+    expect(log).toEqual(['no window', 'started', 'failed'])
+  })
+
+  it('is not said of a window that was made', async () => {
+    const noWindow = vi.fn()
+    await endStart(Promise.resolve({ stopped: false }), filled([]), () => {}, noWindow)
+    expect(noWindow).not.toHaveBeenCalled()
+  })
+})

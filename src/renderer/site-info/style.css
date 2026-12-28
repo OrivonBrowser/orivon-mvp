@@ -4,12 +4,15 @@
    (../settings/style.css's own header explains why that is the
    established pattern here, not a Rule 3 violation: design DATA, not
    logic). --waccent is the SAME value style.css defines.
-   --wlevel1..4 (Web3 Score shield colours) and the .web3-shield* rules
-   below are the SAME literal copy of ../styles/web3-level.css, for the
-   identical reason -- see that file's own header. The shield is coloured
-   by level, never by connection state: `connectionRow`'s secure/insecure/
-   cached class is for the text label only (main-view.ts's
+   The Web3 Score shield's colours (--wlevel1..4) and the shield's rules are
+   not copied: web3-marks.css is the one definition every entry imports. The
+   shield is coloured by level, never by connection state: `connectionRow`'s
+   secure/insecure/cached class is for the text label only (main-view.ts's
    connectionLabel). */
+
+@import '../pages/shared/web3-marks.css';
+@import '../pages/shared/budget-row.css';
+@import '../pages/shared/grant-rows.css';
 
 :root {
   --wbg: #e5e5ec;
@@ -21,21 +24,43 @@
   --wdanger: #dc2626;
   --wwarn: #f97316;
   --wwarn-bg: color-mix(in srgb, var(--wwarn) 12%, transparent);
-  --wlevel1: #b91c1c;
-  --wlevel2: #ea580c;
-  --wlevel3: #ca8a04;
-  --wlevel4: #15803d;
+  --wok: #15803d;
+  --wlink: var(--waccent);
+  /* What the shared budget row (../pages/shared/budget-row.css) reads besides the palette above, with the values tokens.css gives it. */
+  --wpanel: #ffffff;
+  --wink-off: rgba(0, 0, 0, 0.38);
+  --wdanger-text: #b91c1c;
   color-scheme: light dark;
 }
 
-.web3-shield { transition: color 500ms ease; }
-.web3-shield[data-level='1'] { color: var(--wlevel1); }
-.web3-shield[data-level='2'] { color: var(--wlevel2); }
-.web3-shield[data-level='3'] { color: var(--wlevel3); }
-.web3-shield[data-level='4'] { color: var(--wlevel4); }
+/* The four risk levels a consent row is drawn at: Low grey, Medium amber, High red, Severe black on red with a stop icon.
+   There is no green: a prompt never says a grant is safe. These are not the Web3 Score's colours (--wlevel1..4), which
+   run from red to green and say how far to trust a site, not how much a grant reaches. */
+:root {
+  --wrisk-low-bg: #e5e7eb;
+  --wrisk-low-fg: #374151;
+  --wrisk-medium-bg: #fde68a;
+  --wrisk-medium-fg: #78350f;
+  --wrisk-high-bg: #fecaca;
+  --wrisk-high-fg: #991b1b;
+  --wrisk-severe-bg: #ef4444;
+  --wrisk-severe-fg: #000000;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --wrisk-low-bg: #3b3c42;
+    --wrisk-low-fg: #d1d5db;
+    --wrisk-medium-bg: #5b4510;
+    --wrisk-medium-fg: #fcd34d;
+    --wrisk-high-bg: #5c1f1f;
+    --wrisk-high-fg: #fca5a5;
+    --wrisk-severe-bg: #f87171;
+    --wrisk-severe-fg: #000000;
+  }
+}
 
 @media (prefers-reduced-motion: reduce) {
-  .add-permission .icon-chevron, .switch, .switch-thumb { transition: none; }
+  .add-permission .icon-chevron { transition: none; }
 }
 
 @media (prefers-color-scheme: dark) {
@@ -45,6 +70,11 @@
     --wborder: #3b3c42;
     --wink: #e6e7e8;
     --wink-dim: #a4a5af;
+    --wok: #4ade80;
+    --wlink: #a5b4fc;
+    --wpanel: #1e1f24;
+    --wink-off: #6b7280;
+    --wdanger-text: #f87171;
   }
 }
 
@@ -123,8 +153,9 @@ hr {
 .tunnel-section { display: flex; flex-direction: column; gap: 4px; margin-top: 6px; }
 .tunnel-row { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 8px; background: var(--wsurface); border: 1px solid var(--wborder); }
 .tunnel-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
-.tunnel-label { font-weight: 600; }
-.tunnel-state { color: var(--wink-dim); font-size: 12px; line-height: 1.4; }
+.tunnel-label { font-weight: 600; overflow-wrap: anywhere; }
+.tunnel-from { color: var(--wink-dim); font-size: 12px; line-height: 1.4; overflow-wrap: anywhere; }
+.tunnel-state { color: var(--wink-dim); font-size: 12px; line-height: 1.4; overflow-wrap: anywhere; }
 .tunnel-state-down { color: var(--wwarn); }
 .tunnel-logo { flex: none; width: 20px; height: 20px; border-radius: 50%; }
 .tunnel-logo-generic { display: inline-flex; align-items: center; justify-content: center; color: var(--wink-dim); }
@@ -142,7 +173,7 @@ hr {
 .tunnel-kept-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tunnel-kept-via { flex: none; color: var(--wink-dim); }
 .tunnel-hint { display: flex; flex-direction: column; gap: 4px; }
-.tunnel-section .route-line { margin: 0; }
+.tunnel-section .route-line { margin: 0; overflow-wrap: anywhere; }
 .tunnel-notice { display: flex; flex-direction: column; gap: 8px; padding: 8px 10px; border-radius: 6px; background: color-mix(in srgb, var(--waccent) 12%, transparent); font-size: 12px; line-height: 1.5; }
 .tunnel-notice-text { margin: 0; }
 .tunnel-address { display: flex; flex-direction: column; gap: 4px; padding: 0 2px; }
@@ -167,26 +198,17 @@ hr {
 .connection-text { display: flex; flex-direction: column; gap: 1px; flex: 1; min-width: 0; }
 .connection-label { font-weight: 500; }
 .connection-glance { color: var(--wink-dim); font-size: 11px; }
+/* The marks a provider drew for the page (marks-view.ts): where they sit, never how they look (web3-marks.css). */
+.provider-marks { display: inline-flex; align-items: center; gap: 4px; align-self: flex-start; margin-top: 3px; }
+.level-head { display: flex; align-items: center; gap: 8px; margin-top: 4px; }
+.level-head .section-heading { margin: 0; }
+/* The amber words that say providers judged different levels: the Medium risk colours, which hold their contrast in both schemes. */
+.mix-differs { padding: 0 5px; border-radius: 4px; background: var(--wrisk-medium-bg); color: var(--wrisk-medium-fg); font-weight: 600; white-space: nowrap; }
+/* A provider warns about the page: the High risk colours, which hold their contrast in both schemes. Never dimmed like the glance above it. */
+.connection-warning { align-self: flex-start; margin-top: 2px; padding: 0 5px; border-radius: 4px; background: var(--wrisk-high-bg); color: var(--wrisk-high-fg); font-size: 11px; font-weight: 600; overflow-wrap: anywhere; }
 .icon-chevron { width: 16px; height: 16px; flex: none; color: var(--wink-dim); }
 
-/* --- Rows: capability switches, picked paths ----------------------- */
-
-.row-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
-.row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 8px 10px;
-  border-radius: 6px;
-  background: var(--wsurface);
-  flex-wrap: wrap;
-}
-.row.warning { background: var(--wwarn-bg); border: 1px solid color-mix(in srgb, var(--wwarn) 40%, transparent); }
-/* The permission this row grants, at a glance -- ../grant-icons.ts. */
-.grant-icon { width: 16px; height: 16px; flex: none; color: var(--wink-dim); }
-.row-message { flex: 1; min-width: 0; }
-.row-note { flex-basis: 100%; color: var(--wwarn); font-size: 11px; }
+/* --- Rows: the rows and the switch are ../pages/shared/grant-rows.css; what is here is the heading over a list ----------------------- */
 
 .section-heading { margin: 4px 0 0; font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.02em; color: var(--wink-dim); }
 .extensions-names { margin: 0; padding: 0 2px; font-size: 12px; }
@@ -195,7 +217,7 @@ hr {
 
 .permissions { display: flex; flex-direction: column; gap: 6px; }
 .permissions .section-heading { margin-top: 0; }
-.perm-row { flex-wrap: nowrap; }
+.row-list > .perm-row { flex-wrap: nowrap; }
 .select-wrap { position: relative; flex: none; display: inline-flex; align-items: center; }
 .perm-select {
   appearance: none;
@@ -215,31 +237,6 @@ hr {
 .add-permission .icon-chevron { transition: transform 0.12s; }
 .add-permission.open .icon-chevron { transform: rotate(90deg); }
 .more-list { margin-top: 2px; }
-
-/* --- The switch itself --------------------------------------------- */
-
-.switch {
-  flex: none;
-  width: 34px;
-  height: 20px;
-  border-radius: 10px;
-  background: var(--wborder);
-  position: relative;
-  transition: background 0.15s;
-}
-.switch.on { background: var(--waccent); }
-.switch:disabled { opacity: 0.5; cursor: not-allowed; }
-.switch-thumb {
-  position: absolute;
-  top: 2px;
-  left: 2px;
-  width: 16px;
-  height: 16px;
-  border-radius: 50%;
-  background: white;
-  transition: left 0.15s;
-}
-.switch.on .switch-thumb { left: 16px; }
 
 /* --- An app that was never let in ----------------------------------- */
 
@@ -311,7 +308,7 @@ hr {
 }
 /* Level colours (Website L1-L4, Delivery D1-D3): each met rung takes its
    OWN level's colour, never a single uniform "met" green -- these are the
-   same --wlevel1..4 tokens the shield paints itself with (copied above). */
+   same --wlevel1..4 tokens the shield paints itself with (web3-marks.css). */
 .rung.met.level-1 { background: color-mix(in srgb, var(--wlevel1) 10%, transparent); }
 .rung.met.level-1 .rung-badge { background: var(--wlevel1); color: white; }
 .rung.met.level-2 { background: color-mix(in srgb, var(--wlevel2) 10%, transparent); }
@@ -333,6 +330,8 @@ button.rung-help {
 }
 button.rung-help:hover { color: var(--wink); background: color-mix(in srgb, var(--wink) 8%, transparent); }
 .level-because { margin: 0; font-size: 12px; }
+.level-capped { margin: 0; font-size: 12px; font-weight: 600; }
+.level-answered-by { margin: 0; font-size: 12px; }
 .dev-note {
   margin: 0;
   padding: 7px 10px;
@@ -344,7 +343,26 @@ button.rung-help:hover { color: var(--wink); background: color-mix(in srgb, var(
 }
 .dev-note strong { font-weight: 600; }
 .assessable { margin: 0; font-size: 12px; color: var(--wink-dim); overflow-wrap: anywhere; }
-.name-line { margin: 0; padding: 0 2px; color: var(--wink-dim); font-size: 11px; }
+.name-line { margin: 0; padding: 0 2px; color: var(--wink-dim); font-size: 11px; overflow-wrap: anywhere; }
+.blocked-line { margin: 0; padding: 0 2px; color: var(--wink-dim); font-size: 11px; }
+
+/* The Web3 Score page's list of every provider: the name, a small "first" on the first, and at the right end the shield the
+   provider's level paints (the same --wlevel colours) or why it says none. */
+.provider-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.provider-row { display: flex; align-items: center; gap: 8px; padding: 6px 8px; border-radius: 6px; background: var(--wsurface); }
+.provider-name { min-width: 0; font-weight: 500; overflow-wrap: anywhere; }
+.provider-first { flex: none; padding: 0 6px; border-radius: 9px; background: var(--wborder); color: var(--wink-dim); font-size: 11px; }
+.provider-says { flex: none; margin-left: auto; display: flex; align-items: center; gap: 6px; font-size: 12px; }
+.provider-says.silent { color: var(--wink-dim); }
+.provider-says .web3-shield { width: 16px; height: 16px; }
+
+/* The Web3 Score page's warnings, one row each in the High risk colours, and the Security line under the level. */
+.warning-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.warning-row { display: flex; flex-direction: column; gap: 2px; padding: 6px 8px; border-radius: 6px; background: var(--wrisk-high-bg); color: var(--wrisk-high-fg); }
+.warning-text { font-weight: 600; overflow-wrap: anywhere; }
+.warning-note { font-size: 11px; line-height: 1.4; overflow-wrap: anywhere; }
+.security-line { margin: 0; font-weight: 500; overflow-wrap: anywhere; }
+.security-note { margin: 0; color: var(--wink-dim); font-size: 11px; line-height: 1.4; overflow-wrap: anywhere; }
 
 .evidence-list { margin: 0; display: grid; grid-template-columns: auto 1fr; gap: 4px 10px; font-size: 12px; }
 .evidence-list dt { color: var(--wink-dim); }
@@ -448,9 +466,76 @@ button.rung-help:hover { color: var(--wink); background: color-mix(in srgb, var(
 .update-reasons { padding-left: 16px; }
 .update-failure { color: var(--wdanger); }
 .update-card button { align-self: flex-start; }
-.link-button { align-self: flex-start; padding: 0; border: 0; background: none; color: var(--waccent); font-size: 12px; cursor: pointer; text-decoration: underline; }
 
 /* A local file shows no Web3 Score: a plain note in the place of the connection row. */
 .local-file-note { display: flex; flex-direction: column; gap: 2px; padding: 8px 12px; }
 .local-file-note .connection-glance { color: var(--wink-dim); font-size: 12px; }
 #turn-off-local-file { align-self: flex-start; margin: 6px 12px; }
+
+/* --- Loaded from: which source loaded the page, and the Load from page ----- */
+
+.loaded-from { display: flex; flex-direction: column; gap: 3px; padding: 8px 10px; border-radius: 8px; background: var(--wsurface); border: 1px solid var(--wborder); }
+.loaded-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
+.loaded-text { flex: 1; min-width: 0; margin: 0; overflow-wrap: anywhere; }
+.loaded-label { color: var(--wink-dim); }
+.loaded-source { font-weight: 500; }
+.loaded-from.ok .loaded-source { color: var(--wok); }
+.loaded-from.warn .loaded-source { color: var(--wwarn); }
+.loaded-from.danger .loaded-source { color: var(--wdanger); }
+.loaded-from .link-button, #loading-page .link-button { color: var(--wlink); }
+.load-from-open { flex: none; display: inline-flex; align-items: center; gap: 2px; white-space: nowrap; text-decoration: none; }
+.icon-chevron-down { width: 14px; height: 14px; flex: none; }
+.served-rating { margin: 0; font-size: 12px; overflow-wrap: anywhere; }
+.served-mark { width: 14px; height: 14px; vertical-align: -2px; }
+.loaded-record { margin: 0; color: var(--wink-dim); font-size: 11px; overflow-wrap: anywhere; }
+.loaded-failed { display: flex; align-items: flex-start; gap: 6px; margin: 0; font-size: 12px; overflow-wrap: anywhere; }
+.loaded-failed .icon-warning { flex: none; width: 14px; height: 14px; margin-top: 1px; }
+.loaded-failed.warn { color: var(--wwarn); }
+.loaded-failed.danger { color: var(--wdanger); }
+.loaded-cross { display: flex; align-items: flex-start; gap: 6px; margin: 0; font-size: 12px; overflow-wrap: anywhere; }
+.loaded-cross .icon-warning { flex: none; width: 14px; height: 14px; margin-top: 1px; }
+.loaded-cross.ok { color: var(--wok); }
+.loaded-cross.muted { color: var(--wink-dim); }
+.loaded-cross.danger { color: var(--wdanger); }
+.loaded-choice { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 10px; margin: 0; font-size: 12px; }
+
+.loading-intro, .uses-intro { margin: 0; color: var(--wink-dim); font-size: 12px; line-height: 1.5; overflow-wrap: anywhere; }
+.radio-group { display: flex; flex-direction: column; gap: 4px; }
+.radio-row { display: flex; align-items: flex-start; gap: 10px; width: 100%; padding: 8px 10px; border: 1px solid transparent; border-radius: 8px; text-align: left; }
+.radio-row:hover { background: color-mix(in srgb, var(--wink) 6%, transparent); }
+.radio-row[aria-checked='true'] { background: var(--wsurface); border-color: var(--wborder); }
+.radio-dot { flex: none; width: 14px; height: 14px; margin-top: 2px; border: 2px solid var(--wink-dim); border-radius: 50%; }
+.radio-row[aria-checked='true'] .radio-dot { border-color: var(--waccent); background: radial-gradient(circle, var(--waccent) 38%, transparent 42%); }
+.radio-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.radio-label { overflow-wrap: anywhere; }
+.radio-detail { color: var(--wink-dim); font-size: 11px; }
+.radio-checks.ok { color: var(--wok); }
+.radio-checks.warn { color: var(--wwarn); }
+.radio-checks.danger { color: var(--wdanger); }
+.cross-check-line { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.cross-check-label { margin: 0; font-weight: 500; }
+.cross-check-help, .cross-check-note { margin: 0; color: var(--wink-dim); font-size: 12px; line-height: 1.45; }
+.cross-check-note { color: var(--wwarn); }
+
+/* --- Uses from your browser: a switch for each standard code group the site holds -------- */
+
+.budget .muted { color: var(--wink-dim); }
+.budget-set .btn { padding: 3px 10px; border: 1px solid var(--wborder); border-radius: 6px; font-size: 12.5px; font-weight: 600; }
+.budget-set .btn:hover:not([disabled]) { background: color-mix(in srgb, var(--wink) 8%, transparent); }
+.budget-set .btn[disabled] { opacity: 0.5; cursor: default; }
+.row-list > .wallet-row { align-items: baseline; }
+.wallet-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; overflow-wrap: anywhere; }
+.wallet-title { color: var(--wink-dim); }
+.wallet-address { font-weight: 500; font-variant-numeric: tabular-nums; }
+.wallet-meta { color: var(--wink-dim); font-size: 11px; }
+.wallet-row .link-button, #address-page .link-button { color: var(--wlink); flex: none; }
+.row-list > .brings-row { flex-wrap: nowrap; }
+.brings-text { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.brings-name { font-weight: 500; }
+.brings-type, .brings-scope { color: var(--wink-dim); }
+.brings-held { display: block; margin-top: 2px; color: var(--wink-dim); font-size: 12px; line-height: 1.4; }
+.brings-add { flex: none; cursor: pointer; }
+.brings-add.brings-added { opacity: 0.6; cursor: default; }
+.brings-row .brings-open { flex: none; align-self: center; color: var(--wlink); font-size: 12px; margin-left: 4px; }
+.brings-private { flex: none; max-width: 45%; text-align: right; color: var(--wink-dim); font-size: 11px; }
+.brings-notice { margin: 6px 0 0; color: var(--wdanger); font-size: 12px; line-height: 1.4; overflow-wrap: anywhere; }

@@ -18,8 +18,8 @@ export interface SettingsDomainOptions {
 
 export function settingsDomain (settings: SettingsStore, options: SettingsDomainOptions = {}): InternalDomain {
   return {
-    // The extensions page reads and writes 'extensions.developerMode' here rather than through a domain of its own.
-    pages: ['settings', 'extensions'],
+    // The Integrations section of the Settings page reads the load order here, and its Extensions view reads and writes 'extensions.developerMode' rather than using a domain of its own.
+    pages: ['settings'],
     handle: (command) => {
       const request = (typeof command === 'object' && command !== null ? command : {}) as SettingsRequest
       const key = typeof request.key === 'string' ? request.key : ''

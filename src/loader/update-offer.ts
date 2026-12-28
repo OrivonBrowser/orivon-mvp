@@ -4,6 +4,7 @@
 // question a later score would turn it into. Read back from disk, so parsed like any untrusted file.
 
 import type { LoaderStorage } from './cache/storage.js'
+import { IDENTITY_TEXT } from '../protocols/resolution/records.js'
 
 export interface QuietOffer {
   readonly cid: string
@@ -16,12 +17,14 @@ export interface UpdateOfferRecord {
 
 export const MAX_QUIET_OFFERS = 16
 
+/** What an offer is named by: a content id, or, for content that moves under one identity (a feed), the version its reader named, which is any text an identity may be. */
 const CID = /^b[a-z2-7]{20,200}$/
+const named = (cid: string): boolean => CID.test(cid) || IDENTITY_TEXT.test(cid)
 
 function parseQuiet (entry: unknown): QuietOffer | undefined {
   if (typeof entry !== 'object' || entry === null) return undefined
   const { cid, verified } = entry as Record<string, unknown>
-  return typeof cid === 'string' && CID.test(cid) && typeof verified === 'boolean' ? { cid, verified } : undefined
+  return typeof cid === 'string' && named(cid) && typeof verified === 'boolean' ? { cid, verified } : undefined
 }
 
 export function parseUpdateOffer (raw: unknown): UpdateOfferRecord {

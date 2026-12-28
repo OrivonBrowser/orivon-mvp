@@ -213,7 +213,7 @@ export function createWebCapability ({ deps, handleTable, ledger, canonical }: W
         await host.close(hostId).catch(() => {})
         throw fail('revoked', 'the grant authorising this context was withdrawn')
       }
-      if (!stillRouted()) {
+      if (stillRouted?.() === false) {
         await host.close(hostId).catch(() => {})
         throw fail('revoked', 'the way this origin reaches the network changed while the context was being opened')
       }
@@ -240,7 +240,7 @@ export function createWebCapability ({ deps, handleTable, ledger, canonical }: W
         kind: 'webContext',
         authorisedBy: { by: 'grant', grantId: current.id },
         destroy,
-        stillRouted
+        ...(stillRouted === undefined ? {} : { stillRouted })
       })
       entryId = entry.id
       hostIdByHandle.set(entry.id, hostId)
@@ -315,6 +315,7 @@ export function createWebCapability ({ deps, handleTable, ledger, canonical }: W
       // would catch (see ../policy/web-context-result.ts's header).
       const value = result === undefined ? null : result
       const rejection = webContextResultRejection(value)
+      if (rejection === 'too-large') throw fail('limit', `result exceeds ${String(LIMITS.webContextResultBytes)} bytes`)
       if (rejection !== null) throw fail('invalid', `the script's result is not JSON-compatible (${rejection})`)
 
       const text = JSON.stringify(value) // safe: `value` just proved strictly JSON-compatible

@@ -6,23 +6,26 @@
 
 import type { Manifest } from '../contracts/index.js'
 import type { BundleTree } from '../broker/policy/bundle-hash.js'
-import { MAX_ASSET_BYTES, MAX_BUNDLE_BYTES } from '../broker/policy/bundle-hash.js'
+import { MAX_ASSET_BYTES } from '../broker/policy/bundle-hash.js'
 import { MANIFEST_PATH } from '../broker/policy/canonical-path.js'
 import { originFromUrl } from '../broker/policy/origin.js'
+import { contentCid } from '../broker/policy/pin.js'
 import type { ContentAddress } from '../broker/policy/pin.js'
 import { MAX_DDOC_BYTES, fetchDdocDeclaration } from './ddoc-declaration.js'
 import type { DdocDeclaration } from './ddoc-declaration.js'
 import { fetchBundle } from './fetch/bundle.js'
+import type { LibrarySource } from './library-modules.js'
 import type { Fetch } from './fetch/budget.js'
-import { BUNDLE_TIMEOUT_MS, ByteBudget } from './fetch/budget.js'
+import { BUNDLE_TIMEOUT_MS, ByteBudget, UNANSWERED_BUNDLE_BYTES } from './fetch/budget.js'
 import type { FetchBundleRejected } from './fetch/budget.js'
 import { ensurePublicUnicastOrigin } from './fetch/install-origin.js'
 import { retryBackoffFor, retryTransient } from './fetch/retry.js'
 import type { StagedAsset } from './fetch/bundle.js'
-import { PRIORITY_BACKGROUND, PRIORITY_HEADER, pinnedToRoot } from './fetch/content-root.js'
+import { PRIORITY_BACKGROUND, PRIORITY_HEADER, pinnedToContent } from './fetch/content-root.js'
 import { fetchManifestAtRoot } from './fetch/manifest-at-root.js'
 import type { ManifestAtRoot } from './fetch/manifest-at-root.js'
 import type { CreateLoaderOptions } from './index.js'
+import { clearStagingOf } from './cache/storage.js'
 import { leafOf } from './leaf-hash.js'
 import type { LoadRejected } from './load-result.js'
 import type { LiveBundle, LiveHooks } from './serve/live-serve.js'
@@ -71,7 +74,7 @@ export type FirstBundle =
     /** What the site publishes as its own hash tree, or `undefined` when it publishes nothing readable. */
     readonly declaration: DdocDeclaration | undefined
     readonly content: ContentAddress | undefined
-    /** Empties the staging area when the bundle is not going to be installed. */
+    /** Ends the bundle's staging area when it is not going to be installed. */
     readonly discard: () => Promise<void>
   }
   /**
@@ -120,9 +123,11 @@ export interface FirstVisitApi {
   /**
    * Downloads every file of the app `read` described, from the same root, into staging. Nothing is
    * pinned, registered or served. Fails when a file cannot be downloaded, and when the manifest it
-   * received is not the one `read` holds.
+   * received is not the one `read` holds. `answered`: the person has said yes already, and a library module
+   * declared there that this computer holds is then not asked of the site (before the answer the site is asked
+   * for every file, so it cannot tell what is held).
    */
-  fetchForInstall(read: FirstManifestApp, hintedUrl: string, signal?: AbortSignal): Promise<FirstBundle>
+  fetchForInstall(read: FirstManifestApp, hintedUrl: string, signal?: AbortSignal, answer?: AbortSignal): Promise<FirstBundle>
 }
 
 /** `read`, or an `unread` once `ms` have passed; the read is left running. */
@@ -150,7 +155,7 @@ export function createFirstVisit (
     if (content !== undefined && 'outcome' in content) return { kind: 'unread', reason: content.reason }
     const asked = content === undefined
       ? fetchManifestAtRoot(options.fetch, options.resolve, origin, undefined)
-      : manifestAt(origin, content.cid)
+      : manifestAt(origin, contentCid(content))
     const read = boundMs === undefined ? await asked : await withinBound(asked, boundMs)
     if (read.kind !== 'app') return read
     return { kind: 'app', canonicalOrigin: origin, manifest: read.manifest, bytes: read.bytes, content }
@@ -163,18 +168,25 @@ export function createFirstVisit (
     if (reads === undefined) pageReads.set(origin, reads = new PageReads())
     return reads
   }
+  /** The origins served live to a page that is loading them, until they stop being served: a download of one of them has a page to stand behind. */
+  const servedToPage = new Set<string>()
 
-  async function fetchForInstall (read: FirstManifestApp, hintedUrl: string, signal?: AbortSignal): Promise<FirstBundle> {
-    const besidePage = servedByVerifier(read.canonicalOrigin) ? { atFirst: { concurrency: BESIDE_PAGE_CONCURRENCY, until: pageReadsOf(read.canonicalOrigin).quiet } } : {}
-    const limits = { assetBytes: MAX_ASSET_BYTES, bundleBytes: MAX_BUNDLE_BYTES, strictDeclaration: true, ...besidePage, ...(signal === undefined ? {} : { signal }) }
-    const fetched = await fetchBundle(behindThePage(pinnedToRoot(options.fetch, read.content?.cid)), hintedUrl, options.resolve, options.storage, limits)
+  async function fetchForInstall (read: FirstManifestApp, hintedUrl: string, signal?: AbortSignal, answer?: AbortSignal): Promise<FirstBundle> {
+    const origin = read.canonicalOrigin
+    // Nothing is asked until the page it stands behind has asked for its first file: a read of the download that starts first holds a connection the page's own files then wait for.
+    // Only an origin that is served to a page has one; a download of any other (a site's first look, an ordinary host) starts at once.
+    if (servedToPage.has(origin)) await pageReadsOf(origin).began(signal)
+    const besidePage = servedByVerifier(origin) ? { atFirst: { concurrency: BESIDE_PAGE_CONCURRENCY, until: pageReadsOf(origin).quiet } } : {}
+    const limits = { assetBytes: MAX_ASSET_BYTES, bundleBytes: UNANSWERED_BUNDLE_BYTES, strictDeclaration: true, ...besidePage, ...(answer === undefined ? {} : { answer }), ...(signal === undefined ? {} : { signal }) }
+    const libraries: LibrarySource | undefined = answer?.aborted === true ? options.libraries : undefined
+    const fetched = await fetchBundle(behindThePage(pinnedToContent(options.fetch, read.content)), hintedUrl, options.resolve, options.storage, limits, undefined, libraries)
     if (!fetched.ok) {
       const kind: Partial<Pick<FetchBundleRejected, 'transient' | 'tooLarge' | 'integrity' | 'status'>> = 'notModified' in fetched ? {} : fetched
       const moved = servedByVerifier(read.canonicalOrigin) && kind.status === 409
       return { ok: false, reason: fetched.reason, ...(kind.transient === true ? { transient: true as const } : {}), ...(kind.tooLarge === true ? { tooLarge: true as const } : {}), ...(kind.integrity === true ? { integrity: true as const } : {}), ...(moved ? { moved: true as const } : {}) }
     }
     const discard = async (): Promise<void> => {
-      await options.storage.clearStaging(fetched.canonicalOrigin).catch((error: unknown) => {
+      await clearStagingOf(options.storage, fetched.canonicalOrigin, fetched.entries).catch((error: unknown) => {
         console.error('[loader] could not clear a discarded bundle\'s staging area', fetched.canonicalOrigin, error)
       })
     }
@@ -196,7 +208,7 @@ export function createFirstVisit (
     signal?.addEventListener('abort', forwardLeft, { once: true })
     const timer = setTimeout(() => { controller.abort() }, BUNDLE_TIMEOUT_MS)
     try {
-      const fetchFn = pinnedToRoot(options.fetch, read.content?.cid)
+      const fetchFn = pinnedToContent(options.fetch, read.content)
       const fetched = await retryTransient(async () => await fetchDdocDeclaration(fetchFn, origin, guard.addresses, new ByteBudget(MAX_DDOC_BYTES), controller.signal, true), retryBackoffFor(origin), controller.signal)
       if (fetched !== undefined && 'ok' in fetched) return { kind: 'failed', reason: fetched.reason, ...(fetched.integrity === true ? { integrity: true as const } : {}) }
       if (fetched === undefined) return { kind: 'none' }
@@ -219,18 +231,30 @@ export function createFirstVisit (
       // An ordinary host is reached from main as every install reaches it, through the same guard and the same fetch.
       let guard: Promise<Awaited<ReturnType<typeof ensurePublicUnicastOrigin>>> | undefined
       fetchNetwork = async (url, init) => {
-        guard ??= ensurePublicUnicastOrigin(origin, options.resolve)
-        const checked = await guard
-        if (!checked.ok) throw new Error(checked.reason)
+        // Only a passing check is kept: a name that could not be looked up is looked up again at the next request.
+        const asking = guard ??= ensurePublicUnicastOrigin(origin, options.resolve)
+        const forget = (): void => { if (guard === asking) guard = undefined }
+        const checked = await asking.catch((error: unknown) => { forget(); throw error })
+        if (!checked.ok) { forget(); throw new Error(checked.reason) }
         return await options.fetch(url, checked.addresses, init.signal, init.headers)
       }
     }
-    await options.serveLive({ origin, manifest: read.manifest, declaration, content: read.content?.cid, ...(fetchNetwork === undefined ? { pageReads: pageReadsOf(origin) } : { fetchNetwork }), ...hooks })
+    // Marked before the handler is in place, so a download that starts while it is being set up already waits for the page.
+    if (fetchNetwork === undefined) servedToPage.add(origin)
+    try {
+      await options.serveLive({ origin, manifest: read.manifest, declaration, content: contentCid(read.content), ...(fetchNetwork === undefined ? { pageReads: pageReadsOf(origin) } : { fetchNetwork }), ...hooks })
+    } catch (error) {
+      servedToPage.delete(origin)
+      throw error
+    }
     return true
   }
 
   async function endLive (origin: string): Promise<void> {
+    // The pages are over: a download held for their first read starts, and one held to two files is let go.
+    pageReads.get(origin)?.over()
     pageReads.delete(origin)
+    servedToPage.delete(origin)
     await options.storage.writePending(origin, undefined).catch((error: unknown) => { console.error('[loader] could not forget a consent record', origin, error) })
     await options.endLive?.(origin)
   }

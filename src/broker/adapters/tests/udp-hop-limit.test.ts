@@ -15,7 +15,7 @@ function datagram (name: string, ttl?: number): Datagram {
   return { data: Buffer.from(name), address: '127.0.0.1', port: 9, family: 'IPv4', ...(ttl === undefined ? {} : { ttl }) }
 }
 
-function fake (): { send: (d: Datagram) => Promise<SendOutcome>, log: string[], finish: () => Promise<void>, refuseSetTtl: () => void } {
+function fake (): { send: (d: Datagram) => Promise<SendOutcome>, log: string[], finish: () => Promise<void>, close: () => void, refuseSetTtl: () => void } {
   const log: string[] = []
   const pending: Array<() => void> = []
   let ttl = 64
@@ -40,7 +40,7 @@ function fake (): { send: (d: Datagram) => Promise<SendOutcome>, log: string[], 
     for (const one of pending.splice(0)) one()
     await new Promise((resolve) => setImmediate(resolve))
   }
-  return { send, log, finish, refuseSetTtl: () => { refuse = true } }
+  return { send, log, finish, close: send.close, refuseSetTtl: () => { refuse = true } }
 }
 
 describe('createHopLimitedSend', () => {
@@ -84,6 +84,26 @@ describe('createHopLimitedSend', () => {
     socket.refuseSetTtl()
     expect(await socket.send(datagram('y', 4))).toEqual({ sent: false, code: 'invalid', platformCode: 'EBADF' })
     expect(socket.log).toEqual([])
+  })
+})
+
+describe('createHopLimitedSend when its socket closes', () => {
+  // A closed node:dgram socket reports no send it had not made yet.
+  it('answers closed to what is in flight, to what waits and to what is given after, and starts none of them', async () => {
+    const socket = fake()
+    const given = [socket.send(datagram('a', 3)), socket.send(datagram('b')), socket.send(datagram('c', 4))]
+    socket.close()
+    given.push(socket.send(datagram('d')), socket.send(datagram('e', 5)))
+    expect(await Promise.all(given)).toEqual(Array.from({ length: 5 }, () => ({ sent: false, code: 'closed' })))
+    await socket.finish()
+    expect(socket.log.filter((line) => line.startsWith('start'))).toEqual(['start a 3'])
+  })
+
+  it('leaves the usual limit off a socket that is gone, and answers what the system says of the next datagram', async () => {
+    let gone = false
+    const send = createHopLimitedSend({ setTTL: (value) => { if (gone) throw new TypeError('no handle'); return value }, setMulticastTTL: (value) => value }, 'ipv4', async () => { gone = true; return { sent: true } }, () => 64)
+    expect(await send(datagram('a', 3))).toEqual({ sent: true })
+    expect(await send(datagram('b', 3))).toEqual({ sent: false, code: 'invalid' })
   })
 })
 
@@ -134,7 +154,7 @@ describe.skipIf(!PYTHON)('the limit each packet arrives with', () => {
       closers.push(() => { receiver.kill() })
       const lines = createInterface({ input: receiver.stdout })[Symbol.asyncIterator]()
       const port = Number((await lines.next()).value)
-      const socket = await bindUdp([{ lo: 20000, hi: 60000 }], new AbortController().signal, 'local', family)
+      const socket = await bindUdp([{ lo: 20000, hi: 60000 }], new AbortController().signal, 'local', undefined, family)
       closers.push(async () => { await socket.destroy('closed') })
 
       const send = async (name: string, ttl?: number): Promise<SendOutcome> => await socket.send({ ...datagram(name, ttl), address: host, port })

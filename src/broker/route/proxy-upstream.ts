@@ -1,11 +1,14 @@
 // One connection through a proxy the system names (an HTTP or HTTPS proxy by CONNECT, SOCKS5, SOCKS4), or straight to the
 // address for a first `DIRECT`, for the name relay and for the local nodes. The proxy is asked for exactly the host the caller
-// hands over, and the stream comes back paused. Tied to the operating system's network (`node:net`, `node:tls`), not to Electron.
+// hands over: the relay hands `connectThroughProxy` and `connectDirect` an address, and `connectThroughProxyByName` a name it has
+// checked, for a host the person's order sent to the engine. Every call hands the stream back paused. Tied to the operating
+// system's network (`node:net`, `node:tls`), not to Electron.
 
 import { connect as netConnect, isIP } from 'node:net'
 import type { Socket } from 'node:net'
 import { connect as tlsConnect, getCACertificates } from 'node:tls'
 import { SocksClient } from 'socks'
+import { answersPerConnection } from './proxy-authorization.js'
 import { createSocks5Provider } from './socks5.js'
 import type { Socks5Credentials } from './socks5.js'
 
@@ -27,10 +30,13 @@ export type UpstreamEffect = 'proxy' | 'address' | 'final'
 export class UpstreamFailure extends Error {
   readonly effect: UpstreamEffect
   readonly word: 'unreachable' | 'sign-in' | 'refused'
-  constructor (effect: UpstreamEffect, word: UpstreamFailure['word']) {
+  /** For a `sign-in`: whether the proxy's challenge is one only a connection can answer (`answersPerConnection`). */
+  readonly connectionBased: boolean
+  constructor (effect: UpstreamEffect, word: UpstreamFailure['word'], connectionBased = false) {
     super(`the upstream did not carry the connection (${effect}, ${word})`)
     this.effect = effect
     this.word = word
+    this.connectionBased = connectionBased
   }
 }
 
@@ -98,7 +104,8 @@ function trustedRoots (): string[] | undefined {
   return systemRoots
 }
 
-async function dialProxy (proxy: ProxyEntry, signal: AbortSignal, options: UpstreamOptions): Promise<Socket> {
+/** A connection to `proxy`, an HTTP or HTTPS proxy, paused, with nothing said on it: a `CONNECT` is written to it, or a plain request as it is. */
+export async function dialProxy (proxy: ProxyEntry, signal: AbortSignal, options: UpstreamOptions = {}): Promise<Socket> {
   const timeoutMs = options.timeoutMs ?? UPSTREAM_TIMEOUT_MS
   if (proxy.scheme === 'https') {
     const ca = options.roots === undefined ? trustedRoots() : [...options.roots]
@@ -148,9 +155,9 @@ export function nextAddressAfterSocks (reply: string): boolean {
   return reply === 'NetworkUnreachable' || reply === 'HostUnreachable' || reply === 'ConnectionRefused' || reply === 'Failed'
 }
 
-function failureOfStatus (status: number): UpstreamFailure {
+function failureOfStatus (status: number, challenges: readonly string[]): UpstreamFailure {
   if (nextAddressAfterStatus(status)) return new UpstreamFailure('address', 'unreachable')
-  return new UpstreamFailure('final', status === 407 ? 'sign-in' : 'refused')
+  return status === 407 ? new UpstreamFailure('final', 'sign-in', answersPerConnection(challenges)) : new UpstreamFailure('final', 'refused')
 }
 
 /** How often one connection may answer a proxy that goes on asking: a nonce that grew old costs a try, and so does each wrong answer. */
@@ -176,10 +183,11 @@ async function viaConnect (proxy: ProxyEntry, address: string, port: number, sig
         if (rest.length > 0) socket.unshift(rest)
         return socket
       }
-      if (status !== 407 || signIn === undefined) throw failureOfStatus(status)
+      if (status !== 407 || signIn === undefined) throw failureOfStatus(status, challenges)
       socket.destroy()
       const next = tries < SIGN_IN_TRIES ? await signIn.asked(proxy, authority, challenges, sent, signal) : 'refused'
-      if (next === undefined || next === 'refused') throw new UpstreamFailure('final', next ?? 'sign-in')
+      if (next === 'refused') throw new UpstreamFailure('final', 'refused')
+      if (next === undefined) throw new UpstreamFailure('final', 'sign-in', answersPerConnection(challenges))
       sent = next
     } catch (error) {
       socket?.destroy()
@@ -249,6 +257,24 @@ export async function connectThroughProxy (proxy: ProxyEntry, address: string, p
   if (proxy.scheme === 'socks5') return await viaSocks5(proxy, address, port, signal, options)
   if (proxy.scheme === 'socks4') return await viaSocks4(proxy, address, port, signal, options)
   return await viaConnect(proxy, address, port, signal, options)
+}
+
+/** What a name may be where it is written into a proxy's request: letters, digits, hyphens, underscores and dots, as Chromium's own host names are, and no more than DNS allows. A line break or a space would end the request line and begin another. */
+const PROXY_HOST_NAME = /^[a-z0-9_]([a-z0-9._-]*[a-z0-9_])?$/i
+const MAX_HOST_NAME_CHARACTERS = 253
+
+/**
+ * A stream to `host:port` through `proxy`, paused, with `host` given to the proxy as a name: `CONNECT host:port` to an HTTP or HTTPS
+ * proxy, a domain-name address to SOCKS5, and SOCKS4a's name to SOCKS4. The proxy looks the name up, as it would for Chromium. A
+ * name that is not made of the characters a host name has is refused (`final`) before the proxy is dialled, and an IP literal is
+ * connected to as an address. Rejects as `connectThroughProxy` does.
+ */
+export async function connectThroughProxyByName (proxy: ProxyEntry, host: string, port: number, signal: AbortSignal, options: UpstreamOptions = {}): Promise<Socket> {
+  if (isIP(host) !== 0) return await connectThroughProxy(proxy, host, port, signal, options)
+  if (host.length > MAX_HOST_NAME_CHARACTERS || !PROXY_HOST_NAME.test(host)) throw new UpstreamFailure('final', 'refused')
+  if (proxy.scheme === 'socks5') return await viaSocks5(proxy, host, port, signal, options)
+  if (proxy.scheme === 'socks4') return await viaSocks4(proxy, host, port, signal, options)
+  return await viaConnect(proxy, host, port, signal, options)
 }
 
 /** A stream straight to `address:port`, paused, for a connection the system sends outside any proxy. */

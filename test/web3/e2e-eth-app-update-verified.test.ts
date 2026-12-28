@@ -1,7 +1,8 @@
 // An installed app at a `.eth` name whose name moves to a verified version: the person is asked, Yes
 // pins the new content and every tab on the origin shows it, and a relaunch asks nothing. The old
 // version runs, from its pin, until the answer. The provider judges every build Level 3, and the new
-// build names the name it is reached at as its home, so all five conditions of "verified" hold.
+// build's evaluation lists the name it is reached at, so all five conditions of "verified" hold; the
+// manifest names another home, which is information only.
 import { afterAll, expect, it } from 'vitest'
 import { assertNoElectronSurvivors, DEFAULT_ACTION_TIMEOUT_MS } from '../support/launch-electron.mjs'
 import { waitForTab } from '../support/smoke-helpers.mjs'
@@ -24,8 +25,8 @@ it('[app:installed-app-moves-only-when-accepted] asks before a moved name change
   await runPhase('eth-app-update-verified', async (check) => {
     const rig = await startRig({
       a: updateApp({ version: '1.0.0', build: 'A', net: true }),
-      b: updateApp({ version: '1.0.1', build: 'B', net: true, domain: 'app.eth' })
-    }, { a: 3, b: 3 })
+      b: updateApp({ version: '1.0.1', build: 'B', net: true, domain: 'home.fixturens' })
+    }, { a: 3, b: 3 }, { b: ['app.eth'] })
     const rootA = rig.gateway.roots['a']!
     const rootB = rig.gateway.roots['b']!
     try {
@@ -48,9 +49,10 @@ it('[app:installed-app-moves-only-when-accepted] asks before a moved name change
       await clickAddressBarRetrying(chrome, `${ORIGIN}/`)
       const panel = await waitQuestion(app, 40_000)
       const asked = await readQuestion(panel)
-      check(`the panel asks whether to switch (${asked.message})`, asked.message.endsWith('has updated the app to a new version. Do you want to switch to the new version?'))
+      check(`the panel asks whether to switch (${asked.message})`, asked.message.endsWith('has updated the Web3site to a new version. Do you want to switch to the new version?'))
       check(`it offers Yes and Not now (${asked.buttons.join(', ')})`, [...asked.buttons].sort().join(',') === 'Not now,Yes')
       check('it gives both versions and the level', asked.detail.includes('Version 1.0.0 to 1.0.1') && asked.detail.includes('Level 3'))
+      check('it keeps the manifest\'s home as information', asked.detail.includes('This Web3site names home.fixturens as its home.'))
       check('the pin still holds build A while the question is open', pinOf(app, ORIGIN)?.content?.cid === rootA)
       await openTab(app, `${ORIGIN}/`)
       check('a second tab runs build A from the pin', await eventually(async () => (await buildsAt(app, `${ORIGIN}/`)).filter((build) => build === 'A').length === 2))
@@ -64,7 +66,7 @@ it('[app:installed-app-moves-only-when-accepted] asks before a moved name change
       await answerQuestion(app, 'Yes')
       check('the tab says it is updating the moment Yes is given, with both versions', await eventually(async () => {
         const words = await coverWords(app)
-        return words?.title === 'Updating Update fixture' && words.detail === 'Version 1.0.0 to 1.0.1. The app reloads when the new version is ready.'
+        return words?.title === 'Updating Update fixture' && words.detail === 'Version 1.0.0 to 1.0.1. The site reloads when the new version is ready.'
       }, 10_000))
       check('Yes pinned build B', await eventually(() => pinOf(app, ORIGIN)?.content?.cid === rootB, 30_000))
       check('both tabs show build B', await eventually(async () => {

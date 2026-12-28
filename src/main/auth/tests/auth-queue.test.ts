@@ -65,6 +65,19 @@ describe('AuthChallenges', () => {
     expect(queue.pendingCount()).toBe(MAX_PER_LOAD)
   })
 
+  it('ends what a page asked once the tab shows another, and leaves a proxy\'s question waiting', () => {
+    const { queue, owner } = setup()
+    const one = add(queue, owner)
+    const proxy = add(queue, owner, { server: { ...SERVER, isProxy: true } })
+    const elsewhere = add(queue, owner, { tabId: 't2' })
+    queue.leave(owner, 't1')
+    expect({ answers: one.answers, expired: one.expired }).toEqual({ answers: [null], expired: 1 })
+    expect(proxy.answers).toEqual([])
+    expect(elsewhere.answers).toEqual([])
+    // Not the person's word: the same server may ask again.
+    expect(add(queue, owner, { load: 2 }).id).toBeDefined()
+  })
+
   it('keeps the username of a wrong answer for the sheet that asks again', () => {
     const { queue, owner } = setup()
     const first = add(queue, owner)

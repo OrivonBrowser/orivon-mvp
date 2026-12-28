@@ -3,7 +3,7 @@
 
 import type { BindScope, IpFamily } from '../contracts/index.js'
 import type { DestroyResource } from './handles/handle-contracts.js'
-import type { PortRange } from './policy/bind.js'
+import type { PortRange, TakenPort } from './policy/bind.js'
 import type { DialedSocket } from './broker-contracts.js'
 
 /**
@@ -45,5 +45,7 @@ export interface ListenedServer {
  *
  * `signal` fires the instant the grant authorising this listen is revoked
  * while the bind is still in flight, exactly as `Dial`'s and `Bind`'s do.
+ *
+ * `taken` names the ports this listen treats as taken, as `Bind`'s does.
  */
-export type Listen = (ranges: readonly PortRange[], signal: AbortSignal, scope: BindScope, family?: IpFamily, ownsIpv4?: (port: number) => BindScope | undefined, address?: string) => Promise<ListenedServer>
+export type Listen = (ranges: readonly PortRange[], signal: AbortSignal, scope: BindScope, taken?: TakenPort, family?: IpFamily, ownsIpv4?: (port: number) => BindScope | undefined, address?: string) => Promise<ListenedServer>

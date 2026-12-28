@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest'
-import { buildSiteTrust, providerIdFor, web3Score, withProviderVerdict } from '../site-trust.js'
-import type { Home } from '../site-trust.js'
+import { buildSiteTrust, providerIdFor, servedUnprotected, web3Score, withProviderVerdict } from '../site-trust.js'
+import type { Placement } from '../site-trust.js'
 import type { ProviderVerdict } from '../../../trust/score-provider.js'
+import { NO_MIX } from '../../../trust/score-mix.js'
 import type { PinRecord } from '../../../broker/policy/pin.js'
 import type { NameEvidence } from '../../verifier/name-evidence.js'
 
@@ -13,7 +14,7 @@ import type { NameEvidence } from '../../verifier/name-evidence.js'
 // reach into another stream's internals).
 
 const ORIGIN = 'https://app.example'
-const HOME: Home = { binding: 'bound', domain: 'app.example' }
+const HOME: Placement = { rule: 'home', home: { binding: 'bound', domain: 'app.example' } }
 const LOCAL_HASH = 'sha256:' + 'c'.repeat(64)
 
 function pin (overrides: Partial<PinRecord> = {}): PinRecord {
@@ -34,6 +35,29 @@ describe('buildSiteTrust -- connection', () => {
   it('insecure for a plain http origin not served from cache', () => {
     const trust = buildSiteTrust('http://app.example', null, false, undefined, undefined, 2_000)
     expect(trust.connection).toBe('insecure')
+  })
+})
+
+describe('buildSiteTrust -- connection of a page the verifier fetched over plain HTTP', () => {
+  const TREE = 'sha256:' + 'e'.repeat(64)
+  const base: Omit<NameEvidence, 'content'> = { loadedFrom: undefined, nameProven: true, line: 'n', rows: [] }
+  const trustOf = (name: NameEvidence, servedFromCache = false): ReturnType<typeof buildSiteTrust> => buildSiteTrust('https://shop.eth', null, servedFromCache, undefined, undefined, 2_000, name)
+
+  it('is not secure under an https name: the bytes crossed the network in clear text', () => {
+    expect(trustOf({ ...base, plainHttp: true, content: { source: 'live', server: 'shop-server', protected: false } }).connection).toBe('insecure')
+  })
+
+  it('is not secure either when the files were checked against a DDOC tree: a check does not hide them from the path', () => {
+    expect(trustOf({ ...base, plainHttp: true, content: { source: 'live', tree: TREE, pointersVerified: true } }).connection).toBe('insecure')
+  })
+
+  it('stays secure for a page that did not come over plain HTTP', () => {
+    expect(trustOf({ ...base, plainHttp: false, content: { source: 'live', server: 'shop-server', protected: true } }).connection).toBe('secure')
+    expect(trustOf({ ...base, content: { source: 'live', cid: 'bafy', pointersVerified: true } }).connection).toBe('secure')
+  })
+
+  it('reads as cached for an installed app, whatever its evidence says', () => {
+    expect(trustOf({ ...base, plainHttp: true, content: { source: 'live', tree: TREE, pointersVerified: true } }, true).connection).toBe('cached')
   })
 })
 
@@ -105,7 +129,7 @@ describe('buildSiteTrust -- DDOC', () => {
 
 describe('buildSiteTrust -- the Website level and a .eth name', () => {
   const CID = 'bafybeiczdb3ssfsyyhhgvxwrkkqndv45umiz6vov46l4hvxukyolejbcgi'
-  const proven: NameEvidence = { content: { source: 'live', cid: CID, pointersVerified: true }, nameProven: true, line: 'Name verified', rows: [{ term: 'Name', value: 'Proven' }] }
+  const proven: NameEvidence = { loadedFrom: undefined, content: { source: 'live', cid: CID, pointersVerified: true }, nameProven: true, line: 'Name verified', rows: [{ term: 'Name', value: 'Proven' }] }
 
   it('an ordinary site is Level 1, and names its bundle hash only when pinned', () => {
     expect(buildSiteTrust(ORIGIN, null, false, undefined, undefined, 2_000).level).toMatchObject({ level: 1, assessable: undefined })
@@ -124,7 +148,47 @@ describe('buildSiteTrust -- the Website level and a .eth name', () => {
     const trust = buildSiteTrust('https://site.eth', null, false, undefined, undefined, 2_000, proven)
     expect(trust.level).toMatchObject({ level: 2, assessable: { kind: 'cid', value: CID } })
     expect(trust.delivery.level).toBe(2)
-    expect(trust.name).toEqual({ line: 'Name verified', rows: [{ term: 'Name', value: 'Proven' }] })
+    expect(trust.name).toEqual({ line: 'Name verified', rows: [{ term: 'Name', value: 'Proven' }], loadedFrom: undefined })
+  })
+
+  const TREE = 'sha256:' + 'e'.repeat(64)
+  const server = (protectedLink: boolean): NameEvidence => ({ ...proven, content: { source: 'live', server: 'bisq.org', protected: protectedLink }, loadedFrom: { row: 'https', name: 'Web servers', text: 'Its server (bisq.org) · not checked', tone: 'warn', record: 'its content.https record', failed: [], faulty: [] } })
+
+  it('a DDOC tree is content-addressed: Website Level 2 with the bundle hash, and a name that is proven reaches Delivery Level 2', () => {
+    const tree: NameEvidence = { ...proven, content: { source: 'live', tree: TREE, pointersVerified: true } }
+    const trust = buildSiteTrust('https://site.eth', null, false, undefined, undefined, 2_000, tree)
+    expect(trust.level).toMatchObject({ level: 2, assessable: { kind: 'bundle-hash', value: TREE } })
+    expect(trust.delivery.level).toBe(2)
+    expect(providerIdFor(trust)).toBe(TREE)
+  })
+
+  it('a web server is not content-addressed: Website Level 1 and Delivery Level 1 even when the name is proven, with nothing for a provider to assess', () => {
+    const trust = buildSiteTrust('https://site.eth', null, false, undefined, undefined, 2_000, server(true))
+    expect(trust.level).toMatchObject({ level: 1, assessable: undefined })
+    expect(trust.delivery.level).toBe(1)
+    expect(providerIdFor(trust)).toBeUndefined()
+    expect(trust.name?.loadedFrom?.tone).toBe('warn')
+  })
+
+  it('names the server only for a page that came from one, and marks it unprotected only over plain HTTP', () => {
+    expect(web3Score(buildSiteTrust('https://site.eth', null, false, undefined, undefined, 2_000, server(true)))).toMatchObject({ level: 1, unprotected: false, server: 'bisq.org' })
+    expect(web3Score(buildSiteTrust('https://site.eth', null, false, undefined, undefined, 2_000, server(false)))).toMatchObject({ level: 1, unprotected: true, server: 'bisq.org' })
+    expect(web3Score(buildSiteTrust('https://site.eth', null, false, undefined, undefined, 2_000, proven))).toMatchObject({ unprotected: false, server: undefined })
+  })
+
+  it('shows no Unprotected mark under a developer override of the level', () => {
+    expect(web3Score(buildSiteTrust('https://site.eth', null, false, undefined, undefined, 2_000, server(false), 3))).toMatchObject({ level: 3, unprotected: false })
+  })
+
+  it('reads a page as served unprotected only when a plain-HTTP server stands alone behind its files, whatever level is shown for it', () => {
+    const trustOf = (evidence: NameEvidence | undefined, override?: 1 | 2 | 3 | 4) => buildSiteTrust('https://site.eth', null, false, undefined, undefined, 2_000, evidence, override)
+    expect(servedUnprotected(trustOf(server(false)))).toBe(true)
+    expect(servedUnprotected(trustOf(server(false), 3))).toBe(true)
+    expect(servedUnprotected(trustOf(server(true)))).toBe(false)
+    expect(servedUnprotected(trustOf(proven))).toBe(false)
+    expect(servedUnprotected(trustOf({ ...proven, plainHttp: true, content: { source: 'live', tree: TREE, pointersVerified: true } }))).toBe(false)
+    expect(servedUnprotected(trustOf(undefined))).toBe(false)
+    expect(servedUnprotected(null)).toBe(false)
   })
 
   it('a .eth name through DNSLink meets DDOC but is not trustlessly named: Website Level 2, Delivery Level 1', () => {
@@ -135,7 +199,7 @@ describe('buildSiteTrust -- the Website level and a .eth name', () => {
   })
 
   it('a .eth name the verifier could not answer for claims nothing beyond Level 1 on either axis', () => {
-    const unknown: NameEvidence = { content: undefined, nameProven: false, line: 'Name not verified.', rows: [] }
+    const unknown: NameEvidence = { loadedFrom: undefined, content: undefined, nameProven: false, line: 'Name not verified.', rows: [] }
     const trust = buildSiteTrust('https://site.eth', null, false, undefined, undefined, 2_000, unknown)
     expect(trust.level.level).toBe(1)
     expect(trust.delivery.level).toBe(1)
@@ -149,17 +213,17 @@ describe('web3Score -- the toolbar shield IPC\'s reply, the smallest slice of Si
 
   it('carries the displayed level and delivery, and whether each is overridden', () => {
     const trust = buildSiteTrust(ORIGIN, null, false, undefined, undefined, 2_000, undefined, 4, 3)
-    expect(web3Score(trust)).toEqual({ level: 4, overridden: true, judgedBy: undefined, pending: false, delivery: 3, deliveryOverridden: true, localDev: false, unscored: false, noProvider: true, unreachable: false })
+    expect(web3Score(trust)).toEqual({ level: 4, overridden: true, judgedBy: undefined, disagreeing: [], warnings: [], pending: false, asking: false, delivery: 3, deliveryOverridden: true, localDev: false, unscored: false, noProvider: true, unreachable: false, markPending: false, unprotected: false, server: undefined })
   })
 
   it('overridden is false on each axis when nothing was overridden', () => {
     const trust = buildSiteTrust(ORIGIN, null, false, undefined, undefined, 2_000)
-    expect(web3Score(trust)).toEqual({ level: 1, overridden: false, judgedBy: undefined, pending: false, delivery: 1, deliveryOverridden: false, localDev: false, unscored: false, noProvider: true, unreachable: false })
+    expect(web3Score(trust)).toEqual({ level: 1, overridden: false, judgedBy: undefined, disagreeing: [], warnings: [], pending: false, asking: false, delivery: 1, deliveryOverridden: false, localDev: false, unscored: false, noProvider: true, unreachable: false, markPending: false, unprotected: false, server: undefined })
   })
 
   it('localDev names a level that rests on a developer-mode local DDOC', () => {
     const trust = buildSiteTrust('http://127.0.0.1:8875', null, false, undefined, undefined, 2_000, undefined, undefined, undefined, LOCAL_HASH)
-    expect(web3Score(trust)).toEqual({ level: 2, overridden: false, judgedBy: undefined, pending: false, delivery: 1, deliveryOverridden: false, localDev: true, unscored: true, noProvider: true, unreachable: false })
+    expect(web3Score(trust)).toEqual({ level: 2, overridden: false, judgedBy: undefined, disagreeing: [], warnings: [], pending: false, asking: false, delivery: 1, deliveryOverridden: false, localDev: true, unscored: true, noProvider: true, unreachable: false, markPending: false, unprotected: false, server: undefined })
   })
 })
 
@@ -188,7 +252,7 @@ describe('a Web3 Score provider\'s verdict', () => {
   const judged = (level: number): ProviderVerdict => ({
     status: 'judged',
     provider: { name: 'Test provider', address: 'http://127.0.0.1:7860/score' },
-    evaluation: { id: tree.bundleHash, name: 'App', version: undefined, evaluated: '2026-10-03', trustlessity: { level, privacy: false }, summary: undefined, operations: [], connections: [], evidence: [] }
+    evaluation: { id: tree.bundleHash, name: 'App', version: undefined, evaluated: '2026-10-03', trustlessity: { level, privacy: false }, summary: undefined, operations: [], connections: [], evidence: [], names: [] }
   })
 
   it('asks about the bundle hash of an installed site whose DDOC holds, and about nothing at Level 1', () => {
@@ -198,7 +262,7 @@ describe('a Web3 Score provider\'s verdict', () => {
   })
 
   it('asks about a CID as CIDv1, even when the root arrived as a CIDv0 through IPNS or a DNSLink', () => {
-    const name: NameEvidence = { line: 'n', rows: [], content: { source: 'live', cid: 'QmYwAPJzv5CZsnA625s3Xf2nemtYgPpHdWEz79ojWnPbdG', pointersVerified: false }, nameProven: false }
+    const name: NameEvidence = { line: 'n', rows: [], loadedFrom: undefined, content: { source: 'live', cid: 'QmYwAPJzv5CZsnA625s3Xf2nemtYgPpHdWEz79ojWnPbdG', pointersVerified: false }, nameProven: false }
     expect(providerIdFor(buildSiteTrust('https://site.eth', null, false, undefined, undefined, 2_000, name))).toBe('cid:bafybeie5nqv6kd3qnfjupgvz34woh3oksc3iau6abmyajn7qvtf6d2ho34')
   })
 
@@ -228,6 +292,41 @@ describe('a Web3 Score provider\'s verdict', () => {
     expect(web3Score(withProviderVerdict(installed(), judged(3), HOME))?.pending).toBe(false)
   })
 
+  it('tells the shield to ask again while the first provider is still being asked, though a later one has judged', () => {
+    const mix = { ...NO_MIX, shown: { level: 3, by: 'Later provider' }, pendingFirst: true }
+    expect(web3Score(withProviderVerdict(installed(), judged(3), HOME, mix))?.pending).toBe(true)
+    expect(web3Score(withProviderVerdict(installed(), judged(3), HOME, { ...mix, pendingFirst: false }))?.pending).toBe(false)
+  })
+
+  it('carries the mix it was judged from, and an empty one when no provider was asked', () => {
+    const mix = { ...NO_MIX, shown: { level: 3, by: 'Test provider' }, agreeing: ['Another'], unlock: false }
+    expect(withProviderVerdict(installed(), judged(3), HOME, mix).mix).toBe(mix)
+    expect(withProviderVerdict(installed(), judged(3), HOME).mix).toBe(NO_MIX)
+    expect(installed().mix).toBe(NO_MIX)
+  })
+
+  it('carries the providers that judged another level beside the level shown, and nobody when the level shown is not the first provider\'s', () => {
+    const mix = { ...NO_MIX, shown: { level: 3, by: 'Test provider' }, disagreeing: [{ by: 'Kann', level: 2 }] }
+    expect(web3Score(withProviderVerdict(installed(), judged(3), HOME, mix))?.disagreeing).toEqual([{ by: 'Kann', level: 2 }])
+    expect(web3Score(withProviderVerdict(installed(), judged(2), HOME, { ...mix, shown: { level: 2, by: 'Test provider' } }))?.disagreeing).toEqual([{ by: 'Kann', level: 2 }])
+    expect(web3Score(withProviderVerdict(installed(), judged(2), HOME, mix))?.disagreeing).toEqual([])
+    expect(web3Score(withProviderVerdict(installed(), judged(3), HOME))?.disagreeing).toEqual([])
+    expect(web3Score(installed())?.disagreeing).toEqual([])
+  })
+
+  it('carries every provider\'s warning, whatever level is shown and whether or not a developer override stands', () => {
+    const mix = { ...NO_MIX, shown: { level: 3, by: 'Test provider' }, warnings: [{ by: 'Attila', kind: 'phishing' as const }, { by: 'Kann', kind: 'drainer' as const }] }
+    expect(web3Score(withProviderVerdict(installed(), judged(3), HOME, mix))?.warnings).toEqual(mix.warnings)
+    expect(web3Score(withProviderVerdict(installed(), judged(2), HOME, mix))?.warnings).toEqual(mix.warnings)
+    expect(web3Score(withProviderVerdict({ ...installed(), levelOverride: 4 }, judged(3), HOME, mix))?.warnings).toEqual(mix.warnings)
+    expect(web3Score(installed())?.warnings).toEqual([])
+  })
+
+  it('carries what every provider said, in the person\'s order, for the page that lists them', () => {
+    const providers = [{ name: 'Test provider', first: true, says: { level: 3 } }, { name: 'Kann', first: false, says: 'no-answer' as const }]
+    expect(withProviderVerdict(installed(), judged(3), HOME, { ...NO_MIX, providers }).mix.providers).toEqual(providers)
+  })
+
   it('marks a Level 2 page as unscored until a provider has judged it, however the provider failed to', () => {
     const noScore: ProviderVerdict = { status: 'no-score', provider: { name: 'Test provider', address: 'x' } }
     for (const verdict of [{ status: 'off' }, { status: 'not-assessable', address: 'x' }, { status: 'pending', address: 'x' }, { status: 'unreachable', address: 'x', reason: 'down' }, noScore] as const) {
@@ -236,7 +335,7 @@ describe('a Web3 Score provider\'s verdict', () => {
   })
 
   it('says no provider is chosen only when the verdict is off, not while one is asked or fails', () => {
-    expect(web3Score(withProviderVerdict(installed(), { status: 'off' }, HOME))).toMatchObject({ unscored: true, noProvider: true, unreachable: false })
+    expect(web3Score(withProviderVerdict(installed(), { status: 'off' }, HOME))).toMatchObject({ unscored: true, noProvider: true, unreachable: false, unprotected: false, server: undefined })
     for (const verdict of [{ status: 'pending', address: 'x' }, { status: 'unreachable', address: 'x', reason: 'down' }, { status: 'not-assessable', address: 'x' }] as const) {
       expect(web3Score(withProviderVerdict(installed(), verdict, HOME))?.noProvider).toBe(false)
     }
@@ -252,7 +351,7 @@ describe('a Web3 Score provider\'s verdict', () => {
   it('does not mark a page unscored once a provider judged it, nor at Level 1, nor under an override', () => {
     expect(web3Score(withProviderVerdict(installed(), judged(2), HOME))?.unscored).toBe(false)
     expect(web3Score(withProviderVerdict(installed(), judged(3), HOME))?.unscored).toBe(false)
-    expect(web3Score(withProviderVerdict(installed(), judged(4), { binding: 'other-home', domain: 'else.example' }))?.unscored).toBe(false)
+    expect(web3Score(withProviderVerdict(installed(), judged(4), { rule: 'home', home: { binding: 'other-home', domain: 'else.example' } }))?.unscored).toBe(false)
     expect(web3Score(withProviderVerdict(buildSiteTrust(ORIGIN, null, false, undefined, undefined, 2_000), { status: 'pending', address: 'x' }, HOME))?.unscored).toBe(false)
     expect(web3Score(withProviderVerdict(buildSiteTrust(ORIGIN, pin(tree), true, undefined, { bundleHash: tree.bundleHash, leaves: tree.assets }, 2_000, undefined, 2), { status: 'off' }, HOME))?.unscored).toBe(false)
   })

@@ -8,7 +8,7 @@ import type { Web3Score } from '../main/browsing/site-trust.js'
 import type { PanelAnchor } from '../main/networks/networks-panel.js'
 import type { SiteInfoPage } from '../main/permissions/site-info-panel.js'
 import type { PressButton } from '../main/shell/press-stamps.js'
-import { injectBrowserAction } from '../../vendor/electron-chrome-extensions/src/browser-action.js'
+import { defineToolbarActions } from './toolbar-actions/define.js'
 
 // Loaded ONLY by the chrome view (src/main/shell/window.ts) -- the tab strip
 // and toolbar UI. Privileged: this is the one preload that may issue tab
@@ -57,15 +57,17 @@ export interface OrivonShell {
   web3ScoreFor: (url: string) => Promise<Web3Score | null>
   /** Opens (or closes) the Available networks popup. */
   openNetworks: (anchor: PanelAnchor) => void
+  /** Opens (or closes) the wallet popover. */
+  openWallet: (anchor: PanelAnchor) => void
   /** Opens (or closes) the site-info popup; `page` says which icon was clicked. */
   openSiteInfo: (anchor: PanelAnchor, page: SiteInfoPage, url?: string) => void
   /** Opens (or closes) the main menu under the button that opens it. */
   openMenu: (anchor: PanelAnchor) => void
   /** A pointer went down on a toolbar button that opens a popup; main stamps the moment so the click that follows is judged by it. */
   press: (button: PressButton) => void
-  /** The menu button was hovered or focused: builds the menu's view ahead of
+  /** The pointer rests on that button, or the keyboard reached it: main builds its popup ahead of
    * the click that usually follows. Safe to call more than once. */
-  prewarmMenu: () => void
+  prewarm: (button: PressButton) => void
   /** A call with arguments that is not a command, run by main's `CHROME_ACTIONS[name]`
    * (src/main/shell/chrome-actions.ts); resolves to what the action returns. A plain command goes through `runCommand`. */
   act: (name: string, payload?: unknown) => Promise<unknown>
@@ -153,6 +155,7 @@ const api: OrivonShell = {
   // verbatim; networks-panel.ts clamps it to the window rather than
   // trusting it as a bounds.
   openNetworks: (anchor: PanelAnchor) => { send({ type: 'openNetworks', anchor }) },
+  openWallet: (anchor: PanelAnchor) => { send({ type: 'openWallet', anchor }) },
   // Same anchor contract as openNetworks, for the shield or key that opens
   // the per-site popup instead -- `page` says which icon was clicked.
   openSiteInfo: (anchor: PanelAnchor, page: SiteInfoPage, url?: string) => {
@@ -161,7 +164,7 @@ const api: OrivonShell = {
 
   openMenu: (anchor: PanelAnchor) => { send({ type: 'openMenu', anchor }) },
   press: (button: PressButton) => { send({ type: 'press', button }) },
-  prewarmMenu: () => { send({ type: 'prewarmMenu' }) },
+  prewarm: (button: PressButton) => { send({ type: 'prewarm', button }) },
   act: async (name: string, payload?: unknown) => await request({ type: 'act', name, payload }),
   moveTab: (id: string, index: number) => { send({ type: 'moveTab', id, index }) },
   beginTabDrag: (id: string) => { send({ type: 'tabDragStart', id }) },
@@ -207,12 +210,9 @@ const api: OrivonShell = {
 
 if (expectedUrl !== undefined && location.href === expectedUrl) {
   contextBridge.exposeInMainWorld('orivonShell', api)
-  // Defines `<browser-action>`/`<browser-action-list>` (ADR-0043) -- only
-  // once the gate above has passed, same as orivonShell itself. The
-  // element's own `partition` attribute (index.html) says which session's
-  // extensions it shows; extension-host.ts's partition.ts resolver is what
-  // makes that string reach session.defaultSession.
-  injectBrowserAction()
+  // Defines `<browser-action-list>` (ADR-0043), only once the gate above has passed, as orivonShell itself. The
+  // element's `partition` attribute (index.html) names the session whose extensions it shows.
+  defineToolbarActions()
 } else {
   // Neither string is a secret in the chrome's own process, and a chrome
   // that silently lost its bridge would otherwise show nothing at all.

@@ -5,12 +5,14 @@ import type {
   DevicesCapability,
   EmbedCapability,
   HidDeviceFilter,
+  IntegrationWidget,
   FsCapability,
   HttpsCapability,
   IdCapability,
   Manifest,
   MediaCapability,
   NetCapability,
+  PackageInfo,
   TcpCapability,
   UdpCapability,
   TrustCapability,
@@ -33,16 +35,20 @@ import type {
 
 type Full<T> = Required<T>
 
-type FullManifest = Omit<Full<Manifest>, 'capabilities'> & {
-  // 'clipboard' (ADR-0032) has no app door and 'secrets' (ADR-0033) has no
+type FullManifest = Omit<Full<Manifest>, 'capabilities' | 'widgets' | 'package'> & {
+  readonly widgets: ReadonlyArray<Full<IntegrationWidget>>
+  readonly package: Full<PackageInfo>
+  // The per-type members of an integration are covered by manifest/tests/integrations.test.ts, one
+  // sample of each type. 'clipboard' (ADR-0032) has no app door and 'secrets' (ADR-0033) has no
   // fields, so a kitchen-sink manifest naming them would fail the round-trip
   // or prove nothing.
-  readonly capabilities: Omit<Full<Capabilities>, 'net' | 'fs' | 'id' | 'web' | 'media' | 'clipboard' | 'secrets' | 'trust' | 'devices'> & {
+  readonly capabilities: Omit<Full<Capabilities>, 'net' | 'fs' | 'id' | 'web' | 'media' | 'clipboard' | 'secrets' | 'trust' | 'devices' | 'native'> & {
     readonly devices: Omit<Full<DevicesCapability>, 'hid'> & { readonly hid: ReadonlyArray<Full<HidDeviceFilter>> }
     readonly media: Full<MediaCapability>
     readonly trust: Full<TrustCapability>
     readonly net: Omit<Full<NetCapability>, 'tcp' | 'udp' | 'https'> & {
-      readonly tcp: Full<TcpCapability>
+      // `router` is an integration's alone: it is declared in the network-node declaration below, and a site's manifest that names it is refused (integration-capabilities.test.ts).
+      readonly tcp: Omit<Full<TcpCapability>, 'router'>
       readonly udp: Full<UdpCapability>
       readonly https: Full<HttpsCapability>
     }
@@ -69,14 +75,18 @@ const KITCHEN_SINK: FullManifest = {
   crossOriginIsolated: true,
   domain: 'kitchen-sink.example.com',
   otherDomains: ['kitchen-sink.example.org', 'kitchen-sink.example.net'],
+  integrations: [{ type: 'dashboard', id: 'home', name: 'Home', entry: 'home.html', hosting: 'page', onTheFly: true, background: true, panel: 'panel.html', uses: [{ code: 'BTC_0_1', optional: true, why: 'Show a balance.' }] }, { type: 'network-node', id: 'node', name: 'Node', hosting: 'page', entry: 'node.html', codes: ['BTC_NET_0_1'], capabilities: { net: { tcp: { router: ['49152-65151'] } } } }],
+  package: { summary: 'Every field', description: 'Every member of the block.\nTwo lines.', picture: 'banner.png', gui: 'gui.html', guiHost: 'node', homepage: 'https://kitchen-sink.example/' },
+  standards: ['BTC_NET_0_1'],
+  widgets: [{ id: 'price', name: 'Price', entry: 'widgets/price.html', minWidth: 200, minHeight: 100 }],
   support: { issues: 'https://github.com/example/kitchen-sink/issues/new?template=problem.yml&app=Kitchen%20Sink' },
   capabilities: {
     protocols: ['magnet'],
     resources: { openFiles: 200_000, programs: 100, threads: 1000, sharedMemoryBytes: 1_073_741_824 },
     net: {
       concurrentSockets: 64,
-      tcp: { connect: ['*:*'], listen: { network: ['1024-65535'] } },
-      udp: { bind: { network: ['1024-65535'] }, send: ['*:*'], discovery: true },
+      tcp: { connect: ['*:*'], askConnect: true, listen: { network: ['1024-65535'] } },
+      udp: { bind: { network: ['1024-65535'] }, send: ['*:*'], sendLan: ['*'], discovery: true },
       https: { connect: ['*:*'] }
     },
     fs: { quotaBytes: 104857600 },
@@ -84,7 +94,10 @@ const KITCHEN_SINK: FullManifest = {
     web: { contexts: ['https://kitchen-sink.example'], embed: { origins: ['*'] } },
     media: { camera: true, microphone: true, screen: true },
     trust: { score: true },
-    devices: { hid: [{ vendorId: 0x2c97, productId: 0x4011, usagePage: 0xffa0, usage: 1 }] }
+    fetch: {},
+    integrations: { list: true },
+    install: { id: true },
+    devices: { hid: [{ vendorId: 0x2c97, productId: 0x4011, usagePage: 0xffa0, usage: 1 }] },
   }
 }
 

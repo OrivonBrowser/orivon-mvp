@@ -51,6 +51,7 @@ export const SESSION_ONLY_STORAGE: SafeStorageLike = {
 }
 
 const FILE_VERSION = 1
+const FILE_KEYS: ReadonlySet<string> = new Set(['version', 'ciphertext'])
 const SEED_BYTES = 32
 const HEX_SEED = /^[0-9a-f]{64}$/
 
@@ -60,6 +61,56 @@ export interface SeedResolution {
    * keyring was reachable, or the persisted file could not be read or
    * written. `orivon.secrets.available()` is built on exactly this flag. */
   readonly persistent: boolean
+}
+
+/**
+ * The members of the file's JSON object whose keys this build does not write, exactly as the file has them, joined by commas. `text` is JSON that parsed as an object.
+ * A scan of its own: this layer depends on the modules `README.md` lists, and the scan of the integrations stores is not among them.
+ */
+function otherMembers (text: string): string {
+  const skipSpace = (from: number): number => {
+    let at = from
+    while (at < text.length && ' \t\n\r'.includes(text.charAt(at))) at += 1
+    return at
+  }
+  const stringEnd = (from: number): number => {
+    for (let at = from + 1; at < text.length; at += 1) {
+      if (text.charAt(at) === '\\') at += 1
+      else if (text.charAt(at) === '"') return at + 1
+    }
+    return text.length
+  }
+  const valueEnd = (from: number): number => {
+    const first = text.charAt(from)
+    if (first === '"') return stringEnd(from)
+    if (first !== '{' && first !== '[') {
+      let at = from
+      while (at < text.length && !',]} \t\n\r'.includes(text.charAt(at))) at += 1
+      return at
+    }
+    let depth = 0
+    for (let at = from; at < text.length; at += 1) {
+      const char = text.charAt(at)
+      if (char === '"') at = stringEnd(at) - 1
+      else if (char === '{' || char === '[') depth += 1
+      else if (char === '}' || char === ']') {
+        depth -= 1
+        if (depth === 0) return at + 1
+      }
+    }
+    return text.length
+  }
+  const others: string[] = []
+  let at = skipSpace(skipSpace(0) + 1)
+  while (text.charAt(at) === '"') {
+    const keyEnd = stringEnd(at)
+    const valueAt = skipSpace(skipSpace(keyEnd) + 1)
+    const end = valueEnd(valueAt)
+    if (!FILE_KEYS.has(JSON.parse(text.slice(at, keyEnd)) as string)) others.push(`${text.slice(at, keyEnd)}:${text.slice(valueAt, end)}`)
+    at = skipSpace(end)
+    if (text.charAt(at) === ',') at = skipSpace(at + 1)
+  }
+  return others.join(',')
 }
 
 function isHexSeed (value: unknown): value is string {
@@ -72,6 +123,84 @@ function decodeCiphertext (value: unknown): Buffer | undefined {
     return Buffer.from(value, 'base64')
   } catch {
     return undefined
+  }
+}
+
+/** What a read of a seed file gives. `reseal` is the keyring's ask for the seed to be sealed anew (`shouldReEncrypt`); `raw` is the text read. */
+type SeedFileRead = { status: 'absent' } | { status: 'unreadable' } | { status: 'ok', seed: Uint8Array, raw: string, reseal: boolean }
+
+/**
+ * `'absent'`: nothing at `path` -- safe to generate a fresh seed AND
+ * persist it. `'unreadable'`: something IS at `path`, but this could not
+ * turn it into a seed (bad JSON, wrong version, a keyring that
+ * refused to decrypt it, a malformed result) -- MUST NOT be treated the
+ * same as absent, because the caller that only checks "did I get a seed
+ * back" cannot otherwise tell a real gap from a file it must leave alone.
+ * `'ok'`: a real seed, read successfully. This function writes nothing, so it is also what a store that only borrows a seed reads with.
+ */
+async function readSeedFile (path: string, storage: SafeStorageLike): Promise<SeedFileRead> {
+  if (!existsSync(path)) return { status: 'absent' }
+
+  let raw: string
+  try {
+    raw = readFileSync(path, 'utf8')
+  } catch (error) {
+    // An fs error's message names the file's path, and console lines reach the report: say only what failed.
+    const code = (error as { code?: unknown }).code
+    console.error(`[keyring] the seed file could not be read (${typeof code === 'string' ? code : 'unknown error'})`)
+    return { status: 'unreadable' }
+  }
+
+  let parsed: unknown
+  try {
+    parsed = JSON.parse(raw)
+  } catch {
+    console.error('[keyring] the seed file is not valid JSON')
+    return { status: 'unreadable' }
+  }
+  if (typeof parsed !== 'object' || parsed === null) return { status: 'unreadable' }
+  const { version, ciphertext } = parsed as { version?: unknown, ciphertext?: unknown }
+  if (version !== FILE_VERSION) return { status: 'unreadable' }
+  const buffer = decodeCiphertext(ciphertext)
+  if (buffer === undefined) return { status: 'unreadable' }
+
+  let decrypted: { shouldReEncrypt: boolean, result: string }
+  try {
+    decrypted = await storage.decryptStringAsync(buffer)
+  } catch (error) {
+    console.error('[keyring] the seed could not be decrypted', error)
+    return { status: 'unreadable' }
+  }
+  if (!isHexSeed(decrypted.result)) {
+    console.error('[keyring] the decrypted seed is malformed')
+    return { status: 'unreadable' }
+  }
+  return { status: 'ok', seed: Buffer.from(decrypted.result, 'hex'), raw, reseal: decrypted.shouldReEncrypt }
+}
+
+/**
+ * Another profile's identity seed, borrowed: a private session opens what its integrations' principals sealed in the profile that opened it
+ * with this, and seals nothing with it. READ-ONLY BY CONSTRUCTION: no method here writes, creates a directory, generates a seed or re-seals
+ * one, so the file stays byte for byte as the profile left it (a keyring that asks for the seed to be sealed anew is not obeyed here), and a
+ * file this cannot read gives `undefined`, never a seed of its own. Only a success is kept: a locked keyring that is asked again later may answer.
+ */
+export class LentSeed {
+  readonly #path: string
+  readonly #storage: SafeStorageLike
+  #seed: Uint8Array | undefined
+  #pending: Promise<SeedFileRead> | undefined
+
+  constructor (path: string, storage: SafeStorageLike) {
+    this.#path = path
+    this.#storage = storage
+  }
+
+  async read (): Promise<Uint8Array | undefined> {
+    if (this.#seed !== undefined) return this.#seed
+    this.#pending ??= readSeedFile(this.#path, this.#storage).finally(() => { this.#pending = undefined })
+    const found = await this.#pending
+    if (found.status === 'ok') this.#seed = found.seed
+    return this.#seed
   }
 }
 
@@ -144,64 +273,25 @@ export class SeedStore {
     }
   }
 
-  async #writeSeed (seed: Uint8Array): Promise<void> {
+  /** `others` is the members of the file this build does not know, as it read them: a seal made anew writes them back where they were. */
+  async #writeSeed (seed: Uint8Array, others = ''): Promise<void> {
     const ciphertext = await this.#safeStorage.encryptStringAsync(Buffer.from(seed).toString('hex'))
     // A fresh profile has no directory for the seed yet; without it the write fails and every start gets a new identity.
     mkdirSync(dirname(this.#path), { recursive: true, mode: 0o700 })
-    writeFileAtomic(this.#path, JSON.stringify({ version: FILE_VERSION, ciphertext: ciphertext.toString('base64') }))
+    writeFileAtomic(this.#path, `{"version":${String(FILE_VERSION)},"ciphertext":${JSON.stringify(ciphertext.toString('base64'))}${others === '' ? '' : `,${others}`}}`)
   }
 
-  /**
-   * `'absent'`: nothing at `#path` -- safe to generate a fresh seed AND
-   * persist it. `'unreadable'`: something IS at `#path`, but this store
-   * could not turn it into a seed (bad JSON, wrong version, a keyring that
-   * refused to decrypt it, a malformed result) -- MUST NOT be treated the
-   * same as absent, because the caller that only checks "did I get a seed
-   * back" cannot otherwise tell a real gap from a file it must leave alone.
-   * `'ok'`: a real seed, read successfully.
-   */
+  /** `readSeedFile`'s answer; a seed the keyring asks to have sealed anew is sealed anew here, which is the one write a read of the file can cause. */
   async #readExisting (): Promise<{ status: 'absent' } | { status: 'unreadable' } | { status: 'ok', seed: Uint8Array }> {
-    if (!existsSync(this.#path)) return { status: 'absent' }
-
-    let raw: string
-    try {
-      raw = readFileSync(this.#path, 'utf8')
-    } catch (error) {
-      console.error('[keyring] the seed file could not be read', error)
-      return { status: 'unreadable' }
-    }
-
-    let parsed: unknown
-    try {
-      parsed = JSON.parse(raw)
-    } catch {
-      console.error('[keyring] the seed file is not valid JSON')
-      return { status: 'unreadable' }
-    }
-    if (typeof parsed !== 'object' || parsed === null) return { status: 'unreadable' }
-    const { version, ciphertext } = parsed as { version?: unknown, ciphertext?: unknown }
-    if (version !== FILE_VERSION) return { status: 'unreadable' }
-    const buffer = decodeCiphertext(ciphertext)
-    if (buffer === undefined) return { status: 'unreadable' }
-
-    let decrypted: { shouldReEncrypt: boolean, result: string }
-    try {
-      decrypted = await this.#safeStorage.decryptStringAsync(buffer)
-    } catch (error) {
-      console.error('[keyring] the seed could not be decrypted', error)
-      return { status: 'unreadable' }
-    }
-    if (!isHexSeed(decrypted.result)) {
-      console.error('[keyring] the decrypted seed is malformed')
-      return { status: 'unreadable' }
-    }
+    const found = await readSeedFile(this.#path, this.#safeStorage)
+    if (found.status !== 'ok') return found
     // Fire-and-forget: the seed already decrypted successfully above, so a
     // failed re-encrypt costs nothing this session, only a repeat of the
     // same rotation prompt next time.
-    if (decrypted.shouldReEncrypt) {
-      this.#writeSeed(Buffer.from(decrypted.result, 'hex'))
+    if (found.reseal) {
+      this.#writeSeed(found.seed, otherMembers(found.raw))
         .catch((error: unknown) => { console.error('[keyring] could not re-encrypt the seed under the rotated key', error) })
     }
-    return { status: 'ok', seed: Buffer.from(decrypted.result, 'hex') }
+    return { status: 'ok', seed: found.seed }
   }
 }

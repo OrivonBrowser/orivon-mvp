@@ -1,7 +1,7 @@
 // A page that starts a second download on its own: no click, no key press,
 // and an earlier download on the same page load. The first is the page's
-// business; the next ones are the person's to allow, so the download waits
-// while they are asked. A download the person asked for (a click) never waits.
+// business unless Block is set; the next ones are the person's to allow, so the
+// download waits while they are asked. A download the person asked for (a click) never waits.
 // Tied to Electron only through the `DownloadItem` it is handed.
 import type { DownloadItem, WebContents } from 'electron'
 import { originFromUrl } from '../../broker/policy/origin.js'
@@ -25,13 +25,15 @@ export interface AutoDownloadsDeps {
 }
 
 interface Document {
-  /** Downloads this page load has started, whatever started them. */
+  /** Downloads this page load has started, whatever started them; kept over a page's own reload of the same site. */
   started: number
+  readonly origin: string | null
   /** The question already open for this tab: every download that waits shares its answer. */
   question: Promise<SiteAnswer> | null
 }
 
 const KIND: SiteKind = 'autoDownloads'
+const PRESSES: ReadonlySet<string> = new Set(['mouseDown', 'pointerDown', 'touchStart', 'rawKeyDown', 'keyDown'])
 
 export function createAutoDownloads (deps: AutoDownloadsDeps): (info: StartInfo) => void {
   const documents = new WeakMap<WebContents, Document>()
@@ -39,12 +41,28 @@ export function createAutoDownloads (deps: AutoDownloadsDeps): (info: StartInfo)
   function documentOf (tab: WebContents): Document {
     let document = documents.get(tab)
     if (document === undefined) {
-      document = { started: 0, question: null }
+      document = { started: 0, origin: originFromUrl(tab.getURL()), question: null }
       documents.set(tab, document)
-      // Main frame only, and not for in-page navigations: exactly a new page load.
-      tab.on('did-navigate', () => { documents.set(tab, { started: 0, question: null }) })
+      watch(tab)
     }
     return document
+  }
+
+  function watch (tab: WebContents): void {
+    let byPage = false
+    let pressed = false
+    tab.on('did-start-navigation', (event) => { if (event.isMainFrame && !event.isSameDocument) byPage = event.initiator != null })
+    tab.on('input-event', (_event, input) => { if (PRESSES.has(input.type)) pressed = true })
+    // Main frame only, and not for in-page navigations: exactly a new page load. A page that loads itself again,
+    // with nothing pressed since, is the same visit and is not given another first download.
+    tab.on('did-navigate', (_event, url) => {
+      const before = documents.get(tab)
+      const origin = url === undefined ? null : originFromUrl(url)
+      const again = byPage && !pressed && origin !== null && origin === before?.origin
+      documents.set(tab, { started: again ? before.started : 0, origin, question: null })
+      byPage = false
+      pressed = false
+    })
   }
 
   function refuse (item: DownloadItem): void {
@@ -66,7 +84,12 @@ export function createAutoDownloads (deps: AutoDownloadsDeps): (info: StartInfo)
       return
     }
     try { item.pause() } catch { /* a download that already finished has nothing to hold */ }
-    document.question ??= deps.ask([KIND], tab)
+    // Once answered, the answer is the store's: a question left standing would grant again what the person took back.
+    // A dismissed one stands for the page load, so it is not put again and again.
+    document.question ??= deps.ask([KIND], tab).then((given) => {
+      if (given === 'allow' || given === 'block') document.question = null
+      return given
+    })
     const answer = await document.question
     if (tab.isDestroyed()) { refuse(item); return }
     if (answer === 'allow' || answer === 'block') {
@@ -85,13 +108,18 @@ export function createAutoDownloads (deps: AutoDownloadsDeps): (info: StartInfo)
     const document = documentOf(contents)
     const earlier = document.started
     document.started += 1
-    if (userGesture || earlier === 0) return
+    if (userGesture) return
     const pageUrl = contents.getURL()
     const address = ruleAddress(pageUrl, () => openerUrlOf(contents))
     if (address === undefined) return
     // A blank or `blob:` page has no address of its own to ask about: the site that made it decides, and a download neither allowed nor refused by that site's answer or the default is refused unasked.
     const origin = address === 'unknown' ? null : originFromUrl(address)
-    if (origin !== null && deps.isApp(origin) && (deps.store.get(origin, 'autoDownloads') ?? deps.defaultFor()) !== 'block') return
+    const app = origin !== null && deps.isApp(origin)
+    const stored = origin === null ? undefined : deps.store.get(origin, KIND)
+    const blocked = (stored ?? deps.defaultFor()) === 'block'
+    // The first one of a page load passes, unless Block says otherwise: the site's own, or the default for a website.
+    if (earlier === 0 && !(blocked && (stored === 'block' || !app))) return
+    if (app && !blocked) return
     if (address === 'unknown' || address !== pageUrl) {
       void decideWithoutAsking(item, contents, origin)
       return

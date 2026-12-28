@@ -178,6 +178,7 @@ it.skipIf(process.platform === 'win32' || process.getuid?.() === 0)('puts the bo
       await importAnother(page)
       await page.locator('button[data-focus="import"]').click()
       expect(await banner(page, '.banner.error')).toBe('Orivon could not read Chrome\'s history while it is running. Close Chrome and try again.')
+      expect(await page.locator('button', { hasText: 'Report this problem' }).count()).toBe(0)
       await shoot(page, 'error-locked')
       await page.locator('button', { hasText: 'Try again' }).click()
       await page.waitForSelector('button[data-focus="import"]')
@@ -238,7 +239,33 @@ it('says a file that is not a bookmarks file is not one', async () => {
     await page.waitForSelector('.banner.info')
     await page.locator('button[data-focus="import"]').click()
     expect(await banner(page, '.banner.error')).toBe('This file is not a bookmarks file.')
+    // Nothing of Orivon's went wrong, so there is nothing to report.
+    expect(await page.locator('button', { hasText: 'Report this problem' }).count()).toBe(0)
     await shoot(page, 'error-format')
+  } finally {
+    await closeElectron(app)
+  }
+}, TEST_TIMEOUT_MS)
+
+it('offers a report when a profile cannot be read, and the form opens with that problem chosen', async () => {
+  const fake = await home()
+  const { app, chrome } = await launchImport(fake)
+  try {
+    await writeFile(join(chromeRoot(fake), 'Default', 'Bookmarks'), '{ this is not json')
+    const page = await openImportPage(app, chrome)
+    await page.waitForSelector('.listbox-item')
+    await page.locator('button[data-focus="import"]').click()
+    expect(await banner(page, '.banner.error')).toBe('This profile could not be read.')
+
+    await page.locator('button', { hasText: 'Report this problem' }).click()
+    const noted = /^orivon:\/\/report\/problem\/([0-9a-f]{16})$/
+    expect(await waitFor(() => app.windows().some((w) => !w.isClosed() && noted.test(w.url())))).toBe(true)
+    const form = app.windows().find((w) => !w.isClosed() && noted.test(w.url())) as Page
+    const id = noted.exec(form.url())?.[1] as string
+    await form.waitForSelector('#report-crash')
+    expect(await waitFor(async () => (await form.inputValue('#report-crash')) === id)).toBe(true)
+    expect(await form.locator('#report-crash option:checked').innerText()).toContain('This profile could not be read.')
+    expect(mainOutput(app)).not.toContain('uncaught exception')
   } finally {
     await closeElectron(app)
   }

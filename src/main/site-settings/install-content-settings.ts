@@ -6,16 +6,17 @@
 // second registration would silently replace). The script and image handlers are on the
 // owner only while some rule can block that kind, and read the rule per request.
 import type { Session, WebContents } from 'electron'
+import { createCancelLog } from '../diagnostics/cancel-log.js'
 import { forEachAppSession } from '../../loader/electron/serve.js'
 import { isAppOrigin } from './app-origin.js'
 import { handlerWhileNeeded } from '../sessions/handler-while-needed.js'
 import { webRequestOwnerFor } from '../sessions/web-request-owner.js'
-import { forEachWebsiteSession, websiteSessions } from '../sessions/website-sessions.js'
+import { forEachWebsiteSession } from '../sessions/website-sessions.js'
 import type { ShellInstaller } from '../shell/shell-installers.js'
 import { applyMuted } from '../shell/signals/audio.js'
 import { askSite } from './ask-site.js'
 import { createAutoDownloads } from './auto-downloads.js'
-import { createContentRules, isPdf, requestPage, withScriptBlock } from './content-rules.js'
+import { createContentRules, isPdf, requestPage, withScriptBlock, workerOrigins } from './content-rules.js'
 import type { ContentKind } from './content-rules.js'
 import { pageAccess } from './page-access.js'
 import { createPopupBlocker } from './popup-blocker.js'
@@ -61,29 +62,78 @@ export const installContentSettings: ShellInstaller = {
 
     // A kind can be blocked when its default is "block" or any site was told to block it.
     const canBlock = (kind: 'javascript' | 'images'): boolean => settings.get(`sites.${kind}`) === 'block' || siteSettings.hasBlock(kind)
+    const scriptBlockFailed = createCancelLog('[content-settings] a page\'s script block could not be judged against the site\'s rule, so its scripts were blocked')
+    const imageFailed = createCancelLog('[content-settings] an image could not be judged against the site\'s rule, so it was cancelled')
+    // A page a site's service worker answers from its own cache never reaches the script block below, so a site
+    // whose JavaScript is blocked has its workers taken off: its next page comes from the network, where the block applies.
+    // By origin it is `clearData` that is asked: it takes the workers of third parties framed in the site too, which
+    // are stored under the site and which `clearStorageData` keeps.
+    const dropWorkersIn = (target: Session, origin?: string): void => {
+      const dropped = origin === undefined
+        ? target.clearStorageData({ storages: ['serviceworkers'] })
+        : target.clearData({ dataTypes: ['serviceWorkers'], origins: workerOrigins(origin) })
+      void dropped.catch((error: unknown) => { console.error('[content-settings] a site\'s service workers could not be taken off:', error) })
+    }
+    /** What a session first seen now may still hold from before the block: the blocked sites' workers, or, while blocking is the default, those of every site not allowed. */
+    const dropStoredWorkers = (target: Session): void => {
+      const answers = siteSettings.entries().filter((entry) => entry.kind === 'javascript')
+      if (settings.get('sites.javascript') !== 'block') {
+        for (const entry of answers) if (entry.value === 'block') dropWorkersIn(target, entry.origin)
+        return
+      }
+      const allowed = answers.filter((entry) => entry.value === 'allow').flatMap((entry) => workerOrigins(entry.origin))
+      if (allowed.length === 0) dropWorkersIn(target)
+      else {
+        void target.clearData({ dataTypes: ['serviceWorkers'], excludeOrigins: allowed })
+          .catch((error: unknown) => { console.error('[content-settings] a session\'s service workers could not be taken off:', error) })
+      }
+    }
+
     // Every session a site's page runs in, an app served from its own included: a rule the person set for a site holds wherever it runs.
-    const covered = new WeakSet<Session>()
+    const covered = new Set<Session>()
     const cover = (target: Session): void => {
       if (covered.has(target)) return
       covered.add(target)
       const owner = webRequestOwnerFor(target)
       // The owner matches a handler by address alone, so each one checks the kind of request it is about.
       const wanted = [
-        handlerWhileNeeded(() => canBlock('javascript'), () => owner.onHeadersReceived(CONTENT_ORDER, { urls: WEB, types: ['mainFrame', 'subFrame'] }, WEB_ADDRESS, (details, current) => {
-          if (details.resourceType !== 'mainFrame' && details.resourceType !== 'subFrame') return current
-          // A main frame's own address is the page; a frame's page is the top document it sits in.
-          const page = details.resourceType === 'mainFrame' ? details.url : pageOf(details)
-          if (!rules.scriptsBlocked(page) || isPdf(current.responseHeaders)) return current
-          return { ...current, responseHeaders: withScriptBlock(current.responseHeaders) }
+        handlerWhileNeeded(() => canBlock('javascript'), () => owner.onHeadersReceived(CONTENT_ORDER, { urls: WEB, types: ['mainFrame', 'subFrame', 'object'] }, WEB_ADDRESS, (details, current) => {
+          try {
+            // 'object' is the document an <object> or <embed> holds.
+            if (details.resourceType !== 'mainFrame' && details.resourceType !== 'subFrame' && details.resourceType !== 'object') return current
+            // A main frame's own address is the page; any other document's page is the top document it sits in.
+            const page = details.resourceType === 'mainFrame' ? details.url : pageOf(details)
+            if (!rules.scriptsBlocked(page) || isPdf(current.responseHeaders)) return current
+            return { ...current, responseHeaders: withScriptBlock(current.responseHeaders) }
+          } catch (error) {
+            // The composer takes a failing handler for "no opinion", which is a pass: a page whose rule cannot be read loads with its scripts blocked, as the person may have asked.
+            scriptBlockFailed(error)
+            try {
+              return { ...current, responseHeaders: withScriptBlock(current.responseHeaders) }
+            } catch {
+              return { ...current, cancel: true }
+            }
+          }
         })),
         handlerWhileNeeded(() => canBlock('images'), () => owner.onBeforeRequest(CONTENT_ORDER, { urls: WEB, types: ['image'] }, WEB_ADDRESS, (details, current) => {
-          return details.resourceType === 'image' && rules.imagesBlocked(pageOf(details)) ? { cancel: true } : current
+          try {
+            return details.resourceType === 'image' && rules.imagesBlocked(pageOf(details)) ? { cancel: true } : current
+          } catch (error) {
+            // The composer takes a failing handler for "no opinion", which is a pass: a block that cannot be judged holds.
+            imageFailed(error)
+            return { cancel: true }
+          }
         }))
       ]
       const syncHandlers = (): void => { for (const handler of wanted) handler.sync() }
       syncHandlers()
       settings.onChange(syncHandlers)
       siteSettings.onChange(syncHandlers)
+      // A page that was open when its site was blocked keeps its scripts until it loads again, and can register its worker anew.
+      target.serviceWorkers.on('registration-completed', (_event, { scope }) => {
+        if (rules.scriptsBlocked(scope)) dropWorkersIn(target, new URL(scope).origin)
+      })
+      dropStoredWorkers(target)
     }
     forEachWebsiteSession(cover)
     forEachAppSession(cover)
@@ -101,15 +151,7 @@ export const installContentSettings: ShellInstaller = {
     siteSettings.onChange(applySound)
     siteContentBlocks.bind((pageUrl) => rules.scriptsBlocked(pageUrl) || rules.imagesBlocked(pageUrl) || rules.soundBlocked(pageUrl))
     siteSettings.onChange(() => { siteContentBlocks.changed() })
-    // A page a site's service worker answers from its own cache never reaches the script block above, so a site
-    // whose JavaScript is blocked has its workers taken off: its next page comes from the network, where the block
-    // applies, and with scripts blocked no worker is registered again.
-    const dropWorkers = (origin?: string): void => {
-      for (const target of websiteSessions()) {
-        void target.clearStorageData({ ...(origin === undefined ? {} : { origin }), storages: ['serviceworkers'] })
-          .catch((error: unknown) => { console.error('[content-settings] a site\'s service workers could not be taken off:', error) })
-      }
-    }
+    const dropWorkers = (origin?: string): void => { for (const target of covered) dropWorkersIn(target, origin) }
     siteSettings.onChange((origin) => { if (origin !== null && rules.scriptsBlocked(origin)) dropWorkers(origin) })
     settings.onChange(({ key }) => {
       if (key === 'sites.sound') applySound()

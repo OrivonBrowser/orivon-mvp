@@ -3,7 +3,9 @@
 // direct socket reaches (a counting server listens there) and which the SOCKS5 fixture maps elsewhere, so each socket is
 // seen either at the proxy or directly. A name only the proxy knows, a datagram, a network bind, a network listener and a
 // name lookup are tried too; then the same while the tab loads another address, moves to one and closes, with the page
-// dialling all the time; then beside a tab of the same website that has no tunnel, which stays as it is.
+// dialling all the time; then beside a tab of the same website that has no tunnel, which stays as it is, also when the
+// tunnel's tab is on one that is no longer installed. The last opens the website from a routed app, "through my tunnel":
+// the temporary session that shows it is not the website's own, so its calls are refused and nothing leaves.
 //
 //   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/app-behaviours/e2e-tab-tunnel-page-sockets.test.ts
 import { writeFileSync } from 'node:fs'
@@ -17,12 +19,15 @@ import { reachableCards } from '../../src/broker/policy/local-addresses.js'
 import { startSocks5Fixture } from '../../src/broker/route/tests/socks5-fixture.test-helpers.js'
 import type { Socks5Fixture } from '../../src/broker/route/tests/socks5-fixture.test-helpers.js'
 import { appManifest, grantApp } from './app-behaviour-support.js'
-import { activeId, counting, countingDatagrams, giveProxy, HERE, newTab, openSite, website } from './tab-tunnel-support.js'
+import { activeId, counting, countingDatagrams, giveProxy, HERE, newTab, openSite, viewShowing, website } from './tab-tunnel-support.js'
 import type { Counting, CountingDatagrams, Website } from './tab-tunnel-support.js'
 import { assertNoElectronSurvivors, closeElectron } from '../support/launch-electron.mjs'
-import { clickAddressBarRetrying } from '../support/e2e-helpers.js'
+import { clickAddressBarRetrying, waitForPageGlobal } from '../support/e2e-helpers.js'
 import { launchShell, QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'
-import { delay, tabIds, waitFor, waitForTab } from '../support/smoke-helpers.mjs'
+import { answerQuestion, waitQuestion } from '../support/question-support.js'
+import { openWeb3site } from '../support/web3sites-support.js'
+import { serveApp } from '../node-runtime/pinned-app.js'
+import { delay, tabIds, tabViews, waitFor, waitForTab } from '../support/smoke-helpers.mjs'
 
 /** An address `net.localAddresses` tells; none on a machine whose one card holds an address no network uses (a documentation range, say). */
 const CARD = reachableCards(networkInterfaces()).flatMap((one) => one.addresses).find((one) => one.family === 'IPv4')?.address
@@ -34,6 +39,8 @@ const NEXT = 'next.socks.test'
 const NAMED = 'named.socks.test'
 /** A name a DNS server on this computer has records of. */
 const RECORDS = 'records-fixture.net'
+/** An installed app whose page opens the website. */
+const APP = 'https://tab-tunnel-opener-e2e.orivon.test'
 
 /** The website's own script: the calls run in the page, so `window.orivon` answers them as the website's. */
 const SCRIPT = `
@@ -85,6 +92,7 @@ window.probe = {
 let socks: Socks5Fixture
 let dns: DnsFixture
 let site: Website
+let siteAsked = 0
 let slow: Website
 let slowAsked = 0
 /** What the page's calls answered, as it tells them itself. */
@@ -98,6 +106,7 @@ let throughUdp: CountingDatagrams
 
 beforeAll(async () => {
   site = await website((request, response) => {
+    siteAsked += 1
     if (request.url === '/told') {
       let body = ''
       request.on('data', (chunk) => { body += String(chunk) }).on('end', () => { told.push(body); response.end() })
@@ -269,3 +278,67 @@ it('[app:tab-tunnel-carries-the-page-sockets] a tab of the same website with no 
     await closeElectron(app)
   }
 }, QA_TEST_TIMEOUT_MS)
+
+it('[app:tab-tunnel-carries-the-page-sockets] a tab on a tunnel that is gone asks the website nothing, and a tab with no tunnel beside it goes on directly', async () => {
+  const here = String(HERE)
+  const { app, chrome } = await start()
+  try {
+    const plain = await open(app, chrome)
+    const before = held.closed()
+    expect(await probe(plain, 'hold', here, held.port)).toBe('open')
+    await newTab(chrome)
+    await giveProxy(app, chrome, 't-0123456789abcdef')
+    const [asked, direct] = [siteAsked, tcp.connections()]
+    await clickAddressBarRetrying(chrome, url())
+    await delay(3000)
+    expect(siteAsked - asked, 'the website was not asked for its page').toBe(0)
+    expect(await probe(plain, 'tcp', here, tcp.port)).toBe('open')
+    expect({ direct: tcp.connections() - direct, closed: held.closed() - before }).toEqual({ direct: 1, closed: 0 })
+  } finally {
+    await closeElectron(app)
+  }
+}, QA_TEST_TIMEOUT_MS)
+
+/** An installed app on the proxy, whose page opens the website: the person is asked, and answers "Through my tunnel". */
+async function openThroughTunnel (app: ElectronApplication, chrome: Page): Promise<Page> {
+  const encode = (text: string): Uint8Array => new TextEncoder().encode(text)
+  const manifest = appManifest('tab-tunnel-opener', { net: { tcp: { connect: ['nothing.socks.test:9'] } } })
+  expect(await serveApp(app, APP, manifest, 'tcp.connect', {
+    '/index.html': encode('<!doctype html><title>opener</title><body><script src="/app.js"></script></body>'),
+    '/app.js': encode('window.go = (address) => { location.href = address }')
+  }, ['nothing.socks.test:9'])).toEqual({ granted: true, registered: true })
+
+  await chrome.evaluate(() => { (window as unknown as { orivonShell: { openInternal: (page: string, path?: string) => void } }).orivonShell.openInternal('settings', '/apps') })
+  expect(await waitFor(() => app.windows().some((w) => w.url().startsWith('orivon://settings')))).toBe(true)
+  const settings = app.windows().find((w) => w.url().startsWith('orivon://settings')) as Page
+  await openWeb3site(settings, 'tab-tunnel-opener')
+  const choice = 'li.w3s-site:has-text("tab-tunnel-opener") .app-route select'
+  await settings.waitForSelector(choice)
+  await settings.locator(choice).selectOption('socks5')
+  expect(await waitFor(async () => await settings.locator(choice).inputValue() === 'socks5')).toBe(true)
+  await delay(500)
+
+  await clickAddressBarRetrying(chrome, `${APP}/`)
+  let opener: Page | undefined
+  expect(await waitFor(() => { opener = (tabViews(app, chrome) as Page[]).find((view) => !view.isClosed() && view.url() === `${APP}/`); return opener !== undefined })).toBe(true)
+  await waitForPageGlobal(opener as Page, 'go')
+  await (opener as Page).evaluate((address) => { (window as unknown as { go: (to: string) => void }).go(address) }, url())
+  await waitQuestion(app)
+  await answerQuestion(app, 'Through my tunnel')
+  return await viewShowing(app, chrome, url(), 'probe')
+}
+
+it('[app:tab-tunnel-carries-the-page-sockets] a website a routed app opened through the tunnel, in a temporary session, is answered no call, so none of its sockets goes direct', async () => {
+  const here = String(HERE)
+  const { app, chrome } = await start()
+  try {
+    const view = await openThroughTunnel(app, chrome)
+    const before = { direct: tcp.connections(), datagrams: udp.hits(), proxy: connected(here, tcp.port) }
+    const refused = [await probe(view, 'tcp', here, tcp.port), await probe(view, 'datagram', here, udp.port), await probe(view, 'listen'), await probe(view, 'lookup', NAMED)]
+    await delay(1000)
+    expect({ refused, direct: tcp.connections() - before.direct, datagrams: udp.hits() - before.datagrams, proxy: connected(here, tcp.port) - before.proxy })
+      .toEqual({ refused: ['denied', 'denied', 'denied', 'denied'], direct: 0, datagrams: 0, proxy: 0 })
+  } finally {
+    await closeElectron(app)
+  }
+}, 3 * QA_TEST_TIMEOUT_MS)

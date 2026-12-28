@@ -1,9 +1,9 @@
 # ADR-0052: Orivon asks every question in a panel of the tab it is about, across the toolbar line
 
-- **Status:** proposed
+- **Status:** accepted
 - **Date:** 2026-10-02
 - **Type:** security
-- **Decided by:** AI recommendation accepted by default
+- **Decided by:** owner (accepted 2026-10-22; drafted as an AI recommendation)
 
 ## Decision
 
@@ -110,7 +110,7 @@ Which views can still raise a native `alert`, `confirm` or `prompt` box is settl
 `<webview>` guest take Electron's dialog event over, as above, and ask in the panel. The views no one
 watches are built with `disableDialogs`, which makes the page's call return as dismissed without a box: an
 app's web context (`src/main/sessions/web-context-host.ts`), an app's child host
-(`src/main/children/child-host.ts`), an extension's popup and an extension's offscreen document (patch 62
+(`src/main/children/child-host.ts`), a widget's page (`src/main/newtab/widget-host.ts`), an extension's popup and an extension's offscreen document (patch 62
 in `vendor/electron-chrome-extensions/UPSTREAM.md`). An extension's popup is watched, but routing its
 dialogs to a tab's panel would bind a window that is not a tab to a tab's question, so a popup's `confirm`
 answers false instead; an extension that needs a question draws it in its own page. The shell's own pages

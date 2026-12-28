@@ -3,10 +3,12 @@
 import { parseLocalFileInput } from '../browsing/local-file-input.js'
 import { parseOmniboxInput } from '../browsing/omnibox.js'
 import { currentDefault, resolveCurrent } from '../browsing/search-current.js'
-import { fillTemplate, SEARCH_ENGINES } from '../browsing/search-engines.js'
+import { fillTemplate, suggestUrlFor } from '../browsing/search-engines.js'
 import { isDevEthName } from '../dev/eth-resolver.js'
+import { isNameOutsideDns } from '../route/outside-dns.js'
 import { aliasToInternal, viewSourceTarget } from '../pages/internal-aliases.js'
 import { parseInternalUrl } from '../pages/internal-pages.js'
+import { isWebContentReady } from '../startup/web-ready.js'
 import type { WindowContext } from '../shell/window-context.js'
 import type { ShellWindow } from '../shell/window-registry.js'
 import { OMNIBOX_OVERLAY } from './omnibox-names.js'
@@ -14,6 +16,7 @@ import { OmniboxService } from './omnibox-service.js'
 import type { OmniboxDeps } from './omnibox-service.js'
 import type { SuggestTab } from './suggest-sources.js'
 import { verbatimRow } from './verbatim-row.js'
+import { originFromUrl } from '../../broker/policy/origin.js'
 import { suggestFetchFor } from './suggest-net.js'
 import { testSuggestEndpoint } from './suggest-test-seam.js'
 
@@ -37,11 +40,11 @@ function openTabs ({ window, services: shell }: WindowContext): SuggestTab[] {
 
 function depsFor (ctx: WindowContext): OmniboxDeps {
   const { window, services: shell } = ctx
-  const searchUrl = (query: string): string => resolveCurrent(shell, query).url
+  const searchUrl = (query: string): string | undefined => resolveCurrent(shell, query).url
   /** A file on this computer first: only a person typing here may name one (`../browsing/local-file-input.ts`). */
   const classify = (text: string): ReturnType<typeof parseOmniboxInput> => {
     const file = parseLocalFileInput(text)
-    return file === null ? parseOmniboxInput(text, isDevEthName, searchUrl) : { kind: 'url', url: file }
+    return file === null ? parseOmniboxInput(text, isDevEthName, searchUrl, isNameOutsideDns) : { kind: 'url', url: file }
   }
   const isInternal = (candidate: string): boolean => parseInternalUrl(candidate) !== null || aliasToInternal(candidate) !== null || viewSourceTarget(candidate) !== null
   /** The text Enter would send to the default engine as typed: no address, no page of the shell, no keyword, no `?`. */
@@ -59,17 +62,19 @@ function depsFor (ctx: WindowContext): OmniboxDeps {
         suggest: {
           enabled: shell.settings.get('search.suggestions'),
           isPrivate: shell.isPrivate,
-          endpoint: testSuggestEndpoint() ?? SEARCH_ENGINES.find((candidate) => candidate.id === engine.id)?.suggestUrl ?? null,
+          endpoint: testSuggestEndpoint() ?? (engine === undefined ? undefined : suggestUrlFor(engine.id)) ?? null,
           isPlainSearch,
-          searchUrl: (query) => fillTemplate(engine.template, query),
-          fetch: suggestFetchFor(window.tabs.activeTunnelChoice())
+          // Nothing is asked while no engine is open (`isPlainSearch` is false then), so no row is ever made with this.
+          searchUrl: (query) => engine === undefined ? '' : fillTemplate(engine.template, query),
+          fetch: suggestFetchFor(window.tabs.activeTunnelChoice(), engine === undefined ? undefined : originFromUrl(fillTemplate(engine.template, 'x')) ?? undefined)
         }
       }
     },
     verbatim: (text) => verbatimRow(text, {
       classify,
       isInternal,
-      engineName: currentDefault(shell).name,
+      awaitingEngines: () => !isWebContentReady(),
+      engineName: currentDefault(shell)?.name ?? '',
       keyword: (query) => {
         const resolved = resolveCurrent(shell, query)
         return resolved.byKeyword ? { name: resolved.engine.name, terms: resolved.terms } : null
@@ -80,6 +85,7 @@ function depsFor (ctx: WindowContext): OmniboxDeps {
       const result = classify(text)
       return result.kind === 'reject' ? null : result.url
     },
+    isOutsideDns: isNameOutsideDns,
     faviconsFor: (hosts) => shell.history.faviconsFor(hosts),
     onLate: (snapshot) => { window.overlays.send(OMNIBOX_OVERLAY, { type: 'rows', ...snapshot }) }
   }

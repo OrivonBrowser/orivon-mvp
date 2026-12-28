@@ -1,19 +1,31 @@
 import { describe, expect, it } from 'vitest'
 import type { SiteInfo, SiteTunnel } from '../../main/permissions/site-info.js'
 import { ALWAYS_LABEL, ALWAYS_LINE_HELD, ALWAYS_LINE_NOTHING, ALWAYS_LINE_OFF, ALWAYS_LINE_ON, TAB_TUNNEL_FAILED, alwaysLineOther, tabNotes } from '../site-info/tab-words.js'
-import { HELD_LINE, NYM_OFF_LINE, tunnelListModel } from '../site-info/tunnels-model.js'
+import { tunnelListModel } from '../site-info/tunnels-model.js'
+import { HELD_LINE, NYM_OFF_LINE, OFF_VIEWS, TOR, TOR_GONE, TOR_GONE_LINE, VIEWS } from './tunnel-fixtures.js'
 
 // The tunnels page when it is about a tab (ADR-0101): the same rows, the words of a tab, and no storage notice.
 
-const tunnel: SiteTunnel = { via: null, following: true, subject: 'tab', blocked: {}, notices: {}, swarm: false, unreadable: false, defaultKind: 'nym', proxy: { address: '127.0.0.1:9050', users: { sites: 0, apps: 0, tabs: 0, everything: false } } }
+const tunnel: SiteTunnel = { via: null, following: true, subject: 'tab', blocked: {}, notices: {}, nodeOnly: false, unreadable: false, defaultKind: 'nym', tunnels: VIEWS, proxy: { address: '127.0.0.1:9050', users: { sites: 0, apps: 0, tabs: 0, everything: false } } }
 const base: SiteInfo = {
   origin: '', displayOrigin: 'This tab', claimedName: undefined, homeDomain: undefined, update: undefined, asked: false,
-  capabilityRows: [], pickedPathRows: [], consentGranularity: 'all-or-nothing', extensionsOnSite: [], tunnel, tunnelKind: 'nym', everywhere: false
+  capabilityRows: [], pickedPathRows: [], consentGranularity: 'all-or-nothing', extensionsOnSite: [], uses: [], chosen: [], tunnel, tunnelKind: 'nym', everywhere: false
 }
 const tab = (patch: Partial<SiteTunnel> = {}, rest: Partial<SiteInfo> = {}): SiteInfo => ({ ...base, tunnel: { ...tunnel, ...patch }, ...rest })
 const noView = { pending: undefined }
 const row = (model: ReturnType<typeof tunnelListModel>, id: 'nym' | 'socks5') => model.rows.find((one) => one.kind.id === id)
 const notes = (info: SiteInfo): string[] => tunnelListModel(info, noView).notes.map((note) => note.text)
+
+describe('the tunnels page of a tab that chose an installed tunnel no longer there', () => {
+  it('shows it stopped, names it, offers the others, and claims no other tunnel carries the tab', () => {
+    const model = tunnelListModel(tab({ via: 't-tor', following: false, tabChoice: 't-tor', tunnels: [...VIEWS, TOR_GONE], blocked: { 't-tor': 'missing' } }, { route: 'ok' }), noView)
+    expect(model.rows.map((one) => [one.kind.id, one.on, one.disabled])).toEqual([['nym', false, false], ['socks5', false, false], ['t-tor', true, false]])
+    expect(model.rows[2]?.state).toEqual({ text: TOR_GONE_LINE, down: true })
+    const lines = model.notes.map((note) => note.text).join(' ')
+    expect(lines).toContain('Sites in this tab go through Tor until the tab closes')
+    expect(lines).not.toContain('Nym')
+  })
+})
 
 describe('the tunnels page of a tab', () => {
   it('lists Nym and the proxy, both off with no line, for a tab whose sites go direct', () => {
@@ -24,8 +36,8 @@ describe('the tunnels page of a tab', () => {
   })
 
   it('lights the tunnel the tab chose and says what it is doing for the tab, in the words of a tab', () => {
-    const model = tunnelListModel(tab({ via: 'nym', following: false, tabChoice: 'nym' }, { route: 'ok', nym: { state: 'off' } }), noView)
-    expect(row(model, 'nym')).toMatchObject({ on: true, state: { text: 'This tab\'s traffic goes through Nym.', down: false } })
+    const model = tunnelListModel(tab({ via: 'nym', following: false, tabChoice: 'nym' }, { route: 'ok' }), noView)
+    expect(row(model, 'nym')).toMatchObject({ on: true, state: { text: 'This tab\'s traffic goes through your tunnel.', down: false } })
     expect(row(model, 'socks5')).toMatchObject({ on: false })
   })
 
@@ -81,7 +93,7 @@ describe('the tunnels page of a tab', () => {
   })
 
   it('shows the tunnel that cannot be chosen, and fixes the switches in a private window held to Nym or when the settings cannot be read', () => {
-    const off = tunnelListModel(tab({ blocked: { nym: 'nym-off' } }), noView)
+    const off = tunnelListModel(tab({ blocked: { nym: 'off' }, tunnels: OFF_VIEWS }), noView)
     expect(row(off, 'nym')).toMatchObject({ disabled: true, state: { text: NYM_OFF_LINE, down: true } })
     const held = tunnelListModel(tab({ via: 'nym', following: true }, { tunnelHeld: 'nym', everywhere: true }), noView)
     expect(row(held, 'nym')).toMatchObject({ on: true, disabled: true })
@@ -150,7 +162,7 @@ describe('the tunnels page of a tab showing a website', () => {
     expect(line('nym', 'socks5', 'socks5')).toBe('Saved for this site: Nym. This tab uses your tunnel.')
     expect(line(null, 'nym', 'nym')).toBe('Saved for this site: direct. This tab uses Nym.')
     expect(line('nym', null, 'direct')).toBe('Saved for this site: Nym. This tab goes direct.')
-    expect(alwaysLineOther('nym', null)).toBe('Saved for this site: Nym. This tab goes direct.')
+    expect(alwaysLineOther('nym', null, VIEWS)).toBe('Saved for this site: Nym. This tab goes direct.')
   })
 
   it('says it is saved for every tab while the tab goes where the website was saved to go', () => {
@@ -190,22 +202,36 @@ describe('the tunnels page of a tab showing a website', () => {
   })
 
   it('names the website, not the tab, in the line of a tunnel the website has but the tab did not choose', () => {
-    const live = { route: 'ok', nym: { state: 'off' } } as const
+    const live = { route: 'ok' } as const
     const own = tunnelListModel(site({ via: 'nym', following: false, always: { on: true, available: true } }, live), noView)
-    expect(row(own, 'nym')?.state.text).toBe('This site\'s traffic goes through Nym.')
+    expect(row(own, 'nym')?.state.text).toBe('This site\'s traffic goes through your tunnel.')
     const chosen = tunnelListModel(site({ via: 'nym', following: false, tabChoice: 'nym', always: { on: true, available: true } }, live), noView)
-    expect(row(chosen, 'nym')?.state.text, 'a tab that chose speaks for its sites').toBe('This tab\'s traffic goes through Nym.')
+    expect(row(chosen, 'nym')?.state.text, 'a tab that chose speaks for its sites').toBe('This tab\'s traffic goes through your tunnel.')
     const following = tunnelListModel(site({ via: 'nym', following: true }, { ...live, everywhere: true }), noView)
-    expect(row(following, 'nym')?.state.text).toBe('This tab\'s traffic goes through Nym.')
+    expect(row(following, 'nym')?.state.text).toBe('This tab\'s traffic goes through your tunnel.')
   })
 
   it('says what a tab\'s choice means for every site it opens, whether or not this one keeps it', () => {
     expect(notes(site({ via: 'nym', following: false, tabChoice: 'nym', always: { on: true, available: true } }))).toEqual(['Sites in this tab go through Nym until the tab closes, with their sign-ins kept apart.'])
   })
 
-  it('keeps the Swarm hint and the storage notices of the website', () => {
-    const info = site({ swarm: true, notices: { nym: 'nym' } })
-    expect(notes(info).join(' ')).toContain('Swarm')
+  it('keeps the node-only hint, with the integration\'s name, and the storage notices of the website', () => {
+    const info = site({ nodeOnly: true, nodeOnlyBy: 'Swarm', notices: { nym: 'nym' } })
+    expect(notes(info).join(' ')).toContain('Swarm loads this address only from a program on this computer')
     expect(info.tunnel?.notices).toEqual({ nym: 'nym' })
+  })
+})
+
+describe('the tunnels page of a tab, with a tunnel integration the person made active', () => {
+  const relay = [...VIEWS, { ...TOR, key: 't-relay', name: 'Relay', from: 'relay.example' }]
+
+  it('lists it as a third row, lit for a tab that chose it, in the words of a tab', () => {
+    const model = tunnelListModel(tab({ via: 't-relay', following: false, tabChoice: 't-relay', tunnels: relay }, { route: 'ok' }), noView)
+    expect(model.rows.map((one) => [one.kind.id, one.on])).toEqual([['nym', false], ['socks5', false], ['t-relay', true]])
+    expect(model.rows.find((one) => one.kind.id === 't-relay')?.state.text).toBe('This tab\'s traffic goes through your tunnel.')
+  })
+
+  it('names it in the note under the list', () => {
+    expect(notes(tab({ via: 't-relay', following: false, tabChoice: 't-relay', tunnels: relay }, { route: 'ok' }))).toContain('Sites in this tab go through Relay until the tab closes, with their sign-ins kept apart.')
   })
 })

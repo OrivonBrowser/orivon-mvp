@@ -29,6 +29,48 @@ export const CONTRACT_FILE = 'src/contracts/manifest.ts'
 const DEVICES_CONTRACT_FILE = 'src/contracts/devices.ts'
 const DATAGRAM_CONTRACT_FILE = 'src/contracts/datagram.ts'
 const RESOURCES_CONTRACT_FILE = 'src/contracts/resources.ts'
+const EMBED_CONTRACT_FILE = 'src/contracts/embed.ts'
+const NET_CONTRACT_FILE = 'src/contracts/manifest-net.ts'
+const INTEGRATIONS_CONTRACT_FILE = 'src/contracts/integrations.ts'
+const ACCOUNT_DESCRIPTORS_CONTRACT_FILE = 'src/contracts/account-descriptors.ts'
+const INTEGRATION_PROTOCOLS_CONTRACT_FILE = 'src/contracts/integration-protocols.ts'
+const INTEGRATION_SEARCH_CONTRACT_FILE = 'src/contracts/integration-search.ts'
+const INTEGRATION_CRYPTO_CONTRACT_FILE = 'src/contracts/crypto-integration.ts'
+const WALLET_INTEGRATIONS_CONTRACT_FILE = 'src/contracts/wallet-integrations.ts'
+const NAME_GATEWAYS_CONTRACT_FILE = 'src/contracts/name-gateways.ts'
+const INTEGRATIONS_LOADER_FILE = 'src/loader/manifest/integrations.ts'
+const PRESENCE_LOADER_FILE = 'src/loader/manifest/presence-capabilities.ts'
+
+/**
+ * The integration interfaces, each with the loader array that must list its keys. Those of the Account document, of the
+ * protocol type, of the search type and of a wallet's other types are in their own contract files, named in `contractFile`.
+ */
+const INTEGRATION_INTERFACES = {
+  IntegrationBase: { arrayName: 'INTEGRATION_BASE_KEYS' },
+  IntegrationUse: { arrayName: 'INTEGRATION_USE_KEYS' },
+  AccountAlgorithm: { arrayName: 'ACCOUNT_ALGORITHM_KEYS', contractFile: ACCOUNT_DESCRIPTORS_CONTRACT_FILE },
+  AccountKey: { arrayName: 'ACCOUNT_KEY_KEYS', contractFile: ACCOUNT_DESCRIPTORS_CONTRACT_FILE },
+  AccountContext: { arrayName: 'ACCOUNT_CONTEXT_KEYS', contractFile: ACCOUNT_DESCRIPTORS_CONTRACT_FILE },
+  AccountDescriptor: { arrayName: 'ACCOUNT_DESCRIPTOR_KEYS', contractFile: ACCOUNT_DESCRIPTORS_CONTRACT_FILE },
+  AccountIntegration: { arrayName: 'ACCOUNT_INTEGRATION_KEYS', contractFile: ACCOUNT_DESCRIPTORS_CONTRACT_FILE },
+  CryptoIntegration: { arrayName: 'CRYPTO_INTEGRATION_KEYS', contractFile: INTEGRATION_CRYPTO_CONTRACT_FILE },
+  AddressListIntegration: { arrayName: 'ADDRESS_LIST_INTEGRATION_KEYS', contractFile: WALLET_INTEGRATIONS_CONTRACT_FILE },
+  AddressListPath: { arrayName: 'ADDRESS_LIST_PATH_KEYS', contractFile: WALLET_INTEGRATIONS_CONTRACT_FILE },
+  PaymentIntegration: { arrayName: 'PAYMENT_INTEGRATION_KEYS', contractFile: WALLET_INTEGRATIONS_CONTRACT_FILE },
+  NetworkNodeIntegration: { arrayName: 'NETWORK_NODE_INTEGRATION_KEYS' },
+  TunnelIntegration: { arrayName: 'TUNNEL_INTEGRATION_KEYS' },
+  NameResolutionIntegration: { arrayName: 'NAME_RESOLUTION_INTEGRATION_KEYS' },
+  DataGatheringIntegration: { arrayName: 'DATA_GATHERING_INTEGRATION_KEYS' },
+  Web3ScoreIntegration: { arrayName: 'WEB3_SCORE_INTEGRATION_KEYS' },
+  ExtensionIntegration: { arrayName: 'EXTENSION_INTEGRATION_KEYS' },
+  LibraryIntegration: { arrayName: 'LIBRARY_INTEGRATION_KEYS' },
+  StandardIntegration: { arrayName: 'STANDARD_INTEGRATION_KEYS' },
+  CatalogueIntegration: { arrayName: 'CATALOGUE_INTEGRATION_KEYS' },
+  DashboardIntegration: { arrayName: 'DASHBOARD_INTEGRATION_KEYS' },
+  SearchIntegration: { arrayName: 'SEARCH_INTEGRATION_KEYS', contractFile: INTEGRATION_SEARCH_CONTRACT_FILE },
+  LinkSchemeIntegration: { arrayName: 'LINK_SCHEME_INTEGRATION_KEYS' },
+  ProtocolIntegration: { arrayName: 'PROTOCOL_INTEGRATION_KEYS', contractFile: INTEGRATION_PROTOCOLS_CONTRACT_FILE }
+}
 
 /**
  * Every interface this check ties to the loader's own field allowlist, and
@@ -41,15 +83,15 @@ const RESOURCES_CONTRACT_FILE = 'src/contracts/resources.ts'
 export const PARITY_MAP = [
   { interfaceName: 'Manifest', loaderFile: 'src/loader/manifest/manifest.ts', arrayName: 'MANIFEST_KEYS' },
   { interfaceName: 'Capabilities', loaderFile: 'src/loader/manifest/capabilities.ts', arrayName: 'CAPABILITIES_KEYS' },
-  { interfaceName: 'NetCapability', loaderFile: 'src/loader/manifest/capabilities.ts', arrayName: 'NET_KEYS' },
-  { interfaceName: 'TcpCapability', loaderFile: 'src/loader/manifest/capabilities.ts', arrayName: 'TCP_KEYS' },
+  { interfaceName: 'NetCapability', loaderFile: 'src/loader/manifest/capabilities.ts', arrayName: 'NET_KEYS', contractFile: NET_CONTRACT_FILE },
+  { interfaceName: 'TcpCapability', loaderFile: 'src/loader/manifest/capabilities.ts', arrayName: 'TCP_KEYS', contractFile: NET_CONTRACT_FILE },
   { interfaceName: 'UdpCapability', loaderFile: 'src/loader/manifest/capabilities.ts', arrayName: 'UDP_KEYS', contractFile: DATAGRAM_CONTRACT_FILE },
-  { interfaceName: 'BindScopes', loaderFile: 'src/loader/manifest/capabilities.ts', arrayName: 'BIND_SCOPES_KEYS' },
-  { interfaceName: 'HttpsCapability', loaderFile: 'src/loader/manifest/capabilities.ts', arrayName: 'HTTPS_KEYS' },
+  { interfaceName: 'BindScopes', loaderFile: 'src/loader/manifest/capabilities.ts', arrayName: 'BIND_SCOPES_KEYS', contractFile: NET_CONTRACT_FILE },
+  { interfaceName: 'HttpsCapability', loaderFile: 'src/loader/manifest/capabilities.ts', arrayName: 'HTTPS_KEYS', contractFile: NET_CONTRACT_FILE },
   { interfaceName: 'FsCapability', loaderFile: 'src/loader/manifest/capabilities.ts', arrayName: 'FS_KEYS' },
   { interfaceName: 'IdCapability', loaderFile: 'src/loader/manifest/capabilities.ts', arrayName: 'ID_CAPABILITY_KEYS' },
   { interfaceName: 'WebCapability', loaderFile: 'src/loader/manifest/web.ts', arrayName: 'WEB_CAPABILITY_KEYS' },
-  { interfaceName: 'EmbedCapability', loaderFile: 'src/loader/manifest/embed.ts', arrayName: 'EMBED_CAPABILITY_KEYS' },
+  { interfaceName: 'EmbedCapability', loaderFile: 'src/loader/manifest/embed.ts', arrayName: 'EMBED_CAPABILITY_KEYS', contractFile: EMBED_CONTRACT_FILE },
   { interfaceName: 'MediaCapability', loaderFile: 'src/loader/manifest/media.ts', arrayName: 'MEDIA_CAPABILITY_KEYS' },
   { interfaceName: 'ClipboardCapability', loaderFile: 'src/loader/manifest/capabilities.ts', arrayName: 'CLIPBOARD_CAPABILITY_KEYS' },
   // SecretsCapability declares zero fields today (ADR-0033, "presence alone
@@ -57,12 +99,29 @@ export const PARITY_MAP = [
   // but it stays here rather than being omitted, so the day a field IS
   // added to either side, this check catches the drift immediately instead
   // of needing to be remembered.
-  { interfaceName: 'SecretsCapability', loaderFile: 'src/loader/manifest/capabilities.ts', arrayName: 'SECRETS_CAPABILITY_KEYS' },
-  { interfaceName: 'TrustCapability', loaderFile: 'src/loader/manifest/capabilities.ts', arrayName: 'TRUST_CAPABILITY_KEYS' },
+  { interfaceName: 'SecretsCapability', loaderFile: PRESENCE_LOADER_FILE, arrayName: 'SECRETS_CAPABILITY_KEYS' },
+  { interfaceName: 'TrustCapability', loaderFile: PRESENCE_LOADER_FILE, arrayName: 'TRUST_CAPABILITY_KEYS' },
+  // FetchCapability declares zero fields too (presence alone, as SecretsCapability), and stays a row for the same reason.
+  { interfaceName: 'FetchCapability', loaderFile: PRESENCE_LOADER_FILE, arrayName: 'FETCH_CAPABILITY_KEYS' },
+  { interfaceName: 'IntegrationsCapability', loaderFile: 'src/loader/manifest/browser-reads.ts', arrayName: 'INTEGRATIONS_CAPABILITY_KEYS' },
+  { interfaceName: 'InstallCapability', loaderFile: 'src/loader/manifest/browser-reads.ts', arrayName: 'INSTALL_CAPABILITY_KEYS' },
   // The device contracts live in their own file, because manifest.ts is at the source-size limit.
   { interfaceName: 'DevicesCapability', loaderFile: 'src/loader/manifest/devices.ts', arrayName: 'DEVICES_CAPABILITY_KEYS', contractFile: DEVICES_CONTRACT_FILE },
   { interfaceName: 'HidDeviceFilter', loaderFile: 'src/loader/manifest/devices.ts', arrayName: 'HID_DEVICE_FILTER_KEYS', contractFile: DEVICES_CONTRACT_FILE },
-  { interfaceName: 'ResourcesCapability', loaderFile: 'src/loader/manifest/resources.ts', arrayName: 'RESOURCES_KEYS', contractFile: RESOURCES_CONTRACT_FILE }
+  { interfaceName: 'ResourcesCapability', loaderFile: 'src/loader/manifest/resources.ts', arrayName: 'RESOURCES_KEYS', contractFile: RESOURCES_CONTRACT_FILE },
+  // The integration declarations live in their own file for the same reason.
+  ...Object.entries(INTEGRATION_INTERFACES).map(([interfaceName, { arrayName, contractFile = INTEGRATIONS_CONTRACT_FILE }]) =>
+    ({ interfaceName, loaderFile: INTEGRATIONS_LOADER_FILE, arrayName, contractFile })),
+  { interfaceName: 'IntegrationWidget', loaderFile: 'src/loader/manifest/widgets.ts', arrayName: 'WIDGET_KEYS', contractFile: INTEGRATIONS_CONTRACT_FILE },
+  { interfaceName: 'PackageInfo', loaderFile: 'src/loader/manifest/package-info.ts', arrayName: 'PACKAGE_INFO_KEYS' },
+  // The contracts a name resolver declares are read by their own file.
+  ...Object.entries({ NameCallContract: 'NAME_CALL_CONTRACT_KEYS', NameCallFunction: 'NAME_CALL_FUNCTION_KEYS', NameCallRead: 'NAME_CALL_READ_KEYS' }).map(([interfaceName, arrayName]) =>
+    ({ interfaceName, loaderFile: 'src/loader/manifest/name-call-contracts.ts', arrayName, contractFile: 'src/contracts/name-calls.ts' })),
+  // The gateways a name resolver declares are read by their own file, and held in their own contract file.
+  { interfaceName: 'NameGateway', loaderFile: 'src/loader/manifest/name-gateways.ts', arrayName: 'NAME_GATEWAY_KEYS', contractFile: NAME_GATEWAYS_CONTRACT_FILE },
+  // The rows an integration brings to "Load sites from" are read by their own file, and held in the protocols' contract file.
+  { interfaceName: 'LoadRowDeclaration', loaderFile: 'src/loader/manifest/load-rows.ts', arrayName: 'LOAD_ROW_KEYS', contractFile: INTEGRATION_PROTOCOLS_CONTRACT_FILE },
+  // The Bare worker contracts live in their own file for the same reason.
 ]
 
 /**

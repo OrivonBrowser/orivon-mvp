@@ -1,0 +1,27 @@
+@import './views/list.css';
+@import './views/details.css';
+@import './views/details-optional.css';
+@import './views/details-private-windows.css';
+@import './views/details-site-access.css';
+@import './views/shortcuts.css';
+
+.integrations-body {
+  /* The rules below are held to the Extensions view, so they leave the rest of the Integrations page as it is. */
+  .ext-tabs { margin-bottom: 18px; }
+  .ext-tabs .tab-btn { display: inline-block; text-decoration: none; }
+
+  .ext-view .banner { margin-bottom: 16px; }
+  .ext-view .link-btn { font-size: 13px; }
+
+  .ext-view .empty-state strong { color: var(--wink-strong); font-weight: 600; }
+  .ext-view .empty-state p { max-width: 360px; font-size: 13px; }
+
+  .ext-view .skeleton.line { height: 14px; width: 60%; margin-bottom: 10px; }
+  .ext-view .skeleton.line.short { width: 35%; margin-bottom: 0; }
+  .ext-view .skeleton.block { height: 120px; margin-top: 18px; border-radius: var(--wradius); }
+
+  .ext-view .btn.danger.small.armed { background: var(--wdanger); border-color: var(--wdanger); color: #fff; }
+
+  /* The three chips of a card sit after the version, wrapping under the name when the card is narrow. */
+  .ext-chips { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+}

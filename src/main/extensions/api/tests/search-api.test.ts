@@ -1,6 +1,15 @@
-import { describe, expect, it, vi } from 'vitest'
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
+import { useEngineSource } from '../../../browsing/search-engines.js'
+import { routeDomains, routeNothing } from '../../../../protocols/tests/name-router.test-helpers.js'
+import { claimIpfsAndSwarm, releaseSchemes } from '../../../../protocols/tests/package-schemes.test-helpers.js'
+import { SHIPPED_WEB2, SHIPPED_WEB3, rowOf } from '../../../browsing/tests/shipped-engines.js'
 import { BOTH_ERROR, installSearch, parseQuery, searchApi } from '../search-api.js'
 import { fakeContext, HOLDS_GRANTS } from './api-fixtures.js'
+
+let stopEngines: (() => void) | undefined
+// Explore is a `.eth` site: its address is the name's own origin while a name resolver of `.eth` is on the integration path and the IPFS package's claim of `ipfs://` is in the address table.
+beforeAll(() => { stopEngines = useEngineSource({ web2: () => SHIPPED_WEB2, web3: () => SHIPPED_WEB3 }); routeDomains('eth'); claimIpfsAndSwarm() })
+afterAll(() => { stopEngines?.(); routeNothing(); releaseSchemes() })
 
 const ENGINE_URL = (text: string): string => `https://duckduckgo.com/?q=${encodeURIComponent(text).replace(/%20/g, '+')}`
 
@@ -10,7 +19,7 @@ function setup (opts: { grantedTab?: boolean, internal?: boolean, untracked?: bo
   const contents = { getURL: () => (opts.grantedTab === true ? 'https://granted.example/x' : 'https://page.test/') }
   const openWindow = vi.fn()
   const shell = {
-    settings: { get: (key: string) => ({ 'search.mode': opts.mode ?? 'web2', 'search.web3Engine': 'explore', 'search.engine': 'duckduckgo' } as Record<string, string>)[key] ?? '' },
+    settings: { get: (key: string) => ({ 'search.mode': opts.mode ?? 'web2', 'search.web3Engine': rowOf('explore'), 'search.engine': rowOf('duckduckgo') } as Record<string, string>)[key] ?? '' },
     windows: { focused: () => (opts.noWindow === true ? undefined : window) },
     commands: { openWindow },
     internalPages: { pageOf: () => (opts.internal === true ? 'settings' : undefined) },
@@ -96,7 +105,7 @@ describe('search.query', () => {
     const other = { tabs: { createTab: vi.fn(), navigate: vi.fn() }, window: { id: 6 } }
     const found = { contents: { getURL: () => 'https://page.test/' }, window: own, id: 'own-tab' }
     const shell = {
-      settings: { get: (key: string) => ({ 'search.mode': 'web2', 'search.engine': 'duckduckgo' } as Record<string, string>)[key] ?? '' },
+      settings: { get: (key: string) => ({ 'search.mode': 'web2', 'search.engine': rowOf('duckduckgo') } as Record<string, string>)[key] ?? '' },
       windows: { focused: () => other },
       commands: { openWindow: vi.fn() },
       internalPages: { pageOf: () => undefined }

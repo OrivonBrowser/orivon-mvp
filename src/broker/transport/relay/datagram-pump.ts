@@ -3,6 +3,8 @@ import type {
   Datagram, DatagramCreditMessage, DatagramDropMessage, DatagramMessage, StreamEndMessage
 } from '../../../contracts/index.js'
 import { DROP_REPORT_MS } from '../../../contracts/index.js'
+import { BATCH_BYTES, BATCH_COUNT, HEAD, packDatagrams } from '../../../shared/datagram-batch.js'
+import type { DatagramsMessage } from '../../../shared/datagram-batch.js'
 
 // The INBOUND half of the datagram relay -- ./port-pump.ts's counterpart for
 // a message-oriented socket. Pure and Electron-free for the same reason:
@@ -15,11 +17,15 @@ import { DROP_REPORT_MS } from '../../../contracts/index.js'
 // DISCARDS (see ../adapters/README.md). There is no equivalent of the TCP
 // pump's "stop reading the OS socket and the peer slows down" -- a UDP sender
 // is not listening.
+//
+// WHAT ONE TURN OF THE LOOP READS GOES AS ONE MESSAGE (../../../shared/datagram-batch.ts): the system hands over all
+// that waits on a socket in one phase of the loop, and `setImmediate` runs at the end of that phase, so nothing waits
+// for a datagram that has not come. One that came alone goes as it always did, in a `datagram` message.
 
 export interface DatagramPumpOptions {
   readonly handleId: string
   readonly readable: ReadableStream<Datagram>
-  readonly send: (message: DatagramMessage | DatagramDropMessage | StreamEndMessage) => void
+  readonly send: (message: DatagramMessage | DatagramsMessage | DatagramDropMessage | StreamEndMessage) => void
   /** LIMITS.inboundDatagramWindow in production; a caller-supplied number in tests. */
   readonly initialCredit: number
   /** LIMITS.inboundDatagramWindowBytes in production. */
@@ -57,11 +63,36 @@ export function createDatagramPump (options: DatagramPumpOptions): DatagramPump 
   let waiting: (() => void) | undefined
   let dropTimer: ReturnType<typeof setInterval> | undefined
   let lastReportedDrops = droppedInbound()
+  let gathered: Datagram[] = []
+  let gatheredBytes = 0
+  let flushing: ReturnType<typeof setImmediate> | undefined
 
   function endOnce (code?: OrivonErrorCode): void {
     if (ended) return
     ended = true
     send(code === undefined ? { kind: 'end', handleId } : { kind: 'end', handleId, code })
+  }
+
+  function flush (): void {
+    if (flushing !== undefined) { clearImmediate(flushing); flushing = undefined }
+    const [first] = gathered
+    if (first === undefined) return
+    const datagrams = gathered
+    gathered = []
+    gatheredBytes = 0
+    lastReportedDrops = droppedInbound()
+    send(datagrams.length === 1
+      ? { kind: 'datagram', handleId, data: first.data, address: first.address, port: first.port, family: first.family, dropped: lastReportedDrops }
+      : { kind: 'datagrams', handleId, ...packDatagrams(datagrams), dropped: lastReportedDrops })
+  }
+
+  function gather (datagram: Datagram): void {
+    if (gatheredBytes + HEAD + datagram.data.byteLength > BATCH_BYTES) flush()
+    // Field by field: a time to live is never told inward.
+    gathered.push({ data: datagram.data, address: datagram.address, port: datagram.port, family: datagram.family })
+    gatheredBytes += HEAD + datagram.data.byteLength
+    if (gathered.length === BATCH_COUNT) flush()
+    else flushing ??= setImmediate(flush)
   }
 
   // Armed only while the pump is BLOCKED, which is the only situation where
@@ -105,27 +136,20 @@ export function createDatagramPump (options: DatagramPumpOptions): DatagramPump 
       const { done, value } = await reader.read()
       if (stopped) return
       if (done) {
+        flush()
         endOnce()
         return
       }
       credit -= 1
       creditBytes -= value.data.byteLength
-      lastReportedDrops = droppedInbound()
-      send({
-        kind: 'datagram',
-        handleId,
-        data: value.data,
-        address: value.address,
-        port: value.port,
-        family: value.family,
-        dropped: lastReportedDrops
-      })
+      gather(value)
     }
   }
 
   pumpLoop().catch((error: unknown) => {
     if (stopped) return
     const code = mapError(error)
+    flush()
     endOnce(code)
     onStreamFailed?.(code, error)
   })
@@ -145,6 +169,9 @@ export function createDatagramPump (options: DatagramPumpOptions): DatagramPump 
     stop (code) {
       if (stopped) return
       stopped = true
+      // A closed socket hears nothing more, what this turn gathered included.
+      if (flushing !== undefined) clearImmediate(flushing)
+      gathered = []
       disarmDropReports()
       // Wake a blocked loop so it observes `stopped` and returns, rather than
       // sitting on a promise nothing will ever resolve.

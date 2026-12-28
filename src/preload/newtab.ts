@@ -1,6 +1,6 @@
 import { contextBridge, ipcRenderer } from 'electron'
 import type { Bookmark } from '../main/browsing/bookmarks.js'
-import { NEWTAB_BACKGROUND_CHANGED_CHANNEL, NEWTAB_BRIGHTNESS_CHANGED_CHANNEL, NEWTAB_COMMAND_CHANNEL, NEWTAB_UPDATE_CHANGED_CHANNEL } from '../main/channels.js'
+import { NEWTAB_BACKGROUND_CHANGED_CHANNEL, NEWTAB_BRIGHTNESS_CHANGED_CHANNEL, NEWTAB_COMMAND_CHANNEL, NEWTAB_UPDATE_CHANGED_CHANNEL, NEWTAB_WIDGETS_CHANGED_CHANNEL } from '../main/channels.js'
 import type { NewTabCommand } from '../main/newtab/newtab-ipc.js'
 import { exposeOrdinaryTabSurface } from './ordinary-tab.js'
 import { inMainFrame } from './frame.js'
@@ -66,7 +66,26 @@ if (topFrame && expectedUrl !== undefined && location.href === expectedUrl) {
      * view's own address bar does (src/main/tabs.ts's navigate()), so a
      * typed query and an absolute bookmark URL are both handled
      * correctly by the one mechanism, not two. */
-    navigate: (input: string): void => { send({ type: 'navigate', input }) }
+    navigate: (input: string): void => { send({ type: 'navigate', input }) },
+    /** Why the dashboard the person chose is not the page shown, or null when it is; the page checks the shape. */
+    getDashboardNotice: async (): Promise<unknown> => await ipcRenderer.invoke(NEWTAB_COMMAND_CHANNEL, { type: 'getDashboardNotice' }),
+    /** Asks for the person's own dashboard again, in this tab. */
+    tryDashboardAgain: (): void => { send({ type: 'tryDashboardAgain' }) },
+    /** Opens the Integrations page at the dashboards. */
+    changeDashboard: (): void => { send({ type: 'changeDashboard' }) },
+    /** The widgets the person added, in their order, and whether the list can be changed here; the page checks the shape. */
+    getWidgets: async (): Promise<unknown> => await ipcRenderer.invoke(NEWTAB_COMMAND_CHANNEL, { type: 'getWidgets' }),
+    onWidgetsChanged: (listener: () => void): void => { ipcRenderer.on(NEWTAB_WIDGETS_CHANGED_CHANNEL, () => { listener() }) },
+    /** Shows a widget over this tab at a place in the page, in CSS pixels from its top left corner: answers the handle of the placement, or none. */
+    placeWidget: async (id: string, x: number, y: number, width: number, height: number): Promise<unknown> => await ipcRenderer.invoke(NEWTAB_COMMAND_CHANNEL, { type: 'placeWidget', id, x, y, width, height }),
+    /** Says where a placed widget now is, after the page scrolled or moved it: answers whether the placement took it. */
+    moveWidget: async (placement: string, x: number, y: number, width: number, height: number): Promise<unknown> => await ipcRenderer.invoke(NEWTAB_COMMAND_CHANNEL, { type: 'moveWidget', placement, x, y, width, height }),
+    /** Takes a placed widget off the page. */
+    unplaceWidget: (placement: string): void => { send({ type: 'unplaceWidget', placement }) },
+    /** Puts a widget one place earlier (-1) or later (1) in the list; answers the list as it is then. */
+    shiftWidget: async (id: string, by: number): Promise<unknown> => await ipcRenderer.invoke(NEWTAB_COMMAND_CHANNEL, { type: 'shiftWidget', id, by }),
+    /** Removes a widget the person added; answers the list as it is then. */
+    removeWidget: async (id: string): Promise<unknown> => await ipcRenderer.invoke(NEWTAB_COMMAND_CHANNEL, { type: 'removeWidget', id })
   })
 } else if (topFrame) {
   // ./ordinary-tab.ts's own doc: the SAME surface preload/app.ts gives

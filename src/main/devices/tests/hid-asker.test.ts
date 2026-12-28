@@ -1,5 +1,6 @@
+import { EventEmitter } from 'node:events'
 import { describe, expect, it, vi } from 'vitest'
-import { createHidAsker, NO_ANSWER, type HidAskerDeps } from '../hid-asker.js'
+import { createHidAsker, NO_ANSWER, type HidAskerDeps, askWhilePageStays } from '../hid-asker.js'
 import type { HidDeviceInfo } from '../hid-policy.js'
 import type { QuestionResult, QuestionSpec } from '../../shell/question/question-spec.js'
 
@@ -31,6 +32,23 @@ function setup (answer: number | 'hold' = 0, overrides: Partial<HidAskerDeps<Tab
 }
 
 const settle = async (): Promise<void> => { await new Promise((resolve) => { setImmediate(resolve) }) }
+
+describe('askWhilePageStays', () => {
+  it('takes no answer from a question whose page an error page replaced', async () => {
+    const tab = Object.assign(new EventEmitter(), { isDestroyed: () => false, getURL: () => 'https://gone.example/' })
+    const result = await askWhilePageStays(tab, async () => {
+      tab.emit('did-fail-provisional-load', {}, -105, 'ERR_NAME_NOT_RESOLVED', 'https://gone.example/', true)
+      return { response: 1, checkboxChecked: false }
+    })
+    expect(result.response).toBe(NO_ANSWER)
+    expect(tab.eventNames()).toEqual([])
+  })
+
+  it('keeps the answer of a page that stayed', async () => {
+    const tab = Object.assign(new EventEmitter(), { isDestroyed: () => false, getURL: () => 'https://here.example/' })
+    expect((await askWhilePageStays(tab, async () => ({ response: 0, checkboxChecked: false }))).response).toBe(0)
+  })
+})
 
 describe('createHidAsker', () => {
   it('names the device, its USB ids and the app, with Allow first and Not now as the way out', async () => {

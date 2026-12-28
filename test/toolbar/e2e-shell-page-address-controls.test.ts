@@ -11,7 +11,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, beforeAll, expect, it } from 'vitest'
 import type { ElectronApplication, Page } from 'playwright'
-import { EMPTY_WASM, FAKE_NYM_MODULE } from '../app-behaviours/nym-stand-in.js'
+import { standInTunnel } from '../support/stand-in-tunnel.js'
 import { assertNoElectronSurvivors, closeElectron } from '../support/launch-electron.mjs'
 import { shoot } from '../support/auth-support.js'
 import { html, launchShell, QA_TEST_TIMEOUT_MS, startServer, visit } from '../support/qa-helpers.js'
@@ -26,7 +26,6 @@ const SHELL_PAGE_LABEL = 'Tunnels. Sites you open in this tab go through Nym'
 const DIRECT_LABEL = 'Tunnels'
 
 let dir: string
-let moduleDir: string
 let configFile: string
 let server: FixtureServer
 const cleanups: Array<() => Promise<void> | void> = []
@@ -34,10 +33,6 @@ const cleanups: Array<() => Promise<void> | void> = []
 beforeAll(async () => {
   dir = mkdtempSync(join(tmpdir(), 'orivon-shell-page-controls-e2e-'))
   cleanups.push(() => { rmSync(dir, { recursive: true, force: true }) })
-  moduleDir = join(dir, 'module')
-  mkdirSync(moduleDir)
-  writeFileSync(join(moduleDir, 'smolmix_wasm.js'), FAKE_NYM_MODULE)
-  writeFileSync(join(moduleDir, 'smolmix_wasm_bg.wasm'), EMPTY_WASM)
   configFile = join(dir, 'fake.json')
   writeFileSync(join(dir, 'fake.log'), '')
   writeFileSync(configFile, JSON.stringify({ failStart: false, log: join(dir, 'fake.log'), targets: {} }))
@@ -52,7 +47,7 @@ afterAll(async () => {
 
 async function start (settings: Record<string, unknown> = {}): Promise<{ app: ElectronApplication, chrome: Page }> {
   return await launchShell({
-    env: { ORIVON_TEST_NYM_MODULE: moduleDir, ORIVON_TEST_NYM_FAKE: configFile },
+    env: { ...(await standInTunnel(configFile, { cleanups })).env },
     seedProfile: async (userDataDir) => { writeFileSync(join(userDataDir, 'settings.json'), JSON.stringify({ version: 1, values: settings })) }
   })
 }

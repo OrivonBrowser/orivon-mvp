@@ -23,6 +23,7 @@ export function installWebSocketRoute (
   isAppTab: boolean,
   target: WebSocketRouteTarget = typeof window === 'undefined' ? {} : window as unknown as WebSocketRouteTarget
 ): void {
+  'strict in the page'
   if (!isAppTab) return
   const slot = (target as Record<symbol, WebSocketSlot | undefined>)[Symbol.for('orivon.routed-network')]
   const NativeOrNot = target.WebSocket as (new (url: string, protocols?: string | string[]) => PlatformWebSocket) | undefined
@@ -175,12 +176,12 @@ export function installWebSocketRoute (
     enqueue(s, () => frames.encode(frames.opcodes.close, frames.closePayload(code, reason)), 0)
   }
 
-  /** The spec's "fail the WebSocket connection": error, then close 1006, whatever the peer does. */
+  /** The spec's "fail the WebSocket connection": error, then close 1006, whatever the peer does. The console line names the origin only, since a path may hold a key (`/ws/v3/<key>`) and the line reaches the log and the report. */
   function fail (ws: EventTarget, s: State, why: string, closeCode?: number): void {
     if (s.failed || s.readyState === CLOSED) return
     s.failed = true
     if (s.readyState === OPEN) s.readyState = CLOSING
-    console.error(`WebSocket connection to '${s.url.href}' failed: ${why}`)
+    console.error(`WebSocket connection to '${s.url.origin}' failed: ${why}`)
     s.controller.abort()
     clearTimer(s)
     const socket = s.socket

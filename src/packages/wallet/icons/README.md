@@ -1,0 +1,11 @@
+# `icons/`: the marks the wallet's rows wear
+
+Each file is the mark of one service, or of Orivon, that a declaration of the package names as its `icon` (`../integration/marks.ts`, `../integration/declaration.ts`, `../integration/lists.ts`); the packet carries the files as they are (`../packet.ts`), and the browser reads them from the site's files like any installed integration's, vets them by their content and draws them in Settings and on the Integrations page. The package is one the build lists with its own address, so the browser keeps the marks it carries (`src/main/integrations/installed-icons.ts`); an installed integration of another site that carried the same files would be refused. They are the same files the build bundles for the services it names (`src/renderer/assets/integrations/`), which say where each came from. The marks belong to their owners; none is changed beyond scaling.
+
+| File | What it is and where it came from | Licence or terms |
+|---|---|---|
+| `bitcoin.png` | The Bitcoin logo: `img/icons/logo_ios.png` in `https://github.com/bitcoin-dot-org/bitcoin.org`, read at `1adece70c56e5e9f793ccff699b260bbe5c7090a`, scaled to 64 px | The repository is MIT (`LICENSE`); the file states no further terms |
+| `ethereum.svg` | The Ethereum diamond in purple: `public/images/assets/svgs/eth-diamond-purple.svg` in `https://github.com/ethereum/ethereum-org-website`, read at `c362ca84b53659a924d360ac02ca5a99987cacb3`, listed as "ETH diamond (purple)" on `https://ethereum.org/en/assets/` | The repository is MIT (`LICENSE`) |
+| `ledger.png` | The Ledger Live icon: `apps/ledger-live-desktop/build/icons/icon@256x256.png` in `https://github.com/LedgerHQ/ledger-live`, read at `abed962b08ca4b746f20192b28ce5b6c06a6c6a4`, drawn as a 96 px opaque tile; the same file Orivon Featured draws for Ledger Wallet (`SHARED_ICONS` in `src/renderer/newtab/featured.ts`) | The code is MIT (`LICENSE.txt`); the mark belongs to Ledger |
+| `nostr.png` | The icon of the Nostr site: `https://nostr.com/apple-touch-icon.png`, scaled to 64 px | The site states no terms; shown only to name Nostr |
+| `orivon.png` | Orivon's own logo (`src/renderer/assets/logo.png`), scaled to 64 px | Orivon's own |

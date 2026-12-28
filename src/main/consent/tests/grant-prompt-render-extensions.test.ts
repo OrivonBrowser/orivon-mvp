@@ -14,7 +14,7 @@ const ORIGIN = 'https://app.example'
 
 describe('describeGrantRequest -- extensionsOnSite', () => {
   it('adds no extensions line when none reach the site (no regression, empty default)', () => {
-    const manifest = manifestWith({ fs: {} })
+    const manifest = manifestWith({ fs: { quotaBytes: 4096 } })
 
     const content = describeGrantRequest(ORIGIN, manifest, 'fs', [])
 
@@ -22,19 +22,19 @@ describe('describeGrantRequest -- extensionsOnSite', () => {
   })
 
   it('names up to three extensions, still keeping the origin last', () => {
-    const manifest = manifestWith({ fs: {} })
+    const manifest = manifestWith({ fs: { quotaBytes: 4096 } })
 
     const content = describeGrantRequest(ORIGIN, manifest, 'fs', [], undefined, ['A', 'B'])
 
     expect(content.detail).toBe(
       'Claims to be "Test app".\n' +
-      'Extensions that can also act on this site: A, B. Orivon keeps their code from using what you grant here, but they can change what the site shows and sends.\n' +
+      'Extensions that can also act on this site: A, B. Orivon refuses calls from their own scripts, but they can change what the site shows, sends and runs.\n' +
       'https://app.example'
     )
   })
 
   it('a fourth name and beyond collapses to a count', () => {
-    const manifest = manifestWith({ fs: {} })
+    const manifest = manifestWith({ fs: { quotaBytes: 4096 } })
 
     const content = describeGrantRequest(ORIGIN, manifest, 'fs', [], undefined, ['A', 'B', 'C', 'D', 'E'])
 
@@ -50,8 +50,8 @@ describe('describeInstallConsent -- extensionsOnSite', () => {
 
     expect(content.detail).toBe(
       'Claims to be "Test app".\n' +
-      '- Store files in a private folder for this app on this device\n' +
-      'Extensions that can also act on this site: Ad Blocker. Orivon keeps their code from using what you grant here, but they can change what the site shows and sends.\n' +
+      '- Store files in a private folder for this site on this device\n' +
+      'Extensions that can also act on this site: Ad Blocker. Orivon refuses calls from their own scripts, but they can change what the site shows, sends and runs.\n' +
       'https://app.example'
     )
   })

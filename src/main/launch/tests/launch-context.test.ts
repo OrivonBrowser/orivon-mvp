@@ -43,7 +43,7 @@ describe('a private session held to a tunnel', () => {
   })
 
   it('refuses a tunnel it does not know, or two, rather than reading either as none', () => {
-    expect(parse('--orivon-private', '--orivon-private-tunnel=tor').ok).toBe(false)
+    for (const notAKey of ['Tor!', '../x', 'off', 'direct', 'held', 'socks5']) expect(parse('--orivon-private', `--orivon-private-tunnel=${notAKey}`).ok, notAKey).toBe(false)
     expect(parse('--orivon-private', '--orivon-private-tunnel=').ok).toBe(false)
     expect(parse('--orivon-private', '--orivon-private-tunnel').ok).toBe(false)
     expect(parse('--orivon-private', '--orivon-private-tunnel', 'nym').ok).toBe(false)
@@ -58,6 +58,31 @@ describe('a private session held to a tunnel', () => {
     const session = flagsFor({ kind: 'private', dir: '/tmp/orivon-private-Ab3dEf', tunnel: 'nym' })
     expect(parseLaunch(['x', ...session], HOME)).toEqual({ ok: true, launch: { kind: 'private', home: HOME, dir: '/tmp/orivon-private-Ab3dEf', tunnel: 'nym' } })
     expect(flagsFor({ kind: 'private', dir: '/tmp/orivon-private-Ab3dEf' })).not.toContain('--orivon-private-tunnel=nym')
+  })
+})
+
+describe('the identity a private session opens its integrations\' sealed bytes with', () => {
+  const IDENTITY = '/home/person/.config/orivon/identity/seed.json'
+  const parse = (...flags: string[]): ReturnType<typeof parseLaunch> => parseLaunch(['/opt/Orivon/orivon', ...flags], HOME)
+
+  it('is named by the opener as the absolute path of an identity/seed.json, and read back whole', () => {
+    expect(parse('--orivon-private', `--orivon-private-identity=${IDENTITY}`)).toEqual({ ok: true, launch: { kind: 'private', home: HOME, dir: null, identity: IDENTITY } })
+    const flags = flagsFor({ kind: 'private', dir: '/tmp/orivon-private-Ab3dEf', identity: IDENTITY })
+    expect(parseLaunch(['x', ...flags], HOME)).toEqual({ ok: true, launch: { kind: 'private', home: HOME, dir: '/tmp/orivon-private-Ab3dEf', identity: IDENTITY } })
+    expect(flagsFor({ kind: 'private', dir: '/tmp/orivon-private-Ab3dEf' }).some((flag) => flag.startsWith('--orivon-private-identity'))).toBe(false)
+  })
+
+  it('is refused for a path that is not absolute, not an identity/seed.json, named twice or named with no value', () => {
+    for (const flag of ['--orivon-private-identity=identity/seed.json', '--orivon-private-identity=/home/p/identity/other.json', '--orivon-private-identity=/home/p/wallet/seed.json', '--orivon-private-identity=/home/p/seed.json', '--orivon-private-identity=', '--orivon-private-identity']) {
+      expect(parse('--orivon-private', flag).ok, flag).toBe(false)
+    }
+    expect(parse('--orivon-private', `--orivon-private-identity=${IDENTITY}`, `--orivon-private-identity=${IDENTITY}`).ok).toBe(false)
+  })
+
+  it('is only for a private session, and not asked for by a link after the end of the switches', () => {
+    expect(parse(`--orivon-private-identity=${IDENTITY}`).ok).toBe(false)
+    expect(parse('--orivon-profile=a1b2c3d4e5f6', `--orivon-private-identity=${IDENTITY}`).ok).toBe(false)
+    expect(parse('--orivon-private', '--', `--orivon-private-identity=${IDENTITY}`)).toEqual({ ok: true, launch: { kind: 'private', home: HOME, dir: null } })
   })
 })
 

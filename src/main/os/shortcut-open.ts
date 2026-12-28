@@ -8,7 +8,7 @@ import { shareAddressFor } from './share.js'
 
 export const SHORTCUT_OVERLAY = 'shortcut-sheet'
 
-type Page = Pick<TabState, 'isNewTab' | 'isInternal' | 'displayUrl'>
+type Page = Pick<TabState, 'isNewTab' | 'isInternal' | 'displayUrl' | 'url' | 'addressPending'>
 
 /** The address a shortcut would open: an http or https page, which is all a launch from outside Orivon takes. */
 export function shortcutAddressFor (tab: Page | undefined): string | undefined {

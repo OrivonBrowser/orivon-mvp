@@ -2,6 +2,7 @@ import { chevronDownIcon } from '../pages/shared/icons.js'
 import { formatKeys } from '../overlay/menu/keys.js'
 import type { ChromeModule } from './context.js'
 import { must } from './context.js'
+import { popupButton } from './popup-button.js'
 
 /** The button at the strip's right end that opens tab search. It sits after the empty tail, so it stays at the
  * far end however many tabs there are, and inside the room the strip keeps for the native window buttons. */
@@ -20,7 +21,7 @@ export function createTabSearchButton (): ChromeModule {
       button.setAttribute('aria-haspopup', 'listbox')
       button.append(chevronDownIcon())
       const self = button
-      button.addEventListener('pointerdown', (event) => { if (event.button === 0) ctx.shell.press('tab-search') })
+      popupButton(button, ctx.shell, () => 'tab-search')
       button.addEventListener('click', () => {
         void ctx.shell.act('overlay.toggle', { name: 'tab-search', anchor: ctx.anchorFor(self) })
       })

@@ -54,6 +54,29 @@ A code file under one of those paths brings that test. Name every folder the tes
 by following imports out of its own folder; `scripts/qa/tests/test-changed.test.ts` fails a declaration that names
 a path that does not exist.
 
+### A unit test on a loaded machine
+
+A gate on a shared server and the whole suite beside the end-to-end shards run a test several times slower than a
+calm machine does, and vitest's 5 s limit on a test is not raised for it. A test fails only for a cause when it depends
+on no length of time and does little work:
+
+- **Import at the top of the file.** An `await import(...)` inside a test charges the transform of a whole module graph to
+  that test's limit; at the top, vitest charges it to the file's collection.
+- **Drive the clock, or wait for the event.** An injected clock, fake timers, or a promise that the code under test
+  settles: a spy on the write a test needs finished, a callback that says a send began. A `setTimeout(30)` that "gives the
+  code time" races it. A pause is only for asserting that something did not happen, where a slow machine can weaken the
+  check and never fail it.
+- **Tell a budget by what was done, never by how long it took.** Count the reads asked after the budget ran out, the
+  entries a walk visited, the sends begun; `Date.now() - started < 1500` fails on a machine that is merely slow.
+- **Count the work a test does.** Thousands of awaited file calls cost a round trip through the thread pool each, and a
+  real signature costs milliseconds where the code under test reads only the bytes' nonce and hash. A stand-in that lacks a
+  method the code calls makes every call throw and log with a stack trace: a test over such a stand-in fails when anything
+  logs (`vi.spyOn(console, 'error')`).
+
+To see a test fail for its speed, pin one run of it to a core that `k` busy loops share (`taskset -c N npx vitest run <file>`
+beside `k` copies of `taskset -c N sh -c 'while :; do :; done' &`): it runs `k + 1` times slower. Stop only the loops the shell started.
+A test that passes twenty runs in a row several times slower than it was written on does not depend on its speed.
+
 ### What `npm run smoke` is, and what it is not
 
 It is the **shell's** regression check, a different thing from the unit tests below, held to a
@@ -147,6 +170,12 @@ Hardcoded seed / origin / curve → expected public key hex, for both the `"app"
 *Not* a determinism test: same-input-same-output is near-tautological for a KDF. The real risk
 is the derivation **changing between releases** and silently orphaning every user's identity,
 with no export path to recover from ([`ADR-0003`](../decisions/ADR-0003-local-first-storage.md)).
+
+The wallet's key layer has a table of the same kind, [`src/packages/coin-lib/keys/key-vectors.json`](../../src/packages/coin-lib/keys/key-vectors.json),
+that holds published values only (BIP-39, BIP-32, BIP-84, BIP-86, NIP-06, BIP-340, RFC 6979), each row naming its source. The wallet
+code reproduces every row, and a module of [`scripts/guards/vectors/`](../../scripts/guards/vectors/) reproduces every row again with `node:crypto`
+alone. `npm run check:vectors` runs every `*-vectors.mjs` there, fails when a module on its append-only list is gone or checks fewer
+rows than its floor, and refuses a module that imports anything but `node:*` and its own folder.
 
 ### 5. The update decision table
 
@@ -266,9 +295,22 @@ does; it binds 9000 and 6667. The server's release check may reach `api.github.c
 A spec that needs a USB HID device makes one with
 [`virtual-hid`](../../test/support/virtual-hid/README.md): a Docker container creates it through `/dev/uhid`
 and opens its hidraw node to the user. Where Docker or `/dev/uhid` is missing the spec skips with the reason in
-its name, and `ORIVON_REQUIRE_VIRTUAL_HID=1` makes the skip a failure.
+its name, and `ORIVON_REQUIRE_VIRTUAL_HID=1` makes the skip a failure. A step that plugs a device in while the app runs
+also needs the process to be in the initial user namespace, because the kernel sends hotplug events nowhere else; the
+spec asks `virtualHidHotplugHeard()` and skips or fails the same way, with the reason. Every run that makes a virtual device
+also holds the machine's lock on them (`holdVirtualHid()`), because Chromium lists the devices of the whole machine and two runs at
+once would find each other's.
 
-**They run automatically.** `npm run test:e2e` runs every `test/**/*.test.ts` outside `test/apps/` under
+A spec that needs a Ledger Nano X plugs the emulated one from
+[`speculos`](../../test/support/speculos/README.md): Ledger's Ethereum app in Speculos behind a virtual device with Ledger's ids,
+its screen and buttons driven by the spec. The app is built from Ledger's source the first time (a few minutes) and kept in the
+cache. Where Docker or `/dev/uhid` is missing the spec skips with the reason in its name, and `ORIVON_REQUIRE_SPECULOS=1`
+makes the skip a failure.
+
+A spec that needs a real chain uses a devnet from [`test/support/devnets/`](../../test/support/devnets/README.md): a
+short-lived Docker container, opt-in with `ORIVON_DEVNETS=1`, skipped with the reason in its name otherwise.
+
+**They run automatically.** `npm run test:e2e` runs every `test/**/*.test.ts` outside `test/apps/`, and every package's `src/packages/*/e2e/**/*.test.ts`, under
 `test/vitest.e2e.config.ts`, and `.github/workflows/ci.yml`'s `e2e` job runs it on every push and
 pull request (see section How to run above).
 
@@ -291,6 +333,28 @@ Under Playwright a page's visibility is forced: every page reads
 driver attached read `'hidden'`. A spec cannot assert that a background tab is hidden, and a
 reading of `'visible'` from a driven page is not a finding. To measure it, launch the built app
 under the headless runner with a main-process module loaded by Electron's `--require` switch.
+
+The driver also holds each new worker of the browser until it tells it to run, and a service worker it does not set running keeps the
+tab it answers on the loading screen. A spec whose site has a service worker that answers its pages therefore asks for a second
+client that sets a site's service workers running, with `resumeWorkers: true` on `launchElectron` (`test/support/resume-workers.mjs`,
+`test/README.md` section A driven launch holds service workers); a launch that does not ask has none. A spec that must see the
+browser with no driver at all starts it with `test/support/undriven-shell.ts`.
+
+### Two presses on a sheet
+
+A confirmation sheet that wants two presses answers only when the second comes between `MIN_SECOND_PRESS_MS` and `DOUBLE_PRESS_MS` after the
+first, measured by the shell when each press arrives (`src/main/shell/confirm-sheet/confirm-gate.ts`). A later second press starts a new pair and the
+sheet stays up, which is right for a person and a flake for a spec on a loaded machine, where a click takes longer to arrive than that window is
+wide. A spec presses a pair with `pressConfirm` (`test/support/confirm-support.ts`), which holds the sheet's guard clock for the pair so the gap is
+the one the helper sets, and lets it go afterwards; a clock the spec already holds stays held, as the spec left it, and the helper moves it by the gap
+(the hook's `holdGuard` answers whether the clock was held before the call). A spec that wants another gap passes its own `between`.
+
+A held clock stands still, and the sheet's guard (`GUARD_MS` after the last time the sheet was laid out) is judged on it, so until the first press
+the helper moves the clock on by the time that passes in the shell's own clock, each time the sheet is ready for a press, and holds it still from
+the first press on. The sheet of an Account that draws its own panel restarts its guard when the panel is placed, a moment after a spec sees it ready, and
+the page drops, with no word, a click made while it dims; `pressConfirm` and `pressReject` therefore check that the click landed and press again once
+the sheet is ready, as a person does when the sheet dims. The next sheet of a chain shows in the same page, drawn afresh and in a guard of its own, so a
+press whose sheet was drawn over counts as taken, and no press is made again on a sheet other than the one pressed. A spec never lengthens a wait to get through.
 
 ### Checking against real Chrome extensions
 
@@ -329,12 +393,39 @@ last run. All three launch Electron headless, like `test:e2e`.
 | Spec | Proves |
 |---|---|
 | [`e2e-qa-audit`](../../test/qa/e2e-qa-audit.test.ts) | Every layout-audit rule fires on a page broken on purpose, and none on a clean one |
-| [`e2e-qa-visual`](../../test/qa/e2e-qa-visual.test.ts) | Eleven shell states in light and in dark: layout audit clean, no shell errors, something painted, each shown view's backing colour equal to the one its page paints, and under `qa` the pixel baseline matched |
-| [`e2e-qa-visual-tunnels`](../../test/qa/e2e-qa-visual-tunnels.test.ts) | The tunnel list of a website with "Always use for this site" off and on, and the question about tabs that keep their own tunnel with a list long enough to scroll, in light and in dark, with the same checks as `e2e-qa-visual` |
-| [`e2e-qa-visual-update-button`](../../test/qa/e2e-qa-visual-update-button.test.ts) | The new tab's "Update Orivon" button at the page's top left, over the Orivon picture and over none, in light and in dark, with the same checks as `e2e-qa-visual` |
-| [`e2e-qa-journey`](../../test/qa/e2e-qa-journey.test.ts) | A bookmark starred in the toolbar is on disk, survives a relaunch on the same profile, and so does removing it |
+| [`e2e-qa-visual`](../../test/qa/e2e-qa-visual.test.ts) | The shell's states, one for each `state(...)` call of the spec, in light and in dark: layout audit clean, no shell errors, something painted, each shown view's backing colour equal to the one its page paints, and under `qa` the pixel baseline matched |
+| [`e2e-qa-visual-web3sites`](../../test/qa/e2e-qa-visual-web3sites.test.ts) | Settings > Web3sites in light and in dark, with the same checks as `e2e-qa-visual`: both lists filled, a row open onto its panel, and both lists empty |
+| [`e2e-qa-visual-loading`](../../test/qa/e2e-qa-visual-loading.test.ts) | Integrations > Loading (the load order) and what it sets, in light and in dark, with the same checks as `e2e-qa-visual`: the table at its default order, a row lifted mid-drag with the drop line, and the HTTP row switched on; the line Settings > Web3 shows for the order; the site info's Loaded from block, its Load from page and the block with a source that failed first; the line that names a second source that sent different bytes; a name loaded from its server record (the red Unprotected mark) and the page that offers a server set to Ask; and a site held back from its server (the question and the holding page) |
+| [`e2e-qa-visual-integrations`](../../test/qa/e2e-qa-visual-integrations.test.ts) | The question panel in light and in dark, with the same checks as `e2e-qa-visual`: a row of each risk level with the asker's score badge, the panel with a severe row on and a double-press button half pressed, and a pick-one list |
+| [`e2e-qa-visual-tunnels`](../../test/qa/e2e-qa-visual-tunnels.test.ts) | The tunnel list of a website with "Always use for this site" off and on, the question about tabs that keep their own tunnel with a list long enough to scroll, and an installed tunnel integration with the longest name a declaration may carry, in light and in dark, with the same checks as `e2e-qa-visual`: Settings > Tunnels with the tunnel as the default tunnel's third choice named with the site it came from, the box that says what Orivon's own requests then depend on, and the site info popover's tunnels page listing it beside Nym and the proxy |
+| [`e2e-qa-visual-update-button`](../../test/qa/e2e-qa-visual-update-button.test.ts) | The new tab's "Update Orivon" button at the page's top left, over the Orivon picture and over none, and under the dashboard notice bar in the narrowest window and a wide one, in light and in dark, with the same checks as `e2e-qa-visual` |
+| [`e2e-qa-visual-extensions-integrations`](../../test/qa/e2e-qa-visual-extensions-integrations.test.ts) | The Site access card on the details page of an extension in light and in dark, with the same checks as `e2e-qa-visual`: the choice for all sites, and for a list of sites with two sites listed and a refused one under the field |
+| [`e2e-qa-visual-built-in-nodes`](../../test/qa/e2e-qa-visual-built-in-nodes.test.ts) | The Nodes list of orivon://settings/integrations as the browser ships it, on a fresh profile with nothing seeded, in light and in dark, with the same checks as `e2e-qa-visual`: the THORChain node the browser comes with (the row its packet adds at the first start) as one row under its own code, named by the site it was added from and working |
+| [`e2e-qa-visual-integration-entry`](../../test/qa/e2e-qa-visual-integration-entry.test.ts) | The page of one installed integration in light and in dark, with the same checks as `e2e-qa-visual`: who offered it, its verified badge, health, grants, what it uses and who answers each, and the switch for private windows; and the Actions section that warns before Remove while a record this version cannot read holds the files of the site |
+| [`e2e-qa-visual-dashboard-integrations`](../../test/qa/e2e-qa-visual-dashboard-integrations.test.ts) | The Dashboard type page with its choice of what a new tab opens, the banner on Orivon's new tab when the chosen dashboard cannot be shown, and the Widgets row of Orivon's new tab with two widgets laid over their cells, with and without a cell's menu, in light and in dark, with the same checks as `e2e-qa-visual` |
+| [`e2e-qa-visual-widgets`](../../test/qa/e2e-qa-visual-widgets.test.ts) | The Dashboard type page with a widget a site offers added, in light and in dark, with the same checks as `e2e-qa-visual`: the widget under a heading of its own and with no radio, and the choice of what a new tab opens left to the two dashboards |
+| [`e2e-qa-visual-integrations-accounts`](../../test/qa/e2e-qa-visual-integrations-accounts.test.ts) | The install question of a third-party Account in light and in dark, with the same checks as `e2e-qa-visual`: the severe row that names what an Account can do, and the one transport it reaches its keys through |
+| [`e2e-qa-visual-integrations-crypto`](../../test/qa/e2e-qa-visual-integrations-crypto.test.ts) | The Crypto page of orivon://settings/integrations when a site has offered a Crypto, in light and in dark, with the same checks as `e2e-qa-visual`: the question that asks before the coin's own Crypto is replaced, with the line that says the second button needs two presses, and the page after the answer, where the one added reads Default and Verified implementation and the built-in one reads Idle |
+| [`e2e-qa-visual-integrations-agent`](../../test/qa/e2e-qa-visual-integrations-agent.test.ts) | The AI agent page of orivon://settings/integrations in light and in dark, with the same checks as `e2e-qa-visual`: the page with only the agent that comes with the browser, the question that asks before an agent a site offers replaces it, the question that asks before a second agent replaces the one in use, with the line that says the second button needs two presses, and the page after the answer, where the one chosen reads Default and the other reads Idle |
+| [`e2e-qa-visual-models`](../../src/packages/models/e2e/e2e-qa-visual-models.test.ts) | The Models page of orivon://settings/integrations in light and in dark, with the same checks as `e2e-qa-visual`: the page with no model connected, with two connections and the calls one answered today, with three that are not working (a spent plan, a key the service no longer takes, a server that stopped answering) in the words of their kind, the question that asks before Remove, and the sheets that connect an API key (also with a key refused), a server, the ChatGPT plan and the person's own Claude Code |
+| [`e2e-qa-visual-integrations-health`](../../test/qa/e2e-qa-visual-integrations-health.test.ts) | The Health view of orivon://settings/integrations in light and in dark, with the same checks as `e2e-qa-visual`: cards for the IPFS node switched Off in Loading and for an installed integration that cannot answer, and for rows Orivon turned off with their reason and Remove, and for a site a record this version cannot read is kept for, with what it holds and the button that sets it aside |
+| [`e2e-qa-visual-integrations-icons`](../../test/qa/e2e-qa-visual-integrations-icons.test.ts) | The icons of the Integrations section of Settings in light and in dark, with the same checks as `e2e-qa-visual`: the network glyph on the section in place of the puzzle, one glyph of one size for each row of the section's index, Health included, and the same page with Settings' sidebar as a strip at 700 px |
+| [`e2e-qa-visual-integrations-index`](../../test/qa/e2e-qa-visual-integrations-index.test.ts) | The index of orivon://settings/integrations and one place under its link back, in light and in dark at 1280 and at 700 px, with the same checks as `e2e-qa-visual`: the twenty-one rows in two lists with glyph, name, count and chevron, the amber dot on the Settings line and the Health row, and the "< Integrations" link above a place's title |
+| [`e2e-qa-visual-unpacked-integrations`](../../test/qa/e2e-qa-visual-unpacked-integrations.test.ts) | The Unpacked view of orivon://settings/integrations and the Developer row that turns it on, in light and in dark at 1280 px, with the same checks as `e2e-qa-visual`: the view with its switch off (the switch and its words alone), with it on and two folders (one loaded, one whose Reload was refused, each card with its path, bundle hash, host, provider id, state and buttons), and Settings, Developer with the row "Unpacked integrations" |
+| [`e2e-qa-visual-integrations-review-card`](../../test/qa/e2e-qa-visual-integrations-review-card.test.ts) | The key popup of a Web3site whose first-visit question was closed with every switch off, in light and in dark, with the same checks as `e2e-qa-visual`: the card that says its permissions are not granted, with the codes its manifest declares under it and the Review permissions button |
+| [`e2e-qa-visual-component`](../../test/qa/e2e-qa-visual-component.test.ts) | A site's installed component integration, in light and in dark, with the same checks as `e2e-qa-visual`: the first-visit question's row for the code the component provides and the site info popover's Uses page after a page called it, each naming the answerer as "a hidden program of" the site's host |
+| [`e2e-qa-visual-networks-integrations`](../../test/qa/e2e-qa-visual-networks-integrations.test.ts) | The Available networks popup with an installed integration that has struck out, in light and in dark, with the same checks as `e2e-qa-visual`: the Integrations group at the end of the scrolled popup with one card that names the integration, what it is and why it fails, its button into the Integrations page, and the amber dot on the toolbar button |
+| [`e2e-qa-visual-integration-marks`](../../test/qa/e2e-qa-visual-integration-marks.test.ts) | The Web3 mark on the rows and the pages of Settings, Integrations in light and in dark, with the same checks as `e2e-qa-visual`: a list whose rows wear a provider's restyled Web3 with the chip of the mark its evaluation names, Web2.5, Web2, Web? for an integration nobody judged and the red "!" of a warning, and the page of an integration with the same mark beside its name |
+| [`e2e-qa-visual-scores`](../../test/qa/e2e-qa-visual-scores.test.ts) | Three score providers that do not agree, in light and in dark, with the same checks as `e2e-qa-visual`: the site info header's amber "1 of 3 says L2", the Web3 Score page's list of every provider with the first marked, and the Scores list on orivon://settings/integrations led by the mixing switch |
+| [`e2e-qa-visual-on-the-fly`](../../test/qa/e2e-qa-visual-on-the-fly.test.ts) | An integration a site runs for itself, in light and in dark, with the same checks as `e2e-qa-visual`: the missing-provider sheet that lists the site's own integration first and selected with where it runs and its score, and the site info Uses page that says it runs only on this site, and the same page when a record this version cannot read holds it |
+| [`e2e-qa-visual-score-warnings`](../../test/qa/e2e-qa-visual-score-warnings.test.ts) | What a Web3 Score provider's warning adds, in light and in dark, with the same checks as `e2e-qa-visual`: the code-grant question leading with a red warning line and keeping a high-risk row high, the site info header's red line with the sign on the Web3 mark, and the Web3 Score page's Warnings list with the lowest Security level |
+| [`e2e-qa-visual-integration-updates`](../../test/qa/e2e-qa-visual-integration-updates.test.ts) | The question an update of two integrations asks (only what is new, under the integration it belongs to, and the button that keeps the old version), and the card in the Available networks popup of an integration whose site has a new publisher (Review and Remove in place of the button into the Integrations page), in light and in dark, with the same checks as `e2e-qa-visual` |
+| [`e2e-qa-visual-libraries`](../../test/qa/e2e-qa-visual-libraries.test.ts) | The Libraries page of orivon://settings/integrations when the shared-library store cannot work as usual, in light and in dark, with the same checks as `e2e-qa-visual`: the notice for a list that cannot be read, the one for a list nearly as large as is read with the way out, and the copies in the folder that the list does not show with their count, size and a button that asks twice, and what the page says after the second press |
+| [`e2e-qa-visual-node-runner`](../../test/qa/e2e-qa-visual-node-runner.test.ts) | The node runner's sheet over the Integrations tab with a node's own runner page in its body, in light and in dark, with the same checks as `e2e-qa-visual`: the sync progress, the peers and the disk use drawn whole and readable |
+| [`e2e-qa-journey`](../../test/qa/e2e-qa-journey.test.ts) | A bookmark starred in the toolbar is on disk, survives a relaunch on the same profile, and so does removing it; a name carrying an IPFS contenthash and a Swarm record opens, and its site info reads the Loaded from block with the Load from button |
 | [`e2e-qa-adversarial`](../../test/qa/e2e-qa-adversarial.test.ts) | Corrupt profile files, tab churn, a killed renderer and an abandoned load leave the shell working and consistent |
 | [`e2e-qa-evidence`](../../test/qa/e2e-qa-evidence.test.ts) | The failure bundle holds what the page logged and threw, a dead renderer, the main log and real pixels |
+| [`e2e-qa-launch-size`](../../test/qa/e2e-qa-launch-size.test.ts) | A launch that names a colour scheme is brought to the capture size before the spec opens anything, so a popover opened before the first state is not closed by that state's own sizing: a window that opens smaller (the Windows runner's 1024 by 768 display) is sized at launch, and the popover is still open after `prepareWindow` |
 
 **Colour schemes.** Playwright pins every page it attaches to `prefers-color-scheme: light` unless the
 launch passes `colorScheme: null`, while the shell's own colours follow `nativeTheme`; a launch with
@@ -348,8 +439,8 @@ own baseline), and [`e2e-theme-backing`](../../test/window/e2e-theme-backing.tes
 and the window hold at the moments a navigation starts.
 
 **A blank profile, unless a spec asks.** `launchElectron` sets `ORIVON_DEFAULT_PROFILE=off`, so a launch starts
-with no bookmarks and no extension, as most specs assume; the welcome screen (`ORIVON_INTRO`), telemetry and the
-Ethereum light client are off the same way. A spec that proves what a new profile starts with passes
+with no bookmarks and no extension (the packets' other integrations are added all the same), as most specs assume; the welcome screen (`ORIVON_INTRO`), telemetry and the
+Ethereum light client are off the same way. A spec that proves what a new profile starts with, or that needs an extension a packet carries (uBlock Origin), passes
 `env: { ORIVON_DEFAULT_PROFILE: 'on' }` ([`e2e-default-profile`](../../test/window/e2e-default-profile.test.ts)); it also relaunches the profile to prove nothing is added back, including to
 one that has history but no bookmarks or extensions; it needs the
 fetched and unpacked uBlock Origin (`node scripts/build/fetch-bundled-extensions.mjs`, which `npm install` runs).
@@ -380,7 +471,11 @@ shown shell view and reports: content outside the viewport, clipped text, a cont
 another element, a zero-size control, unexpected scrolling, a broken image or empty icon, a modal
 that is off-centre or outside the window, and `disabled` disagreeing with `aria-disabled`. An
 intended case is allowlisted in the spec with a written reason. A control hidden by `opacity` is
-not audited, because hover-revealed buttons make that mostly intended.
+not audited, because hover-revealed buttons make that mostly intended. A control that a scrolling
+ancestor cuts is probed one pixel inside the part in view, since a point in the last pixel names what
+abuts the ancestor; a control scrolled out of view, or with less than a pixel in view, is skipped. On every `orivon://settings`
+page the audit also fails a document taller than the window, whatever the spec allows: the content
+column scrolls and the document never does (`auditOptionsFor` in `qa-visual.ts`).
 
 **Pixel baselines** are machine-local, in `$XDG_CACHE_HOME/orivon-qa/baselines/<platform>/`
 (`ORIVON_QA_BASELINES` overrides), shared by every worktree on the machine and never committed.
@@ -391,7 +486,17 @@ intended change, once the new screenshot has been looked at. A baseline only mea
 machine and fonts that made it. The tolerance is 0.005% of the window,
 about 50 pixels: an unchanged state measures 0.000%, and growing the tab titles by one pixel moves
 0.02% or more, so anything looser misses a real change. A region that legitimately changes is
-masked in the spec (`ignore`), never covered by a looser tolerance.
+masked in the spec (`ignore`), never covered by a looser tolerance. A mask follows the box of the value it
+hides, read from the page as it is drawn (a stamp's own text, not a rectangle measured once), and leaves out the
+words around it. One column is masked for every Settings state by `captureState`: the 10 px at the right of the
+content column, where the overlay scrollbar's thumb is drawn, because its length follows what lies below the
+window; every row in view is still compared.
+
+Two pictures of one run that must be the same (a page an hour later, before and after a reload) are compared with
+`checkSamePicture`: it fails with the number of pixels that differ and the box that holds them, and keeps both
+pictures and the diff in `qa-artifacts/latest/states/`. After a scroll the compositor can keep one pixel of the
+frame before it in half of the window's buffers, so a picture compared pixel for pixel is taken after
+`repaintWindow` (the window one pixel wider and then as it was), and after the scroll.
 
 **Reading the states.** `qa:report` lists each captured state with what it should show, what the
 deterministic checks found and a blank Verdict. A reader looks at the PNG and fills it in:
@@ -504,14 +609,20 @@ check whenever the `electron` range in `package.json` or the version `package-lo
 
 ## Guards
 
-Eighteen checks that are not tests but fail the build the same way. Each is `npm run check:<name>`,
+Twenty-one checks that are not tests but fail the build the same way. Each is `npm run check:<name>`,
 and CI's `check` job runs all of them; [`../../scripts/README.md`](../../scripts/README.md) says
 what each one enforces.
 
-`check:natives` · `check:contracts` · `check:secrets` · `check:vectors` · `check:comments` ·
+`check:natives` · `check:contracts` · `check:standards-pure` · `check:secrets` · `check:vectors` · `check:comments` ·
 `check:size` · `check:questions` · `check:manifest-parity` · `check:page-globals` ·
-`check:dev-grant-absent` · `check:advisories` · `check:native-dialogs` · `check:egress` ·
+`check:dev-grant-absent` · `check:advisories` · `check:native-dialogs` · `check:no-domain-rules` · `check:integration-code` · `check:egress` ·
 `check:floating-promises` · `check:test-paths` · `check:impact-map` · `check:app-behaviours` · `check:contracts-surface` (the last two: section App behaviours)
+
+`check:standards-pure` also fails a file of the conformance runner that Node's type stripping cannot run (a constructor parameter property, an `enum`, a `namespace`, `import x = require(...)`): the SDK runs those files under plain Node, which transforms nothing.
+
+`check:no-domain-rules` fails when `src/` or `test/` names a top-level domain that a proxy or a tunnel resolves for itself: the core holds no rule, list, refusal sentence or fixture for one, since a domain is found from what a proxy opens (the labels are in `scripts/guards/no-domain-rules.labels.json`; the one file allowed to name one is the ENS contenthash codec, which names the labels of ENS's record format).
+
+`check:integration-code` is the ratchet for CLAUDE.md Rule 25, which keeps service code out of core. In each file under `src/` (outside `src/packages/`, test files and the folders the baseline lists, each one service that moves as a whole) it counts the words that name a service: the terms of `scripts/guards/integration-code.terms.json`, matched as whole tokens split at camelCase and letter/digit boundaries. A file that is not in `scripts/guards/integration-code.baseline.json`, is over its count or is under it fails, so a move out of core has to lock its lower count in. `npm run check:integration-code -- --update` lowers counts and drops what is gone, and never raises one; `-- --accept <path>` raises a file when a change has to add a name to code still waiting for its move, and the commit says why.
 
 `check:size` also fails a `src/**/README.md` a change makes larger than 12 KB or grows while over it, against the base
 it is given (`--base <ref>`, or `CHECK_SIZE_BASE`; CI gives a pull request's base) and otherwise against the merge base
@@ -527,6 +638,10 @@ One health gate is a unit test rather than a guard, so it needs no CI step of it
 fails while an entry of the shipped Featured list (`src/renderer/newtab/featured/featured.json`) carries a `hold`, the flag a
 maintainer sets by hand while the app lags a security or funds fix, and it checks the list's ids, addresses and icons.
 Setting `hold` is how a lagging app is kept off the new tab: the change cannot merge until the entry is removed or the flag is cleared.
+
+The boundary of `src/packages/` is held the same way, by `src/packages/tests/boundary.test.ts`: it fails when a file outside a package imports anything of it but its two doors (`main/index.ts` and `renderer/index.ts`), when a package imports another, and when a package folder has no `README.md`.
+
+A package that ships a row the registry lists also has a `main/tests/no-privilege.test.ts`, which fails when core names that row, or branches on a row being built in where it deals with the row's type; its helpers (`privilegedLines`, `sourcesUnder`) are `src/packages/tests/privilege-scan.ts`.
 
 A guard imports `node:*` builtins and nothing from `src/` -- one that depended on the code it
 guards could be disabled by the change it exists to catch. The one exception to "builtins only" is
@@ -546,7 +661,7 @@ and an area are named, and what `check:test-paths` refuses.
 
 What a working app relies on is catalogued in [`../../test/app-behaviours/`](../../test/app-behaviours/README.md), whose
 README says when a row and a spec are required, how to add one and what a failing `[app:<id>]` test means.
-Two guards keep it honest: `check:app-behaviours` keeps the catalogue, the specs and the capability table in step,
+Two guards keep it honest: `check:app-behaviours` keeps the catalogue, the specs and the capability and Standard code tables in step,
 and `check:contracts-surface` keeps a snapshot of `src/contracts/`. On pull requests both demand a line under
 `### Changed for apps` in [`CHANGELOG.md`](../../CHANGELOG.md) for a change an app would feel.
 

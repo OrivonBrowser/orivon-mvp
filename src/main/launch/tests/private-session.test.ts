@@ -2,10 +2,11 @@ import { mkdir, mkdtemp, readdir, readFile, rm, stat, symlink, utimes, writeFile
 import { spawnSync } from 'node:child_process'
 import { existsSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { join, sep } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { everywhereBeforeReady, readSettingBeforeReady, settingsFileProblem } from '../../settings/settings-file.js'
-import { GRACE_MS, createPrivateDir, isPrivateDirName, markPrivate, removeAfterExit, removePrivateDir, sweepPrivateDirs } from '../private-session.js'
+import { MAX_PREFERENCE_BYTES, PACKAGE_PREFERENCES_DIR } from '../package-preferences.js'
+import { GRACE_MS, createPrivateDir, isPrivateDirName, markPrivate, privateDirAt, privateDirToRemove, removeAfterExit, removePrivateDir, sweepPrivateDirs } from '../private-session.js'
 
 let root: string
 let tmp: string
@@ -26,6 +27,60 @@ describe('a private session\'s directory', () => {
     expect(isPrivateDirName(dir.slice(tmp.length + 1))).toBe(true)
     if (process.platform !== 'win32') expect((await stat(dir)).mode & 0o777).toBe(0o700)
     expect(createPrivateDir(home, home, tmp)).not.toBe(dir)
+  })
+
+  it('is told by its place and its name together: a name shaped like one, or a place that is the temp folder, is not enough', async () => {
+    const dir = createPrivateDir(home, home, tmp)
+    expect(privateDirAt(dir, tmp)).toBe(dir)
+    // Each is a real directory, so only the check the line names can refuse it.
+    const elsewhere = join(home, dir.slice(tmp.length + 1))
+    const named = join(dir, 'orivon-private-nested')
+    await mkdir(elsewhere)
+    await mkdir(join(tmp, 'Downloads'))
+    await mkdir(named)
+    expect(privateDirAt(elsewhere, tmp), 'a name shaped like a private directory, elsewhere').toBeUndefined()
+    expect(privateDirAt(join(tmp, 'Downloads'), tmp), 'in the temp folder, with another name').toBeUndefined()
+    expect(privateDirAt(named, tmp), 'below one, with a name shaped like one').toBeUndefined()
+    expect(privateDirAt(dir, home), 'beside another temp folder').toBeUndefined()
+  })
+
+  it('is told by what is on disk at that place: a link, a file or nothing is not a directory made here, however it is named', async () => {
+    const dir = createPrivateDir(home, home, tmp)
+    expect(privateDirAt(`${dir}${sep}`, tmp), 'a trailing separator names the same directory, and it is returned without it').toBe(dir)
+    const elsewhere = join(root, 'elsewhere')
+    await mkdir(elsewhere)
+    await symlink(elsewhere, join(tmp, 'orivon-private-abcdef'))
+    expect(privateDirAt(join(tmp, 'orivon-private-abcdef'), tmp), 'a link at the directory\'s own place').toBeUndefined()
+    await writeFile(join(tmp, 'orivon-private-ghijkl'), 'file')
+    expect(privateDirAt(join(tmp, 'orivon-private-ghijkl'), tmp), 'a file').toBeUndefined()
+    expect(privateDirAt(join(tmp, 'orivon-private-mnopqr'), tmp), 'nothing there').toBeUndefined()
+  })
+
+  it.skipIf(process.platform === 'win32')('is not a directory of this user\'s when another user owns it: not told, not removed, not handed to a cleaner', () => {
+    const dir = createPrivateDir(home, home, tmp)
+    const spawn = vi.fn(() => ({ on: vi.fn(), unref: vi.fn() }))
+    const uid = process.getuid?.() ?? 0
+    expect(privateDirAt(dir, tmp), 'owned by this user').toBe(dir)
+    const asOther = vi.spyOn(process, 'getuid').mockReturnValue(uid + 1)
+    try {
+      expect(privateDirAt(dir, tmp), 'owned by another user').toBeUndefined()
+      expect(removePrivateDir(dir, tmp)).toBe(false)
+      expect(removeAfterExit(dir, 1, tmp, 'linux', spawn as never)).toBe(false)
+    } finally {
+      asOther.mockRestore()
+    }
+    expect(spawn).not.toHaveBeenCalled()
+    expect(existsSync(dir)).toBe(true)
+  })
+
+  it('is never named by a text the system reads otherwise: a path through a link and back, or ending in the folder itself, is refused', async () => {
+    const dir = createPrivateDir(home, home, tmp)
+    const elsewhere = join(root, 'elsewhere')
+    await mkdir(elsewhere)
+    await symlink(elsewhere, join(dir, 'x'))
+    expect(privateDirAt(`${dir}${sep}x${sep}..`, tmp), 'a link x, then back up from it').toBeUndefined()
+    expect(privateDirAt(`${dir}${sep}.`, tmp), 'the folder itself').toBeUndefined()
+    expect(privateDirAt(`${tmp}${sep}..${sep}tmp${sep}${dir.slice(tmp.length + 1)}`, tmp), 'the temp folder reached by going up and down').toBeUndefined()
   })
 
   it('begins with the settings, shortcuts and search engines of the profile that opened it and the light client\'s checkpoint, and nothing else', async () => {
@@ -50,6 +105,64 @@ describe('a private session\'s directory', () => {
     for (const name of ['bookmarks.json', 'history.db', 'zoom.json', 'telemetry.json', 'identity', 'grants', join('verifier', 'ipns-sequences.json')]) expect(existsSync(join(dir, name)), name).toBe(false)
   })
 
+  it('begins with the package preferences the listings name, from the profile that opened it, and no other file of the folder', async () => {
+    const kept = join(home, PACKAGE_PREFERENCES_DIR)
+    await mkdir(join(kept, 'nested'), { recursive: true })
+    await writeFile(join(kept, 'a-settings.json'), '{"values":{"x":false}}')
+    await writeFile(join(kept, 'b-settings.json'), 'x'.repeat(MAX_PREFERENCE_BYTES))
+    await writeFile(join(kept, 'unlisted.json'), 'a file no listing names is no preference')
+    await writeFile(join(kept, 'big-unlisted.json'), 'x'.repeat(MAX_PREFERENCE_BYTES + 1))
+    const dir = createPrivateDir(home, home, tmp, undefined, ['a-settings.json', 'b-settings.json', 'not-there.json'])
+    expect(await readFile(join(dir, PACKAGE_PREFERENCES_DIR, 'a-settings.json'), 'utf8')).toBe('{"values":{"x":false}}')
+    expect((await readFile(join(dir, PACKAGE_PREFERENCES_DIR, 'b-settings.json'), 'utf8')).length, 'a file at the bound is carried').toBe(MAX_PREFERENCE_BYTES)
+    expect((await readdir(join(dir, PACKAGE_PREFERENCES_DIR))).sort(), 'only the listed files, and a listed name with no file gives none').toEqual(['a-settings.json', 'b-settings.json'])
+    expect(existsSync(join(createPrivateDir(join(root, 'nowhere'), home, tmp, undefined, ['a-settings.json']), PACKAGE_PREFERENCES_DIR)), 'a profile with none gives none').toBe(false)
+    expect(existsSync(join(createPrivateDir(home, home, tmp), PACKAGE_PREFERENCES_DIR)), 'a caller that names none carries none').toBe(false)
+  })
+
+  describe('refuses the private window, rather than start without a preference the profile holds, when', () => {
+    /** The window is refused with a message that names the bound, no private directory is left, and the message holds none of the file\'s text. */
+    const refused = async (names: readonly string[], setup: (kept: string) => Promise<void>, bound: RegExp): Promise<void> => {
+      const kept = join(home, PACKAGE_PREFERENCES_DIR)
+      await mkdir(kept, { recursive: true })
+      await setup(kept)
+      let message = ''
+      try { createPrivateDir(home, home, tmp, undefined, names) } catch (error) { message = error instanceof Error ? error.message : String(error) }
+      expect(message).toMatch(bound)
+      expect(message, 'the file\'s contents are never in the message').not.toContain('SECRET-TEXT')
+      expect(await readdir(tmp), 'the half-made directory is removed').toEqual([])
+    }
+
+    it('a listed preference file is larger than the bound', () => refused(['big.json'], async (kept) => { await writeFile(join(kept, 'big.json'), `SECRET-TEXT${'x'.repeat(MAX_PREFERENCE_BYTES)}`) }, new RegExp(String(MAX_PREFERENCE_BYTES))))
+    it('more files are listed than the bound', () => refused(Array.from({ length: 33 }, (_, index) => `file-${String(index).padStart(2, '0')}.json`), async () => {}, /more than 32/))
+    it('a listed name is not a plain file name', () => refused(['../identity.json'], async () => {}, /not a plain file name/))
+    it('a listed preference is a folder', () => refused(['nested'], async (kept) => { await mkdir(join(kept, 'nested')) }, /nested is not a regular file/))
+    it.skipIf(process.platform === 'win32')('a listed preference file is a link', () => refused(['link.json'], async (kept) => {
+      await writeFile(join(home, 'identity.json'), 'SECRET-TEXT: a secret beside the folder')
+      await symlink(join(home, 'identity.json'), join(kept, 'link.json'))
+    }, /link\.json is not a regular file/))
+    it.skipIf(process.platform === 'win32')('the folder itself is a link', async () => {
+      const elsewhere = join(root, 'elsewhere')
+      await mkdir(elsewhere)
+      await writeFile(join(elsewhere, 'a.json'), 'SECRET-TEXT')
+      await symlink(elsewhere, join(home, PACKAGE_PREFERENCES_DIR))
+      let message = ''
+      try { createPrivateDir(home, home, tmp, undefined, ['a.json']) } catch (error) { message = error instanceof Error ? error.message : String(error) }
+      expect(message).toMatch(/is not a folder/)
+      expect(await readdir(tmp)).toEqual([])
+    })
+  })
+
+  it('begins with the order and state of the built-in integrations, and none of what the person installed or accepted', async () => {
+    await mkdir(join(home, 'integrations'), { recursive: true })
+    await writeFile(join(home, 'integrations', 'builtins.json'), '{"version":1,"entries":[]}')
+    for (const name of ['installed.json', 'grants.json']) await writeFile(join(home, 'integrations', name), '{"version":1}')
+    const dir = createPrivateDir(home, home, tmp)
+    expect(await readFile(join(dir, 'integrations', 'builtins.json'), 'utf8')).toBe('{"version":1,"entries":[]}')
+    expect((await readdir(join(dir, 'integrations'))).sort()).toEqual(['builtins.json'])
+    expect(existsSync(join(createPrivateDir(join(root, 'nowhere'), home, tmp), 'integrations'))).toBe(false)
+  })
+
   it('takes the settings from the opener and the checkpoint from home, when they are not the same profile', async () => {
     const opener = join(root, 'opener')
     await mkdir(opener, { recursive: true })
@@ -63,17 +176,17 @@ describe('a private session\'s directory', () => {
   })
 
   it('held to Nym, begins with a settings file that holds the tunnel, through the store\'s own version and checks, and keeps the other choices', async () => {
-    await writeFile(join(home, 'settings.json'), JSON.stringify({ version: 1, values: { 'appearance.theme': 'dark', 'network.route.proxy': '127.0.0.1:9050', 'network.tunnel.everywhere': false, 'privacy.doNotTrack': 'not a boolean', 'web3.ethServers': 'custom', 'web3.ethRpcs': 'https://mainnet.infura.io/v3/FAKE-KEY-0123456789', 'web3.ethBeacon': 'https://beacon.example.com/x' } }))
+    await writeFile(join(home, 'settings.json'), JSON.stringify({ version: 1, values: { 'appearance.theme': 'dark', 'network.route.proxy': '127.0.0.1:9050', 'network.tunnel.everywhere': false, 'privacy.doNotTrack': 'not a boolean', 'web3.ethServers': 'custom', 'web3.ethRpcs': 'https://mainnet.infura.io/v3/FAKE-KEY-0123456789', 'web3.ethBeacon': 'https://beacon.example.com/x', 'web3.gnosisServers': 'custom', 'web3.gnosisRpcs': 'https://gnosis.example.com/v1/FAKE-GNOSIS-KEY-0123456789', 'web3.gnosisBeacon': 'https://gnosis-beacon.example.com/x' } }))
     const dir = createPrivateDir(home, home, tmp, 'nym')
     const written = JSON.parse(await readFile(join(dir, 'settings.json'), 'utf8')) as { version: number, values: Record<string, unknown> }
     expect(written.version).toBe(2)
-    expect(written.values).toEqual({ 'appearance.theme': 'dark', 'network.route.proxy': '', 'network.route.kind': 'nym', 'network.tunnel.everywhere': true, 'network.nym.enabled': true, 'web3.ethServers': 'orivon', 'web3.ethRpcs': '', 'web3.ethBeacon': '' })
+    expect(written.values).toEqual({ 'appearance.theme': 'dark', 'network.route.proxy': '', 'network.route.kind': 'nym', 'network.tunnel.everywhere': true, 'network.tunnel.nodes': true, 'web3.ethServers': 'orivon', 'web3.ethRpcs': '', 'web3.ethBeacon': '', 'web3.gnosisServers': 'orivon', 'web3.gnosisRpcs': '', 'web3.gnosisBeacon': '' })
     // Orivon's Ethereum servers are asked in this window, and the person's own, with the key they may hold, are not even copied.
     expect(JSON.stringify(written)).not.toContain('FAKE-KEY')
+    expect(JSON.stringify(written)).not.toContain('FAKE-GNOSIS-KEY')
     expect(readSettingBeforeReady(join(dir, 'settings.json'), 'web3.ethServers')).toBe('orivon')
     expect(everywhereBeforeReady(join(dir, 'settings.json'))).toBe(true)
     expect(readSettingBeforeReady(join(dir, 'settings.json'), 'network.route.kind')).toBe('nym')
-    expect(readSettingBeforeReady(join(dir, 'settings.json'), 'network.nym.enabled')).toBe(true)
   })
 
   it('held to Nym, is made from nothing when the opener has no settings or only a file that cannot be used', async () => {
@@ -131,6 +244,19 @@ describe('removing a private directory', () => {
   })
 })
 
+describe('removing what is named through a link', () => {
+  it('removes nothing for a text that only reaches a private directory by dropping a segment: through a link and back, or the folder itself', async () => {
+    const dir = createPrivateDir(home, home, tmp)
+    const elsewhere = join(root, 'elsewhere')
+    await mkdir(elsewhere)
+    await symlink(elsewhere, join(dir, 'x'))
+    expect(removePrivateDir(`${dir}${sep}x${sep}..`, tmp)).toBe(false)
+    expect(removePrivateDir(`${dir}${sep}.`, tmp)).toBe(false)
+    expect(existsSync(dir)).toBe(true)
+    expect(existsSync(elsewhere)).toBe(true)
+  })
+})
+
 describe('removing a private directory after its process has ended', () => {
   it.skipIf(process.platform === 'win32')('removes it once the process is gone, with whatever was written to it meanwhile', async () => {
     const dir = createPrivateDir(home, home, tmp)
@@ -151,12 +277,29 @@ describe('removing a private directory after its process has ended', () => {
     expect(options).toMatchObject({ detached: true, stdio: 'ignore' })
   })
 
-  it('does nothing for a directory that is not a private one made here, or on Windows, and reports it', () => {
-    const spawn = vi.fn()
+  it('does nothing for a directory that is not a private one made here, or on Windows, and reports it', async () => {
+    // Each directory exists, so only the check named decides: the name, the place, the platform.
+    const spawn = vi.fn(() => ({ on: vi.fn(), unref: vi.fn() }))
     const other = join(tmp, 'not-private')
-    expect(removeAfterExit(other, 1, tmp, 'linux', spawn as never)).toBe(false)
-    expect(removeAfterExit(join(root, 'orivon-private-abcdef'), 1, tmp, 'linux', spawn as never)).toBe(false)
-    expect(removeAfterExit(join(tmp, 'orivon-private-abcdef'), 1, tmp, 'win32', spawn as never)).toBe(false)
+    await mkdir(other)
+    const elsewhere = join(root, 'orivon-private-abcdef')
+    await mkdir(elsewhere)
+    const own = createPrivateDir(home, home, tmp)
+    expect(removeAfterExit(other, 1, tmp, 'linux', spawn as never), 'another name').toBe(false)
+    expect(removeAfterExit(elsewhere, 1, tmp, 'linux', spawn as never), 'another place').toBe(false)
+    expect(removeAfterExit(own, 1, tmp, 'win32', spawn as never), 'Windows, where there is no cleaner to start').toBe(false)
+    expect(spawn).not.toHaveBeenCalled()
+  })
+
+  it.skipIf(process.platform === 'win32')('does nothing for a link in the directory\'s place, or a path through a link and back', async () => {
+    const spawn = vi.fn()
+    const elsewhere = join(root, 'elsewhere')
+    await mkdir(elsewhere)
+    await symlink(elsewhere, join(tmp, 'orivon-private-abcdef'))
+    expect(removeAfterExit(join(tmp, 'orivon-private-abcdef'), 1, tmp, 'linux', spawn as never)).toBe(false)
+    const dir = createPrivateDir(home, home, tmp)
+    await symlink(elsewhere, join(dir, 'x'))
+    expect(removeAfterExit(`${dir}/x/..`, 1, tmp, 'linux', spawn as never)).toBe(false)
     expect(spawn).not.toHaveBeenCalled()
   })
 
@@ -186,10 +329,10 @@ describe('sweeping what a crash left', () => {
   it('removes a directory whose pid was reused after a reboot, even though the probe says it is alive', async () => {
     const dir = createPrivateDir(home, home, tmp)
     // Marked in one boot (an arbitrary now/uptime pair)...
-    markPrivate(dir, 111, 1_700_000_000_000, 3600)
+    markPrivate(dir, 111, 1_700_000_000_000, 3600, 'first')
     // ...swept in a later one: the same pid now belongs to something else,
     // and process.kill(pid, 0) -- alive(111) here -- cannot tell the difference.
-    const removed = sweepPrivateDirs({ tmp, now: 1_700_100_000_000, uptimeSec: 60, isAlive: alive(111), uid: undefined })
+    const removed = sweepPrivateDirs({ tmp, now: 1_700_100_000_000, uptimeSec: 60, bootId: 'second', isAlive: alive(111), uid: undefined })
 
     expect(removed).toEqual([dir.slice(tmp.length + 1)])
     expect(existsSync(dir)).toBe(false)
@@ -202,6 +345,14 @@ describe('sweeping what a crash left', () => {
     const removed = sweepPrivateDirs({ tmp, now: 1_700_000_010_000, uptimeSec: 3610, isAlive: alive(111), uid: undefined })
 
     expect(removed).toEqual([])
+    expect(existsSync(dir)).toBe(true)
+  })
+
+  it('keeps a running session\'s directory when the computer\'s clock is set, told by the boot id', async () => {
+    const dir = createPrivateDir(home, home, tmp)
+    markPrivate(dir, 111, 1_700_000_000_000, 3600, 'first')
+
+    expect(sweepPrivateDirs({ tmp, now: 1_700_007_200_000, uptimeSec: 3610, bootId: 'first', isAlive: alive(111), uid: undefined })).toEqual([])
     expect(existsSync(dir)).toBe(true)
   })
 
@@ -242,5 +393,21 @@ describe('sweeping what a crash left', () => {
 
   it('does not throw when there is no temp directory', () => {
     expect(sweepPrivateDirs({ tmp: join(root, 'no-such-dir'), uid: undefined })).toEqual([])
+  })
+})
+
+describe('the directory a private process removes as it ends', () => {
+  const session = { isPrivate: true, dir: '/tmp/orivon-private-abcdef' }
+
+  it('is its own, whether it made it or another browser did', () => {
+    expect(privateDirToRemove(session, false)).toBe(session.dir)
+    expect(privateDirToRemove({ ...session, madeDir: session.dir }, false)).toBe(session.dir)
+  })
+
+  it('is none for a profile, and none while a restart is about to open it again', () => {
+    expect(privateDirToRemove({ isPrivate: false, dir: '/home/x' }, false)).toBeUndefined()
+    expect(privateDirToRemove(session, true)).toBeUndefined()
+    // A session that made its directory restarts into a new one.
+    expect(privateDirToRemove({ ...session, madeDir: session.dir }, true)).toBe(session.dir)
   })
 })

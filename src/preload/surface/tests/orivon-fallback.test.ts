@@ -25,6 +25,8 @@ vi.mock('electron', () => ({
 }))
 
 const { exposeOrivon } = await import('../orivon.js')
+const { SURFACE_BUILDERS } = await import('../main-world-install.js')
+const { installOrivon } = await import('../main-world-socket.js')
 
 /** `orivon.test.ts`'s own `installViaFakeMainWorld` -- only this file's "does NOT fall back" test needs it. */
 function installViaFakeMainWorld (): Record<string, unknown> {
@@ -70,8 +72,10 @@ describe('exposeOrivon -- the fail-closed fallback covers BOTH "absent" and "thr
     expect(net.udpBind).toBeUndefined()
     expect(typeof (surface.app as Record<string, unknown>).manifest).toBe('function')
     expect(typeof (surface.app as Record<string, unknown>).requestGrant).toBe('function')
+    expect(typeof (surface.site as Record<string, unknown>).manifest).toBe('function')
     expect(typeof (surface.id as Record<string, unknown>).publicKey).toBe('function')
     expect(typeof (surface.id as Record<string, unknown>).sign).toBe('function')
+    expect(typeof (surface.id as Record<string, unknown>).requestIdentity).toBe('function')
     // orivon.web.openContext (ADR-0019) needs no main-world stream wrapping
     // either -- surface/web.ts's own header -- so, like the extended fs
     // surface below, it is genuinely wired in the fallback too, not merely
@@ -123,6 +127,16 @@ describe('exposeOrivon -- the fail-closed fallback covers BOTH "absent" and "thr
     expect(net.connect).toBeUndefined()
   })
 
+  // installOrivon takes the slot the builders filled off the window in the turn that installed them: README.md's Design notes.
+  it('serialises every builder and then installOrivon, back to back', () => {
+    executeInMainWorld = vi.fn()
+
+    exposeOrivon()
+
+    const funcs = (executeInMainWorld as ReturnType<typeof vi.fn>).mock.calls.map((call) => (call[0] as { func: unknown }).func)
+    expect(funcs).toEqual([...SURFACE_BUILDERS, installOrivon])
+  })
+
   it('does NOT fall back when executeInMainWorld exists and succeeds', () => {
     installViaFakeMainWorld()
 
@@ -145,24 +159,34 @@ describe('exposeOrivon -- the fail-closed fallback covers BOTH "absent" and "thr
     const [, surface] = exposeInMainWorld.mock.calls[0] as [string, Record<string, unknown>]
     type AnyCall = (...args: unknown[]) => Promise<unknown>
     interface FallbackSurface {
-      app: { manifest: AnyCall, grants: AnyCall, requestGrant: AnyCall }
+      app: { manifest: AnyCall, grants: AnyCall, requestGrant: AnyCall, clientId: AnyCall }
+      site: { manifest: AnyCall, grants: AnyCall, requestGrant: AnyCall, isSchemeHandler: AnyCall }
       fs: { readFile: AnyCall, writeFile: AnyCall, mkdir: AnyCall, readdir: AnyCall, stat: AnyCall, rm: AnyCall, rename: AnyCall, open: AnyCall, userSelected: AnyCall }
-      id: { publicKey: AnyCall, sign: AnyCall }
+      id: { publicKey: AnyCall, sign: AnyCall, requestIdentity: AnyCall }
       secrets: { available: AnyCall, encrypt: AnyCall, decrypt: AnyCall }
-      trust: { websiteScore: AnyCall }
+      trust: { websiteScore: AnyCall, mark: AnyCall }
+      integrations: { installed: AnyCall, install: AnyCall }
       net: { lookup: AnyCall }
+      use: AnyCall
+      pay: AnyCall
+      fetch: AnyCall
       web: { openContext: AnyCall, setEmbedScript: AnyCall }
     }
-    const { app, fs, id, secrets, trust, net, web } = surface as unknown as FallbackSurface
+    const { app, site, fs, id, secrets, trust, integrations, net, use, pay, fetch, web } = surface as unknown as FallbackSurface
 
     const calls: Array<Promise<unknown>> = [
-      app.manifest(), app.grants(), app.requestGrant({ capability: 'net' }),
+      app.manifest(), app.grants(), app.requestGrant({ capability: 'net' }), app.clientId(),
+      site.manifest(), site.grants(), site.requestGrant({ capability: 'net' }), site.isSchemeHandler('web+x'),
       fs.readFile('/a'), fs.writeFile('/a', new Uint8Array()), fs.mkdir('/a'), fs.readdir('/a'),
       fs.stat('/a'), fs.rm('/a'), fs.rename('/a', '/b'), fs.open('/a', 'r'), fs.userSelected(),
-      id.publicKey({ curve: 'p256' }), id.sign({ curve: 'p256', payload: new Uint8Array() }),
+      id.publicKey({ curve: 'p256' }), id.sign({ curve: 'p256', payload: new Uint8Array() }), id.requestIdentity({ kind: 'nostr' }),
       secrets.available(), secrets.encrypt(new Uint8Array()), secrets.decrypt(new Uint8Array()),
-      trust.websiteScore('ipfs://bafy'),
+      trust.websiteScore('ipfs://bafy'), trust.mark('ipfs://bafy'),
+      integrations.installed(), integrations.install({ address: 'ipfs://bafy', sha256: 'sha256:00' }),
       net.lookup({ hostname: 'x.example' }),
+      use(['BTC_0_1']), use('BTC_0_1', { groups: ['read'] }),
+      pay({ amount: { value: '1', unit: 'USD' }, accepts: [] }),
+      fetch('vitalik.eth'),
       web.openContext('https://example.com'), web.setEmbedScript('x')
     ]
 

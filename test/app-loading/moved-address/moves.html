@@ -1,0 +1,13 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Moves its own address</title>
+<script>
+  // What a client-side router does once the page has loaded: the document stays, only its address is replaced.
+  document.documentElement.setAttribute('data-marker', 'moved')
+  history.replaceState(null, '', '/other.html')
+</script>
+</head>
+<body><h1>Moves its own address</h1></body>
+</html>

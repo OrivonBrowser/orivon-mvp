@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { checkDevGrantAbsent, DEV_GRANT_MARKER, DEV_MARKERS } from '../dev-grant-absent.mjs'
@@ -87,6 +87,14 @@ describe('checkDevGrantAbsent', () => {
     expect(result.offenders).toEqual(['out/preload/app.js'])
   })
 
+  it('scans the payload the main build wrote as JSON beside its code', () => {
+    const root = withOutput({
+      'out/main/index.js': 'fine\n',
+      'out/main/embedded/sample.json': JSON.stringify({ files: { '/host.js': DEV_GRANT_MARKER } })
+    })
+    expect(checkDevGrantAbsent(root, { build: () => {} }).offenders).toEqual(['out/main/embedded/sample.json'])
+  })
+
   it('ignores non-JS files even if they happen to contain the marker text', () => {
     const root = withOutput({
       'out/main/index.js.map': `{"sourcesContent":["... ${DEV_GRANT_MARKER} ..."]}`,
@@ -110,5 +118,22 @@ describe('checkDevGrantAbsent', () => {
       writeFileSync(join(root, 'out', 'main', 'index.js'), `${DEV_GRANT_MARKER}\n`)
     }
     expect(checkDevGrantAbsent(root, { build }).ok).toBe(false)
+  })
+})
+
+/** Every test hook the shipped sources name: what the guard has to look for. */
+function hookNames (dir: string): string[] {
+  return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
+    const full = join(dir, entry.name)
+    if (entry.isDirectory()) return entry.name === 'tests' ? [] : hookNames(full)
+    if (!/\.ts$/.test(entry.name) || /\.test(-helpers)?\.ts$/.test(entry.name)) return []
+    return readFileSync(full, 'utf8').match(/\b(?:ORIVON_TEST_[A-Z0-9_]*[A-Z0-9]|__orivonDev[A-Za-z0-9_]+)/g) ?? []
+  })
+}
+
+describe('DEV_MARKERS', () => {
+  it('lists every test hook the shipped sources name', () => {
+    const unlisted = [...new Set(hookNames(join(process.cwd(), 'src')))].filter((name) => !DEV_MARKERS.includes(name)).sort()
+    expect(unlisted).toEqual([])
   })
 })

@@ -10,7 +10,7 @@ import { readRegistry } from '../registry-runner.js'
 import { createExtensionPrefsStore } from '../extension-prefs-runner.js'
 import { takePendingInstalled } from '../runtime-installed.js'
 import { generateId } from '../../../../vendor/electron-chrome-web-store/src/browser/id.js'
-import { ALWAYS_ALLOW, ALWAYS_DENY, FIXTURE_MANIFEST, buildCrx, fakeSession, withTempDir, writeFixtureFolder } from './install-runner-fixtures.js'
+import { ALWAYS_ALLOW, ALWAYS_DENY, FIXTURE_MANIFEST, buildCrx, fakeSession, withTempDir, writeFixtureFolder, makeRsaKeyPair } from './install-runner-fixtures.js'
 
 describe('installFromFolder', () => {
   it('shows the prompt, copies the folder, loads it, and records it in the registry', async () => {
@@ -78,7 +78,7 @@ describe('installFromFolder', () => {
     })
   })
 
-  it('refuses a manifest carrying the orivon key before ever showing the prompt', async () => {
+  it('refuses a manifest whose orivon key asks for more than codes before ever showing the prompt', async () => {
     await withTempDir(async (root) => {
       const userDataPath = join(root, 'userData')
       const source = writeFixtureFolder(root, { ...FIXTURE_MANIFEST, orivon: { permissions: ['self'] } })
@@ -88,8 +88,70 @@ describe('installFromFolder', () => {
         { userDataPath, session, prompt: async () => { promptCalled = true; return true } },
         source
       )
-      expect(outcome).toEqual({ installed: false, reason: 'manifest refused: Orivon permissions are not supported yet' })
+      expect(outcome).toEqual({ installed: false, reason: 'manifest refused: Orivon permissions other than codes are not supported' })
       expect(promptCalled).toBe(false)
+    })
+  })
+
+  it('words the codes an extension asks for in the prompt and records them once the install has succeeded', async () => {
+    await withTempDir(async (root) => {
+      const userDataPath = join(root, 'userData')
+      const source = writeFixtureFolder(root, { ...FIXTURE_MANIFEST, orivon: { codes: ['ETH_NET_0_1_READONLY'] } })
+      const { session } = fakeSession()
+      const events: string[] = []
+      const codeGrants = {
+        rowsFor: (codes: readonly string[]) => { events.push(`rows ${codes.join(',')}`); return [{ code: 'ETH_NET_0_1_READONLY', words: 'Ethereum network (read)', detail: 'Answered by Helios (verified)', risk: 2 }] },
+        record: (id: string, codes: readonly string[]) => { events.push(`record ${id} ${codes.join(',')}`) },
+        forget: () => { events.push('forget') },
+        forgetKept: async () => {}
+      }
+      let said: readonly unknown[] = []
+      const outcome = await installFromFolder({ userDataPath, session, codeGrants, prompt: async (description) => { events.push('prompt'); said = description.rows?.uses ?? []; return true } }, source)
+      expect(outcome.installed).toBe(true)
+      if (!outcome.installed) return
+      expect(said).toEqual([{ code: 'ETH_NET_0_1_READONLY', words: 'Ethereum network (read)', detail: 'Answered by Helios (verified)', risk: 2 }])
+      expect(events).toEqual(['rows ETH_NET_0_1_READONLY', 'prompt', `record ${outcome.entry.id} ETH_NET_0_1_READONLY`])
+    })
+  })
+
+  it('forgets the codes an extension held when it is removed', async () => {
+    await withTempDir(async (root) => {
+      const userDataPath = join(root, 'userData')
+      const { session } = fakeSession()
+      const forgotten: string[] = []
+      const codeGrants = { rowsFor: () => [], record: () => {}, forget: (id: string) => { forgotten.push(id) }, forgetKept: async () => {} }
+      const source = writeFixtureFolder(root, { ...FIXTURE_MANIFEST, orivon: { codes: ['ETH_NET_0_1_READONLY'] } })
+      const installed = await installFromFolder({ userDataPath, session, codeGrants, prompt: ALWAYS_ALLOW }, source)
+      if (!installed.installed) throw new Error('install failed')
+      await uninstall({ userDataPath, session, codeGrants, prompt: ALWAYS_ALLOW }, installed.entry.id)
+      expect(forgotten).toEqual([installed.entry.id])
+    })
+  })
+
+  it('lets go of what the extension kept in the node, after its grants, so a reinstall under the same id finds none of it', async () => {
+    await withTempDir(async (root) => {
+      const userDataPath = join(root, 'userData')
+      const { session } = fakeSession()
+      const events: string[] = []
+      const codeGrants = { rowsFor: () => [], record: () => {}, forget: (id: string) => { events.push(`forget ${id}`) }, forgetKept: async (id: string) => { events.push(`kept ${id}`) } }
+      const source = writeFixtureFolder(root, { ...FIXTURE_MANIFEST, orivon: { codes: ['ETH_NET_0_1_READONLY'] } })
+      const installed = await installFromFolder({ userDataPath, session, codeGrants, prompt: ALWAYS_ALLOW }, source)
+      if (!installed.installed) throw new Error('install failed')
+      await uninstall({ userDataPath, session, codeGrants, prompt: ALWAYS_ALLOW }, installed.entry.id)
+      expect(events).toEqual([`forget ${installed.entry.id}`, `kept ${installed.entry.id}`])
+      expect(readRegistry(userDataPath)).toEqual([])
+    })
+  })
+
+  it('records no code grant when the person declines the prompt', async () => {
+    await withTempDir(async (root) => {
+      const { session } = fakeSession()
+      const recorded: string[] = []
+      const codeGrants = { rowsFor: () => [], record: (id: string) => { recorded.push(id) }, forget: () => {}, forgetKept: async () => {} }
+      const asking = writeFixtureFolder(root, { ...FIXTURE_MANIFEST, orivon: { codes: ['ETH_NET_0_1_READONLY'] } })
+      const declined = await installFromFolder({ userDataPath: join(root, 'userData'), session, codeGrants, prompt: ALWAYS_DENY }, asking)
+      expect(declined.installed).toBe(false)
+      expect(recorded).toEqual([])
     })
   })
 
@@ -284,6 +346,41 @@ describe('installFromFolder', () => {
 
 // Symlink refusal is tested directly against `writeFolderCopy` in
 // unpack-runner.test.ts, which is where that check now lives.
+
+describe('a reload after the manifest gains a key', () => {
+  const keyed = (): string => makeRsaKeyPair().publicKey.toString('base64')
+
+  it('leaves only the new copy running, and forgets the id it replaced', async () => {
+    await withTempDir(async (root) => {
+      const userDataPath = join(root, 'userData')
+      const { session, loaded } = fakeSession()
+      const prefs = createExtensionPrefsStore(userDataPath)
+      const source = writeFixtureFolder(root, FIXTURE_MANIFEST)
+      const first = await installFromFolder({ userDataPath, session, prompt: ALWAYS_ALLOW, prefs }, source)
+      if (!first.installed) throw new Error(first.reason)
+      writeFixtureFolder(root, { ...FIXTURE_MANIFEST, key: keyed() })
+      const second = await installFromFolder({ userDataPath, session, prompt: ALWAYS_ALLOW, prefs }, source)
+      if (!second.installed) throw new Error(second.reason)
+      expect([...loaded.keys()]).toEqual([second.entry.id])
+      expect(prefs.get(first.entry.id).pinned).toBeNull()
+      expect(readRegistry(userDataPath).map((entry) => entry.id)).toEqual([second.entry.id])
+    })
+  })
+
+  it('brings the old copy back when the new one fails to load', async () => {
+    await withTempDir(async (root) => {
+      const userDataPath = join(root, 'userData')
+      const { session, loaded, setFailNextLoad } = fakeSession()
+      const source = writeFixtureFolder(root, FIXTURE_MANIFEST)
+      const first = await installFromFolder({ userDataPath, session, prompt: ALWAYS_ALLOW }, source)
+      if (!first.installed) throw new Error(first.reason)
+      writeFixtureFolder(root, { ...FIXTURE_MANIFEST, key: keyed() })
+      setFailNextLoad(new Error('boom'))
+      await expect(installFromFolder({ userDataPath, session, prompt: ALWAYS_ALLOW }, source)).rejects.toThrow('boom')
+      expect([...loaded.keys()]).toEqual([first.entry.id])
+    })
+  })
+})
 
 describe('installFromFile', () => {
   it('installs a .zip with no signature, slotted by the file\'s own bytes', async () => {

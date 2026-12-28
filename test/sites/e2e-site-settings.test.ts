@@ -179,10 +179,10 @@ it('shows an answer in the popover, changes it there, lists it in Settings, forg
     await stubDialogs(app)
     const view = await visit(app, chrome, `${origins.a}/`)
 
-    // The key shows on an ordinary site that has asked for nothing, and the popover says so.
+    // The key shows on an ordinary site that holds no permission, and the popover says so.
     expect(await waitFor(async () => (await chrome.getAttribute('#site-permissions-btn', 'hidden')) === null)).toBe(true)
     let popup = await openInfo(app, chrome)
-    expect(await textOf(popup, '.permissions .empty-state')).toEqual(['This site has not asked for anything.'])
+    expect(await textOf(popup, '.permissions .empty-state')).toEqual(['No permissions are set for this site.'])
     expect(await rowsOf(popup)).toEqual([])
     expect(await textOf(popup, '.add-permission')).toEqual(['Add a permission…'])
     expect(await popup.locator('.nav-row:has(span:text-is("Site settings"))').count()).toBe(1)
@@ -364,7 +364,7 @@ it('sets a kind the site never asked about from "Add a permission", lists it in 
     await option.waitFor()
     expect(await textOf(settings, '.clear-option >> text=Site settings and permissions')).toBeTruthy()
     expect(await option.locator('input').isChecked()).toBe(false)
-    expect(await textOf(settings, '.clear-option .muted')).toContain('Forgets what you allowed or blocked for each site.')
+    expect(await textOf(settings, '.clear-option .muted')).toContain('Forgets what you allowed or blocked for each site, what sites may use from the browser, which sites are connected to your wallet or switched off from it, and the separate addresses they were given.')
     await settings.locator('.clear-history input').uncheck()
     await shootBoth(app, 'settings-clear-data', settings, '#row-clear-data')
     // Unticked: clearing something else leaves the answer.

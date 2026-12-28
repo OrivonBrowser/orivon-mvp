@@ -5,7 +5,8 @@
 // level. The provider is a plain static server, as a static build of
 // web3-score-manager is (docs/architecture/web3-score-provider.md), and
 // every request it receives is checked to carry a bucket, never the
-// identity itself.
+// identity itself (a bucket of a source Orivon ships is one: the browser asks how the
+// provider rates the reader a file came through).
 //
 // The pages are loopback origins in developer mode, whose served DDOC tree
 // stands in for an installed app's pin (src/main/dev/local-ddoc.ts).
@@ -17,7 +18,7 @@ import type { ElectronApplication } from 'playwright'
 import { assertNoElectronSurvivors, launchElectron, DEFAULT_ACTION_TIMEOUT_MS } from '../support/launch-electron.mjs'
 import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, closeElectronApp, navigateToFixture, runPhase } from '../support/e2e-helpers.js'
 import { findChrome, popoverShown, waitFor } from '../support/smoke-helpers.mjs'
-import { bucketFile, bucketOf, listen, readMarkCard, readScore, startSite } from './score-provider-support.js'
+import { bucketFile, bucketOf, listen, namesNoPage, readMarkCard, readScore, shippedSourceBuckets, startSite } from './score-provider-support.js'
 
 const SCORED = 'sha256:' + '1a'.repeat(32)
 const UNSCORED = 'sha256:' + '2b'.repeat(32)
@@ -123,7 +124,8 @@ it('the provider chosen in Settings judges a checked page, is named wherever its
       check('"How scores work" opens the official docs at the .eth name in a new tab', docsOpened && !(await popoverShown(app, 'overlay=web3-score')))
 
       const leaked = asked.filter((url) => [SCORED, UNSCORED, SLOW].some((id) => url.includes(id.slice(7))))
-      check(`the provider was asked only for its description and buckets (${asked.join(', ')})`, leaked.length === 0 && asked.every((url) => /^\/score\/(provider\.json|website\/[0-9a-f]{2}\.json)$/.test(url)))
+      const sourceBuckets = await shippedSourceBuckets()
+      check(`the provider was asked only for its description and buckets (${asked.join(', ')})`, leaked.length === 0 && asked.every((url) => namesNoPage(url, sourceBuckets)))
       expect([judged.level, plain.level, late.level, leaked.length]).toEqual(['3', '2', '4', 0])
     } finally {
       if (app !== undefined) await closeElectronApp(app)

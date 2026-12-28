@@ -23,6 +23,10 @@
  * scans. ORIVON_FORCE_BUILD=1 builds anyway.
  */
 import { buildOrReuse } from './build-reuse.mjs'
+import { fetchBundledExtensions } from './fetch-bundled-extensions.mjs'
+
+// A pre-installed package carries the `.crx` of each extension this fetches, and a build fails naming the fetch when one is missing, so the fetch runs here, before the build.
+for (const failure of await fetchBundledExtensions()) console.error(`[build] ${failure}`)
 
 const env = { ...process.env }
 delete env.ORIVON_ENABLE_DEV_GRANT

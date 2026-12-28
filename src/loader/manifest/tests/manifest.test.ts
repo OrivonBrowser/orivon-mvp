@@ -256,7 +256,8 @@ describe('version -- must be orderable semver', () => {
     '0.1.0',
     '1.2.3',
     '1.2.3-beta.1',
-    '1.2.3+build.7', // build metadata stripped, not part of ordering
+    '1.2.3+build.7', // build metadata is not part of the ordering
+    '1.2.3-rc.1+sha.abc-1', // dot-separated [0-9A-Za-z-] identifiers
     '1.2' // trailing components default to zero; still orderable
   ])('accepts %s', (version) => {
     expect(parseManifest(minimal({ version })).ok).toBe(true)
@@ -266,7 +267,11 @@ describe('version -- must be orderable semver', () => {
     ['a bare "v" prefix', 'v1.2.3'],
     ['a non-numeric release component', '1.x.0'],
     ['an empty prerelease identifier', '1.2.3-'],
-    ['not a version at all', 'not-a-version']
+    ['not a version at all', 'not-a-version'],
+    ['build metadata that reads as another claim', '1+ · No permissions'],
+    ['build metadata of invisible characters', `1.2.3+${'⠀'.repeat(40)}`],
+    ['an empty build identifier', '1.2.3+'],
+    ['a build part with a space', '2.0.0+audited by Attila']
   ])('rejects a version that cannot be ordered (%s: %s)', (_label, version) => {
     const result = parseManifest(minimal({ version }))
     expect(result.ok).toBe(false)
@@ -286,8 +291,8 @@ describe('version -- must be orderable semver', () => {
   // trims before parsing, so '1.2.3\n' and '1.2.3' compare EQUAL despite
   // being different strings -- exactly the "two spellings of one thing"
   // ambiguity this file refuses everywhere else. Build metadata (after '+')
-  // is never examined by compareVersions, so it is unvalidated free text
-  // that reaches the grant prompt.
+  // is held to dot-separated [0-9A-Za-z-] identifiers, so it cannot carry
+  // free text into the grant prompt or the Web3sites row.
   it('rejects a trailing newline -- two spellings that compare equal must not both be accepted', () => {
     // '\n' is itself a C0 control character, so this trips the unsafe-char
     // check before the dedicated whitespace check ever runs -- both are
@@ -498,7 +503,7 @@ describe('id and name -- self-asserted, still bounded', () => {
     expect(reason(parseManifest(minimal({ name: 'Safe App \u202egpj.exe' })))).toMatch(/unsafe/)
   })
 
-  it('rejects a zero-width character in id -- would render identically to another id (T18)', () => {
+  it('rejects a zero-width character in id -- would render identically to another id', () => {
     expect(reason(parseManifest(minimal({ id: 'app.orivon.\u200btorrent' })))).toMatch(/unsafe/)
   })
 
@@ -535,8 +540,8 @@ describe('id and name -- self-asserted, still bounded', () => {
   })
 
   // Minor finding 8 -- an unpaired UTF-16 surrogate in id encodes
-  // inconsistently across storage and display, a risk for the T18
-  // collision-surfacing requirement. Taken here per pr-29.md's own
+  // inconsistently across storage and display, a risk for the package-name
+  // hold. Taken here per pr-29.md's own
   // conditional ("take it if you are already touching the id checks for
   // finding 1") -- finding 1 already reworked this exact validation.
   it('rejects an unpaired high surrogate in id', () => {
@@ -721,5 +726,26 @@ describe('absurd sizes and deeply nested junk', () => {
 
   it('rejects text that is not JSON at all', () => {
     expect(reason(parseManifest('{not json'))).toMatch(/not valid JSON/)
+  })
+})
+
+describe('a name that is both a file and a folder', () => {
+  it.each([
+    ['two assets', { assets: ['docs', 'docs/intro.html'] }],
+    ['two assets, the folder first', { assets: ['docs/intro.html', 'docs'] }],
+    ['the entry and an asset', { entry: 'docs', assets: ['docs/a/b.js'] }],
+    ['a folder the manifest itself lives in', { assets: ['.well-known'] }],
+    ['two spellings of one name', { assets: ['Docs', 'docs/intro.html'] }]
+  ])('refuses %s', (_name, extra) => {
+    expect(reason(parseManifest(minimal(extra)))).toMatch(/both as a file and as a folder/)
+  })
+
+  it('reads back an installed bundle whose names differ only in case, as this disk holds them', () => {
+    expect(parseManifest(minimal({ assets: ['Docs', 'docs/intro.html'] }), { pinned: true }).ok).toBe(true)
+    expect(reason(parseManifest(minimal({ assets: ['docs', 'docs/intro.html'] }), { pinned: true }))).toMatch(/both as a file and as a folder/)
+  })
+
+  it('accepts names that only begin alike', () => {
+    expect(parseManifest(minimal({ assets: ['docs.html', 'docs-old/a.js', 'docs2/intro.html'] })).ok).toBe(true)
   })
 })

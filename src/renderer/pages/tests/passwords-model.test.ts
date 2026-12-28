@@ -94,12 +94,16 @@ describe('transferNotice', () => {
     expect(transferNotice({ kind: 'imported', added: 0, updated: 0, unchanged: 1, skipped: 0 })?.text).toBe('Imported 0 passwords. 1 was already saved.')
   })
 
+  it('says which passwords an export had to leave out', () => {
+    expect(transferNotice({ kind: 'exported', count: 2, unreadable: 1 })).toEqual({ tone: 'warn', text: 'Exported 2 passwords to a file anyone can read. 1 password could not be read from your system keyring and is not in the file. Delete the file when you are done.' })
+  })
+
   it('warns that an export is a file anyone can read', () => {
     expect(transferNotice({ kind: 'exported', count: 42 })).toEqual({ tone: 'warn', text: 'Exported 42 passwords to a file anyone can read. Delete it when you are done.' })
   })
 
   it('explains a failure in words, and has words for one it does not know', () => {
-    for (const reason of ['unavailable', 'too-large', 'unreadable', 'not-passwords', 'not-written']) expect(transferNotice({ kind: 'failed', reason })).toMatchObject({ tone: 'error', text: expect.stringMatching(/\.$/) })
+    for (const reason of ['unavailable', 'too-large', 'unreadable', 'not-passwords', 'not-written', 'part-written']) expect(transferNotice({ kind: 'failed', reason })).toMatchObject({ tone: 'error', text: expect.stringMatching(/\.$/) })
     expect(transferNotice({ kind: 'failed', reason: 'other' })?.text).toBe('That did not work.')
   })
 })

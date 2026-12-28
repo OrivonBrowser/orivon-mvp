@@ -4,10 +4,9 @@
 // made a TLS session with.
 import { afterAll, expect, it } from 'vitest'
 import type { ElectronApplication, Page } from 'playwright'
-import { assertNoElectronSurvivors, launchElectron, DEFAULT_ACTION_TIMEOUT_MS } from '../support/launch-electron.mjs'
-import { HERMETIC_RESOLVER, waitFor } from '../support/smoke-helpers.mjs'
+import { assertNoElectronSurvivors, DEFAULT_ACTION_TIMEOUT_MS } from '../support/launch-electron.mjs'
 import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, closeElectronApp, navigateToFixture, runPhase } from '../support/e2e-helpers.js'
-import { startFixtureGateway } from '../apps/ipfs-gateway/gateway.mjs'
+import { launchPhase, startRig } from './app-update-support.js'
 
 const TEST_TIMEOUT_MS = ADDRESS_BAR_STABLE_TIMEOUT_MS * 2 + DEFAULT_ACTION_TIMEOUT_MS * 6 + APP_CLOSE_RACE_MS + 90_000
 
@@ -57,24 +56,12 @@ it('loads every file a page requests at once from .eth names that no tab has ope
   await runPhase('eth-subresource-first-name', async (check) => {
     const sites: Record<string, Record<string, string | Uint8Array>> = { host: { 'index.html': hostPage() } }
     for (const name of NAMES) sites[name] = { 'p.png': PIXEL, 's.css': `body{--${name}:yes}`, 's.js': `window.loaded_${name} = "yes"`, 'data.txt': 'pic-data' }
-    const gateway = await startFixtureGateway(sites)
+    const rig = await startRig(sites, {})
     let app: ElectronApplication | undefined
     try {
-      const fixtures: Record<string, string> = { 'host.eth': `ipfs://${gateway.roots['host']!}` }
-      for (const name of NAMES) fixtures[`${name}.eth`] = `ipfs://${gateway.roots[name]!}`
-      app = await launchElectron({
-        appPath: '.',
-        args: [HERMETIC_RESOLVER],
-        env: {
-          ORIVON_TEST_ETH_FIXTURES: JSON.stringify(fixtures),
-          ORIVON_TEST_IPFS_GATEWAYS: gateway.url,
-          ORIVON_TEST_DOH: `${gateway.url}/dns-query`
-        }
-      })
+      // launchPhase waits for the verifier host to listen, and throws when it never does.
+      app = await launchPhase(rig, { names: { 'host.eth': 'host', ...Object.fromEntries(NAMES.map((name) => [`${name}.eth`, name])) } })
       const running = app
-      const listening = await waitFor(async () => await running.evaluate(() => { const seam = (globalThis as { __orivonDevEthFixtures?: { listening: boolean, start?: () => void } }).__orivonDevEthFixtures; seam?.start?.(); return seam?.listening === true }), 20_000)
-      check('the verifier host is listening', listening)
-      if (!listening) throw new Error('the verifier host never reported listening')
       const view = await navigateToFixture(running, 'https://host.eth/', 'first name host')
       const got = await readOutcome(view)
       check(`every name's stylesheet loads and applies (${JSON.stringify(got.css)})`, got.css.length === NAMES.length)
@@ -83,7 +70,7 @@ it('loads every file a page requests at once from .eth names that no tab has ope
       check(`every fetch is answered (${JSON.stringify(got.fetches)})`, got.fetches.length === NAMES.length * 2 && got.fetches.every((type) => type === 'opaque'))
     } finally {
       if (app !== undefined) await closeElectronApp(app)
-      await gateway.close()
+      await rig.close()
     }
   })
 }, TEST_TIMEOUT_MS)

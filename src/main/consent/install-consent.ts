@@ -11,24 +11,39 @@
 
 import { patternSetFromCapabilities } from '../../broker/policy/manifest-patterns.js'
 import type { Broker } from '../../broker/broker-contracts.js'
+import type { CodeGrantAnswer, CodeGrantPlan } from '../../broker/use-contracts.js'
 import type { CapabilityKind, Manifest } from '../../contracts/index.js'
 import { grantChangedCapabilities } from './grant-changed-capabilities.js'
 import { offeredCapabilities } from './install-consent-panel.js'
 import type { DialogCaller } from './request-grant.js'
 
+/** What the person allowed of a question that also asked about codes: the capabilities, and the groups of the codes of `codes` (the plan the question was put with). */
+export interface InstallChoice {
+  readonly capabilities: readonly CapabilityKind[]
+  readonly codes: CodeGrantAnswer['groups']
+}
+
+/** The capabilities alone, for a question that asked about nothing else, or the capabilities with the code groups. */
+export type InstallAnswer = readonly CapabilityKind[] | InstallChoice
+
+/** The answer read as a choice: a bare list is the capabilities, with no code group. */
+export const installChoiceOf = (answer: InstallAnswer): InstallChoice => 'capabilities' in answer ? answer : { capabilities: answer, codes: [] }
+
 /**
  * The first-visit question: asks about exactly `capabilities` -- already narrowed to what is outstanding (neither held
- * nor declined) -- and resolves the SUBSET the person allowed, which may be all of it, part of it or none. `null` is any
- * way out that is not an answer (Escape, a closed tab, a navigation): nothing is decided and nothing is recorded.
- * `requestInstallConsent` trusts nothing about the answer beyond "some subset of what it was given": it filters the
- * answer back down to `capabilities`, and every grant it leads to is re-bounded by `decideGrantRequest` regardless.
+ * nor declined) -- and, when `codes` is given, about the groups of the codes of that plan (`broker.use.plan`, narrowed
+ * to what is still to be asked). It resolves the SUBSET the person allowed, which may be all of it, part of it or none.
+ * `null` is any way out that is not an answer (Escape, a closed tab, a navigation): nothing is decided and nothing is
+ * recorded. `requestInstallConsent` trusts nothing about the answer beyond "some subset of what it was given": it filters
+ * the answer back down to `capabilities`, and every grant it leads to is re-bounded by `decideGrantRequest` regardless.
  */
 export type InstallConsentPrompt = (
   origin: string,
   manifest: Manifest,
   capabilities: readonly CapabilityKind[],
-  caller?: DialogCaller
-) => Promise<readonly CapabilityKind[] | null>
+  caller?: DialogCaller,
+  codes?: CodeGrantPlan
+) => Promise<InstallAnswer | null>
 
 /**
  * What the question came to: `granted` (something was allowed), `declined` (the person said no, now
@@ -84,7 +99,7 @@ export async function requestInstallConsent (
 
   if (consent === undefined) return 'not-asked' // no prompt wired -- fail closed, same stance request-grant.ts takes
 
-  let answered: readonly CapabilityKind[] | null
+  let answered: InstallAnswer | null
   try {
     answered = caller === undefined ? await consent(origin, manifest, outstanding) : await consent(origin, manifest, outstanding, caller)
   } catch (error) {
@@ -97,7 +112,7 @@ export async function requestInstallConsent (
   if (answered === null || (caller !== undefined && !caller.stillOn(origin))) return 'left'
 
   // Filtered back down to `outstanding`, so a broken prompt fails toward asking again, never toward granting something nobody was shown.
-  const chosen = answered
+  const chosen = installChoiceOf(answered).capabilities
   const accepted = outstanding.filter((capability) => chosen.includes(capability))
   const refused = outstanding.filter((capability) => !accepted.includes(capability))
 

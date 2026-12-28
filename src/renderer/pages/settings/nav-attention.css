@@ -1,0 +1,2 @@
+/* The warning-coloured dot at the end of a section's line in the sidebar, when something in the section needs the person. */
+.nav-item .dot { width: 8px; height: 8px; flex: none; margin-left: auto; border-radius: 50%; background: var(--wwarn-mark); }

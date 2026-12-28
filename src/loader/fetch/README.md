@@ -1,15 +1,15 @@
 # `src/loader/fetch/`: turning a hint into a validated bundle
 
 **What lives here.** `bundle.ts` (`fetchBundle`, the orchestration), `asset.ts` (the one-asset
-fetch and the bounded pool), `budget.ts` (the `Fetch` type, byte cap and idle deadline),
+fetch and the bundle's bounded pool), `bounded.ts` (the bounded pool itself, which the installed apps' restore runs through too), `budget.ts` (the `Fetch` type, byte cap and idle deadline),
 `install-origin.ts` (T12/A46's public-unicast guard), `verifier-origin.ts` (the hosts a protocol
 serves, exempt from that guard and given a longer idle deadline), `content-root.ts` (the root-CID
-request header, and the other headers shared with the verifier), `own-site-request.ts` (whether the browser's Fetch Metadata says a request for a site's host is the site's own, which the verifier's server and the shell's session both ask), `own-read.ts` (the secret that marks the main process's own reads of a host the verifier serves, so the verifier never hands one to the handler of an app served at that name), `update-check.ts` (the update-check interval and conditional-request validators),
+request header, and the other headers shared with the verifier: the mark and run secret by which the main process names a page's partition on its own reads, and the header on every page the verifier writes itself), `own-site-request.ts` (whether the browser's Fetch Metadata says a request for a site's host is the site's own, which the verifier's server and the shell's session both ask), `own-read.ts` (the secret that marks the main process's own reads of a host the verifier serves, so the verifier never hands one to the handler of an app served at that name), `update-check.ts` (the update-check interval and conditional-request validators),
 `undeclared-assets.ts` (warning about subresources the manifest doesn't declare), `read-order.ts` (the order the declared files are downloaded in), `page-reads.ts` (whether a live app's pages are still reading) and
 `manifest-at-root.ts` (the manifest of the content a root CID names, and nothing else of the bundle; a 404 means "no manifest" only when it echoes that root in the root header, because a name pointing at no content answers 404 too).
 
-**What it depends on.** [`../../contracts/`](../../contracts/), [`../manifest/`](../manifest/)
-and [`../ddoc-declaration.ts`](../ddoc-declaration.ts). Value imports run one way into
+**What it depends on.** [`../../contracts/`](../../contracts/), [`../manifest/`](../manifest/),
+[`../ddoc-declaration.ts`](../ddoc-declaration.ts) and [`../library-modules.ts`](../library-modules.ts). Value imports run one way into
 [`../cache/`](../cache/) (`bundle.ts` reads `LoaderStorage`'s type); `cache/install.ts` imports
 `undeclared-assets.ts` back, so the two folders depend on each other in both directions at this
 one seam.
@@ -55,7 +55,12 @@ four large files left the page two. A file's size is not known before it is aske
 files alone. Once the app has been served live and its pages have waited on no file for `PAGE_QUIET_MS`
 ([`page-reads.ts`](page-reads.ts)), the download asks for `FETCH_CONCURRENCY`, so an app of many small files is not
 held to half its speed. It holds to two before Allow too: what is in flight when the tab reloads as the app stays in
-flight. Two and the quiet time are *provisional*: measurements of real apps would settle them. An ordinary host is
+flight. A download of an app that is being served live to a page asks for nothing until that page has begun its first
+read (`PageReads.began`): a read of the download that starts before it holds a connection, and with a source that reads
+a large file's blocks in parallel the page's own files then wait for it; once the page has read, the reads of the
+download give way to its own. It stops waiting when the app's serving ends (`endLive`), when the caller leaves, or after
+`PAGE_FIRST_READ_MS`, since a page that has not read by then is not coming. One app's page never holds another app's
+download: each origin has its own. Two, the quiet time and `PAGE_FIRST_READ_MS` are *provisional*: measurements of real apps would settle them. An ordinary host is
 downloaded from as always, and no mark is sent to it. The report's `the download of ... beside its page took` line says
 how long each took.
 
@@ -91,3 +96,13 @@ only while the pin still holds it. **What this assumes of a publisher:** every r
 the manifest, at least its `version`; files changed under a byte-identical manifest are not
 picked up (A236). A cache that fails verification at start forgets its record, so the next visit
 checks, and heals, in full.
+
+**A declared library module the computer holds is staged from the held copy, when the site may be told it was not asked.**
+`asset.ts`'s `stageHeldModule` stages a link to the shared file instead of requesting the module, reads it back, and accepts it
+only when its bytes hash to the manifest's declared hash, in the same pass that hashes its leaf; anything else is fetched like any
+other file. `fetchBundle` is given the shared copies only for a site that is kept or has been answered
+(`../library-modules.ts`'s `librariesForKept`, and `Loader.fetchForInstall`'s `answered`): before that, a module that goes
+unrequested would tell the site what this computer holds ([`src/main/libraries/`](../../main/libraries/README.md)).
+A module staged this way is a declared file like any other for [`read-order.ts`](read-order.ts): it is taken in its turn (earlier when a page
+names it), it is WebAssembly and so never read for names, and the entry is still read alone before any module is staged. Nothing is
+downloaded for it, so it draws nothing from the download byte budget; its size still counts towards the bundle's limits.

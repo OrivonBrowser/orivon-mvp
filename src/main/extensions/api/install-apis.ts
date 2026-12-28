@@ -4,8 +4,8 @@
 // that starts first and calls it would find none.
 import { webContents } from 'electron'
 import type { Session } from 'electron'
-import type { ElectronChromeExtensions } from 'orivon:crx-extensions'
-import { setPermissionCheck } from 'orivon:crx-extensions-router'
+import type { ExtensionPlatform } from '../../extension-platform/platform.js'
+import { setExtensionPolicy } from '../../extension-platform/policy.js'
 import type { SubsystemContext } from '../../registry.js'
 import { hostForSession, isVisibleExtensionTab, shellServices, whenShellServices } from '../extension-host.js'
 import { createBaseManifestCache, setBaseManifestSource } from '../base-manifest-source.js'
@@ -19,7 +19,7 @@ import { installExtensionApis, type ExtensionApiDeps } from './api-context.js'
 import { EXTENSION_APIS, PROFILE_EXTENSION_APIS } from './api-registry.js'
 
 export interface InstallApisOptions {
-  readonly host: ElectronChromeExtensions
+  readonly host: ExtensionPlatform
   readonly session: Session
   readonly userDataPath: string
   readonly ctx: SubsystemContext
@@ -62,15 +62,15 @@ export function installApis (options: InstallApisOptions): PermissionHeld {
       return (base as { permissions?: string[] } | undefined)?.permissions
     },
     prefs
-  }, setPermissionCheck)
+  }, (check) => { setExtensionPolicy({ holds: check }) })
   installExtensionApis(dependenciesOf(options, held), EXTENSION_APIS)
   return held
 }
 
 /**
- * The APIs of the library instance of a profile session. The permission check and the base manifests are the process's, set by
+ * The APIs of the platform of a profile session. The permission check and the base manifests are the process's, set by
  * `installApis` (they answer by extension id, and the profile session holds the same extensions), so only the handlers go on the
- * instance's own router.
+ * platform's own router.
  */
 export function installProfileApis (options: InstallApisOptions, held: PermissionHeld): void {
   installExtensionApis(dependenciesOf(options, held), PROFILE_EXTENSION_APIS)

@@ -31,10 +31,10 @@ on:
   pull_request:
     paths:
       - .github/workflows/eth-canary.yml
-      - test/web3/e2e-eth-live.test.ts
+      - src/packages/helios/e2e/e2e-eth-live.test.ts
       - scripts/ci/eth-canary*.mjs
       - scripts/ci/install-package.mjs
-      - src/main/verifier/tests/live-default-servers.test.ts
+      - src/packages/helios/integration/tests/live-default-servers.test.ts
 
 concurrency:
   group: eth-canary-${{ github.event.pull_request.number || github.run_id }}
@@ -72,7 +72,7 @@ jobs:
           ORIVON_LIVE_ETH: '1'
           NO_COLOR: '1'
         run: |
-          npx vitest run src/main/verifier/tests/live-default-servers.test.ts 2>&1 | tee servers.log
+          npx vitest run src/packages/helios/integration/tests/live-default-servers.test.ts 2>&1 | tee servers.log
           grep -E '^ +Tests +[0-9]+ passed \([0-9]+\)' servers.log
 
   source:

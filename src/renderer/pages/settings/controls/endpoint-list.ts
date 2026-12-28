@@ -1,7 +1,7 @@
 // The list of Ethereum server addresses a setting holds, one a line, drawn with its keys hidden: the same control as the sites
 // list (`host-list.ts`) with the model of an address (`endpoint-list-model.ts`).
 import type { SettingKey } from '../../../../main/settings/schema.js'
-import type { ServerKind } from '../../../../protocols/verifier-host/light-client/server-address.js'
+import type { ServerKind } from '../../../../protocols/servers/server-address.js'
 import type { Control } from '../model.js'
 import { hostListControl } from './host-list.js'
 import { addEndpoint, joinEndpoints, PROBLEM_SAVE, removeEndpoint, shownEndpoint, splitEndpoints } from './endpoint-list-model.js'

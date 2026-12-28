@@ -56,7 +56,7 @@ describe('createReconsentPrompt', () => {
 
     expect(specOf()).toMatchObject({
       title: ORIGIN,
-      message: 'This app has been updated.',
+      message: 'This Web3site has been updated.',
       detail: expect.stringContaining('Its code has changed. What it is allowed to do has not.')
     })
   })
@@ -147,17 +147,90 @@ describe('createCapabilityPrompt', () => {
 
     expect(specOf()).toMatchObject({
       title: ORIGIN,
-      message: 'This app wants to do more than you already allowed:',
+      message: 'This Web3site wants to do more than you already allowed:',
       detail: expect.stringContaining('Store files in a private folder')
     })
   })
 
-  it('ADR-0037: an injected levelOverrideFor returning 4 keeps the plain style even for an unlimited request -- this is the widening prompt, and the override still applies to it', async () => {
-    askQuestion.mockResolvedValueOnce({ response: 1, checkboxChecked: false })
+  // The widening question is about files no provider has judged: what the shield shows describes the files pinned now, so its
+  // Level 4 never softens a row here, and a provider's warning about the site still leads the question.
+  describe('the score of the pinned files', () => {
+    const LEVEL_4 = async (): Promise<{ level: 4, badge: { level: 4, by: string } }> => ({ level: 4, badge: { level: 4, by: 'Kann' } })
+    const UNLIMITED = { 'https.connect': ['*:*'] } as const
 
-    await createCapabilityPrompt((origin) => origin === ORIGIN ? 4 : undefined)(ORIGIN, MANIFEST, { 'https.connect': ['*:*'] })
+    it('does not soften an unlimited request, and draws no badge for files nobody judged', async () => {
+      askQuestion.mockResolvedValueOnce({ response: 1, checkboxChecked: false })
 
-    expect(specOf()).toMatchObject({ warning: false })
+      await createCapabilityPrompt(LEVEL_4)(ORIGIN, MANIFEST, UNLIMITED)
+
+      expect(specOf()).toMatchObject({ warning: true, risk: 'high', doublePress: [0] })
+      expect(specOf()).not.toHaveProperty('badge')
+    })
+
+    it('draws a provider\'s warning about the site as a fact line', async () => {
+      askQuestion.mockResolvedValueOnce({ response: 1, checkboxChecked: false })
+
+      await createCapabilityPrompt(async () => ({ level: undefined, badge: undefined, warnings: [{ by: 'Kann', kind: 'phishing' }] }))(ORIGIN, MANIFEST, { fs: [] })
+
+      expect(specOf()).toMatchObject({ facts: [expect.stringContaining('Warning from Kann')] })
+    })
+
+    it('softens for a developer override alone, and says so', async () => {
+      askQuestion.mockResolvedValueOnce({ response: 1, checkboxChecked: false })
+
+      await createCapabilityPrompt(undefined, (origin) => origin === ORIGIN ? 4 : undefined)(ORIGIN, MANIFEST, UNLIMITED)
+
+      const spec = specOf()
+      expect(spec).toMatchObject({ warning: false, risk: 'medium', facts: [expect.stringContaining('a developer setting')] })
+      expect(spec).not.toHaveProperty('doublePress')
+    })
+
+    it('does not soften under a provider\'s warning, whatever the developer override says', async () => {
+      askQuestion.mockResolvedValueOnce({ response: 1, checkboxChecked: false })
+
+      await createCapabilityPrompt(async () => ({ level: undefined, badge: undefined, warnings: [{ by: 'Kann', kind: 'drainer' }] }), () => 4)(ORIGIN, MANIFEST, UNLIMITED)
+
+      expect(specOf()).toMatchObject({ warning: true, risk: 'high', doublePress: [0] })
+    })
+  })
+
+  describe('a risky widening is confirmed by a second press', () => {
+    it('asks for the double press, with a note and the risk chip, when a request is high risk', async () => {
+      askQuestion.mockResolvedValueOnce({ response: 1, checkboxChecked: false })
+
+      await createCapabilityPrompt()(ORIGIN, MANIFEST, { 'https.connect': ['*:*'], fs: [] })
+
+      expect(specOf()).toMatchObject({ risk: 'high', guarded: [0], doublePress: [0], doublePressNote: expect.stringContaining('Press Allow twice') })
+    })
+
+    it('shows the worst level of the rows, severe over high', async () => {
+      askQuestion.mockResolvedValueOnce({ response: 1, checkboxChecked: false })
+
+      await createCapabilityPrompt()(ORIGIN, MANIFEST, { fs: [], secrets: [] })
+
+      const risk = (specOf() as { risk: string }).risk
+      expect(['high', 'severe']).toContain(risk)
+      expect(specOf()).toMatchObject({ doublePress: [0] })
+    })
+
+    it('takes one press for a request that is not high risk, and still shows its chip', async () => {
+      askQuestion.mockResolvedValueOnce({ response: 1, checkboxChecked: false })
+
+      await createCapabilityPrompt()(ORIGIN, MANIFEST, { 'https.connect': ['a.example:443'] })
+
+      const spec = specOf()
+      expect(spec).toMatchObject({ guarded: [0], risk: expect.stringMatching(/^(low|medium)$/) })
+      expect(spec).not.toHaveProperty('doublePress')
+    })
+
+    it('does not count a row the person already allows toward the press, since Allow gives them nothing new', async () => {
+      askQuestion.mockResolvedValueOnce({ response: 1, checkboxChecked: false })
+
+      await createCapabilityPrompt()(ORIGIN, MANIFEST, { 'https.connect': ['*:*'], 'tcp.connect': ['a.example:443'] }, undefined, ['https.connect'])
+
+      expect(specOf()).not.toHaveProperty('doublePress')
+      expect(specOf()).toMatchObject({ detail: expect.stringContaining('[Already allowed]') })
+    })
   })
 
   it('never asks when the caller has already left the origin', async () => {
@@ -219,7 +292,7 @@ describe('createRollbackChoicePrompt', () => {
 
     expect(specOf()).toMatchObject({
       title: ORIGIN,
-      message: 'This app is offering an older version.',
+      message: 'This Web3site is offering an older version.',
       detail: expect.stringContaining('2.0.0')
     })
   })

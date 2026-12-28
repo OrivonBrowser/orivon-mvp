@@ -20,6 +20,7 @@ import type { OnHeadersReceivedListenerDetails, WebRequestFilter } from 'electro
 import type { Broker } from '../../broker/broker-contracts.js'
 import { originFromUrl } from '../../broker/policy/origin.js'
 import { liveCspHeaderFor } from '../../loader/electron/serve.js'
+import { createCancelLog } from '../diagnostics/cancel-log.js'
 import { ISOLATION_HEADERS } from '../../loader/serve/csp.js'
 import type { HeadersReceivedHandler } from '../sessions/web-request-owner.js'
 
@@ -71,6 +72,12 @@ const WORKER_SCRIPT_TYPES: ReadonlySet<string> = new Set(['script', 'other'])
  * `'other'` would put every subresource of every site through this process.
  */
 export const GRANTED_ORIGIN_CSP_FILTER: WebRequestFilter = { urls: ['<all_urls>'], types: ['mainFrame', 'subFrame', 'object', 'script'] }
+
+/**
+ * The policy a granted origin's document or worker script gets when its own cannot be built: nothing loads or connects, nothing is framed or posted to, and a
+ * document runs in a sandbox without scripts. Appended beside the server's own policy, so the result can only be stricter.
+ */
+export const FALLBACK_CSP = "default-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; sandbox"
 
 /**
  * `headers` plus `csp` as one more Content-Security-Policy value. The
@@ -131,23 +138,31 @@ export function withIsolationHeaders (headers: Record<string, string[]>): Record
  * `crossOriginEmbedderPolicy`-aware fails to load it). A worker script the
  * server sends without them is that server's own to fix.
  *
- * A handler that throws (a broker read failing, for instance) is caught by
- * the owner itself (web-request-owner.ts), which passes the response
- * through unmodified rather than hanging it -- this function does not need
- * its own try/catch to get that behaviour.
+ * A pass is no answer for a response this handler could not judge: the owner takes a handler that throws for "no opinion" and
+ * lets the response through, which would load a granted origin's document or worker with no Orivon policy, its `connect-src` not
+ * held to its grants. A throw answers `FALLBACK_CSP`, the strictest policy there is, on a document or a worker script; any
+ * other response is the handler's pass as before, and so is a response of an origin the broker said holds no grant.
  */
 export function defaultSessionGrantedOriginCsp (broker: Broker): HeadersReceivedHandler {
+  const cannotTell = createCancelLog('[granted-origin-csp] a response could not be judged against the grants of its origin, so it got the strictest policy')
   return async (details, current) => {
-    const documentOrigin = documentOriginOf(details)
-    const origin = documentOrigin ?? workerScriptOriginOf(details)
-    if (origin === null || broker.app.hasGrantsSync(origin) !== true) return current
-    // A manifest that cannot be read means "not isolated", never a document
-    // without its policy.
-    const [csp, isolated] = await Promise.all([
-      liveCspHeaderFor(broker, origin, { ownListenerMedia: true, appFiles: true }),
-      documentOrigin !== null ? broker.app.manifest(origin).then((manifest) => manifest.crossOriginIsolated === true).catch(() => false) : Promise.resolve(false)
-    ])
-    const withCsp = withAppendedCsp(current.responseHeaders, csp)
-    return { ...current, responseHeaders: isolated ? withIsolationHeaders(withCsp) : withCsp }
+    try {
+      const documentOrigin = documentOriginOf(details)
+      const origin = documentOrigin ?? workerScriptOriginOf(details)
+      if (origin === null) return current
+      if (broker.app.hasGrantsSync(origin) !== true) return current
+      // A manifest that cannot be read means "not isolated", never a document
+      // without its policy.
+      const [csp, isolated] = await Promise.all([
+        liveCspHeaderFor(broker, origin, { ownListenerMedia: true, appFiles: true }),
+        documentOrigin !== null ? broker.app.manifest(origin).then((manifest) => manifest.crossOriginIsolated === true).catch(() => false) : Promise.resolve(false)
+      ])
+      const withCsp = withAppendedCsp(current.responseHeaders, csp)
+      return { ...current, responseHeaders: isolated ? withIsolationHeaders(withCsp) : withCsp }
+    } catch (error) {
+      cannotTell(error)
+      // The types are read from the response alone, so a response that is none of them was never this handler's.
+      return DOCUMENT_TYPES.has(details.resourceType) || WORKER_SCRIPT_TYPES.has(details.resourceType) ? { ...current, responseHeaders: withAppendedCsp(current.responseHeaders, FALLBACK_CSP) } : current
+    }
   }
 }

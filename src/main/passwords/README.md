@@ -17,8 +17,11 @@ saved login and a filled one:
 | `password-overlays.ts` | the save prompt |
 | `chooser-overlays.ts`, `suggest-keys.ts`, `field-anchor.ts` | the chooser under the password button, and under a focused box with the keys main routes to it |
 | `fill-login.ts` | fills a chosen login or a generated password, only while the page is still at the login's origin |
+| `vault-account.ts` | the store as the built-in vault Account the wallet layers know: symmetric, no key, answering four `password-entry` operations and nothing else |
+| `passwords-provider.ts`, `password-code.ts`, `install-passwords-code.ts` | `PASSWORD_0_1`: the provider that asks the vault Accounts it is given (the built-in one, then each installed Account that holds `password-entry`, from `../wallet/installed-accounts.ts`) and answers one caller, the typed door the chooser and the fill use, and the installer that adds the provider to the standards |
 | `logins-state.ts`, `passwords-key-action.ts` | `ShellState.logins` for the address bar's password button, and the button's click |
 | `install-form-watch.ts` | the installer `../shell/shell-installers.ts` runs at start: the channel, the navigations, the settings and vault changes |
+| `saved-passwords-switch.ts` | the switch on the built-in Account: off, its logins are not listed or revealed by the code, counted by the button, offered under a box or filled by the sign-in sheet (`../auth/`); Settings and the save offer still write the store |
 
 The watcher itself is [`../../preload/form-watch.ts`](../../preload/form-watch.ts); the two overlay pages are
 [`../../renderer/overlay/password-save/`](../../renderer/overlay/password-save/) and
@@ -28,7 +31,9 @@ The watcher itself is [`../../preload/form-watch.ts`](../../preload/form-watch.t
 [`../keyring/seed-store.ts`](../keyring/seed-store.ts) (`SafeStorageLike` and its rule for which backends are real),
 [`../shell/`](../shell/) (`ShellInstaller`, `ShellServices`, `WindowRegistry`, `ShellStatePart`, file dialogs),
 [`../overlays/`](../overlays/) (overlay definitions and `requestSlot`), [`../pages/`](../pages/) (the domain type),
-[`../../broker/policy/origin.ts`](../../broker/policy/origin.ts).
+[`../../broker/policy/origin.ts`](../../broker/policy/origin.ts), and for `PASSWORD_0_1` [`../standards/`](../standards/) (the router and
+the built-in providers' environment), [`../integrations/builtins/passwords.ts`](../integrations/builtins/passwords.ts) (the registry rows and the
+code's name) the `AccountProvider` type of [`../../wallet/account.ts`](../../wallet/account.ts) and [`../../standards/decoders/hidden-characters.ts`](../../standards/decoders/hidden-characters.ts) (how an Account's name is drawn).
 
 **What it must never import.** [`../shell/tabs.ts`](../shell/tabs.ts) or [`../shell/tab-view.ts`](../shell/tab-view.ts).
 A saved password is never handed to a page through a channel a page can call.
@@ -57,14 +62,17 @@ rows costs a write per batch instead of one per row.
 hides a shown password after a time that main reports, so a test build can shorten it.
 
 **The exported file is plain text by nature.** The page asks for a second click before the save dialog, the domain
-refuses an export that does not say it was asked, the file is created readable by its owner alone, and the page says it
+refuses an export that does not say it was asked, the file is created readable by its owner alone and written beside the
+name picked before it takes it (so a write that stops leaves an earlier file as it was), and the page says it
 is unencrypted afterwards.
 
 **No page-visible API, and a fill only after a choice.** The watcher exposes nothing to the page's main world and
 stays inert until main says the vault can keep logins and a setting is on. A fill starts only from a request of
 Orivon's own chooser, and `fillFrame` sends it only while the tab's top frame is still at the origin the login
 belongs to, so a page that navigates between the choice and the fill receives nothing. Only the top frame of a tab
-is watched: a frame has no watcher, and a message from one is ignored.
+is watched: a frame has no watcher, and a message from one is ignored. The site a page is
+comes from `originFromSenderFrame`, so a document served sandboxed, which keeps the site's address and is no part
+of it, gets no list, no fill and no offer to save.
 
 **A sign-in is offered once it worked.** The submit proves nothing, so the credential waits (in memory, at most five
 minutes) for the tab's next move: a navigation with an error status, a page that asks for a password again, or
@@ -83,6 +91,17 @@ numbers its sign-in boxes, `box` on `focus`), and then the chooser stays where i
 moved since (many sign-up pages animate a box as it takes the focus), so the generated password, the rows and the
 early-click guard stay as the person saw them. A focus for another box is a box of its own, and a blur with no press
 before it, or one that comes long after, closes the chooser.
+
+**Saved logins are a vault Account behind a browser-only code.** The chooser and the fill ask `PASSWORD_0_1` (module marked
+browser-only as a whole, so a page cannot tell it exists), which asks each vault Account of the registry, the built-in one first.
+The provider answers one caller, `internal:passwords`: the router lets every internal name reach a browser-only code, so the
+provider is the check. A login is named by the Account and the id the chooser itself listed, the origin is read from the tab's
+top frame in main, and the vault refuses a login saved under another origin. An Account that cannot be used now (private window,
+no real keyring) is refused as `denied`, never `unavailable`, because the router moves to the next provider only after
+`unavailable` and a typed password must not reach another vault unasked. The password button's count and the decision to open the
+chooser read the built-in store alone, so an installed vault learns of a page only when the chooser opens. The save prompt and
+Settings still write the store directly. The vault Account has an empty key list, so the wallet never places it under a coin, and it
+refuses removal, since that would delete every login at once.
 
 **A password and its confirmation are one group, form or no form.** The watcher groups password boxes by the `<form>`
 that holds them. Boxes with no form are grouped by the nearest ancestor (six levels at most) that holds any other

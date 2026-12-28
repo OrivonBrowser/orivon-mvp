@@ -3,8 +3,10 @@ import { APP } from '../../../broker/transport/tests/ipc.test-helpers.js'
 import type { LoadResult, LoadUpdateAvailable } from '../../../loader/index.js'
 import type { ProviderVerdict } from '../../../trust/score-provider.js'
 import type { PinRecord } from '../../../broker/policy/pin.js'
+import { recordedResolverName } from '../../verifier/name-evidence.js'
+import type { HeldRowOf, NodeRowOf } from '../../verifier/name-evidence.js'
 import { createAppUpdates } from '../app-updates.js'
-import type { AppUpdatesDeps, UpdateOffer, UpdatePrompts } from '../app-updates.js'
+import type { AppUpdatesDeps, OfferedVerdict, UpdateOffer, UpdatePrompts } from '../app-updates.js'
 import { fakeBroker, fakeLoader, grant, installedResult, manifestWith, manifestWithCapabilities } from './app-install.test-helpers.js'
 
 // An installed app's name moved: the offer is judged verified or not, the
@@ -16,10 +18,10 @@ const TO = 'bafybeifnx3u22ngv4ygpnj32qkwzrpgizw4i7e3swp4v6am5piiih3ude4'
 const LATER = 'bafybeibwzifw52ttrkqlikfzext5akxu7lz4xiwjgwzmqcpdzmp3n5vnbe'
 const HOST = 'app.example'
 
-const PIN: PinRecord = { schema: 1, origin: APP, bundleHash: 'sha256:' + 'a'.repeat(64), assets: [], version: '1.0.0', pinnedAt: 0, content: { cid: FROM, via: 'ipfs', pointersVerified: true } }
+const PIN: PinRecord = { schema: 1, origin: APP, bundleHash: 'sha256:' + 'a'.repeat(64), assets: [], version: '1.0.0', pinnedAt: 0, content: { identity: `cid:${FROM}`, type: 'ipfs', via: 'content', pointersVerified: true } }
 
-function judged (level: number): ProviderVerdict {
-  return { status: 'judged', provider: { name: 'P', address: 'x' }, evaluation: { id: 'cid:x', name: 'App', version: undefined, evaluated: '2026-10-05', trustlessity: { level, privacy: false }, summary: undefined, operations: [], connections: [], evidence: [] } }
+function judged (level: number, names: readonly string[] = []): ProviderVerdict {
+  return { status: 'judged', provider: { name: 'P', address: 'x' }, evaluation: { id: 'cid:x', name: 'App', version: undefined, evaluated: '2026-10-05', trustlessity: { level, privacy: false }, summary: undefined, operations: [], connections: [], evidence: [], names } }
 }
 
 function available (overrides: Partial<LoadUpdateAvailable> = {}): LoadUpdateAvailable {
@@ -39,8 +41,7 @@ interface Rig {
 }
 
 function rig (options: {
-  verdict?: ProviderVerdict
-  asked?: (id: string | undefined, origin: string) => void
+  verdict?: OfferedVerdict
   applied?: LoadResult
   quiet?: ReadonlyArray<{ cid: string, verified: boolean }>
   verified?: Partial<{ yes: boolean, quiet: boolean }> | null
@@ -49,12 +50,20 @@ function rig (options: {
   persist?: boolean
   floor?: string | undefined
   applying?: Promise<void>
+  nodeRowOf?: NodeRowOf
+  heldRowOf?: HeldRowOf
+  /** The pin the loader holds for the app; the default is a pin of an address that is the content's own hash. */
+  pin?: PinRecord
+  /** Filled with every identifier a verdict is asked under, in order. */
+  asked?: (string | undefined)[]
+  /** Filled with the origin each of those questions leaves as. */
+  askedAs?: string[]
 } = {}): Rig {
   const events: string[] = []
   const manifest = { ...manifestWith('1.0.1'), domain: HOST }
   const loader = fakeLoader({ outcome: 'rejected', reason: 'unused' }, {
-    pinFor: async () => PIN,
-    applyUpdate: async () => { events.push('apply'); await options.applying; return options.applied ?? { outcome: 'needs-reconsent', canonicalOrigin: APP, manifest, tree: { root: 'sha256:' + 'b'.repeat(64), assets: [] }, entries: [], declaration: undefined, content: { cid: TO, via: 'ipfs', pointersVerified: true } } },
+    pinFor: async () => options.pin ?? PIN,
+    applyUpdate: async () => { events.push('apply'); await options.applying; return options.applied ?? { outcome: 'needs-reconsent', canonicalOrigin: APP, manifest, tree: { root: 'sha256:' + 'b'.repeat(64), assets: [] }, entries: [], declaration: undefined, content: { identity: `cid:${TO}`, type: 'ipfs', via: 'content', pointersVerified: true } } },
     installFetched: async () => installedResult(manifest) as never,
     quietOffers: async () => ({ quiet: options.quiet ?? [] })
   })
@@ -71,7 +80,8 @@ function rig (options: {
   const capabilityPrompt = vi.fn(async () => true)
   const deps: AppUpdatesDeps = {
     outcome: { broker: fakeBroker({ versionFloor: options.floor ?? '1.0.0', grants: [grant()] }), loader, capabilityPrompt },
-    verdictFor: async (id, origin) => { options.asked?.(id, origin); return options.verdict ?? judged(3) },
+    // As the providers' client answers an identifier there is none for: nothing is assessable.
+    verdictFor: async (id, origin) => { options.asked?.push(id); options.askedAs?.push(origin); return id === undefined ? { status: 'not-assessable', address: 'x' } : options.verdict ?? judged(3) },
     prompts,
     coverTabs: (origin, offer) => {
       events.push('cover')
@@ -82,12 +92,61 @@ function rig (options: {
         reloadThenEnd: () => { if (!settled) { settled = true; events.push('reload'); reloaded.push(origin) } }
       }
     },
-    persistQuiet: options.persist ?? true
+    persistQuiet: options.persist ?? true,
+    ...(options.nodeRowOf === undefined ? {} : { resolverWordsOf: (resolver) => recordedResolverName(resolver, options.heldRowOf ?? (() => undefined), options.nodeRowOf as NodeRowOf) })
   }
   const updates = createAppUpdates(deps)
   updates.onChange(() => { changes.push(changes.length) })
   return { updates, prompts, loader, reloaded, events, covered, changes, capabilityPrompt }
 }
+
+describe('an update a provider warns about', () => {
+  it('is offered as unverified, with the warnings on the offer', async () => {
+    const warnings = [{ by: 'Other', kind: 'drainer' }] as never
+    const r = rig({ verdict: { ...judged(3, [HOST]), warnings } })
+    await r.updates.offered(available())
+    expect(r.prompts.verified).not.toHaveBeenCalled()
+    expect(r.updates.pending(APP)).toMatchObject({ verified: false, reasons: ['warned'], warnings })
+  })
+})
+
+describe('the verdict on the version in use', () => {
+  const FOLLOWED_PIN: PinRecord = { ...PIN, content: { identity: `cid:${FROM}`, type: 'bzz', via: 'content', pointersVerified: true, followed: true } }
+
+  it('is asked under the pin\'s content id when its address is the content\'s own hash', async () => {
+    const asked: (string | undefined)[] = []
+    await rig({ asked }).updates.offered(available())
+    expect(asked).toEqual([`cid:${TO}`, `cid:${FROM}`])
+  })
+
+  it('is asked under the hash of the bundle the pin kept when its address follows content to versions of its own, never under the address\'s id', async () => {
+    const asked: (string | undefined)[] = []
+    await rig({ asked, pin: FOLLOWED_PIN }).updates.offered(available())
+    expect(asked).toEqual([`cid:${TO}`, FOLLOWED_PIN.bundleHash])
+    expect(asked).not.toContain(`cid:${FROM}`)
+  })
+})
+
+describe('the verdict on an offered version of content that moves under one identity', () => {
+  it('is asked under the content id the reader named while its word counts', async () => {
+    const asked: (string | undefined)[] = []
+    const r = rig({ asked })
+    await r.updates.offered(available({ followed: true, scored: TO }))
+    expect(asked).toEqual([`cid:${TO}`, `cid:${FROM}`])
+    expect(r.updates.pending(APP)).toMatchObject({ toCid: TO, verified: true, level: 3 })
+  })
+
+  it('is asked under nothing, and is never verified, when the reader\'s word does not count, or names another content than the offer', async () => {
+    for (const offer of [available({ followed: true }), available({ followed: true, scored: FROM })]) {
+      const asked: (string | undefined)[] = []
+      const r = rig({ asked })
+      await r.updates.offered(offer)
+      expect(asked[0]).toBeUndefined()
+      expect(r.updates.pending(APP)).toMatchObject({ toCid: TO, verified: false })
+      expect(r.updates.pending(APP)?.level).toBeUndefined()
+    }
+  })
+})
 
 describe('a verified update', () => {
   it('asks, and Yes installs it, reloads every tab on the origin and clears the offer', async () => {
@@ -101,16 +160,31 @@ describe('a verified update', () => {
     expect(r.changes.length).toBeGreaterThan(0)
   })
 
+  it('is verified by a listed name even when the manifest names another home', async () => {
+    const r = rig({ verdict: judged(3, [HOST]) })
+    await r.updates.offered(available({ manifest: { ...manifestWith('1.0.1'), domain: 'other.example' } }))
+    expect(r.updates.pending(APP)).toMatchObject({ verified: true, shownName: HOST, newDomain: 'other.example' })
+  })
+
   it('asks the provider about both contents as the app\'s own requests leave: with its origin', async () => {
-    const asked: unknown[] = []
-    await rig({ asked: (id, origin) => { asked.push([id, origin]) } }).updates.offered(available())
-    expect(asked).toEqual([[`cid:${TO}`, APP], [`cid:${FROM}`, APP]])
+    const askedAs: string[] = []
+    await rig({ askedAs }).updates.offered(available())
+    expect(askedAs).toEqual([APP, APP])
   })
 
   it('reports the offer as verified, with its versions and level', async () => {
     const r = rig()
     await r.updates.offered(available())
     expect(r.updates.pending(APP)).toMatchObject({ toCid: TO, fromVersion: '1.0.0', toVersion: '1.0.1', verified: true, level: 3 })
+  })
+
+  it('carries the text record the name was installed from into the offer, and none for the owner\'s contenthash', async () => {
+    const r = rig({ verified: { yes: true } })
+    await r.updates.offered(available({ record: 'ipfs' }))
+    expect(r.prompts.verified).toHaveBeenCalledWith(expect.objectContaining({ record: 'ipfs' }), undefined)
+    const owner = rig()
+    await owner.updates.offered(available())
+    expect(owner.updates.pending(APP)).not.toHaveProperty('record')
   })
 
   it('Not now keeps the offer, applies nothing, and is not asked again this run', async () => {
@@ -196,6 +270,58 @@ describe('an update that is not verified', () => {
     await r.updates.offered(available('offer' in setup ? setup.offer : {}))
     expect(r.prompts.notice).toHaveBeenCalledWith(expect.objectContaining({ reasons: [reason] }), undefined)
     expect(r.prompts.verified).not.toHaveBeenCalled()
+  })
+
+  it('is a notice that says which name is missing when the evaluation lists other names, whatever the manifest names', async () => {
+    const r = rig({ verdict: judged(3, ['other.example']) })
+    await r.updates.offered(available())
+    expect(r.prompts.notice).toHaveBeenCalledWith(expect.objectContaining({ reasons: ['not-listed'], shownName: HOST, newDomain: HOST }), undefined)
+    expect(r.prompts.verified).not.toHaveBeenCalled()
+  })
+
+  it('names the node that said where the name points when it cannot prove its answers', async () => {
+    const r = rig({})
+    await r.updates.offered(available({ pointersVerified: false, answeredBy: { id: 'drpc', provider: 'dRPC', proven: false } }))
+    expect(r.prompts.notice).toHaveBeenCalledWith(expect.objectContaining({ reasons: ['unproven-name'], unprovenBy: 'dRPC' }), undefined)
+  })
+
+  // The offer names who said where the name points as a held question and a name line do (`recordedResolverName`): for a name resolver of the build, the nodes it read through, else the resolver as the build names it; for an installed one, its own name.
+  describe('a name resolver that said where the name points', () => {
+    const nodes = new Map([['nabc', { row: 'https://node.example#node', name: 'Chain node' }], ['ndef', { row: 'https://other.example#node', name: 'Other node' }]])
+    const ENS = 'https://ens.example#ens'
+    const INSTALLED = 'https://installed.example#names'
+    const heldRowOf: HeldRowOf = (row) => row === ENS ? { row, name: "Orivon's ENS resolver", carried: true } : row === INSTALLED ? { row, name: 'Names (installed resolver)', carried: false } : undefined
+    const said = (resolver: NonNullable<LoadUpdateAvailable['resolver']>): LoadUpdateAvailable => available({ pointersVerified: false, resolver })
+
+    it('names the nodes its reads went through, once each, and not the resolver, when the build carries it', async () => {
+      const r = rig({ nodeRowOf: (handle) => nodes.get(handle), heldRowOf })
+      await r.updates.offered(said({ row: ENS, provider: "Orivon's ENS resolver (installed resolver)", proven: false, provedBy: ['nabc', 'ndef', 'nabc', 'ngone'] }))
+      expect(r.prompts.notice).toHaveBeenCalledWith(expect.objectContaining({ reasons: ['unproven-name'], unprovenBy: 'Chain node and Other node' }), undefined)
+    })
+
+    it('names the resolver as the build names it, with no mark of an installed one, when no node it read through is known', async () => {
+      const r = rig({ nodeRowOf: (handle) => nodes.get(handle), heldRowOf })
+      await r.updates.offered(said({ row: ENS, provider: "Orivon's ENS resolver (installed resolver)", proven: false, provedBy: ['ngone'] }))
+      expect(r.prompts.notice).toHaveBeenCalledWith(expect.objectContaining({ unprovenBy: "Orivon's ENS resolver" }), undefined)
+    })
+
+    it('names an installed resolver by its own name, with its mark, and never as the nodes it read through or as the build\'s', async () => {
+      const r = rig({ nodeRowOf: (handle) => nodes.get(handle), heldRowOf })
+      await r.updates.offered(said({ row: INSTALLED, provider: 'Names (installed resolver)', proven: false, provedBy: ['nabc'] }))
+      expect(r.prompts.notice).toHaveBeenCalledWith(expect.objectContaining({ unprovenBy: 'Names (installed resolver)' }), undefined)
+    })
+
+    it('names the resolver as it is when the offer holds no node and the browser knows none', async () => {
+      const r = rig()
+      await r.updates.offered(said({ row: ENS, provider: "Orivon's ENS resolver", proven: false, provedBy: ['nabc'] }))
+      expect(r.prompts.notice).toHaveBeenCalledWith(expect.objectContaining({ unprovenBy: "Orivon's ENS resolver" }), undefined)
+    })
+
+    it('names nobody for a word it proved', async () => {
+      const r = rig({ verdict: judged(3, [HOST]), nodeRowOf: (handle) => nodes.get(handle), heldRowOf })
+      await r.updates.offered(available({ resolver: { row: ENS, provider: "Orivon's ENS resolver", proven: true, provedBy: ['nabc'] } }))
+      expect(r.updates.pending(APP)?.unprovenBy).toBeUndefined()
+    })
   })
 
   it('a tick on the notice never silences the question the same CID becomes once it is verified', async () => {

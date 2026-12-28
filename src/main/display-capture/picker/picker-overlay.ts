@@ -212,8 +212,14 @@ export function createPicker (deps: PickerDeps, { window, services, close, send 
         if (segmentsFor(open.request.hints, segmentMode(deps.platform())).includes(asked.segment)) enter(asked.segment)
       } else if (asked.type === 'open-settings') {
         if (segmentMode(deps.platform()) === 'permission') deps.openSettings(SCREEN_SETTINGS_URL)
-      } else if (asked.type === 'share' && shownAt !== null && now() - shownAt >= SHARE_GUARD_MS && keys.quietFor() >= SHARE_GUARD_MS) {
-        share(open, asked.card, asked.audio)
+      } else if (asked.type === 'share' && shownAt !== null) {
+        // A press inside the guard starts it over, so a run of clicks that began before the picker never ends in a share.
+        if (now() - shownAt < SHARE_GUARD_MS) {
+          shownAt = now()
+          push({ type: 'arm' })
+        } else if (keys.quietFor() >= SHARE_GUARD_MS) {
+          share(open, asked.card, asked.audio)
+        }
       }
       return undefined
     },
@@ -241,6 +247,7 @@ export function pickerOverlayFor (deps: PickerDeps): OverlayDef {
     surface: 'panel',
     focus: 'take',
     layer: 'bar',
+    question: true,
     // A tab switch only hides the picker (the slot keeps it for the tab); any other way out ends it as a cancel.
     closeOn: { blur: false, tabSwitch: true, navigation: true, layout: false },
     keep: 'fresh',

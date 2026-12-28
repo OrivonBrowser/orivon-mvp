@@ -15,6 +15,7 @@ import type { FixtureServer } from '../support/qa-helpers.js'
 import { ABSENCE_SETTLE_MS, delay, popoverShown, waitFor } from '../support/smoke-helpers.mjs'
 
 const TEST_TIMEOUT_MS = 150_000
+const PROMPT_ANSWER_MS = 20_000
 const SEAM = { ORIVON_TEST_PASSWORD_KEYRING: '1' }
 const SHOTS_DIR = process.env.ORIVON_UI_SHOTS_DIR
 
@@ -111,6 +112,19 @@ async function shoot (app: App, chrome: Page, name: string, overlay: Page, popup
 
 /** An answer that closes the overlay ends its page while the press or click is still being reported: that is the answer arriving, not a failure. */
 const closing = async (action: Promise<unknown>): Promise<void> => { await action.catch((error: unknown) => { if (!/closed/i.test(String(error))) throw error }) }
+
+/**
+ * Presses the prompt's primary button and waits for the prompt to go. The prompt's page closes itself a moment after
+ * the answer, and on a machine too busy to report the press at once the report can be overtaken by that close and
+ * never come: the prompt gone is the proof the press was taken, so the press is read for nothing but its end.
+ */
+async function answerPrompt (app: App, prompt: Page): Promise<boolean> {
+  const [, gone] = await Promise.all([
+    prompt.click('.btn.primary').then(() => undefined, () => undefined),
+    waitFor(async () => !(await shown(app, 'password-save')), PROMPT_ANSWER_MS)
+  ])
+  return gone
+}
 
 /** Types a sign-in into the page the way a person does, and presses the button. */
 async function signIn (view: Page, user: string, pass: string): Promise<void> {
@@ -213,6 +227,8 @@ it('offers a sign-in for keeping only once it worked, then saves, fills, updates
     await suggest.waitForSelector('.listbox-item')
     await pressKey(app, `${site.origin}/login`, 'Down')
     await suggest.waitForSelector('.listbox-item[aria-selected="true"]')
+    // The list takes no Enter in its first moment on screen: a person reads it before choosing.
+    await delay(700)
     await pressKey(app, `${site.origin}/login`, 'Enter')
     expect(await waitFor(async () => (await view.inputValue('#pass')) === 'pw-one')).toBe(true)
     expect(await view.inputValue('#user')).toBe('ada')
@@ -232,7 +248,9 @@ it('offers a sign-in for keeping only once it worked, then saves, fills, updates
     // Escape says no for this page: it does not come back when the next box is focused.
     view = await visit(app, chrome, `${site.origin}/login`)
     await view.click('#user')
-    await waitShown(app, 'password-suggest')
+    // Its keys are read once it has drawn its rows.
+    await (await waitShown(app, 'password-suggest')).waitForSelector('.listbox-item')
+    await delay(200)
     await pressKey(app, `${site.origin}/login`, 'Escape')
     expect(await waitFor(async () => !(await shown(app, 'password-suggest')))).toBe(true)
     await view.click('#pass')
@@ -249,8 +267,7 @@ it('offers a sign-in for keeping only once it worked, then saves, fills, updates
     expect(await prompt.getAttribute('#ps-username', 'readonly')).not.toBeNull()
     expect(await prompt.textContent('.btn.primary')).toBe('Update')
     await shoot(app, chrome, 'update-prompt', prompt)
-    await prompt.click('.btn.primary')
-    expect(await waitFor(async () => !(await shown(app, 'password-save')))).toBe(true)
+    expect(await answerPrompt(app, prompt), 'the Update press closed the prompt').toBe(true)
     view = await visit(app, chrome, `${site.origin}/login`)
     expect(await waitFor(async () => await keyVisible(chrome))).toBe(true)
     await chooseFirst(app, chrome)

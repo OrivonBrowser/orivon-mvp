@@ -1,5 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import { createDatagramPump } from '../datagram-pump.js'
+import { BATCH_BYTES } from '../../../../shared/datagram-batch.js'
+import { oneByOne } from './batch.test-helpers.js'
 import type { BrokerToRendererMessage, Datagram, StreamEndMessage } from '../../../../contracts/index.js'
 
 // The inbound half of the datagram relay. Pure and Electron-free like
@@ -36,7 +38,7 @@ describe('createDatagramPump', () => {
     createDatagramPump({
       handleId: 'h1',
       readable: source.readable,
-      send: (m) => { sent.push(m) },
+      send: (m) => { sent.push(...oneByOne(m)) },
       initialCredit: 8,
       initialCreditBytes: 4096,
       droppedInbound: () => 0
@@ -56,7 +58,7 @@ describe('createDatagramPump', () => {
     createDatagramPump({
       handleId: 'h1',
       readable: source.readable,
-      send: (m) => { sent.push(m) },
+      send: (m) => { sent.push(...oneByOne(m)) },
       initialCredit: 2,
       initialCreditBytes: 1_000_000,
       droppedInbound: () => 0
@@ -79,7 +81,7 @@ describe('createDatagramPump', () => {
     createDatagramPump({
       handleId: 'h1',
       readable: source.readable,
-      send: (m) => { sent.push(m) },
+      send: (m) => { sent.push(...oneByOne(m)) },
       initialCredit: 100,
       initialCreditBytes: 10,
       droppedInbound: () => 0
@@ -99,7 +101,7 @@ describe('createDatagramPump', () => {
     const pump = createDatagramPump({
       handleId: 'h1',
       readable: source.readable,
-      send: (m) => { sent.push(m) },
+      send: (m) => { sent.push(...oneByOne(m)) },
       initialCredit: 2,
       initialCreditBytes: 1_000_000,
       droppedInbound: () => 0
@@ -124,7 +126,7 @@ describe('createDatagramPump', () => {
     const pump = createDatagramPump({
       handleId: 'h1',
       readable: source.readable,
-      send: (m) => { sent.push(m) },
+      send: (m) => { sent.push(...oneByOne(m)) },
       initialCredit: 2,
       initialCreditBytes: 20,
       droppedInbound: () => 0
@@ -153,7 +155,7 @@ describe('createDatagramPump', () => {
     const pump = createDatagramPump({
       handleId: 'h1',
       readable: source.readable,
-      send: (m) => { sent.push(m) },
+      send: (m) => { sent.push(...oneByOne(m)) },
       initialCredit: 2,
       initialCreditBytes: 1_000_000,
       droppedInbound: () => 0
@@ -177,7 +179,7 @@ describe('createDatagramPump', () => {
     const pump = createDatagramPump({
       handleId: 'h1',
       readable: source.readable,
-      send: (m) => { sent.push(m) },
+      send: (m) => { sent.push(...oneByOne(m)) },
       initialCredit: 1,
       initialCreditBytes: 1_000_000,
       droppedInbound: () => 0
@@ -200,7 +202,7 @@ describe('createDatagramPump', () => {
     createDatagramPump({
       handleId: 'h1',
       readable: source.readable,
-      send: (m) => { sent.push(m) },
+      send: (m) => { sent.push(...oneByOne(m)) },
       initialCredit: 8,
       initialCreditBytes: 4096,
       droppedInbound: () => dropped
@@ -225,7 +227,7 @@ describe('createDatagramPump', () => {
     createDatagramPump({
       handleId: 'h1',
       readable: source.readable,
-      send: (m) => { sent.push(m) },
+      send: (m) => { sent.push(...oneByOne(m)) },
       initialCredit: 1,
       initialCreditBytes: 1_000_000,
       droppedInbound: () => dropped,
@@ -247,7 +249,7 @@ describe('createDatagramPump', () => {
     const pump = createDatagramPump({
       handleId: 'h1',
       readable: source.readable,
-      send: (m) => { sent.push(m) },
+      send: (m) => { sent.push(...oneByOne(m)) },
       initialCredit: 1,
       initialCreditBytes: 1_000_000,
       droppedInbound: () => dropped,
@@ -272,7 +274,7 @@ describe('createDatagramPump', () => {
     createDatagramPump({
       handleId: 'h1',
       readable: source.readable,
-      send: (m) => { sent.push(m) },
+      send: (m) => { sent.push(...oneByOne(m)) },
       initialCredit: 8,
       initialCreditBytes: 4096,
       droppedInbound: () => 0
@@ -291,7 +293,7 @@ describe('createDatagramPump', () => {
     createDatagramPump({
       handleId: 'h1',
       readable: source.readable,
-      send: (m) => { sent.push(m) },
+      send: (m) => { sent.push(...oneByOne(m)) },
       initialCredit: 8,
       initialCreditBytes: 4096,
       droppedInbound: () => 0,
@@ -316,7 +318,7 @@ describe('createDatagramPump', () => {
     const pump = createDatagramPump({
       handleId: 'h1',
       readable: source.readable,
-      send: (m) => { sent.push(m) },
+      send: (m) => { sent.push(...oneByOne(m)) },
       initialCredit: 8,
       initialCreditBytes: 4096,
       droppedInbound: () => 0
@@ -338,7 +340,7 @@ describe('createDatagramPump', () => {
     const pump = createDatagramPump({
       handleId: 'h1',
       readable: source.readable,
-      send: (m) => { sent.push(m) },
+      send: (m) => { sent.push(...oneByOne(m)) },
       initialCredit: 8,
       initialCreditBytes: 4096,
       droppedInbound: () => 0
@@ -351,5 +353,80 @@ describe('createDatagramPump', () => {
     await settle()
 
     expect(sent.filter((m) => m.kind === 'datagram')).toHaveLength(0)
+  })
+})
+
+describe('createDatagramPump -- what one turn has goes together', () => {
+  function pumped (options: { credit?: number, dropped?: () => number } = {}): { messages: string[], sizes: number[], all: BrokerToRendererMessage[], source: ReturnType<typeof manualReadable>, pump: ReturnType<typeof createDatagramPump> } {
+    const [messages, sizes, all]: [string[], number[], BrokerToRendererMessage[]] = [[], [], []]
+    const source = manualReadable()
+    const pump = createDatagramPump({
+      handleId: 'h1',
+      readable: source.readable,
+      send: (m) => {
+        messages.push(m.kind)
+        if (m.kind === 'datagrams') sizes.push(m.data.byteLength)
+        all.push(...oneByOne(m))
+      },
+      initialCredit: options.credit ?? 256,
+      initialCreditBytes: 1024 * 1024,
+      droppedInbound: options.dropped ?? (() => 0)
+    })
+    return { messages, sizes, all, source, pump }
+  }
+
+  it('sends a burst as one message, in order, each datagram with its own source', async () => {
+    const { messages, all, source } = pumped()
+    for (let i = 0; i < 20; i += 1) source.push({ ...datagram(i, i % 2 === 0 ? '10.0.0.1' : '2001:db8::1'), port: 7000 + i })
+    await settle()
+
+    expect(messages).toEqual(['datagrams'])
+    expect(all).toHaveLength(20)
+    all.forEach((message, i) => {
+      expect(message).toMatchObject({ address: i % 2 === 0 ? '10.0.0.1' : '2001:db8::1', port: 7000 + i, family: i % 2 === 0 ? 'IPv4' : 'IPv6' })
+      expect((message as { data: Uint8Array }).data.byteLength).toBe(i)
+    })
+  })
+
+  it('sends a datagram that came alone by the end of the same turn, with no timer', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'setInterval'] })
+    try {
+      const { messages, source } = pumped()
+      source.push(datagram())
+      // The pump reads after the first of these is asked for: the second ends the turn it gathered in.
+      for (let turn = 0; turn < 2; turn += 1) await new Promise((resolve) => { setImmediate(resolve) })
+      expect(messages).toEqual(['datagram'])
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('ends a message before it would pass the size Chromium copies in place', async () => {
+    const { sizes, all, source } = pumped()
+    for (let i = 0; i < 100; i += 1) source.push(datagram(1200))
+    await settle()
+    await new Promise((resolve) => { setImmediate(resolve) })
+    expect(all).toHaveLength(100)
+    expect(Math.max(...sizes)).toBeLessThanOrEqual(BATCH_BYTES)
+  })
+
+  it('says what was gathered before it says that the stream ended', async () => {
+    const { all, source } = pumped()
+    source.push(datagram())
+    source.push(datagram())
+    source.close()
+    await settle()
+    expect(all.map(({ kind }) => kind)).toEqual(['datagram', 'datagram', 'end'])
+  })
+
+  it('drops what was gathered when it is stopped: a socket that was taken away hears nothing more', async () => {
+    const { all, source, pump } = pumped()
+    source.push(datagram())
+    source.push(datagram())
+    await Promise.resolve()
+    await Promise.resolve()
+    pump.stop('revoked')
+    await settle()
+    expect(all.map(({ kind }) => kind)).toEqual(['end'])
   })
 })

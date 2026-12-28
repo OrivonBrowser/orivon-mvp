@@ -19,7 +19,7 @@ import { afterAll, beforeAll, expect, it } from 'vitest'
 import { assertNoElectronSurvivors, closeElectron, launchElectron, mainOutput } from '../support/launch-electron.mjs'
 import { clickAddressBarRetrying } from '../support/e2e-helpers.js'
 import { activeTabInfo, evaluateRetrying, findChrome, findViewShowing, HERMETIC_RESOLVER, waitFor, waitForTab, tabIds } from '../support/smoke-helpers.mjs'
-import { MAX_NEW_WINDOWS_PER_MINUTE_PROCESS } from '../../src/main/shell/popups.js'
+import { MAX_NEW_WINDOWS_PER_MINUTE_PROCESS, MAX_PAGE_OPENED_TABS_PER_ORIGIN } from '../../src/main/shell/popups.js'
 
 const NO_SOUND_ARGS = [HERMETIC_RESOLVER, '--alsa-output-device=null']
 const NO_SOUND_ENV = { PULSE_SERVER: 'unix:/nonexistent' }
@@ -58,21 +58,22 @@ const PAGE_A = `<!doctype html><meta charset="utf-8"><title>link-open fixture</t
 const OTHER_A = '<!doctype html><meta charset="utf-8"><title>link-open fixture other</title><body>other</body>'
 const PAGE_B = '<!doctype html><meta charset="utf-8"><title>link-open fixture B</title><body>B</body>'
 
-// A page that keeps trying to shift-click a link to ITSELF: every window it opens loads this same
-// script, so a per-opener-tab budget alone lets it grow geometrically (each new window is a brand
-// new opener, with its own fresh budget) -- only a process-wide budget bounds the total.
+// A page that shift-clicks a link to ITSELF every 250 ms for as long as it stays open, with no total of its
+// own: every window and every tab it opens runs the same script. A per-opener budget alone lets it grow
+// geometrically (each new window is a fresh opener), and an open past the window budget falls back to a tab,
+// so only what popups.ts bounds across all pages (`pageOpenedTabs`) ends it.
 const SELF_REPLICATE_PATH = '/self-replicate'
-const SELF_REPLICATE_PAGE = `<!doctype html><meta charset="utf-8"><title>self-replicate fixture</title><body>
+const SELF_REPLICATE_REFUSAL = 'refused a tab or window a page opened by itself'
+function selfReplicatePage (): string {
+  return `<!doctype html><meta charset="utf-8"><title>self-replicate fixture</title><body>
 <a id="self-link" href="${ORIGIN_A}${SELF_REPLICATE_PATH}">self</a>
 <script>
-  let attempts = 0
-  const id = setInterval(() => {
-    attempts += 1
-    if (attempts > 8) { clearInterval(id); return }
+  window.__replicate = setInterval(() => {
     document.getElementById('self-link').dispatchEvent(new MouseEvent('click', { shiftKey: true, bubbles: true, cancelable: true }))
-  }, 1100)
+  }, 250)
 </script>
 </body>`
+}
 
 interface ReceivedRequest { method: string, url: string, body: string, contentType: string | undefined, referer: string | undefined }
 let receivedByB: ReceivedRequest[] = []
@@ -80,7 +81,7 @@ let receivedByB: ReceivedRequest[] = []
 beforeAll(async () => {
   serverA = createServer((req, res) => {
     res.writeHead(200, { 'Content-Type': 'text/html' })
-    res.end(req.url === '/other' ? OTHER_A : req.url === SELF_REPLICATE_PATH ? SELF_REPLICATE_PAGE : PAGE_A)
+    res.end(req.url === '/other' ? OTHER_A : req.url === SELF_REPLICATE_PATH ? selfReplicatePage() : PAGE_A)
   })
   serverB = createServer((req, res) => {
     const chunks: Buffer[] = []
@@ -331,21 +332,58 @@ for (const { label, modifiers } of POST_MODIFIERS) {
   }, 60_000)
 }
 
-it('a page that shift-clicks itself in every new window is bounded process-wide, not geometrically (5, 25, ...)', async () => {
+/**
+ * Ends the replicating in every window and tab the page reached. Once the bound is proven the pages have nothing left to show,
+ * and a score of windows each firing four opens a second keeps the machine so busy that the shell's own page stops answering
+ * the reads that follow.
+ */
+async function stopReplicating (app: ElectronApplication): Promise<void> {
+  const replicas = app.windows().filter((page) => page.url() === `${ORIGIN_A}${SELF_REPLICATE_PATH}`)
+  await Promise.all(replicas.map(async (page) => {
+    await evaluateRetrying(page, () => { clearInterval((window as unknown as { __replicate: number }).__replicate) }, 5_000).catch(() => undefined)
+  }))
+}
+
+/** How many tabs every window of `app` holds, in all. */
+async function tabsInAllWindows (app: ElectronApplication): Promise<number> {
+  const counts = await Promise.all(chromePages(app).map(async (page) => (await tabIds(page)).length))
+  return counts.reduce((sum, count) => sum + count, 0)
+}
+
+it('a page that shift-clicks itself in every window and tab it opens stops at what pages may hold, and a person still opens tabs past it', async () => {
+  // Without a bound on the tabs a refused window falls back to, this page would hold hundreds of
+  // renderers within seconds; the window budget alone allows 21 windows and each fills with tabs.
   const { app, chrome } = await launched([], true)
   try {
     await clickAddressBarRetrying(chrome, `${ORIGIN_A}${SELF_REPLICATE_PATH}`)
     expect((await waitForTab(chrome, { address: `${ORIGIN_A}${SELF_REPLICATE_PATH}` })).ok).toBe(true)
 
-    // Long enough for several generations to attempt replication (each window's own copy of the
-    // page retries every 1.1s, up to 8 times) -- a per-opener-only budget would already be well
-    // past it (each new window is a fresh opener with 5 of its own, every 60s: 1 -> 5 -> 25 in two
-    // generations alone). Settle, then read once: window count never grows past the process budget.
-    await new Promise((resolve) => setTimeout(resolve, 12_000))
+    // The first refusal is the bound reached. Every tab the page opened shows in a strip a moment later (each
+    // window's chrome is a renderer of its own, on a machine that is busy), so the count is read once it settles.
+    expect(await waitFor(() => mainOutput(app).includes(SELF_REPLICATE_REFUSAL), 30_000), 'the page was never refused').toBe(true)
+    const bound = MAX_PAGE_OPENED_TABS_PER_ORIGIN + 1 // +1: the page the person opened
+    expect(await waitFor(async () => (await tabsInAllWindows(app)) >= bound, 30_000), 'the page never reached the bound').toBe(true)
+    await new Promise((resolve) => setTimeout(resolve, 3000))
 
     const windowCount = chromePages(app).length
-    expect(windowCount).toBeGreaterThan(2) // some replication genuinely happened
-    expect(windowCount).toBeLessThanOrEqual(MAX_NEW_WINDOWS_PER_MINUTE_PROCESS + 1) // never past the shared budget (+1: the original window)
+    expect(await tabsInAllWindows(app), 'the count passed the bound, or kept growing after it').toBe(bound)
+    expect(windowCount).toBeGreaterThan(1) // some replication genuinely happened
+    expect(windowCount).toBeLessThanOrEqual(MAX_NEW_WINDOWS_PER_MINUTE_PROCESS + 1) // never past the window budget (+1: the original window)
+    expect(bound).toBeGreaterThan(windowCount) // and some of it fell back to tabs
+    expect(mainOutput(app).split(SELF_REPLICATE_REFUSAL).length - 1, 'the refusal is said once, not once per refused open').toBe(1)
+    await stopReplicating(app)
+
+    // The bound is on what a page opens by itself: the + button and a middle click are the person's, even
+    // on the origin that has used up its share.
+    const before = (await tabIds(chrome)).length
+    await chrome.click('#new-tab')
+    expect(await waitFor(async () => (await tabIds(chrome)).length === before + 1)).toBe(true)
+    await clickAddressBarRetrying(chrome, `${ORIGIN_A}/`)
+    expect((await waitForTab(chrome, { address: `${ORIGIN_A}/` })).ok).toBe(true)
+    const view = findViewShowing(app, chrome, `${ORIGIN_A}/`)
+    if (view === undefined) throw new Error('no view showing the fixture page')
+    await view.click('#same-origin', { button: 'middle' })
+    expect(await waitFor(async () => (await tabIds(chrome)).length === before + 2), 'a middle click was refused past the bound').toBe(true)
     expect(mainOutput(app)).not.toContain('uncaught exception')
   } finally {
     await closeElectron(app)

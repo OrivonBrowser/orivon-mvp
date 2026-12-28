@@ -1,10 +1,13 @@
-// With the whole browser on the tunnel, what Orivon itself fetches arrives through it too: the verifier host's gateway
-// fetch for a `.eth` name (the host is pointed at the shared front and signs in to it with `net.request`) and a Web3
-// Score lookup about a page. Each name has a decoy on the same port on loopback, so a fetch that skipped the tunnel
-// would land on a decoy and count a hit. The `.eth` site is then shown as fully tunnelled, not in part.
+// With the whole browser on the tunnel, what Orivon itself fetches arrives through it too: the read an installed data source makes of its store for a
+// name's files (the source is a page of the fixture of test/apps/integrations/arw-like-source/, which reads its store over the sockets the browser gives it)
+// and a Web3 Score lookup about a page. Each name has a decoy on the same port on loopback, so a fetch that skipped the tunnel would land on a decoy and
+// count a hit. The site is then shown as fully tunnelled, not in part.
+//
+// The data source is added in a first start with no tunnel, since the installs read their site from the fixture gateway, which the tunnel does not map;
+// the same profile then starts with the whole browser on the tunnel.
 //
 //   node scripts/build/build-e2e.mjs && node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/app-behaviours/e2e-tunnel-everywhere-own-requests.test.ts
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import type { Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
@@ -14,19 +17,33 @@ import { afterAll, beforeAll, expect, it } from 'vitest'
 import type { ElectronApplication, Page } from 'playwright'
 import { startSocks5Fixture } from '../../src/broker/route/tests/socks5-fixture.test-helpers.js'
 import type { Socks5Fixture } from '../../src/broker/route/tests/socks5-fixture.test-helpers.js'
-import { startFixtureGateway } from '../apps/ipfs-gateway/gateway.mjs'
+import { arwSourceSiteFiles } from '../apps/integrations/arw-like-source/site.mjs'
+import { startArwStore } from '../support/arw-store-fixture.js'
+import type { ArwStore } from '../support/arw-store-fixture.js'
 import { shoot } from '../support/auth-support.js'
-import { navigateToFixture } from '../support/e2e-helpers.js'
+import { APP_CLOSE_RACE_MS, clickAddressBarRetrying, closeElectronApp, navigateToFixture } from '../support/e2e-helpers.js'
 import { assertNoElectronSurvivors } from '../support/launch-electron.mjs'
-import { launchShell, QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'
-import { waitFor } from '../support/smoke-helpers.mjs'
+import { QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'
+import { answerQuestion, stubNativeDialogs, waitQuestion } from '../support/question-support.js'
+import { findChrome, waitFor, waitForTab } from '../support/smoke-helpers.mjs'
+import { devGrant, grantRequest, manifestOf } from '../support/web3sites-kept-support.js'
+import { launchPhase, ownedByPublisher, profileOf, startRig } from '../web3/app-update-support.js'
+import type { Rig } from '../web3/app-update-support.js'
+import { withDeclaredTree } from '../web3/first-visit-support.js'
 import { bucketFile, bucketOf, readScore, startSite } from '../web3/score-provider-support.js'
+import { installedOutcomes } from '../integrations/protocol-support.js'
+import { startInstall } from '../integrations/install-seam-support.js'
 
-const GATEWAY = 'gw.socks.test'
+/** Names that exist only inside the SOCKS5 fixture and, for a request that skipped it, on the decoy on this computer. */
+const STORE = 'store.socks.test'
 const PROVIDER = 'score.socks.test'
+const SOURCE_SITE = 'tunnelsource.eth'
+const SOURCE_ORIGIN = `https://${SOURCE_SITE}`
+const NAMED_SITE = 'tunnelled.eth'
+const NAMED_ID = 'C'.repeat(43)
+const NAMED_TITLE = 'a site read through the tunnel'
 const SCORED = 'sha256:' + '1a'.repeat(32)
 const PROVIDER_NAME = 'Tunnelled provider'
-const SITE = { 'index.html': '<!doctype html><meta charset="utf-8"><title>eth fixture</title><body>eth fixture</body>' }
 
 interface Counted { server: Server, port: number, hits: () => number }
 
@@ -43,8 +60,9 @@ async function counted (answer: (url: string) => { status: number, body: string 
 
 let dir: string
 let socks: Socks5Fixture
-let gateway: Awaited<ReturnType<typeof startFixtureGateway>>
-let gatewayDecoy: Counted
+let rig: Rig
+let store: ArwStore
+let storeDecoy: Counted
 let providerDecoy: Counted
 let providerReal: Counted
 let scored: Awaited<ReturnType<typeof startSite>>
@@ -55,11 +73,32 @@ const cleanups: Array<() => Promise<void> | void> = []
 const requestsTo = (name: string): number => socks.requests.filter((request) => request.destination === name).length
 const closeServer = (server: Server) => async (): Promise<void> => { await new Promise<void>((resolve) => { server.close(() => { resolve() }); server.closeAllConnections() }) }
 const findPopup = (): Page | undefined => app.windows().find((w) => w.url().includes('/site-info/') && !w.isClosed())
+const enc = (text: string): Uint8Array => new TextEncoder().encode(text)
+
+function setSettings (profile: string, values: Record<string, unknown>): void {
+  const file = join(profile, 'settings.json')
+  const held = JSON.parse(readFileSync(file, 'utf8')) as { version: number, values: Record<string, unknown> }
+  writeFileSync(file, JSON.stringify({ ...held, values: { ...held.values, ...values } }))
+}
+
+/** Adds what the site at `origin` offers the way a person does: the install runs, asks, and is answered Add to browser in the panel. */
+async function addFromSite (running: ElectronApplication, origin: string, outcomes: number): Promise<void> {
+  await startInstall(running, origin)
+  try {
+    await waitQuestion(running, 90_000)
+  } catch (error) {
+    throw new Error(`the install of ${origin} asked nothing (${JSON.stringify(await installedOutcomes(running))}): ${String(error)}`)
+  }
+  await answerQuestion(running, 'Add to browser')
+  if (!await waitFor(async () => (await installedOutcomes(running)).length === outcomes, 90_000)) throw new Error(`the install of ${origin} did not end`)
+  const ended = (await installedOutcomes(running))[outcomes - 1]
+  if (ended?.outcome !== 'installed') throw new Error(`${origin} was not installed: ${JSON.stringify(ended)}`)
+}
 
 beforeAll(async () => {
   dir = mkdtempSync(join(tmpdir(), 'orivon-tunnel-everywhere-own-e2e-'))
-  gateway = await startFixtureGateway({ tunnelled: SITE })
-  gatewayDecoy = await counted()
+  store = await startArwStore({ [NAMED_ID]: { '/index.html': enc(`<!doctype html><meta charset="utf-8"><title>${NAMED_TITLE}</title><body>${NAMED_TITLE}</body>`) } })
+  storeDecoy = await counted()
   providerDecoy = await counted()
   providerReal = await counted((url) => {
     const files = new Map<string, string>([
@@ -73,53 +112,61 @@ beforeAll(async () => {
   socks = await startSocks5Fixture({
     preferAuth: true,
     names: {
-      [`${GATEWAY}:${String(gatewayDecoy.port)}`]: { host: '127.0.0.1', port: Number(new URL(gateway.url).port) },
+      [`${STORE}:${String(storeDecoy.port)}`]: { host: '127.0.0.1', port: store.port },
       [`${PROVIDER}:${String(providerDecoy.port)}`]: { host: '127.0.0.1', port: providerReal.port }
     }
   })
+  rig = await startRig({ source: await withDeclaredTree(arwSourceSiteFiles({ store: `http://${STORE}:${String(storeDecoy.port)}` })) }, {})
   cleanups.push(
-    closeServer(gatewayDecoy.server), closeServer(providerDecoy.server), closeServer(providerReal.server), closeServer(scored.server),
-    async () => { await gateway.close() },
+    closeServer(storeDecoy.server), closeServer(providerDecoy.server), closeServer(providerReal.server), closeServer(scored.server),
+    async () => { await store.close() },
+    async () => { await rig.close() },
     async () => { await socks.close() },
     () => { rmSync(dir, { recursive: true, force: true }) }
   )
 
-  const launched = await launchShell({
-    env: {
-      ORIVON_DEV_ORIGINS: '1',
-      ORIVON_TEST_ETH_FIXTURES: JSON.stringify({ 'tunnelled.eth': `ipfs://${gateway.roots['tunnelled']}` }),
-      ORIVON_TEST_IPFS_GATEWAYS: `http://${GATEWAY}:${String(gatewayDecoy.port)}`
-    },
-    args: [`--host-resolver-rules=MAP ${GATEWAY} 127.0.0.1, MAP ${PROVIDER} 127.0.0.1, MAP * ~NOTFOUND, EXCLUDE 127.0.0.1`],
-    seedProfile: async (userDataDir) => {
-      writeFileSync(join(userDataDir, 'settings.json'), JSON.stringify({
-        version: 1,
-        values: {
-          'network.route.proxy': `127.0.0.1:${String(socks.port)}`,
-          'network.tunnel.everywhere': true,
-          'web3.scoreProvider': `http://${PROVIDER}:${String(providerDecoy.port)}/score`
-        }
-      }))
-    }
+  // The first start has no tunnel: the data source is added from the fixture gateway.
+  const first = await launchPhase(rig, { names: { [SOURCE_SITE]: 'source' }, owners: ownedByPublisher(SOURCE_SITE) })
+  await stubNativeDialogs(first)
+  await devGrant(first, grantRequest(SOURCE_ORIGIN, manifestOf('app.orivon.integrations.arw', 'Arweave source site')))
+  await addFromSite(first, SOURCE_ORIGIN, 1)
+  const profile = profileOf(first)
+  await closeElectronApp(first, APP_CLOSE_RACE_MS, { keepProfile: true })
+
+  setSettings(profile, {
+    'network.route.kind': 'socks5',
+    'network.route.proxy': `127.0.0.1:${String(socks.port)}`,
+    'network.tunnel.everywhere': true,
+    'web3.scoreProvider': `http://${PROVIDER}:${String(providerDecoy.port)}/score`
   })
-  app = launched.app
-  chrome = launched.chrome
-  const listening = await waitFor(async () => await app.evaluate(() => { const seam = (globalThis as { __orivonDevEthFixtures?: { listening: boolean, start?: () => void } }).__orivonDevEthFixtures; seam?.start?.(); return seam?.listening === true }), 30_000)
-  if (!listening) throw new Error('the verifier host never reported listening')
-}, 240_000)
+  app = await launchPhase(rig, {
+    names: { [SOURCE_SITE]: 'source', [NAMED_SITE]: { 'content.arw': `ar://${NAMED_ID}` } },
+    owners: ownedByPublisher(SOURCE_SITE),
+    reuse: profile,
+    env: { ORIVON_DEV_ORIGINS: '1' },
+    // The store and the provider reach loopback (the decoys) if a request is not sent to the tunnel, everything else is refused.
+    args: [`--host-resolver-rules=MAP ${STORE} 127.0.0.1, MAP ${PROVIDER} 127.0.0.1, MAP * ~NOTFOUND, EXCLUDE 127.0.0.1`]
+  })
+  chrome = findChrome(app)
+}, 480_000)
 
 afterAll(async () => {
-  await app.close().catch(() => {})
+  await app?.close().catch(() => {})
   for (const cleanup of cleanups) await cleanup()
   expect(await assertNoElectronSurvivors()).toEqual([])
 })
 
-it('[app:tunnel-everywhere-carries-orivons-own-requests] the verifier host fetches a .eth name\'s files from the gateway through the tunnel, and the site is shown as fully tunnelled', async () => {
-  await navigateToFixture(app, 'https://tunnelled.eth/', 'eth fixture')
+it('[app:tunnel-everywhere-carries-orivons-own-requests] the data source reads a name\'s files from its store through the tunnel, by name, and the site is shown as fully tunnelled', async () => {
+  expect(await waitFor(async () => await chrome.getAttribute('#tunnel-btn', 'data-tunnel') === 'on'), 'the whole browser is on the tunnel').toBe(true)
+  await clickAddressBarRetrying(chrome, NAMED_SITE)
+  const loaded = await waitForTab(chrome, { title: NAMED_TITLE }, 120_000)
+  expect(loaded.ok, `the name loads its body (${JSON.stringify(loaded.info)})`).toBe(true)
 
-  expect(requestsTo(GATEWAY), 'the verifier host asked the gateway through the tunnel').toBeGreaterThan(0)
-  expect(gatewayDecoy.hits(), 'and never directly').toBe(0)
-  expect(socks.requests.find((request) => request.destination === GATEWAY)?.userId, 'it signed in to the tunnel').toBeDefined()
+  expect(store.reads.some((read) => read.id === NAMED_ID), 'the store was read for the site').toBe(true)
+  expect(requestsTo(STORE), 'the data source asked its store through the tunnel').toBeGreaterThan(0)
+  expect(socks.requests.filter((request) => request.destination === STORE).every((request) => request.addressType === 'domain'), 'by name, never resolved here first').toBe(true)
+  expect(storeDecoy.hits(), 'and never directly').toBe(0)
+  expect(socks.requests.find((request) => request.destination === STORE)?.userId, 'it signed in to the tunnel').toBeDefined()
   expect(socks.requests.map((request) => request.destination).filter((name) => name.endsWith('.eth')), 'the name itself never went to the tunnel').toEqual([])
 
   expect(await waitFor(async () => await chrome.getAttribute('#tunnel-btn', 'data-tunnel') === 'on'), 'the tunnel button is purple').toBe(true)

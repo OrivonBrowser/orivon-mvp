@@ -13,19 +13,20 @@ const NAME = new RegExp(`^${PREFIX}[A-Za-z0-9]{6}$`)
 const LAUNCHER = '.orivon-dev-launcher'
 /** What a browser writes in its profile's directory while it runs (src/main/launch/profile-store.ts). */
 const RUNNING = '.orivon-running'
-const SKIP_INTRO = '--skip-intro'
+/** dev.mjs's own arguments, which Electron never sees. */
+const OWN = ['--skip-intro', '--hot']
 const USER_DATA_DIR = '--user-data-dir='
 
 /**
  * Electron's switches for this launch: what followed `npm run dev --`, less
- * dev.mjs's own --skip-intro, led by a fresh profile from `makeProfile`
+ * dev.mjs's own --skip-intro and --hot, led by a fresh profile from `makeProfile`
  * unless they already name one.
  * @param {string[]} passed
  * @param {() => string} makeProfile
  * @returns {{ switches: string[], profile: string | null }}
  */
 export function devSwitches (passed, makeProfile) {
-  const switches = passed.filter((arg) => arg !== SKIP_INTRO)
+  const switches = passed.filter((arg) => !OWN.includes(arg))
   if (switches.some((arg) => arg.startsWith(USER_DATA_DIR))) return { switches, profile: null }
   const profile = makeProfile()
   return { switches: [`${USER_DATA_DIR}${profile}`, ...switches], profile }

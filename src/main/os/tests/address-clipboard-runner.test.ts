@@ -1,4 +1,8 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { GATEWAY_TABLE } from '../../name-gateways/gateway-table.js'
+import { claimIpfsWithLinks, releaseIpfsLinks } from './ipfs-links.test-helpers.js'
+// The gateways in force for this file: the two a name resolver of `.eth` lists.
+GATEWAY_TABLE.set([{ host: 'eth.limo', namespace: '.eth' }, { host: 'eth.link', namespace: '.eth' }])
 
 const electron = vi.hoisted(() => ({
   write: vi.fn(async (_items: unknown[]) => {}),
@@ -26,7 +30,9 @@ const settle = async (): Promise<void> => { await new Promise<void>((resolve) =>
 beforeEach(() => {
   electron.write.mockReset().mockImplementation(async () => {})
   electron.writeText.mockReset().mockImplementation(async () => {})
+  claimIpfsWithLinks()
 })
+afterEach(() => { releaseIpfsLinks() })
 
 describe('writeClip', () => {
   it('writes a clip with no link as text', async () => {

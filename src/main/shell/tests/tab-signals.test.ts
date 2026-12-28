@@ -55,7 +55,7 @@ const { TabLifecycle } = await import('../tab-lifecycle.js')
 const { TAB_SIGNALS, applyTabSignals, signalState, wireTabSignals } = await import('../tab-signals.js')
 
 const fakeContentView = { children: [] as unknown[], addChildView: vi.fn(), removeChildView: vi.fn() }
-const APP_CTX = { broker: { app: { isRegisteredSync: (origin: string) => origin === 'https://app.example' }, dropOrigin: async () => {} } } as unknown as SubsystemContext
+const APP_CTX = { broker: { app: { isRegisteredSync: (origin: string) => origin === 'https://app.example' }, dropOrigin: async () => {}, endVisit: async () => {} } } as unknown as SubsystemContext
 
 function newManager (shell?: Record<string, unknown>, ctx: SubsystemContext = {} as SubsystemContext): InstanceType<typeof TabManager> {
   return new TabManager(fakeContentView as never, () => ({ x: 0, y: 0, width: 800, height: 600 }), vi.fn(), 'http://localhost:5999/newtab/', ctx, shell as never)

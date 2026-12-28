@@ -44,9 +44,10 @@ describe('a list', () => {
     })
   })
 
-  it('never takes a DIRECT that follows a proxy, nor anything after it', () => {
-    expect(parseProxyAnswer('PROXY a.example:1; DIRECT')).toEqual({ kind: 'proxies', entries: [http('a.example', 1)] })
-    expect(parseProxyAnswer('PROXY a.example:1; DIRECT; PROXY b.example:2')).toEqual({ kind: 'proxies', entries: [http('a.example', 1)] })
+  it('reads a DIRECT that follows a proxy as the end of the list, never as a road of its own, and drops what comes after it', () => {
+    expect(parseProxyAnswer('PROXY a.example:1; DIRECT')).toEqual({ kind: 'proxies', entries: [http('a.example', 1)], thenDirect: true })
+    expect(parseProxyAnswer('PROXY a.example:1; DIRECT; PROXY b.example:2')).toEqual({ kind: 'proxies', entries: [http('a.example', 1)], thenDirect: true })
+    expect(parseProxyAnswer('PROXY a.example:1; PROXY b.example:2')).toEqual({ kind: 'proxies', entries: [http('a.example', 1), http('b.example', 2)] })
   })
 
   it('takes a DIRECT that comes first, whatever follows it', () => {

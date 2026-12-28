@@ -3,6 +3,8 @@
 
 export const MAX_LISTED_HOSTS = 200
 export const MAX_LANGUAGE_TAGS = 12
+export const MAX_LISTED_IDS = 64
+export const MAX_LISTED_ID_LENGTH = 1024
 
 const HOST = /^[a-z0-9.-]{1,253}$/
 const FONT = /^[\p{L}\p{N} ._-]{0,64}$/u
@@ -13,6 +15,15 @@ export function isHostList (value: string): boolean {
   if (value === '') return true
   const lines = value.split('\n')
   return lines.length <= MAX_LISTED_HOSTS && lines.every((line) => HOST.test(line))
+}
+
+const CONTROL_CHARACTER = /[\u0000-\u001f\u007f]/
+
+/** Empty, or at most `MAX_LISTED_IDS` ids of rows of the registry, one per line, none blank or longer than `MAX_LISTED_ID_LENGTH`. */
+export function isIdList (value: string): boolean {
+  if (value === '') return true
+  const lines = value.split('\n')
+  return lines.length <= MAX_LISTED_IDS && lines.every((line) => line.length > 0 && line.length <= MAX_LISTED_ID_LENGTH && !CONTROL_CHARACTER.test(line))
 }
 
 /** Empty, or a font family name: letters, digits, spaces and `. _ -`. */

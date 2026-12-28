@@ -1,0 +1,131 @@
+{
+  "format": "orivon-standard/1",
+  "code": "NAMES_0_1",
+  "kind": "name-resolution",
+  "title": "Names",
+  "waitWords": "your name resolver",
+  "description": "Look up what a name points to: the owner's default and the other records.",
+  "keyedBy": {
+    "arg": "name",
+    "kind": "namespace"
+  },
+  "groups": {
+    "resolve": {
+      "words": "Look up names such as bisq.eth and what they point to",
+      "risk": 2,
+      "section": "name-resolution",
+      "learns": "the names the site asks about",
+      "privacy": "where the names you look up point"
+    }
+  },
+  "functions": {
+    "resolve": {
+      "group": "resolve",
+      "sends": {"address": "name", "scheme": "name", "to": "your name resolver"},
+      "args": [
+        {
+          "name": "name",
+          "type": {
+            "kind": "string",
+            "maxLength": 253
+          }
+        }
+      ],
+      "result": {
+        "kind": "object",
+        "fields": {
+          "ownerDefault": {
+            "kind": "nullable",
+            "of": {
+              "kind": "object",
+              "fields": {
+                "type": {
+                  "kind": "string",
+                  "maxLength": 32
+                },
+                "value": {
+                  "kind": "string",
+                  "maxLength": 2048
+                }
+              }
+            }
+          },
+          "records": {
+            "kind": "array",
+            "items": {
+              "kind": "object",
+              "fields": {
+                "type": {
+                  "kind": "enum",
+                  "values": [
+                    "contentHash",
+                    "ipfs",
+                    "bzz",
+                    "arw",
+                    "magnet",
+                    "ethfs",
+                    "https",
+                    "http",
+                    "ddoc"
+                  ]
+                },
+                "value": {
+                  "kind": "string",
+                  "maxLength": 2048
+                }
+              }
+            },
+            "maxItems": 16
+          },
+          "provenance": {
+            "kind": "object",
+            "fields": {
+              "by": {
+                "kind": "string",
+                "maxLength": 80
+              },
+              "proven": {
+                "kind": "boolean"
+              },
+              "block": {
+                "kind": "integer",
+                "min": 0,
+                "max": 9007199254740991
+              }
+            },
+            "optional": [
+              "block"
+            ]
+          }
+        }
+      },
+      "deadlineMs": 30000,
+      "effect": "network"
+    }
+  },
+  "behaviour": {
+    "text": "resolve answers the records of a hostname. ownerDefault is the record the name's owner set as its default, with its protocol in type (null when there is none). records holds the other records, at most 16, each with a type (contentHash, ipfs, bzz, arw, magnet, ethfs, https, http or ddoc) and its value as text; the ethfs type carries the content.ethfs key of an ENS name, written as eth:// and the pointer of the file; the ddoc type carries the content.ddoc key of an ENS name and the DDOC= TXT value of a DNS name. provenance says which source answered, whether the answer was proven (and at which block) or only reported. A name that does not exist answers no ownerDefault and no records. The namespace of the name (its last label, such as .eth or .sol) decides which resolver is asked.",
+    "vectors": [
+      {
+        "fn": "resolve",
+        "args": [
+          "not a name!"
+        ],
+        "expect": {
+          "kind": "error",
+          "code": "invalid"
+        }
+      },
+      {
+        "fn": "resolve",
+        "args": [
+          "vitalik.eth"
+        ],
+        "expect": {
+          "kind": "shape"
+        },
+        "live": true
+      }
+    ]
+  }
+}

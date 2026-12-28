@@ -2,7 +2,7 @@
 // manager, the trash. The only place in this directory that touches Electron's `app` and `shell`.
 import { randomBytes } from 'node:crypto'
 import { accessSync, constants, existsSync, mkdirSync, renameSync, rmSync } from 'node:fs'
-import { join } from 'node:path'
+import { isAbsolute, join, relative } from 'node:path'
 import { app, session, shell } from 'electron'
 import type { BaseWindow } from 'electron'
 import type { ShellServices } from '../shell/shell-services.js'
@@ -18,6 +18,19 @@ export function systemDownloadsFolder (): string {
   } catch {
     return join(app.getPath('home'), 'Downloads')
   }
+}
+
+/** The settings the downloads service reads, once it is made. */
+let downloadSettings: Pick<SettingsStore, 'get'> | undefined
+
+/**
+ * The folders a website's files can land in: the system's downloads folder and the one chosen in Settings. A chosen folder that holds `home` is left
+ * out, or nothing of the person's own could be told from a download.
+ */
+export function downloadFolders (home: string): readonly string[] {
+  const chosen = downloadSettings?.get('downloads.folder') ?? ''
+  const holdsHome = chosen !== '' && !relative(chosen, home).startsWith('..') && !isAbsolute(relative(chosen, home))
+  return [systemDownloadsFolder(), ...(chosen === '' || holdsHome ? [] : [chosen])]
 }
 
 /** The folder in effect: the one chosen in Settings, else the operating system's. */
@@ -42,6 +55,7 @@ function folderWritable (dir: string): boolean {
 
 /** The service's view of this machine. Each call reads `shell` and `session` when made, so a test that replaces them sees every use. */
 export function machineDeps (settings: Pick<SettingsStore, 'get'>): DownloadDeps {
+  downloadSettings = settings
   return {
     folder: () => downloadsFolder(settings),
     fallbackFolder: systemDownloadsFolder,

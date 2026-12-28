@@ -1,24 +1,30 @@
 // The local nodes through the real Nym tunnel, live and opt-in (ORIVON_NYM_LIVE=1; CI never sets it). Cold launches time the
 // same two blocks asked of the IPFS node's own API (a small block the public network holds widely, and the directory of an
-// app the project pins on its VPS) and the tab load of that app: the node through the tunnel (the browser-wide setting and "Use tunnel to run network nodes" on),
+// app the project pins on its VPS) and the tab load of that app: the node through the tunnel (the whole browser on it, which the node's site follows),
 // the gateways through the tunnel (the node switched off, which is what the browser did before the nodes could run through it)
-// and the node directly (the setting off). In the first, the operating system lists the node's sockets at ten-second
-// samples: none may leave this computer, and turning the setting off and on restarts the node on the right path. A last
-// launch opens a bzz:// site through the Swarm node. The module files are the ones the build pins, or the directories
+// and the node directly (its site set to no tunnel). The IPFS node is the page of an installed integration, so it is not a process of its own: its sockets are opened by the
+// browser's process, and the operating system's table, listed at ten-second samples for that process, shows what the node reaches. In the first, none may leave this computer, and turning the
+// whole-browser tunnel off and on moves the node's connections to the right path (the broker ends its sockets at each change and the node dials again). A last
+// launch opens a bzz:// site through the Swarm node, which is still a process of its own. The module files are the ones the build pins, or the directories
 // ORIVON_NYM_TUNNEL_DIR and ORIVON_IPFS_NODE_DIR name. Needs the e2e build first and the network.
 //
 //   ORIVON_NYM_LIVE=1 node scripts/build/build-e2e.mjs && ORIVON_NYM_LIVE=1 node scripts/run/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/web3/e2e-local-node-tunnel-live.test.ts
-import { execFileSync } from 'node:child_process'
 import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import type { ElectronApplication, Page } from 'playwright'
 import { assertNoElectronSurvivors, mainOutput } from '../support/launch-electron.mjs'
+import { REAL_IPFS_NODE } from '../support/launch-env.mjs'
 import { clickAddressBarRetrying } from '../support/e2e-helpers.js'
 import { launchShell } from '../support/qa-helpers.js'
 import { shoot } from '../support/auth-support.js'
 import { activeTabInfo, delay, evaluateRetrying, findViewShowing, waitFor } from '../support/smoke-helpers.mjs'
-import { referenceCid } from '../../src/protocols/swarm/reference.js'
+import { referenceCid } from '../../src/packages/swarm/library/reference.js'
+import { DEFAULT_LOAD_ORDER, encodeLoadOrder } from '../../src/protocols/resolution/load-order.js'
+import { IPFS_NODE_ORIGIN, NODE_API_PORT, leaving, listensOn, seedOutsideTunnel, socketsOf } from './local-node-route-support.js'
+import type { Socket } from './local-node-route-support.js'
+import { NODE_API, launchOnNetwork, nodeIsReady } from './ipfs-node-page-support.js'
+import { withIpfsRows } from '../../src/packages/ipfs/integration/tests/ipfs-rows.test-helpers.js'
 
 const LIVE = process.env['ORIVON_NYM_LIVE'] === '1'
 /** An app the project pins on its VPS (Kubo), about 60 KB: its Kubo advertises QUIC and WebRTC addresses only, which the node cannot dial. And a small block the public network holds widely. */
@@ -26,31 +32,10 @@ const PROJECT_CID = process.env['ORIVON_LIVE_CID'] ?? 'bafybeibf332zhpwiknyrjxsd
 /** A site published with DNSLink that the public network holds widely, so the node can find it. */
 const SITE = 'ipns://docs.ipfs.tech/'
 const WIDE_CID = 'bafybeifx7yeb55armcsxwwitkymga5xf53dxiarykms3ygqic223w5sk3m'
-const NODE_NAME = process.env['ORIVON_LIVE_NODE'] ?? 'Orivon IPFS node'
-/** The manifest chunk of a published Swarm site (test/web3/e2e-swarm-node-live.test.ts). */
+/** The Swarm node's name among the browser's processes; the IPFS node has none. */
+const SWARM_NODE_NAME = 'Orivon Swarm node'
+/** The manifest chunk of a published Swarm site (src/packages/swarm/e2e/e2e-swarm-node-live.test.ts). */
 const SWARM_CHUNK = '03b80b08353b288c08b161fcf0e904eff3001c88006bcc7087290929197eb69f'
-const LOOPBACK = /^(127\.|\[?::1\]?$|\[?::ffff:127\.)/
-
-interface Socket { readonly proto: string, readonly state: string, readonly local: string, readonly peer: string }
-
-/** Every TCP and UDP socket the operating system lists for `pid`. */
-function socketsOf (pid: number): Socket[] {
-  const lines = execFileSync('ss', ['-tunapH'], { encoding: 'utf8' }).split('\n').filter((line) => line.includes(`pid=${String(pid)},`))
-  return lines.map((line) => {
-    const parts = line.trim().split(/\s+/)
-    return { proto: parts[0] ?? '', state: parts[1] ?? '', local: parts[4] ?? '', peer: parts[5] ?? '' }
-  })
-}
-
-const hostOf = (address: string): string => address.slice(0, address.lastIndexOf(':'))
-const isUnbound = (peer: string): boolean => peer === '*:*' || peer === '0.0.0.0:*' || peer === '[::]:*'
-
-/** The sockets that connect to something other than this computer. */
-const leaving = (sockets: readonly Socket[]): Socket[] => sockets.filter((entry) => {
-  // A datagram socket bound to an address that is not loopback can reach the network whether or not it is connected.
-  if (entry.proto === 'udp' && !LOOPBACK.test(hostOf(entry.local))) return true
-  return entry.state !== 'LISTEN' && !isUnbound(entry.peer) && !LOOPBACK.test(hostOf(entry.peer))
-})
 
 const summary = (sockets: readonly Socket[]): string => {
   const count = (test: (entry: Socket) => boolean): number => sockets.filter(test).length
@@ -67,32 +52,43 @@ describe.skipIf(!LIVE)('the IPFS node through the real Nym tunnel', () => {
     expect(await assertNoElectronSurvivors()).toEqual([])
   })
 
-  async function launch (values: Record<string, unknown>, extraEnv: Record<string, string> = {}): Promise<void> {
-    const launched = await launchShell({
+  /**
+   * The browser with `values` as its settings. `onNetwork` launches without the rule that blackholes names: a node that is not on a route asks the browser's resolver for the names it
+   * dials, which a blackhole would leave nothing to answer. `nodeOutside` sets the IPFS node's site to no tunnel while the whole browser is on one, the node connecting directly.
+   */
+  async function launch (values: Record<string, unknown>, extraEnv: Record<string, string> = {}, options: { readonly onNetwork?: boolean, readonly nodeOutside?: boolean } = {}): Promise<void> {
+    const config = {
       env: {
-        ORIVON_IPFS_NODE_LOG: '1',
+        ...REAL_IPFS_NODE,
         ...extraEnv,
         ...(process.env['ORIVON_NYM_TUNNEL_DIR'] === undefined ? {} : { ORIVON_NYM_TUNNEL_DIR: process.env['ORIVON_NYM_TUNNEL_DIR'] }),
         ...(process.env['ORIVON_IPFS_NODE_DIR'] === undefined ? {} : { ORIVON_IPFS_NODE_DIR: process.env['ORIVON_IPFS_NODE_DIR'] })
       },
-      seedProfile: async (userDataDir) => { writeFileSync(join(userDataDir, 'settings.json'), JSON.stringify({ version: 1, values })) }
-    })
+      seedProfile: async (userDataDir: string) => {
+        writeFileSync(join(userDataDir, 'settings.json'), JSON.stringify({ version: 1, values }))
+        if (options.nodeOutside === true) seedOutsideTunnel(userDataDir, [IPFS_NODE_ORIGIN])
+      }
+    }
+    const launched = options.onNetwork === true ? await launchOnNetwork(config) : await launchShell(config)
     app = launched.app
     chrome = launched.chrome
   }
 
-  const nodePid = async (name = NODE_NAME): Promise<number | undefined> => await (app as ElectronApplication).evaluate(({ app: electronApp }, wanted) => electronApp.getAppMetrics().find((entry) => entry.name === wanted || entry.serviceName === wanted)?.pid, name)
+  /** The browser's own process, which opens the IPFS node's sockets and holds the operating system's record of them. */
+  const browserPid = (): number => (app as ElectronApplication).process().pid as number
 
-  /** While `open` waits, lists the node's sockets every ten seconds, so a node that holds none at the end is told from one that never did. */
+  /** The pid of a node that is a process of its own (the Swarm node), or undefined while it is not running. */
+  const nodePid = async (name: string): Promise<number | undefined> => await (app as ElectronApplication).evaluate(({ app: electronApp }, wanted) => electronApp.getAppMetrics().find((entry) => entry.name === wanted || entry.serviceName === wanted)?.pid, name)
+
+  /** While `open` waits, lists the browser's sockets every ten seconds, so a node that holds none at the end is told from one that never did. */
   async function sampleNode (until: { done: boolean }, leavingSeen: { most: number }): Promise<void> {
     const began = Date.now()
     while (!until.done) {
       await delay(10_000)
-      const pid = await nodePid().catch(() => undefined)
-      if (pid === undefined || until.done) continue
-      const sockets = socketsOf(pid)
+      if (until.done) continue
+      const sockets = socketsOf(browserPid())
       leavingSeen.most = Math.max(leavingSeen.most, leaving(sockets).length)
-      console.log(`[live] +${String(Math.round((Date.now() - began) / 1000))} s node ${String(pid)}: ${summary(sockets)}`)
+      console.log(`[live] +${String(Math.round((Date.now() - began) / 1000))} s browser ${String(browserPid())}: ${summary(sockets)}`)
     }
   }
 
@@ -111,17 +107,15 @@ describe.skipIf(!LIVE)('the IPFS node through the real Nym tunnel', () => {
     until.done = true
     await sampling
     console.log(`[live] ${url.slice(0, 24)}... loaded=${String(loaded)} in ${String(ms)} ms, tab ${JSON.stringify(await activeTabInfo(chrome))}`)
-    expect(seen.most, 'at no sample did the node hold a socket that leaves this computer').toBe(0)
+    expect(seen.most, 'at no sample did the browser hold a socket that leaves this computer').toBe(0)
     return loaded ? ms : -1
   }
 
   /** Asks the IPFS node's own API for a block and says how long it took (-1: it did not arrive). */
   async function blockMs (cid: string, within = 240_000): Promise<number> {
-    const port = /\[ipfs-node\] gateway listening on http:\/\/127\.0\.0\.1:(\d+)/.exec(mainOutput(app as ElectronApplication))?.[1]
-    if (port === undefined) return -2
     const started = Date.now()
     try {
-      const response = await fetch(`http://127.0.0.1:${port}/ipfs/${cid}?format=raw`, { headers: { accept: 'application/vnd.ipld.raw' }, signal: AbortSignal.timeout(within) })
+      const response = await fetch(`${NODE_API}/ipfs/${cid}?format=raw`, { headers: { accept: 'application/vnd.ipld.raw' }, signal: AbortSignal.timeout(within) })
       const bytes = (await response.arrayBuffer()).byteLength
       console.log(`[live] block ${cid.slice(0, 12)}: ${String(response.status)}, ${String(bytes)} bytes in ${String(Date.now() - started)} ms`)
       return response.ok ? Date.now() - started : -1
@@ -161,53 +155,41 @@ describe.skipIf(!LIVE)('the IPFS node through the real Nym tunnel', () => {
     await settings.close()
   }
 
-  it('[tunnel on, the node] times two blocks and the tab load through the node, holds no socket that leaves this computer, and is restarted on the right path when the setting flips', async () => {
-    await launch({ 'network.tunnel.everywhere': true, 'network.tunnel.nodes': true })
+  it('[tunnel on, the node] times two blocks and the tab load through the node, holds no socket that leaves this computer, and keeps every connection on the right path when the setting flips', async () => {
+    await launch({ 'network.tunnel.everywhere': true })
     const started = Date.now()
     const loading = open(SITE, true)
-    expect(await waitFor(async () => await nodePid() !== undefined, 120_000), 'the node was started by the address').toBe(true)
-    expect(await waitFor(() => /\[ipfs-node\] gateway listening/.test(mainOutput(app as ElectronApplication)), 60_000)).toBe(true)
+    expect(await nodeIsReady(120_000), 'the node was started by the address').toBe(true)
     const wide = await blockMs(WIDE_CID)
     const project = await blockMs(PROJECT_CID, 60_000)
     console.log(`[live] tunnel on, node through Nym: wide block ${String(wide)} ms, project block ${String(project)} ms (after ${String(Date.now() - started)} ms from the address)`)
     const cold = await loading
     console.log(`[live] tunnel on, node through Nym: tab load ${String(cold)} ms`)
-    const pid = await nodePid()
-    expect(pid, 'the node runs').toBeDefined()
+    const pid = browserPid()
     console.log(`[live] cards: ${JSON.stringify(await networkCards())}`)
     await delay(3000)
-    const routed = socketsOf(pid as number)
-    console.log(`[live] node ${String(pid)}: ${summary(routed)}`)
+    const routed = socketsOf(pid)
+    console.log(`[live] browser ${String(pid)}: ${summary(routed)}`)
     console.log(`[live] sample: ${JSON.stringify(routed.filter((entry) => entry.proto === 'tcp').slice(0, 6))}`)
-    expect(routed.length, 'the node holds sockets').toBeGreaterThan(0)
+    expect(listensOn(routed, NODE_API_PORT), 'the node\'s page holds its API port').toBe(true)
     expect(leaving(routed), 'no socket to anything but loopback').toEqual([])
-    const lines = mainOutput(app as ElectronApplication).split('\n').filter((line) => line.includes('[ipfs-node] route '))
-    const okMs = lines.flatMap((line) => /dial .* ok in (\d+) ms/.exec(line)?.[1] ?? []).map(Number).sort((a, b) => a - b)
-    console.log(`[live] route log: ${String(lines.filter((line) => line.includes(' dial ')).length)} dials, ${String(okMs.length)} ok (median ${String(okMs[Math.floor(okMs.length / 2)])} ms, slowest ${String(okMs.at(-1))} ms), ${String(lines.filter((line) => line.includes(' lookup ')).length)} lookups, ${String(lines.filter((line) => line.includes('datagram channel')).length)} datagram channels`)
-    console.log(lines.slice(0, 40).join('\n'))
 
+    // The whole browser leaves the tunnel: the broker ends the node's sockets and the node dials again, now directly, still answering its API.
     await flipTunnel()
     const flippedOff = Date.now()
-    expect(await waitFor(async () => { const now = await nodePid(); return now !== undefined && now !== pid }, 240_000), 'the page reloaded and a new node started').toBe(true)
-    const direct = await nodePid()
-    console.log(`[live] tunnel off: a new node (direct) after ${String(Date.now() - flippedOff)} ms`)
-    const userData = await (app as ElectronApplication).evaluate(({ app: electronApp }) => electronApp.getPath('userData'))
-    await delay(15_000)
-    const holders = (): string => { try { return execFileSync('sh', ['-c', `ls -la ${userData}/ipfs-node 2>&1; (lsof ${userData}/ipfs-node/* 2>&1 || true) | head; ps -eo pid,etimes,args | grep -c "[l]ocal-node-host"`], { encoding: 'utf8' }) } catch (error) { return String(error) } }
-    console.log(`[live] data dir after the flip: ${holders()}`)
+    expect(await nodeIsReady(240_000), 'the node answers after the tunnel was switched off').toBe(true)
     // What a direct node reaches depends on this network (a resolver or a provider that blocks peers), so it is reported, not asserted.
-    await waitFor(() => leaving(socketsOf(direct as number)).length > 0, 90_000)
-    console.log(`[live] direct node ${String(direct)}: ${summary(socketsOf(direct as number))}`)
+    await waitFor(() => leaving(socketsOf(pid)).length > 0, 90_000)
+    console.log(`[live] tunnel off: the node answers ${String(Date.now() - flippedOff)} ms after the flip, browser ${String(pid)}: ${summary(socketsOf(pid))}`)
 
+    // The tunnel is on again: the sockets the node held directly are ended by the change, and the connections it makes now go to the tunnel.
     await flipTunnel()
     const flipped = Date.now()
-    expect(await waitFor(async () => { const now = await nodePid(); return now !== undefined && now !== direct }, 240_000), 'a new node started').toBe(true)
-    const second = await nodePid()
-    console.log(`[live] tunnel on again: a new node (through Nym) after ${String(Date.now() - flipped)} ms`)
-    await delay(15_000)
-    const secondSockets = socketsOf(second as number)
-    console.log(`[live] node ${String(second)} after the tunnel went on again: ${summary(secondSockets)}`)
-    expect(leaving(secondSockets)).toEqual([])
+    expect(await nodeIsReady(240_000), 'the node answers after the tunnel was switched on again').toBe(true)
+    const emptied = await waitFor(() => leaving(socketsOf(pid)).length === 0, 120_000)
+    console.log(`[live] tunnel on again: no socket leaves after ${String(Date.now() - flipped)} ms, browser ${String(pid)}: ${summary(socketsOf(pid))}`)
+    expect(emptied, 'once the tunnel is on again no socket leaves this computer').toBe(true)
+    expect(leaving(socketsOf(pid))).toEqual([])
   }, 1_500_000)
 
   it('[tunnel on, the Swarm node] opens a bzz:// site through the Swarm node, or reports how far it got', async () => {
@@ -231,7 +213,7 @@ describe.skipIf(!LIVE)('the IPFS node through the real Nym tunnel', () => {
       }
       return false
     }, 420_000)
-    const pid = await nodePid('Orivon Swarm node')
+    const pid = await nodePid(SWARM_NODE_NAME)
     console.log(`[live] swarm node through Nym: loaded=${String(loaded)} after ${String(Date.now() - started)} ms, page ${JSON.stringify(page)}`)
     if (pid !== undefined) {
       const sockets = socketsOf(pid)
@@ -244,25 +226,25 @@ describe.skipIf(!LIVE)('the IPFS node through the real Nym tunnel', () => {
   }, 600_000)
 
   it('[tunnel on, gateways] times the same tab load from the gateways through the tunnel', async () => {
-    await launch({ 'network.tunnel.everywhere': true, 'web3.ipfsSource': 'gateways' })
+    await launch({ 'network.tunnel.everywhere': true, 'web3.loadOrder': encodeLoadOrder(withIpfsRows(DEFAULT_LOAD_ORDER, 'gateways')) })
     console.log(`[live] tunnel on, gateways: tab load ${String(await open(SITE))} ms`)
-    expect(await nodePid(), 'no node runs').toBeUndefined()
+    const toNode = socketsOf(browserPid()).filter((entry) => entry.state !== 'LISTEN' && (entry.local.endsWith(`:${String(NODE_API_PORT)}`) || entry.peer.endsWith(`:${String(NODE_API_PORT)}`)))
+    expect(toNode, 'no connection reached the node\'s API port, so the node never ran').toEqual([])
   }, 600_000)
 
-  it('[tunnel on, the node direct] times the same tab load with the nodes outside the tunnel, which is the default, and asks no gateway', async () => {
-    await launch({ 'network.tunnel.everywhere': true })
+  it('[tunnel on, the node direct] times the same tab load with the node\'s site set to no tunnel, and asks no gateway', async () => {
+    await launch({ 'network.tunnel.everywhere': true }, {}, { onNetwork: true, nodeOutside: true })
     const loading = open(SITE)
-    expect(await waitFor(() => /\[ipfs-node\] gateway listening/.test(mainOutput(app as ElectronApplication)), 120_000), 'the node started although the whole browser is on the tunnel').toBe(true)
-    console.log(`[live] tunnel on, nodes direct: wide block ${String(await blockMs(WIDE_CID))} ms, project block ${String(await blockMs(PROJECT_CID, 60_000))} ms`)
-    console.log(`[live] tunnel on, nodes direct: tab load ${String(await loading)} ms`)
-    const pid = await nodePid()
-    expect(pid, 'the node runs').toBeDefined()
-    console.log(`[live] direct node beside the tunnel ${String(pid)}: ${summary(socketsOf(pid as number))}`)
-    expect(leaving(socketsOf(pid as number)).length, 'the node connects to its peers itself').toBeGreaterThan(0)
+    expect(await nodeIsReady(120_000), 'the node started although the whole browser is on the tunnel').toBe(true)
+    console.log(`[live] tunnel on, node direct: wide block ${String(await blockMs(WIDE_CID))} ms, project block ${String(await blockMs(PROJECT_CID, 60_000))} ms`)
+    console.log(`[live] tunnel on, node direct: tab load ${String(await loading)} ms`)
+    const pid = browserPid()
+    console.log(`[live] direct node beside the tunnel, browser ${String(pid)}: ${summary(socketsOf(pid))}`)
+    expect(leaving(socketsOf(pid)).length, 'the node connects to its peers itself').toBeGreaterThan(0)
   }, 600_000)
 
-  it('[tunnel on, nodes direct, .eth names] times The Lounge and vitalik.eth with the whole browser on Nym and "Use tunnel to run network nodes" off', async () => {
-    await launch({ 'network.tunnel.everywhere': true }, { ORIVON_ETH_LIGHT_CLIENT: 'on' })
+  it('[tunnel on, node direct, .eth names] times The Lounge and vitalik.eth with the whole browser on Nym and the node\'s site set to no tunnel', async () => {
+    await launch({ 'network.tunnel.everywhere': true }, { ORIVON_ETH_LIGHT_CLIENT: 'on' }, { onNetwork: true, nodeOutside: true })
     const openName = async (name: string): Promise<number> => {
       const started = Date.now()
       await clickAddressBarRetrying(chrome, name)
@@ -281,16 +263,15 @@ describe.skipIf(!LIVE)('the IPFS node through the real Nym tunnel', () => {
     }
     const lounge = await openName('thelounge.orivonstack.eth')
     const vitalik = await openName('vitalik.eth')
-    const pid = await nodePid()
-    console.log(`[live] tunnel on, nodes direct: The Lounge ${String(lounge)} ms, vitalik.eth ${String(vitalik)} ms, IPFS node ${String(pid)}${pid === undefined ? '' : `: ${summary(socketsOf(pid))}`}`)
+    console.log(`[live] tunnel on, node direct: The Lounge ${String(lounge)} ms, vitalik.eth ${String(vitalik)} ms, browser ${String(browserPid())}: ${summary(socketsOf(browserPid()))}`)
     const log = mainOutput(app as ElectronApplication).split('\n').filter((line) => /\[verifier\]|gateway|light|helios|outside|refus/i.test(line)).slice(-40)
     console.log(log.join('\n'))
   }, 1_200_000)
 
   it('[tunnel off, the node] times the same blocks and tab load through the node directly', async () => {
-    await launch({})
+    await launch({}, {}, { onNetwork: true })
     const loading = open(SITE)
-    expect(await waitFor(() => /\[ipfs-node\] gateway listening/.test(mainOutput(app as ElectronApplication)), 120_000)).toBe(true)
+    expect(await nodeIsReady(120_000)).toBe(true)
     console.log(`[live] tunnel off, node direct: wide block ${String(await blockMs(WIDE_CID))} ms, project block ${String(await blockMs(PROJECT_CID, 60_000))} ms`)
     console.log(`[live] tunnel off, node direct: tab load ${String(await loading)} ms`)
   }, 600_000)

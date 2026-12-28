@@ -11,8 +11,9 @@ import { connect as netConnect, createServer } from 'node:net'
 import type { AddressInfo, Server, ServerOpts, Socket } from 'node:net'
 import type { CloseReason } from '../handles/handle-contracts.js'
 import type { Dial, DialedSocket, Listen } from '../broker-contracts.js'
-import type { PortRange } from '../policy/bind.js'
+import type { PortRange, TakenPort } from '../policy/bind.js'
 import { bindFamilies, withoutZone } from './family-bind.js'
+import { loopbackAnswers } from './loopback-answers.js'
 import type { OwnsIpv4 } from './family-bind.js'
 import { createAcceptQueue, LISTEN_ACCEPT_QUEUE_LIMIT } from './accept-queue.js'
 import type { Resolver } from '../policy/connect.js'
@@ -222,6 +223,10 @@ function dialOne (address: string, port: number, signal: AbortSignal, localPort?
  * `Dial` over real TCP. Races `addresses` (families interleaved, a new one
  * every DIAL_STAGGER_MS or as soon as one fails), first success wins, all
  * bounded by one DIAL_TIMEOUT_MS. See README.md's Design notes for why.
+ * `localPort`, when given, binds every attempt to that port on the wildcard
+ * address first; the adapter takes it as it is, the caller owns the rule.
+ * Windows refuses a second socket bound to a port another holds: an address
+ * refused that way is tried again once the attempts beside it are over.
  */
 export const dialTcp: Dial = async (addresses, port, signal, localPort) => await raceAddresses(
   addresses,
@@ -229,6 +234,8 @@ export const dialTcp: Dial = async (addresses, port, signal, localPort) => await
   {
     signal,
     preferred: isPortRefusal,
+    // Windows holds a port for one socket at a time, so an address started beside another is refused it.
+    retryAfterOthers: isPortRefusal,
     deadlineMs: DIAL_TIMEOUT_MS,
     staggerMs: DIAL_STAGGER_MS,
     timeoutError: () => fail('timeout', `connecting to port ${String(port)} exceeded ${String(DIAL_TIMEOUT_MS)}ms`),
@@ -288,12 +295,16 @@ function listenOne (server: Server, port: number, address: string): Promise<void
  * the caller takes connections from each. Shared by `listenTcp` and
  * ./tls-listen-adapter.ts's secure listener, which differ only in what they
  * do with each connection.
+ *
+ * A port `taken` names is tried as no other: it counts as an attempt and fails as a port
+ * another program holds does, so a named one answers `EADDRINUSE` and a random pick moves on.
  */
 export async function bindTcpServer (
   ranges: readonly PortRange[],
   signal: AbortSignal,
   scope: BindScope,
   serverOptions: ServerOpts = {},
+  taken?: TakenPort,
   family: IpFamily = 'ipv4',
   ownsIpv4?: OwnsIpv4,
   chosen?: string
@@ -303,10 +314,12 @@ export async function bindTcpServer (
     family,
     scope,
     signal,
+    taken,
     ownsIpv4,
     address: chosen,
     // Elsewhere the runtime listens with an address reuse that lets 127.0.0.1 be taken beside 0.0.0.0.
     anyKeepsLoopback: process.platform === 'linux',
+    answers: loopbackAnswers,
     open: async (at, port) => {
       const server = createServer(serverOptions)
       await listenOne(server, port, at)
@@ -401,8 +414,8 @@ export function guardWaiting (socket: Socket, onClose: () => void): void {
  * `Listen` over real TCP: `bindTcpServer`'s listener, each connection
  * queued raw for the app's next read.
  */
-export const listenTcp: Listen = async (ranges: readonly PortRange[], signal, scope, family, ownsIpv4, chosen) => {
-  const { servers, address } = await bindTcpServer(ranges, signal, scope, {}, family, ownsIpv4, chosen)
+export const listenTcp: Listen = async (ranges: readonly PortRange[], signal, scope, taken, family, ownsIpv4, chosen) => {
+  const { servers, address } = await bindTcpServer(ranges, signal, scope, {}, taken, family, ownsIpv4, chosen)
   const accepts = createAcceptQueue<Socket, DialedSocket>(wrapAccepted)
 
   for (const bound of servers) {

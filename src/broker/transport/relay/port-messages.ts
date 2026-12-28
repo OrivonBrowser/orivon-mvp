@@ -9,6 +9,13 @@ import type {
   WriteAbortMessage, WriteEndMessage, WriteMessage
 } from '../../../contracts/index.js'
 import { LIMITS } from '../../../contracts/index.js'
+import { HEAD, unpackDatagrams } from '../../../shared/datagram-batch.js'
+import type { BatchedDatagram } from '../../../shared/datagram-batch.js'
+import { MAX_HOST_LENGTH } from '../../policy/canonical-host.js'
+import { isDatagramTtl } from '../../policy/datagram-ttl.js'
+
+/** A host name is at most 253 characters, and an address with its zone is shorter. */
+const MAX_ADDRESS_LENGTH = 255
 
 function hasStringHandleId (value: object): value is { handleId: string } {
   return typeof (value as { handleId?: unknown }).handleId === 'string'
@@ -28,8 +35,9 @@ export function isCreditMessage (value: unknown): value is CreditMessage {
 }
 
 /**
- * `chunk.byteLength` is bounded here too, not only by ./port-sink.ts's own
- * write-window check -- defense in depth against the RETAINED-vs-PEAK
+ * The chunk's whole backing buffer is bounded, since a structured clone
+ * carries all of it behind a view of any length; bounded here too, not only
+ * by ./port-sink.ts's own write-window check -- defense in depth against the RETAINED-vs-PEAK
  * distinction: Electron structured-clones a WriteMessage into this process
  * BEFORE anything here runs, so a hostile renderer's oversized chunk has
  * already cost the memory by the time the window check would reject it.
@@ -41,7 +49,7 @@ export function isWriteMessage (value: unknown): value is WriteMessage {
   if (typeof value !== 'object' || value === null || !hasStringHandleId(value)) return false
   if ((value as { kind?: unknown }).kind !== 'write') return false
   const chunk = (value as { chunk?: unknown }).chunk
-  return chunk instanceof Uint8Array && chunk.byteLength <= LIMITS.writeWindowBytes
+  return chunk instanceof Uint8Array && chunk.buffer.byteLength <= LIMITS.writeWindowBytes
 }
 
 export function isWriteEndMessage (value: unknown): value is WriteEndMessage {
@@ -67,7 +75,7 @@ export function isDatagramCreditMessage (value: unknown): value is DatagramCredi
 }
 
 /**
- * `data.byteLength` is bounded HERE as well as by the adapter's own check, for
+ * The datagram's whole buffer is bounded HERE as well as by the adapter's own check, for
  * the same retained-vs-peak reason isWriteMessage gives: Electron has already
  * structured-cloned the message into this process before any of this runs.
  *
@@ -82,15 +90,11 @@ export function isSendMessage (value: unknown): value is SendMessage {
   const data = (value as { data?: unknown }).data
   const address = (value as { address?: unknown }).address
   const port = (value as { port?: unknown }).port
-  return data instanceof Uint8Array && data.byteLength <= LIMITS.maxDatagramBytes &&
-    typeof address === 'string' && address.length > 0 &&
-    typeof port === 'number' && Number.isInteger(port) && port > 0 && port <= 65535 &&
-    isHopLimit((value as { ttl?: unknown }).ttl)
-}
-
-/** Absent, or a packet lifetime a socket can set. */
-function isHopLimit (ttl: unknown): boolean {
-  return ttl === undefined || (typeof ttl === 'number' && Number.isInteger(ttl) && ttl >= 1 && ttl <= 255)
+  const ttl = (value as { ttl?: unknown }).ttl
+  return data instanceof Uint8Array && data.buffer.byteLength <= LIMITS.maxDatagramBytes &&
+    (ttl === undefined || isDatagramTtl(ttl)) &&
+    typeof address === 'string' && address.length > 0 && address.length <= MAX_ADDRESS_LENGTH &&
+    typeof port === 'number' && Number.isInteger(port) && port > 0 && port <= 65535
 }
 
 /**
@@ -108,6 +112,27 @@ export function malformedSendDestination (value: unknown, handleId: string): { a
     address: typeof candidate.address === 'string' ? candidate.address : '',
     port: typeof candidate.port === 'number' ? candidate.port : 0
   }
+}
+
+/** The most a batch holds: the longest datagram, alone. The page ends one of several well below it. */
+const MOST_BATCH_BYTES = HEAD + LIMITS.maxDatagramBytes
+
+/**
+ * The datagrams of a `send-many` for `handleId`, each as `isSendMessage` would have it (a port, a length and a TTL cannot
+ * be out of range in the format), or `undefined` for anything else. A batch that is not whole is no message at all, like
+ * any other the preload would not send.
+ *
+ * TWO BOUNDS A `send` HAS NO NEED OF. A datagram that waits, for a name to resolve, keeps the whole batch it came in, so
+ * a batch is held to the size of one datagram, or a window of them would keep 64 times the bytes; `buffer`, because a view
+ * arrives with all it is a view of. And one address may be that of 64 datagrams, each of whose refusals says it again, so
+ * one longer than any host is not taken here; the page sends such a datagram alone.
+ */
+export function parseSendMany (value: unknown, handleId: string): readonly BatchedDatagram[] | undefined {
+  if (typeof value !== 'object' || value === null || (value as { kind?: unknown }).kind !== 'send-many') return undefined
+  const { handleId: named, data } = value as { handleId?: unknown, data?: unknown }
+  if (named !== handleId || !(data instanceof Uint8Array) || data.buffer.byteLength > MOST_BATCH_BYTES) return undefined
+  const datagrams = unpackDatagrams(value)
+  return datagrams?.every(({ address }) => address.length <= MAX_HOST_LENGTH) === true ? datagrams : undefined
 }
 
 /**

@@ -1,34 +1,52 @@
 # `src/main/consent/`: decide what to ask, say it, ask it
 
-**What lives here.** Every grant decision this browser makes, in three layers per feature:
-`install-consent.ts` (whose `requestInstallConsent` says what the question came to: granted, declined, not asked or left), `request-grant.ts` and `update-outcomes.ts` decide;
-`grant-prompt-render.ts` (with `grant-prompt-connect.ts`, `grant-prompt-origin.ts`,
-`install-consent-panel.ts`, `capability-row.ts` and `grant-prompt-extensions.ts`) turns a decision into words; the three
-`*-prompt.ts` files put those words to the person as a question in the panel of the tab that asked
-(`ask-caller.ts` is what they share). `grant-level.ts` is the one place a Level 4 site's summary loses its
-warning (`ADR-0037`). `local-file-consent.ts` is the question for a file on this computer: warning style, the file's path, what Orivon cannot
+**What lives here.** Every grant decision, in three layers per feature:
+`install-consent.ts` (`requestInstallConsent` says what it came to: granted, declined, not asked or left), `request-grant.ts` and `update-outcomes.ts` decide;
+`grant-prompt-render.ts` (with `grant-prompt-capability.ts`, the one row per capability kind, `grant-prompt-connect.ts`, `grant-prompt-origin.ts`,
+`install-consent-panel.ts`, `capability-row.ts`, `grant-prompt-extensions.ts` and `grant-prompt-disk.ts`) turns a decision into words; the three
+`*-prompt.ts` files ask the person in the panel of the tab that asked
+(`ask-caller.ts` is what they share). `account-specific-prompt.ts` is the question "Account (specific)" that a site's own integration puts before it may use an Account, one row at the table's broad risk with the accounts to pick from. When no Account answers, the wallet's notice (`../wallet/wallet-notice.ts`) is shown in its place. `orivon.use` has the same layers in four files: `code-grant-words.ts` is a row per group (a row of a metered group also carries the daily budget the holder starts from, `daily-budget.ts`: the default for each kind of holder, the words "Up to 200,000 tokens a day", and the check that the number an answer names is a budget; an integration starts from no limit, so its box is empty and says "tokens a day (empty means no limit)", and an empty box is read as no limit only for a row asked that way; a site's row of a group that is not metered but is answered by an installed integration that spends a metered group carries a box of its own, "Up to 100,000 tokens a day through <the integration's name>", starting from what a site not asked is held to, and its number is the answer's `through`, a figure for what the site may use through that integration, never the row's budget; `code-grant-facts.ts` finds the integration from the first provider that answers the group and the metered groups it holds, and for a code keyed by namespace every provider that answers it with the endings it serves), the riskiest first by the table's level, so the broadest is never below the list's fold, `code-grant-prompt.ts` the question, and `code-grant-follow.ts` changes it while it is open (for a wallet code it first asks `../wallet/connect-hook.ts` whether the rule answers without a question, and otherwise adds the address, the switch for an address of its own and the lists; it also asks whether what the person switched off for the site is known, and when it is not the question has no Allow on this site, every answer holds for this time only and says why and where to look (Wallet > Connections), whether or not the offer arrived), `code-grant-request.ts` the asker (one question per site at a time, looked at again at its
+turn, ended when its page leaves) and `code-grant-subsystem.ts` the wiring that publishes it as `ctx.askCodeGrant`; a question from an app's forked child is drawn in the site's own tab (`hidden-page-caller.ts`, wired by `hidden-page-wiring.ts`); `website-warning.ts` is the table of groups a website's question is warned about, with the words (the section below); `code-grant-facts.ts`
+reads the module, provider and level each row names from the standards, and for a group of `SITE_CHANNEL_GROUPS` the words of what it can send out (`CodeFacts.sends`), which the row states first in its detail, and `connectionsRefresherOf` asks the score providers about those providers: the first visit's question and the restore of an archive's code grants (`../web3site-data/import-site.ts`) wait for it and draw a settled level, while this question starts it and never waits, and a rating that settles after it is drawn is drawn by the next question; the Uses page of the site-info popover names a provider and draws no level. The first visit's question (`install-consent-panel.ts`, `install-consent-prompt.ts`) also draws a row, off, for each group of each code a manifest declares in `standards`, built by `code-grant-words.ts`'s `describeDeclaredCodes`; `install-consent-codes.ts` plans those codes, bounds the answer to the plan and grants it remembered. `missing-provider-sheet.ts` is what follows an Allow
+for a code nothing provides: the words of the sheet (`missingProviderQuestion`), the choice it puts to the person and what each choice does
+(Explore in a new tab, or an entry a source adds), run by `code-grant-request.ts` after the page has its answer; `missing-provider-wiring.ts` builds that sheet over the facts of the running browser, for `code-grant-subsystem.ts` and for a card's 'Find one'. `risk-scale.ts` is the four levels a risk is shown at and the one rule that
+shows a high one as medium; `score-softening.ts` answers, per site, whether that rule applies (the setting, the first
+Web3 Score provider's Level 4, no provider warning, or a developer override), and `grant-level.ts` is the one place a
+softened site's summary loses its warning (`ADR-0156-four-risk-levels-and-softening-by-web3-score`). `local-file-consent.ts` is the question for a file on this computer: warning style, the file's path, what Orivon cannot
 check, the capability rows, and a button that needs a double press. `grant-changed-capabilities.ts` is the one place accepted capabilities
-become `broker.grant()` calls. `request-grant-subsystem.ts` wires `request-grant.ts` into the
-running app. `update-offer-prompts.ts` and `update-available-render.ts` are the update offer's
-questions (switch, notice, confirm Trust & Force, a failed apply) and their words (`ADR-0056`).
+become `broker.grant()` calls, and `held-kinds.ts` says which rows of an update's question the person already allows in full. `request-grant-subsystem.ts` wires `request-grant.ts` into the
+running app. ``ask-connect.ts` and `ask-connect-prompt.ts` are the question about one address an integration did not declare (DESIGN.md). `update-offer-prompts.ts` and `update-available-render.ts` are the update offer's
+questions (switch, notice, confirm Trust & Force, a failed apply) and their words (`ADR-0056`). `broad-grants.ts` says which grants
+a site is asked about again when it loads from a server Orivon cannot check, and names each; `unchecked-source-prompt.ts` is that
+question.
 
 **What it depends on.** [`../../contracts/`](../../contracts/),
-[`../../broker/policy/`](../../broker/policy/) (`manifest-patterns.ts`, `request-grant.ts`,
+[`../../standards/risk-table.ts`](../../standards/risk-table.ts) (the one risk table),
+[`../../broker/policy/`](../../broker/policy/) (`manifest-patterns.ts`, `request-grant.ts`, `ask-connect.ts`,
 `update.ts`, `canonical-host.ts`, `connect.ts`, `connect-patterns.ts`, `address.ts`),
 [`../../broker/broker-contracts.ts`](../../broker/broker-contracts.ts) (type only),
 [`../../loader/index.ts`](../../loader/index.ts) (type only),
-[`../../loader/electron/serve.ts`](../../loader/electron/serve.ts)'s `isOriginServedFromCacheSync`
-(`./request-grant-subsystem.ts` only, the same predicate
+[`../shell/app-session.ts`](../shell/app-session.ts)'s `hasOwnPartition`
+(`./request-grant-subsystem.ts` and `./code-grant-subsystem.ts` only: whether an app runs apart from the extensions, the same predicate
 [`../permissions/README.md`](../permissions/README.md)'s controller takes injected),
-[`../local-files/local-file-apps.ts`](../local-files/local-file-apps.ts) (`isUnrecordedLocalFile`, which `request-grant.ts` asks so a file nobody allowed cannot ask for a grant),
+[`../local-files/local-file-apps.ts`](../local-files/local-file-apps.ts) (`isUnrecordedLocalFile`, asked by `request-grant.ts` so a file nobody allowed cannot ask),
 [`../../trust/website-level.ts`](../../trust/website-level.ts) (`ScoreLevel` type only),
-[`../../protocols/builtin.ts`](../../protocols/builtin.ts) (the displayed address of a protocol
-origin), [`../dev/score-levels.ts`](../dev/score-levels.ts) (wired in at
+[`../wallet/wallet-connect.ts`](../wallet/wallet-connect.ts) (the `WalletConnect` type, `./code-grant-prompt.ts` and `./code-grant-follow.ts` only; the instance is `../wallet/connect-hook.ts`'s, read by `./code-grant-subsystem.ts`),
+[`../../wallet/policy/connect-policy.ts`](../../wallet/policy/connect-policy.ts) (`isWalletConnectCode`, `./code-grant-prompt.ts` only),
+[`../verifier/`](../verifier/) (`name-evidence.ts`'s `loadedUnder` and `verifier-subsystem.ts`, which `code-grant-subsystem.ts` and `code-grant-request.ts` ask whether the load was checked; with [`../../loader/fetch/verifier-origin.ts`](../../loader/fetch/verifier-origin.ts), the origin a verifier load is named by),
+[`../integrations/reach-tables.ts`](../integrations/reach-tables.ts) (`CHANNEL_WORDS` and `SITE_CHANNEL_GROUPS`, `./code-grant-facts.ts` only),
+[`../../broker/grants/code-grant-storage.ts`](../../broker/grants/code-grant-storage.ts) (`GivenUnder`, a type; and the default and the bounds of a daily budget, which `./daily-budget.ts` reads),
+[`../../trust/warning-words.ts`](../../trust/warning-words.ts) (`warningFacts`, the red line a question leads its facts with when a provider warns about the asker, `./code-grant-words.ts`, `./install-consent-panel.ts`, `./request-grant-prompt.ts` and `../integrations/install-prompt.ts`) and [`../../trust/score-mix.ts`](../../trust/score-mix.ts) (`MixWarning`, type only),
+[`../../trust/app-update-trust.ts`](../../trust/app-update-trust.ts) (`reasonText`),
+[`../../trust/home-line.ts`](../../trust/home-line.ts) (`homeLine`, `originHost`, the manifest's home as information on a question),
+[`../../protocols/address.ts`](../../protocols/address.ts) (the displayed address of a protocol
+origin, and the served address of the Explore search in `./missing-provider-sheet.ts`), [`resolution/record-keys.ts`](../../protocols/resolution/record-keys.ts) (`RECORD_KEYS`, the text key
+an update offer names its record by), [`../dev/score-levels.ts`](../dev/score-levels.ts) (wired in at
 `../install/app-install-subsystem.ts` and `./request-grant-subsystem.ts`),
 [`../extensions/site-reach-runner.ts`](../extensions/site-reach-runner.ts)'s
-`extensionNamesForOrigin` (the extensions disclosure, wired in at the same two places),
+`extensionNamesForOrigin` (the extensions disclosure, wired in at `../install/app-install-subsystem.ts`, `./request-grant-subsystem.ts` and `./code-grant-subsystem.ts`),
 [`../shell/question/`](../shell/question/)'s `askQuestion` and [`../shell/navigation-hold.ts`](../shell/navigation-hold.ts)'s
-`holdNavigation` (`./ask-caller.ts` only), and the top-level `registry.ts`.
+`holdNavigation` (`./ask-caller.ts` only), [`../standards/`](../standards/)'s `StandardsService` and `ConnectionRating` (`./code-grant-facts.ts` and `./code-grant-words.ts`, types only), [`../../broker/use-contracts.ts`](../../broker/use-contracts.ts) (the plan, the answer and the caller of a code grant), [`../../broker/policy/standard-code.ts`](../../broker/policy/standard-code.ts) (`moduleCodeOf`, `./website-warning.ts` only; `mayDefine`, `./code-grant-prompt.ts` only), [`../browsing/search-engines.ts`](../browsing/search-engines.ts) (the Explore engine's template, `./missing-provider-sheet.ts` only), [`../children/child-host.ts`](../children/child-host.ts)'s `isChildHostFor`, [`../newtab/widget-pages.ts`](../newtab/widget-pages.ts)'s `isWidgetPage` (`./hidden-page-wiring.ts` only) and [`../install/dialog-caller.ts`](../install/dialog-caller.ts)'s `dialogCallerFor` (`./hidden-page-wiring.ts` only) and the top-level `registry.ts`.
 
 **What it must never import.** `electron`, in any file. The three `*-prompt.ts` files reach the
 panel only through `./ask-caller.ts`, so every file here is unit-tested with `askQuestion`
@@ -41,129 +59,4 @@ question panel.
 
 **Owner stream.** `shell`. Maintenance only.
 
-## Design notes
-
-**[`grant-prompt-extensions.ts`](grant-prompt-extensions.ts)'s extensions-on-site line is words
-only; the list it renders is computed in none of the wording files.** The extensions disclosure
-(`docs/planning/extensions-exploration.md`) needs `ctx.extensions` and a manifest read off disk
-(`../extensions/site-reach-runner.ts`), neither of which this directory's decision files may
-touch (this file's own header). `describeGrantRequest`/`describeInstallConsent` take the already-
-resolved names as a plain `readonly string[]`, defaulting to none so every pre-existing call
-renders unchanged; `./request-grant-prompt.ts` and `./install-consent-prompt.ts` take a matching
-`(origin) => Promise<readonly string[]>` and fetch it once per prompt, the same injection shape
-`levelOverrideFor` already uses for ADR-0037. The real function is wired in at
-`./request-grant-subsystem.ts` and `../install/app-install-subsystem.ts`, never here.
-
-**[`request-grant.ts`](request-grant.ts)'s `DialogCaller`: the tab that asked is a few
-closures, never an Electron object.** Every question here belongs to the tab whose page triggered
-it -- drawn in that tab's panel, shown only while the tab is still alive and on the origin that
-asked, and re-checked once more when the person answers, since a question can be up for up to 120
-seconds (A153) and the person can navigate or close the tab in that window (the page cannot: see below). `window()`, `stillOn()`
-and `contents()` carry that state across the Electron boundary as plain functions so
-`request-grant.ts`, `install-consent.ts` and `update-outcomes.ts` can all reason about it without
-importing `electron` themselves. `contents()` is what `askQuestion` resolves to a tab, and a caller
-that names none (an update found in the background) asks in the tab in front.
-`../../broker/transport/ipc.ts` and `../install/manifest-hint.ts` build the closures independently, at
-the two places an Electron sender frame actually exists, rather than sharing one Electron-typed
-helper across a boundary neither side should depend on.
-
-**The tab's page is held while its question is open, and the question can be withdrawn.** A page
-that navigated away, redirected itself or opened a window while the question about it was up would
-make the answer apply to a different page, or (on a first visit) rebuild the tab as the app before
-the person had said yes. Each `*-prompt.ts` takes `holdNavigation` around its question, and `grantWithoutInstall` takes
-`DialogCaller.hold` from before it registers the origin until the question is answered;
-`../shell/tab-view.ts` drops a main-frame navigation, a redirect and a window the page starts while a
-hold is taken, and logs it. A change of address inside the same document is not a navigation and
-still works. A question asked through `requestGrant` also takes the call's abort signal: the origin's
-turn is held while a question waits for a background tab, and a call that gave up must be able to take
-its question back.
-
-**Every pattern is rendered from the parsed form, never a second guess at the raw string.**
-Patterns go through `hostSpecKind` and `parsePattern`
-([`../../broker/policy/connect-patterns.ts`](../../broker/policy/connect-patterns.ts)), the
-grammar the runtime matcher uses. A second, weaker parser here would let the prompt and the
-matcher disagree: `'*:443'` would render as a literal host called `*` while the matcher reaches
-any public address, and a host declared on several ports would read like one on a single port.
-
-**[`grant-prompt-origin.ts`](grant-prompt-origin.ts): the origin keeps the host's last three
-labels, never a character count (A115, A142).** The label that decides authority sits at the far
-right (`accounts.google.com.attacker.example`), where a narrow dialog is least likely to show it.
-
-- **Three labels needs no public suffix list.** `example.co.uk` has three labels and shows whole;
-  `www.example.co.uk` reduces to `example.co.uk`, never to the `co.uk` a "last two labels" guess
-  would give. The count only has to know how many labels to keep, never which ones a registry
-  controls, so every two-label public suffix (`.co.jp`, `.org.uk`) comes out right.
-- **Length never elides anything**, and an IP literal is returned unchanged: cutting it would
-  name a different machine, not shorten a prefix. The scheme is never touched; a non-default
-  port is reattached after the cut, so it cannot change which labels survive.
-- **A multi-label private hosting suffix keeps one more label (A161).** `s3.amazonaws.com` is
-  itself three labels, so a plain cut would drop the bucket name and show what reads as Amazon's
-  own domain. A host ending in a suffix on `RECOGNISED_PRIVATE_SUFFIXES` keeps that suffix plus
-  one label, so the tenant-controlled label survives. The list is evidenced cases only, matched
-  label for label; any other suffix gets the plain cut, and only a public suffix list would close
-  the general case.
-
-**[`grant-prompt-render.ts`](grant-prompt-render.ts): the claimed name is the first line of
-`detail` and the origin the last, in every dialog that shows one.** `manifest.name` is the one
-line an app fully controls and the origin the one it cannot fake, so they never sit side by side
-(AR-03). `title` and `detail` carry the same elided origin, because Electron may not render
-`title` at all (A127). *Provisional:* putting the claim just above the address would also leave
-the origin last, but would recreate the adjacency this order removes, in the two lines a hurried
-reader takes in right before clicking. Not done: a dedicated label (`Website: ...`) on the origin
-line, which its isolation as the last line already sets apart; a label is polish, not a security
-requirement.
-
-**[`grant-prompt-render.ts`](grant-prompt-render.ts): every `tcp.listen.*` and `udp.bind.*`
-row warns (A134, `ADR-0034`).** Being reached is never narrow enough to skip the warning. A
-second, lower-severity marker for them was rejected: reaching out and being reached are
-different kinds of exposure, not degrees of one. Rows that render the same headline merge, and
-the `.network` listen and bind pair merges into one row; each alone still renders unmerged, which
-the permissions list ([`../permissions/permissions.ts`](../permissions/permissions.ts)) relies on
-for one revocable row per grant.
-
-**[`grant-prompt-connect.ts`](grant-prompt-connect.ts): every "Unlimited network access" row says
-what its kind of grant is for.** A manifest can hold `tcp.connect`, `udp.send` and `https.connect`
-at `*:*` together (a torrent client does), and one shared headline made three rows read alike in
-the site-info popup and Settings, where each grant is its own row. The headline now ends with a
-purpose of its own per kind ("open direct connections to any computer on the internet", "send data
-directly to any computer", "load anything from any website, without the browser's usual limits"),
-so the rows no longer merge in the install dialog either, and the dialog's three explanation
-sentences stay apart under their own headlines. The mark and its level rules are unchanged.
-
-**[`grant-prompt-connect.ts`](grant-prompt-connect.ts): "and N other sites" warns from
-`MAX_PATTERNS / 2` declared hosts (A133).** A digit-count threshold ("past 10") tripped on a
-twelve-feed reader, a narrow declaration by any reading. Anchoring on half the enforced ceiling
-([`../../broker/policy/connect.ts`](../../broker/policy/connect.ts)) leaves any curated list
-clear and fires only where naming hosts has stopped being narrower than naming none.
-Presentation, not policy: retune freely, as long as the threshold moves with `MAX_PATTERNS`.
-
-**[`install-consent.ts`](install-consent.ts): skip the dialog only once nothing declared is left
-unheld (A157).** `app.requestGrant` is a second door to a grant, open while the page's own
-scripts run, so an app can hold one declared capability before install consent asks. Treating
-"any declared capability held" as "already asked" would withhold every other one forever.
-
-**[`install-consent.ts`](install-consent.ts) and [`install-consent-prompt.ts`](install-consent-prompt.ts): the first-visit
-question is one panel of switches for both consent granularities (`ADR-0085`; A138, A162, A172).** One `outstanding` filter
-(neither held nor declined, and a capability the panel can show as a row: only what a person saw can be refused) says what is asked, so a person is never re-asked about a capability already decided, and a
-manifest that widens is asked about what is new only. The prompt answers the subset the person allowed: Grant all answers
-every row, Close the rows switched on (none, a refusal recorded one by one and, on a first visit, the site's refusal),
-Escape and the other ways out `null`, which records nothing. `InstallConsentPrompt` is that one type; a prompt's answer is
-filtered back down to `outstanding`, so a broken prompt asks again next time and never grants what nobody was shown. A refusal appends to the
-remembered-decline record, never replaces it, so an earlier "no" nobody revisited survives.
-
-**[`install-consent-panel.ts`](install-consent-panel.ts) words the panel from the same rows as the key popup.** A row comes
-from `capability-row.ts`'s `offerCapability`, which `../permissions/site-info.ts` uses for its off rows too, so the two
-surfaces never word a capability differently; the icon is the capability's own, drawn by the overlay page. Rows are one per
-capability, never merged the way the whole-set dialogs merge a listen and bind pair, because each is a switch. The header keeps the order the
-whole-set dialogs have (AR-03): origin first, then the message, the rows, the claimed name, the home line and the extensions line,
-and the claim is never beside the origin. The question for a file on this computer is its own prompt (`local-file-consent.ts`,
-a boolean) and is not this panel.
-
-**[`first-prompt-note.ts`](first-prompt-note.ts) puts one line above the buttons of the first capability question a profile
-shows.** `takeFirstPromptNote` is true once per profile and is asked when the question is about to be shown, so a question left
-open still counts; `withFirstPromptLine` places the line in the question's `detail`, which the panel draws between the rows and
-the buttons, before the address line the panel drops from `detail`. Only `install-consent-prompt.ts` and `request-grant-prompt.ts`
-ask for it: the questions about a camera, notifications and the like belong to `../site-settings/` and are asked of any website. The
-flag is `consent-notes.json` (memory only in a private session), a file of its own because the settings table lists every key it
-holds on the Settings page. Both subsystems install the same note, and the first one installed is the one used.
-
+**Why it is so** is in [`DESIGN.md`](DESIGN.md): read it only when changing a decision there.
