@@ -697,11 +697,16 @@ async function main () {
       await clickChecked(chrome, `[data-id="${id}"] .close`, `tab ${id}'s close button is clickable`)
     }
 
-    const windowClosed = await waitFor(() => app.windows().length === 0)
+    // Windows, not pages: on macOS the app stays without a window, and the hidden hosts of the packages it carries stay with it. Where
+    // it quits instead, nothing is left to ask, and Playwright has no page of it either.
+    const windowsLeft = async () => {
+      try { return await app.evaluate(({ BaseWindow }) => BaseWindow.getAllWindows().length) } catch { return app.windows().length }
+    }
+    const windowClosed = await waitFor(async () => (await windowsLeft()) === 0)
     check(
       'closing the last tab closes the window (A16)',
       windowClosed,
-      windowClosed ? undefined : `${app.windows().length} window(s) remain`
+      windowClosed ? undefined : `${await windowsLeft()} window(s) remain`
     )
   } catch (e) {
     // The header of this file promises a JSON result and a failure list. A

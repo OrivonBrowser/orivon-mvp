@@ -1,5 +1,6 @@
 // The one definition of a DNS name, read by the record codec (record-reading.ts) and re-exported from src/protocols/resolution/dns-name.ts, and the one rule for a
 // name that a manifest, a declaration or a catalogue feed writes (`nameRefusal`), which every one of those readers calls.
+import { isALabel } from './a-label.js'
 import { RESERVED_TOP_LEVEL_DOMAINS } from './reserved-top-level-domains.js'
 
 /** Letters, digits and inner hyphens, 1-63 per label. */
@@ -56,6 +57,8 @@ export function nameRefusal (value: string): NameRefusal | undefined {
     return { why: 'host' }
   }
   if (host !== value) return { why: 'spelling' }
+  // Not every URL parser refuses an `xn--` label that stands for nothing, and the address bar's does.
+  if (value.split('.').some((label) => label.startsWith('xn--') && !isALabel(label))) return { why: 'host' }
   const labels = labelsOf(value)
   if (labels === undefined || labels.length > MAX_NAME_LABELS) return { why: 'labels' }
   const top = labels[labels.length - 1] as string

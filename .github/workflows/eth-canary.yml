@@ -443,6 +443,8 @@ jobs:
             resources/*-node/
             resources/*-tunnel/
             resources/default-profile/extensions/
+          # The packages in out/ keep their manifest in a folder whose name starts with a dot.
+          include-hidden-files: true
           if-no-files-found: error
           retention-days: 1
 
