@@ -143,7 +143,17 @@ it('[app:builtin-ai-agent-is-told-its-mode-and-the-tools-follow-it] [app:builtin
       await page.locator('#report-what').fill('The agent did something I did not expect.')
       await page.locator('input[id^="report-detail-"]').check()
       check('the text of the last task is shown', await waitFor(async () => await page.locator('pre[id^="report-detail-text-"]').isVisible(), 30_000))
-      const shown = (await page.locator('pre[id^="report-detail-text-"]').textContent()) ?? ''
+      // The agent writes its report right after the card says Done, and a page opened between the two shows the task as it was.
+      const detail = async (): Promise<string> => (await page.locator('pre[id^="report-detail-text-"]').textContent()) ?? ''
+      await waitFor(async () => {
+        if (!(await detail()).includes('still running')) return true
+        await page.reload()
+        await page.locator('#report-what').fill('The agent did something I did not expect.')
+        await page.locator('input[id^="report-detail-"]').check()
+        await page.locator('pre[id^="report-detail-text-"]').waitFor()
+        return false
+      }, 30_000)
+      const shown = await detail()
       check(`it states the requests by mode: one in Plan and two in Edit automatically (${shown.slice(0, 260)})`, shown.startsWith(TASK_BEGIN) && shown.includes('Requests by mode: Edit automatically 2, Plan 1.'))
       const previewWith = await previewText(page)
       await page.locator('input[id^="report-detail-"]').uncheck()

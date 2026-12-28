@@ -23,7 +23,7 @@ export const SHIM_PACKAGE = 'orivon-shim'
 const DEPENDENCY_FILES = ['package.json', 'package-lock.json']
 const DEPENDENCY_GROUPS = ['dependencies', 'devDependencies', 'optionalDependencies', 'peerDependencies']
 export const TARGET_SECONDS = 240
-export const MAX_SHARDS = 14
+export const MAX_SHARDS = 16
 
 /** Where a package's own e2e specs live: `src/packages/<package>/e2e/`. */
 export const PACKAGES = 'src/packages'

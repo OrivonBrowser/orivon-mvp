@@ -690,7 +690,7 @@ exercises and it is the one most likely to break silently.
   label; the `ci:e2e-full` label runs everything for any pull request, and a manual dispatch takes `areas`.
 - **`e2e-shard-N`** runs one shard of the selected specs on its own runner: a real Electron build and a display
   server (`xvfb-run`; no display server on `ubuntu-latest` otherwise). The specs are split by recorded duration
-  ([`test/spec-weights.json`](../../test/spec-weights.json)) into at most fourteen shards of about four minutes, so the
+  ([`test/spec-weights.json`](../../test/spec-weights.json)) into at most sixteen shards of about four minutes, so the
   whole suite takes about five minutes of wall time. Each runner is its own machine, so the fixed fixture ports
   cannot clash. A failed shard uploads `qa-artifacts/latest/` (section Visual QA and failure evidence).
 - **`e2e`** is the one e2e status: it passes when every selected shard passed or nothing was selected. **`e2e-ordinary`**

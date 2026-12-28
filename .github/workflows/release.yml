@@ -561,6 +561,8 @@ jobs:
               echo "$assessed"
               grep -q 'source=Notarized Developer ID' <<<"$assessed" || { echo "Gatekeeper does not see a notarized app" >&2; exit 1; }
             fi
+            # The Intel build runs translated here, several times slower than on an Intel Mac, which the intel-mac job uses.
+            case "$dmg" in *-x64.dmg) export ORIVON_SMOKE_EXTENSION_MS=300000 ;; *) unset ORIVON_SMOKE_EXTENSION_MS ;; esac
             node scripts/run/run-headless.mjs node scripts/release/smoke-packaged.mjs "$mount/Orivon.app/Contents/MacOS/Orivon"
             # A helper of the Intel build, run under Rosetta, can hold the volume a few seconds longer.
             hdiutil detach "$mount" || { sleep 5; hdiutil detach -force "$mount"; }
@@ -678,6 +680,37 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
+  # The Intel package on an Intel Mac, as its owner starts it: the limits of every other system hold, and its start is timed.
+  intel-mac:
+    if: ${{ inputs.tag == '' }}
+    needs: package
+    runs-on: macos-15-intel
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: '24'
+
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: orivon-mac
+          path: intel
+
+      - name: Install it and launch it
+        run: |
+          mkdir -p "$RUNNER_TEMP/apps"
+          ORIVON_DMG="$(find "$PWD/intel" -name '*-x64.dmg')" ORIVON_INSTALL_DIR="$RUNNER_TEMP/apps" ORIVON_NO_OPEN=1 bash scripts/release/install-macos.sh
+          codesign --verify --deep --strict "$RUNNER_TEMP/apps/Orivon.app"
+          node scripts/run/run-headless.mjs node scripts/release/smoke-packaged.mjs "$RUNNER_TEMP/apps/Orivon.app/Contents/MacOS/Orivon"
+
+      - name: Time its start
+        continue-on-error: true
+        run: node scripts/run/run-headless.mjs node scripts/qa/first-start-probe.mjs "$RUNNER_TEMP/apps/Orivon.app/Contents/MacOS/Orivon" --runs 3 --label intel
+
   # Every entry of resources/flavours.json, the allowlist a package's tag selects from, must open the `domain`
   # its port declares on main; a wrong entry fails the release. Packages tagged for an app are not built here
   # and never join a release: they are copies of the plain ones, made outside the workflow
@@ -705,7 +738,7 @@ jobs:
   # uses to add them, so the node can refuse files that do not add up to it.
   manifest:
     if: ${{ inputs.tag == '' }}
-    needs: [package, flavours]
+    needs: [package, intel-mac, flavours]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -825,7 +858,8 @@ jobs:
   # writes a warning and succeeds (packaging.md section winget). Run by hand with a tag, it offers that
   # published release instead (Actions > Release > Run workflow).
   winget:
-    if: ${{ !cancelled() && (needs.publish.result == 'success' || inputs.tag != '') }}
+    # By hand only: Komac keeps the licence of the version before, and that manifest says AGPL-3.0.
+    if: ${{ !cancelled() && inputs.tag != '' }}
     needs: publish
     runs-on: ubuntu-latest
     permissions:
