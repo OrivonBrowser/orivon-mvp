@@ -1,12 +1,13 @@
 // The folder every profile of an install shares, <registry folder>/updates, and the files in it. Everything read back
 // is taken as anybody may have written it.
-import { closeSync, createReadStream, existsSync, mkdirSync, openSync, readFileSync, readSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { closeSync, existsSync, fstatSync, mkdirSync, openSync, readFileSync, readSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { createHash } from 'node:crypto'
-import { stat } from 'node:fs/promises'
+import { open } from 'node:fs/promises'
+import type { FileHandle } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { InstallKind } from '../auto-update-types.js'
 import { windowsCommandLine } from './command-line.js'
-import { MANIFEST_NAME, SIGNATURE_NAME } from '../update-manifest.js'
+import { MANIFEST_NAME, MAX_MANIFEST_BYTES, MAX_SIGNATURE_BYTES, SIGNATURE_NAME } from '../update-manifest.js'
 import { bootTimeMs, isPidRecordAlive, pidRecordFor, pidRecordFrom, processIsAlive } from '../../launch/pid-liveness.js'
 import type { PidRecord } from '../../launch/pid-liveness.js'
 
@@ -87,11 +88,22 @@ export function readReady (folder: Folder): ReadyRecord | null {
 
 export const writeReady = (folder: Folder, record: ReadyRecord): void => { writeFile(folder.ready, JSON.stringify(record)) }
 
+/** The bytes of a plain file of at most `max` bytes; throws for anything else. What is measured is the file that is read. */
+function readAtMost (path: string, max: number): Buffer {
+  const handle = openSync(path, 'r')
+  try {
+    const found = fstatSync(handle)
+    if (!found.isFile() || found.size > max) throw new Error('not a file of that size')
+    return readFileSync(handle)
+  } finally {
+    closeSync(handle)
+  }
+}
+
 /** The bytes and signature of the waiting update's list, or null. */
 export function readStagedList (folder: Folder): { list: Uint8Array, signature: string } | null {
   try {
-    if (statSync(join(folder.staged, MANIFEST_NAME)).size > 65_536) return null
-    return { list: readFileSync(join(folder.staged, MANIFEST_NAME)), signature: readFileSync(join(folder.staged, SIGNATURE_NAME), 'utf8') }
+    return { list: readAtMost(join(folder.staged, MANIFEST_NAME), MAX_MANIFEST_BYTES), signature: readAtMost(join(folder.staged, SIGNATURE_NAME), MAX_SIGNATURE_BYTES).toString('utf8') }
   } catch {
     return null
   }
@@ -101,9 +113,9 @@ export function readStagedList (folder: Folder): { list: Uint8Array, signature: 
 export function fileMatches (path: string, size: number, sha256: string): boolean {
   let handle: number | undefined
   try {
-    const stat = statSync(path)
-    if (!stat.isFile() || stat.size !== size) return false
     handle = openSync(path, 'r')
+    const found = fstatSync(handle)
+    if (!found.isFile() || found.size !== size) return false
     const hash = createHash('sha256')
     const chunk = Buffer.alloc(1 << 20)
     for (let read = readSync(handle, chunk); read > 0; read = readSync(handle, chunk)) hash.update(chunk.subarray(0, read))
@@ -117,14 +129,18 @@ export function fileMatches (path: string, size: number, sha256: string): boolea
 
 /** `fileMatches` without holding the thread up, for the work done while the browser runs. */
 export async function fileMatchesSoon (path: string, size: number, sha256: string): Promise<boolean> {
+  let handle: FileHandle | undefined
   try {
-    const found = await stat(path)
+    handle = await open(path, 'r')
+    const found = await handle.stat()
     if (!found.isFile() || found.size !== size) return false
     const hash = createHash('sha256')
-    for await (const chunk of createReadStream(path)) hash.update(chunk as Buffer)
+    for await (const chunk of handle.createReadStream({ autoClose: false })) hash.update(chunk as Buffer)
     return hash.digest('hex') === sha256
   } catch {
     return false
+  } finally {
+    await handle?.close()
   }
 }
 
