@@ -103,7 +103,9 @@ export interface OrivonNet {
    * (`SecureTcpSocket`, ./handles.js).
    *
    * BY DEFAULT the broker validates the certificate chain against the
-   * runtime's built-in roots and the certificate against `host`, and a
+   * runtime's built-in roots -- and, for a peer whose every address is one
+   * of the internet, the roots this computer's own store adds, as a page's
+   * `fetch` does -- and the certificate against `host`, and a
    * failure rejects the call. `SecureConnectOptions` below carries Node's
    * own `tls.connect` options for changing that -- trust anchors, skipping
    * verification, a client certificate, SNI, ALPN -- and each is honoured
@@ -113,7 +115,7 @@ export interface OrivonNet {
    * BY THE HOSTNAME ITSELF, not the resolved address -- the one deliberate
    * departure from `connect()`'s matching rule, and safe rather than a
    * regression of T12 ONLY WHILE the handshake verifies the peer's
-   * certificate for `host` against the built-in roots: that verification is
+   * certificate for `host` against those roots: that verification is
    * what binds the name to whoever answered, cryptographically, which is
    * exactly the binding a resolved-address match exists to approximate for
    * plain TCP. An option that removes that binding (`rejectUnauthorized:
