@@ -89,8 +89,13 @@ export function programOf (install: Install): string {
   return install.place.shape === 'unpacked' ? join(install.place.target, 'AppRun') : install.execPath
 }
 
-/** $1 pkexec, $2 the helper, $3 its folder, $4 open-after, $5 the program, $6 installing.json, $7 where the helper's exit code goes. The program's arguments are the lines of open-after, each passed as it is. */
-export const DEB_SCRIPT = '"$1" --disable-internal-agent "$2" "$3"; echo $? >"$7"; rm -f "$6"; if [ -e "$4" ]; then after=$4; set -- "$5"; while IFS= read -r a; do set -- "$@" "$a"; done <"$after"; rm -f "$after"; exec "$@"; fi'
+/**
+ * $1 pkexec, $2 the helper, $3 its folder, $4 open-after, $5 the program, $6 installing.json, $7 where the helper's exit
+ * code goes. The program's arguments are the lines of open-after, each passed as it is. The shell waits for the helper,
+ * which waits for every Orivon process to end; it is handed the browser's open files, and one of them is the socket the
+ * crash handler lives by, so all but the standard three are closed first. For bash: Debian's sh closes no descriptor above 9.
+ */
+export const DEB_SCRIPT = 'for f in /proc/$$/fd/*; do n=${f##*/}; [ "$n" -gt 2 ] && eval "exec $n>&-"; done 2>/dev/null; "$1" --disable-internal-agent "$2" "$3"; echo $? >"$7"; rm -f "$6"; if [ -e "$4" ]; then after=$4; set -- "$5"; while IFS= read -r a; do set -- "$@" "$a"; done <"$after"; rm -f "$after"; exec "$@"; fi'
 
 function startInstaller (install: Install, record: ReadyRecord, restart: Restart | undefined): boolean {
   const { folder, machine } = install
@@ -101,8 +106,8 @@ function startInstaller (install: Install, record: ReadyRecord, restart: Restart
   let pid: number | undefined
   if (record.kind === 'deb') {
     if (restart !== undefined) writeOpenAfter(folder, install.platform, restart.args, false)
-    // sh stays pkexec's parent: pkexec refuses a caller whose parent has gone.
-    pid = machine.startDetached('/bin/sh', ['-c', DEB_SCRIPT, 'orivon-update', PKEXEC, DEB_HELPER, folder.staged, folder.openAfter, `${DEB_FOLDER}/orivon`, folder.installing, folder.helperExit])
+    // The shell stays pkexec's parent: pkexec refuses a caller whose parent has gone. -p: no BASH_ENV is read.
+    pid = machine.startDetached('/bin/bash', ['-p', '-c', DEB_SCRIPT, 'orivon-update', PKEXEC, DEB_HELPER, folder.staged, folder.openAfter, `${DEB_FOLDER}/orivon`, folder.installing, folder.helperExit])
   } else {
     // The installer's finish page waits for a click, so it always runs silently. --force-run starts the default
     // profile with no arguments; with arguments, build/installer.nsh starts Orivon with them instead.

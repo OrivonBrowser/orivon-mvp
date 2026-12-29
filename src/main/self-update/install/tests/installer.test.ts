@@ -239,7 +239,7 @@ describe('the .deb\'s restart', () => {
     const program = join(root, 'orivon')
     writeFileSync(program, `#!/bin/sh\nif [ -e '${installing}' ]; then echo there; else echo gone; fi >'${seen}'\nfor a; do echo "[$a]"; done >>'${seen}'\n`, { mode: 0o755 })
     const exit = join(root, 'helper-exit')
-    spawnSync('/bin/sh', ['-c', DEB_SCRIPT, 'orivon-update', 'false', 'helper', root, openAfter, program, installing, exit])
+    spawnSync('/bin/bash', ['-p', '-c', DEB_SCRIPT, 'orivon-update', 'false', 'helper', root, openAfter, program, installing, exit])
     expect(readFileSync(seen, 'utf8')).toBe('gone\n[--a]\n[two words]\n[$(touch nothing)]\n')
     expect(readFileSync(exit, 'utf8')).toBe('1\n')
   })

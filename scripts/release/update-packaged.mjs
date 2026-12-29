@@ -20,7 +20,7 @@ import { tmpdir } from 'node:os'
 import { basename, join } from 'node:path'
 import { isInvokedDirectly } from '../lib/cli.mjs'
 import { MANIFEST_NAME, manifestText, SIGNATURE_NAME, signManifest } from './sign-update.mjs'
-import { launchPackaged, SMOKE_ENV, stop } from './smoke-packaged.mjs'
+import { devToolsPort, launchPackaged, SMOKE_ENV, stop } from './smoke-packaged.mjs'
 
 const READY_TIMEOUT_MS = 10 * 60_000
 const INSTALL_TIMEOUT_MS = 10 * 60_000
@@ -99,6 +99,30 @@ export function closeRunning (pids, platform = process.platform, run = spawnSync
   }
 }
 
+/** Closes the browser as a person's Quit does. A signal is not that: it reads as the system ending the session, and an installer is then left for the next start. */
+export async function quitByHand (port, connect = (url) => new WebSocket(url)) {
+  const { webSocketDebuggerUrl } = await (await fetch(`http://127.0.0.1:${port}/json/version`)).json()
+  await new Promise((resolve, reject) => {
+    const socket = connect(webSocketDebuggerUrl)
+    socket.onopen = () => { socket.send(JSON.stringify({ id: 1, method: 'Browser.close' })) }
+    // The browser may be gone before it answers.
+    socket.onmessage = socket.onclose = () => { resolve() }
+    socket.onerror = () => { reject(new Error('the browser took no request to close')) }
+  })
+}
+
+const json = (path) => { try { return JSON.parse(readFileSync(path, 'utf8')) } catch { return undefined } }
+
+/** Why the close did not install the update, or undefined when it did: read before any other start, which would install it too. */
+export function notInstalledByClose (updates) {
+  const ready = json(join(updates, 'ready.json'))
+  if (ready === undefined) return 'the update that was ready is gone'
+  if (ready.attempts !== 1) return `closing started ${String(ready.attempts)} installs, not one`
+  if (ready.kind !== 'deb') return undefined
+  const code = read(join(updates, 'helper-exit')).trim()
+  return code === '0' ? undefined : `the root helper ended with ${code === '' ? 'no answer' : code}`
+}
+
 async function until (what, timeoutMs, check) {
   const deadline = Date.now() + timeoutMs
   while (Date.now() < deadline) {
@@ -132,8 +156,13 @@ async function prove ({ executable, package: packagePath, key }) {
     children.push(first.child)
     await until('update ready to install', READY_TIMEOUT_MS, () => read(join(profile, 'updates', 'ready.json')).includes(`"${version}"`) ? true : undefined)
     console.log(`[update-packaged] ${version} is ready; closing`)
-    closeRunning(runningPids(profile))
+    await quitByHand(devToolsPort(first.output()))
     await until('end of the first run', CLOSE_TIMEOUT_MS, () => runningPids(profile).length === 0 ? true : undefined)
+    const updates = join(profile, 'updates')
+    if (json(join(updates, 'ready.json'))?.kind === 'deb') await until('answer of the root helper', INSTALL_TIMEOUT_MS, () => read(join(updates, 'helper-exit')).trim() === '' ? undefined : true)
+    const why = notInstalledByClose(updates)
+    if (why !== undefined) throw new Error(why)
+    console.log('[update-packaged] the close installed it')
 
     await until(`start of ${version}`, INSTALL_TIMEOUT_MS, async () => {
       const launched = start()

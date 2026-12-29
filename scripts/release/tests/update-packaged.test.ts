@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, describe, expect, it } from 'vitest'
 import { verifyManifest } from '../../../src/main/self-update/update-manifest.js'
-import { closeRunning, parseArgs, runningPids, serve, signedFolder, startedVersions, versionOf } from '../update-packaged.mjs'
+import { closeRunning, notInstalledByClose, parseArgs, runningPids, serve, signedFolder, startedVersions, versionOf } from '../update-packaged.mjs'
 
 const top = mkdtempSync(join(tmpdir(), 'orivon-update-packaged-'))
 afterAll(() => { rmSync(top, { recursive: true, force: true }) })
@@ -56,5 +56,26 @@ describe('what the run says', () => {
     const calls: unknown[] = []
     closeRunning([5], 'win32', ((command: string, args: string[]) => { calls.push([command, ...args]) }) as never)
     expect(calls).toEqual([['taskkill', '/pid', '5']])
+  })
+})
+
+describe('whether the close installed the update', () => {
+  const folder = (ready: unknown, code?: string): string => {
+    const at = mkdtempSync(join(tmpdir(), 'orivon-close-'))
+    if (ready !== undefined) writeFileSync(join(at, 'ready.json'), JSON.stringify(ready))
+    if (code !== undefined) writeFileSync(join(at, 'helper-exit'), code)
+    return at
+  }
+
+  it('is one started install, and for a .deb the root helper saying it is done', () => {
+    expect(notInstalledByClose(folder({ kind: 'nsis', attempts: 1 }))).toBeUndefined()
+    expect(notInstalledByClose(folder({ kind: 'deb', attempts: 1 }, '0\n'))).toBeUndefined()
+  })
+
+  it('is no when nothing was started, or the root helper gave up', () => {
+    expect(notInstalledByClose(folder({ kind: 'nsis', attempts: 0 }))).toMatch(/0 installs/)
+    expect(notInstalledByClose(folder({ kind: 'deb', attempts: 1 }, '16\n'))).toMatch(/ended with 16/)
+    expect(notInstalledByClose(folder({ kind: 'deb', attempts: 1 }))).toMatch(/no answer/)
+    expect(notInstalledByClose(folder(undefined))).toMatch(/gone/)
   })
 })
