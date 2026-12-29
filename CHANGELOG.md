@@ -10,6 +10,14 @@ Each section below lists what that release carried; `[Unreleased]` is what has l
 
 ## [Unreleased]
 
+### Changed for apps
+
+- **`tcp-answer-after-the-peer-has-ended`**: new. What an app writes after the other end has stopped sending still reaches it, then the app's own end; the write failed before. A connection is over once the app ends or closes it too, so an app that never closes keeps it. Recheck: every port that serves connections.
+- **`tcp-closed-port-refuses-where-granted`**: new. A port of this computer nobody listens on answers `ECONNREFUSED` where the grant names it, and `denied` where it does not. Recheck: apps that wait for a local service to come up.
+- **`wasix-no-file-grant-no-files`**: a program without the files permission sees an empty folder: looking a name up is `ENOENT`, as on Linux, and making, renaming or removing one is `EACCES`. Recheck: none.
+- **File calls have no time limit**: a call on an app's files waits for its disk, however busy the computer is, where it rejected `timeout` after 15 seconds and might have been carried out all the same. Apps change nothing. Recheck: none.
+- **`orivon-shim`** 0.15.0, programs: `child.kill('SIGKILL')` ends that one program and not its children (`process.kill(-child.pid, 'SIGKILL')` ends them all), `'exit'` comes when the first program ends and `'close'` when the last holder of its output does, and a file the site ships cannot be written. A program that uses `setjmp` or shared libraries is built again with the kit 0.3.0. Recheck: every port that starts programs.
+
 ## [0.2.2] - 2026-12-29
 
 Release. [Release page](https://github.com/OrivonBrowser/orivon-mvp/releases/tag/v0.2.2).

@@ -62,6 +62,7 @@ function fakeWebContents (): Record<string, unknown> {
     loadURL: vi.fn(async () => {}),
     close: vi.fn(),
     isDestroyed: vi.fn(() => false),
+    executeJavaScript: vi.fn(async () => 0),
     // The host's own preload reports ready immediately -- these tests are
     // about the session/document wiring, not the W2 readiness handshake
     // (child-host.test.ts's own tests for that live alongside it below).
@@ -288,6 +289,29 @@ describe('createChildHostPool', () => {
     await pool.close('https://app.example')
 
     expect(hostSession.clearData).toHaveBeenCalledOnce()
+  })
+
+  it('waits for a renderer that is slow to start, however long, and fails once it dies', async () => {
+    vi.useFakeTimers()
+    try {
+      const webContents = fakeWebContents()
+      const heard = new Map<string, Array<(...args: unknown[]) => void>>()
+      webContents.on = vi.fn((name: string, listener: (...args: unknown[]) => void) => { heard.set(name, [...heard.get(name) ?? [], listener]) })
+      webContents.ipc = { once: vi.fn() }
+      webContents.executeJavaScript = vi.fn(async () => await new Promise(() => {})) // answers nothing: it is busy
+      lastWebContents.current = webContents
+      const pool = poolOf(() => stubBroker())
+      const settled = vi.fn()
+      const attempt = pool.getOrCreate('https://app.example', 'own')
+      attempt.then(settled, settled)
+      await vi.advanceTimersByTimeAsync(300_000)
+      expect(settled).not.toHaveBeenCalled()
+      for (const listener of heard.get('render-process-gone') ?? []) listener({}, { reason: 'crashed', exitCode: 5 })
+      await expect(attempt).rejects.toThrow(/died before it was ready/)
+      expect(webContents.close).toHaveBeenCalled()
+    } finally {
+      vi.useRealTimers()
+    }
   })
 
   it('W2: a build whose preload never reports ready fails, and closes the view', async () => {

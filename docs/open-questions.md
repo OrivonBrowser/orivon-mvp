@@ -194,17 +194,6 @@ Orivon is an engineering call, tagged AI-REC and not brought to the owner.
 - **Who decides:** AI, the recommendation stands unless the owner objects
 - **Blocks:** nothing
 
-### A69: A peer FIN ends our writable early; the obvious fix breaks EOF **[RESEARCH]**
-
-- **Question:** How can a TCP socket stay half-open after a peer FIN, as the close table in
-  `handle-contracts.md` requires, without losing read-side EOF?
-- **Why it matters:** `dialOne` omits `allowHalfOpen`, so a peer FIN ends our writable; set it and
-  `Duplex.toWeb`'s readable never reports done, hanging `port-pump.ts`.
-- **Options:** a `ReadableStream` that takes EOF from the socket's `'end'` event; other Node
-  releases; an upstream report against `Duplex.toWeb`.
-- **Who decides:** research first
-- **Blocks:** nothing; `port-sink.ts` already fails only the write direction after a peer FIN
-
 ### A81: Is a message posted just before `MessagePortMain.close()` delivered? **[RESEARCH]**
 
 - **Question:** Does a real `MessagePortMain` deliver a message posted in the tick of `close()`?

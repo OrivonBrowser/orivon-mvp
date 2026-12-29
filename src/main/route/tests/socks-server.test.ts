@@ -274,7 +274,8 @@ describe('the SOCKS5 server of a tunnel', () => {
     socket.resume()
     await over
     expect(received).toBe(body.length)
-    expect(record.released).toBe(1)
+    // The tunnel is kept while the client may still send, and given back once it has ended.
+    await expect.poll(() => record.released).toBe(1)
   })
 
   /** A raw client through the handshake and a CONNECT, left paused: nothing of the body is taken until the test takes it. */
@@ -290,6 +291,49 @@ describe('the SOCKS5 server of a tunnel', () => {
     await answer(Buffer.from([5, 1, 0, 1, 127, 0, 0, 1, 0, 80]), 10)
     return socket
   }
+
+  /** A stream whose far end says `hello` and ends at once; `write` is what the tunnel does with what is written after that. */
+  function endingTunnel (record: Recorder, closes: string[], write: (bytes: Uint8Array) => Promise<void>): Tunnel {
+    const chunks: Array<Uint8Array | null> = [new Uint8Array(Buffer.from('hello')), null]
+    return { ...fakeTunnel(0, record), connectTcp: async () => ({ read: async () => chunks.shift() ?? null, write, close: async () => { closes.push('close') } }) }
+  }
+
+  it('goes on carrying what the client sends once the far end has ended, until the client ends too', async () => {
+    const record = recorder()
+    const closes: string[] = []
+    let heard = ''
+    const port = await start(async () => leaseOf(endingTunnel(record, closes, async (bytes) => { heard += Buffer.from(bytes).toString() }), record), record)
+    const socket = await connected(port)
+    let received = ''
+    socket.on('data', (data) => { received += String(data) })
+    await new Promise<void>((resolve) => { socket.once('end', resolve) })
+    expect(received).toBe('hello')
+    socket.write('after ')
+    await expect.poll(() => heard).toBe('after ')
+    expect(closes, 'the stream is kept for the client').toEqual([])
+    socket.end('your end')
+    await expect.poll(() => closes.length).toBe(1)
+    expect(heard).toBe('after your end')
+    expect(record.released).toBe(1)
+  })
+
+  it('resets the client whose bytes the tunnel no longer takes, instead of taking them for nothing', async () => {
+    const record = recorder()
+    const closes: string[] = []
+    const port = await start(async () => leaseOf(endingTunnel(record, closes, async () => { throw new Error('closed') }), record), record)
+    const socket = await connected(port)
+    let received = ''
+    socket.on('data', (data) => { received += String(data) })
+    await new Promise<void>((resolve) => { socket.once('end', resolve) })
+    const failed = new Promise<string>((resolve) => { socket.once('error', (error: NodeJS.ErrnoException) => { resolve(String(error.code)) }) })
+    // A client that has read the end hears of a reset with its next write.
+    const writing = setInterval(() => { socket.write('after your end') }, 20)
+    expect(await failed).toMatch(/^(ECONNRESET|EPIPE)$/)
+    clearInterval(writing)
+    expect(received).toBe('hello')
+    expect(closes).toEqual(['close'])
+    expect(record.released).toBe(1)
+  })
 
   it('drops a connection whose handshake ends without an answer, so it holds no slot', async () => {
     const record = recorder()

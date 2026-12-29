@@ -12,6 +12,7 @@ import {
   chmodSync, closeSync, constants, existsSync, fchmodSync, fstatSync, openSync, opendirSync, lstatSync, mkdirSync, readdirSync, readlinkSync, realpathSync, renameSync, rmdirSync, rmSync, statSync, utimesSync, writeFileSync
 } from 'node:fs'
 import type { Dirent } from 'node:fs'
+import type { FileHandle } from 'node:fs/promises'
 import {
   lstat,
   mkdir,
@@ -28,13 +29,25 @@ import { dirname, join } from 'node:path'
 import type { BrokerFs, BrokerFsSync, FileTimes, RawDirEntry } from '../broker-contracts.js'
 import { modeOf } from './file-mode.js'
 import { openFile } from './open-file.js'
-import { openRegular, openRegularSync } from './open-regular.js'
+import { openRegular, openRegularSync, openSized } from './open-regular.js'
 export { modeOf }
 import { createFolderWatcher } from './folder-watcher.js'
 import { appDataRoot, originHash } from '../grants/origin-hash.js'
 import { readDescriptorLimit } from './descriptor-limit.js'
 import { fail } from '../errors.js'
 import { LIMITS } from '../../contracts/index.js'
+
+/** A file up to this size is read in one call, where it still has the size it had when it was opened. */
+const SMALL_FILE = 64 * 1024
+
+/** The whole of a small file; undefined, with the handle's position where it was, for a larger one or one that grew. */
+async function readSmall (handle: FileHandle, size: number): Promise<Buffer | undefined> {
+  if (size > SMALL_FILE) return undefined
+  // One byte more than it had says whether it grew.
+  const buffer = Buffer.alloc(size + 1)
+  const { bytesRead } = await handle.read({ buffer, position: 0, length: size + 1 })
+  return bytesRead > size ? undefined : buffer.subarray(0, bytesRead)
+}
 
 function toRawEntry (entry: Dirent): RawDirEntry {
   return { name: entry.name, isFile: entry.isFile(), isDirectory: entry.isDirectory(), isLink: entry.isSymbolicLink() }
@@ -190,12 +203,12 @@ export function nodeFs (userDataPath: string): BrokerFs {
     // this idea (code-guidelines.md Rule 3), and every method below follows
     // the same no-catch rule for the same reason.
     readFile: async (path) => {
-      const handle = await openRegular(path, 'r')
+      const { handle, size } = await openSized(path, 'r')
       let buffer: Buffer
       try {
         // Asked before reading: an app sizes its own file as it likes, sparsely and at no cost.
-        if ((await handle.stat()).size > LIMITS.wholeFileReadBytes) throw fail('limit', 'the file is too large to read whole; read it in pieces')
-        buffer = await handle.readFile()
+        if (size > LIMITS.wholeFileReadBytes) throw fail('limit', 'the file is too large to read whole; read it in pieces')
+        buffer = await readSmall(handle, size) ?? await handle.readFile()
       } finally {
         await handle.close()
       }
@@ -209,8 +222,12 @@ export function nodeFs (userDataPath: string): BrokerFs {
       return new Uint8Array(buffer)
     },
     writeFile: async (path, data) => {
-      await mkdir(dirname(path), { recursive: true })
-      const handle = await openRegular(path, 'w')
+      // Most files are written into a folder that is there: it is made only once the open says it is not.
+      const handle = await openRegular(path, 'w').catch(async (error: unknown) => {
+        if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error
+        await mkdir(dirname(path), { recursive: true })
+        return await openRegular(path, 'w')
+      })
       try {
         await handle.writeFile(data)
       } finally {

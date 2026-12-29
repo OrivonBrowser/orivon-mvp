@@ -46,13 +46,19 @@ async function startServer (options: TlsOptions): Promise<TestServer> {
   return { server, port: address.port, seen }
 }
 
+/** What the tests dialled: a connection stays open on our side until it is closed, and a server waits for it. */
+const dialled: DialedSecureSocket[] = []
+
 async function stopServer (server: TestServer | undefined): Promise<void> {
+  for (const socket of dialled.splice(0)) await socket.destroy('failed')
   if (server === undefined) return
   await new Promise<void>((resolve) => { server.server.close(() => resolve()) })
 }
 
 async function dial (port: number, options: SecureDialOptions, host = 'localhost', addresses?: readonly string[]): Promise<DialedSecureSocket> {
-  return await dialTls(addresses === undefined ? { host, port } : { host, port, addresses }, options, neverAborts())
+  const socket = await dialTls(addresses === undefined ? { host, port } : { host, port, addresses }, options, neverAborts())
+  dialled.push(socket)
+  return socket
 }
 
 describe('a self-signed server: rejectUnauthorized and ca', () => {

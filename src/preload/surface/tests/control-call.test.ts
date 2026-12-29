@@ -146,19 +146,31 @@ describe('call() -- file calls take turns in the page', () => {
     expect(sent.map((one) => one.path)).toEqual(Array.from({ length: 5_000 }, (_, at) => at))
   })
 
-  it('counts a call\'s time limit from when it is sent, not from when it was made', async () => {
+  it('waits for a file as long as the browser takes to answer', async () => {
     vi.useFakeTimers()
-    const held = Array.from({ length: OWN_AT_ONCE }, async () => await call('fs.stat', { path: 'held' }, 15_000))
-    let waited = 'waiting'
-    const last = call('fs.stat', { path: 'last' }, 15_000).then(() => { waited = 'answered' }, (error: { code: string }) => { waited = error.code })
-    await vi.advanceTimersByTimeAsync(14_000)
-    for (const one of sent.slice(0, OWN_AT_ONCE)) one.answer()
-    await vi.advanceTimersByTimeAsync(14_000)
-    expect(waited).toBe('waiting')
-    sent[OWN_AT_ONCE]?.answer()
-    await vi.advanceTimersByTimeAsync(0)
-    await Promise.all([...held, last])
-    expect(waited).toBe('answered')
+    let came = 'waiting'
+    const one = call('fs.stat', { path: 'slow' }, TIMEOUT_MS.fs).then(() => { came = 'answered' }, (error: { code: string }) => { came = error.code })
+    await vi.advanceTimersByTimeAsync(60 * 60_000)
+    expect(came).toBe('waiting')
+    sent[0]?.answer()
+    await one
+    expect(came).toBe('answered')
+  })
+
+  it('fails a call whose answer was lost once the browser says that it does not have it, and no other', async () => {
+    vi.useFakeTimers()
+    // A module of its own: the timer that asks is armed once for all calls, by another test's clock in the shared one.
+    vi.resetModules()
+    const fresh = await import('../control-call.js')
+    const outcome = async (path: string): Promise<string> => await fresh.call('fs.stat', { path }, TIMEOUT_MS.fs).then(() => 'answered', (error: { code: string }) => error.code)
+    const [kept, lost] = [outcome('kept'), outcome('lost')]
+    const ids = invoke.mock.calls.slice(-2).map(([, envelope]) => (envelope as { id: string }).id)
+    invoke.mockImplementationOnce(async (_channel: string, envelope: { id: string }) => ({ id: envelope.id, ok: true, result: [ids[1]] }))
+    await vi.advanceTimersByTimeAsync(15_000)
+    expect(invoke.mock.calls.at(-1)?.[1]).toMatchObject({ method: 'fs.alive', payload: { requestIds: ids } })
+    expect(await lost).toBe('internal')
+    sent[0]?.answer()
+    expect(await kept).toBe('answered')
   })
 
   it('hands on the turn of a call that timed out', async () => {
@@ -182,13 +194,13 @@ describe('call() -- file calls take turns in the page', () => {
 })
 
 describe('call() -- a whole-file write is sent in the turn it was asked', () => {
-  type Sent = { method: string, path: unknown, timeoutMs: number, answer: () => void }
+  type Sent = { method: string, path: unknown, answer: () => void }
   let sent: Sent[] = []
 
   beforeEach(() => {
     sent = []
-    invoke.mockImplementation(async (_channel: string, envelope: { id: string, method: string, timeoutMs: number, payload: { path?: unknown } }) =>
-      await new Promise((resolve) => { sent.push({ method: envelope.method, path: envelope.payload.path, timeoutMs: envelope.timeoutMs, answer: () => { resolve({ id: envelope.id, ok: true }) } }) }))
+    invoke.mockImplementation(async (_channel: string, envelope: { id: string, method: string, payload: { path?: unknown } }) =>
+      await new Promise((resolve) => { sent.push({ method: envelope.method, path: envelope.payload.path, answer: () => { resolve({ id: envelope.id, ok: true }) } }) }))
   })
 
   const settled = async (): Promise<void> => { await new Promise<void>((resolve) => { setImmediate(resolve) }) }
@@ -204,13 +216,6 @@ describe('call() -- a whole-file write is sent in the turn it was asked', () => 
   it('sends every one at once, in the order asked, for a page that will not return to its event loop', async () => {
     const calls = ['a', 'b', 'a', 'c', 'd'].map(async (path) => await write(path))
     expect(paths()).toEqual(['a', 'b', 'a', 'c', 'd'])
-    await answerAll()
-    await Promise.all(calls)
-  })
-
-  it('gives a write sent behind others the time their turns would have taken', async () => {
-    const calls = Array.from({ length: LARGE_AT_ONCE * 2 + 1 }, async (_, at) => await write(String(at)))
-    expect(sent.map((one) => one.timeoutMs)).toEqual([15_000, 15_000, 30_000, 30_000, 45_000])
     await answerAll()
     await Promise.all(calls)
   })

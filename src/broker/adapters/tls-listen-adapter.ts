@@ -211,9 +211,11 @@ export function handshakeOf (socket: TLSSocket): AcceptedHandshake {
 
 function wrapEstablished (connection: Established): AcceptedSecureDialed {
   const { socket, handshake, peer } = connection
+  // From here on our side stays open once the peer has ended its own. One that leaves while it waits in the queue is let go of.
+  socket.allowHalfOpen = true
   return {
     readable: socketReadable(socket),
-    writable: socketWritable(socket),
+    writable: socketWritable(socket, connection.raw),
     ...peer,
     ...handshake,
     setNoDelay: async (on) => { socket.setNoDelay(on) },

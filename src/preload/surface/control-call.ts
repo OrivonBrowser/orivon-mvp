@@ -10,14 +10,19 @@ import { LIMITS, USE_LIMITS } from '../../contracts/index.js'
 import type { RequestEnvelope, ResponseEnvelope } from '../../contracts/ipc.js'
 import { toOrivonError } from '../orivon-error.js'
 import { argumentTooLarge } from './argument-size.js'
-import { FILE_CALL_METHODS, LARGE_AT_ONCE, createFileTurns } from '../../shared/file-turns.js'
+import { FILE_CALL_METHODS, createFileTurns } from '../../shared/file-turns.js'
 
 /** Every call through `call()` below carries an explicit timeout (../../contracts/ipc.ts's rule 2) -- this is where each capability's own budget is picked. */
 export const TIMEOUT_MS = {
   /** app.manifest / app.grants: broker-local reads, no I/O of their own. */
   metadata: 5_000,
-  /** fs.readFile / fs.writeFile: disk I/O, generous for a large file. */
-  fs: 15_000,
+  /**
+   * Every file call (FILE_CALL_METHODS). A disk, or a browser that is busy, answers late and still answers: a call given up on
+   * might be carried out all the same, and the app would take a file that is there for one that could not be reached.
+   * So it waits as a program's call waits on its system. What ends one is its answer, the page leaving, or the browser saying that it does not have it
+   * (`watchFileCall` below).
+   */
+  fs: NO_BUDGET,
   /** id.publicKey / id.sign: WebCrypto plus a keychain read, no network I/O -- metadata's own budget covers it with room to spare. */
   id: 5_000,
   /**
@@ -165,6 +170,39 @@ async function raceTimeout<T> (promise: Promise<ResponseEnvelope<T>>, timeoutMs:
   })
 }
 
+/** How long a file call waits before the page asks the browser whether it still has it, and between two such questions. */
+export const FILE_LIFE_MS = 15_000
+/** The file calls sent and not answered: when each was sent, and what fails it. */
+const unanswered = new Map<string, { readonly sentAt: number, readonly lost: () => void }>()
+let asking: ReturnType<typeof setTimeout> | undefined
+
+/**
+ * A file call has no time limit, and this transport can lose a message in silence. The browser is asked for a sign of life of the calls that have waited long. It
+ * handles requests and sends answers in order, so a call it does not have, still unanswered when it says so, was lost. A browser that is busy answers
+ * neither the call nor this, and both are waited for.
+ */
+function askForLife (): void {
+  asking = undefined
+  if (unanswered.size === 0) return
+  asking = setTimeout(askForLife, FILE_LIFE_MS)
+  const before = performance.now() - FILE_LIFE_MS
+  const requestIds = [...unanswered].flatMap(([id, { sentAt }]) => sentAt <= before ? [id] : [])
+  if (requestIds.length === 0) return
+  const question: RequestEnvelope<unknown> = { id: `r${++nextRequestId}`, method: 'fs.alive', payload: { requestIds }, timeoutMs: FILE_LIFE_MS }
+  ;(ipcRenderer.invoke(CONTROL_CHANNEL, question) as Promise<ResponseEnvelope<unknown>>).then((answer) => {
+    if (answer.ok && Array.isArray(answer.result)) for (const id of answer.result) unanswered.get(id as string)?.lost()
+  }, () => {})
+}
+
+/** `pending`, or a failure once the browser says that it does not have the call. */
+async function watchFileCall<T> (id: string, pending: Promise<ResponseEnvelope<T>>): Promise<ResponseEnvelope<T>> {
+  return await new Promise((resolve, reject) => {
+    unanswered.set(id, { sentAt: performance.now(), lost: () => { unanswered.delete(id); resolve({ id, ok: false, code: 'internal', message: 'the answer to this file call was lost' }) } })
+    asking ??= setTimeout(askForLife, FILE_LIFE_MS)
+    pending.finally(() => { unanswered.delete(id) }).then(resolve, reject)
+  })
+}
+
 /** Sends the cancel of `method`'s kind (`use.cancel` for a `use.*` call, `net.cancel` for a dial) for `requestId` when the page abandons it. Best effort: a cancel that fails leaves the request to run to its own timeout. */
 function watchForAbandon (channel: string, onAbandon: OnAbandon, method: string, requestId: string): void {
   const cancelMethod = method.startsWith('use.') ? 'use.cancel' : 'net.cancel'
@@ -219,6 +257,7 @@ export async function callOn<TResult> (channel: string, method: string, payload:
   let pending: Promise<ResponseEnvelope<TResult>>
   // A serialisation refusal may be thrown rather than rejected; both take the same path.
   try { pending = ipcRenderer.invoke(channel, envelope) as Promise<ResponseEnvelope<TResult>> } catch (error) { pending = Promise.reject(error) }
+  if (timeoutMs === NO_BUDGET && FILE_CALL_METHODS.has(method)) pending = watchFileCall(envelope.id, pending)
   const response = await raceTimeout(pending, timeoutMs, method)
   if (response.ok) return response.result
   throw toOrivonError(response.code, response.platformCode === undefined
@@ -226,9 +265,8 @@ export async function callOn<TResult> (channel: string, method: string, payload:
     : { message: response.message, platformCode: response.platformCode })
 }
 
-// A page sends only so many file calls at once; the rest wait here, in order, in the page's own process, and a call's
-// time limit starts when it is sent. So a burst of any size is neither refused nor timed out for being many. A
-// whole-file write is the one that is sent past its turn (`sendWrite`).
+// A page sends only so many file calls at once; the rest wait here, in order, in the page's own process. So a burst of any
+// size is not refused for being many. A whole-file write is the one that is sent past its turn (`sendWrite`).
 const fileTurns = createFileTurns()
 
 /** Whole-file writes unanswered at once, past their turns: what bounds the messages the browser receives from one page. */
@@ -246,24 +284,19 @@ function bytesOf (payload: unknown): number | undefined {
 
 /**
  * A whole-file write is sent in the turn it was asked, turn or no turn: a page may wait for the file to appear without
- * returning to its event loop, where no answer arrives to hand a turn on. Its time limit covers the writes sent ahead.
+ * returning to its event loop, where no answer arrives to hand a turn on.
  */
 async function sendWrite<TResult> (payload: unknown, timeoutMs: number): Promise<TResult> {
   const bytes = bytesOf(payload)
   let leave = fileTurns.tryEnter('fs.writeFile')
-  let budget = timeoutMs
   if (leave === null && bytes !== undefined && unansweredWrites < EAGER_WRITES && unansweredBytes + bytes <= EAGER_WRITE_BYTES) {
-    const now = fileTurns.enterNow('fs.writeFile')
-    if (now !== null) {
-      leave = now.leave
-      budget = timeoutMs * (1 + Math.floor(now.ahead / LARGE_AT_ONCE))
-    }
+    leave = fileTurns.enterNow('fs.writeFile')
   }
   leave ??= await fileTurns.enter('fs.writeFile')
   unansweredWrites += 1
   unansweredBytes += bytes ?? 0
   try {
-    return await callOn<TResult>(CONTROL_CHANNEL, 'fs.writeFile', payload, budget)
+    return await callOn<TResult>(CONTROL_CHANNEL, 'fs.writeFile', payload, timeoutMs)
   } finally {
     unansweredWrites -= 1
     unansweredBytes -= bytes ?? 0

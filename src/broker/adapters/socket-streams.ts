@@ -9,9 +9,9 @@
 import type { Socket } from 'node:net'
 
 /**
- * The `code` a `write()` rejects with when the app writes after the peer's
- * FIN already ended this socket's writable side on its own (`allowHalfOpen:
- * false`, docs/open-questions.md A69). `../transport/relay/port-sink.ts`'s
+ * The `code` a `write()` rejects with when the app writes to a socket whose
+ * writable side is over already: our own end was sent, or the socket is gone.
+ * The peer's end does not end it (`allowHalfOpen`). `../transport/relay/port-sink.ts`'s
  * `isWritableAlreadyEnded` checks for exactly this, rather than sniffing an
  * error's `name`/`code` for a shape a Node internal happened to produce --
  * see README.md's Design notes.
@@ -99,15 +99,53 @@ export function socketReadable (socket: Socket): ReadableStream<Uint8Array> {
   }, new ByteLengthQueuingStrategy({ highWaterMark: socket.readableHighWaterMark }))
 }
 
+/** When a connection whose peer has ended is asked whether it still stands, after a write to it: a reset that answers the write is back within one round trip. */
+const ASK_AFTER_MS = [20, 80, 300, 1_000, 3_000] as const
+
+/**
+ * Hears of a reset that answers a write, on a connection whose peer has ended. The runtime reads no more from such a socket, so
+ * nothing would tell of a peer that is gone for good until a later write failed, which the app would already have been told was
+ * taken. A write of no bytes puts nothing on the wire and fails as the next one would: the socket then errors as for any other.
+ * The answer is called at each write. `carrier` is the TCP socket itself: a TLS layer keeps a write of no bytes to itself.
+ */
+function askWhetherItStands (socket: Socket, carrier: Socket): () => void {
+  let step = 0
+  let timer: ReturnType<typeof setTimeout> | undefined
+  let wrote = false
+  const ask = (): void => {
+    timer = undefined
+    if (!socket.writable) return
+    if (socket.writableLength === 0) carrier.write(new Uint8Array(0))
+    step += 1
+    arm()
+  }
+  const arm = (): void => {
+    const ms = ASK_AFTER_MS[step]
+    if (timer !== undefined || ms === undefined) return
+    timer = setTimeout(ask, ms)
+    timer.unref()
+  }
+  socket.once('end', () => { if (wrote) arm() })
+  socket.once('close', () => { clearTimeout(timer) })
+  return () => {
+    wrote = true
+    if (!socket.readableEnded) return
+    step = 0
+    arm()
+  }
+}
+
 /**
  * A hand-written substitute for `Duplex.toWeb(socket).writable`. Same
  * README.md pointer and the same `settled`-flag shape as `socketReadable`
  * above. `write()` checks `socket.writable` itself, up front, rather than
- * inferring the A69 half-close case from an error's shape after the fact.
+ * inferring that case from an error's shape after the fact. `carrier` is the TCP
+ * socket under a TLS one.
  */
-export function socketWritable (socket: Socket): WritableStream<Uint8Array> {
+export function socketWritable (socket: Socket, carrier: Socket = socket): WritableStream<Uint8Array> {
   let settled = false
   let controller: WritableStreamDefaultController
+  const written = askWhetherItStands(socket, carrier)
 
   // Only 'error': an ordinary close carries nothing for the writer to be
   // told that its own close()/abort() promises do not already settle --
@@ -149,6 +187,7 @@ export function socketWritable (socket: Socket): WritableStream<Uint8Array> {
           writeSettled = true
           resolve()
         }
+        written()
         const acceptedByKernel = socket.write(chunk, (error) => { if (error != null) onError(error) })
         if (acceptedByKernel) {
           writeSettled = true

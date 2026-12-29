@@ -4,23 +4,24 @@ import { LARGE_AT_ONCE, createFileTurns } from '../file-turns.js'
 const settled = async (): Promise<void> => { await new Promise<void>((resolve) => { setImmediate(resolve) }) }
 
 describe('a large call that cannot wait', () => {
-  it('takes a large turn past the bound and says how many are ahead of it', () => {
+  it('takes a large turn past the bound', () => {
     const line = createFileTurns()
     for (let at = 0; at < LARGE_AT_ONCE; at += 1) line.tryEnter('fs.writeFile')
-    expect(line.enterNow('fs.writeFile')?.ahead).toBe(LARGE_AT_ONCE)
-    expect(line.enterNow('fs.writeFile')?.ahead).toBe(LARGE_AT_ONCE + 1)
+    expect(line.tryEnter('fs.writeFile')).toBeNull()
+    expect(line.enterNow('fs.writeFile')).not.toBeNull()
+    expect(line.enterNow('fs.writeFile')).not.toBeNull()
   })
 
   it('keeps a later large call waiting until the turns past the bound are back', async () => {
     const line = createFileTurns({ largeAtOnce: 1 })
     const first = line.tryEnter('fs.writeFile') as () => void
-    const extra = line.enterNow('fs.writeFile') as { leave: () => void }
+    const extra = line.enterNow('fs.writeFile') as () => void
     let read = false
     void line.enter('fs.readFile').then((leave) => { read = true; leave() })
     first()
     await settled()
     expect(read).toBe(false)
-    extra.leave()
+    extra()
     await settled()
     expect(read).toBe(true)
     expect(line.idle()).toBe(true)

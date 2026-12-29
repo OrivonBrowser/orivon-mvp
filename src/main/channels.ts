@@ -45,7 +45,7 @@ export const NEWTAB_UPDATE_CHANGED_CHANNEL = 'orivon-newtab:update-changed'
 export const CONTROL_CHANNEL = 'orivon:control'
 
 /**
- * The `timeoutMs` of a CONTROL_CHANNEL request whose page sets no clock of its own: the request waits for a person or a wallet, and what ends it is
+ * The `timeoutMs` of a CONTROL_CHANNEL request whose page sets no clock of its own: the request waits for a person, a wallet or a disk, and what ends it is
  * on the broker's side (the person's answer, the deadline of the function it reaches, the page leaving). Only the methods
  * `mayCarryNoBudget` lists may send it (../broker/transport/control-methods.ts); on any other it makes the envelope malformed.
  */
@@ -174,6 +174,10 @@ export const EXTENSION_SW_HEALTH_REPLY_CHANNEL = 'orivon-extension-sw-health-rep
  */
 export const CHILD_HOST_CONNECT_CHANNEL = 'orivon-children:connect'
 
+/** The same preload -> main, `ipcRenderer.invoke`: whether the connect this frame sent is still to be answered. A host can take
+ * long to start on a busy computer, so the page waits without a limit and asks this now and then, for an answer that was lost. */
+export const CHILD_HOST_ANSWERS_CHANNEL = 'orivon-children:answers'
+
 /** Main -> the requesting app tab, one-way: delivers the page's own end of
  * the `MessageChannelMain` a child-host connection uses, via
  * `WebFrameMain.postMessage` -- `PORT_CHANNEL`'s own pattern, a separate
@@ -189,7 +193,7 @@ export const CHILD_HOST_PAGE_CHANNEL = 'orivon-children:host-page'
 
 /** The hidden child host's own preload -> main, fire-and-forget, once its
  * `orivon` and its `ChildHost` relay both exist: `child-host.ts`'s `build()`
- * waits for this (bounded) before ever handing a page a port, so a preload
+ * waits for this before ever handing a page a port, so a preload
  * that threw partway through (the sandboxed-bundling faults `src/preload/
  * README.md` measures) is caught and its host closed, never left running
  * with no `orivon:child-host:page` listener at all (W2). */

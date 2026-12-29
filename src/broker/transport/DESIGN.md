@@ -75,23 +75,26 @@ after which its own writes and any `net.connect` answered `'limit'`.
 **Nothing about a file call is paced.** What holds one back is how busy the browser is: only a few of one origin's run
 at once (eight, ADR-0132 has the measurements), far under the in-flight cap, so a flood of them never makes the
 broker's own queue refuse one. The page holds the line first ([`control-call.ts`](../../preload/surface/control-call.ts),
-[`file-turns.ts`](../../shared/file-turns.ts)): a call that waits there has sent no message and its time has not
-started. The broker's line is the defence against a page that gets past its preload.
+[`file-turns.ts`](../../shared/file-turns.ts)): a call that waits there has sent no message. The broker's line is the defence against a page that gets past its preload.
 A whole-file write (`fs.writeFile`) is the exception: it is sent in the turn it was asked, because a page may wait for
 the file to appear without returning to its event loop (a synchronous write past the blocking channel's size), where no
 answer arrives to hand a turn on. It still takes the page's large turn, past the bound, so later reads and listings
 wait in the page as before; it waits behind any call already waiting; and one page has at most 128 writes and 256 MiB
-of them unanswered this way, past which a write waits its turn like any call. Its time limit is as many times longer
-as the large calls sent ahead of it would have taken.
+of them unanswered this way, past which a write waits its turn like any call.
+
+**A file call has no time limit.** It waits for its disk, however busy the computer is, as a program's call waits on its
+system. Giving up would be a wrong answer: the call may still be carried out, and an app told that its file could not be
+opened or removed stops half way through its work. What ends one is its answer, or the page leaving. A lost message must not
+hold a page for ever either, so every 15 seconds a page asks which of the calls it has waited that long for the browser still
+has ([`file-calls-held.ts`](file-calls-held.ts)); one it does not have fails with `internal`, and is never sent again, since it may have been carried out.
 
 A listing and a whole-file read or write can each cost the main thread a tenth of a second, so only two run at once
 for one origin and the others wait their turn, while small calls go past them.
 
-**A picked folder's calls have a line of their own.** A call keeps its turn until it settles, also after its caller
-stopped waiting, so reads on a network drive that no longer answers never give theirs back: such a drive stops its own
+**A picked folder's calls have a line of their own.** A call keeps its turn until it settles, so reads on a network drive that no longer answers never give theirs back: such a drive stops its own
 line, the picked folders', and that stays. A call on an open handle names no folder, so it is in the app's own line,
 also for a file opened in a picked folder. What waits is counted in bytes over both lines, so an app that has 512 MiB of
-writes waiting for such a drive is refused a write to its own files until they give up.
+writes waiting for such a drive is refused a write to its own files.
 
 **What waits is bounded in bytes, not in number**, because a waiting call keeps its payload in the browser's process.
 Each counts as a few kilobytes beside its data (a small view counts the whole buffer it keeps alive), and a call whose caller has stopped waiting leaves the line at once.

@@ -28,9 +28,10 @@
 //   2. EVERY REPLY-CARRYING MESSAGE NEEDS AN EXPLICIT TIMEOUT, because this
 //      transport's failure mode is SILENCE, not an error. A promise awaiting a
 //      reply with no timeout hangs forever on exactly this failure -- the
-//      first spike run did. `timeoutMs` below is therefore a required field
-//      rather than an optional one: the type system is a cheaper place to
-//      enforce this than a code review that has to remember it.
+//      first spike run did. `timeoutMs` below is therefore a required field:
+//      the type system enforces it, not a review. Where it says there is no
+//      limit (a file call waits for its disk), the page asks which calls the
+//      browser still has, and one it has not got is lost.
 
 import type { OrivonErrorCode } from './errors.js'
 import type { AcceptedHandshake } from './secure-listen.js'

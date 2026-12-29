@@ -235,7 +235,8 @@ export function createSocketPort (options: SocketPortOptions): SocketPort {
   // state machine (guarded explicitly rather than only trusting the
   // main-world WritableStream's own re-entrancy guarantee -- see the header).
   function sendOneWrite (chunk: Uint8Array): Promise<void> {
-    if (disposed) return Promise.reject(toOrivonError('closed'))
+    // Nobody answers a write once the writing side is over: it would wait for the silence to end it.
+    if (disposed || writeTerminal) return Promise.reject(toOrivonError('closed'))
     if (pendingWrite !== undefined) return Promise.reject(toOrivonError('invalid', { message: 'a write is already pending on this socket' }))
     // Structured clone copies a view's WHOLE underlying buffer, so a small
     // view over a large buffer (every piece of a split write) is copied out
