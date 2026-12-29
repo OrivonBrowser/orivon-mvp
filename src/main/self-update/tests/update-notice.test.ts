@@ -469,3 +469,20 @@ describe('asking again, from the update button', () => {
     expect(broken.logs.some((line) => line.includes('could not ask about v0.0.12: no panel'))).toBe(true)
   })
 })
+
+describe('a release the automatic update is at work on', () => {
+  it('asks nothing while it is, and asks once it is not', async () => {
+    let quiet = true
+    const ask = vi.fn(async () => SEEN)
+    const notice = createUpdateNotice<string>({
+      currentVersion: '0.0.11', now: () => NOW, read: async () => ({}), write: async () => {}, fetchLatest: async () => RELEASE,
+      place: () => IN_USE, ask, log: () => {}, quiet: async () => quiet
+    })
+    await notice.runScheduled()
+    await settled()
+    expect(ask).not.toHaveBeenCalled()
+    quiet = false
+    await Promise.all([notice.tryAsk(), notice.tryAsk()])
+    expect(ask).toHaveBeenCalledTimes(1)
+  })
+})

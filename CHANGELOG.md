@@ -10,6 +10,10 @@ Each section below lists what that release carried; `[Unreleased]` is what has l
 
 ## [Unreleased]
 
+### Added
+
+- **Orivon updates itself** on Windows, macOS and Linux: a release signed by Orivon's key downloads in the background and installs when you close the browser.
+  Settings > About switches it off; if `latest.orivonstack.eth` does not answer, it asks once whether GitHub may be used.
 ## [0.2.2] - 2026-12-29
 
 Release. [Release page](https://github.com/OrivonBrowser/orivon-mvp/releases/tag/v0.2.2).

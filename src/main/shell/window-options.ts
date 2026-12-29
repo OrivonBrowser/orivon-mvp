@@ -39,6 +39,8 @@ export interface ShellWindowOptions {
   readonly created?: ((win: BaseWindow) => void) | undefined
   /** Called once the window has been shown. */
   readonly shown?: (() => void) | undefined
+  /** The launch already brought the previous session back, whatever the start-up setting says. */
+  readonly sessionRestored?: boolean | undefined
   /** Called once the window's page has rendered (`ready-to-show`): only the launch's first window, and never because the fallback timer showed it. */
   readonly painted?: (() => void) | undefined
 }

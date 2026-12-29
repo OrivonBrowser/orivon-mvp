@@ -125,7 +125,7 @@ export function registerNewTabIpc (
           return update.shown()
         case 'askUpdate':
           // Asked in the window holding this tab, which a press has just put in use; what it asks about is main's own offer.
-          update.ask()
+          update.ask(() => { windows.findOwner(event.sender)?.tabs.openInternal('settings', '/about') })
           return undefined
         case 'getFeatured':
           return prefsOf(featured)

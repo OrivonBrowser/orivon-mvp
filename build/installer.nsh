@@ -4,6 +4,11 @@
 ; It also registers the `orivon` link scheme (`orivon:open?u=...`), which no other program claims, so it is
 ; Orivon's from the install and is not a choice the person makes under "Default apps".
 ;
+; The browser updates itself by running a newer installer silently (src/main/self-update/install/). For a start of the
+; browser that arrived meanwhile, or a restart it was asked for, it leaves the file ORIVON_OPEN_AFTER names, holding in
+; UTF-16 the arguments to start with; Orivon is then started from here with them. --force-run already starts it with
+; none, so it is started from here then only when there are some.
+;
 ; The names below are what a pinned shortcut and a default-app choice key on: renaming one costs the person
 ; their choice, so they are fixed. The `--` in the URL command ends the switches, so a link can
 ; never be read as one.
@@ -59,6 +64,23 @@
   !insertmacro orivonDocExtension ".xhtml"
   !insertmacro orivonDocExtension ".svg"
   !insertmacro orivonDocExtension ".pdf"
+  ; The browser set this so an interrupted update is run again at the next sign-in.
+  DeleteRegValue HKCU "Software\Microsoft\Windows\CurrentVersion\RunOnce" "OrivonUpdate"
+  ReadEnvStr $1 "ORIVON_OPEN_AFTER"
+  ${If} $1 != ""
+  ${AndIf} ${FileExists} "$1"
+    StrCpy $2 ""
+    ClearErrors
+    FileOpen $3 "$1" r
+    FileReadUTF16LE $3 $2
+    FileClose $3
+    Delete "$1"
+    ${If} $2 != ""
+      Exec '"$INSTDIR\${APP_EXECUTABLE_FILENAME}" $2'
+    ${ElseIfNot} ${isForceRun}
+      Exec '"$INSTDIR\${APP_EXECUTABLE_FILENAME}"'
+    ${EndIf}
+  ${EndIf}
 !macroend
 
 !macro customUnInstall

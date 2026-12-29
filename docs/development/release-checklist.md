@@ -252,6 +252,9 @@ forgotten.
       AppImage, the Windows installer, both dmgs and `ipfs.json` ([`packaging.md`](packaging.md)
       section Releases); its description lists the version's changes, the "Which file is mine?" table and the
       IPFS section; within about 15 minutes `ipfs://<cid>` from its notes opens in Orivon.
+- [ ] **The release signed, so installed copies update to it** ([`packaging.md`](packaging.md) section Signed updates),
+      once the Release workflow is green: `node scripts/release/sign-update.mjs v<x.y.z> --key <private-key.pem> --upload`,
+      then `--verify` instead of the key. A re-run of the workflow replaces the packages: sign again.
 - [ ] Pin the new release on the additional pinning service: `PINNING_ENDPOINT=<service url> PINNING_TOKEN=<token> node scripts/hosting/pin-extra.mjs --extra <file of name=cid lines> --prune` ([`scripts/README.md`](../../scripts/README.md)); `--dry-run` first prints what it would change. Not for Filebase: its copy of the newest release follows the `latest-release` key by itself ([`packaging.md`](packaging.md) section On IPFS).
 - [ ] **The Microsoft Store package submitted** ([`packaging.md`](packaging.md) section The Microsoft Store package):
       after the release's workflow run is green, open the `store` job's page. Its summary says it submitted the package

@@ -64,6 +64,7 @@ import { withOriginQueue } from './install/origin-queue.js'
 import { endStart, startTail } from './startup/window-first.js'
 import { installFocusedContentsGuard } from './focus/focused-contents-guard.js'
 import { quitHeld } from './shell/closing/quit-gate.js'
+import { takeRestartMarker } from './self-update/install/restart-marker.js'
 import { documentLoads, uncheckedHttpsIn } from './verifier/document-loads-store.js'
 import { configureVerifier, verifierCodePartition, verifierSiteId, hostedSiteIds, installedNodesChanged,  loadOrderChanged, followNameResolvers, settleInstalledSources, tunnelDefaultChanged, verifierNameContentCid, verifierCanonical, codeRetirementsOf, idleHost, verifierStore, verifierNameForget, verifierNameRecords, verifierRecordFetch } from './verifier/verifier-subsystem.js'
 import { protocolProviderOf, protocolRowOf, rowSourcesOf } from './verifier/scheme-claims.js'
@@ -376,7 +377,7 @@ export function boot (runtime: Runtime): void {
     runShellInstallers(app, shell, ctx, runtime)
     installDownloads(app, { windows: shell.windows, downloads: shell.downloads, defaultSession: session.defaultSession, discardHeldAtQuit: runtime.isPrivate })
     installDownloadsPeek(shell)
-    registerNewTabIpc(resolveDashboardUrl(), shell.windows, shell.bookmarks, shell.featured, shell.newTabBackground, newTabUpdate(shell.browserUpdate, shell.settings, shell.kiosk), () => ctx.dashboard, () => ctx.newTabWidgets)
+    registerNewTabIpc(resolveDashboardUrl(), shell.windows, shell.bookmarks, shell.featured, shell.newTabBackground, newTabUpdate(shell.browserUpdate, shell.settings, shell.kiosk, shell.browserUpdate.auto), () => ctx.dashboard, () => ctx.newTabWidgets)
     if (!runtime.isPrivate) {
       app.once('will-quit', () => { runtime.profiles.clearRunning(runtime.profileId) })
       setTimeout(() => { sweepPrivateDirs(); runtime.profiles.sweepDeleted() }, SWEEP_DELAY_MS).unref()
@@ -447,7 +448,7 @@ export function boot (runtime: Runtime): void {
         // 'activate' below recreates a window in a process that has already shown it.
         // A package tagged for an app opens it, after the welcome screen, on the first run of a new profile.
         const afterWelcome = startFirstRunFlavour(shell, runtime.dir, runtime.launch.kind === 'default', process.argv, process.env, process.execPath)
-        const plan = firstWindowOptions({ services: shell, isPrivate: false, argv: process.argv, packaged: app.isPackaged, displays: screen.getAllDisplays(), openWindow: (options) => { createShellWindow(ctx, shell, options) } })
+        const plan = firstWindowOptions({ services: shell, isPrivate: false, argv: process.argv, packaged: app.isPackaged, displays: screen.getAllDisplays(), restoreSession: takeRestartMarker(app.getPath('userData')), openWindow: (options) => { createShellWindow(ctx, shell, options) } })
         const intro = afterWelcome.wrap(plan.intro ?? await introRead)
         const firstWindow = createFirstWindow(plan, { intro }, async () => await (await newsRead)?.() === true)
         afterWelcome.windowOpened(intro)

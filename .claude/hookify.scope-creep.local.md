@@ -14,8 +14,8 @@ conditions:
 
 **A feature not built yet (`docs/roadmap.md`, CLAUDE.md Rule 4).**
 
-This text names one: Arweave (Later), an app directory (Expected next), an update that installs itself
-(Expected next: today the check only asks), MKV or HEVC playback, or UPnP port mapping
+This text names one: Arweave (Later), an app directory (Expected next), `electron-updater` or an app's
+`autoUpdater` (the browser updates itself from a signed release, ADR-0299), MKV or HEVC playback, or UPnP port mapping
 (`docs/known-limitations.md`). A feature is built when a real app, a user, a roadmap item or the success
 metric needs it. Proceed if this is a limitation notice or a docs reference; otherwise name the need it
 serves, and record it in `docs/features.md` as it lands.

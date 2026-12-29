@@ -462,11 +462,11 @@ collect_releases () {
 }
 
 # A folder's files as sorted "<cid> <name>" lines, leaving out what pin-releases.sh adds to the newest-release folder
-# (index.html, ipfs.json, and each file again with "latest" in place of the version): equal for a release and for that
+# (index.html, ipfs.json, orivon-update.json and its .sig, and each file again with "latest" in place of the version): equal for a release and for that
 # folder made from it.
 files_of () {
   ipfs --timeout="${TIMEOUT}s" ls --size=false --resolve-type=false "$1" 2>/dev/null \
-    | awk '$2 != "index.html" && $2 != "ipfs.json" && $2 !~ /[-_]latest[-_]/' | sort
+    | awk '$2 != "index.html" && $2 != "ipfs.json" && $2 !~ /^orivon-update\.json/ && $2 !~ /[-_]latest[-_]/' | sort
 }
 
 # Sets LATEST: which release the LATEST_KEY points at, and a problem when that is not the newest pinned one.

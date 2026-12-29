@@ -147,6 +147,12 @@ describe('whichFileSection', () => {
     expect(row.replace(/\\\|/g, '').split('|')).toHaveLength(5)
   })
 
+  it('gives the signed list and its signature no row', () => {
+    const table = whichFileSection({ ...base, assets: [...FILES, 'orivon-update.json', 'orivon-update.json.sig'] })
+    expect(table).toBe(whichFileSection(base))
+    expect(table).not.toContain('orivon-update')
+  })
+
   it('is null when no known file is attached', () => {
     expect(whichFileSection({ ...base, assets: ['notes.txt'] })).toBeNull()
   })

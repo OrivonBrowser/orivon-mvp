@@ -9,7 +9,8 @@
 #                                    releases it pinned. With LATEST_KEY set, points that IPNS key at the
 #                                    newest full release it keeps (else the newest release), with a start page that downloads the package for the visitor's system,
 #                                    each file also under its name with "latest" in place of the version,
-#                                    and the release's ipfs.json.
+#                                    the release's ipfs.json, and the signed list an installed Orivon updates from
+#                                    when the release carries one.
 #
 # Needs bash, curl, jq, sha256sum and Kubo's `ipfs`. Settings come from the environment, below.
 set -euo pipefail
@@ -101,7 +102,7 @@ keep_release () {
 }
 
 sync () {
-  local releases kept='' adding='' latest_cid='' latest_tag='' latest_manifest='' latest_full='' is_full tag cid manifest_url manifest name
+  local releases kept='' adding='' latest_cid='' latest_tag='' latest_manifest='' latest_release='' latest_full='' is_full tag cid manifest_url manifest name
   own_work || return 1
   # Newest first; a release counts once the workflow has attached its ipfs.json.
   releases=$(curl -fsSL --retry 3 "$RELEASES_URL" | jq -c '[.[] | select(.draft | not)
@@ -122,7 +123,7 @@ sync () {
       kept+="$cid"$'\n'
       # LATEST_KEY opens the newest full release kept, else the newest release kept.
       if [ -z "$latest_tag" ] || { [ "$is_full" = true ] && [ "$latest_full" != true ]; }; then
-        latest_cid=$cid; latest_tag=$tag; latest_manifest=$manifest; latest_full=$is_full
+        latest_cid=$cid; latest_tag=$tag; latest_manifest=$manifest; latest_release=$release; latest_full=$is_full
       fi
     elif [ $? -eq 2 ]; then
       adding+="$cid"$'\n'
@@ -138,7 +139,7 @@ sync () {
     fi
   done < <(ipfs pin ls --type=recursive --names)
 
-  if [ -n "${LATEST_KEY:-}" ] && [ -n "$latest_cid" ]; then point_latest "$latest_cid" "$latest_tag" "$latest_manifest"; fi
+  if [ -n "${LATEST_KEY:-}" ] && [ -n "$latest_cid" ]; then point_latest "$latest_cid" "$latest_tag" "$latest_manifest" "$latest_release"; fi
 }
 
 # The name a file of release <version> also has in the newest-release folder, with "latest" in place of the version
@@ -217,12 +218,40 @@ EOF
 EOF
 }
 
+# The signed list of the release's packages, orivon-update.json and its .sig (scripts/release/sign-update.mjs), which an
+# installed Orivon updates from: downloads both into <dir>, or leaves it empty when the release does not carry both or the
+# list's hashes are not those of the release's ipfs.json. The signature is checked by the browser, not here. Returns
+# non-zero when a file could not be downloaded, so that the key is not moved for want of it.
+signed_list () {
+  local tag=$1 manifest=$2 release=$3 dir=$4 name url status
+  for name in orivon-update.json orivon-update.json.sig; do
+    url=$(jq -r --arg n "$name" '.assets[] | select(.name == $n) | .browser_download_url' <<<"$release")
+    if [ -z "$url" ]; then rm -f "$dir"/orivon-update.json*; return 0; fi
+    status=0
+    curl -fsSL --retry 3 --max-filesize 65536 -o "$dir/$name" "$url" || status=$?
+    # 63 is curl's own word for a file past --max-filesize, which it can only tell when the server says the length.
+    if [ "$status" -ne 0 ] && [ "$status" -ne 63 ]; then log "release $tag: could not download $name"; return 1; fi
+    if [ "$status" -eq 63 ] || [ "$(wc -c < "$dir/$name")" -gt 65536 ]; then
+      log "release $tag: $name is larger than 64 KiB; not published"
+      rm -f "$dir"/orivon-update.json*; return 0
+    fi
+  done
+  if ! jq -e -n --argjson m "$manifest" --arg v "${tag#v}" --slurpfile l "$dir/orivon-update.json" '
+      ($m.files | map({(.name): .sha256}) | add) as $h
+      | ($l | length) == 1 and ($l[0] | .format == "orivon-update/1" and .version == $v and (.files | length) > 0
+        and all(.files[]; .sha256 != null and $h[.name] == .sha256))' >/dev/null 2>&1; then
+    log "release $tag: orivon-update.json does not match the release's ipfs.json; not published"
+    rm -f "$dir"/orivon-update.json*
+  fi
+}
+
 # One ipns:// address (and the .eth name set to it) that always opens the newest release this node keeps: the
-# release's files, the same blocks, each also under its latest_name, plus a start page (start_page) and the release's
-# ipfs.json (the manifest its files were checked against). The folder is composed in MFS and pinned as LATEST_PIN; the
-# folder it replaces is unpinned once the key has moved.
+# release's files, the same blocks, each also under its latest_name, plus a start page (start_page), the release's
+# ipfs.json (the manifest its files were checked against) and its signed list (signed_list), downloaded on every run so
+# that the key moves again when a release is signed after it was pinned. The folder is composed in MFS and pinned as
+# LATEST_PIN; the folder it replaces is unpinned once the key has moved.
 point_latest () {
-  local cid=$1 tag=$2 manifest=$3 id listing target old size name alias
+  local cid=$1 tag=$2 manifest=$3 release=${4:-} id listing target old size name alias list=''
   id=$(ipfs key list -l --ipns-base=base36 | awk -v k="$LATEST_KEY" '$2 == k { print $1 }') || true
   if [ -z "$id" ]; then echo "[pin-releases] no IPNS key named $LATEST_KEY; create it with ipfs key gen" >&2; return 0; fi
   listing=$(ipfs ls --resolve-type=false "$cid" | awk '{ size = $2; sub(/^[^ \t]+[ \t]+[^ \t]+[ \t]+/, ""); print size, $0 }')
@@ -232,6 +261,14 @@ point_latest () {
       return 0
     fi
   done <<<"$listing"
+  if [ -n "$release" ]; then
+    list=$(mktemp -d "$WORK/.list.XXXXXX")
+    if ! signed_list "$tag" "$manifest" "$release" "$list"; then
+      rm -rf "$list"
+      log "ipns://$id ($LATEST_KEY) left as it is; retried on the next run"
+      return 0
+    fi
+  fi
   ipfs files rm -r --force "$LATEST_DRAFT" >/dev/null 2>&1 || true
   ipfs files cp "/ipfs/$cid" "$LATEST_DRAFT"
   while read -r size name; do
@@ -245,6 +282,12 @@ point_latest () {
   done <<<"$listing"
   start_page "$tag" <<<"$listing" | ipfs files write --create --truncate --cid-version=1 --raw-leaves "$LATEST_DRAFT/index.html"
   printf '%s\n' "$manifest" | ipfs files write --create --truncate --cid-version=1 --raw-leaves "$LATEST_DRAFT/ipfs.json"
+  if [ -n "$list" ]; then
+    for name in orivon-update.json orivon-update.json.sig; do
+      if [ -e "$list/$name" ]; then ipfs files write --create --truncate --cid-version=1 --raw-leaves "$LATEST_DRAFT/$name" < "$list/$name"; fi
+    done
+    rm -rf "$list"
+  fi
   target=$(ipfs files stat --hash "$LATEST_DRAFT")
   ipfs files rm -r "$LATEST_DRAFT"
   ipfs pin add --name="$LATEST_PIN" "$target" >/dev/null

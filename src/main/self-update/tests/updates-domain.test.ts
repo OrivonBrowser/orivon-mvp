@@ -44,6 +44,14 @@ describe('the updates domain', () => {
     expect(open).toHaveBeenCalledWith(CALLER, 'https://github.com/OrivonBrowser/orivon-mvp/releases/tag/v1.1.0')
   })
 
+  it('opens orivonstack.com instead of the page of a release that is not signed', async () => {
+    const open = vi.fn()
+    const auto = { describe: vi.fn(), restartNow: vi.fn(), lookNow: vi.fn(), handedReason: () => ({ kind: 'unsigned' as const }) }
+    const domain = updatesDomain(async () => ANSWER, false, () => {}, open, false, () => OFFER, () => {}, auto)
+    expect(await domain.handle({ type: 'openRelease' }, CALLER)).toEqual({ ok: true })
+    expect(open).toHaveBeenCalledWith(CALLER, 'https://orivonstack.com/')
+  })
+
   it('opens nothing while no newer release is on offer, and follows the offer as it changes', async () => {
     const open = vi.fn()
     let offer: UpdateOffer | null = null
@@ -90,5 +98,30 @@ describe('the updates domain', () => {
     expect(await updatesDomain(async () => ANSWER, true, () => {}, () => {}, false, () => null, report).handle({ type: 'report' }, CALLER)).toEqual({ ok: false, reason: 'private' })
     expect(await updatesDomain(async () => ANSWER, false, () => {}, () => {}, true, () => null, report).handle({ type: 'report' }, CALLER)).toEqual({ ok: false, reason: 'store' })
     expect(report).not.toHaveBeenCalled()
+  })
+})
+
+describe('the updates domain with the automatic update', () => {
+  const view = { state: 'ready' as const, version: '1.1.0', words: 'w' }
+  const auto = () => ({ describe: async () => view, restartNow: vi.fn(), lookNow: vi.fn(async () => {}), handedReason: () => undefined })
+
+  it('says what it is doing with the state, restarts when asked, and looks again with Check now', async () => {
+    const made = auto()
+    const domain = updatesDomain(async () => ANSWER, false, undefined, undefined, false, undefined, undefined, made)
+    expect(await domain.handle({ type: 'state' }, CALLER)).toEqual({ ok: true, answer: null, auto: view })
+    expect(await domain.handle({ type: 'restart' }, CALLER)).toEqual({ ok: true })
+    expect(made.restartNow).toHaveBeenCalledTimes(1)
+    await domain.handle({ type: 'check' }, CALLER)
+    expect(made.lookNow).toHaveBeenCalledTimes(1)
+  })
+
+  it('tells nothing and restarts nothing in a private session or a Store install', async () => {
+    for (const [isPrivate, fromStore] of [[true, false], [false, true]] as const) {
+      const made = auto()
+      const domain = updatesDomain(async () => ANSWER, isPrivate, undefined, undefined, fromStore, undefined, undefined, made)
+      expect(await domain.handle({ type: 'state' }, CALLER)).toEqual({ ok: true, answer: null })
+      expect(await domain.handle({ type: 'restart' }, CALLER)).toMatchObject({ ok: false })
+      expect(made.restartNow).not.toHaveBeenCalled()
+    }
   })
 })

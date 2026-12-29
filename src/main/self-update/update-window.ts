@@ -5,15 +5,14 @@ import type { AskPlace } from '../os/install-default-browser-ask.js'
 import { askQuestion } from '../shell/question/ask-question.js'
 import type { AskQuestion } from '../shell/question/ask-question.js'
 import type { WindowRegistry } from '../shell/window-registry.js'
-import { readUpdateChoice, updateQuestion } from './update-ask.js'
-import type { Installable, UpdateChoice } from './update-ask.js'
+import type { GithubAnswer } from './auto-update.js'
+import { githubQuestion, readUpdateChoice, updateQuestion } from './update-ask.js'
+import type { UpdateChoice } from './update-ask.js'
+import type { HandedReason } from './auto-update-view.js'
 import { bareVersion } from './github-release-version.js'
 import type { ReleaseInfo } from './update-check.js'
-import { LATEST_RELEASE_NAME, LATEST_RELEASE_URL } from './release-url.js'
+import { LATEST_RELEASE_NAME, LATEST_RELEASE_URL, SITE_NAME, SITE_URL } from './release-url.js'
 import type { AskOutcome, PlaceResult } from './update-notice.js'
-
-/** Not yet: the signed install is not built, so the question offers the two download pages alone. */
-const INSTALLABLE: Installable = { ok: false }
 
 const WITHOUT_WINDOW = 'no window is in use (minimised, hidden, behind the welcome screen, or another question is open)'
 
@@ -34,6 +33,7 @@ export function updatePlace (windows: Pick<WindowRegistry, 'focused'>, kiosk: bo
 function downloadOf (choice: UpdateChoice, release: ReleaseInfo): { url: string, name: string } | undefined {
   if (choice === 'github') return { url: release.url, name: 'the release page' }
   if (choice === 'ens') return { url: LATEST_RELEASE_URL, name: LATEST_RELEASE_NAME }
+  if (choice === 'site') return { url: SITE_URL, name: SITE_NAME }
   return undefined
 }
 
@@ -44,13 +44,13 @@ function downloadOf (choice: UpdateChoice, release: ReleaseInfo): { url: string,
  * the first is the person having been told.
  */
 export async function askInWindow (
-  place: AskPlace, release: ReleaseInfo, running: string, log: (line: string) => void, ask: AskQuestion = askQuestion
+  place: AskPlace, release: ReleaseInfo, running: string, log: (line: string) => void, ask: AskQuestion = askQuestion, handed?: HandedReason
 ): Promise<AskOutcome> {
   let up = false
-  const spec = updateQuestion(bareVersion(release.version), bareVersion(running), INSTALLABLE)
+  const spec = updateQuestion(bareVersion(release.version), bareVersion(running), handed)
   const { response, clicked } = await ask({ window: place.window, tabId: place.tabId }, spec, { onShown: () => { up = true } })
   const seen = up || clicked === true
-  const choice = readUpdateChoice(response, INSTALLABLE)
+  const choice = readUpdateChoice(response, handed)
   const download = downloadOf(choice, release)
   log(download !== undefined ? `answer: ${download.name}` : clicked === true ? 'answer: not now' : seen ? 'answer: closed without a choice' : 'answer: closed before it was shown')
   if (download !== undefined && !place.window.window.isDestroyed()) {
@@ -58,4 +58,12 @@ export async function askInWindow (
     log(`opened ${download.name} in a tab`)
   }
   return { seen }
+}
+
+/** Asks in `place` whether `version` may come from GitHub. `unseen` when the question closed before it was drawn. */
+export async function askGithubInWindow (place: AskPlace, version: string, ask: AskQuestion = askQuestion): Promise<GithubAnswer> {
+  let up = false
+  const { response, clicked } = await ask({ window: place.window, tabId: place.tabId }, githubQuestion(version), { onShown: () => { up = true } })
+  if (!up && clicked !== true) return 'unseen'
+  return response === 0 ? 'yes' : 'no'
 }

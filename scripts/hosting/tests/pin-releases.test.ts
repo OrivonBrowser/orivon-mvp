@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process'
-import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync } from 'node:fs'
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
@@ -219,10 +219,18 @@ describe.skipIf(!onUnix)('point_latest', () => {
 
   // Kubo's MFS is a folder: each file the release folder brings holds its own name, so a copy shows where it came from.
   // The draft is kept as `folder` when point_latest asks for its CID.
-  function compose (listing: string[]): { folder: string, stdout: string, stderr: string } {
+  function compose (listing: string[], release = '', served: Record<string, string> = {}, manifest = MANIFEST): { folder: string, stdout: string, stderr: string } {
     const state = scratch()
-    const run = bash(['log', 'safe_name', 'latest_name', 'start_page', 'point_latest'], `
+    const source = scratch()
+    for (const [name, text] of Object.entries(served)) writeFileSync(join(source, name), text)
+    const run = bash(['log', 'safe_name', 'latest_name', 'start_page', 'signed_list', 'point_latest'], `
       MFS=$STATE/mfs
+      curl () {
+        local out='' url=\${*: -1}
+        while [ $# -gt 0 ]; do [ "$1" != -o ] || out=$2; shift; done
+        [ -e "$SERVED/\${url##*/}" ] || return 22
+        cp "$SERVED/\${url##*/}" "$out"
+      }
       ipfs () {
         case "$1 $2" in
           'key list') echo 'k51latest latest-release' ;;
@@ -242,8 +250,8 @@ describe.skipIf(!onUnix)('point_latest', () => {
           'name resolve') echo /ipfs/bafyfolder ;;
         esac
       }
-      point_latest bafyrelease v0.1.0 "$MANIFEST"`, {
-      STATE: state, LISTING: listing.join('\n'), MANIFEST, LATEST_KEY: 'latest-release', LATEST_PIN: 'orivon-latest-release', LATEST_DRAFT: '/draft'
+      point_latest bafyrelease v0.1.0 "$MANIFEST" "$RELEASE"`, {
+      STATE: state, SERVED: source, WORK: state, RELEASE: release, LISTING: listing.join('\n'), MANIFEST: manifest, LATEST_KEY: 'latest-release', LATEST_PIN: 'orivon-latest-release', LATEST_DRAFT: '/draft'
     })
     expect(run.status, run.stderr).toBe(0)
     return { folder: join(state, 'folder'), stdout: run.stdout, stderr: run.stderr }
@@ -283,6 +291,52 @@ describe.skipIf(!onUnix)('point_latest', () => {
     expect(existsSync(folder)).toBe(false)
     expect(stdout).toContain("release v0.1.0: file name 'ipfs.json' refused for the start page")
   })
+
+  describe.skipIf(!withJq)('the signed list', () => {
+    const sha = 'a'.repeat(64)
+    const manifest = JSON.stringify({ cid: 'bafyrelease', files: [{ name: 'orivon_0.1.0_amd64.deb', sha256: sha }] })
+    const list = (hash = sha, version = '0.1.0'): string => `${JSON.stringify({ format: 'orivon-update/1', version, files: [{ name: 'orivon_0.1.0_amd64.deb', size: 1, sha256: hash }] })}\n`
+    const asset = (name: string): object => ({ name, browser_download_url: `https://example.invalid/v0.1.0/${name}` })
+    const signed = JSON.stringify({ assets: [asset('orivon-update.json'), asset('orivon-update.json.sig')] })
+    const run = (release: string, served: Record<string, string>): ReturnType<typeof compose> => compose(['bafy1 1000000 orivon_0.1.0_amd64.deb'], release, served, manifest)
+    const holds = (folder: string): string[] => readdirSync(folder).filter((name) => name.startsWith('orivon-update'))
+
+    it('is in the folder with its signature when the release carries them', () => {
+      const { folder } = run(signed, { 'orivon-update.json': list(), 'orivon-update.json.sig': 'c2ln\n' })
+      expect(read(folder, 'orivon-update.json')).toBe(list())
+      expect(read(folder, 'orivon-update.json.sig')).toBe('c2ln\n')
+      expect(read(folder, 'index.html')).not.toContain('orivon-update')
+    })
+
+    it('is left out of a release that is not signed, or carries only one of the two files', () => {
+      expect(holds(run(JSON.stringify({ assets: [] }), {}).folder)).toEqual([])
+      expect(holds(run(JSON.stringify({ assets: [asset('orivon-update.json')] }), { 'orivon-update.json': list() }).folder)).toEqual([])
+    })
+
+    it.each([
+      ['another hash', list('b'.repeat(64))],
+      ['another version', list(sha, '0.1.1')],
+      ['a file ipfs.json does not name', list().replace('orivon_0.1.0_amd64.deb', 'other.deb')],
+      ['what is not a list', 'not json']
+    ])('is left out when it has %s, and the folder is published', (_what, text) => {
+      const { folder, stdout } = run(signed, { 'orivon-update.json': text, 'orivon-update.json.sig': 'c2ln' })
+      expect(holds(folder)).toEqual([])
+      expect(readdirSync(folder)).toContain('index.html')
+      expect(stdout).toContain('does not match the release\'s ipfs.json; not published')
+    })
+
+    it('is left out when a file of it is past 64 KiB', () => {
+      const { folder, stdout } = run(signed, { 'orivon-update.json': list(), 'orivon-update.json.sig': 'x'.repeat(70_000) })
+      expect(holds(folder)).toEqual([])
+      expect(stdout).toContain('larger than 64 KiB')
+    })
+
+    it('leaves the key as it is when a file of it cannot be downloaded', () => {
+      const { folder, stdout } = run(signed, {})
+      expect(existsSync(folder)).toBe(false)
+      expect(stdout).toContain('retried on the next run')
+    })
+  })
 })
 
 describe.skipIf(!onUnix)('the newest-release folder as ipfs-status.sh reads it', () => {
@@ -292,7 +346,7 @@ describe.skipIf(!onUnix)('the newest-release folder as ipfs-status.sh reads it',
         case \${*: -1} in
           bafyrelease) printf '%s\\n' 'bafyA Orivon-Setup-0.1.0-x64.exe' 'bafyB orivon_0.1.0_amd64.deb' ;;
           bafyfolder) printf '%s\\n' 'bafyB orivon_0.1.0_amd64.deb' 'bafyI index.html' 'bafyA Orivon-Setup-latest-x64.exe' \\
-            'bafyJ ipfs.json' 'bafyB orivon_latest_amd64.deb' 'bafyA Orivon-Setup-0.1.0-x64.exe' ;;
+            'bafyJ ipfs.json' 'bafyK orivon-update.json' 'bafyL orivon-update.json.sig' 'bafyB orivon_latest_amd64.deb' 'bafyA Orivon-Setup-0.1.0-x64.exe' ;;
         esac
       }
       TIMEOUT=5

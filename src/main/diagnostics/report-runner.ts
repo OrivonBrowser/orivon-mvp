@@ -166,6 +166,7 @@ async function readFacts (services: ShellServices, ctx: SubsystemContext): Promi
       aiAgent: agentReading(),
       tlsListeners: readTlsListeners(broker),
       settings: reportedSettings((key) => services.settings.get(key)),
+      update: services.browserUpdate.auto.view().state,
       nameChanges: declaredCallReading(),
       nameJudgements: nameJudgementReading(),
       nameLookups: nameLookupReading(),

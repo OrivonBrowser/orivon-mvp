@@ -13,16 +13,31 @@ interface Answer {
   readonly failed?: boolean
 }
 
+/** What main says the automatic update is doing; `unavailable` says why this copy cannot replace itself. */
+export interface AutoUpdateView {
+  readonly state: 'idle' | 'downloading' | 'ready' | 'asking' | 'failed'
+  readonly words: string
+  readonly unavailable?: string
+  /** Ready, but another window of this install is open: no restart is offered. */
+  readonly waiting?: true
+}
+
 /** What Settings says where the Store delivers updates. */
 export const STORE_UPDATES = 'Updates come from the Microsoft Store, which installs them by itself.'
 
 export class UpdatesState {
   private answer: Answer | 'checking' | 'refused' | 'store' | null = null
+  private automatic: AutoUpdateView | null = null
 
   constructor (private readonly bridge: OrivonInternal, private readonly changed: () => void) {}
 
-  /** True once this was for an `updates.changed` push: a look made elsewhere, or the release main's background look found or dropped (null). */
+  /** True once this was for an `updates.changed` or `updates.auto` push: a look made elsewhere, the release main's background look found or dropped (null), or what the automatic update is doing. */
   handle (topic: string, payload: unknown): boolean {
+    if (topic === 'updates.auto') {
+      this.automatic = payload as AutoUpdateView
+      this.changed()
+      return true
+    }
     if (topic !== 'updates.changed') return false
     this.answer = payload as Answer | null
     this.changed()
@@ -31,8 +46,19 @@ export class UpdatesState {
 
   /** Asks main what is on offer, so a release its background look found shows without pressing Check. */
   async load (): Promise<void> {
-    const reply = await this.bridge.request('updates', { type: 'state' }) as { ok?: boolean, answer?: Answer | null } | undefined
+    const reply = await this.bridge.request('updates', { type: 'state' }) as { ok?: boolean, answer?: Answer | null, auto?: AutoUpdateView } | undefined
+    if (reply?.ok === true && reply.auto !== undefined) this.automatic = reply.auto
     if (reply?.ok === true && reply.answer !== undefined && reply.answer !== null && this.answer === null) this.answer = reply.answer
+  }
+
+  /** The automatic update's state, or null before it was told or where there is none. */
+  auto (): AutoUpdateView | null {
+    return this.automatic
+  }
+
+  /** Restarts into the update that is ready; main decides whether there is one. */
+  async restart (): Promise<void> {
+    await this.bridge.request('updates', { type: 'restart' })
   }
 
   async check (): Promise<void> {

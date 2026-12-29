@@ -295,7 +295,7 @@ This table lists 157 authorities a Node or Electron app can need, in 14 classes.
 | Electron `autoUpdater` and update feeds (`electron-updater`, Squirrel) | ➖ | ➖ | ➖ | ❌ | Not on the shim's curated list: off the default export it refuses `unimplemented`, as a named import it fails the build or reads `undefined`. An app's version is its manifest version |
 | Offline start | ➖ | ➖ | ➖ | ➖ | Not a capability: an installed app is served from its pinned cache ([ADR-0007](../../decisions/ADR-0007-cached-bundles-served-at-their-own-origin.md)) |
 | Code signing of apps | 🚫 | 🚫 | 🚫 | 🚫 | Not built: [`capability-api.md`](../../architecture/capability-api.md) section "Signing is not in v0" |
-| Browser auto-update | 🚫 | 🚫 | 🚫 | 🚫 | The browser checks and notifies and never installs |
+| Browser auto-update | ➖ | ➖ | ➖ | ➖ | Not a capability: the browser updates itself from a release an offline key signed ([ADR-0299](../../decisions/ADR-0299-orivon-updates-itself-from-a-release-an-offline-key-signed.md)) |
 
 ### Money and accounts
 

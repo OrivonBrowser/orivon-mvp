@@ -39,6 +39,12 @@ So:
   one-line installer (the Linux one-line install paragraph of section Windows and macOS) does that from outside the app, without sudo; a
   first-run "install desktop entry" flow inside the running app is not built.
 
+The `.deb` also carries what lets the browser install its own updates without a password:
+`/opt/Orivon/resources/orivon-install-update`, the public key it checks them with, and the polkit
+action in `/usr/share/polkit-1/actions/` that lets the person at the computer run it
+([`src/main/self-update/install/`](../../src/main/self-update/install/README.md)). They are `deb.fpm`
+entries, so no other package has them.
+
 ## How to build
 
 `electron-builder` (`^26.15.3`) is a `devDependency` of this repository; run `npm install` and
@@ -165,7 +171,11 @@ under "On IPFS", which the workflow writes, and in the `ipfs.json` attached to i
   there under its name with `latest` in place of the version (`Orivon-Setup-latest-x64.exe`,
   `Orivon-latest-arm64.dmg`, `orivon_latest_amd64.deb`, and so on), the same blocks again, so a link
   to it opens the newest full release whatever its version; the page lists only the real names. The
-  release's `ipfs.json` is there too, with the SHA-256 of each file and the release's CID. The
+  release's `ipfs.json` is there too, with the SHA-256 of each file and the release's CID, and so
+  are `orivon-update.json` and `orivon-update.json.sig` when the release is signed (section Signed
+  updates). The pinner downloads those two on every run, so the name moves once more when a release
+  is signed after it was pinned, and leaves them out, saying so in its log, when the list's hashes
+  are not those of `ipfs.json` or a file is over 64 KiB. The
   pinner composes that folder in the node's MFS and pins it as `orivon-latest-release`, so its
   CID differs from the release's.
 - **Anyone can pin a release too.** The CID depends only on the files and the flags in
@@ -711,6 +721,44 @@ Whatever a person wrote above the marker stays, and a re-run replaces everything
 before the marker existed is converted at its `### On IPFS` heading. The changelog's entries are published as written, so
 they follow the same rules as any release text: shipped items only.
 
+## Signed updates
+
+Orivon installs a release by itself only when the list of its packages, `orivon-update.json`, has an
+Ed25519 signature that verifies under a public key in
+[`build/update-signing-key.pub.pem`](../../build/update-signing-key.pub.pem), over the exact bytes of
+the file. The list names each package with its size and SHA-256. Unsigned `electron-updater` is not
+used: on Linux it verifies only a SHA-512 fetched from the host that serves the binary, a standing
+remote-code-execution channel keyed to a GitHub token. `electron-builder.yml` sets `publish: null` so
+that no `latest-linux.yml` or `app-update.yml` ships, since electron-builder would otherwise take a
+GitHub publish target from `package.json`.
+
+**Signing.** The private key is held offline by the maintainer, never in a repository or in CI. Once
+the Release workflow is green:
+
+```
+node scripts/release/sign-update.mjs v<x.y.z> --key <private-key.pem> --upload
+node scripts/release/sign-update.mjs v<x.y.z> --verify
+```
+
+[`sign-update.mjs`](../../scripts/release/sign-update.mjs) downloads the five packages (into `--dir`,
+or a temporary folder), refuses unless each one's SHA-256 is the one in the release's `ipfs.json`,
+signs, and attaches `orivon-update.json` and `orivon-update.json.sig`. A re-run of the workflow
+replaces the packages and leaves the old list, which then matches nothing: sign again. A release
+with no list is not installed by itself.
+
+**Serving.** The browser reads the two files and the packages from
+`https://latest.orivonstack.eth/`, the folder the pinning node publishes (section On IPFS), and, when
+the person allows it, from the GitHub release. It trusts neither: what it installs is what the
+signature covers. Adding a key to the `.pem` file, in a release, before the old one is retired
+rotates the key.
+
+**Proving it.** [`update-packaged.yml`](../../.github/workflows/update-packaged.yml) packages one test
+build as an older and a newer version on Linux, Windows and macOS, installs the older one (the
+AppImage, the one-line install, the `.deb`, the Windows installer, the macOS app) and passes when that
+copy has replaced itself and starts as the newer one
+([`update-packaged.mjs`](../../scripts/release/update-packaged.mjs)). It runs on a pull request that
+touches the updater, the installers or the packaging, and on a pushed branch named `update-run/<word>`.
+
 ## Windows and macOS
 
 **Windows.** The installer is unsigned. On first run SmartScreen shows "Windows protected your
@@ -1123,18 +1171,6 @@ What a real build leaves open. None of them blocks a build.
   26.x; see section Version notes below.
 
 ## What this document does not cover
-
-**Auto-update.** Unsigned
-`electron-updater` on Linux verifies only a SHA-512 fetched from the same host that serves the
-binary, which is a standing remote-code-execution channel keyed to a GitHub token, so it is not
-used. Today Orivon checks for a new version and notifies; installing one is not built, and the
-person downloads the package from the release page. A signed self-update is expected next
-([`roadmap.md`](../roadmap.md)): it checks by default, installs only after the person answers
-"Yes, install", and always offers the manual download. It is a separate piece of work, not
-part of this config. `electron-builder.yml` sets `publish: null` explicitly (not just omitted)
-specifically so that a stray `latest-linux.yml`/`app-update.yml` never ships implying an update
-channel that doesn't exist, since electron-builder would otherwise auto-detect a GitHub publish
-target from `package.json`'s `repository` field.
 
 **Code signing with a bought certificate.** Not configured; section Windows and macOS says what a
 person sees without it, and what adding it takes.

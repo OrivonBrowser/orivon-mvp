@@ -253,6 +253,8 @@ servers for data. None of them is trusted to be right; each of them sees what it
 
 ## Packages
 
+- **On macOS a link that starts Orivon can be lost** when an update was still waiting from an
+  interrupted run: that start is used by the update. Open the link again.
 - **The Windows installer is not signed with a bought certificate.** SmartScreen warns on first
   run (**More info**, then **Run anyway**). The macOS apps in a release's dmgs are signed with an Apple
   Developer ID and notarized, so they open without a refusal; a package built from source with

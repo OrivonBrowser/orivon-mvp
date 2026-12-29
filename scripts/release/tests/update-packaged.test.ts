@@ -1,0 +1,60 @@
+import { generateKeyPairSync } from 'node:crypto'
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterAll, describe, expect, it } from 'vitest'
+import { verifyManifest } from '../../../src/main/self-update/update-manifest.js'
+import { closeRunning, parseArgs, runningPids, serve, signedFolder, startedVersions, versionOf } from '../update-packaged.mjs'
+
+const top = mkdtempSync(join(tmpdir(), 'orivon-update-packaged-'))
+afterAll(() => { rmSync(top, { recursive: true, force: true }) })
+
+const privatePem = generateKeyPairSync('ed25519').privateKey.export({ type: 'pkcs8', format: 'pem' }).toString()
+const pkg = join(top, 'Orivon-9.0.0-x86_64.AppImage')
+writeFileSync(pkg, 'package')
+
+describe('the arguments', () => {
+  it('are the installed program, the newer package and the key', () => {
+    expect(parseArgs(['/a/orivon', '--package', 'p', '--key', 'k'])).toEqual({ executable: '/a/orivon', package: 'p', key: 'k' })
+    expect(parseArgs(['/a/orivon', '--package', 'p'])).toBeUndefined()
+  })
+
+  it('take the version from the name electron-builder gives a package', () => {
+    for (const name of ['Orivon-9.0.0-x86_64.AppImage', 'orivon_9.0.0_amd64.deb', 'Orivon-Setup-9.0.0-x64.exe', 'Orivon-9.0.0-arm64.dmg']) expect(versionOf(name)).toBe('9.0.0')
+    expect(() => versionOf('Orivon.AppImage')).toThrow()
+  })
+})
+
+describe('the served folder', () => {
+  it('holds a list the browser believes under the throwaway key, and the package', async () => {
+    const folder = signedFolder(pkg, privatePem)
+    const { server, url } = await serve(folder, pkg)
+    try {
+      const text = async (path: string): Promise<string> => await (await fetch(`${url}/${path}`)).text()
+      const checked = verifyManifest(Buffer.from(await text('orivon-update.json')), await text('orivon-update.json.sig'), [folder.publicPem])
+      expect(checked).toMatchObject({ ok: true, version: '9.0.0', files: [{ name: 'Orivon-9.0.0-x86_64.AppImage', size: 7 }] })
+      expect(await text(folder.name)).toBe('package')
+      expect((await fetch(`${url}/other`)).status).toBe(404)
+    } finally {
+      server.close()
+    }
+  })
+})
+
+describe('what the run says', () => {
+  it('reads the versions of the start-up lines', () => {
+    expect(startedVersions('x\n[orivon][startup] {"app":"9.0.0"}\n[orivon][startup] {broken}')).toEqual(['9.0.0'])
+  })
+
+  it('finds the living processes from the shared folder', () => {
+    mkdirSync(join(top, 'updates', 'in-use'), { recursive: true })
+    for (const pid of [11, 12]) writeFileSync(join(top, 'updates', 'in-use', `${String(pid)}.json`), '{}')
+    expect(runningPids(top, (pid: number) => pid === 12)).toEqual([12])
+  })
+
+  it('closes a Windows browser without forcing it', () => {
+    const calls: unknown[] = []
+    closeRunning([5], 'win32', ((command: string, args: string[]) => { calls.push([command, ...args]) }) as never)
+    expect(calls).toEqual([['taskkill', '/pid', '5']])
+  })
+})
