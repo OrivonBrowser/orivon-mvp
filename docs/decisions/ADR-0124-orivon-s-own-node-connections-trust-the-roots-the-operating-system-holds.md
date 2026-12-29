@@ -4,6 +4,7 @@
 - **Date:** 2026-12-22
 - **Type:** security
 - **Decided by:** AI recommendation accepted by default
+- **Amended by:** [ADR-0297](ADR-0297-an-apps-secure-connection-to-the-internet-trusts-the-roots-this-computer-holds.md): an app's `connectSecure` to the internet trusts them too
 
 ## Context
 

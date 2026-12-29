@@ -14,6 +14,7 @@ Each section below lists what that release carried; `[Unreleased]` is what has l
 
 What 0.2.0 and 0.2.1 already changed; the records come with their source. The lines on `orivon-shim` are new.
 
+- **`connect-secure-trusts-the-computers-roots`**: `connectSecure`, and Node's `tls` and `https` over it, reach a server of the internet whose certificate only this computer's own store vouches for (an antivirus or a company's proxy that inspects HTTPS). An address of this computer or its network is held to what it was. Apps change nothing. Recheck: none.
 - **`orivon-shim`** 0.14.1, programs with threads: they no longer end by themselves on ARM computers, Macs with Apple's processors among them. An app that ships its own copy of the shim is built again to have it. Recheck: ports whose programs start threads.
 - **`orivon-shim`** 0.14.0, stricter answers: a path that ends in `/` is `ENOTDIR` for a file, two picks of one folder are one place, a socket's `blockList` is honoured, malformed HTTP and TLS answers end in an error, and a page of another site sends and sets `SameSite=None` cookies alone. Recheck: every port that bundles the shim.
 - **`orivon-shim`** 0.14.0, `inPage.sockets`, `inPage.devices` and `inPage.files` with a `size`: a page can serve a program's Unix sockets, feed its input devices and hand it files when it opens them. Apps change nothing. Recheck: none.
@@ -59,6 +60,7 @@ What 0.2.0 and 0.2.1 already changed; the records come with their source. The li
 
 ### Fixed
 
+- **`.eth` names open again where an antivirus or a company's proxy inspects HTTPS**: the Ethereum light client trusts what the computer trusts, as pages do.
 - **An address with very many dots is read at once**, where it could keep the browser waiting.
 
 ## [0.2.1] - 2026-12-28

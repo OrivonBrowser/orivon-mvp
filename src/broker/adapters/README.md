@@ -16,7 +16,7 @@ through: a sync `writeFileAtomic` and an async `writeFileAtomicAsync`, both temp
 
 `dns-classic.ts` puts one DNS question to the system's servers and `dns-https.ts` carries one over an app's route ([`../dns/`](../dns/) writes and reads the messages).
 
-`tls-listen-adapter.ts` serves TLS on the listener `node-adapters.ts`'s `bindTcpServer` opens, `accept-queue.ts` is the bounded accept queue both share, and `credential-probe.ts` opens a PKCS#12 bundle or an encrypted key on a worker thread, under a deadline, before the main thread loads it (for `tls-listen-adapter.ts` and `tls-adapter.ts` alike).
+`tls-listen-adapter.ts` serves TLS on the listener `node-adapters.ts`'s `bindTcpServer` opens, `accept-queue.ts` is the bounded accept queue both share, and `credential-probe.ts` opens a PKCS#12 bundle or an encrypted key on a worker thread, under a deadline, before the main thread loads it (for `tls-listen-adapter.ts` and `tls-adapter.ts` alike). `computer-roots.ts` adds the roots this computer's own store holds to what a dial to a peer on the internet trusts.
 
 **What it depends on.** `node:net`, `node:tls`, `node:worker_threads`, `node:dgram`, `node:dns/promises`, `node:fs`,
 `node:fs/promises`, `node:stream`, [`../broker-contracts.ts`](../broker-contracts.ts),

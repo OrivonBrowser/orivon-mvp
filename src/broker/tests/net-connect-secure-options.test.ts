@@ -108,7 +108,7 @@ describe('options reach the dial unchanged', () => {
 
     await broker.net.connectSecure(APP, { host: 'api.example.com', port: 443, ...extra })
 
-    expect(calls[0]?.target).toEqual({ host: 'api.example.com', port: 443, addresses: ['93.184.216.34'] })
+    expect(calls[0]?.target).toEqual({ host: 'api.example.com', port: 443, addresses: ['93.184.216.34'], computerRoots: true })
     expect(resolve).toHaveBeenCalledTimes(1)
   })
 })
@@ -211,7 +211,7 @@ describe('a pfx bundle may carry a certificate the runtime will trust', () => {
   }
 
   it('dials a name whose answers pass the address check as any other', async () => {
-    expect(await dialled(['93.184.216.34'])).toEqual({ host: 'api.example.com', port: 443, addresses: ['93.184.216.34'] })
+    expect(await dialled(['93.184.216.34'])).toEqual({ host: 'api.example.com', port: 443, addresses: ['93.184.216.34'], computerRoots: true })
   })
 
   it('holds a private answer to the runtime\'s own roots', async () => {

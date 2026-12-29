@@ -48,7 +48,7 @@ export interface Leg {
    * A TLS stream to `target` by its name, which the proxy looks up; undefined when the system sends the name outside any proxy, so that it is dialled as any other. For a name the grant writes out
    * itself and whose certificate the handshake is checked against (`../capabilities/net-connect-secure.ts` decides): no address is known, so none is checked.
    */
-  readonly dialSecureByName: (target: Pick<SecureDialTarget, 'host' | 'port' | 'runtimeRootsOnly'>, options: SecureDialOptions, signal: AbortSignal) => Promise<DialedSecureSocket | undefined>
+  readonly dialSecureByName: (target: Pick<SecureDialTarget, 'host' | 'port' | 'runtimeRootsOnly' | 'computerRoots'>, options: SecureDialOptions, signal: AbortSignal) => Promise<DialedSecureSocket | undefined>
   /** Whether the system sends the host this leg is for outside any proxy: what a test's stand-in server may answer for. */
   readonly goesDirect: () => Promise<boolean>
   /** Ends `handle` when the system's proxy moves, at once if it moved since this leg began. */

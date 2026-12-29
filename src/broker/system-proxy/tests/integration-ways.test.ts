@@ -232,7 +232,7 @@ describe.skipIf(!HAS_OPENSSL)('a secure connection behind a proxy', () => {
     const dialSecure = vi.fn(async () => okSecureSocket())
     const w = await world({ kind: 'direct' }, { deps: { dialSecure, resolve: async () => [PEER] } })
     await w.broker.net.connectSecure(NODE, { host: 'api.test', port: 443 })
-    expect(dialSecure.mock.calls).toEqual([[{ host: 'api.test', port: 443, addresses: [PEER] }, {}, expect.any(AbortSignal)]])
+    expect(dialSecure.mock.calls).toEqual([[{ host: 'api.test', port: 443, addresses: [PEER], computerRoots: true }, {}, expect.any(AbortSignal)]])
   })
 })
 
