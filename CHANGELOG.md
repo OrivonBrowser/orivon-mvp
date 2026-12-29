@@ -61,6 +61,10 @@ What 0.2.0 and 0.2.1 already changed; the records come with their source. The li
 
 - **The source of Orivon 0.2 is public**, under the Business Source License 1.1: read it, change it and build it, for any use but a commercial product that competes with Orivon. Each version becomes AGPL-3.0-only a year after its release.
 
+### Changed
+
+- The new tab's default picture is new: a voxel valley under a floating crystal. A picture you chose yourself, or none, stays as it is.
+
 ### Fixed
 
 - **`.eth` names open again where an antivirus or a company's proxy inspects HTTPS**: the Ethereum light client trusts what the computer trusts, as pages do.
