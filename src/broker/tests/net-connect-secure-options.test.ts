@@ -128,7 +128,8 @@ describe('an option that unbinds the name sends the call through the resolve-onc
     expect(calls[0]?.target).toEqual({
       host: 'api.example.com',
       port: 443,
-      addresses: ['93.184.216.34', '2606:2800:220:1:248:1893:25c8:1946']
+      addresses: ['93.184.216.34', '2606:2800:220:1:248:1893:25c8:1946'],
+      computerRoots: true
     })
   })
 

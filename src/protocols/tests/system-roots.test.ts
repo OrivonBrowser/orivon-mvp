@@ -54,6 +54,17 @@ describe('the system\'s trusted roots', () => {
     expect(await viaHttps()).toBe('UNABLE_TO_VERIFY_LEAF_SIGNATURE')
   })
 
+  it('share one context until the list the runtime trusts is set again', async () => {
+    const roots = createSystemRoots(async () => [root])
+    const first = await roots.context()
+    expect(await roots.context()).toBe(first)
+    setDefaultCACertificates(before.slice(1))
+    const second = await roots.context()
+    expect(second).not.toBe(first)
+    expect(await roots.context()).toBe(second)
+    setDefaultCACertificates(before)
+  })
+
   it('give no context when the system adds nothing', async () => {
     expect(await createSystemRoots(async () => []).context()).toBeUndefined()
   })

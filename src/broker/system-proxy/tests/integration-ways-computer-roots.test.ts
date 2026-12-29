@@ -30,7 +30,7 @@ afterAll(async () => { server.close(); await closeAll() })
 /** A connection to `NAME` under `patterns`, through a proxy that leads every request to the server above. */
 async function connected (patterns: readonly string[]): Promise<{ authorized: Promise<boolean>, asked: () => string[] }> {
   const proxy = await startConnectProxy({ targets: { [`${PEER}:443`]: port, [`${NAME}:443`]: port }, byName: true })
-  const w = await world(via(http(proxy.port)), { names: { lookup: async () => [{ address: PEER, family: 4 }], ask: async () => undefined } })
+  const w = await world(via(http(proxy.port)), { names: { lookup: async () => [{ address: PEER, family: 'IPv4' as const }], ask: async () => undefined } })
   await w.broker.grant(NODE, 'https.connect', patterns)
   return {
     authorized: w.broker.net.connectSecure(NODE, { host: NAME, port: 443 }).then((socket) => socket.authorized),
